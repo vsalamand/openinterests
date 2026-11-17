@@ -467,7 +467,9 @@ def page_home(snap, ctx) -> str:
                    f'{h(fmt_usd(-risque))} at the stops</span></div>')
     entete += "</div>"
     lignes = "".join(pending_row(s, ctx) for s in attente)
-    marche = snap["market"].get("last_close")
+    #: NO MARKET BEFORE A CANDLE IS READ (`derive._market`), and a retired driver reads none: an empty journal — a
+    #: fresh environment's first state (load bench L1, 2026-11-17) — has no price, never a failed render
+    marche = (snap["market"] or {}).get("last_close")
     lignes += "".join(position_row(s, ctx, frais=frais, marche=marche)
                       for s in ouvertes)
     if not ouvertes and not attente:

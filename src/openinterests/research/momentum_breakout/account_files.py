@@ -15,6 +15,7 @@ process refuses to start while the bare layout holds any (`refuse_bare_layout`).
 from __future__ import annotations
 
 import json
+import re
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -135,6 +136,32 @@ def configured(root, net: "str | None" = None) -> "str | None":
         return json.loads((Path(root) / (net or network.current()) / "state.json").read_text()).get("account") or None
     except (OSError, ValueError, AttributeError):
         return None
+
+
+#: THE OPERATOR'S ACCOUNT, ONE SOURCE (plans A4 §5 and A6 lot 1): `<root>/operator.json`, `{"address": "0x…"}`, written
+#: once by the deployment command
+OPERATOR = "operator.json"
+_ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
+
+
+def operator(root, net: "str | None" = None) -> "str | None":
+    """THE OPERATOR'S ACCOUNT — whose catalogue and whose Telegram the notifier serves (beta Mainnet mandate rev. 3,
+    §4.4): the address `<root>/operator.json` names, lower-cased. Without that file, the configured account in « single »
+    mode (today's behaviour), none in « session » mode, where the trader's account is one account among others. A file
+    there that names no address is a misconfiguration (`ValueError`), never read as none."""
+    path = Path(root) / OPERATOR
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        from openinterests.account import request
+        return configured(root, net) if request.mode() == request.SINGLE else None
+    try:
+        address = json.loads(text).get("address")
+    except (ValueError, AttributeError):
+        address = None
+    if not isinstance(address, str) or not _ADDRESS.fullmatch(address):
+        raise ValueError(f"{path} names no account address")
+    return address.lower()
 
 
 def _has_data(p: Path) -> bool:

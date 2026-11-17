@@ -265,6 +265,8 @@ ORDER_PATH_SUITES = [
     "tests/test_account_files.py",
     #: A JOB KEEPS THE ACCOUNT IT WAS SUBMITTED FOR ON ANY THREAD (plan A2, lot L2)
     "tests/test_account_threads.py",
+    #: A FRESH ENVIRONMENT: THE NOTIFIER NAMES THE OPERATOR'S ACCOUNT, NONE CONFIGURED NOTIFIES NOTHING (load bench L1)
+    "tests/test_fresh_environment.py",
     #: EVERY ROUTE ANSWERS ONLY FOR ITS REQUEST'S ACCOUNT, THE STATIC ACCOUNT PAGES WITH THEM (plan A2, lot L3)
     "tests/test_account_routes.py",
     #: THE ACCOUNT'S PART OF A COMMON PAGE, ITS OWN REQUEST'S (plan A3, lot 1)
@@ -6481,6 +6483,29 @@ ORDER_PATH_MUTATIONS = [
      "what": "a live file is renamed before its content is on the disk",
      "old": """    _flush_live(plan)
     done = []""", "new": """    done = []"""},
+    # -- load bench L1 (2026-11-17): the notifier names the operator's account, and none configured notifies nothing --
+    {"property": "TN-permanent", "file": "scripts/machine/recommendations_notify.py",
+     "what": "no account configured, the notifier fails every minute on NoAccount",
+     "old": """    if not operator:
+        print(""", "new": """    if False:
+        print("""},
+    {"property": "TN-permanent", "file": "scripts/machine/recommendations_notify.py",
+     "what": "the notifier names the trader's account, the operator's file unread",
+     "old": """    with account_files.acting(environ["OI_MOMENTUM_DIR"], operator):""",
+     "new": """    with account_files.acting(environ["OI_MOMENTUM_DIR"]):"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "in session mode, the trader's account is taken for the operator's",
+     "old": """        return configured(root, net) if request.mode() == request.SINGLE else None""",
+     "new": """        return configured(root, net)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "an operator's file that names no address is read as no operator",
+     "old": """    if not isinstance(address, str) or not _ADDRESS.fullmatch(address):
+        raise ValueError""", "new": """    if not isinstance(address, str) or not _ADDRESS.fullmatch(address):
+        return None
+        raise ValueError"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "an operator's address of the wrong length is taken",
+     "old": """_ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")""", "new": """_ADDRESS = re.compile(r"0x[0-9a-fA-F]+")"""},
     # -- plan A2, lot L3: every route answers only for its request's account (`tests/test_account_routes.py`) -------
     {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
      "what": "L3: a session request acts for the configured account, its cookie unread",
