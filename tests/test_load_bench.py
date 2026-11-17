@@ -74,12 +74,13 @@ def test_a_unit_still_naming_a_production_path_is_refused(tmp_path):
         units.classify(tmp_path)
 
 
-def _tar(path: Path, names) -> Path:
+def _tar(path: Path, names, body=b"{}") -> Path:
     with tarfile.open(path, "w") as t:
         for n in names:
+            data = gzip.compress(body) if n.endswith(".gz") else body
             info = tarfile.TarInfo(n)
-            info.size = 2
-            t.addfile(info, io.BytesIO(b"{}"))
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
     return path
 
 
@@ -90,11 +91,14 @@ def test_the_snapshot_holds_the_closed_list_and_never_an_account(tmp_path):
     assert len(snapshot.manifest(_tar(tmp_path / "ok.tar", ok))["files"]) == len(ok)
     for bad in ("strategies/following.json", "testnet/accounts/0xabc/profile.json", "reads/reads-2026-11-17.jsonl",
                 "plans/mbs-BTC.json", "trade-ideas/notified.json", "strategies/swing/following.json",
-                "approval/web-sessions.json", "../etc/openinterests/paper.env"):
+                "approval/web-sessions.json", "../etc/openinterests/paper.env", "strategies/swing/preview.json"):
         with pytest.raises(ValueError):
             snapshot.check([bad])
         with pytest.raises(ValueError):
             snapshot.manifest(_tar(tmp_path / "bad.tar", ok + [bad]))
+    for body in (b'{"user": "0x' + b"ab" * 20 + b'"}', b'{"capital_line": "Preview capital: the allocated capital"}'):
+        with pytest.raises(ValueError, match="names an account"):
+            snapshot.manifest(_tar(tmp_path / "named.tar", ["strategies/swing/v1.json"], body))
     cmd = snapshot.command(3, __import__("datetime").date(2026, 11, 17))
     assert "--exclude=following.json" in cmd and "accounts" not in cmd and "reads" not in cmd
 

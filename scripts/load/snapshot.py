@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import datetime as dt
 import fnmatch
+import gzip
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tarfile
@@ -21,10 +23,13 @@ from pathlib import Path
 SOURCE = "/var/lib/openinterests/momentum-breakout"
 CLOSED = ("asset-ctx-????-??-??.jsonl.gz", "candles-4h/*.json.gz", "candles-1d/*.json.gz", "markets-facts.json",
           "markets-facts/candles/*/*.json.gz", "trade-ideas/ideas.json", "strategies/activations.jsonl",
-          "strategies/.seeded", "strategies/*/strategy.json", "strategies/*/v*.json", "strategies/*/draft.json",
-          "strategies/*/preview.json")
+          "strategies/.seeded", "strategies/*/strategy.json", "strategies/*/v*.json", "strategies/*/draft.json")
 FORBIDDEN = ("accounts", "following.json", "reads", "plans", "follow", "testnet", "sessions", "approval", "paper",
-             "recommendations", "state.json", "journal.jsonl", "trades.jsonl", "profile.json")
+             "recommendations", "state.json", "journal.jsonl", "trades.jsonl", "profile.json",
+             #: A SAVED PREVIEW HOLDS THE ACCOUNT'S CAPITAL (Codex review): the editor sizes it on the trader's account
+             "preview.json")
+#: NO FILE OF A SNAPSHOT NAMES AN ADDRESS OR AN ACCOUNT'S VALUE, whatever its name
+ACCOUNT_BYTES = re.compile(rb"0x[0-9a-fA-F]{40}|accountValue|withdrawable|allocated capital")
 
 
 def check(names) -> None:
@@ -50,7 +55,13 @@ def manifest(tar: Path) -> dict:
         members = [m for m in t.getmembers() if m.isfile()]
         if len(members) != len(t.getmembers()):
             raise ValueError("the snapshot holds something other than files")
-        files = {m.name: hashlib.sha256(t.extractfile(m).read()).hexdigest() for m in members}
+        files = {}
+        for m in members:
+            data = t.extractfile(m).read()
+            raw = gzip.decompress(data) if m.name.endswith(".gz") else data
+            if ACCOUNT_BYTES.search(raw):
+                raise ValueError(f"the snapshot's {m.name!r} names an account: refused")
+            files[m.name] = hashlib.sha256(data).hexdigest()
     return {"sha256": hashlib.sha256(tar.read_bytes()).hexdigest(), "files": files}
 
 
