@@ -172,20 +172,24 @@ def test_a_recommendation_no_order_on_an_open_campaign_says_its_own_reason(tmp_p
 
 def test_the_page_reads_testnet_once_for_a_few_seconds_and_the_capture_once_per_file(tmp_path):
     """Vincent, 2026-10-11: the web's trade button lagged (1.3 s on the VPS: two full Testnet reads, two capture
-    reads per page). One Testnet read serves for TESTNET_FRESH_MS, dated when read; the capture is re-read only
-    when its file changes."""
+    reads per page). One Testnet read serves for TESTNET_FRESH_MS, dated when read — then up to DISPLAY_STALE_MS while
+    it is read again in the background (Vincent, 2026-11-17); the capture is re-read only when its file changes."""
     from openinterests.market import capture
     s = Scene(tmp_path)
-    calls = []
+    calls, jobs = [], []
     #: THE NETWORK ITSELF (`_reader`): a display's answers are cached before it (2026-11-03, every display read)
     real = s.service._reader
     s.service._reader = lambda body: (calls.append(body["type"]), real(body))[1]
+    s.service.spawn = jobs.append                                       # the background refreshes kept, not run
     d = desk(s, tmp_path)
     d.state(SOL["id"]); d.state(SOL["id"])
-    assert calls.count("metaAndAssetCtxs") == 1
+    assert calls.count("metaAndAssetCtxs") == 1 and jobs == []
     s.t += S.TESTNET_FRESH_MS // 1000 + 1
     d.state(SOL["id"])
-    assert calls.count("metaAndAssetCtxs") == 2
+    assert calls.count("metaAndAssetCtxs") == 1 and jobs                # served at once, refreshed in the background
+    s.t += S.DISPLAY_STALE_MS // 1000
+    d.state(SOL["id"])
+    assert calls.count("metaAndAssetCtxs") == 2                         # older than a display serves: read now
     reads = []
     real_latest = capture.latest
     capture.latest = lambda *a, **k: (reads.append(1), real_latest(*a, **k))[1]
