@@ -450,6 +450,48 @@ def test_a_filter_saved_after_a_failed_part_is_never_rolled_back_by_an_older_par
     assert got == ["1h", 50, "mine"], got
 
 
+@pytest.mark.parametrize("busy", [False, True])
+def test_a_view_chosen_after_a_failed_part_is_kept_over_an_older_part(tmp_path, browser, busy):
+    """Codex on 0ce42bdc: the opening's part unanswered, a minute's retry read before the trader chooses another view —
+    a choice saved without a version — answers after it: the view chosen stays, the part's columns and words taken;
+    also when the part's taking waits for a filter's save under way."""
+    s = Scene(tmp_path)
+    s.answer = None
+    p = s.open(browser, clock=True, watch=False)
+    p.clock.run_for(3_100)
+    _filled(p)
+    posts = []
+    p.route(SITE + "api/markets/columns", lambda r: r.fulfill(status=200, body="{}", content_type="application/json")
+            if r.request.method == "POST" else r.fallback())
+    p.route(SITE + "api/markets/scope", lambda r: posts.append(r))
+    s.answer, s.hold_part = (200, PART), True
+    p.clock.run_for(57_000)                                     # the minute's retry asked, its answer held
+    p.wait_for_timeout(300)
+    assert s.held
+    p.evaluate("window.oiColumns.setView('overview')")
+    if busy:
+        p.evaluate("window.oiFilters.tfMenu()")
+        p.click('.cpop [data-tf="1h"]')
+        for _ in range(40):
+            if posts:
+                break
+            p.wait_for_timeout(50)
+        assert posts
+    s.hold_part = False
+    s.release()
+    p.wait_for_timeout(300)
+    if busy:
+        posts[0].fulfill(status=200, body=json.dumps({"ok": True, "scope": {"tf": "1h", "types": [], "where": []},
+                                                      "scope_v": 50}), content_type="application/json")
+        p.wait_for_timeout(200)
+        p.clock.run_for(1_000)
+        p.wait_for_timeout(300)
+    got = p.evaluate("(()=>{const C=window.oiColumns.config();return [C.view,C.v];})()")
+    assert got == ["overview", 7], got
+    assert p.inner_text("#oifilters .gview").strip() == "Overview"
+    assert p.query_selector('.board .row[data-coin="ARB"] .pill')       # the part's words
+
+
 @pytest.mark.parametrize("saved", [True, False])
 def test_a_part_answering_during_a_filter_save_is_taken_once_the_save_settles(tmp_path, browser, saved):
     """Codex on 657d96ea: the opening's part unanswered, a filter's save under way when the retry's part answers — the
