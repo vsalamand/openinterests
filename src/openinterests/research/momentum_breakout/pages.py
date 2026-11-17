@@ -996,14 +996,21 @@ def _testnet_listing(root, now_ms: int) -> "frozenset | None":
         got = sorted(a["name"] for a in uni if not a.get("isDelisted"))
     except Exception:                                   # noqa: BLE001 — unread: unknown, kept 5 minutes
         try:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(json.dumps({"at_ms": int(now_ms) - LISTING_MS + 300_000, "markets": None}))
+            _keep_listing(p, {"at_ms": int(now_ms) - LISTING_MS + 300_000, "markets": None})
         except OSError:
             pass
         return None
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"at_ms": int(now_ms), "markets": got}))
+    _keep_listing(p, {"at_ms": int(now_ms), "markets": got})
     return frozenset(got)
+
+
+def _keep_listing(p: Path, kept: dict) -> None:
+    """WRITTEN WHOLE OR NOT AT ALL (plan A4, lot 2): Ideas reads it while the notifier, its one writer, replaces it."""
+    import os
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(kept))
+    os.replace(tmp, p)
 
 
 def trade_ideas(root, now_ms: int, *, listing=_testnet_listing) -> tuple:
@@ -1130,7 +1137,7 @@ def account_part(root, approval_dir) -> dict:
             "markets": {"config": columns.load(root), "states": dict(kept.get("words") or {}),
                         "hrefs": dict(kept.get("hrefs") or {})},
             "ideas": {"taken": sorted(ideas.taken(root, approval_dir))},
-            "strategies": {"followed": sorted(idea_list.following(root) & idea_list.visible(root)),
+            "strategies": {"followed": sorted(idea_list.following(root)),
                            "mine": idea_list.owned(root)}}
 
 

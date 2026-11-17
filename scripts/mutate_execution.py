@@ -279,6 +279,8 @@ ORDER_PATH_SUITES = [
     "tests/test_common_pages.py",
     #: THE PRICES KEPT WARM, THE MARKET'S FOR ANYONE (plan A3, lot 3)
     "tests/test_warm_market.py",
+    #: A DISPLAY READ SHOWN AT ONCE UP TO 60 S, A PRESS NEVER SERVED BY IT (Vincent, 2026-11-17)
+    "tests/test_display_stale_ok.py",
     #: AN ASSET'S PAGE FOR NOBODY, ITS ACCOUNT'S PART THE VIEW'S (plan A3, lot 3; the second in a browser)
     "tests/test_asset_page_common.py",
     "tests/test_asset_page_fill.py",
@@ -6663,7 +6665,7 @@ ORDER_PATH_MUTATIONS = [
             raise Refused("not found")"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
      "what": "L3: an unsaved strategy's id and name are in another account's catalogue",
-     "old": """            if not mine and not store.versions(self.root, s["id"]):
+     "old": """            if not mine and s["id"] not in shown:
                 continue""", "new": """            if False:
                 continue"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
@@ -6749,10 +6751,36 @@ ORDER_PATH_MUTATIONS = [
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
      "what": "A3-1: the trader without a choice follows nothing, its default lost",
      "old": """        return set(activations.observed(root)) if owner_asks(root) else set()""", "new": """        return set()"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
+     "what": "A3-1: a follow of a strategy the account may not follow is said back in its part",
+     "old": """    return set(json.loads(p.read_text())["following"]) & allowed(root)""",
+     "new": """    return set(json.loads(p.read_text())["following"])"""},
+    # -- plan A4, lot 2: Testnet's listing written whole (`tests/test_fresh_environment.py`) ---------------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/pages.py",
-     "what": "A3-1: a follow of a strategy the account may not see is said back in its part",
-     "old": """sorted(idea_list.following(root) & idea_list.visible(root))""",
-     "new": """sorted(idea_list.following(root))"""},
+     "what": "A4-2: Testnet's listing written in place, read half-written",
+     "old": """    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")""", "new": """    tmp = p"""},
+    # -- plan A4, lot 1: the follow's gate, what is public and the account's own (`tests/test_account_routes.py`) ------
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
+     "what": "A4-1: Follow takes a strategy another account never saved",
+     "old": """    if ident not in idea_list.allowed(root):""", "new": """    if False:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
+     "what": "A4-1: Follow answers another's archived strategy with its reason",
+     "old": """    if ident not in idea_list.allowed(root):""",
+     "new": """    if ident not in idea_list.allowed(root) and not archived(root, ident):"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
+     "what": "A4-1: an archived strategy stays public: followed, said back, listed to another account",
+     "old": """if "archived_at" not in s and any(""", "new": """if any("""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
+     "what": "A4-1: Unfollow leaves in the account's list a strategy archived after it was followed",
+     "old": """    if ident in (chosen(root) or following(root)):""", "new": """    if ident in following(root):"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
+     "what": "A4-1: another account's catalogue says an archived strategy",
+     "old": """            if not mine and s["id"] not in shown:""",
+     "new": """            if not mine and not store.versions(self.root, s["id"]):"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
+     "what": "A4-1: another account without a choice follows every public strategy",
+     "old": """        return set(activations.observed(root)) if owner_asks(root) else set()""",
+     "new": """        return set(activations.observed(root)) if owner_asks(root) else public(root)"""},
     # -- plan A5, lot L1: the sign-in's routes (`tests/test_account_routes.py`) ----------------------------------------
     *({"property": "TN-permanent", "file": f, "what": "A5-L1: " + what, "old": old, "new": new} for f, what, old, new in (
         ("src/openinterests/account/routes.py", "a sign-in POST from another site's Origin is served",
@@ -6829,9 +6857,12 @@ ORDER_PATH_MUTATIONS = [
                 from ...momentum_breakout import candles as cd""", "new": """            if False:
                 from ...momentum_breakout import candles as cd"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
-     "what": "A3-4a: a press's display read is counted as a page's (Codex adversarial review of 50cfc458)",
-     "old": """            if _PRESS.get() is None:                             # A PAGE'S READ""",
-     "new": """            if True:                             # A PAGE'S READ"""},
+     "what": "A3-4a: a press's display read is counted as a page's (Codex adversarial review of 50cfc458); since "
+             "2026-11-17 also served by the display's cache, up to 60 s old",
+     "old": """        if _PRESS.get() is not None:
+            return parse_utc(self._now()) * 1000, self._read_testnet(body)""",
+     "new": """        if False:
+            return parse_utc(self._now()) * 1000, self._read_testnet(body)"""},
     # -- plan A3, lot 2: the common pages, rendered for nobody (`tests/test_common_pages.py`) -----------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
      "what": "A3-2: the common pages' pass is somebody's: the configured account's files read for everybody",
@@ -6875,6 +6906,26 @@ ORDER_PATH_MUTATIONS = [
     {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
      "what": "A3-3: a failed warm read asked again at once by anyone",
      "old": """                failed[key] = parse_utc(self._now()) * 1000""", "new": """                pass"""},
+    # -- a display read shown at once up to 60 s, a press never served by it (`tests/test_display_stale_ok.py`) -------
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "display staleness unbounded: a read of any age shown at once",
+     "old": """            if now_ms - got[0] > DISPLAY_STALE_MS or self.spawn is None:""",
+     "new": """            if self.spawn is None:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "a display's refresh served by the stale read it replaces, dated as new",
+     "old": """            scope = (_DISPLAY.set(False), _PRESS.set(None))""",
+     "new": """            scope = (_DISPLAY.set(_DISPLAY.get()), _PRESS.set(_PRESS.get()))"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "the web gives the display no threads: every display read past 5 s waits again",
+     "old": """    desk.service.spawn = desk._background
+""", "new": ""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "the same answer refreshed twice at once",
+     "old": """                    or key in warming or len(warming) >= WARM_JOBS:""",
+     "new": """                    or len(warming) >= WARM_JOBS:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "concurrent requests pass the warm check together: one answer refreshed twice, WARM_JOBS passed",
+     "old": """    desk.service.warm_lock = threading.Lock()""", "new": """    pass"""},
     # -- plan A3, lot 3: an asset's page for nobody (`tests/test_asset_page_common.py`, `test_asset_page_fill.py`) --
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
      "what": "A3-3: an asset's page kept the trader's route: another account and a visitor refused it",

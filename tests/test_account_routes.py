@@ -374,10 +374,14 @@ def test_each_editor_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(edi
 
 
 def test_b_follows_for_itself_and_sees_no_owner_s_act(editor_scene):
+    from openinterests.research.strategies import starting, store
     s = editor_scene
-    assert _call(s.port, POST, f"/api/strategies/{s.ident}/follow", cookie=s.cookies["B"])[0] == 200
+    with af.serving(A):                                 # one of the catalogue (plan A4, lot 1)
+        store.create(s.base, ident="a-saved", name="A saved", rules=starting.simple_rules(SIMPLE), now=A4)
+        store.save(s.base, "a-saved", now=A4)
+    assert _call(s.port, POST, "/api/strategies/a-saved/follow", cookie=s.cookies["B"])[0] == 200
     got = json.loads((af.account_root(s.base, B) / "strategies" / "following.json").read_text())["following"]
-    assert got == [s.ident]
+    assert got == ["a-saved"]
     a = json.loads((af.account_root(s.base, A) / "strategies" / "following.json").read_text())["following"]
     assert a == ["a-only-strategy"]
     from openinterests.research.strategies import store
@@ -718,6 +722,98 @@ def test_an_owner_s_unsaved_strategy_is_never_rendered_for_another_account(edito
     status, text = _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["A"])
     assert status == 200 and "A unsaved idea" in json.loads(text)["rows"]["library"]
     assert "rows" not in json.loads(_call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["B"])[1])
+
+
+# -- the catalogue and the follow's gate (plan A4, lot 1; mandate §1 ter) -----------------------------------------------
+A4 = "2026-11-17T00:00:00.000Z"
+SIMPLE = {"direction": "short", "unit": "4h", "context": [{"reading": "Short covering", "window": "24h"}],
+          "setup": [{"metric": "price_change", "window": "7d", "op": "below", "value": "0"}], "n": "55",
+          "entry_pct": "0.5", "r": "3", "candles": "4"}
+
+
+@pytest.fixture
+def gate_scene(editor_scene):
+    """In A's store (the trader's): a strategy never saved, one archived, one saved with a draft, one B followed before A
+    archived it, a classic one archived, and one saved by another owner."""
+    from openinterests.research.strategies import momentum, starting, store
+    s = editor_scene
+
+    def made(ident, *, save=True):
+        store.create(s.base, ident=ident, name=ident.title(), rules=starting.simple_rules(SIMPLE), now=A4)
+        if save:
+            store.save(s.base, ident, now=A4)
+        return ident
+    with af.serving(A):
+        cases = {"never saved": made("a-unsaved", save=False), "archived": made("a-archived"),
+                 "archived after B followed": made("a-later"), "classic archived": momentum.ID}
+        s.drafted, s.other = made("a-drafted"), made("z-other")
+        store.archive(s.base, "a-archived", now=A4)
+        store.edit(s.base, s.drafted, rules=starting.simple_rules(dict(SIMPLE, n="20")), now=A4)
+    for ident, field in ((s.other, {"owner": "someone-else"}), (momentum.ID, {"archived_at": A4})):
+        path = s.base / store.ROOT_NAME / ident / "strategy.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), **field)))
+    assert _call(s.port, POST, "/api/strategies/a-later/follow", cookie=s.cookies["B"])[0] == 200
+    with af.serving(A):
+        store.archive(s.base, "a-later", now=A4)
+    s.cases = cases
+    return s
+
+
+def _told_b(s, ident) -> list:
+    """What B's session is told of `ident` — its part, its catalogue, Follow, Unfollow —, the id itself written `<id>`."""
+    from openinterests.research.momentum_breakout import pages
+    with af.serving(B):
+        part = pages.account_part(s.base, s.base / "approval")["strategies"]
+    catalogue = _call(s.port, GET, "/api/strategies", cookie=s.cookies["B"])[1]
+    acts = [_call(s.port, POST, f"/api/strategies/{ident}/{v}", cookie=s.cookies["B"]) for v in ("follow", "unfollow")]
+    return [ident in part["followed"], ident in part["mine"], ident in catalogue,
+            *(str(a).replace(ident, "<id>") for a in acts)]
+
+
+@pytest.mark.parametrize("case", ["never saved", "archived", "archived after B followed", "classic archived"])
+def test_b_is_told_of_a_strategy_it_may_not_follow_what_it_is_told_of_none(gate_scene, case):
+    """Fable's review B1: the gate is what is public — saved, not archived — and the account's own; anything else is
+    answered as a strategy that does not exist, byte for byte, and leaves B's follows (one archived after B followed
+    it included: Unfollow takes it out, said the same)."""
+    s, ident = gate_scene, gate_scene.cases[case]
+    assert _told_b(s, ident) == _told_b(s, "no-such-strategy")
+    kept = af.account_root(s.base, B) / "strategies" / "following.json"
+    assert ident not in (json.loads(kept.read_text())["following"] if kept.exists() else [])
+
+
+def test_b_follows_the_catalogue_saved_with_a_draft_and_another_owner_s(gate_scene):
+    s = gate_scene
+    for ident in (s.drafted, s.other):
+        status, text = _call(s.port, POST, f"/api/strategies/{ident}/follow", cookie=s.cookies["B"])
+        assert status == 200 and json.loads(text)["followed"] is True
+        assert ident in json.loads(_call(s.port, GET, "/api/strategies", cookie=s.cookies["B"])[1])["library"]
+
+
+def test_library_lists_the_simple_public_strategies_of_every_owner(gate_scene):
+    """Fable's review I4: Library, everybody's, is the simple public strategies, on their latest saved version."""
+    from openinterests.research.momentum_breakout import idea_list
+    from openinterests.research.strategies import library, store
+    s = gate_scene
+    with af.serving(None):
+        published = {x["id"] for x, _ in library.published(s.base)}
+    assert {s.drafted, s.other} <= published and not published & set(s.cases.values())
+    for who in (A, B, None):
+        with af.serving(who):
+            assert {i for i in idea_list.public(s.base) if store.simple(s.base, i)} == published
+
+
+def test_nothing_a_does_makes_b_follow(editor_scene):
+    """Mandate §1 ter, point 2: a strategy created, saved and put in service by another is followed by nobody."""
+    from openinterests.research.momentum_breakout import idea_list
+    from openinterests.research.strategies import starting, store
+    s = editor_scene
+    with af.serving(A):
+        store.create(s.base, ident="a-new", name="A new", rules=starting.simple_rules(SIMPLE), now=A4)
+        store.save(s.base, "a-new", now=A4)
+        store.observe(s.base, "a-new", now=A4)
+        assert "a-new" in store.observed(s.base)
+    with af.serving(B):
+        assert idea_list.following(s.base) == set()
 
 
 # -- the sign-in's routes (plan A5, lot L1) -----------------------------------------------------------------------------
