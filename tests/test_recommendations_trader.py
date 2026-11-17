@@ -564,7 +564,7 @@ def _go(tmp_path, digest):
 @pytest.mark.parametrize("path, old, new", [
     ("scripts/machine/momentum_trader.py", 'GATE_WITHDRAWAL_USDC = 1.0', 'GATE_WITHDRAWAL_USDC = 1.0  # changed'),
     ("scripts/machine/strategies_engine.py", "def warm_spot(", "def warm_spot_("),
-    ("src/openinterests/research/strategies/binance_usdm.json", "{", "{ ", ),
+    ("src/openinterests/market/binance_usdm.json", "{", "{ ", ),
 ], ids=["trader-entry", "engine-entry", "binance-table"])
 def test_a_change_of_an_entry_point_or_of_the_binance_table_invalidates_the_former_go(tmp_path, path, old, new):
     from openinterests.research.machine.execution import ExecutionRefusal
@@ -608,7 +608,7 @@ def test_every_script_an_order_unit_runs_is_pinned_a_new_keyed_unit_s_too(tmp_pa
 def test_the_production_digest_pins_the_entry_points_and_the_binance_table():
     d = campaign.modules_digest()
     for k in ("scripts/machine/momentum_trader.py", "scripts/machine/strategies_engine.py",
-              "research/strategies/binance_usdm.json", "research/strategies/binance.py",
+              "market/binance_usdm.json", "market/binance.py",
               #: reached ONLY through the scripts own imports (the follow service, the paper pilot)
               "research/momentum_breakout/follow.py", "research/paper/pilot.py"):
         assert k in d, k

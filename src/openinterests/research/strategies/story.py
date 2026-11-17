@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from . import binance
+from openinterests.market import binance
 from . import divergence as dv
 from . import evaluate as ev
 from . import words

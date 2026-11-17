@@ -19,8 +19,8 @@ import re
 
 from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4 import service as S
-from openinterests.research.paper import derive as dv
-from openinterests.research.paper.market import Market
+from openinterests.simulation import derive as dv
+from openinterests.market.hl_info import Market
 from openinterests.research.paper.model import D, fmt_int, local_time, px, utc
 from openinterests.research.paper.pilot import Pilot
 from openinterests.specialists import store

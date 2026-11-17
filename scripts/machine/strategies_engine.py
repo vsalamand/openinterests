@@ -19,9 +19,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
-from openinterests.research.momentum_breakout import capture  # noqa: E402
+from openinterests.market import capture  # noqa: E402
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
-from openinterests.research.strategies import daily_cache, engine  # noqa: E402
+from openinterests.market import daily_cache  # noqa: E402
+from openinterests.research.strategies import engine  # noqa: E402
 
 
 #: NO WAIT FOR MOMENTUM'S DETECTION (timeframe mandate §5, lot 6): the engine judges every strategy in service,
@@ -82,7 +83,7 @@ def warm_spot(root, known: set, *, now_ms: int, get=None) -> None:
     finds them in the cache (`spot.live`); bounded and short (3 s a read, 15 s in all), a failure leaves them
     absent — the page then reads them itself. Never a reason for the pass to fail."""
     try:
-        from openinterests.research.spot import live
+        from openinterests.market.spot import live
         coins = sorted({r["instrument"] for r in engine.recommendations(root) if r["id"] not in known})
         if coins:
             live.read(root, coins, now_ms=now_ms, deadline=(time.monotonic, time.monotonic() + live.REFRESH_BUDGET_S),

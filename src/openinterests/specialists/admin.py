@@ -144,7 +144,7 @@ class Admin:
     def card_preview(self, identite, verdict, instant, demo=False, n=0, module=None) -> str:
         """The Telegram card this setup would produce, rendered by the card's
         own code from a fiche built by the pilot's own code."""
-        from ..research.paper import derive as dv
+        from openinterests.simulation import derive as dv
         from ..research.paper import telegram_text as tt
         sig = {"n": n, "source": "live", "side": verdict["side"],
                "driver": {**identite, "l4": f"paper:{identite['strategy']}"},
@@ -313,7 +313,7 @@ class Admin:
         """The number the next demonstration card will carry: one more than
         the signals its journal already holds."""
         from ..research.machine.l4 import registry
-        from ..research.paper import derive as dv
+        from openinterests.simulation import derive as dv
         lu = registry.read(Path(self.paper) / "demo" / "paper.jsonl")
         st = dv.State()
         for ligne in lu.get("lines", []):

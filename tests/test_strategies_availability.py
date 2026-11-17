@@ -15,7 +15,8 @@ import json
 
 from openinterests.research.momentum_breakout import candles as cd
 from openinterests.research.momentum_breakout import record as rec
-from openinterests.research.strategies import armed, daily_cache, engine, store
+from openinterests.research.strategies import armed, engine, store
+from openinterests.market import daily_cache
 from tests.test_strategies_armed_markets import FLAT
 from tests.test_strategies_arming import BREAK, CONF, H, b_doc, daily
 from tests.test_strategies_hourly_engine import hours, put_in_service, root  # noqa: F401 — the fixture

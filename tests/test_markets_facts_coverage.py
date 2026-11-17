@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 
 from openinterests.research.momentum_breakout import columns
-from openinterests.research.strategies import markets_facts as mf
+from openinterests.market import markets_facts as mf
 from tests.test_markets_facts import NOW, Reader, perps_rows, spot_rows
 
 H = 3_600_000
@@ -223,7 +223,7 @@ def test_the_deadline_reached_while_yielding_to_the_engine_reads_nothing(tmp_pat
 
 
 def test_a_week_old_daily_series_beyond_the_budget_serves_its_tail(tmp_path):
-    from openinterests.research.strategies import daily_cache
+    from openinterests.market import daily_cache
     calls = []
 
     def read(coin, interval, start, now, **_k):

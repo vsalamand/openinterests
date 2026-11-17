@@ -209,7 +209,7 @@ class Conversation:
                                T=at, withhold=retenu, runner=self.runner)
             rendu = {"at": at, "verdict": v}
         else:
-            from ..research.paper.market import Unavailable
+            from openinterests.market.hl_info import Unavailable
             from .replay import ReplayFailed, funding_since
             m = self.market_for(COIN)
             maintenant = self.now()

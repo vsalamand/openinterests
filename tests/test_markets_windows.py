@@ -11,7 +11,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research.momentum_breakout import columns
-from openinterests.research.strategies import markets_facts as mf
+from openinterests.market import markets_facts as mf
 
 from tests.test_markets_facts import NOW, Reader, perps_rows, series, spot_rows
 

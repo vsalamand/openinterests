@@ -15,7 +15,7 @@ from openinterests.research.machine.execution import ExecutionRefusal
 from openinterests.research.machine.l4 import approved_order as AO
 from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4 import service as S
-from openinterests.research.paper.market import Market
+from openinterests.market.hl_info import Market
 from openinterests.research.paper.model import fmt_int, px, utc
 from openinterests.research.paper.pilot import Pilot
 from openinterests.specialists import preview, store

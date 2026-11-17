@@ -14,7 +14,7 @@ from pathlib import Path
 
 from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4 import service as S
-from openinterests.research.paper.market import Market
+from openinterests.market.hl_info import Market
 from openinterests.research.paper.model import HOUR_S, utc
 from openinterests.research.paper.pilot import Pilot
 from tests.l4_telegram_double import TelegramDouble

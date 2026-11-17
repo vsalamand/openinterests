@@ -1315,7 +1315,8 @@ class Notifier:
     def _rrs(self, rs: list, built: dict) -> dict:
         """`{rec id: RR or None}` at the price read now: Testnet's mark for a Testnet order (one read), the latest
         capture's Mainnet mark otherwise — the prices its card reads (`Service._prix_testnet`, `_recommendation`)."""
-        from openinterests.research.momentum_breakout import capture, testnet as tn
+        from openinterests.market import capture
+        from openinterests.research.momentum_breakout import testnet as tn
         test, main = None, None
         out = {}
         for r in rs:

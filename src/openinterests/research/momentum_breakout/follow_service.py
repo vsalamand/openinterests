@@ -29,10 +29,11 @@ import json
 import time
 from pathlib import Path
 
-from openinterests.research.paper.market import Unavailable, post_json
+from openinterests.market.hl_info import Unavailable, post_json
 
 from . import candles as cd
-from . import follow, record, ws
+from openinterests.research.momentum_breakout import follow, record
+from openinterests.market import ws
 
 PING_S, SILENT_S = 5, 15
 #: The heartbeat the scan reads before issuing any plan (`record.follow_running`):

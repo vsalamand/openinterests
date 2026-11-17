@@ -95,7 +95,7 @@ def test_a_builder_market_s_page_reads_its_column_by_its_own_address(tmp_path, s
     """Codex's adversarial review: the page sent `xyz:BRENTOIL` and the desk read it as an address — a builder market's
     column (HIP-3) never came. The column is asked and read by the page's own address (`ui.slug`)."""
     from html import unescape
-    from openinterests.research.momentum_breakout import capture
+    from openinterests.market import capture
     from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
     s = scene(tmp_path)
     _kept_columns(s.root)

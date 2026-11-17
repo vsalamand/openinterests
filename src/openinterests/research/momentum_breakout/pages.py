@@ -953,7 +953,8 @@ def _with_trader_account(render):
 
     @functools.wraps(render)
     def wrapped(root, *a, **kw):
-        from . import capture, portfolio_page, profile, ui
+        from openinterests.market import capture
+        from openinterests.research.momentum_breakout import portfolio_page, profile, ui
         address = trader_account(root)
         #: PORTFOLIO'S HEAD, read once a render (Portfolio mandate rev. 3 §1.2)
         with ui.account(address, lambda: profile.risk_steps(root)), capture.memo(), \
@@ -1118,7 +1119,8 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     Screener and the latest detection's page — the Testnet trades and the
     marks included (they were lost every minute before, 2026-10-04) — and
     the page that pairs a phone for decisions."""
-    from . import capture, chart, profile_page, trader, ui, web
+    from openinterests.market import capture
+    from openinterests.research.momentum_breakout import chart, profile_page, trader, ui, web
     #: THE ACCOUNT'S PUBLIC ADDRESS, from the trader's state even when stale (it does
     #: not change): the leverage's denominator, the fills' owner, and the account menu of every page.
     try:

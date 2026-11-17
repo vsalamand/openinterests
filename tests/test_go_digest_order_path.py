@@ -194,7 +194,7 @@ def test_the_open_interest_capture_is_pinned_with_its_script():
 def _collector(repo, body, name="new_collector"):
     (repo / "scripts" / "machine" / f"{name}.py").write_text(
         "import sys\nfrom pathlib import Path\n"
-        "from openinterests.research.momentum_breakout import capture as cap\n\n\n"
+        "from openinterests.market import capture as cap\n\n\n"
         f"def main():\n{body}\n")
     (repo / "deploy" / f"openinterests-{name}.service").write_text(
         "[Service]\nType=oneshot\nEnvironment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout\n"

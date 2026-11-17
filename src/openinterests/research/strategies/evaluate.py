@@ -19,7 +19,7 @@ from decimal import Decimal
 
 from openinterests.research.momentum_breakout import indicators, pivot4h
 
-from . import binance
+from openinterests.market import binance
 from . import divergence as dv
 from . import levels as lv
 from . import registry, short_abc

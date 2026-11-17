@@ -98,7 +98,10 @@ def test_the_render_writes_the_pages_and_the_former_pages(tmp_path):
 
 def test_no_in_app_link_leads_to_a_former_address():
     src = ROOT / "src" / "openinterests" / "research"
-    for f in list((src / "momentum_breakout").glob("*.py")) + list((src / "strategies").glob("*.py")):
+    #: with the modules the code organisation's step 2 moved out of both folders (docs/machine/ORG-STEP-2.md)
+    moved = [src.parent / "market" / f for f in ("capture.py", "ws.py", "volume.py", "daily_cache.py",
+                                                 "markets_facts.py", "markets_sources.py", "binance.py")]
+    for f in list((src / "momentum_breakout").glob("*.py")) + list((src / "strategies").glob("*.py")) + moved:
         text = f.read_text()
         #: `strategies/` is the library since lot 4, no longer a former address
         assert not re.search(r'href="(positions|journal|performance)\.html"|, "journal\.html", f\)'

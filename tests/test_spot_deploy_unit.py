@@ -28,7 +28,7 @@ def test_the_collector_stays_out_of_the_footprint_only_the_engine_s_spot_reads_a
     (`spot.store.read`, Coinbase's 4h measures): that module joins the import closure; the collector's unit and
     script stay out."""
     assert sorted(n for n in campaign.modules_digest() if "spot" in n) == [
-        "research/spot/__init__.py", "research/spot/binance_spot.json", "research/spot/coinbase_trades.json",
-        "research/spot/coinbase_usd.json", "research/spot/lists.py", "research/spot/live.py",
-        "research/spot/store.py"]
+        "market/spot/__init__.py", "market/spot/binance_spot.json", "market/spot/coinbase_trades.json",
+        "market/spot/coinbase_usd.json", "market/spot/lists.py", "market/spot/live.py",
+        "market/spot/store.py"]
     assert not [n for n in campaign.modules_digest() if "spot-trades" in n or "spot_trades" in n or "spot_collect" in n]

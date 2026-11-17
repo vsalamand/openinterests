@@ -8,7 +8,7 @@ import gzip
 import json
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import capture
+from openinterests.market import capture
 from openinterests.research.strategies import evaluate as ev
 from openinterests.research.strategies import momentum, preview
 

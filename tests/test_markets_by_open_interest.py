@@ -9,7 +9,7 @@ from tests.test_momentum_ui import SUN_0601
 
 
 def test_the_open_interests_24_hours_before_come_from_the_nearest_capture(tmp_path):
-    from openinterests.research.momentum_breakout import capture
+    from openinterests.market import capture
     for t, oi in ((SUN_0601 - 86_400_000 - 300_000, "10"), (SUN_0601 - 86_400_000 + 60_000, "11")):
         capture.append(tmp_path, {"t_ms": t, "ctx": {"ZRO": [oi, "2", "2", "0", "1"]}})
     assert capture.open_interests_at(tmp_path, SUN_0601 - 86_400_000) == {"ZRO": D("11")}

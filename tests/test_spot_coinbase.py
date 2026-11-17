@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from urllib.parse import parse_qs, urlsplit
 
-from openinterests.research.spot import coinbase as cb
-from openinterests.research.spot import comparable as cmp
-from openinterests.research.spot import store
+from openinterests.market.spot import coinbase as cb
+from openinterests.market.spot import comparable as cmp
+from openinterests.market.spot import store
 
 H = 3_600_000
 #: 2022-10-13 16:00 UTC, HBAR-USD's first hour on Coinbase (measured 2026-10-13).

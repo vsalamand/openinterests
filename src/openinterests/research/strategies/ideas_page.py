@@ -75,7 +75,8 @@ def read(root, now_ms: int) -> dict:
     a trade (the asset shows the trade), never on a market the order's network does not trade (never listed)."""
     import os
     from openinterests.research import ideas
-    from openinterests.research.momentum_breakout import capture, columns, network, pages as mb_pages
+    from openinterests.market import capture
+    from openinterests.research.momentum_breakout import columns, network, pages as mb_pages
     listed_, off, strategies = listed(root, now_ms)
     try:
         got, gone = (_listing(root, now_ms) if network.shown() else None), ideas.taken(root, os.environ.get("OI_APPROVAL_DIR"))

@@ -69,7 +69,7 @@ def code_revision() -> str:
 def funding_since(market, start_ts: int) -> dict:
     """`{hour: rate}` since `start_ts`. Funding comes in pages; the reader is
     asked again from the last hour it returned until it stops moving."""
-    from ..research.paper.market import Unavailable
+    from openinterests.market.hl_info import Unavailable
     taux, depuis = {}, start_ts
     try:
         while True:
@@ -87,7 +87,7 @@ def funding_since(market, start_ts: int) -> dict:
 
 def read_inputs(market, now_ts: int) -> dict:
     """Candles and funding, read once."""
-    from ..research.paper.market import Unavailable
+    from openinterests.market.hl_info import Unavailable
     try:
         lu = market.candles(now_ts, LOOKBACK_H)
     except Unavailable as exc:
@@ -106,7 +106,7 @@ def _declared_fees(first_ts: int, last_ts: int) -> list:
 
 def run_version(module, params: dict, inputs: dict) -> dict:
     """The trades of ONE version over the inputs of a pass."""
-    from ..research.paper import engine
+    from openinterests.simulation import engine
     bougies, volumes = {}, {}
     for t, o, h, l, c, v in inputs["closed"]:
         bougies[t] = tuple(Decimal(x) for x in (o, h, l, c))

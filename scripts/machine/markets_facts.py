@@ -26,8 +26,9 @@ DEADLINE_S = 54 * 60
 
 
 def main() -> int:
-    from openinterests.research.momentum_breakout import candles as cd, capture
-    from openinterests.research.strategies import daily_cache, markets_facts as mf
+    from openinterests.research.momentum_breakout import candles as cd
+    from openinterests.market import capture
+    from openinterests.market import daily_cache, markets_facts as mf
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     root = Path(os.environ.get("OI_MOMENTUM_DIR", "/var/lib/openinterests/momentum-breakout"))
     from openinterests.research.momentum_breakout import account_files
@@ -71,7 +72,8 @@ def _ideas(root, *, now_ms: int, pacer):
     failure here is logged and never stops the facts pass."""
     import datetime as dt
     from openinterests.research import ideas
-    from openinterests.research.momentum_breakout import capture, columns
+    from openinterests.market import capture
+    from openinterests.research.momentum_breakout import columns
     try:
         now_iso = dt.datetime.fromtimestamp(now_ms / 1000, dt.timezone.utc).isoformat(timespec="milliseconds")
         ideas.install(root, now_iso=now_iso.replace("+00:00", "Z"))

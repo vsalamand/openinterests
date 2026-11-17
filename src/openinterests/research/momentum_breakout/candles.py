@@ -25,7 +25,7 @@ from collections import deque
 from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
-from openinterests.research.paper.market import Unavailable, post_json
+from openinterests.market.hl_info import Unavailable, post_json
 
 INTERVAL_MS = {"1m": 60_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "12h": 43_200_000,
                "1d": 86_400_000}

@@ -8,8 +8,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import markets_facts as mf
-from openinterests.research.strategies import markets_sources as ms
+from openinterests.market import markets_facts as mf
+from openinterests.market import markets_sources as ms
 
 H = 3_600_000
 NOW = 1_793_000_000_000 // (24 * H) * (24 * H) + 30 * 60_000

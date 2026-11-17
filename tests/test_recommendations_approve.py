@@ -24,7 +24,7 @@ OPEN = {"open": True, "account": "0x" + "a" * 40}
 def capture_at(root, t_ms, **marks):
     """The capture's Mainnet marks, as `capture.latest` reads them."""
     import gzip
-    from openinterests.research.momentum_breakout import capture
+    from openinterests.market import capture
     root.mkdir(parents=True, exist_ok=True)
     with gzip.open(root / f"{capture.PREFIX}{capture._day(t_ms)}{capture.SUFFIX}", "at") as f:
         f.write(json.dumps({"t_ms": t_ms, "ctx": {c: [None, m, None, None, "1e7"] for c, m in marks.items()}}) + "\n")
@@ -174,7 +174,7 @@ def test_the_page_reads_testnet_once_for_a_few_seconds_and_the_capture_once_per_
     """Vincent, 2026-10-11: the web's trade button lagged (1.3 s on the VPS: two full Testnet reads, two capture
     reads per page). One Testnet read serves for TESTNET_FRESH_MS, dated when read; the capture is re-read only
     when its file changes."""
-    from openinterests.research.momentum_breakout import capture
+    from openinterests.market import capture
     s = Scene(tmp_path)
     calls = []
     #: THE NETWORK ITSELF (`_reader`): a display's answers are cached before it (2026-11-03, every display read)

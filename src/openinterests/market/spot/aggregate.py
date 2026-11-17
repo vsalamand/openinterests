@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
 
-from openinterests.research.spot import coinbase_trades, lists, store
+from openinterests.market.spot import coinbase_trades, lists, store
 
 BINANCE, COINBASE = "binance-spot", "coinbase"
 NAME = {BINANCE: "Binance spot", COINBASE: "Coinbase"}

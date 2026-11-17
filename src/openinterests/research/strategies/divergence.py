@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from . import binance
+from openinterests.market import binance
 
 D = Decimal
 PASS, FAIL, UNDECIDABLE = "pass", "fail", "undecidable"

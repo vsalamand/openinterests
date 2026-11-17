@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from .capture import FIRST, market_of
+from openinterests.market.capture import FIRST, market_of
 
 BASE_TAKER = Decimal("0.00045")
 UNCONFIRMED = ("reference fee not confirmed: whether the market's collateral is an aligned "

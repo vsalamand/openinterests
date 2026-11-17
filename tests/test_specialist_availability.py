@@ -13,7 +13,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.paper import derive as dv
+from openinterests.simulation import derive as dv
 from openinterests.specialists import availability as A
 from openinterests.specialists import families, preview, replay, scenario
 from openinterests.specialists import value_pullback as VP
@@ -177,7 +177,7 @@ class _MarcheSansFunding:
                 "current_open": None, "t_read": now, "source": "test"}
 
     def funding(self, start):
-        from openinterests.research.paper.market import Unavailable
+        from openinterests.market.hl_info import Unavailable
         raise Unavailable("fundingHistory: URLError")
 
 

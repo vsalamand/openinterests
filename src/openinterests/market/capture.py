@@ -37,7 +37,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from openinterests.research.paper.market import Unavailable, post_json
+from openinterests.market.hl_info import Unavailable, post_json
 
 SOURCE = "metaAndAssetCtxs"
 #: The five values kept, in this order.

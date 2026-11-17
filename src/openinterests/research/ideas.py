@@ -338,8 +338,10 @@ def diagnose(root, fields: dict, *, now_ms: int) -> dict:
     "data_ms": [first, last] instants of the data, "close_ms", "conditions", "trigger", "list": [{coin, trigger}]}`.
     No idea created, nothing saved, nothing read from the network; rules outside the parts said (`{"say"}`)."""
     from dataclasses import replace
-    from openinterests.research.momentum_breakout import capture, columns
-    from openinterests.research.strategies import daily_cache, markets_facts as mf, starting
+    from openinterests.market import capture
+    from openinterests.research.momentum_breakout import columns
+    from openinterests.market import daily_cache, markets_facts as mf
+    from openinterests.research.strategies import starting
     try:
         rules = starting.simple_rules(fields)
     except ValueError as exc:

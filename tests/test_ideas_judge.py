@@ -12,7 +12,8 @@ import pytest
 from openinterests.research import ideas
 from openinterests.research.momentum_breakout import campaign
 from openinterests.research.strategies import composer, document as doc, engine, evaluate as ev
-from openinterests.research.strategies import markets_facts as mf, starting, store
+from openinterests.market import markets_facts as mf
+from openinterests.research.strategies import starting, store
 
 H, H4 = 3_600_000, 4 * 3_600_000
 C = 1_762_948_800_000                                  # a 4h close, 12:00 UTC
@@ -316,7 +317,7 @@ def test_an_idea_judged_too_late_is_never_shown_from_the_first_render_before_any
 
 def _preview_root(tmp_path, monkeypatch, at):
     import json
-    from openinterests.research.momentum_breakout import capture
+    from openinterests.market import capture
     (tmp_path / mf.FILE).write_text(json.dumps({"markets": {
         "X": {"price_change": {"24h": "2.1"}, "spot_cvd_pct": {"24h": "3.9"}, "cvd_perps": {"24h": "-8800000"},
               "volume_spot": {"24h": "27100000"}},

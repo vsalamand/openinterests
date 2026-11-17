@@ -32,8 +32,8 @@ from openinterests.research.machine.l4.telegram_transport import (  # noqa: E402
 from openinterests.research.momentum_breakout import pages as mb_pages  # noqa: E402
 from openinterests.research.momentum_breakout import trades as mb_trades  # noqa: E402
 from openinterests.research.paper import dashboard  # noqa: E402
-from openinterests.research.paper import derive as dv  # noqa: E402
-from openinterests.research.paper.market import Market  # noqa: E402
+from openinterests.simulation import derive as dv  # noqa: E402
+from openinterests.market.hl_info import Market  # noqa: E402
 import hashlib  # noqa: E402
 import time  # noqa: E402
 
@@ -103,7 +103,8 @@ def render_live(snap, paper_dir) -> None:
     """The pilot's render: the five pages of the live snapshot, now — its capture reads sharing one
     decompression per day file (`capture.memo`)."""
     from contextlib import nullcontext
-    from openinterests.research.momentum_breakout import account_files, capture
+    from openinterests.research.momentum_breakout import account_files
+    from openinterests.market import capture
     TIMES.clear()
     #: THE RENDER NAMES THE TRADER'S ACCOUNT, ITS FILES WITH IT (plan A2, lot L2) — every verb that renders, `run` and
     #: `site` alike; none on a bare layout holding data
@@ -120,7 +121,7 @@ def refresh_spot() -> None:
     """THE SPOT VALUES THE PAGES SHOW, read again once they are written (2026-10-14: never in the render): the
     markets the render asked, within `spot.live.REFRESH_BUDGET_S`; the next minute's pages show them."""
     try:
-        from openinterests.research.spot import live
+        from openinterests.market.spot import live
         racine = mb_pages.momentum_root(os.environ)
         if racine:
             live.refresh(racine, now_ms=int(time.time() * 1000))
@@ -147,7 +148,7 @@ def _render_live(snap, paper_dir) -> None:
     #: trade, the trailing state, the live price) — with their Testnet trade.
     if live:
         try:
-            from openinterests.research.momentum_breakout import capture
+            from openinterests.market import capture
             from openinterests.research.strategies import engine, trade_top, words
             dexes = engine.tradable_dexes(live["root"], capture.latest(live["root"], now_ms=int(maintenant * 1000)))
             with _timed("momentum"):

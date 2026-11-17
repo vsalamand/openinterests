@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from openinterests.research.spot import aggregate as ag
-from openinterests.research.spot import store
+from openinterests.market.spot import aggregate as ag
+from openinterests.market.spot import store
 
 H = 3_600_000
 T0 = 1_791_878_400_000                                      # 2026-10-13 08:00 UTC

@@ -13,8 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.paper import model, strategy_ema
-from openinterests.research.paper.market import Market, Unavailable
+from openinterests.research.paper import model
+from openinterests.simulation import strategy_ema
+from openinterests.market.hl_info import Market, Unavailable
 from openinterests.research.paper.model import D, HOUR_S, LONG, SHORT
 
 RACINE = Path(__file__).resolve().parents[1]

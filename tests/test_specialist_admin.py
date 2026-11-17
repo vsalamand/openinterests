@@ -8,7 +8,7 @@ token; a request whose Host is not the loopback is refused.
 from __future__ import annotations
 
 from openinterests.research.paper import dashboard
-from openinterests.research.paper.market import Market
+from openinterests.market.hl_info import Market
 from openinterests.specialists import store
 from openinterests.specialists.admin import Admin, handler_for
 from tests.test_specialist_demo import MAINTENANT

@@ -1067,7 +1067,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
 
 def _spot_market(coin: str) -> bool:
     """A Binance spot market for the coin (the spot CVD's venue), as the asset page reads it."""
-    from openinterests.research.spot import lists
+    from openinterests.market.spot import lists
     return bool(lists.source(coin, "binance-spot"))
 
 

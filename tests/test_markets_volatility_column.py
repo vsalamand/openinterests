@@ -9,8 +9,8 @@ import re
 from decimal import Decimal as D
 
 from openinterests.research.momentum_breakout import asset_page, chart, columns, markets_filters
-from openinterests.research.strategies import daily_cache
-from openinterests.research.strategies import markets_facts as mf
+from openinterests.market import daily_cache
+from openinterests.market import markets_facts as mf
 
 from tests.test_markets_columns import BASES, CAP, FACTS, text
 from tests.test_markets_facts import NOW, Reader, perps_rows, spot_rows

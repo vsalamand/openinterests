@@ -11,9 +11,9 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.strategies import binance
+from openinterests.market import binance
 from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import markets_facts as mf
+from openinterests.market import markets_facts as mf
 
 H, DAY = 3_600_000, 86_400_000
 #: A MONDAY 00:00 UTC (1970-01-05 was one): the weeks below start there

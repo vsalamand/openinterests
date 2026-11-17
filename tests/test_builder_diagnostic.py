@@ -28,7 +28,7 @@ def test_at_any_time_the_funnel_conditions_then_trigger_its_markets_and_the_data
 
 def test_a_condition_not_read_is_no_data_never_a_no(tmp_path, monkeypatch):
     import json
-    from openinterests.research.strategies import markets_facts as mf
+    from openinterests.market import markets_facts as mf
     _preview_root(tmp_path, monkeypatch, C + 20 * 60_000)
     doc = json.loads((tmp_path / mf.FILE).read_text())
     del doc["markets"]["Z"]["cvd_perps"]
@@ -128,7 +128,7 @@ def test_every_market_is_said_at_the_panel_s_one_close_and_stale_facts_are_no_da
     """Independent review of 536b91b2, finding 1: Z read before the close shown was counted at the previous close under
     the new one's name; facts two days old counted as « now »."""
     import json
-    from openinterests.research.strategies import markets_facts as mf
+    from openinterests.market import markets_facts as mf
     _preview_root(tmp_path, monkeypatch, C + 20 * 60_000)
     doc = json.loads((tmp_path / mf.FILE).read_text())
     doc["at"]["Z"] = C - 10 * 60_000                         # read before the 12:00 close: no trigger said at 12:00

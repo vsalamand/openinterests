@@ -9,7 +9,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.spot import live as pos
+from openinterests.market.spot import live as pos
 
 H4 = 4 * 3_600_000
 NOW = 1791898800000                                         # 13 Oct 14:20 UTC

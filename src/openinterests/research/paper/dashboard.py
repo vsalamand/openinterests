@@ -876,7 +876,7 @@ def test_site(driver_bytes: bytes, driver_sha: str) -> dict:
     """The TEST scenarios under `test/`: the synthetic journal — both driver
     versions, a target reached, a stop, a rejection, an expiry, an
     invalidation, a current status unknown — and its paused variant."""
-    from . import fixtures
+    from openinterests.simulation import fixtures
     snap = fixtures.snapshot(driver_bytes=driver_bytes)
     ctx = context(rendered=snap["generated_at"], driver_sha=driver_sha,
                   fixture="rare journeys")

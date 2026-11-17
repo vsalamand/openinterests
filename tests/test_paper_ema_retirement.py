@@ -9,7 +9,7 @@ written in the journal is rewritten.
 from __future__ import annotations
 
 from openinterests.research.machine.l4 import registry
-from openinterests.research.paper import derive as dv
+from openinterests.simulation import derive as dv
 from openinterests.research.paper.model import driver_path
 from tests.paper_scene import Scene, closes_exit_rule, closes_flip, tick_of
 

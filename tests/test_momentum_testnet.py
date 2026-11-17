@@ -15,7 +15,8 @@ import json
 from pathlib import Path
 
 from openinterests.research.momentum_breakout import follow, pages, record as rec
-from openinterests.research.paper import dashboard, fixtures
+from openinterests.research.paper import dashboard
+from openinterests.simulation import fixtures
 from openinterests.research.paper.model import driver_path
 
 EXAMPLE = json.loads((Path(__file__).parent / "fixtures" / "momentum" /

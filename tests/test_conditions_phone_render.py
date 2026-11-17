@@ -22,7 +22,8 @@ from pathlib import Path
 import pytest
 
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import capture as cap, chart, market, trade_view, trader, ui
+from openinterests.market import capture as cap
+from openinterests.research.momentum_breakout import chart, market, trade_view, trader, ui
 from openinterests.research.strategies import trade_top
 from tests import test_trade_page_conditions_reference as ref
 from tests.test_recommendations_surfaces import rec

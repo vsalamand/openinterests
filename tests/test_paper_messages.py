@@ -15,8 +15,8 @@ import pytest
 from openinterests.research.machine.execution import ExecutionRefusal
 from openinterests.research.machine.l4 import rendering as R
 from openinterests.research.machine.l4.intention import sealed
-from openinterests.research.paper import derive as dv
-from openinterests.research.paper import engine
+from openinterests.simulation import derive as dv
+from openinterests.simulation import engine
 from openinterests.research.paper import telegram_text as tt
 from openinterests.research.paper.model import driver
 

@@ -55,7 +55,7 @@ from __future__ import annotations
 from collections import Counter
 from decimal import ROUND_HALF_EVEN, Decimal
 
-from openinterests.research.paper.strategy_ema import ema
+from openinterests.simulation.strategy_ema import ema
 
 from . import fees as _fees
 from . import record

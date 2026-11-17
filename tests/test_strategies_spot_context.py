@@ -9,7 +9,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.strategies import binance, catalogue
+from openinterests.market import binance
+from openinterests.research.strategies import catalogue
 from openinterests.research.strategies import divergence as dv
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import evaluate as ev

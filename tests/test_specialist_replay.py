@@ -12,7 +12,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.paper.market import Unavailable
+from openinterests.market.hl_info import Unavailable
 from openinterests.specialists import range_reclaim as RR
 from openinterests.specialists import replay, store
 from openinterests.specialists.admin import Admin

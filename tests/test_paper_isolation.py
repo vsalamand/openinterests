@@ -23,12 +23,15 @@ from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
 from openinterests.research.machine.l4.deciding import Decideur
 from openinterests.research.machine.l4.intention import sealed
 from openinterests.research.machine.l4.proposal import Proposer
-from openinterests.research.paper import derive as dv
+from openinterests.simulation import derive as dv
 from openinterests.research.paper.model import L4_STRATEGY, driver, utc
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys
 
 T = 1_790_078_460
 PAPIER = Path(__file__).resolve().parents[1] / "src/openinterests/research/paper"
+#: THE PAPER MODULES MOVED BY THE CODE ORGANISATION'S STEP 2 (`docs/machine/ORG-STEP-2.md`): still the paper
+#: package's, still guarded
+MOVED = [*sorted((PAPIER.parents[1] / "simulation").glob("*.py")), PAPIER.parents[1] / "market" / "hl_info.py"]
 
 
 class Espion:
@@ -99,7 +102,7 @@ INTERDITS = ("hl_transport", "wiring", "hyperliquid", "eth_account",
 
 
 def test_the_paper_package_imports_no_order_path_and_no_decision_writer():
-    for fichier in sorted(PAPIER.glob("*.py")):
+    for fichier in [*sorted(PAPIER.glob("*.py")), *MOVED]:
         arbre = ast.parse(fichier.read_text())
         for noeud in ast.walk(arbre):
             if isinstance(noeud, ast.ImportFrom):

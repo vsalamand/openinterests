@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.spot import lists  # noqa: E402
+from openinterests.market.spot import lists  # noqa: E402
 
 HL = "https://api.hyperliquid.xyz/info"
 METHOD = {

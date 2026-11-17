@@ -13,7 +13,8 @@ from html import unescape
 import pytest
 
 from openinterests.research import ideas
-from openinterests.research.momentum_breakout import capture, idea_card, ui
+from openinterests.market import capture
+from openinterests.research.momentum_breakout import idea_card, ui
 from openinterests.research.strategies import ideas_page, pages, playbook, store
 from tests.test_ideas_asset import _idea
 from tests.account_scene import mine

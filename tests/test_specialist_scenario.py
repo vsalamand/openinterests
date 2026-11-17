@@ -16,8 +16,8 @@ import pytest
 
 from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4 import service as S
-from openinterests.research.paper import derive as dv
-from openinterests.research.paper.market import Market
+from openinterests.simulation import derive as dv
+from openinterests.market.hl_info import Market
 from openinterests.research.paper.model import utc
 from openinterests.research.paper.pilot import Pilot
 from openinterests.specialists import range_reclaim as RR
@@ -191,7 +191,7 @@ def test_a_named_scenario_is_refused_outside_the_demonstration(tmp_path):
 def test_a_trade_across_utc_days_is_priced_with_each_days_declared_rate():
     """The engine prices each execution with a read of its own UTC day: a
     scenario spanning two days carries one declared rate per day."""
-    from openinterests.research.paper import engine
+    from openinterests.simulation import engine
     jour = SCEN["signal_ts"] - SCEN["signal_ts"] % 86400
     frais = [{"rate": "0.0004", "address": "declared", "t_read": jour, "source": "declared"},
              {"rate": "0.0006", "address": "declared", "t_read": jour + 86400, "source": "declared"},

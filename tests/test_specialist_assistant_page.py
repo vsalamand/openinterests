@@ -175,7 +175,7 @@ def test_a_session_writes_no_product_journal(tab, tmp_path):
 
 class _SansBougies(Marche):
     def candles(self, now, lookback):
-        from openinterests.research.paper.market import Unavailable
+        from openinterests.market.hl_info import Unavailable
         if lookback < 1000:
             raise Unavailable("candleSnapshot: timeout")
         return super().candles(now, lookback)

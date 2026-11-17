@@ -24,7 +24,7 @@ def test_the_entry_point_runs_the_trades_alone():
     names = {n.module for n in ast.walk(ast.parse(SCRIPT.read_text())) if isinstance(n, ast.ImportFrom)}
     imported = {a.name for n in ast.walk(ast.parse(SCRIPT.read_text())) if isinstance(n, ast.ImportFrom)
                 for a in n.names}
-    assert "openinterests.research.spot" in names and imported & {"binance", "coinbase"} == set()
+    assert "openinterests.market.spot" in names and imported & {"binance", "coinbase"} == set()
     assert "coinbase_trades" in imported
 
 
