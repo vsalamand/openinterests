@@ -251,15 +251,15 @@ Object.keys(F).forEach(function(k){F[k]=Q.get(k)==="1"?1:0;});if(location.hash==
 function own(p,root){var f=(p.strategies||{}).followed||[],m=(p.strategies||{}).mine||[];
  Array.prototype.forEach.call(root.querySelectorAll(".slr[data-sid]:not(.old)"),function(r){var id=r.dataset.sid,b=r.querySelector("[data-follow]");
   r.dataset.mine=m.indexOf(id)>=0?"1":"0";if(b)paint(b,f.indexOf(id)>=0);else r.dataset.followed=f.indexOf(id)>=0?"1":"0";});}
-var SPG=document.querySelector(".spg"),SRC=SPG?SPG.innerHTML:"",EXTRA="",CAT=null,PARTED=false,ACC=null,CACC=null;
+var SPG=document.querySelector(".spg"),SRC=SPG?SPG.innerHTML:"",EXTRA="",CAT=null,ACC=null,CACC=null;
 //: THE OWNER'S STRATEGIES NEVER SAVED (`library.own_rows`, from the editor): each in its place by its name, simple first
 function place(root){var L=root.querySelector('.slib[data-list="library"]');if(!L||!EXTRA)return;var t=document.createElement("div");t.innerHTML=EXTRA;
  [].slice.call(t.children).forEach(function(r){if(L.querySelector('.slr[data-sid="'+r.dataset.sid+'"]'))return;var old=r.classList.contains("old"),
   n=r.querySelector(".sln a").textContent.toLowerCase(),b=[].filter.call(L.querySelectorAll(".slr"),function(x){var o=x.classList.contains("old");
    return o&&!old||o===old&&x.querySelector(".sln a").textContent.toLowerCase()>n;})[0];L.insertBefore(r,b||L.querySelector(".slnone"));});
  var e=L.querySelector(".slnone");if(e)e.hidden=true;}
-window.oiOwnPart={fill:function(p){if(p&&p.account){ACC=p.account;if(CACC&&CACC!==ACC){CAT=null;EXTRA="";CACC=null;}}
- if(p&&SPG){var n=document.createElement("div");n.innerHTML=SRC;place(n);own(p,n);correct(n,false);SPG.innerHTML=n.innerHTML;PARTED=true;}apply();}};
+window.oiOwnPart={fill:function(p){ACC=p&&p.account||null;if(SPG){var n=document.createElement("div");n.innerHTML=SRC;
+ if(mine())place(n);if(p)own(p,n);correct(n,false);SPG.innerHTML=n.innerHTML;}apply();}};
 //: THE EDITOR'S STATES, KEPT (Codex on cda38df1): which strategy left the library or came back, applied whenever the
 //: page is written again — the account's part may come after them; ITS FOLLOWS ONLY UNTIL A PART SAYS THEM (Codex on
 //: 87f2e196: the latest part's, read each minute, never this first answer's)
@@ -267,12 +267,13 @@ function correct(root,follows){if(!CAT)return;[].forEach.call(root.querySelector
   list=r.closest(".slib").dataset.list;if(r.classList.contains("old"))return;
   var gone=!st||(list==="archived")!==!!st.archived;if(gone)r.setAttribute("data-gone","");else r.removeAttribute("data-gone");
   var b=r.querySelector("[data-follow]");if(follows&&b&&st)paint(b,st.followed);});}
-//: THE EDITOR'S ANSWER IS ITS ACCOUNT'S (Codex on 3611a104): beside another account's part — a sign-in between the two
-//: requests —, never used
-function same(a){return !ACC||!a||ACC===a;}
+//: THE EDITOR'S ANSWER IS ITS ACCOUNT'S (Codex on 3611a104, 62c58e7c): its owner's rows and its follows only beside that
+//: account's part, in place — never before it, never beside another account's or a visitor's; what left the library
+//: (archived, deleted: the store's, nobody's) marked at once
+function mine(){return !!ACC&&ACC===CACC;}
 fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j||!j.library)return;
- if(!same(j.account))return;CAT=j.library;CACC=j.account||null;
- if(j.rows&&j.rows.library){EXTRA=j.rows.library;place(document);}correct(document,!PARTED);apply();}).catch(function(){});
+ CAT=j.library;CACC=j.account||null;EXTRA=(j.rows&&j.rows.library)||"";
+ if(mine())place(document);correct(document,false);apply();}).catch(function(){});
 })();</script>"""
 
 CSS = """<style>

@@ -77,8 +77,8 @@ class Scene:
         """The held answers, in the order they were asked."""
         for r in self.held:
             path_ = r.request.url[len(SITE):].split("?")[0]
-            body = self.answer[1] if path_ == "api/account/part" else self.catalogue
-            r.fulfill(status=200, body=json.dumps(body), content_type="application/json")
+            status, body = self.answer if path_ == "api/account/part" else (200, self.catalogue)
+            r.fulfill(status=status, body=json.dumps(body), content_type="application/json")
         self.held = []
 
     def render(self):
@@ -307,6 +307,23 @@ def test_another_account_s_part_between_two_minutes_reads_the_page_anew(tmp_path
     s.answer = (200, dict(PART, account="0x" + "b7" * 20))
     p.clock.run_for(61_000)
     p.wait_for_function("window.__kept === undefined", timeout=8000)
+    _filled(p)
+    p.wait_for_timeout(300)
+    assert "Zz owner only" not in p.content()
+
+
+@pytest.mark.parametrize("first", ["part", "catalogue"])
+def test_a_visitor_never_gets_the_owner_s_rows_whatever_answers_first(tmp_path, browser, first):
+    """Codex on 62c58e7c: the editor answered for the owner, the session ended before the part said 401: none of the
+    owner's rows on the visitor's page."""
+    s = Scene(tmp_path)
+    s.catalogue = {"strategies": [], "library": {}, "rows": {"library": UNSAVED_ROW}, "account": ADDR}
+    s.answer = (401, {"say": "Not signed in."})
+    s.hold_part, s.hold_catalogue = first == "catalogue", first == "part"
+    p = s.open(browser, path="strategies/library/", watch=False)
+    p.wait_for_timeout(500)
+    s.hold_part = s.hold_catalogue = False
+    s.release()
     _filled(p)
     p.wait_for_timeout(300)
     assert "Zz owner only" not in p.content()
