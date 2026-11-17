@@ -15,7 +15,8 @@ simple strategy says of a market at the close its trigger happened — a directi
 - A close judged « no » is never judged again; a close with something not read is judged again at the market's next
   pass while that pass still covers the close (`COVER_MS`).
 
-Written under `<root>/trade-ideas/ideas.json` by the hourly facts pass's script alone, market by market; read by the pages.
+Written under `<root>/trade-ideas/ideas.json` by the hourly facts pass's script alone — at once when its ideas change,
+a market's other records at the pass's end (`PENDING`); read by the pages.
 OUTSIDE THE ORDER PATH, as the observed records (`observed.py`): no module of the trader's closure imports this one or
 reads its folder (tests/test_ideas_judge.py)."""
 from __future__ import annotations
@@ -46,6 +47,12 @@ LATE = "late"
 #: A CLOSE IS JUDGED BY THE PASS THAT COVERS IT, from the market's own instant: the pass at :20 after the close, which
 #: reaches its last market by about :14 the hour after (54 minutes, its deadline) — 75 minutes after the close at most
 COVER_MS = 75 * 60_000
+#: THE BOOK WRITTEN WHEN ITS IDEAS CHANGE, NOT AFTER EACH MARKET (A6 plan, lot 7; A8 load bench, L1: 350 rewrites of the
+#: whole book a pass): an idea born, ended or forgotten (`KEEP_ENDED_MS`) is written at once, as before — the pages read
+#: the same ideas at every moment —; a market's other records (its closes judged, and how) wait for the next write or
+#: the pass's end in `PENDING`, appended market by market, which the Builder's Check reads with the book (`check`) and
+#: the next judge replays (`recover`): a pass stopped between two writes of the book loses nothing it judged
+PENDING = ".ideas.pending.jsonl"
 
 
 def receivable(close_ms: int, at_ms: int) -> bool:
@@ -107,16 +114,64 @@ def load(root) -> dict:
             "how": dict(got.get("how") or {})}
 
 
+def forgotten(book: dict, *, now_ms: int) -> frozenset:
+    """The ideas a write of the book at `now_ms` leaves out: ended more than `KEEP_ENDED_MS` before."""
+    return frozenset(k for k, v in book["ideas"].items()
+                     if v.get("end") and now_ms - int(v["end"]["at_ms"]) > KEEP_ENDED_MS)
+
+
 def save(root, book: dict, *, now_ms: int) -> None:
     """The book written whole, atomically; ended ideas older than `KEEP_ENDED_MS` dropped."""
-    keep = {k: v for k, v in book["ideas"].items()
-            if not v.get("end") or now_ms - int(v["end"]["at_ms"]) <= KEEP_ENDED_MS}
+    gone = forgotten(book, now_ms=now_ms)
+    keep = {k: v for k, v in book["ideas"].items() if k not in gone}
     p = _path(root)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(f".{p.name}.tmp")
     tmp.write_text(json.dumps({"schema": SCHEMA, "ideas": keep, "judged": book["judged"], "how": book.get("how") or {}},
                               separators=(",", ":")))
     os.replace(tmp, p)
+
+
+def _pending(root) -> Path:
+    return Path(root) / DIR / PENDING
+
+
+def _replayed(root) -> tuple:
+    """`(book, the instant of its last record pending or None)`: the book (`load`) with the records the judge appended
+    since its last write replayed in order (`PENDING`: a record per market, its ideas and closes as they were then).
+    The records read first: a book written meanwhile holds them all, so they never take it back. A record cut by a stop
+    is skipped — the market being written then, as a write of the book cut by a stop."""
+    try:
+        lines = _pending(root).read_bytes().splitlines()
+    except OSError:
+        lines = []
+    book, last = load(root), None
+    for line in lines:
+        try:
+            got = json.loads(line)
+            at, parts = int(got["t"]), {k: dict(got.get(k) or {}) for k in ("ideas", "judged", "how")}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        for k, v in parts.items():
+            book[k].update(v)
+        last = at
+    return book, last
+
+
+def recover(root) -> dict:
+    """THE BOOK AS ITS LAST PASS LEFT IT, with what that pass judged after its last write (`_replayed`), written whole
+    — at the last record's instant, as that market's own write would have been (`save`) —, the records then dropped;
+    a write refused keeps them for the next one. The book returned is the one written, as `load` reads it."""
+    book, last = _replayed(root)
+    try:
+        if last is not None:
+            save(root, book, now_ms=last)
+            gone = forgotten(book, now_ms=last)
+            book["ideas"] = {k: v for k, v in book["ideas"].items() if k not in gone}
+        _pending(root).unlink(missing_ok=True)
+    except OSError:
+        logging.getLogger(__name__).exception("trade ideas: the records pending not written to the book")
+    return book
 
 
 def live(book: dict, *, strategies: "set | None" = None) -> list:
@@ -451,19 +506,26 @@ def check(root, body: dict, *, now_ms: int) -> dict:
     if not vs:
         return out
     unit = vs[-1]["result"]["composition"]["configuration"]["timeframe"]
-    return dict(out, produced=dict(produced(load(root), ident, unit=unit, now_ms=now_ms), saved=vs[-1].get("version"),
+    #: WITH THE RECORDS PENDING (`PENDING`): the closes judged so far in the pass running, as when it wrote each market
+    return dict(out, produced=dict(produced(_replayed(root)[0], ident, unit=unit, now_ms=now_ms),
+                                   saved=vs[-1].get("version"),
                                    active=ident in store.observed(root)))
 
 
 class Judge:
-    """One facts pass's judge: the active simple strategies read once, the book written after each market; the market's
-    row of Markets' facts built as Markets builds it (`columns.facts`), on the capture current at the market's instant."""
+    """One facts pass's judge: the active simple strategies read once; the book as its last pass left it (`recover`);
+    each market's change appended to `PENDING`, the book written whole when its ideas change — an idea born, ended or
+    forgotten — and at the pass's end (`flush`); the market's row of Markets' facts built as Markets builds it
+    (`columns.facts`), on the capture current at the market's instant."""
 
     def __init__(self, root, docs: list, *, sizes, latest, bases_at, now_ms: int):
         self.root, self.docs, self.sizes = root, docs, sizes
         self.latest, self.bases_at = latest, bases_at
-        self.book, self.cap, self.bases = load(root), None, None
+        self.book, self.cap, self.bases = recover(root), None, None
         self.born, self.ended = [], []
+        #: the instant of the last market whose change the book file lacks (None: it lacks none); the ideas the file
+        #: leaves out of the book — none, as just read
+        self.due, self.gone = None, frozenset()
 
     def _capture(self, t: int):
         from openinterests.research.momentum_breakout import columns
@@ -484,8 +546,32 @@ class Judge:
         out = update(self.book, self.docs, r, self.row(coin, got, t), sz=sz, now_ms=t)
         self.born += out["born"]
         self.ended += out["ended"]
-        if out["born"] or out["ended"] or out["why"]:
-            save(self.root, self.book, now_ms=t)
+        if not (out["born"] or out["ended"] or out["why"]):
+            return
+        #: THE MARKET'S CHANGE, KEPT FIRST: its ideas born or ended, its closes judged and how, as they are now
+        keys = [f"{d['id']}|{coin}" for d in self.docs]
+        rec = {"t": int(t), "ideas": {i: self.book["ideas"][i] for i in out["born"] + out["ended"]},
+               "judged": {k: self.book["judged"][k] for k in keys if k in self.book["judged"]},
+               "how": {k: self.book["how"][k] for k in keys if k in (self.book.get("how") or {})}}
+        p = _pending(self.root)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with open(p, "ab") as f:
+            #: a line of its own, even after a record cut by a stop
+            f.write(b"\n" + json.dumps(rec, separators=(",", ":")).encode())
+        self.due = int(t)
+        #: THE IDEAS THE PAGES READ, AS AFTER EACH MARKET BEFORE: written at once when one is born, ends or is forgotten
+        if out["born"] or out["ended"] or forgotten(self.book, now_ms=self.due) != self.gone:
+            self.flush()
+
+    def flush(self) -> None:
+        """The book written whole when it lacks a market's change — as that market's own write would have been, at its
+        instant (`save`) —, then the records pending dropped."""
+        if self.due is None:
+            return
+        save(self.root, self.book, now_ms=self.due)
+        self.gone = forgotten(self.book, now_ms=self.due)
+        self.due = None
+        _pending(self.root).unlink(missing_ok=True)
 
 
 # -- the notification (Trade Ideas mandate §5.6) --------------------------------------------------------------------
