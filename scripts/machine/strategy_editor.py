@@ -180,6 +180,11 @@ def checker(root, *, clock=time.time, check=None):
     run = check or (lambda body, now_ms: ideas.check(root, body, now_ms=now_ms))
 
     def go(body: dict) -> dict:
+        from openinterests.research.momentum_breakout import idea_list
+        #: A STRATEGY IT MAY NOT READ IS NONE (plan A6, lot 9; Codex adversarial review of the opening): another's
+        #: archived or never-saved id lends no production, answered as an id that does not exist
+        if body.get("id") is not None and body.get("id") not in idea_list.allowed(root):
+            body = {k: v for k, v in body.items() if k != "id"}
         if not lock.acquire(blocking=False):
             raise ed.Refused(CHECK_BUSY)
         try:
