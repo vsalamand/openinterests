@@ -103,6 +103,10 @@ def refs(out: Path, widths, *, folders=REFS, patience_s: float = 5.0) -> int:
     from playwright.sync_api import sync_playwright
     sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
     from openinterests.research.momentum_breakout import ui
+    #: A FRESH FOLDER ONLY (Codex on b34ff2c8): an earlier run's image never stands for one this run did not take
+    if out.is_dir() and any(out.glob("*.png")):
+        print(f"{out} holds earlier screenshots: name a new folder")
+        return 2
     out.mkdir(parents=True, exist_ok=True)
     pages = sorted(p for d in folders for p in (ROOT / d).glob("*.html"))
     assets = ui.assets()
@@ -111,6 +115,8 @@ def refs(out: Path, widths, *, folders=REFS, patience_s: float = 5.0) -> int:
         b = _browser(pw, STEADY)
         for w in widths:
             p = b.new_page(viewport={"width": w, "height": 900}, reduced_motion="reduce")
+            #: EACH PAGE OPENS ON AN EMPTY DEVICE: nothing a former page kept (a tab, a filter, a scroll) read by the next
+            p.add_init_script("try{localStorage.clear();sessionStorage.clear();}catch(e){}")
             p.clock.install(time=FROZEN_MS)
             p.clock.pause_at(FROZEN_MS)
             cur = {}
@@ -138,14 +144,18 @@ def refs(out: Path, widths, *, folders=REFS, patience_s: float = 5.0) -> int:
             for f in pages:
                 cur["html"], cur["api"] = f.read_text(), doubles(f)
                 stem = f"{f.parent.name}-{f.stem}-{w}"
+                #: NEVER AN UNFILLED PAGE SHOT (Codex on b34ff2c8): none of its images, its menus' included
                 if not show():
                     unfilled.append(stem)
+                    continue
                 p.screenshot(path=str(out / f"{stem}.png"), full_page=True)
                 shots += 1
                 for name, sel in MENUS:
                     if not p.locator(sel + " >> visible=true").count():
                         continue
-                    show()
+                    if not show():
+                        unfilled.append(f"{stem}-{name}")
+                        continue
                     p.locator(sel + " >> visible=true").first.click()
                     p.wait_for_timeout(250)
                     p.screenshot(path=str(out / f"{stem}-{name}.png"), full_page=True)
