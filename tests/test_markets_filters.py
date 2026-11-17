@@ -14,6 +14,10 @@ from openinterests.research.momentum_breakout import columns, markets_filters as
 
 from tests.test_markets_columns import BASES, CAP, FACTS, text
 
+#: THEIR MARKETS IS THE ACCOUNT'S OWN RENDER, NO COMMON PAGE (plan A3, lot 2): read at once as it opens, never waited
+pytestmark = pytest.mark.part_unwaited
+
+
 FOUR = dict(FACTS, markets={**FACTS["markets"],
                             "BTC": dict(FACTS["markets"]["BTC"], price_change={"24h": "2.04", "4h": "-1.5"}),
                             "SUI": dict(FACTS["markets"]["SUI"], price_change={"24h": "4.47", "4h": "0.5"}),

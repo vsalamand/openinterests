@@ -13,7 +13,8 @@ from openinterests.research import ideas
 from openinterests.research.strategies import pages
 from tests.test_ideas_judge import C, _born
 from tests.test_ideas_judge import NOW as NOW_ISO
-from tests.test_parcours_common import pinned
+from tests.test_parcours_common import pinned, pinned_part
+from tests.test_strategies_ideas_references import part
 
 HERE = Path(__file__).parent / "fixtures" / "ideas" / "web"
 
@@ -40,6 +41,8 @@ def states(tmp_path) -> dict:
 def test_each_surface_reads_as_its_validated_reference(tmp_path):
     for name, text in states(tmp_path).items():
         pinned(f"{name}.html", text, "../ideas/web")
+    #: LIBRARY EVERYBODY'S (plan A3, lot 2): its account part beside it
+    pinned_part("library-list.part.json", part(tmp_path), "../ideas/web")
 
 
 def test_no_surface_changes_without_vincent_s_validation():

@@ -85,9 +85,12 @@ def test_positions_lists_a_recommendation_s_position_on_the_page_rendered_every_
     columns.save_view(s.tn.sc.root, "overview")              # a view that ranks every market (Explore opens a new profile)
     files = s.site()
     assert re.findall(r'data-coin="([^"]+)" data-kind="held"', files["portfolio/index.html"]) == ["COINB"]
-    #: and Markets says it on its market's row, opening its asset's page, its trade followed there (arbitrages G, L)
-    assert re.search(r'<a class="row cr" href="/asset/coinb/[^"]*" data-net="main" data-coin="COINB">.*?<span class="pill side">Long</span>',
-                     files["index.html"])
+    #: and Markets says it on its market's row (arbitrages G, L): the account's part's words, the page everybody's — its
+    #: rows open their asset's page, its trade followed there (plan A3, lot 2)
+    from openinterests.research.momentum_breakout import account_files, pages
+    with account_files.account(account_files.configured(s.tn.sc.root)):
+        assert pages.account_part(s.tn.sc.root, s.tn.sc.approval)["markets"]["states"].get("COINB") == "Long"
+    assert '"COINB":{' in files["index.html"]
 
 
 # -- 3. Long and short at a glance ---------------------------------------------------------------------------

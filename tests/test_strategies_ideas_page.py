@@ -90,7 +90,7 @@ def test_strategies_shows_ideas_and_the_library_moves_to_its_own_address(tmp_pat
                                                                          ("strategies/library/", "Library")]
         assert re.search(rf'aria-current="page">{on}</a>', seg)
     assert "strategies/library/" in playbook.addresses(tmp_path)
-    assert 'class="slib"' in playbook.page_at(tmp_path, "/strategies/library/")
+    assert 'class="slib' in playbook.page_at(tmp_path, "/strategies/library/")
 
 
 def test_library_is_a_reserved_address_no_strategy_takes():
@@ -182,8 +182,9 @@ def test_no_idea_at_all_says_no_ideas_and_the_next_close_in_each_column_then_the
         col = column(html, side)
         assert "No ideas" in text(col) and f'Next close <time data-at="{nxt}"' in col and "not traded" not in text(col)
     assert '<div class="ibrowse"><a class="btn" href="strategies/library/">' in html
-    #: WITH IDEAS, NO WAY TO THE LIBRARY UNDER THE COLUMNS (the selector is beside the title)
-    assert 'class="ibrowse"' not in ideas_page.page(real_day(tmp_path / "x"), now_ms=NOW)
+    #: WITH IDEAS, NO WAY TO THE LIBRARY UNDER THE COLUMNS (the selector is beside the title): written hidden, shown by the
+    #: page when an account's taken ideas leave none (plan A3, lot 2)
+    assert '<div class="ibrowse" hidden>' in ideas_page.page(real_day(tmp_path / "x"), now_ms=NOW)
 
 
 def test_an_idea_a_trade_was_prepared_from_is_not_listed_and_comes_back_when_its_order_ends_unfilled(tmp_path,

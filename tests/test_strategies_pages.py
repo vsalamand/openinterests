@@ -63,7 +63,11 @@ def test_every_link_of_the_list_leads_to_a_rendered_page(tmp_path):
     store.seed(tmp_path)
     ed.Editor(tmp_path).create("ttttt", "ttttt")
     files = pages.render(tmp_path)
-    links = set(re.findall(r'href="(strategies/[^"?#]+)"', files["strategies/library/index.html"]))
+    #: NEVER SAVED, ITS OWNER'S ALONE (plan A3, lot 2): not in the library everybody reads; its row given to its owner by
+    #: the editor, put in place by the page
+    assert "strategies/ttttt/" not in files["strategies/library/index.html"]
+    rows = ed.Editor(tmp_path).catalogue()["rows"]["library"]
+    links = set(re.findall(r'href="(strategies/[^"?#]+)"', files["strategies/library/index.html"] + rows))
     assert "strategies/ttttt/edit/" in links
     for link in links:
         assert link.rstrip("/") + "/index.html" in files or link + "index.html" in files, link

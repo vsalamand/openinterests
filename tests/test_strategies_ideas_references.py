@@ -9,22 +9,35 @@ import json
 from pathlib import Path
 
 from openinterests.research.strategies import pages
-from tests.test_parcours_common import pinned
+from tests.test_parcours_common import pinned, pinned_part
 from tests.test_strategies_ideas_page import NOW, real_day, scene
 
 HERE = Path(__file__).parent / "fixtures" / "strategies_ideas" / "web"
 
 
-def states(tmp_path) -> dict:
+def part(root) -> dict:
+    """THE SCENE'S ACCOUNT PART (plan A3, lot 2), as the desk answers it — no chip: these references named no account."""
+    from openinterests.research.momentum_breakout import account_files, pages as mpages
+    from tests.conftest import SCENE_ACCOUNT
+    with account_files.account(account_files.configured(root) or SCENE_ACCOUNT):
+        return dict(mpages.account_part(root, None), account=None, chip="", steps=None)
+
+
+def states(tmp_path, parts=None) -> dict:
     day = pages.render(real_day(tmp_path / "day"), now_ms=NOW)
     empty = pages.render(scene(tmp_path / "empty", []), now_ms=NOW)
+    if parts is not None:
+        parts.update({"strategies-ideas": part(tmp_path / "day"), "strategies-ideas-empty": part(tmp_path / "empty"),
+                      "strategies-library": part(tmp_path / "day")})
     return {"strategies-ideas": day["strategies/index.html"], "strategies-ideas-empty": empty["strategies/index.html"],
             "strategies-library": day["strategies/library/index.html"]}
 
 
 def test_each_surface_reads_as_its_reference(tmp_path):
-    for name, text in states(tmp_path).items():
+    parts = {}
+    for name, text in states(tmp_path, parts).items():
         pinned(f"{name}.html", text, "../strategies_ideas/web")
+        pinned_part(f"{name}.part.json", parts[name], "../strategies_ideas/web")
 
 
 def test_no_surface_changes_without_its_pin():

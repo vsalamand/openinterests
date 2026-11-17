@@ -39,8 +39,10 @@ def test_the_scene_serves_the_pages_the_desk_and_its_events_labelled(tmp_path, s
     try:
         code, home = _http(port, "/")
         assert code == 200 and "TEST SCENE" in home
-        for coin in ("COIND", "COINB"):                                   # the immediate entry and A, on Markets
-            assert f'data-coin="{coin}"' in home
+        #: THE IMMEDIATE ENTRY AND A, ON MARKETS: in what its columns draw from — the page everybody's, its rows drawn at
+        #: the account's view once its part is in place (plan A3, lot 2)
+        for coin in ("COIND", "COINB"):
+            assert f'"{coin}":{{' in home
         code, state = _http(port, f"/api/state?plan={js.ids['immediate']}")
         assert code == 200 and json.loads(state)["panel"] == "to_decide"
         body = json.dumps({"plan": js.ids["immediate"]}).encode()

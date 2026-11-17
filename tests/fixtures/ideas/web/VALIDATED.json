@@ -1,7 +1,7 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "1547a048fdce0fdc29e82d5869473c1c967b1d7d2b0c50fbe6b84b5462da76c3",
+  "library-list": "01b7f8f2cec0005d52ad085371e5fdb8dc2a4717e00cbfa65ea246408b881c70",
   "playbook-builder": "f03e065ef403ae91fc3a7859d1cd93deef33d1bc3adb5e240cbe69ebe3edb6a3",
   "playbook-fiche": "371307dba4d31558000f72cb602a97d35ae1747fa094ec4f05f235bbca40e99b",
   "playbook-new": "4282bed775c88d56150eb6016bb1501407406e80a5072f6af4f2feffa1fa197a",
@@ -163,5 +163,16 @@
   "from": "PR #1365, the tab title of every page",
   "head": "75282a73",
   "status": "validated by Vincent, 2026-11-16"
+ },
+ "a3-common-pages-2026-11-17": {
+  "at": "2026-11-17",
+  "by": "Vincent",
+  "words": "« ok go je ratifie j’autorise leur merge et leur déploiement sur Testnet, avec contrôle du produit servi et remontée si le délai du ticket utilisable au 90e percentile dépasse 300 ms. »",
+  "pages": [
+   "library-list"
+  ],
+  "from": "A3 lot 2 (beta/a3-2-common-pages): Markets, Search, Ideas, Library re-pinned with their account-part doubles; 132/132 captures pixel-identical at 400 and 1280 px (reviews 57-beta-mainnet-cadrage/a3-rendu-commun/REVIEW-A3-L2.md)",
+  "head": "f5973f5f",
+  "status": "validated by Vincent, 2026-11-17"
  }
 }

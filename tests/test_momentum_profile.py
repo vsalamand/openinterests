@@ -92,7 +92,11 @@ def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
     #: the admin's reference capital (`capital.json`) is retired (M1b): never read as the trading capital
     assert "Trading capital — ›" in t and "Max drawdown — ›" in t and "Perps · Hyperliquid" not in t
     assert "Set my risk" in t and "portfolio/risk/set/index.html" in files
-    assert '<b class="anet">Testnet</b>' in files["index.html"]
+    #: THE NETWORK IN THE ACCOUNT'S MENU: Markets everybody's, its chip the account's part (plan A3, lot 2)
+    from openinterests.research.momentum_breakout import account_files
+    assert "data-oi-chip" in files["index.html"]
+    with account_files.account(ADDR):
+        assert '<b class="anet">Testnet</b>' in pages.account_part(tmp_path, None)["chip"]
 
 
 def test_the_dexes_the_active_strategies_can_trade():

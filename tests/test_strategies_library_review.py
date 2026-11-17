@@ -81,12 +81,12 @@ def test_archive_and_restore_show_at_once_on_the_library_and_the_strategy_s_page
     ident = _copy(root)
     editor.Editor(root).archive(ident)
     lib = editor.page(root, "/strategies/library/")
-    assert f'data-sid="{ident}"' in lib.split('class="slib" data-list="archived"')[1]
-    assert f'data-sid="{ident}"' not in lib.split('class="slib" data-list="archived"')[0]
+    assert f'data-sid="{ident}"' in lib.split('data-list="archived"')[1]
+    assert f'data-sid="{ident}"' not in lib.split('data-list="archived"')[0]
     page = editor.page(root, f"/strategies/{ident}/")
     assert 'data-act="restore"' in page and ">Edit<" not in page and 'data-act="archive"' not in page
     editor.Editor(root).restore(ident)
-    assert f'data-sid="{ident}"' in editor.page(root, "/strategies/library/").split('class="slib" data-list="archived"')[0]
+    assert f'data-sid="{ident}"' in editor.page(root, "/strategies/library/").split('data-list="archived"')[0]
 
 
 # -- IMPORTANT 3: every route that writes is the owner's, checked before any write ---------------------------------------

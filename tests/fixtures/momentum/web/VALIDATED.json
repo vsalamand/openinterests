@@ -240,9 +240,9 @@
   "profile-notifications-close": "1d92c5c24daf7c215cf43928d8f42b7d124b8caa6d795ce0a79cea0e1d5177c4",
   "profile-notifications-times": "f0e4c9afd85161778c32f68369d5aaa68b752e976f2cf1fe013607c93d56d555",
   "scan-0600": "6988734cf7493e59280a2d93798af8e863f7c2ed0de46cde5a91391bedc41030",
-  "screener-0601": "34aea66e9b99b31c268a079df95ce6ebc6274ac903d30c2fe375588cf03b4616",
-  "screener": "60f279976c9b1c14736601d6108b7a2013dcf7dbea2f352a2403d733fb0f34f4",
-  "search": "da22a4f194b07f0f4d4524a524e8a2601b5b18967dbf0a19866eeb569ce61ab8",
+  "screener-0601": "f4881ca2c8b04d2ca3eb852dd01c6af22853a6699d5cdda83dc5d775d593bb53",
+  "screener": "a48c765f7e1055aadcd40e11d822a8b04d6a2c6dc7e39e88f00be2368ec3cd94",
+  "search": "be39574e6f11b448b2d4cb9913cf3bbe21aa13c12c99ec437d6e78a584c65940",
   "trade-closed": "ea81690767b9948397851563dfdc8b2f09d58371c5bd266c83e45a2ac804eb82"
  },
  "repinned": [
@@ -704,5 +704,18 @@
   "from": "PR #1365, the tab title of every page",
   "head": "75282a73",
   "status": "validated by Vincent, 2026-11-16"
+ },
+ "a3-common-pages-2026-11-17": {
+  "at": "2026-11-17",
+  "by": "Vincent",
+  "words": "« ok go je ratifie j’autorise leur merge et leur déploiement sur Testnet, avec contrôle du produit servi et remontée si le délai du ticket utilisable au 90e percentile dépasse 300 ms. »",
+  "pages": [
+   "screener",
+   "screener-0601",
+   "search"
+  ],
+  "from": "A3 lot 2 (beta/a3-2-common-pages): Markets, Search, Ideas, Library re-pinned with their account-part doubles; 132/132 captures pixel-identical at 400 and 1280 px (reviews 57-beta-mainnet-cadrage/a3-rendu-commun/REVIEW-A3-L2.md)",
+  "head": "f5973f5f",
+  "status": "validated by Vincent, 2026-11-17"
  }
 }

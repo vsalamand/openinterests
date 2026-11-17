@@ -195,13 +195,18 @@ def addresses(root) -> list:
 _ADDRESS = re.compile(r"^strategies/(?:(?P<id>[a-z0-9-]+)/(?:(?P<kind>simple|duplicate)/)?)?$")
 
 
+def rel_of(address: str) -> str:
+    """`/strategies/library/index.html?x` → `strategies/library/`."""
+    rel = address.split("?", 1)[0].split("#", 1)[0].lstrip("/")
+    rel = rel[:-len("index.html")] if rel.endswith("index.html") else rel
+    return rel if rel.endswith("/") else rel + "/"
+
+
 def page_at(root, address: str) -> "str | None":
     """THE PAGE AT AN ADDRESS, NOW (lot 4 review, BLOCKER 1: a copy saved, an archive, a restore were missing from the
     minute's pages until its next render): the editor answers it at once (`/api/strategies/page`), the minute's render
     writes the same (`files`). None when the address is no page of a simple strategy."""
-    rel = address.split("?", 1)[0].split("#", 1)[0].lstrip("/")
-    rel = rel[:-len("index.html")] if rel.endswith("index.html") else rel
-    rel = rel if rel.endswith("/") else rel + "/"
+    rel = rel_of(address)
     if _ADDRESS.match(rel) is None or rel not in addresses(root):
         return None
     return files(root, only=rel)[rel + "index.html"]
@@ -227,10 +232,23 @@ def missing(root, address: str) -> tuple:
         return (410 if gone else 404), "/strategies/library/"
 
 
+#: IDEAS AND LIBRARY, EVERYBODY'S (plan A3, lot 2): rendered for nobody, the account's part put in place by the page
+COMMON = ("strategies/", "strategies/library/")
+
+
+def common_files(root, *, now_ms: "int | None" = None) -> dict:
+    """Ideas and Library as everybody reads them — the minute's (`files`) and the editor's (`page_at`) alike."""
+    out = {}
+    for rel in COMMON:
+        out.update(files(root, only=rel, now_ms=now_ms))
+    return out
+
+
 def files(root, *, only: "str | None" = None, now_ms: "int | None" = None) -> dict:
     """Ideas, the library, each simple strategy's page, its owner's Builder and its copy's, and the new strategy's
     Builder — the minute's render; `only`, one of them, the editor's at once (`page_at`)."""
     import time
+    from openinterests.research.momentum_breakout import account_files
     from . import ideas_page, library
     LIST_CSS, BUILDER_CSS = _css()
     out = {}
@@ -239,13 +257,16 @@ def files(root, *, only: "str | None" = None, now_ms: "int | None" = None) -> di
         ident, kind = m["id"], m["kind"]
         if ident is None:
             #: IDEAS AT THE TOP BAR'S « Strategies » (Strategies › Ideas mandate §2): its own title, none in a phone's bar
-            html = ui.shell("Strategies", "Strategies", LIST_CSS + ideas_page.CSS + ideas_page.page(
-                root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False)
+            #: FOR NOBODY (plan A3, lot 2): the same bytes for every account and every visitor
+            with account_files.common():
+                html = ui.shell("Strategies", "Strategies", LIST_CSS + ideas_page.CSS + ideas_page.page(
+                    root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False, common=True)
         elif ident == "library":
             #: THE LIBRARY AT ITS OWN ADDRESS (§2), « Ideas · Library » beside the title
             #: ITS « LIVE IDEAS » READ AT THE SAME INSTANT AS IDEAS: the same ideas, the same figures
-            html = ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(
-                root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False)
+            with account_files.common():
+                html = ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(
+                    root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False, common=True)
         elif ident == "new":
             html = ui.shell("New strategy", "Strategies", BUILDER_CSS + builder(root, None), heading=False)
         elif kind == "simple":
