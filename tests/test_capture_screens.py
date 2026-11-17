@@ -166,6 +166,9 @@ def test_the_comparison_reads_only_complete_runs_and_their_every_image(tmp_path)
     (g / "web-y-1280.png").write_bytes(_png())
     assert cs.diff(a, g, None) == 1                                                             # no record of its run
     assert cs.diff(a, _shots(tmp_path / "h", ["web-x-1280.png", "web-y-1280.png"]), tmp_path / "nowhere") == 1
+    #: A SECOND BASELINE OF ANOTHER INVENTORY never answers for the first (Codex on 347cbfc3)
+    assert cs.diff(a, _shots(tmp_path / "i", ["web-x-1280.png", "web-y-1280.png"]),
+                   _shots(tmp_path / "j", ["web-x-1280.png"])) == 1
 
 
 @pytest.mark.render

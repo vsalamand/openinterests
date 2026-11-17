@@ -207,6 +207,10 @@ def diff(before: Path, after: Path, before2: "Path | None") -> int:
               ", ".join(str(f) for f, v in runs.items() if v is None))
         return 1
     shots = runs[after]
+    #: A SECOND BASELINE OF ANOTHER INVENTORY NEVER ANSWERS FOR THE FIRST (Codex on 347cbfc3)
+    if before2 and runs[before2] != runs[before]:
+        print("not compared — the two baselines hold different images")
+        return 1
     bad = [n for n in shots if not (same(before / n, after / n) or (before2 and same(before2 / n, after / n)))]
     missing = sorted(set(runs[before]) - set(shots))
     extra = sorted(set(shots) - set(runs[before]))
