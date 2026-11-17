@@ -251,15 +251,18 @@ Object.keys(F).forEach(function(k){F[k]=Q.get(k)==="1"?1:0;});if(location.hash==
 function own(p,root){var f=(p.strategies||{}).followed||[],m=(p.strategies||{}).mine||[];
  Array.prototype.forEach.call(root.querySelectorAll(".slr[data-sid]:not(.old)"),function(r){var id=r.dataset.sid,b=r.querySelector("[data-follow]");
   r.dataset.mine=m.indexOf(id)>=0?"1":"0";if(b)paint(b,f.indexOf(id)>=0);else r.dataset.followed=f.indexOf(id)>=0?"1":"0";});}
-var SPG=document.querySelector(".spg"),SRC=SPG?SPG.innerHTML:"",EXTRA="",CAT=null,ACC=null,CACC=null;
+var SPG=document.querySelector(".spg"),SRC=SPG?SPG.innerHTML:"",EXTRA="",CAT=null,ACC=null,CACC=null,LAST=null;
 //: THE OWNER'S STRATEGIES NEVER SAVED (`library.own_rows`, from the editor): each in its place by its name, simple first
 function place(root){var L=root.querySelector('.slib[data-list="library"]');if(!L||!EXTRA)return;var t=document.createElement("div");t.innerHTML=EXTRA;
  [].slice.call(t.children).forEach(function(r){if(L.querySelector('.slr[data-sid="'+r.dataset.sid+'"]'))return;var old=r.classList.contains("old"),
   n=r.querySelector(".sln a").textContent.toLowerCase(),b=[].filter.call(L.querySelectorAll(".slr"),function(x){var o=x.classList.contains("old");
    return o&&!old||o===old&&x.querySelector(".sln a").textContent.toLowerCase()>n;})[0];L.insertBefore(r,b||L.querySelector(".slnone"));});
  var e=L.querySelector(".slnone");if(e)e.hidden=true;}
-window.oiOwnPart={fill:function(p){ACC=p&&p.account||null;if(SPG){var n=document.createElement("div");n.innerHTML=SRC;
+window.oiOwnPart={fill:function(p){LAST=p;ACC=p&&p.account||null;if(SPG){var n=document.createElement("div");n.innerHTML=SRC;
  if(mine())place(n);if(p)own(p,n);correct(n,false);SPG.innerHTML=n.innerHTML;}apply();}};
+//: THE MINUTE IN PLACE (Codex on 6b309af5: a reload lost the part when the next read failed): the new version swapped,
+//: the part last put in place applied to it at once — then read again (`ui.LIVE_JS`)
+window.oiInPlace=function(nw){var n=nw.querySelector(".spg");if(!n||!SPG)return false;SRC=n.innerHTML;window.oiOwnPart.fill(LAST);return true;};
 //: THE EDITOR'S STATES, KEPT (Codex on cda38df1): which strategy left the library or came back, applied whenever the
 //: page is written again — the account's part may come after them; ITS FOLLOWS ONLY UNTIL A PART SAYS THEM (Codex on
 //: 87f2e196: the latest part's, read each minute, never this first answer's)

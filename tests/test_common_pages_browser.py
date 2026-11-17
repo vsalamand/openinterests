@@ -359,3 +359,22 @@ def test_ideas_takes_its_follows_from_the_part_only(tmp_path, browser):
     s.release()
     p.wait_for_timeout(500)
     assert p.is_visible('[data-state="none"]')
+
+
+def test_library_s_minute_swaps_in_place_its_part_kept_even_unanswered(tmp_path, browser):
+    """Codex on 6b309af5: Library's new version swapped in place, the part put back at once — never a reload that loses it
+    when the next read fails."""
+    s = Scene(tmp_path)
+    p = s.open(browser, path="strategies/library/", clock=True, watch=False)
+    _filled(p)
+    assert p.get_attribute(f'.slr[data-sid="{SHORT}"]', "data-followed") == "1"
+    p.evaluate("window.__kept = 1")
+    lib = s.files["strategies/library/index.html"]
+    s.files["strategies/library/index.html"] = lib.replace('data-none="No strategy archived"', 'data-none="No strategy archived "', 1)
+    s.answer = None                                         # the next read never answered
+    p.clock.run_for(61_000)
+    p.wait_for_function("document.querySelector('.slnone[data-none]') && "
+                        "[].some.call(document.querySelectorAll('.slnone'),function(e){return / $/.test(e.dataset.none);})",
+                        timeout=8000)
+    assert p.evaluate("window.__kept") == 1
+    assert p.get_attribute(f'.slr[data-sid="{SHORT}"]', "data-followed") == "1"
