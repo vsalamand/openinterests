@@ -197,12 +197,15 @@ def _desk_body(pid):
 def test_each_desk_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(desk_scene, route):
     s, (method, path) = desk_scene, route
     url, body = _desk_path(method, path, s.pid), _desk_body(s.pid)
-    #: B: the trader's routes refused; its own and the market's answered — nothing of A in them, nothing of A written
-    before = _tree(s.base, but=(s.base / "sessions", af.account_root(s.tn.sc.root, B)))
+    #: B: the trader's routes refused; its own and the market's answered — nothing of A in them, nothing of A written;
+    #: the pages' read counters (plan A3, lot 4a: units and a source, no account) aside
+    from openinterests.research.momentum_breakout import network
+    but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads" / network.current())
+    before = _tree(s.base, but=but)
     status, text = _call(s.port, method, url, cookie=s.cookies["B"], body=body)
     assert status == 403 if DESK[route] == R.TRADER else status not in (401, 403), (status, text)
     assert not [m for m in _marks_of_a() + (s.pid,) if m in text], text[:400]
-    assert _tree(s.base, but=(s.base / "sessions", af.account_root(s.tn.sc.root, B))) == before
+    assert _tree(s.base, but=but) == before
     #: no cookie: refused, but the market's
     status, text = _call(s.port, method, url, body=body)
     assert status == (401 if DESK[route] != R.MARKET else 200), (status, text)
