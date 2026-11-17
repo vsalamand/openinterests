@@ -238,6 +238,10 @@ def test_a_read_again_catches_a_line_altered_at_the_same_length(tmp_path):
 
 
 def test_an_append_on_a_file_cut_short_chains_on_what_is_left(tmp_path):
+    """THE SAME AS BEFORE THE FOLD, NOT A NEW RULE: an append judged by `read` re-verified a file cut short from the
+    genesis and chained on what was left (`test_registry_incremental`, « a file cut short is read again in full »), as
+    any fresh process does. Refusing a shortened history an earlier append had seen would be a new guarantee — a
+    decision of its own, not this memory change."""
     path = _journal(tmp_path / "j.jsonl", 20)
     assert R.fold(path, lambda line: None)["count"] == 20
     path.write_bytes(b"".join(path.read_bytes().splitlines(keepends=True)[:12]))
