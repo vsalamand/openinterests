@@ -204,12 +204,37 @@ def run(o) -> None:
     journal = sh("journalctl", "-o", "json", "--no-pager", f"--since=@{int(t0)}", f"--until=@{int(t1) + 1}",
                  *[x for u in ours if u.startswith("openinterests-") for x in ("-u", u)])
     result = collect(prep, journal, Path(BENCH, "registry"), t0=t0, t1=t1, peaks=peaks, anon=anon, live=live, slices=slices)
-    #: A DRAIN THAT TIMED OUT CUT A PASS SHORT: the trial is invalid, and says which
-    result.update(drain_s=t1 - drain, unfinished=busy, valid=not busy)
+    result.update(drain_s=t1 - drain, unfinished=busy)
     result["isolation"]["production_dirs_after"] = [p for p in ("/etc/openinterests", "/var/lib/openinterests")
                                                     if Path(p).exists()]
+    result["invalid"] = verdict(result)
     Path(o.out).write_text(json.dumps(result, indent=1))
     print(json.dumps({k: result[k] for k in ("memory", "isolation")}, indent=1))
+
+
+#: THE WORKLOADS A RUN MUST HAVE MEASURED, in each environment: the hourly passes at :02 and :20 included
+REQUIRED = ("paper", "markets-facts", "strategies-engine", "recommendations-notify", "momentum-capture", "spot-trades")
+
+
+def verdict(result: dict) -> list:
+    """WHY THE RUN DOES NOT MEASURE WHAT IT SAYS — empty when it does. Fail closed: a pass cut by the drain, a unit
+    failed, a connection refused, a request unknown, a process without its guard, a production directory, a stop for
+    memory, a workload never run, a permanent service down."""
+    iso, units = result["isolation"], result["units"]
+    why = [f"unfinished: {u}" for u in result.get("unfinished", [])]
+    why += [f"failed: {u}" for u in iso["failed"]] + [f"guard missing: {u}" for u in iso["guard_missing"]]
+    why += ["connection refused"] * bool(iso["refused"]) + ["request unknown"] * bool(iso["unknown"])
+    why += [f"production directory: {p}" for p in iso.get("production_dirs_after", [])]
+    why += [f"stopped for memory: {s}" for s, v in result["memory"]["slices"].items()
+            if v.get("events", {}).get("oom_kill")]
+    for env in result["prepared"]["envs"]:
+        for u in REQUIRED:
+            name = un.name(f"openinterests-{u}.service", env)
+            why += [f"never run: {name}"] * (not units.get(name, {}).get("runs"))
+        for u in PERMANENT:
+            name = un.name(f"openinterests-{u}.service", env)
+            why += [f"down: {name}"] * (not units.get(name, {}).get("live"))
+    return why
 
 
 def cpu_seconds(text: str) -> float:
@@ -263,7 +288,7 @@ def collect(prep, journal, registry: Path, *, t0, t1, peaks, anon, live, slices)
                 acc[0], acc[1], acc[2] = acc[0] + n, acc[1] + s, max(acc[2], longest)
     for unit, v in live.items():
         u = units.setdefault(unit, {"cpu": [], "renders": [], "facts": [], "failed": []})
-        u.update({k: v["io"].get(k, 0) for k in ("read_bytes", "write_bytes", "rchar", "wchar")})
+        u.update({k: v["io"].get(k, 0) for k in ("read_bytes", "write_bytes", "rchar", "wchar")}, live=bool(v["io"]))
         u["peak"] = max(v["peak"], peaks.get(unit, 0))
     for unit, u in units.items():
         u["runs"] = len(u["cpu"])

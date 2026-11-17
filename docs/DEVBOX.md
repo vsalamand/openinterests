@@ -179,7 +179,7 @@ python3 scripts/load/snapshot.py root@<vps> snapshot.tar     # Mac, lecture seul
 python3 scripts/load/bench.py vps-footprint root@<vps>        # Mac, lecture seule
 scp snapshot.tar sur la machine, puis sur elle :
 python3 scripts/load/bench.py prepare --snapshot snapshot.tar --envs a,b --accounts 0 --slice-bytes <octets>
-python3 scripts/load/bench.py run --minutes 50 --out /root/n0.json
+python3 scripts/load/bench.py run --minutes 65 --out /root/n0.json   # couvre :02 et :20, sinon invalide
 python3 scripts/load/bench.py clean
 ```
 

@@ -197,3 +197,23 @@ def test_the_memory_not_replayed_and_the_cpu_systemd_writes():
     assert top["not_replayed_file"] == 50 - 10 + 5 + 1
     assert bench.cpu_seconds("openinterests-paper.service: Consumed 1min 2.5s CPU time.") == 62.5
     assert bench.cpu_seconds("Consumed 345ms CPU time, 12.3M memory peak.") == pytest.approx(0.345)
+
+
+def test_a_run_that_did_not_measure_what_it_says_is_invalid():
+    def result(**iso):
+        units = {f"openinterests-{u}.service": {"runs": 3} for u in bench.REQUIRED}
+        units.update({f"openinterests-{u}.service": {"runs": 0, "live": True} for u in bench.PERMANENT})
+        return {"prepared": {"envs": ["a"]}, "units": units, "unfinished": [],
+                "memory": {"slices": {"oibench.slice": {"events": {"oom_kill": 0}}}},
+                "isolation": {"failed": {}, "guard_missing": [], "refused": [], "unknown": [], **iso}}
+    assert bench.verdict(result()) == []
+    assert bench.verdict(result(refused=[{"address": "('1.2.3.4', 443)"}])) == ["connection refused"]
+    assert bench.verdict(result(failed={"openinterests-paper.service": ["Failed"]})) == [
+        "failed: openinterests-paper.service"]
+    skipped = result()
+    skipped["units"]["openinterests-strategies-engine.service"]["runs"] = 0
+    skipped["memory"]["slices"]["oibench.slice"]["events"]["oom_kill"] = 1
+    skipped["units"]["openinterests-approval.service"]["live"] = False
+    assert bench.verdict(skipped) == ["stopped for memory: oibench.slice",
+                                      "never run: openinterests-strategies-engine.service",
+                                      "down: openinterests-approval.service"]
