@@ -418,3 +418,15 @@ def test_ideas_recovering_from_a_failed_part_keeps_the_minute_s_newer_version(tm
     p.clock.run_for(61_000)
     p.wait_for_function("document.getElementById('sideas').innerHTML.indexOf('Browse Library <')>=0"
                         "&&!document.querySelector('[data-idea=\"" + TAKEN + "\"]')", timeout=8000)
+
+
+def test_library_counts_the_live_ideas_less_those_the_account_took(tmp_path, browser):
+    """Codex on 08879627: Library's « live ideas » are Ideas' — the account's taken ones out, as its part says."""
+    s = Scene(tmp_path)
+    common = re.search(r'data-sid="' + SHORT + r'".*?<span class="sli" data-ideas="([^"]*)"', s.files["strategies/library/index.html"], re.S)
+    ids = common.group(1).split()
+    assert TAKEN in ids
+    p = s.open(browser, path="strategies/library/", watch=False)
+    _filled(p)
+    got = p.inner_text(f'.slib[data-list="library"] .slr[data-sid="{SHORT}"] .sli').split()[0]
+    assert int(got) == len(ids) - 1

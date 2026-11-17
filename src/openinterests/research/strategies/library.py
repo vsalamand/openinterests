@@ -78,6 +78,17 @@ def stop_line(d: dict) -> str:
     return f"Stop {stop_words(comp['stop'], comp['direction'] == 'long')}"
 
 
+def live_ids(root, now_ms: "int | None" = None) -> dict:
+    """`{strategy: [idea ids]}` of the ideas Ideas lists (`live_ideas`' own reading): an account's page subtracts those
+    it took (plan A3, lot 2: the library everybody's, the account's part says its taken ideas)."""
+    import time
+    from .ideas_page import listed
+    out = {}
+    for i in listed(root, int(time.time() * 1000) if now_ms is None else now_ms)[0]:
+        out.setdefault(i["strategy"], []).append(i["id"])
+    return out
+
+
 def live_ideas(root, now_ms: "int | None" = None) -> dict:
     """LIVE IDEAS, BY STRATEGY (§4): EXACTLY THE IDEAS IDEAS LISTS — its own reading (`ideas_page.listed`), its listing's
     freshness and its exclusions; one object, the same figures."""
@@ -87,14 +98,16 @@ def live_ideas(root, now_ms: "int | None" = None) -> dict:
     return dict(Counter(i["strategy"] for i in listed(root, int(time.time() * 1000) if now_ms is None else now_ms)[0]))
 
 
-def live_cell(ident: str, n: "int | None") -> str:
+def live_cell(ident: str, n: "int | None", ids=None) -> str:
     """« 2 › » to Ideas filtered on the strategy (« 2 live ideas › » on a phone); « 0 », dim and nothing to open; unread
     (None), nothing — never a 0 guessed."""
     if n is None:
         return '<span class="sli"></span>'
+    #: ITS IDEAS NAMED (plan A3, lot 2): the page subtracts those the account took, drawn as here (`JS`, `count`)
+    said = f' data-ideas="{h(" ".join(ids))}"' if ids is not None else ""
     if not n:
-        return '<span class="sli"><em>0</em></span>'
-    return (f'<span class="sli"><a href="strategies/?strategy={h(ident)}">{n}<span> live idea{"s" if n > 1 else ""}'
+        return f'<span class="sli"{said}><em>0</em></span>'
+    return (f'<span class="sli"{said}><a href="strategies/?strategy={h(ident)}">{n}<span> live idea{"s" if n > 1 else ""}'
             '</span> ›</a></span>')
 
 
@@ -130,7 +143,7 @@ def idle(root, ident) -> str:
     return "" if ident in store.observed(root) else IDLE
 
 
-def row(root, s: dict, d: dict, on: bool, live: "int | None" = None) -> str:
+def row(root, s: dict, d: dict, on: bool, live: "int | None" = None, ids=None) -> str:
     import re
     first, second, full = conditions_cell(d)
     ident = s["id"]
@@ -142,7 +155,7 @@ def row(root, s: dict, d: dict, on: bool, live: "int | None" = None) -> str:
             f'<small>{side_pill(d)} {h(unit_of(d))} · {h(state_words(root, ident))}</small>{idle(root, ident)}</span>'
             f'<span class="slc" title="{h(full)}">{h(first)}<small>{more}</small></span>'
             f'<span class="slt">{h(trigger_words(d))}</span><span class="slp">{h(plan_words(d))}'
-            f'<small>{h(stop_line(d))}</small></span>{live_cell(ident, live)}'
+            f'<small>{h(stop_line(d))}</small></span>{live_cell(ident, live, ids)}'
             f'<span class="slf">{follow_button(ident, on, small=True)}</span></div>')
 
 
@@ -189,14 +202,16 @@ def page(root, now_ms: "int | None" = None) -> str:
     #: NOBODY'S PAGE (plan A3, lot 2): its toggles and tables blurred and inert until the account's part is in place
     wait = " oi-part" if nobody() else ""
     try:
-        live = live_ideas(root, now_ms)
+        ids = live_ids(root, now_ms)
+        live = {k: len(v) for k, v in ids.items()}
     except Exception:                                   # noqa: BLE001 — the library without its counts, never a 0
-        live = None
+        live = ids = None
     head = ('<div class="slh"><span>Strategy</span><span>Conditions</span><span>Trigger</span><span>Plan</span>'
             '<span class="slh-l">Live ideas</span><span></span></div>')
 
     def table(items, which):
-        rows = ("".join(row(root, s, d, s["id"] in on, None if live is None else live.get(s["id"], 0)) for s, d in items)
+        rows = ("".join(row(root, s, d, s["id"] in on, None if live is None else live.get(s["id"], 0),
+                            None if ids is None else ids.get(s["id"], [])) for s, d in items)
                 + (former(root) if which == "library" else ""))
         empty = "No strategy" if which == "library" else "No strategy archived"
         return (f'<div class="slib{wait}" data-list="{which}"{" hidden" if which == "archived" else ""}>{head}{rows}'
@@ -248,7 +263,11 @@ document.addEventListener("click",function(e){if(!e.target.closest)return;var b=
 Object.keys(F).forEach(function(k){F[k]=Q.get(k)==="1"?1:0;});if(location.hash==="#archived")F.archived=1;apply();
 //: THE ACCOUNT'S PART PUT IN PLACE (plan A3, lot 2, `ui.LIVE_JS`): its follows and its own strategies on the rows — the
 //: page's content written anew (new rows: nothing moves), its counts and toggles applied
-function own(p,root){var f=(p.strategies||{}).followed||[],m=(p.strategies||{}).mine||[];
+//: ITS LIVE IDEAS LESS THOSE THE ACCOUNT TOOK (Codex on 08879627), as `live_cell` draws them
+function count(c,t){var ids=(c.dataset.ideas||"").split(" ").filter(Boolean),n=ids.filter(function(x){return t.indexOf(x)<0;}).length,
+  id=c.closest(".slr").dataset.sid;c.innerHTML=n?'<a href="strategies/?strategy='+id+'">'+n+"<span> live idea"+(n>1?"s":"")+"</span> ›</a>":"<em>0</em>";}
+function own(p,root){var f=(p.strategies||{}).followed||[],m=(p.strategies||{}).mine||[],t=(p.ideas||{}).taken||[];
+ [].forEach.call(root.querySelectorAll(".sli[data-ideas]"),function(c){count(c,t);});
  Array.prototype.forEach.call(root.querySelectorAll(".slr[data-sid]:not(.old)"),function(r){var id=r.dataset.sid,b=r.querySelector("[data-follow]");
   r.dataset.mine=m.indexOf(id)>=0?"1":"0";if(b)paint(b,f.indexOf(id)>=0);else r.dataset.followed=f.indexOf(id)>=0?"1":"0";});}
 var SPG=document.querySelector(".spg"),SRC=SPG?SPG.innerHTML:"",EXTRA="",CAT=null,ACC=null,CACC=null,LAST=null;
