@@ -6753,6 +6753,10 @@ ORDER_PATH_MUTATIONS = [
      "what": "A3-1: a follow of a strategy the account may not follow is said back in its part",
      "old": """    return set(json.loads(p.read_text())["following"]) & allowed(root)""",
      "new": """    return set(json.loads(p.read_text())["following"])"""},
+    # -- plan A4, lot 2: Testnet's listing written whole (`tests/test_fresh_environment.py`) ---------------------------
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/pages.py",
+     "what": "A4-2: Testnet's listing written in place, read half-written",
+     "old": """    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")""", "new": """    tmp = p"""},
     # -- plan A4, lot 1: the follow's gate, what is public and the account's own (`tests/test_account_routes.py`) ------
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
      "what": "A4-1: Follow takes a strategy another account never saved",

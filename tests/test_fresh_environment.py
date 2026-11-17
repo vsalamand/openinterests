@@ -199,3 +199,27 @@ def test_an_operator_file_there_but_unread_is_a_refusal_never_the_trader(tmp_pat
     assert _script("recommendations_notify").main(environ, transport=double, clock=lambda: 1_789_000_000) == 2
     assert seen == [] and not double.envoyes
     assert "refused: " in capsys.readouterr().err
+
+
+
+# -- 3 · Testnet's listing, written whole (plan A4, lot 2) -------------------------------------------------------------
+
+def test_testnet_s_listing_is_written_whole_or_not_at_all(tmp_path, monkeypatch):
+    """Fable's review m1: Ideas reads the listing while the notifier writes it — replaced in one step (`os.replace`), a
+    write that fails leaves the one before, never half of one."""
+    import io
+    import os
+    import urllib.request
+    from openinterests.research.momentum_breakout import pages
+    path = tmp_path / pages.LISTING_FILE
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"at_ms": 0, "markets": ["ETH"]}))
+    universe = json.dumps({"universe": [{"name": "BTC"}, {"name": "SOL"}]}).encode()
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: io.BytesIO(universe))
+    with monkeypatch.context() as m:
+        m.setattr(os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+        with pytest.raises(OSError):
+            pages._testnet_listing(tmp_path, 1_789_000_000_000)
+    assert json.loads(path.read_text()) == {"at_ms": 0, "markets": ["ETH"]}
+    assert pages._testnet_listing(tmp_path, 1_789_000_000_000) == frozenset({"BTC", "SOL"})
+    assert json.loads(path.read_text()) == {"at_ms": 1_789_000_000_000, "markets": ["BTC", "SOL"]}
