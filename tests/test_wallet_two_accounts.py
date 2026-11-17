@@ -158,6 +158,33 @@ def test_a_visitor_s_change_to_markets_asks_connect(scene, browser):
     assert not p.query_selector(".oitoast")
 
 
+def test_an_account_s_markets_whose_session_ended_is_read_anew_on_its_next_change(scene, browser):
+    """Codex adversarial review of 8128e40f: a save answered 401 kept A's setting and chip under the Connect window."""
+    p = _page(_context(browser, scene, [A]), scene, "/")
+    _connect(p)
+    _signed_in(p, A)
+    p.context.clear_cookies()                                           # the session gone, no tab told
+    p.click('[data-col="0"] [data-act="order"]')
+    p.wait_for_selector(".top [data-oi-connect]", timeout=10000)
+    assert profile.short_address(A) not in _shown(p) and not p.query_selector(".oiconn")
+
+
+def test_a_price_menu_open_on_the_trader_s_asset_page_is_masked_with_it(scene, browser):
+    """Codex adversarial review of 8128e40f: the asset page's own windows hang under the body, outside the page masked."""
+    p = _page(_context(browser, scene, [A]), scene, "/")
+    _connect(p)
+    _signed_in(p, A)
+    p.goto(scene.origin + "/asset/avax/")
+    _ticket(p, "Place order")
+    p.click('#oiprep [data-menu="stop"]')
+    p.wait_for_selector("body > .pm")
+    p.route("**/api/account/signout", lambda r: r.fulfill(status=503, body="{}"))
+    p.wait_for_timeout(1300)                                            # the watch set, after its second
+    p.evaluate("B => { window.__fw.set({accounts: [B], authorized: [B]}); window.__fw.emit('accountsChanged', [B]); }", B)
+    p.wait_for_function(MASKED)
+    assert not p.is_visible("body > .pm")
+
+
 @pytest.mark.journey
 def test_two_accounts_in_one_browser_b_sees_nothing_of_a_and_a_finds_its_own_again(scene, browser):
     """§11.1 of the mandate: A with what exists — its Profile, its asset page and ticket, its follow, Markets' words,
