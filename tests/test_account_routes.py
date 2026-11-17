@@ -502,6 +502,35 @@ def test_a_trader_who_is_not_the_operator_learns_nothing_of_the_operator_s_priva
             "no strategy '<id>'"] * 3, (verb, got)
 
 
+def test_the_editor_reads_a_strategy_for_its_owner_alone_whoever_the_owner_is(editor_scene):
+    """Plan A6, lot 2: the editor's reads of a strategy — its draft, what it produced, its scans — and its owner's acts
+    are decided strategy by strategy: another account's own strategy is its; the operator's, or another's, is not found
+    for it — a public one's acts « only its owner can … », a hidden one's as none."""
+    from openinterests.research.strategies import editor as ed, starting, store
+    root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
+    with af.serving(B):
+        e.create("b-comp", "B composed")
+        store.create(root, ident="b-unsaved", name="B unsaved", rules=starting.simple_rules(SIMPLE), now=L1)
+        assert e.draft("b-comp")["draft"] is not None and e.observed("b-comp")["records"] == []
+        for read in (lambda: e.draft(editor_scene.ident), lambda: e.observed(editor_scene.ident),
+                     lambda: e.scan_state(editor_scene.ident), lambda: e.draft("no-such")):
+            with pytest.raises(ed.Refused, match="^not found$"):
+                read()
+        with pytest.raises(ed.Refused, match="only its owner can edit"):
+            e._owner_only(editor_scene.ident, "edit")
+        e._owner_only("b-comp", "edit")
+    for who in (A, None):
+        with af.serving(who):
+            for read in (lambda: e.draft("b-comp"), lambda: e.observed("b-comp"), lambda: e.scan_state("b-comp")):
+                with pytest.raises(ed.Refused, match="^not found$"):
+                    read()
+            for ident in ("b-comp", "b-unsaved"):
+                with pytest.raises(ed.Refused, match=f"^no strategy '{ident}'$"):
+                    e._owner_only(ident, "edit")
+    with af.serving(A):
+        assert e.draft(editor_scene.ident)["base"] is not None
+
+
 def test_the_starting_strategies_are_installed_under_the_operator(tmp_path, monkeypatch):
     """Plan A6, lot 1: installed for the operator whichever account the process names — none in « session » mode
     without `operator.json`: refused, and the facts pass says it at ERROR."""

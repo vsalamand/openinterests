@@ -263,14 +263,18 @@ class Editor:
         return {"strategies": out, "library": lib, **({"rows": rows} if any(rows.values()) else {}),
                 "account": who.lower() if isinstance(who, str) else None}
 
-    def _owner(self) -> None:
-        """A STRATEGY'S DRAFT, ITS PREVIEW, ITS SCANS AND WHAT IT PRODUCED ARE ITS OWNER'S (plan A2, lot L3): not found
-        for any other account (`store.owner_asks`)."""
-        if not store.owner_asks(self.root):
-            raise Refused("not found")
+    def _owner(self, ident) -> None:
+        """A STRATEGY'S DRAFT, ITS PREVIEW, ITS SCANS AND WHAT IT PRODUCED ARE ITS OWNER'S (plan A2, lot L3; plan A6,
+        lot 2: strategy by strategy, `store.owns`): not found for any other account, as one that does not exist."""
+        try:
+            if store.owns(self.root, ident):
+                return
+        except store.StoreRefusal:
+            pass
+        raise Refused("not found")
 
     def _base(self, ident) -> dict:
-        self._owner()
+        self._owner(ident)
         d = store.draft(self.root, ident)
         if d is not None:
             return d
@@ -282,7 +286,7 @@ class Editor:
     def draft(self, ident) -> dict:
         """The strategy's draft as it stands, or its latest version to start one from — with
         its words, so the page never words a criterion itself."""
-        self._owner()
+        self._owner(ident)
         if store.simple(self.root, ident):
             raise Refused("a simple strategy opens in the Builder of its four parts")
         d = store.draft(self.root, ident)
@@ -529,7 +533,7 @@ class Editor:
     def observed(self, ident) -> dict:
         """WHAT THE OBSERVED VERSION PRODUCED since its observation started, newest first, each with its reasons
         in the Builder's words: a plan's passing criteria, or why a market it selected gave none."""
-        self._owner()
+        self._owner(ident)
         from openinterests.research import observed as obs
         o = store.observation(self.root, ident)
         if o is None:
@@ -568,7 +572,7 @@ class Editor:
         return self.draft(ident)
 
     def scan_state(self, ident) -> dict:
-        self._owner()
+        self._owner(ident)
         from . import engine
         return {"pending": engine.pending(self.root, ident), "last": engine.last_scan(self.root, ident)}
 

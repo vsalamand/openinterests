@@ -6695,9 +6695,9 @@ ORDER_PATH_MUTATIONS = [
      "new": """(who is None or who.lower() == trader(root))"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
      "what": "L3: the editor gives another account a strategy's draft, preview state, scans and production",
-     "old": """        if not store.owner_asks(self.root):
-            raise Refused("not found")""", "new": """        if False:
-            raise Refused("not found")"""},
+     "old": """            if store.owns(self.root, ident):
+                return""", "new": """            if True:
+                return"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
      "what": "L3: an unsaved strategy's id and name are in another account's catalogue",
      "old": """            if s["id"] not in shown:
