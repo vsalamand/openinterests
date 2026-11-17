@@ -201,6 +201,9 @@ def test_the_memory_not_replayed_and_the_cpu_systemd_writes():
     assert top["not_replayed_file"] == 50 - 10 + 5 + 1
     assert bench.cpu_seconds("openinterests-paper.service: Consumed 1min 2.5s CPU time.") == 62.5
     assert bench.cpu_seconds("Consumed 345ms CPU time, 12.3M memory peak.") == pytest.approx(0.345)
+    row = json.dumps({"UNIT": "openinterests-momentum-charts.service", "__REALTIME_TIMESTAMP": "1",
+                      "MESSAGE": "momentum charts: rendered 2, kept 0, removed 0, skipped 0, failed 0"})
+    assert bench.by_unit(row)["openinterests-momentum-charts.service"]["pictures"] == 2
 
 
 def test_a_run_that_did_not_measure_what_it_says_is_invalid():

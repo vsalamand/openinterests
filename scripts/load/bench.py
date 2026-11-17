@@ -236,6 +236,9 @@ def run(o) -> None:
     result["isolation"]["production_dirs_after"] = [p for p in ("/etc/openinterests", "/var/lib/openinterests")
                                                     if Path(p).exists()]
     result["isolation"]["netns_links"] = netns
+    #: CHROMIUM RAN ONLY IF A PICTURE WAS DRAWN — said, never assumed: on the VPS of 2026-11-17 the engine is paused
+    #: and the pictures' unit drew none in seven days (its journal), so L1 measures that; L2 seeds recommendations
+    result["chromium_exercised"] = any(v.get("pictures") for u, v in result["units"].items() if "charts" in u)
     result["invalid"] = verdict(result)
     Path(o.out).write_text(json.dumps(result, indent=1))
     print(json.dumps({k: result[k] for k in ("memory", "isolation")}, indent=1))
@@ -292,6 +295,8 @@ def by_unit(journal: str) -> dict:
             u["cpu"].append(s)
         elif msg.startswith("render cpu:"):
             u["renders"].append(msg)
+        elif msg.startswith("momentum charts: rendered "):
+            u["pictures"] = u.get("pictures", 0) + int(msg.split()[3].rstrip(","))
         elif "weight " in msg and "valued" in msg:
             u["facts"].append(msg)
         elif "Failed with result" in msg or "Main process exited, code=killed" in msg:
