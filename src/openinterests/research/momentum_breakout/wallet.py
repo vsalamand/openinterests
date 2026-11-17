@@ -48,7 +48,7 @@ function cfg(){return C||(C=W.config());}
   ".oiconn .wrow i,.oiconn .wrow img{flex:none;width:26px;height:26px;border-radius:8px}"+
   ".oiconn .wrow .wn{flex:1}.oiconn .wrow .wi{color:var(--oi-sub);font-size:var(--oi-fs-sm)}"+
   ".oiconn .wrow .oisp{margin:0}"+
-  "html.oi-closed .page,html.oi-closed .top .achip{visibility:hidden}";
+  "html.oi-closed .page,html.oi-closed .top .achip,html.oi-closed .cpop,html.oi-closed .cscrim{visibility:hidden}";
   document.head.appendChild(s);})();
 function toast(t){if(window.oiUI&&window.oiUI.toast)window.oiUI.toast(false,t,"");}
 function post(path,body){return fetch(path,{method:"POST",cache:"no-store",credentials:"same-origin",
@@ -141,7 +141,7 @@ function watch(address){if(SHOWN)return;SHOWN=String(address||"").toLowerCase();
       p.on("disconnect",function(e){if(window.console)console.info("oi-wallet: disconnect",e&&e.code);end();});
       return p.request({method:"eth_accounts"}).then(seen);}).catch(function(){end();});},1000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&FAILED)end();});}
-function signOut(){if(!SHOWN){var a=H.getAttribute("data-account");if(!a)return;SHOWN=a;}NOW=null;end();}
+function signOut(a){if(!SHOWN){a=a||H.getAttribute("data-account");if(!a)return;SHOWN=String(a).toLowerCase();}NOW=null;end();}
 window.oiWallet={open:open,watch:watch,signOut:signOut};})();
 """
 

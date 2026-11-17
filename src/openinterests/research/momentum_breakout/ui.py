@@ -1047,7 +1047,10 @@ window.oiWalletLoad=function(cb){if(window.oiWallet)return cb();Q.push(cb);if(S)
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-oi-connect],[data-oi-signout]");
   if(!b)return;e.preventDefault();
   if(b.hasAttribute("data-oi-connect"))window.oiWalletLoad(function(){window.oiWallet.open();});
-  else window.oiWalletLoad(function(){window.oiWallet.signOut();});});})();
+  else window.oiWalletLoad(function(){window.oiWallet.signOut(b.getAttribute("data-account"));});});
+//: A PERSONAL PAGE OF A SESSION, ITS MENU DRAWN BY THE SERVER (« Sign out » in it): its wallet listened to as well
+var T=document.getElementById("oiacct"),O=T&&T.content&&T.content.querySelector("[data-oi-signout][data-account]");
+if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-account"));});})();
 """
 
 
@@ -1293,7 +1296,8 @@ def account_menu(network: "str | None") -> str:
     #: SIGN OUT, IN « SESSION » MODE ONLY (plan A5 §6, mockup 18): this browser's session closed (`wallet.py`)
     from openinterests.account import request
     if request.mode() == request.SESSION:
-        rows += ('<button type="button" class="srow aout" data-oi-signout data-close><span>Sign out</span></button>')
+        rows += (f'<button type="button" class="srow aout" data-oi-signout data-account="{h(address.lower())}" data-close>'
+                 '<span>Sign out</span></button>')
     return sheet("oiacct", "Account", rows)
 
 

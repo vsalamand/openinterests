@@ -233,3 +233,60 @@ def test_no_wallet_lists_the_three_to_install(stack, browser):
     p.wait_for_timeout(1200)
     assert [t.strip() for t in p.locator(".oiconn .wrow .wn").all_inner_texts()] == ["Rabby", "MetaMask", "Phantom"]
     assert p.locator(".oiconn .wrow .wi").all_inner_texts() == ["Install ↗"] * 3
+
+
+def _on_set_my_risk(p):
+    """Signed in on Markets, then a personal page drawn by the server for the session: « Set my risk »."""
+    p.wait_for_selector("[data-oi-connect]")
+    _connect(p)
+    _signed_in(p, A)
+    p.goto(p.url + "portfolio/risk/set/")
+    p.wait_for_selector(".top .achip")
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_on_a_personal_page_sign_out_closes_the_session(stack, browser):
+    """Codex on ba47eab3: the menu drawn by the server named no address — « Sign out » did nothing there."""
+    p = _open(browser, stack, {"accounts": [A]})
+    _on_set_my_risk(p)
+    p.click(".top .achip")
+    p.wait_for_selector(".cpop [data-oi-signout]")
+    p.click(".cpop [data-oi-signout]")
+    p.wait_for_function("() => !document.documentElement.classList.contains('oi-closed')", timeout=10000)
+    assert _me(p) is None
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_on_a_personal_page_another_account_closes_the_session(stack, browser):
+    """Codex on ba47eab3: the watch started only with a common page's part — a personal page listened to nothing."""
+    p = _open(browser, stack, {"accounts": [A]})
+    _on_set_my_risk(p)
+    p.wait_for_function("() => window.oiWallet !== undefined", timeout=10000)
+    p.wait_for_timeout(1300)
+    p.evaluate("() => { window.__fw.set({accounts: ['%s'], authorized: ['%s']});"
+               " window.__fw.emit('accountsChanged', ['%s']); }" % (B, B, B))
+    for _ in range(100):
+        if _me(p) is None:
+            break
+        p.wait_for_timeout(100)
+    assert _me(p) is None
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_a_menu_open_when_the_wallet_locks_is_masked_too(stack, browser):
+    """Codex on ba47eab3: the account menu is mounted under the body, outside the page masked — its address and Copy
+    stayed visible and usable."""
+    p = _open(browser, stack, {"accounts": [A]})
+    p.wait_for_selector("[data-oi-connect]")
+    _connect(p)
+    _signed_in(p, A)
+    p.wait_for_function("() => window.oiWallet !== undefined")
+    p.wait_for_timeout(1300)
+    p.click(".top .achip")
+    p.wait_for_selector(".cpop .acopy")
+    p.evaluate("() => { window.__fw.set({locked: true}); window.__fw.emit('accountsChanged', []); }")
+    p.wait_for_function("() => document.documentElement.classList.contains('oi-closed')")
+    assert not p.is_visible(".cpop .acopy")
