@@ -1255,7 +1255,7 @@ class Desk:
         with self.service.display_reads(), (nullcontext() if common else
                                              ui.account(self._account(), profile.risk_steps(root))):
             self._prime(coin)
-            page = (self._common_asset_page(coin, root, origin, idea) if common else
+            page = (self._common_asset_page(coin, root, origin, idea, trade is not None or closed is not None) if common else
                     self._asset_page(coin, root, origin, trade, idea, closed))
         return ui.seed_now(page, int(self.clock() * 1000))
 
@@ -1309,7 +1309,7 @@ class Desk:
                                pane_url=(None if from_ideas or left[1] is not None else
                                          f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"))
 
-    def _common_asset_page(self, coin, root, origin, idea) -> str:
+    def _common_asset_page(self, coin, root, origin, idea, on_trade=False) -> str:
         """THE ASSET'S PAGE FOR NOBODY (plan A3, lot 3): the market's alone — its header, chart, Data, ideas — at the
         product's setting; its ticket a preparation's place, its tabs empty, its Markets column read apart, all blurred
         and inert until the account's view fills them. Nothing of an account read: no personal file, no account's read."""
@@ -1341,7 +1341,7 @@ class Desk:
                                    order_mark=self._order_mark(coin, live), now_px=self._now_px(coin),
                                    pane_url=(None if from_ideas else
                                              f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"),
-                                   common=True)
+                                   common=True, on_trade=on_trade)
 
     def asset_pane(self, coin, origin=None) -> dict:
         """THE ASSET PAGE'S MARKETS COLUMN, READ APART (`PANE_PATH`): the same column the page carries when its figures

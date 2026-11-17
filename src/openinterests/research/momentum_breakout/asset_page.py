@@ -1256,6 +1256,13 @@ def centre_table(capture, bases, extra, table: dict, now_ms: int) -> dict:
     return columns.facts(capture, bases, extra) if columns.is_stale(capture, now_ms) else table
 
 
+def waiting(coin: str) -> str:
+    """THE TICKET'S PLACE WHILE THE PAGE WAITS FOR ITS ACCOUNT'S VIEW (independent review of be330711, finding 2): a
+    neutral card of a fixed height — no side, no button, no word: it pretends no state."""
+    return (f'<div class="tb prep twait" id="oiprep" data-coin="{h(coin)}">'
+            + "".join(f'<div class="hr">{ui.skeleton("span")}{ui.skeleton("b")}</div>' for _ in range(8)) + "</div>")
+
+
 def ticket(state: dict, row: "dict | None") -> str:
     """THE TICKET AS THE PAGE AND ITS IN-PLACE REDRAW BOTH DRAW IT (served a77eac4f, 2026-11-14: the redraw lost its
     « Funding » row): the panel, with the asset's funding rate from its capture row."""
@@ -1318,7 +1325,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
-         order_mark=None, now_px=None, pane_url: "str | None" = None, common: bool = False) -> str:
+         order_mark=None, now_px=None, pane_url: "str | None" = None, common: bool = False,
+         on_trade: bool = False) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without) — opened from
     Strategies › Ideas (`from_ideas`), the list of ideas under the user's filters (`idea_list`, `followed`) —, the centre
     — header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
@@ -1328,6 +1336,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: WAITED FOR, BLURRED AND INERT (plan A3, lot 3) — to the keyboard too, from the first bytes (Codex on 8f0bf92b):
     #: what the account's view fills
     wait = ' oi-view" aria-busy="true" inert="' if common else ""
+    #: THE IDEAS, ASKED AFTER THE TICKET (independent review of be330711, finding 1): theirs blurred until they answer
+    wait_ideas = ' oi-ideas" aria-busy="true" inert="' if common else ""
     table, per = left if left is not None else (columns.facts(capture, bases, extra, now_ms=now_ms), None)
     #: D4 HERE TOO (independent review of L3): a late capture shows no value, said as on Markets
     stale = columns.is_stale(capture, now_ms)
@@ -1345,7 +1355,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     from . import idea_card, idea_list
     mine = [x for x in live if x["coin"] == coin]
     if from_ideas:
-        left = (f'<aside class="lp{wait}">' + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
+        left = (f'<aside class="lp{wait_ideas}">' + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
                 + '<div class="board">' + idea_list.pane(live, table, strategies=strategies, states=states,
                                                          untraded=untraded, opened=(idea_card.opened(mine, idea) or {}).get("id"),
                                                          follows=followed, now_ms=now_ms) + "</div></aside>")
@@ -1389,12 +1399,15 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: the chart, the panel beside them
     #: FROM THE JOURNAL, ON A PHONE, THE TRADE CHOSEN BEFORE A NEW PREPARATION (UX-M1 t8c; objection 4): its History
     #: then the panel; from anywhere else the panel first (a6)
-    first = " hfirst" if active == "History" else ""
+    #: FOR NOBODY, BY ITS ADDRESS (`on_trade`, finding 2): a page opened on a trade keeps its order once filled
+    first = " hfirst" if active == "History" or (common and on_trade) else ""
+    if common and block:
+        block = block.replace('<div class="ideas"', f'<div class="ideas{wait_ideas}"', 1)
     #: THE ORDER NETWORK'S MIDS JUST READ SEED THE PAGE'S OTHER PRICES OF THAT NETWORK (`ui.seed_script`, its rows)
     body = (ui.seed_script(now_px, "test", now_ms)
             + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
             f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
-            f'<div class="dside{wait}">{block}{ticket(dict(state, now_px=now_px), f)}</div><div class="dpos{wait}">{below}</div></div></div></div>'
+            f'<div class="dside{wait}">{block}{waiting(coin) if common else ticket(dict(state, now_px=now_px), f)}</div><div class="dpos{wait}">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen
@@ -1475,7 +1488,7 @@ function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
 //: THE TRADE THE ADDRESS OPENED, KEPT AFTER AN ACTION TOO (Vincent, 2026-11-13): an action's answer knows no address —
 //: its History is not drawn over the marked one; the view, asked with the address (`kept`), draws it at once
 var OPENED=(function(){var u=new URLSearchParams(location.search);return u.get("closed")||u.get("trade");})();
-function apply(j,viewed){if(j.ideas)ideas(j.ideas);if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
+function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
   var again=false;
   Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
     var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
@@ -1497,16 +1510,18 @@ function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.datase
 //: then the read goes. NOR DURING A LINE'S DRAG (lot 6): the line under the finger is never redrawn
 function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
+  //: THE TICKET FIRST (independent review of be330711, finding 1): a view before the page is filled asks no ideas
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
-    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+"&ideas=1"+(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")
-    +(document.getElementById("oilist")?"&list=1":"");
+    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+(!FILLED?"":"&ideas=1"
+    +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")+(document.getElementById("oilist")?"&list=1":""));
   var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
   .then(function(r){
     //: NO ACCOUNT, OR ANOTHER THAN THE TRADER'S (plan A3, lot 3: a 403 read as a 401): a visitor's page
     if(r.status===401||r.status===403)return visitor();
     if(NOBODY)return location.reload();
     if(!r.ok)throw r.status;
-    return r.json().then(function(j){if(my===gen&&!inflight){if(!FILLED)fill(j);apply(j,true);if(!FILLED)filled();}});})
+    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
+      if(one){filled();view();}}});})
   .catch(function(){if(!FILLED)again();});}
 function after(){if(later){later=false;view();}}
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
@@ -2066,11 +2081,14 @@ function visit(again){var prev=null;try{prev=sessionStorage.getItem("oi.visit");
 //: strategy's line, the tab the page opens on, Data's period, then the ticket, the tabs, the ideas and the chart's lines
 //: as every view draws them (`apply`); blurred and inert until then. A visitor's (401, 403): no chip, no ticket, no
 //: Portfolio tab. Unanswered: asked again, the ticket kept blurred — never a preparation shown that the desk does not hold
-var H0=document.documentElement,FILLED=!VIEWING,NOBODY=false,TRIES=0;
+var H0=document.documentElement,FILLED=!VIEWING,NOBODY=false,TRIES=0,IDEAS=!VIEWING;
 var PANED=!document.querySelector("aside.lp[data-pane]")||!!window.oiPaneIn;
 window.oiPaneDone=function(){PANED=true;done();};
-function done(){if(!H0.hasAttribute("data-oi-view")&&PANED&&H0.getAttribute("data-oi-part")==="wait")H0.removeAttribute("data-oi-part");}
+function done(){if(!H0.hasAttribute("data-oi-view")&&PANED&&IDEAS&&H0.getAttribute("data-oi-part")==="wait")H0.removeAttribute("data-oi-part");}
 function frag(html){var t=document.createElement("template");t.innerHTML=html||"";return t.content;}
+//: THE IDEAS IN, AFTER THE TICKET (finding 1): their blur falls
+function ideasIn(){IDEAS=true;[].forEach.call(document.querySelectorAll(".oi-ideas"),function(e){e.classList.remove("oi-ideas");
+  e.removeAttribute("aria-busy");e.removeAttribute("inert");});done();}
 function unblur(){[].forEach.call(document.querySelectorAll(".oi-view"),function(e){e.classList.remove("oi-view");e.removeAttribute("aria-busy");
   e.removeAttribute("inert");});
   H0.removeAttribute("data-oi-view");}
@@ -2088,7 +2106,7 @@ function filled(){FILLED=true;unblur();if(window.oiRepaint)window.oiRepaint();ph
 function visitor(){if(FILLED&&!NOBODY)return location.reload();if(NOBODY)return;NOBODY=true;FILLED=true;
   [].forEach.call(document.querySelectorAll("[data-oi-chip],#oiprep,.adock,[data-use]"),function(e){e.remove();});
   [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
-  unblur();done();}
+  unblur();ideasIn();}
 function again(){if(++TRIES<5)setTimeout(view,1500);}
 if(VIEWING){view();setTimeout(function(){H0.removeAttribute("data-oi-part");},3000);}else visit(false);
 window.addEventListener("pageshow",function(e){if(e.persisted&&FILLED&&!NOBODY)visit(true);});
@@ -2318,6 +2336,10 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .go[aria-busy=true],.adock .go[aria-busy=true]{background:var(--oi-up);color:#06210F;opacity:.6;animation:oibusy 1s ease-in-out infinite}
 @keyframes oibusy{50%{opacity:.35}}
 @media (min-width:900px){.adock{display:none!important}}
+.tb.twait .hr .oi-sk{min-width:5em}.tb.twait .hr b.oi-sk{min-width:4em}
+/* WAITING FOR ITS VIEW, ON A PHONE (independent review of be330711, finding 2): what follows the ticket's place moves with
+   the ticket's height, which only the view knows — laid out once it is filled, never moved */
+@media (max-width:899px){.dgrid:not(.hfirst) .dpos.oi-view,.dgrid.hfirst .dside.oi-view{display:none}}
 @media (max-width:899px){.dgrid.hfirst{display:flex;flex-direction:column}.dgrid.hfirst .dchart{order:0}
  .dgrid.hfirst .dpos{order:1}.dgrid.hfirst .dside{order:2}}
 .sumr .sumh{font-size:var(--oi-fs-lg);font-weight:600;color:var(--oi-text);padding:2px 0 8px}

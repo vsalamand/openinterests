@@ -60,7 +60,9 @@ def test_until_its_view_answers_the_ticket_is_blurred_and_answers_no_tap(tmp_pat
     p.wait_for_timeout(300)
     assert p.get_attribute("html", "data-oi-part") == "wait" and p.query_selector(".dside.oi-view")
     assert p.evaluate("getComputedStyle(document.querySelector('.dside')).pointerEvents") == "none"
-    p.click('[data-set="kind"][data-v="limit"]', force=True)
+    #: THE TICKET'S PLACE IS A NEUTRAL CARD (independent review of be330711, finding 2): nothing in it to press
+    assert not p.query_selector("#oiprep button, #oiprep [data-set], #oiprep [data-menu]")
+    p.click("#oiprep", force=True)
     p.wait_for_timeout(300)
     assert p.sent == []                                           # nothing sent from the place held
     held[0].fallback()
@@ -77,7 +79,7 @@ def test_until_its_view_answers_no_key_reaches_the_ticket(tmp_path, sdk_types, b
     held = []
     p = _open(browser, srv, view=lambda r: held.append(r))
     p.wait_for_selector("#oiprep")
-    p.evaluate("""document.querySelector('[data-set="kind"][data-v="limit"]').focus()""")
+    assert not p.query_selector("#oiprep button, #oiprep [tabindex], #oiprep a")    # nothing to focus in its place
     for key in ("Enter", "Space"):
         p.keyboard.press(key)
     p.wait_for_timeout(300)
