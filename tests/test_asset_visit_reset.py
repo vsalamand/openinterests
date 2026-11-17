@@ -109,6 +109,19 @@ def test_a_change_on_a_preparation_reset_elsewhere_is_refused_never_rebuilt(tmp_
     srv.server.shutdown()
 
 
+def _candles(r):
+    """Hyperliquid's candleSnapshot for the interval and window asked: flat candles every step; anything else refused."""
+    body = json.loads(r.request.post_data or "{}")
+    if body.get("type") != "candleSnapshot":
+        return r.abort()
+    q = body["req"]
+    step = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000, "1w": 604_800_000}[q["interval"]]
+    t = q["endTime"] - 60 * step
+    bars = [{"t": t + i * step, "T": t + (i + 1) * step - 1, "o": "10.5", "h": "10.6", "l": "10.4", "c": "10.5",
+             "v": "100", "i": q["interval"], "s": q["coin"], "n": 1} for i in range(60)]
+    r.fulfill(status=200, body=json.dumps(bars), content_type="application/json")
+
+
 def test_a_fifteen_minute_chart_kept_prices_its_windows_on_one_hour(tmp_path, sdk_types, browser):
     """IMPORTANT 3: a 15m chart kept as the default emptied every window (no proposed prices on 15m, no unit chips on a
     computer). The window prices on 1H — 1w on 1D."""
@@ -119,6 +132,9 @@ def test_a_fifteen_minute_chart_kept_prices_its_windows_on_one_hour(tmp_path, sd
     srv = Served(s, tmp_path, assisted=lambda b: (asked.append(b.get("unit")), _fib_body(b.get("unit") or "4h"))[1])
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    #: THE 15M CANDLES ANSWERED (CI on 94ea41cb, issue #1345): refused, the chart fell back to 4H before or after the
+    #: window was opened, as the runner's speed decided — the unit kept is now the unit drawn, whatever the timing
+    p.route(re.compile(r"https://api\.hyperliquid(-testnet)?\.xyz/info"), _candles)
     p.add_init_script("try{localStorage.setItem('oi.tf','15m')}catch(e){}")
     p.goto(srv.url())
     p.wait_for_timeout(800)
