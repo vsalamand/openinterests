@@ -378,3 +378,7 @@ def test_library_s_minute_swaps_in_place_its_part_kept_even_unanswered(tmp_path,
                         timeout=8000)
     assert p.evaluate("window.__kept") == 1
     assert p.get_attribute(f'.slr[data-sid="{SHORT}"]', "data-followed") == "1"
+    #: NEVER BLURRED AGAIN, ITS CONTROLS ANSWERING (Codex on 702ffd4c)
+    assert not p.query_selector(".oi-part")
+    p.click('[data-lf="followed"]')
+    assert p.get_attribute('[data-lf="followed"]', "aria-pressed") == "true"

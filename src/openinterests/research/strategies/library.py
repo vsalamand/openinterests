@@ -259,7 +259,10 @@ function place(root){var L=root.querySelector('.slib[data-list="library"]');if(!
    return o&&!old||o===old&&x.querySelector(".sln a").textContent.toLowerCase()>n;})[0];L.insertBefore(r,b||L.querySelector(".slnone"));});
  var e=L.querySelector(".slnone");if(e)e.hidden=true;}
 window.oiOwnPart={fill:function(p){LAST=p;ACC=p&&p.account||null;if(SPG){var n=document.createElement("div");n.innerHTML=SRC;
- if(mine())place(n);if(p)own(p,n);correct(n,false);SPG.innerHTML=n.innerHTML;}apply();}};
+ if(mine())place(n);if(p)own(p,n);correct(n,false);
+ //: A NEW VERSION SWAPPED ONCE THE PAGE NO LONGER WAITS (Codex on 702ffd4c): never blurred nor inert again
+ if(document.documentElement.getAttribute("data-oi-part")!=="wait")[].forEach.call(n.querySelectorAll(".oi-part"),function(e){
+  e.classList.remove("oi-part");e.removeAttribute("aria-busy");});SPG.innerHTML=n.innerHTML;}apply();}};
 //: THE MINUTE IN PLACE (Codex on 6b309af5: a reload lost the part when the next read failed): the new version swapped,
 //: the part last put in place applied to it at once — then read again (`ui.LIVE_JS`)
 window.oiInPlace=function(nw){var n=nw.querySelector(".spg");if(!n||!SPG)return false;SRC=n.innerHTML;window.oiOwnPart.fill(LAST);return true;};
