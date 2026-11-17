@@ -503,8 +503,9 @@ def cadence(d: dict) -> "str | None":
 
 def _append(root, entry: dict) -> None:
     """THE ORDER PATH'S REGISTER HOLDS THE OPERATOR'S STRATEGIES ONLY (plan A6, lot 8): another account's is observed
-    apart (`observations.jsonl`), never written here — whatever the caller."""
-    if owner(root, entry["strategy"]) != USER:
+    apart (`observations.jsonl`), never put in service here — whatever the caller. Taking one OUT stays written here (a
+    line the register holds from before, removable by its owner): a removal never puts anything in service."""
+    if entry.get("event") in ("activate", "observe") and owner(root, entry["strategy"]) != USER:
         raise StoreRefusal("only the operator's strategies are written to the activation register")
     p = _register_path(root)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -646,8 +647,11 @@ def observation(root, ident) -> "dict | None":
 
 
 def _observe_entry(root, entry: dict) -> None:
-    """The operator's in the register (`_append`), another account's in `OBSERVATIONS`."""
-    if owner(root, entry["strategy"]) == USER:
+    """The operator's in the register (`_append`), another account's in `OBSERVATIONS` — but the end of an observation
+    the register holds, ended there."""
+    from openinterests.research import activations
+    if owner(root, entry["strategy"]) == USER or (entry["event"] == "unobserve"
+                                                    and entry["strategy"] in activations.observed(root)):
         return _append(root, entry)
     p = _observations_path(root)
     p.parent.mkdir(parents=True, exist_ok=True)

@@ -65,7 +65,11 @@ def active(root) -> list:
     """The simple strategies in service: each observed version whose plan is a simple strategy's."""
     out = []
     for ident, v in sorted(store.observed(root).items()):
-        d = store.load(root, ident, v)
+        try:
+            d = store.load(root, ident, v)
+        except Exception:                               # noqa: BLE001 — one strategy unread, never the pass (plan A6, lot 8)
+            logging.getLogger(__name__).exception("trade ideas: %s v%s unread, not judged", ident, v)
+            continue
         if cf.is_simple((d.get("result") or {}).get("composition")):
             out.append(d)
     return out

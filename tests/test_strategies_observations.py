@@ -103,6 +103,40 @@ def test_a_line_naming_the_operator_s_or_none_is_never_judged(root):
     assert {d["id"] for d in ideas.active(root)} == {"op-simple"}
 
 
+def test_a_line_the_register_holds_for_another_account_stays_removable(root):
+    """A register line from before, naming a strategy now another account's (a hand-edited identity — no code wrote
+    another owner before lot 1): its owner can still take it out; a removal never puts anything in service."""
+    from openinterests.research.strategies import editor as ed
+    p = Path(root) / activations.PATH
+    p.write_text(p.read_text() + json.dumps({"strategy": "b-simple", "version": 1, "event": "observe"}) + "\n")
+    with af.serving(B):
+        ed.Editor(root).create("b-comp", "B composed")
+        store.save(root, "b-comp", now=NOW)
+    p.write_text(p.read_text() + json.dumps({"strategy": "b-comp", "version": 1, "event": "activate"}) + "\n")
+    with af.serving(B):
+        store.unobserve(root, "b-simple", now=NOW)
+        store.deactivate(root, "b-comp", now=NOW)
+    assert "b-simple" not in store.observed(root) and "b-comp" not in activations.running(root)
+    assert activations.undeclared(root) == []
+
+
+def test_an_account_s_unreadable_version_never_stops_the_judges_nor_reaches_the_engine(root):
+    """Codex adversarial review of 07ba8e90: one account's version unreadable is skipped by the ideas' judge, never the
+    pass; the engine whose plans go to the order circuit reads the register's observations alone."""
+    from openinterests.research.strategies import editor as ed, engine
+    with af.serving(B):
+        store.observe(root, "b-simple", now=NOW)
+        ed.Editor(root).create("b-comp", "B composed")
+        store.save(root, "b-comp", now=NOW)
+    q = Path(root) / store.ROOT_NAME / store.OBSERVATIONS
+    q.write_text(q.read_text() + json.dumps({"strategy": "b-comp", "version": 1, "event": "observe"}) + "\n")
+    assert "b-comp" in store.observed(root)
+    assert "b-comp" not in {d["id"] for d in engine.observed_documents(root)}
+    (Path(root) / store.ROOT_NAME / "b-simple" / "v1.json").write_text("{torn")
+    assert {d["id"] for d in ideas.active(root)} == {"op-simple"}
+    engine.observed_documents(root)
+
+
 def test_a_torn_observation_line_is_skipped_and_said_the_judge_and_the_trader_go_on(root, caplog):
     with af.serving(B):
         store.observe(root, "b-simple", now=NOW)
