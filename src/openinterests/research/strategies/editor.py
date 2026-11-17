@@ -50,9 +50,8 @@ def _builder(ident: str, d: dict, root=None) -> dict:
     #: THE VERSION IN SERVICE when a newer one is saved (Vincent, 2026-10-12): « Not live », Apply
     live = store.load(root, ident, running) if running is not None and latest is not None and running != latest else None
     from . import roles, trade_top
-    from openinterests.research import activations
     #: OBSERVED (swing product mandate, lot 3): the version under observation and since when, or None
-    observed = activations.observation(root, ident) if root is not None else None
+    observed = store.observation(root, ident) if root is not None else None
     #: AN ABSTENTION'S TWIN IS ITS ABSTENTION CONDITION (Vincent, 2026-10-14): the sheet edits what the author set
     return {"builder": [catalogue.as_builder(roles.flip(c) if c.get("role") == roles.ABSTAIN else c)
                         for c in d["selection"]["criteria"]], "running": running,
@@ -531,9 +530,8 @@ class Editor:
         """WHAT THE OBSERVED VERSION PRODUCED since its observation started, newest first, each with its reasons
         in the Builder's words: a plan's passing criteria, or why a market it selected gave none."""
         self._owner()
-        from openinterests.research import activations
         from openinterests.research import observed as obs
-        o = activations.observation(self.root, ident)
+        o = store.observation(self.root, ident)
         if o is None:
             return {"observed": None, "records": []}
         rows = []

@@ -103,16 +103,27 @@ def direction_of(doc: dict) -> "str | None":
 
 
 def undeclared(root) -> list:
-    """The ACTIVE strategies whose direction the circuit cannot confirm: [(id, direction)]."""
+    """The ACTIVE strategies whose direction the circuit cannot confirm: [(id, direction)] — and any the register should
+    never hold (plan A6, lot 8): a simple strategy (`"simple"`: it gives ideas, never orders) or another account's than
+    the operator's (`"another account's"`). Read from the register and the strategies' own files only."""
     import json
     out = []
     for ident, v in sorted(running(root).items()):
         try:
             doc = json.loads((Path(root) / "strategies" / ident / f"v{v}.json").read_text())
-        except (OSError, ValueError):
+            identity = Path(root) / "strategies" / ident / "strategy.json"
+            #: AN IDENTITY WITHOUT ITS FIELD, OR NONE (a version exported before identities), IS THE OPERATOR'S
+            who = (json.loads(identity.read_text()).get("owner") if identity.exists() else None) or "user"
+        except (OSError, ValueError, AttributeError):
             #: ABSENT OR UNREADABLE, Momentum's included (review before the Testnet GO, 2026-10-10):
             #: a strategy the circuit cannot read is one it cannot vouch for
             out.append((ident, "unreadable"))
+            continue
+        if who != "user":
+            out.append((ident, "another account's"))
+            continue
+        if ((doc.get("result") or {}).get("composition") or {}).get("form") == "simple":
+            out.append((ident, "simple"))
             continue
         d = direction_of(doc)
         if d is not None and d not in DIRECTIONS:

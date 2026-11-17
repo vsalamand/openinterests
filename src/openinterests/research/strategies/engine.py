@@ -601,7 +601,10 @@ def observed_documents(root) -> list:
     """THE OBSERVED VERSIONS (swing product mandate, lot 3): judged at each close with the active ones — but a simple
     strategy's: its ideas are judged by the facts pass (`research/ideas.py`, Trade Ideas mandate §4.3), never here."""
     from .configuration import is_simple
-    docs = [store.load(root, ident, v) for ident, v in sorted(store.observed(root).items())]
+    from openinterests.research import activations
+    #: THE REGISTER'S ALONE (plan A6, lot 8; Codex adversarial review of 07ba8e90): an account's strategy, observed apart,
+    #: never reaches this engine, whose plans go to the order circuit
+    docs = [store.load(root, ident, v) for ident, v in sorted(activations.observed(root).items())]
     return [d for d in docs if not is_simple((d.get("result") or {}).get("composition"))]
 
 
@@ -828,7 +831,8 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
     """Every doc on its markets — or, for a scan, on its markets among `only` (the others named in `outside`);
     `kept`, when given, receives each market's reading. With `observed` (a dict), the observed versions among `docs`
     put their plans there, never in the circuit's folder."""
-    watched = set(store.observed(root)) if observed is not None else set()
+    from openinterests.research import activations
+    watched = set(activations.observed(root)) if observed is not None else set()
     from . import preview
     close_ms = now_ms // H4 * H4
     issued_at = rec.iso(now_ms)
