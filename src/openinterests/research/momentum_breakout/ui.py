@@ -945,10 +945,10 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
 //: ideas and words, Library's follows and own strategies (the page's `oiOwnPart`) —, then the blur falls. Kept in memory
 //: only, never in the browser's storage; put back synchronously on each of the minute's swaps (`oiColumns.refresh`,
 //: `oiInPlace`), then read again. No session (401, 403): a visitor's page — no chip, no Portfolio tab. No answer within
-//: 3 s (the desk down, a 5xx, slow): the product's setting unblurred, the chip's place kept empty; asked again a minute
-//: later
+//: 3 s (the desk down, a 5xx, slow): the product's setting unblurred, the chip's place kept empty; asked again each
+//: minute, as every page
 (function(){var H=document.documentElement;if(H.getAttribute("data-oi-part")!=="wait")return;
-var K=null,seq=0,first=true,took=false,WAIT=3000,O=window.oiColumns,PG=window.oiOwnPart,R0=O&&O.refresh;
+var K=null,seq=0,first=true,took=false,NOBODY=false,WAIT=3000,O=window.oiColumns,PG=window.oiOwnPart,R0=O&&O.refresh;
 function off(){H.removeAttribute("data-oi-part");[].forEach.call(document.querySelectorAll(".oi-part"),function(e){
   e.classList.remove("oi-part");e.removeAttribute("aria-busy");});}
 function frag(html){var t=document.createElement("template");t.innerHTML=html||"";return t.content;}
@@ -969,17 +969,17 @@ function markets(p){if(!R0||!p.markets)return;
 if(R0)O.refresh=function(d){var r=R0(K&&K.markets?nd(K,d):d);ask();return r;};
 if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(K&&PG&&PG.swap)PG.swap(K,nw);var r=IP(nw);ask();return r;};}
 //: THE PAGE AS ITS SCRIPTS LEAVE IT: its prices the last read, its times in the device's (`oiTimes`)
-function own(p){K=p;chip(p.chip);markets(p);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
+//: A VISITOR'S PAGE SIGNED IN MEANWHILE (Codex on 87f2e196): read anew, its Portfolio tab and its chip with it
+function own(p){if(NOBODY){location.reload();return;}K=p;chip(p.chip);markets(p);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
   if(window.oiTimes)window.oiTimes();}
 //: A SESSION ENDED AFTER ITS PART WAS PUT IN PLACE (Codex on cda38df1): the page everybody's again, read anew — nothing of
 //: the account stays, nor is put back by the minute
-function nobody(){if(K){K=null;location.reload();return;}
+function nobody(){if(K){K=null;location.reload();return;}if(NOBODY)return;NOBODY=true;
   [].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s){s.remove();});
   [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
   if(first&&PG&&PG.fill)PG.fill(null);first=false;off();}
 function failed(){if(first){[].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s){s.style.visibility="hidden";});
-    if(PG&&PG.fill)PG.fill(null);first=false;off();}
-  setTimeout(ask,60000);}
+    if(PG&&PG.fill)PG.fill(null);first=false;off();}}
 function ask(){var n=++seq,ac=window.AbortController?new AbortController():null,over=false;
   var t=setTimeout(function(){over=true;if(ac)ac.abort();if(n===seq)failed();},WAIT);
   fetch("/api/account/part",{cache:"no-store",signal:ac?ac.signal:undefined}).then(function(r){
@@ -992,7 +992,7 @@ function ask(){var n=++seq,ac=window.AbortController?new AbortController():null,
 ask();
 //: READ AGAIN EACH MINUTE, AS THE MINUTE'S RENDER WROTE THE ACCOUNT'S PAGES BEFORE (a follow changed in another tab, a
 //: position opened): the page everybody's may not change; never while a menu or a sheet is open, as the minute itself
-setInterval(function(){if(K&&document.visibilityState==="visible"&&!document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal"))ask();},60000);
+setInterval(function(){if(!first&&document.visibilityState==="visible"&&!document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal"))ask();},60000);
 //: BACK ON THE PAGE FROM THE BROWSER'S CACHE: read again
 window.addEventListener("pageshow",function(e){if(e.persisted)ask();});})();
 """

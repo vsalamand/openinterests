@@ -236,3 +236,37 @@ def test_library_keeps_the_editor_s_corrections_whichever_answers_first(tmp_path
     p.wait_for_timeout(300)
     assert not p.is_visible(f'.slib[data-list="library"] .slr[data-sid="{gone}"]')
     assert p.get_attribute(f'.slr[data-sid="{SHORT}"]', "data-followed") == "1"
+
+
+def test_a_visitor_signed_in_meanwhile_gets_its_page_at_the_next_minute(tmp_path, browser):
+    """Codex on 87f2e196: a 401, then the account signed in from another tab — the page everybody's unchanged — takes
+    its part at the next minute, its Portfolio tab with it."""
+    s = Scene(tmp_path)
+    s.answer = (401, {"say": "Not signed in."})
+    p = s.open(browser, clock=True, watch=False)
+    _filled(p)
+    assert not p.query_selector(".achip") and "Portfolio" not in p.inner_text("nav.desk")
+    s.answer = (200, PART)
+    p.clock.run_for(61_000)
+    p.wait_for_function("!!document.querySelector('.top .achip')", timeout=8000)
+    _filled(p)
+    assert "Portfolio" in p.inner_text("nav.desk") and p.inner_text("#oifilters .gview").strip() == "My columns"
+
+
+def test_library_follows_are_the_latest_part_s_never_the_first_catalogue_s(tmp_path, browser):
+    """Codex on 87f2e196: a follow made since the editor's first answer, said by the part read at the next minute, is
+    never painted back by that first answer."""
+    s = Scene(tmp_path)
+    lib = s.files["strategies/library/index.html"]
+    ids = re.findall(r'<div class="slr[^"]*" data-sid="([^"]+)"', lib.split('data-list="archived"')[0])
+    other = next(i for i in ids if i != SHORT)
+    s.catalogue = {"strategies": [], "library": {i: {"followed": i == SHORT, "archived": False} for i in ids}}
+    p = s.open(browser, path="strategies/library/", clock=True, watch=False)
+    _filled(p)
+    p.wait_for_timeout(300)
+    assert p.get_attribute(f'.slr[data-sid="{other}"]', "data-followed") == "0"
+    s.answer = (200, dict(PART, strategies={"followed": [SHORT, other], "mine": [SHORT]}))
+    p.clock.run_for(61_000)
+    p.wait_for_function(f"document.querySelector('.slr[data-sid=\"{other}\"]').dataset.followed==='1'", timeout=8000)
+    p.wait_for_timeout(300)
+    assert p.get_attribute(f'.slr[data-sid="{other}"] [data-follow]', "aria-pressed") == "true"
