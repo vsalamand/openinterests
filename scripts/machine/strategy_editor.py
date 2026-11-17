@@ -167,6 +167,28 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
     return run
 
 
+#: THE CHECK REFUSED WHILE ANOTHER RUNS (plan A6, lot 6): said where the Check says what it found
+CHECK_BUSY = "Check busy · try again in a moment"
+
+
+def checker(root, *, clock=time.time, check=None):
+    """THE BUILDER'S CHECK OF A SIMPLE STRATEGY, ONE AT A TIME FOR THE MACHINE (plan A6, lot 6, simplified 2026-11-17):
+    on the data the facts pass keeps — nothing read from the network, nothing saved, nothing switched on —; a second one
+    asked meanwhile, from any account, is refused at once (`CHECK_BUSY`), never queued — the composed preview's rule."""
+    from openinterests.research import ideas
+    lock = threading.Lock()
+    run = check or (lambda body, now_ms: ideas.check(root, body, now_ms=now_ms))
+
+    def go(body: dict) -> dict:
+        if not lock.acquire(blocking=False):
+            raise ed.Refused(CHECK_BUSY)
+        try:
+            return run(body, int(clock() * 1000))
+        finally:
+            lock.release()
+    return go
+
+
 def matrix(root, *, clock=time.time, pacer=None, read=cd.read):
     """The key-level matrix of one contract now (mandate §5.2), for the level picker."""
     from openinterests.research.strategies import levels as lv
@@ -202,13 +224,11 @@ def main(argv=None) -> int:
     log.info("strategy store at %s", root / store.ROOT_NAME)
     pacer = cd.pacer_for(root, "strategy-editor")
     from openinterests.research.strategies import manual_assist
-    from openinterests.research import ideas
     api = ed.handler(ed.Editor(root), preview=previewer(root, pacer=pacer), levels=matrix(root, pacer=pacer),
                      assisted=profiled(manual_assist.assisted(root, post=_testnet, pacer=pacer)),
-                     #: THE BUILDER'S CHECK OF A SIMPLE STRATEGY (D4, 2026-11-13): its Conditions → Trigger now, on the
-                     #: data the facts pass keeps, and the ideas its rules in service produced at the last close — nothing
-                     #: read from the network, nothing saved, nothing switched on
-                     ideas_preview=lambda body: ideas.check(root, body, now_ms=int(time.time() * 1000)))
+                     #: THE BUILDER'S CHECK OF A SIMPLE STRATEGY (D4, 2026-11-13): its Conditions → Trigger now, and the
+                     #: ideas its rules in service produced at the last close — one at a time for the machine (A6, lot 6)
+                     ideas_preview=checker(root))
     log.info("strategy editor on 127.0.0.1:%s", args.port)
     ThreadingHTTPServer(("127.0.0.1", args.port), api).serve_forever()
     return 0
