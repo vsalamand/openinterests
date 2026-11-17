@@ -65,12 +65,12 @@ EDITOR = {
 }
 #: THE STATIC PAGES THE DASHBOARD SERVES, every one rendered by the minute for the trader's account — its chip and its
 #: menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63): Portfolio, its
-#: Journal, Risk, Settings, the trade pages and their former addresses, a strategy's Builder — and, until A3 renders
-#: them without an account, Markets, Ideas, the library and a strategy's page and copy
+#: Journal, Risk, Settings, the trade pages and their former addresses, a strategy's Builder, its page and its copy —
+#: Markets, Search, Ideas and the library everybody's since A3 renders them for nobody (plan A3, lot 2: `COMMON`)
 STATIC = ("/portfolio/", "/portfolio/journal/", "/portfolio/settings/", "/trade/12/", "/trade/12/orders/9/",
           "/trade-p1.html", "/order-9.html", "/fiche-p1.html", "/rec-p1.html", "/plan-p1.html",
-          "/strategies/momentum-breakout-swing/simple/", "/", "/index.html", "/screener.html", "/strategies/",
-          "/strategies/library/", "/strategies/new/", "/strategies/momentum-breakout-swing/",
+          "/strategies/momentum-breakout-swing/simple/",
+          "/strategies/new/", "/strategies/momentum-breakout-swing/",
           "/strategies/momentum-breakout-swing/duplicate/")
 
 
@@ -437,6 +437,10 @@ def dashboard(tmp_path, desk_scene):
         f = site / p.lstrip("/") / ("index.html" if p.endswith("/") else "")
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(f"<!doctype html><p>{A} page of A")
+    for p in COMMON:                                    # everybody's: nothing of an account in them (plan A3, lot 2)
+        f = site / p.lstrip("/") / ("index.html" if p.endswith("/") else "")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("<!doctype html><p>everybody's page")
     handler = type("H", (D.Handler,), {"api_port": desk_scene.port, "strategies_port": None})
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(site)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -476,8 +480,9 @@ def test_each_static_account_page_is_its_account_s_only(dashboard, path):
 BYPASSES = ("//portfolio/", "/./portfolio/", "/x/../portfolio/", "/%70ortfolio/", "/portfolio%2Findex.html",
             "/portfolio/./journal/", "//trade/12/", "/%74rade-p1.html", "/portfolio/?x=/index.html",
             "/PORTFOLIO/", "/Portfolio/Journal/", "/strategies/momentum-breakout-swing/SIMPLE/", "/oi.css/../portfolio/")
-#: THE PUBLIC FILES, of no account: the style, the script, the search palette's markets
+#: THE PUBLIC FILES, of no account: the style, the script, the search palette's markets — and the common pages
 PUBLIC = ("/oi.css", "/oi.js", "/search.json")
+COMMON = ("/", "/index.html", "/screener.html", "/search.html", "/strategies/", "/strategies/library/")
 
 
 @pytest.mark.parametrize("path", BYPASSES)
@@ -512,9 +517,20 @@ def test_a_head_request_says_nothing_of_an_account_page(dashboard):
         assert r.status != 200 and r.getheader("Last-Modified") is None
 
 
-@pytest.mark.parametrize("path", PUBLIC + ("//oi.css", "/./oi.js", "/x/../search.json", "/%6Fi.css"))
+@pytest.mark.parametrize("path", PUBLIC + COMMON + ("//oi.css", "/./oi.js", "/x/../search.json", "/%6Fi.css"))
 def test_a_public_page_is_served_without_a_session_in_any_form(dashboard, path):
     assert _page(dashboard.port, path)[0] == 200
+
+
+@pytest.mark.parametrize("path", COMMON)
+def test_a_common_page_is_revalidated_never_stored_never_a_cookie(dashboard, path):
+    """Plan A3, §7: everybody's pages — « no-cache » and 304, never « no-store », never a Set-Cookie."""
+    for who in ("A", "B", None):
+        c = http.client.HTTPConnection("127.0.0.1", dashboard.port, timeout=20)
+        c.request(GET, path, headers={"Cookie": dashboard.cookies[who]} if who else {})
+        r = c.getresponse()
+        r.read()
+        assert r.status == 200 and r.getheader("Cache-Control") == "no-cache" and r.getheader("Set-Cookie") is None
 
 
 def test_a_page_of_strategies_the_editor_refuses_or_cannot_render_is_never_the_minute_s_file(dashboard):
@@ -535,8 +551,11 @@ def test_a_page_of_strategies_the_editor_refuses_or_cannot_render_is_never_the_m
         for port in (editor.server_address[1], 1):         # refusing, then down
             dashboard.handler.strategies_port = port
             for who, code in (("B", 403), (None, 401)):
-                status, text = _page(dashboard.port, "/strategies/library/", dashboard.cookies[who])
+                status, text = _page(dashboard.port, "/strategies/momentum-breakout-swing/", dashboard.cookies[who])
                 assert status == code and A not in text, (port, who, status)
+                #: THE LIBRARY EVERYBODY'S (plan A3, lot 2): its minute's file served, nothing of an account in it
+                status, text = _page(dashboard.port, "/strategies/library/", dashboard.cookies[who])
+                assert status == 200 and A not in text, (port, who, status)
     finally:
         editor.shutdown()
 
@@ -668,7 +687,8 @@ def test_a_strategy_page_through_the_dashboard_is_rendered_for_the_request_s_acc
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         status, text = _page(server.server_address[1], "/strategies/library/", editor_scene.cookies["B"])
-        assert status == 200 and profile.short_address(B) in text and A not in text
+        #: THE LIBRARY EVERYBODY'S (plan A3, lot 2): the editor's, rendered for nobody — no chip, B's comes by its part
+        assert status == 200 and "data-oi-chip" in text and A not in text and profile.short_address(B) not in text
     finally:
         server.shutdown()
 
@@ -687,9 +707,13 @@ def test_an_owner_s_unsaved_strategy_is_never_rendered_for_another_account(edito
         status, text = _call(editor_scene.port, GET, f"/api/strategies/page?path={path}", cookie=editor_scene.cookies["B"])
         assert "A unsaved idea" not in text and "a-unsaved" not in text, (path, status)
     assert "a-unsaved" not in _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["B"])[1]
+    #: ITS OWNER'S ALONE: never in the library everybody reads (plan A3, lot 2), its row given to A by the editor
     status, text = _call(editor_scene.port, GET, "/api/strategies/page?path=strategies/library/",
                          cookie=editor_scene.cookies["A"])
-    assert status == 200 and "A unsaved idea" in text
+    assert status == 200 and "A unsaved idea" not in text
+    status, text = _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["A"])
+    assert status == 200 and "A unsaved idea" in json.loads(text)["rows"]["library"]
+    assert "rows" not in json.loads(_call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["B"])[1])
 
 
 # -- the sign-in's routes (plan A5, lot L1) -----------------------------------------------------------------------------

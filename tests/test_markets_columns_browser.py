@@ -18,6 +18,10 @@ from tests.test_markets_columns import BASES, CAP, FACTS
 
 
 
+#: THEIR MARKETS IS THE ACCOUNT'S OWN RENDER, NO COMMON PAGE (plan A3, lot 2): read at once as it opens, never waited
+pytestmark = pytest.mark.part_unwaited
+
+
 class Scene:
     """The site's Markets rendered from the configuration kept in `root`, served with the desk's endpoint."""
 

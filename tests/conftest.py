@@ -91,6 +91,19 @@ def _the_scenes_have_an_account(request, monkeypatch):
                         lambda root, net: account_files.configured(root, net) or SCENE_ACCOUNT)
 
 
+@pytest.fixture(autouse=True)
+def _a_common_page_is_read_with_its_part_in_place(request):
+    """A BROWSER TEST READS A COMMON PAGE AS ITS USER SEES IT (plan A3, lot 2): Markets, Search, Ideas and Library are
+    everybody's bytes, their account's part put in place one round trip after the page — each navigation waits for it
+    (`tests/part_wait.py`). A test of the wait itself reads the page as it opens (`@pytest.mark.part_unwaited`)."""
+    if request.node.get_closest_marker("part_unwaited"):
+        yield
+        return
+    from tests import part_wait
+    with part_wait.patched():
+        yield
+
+
 def _drives_playwright(cache: dict, func) -> bool:
     if func not in cache:
         import inspect

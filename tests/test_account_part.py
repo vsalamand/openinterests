@@ -121,33 +121,34 @@ def _between(text, start, end):
 
 
 def test_single_mode_the_trader_s_part_is_what_the_minute_s_render_writes_today(scene, monkeypatch):
-    """The render's chip bytes, Markets' setting and words, Ideas' follows and Library's marks; taken as its readers
+    """The chip's bytes, Markets' setting and words, Ideas' follows and Library's marks as the trader's readers give
+    them — the render's own until the pages became everybody's (plan A3, lot 2), the part's since; taken as its readers
     take it (`pages.trade_ideas`, `ideas_page.read`)."""
+    from openinterests.research.momentum_breakout import columns, network
+    from openinterests.research.strategies import ideas_page, library
     root, approval = scene.tn.sc.root, scene.tn.sc.approval
+    now_ms = scene.tn.sc.t * 1000
     monkeypatch.setenv(R.MODE_ENV, R.SINGLE)
     monkeypatch.setenv("OI_APPROVAL_DIR", str(approval))
     #: A POSITION MARKETS SAYS, as the render computes it from the trades and the account's positions
     monkeypatch.setattr(ui, "market_states", lambda *a, **k: ({"COINA": "Long"}, {"COINA": "trade/3/"}))
-    files = pages.render_live(root, pages.load_fiches(root), rendered_ms=scene.tn.sc.t * 1000)
-    with ui.account(pages.trader_account(root), lambda: profile.risk_steps(root)):
-        files.update(playbook.files(root, now_ms=scene.tn.sc.t * 1000))
+    pages.render_live(root, pages.load_fiches(root), rendered_ms=now_ms)
     status, cache, part = _get(scene.port)
     assert status == 200 and cache == "no-store" and part["chip"]
-    for page in ("index.html", "search.html", "strategies/index.html", "strategies/library/index.html"):
-        assert part["chip"] in files[page], page
+    with ui.account(pages.trader_account(root), lambda: profile.risk_steps(root)):
+        assert part["chip"] == ui.account_chip(network.shown())
+        assert part["markets"]["config"] == columns.load(root)
+        lib, ideas_html = library.page(root, now_ms=now_ms), ideas_page.page(root, now_ms=now_ms)
     with af.account(A):
         assert part["steps"] == profile.risk_steps(root)
         assert part["ideas"]["taken"] == sorted(ideas.taken(root, str(approval))) == ["idea-a"]
-    oidata = json.loads(_between(files["index.html"], '<script id="oidata" type="application/json">', "</script>"))
-    assert part["markets"]["config"] == oidata["config"] and part["markets"]["states"] == oidata["states"]
     kept = json.loads((af.account_root(root, A) / af.MARKET_STATES).read_text())
     assert part["markets"]["hrefs"] == kept["hrefs"] == {"COINA": "trade/3/"}
     assert part["markets"]["states"] == kept["words"] == {"COINA": "Long"}
     assert part["markets"]["config"]["mine"] and part["markets"]["config"]["columns"][0]["metric"] == "oi"
     #: EACH LIST KEEPS THOSE IT SHOWS: Library's rows their marks, Ideas the published ones followed
-    rows = re.findall(r'data-sid="([^"]+)" data-followed="(\d)" data-mine="(\d)"',
-                      files["strategies/library/index.html"])
+    rows = re.findall(r'data-sid="([^"]+)" data-followed="(\d)" data-mine="(\d)"', lib)
     followed, mine = set(part["strategies"]["followed"]), set(part["strategies"]["mine"])
     assert rows and [(s, str(int(s in followed)), str(int(s in mine))) for s, _, _ in rows] == rows
-    sidata = json.loads(_between(files["strategies/index.html"], 'id="sidata">', "</script>"))
+    sidata = json.loads(_between(ideas_html, 'id="sidata">', "</script>"))
     assert sidata["followed"] == sorted(s for s, _, _ in rows if s in followed) == [scene.first]

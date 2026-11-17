@@ -1,9 +1,9 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "7364f118ce84d8624f6fc24eed4075ee24297d5dab92baf18b676275ea061d9a",
-  "strategies-ideas": "b8e29760d89c3fead66e7d83be7aba62c12469311abe46864ad9c22d3e32437e",
-  "strategies-library": "6a29a74fb28b5ab6f03eb19124d08d84b2eb5b9a39bef9ae4b65b7e163f07394"
+  "strategies-ideas-empty": "847e19cc2f5f2c6f5fdca8dbaaee8a4cd6c875c274ece595b2a328fcd60b00bd",
+  "strategies-ideas": "20ddc4a4597d6b0414bc34e7233be1f57f5fda5c8e2a126d48783e57cddba8c2",
+  "strategies-library": "917f8f73ca7f77472f6c64d3eddb245e6076bd89078c5450a8b894e36ca7e6c7"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -63,5 +63,18 @@
   "from": "PR #1365, the tab title of every page",
   "head": "75282a73",
   "status": "validated by Vincent, 2026-11-16"
+ },
+ "a3-common-pages-2026-11-17": {
+  "at": "2026-11-17",
+  "by": "Vincent",
+  "words": "« ok go je ratifie j’autorise leur merge et leur déploiement sur Testnet, avec contrôle du produit servi et remontée si le délai du ticket utilisable au 90e percentile dépasse 300 ms. »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library"
+  ],
+  "from": "A3 lot 2 (beta/a3-2-common-pages): Markets, Search, Ideas, Library re-pinned with their account-part doubles; 132/132 captures pixel-identical at 400 and 1280 px (reviews 57-beta-mainnet-cadrage/a3-rendu-commun/REVIEW-A3-L2.md)",
+  "head": "f5973f5f",
+  "status": "validated by Vincent, 2026-11-17"
  }
 }

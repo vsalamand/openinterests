@@ -54,6 +54,9 @@ def owner_asks(root) -> bool:
     no unsaved strategy, no change. A process without a request names the trader's account."""
     from openinterests.account import request
     from . import account_files
+    #: NOBODY ASKING — A VISITOR, THE COMMON PAGES' PASS (plan A3, lot 2) — IS NO OWNER, in « single » mode too
+    if account_files.nobody():
+        return False
     return request.is_trader(account_files.asking(root), root)
 
 
@@ -61,6 +64,9 @@ def following(root) -> set:
     """THE STRATEGIES THE ACCOUNT FOLLOWS: its choice once written; before it, for the store's account, those in service
     then — the Playbook's « Active » of before, whose ideas were notified —, so that nothing changes unasked; for any
     other account none (security review of 5fb6f0ce: the register says what the trader put in service)."""
+    from . import account_files
+    if account_files.nobody():                          # nobody asking follows nothing (plan A3, lot 2)
+        return set()
     p = mine(root).joinpath(*FOLLOWING_FILE)
     if not p.exists():
         from openinterests.research import activations

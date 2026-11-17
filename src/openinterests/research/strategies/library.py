@@ -78,6 +78,17 @@ def stop_line(d: dict) -> str:
     return f"Stop {stop_words(comp['stop'], comp['direction'] == 'long')}"
 
 
+def live_ids(root, now_ms: "int | None" = None) -> dict:
+    """`{strategy: [idea ids]}` of the ideas Ideas lists (`live_ideas`' own reading): an account's page subtracts those
+    it took (plan A3, lot 2: the library everybody's, the account's part says its taken ideas)."""
+    import time
+    from .ideas_page import listed
+    out = {}
+    for i in listed(root, int(time.time() * 1000) if now_ms is None else now_ms)[0]:
+        out.setdefault(i["strategy"], []).append(i["id"])
+    return out
+
+
 def live_ideas(root, now_ms: "int | None" = None) -> dict:
     """LIVE IDEAS, BY STRATEGY (§4): EXACTLY THE IDEAS IDEAS LISTS — its own reading (`ideas_page.listed`), its listing's
     freshness and its exclusions; one object, the same figures."""
@@ -87,14 +98,16 @@ def live_ideas(root, now_ms: "int | None" = None) -> dict:
     return dict(Counter(i["strategy"] for i in listed(root, int(time.time() * 1000) if now_ms is None else now_ms)[0]))
 
 
-def live_cell(ident: str, n: "int | None") -> str:
+def live_cell(ident: str, n: "int | None", ids=None) -> str:
     """« 2 › » to Ideas filtered on the strategy (« 2 live ideas › » on a phone); « 0 », dim and nothing to open; unread
     (None), nothing — never a 0 guessed."""
     if n is None:
         return '<span class="sli"></span>'
+    #: ITS IDEAS NAMED (plan A3, lot 2): the page subtracts those the account took, drawn as here (`JS`, `count`)
+    said = f' data-ideas="{h(" ".join(ids))}"' if ids is not None else ""
     if not n:
-        return '<span class="sli"><em>0</em></span>'
-    return (f'<span class="sli"><a href="strategies/?strategy={h(ident)}">{n}<span> live idea{"s" if n > 1 else ""}'
+        return f'<span class="sli"{said}><em>0</em></span>'
+    return (f'<span class="sli"{said}><a href="strategies/?strategy={h(ident)}">{n}<span> live idea{"s" if n > 1 else ""}'
             '</span> ›</a></span>')
 
 
@@ -130,7 +143,7 @@ def idle(root, ident) -> str:
     return "" if ident in store.observed(root) else IDLE
 
 
-def row(root, s: dict, d: dict, on: bool, live: "int | None" = None) -> str:
+def row(root, s: dict, d: dict, on: bool, live: "int | None" = None, ids=None) -> str:
     import re
     first, second, full = conditions_cell(d)
     ident = s["id"]
@@ -142,7 +155,7 @@ def row(root, s: dict, d: dict, on: bool, live: "int | None" = None) -> str:
             f'<small>{side_pill(d)} {h(unit_of(d))} · {h(state_words(root, ident))}</small>{idle(root, ident)}</span>'
             f'<span class="slc" title="{h(full)}">{h(first)}<small>{more}</small></span>'
             f'<span class="slt">{h(trigger_words(d))}</span><span class="slp">{h(plan_words(d))}'
-            f'<small>{h(stop_line(d))}</small></span>{live_cell(ident, live)}'
+            f'<small>{h(stop_line(d))}</small></span>{live_cell(ident, live, ids)}'
             f'<span class="slf">{follow_button(ident, on, small=True)}</span></div>')
 
 
@@ -151,15 +164,38 @@ def former(root) -> str:
     Builder still reached — as the Playbook listed them until lot 4 —, never followed, never a simple strategy's page.
     Each says its state as that Builder says it — « Active » in service, « Inactive » otherwise —, never « Paused » over
     a strategy in service."""
-    out, on = "", store.running(root)
+    on = store.running(root)
+    return "".join(_former_row(s, on) for s in sorted(store.strategies(root), key=lambda x: x["name"].casefold())
+                   if "archived_at" not in s and not store.simple(root, s["id"]) and _latest(root, s["id"]) is not None)
+
+
+def _former_row(s: dict, on) -> str:
+    return (f'<div class="slr old" data-sid="{h(s["id"])}" data-href="strategies/{h(s["id"])}/edit/">'
+            f'<span class="sln"><a href="strategies/{h(s["id"])}/edit/">{h(s["name"])}</a>'
+            f'<small>Former strategy · {"Active" if s["id"] in on else "Inactive"}</small></span>'
+            '<span class="slc"></span><span class="slt"></span>'
+            '<span class="slp"></span><span class="sli"></span><span class="slf"></span></div>')
+
+
+def own_rows(root) -> dict:
+    """THE OWNER'S STRATEGIES NEVER SAVED (plan A3, lot 2; amendment 3.3: a draft is its owner's alone): not in the
+    library everybody reads; given to their owner by the editor (`/api/strategies`, `rows`) and put in their place by
+    the page — `{"library": …, "archived": …}`: a simple one's row from its draft (archived ones in their list: Codex on
+    68a5b9aa), a former one's greyed row. None for any other account."""
+    out = {"library": "", "archived": ""}
+    if not store.owner_asks(root):
+        return out
+    on, live = store.following(root), store.running(root)
     for s in sorted(store.strategies(root), key=lambda x: x["name"].casefold()):
-        if "archived_at" in s or store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
+        if store.versions(root, s["id"]):
             continue
-        out += (f'<div class="slr old" data-sid="{h(s["id"])}" data-href="strategies/{h(s["id"])}/edit/">'
-                f'<span class="sln"><a href="strategies/{h(s["id"])}/edit/">{h(s["name"])}</a>'
-                f'<small>Former strategy · {"Active" if s["id"] in on else "Inactive"}</small></span>'
-                '<span class="slc"></span><span class="slt"></span>'
-                '<span class="slp"></span><span class="sli"></span><span class="slf"></span></div>')
+        d = store.draft(root, s["id"])
+        if d is None:
+            continue
+        if store.simple(root, s["id"]):
+            out["archived" if "archived_at" in s else "library"] += row(root, s, d, s["id"] in on)
+        elif "archived_at" not in s:
+            out["library"] += _former_row(s, live)
     return out
 
 
@@ -167,26 +203,31 @@ def page(root, now_ms: "int | None" = None) -> str:
     """THE LIBRARY (S1; mandate §2, §4) at `/strategies/library/`: « Strategies », « Ideas · Library » beside it,
     « New strategy », the toggles « Followed n », « Mine », « Archived » — off at first, the address's (`?followed=1`,
     `?mine=1`, `?archived=1`) applied by the page; the table — both lists written, « Archived » shows the second."""
+    from openinterests.research.momentum_breakout.account_files import nobody
     on, lib = store.following(root), published(root)
+    #: NOBODY'S PAGE (plan A3, lot 2): its toggles and tables blurred and inert until the account's part is in place
+    wait = ' oi-part" inert="' if nobody() else ""
     try:
-        live = live_ideas(root, now_ms)
+        ids = live_ids(root, now_ms)
+        live = {k: len(v) for k, v in ids.items()}
     except Exception:                                   # noqa: BLE001 — the library without its counts, never a 0
-        live = None
+        live = ids = None
     head = ('<div class="slh"><span>Strategy</span><span>Conditions</span><span>Trigger</span><span>Plan</span>'
             '<span class="slh-l">Live ideas</span><span></span></div>')
 
     def table(items, which):
-        rows = ("".join(row(root, s, d, s["id"] in on, None if live is None else live.get(s["id"], 0)) for s, d in items)
+        rows = ("".join(row(root, s, d, s["id"] in on, None if live is None else live.get(s["id"], 0),
+                            None if ids is None else ids.get(s["id"], [])) for s, d in items)
                 + (former(root) if which == "library" else ""))
         empty = "No strategy" if which == "library" else "No strategy archived"
-        return (f'<div class="slib" data-list="{which}"{" hidden" if which == "archived" else ""}>{head}{rows}'
+        return (f'<div class="slib{wait}" data-list="{which}"{" hidden" if which == "archived" else ""}>{head}{rows}'
                 f'<div class="slnone" data-none="{empty}"{" hidden" if items else ""}>{empty}</div></div>')
     from .ideas_page import selector
     #: « IDEAS · LIBRARY » BESIDE THE TITLE (§2); THE TOGGLES (§4) in Ideas' filters' bar, its chips: one design for both
     chip = '<button type="button" class="gch" data-lf="{}" aria-pressed="false">{}</button>'
     return ('<div class="spg"><div class="stop"><h1>Strategies</h1>' + selector("Library")
             + '<a class="btn pri snew" href="strategies/new/">+ New strategy</a></div>'
-            '<div class="ibar sltg" role="group" aria-label="Strategies">'
+            f'<div class="ibar sltg{wait}" role="group" aria-label="Strategies">'
             + chip.format("followed", f"Followed <em data-lfn>{sum(1 for s, _ in lib if s['id'] in on)}</em>")
             + chip.format("mine", "Mine") + chip.format("archived", "Archived") + "</div>"
             + table(lib, "library") + table(published(root, archived=True), "archived") + "</div>" + JS)
@@ -226,10 +267,50 @@ document.addEventListener("click",function(e){if(!e.target.closest)return;var b=
  var c=e.target.closest("[data-lf]");if(c){F[c.dataset.lf]=F[c.dataset.lf]?0:1;apply();address();return;}
  var r=e.target.closest(".slr[data-href]");if(r&&!e.target.closest("a"))location.href="/"+r.dataset.href;},true);
 Object.keys(F).forEach(function(k){F[k]=Q.get(k)==="1"?1:0;});if(location.hash==="#archived")F.archived=1;apply();
-fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j||!j.library)return;var L=j.library;
- each(".slib .slr",function(r){var st=L[r.dataset.sid],list=r.closest(".slib").dataset.list;if(r.classList.contains("old"))return;
+//: THE ACCOUNT'S PART PUT IN PLACE (plan A3, lot 2, `ui.LIVE_JS`): its follows and its own strategies on the rows — the
+//: page's content written anew (new rows: nothing moves), its counts and toggles applied
+//: ITS LIVE IDEAS LESS THOSE THE ACCOUNT TOOK (Codex on 08879627), as `live_cell` draws them
+function count(c,t){var ids=(c.dataset.ideas||"").split(" ").filter(Boolean),n=ids.filter(function(x){return t.indexOf(x)<0;}).length,
+  id=c.closest(".slr").dataset.sid;c.innerHTML=n?'<a href="strategies/?strategy='+id+'">'+n+"<span> live idea"+(n>1?"s":"")+"</span> ›</a>":"<em>0</em>";}
+function own(p,root){var f=(p.strategies||{}).followed||[],m=(p.strategies||{}).mine||[],t=(p.ideas||{}).taken||[];
+ [].forEach.call(root.querySelectorAll(".sli[data-ideas]"),function(c){count(c,t);});
+ Array.prototype.forEach.call(root.querySelectorAll(".slr[data-sid]:not(.old)"),function(r){var id=r.dataset.sid,b=r.querySelector("[data-follow]");
+  r.dataset.mine=m.indexOf(id)>=0?"1":"0";if(b)paint(b,f.indexOf(id)>=0);else r.dataset.followed=f.indexOf(id)>=0?"1":"0";});}
+var SPG=document.querySelector(".spg"),SRC=SPG?SPG.innerHTML:"",EXTRA="",CAT=null,ACC=null,CACC=null,LAST=null;
+//: THE OWNER'S STRATEGIES NEVER SAVED (`library.own_rows`, from the editor): each in its place by its name, simple first
+function place(root){if(!EXTRA)return;["library","archived"].forEach(function(name){var L=root.querySelector('.slib[data-list="'+name+'"]');
+ if(!L||!EXTRA[name])return;var t=document.createElement("div");t.innerHTML=EXTRA[name];
+ [].slice.call(t.children).forEach(function(r){if(L.querySelector('.slr[data-sid="'+r.dataset.sid+'"]'))return;var old=r.classList.contains("old"),
+  n=r.querySelector(".sln a").textContent.toLowerCase(),b=[].filter.call(L.querySelectorAll(".slr"),function(x){var o=x.classList.contains("old");
+   return o&&!old||o===old&&x.querySelector(".sln a").textContent.toLowerCase()>n;})[0];L.insertBefore(r,b||L.querySelector(".slnone"));});
+ var e=L.querySelector(".slnone");if(e)e.hidden=true;});}
+window.oiOwnPart={fill:function(p){LAST=p;ACC=p&&p.account||null;if(SPG){var n=document.createElement("div");n.innerHTML=SRC;
+ if(mine())place(n);if(p)own(p,n);correct(n,false);
+ //: A NEW VERSION SWAPPED ONCE THE PAGE NO LONGER WAITS (Codex on 702ffd4c): never blurred nor inert again
+ if(document.documentElement.getAttribute("data-oi-part")!=="wait")[].forEach.call(n.querySelectorAll(".oi-part"),function(e){
+  e.classList.remove("oi-part");e.removeAttribute("aria-busy");e.removeAttribute("inert");});SPG.innerHTML=n.innerHTML;}apply();}};
+//: THE MINUTE IN PLACE (Codex on 6b309af5: a reload lost the part when the next read failed): the new version swapped,
+//: the part last put in place applied to it at once — then read again (`ui.LIVE_JS`)
+//: THE OWNER'S ROWS KEPT UNTIL A NEWER ANSWER OF THE SAME ACCOUNT (Codex's twelfth pass: an editor down lost them)
+window.oiInPlace=function(nw){var n=nw.querySelector(".spg");if(!n||!SPG)return false;SRC=n.innerHTML;CAT=null;
+ window.oiOwnPart.fill(LAST);catalogue();return true;};
+//: THE EDITOR'S STATES, KEPT (Codex on cda38df1): which strategy left the library or came back, applied whenever the
+//: page is written again — the account's part may come after them; ITS FOLLOWS ONLY UNTIL A PART SAYS THEM (Codex on
+//: 87f2e196: the latest part's, read each minute, never this first answer's)
+function correct(root,follows){if(!CAT)return;[].forEach.call(root.querySelectorAll(".slib .slr"),function(r){var st=CAT[r.dataset.sid],
+  list=r.closest(".slib").dataset.list;if(r.classList.contains("old"))return;
   var gone=!st||(list==="archived")!==!!st.archived;if(gone)r.setAttribute("data-gone","");else r.removeAttribute("data-gone");
-  var b=r.querySelector("[data-follow]");if(b&&st)paint(b,st.followed);});apply();}).catch(function(){});
+  var b=r.querySelector("[data-follow]");if(follows&&b&&st)paint(b,st.followed);});}
+//: THE EDITOR'S ANSWER IS ITS ACCOUNT'S (Codex on 3611a104, 62c58e7c): its owner's rows and its follows only beside that
+//: account's part, in place — never before it, never beside another account's or a visitor's; what left the library
+//: (archived, deleted: the store's, nobody's) marked at once
+function mine(){return !!ACC&&ACC===CACC;}
+//: READ AT THE OPENING AND AGAIN WITH EACH NEW VERSION SWAPPED (Codex on e6498d04): never an older answer over a newer page
+var CSEQ=0;
+function catalogue(){var n=++CSEQ;fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+ if(!j||!j.library||n!==CSEQ)return;CAT=j.library;CACC=j.account||null;EXTRA=j.rows||"";
+ if(mine())place(document);correct(document,false);apply();}).catch(function(){});}
+catalogue();
 })();</script>"""
 
 CSS = """<style>

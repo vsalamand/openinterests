@@ -77,9 +77,10 @@ def test_live_ideas_counts_the_ideas_ideas_lists_and_leads_there_filtered(root, 
     monkeypatch.setenv("OI_NETWORK", "testnet")
     assert library.live_ideas(root) == {SHORT: 2}
     html = library.page(root)
-    assert '<span class="sli"><a href="strategies/?strategy=short-build-up-breakdown">2<span>' in html
+    #: EACH COUNT NAMES ITS IDEAS (plan A3, lot 2): the page subtracts an account's taken ones
+    assert re.search(r'<span class="sli" data-ideas="[^"]*"><a href="strategies/\?strategy=short-build-up-breakdown">2<span>', html)
     assert ' live ideas</span> ›</a></span>' in html
-    assert re.search(rf'data-sid="{SPOT}".*?<span class="sli"><em>0</em></span>', html, re.S)
+    assert re.search(rf'data-sid="{SPOT}".*?<span class="sli" data-ideas=""><em>0</em></span>', html, re.S)
     assert '<span class="slh-l">Live ideas</span>' in html
     monkeypatch.setenv("OI_NETWORK", "mainnet")                       # no market left out on Mainnet
     assert library.live_ideas(root) == {SHORT: 3}
@@ -138,16 +139,39 @@ def served(root):
         (out / rel).parent.mkdir(parents=True, exist_ok=True)
         (out / rel).write_text(text)
     editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
+    from http.server import BaseHTTPRequestHandler
+
+    class Part(BaseHTTPRequestHandler):
+        """THE DESK'S ACCOUNT PART (plan A3, lot 2), read now: the library everybody's takes its follows from it."""
+        def do_GET(self):
+            import json
+            from openinterests.research.momentum_breakout import account_files, pages as mpages
+            from tests.conftest import SCENE_ACCOUNT
+            if not self.path.startswith("/api/account/part"):
+                self.send_response(404)
+                self.end_headers()
+                return
+            with account_files.account(account_files.configured(root) or SCENE_ACCOUNT):
+                data = json.dumps(mpages.account_part(root, None)).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            return
+    desk = ThreadingHTTPServer(("127.0.0.1", 0), Part)
     dash = _dashboard()
-    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], 9
+    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], desk.server_address[1]
     front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(out)))
-    for s in (editor, front):
+    for s in (editor, desk, front):
         threading.Thread(target=s.serve_forever, daemon=True).start()
     with playwright.sync_playwright() as pw:
         b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
         yield b, f"http://127.0.0.1:{front.server_address[1]}"
         b.close()
-    for s in (editor, front):
+    for s in (editor, desk, front):
         s.shutdown()
 
 
