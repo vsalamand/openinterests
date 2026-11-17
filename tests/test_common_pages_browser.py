@@ -95,7 +95,7 @@ class Scene:
         cap = capture.latest(self.root, now_ms=self.now)
         return ui.pages([], capture=cap, now_ms=self.now, held={"ARB": {"size": "1"}, "XRP": {"size": "-1"}}, config=MINE)
 
-    def open(self, browser, path="", width=1280, clock=False, watch=True):
+    def open(self, browser, path="", width=1280, clock=False, watch=True, until="load"):
         p = browser.new_page(viewport={"width": width, "height": 900})
         if clock:
             p.clock.install(time=self.now)
@@ -112,6 +112,8 @@ class Scene:
                     return self.held.append(r)
                 status, body = self.answer
                 return r.fulfill(status=status, body=json.dumps(body), content_type="application/json")
+            if path_ == "oi.js" and getattr(self, "hold_js", False):
+                return None                                 # the page's script never served: its inline ones only
             if path_ == "api/markets/columns" and self.columns is not None:
                 return r.fulfill(status=200, body=json.dumps(self.columns), content_type="application/json")
             if path_ == "api/strategies" and self.catalogue is not None:
@@ -124,7 +126,7 @@ class Scene:
         p.route(SITE + "**", route)
         p.route(re.compile(r"https?://(?!oi\.test).*"), lambda q: q.abort())
         p.route_web_socket(re.compile(r"wss://.*"), lambda ws: None)
-        p.goto(SITE + path)
+        p.goto(SITE + path, wait_until=until)
         return p
 
 
@@ -535,11 +537,12 @@ def test_a_view_chosen_is_kept_by_the_server_before_the_page_is_read_anew(tmp_pa
 
 
 def test_while_its_part_is_waited_for_no_key_reaches_the_blurred_setting(tmp_path, browser):
-    """Codex on 8f0bf92b (lot 3, the same family here): blurred is inert to the keyboard too — a filter's chip focused
-    and Enter pressed while the part is waited for opens nothing, saves nothing."""
+    """Codex on 8f0bf92b and d407a711 (lot 3, the same family here): blurred is inert to the keyboard too, from the
+    first bytes — before the page's script is even served —: a filter's chip focused and Enter pressed while the part is
+    waited for opens nothing, saves nothing."""
     s = Scene(tmp_path)
-    s.answer = None
-    p = s.open(browser, clock=True, watch=False)
+    s.answer, s.hold_js = None, True
+    p = s.open(browser, clock=True, watch=False, until="commit")
     p.wait_for_selector("#oifilters [data-g='tf']")
     sent = []
     p.on("request", lambda q: sent.append(q.url) if q.method == "POST" else None)

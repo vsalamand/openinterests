@@ -1097,7 +1097,7 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     as the width holds on a desktop, the phone's column alone on a phone. Nothing captured yet: the placeholder,
     never a word. `common` (plan A3, lot 2): the bar, the view's name and the columns blurred and inert until the
     account's part redraws them at its setting (`ui.LIVE_JS`)."""
-    wait = ' oi-part" aria-busy="true' if common else ""
+    wait = ' oi-part" aria-busy="true" inert="' if common else ""
     config = config or default()
     t = (capture or {}).get("t_ms")
     #: « Updated 23:55 · next in 2:41 » (the mock-ups): the capture's instant, Paris, and the next capture's countdown

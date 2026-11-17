@@ -169,7 +169,7 @@ def page(root, *, now_ms: int) -> str:
     from openinterests.research.momentum_breakout.account_files import nobody
     got = read(root, now_ms)
     #: NOBODY'S PAGE (plan A3, lot 2): its columns blurred and inert until the account's part is in place
-    wait = ' class="oi-part" aria-busy="true"' if nobody() else ""
+    wait = ' class="oi-part" aria-busy="true" inert' if nobody() else ""
     cols = tabs = ""
     for side, word, tone in SIDES:
         mine = [i for i in got["listed"] if i["direction"] == side]

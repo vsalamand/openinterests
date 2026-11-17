@@ -950,9 +950,7 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
 (function(){var H=document.documentElement;if(H.getAttribute("data-oi-part")!=="wait")return;
 var K=null,seq=0,first=true,took=false,NOBODY=false,WAIT=3000,O=window.oiColumns,PG=window.oiOwnPart,R0=O&&O.refresh;
 function off(){H.removeAttribute("data-oi-part");[].forEach.call(document.querySelectorAll(".oi-part"),function(e){
-  e.classList.remove("oi-part");e.removeAttribute("aria-busy");e.inert=false;});}
-//: BLURRED IS INERT TO THE KEYBOARD TOO (Codex on 8f0bf92b): no focus, no key on the setting waited for
-[].forEach.call(document.querySelectorAll(".oi-part"),function(e){e.inert=true;});
+  e.classList.remove("oi-part");e.removeAttribute("aria-busy");e.removeAttribute("inert");});}
 function frag(html){var t=document.createElement("template");t.innerHTML=html||"";return t.content;}
 //: THE CHIP IN ITS PLACE, ITS MENU WITH IT; read again, the chip as it now says (its risk dot)
 function chip(html){var s=document.querySelector("[data-oi-chip]");if(s){s.replaceWith(frag(html));return;}

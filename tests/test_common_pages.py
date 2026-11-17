@@ -116,11 +116,12 @@ def test_a_common_page_waits_for_its_part_blurred_with_the_chip_s_place_and_the_
         assert "data-oi-chip" in page and 'class="achip"' not in page, name
         assert '>Portfolio</a>' in page, name                  # removed by the page only on a 401 or a 403
     markets = got["index.html"]
-    assert re.search(r'class="gf oi-part" aria-busy="true" id="oifilters"', markets)
-    assert 'class="board oi-part" aria-busy="true"' in markets
+    #: BLURRED AND INERT FROM THE FIRST BYTES — to the keyboard too (Codex on d407a711)
+    assert re.search(r'class="gf oi-part" aria-busy="true" inert="" id="oifilters"', markets)
+    assert 'class="board oi-part" aria-busy="true" inert=""' in markets
     assert '"states":{}' in markets and '"view":"explore"' in markets      # the product's setting
-    assert 'id="sideas" class="oi-part" aria-busy="true"' in got["strategies/index.html"]
-    assert 'class="slib oi-part"' in got["strategies/library/index.html"]
+    assert 'id="sideas" class="oi-part" aria-busy="true" inert' in got["strategies/index.html"]
+    assert 'class="slib oi-part" inert=""' in got["strategies/library/index.html"]
 
 
 # -- the caches (plan A3, §7) ------------------------------------------------------------------------------------------

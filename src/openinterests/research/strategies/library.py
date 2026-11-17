@@ -206,7 +206,7 @@ def page(root, now_ms: "int | None" = None) -> str:
     from openinterests.research.momentum_breakout.account_files import nobody
     on, lib = store.following(root), published(root)
     #: NOBODY'S PAGE (plan A3, lot 2): its toggles and tables blurred and inert until the account's part is in place
-    wait = " oi-part" if nobody() else ""
+    wait = ' oi-part" inert="' if nobody() else ""
     try:
         ids = live_ids(root, now_ms)
         live = {k: len(v) for k, v in ids.items()}
@@ -288,7 +288,7 @@ window.oiOwnPart={fill:function(p){LAST=p;ACC=p&&p.account||null;if(SPG){var n=d
  if(mine())place(n);if(p)own(p,n);correct(n,false);
  //: A NEW VERSION SWAPPED ONCE THE PAGE NO LONGER WAITS (Codex on 702ffd4c): never blurred nor inert again
  if(document.documentElement.getAttribute("data-oi-part")!=="wait")[].forEach.call(n.querySelectorAll(".oi-part"),function(e){
-  e.classList.remove("oi-part");e.removeAttribute("aria-busy");});SPG.innerHTML=n.innerHTML;}apply();}};
+  e.classList.remove("oi-part");e.removeAttribute("aria-busy");e.removeAttribute("inert");});SPG.innerHTML=n.innerHTML;}apply();}};
 //: THE MINUTE IN PLACE (Codex on 6b309af5: a reload lost the part when the next read failed): the new version swapped,
 //: the part last put in place applied to it at once — then read again (`ui.LIVE_JS`)
 //: THE OWNER'S ROWS KEPT UNTIL A NEWER ANSWER OF THE SAME ACCOUNT (Codex's twelfth pass: an editor down lost them)
