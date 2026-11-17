@@ -425,7 +425,7 @@ def test_the_check_reads_the_book_and_its_records_as_one_moment(tmp_path, monkey
     j = _judge(root)
     for coin, r, _row, t in _markets()[:3]:
         j(coin, r, {}, t)
-    real, calls = ideas.load, []
+    real, calls = ideas._read, []
 
     def load_then_write(at):
         got = real(at)
@@ -434,8 +434,41 @@ def test_the_check_reads_the_book_and_its_records_as_one_moment(tmp_path, monkey
             coin, r, _row, t = _markets()[3]
             j(coin, r, {}, t)                            # the pass writes the book meanwhile
         return got
-    monkeypatch.setattr(ideas, "load", load_then_write)
+    monkeypatch.setattr(ideas, "_read", load_then_write)
     book = ideas._replayed(root)[0]
     was = json.loads(former[3])
     assert (book["judged"], book["how"]) == (was["judged"], was["how"])
     assert json.dumps(book["ideas"], separators=(",", ":")) == _section(former[3], "ideas")
+
+
+def test_records_are_never_replayed_on_a_book_not_read(tmp_path, monkeypatch):
+    """The book there but not read once (rights, a disk error) while records wait: no recovery writes the records on
+    an empty book — both files kept, no judge —; read again, the book the former judge wrote."""
+    former = _former(_start(tmp_path / "former"))
+    root = _start(tmp_path / "now")
+    j = _judge(root)
+    for coin, r, _row, t in _markets()[:7]:
+        j(coin, r, {}, t)
+    book, pending = _file(root), (root / ideas.DIR / ideas.PENDING).read_bytes()
+    real = Path.read_text
+
+    def unreadable(self, *a, **k):
+        if self.name == ideas.FILE:
+            raise PermissionError("not readable")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "read_text", unreadable)
+    with pytest.raises(OSError):
+        ideas.recover(root)
+    with pytest.raises(OSError):
+        _judge(root)
+    monkeypatch.undo()
+    assert _file(root) == book and (root / ideas.DIR / ideas.PENDING).read_bytes() == pending
+    _judge(root)
+    assert _file(root) == former[6]
+
+
+def test_a_book_not_read_without_records_is_an_empty_book_as_before(tmp_path):
+    (tmp_path / ideas.DIR).mkdir()
+    (tmp_path / ideas.DIR / ideas.FILE).write_text("{half")
+    assert ideas.recover(tmp_path) == ideas.load(tmp_path) == {"ideas": {}, "judged": {}, "how": {}}
+    assert (tmp_path / ideas.DIR / ideas.FILE).read_text() == "{half"

@@ -106,12 +106,19 @@ def _path(root) -> Path:
 
 def load(root) -> dict:
     """{"ideas": {id: idea}, "judged": {"strategy|coin": close_ms}}; an unread file is an empty book."""
+    return _read(root)[0]
+
+
+def _read(root) -> tuple:
+    """`(load's book, why the file there was not read or None)`."""
     try:
         got = json.loads(_path(root).read_text())
-    except (OSError, ValueError):
-        return {"ideas": {}, "judged": {}, "how": {}}
+    except FileNotFoundError:
+        return {"ideas": {}, "judged": {}, "how": {}}, None
+    except (OSError, ValueError) as exc:
+        return {"ideas": {}, "judged": {}, "how": {}}, exc
     return {"ideas": dict(got.get("ideas") or {}), "judged": dict(got.get("judged") or {}),
-            "how": dict(got.get("how") or {})}
+            "how": dict(got.get("how") or {})}, None
 
 
 def forgotten(book: dict, *, now_ms: int) -> frozenset:
@@ -136,13 +143,14 @@ def _pending(root) -> Path:
     return Path(root) / DIR / PENDING
 
 
-def _replayed(root) -> tuple:
+def _replayed(root, *, strict: bool = False) -> tuple:
     """`(book, the instant of its last record pending or None)`: the book (`load`) with the records the judge appended
     since its last write replayed in order (`PENDING`: a record per market, its ideas and closes as they were then).
     One snapshot (Codex's review): the book, then its records, read again if the book was written in between — its
     records then dropped or newer. A record cut by a stop is skipped — the market being written then, as a write of
     the book cut by a stop. Records there but not read raise (`OSError`): never read as none, they may be all that
-    keeps a pass's judgements."""
+    keeps a pass's judgements. `strict`: records over a book there but not read raise too — never replayed on an
+    empty book (Codex's review)."""
     def stamp():
         try:
             st = os.stat(_path(root))
@@ -151,13 +159,15 @@ def _replayed(root) -> tuple:
         return st.st_ino, st.st_mtime_ns, st.st_size
     for _ in range(5):
         before = stamp()
-        book = load(root)
+        book, unread = _read(root)
         try:
             lines = _pending(root).read_bytes().splitlines()
         except FileNotFoundError:
             lines = []
         if stamp() == before:
             break
+    if strict and unread is not None and any(x.strip() for x in lines):
+        raise OSError(f"the book not read under its records pending: {unread}")
     last = None
     for line in lines:
         try:
@@ -176,7 +186,7 @@ def recover(root) -> dict:
     — at the last record's instant, as that market's own write would have been (`save`) —, the records then dropped;
     a write refused keeps them for the next one. The book returned is the one written, as `load` reads it. Records
     not read raise, kept: no judge starts from a book that lacks them."""
-    book, last = _replayed(root)
+    book, last = _replayed(root, strict=True)
     try:
         if last is not None:
             save(root, book, now_ms=last)
