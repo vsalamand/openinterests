@@ -13,8 +13,11 @@ its standard state, the ended plan stays in the history.
 from __future__ import annotations
 
 import json
+import os
 import urllib.request
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from decimal import ROUND_HALF_UP, Decimal
 
 from openinterests.market import capture as cap
@@ -495,8 +498,43 @@ def _day(ms_: int) -> str:
     return datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(ui.PARIS).strftime("%a %-d %b %H:%M")
 
 
+#: A DISPLAY PARSES EACH JOURNAL ONCE (2026-11-17, Testnet: BTC's view with an open Long parsed the trader's two journals
+#: 11 times, the largest part of its ~100 ms; the ticket waits for it): within a display's scope (`shared_lines`, entered
+#: by `Service.display_reads`), a journal unchanged since it was parsed — same size, same date — serves again; a line
+#: appended parses it afresh. Outside that scope, a press, every read is a full one. A context variable, each request
+#: its own, as the registries' (`registry.shared_reads`).
+_SHARED_LINES: "ContextVar[dict | None]" = ContextVar("openinterests_journal_reads", default=None)
+
+
+@contextmanager
+def shared_lines():
+    """A display's scope: each journal parsed once while it does not change; a scope inside another keeps the outer."""
+    if _SHARED_LINES.get() is not None:
+        yield
+        return
+    token = _SHARED_LINES.set({})
+    try:
+        yield
+    finally:
+        _SHARED_LINES.reset(token)
+
+
 def read_lines(path) -> list:
-    """A journal's lines as written; [] when absent or unreadable."""
+    """A journal's lines as written; [] when absent or unreadable — within a display, its parse of the unchanged file."""
+    shared = _SHARED_LINES.get()
+    if shared is None:
+        return _read_lines(path)
+    try:
+        st = os.stat(path)
+    except OSError:
+        return _read_lines(path)
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    if key not in shared:
+        shared[key] = _read_lines(path)
+    return list(shared[key])
+
+
+def _read_lines(path) -> list:
     try:
         with open(path, encoding="utf-8") as fh:
             return [json.loads(line) for line in fh if line.strip()]
