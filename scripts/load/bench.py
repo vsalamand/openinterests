@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""THE SIMULATED LOAD, LOT L1 (plan A8 rev. 2): the services of `deploy/` replayed on the ephemeral dev machine
+(`docs/DEVBOX.md`, « Charge simulée »), on a copy of the code and of the VPS's market data, before the fake Hyperliquid.
+
+On the box, as root:   bench.py prepare --snapshot S.tar --envs a,b --accounts 0 --slice-bytes B
+                       bench.py run --minutes M --out result.json        then   bench.py clean
+From the Mac, read only on the VPS:   bench.py vps-footprint root@<vps>   ·   bench.py vps-cpu root@<vps> [--hours 48]
+Then:   bench.py factor <vps-cpu.json> <result.json>
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tarfile
+import time
+from collections import defaultdict
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import snapshot as snap  # noqa: E402
+import units as un  # noqa: E402
+
+BENCH, CG, RUN = "/srv/oi-bench", Path("/sys/fs/cgroup/oibench.slice"), Path("/run/systemd/system")
+PERMANENT = ("approval", "strategy-editor", "dashboard")
+#: THE THRESHOLDS (plan §5), committed before the first run; changed only by a commit before a trial
+THRESHOLDS = {"cpu": "an hour's units x the pessimistic factor <= 50 % of 3 600 s; a render within its minute",
+              "unit_memory": 0.8, "slice_memory": 0.8, "reads_per_minute": 1200, "reads_kept_for_gestures": 5 * 22,
+              "isolation": "zero connection beyond loopback, zero unknown request, zero production path"}
+
+
+def sh(*cmd, **kw):
+    return subprocess.run(cmd, check=True, text=True, capture_output=True, **kw).stdout
+
+
+def refuse_machine(root="/") -> None:
+    for p in ("etc/openinterests", "var/lib/openinterests"):
+        if (Path(root) / p).exists():
+            raise SystemExit(f"bench: refused — this machine holds /{p}: production, never a bench")
+
+
+def address(i: int) -> str:
+    """A simulated account's address, from a counter: never a real one."""
+    return "0x" + f"{i:040x}"
+
+
+def prepare(o) -> None:
+    refuse_machine()
+    repo, bench, envs = Path(__file__).resolve().parents[2], Path(BENCH), o.envs.split(",")
+    shutil.rmtree(bench, ignore_errors=True)
+    (bench / "registry").mkdir(parents=True)
+    fixtures = bench / "fixtures"
+    with tarfile.open(o.snapshot) as t:
+        snap.check(m.name for m in t.getmembers())
+        if not all(m.isfile() for m in t.getmembers()):
+            raise SystemExit("bench: the snapshot holds something other than files")
+        t.extractall(fixtures, filter="data")
+    sh("uv", "venv", "-q", "--python", "3.12", f"{bench}/venv")
+    sh("uv", "pip", "install", "-q", "--python", f"{bench}/venv/bin/python", "-r", str(repo / "deploy/requirements.txt"))
+    (bench / "guard").mkdir()
+    shutil.copy(HERE / "guard.py", bench / "guard" / "sitecustomize.py")
+    for env in envs:
+        home = bench / env
+        (home / "code").mkdir(parents=True)
+        subprocess.run(f"git -C {repo} archive HEAD | tar -x -C {home}/code", shell=True, check=True)
+        var = home / "var"
+        shutil.copytree(fixtures, var / "momentum-breakout")
+        for d in ("paper/site", "approval", "alerts", "spot", "agents"):
+            (var / d).mkdir(parents=True, exist_ok=True)
+        (home / "etc").mkdir()
+        port = 8787 if env == "a" else 8787 + un.OFFSET
+        (home / "etc/approval.env").write_text(f"OI_TG_TOKEN_AGENT=000000:bench\nOI_TG_CHAT_AGENT=1\n"
+                                               f"OI_APPROVAL_DIR={var}/approval\n")
+        (home / "etc/paper.env").write_text(f"OI_PAPER_DIR={var}/paper\nOI_PAPER_ACCOUNT={address(0)}\n"
+                                            f"OI_PAPER_DASHBOARD_URL=http://127.0.0.1:{port}\nOI_AGENTS_DIR={var}/agents\n")
+        for i in range(1, o.accounts + 1):              # the configured account, then the others (L3)
+            net = var / "momentum-breakout/testnet"
+            mine = net / "accounts" / address(i) / "strategies"
+            mine.mkdir(parents=True)
+            ids = sorted(p.parent.name for p in (fixtures / "strategies").glob("*/strategy.json"))
+            (mine / "following.json").write_text(json.dumps({"following": ids}))
+            if i == 1:
+                (net / "state.json").write_text(json.dumps({"account": address(1)}))
+    files = un.units(repo / "deploy", envs=envs, bench=BENCH, slice_bytes=o.slice_bytes)
+    files["oibench-fake.service"] = (
+        f"[Service]\nNetworkNamespacePath=/run/netns/{un.NETNS}\nAllowedCPUs=1-7\nEnvironment=PYTHONPATH={repo}/src\n"
+        f"ExecStart={bench}/venv/bin/python {HERE}/fake.py --fixtures {fixtures} "
+        f"--registry {bench}/registry/requests.jsonl --latency {o.latency}\n")
+    for name, text in files.items():
+        (RUN / name).write_text(text)
+    if un.NETNS not in sh("ip", "netns", "list"):
+        sh("ip", "netns", "add", un.NETNS)
+    sh("ip", "-n", un.NETNS, "link", "set", "lo", "up")
+    sh("systemctl", "daemon-reload")
+    (bench / "prepared.json").write_text(json.dumps({
+        "sha": sh("git", "-C", str(repo), "rev-parse", "HEAD").strip(), "snapshot": snap.manifest(Path(o.snapshot))["sha256"],
+        "envs": envs, "accounts": o.accounts, "slice_bytes": o.slice_bytes, "latency": o.latency, "units": sorted(files)}))
+
+
+def _read(p: Path) -> int:
+    try:
+        return int(p.read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def _stat(p: Path) -> dict:
+    try:
+        return {k: int(v) for k, v in (x.split() for x in p.read_text().splitlines())}
+    except OSError:
+        return {}
+
+
+def run(o) -> None:
+    prep = json.loads(Path(BENCH, "prepared.json").read_text())
+    t0 = time.time()
+    sh("systemctl", "start", "oibench-fake.service")
+    for env in prep["envs"]:
+        for u in un.STARTED:
+            sh("systemctl", "start", un.name(f"openinterests-{u}", env))
+    peaks, anon = defaultdict(int), defaultdict(int)
+    while time.time() < t0 + o.minutes * 60:
+        for p in [CG, *CG.glob("oibench-*.slice"), *CG.glob("oibench-*.slice/*.service")]:
+            key, current = p.name, _read(p / "memory.current")
+            peaks[key] = max(peaks[key], current)
+            #: WITHOUT THE PAGE CACHE, which the kernel reclaims before it stops anything: said beside the peak
+            anon[key] = max(anon[key], current - _stat(p / "memory.stat").get("file", 0))
+        time.sleep(1)
+    live = {}
+    for env in prep["envs"]:
+        for u in PERMANENT:
+            unit = un.name(f"openinterests-{u}.service", env)
+            pid = sh("systemctl", "show", "-p", "MainPID", "--value", unit).strip()
+            io = dict(x.split(": ") for x in Path(f"/proc/{pid}/io").read_text().splitlines()) if pid != "0" else {}
+            live[unit] = {"io": {k: int(v) for k, v in io.items()},
+                          "peak": _read(CG / f"oibench-{env}.slice" / unit / "memory.peak")}
+    slices = {p.name: {"peak": _read(p / "memory.peak"), "events": _stat(p / "memory.events")}
+              for p in [CG, *CG.glob("oibench-*.slice")]}
+    names = [un.name(f"openinterests-{u}", e) for e in prep["envs"] for u in un.STARTED if u.endswith(".timer")]
+    subprocess.run(["systemctl", "stop", *names])
+    deadline = time.time() + o.drain * 60                 # the passes under way end on their own, within the drain
+    while time.time() < deadline and "activ" in subprocess.run(
+            ["systemctl", "is-active", *[n.replace(".timer", ".service") for n in names]],
+            text=True, capture_output=True).stdout:
+        time.sleep(5)
+    subprocess.run(["systemctl", "stop", "openinterests-*", "oibench-fake.service"])
+    journal = sh("journalctl", "-o", "json", "--no-pager", f"--since=@{int(t0)}", "-u", "openinterests-*")
+    result = collect(prep, journal, Path(BENCH, "registry"), t0=t0, peaks=peaks, anon=anon, live=live, slices=slices)
+    result["isolation"]["production_dirs_after"] = [p for p in ("/etc/openinterests", "/var/lib/openinterests")
+                                                    if Path(p).exists()]
+    Path(o.out).write_text(json.dumps(result, indent=1))
+    print(json.dumps({k: result[k] for k in ("memory", "isolation")}, indent=1))
+
+
+def cpu_seconds(text: str) -> float:
+    """systemd's « Consumed 1min 2.345s CPU time » in seconds."""
+    m = re.search(r"Consumed (.+?) CPU time", text)
+    scale = {"h": 3600, "min": 60, "s": 1, "ms": 0.001, "us": 1e-6}
+    return sum(float(n) * scale[u] for n, u in re.findall(r"([\d.]+)(h|min|ms|us|s)\b", m.group(1))) if m else None
+
+
+def journal_rows(journal: str):
+    for line in journal.splitlines():
+        e = json.loads(line)
+        msg = e.get("MESSAGE")
+        if isinstance(msg, str):
+            yield e.get("UNIT") or e.get("_SYSTEMD_UNIT"), float(e["__REALTIME_TIMESTAMP"]) / 1e6, msg
+
+
+def by_unit(journal: str) -> dict:
+    out = defaultdict(lambda: {"cpu": [], "renders": [], "facts": [], "failed": []})
+    for unit, t, msg in journal_rows(journal):
+        if not unit:
+            continue
+        u = out[unit]
+        if (s := cpu_seconds(msg)) is not None:
+            u["cpu"].append(s)
+        elif msg.startswith("render cpu:"):
+            u["renders"].append(msg)
+        elif "weight " in msg and "valued" in msg:
+            u["facts"].append(msg)
+        elif "Failed with result" in msg or "Main process exited, code=killed" in msg:
+            u["failed"].append(msg)
+    return dict(out)
+
+
+def collect(prep, journal, registry: Path, *, t0, peaks, anon, live, slices) -> dict:
+    units = by_unit(journal)
+    procs = [json.loads(x) for p in registry.glob("proc-*.jsonl") for x in p.read_text().splitlines()]
+    reqs = [json.loads(x) for x in (registry / "requests.jsonl").read_text().splitlines()] \
+        if (registry / "requests.jsonl").exists() else []
+    started = {p["unit"] for p in procs if p["kind"] == "start"}
+    for p in procs:
+        if p["kind"] == "exit":
+            u = units.setdefault(f"{p['unit']}.service", {"cpu": [], "renders": [], "facts": [], "failed": []})
+            for k in ("read_bytes", "write_bytes", "rchar", "wchar"):
+                u[k] = u.get(k, 0) + p["io"][k]
+            u["peak"] = max(u.get("peak") or 0, p.get("cgroup_peak") or 0, (p.get("vmhwm_kb") or 0) * 1024)
+            for name, (n, s, longest) in p.get("ideas", {}).items():
+                acc = u.setdefault("ideas", {}).setdefault(name, [0, 0.0, 0.0])
+                acc[0], acc[1], acc[2] = acc[0] + n, acc[1] + s, max(acc[2], longest)
+    for unit, v in live.items():
+        u = units.setdefault(unit, {"cpu": [], "renders": [], "facts": [], "failed": []})
+        u.update({k: v["io"].get(k, 0) for k in ("read_bytes", "write_bytes", "rchar", "wchar")})
+        u["peak"] = max(v["peak"], peaks.get(unit, 0))
+    for unit, u in units.items():
+        u["runs"] = len(u["cpu"])
+        u["guard_loaded"] = unit.removesuffix(".service") in started
+        u["memory_max"] = _memory_max(Path(RUN, unit))
+    minutes = defaultdict(lambda: defaultdict(int))
+    for r in reqs:
+        minutes[int(r["t"] // 60 * 60)]["account" if r.get("account") else "market"] += r.get("weight", 0)
+    worst = max((m["market"] + m["account"] for m in minutes.values()), default=0)
+    return {"prepared": prep, "t0": t0, "t1": time.time(), "thresholds": THRESHOLDS, "units": units,
+            "memory": {"slice_bytes": prep["slice_bytes"], "slices": slices, "sampled_peak": dict(peaks),
+                       "sampled_peak_without_cache": dict(anon)},
+            "reads": {"minutes": {k: dict(v) for k, v in sorted(minutes.items())}, "worst_minute": worst,
+                      "requests": len(reqs), "by_type": _count(reqs, "type")},
+            "isolation": {"refused": [p for p in procs if p["kind"] == "refused"],
+                          "unknown": [r for r in reqs if r.get("unknown")],
+                          "telegram_sent": sum(1 for r in reqs if r.get("telegram")),
+                          "guard_missing": sorted(u for u, v in units.items() if v["runs"] and not v["guard_loaded"]),
+                          "failed": {u: v["failed"] for u, v in units.items() if v["failed"]}}}
+
+
+def _count(rows, key) -> dict:
+    out = defaultdict(lambda: [0, 0])
+    for r in rows:
+        out[str(r.get(key))][0] += 1
+        out[str(r.get(key))][1] += r.get("weight", 0)
+    return dict(out)
+
+
+def _memory_max(p: Path):
+    m = re.search(r"^MemoryMax=(\d+)M", p.read_text(), re.M) if p.exists() else None
+    return int(m.group(1)) * 2 ** 20 if m else None
+
+
+def clean(_o) -> None:
+    subprocess.run("systemctl stop 'openinterests-*' oibench-fake.service; rm -f /run/systemd/system/openinterests-* "
+                   "/run/systemd/system/oibench*; systemctl daemon-reload; ip netns del oi-bench", shell=True)
+
+
+#: THE MEMORY NOT REPLAYED, READ ON THE VPS (plan §4): every second for a minute, the kernel's own (unreclaimable slab,
+#: stacks, page tables, per-CPU) and every cgroup but the replayed units — read only
+FOOTPRINT = ("cd /sys/fs/cgroup && for i in $(seq 60); do echo T $(date +%s); grep -E '^(SUnreclaim|KernelStack|PageTables|Percpu):' "
+             "/proc/meminfo; for c in system.slice user.slice init.scope system.slice/openinterests-*.service; do "
+             "echo C $c $(cat $c/memory.current) $(grep '^file ' $c/memory.stat | cut -d' ' -f2); done; sleep 1; done")
+
+
+def footprint(text: str) -> dict:
+    samples, cur = [], None
+    for line in text.splitlines():
+        w = line.split()
+        if w[0] == "T":
+            cur = {"t": int(w[1]), "kernel": 0, "cg": {}, "file": {}}
+            samples.append(cur)
+        elif w[0] == "C" and len(w) == 4:
+            cur["cg"][w[1]], cur["file"][w[1]] = int(w[2]), int(w[3])
+        elif w[0].endswith(":"):
+            cur["kernel"] += int(w[1]) * 1024
+    for s in samples:
+        for k in ("cg", "file"):                         # the page cache apart: reclaimable, said beside
+            rep = sum(v for c, v in s[k].items() if c.startswith("system.slice/") and un.short(c[13:]) in un.REPLAYED)
+            s["replayed" if k == "cg" else "replayed_file"] = rep
+            s["not_replayed" if k == "cg" else "not_replayed_file"] = (
+                s[k]["system.slice"] - rep + s[k].get("user.slice", 0) + s[k].get("init.scope", 0))
+        s["not_replayed"] += s["kernel"]
+    top = max(samples, key=lambda s: s["not_replayed"])
+    return {"samples": len(samples), "max": top, "min_not_replayed": min(s["not_replayed"] for s in samples)}
+
+
+def vps_cpu_command(hours: int) -> str:
+    us = " ".join(f"-u openinterests-{u}.service" for u in ("paper", "markets-facts", "strategies-engine",
+                                                            "recommendations-notify", "momentum-capture", "spot-trades"))
+    return f"journalctl -o json --no-pager --since -{hours}h {us} | grep -E 'Consumed|render cpu|weight '"
+
+
+def factor(vps: dict, bench: dict) -> dict:
+    """CPU AT THE VPS / CPU AT THE BENCH, per unit: the VPS's 10th, 50th and 90th centiles over the bench's median."""
+    out = {}
+    for unit, v in vps.items():
+        b = bench["units"].get(unit, {}).get("cpu") or []
+        if len(v["cpu"]) >= 3 and b:
+            q = statistics.quantiles(v["cpu"], n=10)
+            m = statistics.median(b)
+            out[unit] = {"vps_runs": len(v["cpu"]), "bench_runs": len(b), "bench_median_s": m,
+                         "p10": q[0] / m, "median": statistics.median(v["cpu"]) / m, "p90": q[-1] / m}
+    return out
+
+
+if __name__ == "__main__":
+    a = argparse.ArgumentParser()
+    s = a.add_subparsers(dest="cmd", required=True)
+    p = s.add_parser("prepare")
+    p.add_argument("--snapshot", required=True)
+    p.add_argument("--envs", default="a,b")
+    p.add_argument("--accounts", type=int, default=0)
+    p.add_argument("--slice-bytes", type=int, required=True)
+    p.add_argument("--latency", type=float, default=0.3)
+    r = s.add_parser("run")
+    r.add_argument("--minutes", type=float, required=True)
+    r.add_argument("--drain", type=float, default=20)
+    r.add_argument("--out", required=True)
+    s.add_parser("clean")
+    for c in ("vps-footprint", "vps-cpu"):
+        v = s.add_parser(c)
+        v.add_argument("vps")
+        v.add_argument("--hours", type=int, default=48)
+    f = s.add_parser("factor")
+    f.add_argument("vps_cpu")
+    f.add_argument("result")
+    o = a.parse_args()
+    if o.cmd in ("vps-footprint", "vps-cpu"):
+        cmd = FOOTPRINT if o.cmd == "vps-footprint" else vps_cpu_command(o.hours)
+        text = sh("ssh", "-o", "BatchMode=yes", o.vps, cmd)
+        print(json.dumps(footprint(text) if o.cmd == "vps-footprint" else by_unit(text), indent=1))
+    elif o.cmd == "factor":
+        print(json.dumps(factor(json.loads(Path(o.vps_cpu).read_text()),
+                                json.loads(Path(o.result).read_text())), indent=1))
+    else:
+        {"prepare": prepare, "run": run, "clean": clean}[o.cmd](o)

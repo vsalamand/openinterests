@@ -1,0 +1,199 @@
+"""THE SIMULATED LOAD'S BENCH, ITS PURE PARTS (plan A8 rev. 2, L1): the units rewritten without a production path, the
+guard in a real process, the fake's weights and answers, the snapshot's closed list. The measures run on the ephemeral
+dev machine, never here."""
+from __future__ import annotations
+
+import gzip
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import threading
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts" / "load"))
+import bench  # noqa: E402
+import fake  # noqa: E402
+import guard  # noqa: E402
+import snapshot  # noqa: E402
+import units  # noqa: E402
+from openinterests.research.momentum_breakout import candles  # noqa: E402
+
+H = 3_600_000
+T0 = 1_794_900_000_000 // H * H
+
+
+def test_every_unit_of_deploy_is_replayed_or_excluded_with_its_reason():
+    seen = {units.short(f) for f in units.classify(REPO / "deploy")}
+    assert seen == set(units.REPLAYED) | set(units.EXCLUDED)
+    assert not set(units.REPLAYED) & set(units.EXCLUDED)
+    assert {"momentum-trader", "momentum-follow", "alert@", "heartbeat"} <= set(units.EXCLUDED)
+
+
+@pytest.mark.parametrize("env", ["a", "b"])
+def test_a_replayed_unit_keeps_its_limits_and_names_no_production_path(env):
+    files = units.units(REPO / "deploy", envs=[env], bench="/srv/oi-bench", slice_bytes=500 * 2 ** 20)
+    assert "MemoryMax=524288000" in files["oibench.slice"] and "AllowedCPUs=0" in files["oibench.slice"]
+    assert "MemorySwapMax=0" in files["oibench.slice"]
+    for f, (replayed, _why) in units.classify(REPO / "deploy").items():
+        if not replayed:
+            assert units.name(f, env) not in files
+            continue
+        source, text = (REPO / "deploy" / f).read_text(), files[units.name(f, env)]
+        kept = [x for x in source.splitlines() if x.startswith(("MemoryMax", "TimeoutStartSec", "Nice", "CPUWeight",
+                                                                 "OnCalendar", "AccuracySec"))]
+        assert all(x in text.splitlines() for x in kept)
+        assert "OnFailure=" not in text
+        assert not [x for x in text.splitlines() if not x.startswith("InaccessiblePaths=")
+                    and any(p in x for p in units.PREFIXES)]
+        if "[Service]" in source:
+            for need in (f"Slice=oibench-{env}.slice", "NetworkNamespacePath=/run/netns/oi-bench", "ProtectSystem=strict",
+                         "ReadWritePaths=/srv/oi-bench", "PYTHONPATH=/srv/oi-bench/guard",
+                         f"OI_MOMENTUM_DIR=/srv/oi-bench/{env}/var/momentum-breakout"):
+                assert need in text, (f, need)
+            assert all(f"-{p}" in text for p in units.PREFIXES)
+    engine = files[units.name("openinterests-strategies-engine.service", env)]
+    dashboard = files[units.name("openinterests-dashboard.service", env)]
+    if env == "b":
+        assert "systemctl start --no-block openinterests-b-momentum-charts.service" in engine
+        assert "--port 9787 --api 9789 --strategies 9790" in dashboard
+    else:
+        assert "systemctl start --no-block openinterests-momentum-charts.service" in engine
+
+
+def test_a_unit_still_naming_a_production_path_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="production path"):
+        units.rewrite("[Service]\nExecStart=/bin/cat /run/openinterests-momentum/testnet.env\n", env="a", bench="/b")
+    (tmp_path / "openinterests-new.service").write_text("[Service]\n")
+    with pytest.raises(ValueError, match="neither replayed nor excluded"):
+        units.classify(tmp_path)
+
+
+def _tar(path: Path, names) -> Path:
+    with tarfile.open(path, "w") as t:
+        for n in names:
+            info = tarfile.TarInfo(n)
+            info.size = 2
+            t.addfile(info, io.BytesIO(b"{}"))
+    return path
+
+
+def test_the_snapshot_holds_the_closed_list_and_never_an_account(tmp_path):
+    ok = ["asset-ctx-2026-11-17.jsonl.gz", "candles-1d/BTC.json.gz", "markets-facts/candles/4h/xyz_GOLD.json.gz",
+          "markets-facts.json", "trade-ideas/ideas.json", "strategies/swing/v2.json", "strategies/activations.jsonl"]
+    snapshot.check(ok)
+    assert len(snapshot.manifest(_tar(tmp_path / "ok.tar", ok))["files"]) == len(ok)
+    for bad in ("strategies/following.json", "testnet/accounts/0xabc/profile.json", "reads/reads-2026-11-17.jsonl",
+                "plans/mbs-BTC.json", "trade-ideas/notified.json", "strategies/swing/following.json",
+                "approval/web-sessions.json", "../etc/openinterests/paper.env"):
+        with pytest.raises(ValueError):
+            snapshot.check([bad])
+        with pytest.raises(ValueError):
+            snapshot.manifest(_tar(tmp_path / "bad.tar", ok + [bad]))
+    cmd = snapshot.command(3, __import__("datetime").date(2026, 11, 17))
+    assert "--exclude=following.json" in cmd and "accounts" not in cmd and "reads" not in cmd
+
+
+def _fixtures(root: Path) -> Path:
+    ctx = {"BTC": ["10", "81000.0", "81010.0", "0.0000125", "1e9"], "ETH": ["20", "1800.0", "1801.0", "0.00001", "1e8"],
+           "xyz:GOLD": ["5", "4000.0", "4001.0", "0.00001", "1e7"]}
+    line = {"t_ms": T0, "source": "metaAndAssetCtxs", "ctx": ctx, "prev_day": {}, "categories": {"BTC": "crypto"}}
+    (root / "asset-ctx-2026-11-17.jsonl.gz").write_bytes(gzip.compress((json.dumps(line) + "\n").encode()))
+    d = root / "markets-facts" / "candles" / "1h"
+    d.mkdir(parents=True)
+    rows = [{"t": T0 - k * H, "o": "1", "h": "2", "l": "0.5", "c": "1.5", "v": "3"} for k in range(10, 0, -1)]
+    (d / "BTC.json.gz").write_bytes(gzip.compress(json.dumps({"rows": rows}).encode()))
+    return root
+
+
+def test_the_fake_weighs_as_hyperliquid_and_the_candles_as_the_code():
+    assert fake.weight("candleSnapshot", 301) == candles.weight(301)
+    assert fake.weight("allMids", 0) == fake.weight("clearinghouseState", 0) == 2
+    assert fake.weight("userRole", 0) == 60 and fake.weight("meta", 0) == 20
+    assert fake.weight("userFills", 41) == 23 and fake.weight("frontendOpenOrders", 0) == 20
+
+
+def test_the_fake_answers_what_the_code_reads_and_refuses_the_unknown(tmp_path):
+    from openinterests.market import capture
+    m = fake.Market(_fixtures(tmp_path))
+    got = capture.read(post=lambda body: fake.info(m, body)[0])
+    assert set(got["ctx"]) == {"BTC", "ETH", "xyz:GOLD"} and got["categories"] == {"BTC": "crypto"}
+    body = {"type": "candleSnapshot", "req": {"coin": "BTC", "interval": "1h", "startTime": T0 - 5 * H, "endTime": T0 + 3 * H}}
+    rows, n, account = fake.info(m, body)
+    assert n == 9 and not account and rows[0]["c"] == "1.5" and rows[-1]["t"] == T0 + 3 * H
+    assert fake.info(fake.Market(tmp_path), body)[0] == rows                  # the walk is the same at a fixed seed
+    assert fake.info(m, {"type": "clearinghouseState", "user": bench.address(1)})[2] is True
+    for unknown in ({"type": "exchange"}, {"type": "vaultDetails"}):
+        with pytest.raises(KeyError):
+            fake.info(m, unknown)
+
+
+def test_the_guard_refuses_the_network_and_sends_every_read_to_the_fake(tmp_path):
+    (tmp_path / "fixtures").mkdir()
+    fixtures = _fixtures(tmp_path / "fixtures")
+    (tmp_path / "registry").mkdir()
+    (tmp_path / "guard").mkdir()
+    (tmp_path / "guard" / "sitecustomize.py").write_text((REPO / "scripts/load/guard.py").read_text())
+    srv = fake.server(fake.Market(fixtures), tmp_path / "registry" / "requests.jsonl", port=0, latency=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    probe = """
+import http.client, json, socket, urllib.error, urllib.request
+try:
+    socket.create_connection(("192.0.2.1", 443), timeout=1); print("LEAK")
+except OSError:
+    print("refused")
+req = urllib.request.Request("https://api.hyperliquid.xyz/info", json.dumps({"type": "allMids"}).encode())
+print(sorted(json.load(urllib.request.urlopen(req))))
+c = http.client.HTTPSConnection("api.hyperliquid-testnet.xyz", 443, timeout=5)
+c.request("POST", "/info", body=json.dumps({"type": "candleSnapshot", "req": {"coin": "BTC", "interval": "1h",
+          "startTime": %d, "endTime": %d}}))
+print(len(json.loads(c.getresponse().read())))
+try:
+    urllib.request.urlopen("https://example.org/x")
+except urllib.error.HTTPError as e:
+    print(e.code)
+""" % (T0 - 5 * H, T0)
+    env = {**os.environ, "PYTHONPATH": str(tmp_path / "guard"), "OI_BENCH_ROOT": str(tmp_path), "OI_BENCH_UNIT": "probe",
+           "OI_BENCH_FAKE_PORT": str(srv.server_address[1])}
+    out = subprocess.run([sys.executable, "-c", probe], env=env, capture_output=True, text=True, timeout=60)
+    srv.shutdown()
+    assert out.stdout.split("\n")[:4] == ["refused", "['BTC', 'ETH']", "6", "599"], out.stderr
+    procs = [json.loads(x) for p in (tmp_path / "registry").glob("proc-a-probe-*.jsonl") for x in p.read_text().splitlines()]
+    assert [p["kind"] for p in procs] == ["start", "refused", "exit"]
+    assert "192.0.2.1" in procs[1]["address"]
+    assert procs[2]["io"].get("rchar", 0) > 0 or sys.platform != "linux"     # /proc/<pid>/io is Linux's
+    reqs = [json.loads(x) for x in (tmp_path / "registry" / "requests.jsonl").read_text().splitlines()]
+    assert [(r["host"], r.get("type"), r.get("weight")) for r in reqs[:2]] == [
+        ("api.hyperliquid.xyz", "allMids", 2), ("api.hyperliquid-testnet.xyz", "candleSnapshot", candles.weight(6))]
+    assert reqs[2]["host"] == "example.org" and reqs[2]["unknown"]
+
+
+def test_the_second_environment_starts_its_own_units(monkeypatch):
+    seen = []
+    monkeypatch.setattr(guard, "ENV", "b")
+    guard._renamed(lambda self, args, *a, **kw: seen.append(args))(None, ["systemctl", "start", "--no-block",
+                                                                        "openinterests-momentum-charts.service"])
+    assert seen == [["systemctl", "start", "--no-block", "openinterests-b-momentum-charts.service"]]
+
+
+def test_the_bench_refuses_a_production_machine(tmp_path):
+    bench.refuse_machine(tmp_path)
+    (tmp_path / "etc" / "openinterests").mkdir(parents=True)
+    with pytest.raises(SystemExit, match="production"):
+        bench.refuse_machine(tmp_path)
+
+
+def test_the_memory_not_replayed_and_the_cpu_systemd_writes():
+    text = ("T 100\nSUnreclaim: 1000 kB\nKernelStack: 24 kB\nC system.slice 500000 50\nC user.slice 30000 5\n"
+            "C init.scope 1000 1\nC system.slice/openinterests-paper.service 100000 10\n"
+            "C system.slice/openinterests-momentum-trader.service 200000 20\n")
+    top = bench.footprint(text)["max"]
+    assert top["not_replayed"] == 500000 - 100000 + 30000 + 1000 + 1024 * 1024
+    assert top["not_replayed_file"] == 50 - 10 + 5 + 1
+    assert bench.cpu_seconds("openinterests-paper.service: Consumed 1min 2.5s CPU time.") == 62.5
+    assert bench.cpu_seconds("Consumed 345ms CPU time, 12.3M memory peak.") == pytest.approx(0.345)

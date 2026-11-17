@@ -141,6 +141,52 @@ PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py \
 `/tmp` y est en mémoire : sur le disque réseau, la campagne attendait ses
 écritures et tournait douze fois plus lentement.
 
+## Charge simulée
+
+*Usage nouveau de la même machine, dans la même enveloppe (amendement 3.3
+du mandat bêta, point 6 ; plan A8 de la charge simulée) : aucun achat.*
+
+Les services du VPS tels que `deploy/` les décrit sont rejoués sur une copie
+du code et des données de marché du VPS, devant un faux Hyperliquid
+(`scripts/load/`). Ce qui tourne et où :
+
+- **les unités**, lues dans `deploy/` et écrites réécrites dans
+  `/run/systemd/system` (rien ne survit au `down`), sous leurs noms de
+  production ; la seconde copie (la copie Testnet) sous
+  `openinterests-b-…`, ses ports décalés de 1 000. Le négociant, son flux,
+  sa surveillance, les alertes, le battement et l'admin sont exclus, chacun
+  avec sa raison (`scripts/load/units.py`) ;
+- **la racine** `/srv/oi-bench`, sur le disque de la machine (hors du
+  tmpfs, qui fausserait la mémoire) : `venv`, `guard`, `fixtures`,
+  `a/` et `b/` (code par `git archive`, données, faux fichiers
+  d'environnement), `registry/` ;
+- **l'espace réseau** `oi-bench`, interface locale seule, partagé par les
+  unités et le faux Hyperliquid ; chaque processus Python charge le garde
+  (`sitecustomize`) qui refuse et inscrit toute connexion hors de
+  l'interface locale ; les quatre préfixes de production sont
+  inaccessibles, rien n'est inscriptible hors de la racine ;
+- **la tranche** `oibench.slice` : un cœur (`AllowedCPUs=0`), sans swap,
+  sa mémoire = 961 Mo moins ce que le VPS porte et que le banc ne rejoue
+  pas, lu sur le VPS en lecture seule (`bench.py vps-footprint`) ;
+- **l'instantané** : pris depuis le Mac par liste fermée
+  (`scripts/load/snapshot.py`) — captures, bougies, faits de Markets,
+  livre d'idées, documents des stratégies ; jamais un compte,
+  `following.json`, `reads/`, une préparation ou un état du négociant.
+  Il disparaît avec la machine.
+
+```
+python3 scripts/load/snapshot.py root@<vps> snapshot.tar     # Mac, lecture seule
+python3 scripts/load/bench.py vps-footprint root@<vps>        # Mac, lecture seule
+scp snapshot.tar sur la machine, puis sur elle :
+python3 scripts/load/bench.py prepare --snapshot snapshot.tar --envs a,b --accounts 0 --slice-bytes <octets>
+python3 scripts/load/bench.py run --minutes 50 --out /root/n0.json
+python3 scripts/load/bench.py clean
+```
+
+Le coût est celui de la session (`$S cost`), dit avec chaque mesure ; le
+temps de disque n'est pas transposable au VPS (volume réseau), seuls les
+octets le sont.
+
 ## Reprendre une campagne interrompue
 
 La même commande, relancée vers la même destination, reprend les mutants
