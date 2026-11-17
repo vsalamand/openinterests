@@ -509,3 +509,15 @@ def test_a_close_past_its_pass_is_counted_by_strategy_for_the_journal(tmp_path):
     late = C + 2 * H
     j("A", _reading(coin="A", at=late), {}, late)
     assert j.late == {d["id"]: 1 for d in DOCS}
+
+
+def test_the_facts_pass_s_hook_carries_the_closes_it_lost(tmp_path, monkeypatch):
+    """Codex code review of 33e3a050: the facts pass reads the count on the hook `_ideas` returns, not on the judge."""
+    script = _script()
+    _start(tmp_path)
+    monkeypatch.setattr(ideas, "install", lambda root, now_iso: [])
+    monkeypatch.setattr(ideas, "active", lambda root: DOCS)
+    hook = script._ideas(tmp_path, now_ms=T0, pacer=None)
+    late = C + 2 * H
+    hook("A", _reading(coin="A", at=late), {}, late)
+    assert hook.late == {d["id"]: 1 for d in DOCS}

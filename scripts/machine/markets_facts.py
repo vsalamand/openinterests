@@ -128,7 +128,7 @@ def _ideas(root, *, now_ms: int, pacer):
             j.flush()
         except Exception:                               # noqa: BLE001 — kept pending, written by the next pass
             logging.exception("trade ideas: the book not written at the pass's end")
-    hook.born, hook.ended, hook.flush = j.born, j.ended, flush
+    hook.born, hook.ended, hook.late, hook.flush = j.born, j.ended, j.late, flush
     return hook
 
 
