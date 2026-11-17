@@ -291,7 +291,8 @@ window.oiOwnPart={fill:function(p){LAST=p;ACC=p&&p.account||null;if(SPG){var n=d
   e.classList.remove("oi-part");e.removeAttribute("aria-busy");});SPG.innerHTML=n.innerHTML;}apply();}};
 //: THE MINUTE IN PLACE (Codex on 6b309af5: a reload lost the part when the next read failed): the new version swapped,
 //: the part last put in place applied to it at once — then read again (`ui.LIVE_JS`)
-window.oiInPlace=function(nw){var n=nw.querySelector(".spg");if(!n||!SPG)return false;SRC=n.innerHTML;CAT=null;EXTRA="";CACC=null;
+//: THE OWNER'S ROWS KEPT UNTIL A NEWER ANSWER OF THE SAME ACCOUNT (Codex's twelfth pass: an editor down lost them)
+window.oiInPlace=function(nw){var n=nw.querySelector(".spg");if(!n||!SPG)return false;SRC=n.innerHTML;CAT=null;
  window.oiOwnPart.fill(LAST);catalogue();return true;};
 //: THE EDITOR'S STATES, KEPT (Codex on cda38df1): which strategy left the library or came back, applied whenever the
 //: page is written again — the account's part may come after them; ITS FOLLOWS ONLY UNTIL A PART SAYS THEM (Codex on

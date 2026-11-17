@@ -441,3 +441,21 @@ def test_the_owner_s_archived_never_saved_strategy_stays_in_its_archived_list(tm
     _filled(p)
     p.wait_for_function("!!document.querySelector('.slib[data-list=\"archived\"] .slr[data-sid=\"zz-own\"]')", timeout=5000)
     assert p.is_visible('.slib[data-list="archived"] .slr[data-sid="zz-own"]')
+
+
+def test_library_s_swap_keeps_the_owner_s_rows_while_the_editor_is_down(tmp_path, browser):
+    """Codex's twelfth pass: the minute swapped, the editor not answering — the owner's rows stay until it answers."""
+    s = Scene(tmp_path)
+    s.catalogue = {"strategies": [], "library": {"zz-own": {"followed": False, "archived": False}},
+                   "rows": {"library": UNSAVED_ROW}, "account": ADDR}
+    p = s.open(browser, path="strategies/library/", clock=True, watch=False)
+    _filled(p)
+    p.wait_for_function("!!document.querySelector('.slr[data-sid=\"zz-own\"]')", timeout=5000)
+    s.hold_catalogue = True                                  # the editor down: never answered
+    lib = s.files["strategies/library/index.html"]
+    s.files["strategies/library/index.html"] = lib.replace('data-none="No strategy archived"',
+                                                          'data-none="No strategy archived "', 1)
+    p.clock.run_for(61_000)
+    p.wait_for_function("[].some.call(document.querySelectorAll('.slnone'),function(e){return / $/.test(e.dataset.none);})",
+                        timeout=8000)
+    assert p.query_selector('.slib[data-list="library"] .slr[data-sid="zz-own"]')
