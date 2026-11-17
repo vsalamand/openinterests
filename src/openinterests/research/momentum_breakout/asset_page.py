@@ -2137,6 +2137,9 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 
 
 CSS = """
+/* A SESSION CLOSING (`wallet.py`, html.oi-closed): the page's own windows hidden with it — never a figure of the account
+   left visible, nor a press left within reach (Codex adversarial review of 8128e40f) */
+html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(.oiconn){visibility:hidden}
 /* THE PERMANENT TRADE BLOCK (§0septies.3, §0octies): a value changed — after a press refused, or a gesture chosen — in
    amber, the former struck before it (on a phone, the new value alone); the exchange's marks; the way back */
 .tb .hr.chg>b{color:#F0C541}.tb .hr.chg>b s{color:var(--oi-sub);font-weight:400;margin-right:8px}
