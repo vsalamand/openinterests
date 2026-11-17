@@ -85,8 +85,15 @@ def site(tmp_path):
     for name, text in ui.assets().items():
         (out / name).write_text(text)
     editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
+    from tests.part_wait import part_desk
+    from tests.conftest import SCENE_ACCOUNT
+    from openinterests.research.momentum_breakout import network
+    #: THE TRADER'S ACCOUNT NAMED, the editor's and the part's the same (plan A3, lot 2: its own rows beside its part)
+    (root / network.current()).mkdir(parents=True, exist_ok=True)
+    (root / network.current() / "state.json").write_text('{"account": "%s"}' % SCENE_ACCOUNT)
+    desk = part_desk(root)                              # the library's account part (plan A3, lot 2)
     dash = _dashboard()
-    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], 9
+    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], desk.server_address[1]
     front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(out)))
     for s in (editor, front):
         threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -95,7 +102,7 @@ def site(tmp_path):
         b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
         yield b, f"http://127.0.0.1:{front.server_address[1]}/strategies/library/", root
         b.close()
-    for s in (editor, front):
+    for s in (editor, desk, front):
         s.shutdown()
 
 

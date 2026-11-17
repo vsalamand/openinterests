@@ -35,3 +35,33 @@ def patched():
     finally:
         for n, f in kept.items():
             setattr(Page, n, f)
+
+
+def part_desk(root):
+    """A DESK THAT ANSWERS ONLY THE ACCOUNT'S PART (`/api/account/part`, read now from `root`'s scene account), for a
+    test serving the common pages beside the editor — started, its server returned (`.shutdown()` it)."""
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Part(BaseHTTPRequestHandler):
+        def do_GET(self):
+            from openinterests.research.momentum_breakout import account_files, pages as mpages
+            from tests.conftest import SCENE_ACCOUNT
+            if not self.path.startswith("/api/account/part"):
+                self.send_response(404)
+                self.end_headers()
+                return
+            with account_files.account(account_files.configured(root) or SCENE_ACCOUNT):
+                data = json.dumps(mpages.account_part(root, None)).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            return
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Part)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server

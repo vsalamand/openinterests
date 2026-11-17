@@ -970,7 +970,7 @@ function R(d){INPART=true;try{return R0(d);}finally{INPART=false;}}
 function markets(p){if(!R0||!p.markets)return;
   //: THE FIRST PART TAKEN — at the opening, or a minute after a failed one —: the account's view and its phone's
   //: landing column, as the server drew them for the account, over whatever the page held
-  if(!took){var C=O.config();C.view=p.markets.config.view||"mine";C.phone=null;C.v=C.scope_v=C.views_v=-1;took=true;}
+  if(!took){var C=O.config();C.view=p.markets.config.view||"mine";C.phone=null;delete C.v;delete C.scope_v;delete C.views_v;took=true;}
   R(nd(p));}
 if(R0)O.refresh=function(d){var r=R(K&&K.markets?nd(K,d):d);ask();return r;};
 //: EVERY SWAP TOLD TO THE PAGE, A PART IN PLACE OR NOT (Codex on 3c86ba40): its common version kept the newest
