@@ -139,14 +139,26 @@ def _pending(root) -> Path:
 def _replayed(root) -> tuple:
     """`(book, the instant of its last record pending or None)`: the book (`load`) with the records the judge appended
     since its last write replayed in order (`PENDING`: a record per market, its ideas and closes as they were then).
-    The records read first: a book written meanwhile holds them all, so they never take it back. A record cut by a stop
-    is skipped — the market being written then, as a write of the book cut by a stop. Records there but not read
-    raise (`OSError`): never read as none, they may be all that keeps a pass's judgements."""
-    try:
-        lines = _pending(root).read_bytes().splitlines()
-    except FileNotFoundError:
-        lines = []
-    book, last = load(root), None
+    One snapshot (Codex's review): the book, then its records, read again if the book was written in between — its
+    records then dropped or newer. A record cut by a stop is skipped — the market being written then, as a write of
+    the book cut by a stop. Records there but not read raise (`OSError`): never read as none, they may be all that
+    keeps a pass's judgements."""
+    def stamp():
+        try:
+            st = os.stat(_path(root))
+        except FileNotFoundError:
+            return None
+        return st.st_ino, st.st_mtime_ns, st.st_size
+    for _ in range(5):
+        before = stamp()
+        book = load(root)
+        try:
+            lines = _pending(root).read_bytes().splitlines()
+        except FileNotFoundError:
+            lines = []
+        if stamp() == before:
+            break
+    last = None
     for line in lines:
         try:
             got = json.loads(line)

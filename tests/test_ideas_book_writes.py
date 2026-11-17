@@ -415,3 +415,27 @@ def test_records_not_read_are_kept_and_no_judge_starts_without_them(tmp_path, mo
     monkeypatch.undo()
     _judge(root)
     assert _file(root) == former[6]
+
+
+def test_the_check_reads_the_book_and_its_records_as_one_moment(tmp_path, monkeypatch):
+    """The pass writes the book (D: an idea ended) and drops its records while the Check reads: the Check reads again,
+    never the book of before without the records it held, nor records older than the book."""
+    former = _former(_start(tmp_path / "former"))
+    root = _start(tmp_path / "now")
+    j = _judge(root)
+    for coin, r, _row, t in _markets()[:3]:
+        j(coin, r, {}, t)
+    real, calls = ideas.load, []
+
+    def load_then_write(at):
+        got = real(at)
+        if not calls:
+            calls.append(1)
+            coin, r, _row, t = _markets()[3]
+            j(coin, r, {}, t)                            # the pass writes the book meanwhile
+        return got
+    monkeypatch.setattr(ideas, "load", load_then_write)
+    book = ideas._replayed(root)[0]
+    was = json.loads(former[3])
+    assert (book["judged"], book["how"]) == (was["judged"], was["how"])
+    assert json.dumps(book["ideas"], separators=(",", ":")) == _section(former[3], "ideas")
