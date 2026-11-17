@@ -603,7 +603,8 @@ class Editor:
         #: 60 CHARACTERS, the store's rename (lot 4: « Short build-up · Breakdown (copy) » is 33)
         name = " ".join(str(body.get("name") or "").split())[:60] or starting.default_name(body.get("fields") or {})
         known = {s["id"] for s in store.strategies(self.root)}
-        taken = {s["name"].casefold() for s in store.strategies(self.root) if s["id"] != ident or body.get("new")}
+        #: ITS OWN NAMES ONLY (plan A6, lot 3): another account's never refuses one, never says it exists
+        taken = store.own_names(self.root, but=None if body.get("new") else ident)
         if name.casefold() in taken:
             #: ONE NAME, ONE STRATEGY (`store.rename`'s rule): a name the Builder wrote takes the next free one (« · 2 »);
             #: a name the user wrote is refused — before anything is written (re-review of UX-I2)
@@ -615,10 +616,8 @@ class Editor:
             name = f"{base} {k}"
         if body.get("new"):
             #: A NEW STRATEGY IS NEW (independent review, UX-I2): « + New strategy » and « Duplicate » never change one that
-            #: exists — its id taken, the next free one
-            base, k = ident, 2
-            while ident in known:
-                ident, k = f"{base[:36]}-{k}", k + 1
+            #: exists — its id the server's, whatever the page sends (plan A6, lot 3)
+            ident = store.new_id(self.root, name)
         elif ident not in known:
             raise Refused("no such strategy")
         else:

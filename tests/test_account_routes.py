@@ -531,6 +531,43 @@ def test_the_editor_reads_a_strategy_for_its_owner_alone_whoever_the_owner_is(ed
         assert e.draft(editor_scene.ident)["base"] is not None
 
 
+def test_a_name_or_an_id_another_account_took_answers_as_a_free_one(editor_scene):
+    """Plan A6, lot 3 (Vincent, 2026-11-17: no name unique across the library, the wallet names the author): B creating
+    with the name and the id of A's strategy never saved gets the answer of a free name, its id the server's; a name
+    is unique among one's own only — B may take the name of A's public strategy, never twice its own."""
+    import re
+    from openinterests.research.strategies import editor as ed, starting, store
+    root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
+    with af.serving(A):
+        store.create(root, ident="a-hidden", name="A hidden", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.create(root, ident="a-public", name="A public", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "a-public", now=L1)
+
+    def made(ident, name):
+        with af.serving(B):
+            got = e.simple(ident, {"name": name, "fields": SIMPLE, "new": True})
+        assert re.fullmatch(r"[a-z0-9-]+-[a-z0-9]{10}", got["id"]) and store.owner(root, got["id"]) == B.lower()
+        assert got["name"] == name and got["id"].startswith(re.sub(r"[^a-z0-9]+", "-", name.lower()) + "-")
+        return json.dumps(dict(got, id="<id>", name="<n>"))
+
+    assert made("a-hidden", "A hidden") == made("b-free", "B free")
+    made("a-public", "A public")                                    # another's public name: B's too
+    with af.serving(B), pytest.raises(ed.Refused, match="already named"):
+        e.simple("x", {"name": "A public", "fields": SIMPLE, "new": True})
+    with af.serving(A):
+        assert store.name(root, "a-hidden") == "A hidden" and store.versions(root, "a-hidden") == []
+        store.rename(root, "a-public", "B free")                    # B's name: A's too
+
+
+@pytest.mark.parametrize("name", ("12345678901234567890123456 abc", "!!!", "Spot bid · Breakout", "a" * 60, "--x--"))
+def test_a_new_id_is_a_valid_one_whatever_the_name(tmp_path, name):
+    """Codex code review of 6389301b: a name of digits cut after « s- » left a hyphen at the cut — an id the store
+    refuses (`--`)."""
+    from openinterests.research.strategies import store
+    got = store.new_id(tmp_path, name)
+    assert store._dir(tmp_path, got) and len(got) <= 40
+
+
 def test_the_starting_strategies_are_installed_under_the_operator(tmp_path, monkeypatch):
     """Plan A6, lot 1: installed for the operator whichever account the process names — none in « session » mode
     without `operator.json`: refused, and the facts pass says it at ERROR."""
