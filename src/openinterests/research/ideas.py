@@ -402,9 +402,13 @@ def install(root, *, now_iso: str) -> list:
     """THE STARTING STRATEGIES, ACTIVE AT INSTALLATION (decision 1 of the mandate, Vincent 2026-11-12): written once
     (`starting.install`) and switched on — observed — at that one time; one the user switches off stays off."""
     from openinterests.research.strategies import starting
-    ids = starting.install(root, now=now_iso)
-    for ident in ids:
-        store.observe(root, ident, now=now_iso, via="installation")
+    from openinterests.research.momentum_breakout import account_files
+    #: THE OPERATOR'S (plan A6, lot 1): installed under its account, whichever the process names — none configured in
+    #: « session » mode, refused (the facts pass says it at ERROR)
+    with account_files.account(account_files.operator(root)):
+        ids = starting.install(root, now=now_iso)
+        for ident in ids:
+            store.observe(root, ident, now=now_iso, via="installation")
     return ids
 
 

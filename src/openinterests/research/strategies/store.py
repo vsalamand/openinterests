@@ -112,28 +112,39 @@ def load(root, ident, n) -> dict:
 
 
 def owner_asks(root) -> bool:
-    """THE STRATEGIES OF TODAY ARE THE CONFIGURED ACCOUNT'S (plan A2, lot L3; Vincent's, until each account's own in A6):
-    in « single » mode, always; in « session » mode, only when the account the request names is the trader's — another
-    account, or a request naming none, reads what a visitor reads (the published strategies and their ideas): no draft,
-    no unsaved strategy, no change. A process without a request names the trader's account — read as the account's
-    part reads it (`idea_list.owner_asks`)."""
+    """THE ACCOUNT ASKING IS THE OPERATOR (plan A6, lot 1), whose strategies are the `"user"` ones — read as the
+    account's part reads it (`idea_list.owner_asks`)."""
     from openinterests.research.momentum_breakout import idea_list
     return idea_list.owner_asks(root)
 
 
+#: THE ACT A REFUSED WRITE NAMES (« only its owner can archive it »)
+_ACTS = {"archive": "archive", "restore": "restore", "delete": "delete", "rename": "rename", "activate": "change",
+         "deactivate": "change", "observe": "change", "unobserve": "change"}
+
+
 def _owners(write):
-    """A WRITE OF THE STORE IS ITS OWNER'S ALONE (`owner_asks`): refused, as not found, for any other account."""
+    """A WRITE OF A STRATEGY IS ITS OWNER'S ALONE (plan A6, lot 1: `owns`, strategy by strategy). Another account is told
+    so of a public strategy (every saved one is, amendment 3.3); any other — never saved, archived, none — is not found,
+    as a strategy that does not exist, unless the operator asks of one that does not (its own reason then, as today)."""
     @functools.wraps(write)
-    def guarded(root, *a, **kw):
-        if not owner_asks(root):
+    def guarded(root, ident, *a, **kw):
+        _dir(root, ident)
+        here = (Path(root) / ROOT_NAME / ident / "strategy.json").exists()
+        if not (owns(root, ident) if here else owner_asks(root)):
+            from openinterests.research.momentum_breakout import idea_list
+            if here and ident in idea_list.public(root):
+                raise StoreRefusal(f"only its owner can {_ACTS.get(write.__name__, 'edit')} it: duplicate it to make "
+                                   "your own")
             raise StoreRefusal("not found")
-        return write(root, *a, **kw)
+        return write(root, ident, *a, **kw)
     return guarded
 
 
 def draft(root, ident) -> "dict | None":
-    """THE STRATEGY'S ONE DRAFT — its owner's work: none for another account (`owner_asks`)."""
-    return _read(_dir(root, ident) / "draft.json") if owner_asks(root) else None
+    """THE STRATEGY'S ONE DRAFT — its owner's work: none for another account (`owns`)."""
+    path = _dir(root, ident) / "draft.json"
+    return _read(path) if path.exists() and owns(root, ident) else None
 
 
 def _identity(root, ident) -> dict:
@@ -143,9 +154,13 @@ def _identity(root, ident) -> dict:
     return s
 
 
-@_owners
-def create(root, *, ident: str, name: str, rules: dict, now: str, owner: str = "user") -> dict:
-    """A new strategy, its first rules as a draft: saving it writes its version 1; its owner, who made it."""
+def create(root, *, ident: str, name: str, rules: dict, now: str) -> dict:
+    """A new strategy, its first rules as a draft: saving it writes its version 1; its owner, the account that made it
+    (plan A6, lot 1: `"user"` for the operator, else its address) — nobody asking creates nothing."""
+    from openinterests.research.momentum_breakout import idea_list
+    owner = idea_list.maker(root)
+    if owner is None:
+        raise StoreRefusal("not found")
     d = _dir(root, ident)
     if ident in RESERVED:
         raise StoreRefusal(f"{ident!r} is reserved: it names a page or a route")
@@ -301,12 +316,12 @@ def preview_state(root, ident) -> dict:
 # -- archive and restore (Strategy Builder v3 mandate §8.1) -----------------------------------
 
 @_owners
-def archive(root, ident, *, now: str, by: str = "user") -> dict:
+def archive(root, ident, *, now: str) -> dict:
     """Out of the library AND out of service (Strategies, lot 4: « It stops producing ideas »), never erased: its
     versions, its preview, its pages and the origin of its plans stay. Its owner's act alone. A strategy in service is
     taken out of it first, by the archive itself (its register says so); one active in the former sense, whose
     proposals reach orders, is still refused — deactivated first. No order and no position is read or touched."""
-    _owned(root, ident, "archive", by)
+    _owned(root, ident, "archive")
     if ident in running(root):
         raise StoreRefusal("an active strategy cannot be archived: deactivate it first")
     if ident in observed(root):
@@ -342,18 +357,20 @@ def _following_path(root) -> Path:
 
 
 def owner(root, ident) -> str:
-    """The identity's owner; one written before the field is the user's."""
+    """The identity's owner: `USER` for the operator's — one written before the field too —, else an address."""
     from openinterests.research.momentum_breakout import idea_list
     return idea_list.owner_of(_identity(root, ident))
 
 
-def owns(root, ident, who: str = USER) -> bool:
-    """`who` owns it — and the account asking is the store's (`owner_asks`): another account owns nothing here."""
-    return owner(root, ident) == who and owner_asks(root)
+def owns(root, ident) -> bool:
+    """THE ACCOUNT ASKING OWNS IT (plan A6, lot 1; `idea_list.owns`): the operator its `"user"` strategies, any other
+    account those naming its address."""
+    from openinterests.research.momentum_breakout import idea_list
+    return idea_list.owns(root, _identity(root, ident))
 
 
-def _owned(root, ident, act: str, by: str) -> None:
-    if not owns(root, ident, by):
+def _owned(root, ident, act: str) -> None:
+    if not owns(root, ident):
         raise StoreRefusal(f"only its owner can {act} it: duplicate it to make your own")
 
 
@@ -397,10 +414,10 @@ def unfollow(root, ident, *, now: str) -> set:
     return following(root)
 
 
-def why_not_deleted(root, ident, history: dict, by: str = USER) -> "str | None":
+def why_not_deleted(root, ident, history: dict) -> "str | None":
     """Why it cannot be deleted — « 12 ideas » —, or None: its owner's act, and only without history (`history`, its
     ideas and trades, read by the caller — `library.history`: the ideas' book is never read on the order path)."""
-    if not owns(root, ident, by):
+    if not owns(root, ident):
         return "only its owner can delete it"
     if ident in running(root):
         return "active: deactivate it first"
@@ -411,10 +428,10 @@ def why_not_deleted(root, ident, history: dict, by: str = USER) -> "str | None":
 
 
 @_owners
-def delete(root, ident, *, now: str, history: dict, by: str = USER) -> dict:
+def delete(root, ident, *, now: str, history: dict) -> dict:
     """A STRATEGY WITHOUT HISTORY REMOVED (no idea, no trade): out of service and unfollowed, its folder moved aside
     (`.deleted/<id>.<instant>`), never erased. No order and no position is read or touched."""
-    why = why_not_deleted(root, ident, history, by)
+    why = why_not_deleted(root, ident, history)
     if why:
         raise StoreRefusal(f"it cannot be deleted: {why}")
     if ident in observed(root):
