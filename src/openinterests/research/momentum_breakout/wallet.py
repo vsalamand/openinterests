@@ -104,8 +104,10 @@ function pick(c,id,b){if(BUSY)return;BUSY=true;[].forEach.call(M.querySelectorAl
   .then(function(chain){return post("/api/account/challenge",{address:addr,chainId:chain});})
   .then(function(r){if(!r.ok)throw new Error("challenge "+r.status);return r.json();})
   .then(function(j){var msg=j.message;return W.signMessage(cfg(),{connector:c,account:addr,message:msg}).then(function(sig){
-      return post("/api/account/verify",{message:msg,signature:sig});});})
-  .then(function(r){if(!r.ok)throw new Error("verify "+r.status);keep(id);if(window.oiGen)window.oiGen("s");
+      //: THE KEYS' MARK TURNED BEFORE THE COOKIE CAN ARRIVE (Codex adversarial review of 1987e26a): a tab closed between
+      //: the two never leaves the new session under the former mark
+      if(window.oiGen)window.oiGen("s");return post("/api/account/verify",{message:msg,signature:sig});});})
+  .then(function(r){if(!r.ok)throw new Error("verify "+r.status);keep(id);
     if(CH)CH.postMessage("opened");
     H.classList.add("oi-closed");location.replace(location.href);})
   .catch(function(e){var k=code(e);if(window.console)console.info("oi-wallet: not signed in",k,e&&e.message);
