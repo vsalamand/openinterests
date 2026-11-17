@@ -38,7 +38,7 @@ ORIGIN = "http://localhost:8787"
 DESK = {
     (GET, W.ASSET_PAGE_PATH): R.TRADER, (GET, W.ASSET_VIEW_PATH): R.TRADER, (GET, W.ASSET_PATH): R.TRADER,
     (GET, W.STATE_PATH): R.TRADER, (GET, W.PAGES_PATH): R.TRADER,
-    (GET, W.RISK_PAGE_PATH): R.OWN, (GET, W.STEPS_PATH): R.OWN, (GET, W.WARM_PATH): R.OWN,
+    (GET, W.RISK_PAGE_PATH): R.OWN, (GET, W.STEPS_PATH): R.OWN, (GET, W.WARM_PATH): R.MARKET,
     (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.OWN, (GET, W.PART_PATH): R.OWN,
     (GET, W.asset_page_facts_path()): R.MARKET, (GET, AR.ME_PATH): R.MARKET,
     **{(POST, p): R.MARKET for p in (AR.CHALLENGE_PATH, AR.VERIFY_PATH, AR.SIGNOUT_PATH)},
@@ -222,7 +222,7 @@ def test_each_desk_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(desk_
     assert _tree(s.base, but=but) == before
     #: no cookie: refused, but the market's
     status, text = _call(s.port, method, url, body=body())
-    assert status == (401 if DESK[route] != R.MARKET else 204 if path == AR.SIGNOUT_PATH else 200), (status, text)
+    assert status == (401 if DESK[route] != R.MARKET else 204 if path in (AR.SIGNOUT_PATH, W.WARM_PATH) else 200), (status, text)
     assert not [m for m in _marks_of_a() + (s.pid,) if m in text]
     #: A, the trader's account: served
     assert _call(s.port, method, url, cookie=s.cookies["A"], body=body())[0] not in (401, 403)

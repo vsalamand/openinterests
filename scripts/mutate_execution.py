@@ -277,6 +277,8 @@ ORDER_PATH_SUITES = [
     "tests/test_page_reads_counted.py",
     #: THE COMMON PAGES, RENDERED FOR NOBODY, AND THEIR CACHES (plan A3, lot 2)
     "tests/test_common_pages.py",
+    #: THE PRICES KEPT WARM, THE MARKET'S FOR ANYONE (plan A3, lot 3)
+    "tests/test_warm_market.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_networks.py",
@@ -6853,6 +6855,11 @@ ORDER_PATH_MUTATIONS = [
      "what": "A3-2: the desk down, its fallback may be kept by the browser",
      "old": """("Content-Type", "application/json"), ("Cache-Control", "no-store")]""",
      "new": """("Content-Type", "application/json")]"""},
+    # -- plan A3, lot 3: the prices kept warm, the market's (`tests/test_warm_market.py`) -------------------------
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "A3-3: another account's or a visitor's page makes the server read an account's state",
+     "old": """        if account and request.is_trader(account, Path(self.service._momentum)):""",
+     "new": """        if account:"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

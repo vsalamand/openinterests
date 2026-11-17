@@ -193,8 +193,9 @@ def _routes() -> dict:
     A route this table does not name is not found."""
     from openinterests.account.request import MARKET, OWN, TRADER
     get = {**dict.fromkeys((ASSET_PAGE_PATH, ASSET_VIEW_PATH, ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER),
-           **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, WARM_PATH, COLUMNS_PATH, PANE_PATH, PART_PATH), OWN),
-           asset_page_facts_path(): MARKET, ME_PATH: MARKET}
+           **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PANE_PATH, PART_PATH), OWN),
+           #: THE PRICES KEPT WARM ARE THE MARKET'S, FOR ANYONE (plan A3, lot 3; review of the plan, blocker 2)
+           asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET}
     post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
@@ -1193,8 +1194,12 @@ class Desk:
         (`trades.book`): the Testnet reads every page makes."""
         from . import trades
         bodies = [{"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}, {"type": "meta"}]
+        #: AN ACCOUNT'S DISPLAY READS FOR THE TRADER'S ACCOUNT ONLY (plan A3, lot 3; mandate §4.3: the server reads an
+        #: account only to check a gesture): another account's, or a visitor's, page reads the market alone — its own
+        #: state its browser's (chantier 1)
+        from openinterests.account import request
         account = self._account()
-        if account:
+        if account and request.is_trader(account, Path(self.service._momentum)):
             for d in sorted(set(trades.DEXES) | {dex or ""}):
                 bodies += [{"type": kind, "user": account, **({"dex": d} if d else {})}
                            for kind in ("clearinghouseState", "frontendOpenOrders")]
