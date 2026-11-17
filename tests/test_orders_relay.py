@@ -149,6 +149,25 @@ def test_an_approval_accepted_by_hyperliquid_is_kept_even_unread_back(t, case):
     assert ST.State(t.root, A, "testnet").agent() == got["agent"]
 
 
+@pytest.mark.parametrize("listed", (True, False))
+def test_an_approval_whose_answer_is_lost_is_what_the_listing_says(t, listed):
+    """Codex adversarial review of ae9a7ecd: Hyperliquid applies the approval, its answer lost — listed, approved; not
+    listed, unknown (never « refused »), nothing kept."""
+    exchange = t.hl_.exchange
+
+    def lost(payload):
+        exchange(payload)
+        if not listed:
+            t.hl_.agents = []
+        raise OSError("answer lost")
+    t.hl_.exchange = lost
+    status, got, _ = enable(t)[1]
+    if listed:
+        assert status == 200 and ST.State(t.root, A, "testnet").agent() == got["agent"] and got["agent"]["address"] == KEY_A
+    else:
+        assert (status, got.get("unknown")) == (502, True) and ST.State(t.root, A, "testnet").agent() is None
+
+
 def prepared(t, who="A"):
     status, out, _ = call(t, RL.PREPARE_PATH, {"coin": "AVAX"}, who=who)
     assert status == 200, out

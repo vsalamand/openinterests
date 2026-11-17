@@ -156,17 +156,23 @@ class Trading:
         sig = A.split(body.get("signature"))
         if self._recover_typed(a["typed"], sig) != account:
             return 401, {"say": "Not signed by this account."}, []
-        sent = self.hl.exchange({"action": a["action"], "nonce": a["action"]["nonce"], "signature": sig,
-                                 "vaultAddress": None, "expiresAfter": None})
-        if not isinstance(sent, dict) or sent.get("status") != "ok":
+        agent = a["action"]["agentAddress"]
+        try:
+            sent = self.hl.exchange({"action": a["action"], "nonce": a["action"]["nonce"], "signature": sig,
+                                     "vaultAddress": None, "expiresAfter": None})
+        except OSError:
+            sent = None                                  # its answer lost: the listing says (Codex review of ae9a7ecd)
+        if sent is not None and (not isinstance(sent, dict) or sent.get("status") != "ok"):
             return 409, {"say": "Refused by Hyperliquid."}, []
         #: ACCEPTED BY HYPERLIQUID, THE AGENT IS APPROVED (Codex adversarial review of 7c67962d): its listing read back
-        #: gives its end; unread or not yet listed, the end asked — an approval accepted is never said « not enabled »
-        agent = a["action"]["agentAddress"]
+        #: gives its end; unread or not yet listed, the end asked — an approval accepted is never said « not enabled ».
+        #: Its answer lost: approved if listed, else unknown — Enable trading again replaces it under the same name
         try:
             read = A.read_back(self.hl.info({"type": "extraAgents", "user": account}), agent)
         except (OSError, KeyError, TypeError):
             read = None
+        if read is None and sent is None:
+            return 502, {"say": "Unavailable.", "unknown": True}, []
         read = read or {"address": agent, "valid_until": A.valid_until(a["action"]["nonce"])}
         own.set_agent(read)
         return 200, {"agent": read}, []
