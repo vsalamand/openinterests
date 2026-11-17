@@ -101,7 +101,11 @@ def prepare(o) -> None:
     sh("systemctl", "start", "oibench-fake.service")
     for env in envs:                                     # the paper journal, written under the guard (`seed_paper`)
         home = f"{bench}/{env}"
-        sh("systemd-run", "--wait", "--collect", "--quiet", "-p", f"NetworkNamespacePath=/run/netns/{un.NETNS}",
+        #: THE REPLAYED UNITS' SANDBOX: the namespace, the production prefixes inaccessible, nothing written outside
+        walls = [x for line in un.sandbox(env, bench) if line.startswith(("Network", "Inaccessible", "Protect",
+                                                                            "ReadWrite", "PrivateTmp"))
+                 for x in ("-p", line)]
+        sh("systemd-run", "--wait", "--collect", "--quiet", *walls,
            "-p", f"EnvironmentFile={home}/etc/approval.env", "-p", f"EnvironmentFile={home}/etc/paper.env",
            "-p", f"WorkingDirectory={home}/code", *[f"--setenv={x}" for x in (
                f"PYTHONPATH={bench}/guard", f"OI_BENCH_ROOT={bench}", f"OI_BENCH_ENV={env}", "OI_BENCH_UNIT=seed",
@@ -164,7 +168,10 @@ def run(o) -> None:
             sh("systemctl", "start", un.name(f"openinterests-{u}", env))
     peaks, anon = defaultdict(int), defaultdict(int)
     timers = [un.name(f"openinterests-{u}", e) for e in prep["envs"] for u in un.STARTED if u.endswith(".timer")]
-    drain = None
+    #: EVERY WORKLOAD DRAINS, the pictures the engine starts on its own included; the permanent services stay up
+    permanent = {un.name(f"openinterests-{u}.service", e) for e in prep["envs"] for u in PERMANENT}
+    work = [u for u in ours if u.startswith("openinterests-") and u.endswith(".service") and u not in permanent]
+    drain, busy = None, []
     #: ONE WINDOW FOR EVERY MEASURE: the minutes asked, then the drain — the timers stopped, the passes under way end
     #: on their own — sampled the same way; the live counters and the slices' peaks are read at its end
     while True:
@@ -177,10 +184,9 @@ def run(o) -> None:
             subprocess.run(["systemctl", "stop", *timers])
             drain = time.time()
         if drain is not None:
-            states = subprocess.run(["systemctl", "is-active", *[t.replace(".timer", ".service") for t in timers]],
-                                    text=True, capture_output=True).stdout.split()
-            if not {"active", "activating", "deactivating", "reloading"} & set(states) \
-                    or time.time() > drain + o.drain * 60:
+            states = subprocess.run(["systemctl", "is-active", *work], text=True, capture_output=True).stdout.split()
+            busy = [u for u, st in zip(work, states) if st in ("active", "activating", "deactivating", "reloading")]
+            if not busy or time.time() > drain + o.drain * 60:
                 break
         time.sleep(1)
     live = {}
@@ -197,8 +203,9 @@ def run(o) -> None:
     subprocess.run(["systemctl", "stop", *ours])
     journal = sh("journalctl", "-o", "json", "--no-pager", f"--since=@{int(t0)}", f"--until=@{int(t1) + 1}",
                  *[x for u in ours if u.startswith("openinterests-") for x in ("-u", u)])
-    result = collect(prep, journal, Path(BENCH, "registry"), t0=t0, peaks=peaks, anon=anon, live=live, slices=slices)
-    result.update(t1=t1, drain_s=t1 - drain)
+    result = collect(prep, journal, Path(BENCH, "registry"), t0=t0, t1=t1, peaks=peaks, anon=anon, live=live, slices=slices)
+    #: A DRAIN THAT TIMED OUT CUT A PASS SHORT: the trial is invalid, and says which
+    result.update(drain_s=t1 - drain, unfinished=busy, valid=not busy)
     result["isolation"]["production_dirs_after"] = [p for p in ("/etc/openinterests", "/var/lib/openinterests")
                                                     if Path(p).exists()]
     Path(o.out).write_text(json.dumps(result, indent=1))
@@ -237,12 +244,12 @@ def by_unit(journal: str) -> dict:
     return dict(out)
 
 
-def collect(prep, journal, registry: Path, *, t0, peaks, anon, live, slices) -> dict:
+def collect(prep, journal, registry: Path, *, t0, t1, peaks, anon, live, slices) -> dict:
     units = by_unit(journal)
     #: WHAT THE RUN DID ONLY: the paper journal's seed, written before it, is not measured
     procs = [r for p in registry.glob("proc-*.jsonl") for x in p.read_text().splitlines()
-             if (r := json.loads(x))["t"] >= t0]
-    reqs = [r for x in (registry / "requests.jsonl").read_text().splitlines() if (r := json.loads(x))["t"] >= t0] \
+             if t0 <= (r := json.loads(x))["t"] <= t1]
+    reqs = [r for x in (registry / "requests.jsonl").read_text().splitlines() if t0 <= (r := json.loads(x))["t"] <= t1] \
         if (registry / "requests.jsonl").exists() else []
     started = {p["unit"] for p in procs if p["kind"] == "start"}
     for p in procs:
@@ -266,7 +273,7 @@ def collect(prep, journal, registry: Path, *, t0, peaks, anon, live, slices) -> 
     for r in reqs:
         minutes[int(r["t"] // 60 * 60)]["account" if r.get("account") else "market"] += r.get("weight", 0)
     worst = max((m["market"] + m["account"] for m in minutes.values()), default=0)
-    return {"prepared": prep, "t0": t0, "t1": time.time(), "thresholds": THRESHOLDS, "units": units,
+    return {"prepared": prep, "t0": t0, "t1": t1, "thresholds": THRESHOLDS, "units": units,
             "memory": {"slice_bytes": prep["slice_bytes"], "slices": slices, "sampled_peak": dict(peaks),
                        "sampled_peak_without_cache": dict(anon)},
             "reads": {"minutes": {k: dict(v) for k, v in sorted(minutes.items())}, "worst_minute": worst,
