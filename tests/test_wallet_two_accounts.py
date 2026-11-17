@@ -2,8 +2,9 @@
 
 The stack: an asset scene whose trader is A (an order possible on AVAX, its Profile, its follows and Markets' words of
 its own), the shipped dashboard's server in « session » mode in front of the real desk; the sign-in's recovery the
-strict test table, the wallet the fake one (`tests/fake_wallet.py`). The browser keeps its back-forward cache: a page
-given back by the back button is the page as it was left, not a new load."""
+strict test table, the wallet the fake one (`tests/fake_wallet.py`). The browser keeps its back-forward cache, as a
+user's does; the pages of an account are `no-store`, which Chromium does not keep there (measured: `persisted` false):
+the back button gives back a new load, judged as it shows."""
 from __future__ import annotations
 
 import json
@@ -144,8 +145,8 @@ def test_a_personal_page_without_a_session_is_the_connect_window_then_the_page_i
     p.wait_for_selector('.oiconn .wrow[data-wallet="io.oi.fake"]', timeout=10000)
     assert p.inner_text(".top [data-oi-connect]") == "Connect" and p.inner_text(".page").strip() == ""
     p.click('.oiconn .wrow[data-wallet="io.oi.fake"]')
-    _signed_in(p, A)
-    assert p.url == scene.origin + path
+    p.wait_for_function("() => !document.documentElement.hasAttribute('data-oi-arrive')", timeout=10000)
+    assert _me(p) == A.lower() and p.url == scene.origin + path        # the synthetic site has no Portfolio: its 404
 
 
 def test_a_visitor_s_change_to_markets_asks_connect(scene, browser):
@@ -194,12 +195,14 @@ def test_two_accounts_in_one_browser_b_sees_nothing_of_a_and_a_finds_its_own_aga
     _signed_in(q, B)
     _chip_of(p, B)                                                      # A's tab: B's page now
     p.wait_for_selector("text=1 of 3")
+    assert p.input_value("input") == ""                               # B's Profile: no capital of A's
     #: A'S BACK BUTTON: the asset page as A left it, given back — masked, then B's
     p.go_back()
     early = p.evaluate(MASKED) or profile.short_address(A) not in _shown(p)
     p.wait_for_function("() => document.querySelector('.top .achip') && !document.documentElement.classList"
                         ".contains('oi-closed')", timeout=10000)
-    assert early
+    _chip_of(p, B)                                                      # B's chip there, never a ticket of A's
+    assert early and p.url == scene.origin + "/asset/avax/" and not p.query_selector("#oiprep")
     for page in (p, q):
         shown, stored = _shown(page), _stored(page)
         assert not [m for m in MARKS_OF_A if m in shown or m in stored or m in stored.lower()], (page.url, shown[:300])
@@ -213,6 +216,6 @@ def test_two_accounts_in_one_browser_b_sees_nothing_of_a_and_a_finds_its_own_aga
     _signed_in(q, A)
     p.goto(scene.origin + "/portfolio/risk/set/")
     _chip_of(p, A)
-    p.wait_for_selector("text=2 of 3")
+    p.wait_for_function("() => /^73,?519$/.test((document.querySelector('input') || {}).value || '')")
     part = p.evaluate("fetch('/api/account/part', {cache: 'no-store'}).then(r => r.json())")
-    assert part["account"] == A.lower() and part["strategies"]["followed"] == ["a-only-strategy"]
+    assert part["account"] == A.lower() and part["markets"]["states"] == {"COINA": "a-only-word"}
