@@ -425,7 +425,7 @@ def test_ideas_recovering_from_a_failed_part_keeps_the_minute_s_newer_version(tm
 #: A CHANGE MADE HERE BEFORE ANY PART: a filter saved, a filter's save under way then saved or refused, views chosen
 #: (back to the opening's included) — each made while the minute's retry of the part is held
 CHANGES = {"filter-saved": "save", "filter-saving-then-saved": "saving-ok", "filter-saving-then-refused": "saving-no",
-           "view": ("overview",), "view-and-back": ("overview", "explore")}
+           "filter-saving-never-answered": "saving-hung", "view": ("overview",), "view-and-back": ("overview", "explore")}
 
 
 def _reloaded(p):
@@ -475,20 +475,24 @@ def test_a_setting_changed_before_any_part_is_never_merged_the_page_read_anew(tm
     s.release()
     p.wait_for_timeout(300)
     if str(what).startswith("saving"):
-        #: NOTHING TAKEN WHILE THE SAVE IS UNDER WAY: the product's setting still; once it settles, saved: the page read
-        #: anew; refused: nothing changed here — the part taken in place
+        #: NOTHING OF THE PART PUT IN PLACE WHILE THE SAVE IS UNDER WAY (Codex on 3dbab7eb): no chip, no word, the product's
+        #: setting — a minute's swap included; once the save is answered (or after 10 s), the page read anew
+        s.now += 60_000
+        s.render()
+        p.clock.run_for(5_000)
+        p.wait_for_timeout(300)
         assert p.evaluate("window.__before") == 1
         assert p.evaluate("window.oiColumns.config().view") == "explore"
-        posts.pop().fulfill(status=200, content_type="application/json", body=json.dumps(
-            {"ok": True, "scope": {"tf": "1h", "types": [], "where": []}, "scope_v": 50} if what == "saving-ok"
-            else {"ok": False, "say": "Not saved"}))
-        p.wait_for_timeout(200)
-        p.clock.run_for(1_000)
-    if what == "saving-no":
-        p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
-        assert p.evaluate("window.__before") == 1
-    else:
-        _reloaded(p)
+        assert not p.query_selector(".top .achip") and p.evaluate("window.oiColumns.ctx().D.states.ARB") is None
+        if what == "saving-hung":
+            p.clock.run_for(6_000)
+        else:
+            posts.pop().fulfill(status=200, content_type="application/json", body=json.dumps(
+                {"ok": True, "scope": {"tf": "1h", "types": [], "where": []}, "scope_v": 50} if what == "saving-ok"
+                else {"ok": False, "say": "Not saved"}))
+            p.wait_for_timeout(200)
+            p.clock.run_for(1_000)
+    _reloaded(p)
     #: READ ANEW: the part's setting as the server keeps it now, nothing of the page before
     assert p.evaluate("(()=>{const C=window.oiColumns.config();return [C.view,C.v,C.scope.tf];})()") == ["mine", 7, "24h"]
 

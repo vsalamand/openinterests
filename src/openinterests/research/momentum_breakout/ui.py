@@ -980,17 +980,20 @@ if(FX&&R0)window.fetch=function(u,o){var r=FX.apply(this,arguments);
   return r;};
 function markets(p){if(!R0||!p.markets)return;
   //: THE FIRST PART TAKEN — at the opening, or a minute after a failed one —: the account's view and its phone's
-  //: landing column, as the server drew them for the account, over whatever the page held
-  if(!took){var C=O.config();
-    //: NEVER WHILE A SAVE IS UNDER WAY (Codex on 657d96ea: it refuses the adoption): taken once the saves settle
-    if((O.saving&&O.saving())||(B0&&B0())||SENT>0){setTimeout(function(){if(!took&&K===p)markets(p);},300);return;}
-    //: A SETTING CHANGED HERE BEFORE ANY PART — a filter or columns saved, a view chosen, back to the opening's included
-    //: (Codex on 3c0f8eb0, 657d96ea, 0ce42bdc, 53d53abf) — IS NEVER MERGED WITH A PART (Codex on 442ef8c5: the account
-    //: that saved it is unknown — another may have signed in meanwhile): the page read anew, its setting and its part
-    //: read after the save
-    if(NAV||C.view!==V0.view||C.v!==V0.v||C.scope_v!==V0.scope_v||C.views_v!==V0.views_v){location.reload();return false;}
-    C.view=p.markets.config.view||"mine";C.phone=null;delete C.v;delete C.scope_v;delete C.views_v;took=true;}
+  //: landing column, as the server drew them for the account, over whatever the page held (nothing changed here: `own`)
+  if(!took){var C=O.config();C.view=p.markets.config.view||"mine";C.phone=null;delete C.v;delete C.scope_v;delete C.views_v;
+    took=true;}
   R(nd(p));}
+//: A SETTING CHANGED HERE BEFORE ANY PART — a filter or columns saved or under way, a view chosen, back to the opening's
+//: included (Codex on 3c0f8eb0, 657d96ea, 0ce42bdc, 53d53abf, 2e0d2770) — IS NEVER PUT BESIDE A PART (Codex on 442ef8c5,
+//: 3dbab7eb: the account that changed it is unknown — another may have signed in meanwhile): nothing of the part is put
+//: in place, neither its chip nor its words; once the saves are answered — 10 s at most — the page is read anew, its
+//: setting and its part read after them
+function changed(){if(!R0||took)return false;var C=O.config();return NAV||C.view!==V0.view||C.v!==V0.v||C.scope_v!==V0.scope_v
+  ||C.views_v!==V0.views_v||(O.saving&&O.saving())||(B0&&B0())||SENT>0;}
+var SETTLING=0;
+function settle(){if(SETTLING)return;SETTLING=Date.now();(function wait(){
+  if(((O.saving&&O.saving())||(B0&&B0())||SENT>0)&&Date.now()-SETTLING<10000)return setTimeout(wait,300);location.reload();})();}
 if(R0)O.refresh=function(d){var r=R(K&&K.markets?nd(K,d):d);ask();return r;};
 //: EVERY SWAP TOLD TO THE PAGE, A PART IN PLACE OR NOT (Codex on 3c86ba40): its common version kept the newest
 if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(PG&&PG.swap)PG.swap(K,nw);var r=IP(nw);ask();return r;};}
@@ -998,7 +1001,8 @@ if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(PG
 //: A VISITOR'S PAGE SIGNED IN MEANWHILE (Codex on 87f2e196): read anew, its Portfolio tab and its chip with it
 //: ANOTHER ACCOUNT'S PART THAN THE ONE IN PLACE (Codex on 3611a104: a sign-in from another tab between two minutes): never
 //: put over what the page holds of the first — the page read anew
-function own(p){if(NOBODY||(K&&K.account!==p.account)){location.reload();return;}K=p;if(markets(p)===false)return;chip(p.chip);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
+function own(p){if(NOBODY||(K&&K.account!==p.account)){location.reload();return;}if(p.markets&&changed())return settle();
+  K=p;chip(p.chip);markets(p);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
   if(window.oiTimes)window.oiTimes();}
 //: A SESSION ENDED AFTER ITS PART WAS PUT IN PLACE (Codex on cda38df1): the page everybody's again, read anew — nothing of
 //: the account stays, nor is put back by the minute
