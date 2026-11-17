@@ -1522,7 +1522,7 @@ function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true
     if(!r.ok)throw r.status;
     return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
       if(one){filled();view();}}});})
-  .catch(function(){if(!FILLED)again();});}
+  .catch(function(){if(!FILLED||!IDEAS)again();});}
 function after(){if(later){later=false;view();}}
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}

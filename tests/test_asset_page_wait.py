@@ -41,8 +41,9 @@ class Served:
     """A pinned asset page and its scene's answers; `hold` names what is not answered until `release`: the first view
     (`view`, asked without ideas), the ideas' (`ideas`), the Markets column (`pane`)."""
 
-    def __init__(self, browser, page, width, *, hold=(), ideas=None):
+    def __init__(self, browser, page, width, *, hold=(), ideas=None, fail_once=()):
         self.html, self.api = page
+        self.fail_once = set(fail_once)                         # answered 500 the first time asked
         self.assets = {**ui.assets(), "lwc.js": chart.library()}
         self.hold, self.held, self.asked, self.ideas = set(hold), [], [], ideas
         self.p = browser.new_page(viewport={"width": width, "height": 900}, reduced_motion="reduce")
@@ -80,6 +81,9 @@ class Served:
         kind = self.kind(r.request.url)
         if kind:
             self.asked.append(kind)
+        if kind in self.fail_once:
+            self.fail_once.discard(kind)
+            return r.fulfill(status=500, body='{"say":"State unreadable."}', content_type="application/json")
         if kind in self.hold:
             return self.held.append(r)
         self.answer(r)
@@ -142,3 +146,14 @@ def test_the_ticket_comes_from_a_first_view_without_ideas_the_ideas_after_theirs
     p.wait_for_function(f"!({WAITING})", timeout=1500)
     assert p.inner_text("#oiideas").strip() == "Breakout · AVAX"
     assert not p.query_selector(".oi-ideas, [inert]")
+
+
+def test_the_ideas_view_failing_once_is_asked_again_soon_not_a_minute_later(tmp_path, sdk_types, browser):
+    """Codex on bd9e655c: the ideas' view failing after the ticket is filled is asked again as the first view is (1.5 s),
+    never left blurred until the minute's read."""
+    html, api = states(tmp_path)["asset-position"]
+    html = re.sub(r'(<div class="dside[^>]*>)', lambda m: m.group(1) + '<div class="ideas oi-ideas" aria-busy="true" '
+                  'inert="" id="oiideas" data-sig="s1"></div>', html, count=1)
+    s = Served(browser, (html, api), 1280, ideas={"html": "", "sig": "s0"}, fail_once={"ideas"})
+    s.p.wait_for_function("!document.querySelector('.oi-ideas')", timeout=4000)
+    assert s.asked.count("ideas") == 2
