@@ -710,12 +710,25 @@ def _page(port, path, cookie=None):
 
 @pytest.mark.parametrize("path", STATIC + ("/scan-1.html", "/charts/p1-pre.png"))
 def test_each_static_account_page_is_its_account_s_only(dashboard, path):
-    """DENY BY DEFAULT: every file of the site but the public ones is the trader's account's."""
+    """DENY BY DEFAULT: every file of the site but the public ones is the trader's account's — and a strategy's page,
+    its Builder, its copy's, nobody's from the minute's file (plan A6, lot 10): the editor's alone."""
     for who, code in (("B", 403), (None, 401)):
         status, text = _page(dashboard.port, path, dashboard.cookies[who])
         assert status == code and A not in text, (who, status, text[:200])
     status, text = _page(dashboard.port, path, dashboard.cookies["A"])
-    assert status == 200 and A in text
+    if path.startswith("/strategies/"):
+        assert status == 503 and A not in text, (status, text[:200])
+    else:
+        assert status == 200 and A in text
+
+
+@pytest.mark.parametrize("path", ("/strategies/momentum-breakout-swing/", "/strategies/%6domentum-breakout-swing/",
+                                  "/strategies/momentum-breakout-swing/SIMPLE/", "/strategies/momentum-breakout-swing/duplicate/index.html"))
+def test_a_strategy_page_is_never_the_minute_s_file_in_session_mode_whoever_asks_in_whatever_form(dashboard, path):
+    """Codex adversarial review of lot 10: the trader's session got the minute's file of a strategy the editor would
+    answer as none (archived or deleted since the render) — the editor down, or the address escaped past its relay."""
+    status, text = _page(dashboard.port, path, dashboard.cookies["A"])
+    assert status == 503 and A not in text, (status, text[:200])
 
 
 #: THE ONE ACCOUNT PAGE ASKED IN EVERY FORM A SERVER RESOLVES TO THE SAME FILE (security review of 93c136a0): doubled,
