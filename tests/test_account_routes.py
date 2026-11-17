@@ -764,6 +764,21 @@ def test_a_sign_out_never_says_ended_what_it_did_not_end(signin_scene):
     assert _me(s.port, s.cookies["A"]) == A.lower()
 
 
+def test_a_session_store_that_cannot_be_locked_or_written_answers_503(signin_scene, monkeypatch):
+    """Codex adversarial review of 8799e2c8: a lock denied or a write failed escaped the route — no answer at all."""
+    s = signin_scene
+
+    def denied(self):
+        raise PermissionError("denied")
+    signed = _signed(s.port, s.table, A)
+    with monkeypatch.context() as m:
+        m.setattr(S.SessionStore, "_locked", denied)
+        for path, body in ((AR.SIGNOUT_PATH, {"address": A}), (AR.VERIFY_PATH, signed)):
+            status, _, r = _call(s.port, POST, path, cookie=s.cookies["A"], body=body, full=True)
+            assert status == 503 and r.getheader("Set-Cookie") is None, path
+    assert _me(s.port, s.cookies["A"]) == A.lower()
+
+
 @pytest.mark.parametrize("extra", ({"Origin": "https://evil.example"}, {"Origin": ""}, {"Origin": ORIGIN + "/"},
                                    {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}),
                          ids=("foreign", "none", "not-exact", "cross-site", "same-site"))

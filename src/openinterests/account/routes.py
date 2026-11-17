@@ -97,5 +97,7 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore)
         return 400, {"say": "Refused."}, []
     except siwe.Busy:
         return 503, {"say": "Busy."}, []
-    except sessions.StoreUnreadable:
+    #: THE STORE UNREAD, ITS LOCK DENIED, A WRITE FAILED: an answer all the same, nothing said done (Codex adversarial
+    #: review of 8799e2c8)
+    except (sessions.StoreUnreadable, OSError):
         return 503, {"say": "Unavailable."}, []

@@ -6685,6 +6685,8 @@ ORDER_PATH_MUTATIONS = [
             except StoreUnreadable:
                 return None
             record = doc.get(digest(token))"""),
+        ("src/openinterests/account/routes.py", "a session store locked out or unwritable escapes the route (Codex)",
+         """    except (sessions.StoreUnreadable, OSError):""", """    except sessions.StoreUnreadable:"""),
         ("src/openinterests/account/routes.py", "a sign-out answer deletes the cookie, a newer session's too (Codex)",
          """        return 204, None, []""", """        return 204, None, [("Set-Cookie", sessions.clear_cookie())]"""),
         ("src/openinterests/account/routes.py", "the sign-in routes answer in single mode",
