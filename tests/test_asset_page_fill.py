@@ -97,7 +97,13 @@ def test_no_account_or_another_than_the_trader_s_a_visitor_s_page(tmp_path, sdk_
     p = _open(browser, srv, view=lambda r: r.fulfill(status=status, body='{"say":"Not signed in."}',
                                                        content_type="application/json"))
     p.wait_for_function(FILLED, timeout=5000)
-    assert not p.query_selector("#oiprep") and not p.query_selector("[data-oi-chip]") and not p.query_selector(".achip")
+    #: A VISITOR'S (plan A5, lot L4; mockup UX-B1 02): « Connect », the ticket's one step « Connect to trade »; ANOTHER
+    #: ACCOUNT'S: no ticket, the chip its part's (the double's account), never « Connect »
+    p.wait_for_function("() => !document.querySelector('[data-oi-chip]')", timeout=5000)
+    if status == 401:
+        assert p.inner_text("#oiprep .go") == "Connect to trade" and p.inner_text(".top .achip[data-oi-connect]") == "Connect"
+    else:
+        assert not p.query_selector("#oiprep") and not p.query_selector("[data-oi-connect]")
     assert "Portfolio" not in p.inner_text("nav.desk") and not p.query_selector(".oi-view")
     srv.server.shutdown()
 
