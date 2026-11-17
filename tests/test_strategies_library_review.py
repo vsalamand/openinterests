@@ -81,8 +81,9 @@ def test_archive_and_restore_show_at_once_on_the_library_and_the_strategy_s_page
     ident = _copy(root)
     editor.Editor(root).archive(ident)
     lib = editor.page(root, "/strategies/library/")
-    assert f'data-sid="{ident}"' in lib.split('data-list="archived"')[1]
-    assert f'data-sid="{ident}"' not in lib.split('data-list="archived"')[0]
+    #: ITS OWNER'S ALONE (plan A6, lot 5): its row given to its owner with the catalogue, never in the common page
+    assert f'data-sid="{ident}"' not in lib
+    assert f'data-sid="{ident}"' in editor.Editor(root).catalogue()["rows"]["archived"]
     page = editor.page(root, f"/strategies/{ident}/")
     assert 'data-act="restore"' in page and ">Edit<" not in page and 'data-act="archive"' not in page
     editor.Editor(root).restore(ident)
