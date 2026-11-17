@@ -145,20 +145,43 @@ def _stat(p: Path) -> dict:
         return {}
 
 
+def _bench_units() -> list:
+    """THE BENCH'S OWN UNITS, as `prepare` recorded them — the only ones `run` and `clean` stop, on a bench only."""
+    refuse_machine()
+    return [*json.loads(Path(BENCH, "prepared.json").read_text())["units"], "oibench-fake.service"]
+
+
 def run(o) -> None:
+    ours = _bench_units()
     prep = json.loads(Path(BENCH, "prepared.json").read_text())
+    if Path(BENCH, "ran").exists():                      # a slice's peak is a run's: one run per preparation
+        raise SystemExit("bench: already run — prepare again")
+    Path(BENCH, "ran").touch()
     t0 = time.time()
     sh("systemctl", "start", "oibench-fake.service")
     for env in prep["envs"]:
         for u in un.STARTED:
             sh("systemctl", "start", un.name(f"openinterests-{u}", env))
     peaks, anon = defaultdict(int), defaultdict(int)
-    while time.time() < t0 + o.minutes * 60:
+    timers = [un.name(f"openinterests-{u}", e) for e in prep["envs"] for u in un.STARTED if u.endswith(".timer")]
+    drain = None
+    #: ONE WINDOW FOR EVERY MEASURE: the minutes asked, then the drain — the timers stopped, the passes under way end
+    #: on their own — sampled the same way; the live counters and the slices' peaks are read at its end
+    while True:
         for p in [CG, *CG.glob("oibench-*.slice"), *CG.glob("oibench-*.slice/*.service")]:
             key, current = p.name, _read(p / "memory.current")
             peaks[key] = max(peaks[key], current)
             #: WITHOUT THE PAGE CACHE, which the kernel reclaims before it stops anything: said beside the peak
             anon[key] = max(anon[key], current - _stat(p / "memory.stat").get("file", 0))
+        if drain is None and time.time() >= t0 + o.minutes * 60:
+            subprocess.run(["systemctl", "stop", *timers])
+            drain = time.time()
+        if drain is not None:
+            states = subprocess.run(["systemctl", "is-active", *[t.replace(".timer", ".service") for t in timers]],
+                                    text=True, capture_output=True).stdout.split()
+            if not {"active", "activating", "deactivating", "reloading"} & set(states) \
+                    or time.time() > drain + o.drain * 60:
+                break
         time.sleep(1)
     live = {}
     for env in prep["envs"]:
@@ -170,16 +193,12 @@ def run(o) -> None:
                           "peak": _read(CG / f"oibench-{env}.slice" / unit / "memory.peak")}
     slices = {p.name: {"peak": _read(p / "memory.peak"), "events": _stat(p / "memory.events")}
               for p in [CG, *CG.glob("oibench-*.slice")]}
-    names = [un.name(f"openinterests-{u}", e) for e in prep["envs"] for u in un.STARTED if u.endswith(".timer")]
-    subprocess.run(["systemctl", "stop", *names])
-    deadline = time.time() + o.drain * 60                 # the passes under way end on their own, within the drain
-    while time.time() < deadline and "activ" in subprocess.run(
-            ["systemctl", "is-active", *[n.replace(".timer", ".service") for n in names]],
-            text=True, capture_output=True).stdout:
-        time.sleep(5)
-    subprocess.run(["systemctl", "stop", "openinterests-*", "oibench-fake.service"])
-    journal = sh("journalctl", "-o", "json", "--no-pager", f"--since=@{int(t0)}", "-u", "openinterests-*")
+    t1 = time.time()
+    subprocess.run(["systemctl", "stop", *ours])
+    journal = sh("journalctl", "-o", "json", "--no-pager", f"--since=@{int(t0)}", f"--until=@{int(t1) + 1}",
+                 *[x for u in ours if u.startswith("openinterests-") for x in ("-u", u)])
     result = collect(prep, journal, Path(BENCH, "registry"), t0=t0, peaks=peaks, anon=anon, live=live, slices=slices)
+    result.update(t1=t1, drain_s=t1 - drain)
     result["isolation"]["production_dirs_after"] = [p for p in ("/etc/openinterests", "/var/lib/openinterests")
                                                     if Path(p).exists()]
     Path(o.out).write_text(json.dumps(result, indent=1))
@@ -273,8 +292,12 @@ def _memory_max(p: Path):
 
 
 def clean(_o) -> None:
-    subprocess.run("systemctl stop 'openinterests-*' oibench-fake.service; rm -f /run/systemd/system/openinterests-* "
-                   "/run/systemd/system/oibench*; systemctl daemon-reload; ip netns del oi-bench", shell=True)
+    ours = _bench_units()
+    subprocess.run(["systemctl", "stop", *ours])
+    for u in ours:
+        Path(RUN, u).unlink(missing_ok=True)
+    subprocess.run(["systemctl", "daemon-reload"])
+    subprocess.run(["ip", "netns", "del", un.NETNS])
 
 
 #: THE MEMORY NOT REPLAYED, READ ON THE VPS (plan §4): every second for a minute, the kernel's own (unreclaimable slab,
