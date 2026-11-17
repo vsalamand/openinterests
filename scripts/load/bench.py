@@ -57,6 +57,12 @@ def prepare(o) -> None:
     if bench.exists() or list(RUN.glob("oibench*")) or un.NETNS in sh("ip", "netns", "list"):
         raise SystemExit("bench: a preparation exists — `bench.py clean` first")
     (bench / "registry").mkdir(parents=True)
+    files = un.units(repo / "deploy", envs=envs, bench=BENCH, slice_bytes=o.slice_bytes)
+    files["oibench-fake.service"] = (
+        f"[Service]\nNetworkNamespacePath=/run/netns/{un.NETNS}\nAllowedCPUs=1-7\nEnvironment=PYTHONPATH={repo}/src\n"
+        f"ExecStart={bench}/venv/bin/python {HERE}/fake.py --fixtures {bench}/fixtures "
+        f"--registry {bench}/registry/requests.jsonl --latency {o.latency}\n")
+    (bench / "prepared.json").write_text(json.dumps({"units": sorted(files), "partial": True}))
     fixtures = bench / "fixtures"
     with tarfile.open(o.snapshot) as t:
         snap.check(m.name for m in t.getmembers())
@@ -89,11 +95,6 @@ def prepare(o) -> None:
             (mine / "following.json").write_text(json.dumps({"following": ids}))
             if i == 1:
                 (net / "state.json").write_text(json.dumps({"account": address(1)}))
-    files = un.units(repo / "deploy", envs=envs, bench=BENCH, slice_bytes=o.slice_bytes)
-    files["oibench-fake.service"] = (
-        f"[Service]\nNetworkNamespacePath=/run/netns/{un.NETNS}\nAllowedCPUs=1-7\nEnvironment=PYTHONPATH={repo}/src\n"
-        f"ExecStart={bench}/venv/bin/python {HERE}/fake.py --fixtures {fixtures} "
-        f"--registry {bench}/registry/requests.jsonl --latency {o.latency}\n")
     for name, text in files.items():
         (RUN / name).write_text(text)
     sh("ip", "netns", "add", un.NETNS)
@@ -162,14 +163,17 @@ def loopback_only() -> list:
 
 
 def _bench_units() -> list:
-    """THE BENCH'S OWN UNITS, as `prepare` recorded them — the only ones `run` and `clean` stop, on a bench only."""
+    """THE BENCH'S OWN UNITS, as `prepare` recorded them before creating any — the only ones `run` and `clean` stop,
+    on a bench only."""
     refuse_machine()
-    return [*json.loads(Path(BENCH, "prepared.json").read_text())["units"], "oibench-fake.service"]
+    return json.loads(Path(BENCH, "prepared.json").read_text())["units"]
 
 
 def run(o) -> None:
     ours = _bench_units()
     prep = json.loads(Path(BENCH, "prepared.json").read_text())
+    if prep.get("partial"):
+        raise SystemExit("bench: the preparation did not finish — `bench.py clean`, then prepare again")
     if Path(BENCH, "ran").exists():                      # a slice's peak is a run's: one run per preparation
         raise SystemExit("bench: already run — prepare again")
     Path(BENCH, "ran").touch()
@@ -208,8 +212,10 @@ def run(o) -> None:
             unit = un.name(f"openinterests-{u}.service", env)
             pid = sh("systemctl", "show", "-p", "MainPID", "--value", unit).strip()
             io = dict(x.split(": ") for x in Path(f"/proc/{pid}/io").read_text().splitlines()) if pid != "0" else {}
-            live[unit] = {"io": {k: int(v) for k, v in io.items()},
-                          "peak": _read(CG / f"oibench-{env}.slice" / unit / "memory.peak")}
+            cg = CG / f"oibench-{env}.slice" / unit
+            #: THEY STARTED WITH THE WINDOW: their cgroup's CPU is the window's (systemd says it only at their stop)
+            live[unit] = {"io": {k: int(v) for k, v in io.items()}, "peak": _read(cg / "memory.peak"),
+                          "cpu_s": _stat(cg / "cpu.stat").get("usage_usec", 0) / 1e6}
     slices = {p.name: {"peak": _read(p / "memory.peak"), "events": _stat(p / "memory.events")}
               for p in [CG, *CG.glob("oibench-*.slice")]}
     t1 = time.time()
@@ -303,7 +309,8 @@ def collect(prep, journal, registry: Path, *, t0, t1, peaks, anon, live, slices)
                 acc[0], acc[1], acc[2] = acc[0] + n, acc[1] + s, max(acc[2], longest)
     for unit, v in live.items():
         u = units.setdefault(unit, {"cpu": [], "renders": [], "facts": [], "failed": []})
-        u.update({k: v["io"].get(k, 0) for k in ("read_bytes", "write_bytes", "rchar", "wchar")}, live=bool(v["io"]))
+        u.update({k: v["io"].get(k, 0) for k in ("read_bytes", "write_bytes", "rchar", "wchar")}, live=bool(v["io"]),
+                 window_cpu_s=v["cpu_s"])
         u["peak"] = max(v["peak"], peaks.get(unit, 0))
     for unit, u in units.items():
         u["runs"] = len(u["cpu"])
@@ -339,13 +346,13 @@ def _memory_max(p: Path):
 
 
 def clean(_o) -> None:
-    ours = _bench_units()
+    ours = _bench_units() if Path(BENCH, "prepared.json").exists() else []
     subprocess.run(["systemctl", "stop", *ours])
     for u in ours:
         Path(RUN, u).unlink(missing_ok=True)
     subprocess.run(["systemctl", "daemon-reload"])
     subprocess.run(["ip", "netns", "del", un.NETNS])
-    shutil.rmtree(BENCH)
+    shutil.rmtree(BENCH, ignore_errors=True)
 
 
 #: THE MEMORY NOT REPLAYED, READ ON THE VPS (plan §4): every second for a minute, the kernel's own (unreclaimable slab,
@@ -386,6 +393,8 @@ def vps_cpu_command(hours: int) -> str:
 
 def factor(vps: dict, bench: dict) -> dict:
     """CPU AT THE VPS / CPU AT THE BENCH, per unit: the VPS's 10th, 50th and 90th centiles over the bench's median."""
+    if bench.get("invalid") is None or bench["invalid"]:
+        raise SystemExit(f"bench: no factor from an invalid run: {bench.get('invalid')}")
     out = {}
     for unit, v in vps.items():
         b = bench["units"].get(unit, {}).get("cpu") or []
