@@ -50,8 +50,10 @@ COMMON_SEEN = r"""() => { const bad = [];
   return bad; }""".replace("TAKEN", TAKEN)
 WATCH = """(() => { window.__cls = 0; window.__seen = []; window.__shifts = [];
   new PerformanceObserver(l => l.getEntries().forEach(e => { window.__cls += e.value;
-    window.__moved = (window.__moved || []).concat((e.sources || []).filter(x => !(x.node && x.node.classList
-      && x.node.classList.contains('sfind'))).map(x => x.node && (x.node.className || x.node.nodeName)));
+    //: the search field or anything in it — its ⌘K key, reported alone where the fonts make it the shifted node (CI)
+    const el = x => x.node && (x.node.nodeType === 1 ? x.node : x.node.parentElement);
+    window.__moved = (window.__moved || []).concat((e.sources || []).filter(x => !(el(x) && el(x).closest
+      && el(x).closest('.sfind'))).map(x => x.node && (x.node.className || x.node.nodeName)));
     window.__shifts.push((e.sources || []).map(x => (x.node && (x.node.className || x.node.nodeName)) + ' '
       + Math.round(x.previousRect.x) + ',' + Math.round(x.previousRect.y) + '>' + Math.round(x.currentRect.x) + ','
       + Math.round(x.currentRect.y)).join(' | ')); }))
@@ -446,6 +448,48 @@ def test_a_filter_saved_after_a_failed_part_is_never_rolled_back_by_an_older_par
     p.wait_for_timeout(500)
     got = p.evaluate("(()=>{const C=window.oiColumns.config();return [C.scope.tf,C.scope_v,C.view];})()")
     assert got == ["1h", 50, "mine"], got
+
+
+@pytest.mark.parametrize("saved", [True, False])
+def test_a_part_answering_during_a_filter_save_is_taken_once_the_save_settles(tmp_path, browser, saved):
+    """Codex on 657d96ea: the opening's part unanswered, a filter's save under way when the retry's part answers — the
+    part taken once the save settles (saved or refused), never consumed while it cannot be adopted; the phone shows a
+    column; the next minute's same answer changes nothing."""
+    s = Scene(tmp_path)
+    s.answer = None
+    p = s.open(browser, width=400, clock=True, watch=False)
+    p.clock.run_for(3_100)
+    _filled(p)
+    posts = []
+    p.route(SITE + "api/markets/scope", lambda r: posts.append(r))
+    p.evaluate("window.oiFilters.tfMenu()")
+    p.click('.cpop [data-tf="1h"]')
+    for _ in range(40):
+        if posts:
+            break
+        p.wait_for_timeout(50)
+    assert posts                                                # the save under way
+    s.answer = (200, PART)
+    p.clock.run_for(57_000)                                     # the minute's retry answers meanwhile
+    p.wait_for_timeout(300)
+    assert s.asked >= 2
+    said = ({"ok": True, "scope": {"tf": "1h", "types": [], "where": []}, "scope_v": 50} if saved
+            else {"ok": False, "say": "Not saved"})
+    posts[0].fulfill(status=200, body=json.dumps(said), content_type="application/json")
+    p.wait_for_timeout(200)
+    p.clock.run_for(1_000)
+    p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
+    got = p.evaluate("(()=>{const C=window.oiColumns.config();return [C.scope.tf,C.scope_v,C.v,C.view];})()")
+    assert got == (["1h", 50, 7, "mine"] if saved else ["24h", 7, 7, "mine"]), got
+    #: THE PHONE SHOWS ONE COLUMN, THE ONE ITS SETTING CHOSE
+    shown = ("(()=>{const C=window.oiColumns.config(),s=[...document.querySelectorAll('.board section[data-col]')]"
+             ".filter(e=>e.offsetParent).map(e=>+e.dataset.col);return C.phone!=null&&s.length===1&&s[0]===C.phone;})()")
+    p.wait_for_timeout(300)
+    assert p.evaluate(shown)
+    p.clock.run_for(61_000)                                     # the same part again: nothing changes
+    p.wait_for_timeout(300)
+    assert p.evaluate("(()=>{const C=window.oiColumns.config();return [C.scope.tf,C.scope_v,C.v,C.view];})()") == got
+    assert p.evaluate(shown)
 
 
 def test_library_counts_the_live_ideas_less_those_the_account_took(tmp_path, browser):

@@ -972,6 +972,9 @@ function markets(p){if(!R0||!p.markets)return;var cf=p.markets.config;
   //: landing column, as the server drew them for the account, over whatever the page held. A SETTING SAVED HERE SINCE
   //: THE OPENING (Codex on 3c0f8eb0: after a failed first part, a filter saved, then a retry read before it) is kept over
   //: an older part, part by part — its scope, its views, its columns —; the opening's versions, the product's, dropped
+  //: NEVER CONSUMED WHILE IT CANNOT BE ADOPTED (Codex on 657d96ea: a save under way refuses the adoption): its words
+  //: drawn, the setting taken once the saves settle — asked again shortly, whatever the next answer says
+  if(!took&&((O.saving&&O.saving())||(B0&&B0()))){R(nd(p));setTimeout(function(){if(!took&&K===p)markets(p);},300);return;}
   if(!took){var C=O.config(),m=JSON.parse(JSON.stringify(cf)),kept=false;
     function keep(k){if(C[k]!==V0[k]&&(C[k]||0)>(cf[k]||0)){kept=true;return true;}delete C[k];return false;}
     if(keep("scope_v")){m.scope=C.scope;m.scope_v=C.scope_v;}
