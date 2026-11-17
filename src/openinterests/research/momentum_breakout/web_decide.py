@@ -54,6 +54,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 from openinterests.account.routes import ME_PATH, POSTS as ACCOUNT_POSTS
+from openinterests.orders.relay import AGENT_PATH, GETS as ORDER_GETS, POSTS as ORDER_POSTS, PREPARED_PATH
 from openinterests.research.momentum_breakout import account_files
 from openinterests.research.momentum_breakout.account_files import mine
 
@@ -196,12 +197,16 @@ def _routes() -> dict:
     get = {**dict.fromkeys((ASSET_VIEW_PATH, ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER), ASSET_PAGE_PATH: MARKET,
            **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PANE_PATH, PART_PATH), OWN),
            #: THE PRICES KEPT WARM ARE THE MARKET'S, FOR ANYONE (plan A3, lot 3; review of the plan, blocker 2)
-           asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET}
+           asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET,
+           #: SIGNED TRADING (trading plan, lot L1): the account's agent its own; a prepared action the signer's, whose
+           #: origin sends no cookie — given only while the session that asked for it is live (`orders.relay`)
+           AGENT_PATH: OWN, PREPARED_PATH: MARKET}
     post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH, LEAVE_PATH, PREPARE_PATH,
-                             *("/api/" + p for p in PRESSES)), TRADER), **dict.fromkeys(ACCOUNT_POSTS, MARKET)}
+                             *("/api/" + p for p in PRESSES)), TRADER), **dict.fromkeys(ACCOUNT_POSTS, MARKET),
+            **dict.fromkeys(ORDER_POSTS, OWN)}
     return {**{("GET", p): k for p, k in get.items()}, **{("POST", p): k for p, k in post.items()}}
 
 
@@ -448,6 +453,8 @@ class Desk:
     approval service (`service`): its responder, registries, prices."""
     #: THE SIGN-IN (plan A5, lot L1), built by `serve` in « session » mode; none in « single » mode
     signin = None
+    #: SIGNED TRADING (trading plan, lot L1), built by `serve` in « session » mode with OI_TRADING; none otherwise
+    trading = None
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
@@ -3214,8 +3221,28 @@ def _handler(desk: Desk):
         def _account(self, path, body=None):
             """The sign-in's routes (plan A5, lot L1; `openinterests.account.routes`)."""
             from openinterests.account import request, routes
-            status, out, headers = routes.answer(path, self.headers, body or {}, desk.signin,
-                                                 request.store(desk.service._momentum))
+            self._reply(*routes.answer(path, self.headers, body or {}, desk.signin,
+                                       request.store(desk.service._momentum)))
+
+        def _orders(self, method, url, body=None):
+            """SIGNED TRADING (trading plan, lot L1; `openinterests.orders.relay`): in « session » mode, configured; its
+            POSTs from our own pages only, as the sign-in's. An agent asked with a market: the ticket's place with it,
+            closed, its press « Enable trading » (sheet 03)."""
+            from openinterests.account import request, routes
+            q = parse_qs(url.query)
+            if request.mode() != request.SESSION or desk.trading is None or desk.signin is None:
+                return self._reply(409, {"say": "Not available."}, [])
+            if method == "POST" and not routes._ours(self.headers, desk.signin.uri):
+                return self._reply(403, {"say": "Refused."}, [])
+            status, out, headers = desk.trading.answer(method, url.path, q, body or {}, self.headers,
+                                                       request.store(desk.service._momentum))
+            coin = (q.get("coin") or [""])[0]
+            if status == 200 and url.path == AGENT_PATH and coin and desk.listed(coin):
+                from . import asset_page
+                out["ticket"] = asset_page.prepare_panel({"coin": coin, "not_traded": True, "press": "Enable trading"})
+            return self._reply(status, out, headers)
+
+        def _reply(self, status, out, headers):
             data = b"" if out is None else json.dumps(out).encode()
             self.send_response(status)
             for k, v in [("Cache-Control", "no-store"), *headers, *([("Content-Type", "application/json")] if data else [])]:
@@ -3228,6 +3255,8 @@ def _handler(desk: Desk):
             url = urlparse(self.path)
             if url.path == ME_PATH:
                 return self._account(url.path)
+            if url.path in ORDER_GETS:
+                return self._orders("GET", url)
             if url.path == PAGES_PATH:
                 #: VOUCHED FOR IN « SESSION » MODE ONLY (Codex adversarial review of aa3c993d): a desk left in « single »
                 #: mode beside a « session » dashboard would answer everyone; else, this request's account is the one
@@ -3367,6 +3396,8 @@ def _handler(desk: Desk):
             body = self._body()
             if url.path in ACCOUNT_POSTS:
                 return self._account(url.path, body)
+            if url.path in ORDER_POSTS:
+                return self._orders("POST", url, body)
             if url.path == ALLOCATED_PATH:
                 return self._send(*desk.set_allocated(body.get("amount")))
             if url.path == RISK_PATH:
@@ -3440,6 +3471,11 @@ def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
     #: Only test code, in its own process, sets one before (the strict test table, plan A5 §8, I3)
     if request.mode() == request.SESSION and desk.signin is None:
         desk.signin = routes.signin()
+    if request.mode() == request.SESSION and desk.trading is None:
+        from openinterests.orders import relay, signer
+        net = relay.network()                                      # OI_TRADING: unset, none; anything but testnet, no start
+        if net:
+            desk.trading = relay.Trading(desk.service._momentum, net=net, signer=signer.origin(), hl=relay.Hyperliquid(net))
     #: A DISPLAY READ SHOWN AT ONCE UP TO 60 S, READ AGAIN ON THE WEB'S THREADS (Vincent, 2026-11-17)
     desk.service.spawn = desk._background
     desk.service.warm_lock = threading.Lock()                      # ONE WARM READ PER ANSWER, WARM_JOBS AT MOST

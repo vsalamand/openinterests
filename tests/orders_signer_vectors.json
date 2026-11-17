@@ -1,0 +1,489 @@
+{
+ "sdk": "hyperliquid-python-sdk 0.24.0",
+ "key": "0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a01",
+ "address": "0x076248b1c1fb1c1dc081e020d99cbc1e9b3a1a8d",
+ "vectors": [
+  {
+   "name": "position_stop",
+   "action": {
+    "type": "order",
+    "orders": [
+     {
+      "a": 1,
+      "b": false,
+      "p": "2400.5",
+      "s": "0",
+      "r": true,
+      "t": {
+       "trigger": {
+        "isMarket": true,
+        "triggerPx": "2400.5",
+        "tpsl": "sl"
+       }
+      },
+      "c": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+     }
+    ],
+    "grouping": "positionTpsl"
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0xc351709b5dc5df234179f54048945a2f846bcfcb3616c2952cab9698f005385e",
+   "signature": {
+    "r": "0x76b762da586d0e9c501a55ff8445d324d0dc7d6ebd9dcf8f4067a76d4fabf8c7",
+    "s": "0x1f620e63dce9749464364d85d5a2c01fa2e220fa9be855eac0d3c53b7883190e",
+    "v": 28
+   }
+  },
+  {
+   "name": "position_stop_short",
+   "action": {
+    "type": "order",
+    "orders": [
+     {
+      "a": 2,
+      "b": true,
+      "p": "3.7125",
+      "s": "0",
+      "r": true,
+      "t": {
+       "trigger": {
+        "isMarket": true,
+        "triggerPx": "3.7125",
+        "tpsl": "sl"
+       }
+      }
+     }
+    ],
+    "grouping": "positionTpsl"
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x6c8135be40a9e2996ca4f18d882785404586f9e517a9b0cd9f2ec7224cc3b197",
+   "signature": {
+    "r": "0xfd0acbb074460c3057768594765840a7e18ea1b7b016e0cb735e18e6fd79f9d1",
+    "s": "0x3cab4aa45e30dc30730555c31bdc45e0124cc085896e49ea7f5d4767893372cf",
+    "v": 27
+   }
+  },
+  {
+   "name": "position_stop_and_target",
+   "action": {
+    "type": "order",
+    "orders": [
+     {
+      "a": 1,
+      "b": false,
+      "p": "2400",
+      "s": "0",
+      "r": true,
+      "t": {
+       "trigger": {
+        "isMarket": true,
+        "triggerPx": "2400",
+        "tpsl": "sl"
+       }
+      },
+      "c": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+     },
+     {
+      "a": 1,
+      "b": false,
+      "p": "2700.1",
+      "s": "0",
+      "r": true,
+      "t": {
+       "trigger": {
+        "isMarket": true,
+        "triggerPx": "2700.1",
+        "tpsl": "tp"
+       }
+      },
+      "c": "0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+     }
+    ],
+    "grouping": "positionTpsl"
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x5b15c8cdf5e8346c844bf5169ce5b79c830e93bc980e7d423bd558eb87627e68",
+   "signature": {
+    "r": "0x6ab3bc8612ece686f9762855628b070dce21091d7408ce72b15fe2217abc1092",
+    "s": "0x5fb230aee03f3c51518a9c672285f144d93b082c49926b42e7932b5865c47814",
+    "v": 27
+   }
+  },
+  {
+   "name": "position_target_at_limit",
+   "action": {
+    "type": "order",
+    "orders": [
+     {
+      "a": 1,
+      "b": false,
+      "p": "2700",
+      "s": "0",
+      "r": true,
+      "t": {
+       "trigger": {
+        "isMarket": false,
+        "triggerPx": "2699.9",
+        "tpsl": "tp"
+       }
+      },
+      "c": "0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+     }
+    ],
+    "grouping": "positionTpsl"
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x17ece2239b9c53d44aadf2f9b454e6ec36129cbbb858ac3de997357dc6c464cc",
+   "signature": {
+    "r": "0xdc5f32e94cac4bcf7cf2f1fe0b148ad460a177a0ac2f625f79e3436d41760fc1",
+    "s": "0x686f463e579e464a26caad760eaf32f95068c8e3871209b23ae3e9a27f64226",
+    "v": 27
+   }
+  },
+  {
+   "name": "limit_with_target",
+   "action": {
+    "type": "order",
+    "orders": [
+     {
+      "a": 1,
+      "b": true,
+      "p": "2500.5",
+      "s": "0.0068",
+      "r": false,
+      "t": {
+       "limit": {
+        "tif": "Gtc"
+       }
+      },
+      "c": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+     },
+     {
+      "a": 1,
+      "b": false,
+      "p": "2600",
+      "s": "0.0068",
+      "r": true,
+      "t": {
+       "trigger": {
+        "isMarket": true,
+        "triggerPx": "2600",
+        "tpsl": "tp"
+       }
+      },
+      "c": "0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+     }
+    ],
+    "grouping": "normalTpsl"
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x9ead0234d112279a9e1b53105cccd5704ddf1bea3b017f68cd159e919372b1f2",
+   "signature": {
+    "r": "0x63c4e2e48205543f3781e576ef1f00ecb1b52ae10a1cb92e144e6c828c1c4a95",
+    "s": "0x5b97d5a14151445269275a9dffe582c5d64408d2320a90c602c6df1e0eec792b",
+    "v": 28
+   }
+  },
+  {
+   "name": "limit_with_target_at_limit",
+   "action": {
+    "type": "order",
+    "orders": [
+     {
+      "a": 2,
+      "b": true,
+      "p": "3.75",
+      "s": "4.5",
+      "r": false,
+      "t": {
+       "limit": {
+        "tif": "Gtc"
+       }
+      },
+      "c": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+     },
+     {
+      "a": 2,
+      "b": false,
+      "p": "3.9",
+      "s": "4.5",
+      "r": true,
+      "t": {
+       "trigger": {
+        "isMarket": false,
+        "triggerPx": "3.89",
+        "tpsl": "tp"
+       }
+      },
+      "c": "0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+     }
+    ],
+    "grouping": "normalTpsl"
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x118cd6ca8438d5e13aa4f6359c45ec1d9697d495da65a37a1f257d86d74da0b1",
+   "signature": {
+    "r": "0xa8fc5902bc24fdbac3626839504b156505611bf07187665f79063983ede51ab2",
+    "s": "0x4c9d8c8fec9aca1b044cf39914395954e26b925e3254c89f63540b2cc37650df",
+    "v": 28
+   }
+  },
+  {
+   "name": "fallback_stop",
+   "action": {
+    "type": "order",
+    "orders": [
+     {
+      "a": 1,
+      "b": false,
+      "p": "2425.5",
+      "s": "0.0068",
+      "r": true,
+      "t": {
+       "trigger": {
+        "isMarket": true,
+        "triggerPx": "2425.5",
+        "tpsl": "sl"
+       }
+      },
+      "c": "0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+     }
+    ],
+    "grouping": "na"
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0xe0aa5df293c8d1e28cfd97aa7c7448f938a47aa3fb01950731299a950930d1a9",
+   "signature": {
+    "r": "0x75ba334abb2746b993d46bf6d9fd115ee845cce61f9628a0c6a5efb0e096a2a5",
+    "s": "0x7b330ac41bdd1e9d0cbae988ec57c0f48634c085b8c06e54646dc184bebc0ee9",
+    "v": 28
+   }
+  },
+  {
+   "name": "ioc_entry",
+   "action": {
+    "type": "order",
+    "orders": [
+     {
+      "a": 1,
+      "b": true,
+      "p": "2500",
+      "s": "0.0068",
+      "r": false,
+      "t": {
+       "limit": {
+        "tif": "Ioc"
+       }
+      },
+      "c": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+     }
+    ],
+    "grouping": "na"
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0xecb8c121997cfab21c3c4656ac94230e9273afa7a8b97e6fc0101cdad9da7829",
+   "signature": {
+    "r": "0xa7d220de4ddc67239470d5ae0f1e9554221a28a417b8337a07e623400f73fb83",
+    "s": "0x57e6562d01f964b71a172fd3608585c9166026df308ae241ed806e730b381ff5",
+    "v": 27
+   }
+  },
+  {
+   "name": "reduce_only_close",
+   "action": {
+    "type": "order",
+    "orders": [
+     {
+      "a": 1,
+      "b": false,
+      "p": "2450",
+      "s": "0.0068",
+      "r": true,
+      "t": {
+       "limit": {
+        "tif": "Ioc"
+       }
+      }
+     }
+    ],
+    "grouping": "na"
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0xb5bf02f93cf2ee8f07da4f972e81071a9deacda374ab00ea87d2fc9d4cb8b8a5",
+   "signature": {
+    "r": "0xf45f6fdb9ee894c2280f669cf7bc1ec88c070ed77f59230ecc9d2dc2e66c052b",
+    "s": "0x6b8ee48789c7f5cce1f4fbedd949c8b1a8e806c3cabaae3feef90feef20ff718",
+    "v": 28
+   }
+  },
+  {
+   "name": "modify_by_oid",
+   "action": {
+    "type": "batchModify",
+    "modifies": [
+     {
+      "oid": 123456789,
+      "order": {
+       "a": 1,
+       "b": false,
+       "p": "2410",
+       "s": "0",
+       "r": true,
+       "t": {
+        "trigger": {
+         "isMarket": true,
+         "triggerPx": "2410",
+         "tpsl": "sl"
+        }
+       },
+       "c": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      }
+     }
+    ]
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x7bf3041c7543b663e76f299b74e219e7f93ebc5b09fe7ca87ce4438a40fa3791",
+   "signature": {
+    "r": "0x7734ae1c4f365702416996d69882931672cce555846d942011735e7278b3c0f0",
+    "s": "0x7bcd3d96de13772ab0235f9b6785dcd40e133e0faa75525a49a133bfd828ccda",
+    "v": 28
+   }
+  },
+  {
+   "name": "modify_by_cloid",
+   "action": {
+    "type": "batchModify",
+    "modifies": [
+     {
+      "oid": "0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "order": {
+       "a": 2,
+       "b": false,
+       "p": "3.95",
+       "s": "4.5",
+       "r": true,
+       "t": {
+        "trigger": {
+         "isMarket": true,
+         "triggerPx": "3.95",
+         "tpsl": "tp"
+        }
+       },
+       "c": "0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+      }
+     }
+    ]
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x6274a389e93f67ba5feb3a2007d2232cb17a7bfccf93a87a8b40bbb8c1a956d1",
+   "signature": {
+    "r": "0xac9201186af87a7d1a110af9836d9788ab84ed33e0043d73fb0dada22712263c",
+    "s": "0x3ee162c8901ca3321d49dd28a2e2e859c1ee122e9bc242ff22c2edec47d34bc6",
+    "v": 28
+   }
+  },
+  {
+   "name": "cancel",
+   "action": {
+    "type": "cancel",
+    "cancels": [
+     {
+      "a": 1,
+      "o": 987654321
+     }
+    ]
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x84277f94a159a615024d739cd0e1bcd17f5070093ad4944b3b3e403acc23faac",
+   "signature": {
+    "r": "0xac83ac38b43e1f7b7815731c9cd9bbbb05cd4d01f7819c39d43a42d362f09167",
+    "s": "0x5aee49e26e430c33c11e58c9a99459b00a824c0bd328e51ce88736563e672ef2",
+    "v": 27
+   }
+  },
+  {
+   "name": "cancel_by_cloid",
+   "action": {
+    "type": "cancelByCloid",
+    "cancels": [
+     {
+      "asset": 2,
+      "cloid": "0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+     }
+    ]
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0xc01a5bc67c99edb03a6c0444fb5a38eafda2650a088f2b4515028e4c8525ac67",
+   "signature": {
+    "r": "0x240f207fa6855583423816d1fe81be8052a68286cb41a672d1358a4ba0b78b28",
+    "s": "0x22c9ba6f94e37c10339bd71e4ab27f98a81a6035119d6e9b590615d96bdae4a1",
+    "v": 27
+   }
+  },
+  {
+   "name": "update_leverage",
+   "action": {
+    "type": "updateLeverage",
+    "asset": 1,
+    "isCross": false,
+    "leverage": 3
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x60da4668269fe1398baf08a58e2ed0110f2dbf07f60f0056dceed666c866405e",
+   "signature": {
+    "r": "0xe4424457c7a67ebdb9c8f84b09b3b0b25f9439bb64008ed62b0ab1bc7ac6e919",
+    "s": "0x4ef8a731f9b5a0796e8afcd8b6a6cdf4d656e0b9c012abbd22aa421c96bd73ab",
+    "v": 27
+   }
+  },
+  {
+   "name": "leverage_isolated",
+   "action": {
+    "type": "updateLeverage",
+    "asset": 4,
+    "isCross": false,
+    "leverage": 3
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x92244f4dc1859f529f80660ab2e8a54517cc226f14c53071a255d6857ef70367",
+   "signature": {
+    "r": "0xe6573972e76fb47d5ae5c3844d3b95f6712391c934583d319bf8a6daae0473ff",
+    "s": "0x2404902ab34b3c31d6309b86334b7beacb4f3fb649a73583f68022d381bede90",
+    "v": 27
+   }
+  },
+  {
+   "name": "leverage_cross",
+   "action": {
+    "type": "updateLeverage",
+    "asset": 1,
+    "isCross": true,
+    "leverage": 20
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x43ed60fed6c5d6569aef7cd3eb206b515fe67f87ca8cc5e05a9e38b7a4d6f762",
+   "signature": {
+    "r": "0xf35b5d83bc9ae9fc0ff72efec40439a3bd898d4b55a5c74a3f8ebf12d4d9d529",
+    "s": "0x66ffe394eee06a9040dc6ac130cb342249b35de178a533e57b22f70b255d4840",
+    "v": 28
+   }
+  }
+ ]
+}

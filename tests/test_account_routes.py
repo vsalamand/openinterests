@@ -24,6 +24,7 @@ import pytest
 
 from openinterests.account import request as R, routes as AR
 from openinterests.account import sessions as S
+from openinterests.orders import relay as RL
 from openinterests.research.momentum_breakout import account_files as af, profile, web_decide as W
 from tests.account_signin_table import TableSignIn
 from tests.momentum_testnet_double import ACCOUNT as A
@@ -41,6 +42,9 @@ DESK = {
     (GET, W.RISK_PAGE_PATH): R.OWN, (GET, W.STEPS_PATH): R.OWN, (GET, W.WARM_PATH): R.MARKET,
     (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.OWN, (GET, W.PART_PATH): R.OWN,
     (GET, W.asset_page_facts_path()): R.MARKET, (GET, AR.ME_PATH): R.MARKET,
+    #: SIGNED TRADING (trading plan, lot L1): the agent the account's own; a prepared action the signer's (no cookie)
+    (GET, RL.AGENT_PATH): R.OWN, (GET, RL.PREPARED_PATH): R.MARKET,
+    **{(POST, p): R.OWN for p in (RL.APPROVAL_PATH, RL.APPROVE_PATH, RL.PREPARE_PATH, RL.RELAY_PATH)},
     **{(POST, p): R.MARKET for p in (AR.CHALLENGE_PATH, AR.VERIFY_PATH, AR.SIGNOUT_PATH)},
     **{(POST, p): R.OWN for p in (W.ALLOCATED_PATH, W.RISK_PATH, W.DRAWDOWN_PATH, W.NOTIFICATIONS_PATH,
                                   W.COLUMNS_PATH, W.SCOPE_PATH)},
@@ -183,6 +187,8 @@ def desk_scene(tmp_path, monkeypatch, sdk_types):
         _a_s_own_files(tn.sc.root)
     cookies = _sessions(tmp_path, monkeypatch)
     tn.sc.service.web.signin = TableSignIn(ORIGIN)          # test code, in its own process (plan A5 §8, I3)
+    from tests.test_orders_relay import Hyperliquid          # signed trading over Hyperliquid's double (lot L1)
+    tn.sc.service.web.trading = RL.Trading(tmp_path, net="testnet", signer="http://localhost:8785", hl=Hyperliquid())
     server = W.serve(tn.sc.service.web, 0)
     yield types.SimpleNamespace(tn=tn, port=server.server_address[1], cookies=cookies, pid=PID, base=tmp_path)
     server.shutdown()
@@ -221,15 +227,16 @@ def test_each_desk_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(desk_
     but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads" / network.current())
     before = _tree(s.base, but=but)
     status, text = _call(s.port, method, url, cookie=s.cookies["B"], body=body())
-    assert status == 403 if DESK[route] == R.TRADER else status not in (401, 403), (status, text)
+    assert status == 403 if DESK[route] == R.TRADER or path == RL.PREPARED_PATH else status not in (401, 403), (status, text)
     assert not [m for m in _marks_of_a() + (s.pid,) if m in text], text[:400]
     assert _tree(s.base, but=but) == before
-    #: no cookie: refused, but the market's
+    #: no cookie: refused, but the market's — a prepared action the signer's origin's alone, whoever asks
     status, text = _call(s.port, method, url, body=body())
-    assert status == (401 if DESK[route] != R.MARKET else 204 if path in (AR.SIGNOUT_PATH, W.WARM_PATH) else 200), (status, text)
+    assert status == (401 if DESK[route] != R.MARKET else 403 if path == RL.PREPARED_PATH
+                      else 204 if path in (AR.SIGNOUT_PATH, W.WARM_PATH) else 200), (status, text)
     assert not [m for m in _marks_of_a() + (s.pid,) if m in text]
     #: A, the trader's account: served
-    assert _call(s.port, method, url, cookie=s.cookies["A"], body=body())[0] not in (401, 403)
+    assert path == RL.PREPARED_PATH or _call(s.port, method, url, cookie=s.cookies["A"], body=body())[0] not in (401, 403)
 
 
 def test_a_page_sent_address_or_header_is_never_believed(desk_scene):

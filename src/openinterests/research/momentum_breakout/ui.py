@@ -1051,6 +1051,16 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
 //: A PERSONAL PAGE OF A SESSION, ITS MENU DRAWN BY THE SERVER (« Sign out » in it): its wallet listened to as well
 var T=document.getElementById("oiacct"),O=T&&T.content&&T.content.querySelector("[data-oi-signout][data-account]");
 if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-account"));});})();
+//: AN ASSET'S PAGE REFUSED TO A SIGNED-IN ACCOUNT OTHER THAN THE TRADER'S (trading plan, lot L1): once its view has said
+//: so (no ticket left), the ticket's place says the one step left — « Enable trading » (`oiWallet.trading`)
+(function(){var H=document.documentElement,n=0;if(!H.hasAttribute("data-oi-view"))return;
+(function look(){if(H.hasAttribute("data-oi-view")){if(++n<100)setTimeout(look,200);return;}
+  var d=document.querySelector(".dside"),c=document.querySelector("[data-net][data-coin]");
+  if(document.getElementById("oiprep")||!d||!c)return;
+  fetch("/api/orders/agent?coin="+encodeURIComponent(c.dataset.coin),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
+  .then(function(j){if(!j||!j.ticket||document.getElementById("oiprep"))return;d.insertAdjacentHTML("afterbegin",j.ticket);
+    window.oiWalletLoad(function(){window.oiWallet.watch(j.account);window.oiWallet.trading(j,c.dataset.coin);});})
+  .catch(function(){});})();})();
 """
 
 
