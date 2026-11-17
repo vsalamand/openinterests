@@ -140,10 +140,11 @@ def _replayed(root) -> tuple:
     """`(book, the instant of its last record pending or None)`: the book (`load`) with the records the judge appended
     since its last write replayed in order (`PENDING`: a record per market, its ideas and closes as they were then).
     The records read first: a book written meanwhile holds them all, so they never take it back. A record cut by a stop
-    is skipped — the market being written then, as a write of the book cut by a stop."""
+    is skipped — the market being written then, as a write of the book cut by a stop. Records there but not read
+    raise (`OSError`): never read as none, they may be all that keeps a pass's judgements."""
     try:
         lines = _pending(root).read_bytes().splitlines()
-    except OSError:
+    except FileNotFoundError:
         lines = []
     book, last = load(root), None
     for line in lines:
@@ -161,7 +162,8 @@ def _replayed(root) -> tuple:
 def recover(root) -> dict:
     """THE BOOK AS ITS LAST PASS LEFT IT, with what that pass judged after its last write (`_replayed`), written whole
     — at the last record's instant, as that market's own write would have been (`save`) —, the records then dropped;
-    a write refused keeps them for the next one. The book returned is the one written, as `load` reads it."""
+    a write refused keeps them for the next one. The book returned is the one written, as `load` reads it. Records
+    not read raise, kept: no judge starts from a book that lacks them."""
     book, last = _replayed(root)
     try:
         if last is not None:
@@ -507,7 +509,11 @@ def check(root, body: dict, *, now_ms: int) -> dict:
         return out
     unit = vs[-1]["result"]["composition"]["configuration"]["timeframe"]
     #: WITH THE RECORDS PENDING (`PENDING`): the closes judged so far in the pass running, as when it wrote each market
-    return dict(out, produced=dict(produced(_replayed(root)[0], ident, unit=unit, now_ms=now_ms),
+    try:
+        book = _replayed(root)[0]
+    except OSError:
+        book = load(root)                               # the records not read: the book as written
+    return dict(out, produced=dict(produced(book, ident, unit=unit, now_ms=now_ms),
                                    saved=vs[-1].get("version"),
                                    active=ident in store.observed(root)))
 

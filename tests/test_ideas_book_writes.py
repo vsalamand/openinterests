@@ -343,4 +343,43 @@ def test_the_builder_s_check_reads_the_closes_judged_so_far_as_before(tmp_path, 
     (was / ideas.FILE).write_bytes(former[6])
     want = ideas.produced(ideas.load(was.parent), "spot-bid-breakout", unit="4h", now_ms=at)
     assert {k: got[k] for k in want} == want and want["state"] == "judging"
-    assert ideas.produced(ideas.load(root), "spot-bid-breakout", unit="4h", now_ms=at) != want   # the file alone lags
+    alone = ideas.produced(ideas.load(root), "spot-bid-breakout", unit="4h", now_ms=at)
+    assert alone != want                                 # the file alone lags
+    #: THE RECORDS UNREADABLE: the Check answers on the book as written, never fails
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: (_ for _ in ()).throw(PermissionError("no"))
+                        if self.name == ideas.PENDING else real(self))
+    got = ideas.check(root, {"fields": PREVIEW, "id": "spot-bid-breakout"}, now_ms=at)["produced"]
+    assert {k: got[k] for k in alone} == alone
+
+
+def test_records_not_read_are_kept_and_no_judge_starts_without_them(tmp_path, monkeypatch):
+    """The records pending there but unreadable (rights, a disk error): never read as none — kept, no judge starts
+    from a book that lacks them, the facts pass goes on without ideas; read again, they are written as before."""
+    former = _former(_start(tmp_path / "former"))
+    root = _start(tmp_path / "now")
+    j = _judge(root)
+    for coin, r, _row, t in _markets()[:7]:
+        j(coin, r, {}, t)
+    pending = root / ideas.DIR / ideas.PENDING
+    kept = pending.read_bytes()
+    real = Path.read_bytes
+
+    def unreadable(self):
+        if self.name == ideas.PENDING:
+            raise PermissionError("not readable")
+        return real(self)
+    monkeypatch.setattr(Path, "read_bytes", unreadable)
+    with pytest.raises(PermissionError):
+        ideas.recover(root)
+    with pytest.raises(PermissionError):
+        _judge(root)
+    assert real(pending) == kept
+    script = _script()
+    monkeypatch.setattr(ideas, "install", lambda root, now_iso: [])
+    monkeypatch.setattr(ideas, "active", lambda root: DOCS)
+    assert script._ideas(root, now_ms=T0, pacer=None) is None
+    assert real(pending) == kept
+    monkeypatch.undo()
+    _judge(root)
+    assert _file(root) == former[6]

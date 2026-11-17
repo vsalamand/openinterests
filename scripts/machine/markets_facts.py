@@ -105,9 +105,13 @@ def _ideas(root, *, now_ms: int, pacer):
                 seen["sizes"] = {}
         return seen["sizes"]
 
-    j = ideas.Judge(root, docs, sizes=sizes, latest=lambda t: capture.latest(root, now_ms=t),
-                    bases_at=lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()},
-                    now_ms=now_ms)
+    try:
+        j = ideas.Judge(root, docs, sizes=sizes, latest=lambda t: capture.latest(root, now_ms=t),
+                        bases_at=lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()},
+                        now_ms=now_ms)
+    except Exception:                                   # noqa: BLE001 — the records pending not read: kept, no judge
+        logging.exception("trade ideas: not judged this pass")
+        return None
 
     def hook(coin, r, got, t):
         try:
