@@ -326,7 +326,8 @@ def footprint(text: str) -> dict:
                 s[k]["system.slice"] - rep + s[k].get("user.slice", 0) + s[k].get("init.scope", 0))
         s["not_replayed"] += s["kernel"]
     top = max(samples, key=lambda s: s["not_replayed"])
-    return {"samples": len(samples), "max": top, "min_not_replayed": min(s["not_replayed"] for s in samples)}
+    return {"samples": len(samples), "max": top, "min_not_replayed": min(s["not_replayed"] for s in samples),
+            "max_replayed": max(samples, key=lambda s: s["replayed"])}
 
 
 def vps_cpu_command(hours: int) -> str:

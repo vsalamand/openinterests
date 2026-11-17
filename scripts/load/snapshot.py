@@ -46,8 +46,10 @@ def command(days: int, today: dt.date) -> str:
 
 def manifest(tar: Path) -> dict:
     with tarfile.open(tar) as t:
+        check(m.name for m in t.getmembers())
         members = [m for m in t.getmembers() if m.isfile()]
-        check(m.name for m in members)
+        if len(members) != len(t.getmembers()):
+            raise ValueError("the snapshot holds something other than files")
         files = {m.name: hashlib.sha256(t.extractfile(m).read()).hexdigest() for m in members}
     return {"sha256": hashlib.sha256(tar.read_bytes()).hexdigest(), "files": files}
 
