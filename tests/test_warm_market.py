@@ -27,7 +27,9 @@ def _warm(port, cookie=None, coin="COINA"):
 
 @pytest.fixture
 def asked(desk_scene, monkeypatch):
-    """Every body the desk would read for a page, recorded, none read."""
+    """Every body the desk would read for a page, recorded, none read — COINA a market of the latest capture."""
+    from tests.test_parcours_common import _capture
+    _capture(desk_scene.tn.sc.root, desk_scene.tn.sc.t * 1000 - 60_000, COINA="3.45")
     got = []
     monkeypatch.setattr(desk_scene.tn.sc.service, "warm_job", lambda body=None, **k: got.append(body))
     return got
@@ -58,3 +60,33 @@ def test_in_single_mode_the_configured_account_s_reads_as_before(desk_scene, ask
     monkeypatch.setenv(R.MODE_ENV, R.SINGLE)
     _warm(desk_scene.port)
     assert {b["type"] for b in asked if "user" in b} == {"clearinghouseState", "frontendOpenOrders"}
+
+
+# -- anyone may ask it: never an unbounded cache nor unbounded reads (security review of 98d60ec6) ---------------------
+
+@pytest.mark.parametrize("coin", ["NOPE", "xyz:EVIL", "a" * 300])
+def test_a_market_not_listed_warms_what_no_coin_warms(desk_scene, asked, coin):
+    from urllib.parse import quote
+    _warm(desk_scene.port, None, quote(coin))
+    unknown = list(asked)
+    del asked[:]
+    c = http.client.HTTPConnection("127.0.0.1", desk_scene.port, timeout=20)
+    c.request("GET", W.WARM_PATH)
+    c.getresponse().read()
+    assert unknown == asked and all("coin" not in b and b.get("dex") in (None, "") for b in unknown), unknown
+
+
+def test_the_warm_cache_and_its_jobs_are_bounded(desk_scene, monkeypatch):
+    from openinterests.research.machine.l4 import service as sv
+    s = desk_scene.tn.sc.service
+    monkeypatch.setattr(s, "_testnet_info", lambda body: {"ok": True})
+    jobs = [s.warm_job(body={"type": "l2Book", "coin": f"C{i}"}) for i in range(sv.WARM_JOBS + 5)]
+    assert sum(1 for j in jobs if j is not None) == sv.WARM_JOBS                   # at most so many at once
+    for j in jobs:
+        if j is not None:
+            j()
+    for i in range(sv.SEEN_MAX + 50):
+        job = s.warm_job(body={"type": "l2Book", "coin": f"D{i}"})
+        if job is not None:
+            job()
+    assert len(s._testnet_seen) <= sv.SEEN_MAX

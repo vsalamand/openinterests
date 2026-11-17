@@ -1074,6 +1074,11 @@ class Desk:
         sent = self.press(st["plan_id"], "confirm", quote_at=shown["id"])
         return {**sent, "state": self.asset(coin)}
 
+    def listed(self, coin: str) -> bool:
+        """`coin` is a market of the latest capture."""
+        cap = self.service._capture_now(int(self.clock() * 1000)) or {}
+        return coin in (cap.get("ctx") or {})
+
     def coin_of(self, slug) -> "str | None":
         """THE ASSET A PAGE'S ADDRESS NAMES (`ui.asset_href`): the market of the latest capture whose slug it is."""
         cap = self.service._capture_now(int(self.clock() * 1000)) or {}
@@ -3220,6 +3225,9 @@ def _handler(desk: Desk):
             if url.path == WARM_PATH:
                 #: THE PAGES KEEP THE PRICES WARM WHILE BROWSED: a background read at most every few seconds
                 coin = (parse_qs(url.query).get("coin") or [""])[0]
+                #: ANYONE MAY ASK IT (security review of 98d60ec6): a market of the latest capture only — any other value
+                #: is no coin, never a read nor a cache entry of its own
+                coin = coin if coin and desk.listed(coin) else ""
                 desk.warm(coin.split(":", 1)[0] if ":" in coin else None, coin=coin or None)
                 self.send_response(204)
                 self.send_header("Cache-Control", "no-store")
