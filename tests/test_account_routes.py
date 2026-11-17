@@ -866,5 +866,20 @@ def test_framing_headers_on_a_static_page_a_relayed_answer_and_an_error_in_every
         assert _call(port, POST, AR.CHALLENGE_PATH, body={"address": A, "chainId": 1})[0] == 200
         for extra in ({"Origin": "https://evil.example"}, {"Sec-Fetch-Site": "cross-site"}):
             assert _call(port, POST, AR.CHALLENGE_PATH, body={"address": A, "chainId": 1}, extra=extra)[0] == 403
+        #: A HEADER SENT TWICE IS RELAYED WHOLE (Codex adversarial review of 77cb55b1): the dashboard forwarded its first
+        #: value only — two session cookies reached the desk as one, and A's was signed out
+        def twice(name, values, body):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+            c.putrequest(POST, AR.SIGNOUT_PATH)
+            data = json.dumps(body).encode()
+            for k, v in (("Origin", ORIGIN), ("Content-Type", "application/json"), (W.HEADER, "1"),
+                         ("Content-Length", str(len(data))), *((name, v) for v in values)):
+                if not (k == "Origin" and name == "Origin"):
+                    c.putheader(k, v)
+            c.endheaders(data)
+            return c.getresponse().status
+        assert twice("Cookie", (signin_scene.cookies["A"], signin_scene.cookies["B"]), {"address": A}) == 400
+        assert _me(signin_scene.port, signin_scene.cookies["A"]) == A.lower()
+        assert twice("Origin", (ORIGIN, "https://evil.example"), {"address": A}) == 403
     finally:
         server.shutdown()

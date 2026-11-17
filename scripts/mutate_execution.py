@@ -6490,8 +6490,8 @@ ORDER_PATH_MUTATIONS = [
         return None, 409"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: the dashboard forwards without saying its account mode",
-     "old": """                      headers={**{k: self.headers[k] for k in FORWARDED if self.headers.get(k)}, MODE_HEADER: _mode()})""",
-     "new": """                      headers={k: self.headers[k] for k in FORWARDED if self.headers.get(k)})"""},
+     "old": """                      headers={**self._relayed(FORWARDED), MODE_HEADER: _mode()})""",
+     "new": """                      headers=self._relayed(FORWARDED))"""},
     {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
      "what": "L3: another account's session is served the trader's routes",
      "old": """    if kind == TRADER and not is_trader(who, root):""", "new": """    if False:"""},
@@ -6615,7 +6615,7 @@ ORDER_PATH_MUTATIONS = [
      "new": """            static = "/portfolio/risk/" + (m.group(1) or "")"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a page of Strategies is asked of the editor without the request's session",
-     "old": """                      headers={**{k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)}, MODE_HEADER: _mode()})
+     "old": """                      headers={**self._relayed(("Cookie",)), MODE_HEADER: _mode()})
             r = c.getresponse()
             data = r.read()""", "new": """                      headers={MODE_HEADER: _mode()})
             r = c.getresponse()
@@ -6701,6 +6701,8 @@ ORDER_PATH_MUTATIONS = [
          """    if request.mode() == request.SESSION and desk.signin is None:""", """    if False:"""),
         ("scripts/machine/dashboard_server.py", "the dashboard relays neither Origin nor Sec-Fetch-Site",
          """"X-OI-Decide", "Origin", "Sec-Fetch-Site")""", """"X-OI-Decide")"""),
+        ("scripts/machine/dashboard_server.py", "a header sent twice is relayed by its first value (Codex)",
+         """        got = {k: self.headers.get_all(k) for k in names}""", """        got = {k: [self.headers[k]] for k in names if self.headers.get(k)}"""),
         ("scripts/machine/dashboard_server.py", "a response carries no framing headers",
          """        for k, v in FRAMING:""", """        for k, v in ():"""))),
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
