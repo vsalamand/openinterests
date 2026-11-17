@@ -1123,7 +1123,10 @@ def account_part(root, approval_dir) -> dict:
     kept = kept if isinstance(kept, dict) else {}
     with ui.account(account_files.named(), lambda: profile.risk_steps(root)):
         chip, steps = ui.account_chip(network.shown()), ui.RISK_STEPS
+    from openinterests.account import request
     return {"account": account_files.named().lower(), "chip": chip, "steps": steps,
+            #: A SESSION'S PAGE LISTENS TO ITS WALLET (plan A5, lot L2): « session » mode only, never the Testnet's single
+            "session": request.mode() == request.SESSION,
             "markets": {"config": columns.load(root), "states": dict(kept.get("words") or {}),
                         "hrefs": dict(kept.get("hrefs") or {})},
             "ideas": {"taken": sorted(ideas.taken(root, approval_dir))},
