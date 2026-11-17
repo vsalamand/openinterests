@@ -971,7 +971,10 @@ if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(K&
 //: THE PAGE AS ITS SCRIPTS LEAVE IT: its prices the last read, its times in the device's (`oiTimes`)
 function own(p){K=p;chip(p.chip);markets(p);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
   if(window.oiTimes)window.oiTimes();}
-function nobody(){[].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s){s.remove();});
+//: A SESSION ENDED AFTER ITS PART WAS PUT IN PLACE (Codex on cda38df1): the page everybody's again, read anew — nothing of
+//: the account stays, nor is put back by the minute
+function nobody(){if(K){K=null;location.reload();return;}
+  [].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s){s.remove();});
   [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
   if(first&&PG&&PG.fill)PG.fill(null);first=false;off();}
 function failed(){if(first){[].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s){s.style.visibility="hidden";});

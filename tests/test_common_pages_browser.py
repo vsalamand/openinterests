@@ -70,7 +70,16 @@ class Scene:
     def __init__(self, tmp_path):
         self.root = real_day(tmp_path / "day")
         self.now, self.answer, self.asked = NOW, (200, PART), 0
+        self.catalogue, self.hold_part, self.hold_catalogue, self.held = None, False, False, []
         self.render()
+
+    def release(self):
+        """The held answers, in the order they were asked."""
+        for r in self.held:
+            path_ = r.request.url[len(SITE):].split("?")[0]
+            body = self.answer[1] if path_ == "api/account/part" else self.catalogue
+            r.fulfill(status=200, body=json.dumps(body), content_type="application/json")
+        self.held = []
 
     def render(self):
         from openinterests.research.momentum_breakout import account_files
@@ -97,8 +106,14 @@ class Scene:
                 self.asked += 1
                 if self.answer is None:
                     return                                  # held: never answered
+                if self.hold_part:                          # answered when released (`release`)
+                    return self.held.append(r)
                 status, body = self.answer
                 return r.fulfill(status=status, body=json.dumps(body), content_type="application/json")
+            if path_ == "api/strategies" and self.catalogue is not None:
+                if self.hold_catalogue:
+                    return self.held.append(r)
+                return r.fulfill(status=200, body=json.dumps(self.catalogue), content_type="application/json")
             body = self.files.get(path_ + "index.html" if path_.endswith("/") or not path_ else path_)
             kind = "text/css" if path_.endswith(".css") else "application/javascript" if path_.endswith(".js") else "text/html"
             r.fulfill(status=200 if body is not None else 404, body=body or "", content_type=kind)
@@ -187,3 +202,37 @@ def test_the_minute_s_swaps_never_show_the_common_state(tmp_path, browser, path)
         p.wait_for_timeout(500)
     assert s.asked > asked                                                     # read again with each minute
     assert p.evaluate("window.__seen") == [] and p.evaluate(COMMON_SEEN) == []
+
+
+def test_a_session_ended_after_its_part_leaves_nothing_of_the_account(tmp_path, browser):
+    """Codex on cda38df1: a part put in place, then 401 — the chip, the words, the account's setting never stay."""
+    s = Scene(tmp_path)
+    p = s.open(browser, clock=True, watch=False)
+    _filled(p)
+    assert p.query_selector(".top .achip") and p.query_selector('.board .row[data-coin="ARB"] .pill')
+    s.answer = (401, {"say": "Not signed in."})
+    p.clock.run_for(61_000)
+    p.wait_for_function("!document.querySelector('.top .achip')&&!document.querySelector('[data-oi-chip]')", timeout=8000)
+    _filled(p)
+    assert not p.query_selector(".board .row .pill") and "Portfolio" not in p.inner_text("nav.desk")
+    assert p.inner_text("#oifilters .gview").strip() == "Explore"
+
+
+@pytest.mark.parametrize("first", ["part", "catalogue"])
+def test_library_keeps_the_editor_s_corrections_whichever_answers_first(tmp_path, browser, first):
+    """Codex on cda38df1: a strategy the editor says archived since the page was written leaves the library, whether the
+    account's part or the editor's states answer first."""
+    s = Scene(tmp_path)
+    lib = s.files["strategies/library/index.html"]
+    ids = re.findall(r'<div class="slr[^"]*" data-sid="([^"]+)"', lib.split('data-list="archived"')[0])
+    gone = next(i for i in ids if i != SHORT)
+    s.catalogue = {"strategies": [], "library": {i: {"followed": i == SHORT, "archived": i == gone} for i in ids}}
+    s.hold_part, s.hold_catalogue = first == "catalogue", first == "part"
+    p = s.open(browser, path="strategies/library/", watch=False)
+    p.wait_for_timeout(500)
+    s.hold_part = s.hold_catalogue = False
+    s.release()
+    _filled(p)
+    p.wait_for_timeout(300)
+    assert not p.is_visible(f'.slib[data-list="library"] .slr[data-sid="{gone}"]')
+    assert p.get_attribute(f'.slr[data-sid="{SHORT}"]', "data-followed") == "1"
