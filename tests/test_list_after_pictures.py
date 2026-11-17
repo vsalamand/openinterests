@@ -100,6 +100,9 @@ def test_the_notifier_in_production_waits_for_the_pictures(tmp_path):
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
     sc = Scene(tmp_path, SOL)
+    #: production's notifier names the operator's account (none configured: nothing notified, tests/test_fresh_environment.py)
+    from tests.conftest import SCENE_ACCOUNT
+    (sc.root / "operator.json").write_text(json.dumps({"address": SCENE_ACCOUNT}))
     environ = {"OI_MOMENTUM_DIR": str(sc.root), "OI_APPROVAL_DIR": str(sc.approval), "OI_TG_TOKEN_AGENT": JETON,
                "OI_TG_CHAT_AGENT": str(CHAT)}
     unit = Unit()

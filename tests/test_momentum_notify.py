@@ -524,9 +524,14 @@ def test_the_entry_point_runs_and_refuses_next_to_a_key(tmp_path, capsys):
     """Timeframe mandate §5, lot 6: the recommendations' notifier runs, refuses next to a key and without its
     settings."""
     (tmp_path / "a").mkdir()
+    #: production's notifier names the operator's account (none configured: nothing notified, tests/test_fresh_environment.py)
+    from tests.conftest import SCENE_ACCOUNT
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m" / "operator.json").write_text(json.dumps({"address": SCENE_ACCOUNT}))
     double = TelegramDouble(jeton=JETON, chat=CHAT)
     assert script.main(env(tmp_path), transport=double, clock=lambda: ENTRY_S, pictures=_NoPictures()) == 0
-    assert "recommendations:" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "recommendations:" in said and "no operator" not in said, said
     assert script.main({**env(tmp_path), "HL_PRIVATE_KEY": "x"}, transport=double) == 2
     assert script.main({k: v for k, v in env(tmp_path).items() if k != "OI_APPROVAL_DIR"},
                        transport=double) == 2

@@ -74,6 +74,9 @@ def test_the_script_refuses_without_its_settings_or_next_to_a_key_and_runs_with_
     spec.loader.exec_module(m)
     (tmp_path / "approval").mkdir()
     write(tmp_path, rec())
+    #: production's notifier names the operator's account (none configured: nothing notified, tests/test_fresh_environment.py)
+    from tests.conftest import SCENE_ACCOUNT
+    (tmp_path / "operator.json").write_text(json.dumps({"address": SCENE_ACCOUNT}))
     environ = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_APPROVAL_DIR": str(tmp_path / "approval"),
                "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "7"}
     double = TelegramDouble(jeton="t", chat=7)
@@ -94,8 +97,9 @@ def test_the_script_refuses_without_its_settings_or_next_to_a_key_and_runs_with_
                   pictures=NoRun()) == 2
     assert not double.envoyes and "refused: " in capsys.readouterr().err
     assert m.main(environ, transport=double, clock=lambda: NOW / 1000, pictures=NoRun()) == 0
-    assert capsys.readouterr().out.startswith("recommendations: ")
-    assert not double.envoyes                                   # held: no picture yet, no run of the pictures
+    said = capsys.readouterr().out
+    assert said.startswith("recommendations: ") and "no operator" not in said, said
+    assert not double.envoyes                                  # held: no picture yet, no run of the pictures
 
 
 def test_a_trade_running_keeps_its_page_after_the_recommendation_s_validity():
