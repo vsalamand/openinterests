@@ -152,6 +152,8 @@ CARRIED = [
     # les tests lancent doit être dans l'arbre.
     f"{MODULE}/l4/registry.py",
     "tests/test_l4_registry.py",
+    #: ITS STREAMED FOLD AND THE CHAIN'S END AN APPEND NEEDS (2026-11-17)
+    "tests/test_registry_fold.py",
     "tests/l4_second_writer.py",
     # LE SOCLE DE VALIDATION : des fonctions de valeurs vers des valeurs,
     # sans journal ni horloge — leurs propriétés se tuent par des cas de
@@ -265,6 +267,8 @@ ORDER_PATH_SUITES = [
     "tests/test_account_files.py",
     #: A JOB KEEPS THE ACCOUNT IT WAS SUBMITTED FOR ON ANY THREAD (plan A2, lot L2)
     "tests/test_account_threads.py",
+    #: A FRESH ENVIRONMENT: THE NOTIFIER NAMES THE OPERATOR'S ACCOUNT, NONE CONFIGURED NOTIFIES NOTHING (load bench L1)
+    "tests/test_fresh_environment.py",
     #: EVERY ROUTE ANSWERS ONLY FOR ITS REQUEST'S ACCOUNT, THE STATIC ACCOUNT PAGES WITH THEM (plan A2, lot L3)
     "tests/test_account_routes.py",
     #: THE ACCOUNT'S PART OF A COMMON PAGE, ITS OWN REQUEST'S (plan A3, lot 1)
@@ -1247,8 +1251,53 @@ MUTATIONS = [
 
     {"property": "L4", "file": J,
      "what": "la ligne ne se noue plus à la précédente",
-     "old": """        precedent = etat["lines"][-1]["sha"] if etat["lines"] else GENESIS""",
+     "old": """        precedent = etat["last"]""",
      "new": """        precedent = GENESIS"""},
+
+    # LE JOURNAL LU EN FLUX (2026-11-17) : la lecture qui ne garde aucune ligne, et la fin de chaîne d'un ajout.
+    {"property": "L4", "file": J,
+     "what": "an append trusts the bytes it verified by their length alone",
+     "old": """        if deja is not None and _prefix(fichier, deja[0], empreinte) == deja[1]:""",
+     "new": """        if deja is not None and _prefix(fichier, deja[0], empreinte) is not None:"""},
+
+    {"property": "L4", "file": J,
+     "what": "an append chains the lines after its known end from the genesis",
+     "old": """            numero, precedent = deja[2], deja[3]""",
+     "new": """            numero, precedent = deja[2], GENESIS"""},
+
+    {"property": "L4", "file": J,
+     "what": "a fold that hands its lines skips the ones already verified",
+     "old": """        deja = _TIPS.get(str(chemin)) if apply is None else None""",
+     "new": """        deja = _TIPS.get(str(chemin))"""},
+
+    {"property": "L4", "file": J,
+     "what": "a fold raises its caller's error before the chain is judged",
+     "old": """                        erreur = exc""",
+     "new": """                        raise"""},
+
+    {"property": "L4", "file": J,
+     "what": "a fold swallows its caller's error",
+     "old": """    if erreur is not None:
+        raise erreur""",
+     "new": """    if False:
+        raise erreur"""},
+
+    {"property": "L4", "file": J,
+     "what": "a fold cuts its texts at the byte newline only, not as a read does",
+     "old": """        yield from brut.decode("utf-8", errors="replace").splitlines(keepends=True)""",
+     "new": """        yield brut.decode("utf-8", errors="replace")"""},
+
+    {"property": "L4", "file": J,
+     "what": "the next link is read back from the line once its caller had it",
+     "old": """        numero, precedent = numero + 1, ligne["sha"]
+        yield ligne""",
+     "new": """        yield ligne
+        numero, precedent = numero + 1, ligne["sha"]"""},
+
+    {"property": "L4", "file": J,
+     "what": "a read's chain end counts none of its lines",
+     "old": """    _TIPS[str(chemin)] = (taille, empreinte, len(lignes), lignes[-1]["sha"] if lignes else GENESIS)""",
+     "new": """    _TIPS[str(chemin)] = (taille, empreinte, 0, lignes[-1]["sha"] if lignes else GENESIS)"""},
 
     {"property": "L4", "file": J,
      "what": "une empreinte fausse passe pour intacte",
@@ -6481,6 +6530,32 @@ ORDER_PATH_MUTATIONS = [
      "what": "a live file is renamed before its content is on the disk",
      "old": """    _flush_live(plan)
     done = []""", "new": """    done = []"""},
+    # -- load bench L1 (2026-11-17): the notifier names the operator's account, and none configured notifies nothing --
+    {"property": "TN-permanent", "file": "scripts/machine/recommendations_notify.py",
+     "what": "no account configured, the notifier fails every minute on NoAccount",
+     "old": """    if not operator:
+        print(""", "new": """    if False:
+        print("""},
+    {"property": "TN-permanent", "file": "scripts/machine/recommendations_notify.py",
+     "what": "the notifier names the trader's account, the operator's file unread",
+     "old": """    with account_files.acting(environ["OI_MOMENTUM_DIR"], operator):""",
+     "new": """    with account_files.acting(environ["OI_MOMENTUM_DIR"]):"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "in session mode, the trader's account is taken for the operator's",
+     "old": """        return configured(root, net) if request.mode() == request.SINGLE else None""",
+     "new": """        return configured(root, net)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "an operator's file that names no address is read as no operator",
+     "old": """    if not isinstance(address, str) or not _ADDRESS.fullmatch(address):
+        raise ValueError""", "new": """    if not isinstance(address, str) or not _ADDRESS.fullmatch(address):
+        return None
+        raise ValueError"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "an operator's file there but unread fails the notifier every minute",
+     "old": """    except (OSError, UnicodeDecodeError) as exc:""", "new": """    except ZeroDivisionError as exc:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "an operator's address of the wrong length is taken",
+     "old": """_ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")""", "new": """_ADDRESS = re.compile(r"0x[0-9a-fA-F]+")"""},
     # -- plan A2, lot L3: every route answers only for its request's account (`tests/test_account_routes.py`) -------
     {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
      "what": "L3: a session request acts for the configured account, its cookie unread",
