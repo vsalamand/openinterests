@@ -6687,6 +6687,8 @@ ORDER_PATH_MUTATIONS = [
             except StoreUnreadable:
                 return None
             record = doc.get(digest(token))"""),
+        ("src/openinterests/account/sessions.py", "a seen refresh waits for a writer's lock: every request held (Codex)",
+         """            with self._locked(wait=False):""", """            with self._locked():"""),
         ("src/openinterests/account/sessions.py", "a seen refresh locked out escapes every route's account (Codex)",
          """        except OSError:
             #: THE REFRESH IS BEST EFFORT""", """        except ImportError:

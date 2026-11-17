@@ -67,12 +67,12 @@ class SessionStore:
         self._lockfile = self.path.with_name(self.path.name + ".lock")
 
     @contextmanager
-    def _locked(self):
+    def _locked(self, *, wait: bool = True):
         """The whole read-change-write under one `flock`: two opens of the lock file exclude each other, in one
-        process too (each call opens its own descriptor). Never nested."""
+        process too (each call opens its own descriptor). Never nested. `wait=False`: BlockingIOError when taken."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._lockfile.open("a") as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
+            fcntl.flock(f, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
             try:
                 yield
             finally:
@@ -133,7 +133,8 @@ class SessionStore:
         if live and now - record.get("seen", 0) < SEEN_EVERY_S:
             return record["address"]
         try:
-            with self._locked():
+            #: NEVER WAITED FOR (Codex adversarial review of e89c8cd7): a writer holding the lock would hold every request
+            with self._locked(wait=False):
                 try:
                     doc = self._load()
                 except StoreUnreadable:
@@ -152,8 +153,8 @@ class SessionStore:
                 #: AND AGAIN AFTER THE WRITE: a write that spans the expiry never lets it pass (Codex review of 82631443)
                 return record["address"] if record.get("expires", 0) > self.clock() else None
         except OSError:
-            #: THE REFRESH IS BEST EFFORT (Codex adversarial review of e82c3a9a): a lock denied or a write failed never
-            #: aborts the request that asked — the session as read, its expiry judged now
+            #: THE REFRESH IS BEST EFFORT (Codex adversarial review of e82c3a9a): a lock taken or denied, a write failed,
+            #: never holds nor aborts the request that asked — the session as read, its expiry judged now
             return record["address"] if record.get("expires", 0) > self.clock() else None
 
     def close(self, token) -> bool:

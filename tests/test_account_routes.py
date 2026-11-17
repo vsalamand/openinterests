@@ -767,6 +767,26 @@ def test_a_sign_out_never_says_ended_what_it_did_not_end(signin_scene):
     assert _me(s.port, s.cookies["A"]) == A.lower()
 
 
+def test_a_session_store_locked_by_another_writer_never_holds_a_request(signin_scene):
+    """Codex adversarial review of e89c8cd7: the `seen` refresh waited for the store's lock — a writer holding it stalled
+    every desk request before it answered. The refresh is skipped when the lock is taken; the session read answers."""
+    import fcntl
+    import os
+    import time
+    s = signin_scene
+    old = S.SessionStore(os.environ[R.STORE_ENV], clock=lambda: time.time() - 2 * S.SEEN_EVERY_S)
+    stale, got = _cookie(old.open(A, chain_id=1)), {}
+    with old._lockfile.open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        t = threading.Thread(target=lambda: got.__setitem__("me", _me(s.port, stale)), daemon=True)
+        t.start()
+        t.join(5)
+        answered = not t.is_alive()
+        fcntl.flock(held, fcntl.LOCK_UN)
+    t.join(20)
+    assert answered and got["me"] == A.lower()
+
+
 def test_a_session_store_that_cannot_be_locked_or_written_answers_503(signin_scene, monkeypatch):
     """Codex adversarial reviews of 8799e2c8 and e82c3a9a: a lock denied or a write failed escaped the route — no answer
     at all —, in the route itself and in the account every request resolves first (its `seen` refreshed after a minute):
@@ -777,7 +797,7 @@ def test_a_session_store_that_cannot_be_locked_or_written_answers_503(signin_sce
     old = S.SessionStore(os.environ[R.STORE_ENV], clock=lambda: time.time() - 2 * S.SEEN_EVERY_S)
     stale = _cookie(old.open(A, chain_id=1))
 
-    def denied(self):
+    def denied(self, **_):
         raise PermissionError("denied")
     signed = _signed(s.port, s.table, A)
     with monkeypatch.context() as m:
