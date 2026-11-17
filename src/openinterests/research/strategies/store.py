@@ -377,17 +377,23 @@ def _following_write(root, ids: set, now: str) -> None:
 
 
 def follow(root, ident, *, now: str) -> set:
-    """Follow a published strategy, anyone's. Never its service, its ideas, an order or a position."""
-    if archived(root, ident):
+    """Follow a public strategy, anyone's, or one's own (plan A4, lot 1): any other answered as one that does not
+    exist. Never its service, its ideas, an order or a position."""
+    from openinterests.research.momentum_breakout import idea_list
+    if ident not in idea_list.allowed(root):
+        raise StoreRefusal(f"no strategy {ident!r}")
+    if archived(root, ident):                           # one's own: its reason, which tells its owner nothing new
         raise StoreRefusal("an archived strategy cannot be followed: restore it first")
     _following_write(root, following(root) | {ident}, now)
     return following(root)
 
 
 def unfollow(root, ident, *, now: str) -> set:
-    """Out of the Playbook and the notifications only: the strategy stays in service, its ideas in Markets."""
-    _identity(root, ident)
-    _following_write(root, following(root) - {ident}, now)
+    """Out of the Playbook and the notifications only: the strategy stays in service, its ideas in Markets. Out of the
+    account's list whatever it names — one followed, then archived or deleted by its owner, included —, nothing looked
+    up: answered the same (plan A4, lot 1)."""
+    if ident in (chosen(root) or following(root)):
+        _following_write(root, following(root) - {ident}, now)
     return following(root)
 
 
