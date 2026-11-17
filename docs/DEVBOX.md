@@ -183,6 +183,13 @@ python3 scripts/load/bench.py run --minutes 65 --out /root/n0.json   # couvre :0
 python3 scripts/load/bench.py clean
 ```
 
+`prepare --offset-b <minutes>` décale les passes horaires de la seconde copie
+(la passe des faits, le moteur) sur le banc seulement, pour mesurer les
+lectures de deux environnements décalés ; `deploy/` n'en est pas touché.
+Une passe est comptée par invocation de son unité (`INVOCATION_ID` du
+journal), jamais par la ligne « Consumed … CPU time », que systemd n'écrit
+qu'au-delà d'une seconde de CPU.
+
 Le coût est celui de la session (`$S cost`), dit avec chaque mesure ; le
 temps de disque n'est pas transposable au VPS (volume réseau), seuls les
 octets le sont.

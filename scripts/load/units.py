@@ -97,13 +97,29 @@ def classify(deploy: Path) -> dict:
     return out
 
 
-def units(deploy: Path, *, envs, bench: str, slice_bytes: int) -> dict:
+#: AN HOURLY PASS: a fixed minute of every hour — not every minute (`*:*:10`), nor every five (`*:02/5:00`)
+HOURLY = re.compile(r"^(OnCalendar=(?:\*-\*-\* )?\*:)(\d{2})(:\d{2}(?: UTC)?)$")
+
+
+def offset(line: str, minutes: int) -> str:
+    """An hourly pass's `OnCalendar=` moved `minutes` later in the hour; any other line as it is."""
+    m = HOURLY.match(line)
+    return f"{m[1]}{(int(m[2]) + minutes) % 60:02d}{m[3]}" if m else line
+
+
+def units(deploy: Path, *, envs, bench: str, slice_bytes: int, offset_b: int = 0) -> dict:
     """{name: text} of every file the bench writes under /run/systemd/system: the replayed units of each environment
-    and the slices — one core, the memory left by what is not replayed, no swap."""
+    and the slices — one core, the memory left by what is not replayed, no swap. `offset_b` moves the second
+    environment's hourly passes that many minutes later, on these copies only (the reads' stagger, measured)."""
+    if offset_b and "b" not in envs:
+        raise ValueError("an offset of the second environment's passes needs the second environment")
     out = {"oibench.slice": f"[Slice]\nMemoryMax={slice_bytes}\nMemorySwapMax=0\nAllowedCPUs=0\nCPUQuota=100%\n"}
     for env in envs:
         out[f"oibench-{env}.slice"] = "[Slice]\n"
         for f, (replayed, _why) in classify(deploy).items():
             if replayed:
-                out[name(f, env)] = rewrite((deploy / f).read_text(), env=env, bench=bench)
+                text = rewrite((deploy / f).read_text(), env=env, bench=bench)
+                if env == "b" and offset_b:
+                    text = "".join(offset(x, offset_b) + "\n" for x in text.splitlines())
+                out[name(f, env)] = text
     return out
