@@ -25,6 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import fake  # noqa: E402
 import snapshot as snap  # noqa: E402
 import units as un  # noqa: E402
 
@@ -126,7 +127,11 @@ def _build(o, repo, bench, envs, files, archive, manifest) -> None:
     (bench / "prepared.json").write_text(json.dumps({
         "sha": sh("git", "-C", str(repo), "rev-parse", "HEAD").strip(), "snapshot": manifest["sha256"],
         "envs": envs, "accounts": o.accounts, "slice_bytes": o.slice_bytes, "latency": o.latency, "units": sorted(files),
-        "paper_lines": o.paper_lines}))
+        "paper_lines": o.paper_lines,
+        #: WHAT THE BENCH MAKES UP, said with every result
+        "synthetic": {"coinbase_trades_per_s": fake.TRADES_PER_S, "spot_store": "empty at start",
+                      "paper_journal": f"{o.paper_lines} lines written by the pilot's writer", "preparations": "none",
+                      "candles_after_snapshot": "random walk at a fixed seed"}}))
 
 
 def seed_paper(o) -> None:
@@ -427,18 +432,31 @@ def vps_cpu_command(hours: int) -> str:
     return f"journalctl -o json --no-pager --since -{hours}h {us} | grep -E 'Consumed|render cpu|weight '"
 
 
+#: THE UNITS WHOSE WORK IS THE VPS'S, so that their CPU ratio is the machines' and nothing else: the hourly pass judges
+#: the same markets on the same candles (its verdict and weight said beside, to compare). Not the others: the minute's
+#: render draws no preparation on the bench (they are account data), the spot collector reads synthetic trades
+CALIBRATION = ("openinterests-markets-facts.service",)
+NOT_COMPARABLE = {"openinterests-paper.service": "no preparation on the bench: its momentum part does not run",
+                  "openinterests-spot-trades.service": "synthetic trades, one a second per product (fake.py)"}
+
+
 def factor(vps: dict, bench: dict) -> dict:
-    """CPU AT THE VPS / CPU AT THE BENCH, per unit: the VPS's 10th, 50th and 90th centiles over the bench's median."""
+    """CPU AT THE VPS / CPU AT THE BENCH, per comparable unit: the VPS's 10th, 50th and 90th centiles over the bench's
+    median, with both verdicts to compare; the others named with why they are not."""
     if bench.get("invalid") is None or bench["invalid"]:
         raise SystemExit(f"bench: no factor from an invalid run: {bench.get('invalid')}")
-    out = {}
+    out = {"not_comparable": NOT_COMPARABLE}
     for unit, v in vps.items():
+        if unit not in CALIBRATION:
+            continue
         b = bench["units"].get(unit, {}).get("cpu") or []
         if len(v["cpu"]) >= 3 and b:
             q = statistics.quantiles(v["cpu"], n=10)
             m = statistics.median(b)
             out[unit] = {"vps_runs": len(v["cpu"]), "bench_runs": len(b), "bench_median_s": m,
-                         "p10": q[0] / m, "median": statistics.median(v["cpu"]) / m, "p90": q[-1] / m}
+                         "p10": q[0] / m, "median": statistics.median(v["cpu"]) / m, "p90": q[-1] / m,
+                         "vps_verdicts": v.get("facts", [])[-3:],
+                         "bench_verdicts": bench["units"][unit].get("facts", [])[-3:]}
     return out
 
 

@@ -232,9 +232,14 @@ def test_a_run_that_did_not_measure_what_it_says_is_invalid():
 
 
 def test_no_factor_from_an_invalid_run():
-    vps = {"openinterests-markets-facts.service": {"cpu": [33.0, 35.0, 37.0, 49.0]}}
-    good = {"invalid": [], "units": {"openinterests-markets-facts.service": {"cpu": [20.0]}}}
-    assert bench.factor(vps, good)["openinterests-markets-facts.service"]["median"] == 36.0 / 20.0
+    vps = {"openinterests-markets-facts.service": {"cpu": [33.0, 35.0, 37.0, 49.0]},
+           "openinterests-spot-trades.service": {"cpu": [3.0, 3.0, 3.0]}}
+    good = {"invalid": [], "units": {"openinterests-markets-facts.service": {"cpu": [20.0]},
+                                     "openinterests-spot-trades.service": {"cpu": [1.0]}}}
+    got = bench.factor(vps, good)
+    assert got["openinterests-markets-facts.service"]["median"] == 36.0 / 20.0
+    assert "openinterests-spot-trades.service" not in got and "synthetic" in got["not_comparable"][
+        "openinterests-spot-trades.service"]
     for bad in ({**good, "invalid": ["failed: x"]}, {"units": good["units"]}):
         with pytest.raises(SystemExit, match="invalid"):
             bench.factor(vps, bad)
