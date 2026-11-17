@@ -493,6 +493,43 @@ def test_a_setting_changed_before_any_part_is_never_merged_the_page_read_anew(tm
     assert p.evaluate("(()=>{const C=window.oiColumns.config();return [C.view,C.v,C.scope.tf];})()") == ["mine", 7, "24h"]
 
 
+def test_a_view_chosen_is_kept_by_the_server_before_the_page_is_read_anew(tmp_path, browser):
+    """Codex on 2e0d2770: a view chosen after a failed opening is sent unwatched by the page's saves — the retry's part
+    answering before that send is answered never reads the page anew yet; once answered, the page read anew takes the
+    view the server now keeps."""
+    s = Scene(tmp_path)
+    s.answer = None
+    p = s.open(browser, clock=True, watch=False)
+    p.clock.run_for(3_100)
+    _filled(p)
+    sent = []
+    p.route(SITE + "api/markets/columns", lambda r: sent.append(r) if r.request.method == "POST" else r.fallback())
+    s.answer, s.hold_part = (200, PART), True
+    p.clock.run_for(57_000)                                     # the minute's retry asked, its answer held
+    p.wait_for_timeout(300)
+    assert s.held
+    p.evaluate("window.oiColumns.setView('overview')")
+    for _ in range(40):
+        if sent:
+            break
+        p.wait_for_timeout(50)
+    assert sent                                                 # the view's send, unanswered
+    p.evaluate("window.__before = 1")
+    s.hold_part = False
+    s.release()
+    p.wait_for_timeout(300)
+    p.clock.run_for(1_000)
+    p.wait_for_timeout(300)
+    assert p.evaluate("window.__before") == 1                   # never read anew while the send is unanswered
+    #: THE SERVER KEEPS THE VIEW CHOSEN: the part read after it says so
+    s.answer = (200, dict(PART, markets=dict(PART["markets"], config=dict(MINE, view="overview"))))
+    sent.pop().fulfill(status=200, body="{}", content_type="application/json")
+    p.wait_for_timeout(200)
+    p.clock.run_for(1_000)
+    _reloaded(p)
+    assert p.evaluate("window.oiColumns.config().view") == "overview"
+
+
 def test_a_first_part_with_nothing_changed_here_is_taken_in_place(tmp_path, browser):
     """The opening's part unanswered, then answered a minute later with nothing changed meanwhile: taken in place — no
     reload — the account's view, columns and words."""

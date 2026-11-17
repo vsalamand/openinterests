@@ -971,12 +971,19 @@ if(B0)F.busy=function(){return INPART?B0():true;};
 var NAV=false,LV=C0?C0.view:null,FD=F&&F.draw;
 if(FD)F.draw=function(){var c=O.config();if(c&&c.view!==LV){if(!INPART&&!took)NAV=true;LV=c.view;}return FD.apply(this,arguments);};
 function R(d){INPART=true;try{return R0(d);}finally{INPART=false;}}
+//: MARKETS' SETTING SENT, NOT YET ANSWERED (Codex on 2e0d2770: a view chosen is sent unwatched by the page's own saves):
+//: counted until each answers or fails, so that the page is never read anew before the server keeps it
+var SENT=0,FX=window.fetch;
+if(FX&&R0)window.fetch=function(u,o){var r=FX.apply(this,arguments);
+  if(o&&o.method==="POST"&&/\/api\/markets\/(columns|scope)$/.test(String(u))){SENT++;
+    var end=function(){SENT--;};r.then(end,end);}
+  return r;};
 function markets(p){if(!R0||!p.markets)return;
   //: THE FIRST PART TAKEN — at the opening, or a minute after a failed one —: the account's view and its phone's
   //: landing column, as the server drew them for the account, over whatever the page held
   if(!took){var C=O.config();
     //: NEVER WHILE A SAVE IS UNDER WAY (Codex on 657d96ea: it refuses the adoption): taken once the saves settle
-    if((O.saving&&O.saving())||(B0&&B0())){setTimeout(function(){if(!took&&K===p)markets(p);},300);return;}
+    if((O.saving&&O.saving())||(B0&&B0())||SENT>0){setTimeout(function(){if(!took&&K===p)markets(p);},300);return;}
     //: A SETTING CHANGED HERE BEFORE ANY PART — a filter or columns saved, a view chosen, back to the opening's included
     //: (Codex on 3c0f8eb0, 657d96ea, 0ce42bdc, 53d53abf) — IS NEVER MERGED WITH A PART (Codex on 442ef8c5: the account
     //: that saved it is unknown — another may have signed in meanwhile): the page read anew, its setting and its part
