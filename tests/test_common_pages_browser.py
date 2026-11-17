@@ -422,56 +422,43 @@ def test_ideas_recovering_from_a_failed_part_keeps_the_minute_s_newer_version(tm
                         "&&!document.querySelector('[data-idea=\"" + TAKEN + "\"]')", timeout=8000)
 
 
-def test_a_filter_saved_after_a_failed_part_is_never_rolled_back_by_an_older_part(tmp_path, browser):
-    """Codex on 3c0f8eb0: the opening's part unanswered (the product's setting, editable), a minute's retry read before a
-    filter's save answers after it — the save's newer scope kept, the part's view and columns taken; nor does the next
-    minute's swap bring the older scope back."""
-    s = Scene(tmp_path)
-    s.answer = None
-    p = s.open(browser, clock=True, watch=False)
-    p.clock.run_for(3_100)
+#: A CHANGE MADE HERE BEFORE ANY PART: a filter saved, a filter's save under way then saved or refused, views chosen
+#: (back to the opening's included) — each made while the minute's retry of the part is held
+CHANGES = {"filter-saved": "save", "filter-saving-then-saved": "saving-ok", "filter-saving-then-refused": "saving-no",
+           "view": ("overview",), "view-and-back": ("overview", "explore")}
+
+
+def _reloaded(p):
+    """The page read anew: the marker set before it gone, its part in place again."""
+    p.wait_for_function("!window.__before", timeout=5000)
     _filled(p)
-    s.answer, s.hold_part = (200, PART), True
-    p.clock.run_for(57_000)                                     # the minute's retry asked, within its 3 s
-    p.wait_for_timeout(300)
-    assert s.held                                               # its answer the older snapshot, held
-    #: THE SAVE ANSWERED, as the bar applies it (`markets_filters`: `O.setScope(j.scope, j.scope_v)`)
-    p.evaluate("window.oiColumns.setScope({tf:'1h',types:[],where:[]},50)")
-    s.hold_part = False
-    s.release()
-    p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
-    got = p.evaluate("(()=>{const C=window.oiColumns.config();return [C.scope.tf,C.scope_v,C.v];})()")
-    assert got == ["1h", 50, 7], got
-    s.now += 60_000
-    s.render()
-    p.clock.run_for(61_000)
-    p.wait_for_timeout(500)
-    got = p.evaluate("(()=>{const C=window.oiColumns.config();return [C.scope.tf,C.scope_v,C.view];})()")
-    assert got == ["1h", 50, "mine"], got
 
 
-@pytest.mark.parametrize("busy", [False, True])
-@pytest.mark.parametrize("chosen", [("overview",), ("overview", "explore")])
-def test_a_view_chosen_after_a_failed_part_is_kept_over_an_older_part(tmp_path, browser, busy, chosen):
-    """Codex on 0ce42bdc and 53d53abf: the opening's part unanswered, a minute's retry read before the trader chooses
-    another view — a choice saved without a version, back to the opening's view included — answers after it: the last
-    view chosen stays, the part's columns and words taken; also when the part's taking waits for a filter's save."""
+@pytest.mark.parametrize("change", sorted(CHANGES))
+@pytest.mark.parametrize("who", ["same", "another"])
+def test_a_setting_changed_before_any_part_is_never_merged_the_page_read_anew(tmp_path, browser, change, who):
+    """Codex on 3c0f8eb0, 657d96ea, 0ce42bdc, 53d53abf, 442ef8c5: the opening's part unanswered (the product's setting,
+    editable), a change made here while the minute's retry is under way — then the retry answers, for the same account
+    or for another signed in meanwhile. The account that made the change is unknown: never merged with the part, never
+    a rolled-back choice — the page read anew (after a save under way settles), its setting and its part read then."""
     s = Scene(tmp_path)
     s.answer = None
-    p = s.open(browser, clock=True, watch=False)
+    p = s.open(browser, width=400, clock=True, watch=False)
     p.clock.run_for(3_100)
     _filled(p)
     posts = []
     p.route(SITE + "api/markets/columns", lambda r: r.fulfill(status=200, body="{}", content_type="application/json")
             if r.request.method == "POST" else r.fallback())
     p.route(SITE + "api/markets/scope", lambda r: posts.append(r))
-    s.answer, s.hold_part = (200, PART), True
+    s.answer, s.hold_part = (200, PART if who == "same" else dict(PART, account="0x" + "b2" * 20)), True
     p.clock.run_for(57_000)                                     # the minute's retry asked, its answer held
     p.wait_for_timeout(300)
     assert s.held
-    for v in chosen:
-        p.evaluate(f"window.oiColumns.setView('{v}')")
-    if busy:
+    what = CHANGES[change]
+    if isinstance(what, tuple):
+        for v in what:
+            p.evaluate(f"window.oiColumns.setView('{v}')")
+    else:
         p.evaluate("window.oiFilters.tfMenu()")
         p.click('.cpop [data-tf="1h"]')
         for _ in range(40):
@@ -479,61 +466,47 @@ def test_a_view_chosen_after_a_failed_part_is_kept_over_an_older_part(tmp_path, 
                 break
             p.wait_for_timeout(50)
         assert posts
+        if what == "save":
+            posts.pop().fulfill(status=200, body=json.dumps({"ok": True, "scope": {"tf": "1h", "types": [], "where": []},
+                                                             "scope_v": 50}), content_type="application/json")
+            p.wait_for_timeout(200)
+    p.evaluate("window.__before = 1")
     s.hold_part = False
     s.release()
     p.wait_for_timeout(300)
-    if busy:
-        posts[0].fulfill(status=200, body=json.dumps({"ok": True, "scope": {"tf": "1h", "types": [], "where": []},
-                                                      "scope_v": 50}), content_type="application/json")
+    if str(what).startswith("saving"):
+        #: NOTHING TAKEN WHILE THE SAVE IS UNDER WAY: the product's setting still; once it settles, saved: the page read
+        #: anew; refused: nothing changed here — the part taken in place
+        assert p.evaluate("window.__before") == 1
+        assert p.evaluate("window.oiColumns.config().view") == "explore"
+        posts.pop().fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"ok": True, "scope": {"tf": "1h", "types": [], "where": []}, "scope_v": 50} if what == "saving-ok"
+            else {"ok": False, "say": "Not saved"}))
         p.wait_for_timeout(200)
         p.clock.run_for(1_000)
-        p.wait_for_timeout(300)
-    got = p.evaluate("(()=>{const C=window.oiColumns.config();return [C.view,C.v];})()")
-    assert got == [chosen[-1], 7], got
-    assert p.inner_text("#oifilters .gview").strip() == dict(columns.VIEWS)[chosen[-1]]
-    assert p.evaluate("window.oiColumns.ctx().D.states.ARB") == "Long"   # the part's words
+    if what == "saving-no":
+        p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
+        assert p.evaluate("window.__before") == 1
+    else:
+        _reloaded(p)
+    #: READ ANEW: the part's setting as the server keeps it now, nothing of the page before
+    assert p.evaluate("(()=>{const C=window.oiColumns.config();return [C.view,C.v,C.scope.tf];})()") == ["mine", 7, "24h"]
 
 
-@pytest.mark.parametrize("saved", [True, False])
-def test_a_part_answering_during_a_filter_save_is_taken_once_the_save_settles(tmp_path, browser, saved):
-    """Codex on 657d96ea: the opening's part unanswered, a filter's save under way when the retry's part answers — the
-    part taken once the save settles (saved or refused), never consumed while it cannot be adopted; the phone shows a
-    column; the next minute's same answer changes nothing."""
+def test_a_first_part_with_nothing_changed_here_is_taken_in_place(tmp_path, browser):
+    """The opening's part unanswered, then answered a minute later with nothing changed meanwhile: taken in place — no
+    reload — the account's view, columns and words."""
     s = Scene(tmp_path)
     s.answer = None
-    p = s.open(browser, width=400, clock=True, watch=False)
+    p = s.open(browser, clock=True, watch=False)
     p.clock.run_for(3_100)
     _filled(p)
-    posts = []
-    p.route(SITE + "api/markets/scope", lambda r: posts.append(r))
-    p.evaluate("window.oiFilters.tfMenu()")
-    p.click('.cpop [data-tf="1h"]')
-    for _ in range(40):
-        if posts:
-            break
-        p.wait_for_timeout(50)
-    assert posts                                                # the save under way
+    p.evaluate("window.__before = 1")
     s.answer = (200, PART)
-    p.clock.run_for(57_000)                                     # the minute's retry answers meanwhile
-    p.wait_for_timeout(300)
-    assert s.asked >= 2
-    said = ({"ok": True, "scope": {"tf": "1h", "types": [], "where": []}, "scope_v": 50} if saved
-            else {"ok": False, "say": "Not saved"})
-    posts[0].fulfill(status=200, body=json.dumps(said), content_type="application/json")
-    p.wait_for_timeout(200)
-    p.clock.run_for(1_000)
+    p.clock.run_for(57_000)
     p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
-    got = p.evaluate("(()=>{const C=window.oiColumns.config();return [C.scope.tf,C.scope_v,C.v,C.view];})()")
-    assert got == (["1h", 50, 7, "mine"] if saved else ["24h", 7, 7, "mine"]), got
-    #: THE PHONE SHOWS ONE COLUMN, THE ONE ITS SETTING CHOSE
-    shown = ("(()=>{const C=window.oiColumns.config(),s=[...document.querySelectorAll('.board section[data-col]')]"
-             ".filter(e=>e.offsetParent).map(e=>+e.dataset.col);return C.phone!=null&&s.length===1&&s[0]===C.phone;})()")
-    p.wait_for_timeout(300)
-    assert p.evaluate(shown)
-    p.clock.run_for(61_000)                                     # the same part again: nothing changes
-    p.wait_for_timeout(300)
-    assert p.evaluate("(()=>{const C=window.oiColumns.config();return [C.scope.tf,C.scope_v,C.v,C.view];})()") == got
-    assert p.evaluate(shown)
+    assert p.evaluate("window.__before") == 1
+    assert p.evaluate("window.oiColumns.ctx().D.states.ARB") == "Long"
 
 
 def test_library_counts_the_live_ideas_less_those_the_account_took(tmp_path, browser):
