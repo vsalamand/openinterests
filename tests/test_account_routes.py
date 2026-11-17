@@ -740,9 +740,28 @@ def test_a_stale_sign_out_for_another_address_closes_nothing(signin_scene):
     assert _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["B"], body={"address": "B"})[0] == 400
     status, _, r = _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["B"], body={"address": "0x" + B[2:].upper()},
                          full=True)
-    assert status == 204 and r.getheader("Set-Cookie") == S.clear_cookie() and _me(s.port, s.cookies["B"]) is None
+    #: ENDED ON THE SERVER, THE COOKIE LEFT AS IT IS (Codex adversarial review of 727099f6): a sign-out answer arriving
+    #: after another tab's verify would otherwise delete the newer session's cookie; a closed token is nobody
+    assert status == 204 and r.getheader("Set-Cookie") is None and _me(s.port, s.cookies["B"]) is None
     assert _me(s.port, s.cookies["A"]) == A.lower()        # another browser's session: never closed here
     assert _call(s.port, POST, AR.SIGNOUT_PATH, body={"address": A})[0] == 204
+
+
+def test_a_sign_out_never_says_ended_what_it_did_not_end(signin_scene):
+    """Security review of 727099f6: two session cookies, or a store that cannot be read, answered 204 with no session
+    ended. 204 only when the session presented for the address shown is closed, or none was presented."""
+    import os
+    s = signin_scene
+    status, _, r = _call(s.port, POST, AR.SIGNOUT_PATH, cookie=f"{s.cookies['A']}; {s.cookies['B']}",
+                         body={"address": A}, full=True)
+    assert status == 400 and r.getheader("Set-Cookie") is None and _me(s.port, s.cookies["A"]) == A.lower()
+    store = Path(os.environ[R.STORE_ENV])
+    kept = store.read_text()
+    store.write_text("{not json")
+    status, _, r = _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["A"], body={"address": A}, full=True)
+    assert status == 503 and r.getheader("Set-Cookie") is None
+    store.write_text(kept)
+    assert _me(s.port, s.cookies["A"]) == A.lower()
 
 
 @pytest.mark.parametrize("extra", ({"Origin": "https://evil.example"}, {"Origin": ""}, {"Origin": ORIGIN + "/"},

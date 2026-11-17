@@ -68,6 +68,8 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore)
         return 403, {"say": "Refused."}, []
     try:
         if path == CHALLENGE_PATH:
+            #: Anyone may ask: the nonces outstanding are bounded here (`siwe.NONCE_LIMIT`, then Busy); a limit per client
+            #: is a condition of the opening, at the public door (plan A5 §9, §10)
             return 200, {"message": signin.challenge(body.get("address"), body.get("chainId"))}, []
         if path == VERIFY_PATH:
             #: NO FIXATION: whatever session the request presented ends before any other opens
@@ -80,14 +82,17 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore)
                 return 401, {"say": "Not signed in."}, []
             return 200, {"address": address}, [("Set-Cookie", sessions.set_cookie(token))]
         #: SIGN-OUT, CONDITIONAL (plan A5 §4.1, B1): the address posted identifies no one — it is compared with the
-        #: session's, so a tab left on A never closes the session of B another tab has just opened
+        #: session's, so a tab left on A never closes the session of B another tab has just opened. 204 only when the
+        #: session presented is closed, or none was; two session cookies say nothing (400), an unreadable store neither
+        #: (503) — security review of 727099f6. The cookie is left as it is: a closed token is nobody, and an answer
+        #: arriving after another tab's verify never deletes the newer session's (Codex adversarial review of 727099f6)
         shown = sessions.address_of(body.get("address"))
-        current = store.resolve(tokens[0]) if len(tokens) == 1 else None
-        if current is not None and current != shown:
-            return 409, {"address": current}, []
-        if current is not None:
-            store.close(tokens[0])
-        return 204, None, [("Set-Cookie", sessions.clear_cookie())]
+        if len(tokens) > 1:
+            raise ValueError("two session cookies")
+        owner = store.close_if(tokens[0], shown) if tokens else None
+        if owner is not None and owner != shown:
+            return 409, {"address": owner}, []
+        return 204, None, []
     except ValueError:
         return 400, {"say": "Refused."}, []
     except siwe.Busy:

@@ -162,6 +162,23 @@ class SessionStore:
                 self._save(self._live(doc, self.clock()))
             return gone is not None
 
+    def close_if(self, token, address) -> "str | None":
+        """SIGN-OUT, CONDITIONAL (plan A5 §4.1, B1), in one lock: the live session of `token` ends only if it is
+        `address`'s. Its address — closed, or another's left open —; None if `token` names no live session;
+        StoreUnreadable when the store cannot say (never read as « no session »)."""
+        address = address_of(address)
+        if not isinstance(token, str) or not token:
+            return None
+        with self._locked():
+            doc = self._load()
+            record = doc.get(digest(token))
+            if not isinstance(record, dict) or record.get("expires", 0) <= self.clock():
+                return None
+            if record.get("address") == address:
+                del doc[digest(token)]
+                self._save(self._live(doc, self.clock()))
+            return record.get("address")
+
     def close_all(self, address) -> int:
         """Every session of `address` ends — « sign out everywhere », in Settings (plan A5 §4.1); an account change, a
         disconnect or a network change in the wallet closes this browser's only (`close`). Other addresses keep theirs.

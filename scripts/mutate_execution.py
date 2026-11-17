@@ -6666,12 +6666,27 @@ ORDER_PATH_MUTATIONS = [
          """ == [origin] and sites in ([], ["same-origin"])""", """ == [origin]"""),
         ("src/openinterests/account/routes.py", "the session presented at verify stays open (fixation)",
          """            for token in tokens:""", """            for token in ():"""),
-        ("src/openinterests/account/routes.py", "a stale sign-out closes the session another tab opened (B1)",
-         """        if current is not None and current != shown:""", """        if False:"""),
-        ("src/openinterests/account/routes.py", "a sign-out of the session's own address leaves it open",
-         """        if current is not None:
-            store.close(tokens[0])""", """        if False:
-            store.close(tokens[0])"""),
+        ("src/openinterests/account/sessions.py", "a stale sign-out closes the session another tab opened (B1)",
+         """            if record.get("address") == address:
+                del doc""", """            if True:
+                del doc"""),
+        ("src/openinterests/account/routes.py", "a stale sign-out answers 204, as if its session had ended (B1)",
+         """        if owner is not None and owner != shown:""", """        if False:"""),
+        ("src/openinterests/account/sessions.py", "a sign-out of the session's own address leaves it open",
+         """                del doc[digest(token)]
+                self._save""", """                pass
+                self._save"""),
+        ("src/openinterests/account/routes.py", "two session cookies: the first is signed out, 204 (security review)",
+         """        if len(tokens) > 1:""", """        if False:"""),
+        ("src/openinterests/account/sessions.py", "an unreadable store is read as no session at sign-out: 204",
+         """            doc = self._load()
+            record = doc.get(digest(token))""", """            try:
+                doc = self._load()
+            except StoreUnreadable:
+                return None
+            record = doc.get(digest(token))"""),
+        ("src/openinterests/account/routes.py", "a sign-out answer deletes the cookie, a newer session's too (Codex)",
+         """        return 204, None, []""", """        return 204, None, [("Set-Cookie", sessions.clear_cookie())]"""),
         ("src/openinterests/account/routes.py", "the sign-in routes answer in single mode",
          """    if request.mode() != request.SESSION or signin is None:""", """    if signin is None:"""),
         ("src/openinterests/account/routes.py", "verify opens a session for the message's address, unsigned",
