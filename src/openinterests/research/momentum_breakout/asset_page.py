@@ -46,8 +46,7 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
     """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
     volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
     hour. A value not read: the placeholder."""
-    pill = (f'<span class="pill {"tag opill" if side == ui.PENDING else "side short" if side == "Short" else "side"}">{h(side)}</span>'
-            if side else "")
+    pill_ = pill(side)
     if f is None:
         stats = ui.skeleton("div", cls="kst")
     else:
@@ -81,7 +80,28 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
                  + ('<div class="kmd">Market data · Mainnet</div>' if live_mark and network.two_networks() else "")
                  + '</div>')
     return (f'<div class="dh pf"><div class="hrow">{ui.logo(coin)}<div class="nm"><div class="name">'
-            f'{ui.name(coin)}-USD{pill}</div></div>{stats}</div></div>')
+            f'{ui.name(coin)}-USD{pill_}</div></div>{stats}</div></div>')
+
+
+def pill(side: "str | None") -> str:
+    """THE HEADER'S WORD WHILE A TRADE HOLDS THE ASSET: « Pending », « Long », « Short »; nothing without one."""
+    return (f'<span class="pill {"tag opill" if side == ui.PENDING else "side short" if side == "Short" else "side"}">{h(side)}</span>'
+            if side else "")
+
+
+def side_of(word: "str | None", state: dict) -> "str | None":
+    """THE HEADER'S WORD (§0septies.4; Vincent, 2026-11-10): an order without a position « Pending », as Markets says it;
+    what Markets says of the market (`word`), else the asset's own trade's side."""
+    return (ui.PENDING if word == ui.PENDING or (state.get("panel") == "prepared" and not state.get("is_strategy"))
+            else word if word in ("Long", "Short")
+            else _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
+
+
+def opened_tab(chosen, hist: str, position: str, rows) -> str:
+    """THE TAB A PAGE OPENS ON: opened from the Journal, its History (independent review, objection 3); else its
+    position, its orders open, Data."""
+    return ("History" if chosen is not None and hist else "Position" if position
+            else "Orders" if any(o["open"] for o in rows) else "Data")
 
 
 # -- the chart -----------------------------------------------------------------------------------------------------
@@ -1249,13 +1269,17 @@ if(!A||!A.matches("aside.lp[data-pane]"))return;
 function put(html){var t=document.createElement("div");t.innerHTML=html;var a=t.firstElementChild;if(!a)throw 0;A.replaceWith(a);
   [].forEach.call(a.querySelectorAll("script"),function(o){if(o.type&&o.type!=="text/javascript")return;
     var x=document.createElement("script");x.textContent=o.textContent;o.replaceWith(x);});
-  if(window.oiLive)window.oiLive();else if(window.oiRepaint)window.oiRepaint();}
+  if(window.oiLive)window.oiLive();else if(window.oiRepaint)window.oiRepaint();fin();}
+//: IN, OR GIVEN UP: said to the page that waits for it (plan A3, lot 3)
+function fin(){window.oiPaneIn=true;if(window.oiPaneDone)window.oiPaneDone();}
 //: A READ THAT STALLS ENDS AT 10 s (Codex's review: a connection held open left the place blurred for ever): asked again
 function read(){var c=window.AbortController?new AbortController():null,t=setTimeout(function(){if(c)c.abort();},10000);
-  fetch(A.dataset.pane,{cache:"no-store",signal:c?c.signal:undefined}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+  fetch(A.dataset.pane,{cache:"no-store",signal:c?c.signal:undefined}).then(function(r){
+    //: NO ACCOUNT ASKING (plan A3, lot 3): never asked again
+    if(r.status===401||r.status===403)n=5;if(!r.ok)throw r.status;return r.json();})
   .then(function(j){clearTimeout(t);if(!j||!j.html)throw 0;put(j.html);})
   .catch(function(){clearTimeout(t);if(++n<5)return setTimeout(read,1500);
-    [].forEach.call(A.querySelectorAll(".oi-sk"),function(e){if(window.oiSk)oiSk.fail(e);else e.textContent="\u2014";});});}
+    [].forEach.call(A.querySelectorAll(".oi-sk"),function(e){if(window.oiSk)oiSk.fail(e);else e.textContent="\u2014";});fin();});}
 read();})();"""
 
 
@@ -1294,11 +1318,15 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
-         order_mark=None, now_px=None, pane_url: "str | None" = None) -> str:
+         order_mark=None, now_px=None, pane_url: "str | None" = None, common: bool = False) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without) — opened from
     Strategies › Ideas (`from_ideas`), the list of ideas under the user's filters (`idea_list`, `followed`) —, the centre
     — header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
-    capture, the bases and the facts hold. `asked`: what became of the idea the address names when it is not live."""
+    capture, the bases and the facts hold. `asked`: what became of the idea the address names when it is not live.
+    `common` (plan A3, lot 3): the page for nobody — its chip's place, its ideas, ticket and tabs blurred and inert until
+    the account's view fills them (`SCRIPT`, `/api/asset/view`), its Markets column read apart (`pane_url`)."""
+    #: WAITED FOR, BLURRED AND INERT (plan A3, lot 3): what the account's view fills
+    wait = ' oi-view" aria-busy="true' if common else ""
     table, per = left if left is not None else (columns.facts(capture, bases, extra, now_ms=now_ms), None)
     #: D4 HERE TOO (independent review of L3): a late capture shows no value, said as on Markets
     stale = columns.is_stale(capture, now_ms)
@@ -1316,7 +1344,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     from . import idea_card, idea_list
     mine = [x for x in live if x["coin"] == coin]
     if from_ideas:
-        left = ('<aside class="lp">' + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
+        left = (f'<aside class="lp{wait}">' + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
                 + '<div class="board">' + idea_list.pane(live, table, strategies=strategies, states=states,
                                                          untraded=untraded, opened=(idea_card.opened(mine, idea) or {}).get("id"),
                                                          follows=followed, now_ms=now_ms) + "</div></aside>")
@@ -1335,9 +1363,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     centre = centre_table(capture, bases, extra, table, now_ms)
     f = centre.get(coin)
     #: AN ORDER WITHOUT A POSITION IS « Pending » (§0septies.4; Vincent, 2026-11-10), in the header as in Markets
-    side = (ui.PENDING if states.get(coin) == ui.PENDING or (state.get("panel") == "prepared" and not state.get("is_strategy"))
-            else states.get(coin) if states.get(coin) in ("Long", "Short")
-            else _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
+    side = side_of(states.get(coin), state)
     p = chart_payload(coin, state, candles, now_ms=now_ms, net=net)
     #: THE ASSET'S IDEAS (Trade Ideas mandate §5.1): above the trade block; the one the user came by open — on the chart,
     #: its level, stop and Target while no price of a preparation or a trade is drawn. « Use this plan » only while the
@@ -1352,7 +1378,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     rows = list(orders)
     orders, position, hist = orders_tab(state, rows), position_tab(state), history_tab(list(history), chosen=trade)
     #: OPENED FROM THE JOURNAL, ITS HISTORY FIRST (independent review, objection 3): the trade chosen, marked
-    active = ("History" if trade is not None and hist else "Position" if position else "Orders" if any(o["open"] for o in rows) else "Data")
+    active = opened_tab(trade, hist, position, rows)
     below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books,
                                    tf=(cfg.get("scope") or {}).get("tf") or "24h", extra=extra),
                   "Orders": orders, "Position": position, "History": hist}, active=active,
@@ -1367,15 +1393,18 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     body = (ui.seed_script(now_px, "test", now_ms)
             + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
             f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
-            f'<div class="dside">{block}{ticket(dict(state, now_px=now_px), f)}</div><div class="dpos">{below}</div></div></div></div>'
+            f'<div class="dside{wait}">{block}{ticket(dict(state, now_px=now_px), f)}</div><div class="dpos{wait}">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen
             + '<div class="adock" hidden><button type="button" class="go nav">Go to order ↑</button></div>'
             + f"<script>{SCRIPT}</script>")
     #: OPENED FROM IDEAS, STRATEGIES LIT (§5.1)
-    return ui.shell(f"{ui.short(coin)}", "Strategies" if from_ideas else "Markets", body, wide=True).replace('<div class="page wide">',
-                                                                            '<div class="page wide tri">', 1)
+    page = ui.shell(f"{ui.short(coin)}", "Strategies" if from_ideas else "Markets", body, wide=True,
+                    common=common).replace('<div class="page wide">', '<div class="page wide tri">', 1)
+    #: THE PAGE WAITS FOR ITS ACCOUNT'S VIEW, not for a common page's part (`ui.LIVE_JS` leaves it to `SCRIPT`)
+    return page.replace('<html lang="en" data-oi-part="wait">', '<html lang="en" data-oi-part="wait" data-oi-view>', 1) \
+        if common else page
 
 
 #: THE PAGE'S SCRIPT: the tabs; the preparation's gestures — Long · Short, Market · Limit, a price's menu (« Type a
@@ -1394,13 +1423,16 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
   document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
   ps.forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
 //: ON A PHONE, THE POSITION IS THE PANEL (review of the journeys): a page opening on its Position tab shows Data instead
-(function(){var on=document.querySelector('.btabs [data-tab="Position"].on'),d=document.querySelector('.btabs [data-tab="Data"]');
-  if(on&&d&&window.matchMedia&&window.matchMedia("(max-width:899px)").matches)d.click();})();
+function phoneData(){var on=document.querySelector('.btabs [data-tab="Position"].on'),d=document.querySelector('.btabs [data-tab="Data"]');
+  if(on&&d&&window.matchMedia&&window.matchMedia("(max-width:899px)").matches)d.click();}
 //: OPENED ON A CLOSED TRADE, THE PAGE SHOWS IT (independent review of 989672ec: on a laptop it sat under the fold): its
 //: row in History brought into view — a phone already shows History first
-(function(){var q=new URLSearchParams(location.search),r=document.querySelector('.bpanel[data-panel="History"]:not([hidden]) .td.sel');
+function toClosed(){var q=new URLSearchParams(location.search),r=document.querySelector('.bpanel[data-panel="History"]:not([hidden]) .td.sel');
   if(r&&(q.get("closed")||q.get("trade"))&&!(window.matchMedia&&window.matchMedia("(max-width:899px)").matches))
-    r.scrollIntoView({block:"center"});})();
+    r.scrollIntoView({block:"center"});}
+//: THE PAGE FOR NOBODY WAITS FOR ITS ACCOUNT'S VIEW (plan A3, lot 3: `<html data-oi-view>`): both run once it is in
+var VIEWING=document.documentElement.hasAttribute("data-oi-view");
+if(!VIEWING){phoneData();toClosed();}
 //: ONE IDEA OPEN AT A TIME (Trade Ideas mandate §5.1): another one opened is the page of that idea — its card and its
 //: lines on the chart
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea.shut .ih");if(!b)return;
@@ -1468,7 +1500,13 @@ function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true
     +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+"&ideas=1"+(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")
     +(document.getElementById("oilist")?"&list=1":"");
   var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
-  .then(function(r){return r.json();}).then(function(j){if(my===gen&&!inflight)apply(j,true);}).catch(function(){});}
+  .then(function(r){
+    //: NO ACCOUNT, OR ANOTHER THAN THE TRADER'S (plan A3, lot 3: a 403 read as a 401): a visitor's page
+    if(r.status===401||r.status===403)return visitor();
+    if(NOBODY)return location.reload();
+    if(!r.ok)throw r.status;
+    return r.json().then(function(j){if(my===gen&&!inflight){if(!FILLED)fill(j);apply(j,true);if(!FILLED)filled();}});})
+  .catch(function(){if(!FILLED)again();});}
 function after(){if(later){later=false;view();}}
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
@@ -1883,9 +1921,11 @@ function refresh(){return fetch("/api/strategies/assisted",{method:"POST",header
       else if(o[k]){var b=P.querySelector('[data-menu="'+k+'"]');if(b&&b.dataset.v){c[k]=b.dataset.v;c[k+"_from"]=o[k].words||o[k].name;
         c[k+"_opt"]={name:o[k].name,unit:o[k].unit,close_ms:f[k].close_ms};if(o[k].move)c[k+"_opt"].move=o[k].move;c[k+"_why"]=f[k].why;}}});
     if(Object.keys(c).length)return post(c,null);}).catch(function(){});}
-if(P.dataset.opts){if(stale())refresh();var next=Object.keys(opts()).map(function(k){var s=STEP[opts()[k].unit];
+//: AT THE PAGE'S READ — its account's view's, on the page for nobody (plan A3, lot 3)
+function checkOpts(){if(!P.dataset.opts)return;if(stale())refresh();var next=Object.keys(opts()).map(function(k){var s=STEP[opts()[k].unit];
   return (Math.floor(Date.now()/s)+1)*s-Date.now();}).sort(function(a,b){return a-b;})[0];
   if(next!==undefined)setTimeout(refresh,next+5000);}
+if(!VIEWING)checkOpts();
 //: THE POSITION'S WIZARD (arbitrage K): its price or its part, then the review old → new, then Confirm — the page under
 //: it does not move; Cancel or × sends nothing
 var W=null;function wclose(keep){if(W){W.remove();W=null;}if(keep)gesture("move_keep",{});}
@@ -1989,7 +2029,7 @@ setInterval(function(){view();var el=document.getElementById("oichart");if(el&&e
 setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible")view();},10000);
 //: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
 //: candles read once at the page's opening, so that the menu opens on them
-warm();originMarks();
+if(!VIEWING){warm();originMarks();}
 //: A UNIT CHOSEN ON THE CHART: its levels read then, before a window asks them; a Fib chosen on it marked again
 //: THE LAST UNIT CHOSEN IS THE NEXT CHART'S (Vincent's test, 2026-11-08: « c'est le dernier choix que j'ai fait sur le
 //: chart qui devient la valeur par défaut »): kept in this browser, applied at the opening
@@ -2020,8 +2060,35 @@ function visit(again){var prev=null;try{prev=sessionStorage.getItem("oi.visit");
     //: never showed (consolidated review of #1227); its revision then the view's own
     .then(function(j){clearTimeout(t);if(j&&j.ok){if(j.rev!=null)BASE=String(j.rev);return free(true);}
       acting=false;view().then(function(){free(true);});}).catch(function(){clearTimeout(t);free(false);});}
-visit(false);
-window.addEventListener("pageshow",function(e){if(e.persisted)visit(true);});
+//: THE PAGE FOR NOBODY FILLED BY ITS ACCOUNT'S VIEW (plan A3, lot 3): read at once — the chip, the header's word and the
+//: strategy's line, the tab the page opens on, Data's period, then the ticket, the tabs, the ideas and the chart's lines
+//: as every view draws them (`apply`); blurred and inert until then. A visitor's (401, 403): no chip, no ticket, no
+//: Portfolio tab. Unanswered: asked again, the ticket kept blurred — never a preparation shown that the desk does not hold
+var H0=document.documentElement,FILLED=!VIEWING,NOBODY=false,TRIES=0;
+var PANED=!document.querySelector("aside.lp[data-pane]")||!!window.oiPaneIn;
+window.oiPaneDone=function(){PANED=true;done();};
+function done(){if(!H0.hasAttribute("data-oi-view")&&PANED&&H0.getAttribute("data-oi-part")==="wait")H0.removeAttribute("data-oi-part");}
+function frag(html){var t=document.createElement("template");t.innerHTML=html||"";return t.content;}
+function unblur(){[].forEach.call(document.querySelectorAll(".oi-view"),function(e){e.classList.remove("oi-view");e.removeAttribute("aria-busy");});
+  H0.removeAttribute("data-oi-view");}
+function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWith(frag(j.chip));
+  var n=document.querySelector(".dh .name");if(n&&j.pill){var o=n.querySelector(".pill");if(o)o.remove();n.appendChild(frag(j.pill));}
+  var g=document.querySelector(".dchart .sigl");if(g)g.remove();var dh=document.querySelector(".dchart .dh");
+  if(dh&&j.signal)dh.after(frag(j.signal));
+  var dg=document.querySelector(".dgrid");if(dg)dg.classList.toggle("hfirst",j.active==="History");
+  if(j.active)[].forEach.call(document.querySelectorAll(".btabs [data-tab]"),function(b){b.classList.toggle("on",b.dataset.tab===j.active);
+    var pn=document.querySelector('.bpanel[data-panel="'+b.dataset.tab+'"]');if(pn)pn.hidden=b.dataset.tab!==j.active;});
+  var l=document.querySelector(".dlist");if(l&&j.tf){l.dataset.period=j.tf;
+    l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x.dataset.p===j.tf?"true":"false");});}}
+function filled(){FILLED=true;unblur();if(window.oiRepaint)window.oiRepaint();phoneData();toClosed();warm();originMarks();checkOpts();
+  visit(false);done();}
+function visitor(){if(FILLED&&!NOBODY)return location.reload();if(NOBODY)return;NOBODY=true;FILLED=true;
+  [].forEach.call(document.querySelectorAll("[data-oi-chip],#oiprep,.adock,[data-use]"),function(e){e.remove();});
+  [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
+  unblur();done();}
+function again(){if(++TRIES<5)setTimeout(view,1500);}
+if(VIEWING){view();setTimeout(function(){H0.removeAttribute("data-oi-part");},3000);}else visit(false);
+window.addEventListener("pageshow",function(e){if(e.persisted&&FILLED&&!NOBODY)visit(true);});
 if(K&&KB&&window.IntersectionObserver){
   KB.addEventListener("click",toBlock);
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the

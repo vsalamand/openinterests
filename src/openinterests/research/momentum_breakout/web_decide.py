@@ -192,7 +192,8 @@ def _routes() -> dict:
     account, on its own files; every page, view and press of a trade only the account whose trader this service drives.
     A route this table does not name is not found."""
     from openinterests.account.request import MARKET, OWN, TRADER
-    get = {**dict.fromkeys((ASSET_PAGE_PATH, ASSET_VIEW_PATH, ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER),
+    #: AN ASSET'S PAGE IS THE MARKET'S, FOR ANYONE (plan A3, lot 3): its account's part the view's (`ASSET_VIEW_PATH`)
+    get = {**dict.fromkeys((ASSET_VIEW_PATH, ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER), ASSET_PAGE_PATH: MARKET,
            **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PANE_PATH, PART_PATH), OWN),
            #: THE PRICES KEPT WARM ARE THE MARKET'S, FOR ANYONE (plan A3, lot 3; review of the plan, blocker 2)
            asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET}
@@ -1239,17 +1240,23 @@ class Desk:
 
     def asset_page(self, slug, origin=None, trade=None, idea=None, closed=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
-        minute's render says of each market, the asset's state; None for an address that names no market."""
+        minute's render says of each market, the asset's state; None for an address that names no market. FOR NOBODY
+        (plan A3, lot 3; `account_files.nobody`, the route's own pass): the market's alone — the same bytes for every
+        account and a visitor —, its account's part read by the page (`/api/asset/view`, `/api/asset/pane`)."""
+        from . import account_files, profile, ui
         root = Path(self.service._momentum)
         coin = self.coin_of(slug)
         if coin is None:
             return None
+        common = account_files.nobody()
         #: THE PAGE IS A DISPLAY (Vincent, 2026-11-03): Testnet's prices from the few-seconds cache the pages keep warm
-        from . import profile, ui
-        #: ITS ACCOUNT CHIP AND ITS DOT, as every page of the minute's render (Portfolio mandate rev. 3 §1.1)
-        with self.service.display_reads(), ui.account(self._account(), profile.risk_steps(root)):
+        #: ITS ACCOUNT CHIP AND ITS DOT, as every page of the minute's render (Portfolio mandate rev. 3 §1.1) — for nobody,
+        #: its place (`ui.CHIP_SLOT`), the chip the view's
+        with self.service.display_reads(), (nullcontext() if common else
+                                             ui.account(self._account(), profile.risk_steps(root))):
             self._prime(coin)
-            page = self._asset_page(coin, root, origin, trade, idea, closed)
+            page = (self._common_asset_page(coin, root, origin, idea) if common else
+                    self._asset_page(coin, root, origin, trade, idea, closed))
         return ui.seed_now(page, int(self.clock() * 1000))
 
     def _asset_page(self, coin, root, origin, trade, idea=None, closed=None) -> str:
@@ -1301,6 +1308,40 @@ class Desk:
                                #: ITS MARKETS COLUMN READ APART WHILE ITS FIGURES ARE NOT READY (2026-11-15)
                                pane_url=(None if from_ideas or left[1] is not None else
                                          f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"))
+
+    def _common_asset_page(self, coin, root, origin, idea) -> str:
+        """THE ASSET'S PAGE FOR NOBODY (plan A3, lot 3): the market's alone — its header, chart, Data, ideas — at the
+        product's setting; its ticket a preparation's place, its tabs empty, its Markets column read apart, all blurred
+        and inert until the account's view fills them. Nothing of an account read: no personal file, no account's read."""
+        from openinterests.market.spot import lists
+        from . import asset_page, chart, columns, network
+        now_ms = int(self.clock() * 1000)
+        cap, bases, extra, left = self._left_table(root, now_ms, per=False)
+        books = " ".join(f"{v}:{pair}" for v, (pair, _scale) in sorted(lists.sources(coin).items()))
+        from_ideas = origin == "ideas"
+        try:
+            o = int(origin) if origin not in (None, "") and not from_ideas else None
+        except (TypeError, ValueError):
+            o = None
+        live = self._traded_here()
+        off = frozenset(c for c in (*left[0], coin) if c not in live) if live is not None else frozenset()
+        with _lap("ideas"):
+            ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
+        with _lap("candles"):
+            candles = chart.load_candles(root, coin)
+        #: A PREPARATION'S PLACE, nobody's: the ticket a page opens on, its figures unread
+        state = {"coin": coin, "panel": "prepare", "draft": {"coin": coin, "direction": "long", "kind": "market"},
+                 "rev": 0, "now": None, "figures": None, "why": None}
+        with _lap("render"):
+            return asset_page.page(coin, capture=cap, bases=bases, config=columns.default(), origin=o, states={},
+                                   history=(), orders=(), trade=None, extra=extra, left=left, hrefs={}, state=state,
+                                   candles=candles, now_ms=now_ms, net="test" if network.shown() else "main", off=off,
+                                   cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
+                                   ideas=ideas, idea=idea, asked=None, ended=None, from_ideas=from_ideas, followed=None,
+                                   order_mark=self._order_mark(coin, live), now_px=self._now_px(coin),
+                                   pane_url=(None if from_ideas else
+                                             f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"),
+                                   common=True)
 
     def asset_pane(self, coin, origin=None) -> dict:
         """THE ASSET PAGE'S MARKETS COLUMN, READ APART (`PANE_PATH`): the same column the page carries when its figures
@@ -1715,10 +1756,25 @@ class Desk:
             if opened and not p.get("held"):
                 p = dict(p, held=idea_card.lines(opened))
         #: THE TICKET AS THE PAGE DRAWS IT, its « Funding » row included (served a77eac4f, 2026-11-14: gone at a redraw)
-        cap, bases, extra, (table, _per) = self._left_table(Path(self.service._momentum), now_ms)
+        root = Path(self.service._momentum)
+        cap, bases, extra, (table, _per) = self._left_table(root, now_ms)
         row = asset_page.centre_table(cap, bases, extra, table, now_ms).get(coin)
+        hist = asset_page.history_tab(history, chosen=chosen)
+        #: WHAT THE PAGE FOR NOBODY TAKES AT ITS OPENING (plan A3, lot 3), as the account's page drew it: the chip and its
+        #: dot, the header's word, the strategy's line, the tab it opens on, Data's period — the account's setting
+        from . import columns, profile, ui
+        try:
+            word = (json.loads((mine(root) / MARKET_STATES).read_text()).get("words") or {}).get(coin)
+        except (OSError, ValueError, AttributeError):
+            word = None
+        with ui.account(self._account(), profile.risk_steps(root)):
+            chip = ui.account_chip(network.shown())
         return {"state": st, "panel": asset_page.ticket(dict(st, now_px=self._now_px(coin)), row), "chart": p, **said,
-                "panes": {"Orders": orders, "Position": position, "History": asset_page.history_tab(history, chosen=chosen)},
+                "chip": chip, "pill": asset_page.pill(asset_page.side_of(word, st)),
+                "signal": asset_page.signal_line(st.get("strategy"), now_ms),
+                "active": asset_page.opened_tab(chosen, hist, position, rows),
+                "tf": (columns.load(root).get("scope") or {}).get("tf") or "24h",
+                "panes": {"Orders": orders, "Position": position, "History": hist},
                 #: ASKED WITH THE PAGE'S ADDRESS: its History marks the trade opened, and the page draws it
                 "kept": closed is not None or trade is not None,
                 "counts": {"Orders": sum(1 for r in rows if r["open"]), "Position": 1 if position else 0,
@@ -3180,7 +3236,8 @@ def _handler(desk: Desk):
                 q = parse_qs(url.query)
                 timing = (q.get("timing") or [""])[0] == "1"
                 try:
-                    with (laps() if timing else nullcontext({})) as got:
+                    #: RENDERED FOR NOBODY, WHOEVER ASKS (plan A3, lot 3): the same bytes for every account and a visitor
+                    with (laps() if timing else nullcontext({})) as got, account_files.common():
                         t0 = time.perf_counter()
                         with _lap("testnet_prime"):
                             desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))

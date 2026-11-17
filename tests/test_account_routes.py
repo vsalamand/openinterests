@@ -36,7 +36,7 @@ ORIGIN = "http://localhost:8787"
 
 #: THE DESK'S ROUTES AND WHOM EACH ANSWERS — written by hand, compared with the handler's code
 DESK = {
-    (GET, W.ASSET_PAGE_PATH): R.TRADER, (GET, W.ASSET_VIEW_PATH): R.TRADER, (GET, W.ASSET_PATH): R.TRADER,
+    (GET, W.ASSET_PAGE_PATH): R.MARKET, (GET, W.ASSET_VIEW_PATH): R.TRADER, (GET, W.ASSET_PATH): R.TRADER,
     (GET, W.STATE_PATH): R.TRADER, (GET, W.PAGES_PATH): R.TRADER,
     (GET, W.RISK_PAGE_PATH): R.OWN, (GET, W.STEPS_PATH): R.OWN, (GET, W.WARM_PATH): R.MARKET,
     (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.OWN, (GET, W.PART_PATH): R.OWN,
@@ -214,6 +214,10 @@ def test_each_desk_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(desk_
     #: B: the trader's routes refused; its own and the market's answered — nothing of A in them, nothing of A written;
     #: the pages' read counters (plan A3, lot 4a: units and a source, no account) aside
     from openinterests.research.momentum_breakout import network
+    if path == W.ASSET_PAGE_PATH:                       # the market the page names, captured (plan A3, lot 3)
+        from openinterests.market import capture
+        capture.append(s.tn.sc.root, {"t_ms": s.tn.sc.t * 1000 - 60_000,
+                                      "ctx": {"COINA": ["1000", "3.45", "3.45", "0.00001", "100000"]}})
     but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads" / network.current())
     before = _tree(s.base, but=but)
     status, text = _call(s.port, method, url, cookie=s.cookies["B"], body=body())

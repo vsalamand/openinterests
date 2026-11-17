@@ -279,6 +279,9 @@ ORDER_PATH_SUITES = [
     "tests/test_common_pages.py",
     #: THE PRICES KEPT WARM, THE MARKET'S FOR ANYONE (plan A3, lot 3)
     "tests/test_warm_market.py",
+    #: AN ASSET'S PAGE FOR NOBODY, ITS ACCOUNT'S PART THE VIEW'S (plan A3, lot 3; the second in a browser)
+    "tests/test_asset_page_common.py",
+    "tests/test_asset_page_fill.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_networks.py",
@@ -6862,7 +6865,7 @@ ORDER_PATH_MUTATIONS = [
      "new": """        if account:"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
      "what": "A3-3: anyone's warm names any coin: a read and a cache entry per value sent (security review of 98d60ec6)",
-     "old": """                coin = coin if coin and desk.listed(coin) else """"", "new": """                coin = coin"""},
+     "old": '                coin = coin if coin and desk.listed(coin) else ""', "new": "                coin = coin"},
     {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
      "what": "A3-3: warm reads unbounded at once",
      "old": """ or key in warming or len(warming) >= WARM_JOBS:""", "new": """ or key in warming:"""},
@@ -6872,6 +6875,23 @@ ORDER_PATH_MUTATIONS = [
     {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
      "what": "A3-3: a failed warm read asked again at once by anyone",
      "old": """                failed[key] = parse_utc(self._now()) * 1000""", "new": """                pass"""},
+    # -- plan A3, lot 3: an asset's page for nobody (`tests/test_asset_page_common.py`, `test_asset_page_fill.py`) --
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "A3-3: an asset's page kept the trader's route: another account and a visitor refused it",
+     "old": """PAGES_PATH), TRADER), ASSET_PAGE_PATH: MARKET,""", "new": """PAGES_PATH), TRADER), ASSET_PAGE_PATH: TRADER,"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "A3-3: an asset's page rendered for the account asking: A's ticket and words in the bytes B gets",
+     "old": """                    with (laps() if timing else nullcontext({})) as got, account_files.common():""",
+     "new": """                    with (laps() if timing else nullcontext({})) as got:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "A3-3: the page for nobody rendered as an account's: a personal file asked for everybody's page",
+     "old": """        common = account_files.nobody()""", "new": """        common = False"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/asset_page.py",
+     "what": "A3-3: the ticket answers a tap before its account's view: a gesture on a preparation never shown",
+     "old": "    wait = ' oi-view\" aria-busy=\"true' if common else \"\"", "new": '    wait = ""'},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/asset_page.py",
+     "what": "A3-3: another account than the trader's (403) left before a blurred ticket, never a visitor's page",
+     "old": """    if(r.status===401||r.status===403)return visitor();""", "new": """    if(r.status===401)return visitor();"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

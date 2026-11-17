@@ -214,7 +214,7 @@ body.detail{padding-bottom:0}
 @keyframes oisk{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @media (prefers-reduced-motion:reduce){.oi-sk{animation:none}}
 /* A COMMON PAGE'S ACCOUNT PART, WAITED FOR (plan A3, lot 2): blurred and inert at the product's setting; the chip's place */
-.oi-part{filter:blur(4px);pointer-events:none;user-select:none}
+.oi-part,.oi-view{filter:blur(4px);pointer-events:none;user-select:none}
 .achk{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 8px 0 12px;border:1px solid transparent;
  border-radius:999px;font-size:var(--oi-fs-sm);white-space:nowrap}.achk .ich{width:16px;height:16px;visibility:hidden}
 .top{display:flex;align-items:center;gap:10px;padding:14px 16px 0;min-height:30px}
@@ -947,7 +947,8 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
 //: `oiInPlace`), then read again. No session (401, 403): a visitor's page — no chip, no Portfolio tab. No answer within
 //: 3 s (the desk down, a 5xx, slow): the product's setting unblurred, the chip's place kept empty; asked again each
 //: minute, as every page
-(function(){var H=document.documentElement;if(H.getAttribute("data-oi-part")!=="wait")return;
+//: AN ASSET'S PAGE WAITS FOR ITS ACCOUNT'S VIEW, NOT FOR THIS PART (`<html data-oi-view>`, plan A3, lot 3): its own
+(function(){var H=document.documentElement;if(H.getAttribute("data-oi-part")!=="wait"||H.hasAttribute("data-oi-view"))return;
 var K=null,seq=0,first=true,took=false,NOBODY=false,WAIT=3000,O=window.oiColumns,PG=window.oiOwnPart,R0=O&&O.refresh;
 function off(){H.removeAttribute("data-oi-part");[].forEach.call(document.querySelectorAll(".oi-part"),function(e){
   e.classList.remove("oi-part");e.removeAttribute("aria-busy");e.removeAttribute("inert");});}
