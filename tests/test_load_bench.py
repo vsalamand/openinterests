@@ -382,3 +382,23 @@ def test_the_second_environments_hourly_passes_can_be_offset_on_the_bench_only()
     assert units.offset("OnCalendar=*-*-* *:50:00 UTC", 30) == "OnCalendar=*-*-* *:20:00 UTC"
     with pytest.raises(ValueError):
         units.units(deploy, envs=["a"], bench="/b", slice_bytes=1, offset_b=30)
+
+
+def test_clean_forgets_the_bench_timers_last_passes(tmp_path, monkeypatch):
+    """FOUND BY THE SECOND L1 RUN (2026-11-17): the hourly facts timer is `Persistent=true`; its stamp, kept by systemd
+    under /var/lib/systemd/timers, outlived `clean`, and the next preparation's timer caught up its « missed » pass at
+    the start of the run — the second environment's pass ran at 12:59, not at :20. A cleaned bench forgets them."""
+    stamps, run, root = tmp_path / "timers", tmp_path / "run", tmp_path / "bench"
+    for d in (stamps, run, root):
+        d.mkdir()
+    for name in ("stamp-openinterests-markets-facts.timer", "stamp-openinterests-b-markets-facts.timer",
+                 "stamp-apt-daily.timer"):
+        (stamps / name).touch()
+    (root / "prepared.json").write_text(json.dumps({"units": ["openinterests-markets-facts.timer"]}))
+    monkeypatch.setattr(bench, "STAMPS", stamps)
+    monkeypatch.setattr(bench, "RUN", run)
+    monkeypatch.setattr(bench, "BENCH", str(root))
+    monkeypatch.setattr(bench.subprocess, "run", lambda *a, **kw: None)
+    bench.clean(None)
+    assert sorted(p.name for p in stamps.iterdir()) == ["stamp-apt-daily.timer"]
+    assert not root.exists()

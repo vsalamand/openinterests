@@ -30,6 +30,8 @@ import snapshot as snap  # noqa: E402
 import units as un  # noqa: E402
 
 BENCH, CG, RUN = "/srv/oi-bench", Path("/sys/fs/cgroup/oibench.slice"), Path("/run/systemd/system")
+#: WHERE SYSTEMD KEEPS A `Persistent=true` TIMER'S LAST PASS: it outlives the units written under /run
+STAMPS = Path("/var/lib/systemd/timers")
 PERMANENT = ("approval", "strategy-editor", "dashboard")
 #: THE THRESHOLDS (plan §5), committed before the first run; changed only by a commit before a trial
 THRESHOLDS = {"cpu": "an hour's units x the pessimistic factor <= 50 % of 3 600 s; a render within its minute",
@@ -433,12 +435,17 @@ def _memory_max(p: Path):
 
 
 def clean(_o) -> None:
-    ours = _bench_units() if Path(BENCH, "prepared.json").exists() else []
+    refuse_machine()                                     # production's timers keep stamps of the same names
+    ours =_bench_units() if Path(BENCH, "prepared.json").exists() else []
     subprocess.run(["systemctl", "stop", *ours])
     for u in ours:
         Path(RUN, u).unlink(missing_ok=True)
     subprocess.run(["systemctl", "daemon-reload"])
     subprocess.run(["ip", "netns", "del", un.NETNS])
+    #: THE TIMERS' LAST PASSES FORGOTTEN (second L1 run): the facts timer is `Persistent=true`, and a stamp kept from a
+    #: former preparation made the next one catch up a « missed » pass at the start of its run
+    for stamp in STAMPS.glob("stamp-openinterests-*"):
+        stamp.unlink(missing_ok=True)
     shutil.rmtree(BENCH, ignore_errors=True)
 
 
