@@ -269,6 +269,8 @@ ORDER_PATH_SUITES = [
     "tests/test_account_routes.py",
     #: THE ACCOUNT'S PART OF A COMMON PAGE, ITS OWN REQUEST'S (plan A3, lot 1)
     "tests/test_account_part.py",
+    #: THE PAGES' READS COUNTED PER NETWORK, NEVER WAITED FOR (plan A3, lot 4a)
+    "tests/test_page_reads_counted.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_networks.py",
@@ -6707,6 +6709,30 @@ ORDER_PATH_MUTATIONS = [
          """        got = {k: self.headers.get_all(k) for k in names}""", """        got = {k: [self.headers[k]] for k in names if self.headers.get(k)}"""),
         ("scripts/machine/dashboard_server.py", "a response carries no framing headers",
          """        for k, v in FRAMING:""", """        for k, v in ():"""))),
+    # -- plan A3, lot 4a: the pages' reads counted per network, never waited for (`tests/test_page_reads_counted.py`) --
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/candles.py",
+     "what": "A3-4a: a page read waits on the budget (count turned into spend)",
+     "old": """source).count(w, wait=False)""", "new": """source).spend(w)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/candles.py",
+     "what": "A3-4a: a page read waits for its window's lock (Codex adversarial review of dcda53fb)",
+     "old": """source).count(w, wait=False)""", "new": """source).count(w)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/candles.py",
+     "what": "A3-4a: the pages' reads of both networks counted in one window (the network ignored)",
+     "old": """SharedPacer(Path(root) / "reads" / network.current(), source)""",
+     "new": """SharedPacer(Path(root) / "reads" / "pages", source)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/candles.py",
+     "what": "A3-4a: the pages' reads counted in the spenders' window: the capture waits for the pages",
+     "old": """SharedPacer(Path(root) / "reads" / network.current(), source)""",
+     "new": """SharedPacer(Path(root) / "reads", source)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "A3-4a: a desk request's read outside the display is not counted (Codex adversarial review of aca5969a)",
+     "old": """            if _PAGE.get():
+                from ...momentum_breakout import candles as cd""", "new": """            if False:
+                from ...momentum_breakout import candles as cd"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "A3-4a: a press's display read is counted as a page's (Codex adversarial review of 50cfc458)",
+     "old": """            if _PRESS.get() is None:                             # A PAGE'S READ""",
+     "new": """            if True:                             # A PAGE'S READ"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

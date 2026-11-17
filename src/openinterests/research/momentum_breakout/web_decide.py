@@ -3097,10 +3097,17 @@ def _handler(desk: Desk):
                 return run()
 
         def do_GET(self):
-            return self._serve("GET", self._get)
+            with self._page():
+                return self._serve("GET", self._get)
 
         def do_POST(self):
-            return self._serve("POST", self._pressed)
+            with self._page():
+                return self._serve("POST", self._pressed)
+
+        def _page(self):
+            """A REQUEST'S READS ARE ITS PAGE'S, counted (plan A3, lot 4a); a press's keep their own scope, uncounted."""
+            scope = getattr(desk.service, "page_reads", None)
+            return scope("page") if scope else nullcontext()
 
         def _send(self, code, body):
             data = json.dumps(body).encode()

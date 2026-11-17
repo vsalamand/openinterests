@@ -189,6 +189,9 @@ _PRESS: "ContextVar[dict | None]" = ContextVar("openinterests_press", default=No
 #: A WEB CONFIRM'S FIGURES, its request's own (plan A2, lot L3): set for one press in that request's thread — never seen
 #: by a Telegram press nor by another account's request
 _WEB_QUOTE: "ContextVar[tuple | None]" = ContextVar("openinterests_web_quote", default=None)
+#: THE PAGE A READ IS MADE FOR (plan A3, lot 4a): set by the desk for its request, by a warm job for its read — counted
+#: under it in its network's page window (`candles.page_read`); a press's reads never (their own scope)
+_PAGE: "ContextVar[str | None]" = ContextVar("openinterests_page", default=None)
 
 
 class Service:
@@ -386,6 +389,9 @@ class Service:
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key) if self._display else None
         if got is None or now_ms - got[0] > TESTNET_FRESH_MS:
+            if _PRESS.get() is None:                             # A PAGE'S READ, COUNTED (plan A3, lot 4a); a press's
+                from ...momentum_breakout import candles as cd   # never (Codex adversarial review of 50cfc458)
+                cd.page_read(self._momentum, body, "display")
             got = (now_ms, self._reader(body))
             self._testnet_seen[key] = got
         return got[1]
@@ -521,7 +527,8 @@ class Service:
 
         def job():
             try:
-                self._testnet_seen[key] = (parse_utc(self._now()) * 1000, self._testnet_info(body))
+                with self.page_reads("warm"):
+                    self._testnet_seen[key] = (parse_utc(self._now()) * 1000, self._testnet_info(body))
             except Exception:                               # noqa: BLE001 — the next page reads it itself
                 log.warning("warming Testnet's prices failed", exc_info=True)
             finally:
@@ -537,11 +544,27 @@ class Service:
             #: serves again for TESTNET_FRESH_MS — a press never, it has its own scope
             if self._display:
                 return self._display_read(body)
+            if _PAGE.get():
+                from ...momentum_breakout import candles as cd
+                cd.page_read(self._momentum, body, _PAGE.get())
             return self._reader(body)
         key = json.dumps(body, sort_keys=True)
         if key not in shared:
             shared[key] = self._reader(body)
         return shared[key]
+
+    def page_reads(self, source: str):
+        """THE READS MADE WHILE IT HOLDS ARE A PAGE'S, counted under `source` (plan A3, lot 4a) — a press's excepted."""
+        import contextlib
+
+        @contextlib.contextmanager
+        def scope():
+            token = _PAGE.set(source)
+            try:
+                yield
+            finally:
+                _PAGE.reset(token)
+        return scope()
 
     def press_reads(self):
         """ONE PRESS'S READS: each Testnet answer read afresh once, then shared until the press ends."""
