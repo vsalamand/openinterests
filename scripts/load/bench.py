@@ -53,7 +53,9 @@ def address(i: int) -> str:
 def prepare(o) -> None:
     refuse_machine()
     repo, bench, envs = Path(__file__).resolve().parents[2], Path(BENCH), o.envs.split(",")
-    shutil.rmtree(bench, ignore_errors=True)
+    #: ONE PREPARATION AT A TIME: a former one's processes, cgroups and namespace would mix into this one's measures
+    if bench.exists() or list(RUN.glob("oibench*")) or un.NETNS in sh("ip", "netns", "list"):
+        raise SystemExit("bench: a preparation exists — `bench.py clean` first")
     (bench / "registry").mkdir(parents=True)
     fixtures = bench / "fixtures"
     with tarfile.open(o.snapshot) as t:
@@ -94,9 +96,9 @@ def prepare(o) -> None:
         f"--registry {bench}/registry/requests.jsonl --latency {o.latency}\n")
     for name, text in files.items():
         (RUN / name).write_text(text)
-    if un.NETNS not in sh("ip", "netns", "list"):
-        sh("ip", "netns", "add", un.NETNS)
+    sh("ip", "netns", "add", un.NETNS)
     sh("ip", "-n", un.NETNS, "link", "set", "lo", "up")
+    loopback_only()
     sh("systemctl", "daemon-reload")
     sh("systemctl", "start", "oibench-fake.service")
     for env in envs:                                     # the paper journal, written under the guard (`seed_paper`)
@@ -149,6 +151,16 @@ def _stat(p: Path) -> dict:
         return {}
 
 
+def loopback_only() -> list:
+    """THE NAMESPACE HAS ONE INTERFACE, ITS LOOPBACK, AND NO ROUTE BEYOND IT — checked, never assumed."""
+    links = [x.split(":")[1].strip() for x in sh("ip", "-n", un.NETNS, "-o", "link").splitlines()]
+    routes = [r for r in (sh("ip", "-n", un.NETNS, "route") + sh("ip", "-n", un.NETNS, "-6", "route")).splitlines()
+              if " dev lo " not in f"{r} "]
+    if links != ["lo"] or routes:
+        raise SystemExit(f"bench: the namespace reaches beyond loopback ({links}, {routes!r})")
+    return links
+
+
 def _bench_units() -> list:
     """THE BENCH'S OWN UNITS, as `prepare` recorded them — the only ones `run` and `clean` stop, on a bench only."""
     refuse_machine()
@@ -161,6 +173,7 @@ def run(o) -> None:
     if Path(BENCH, "ran").exists():                      # a slice's peak is a run's: one run per preparation
         raise SystemExit("bench: already run — prepare again")
     Path(BENCH, "ran").touch()
+    netns = loopback_only()
     t0 = time.time()
     sh("systemctl", "start", "oibench-fake.service")
     for env in prep["envs"]:
@@ -207,6 +220,7 @@ def run(o) -> None:
     result.update(drain_s=t1 - drain, unfinished=busy)
     result["isolation"]["production_dirs_after"] = [p for p in ("/etc/openinterests", "/var/lib/openinterests")
                                                     if Path(p).exists()]
+    result["isolation"]["netns_links"] = netns
     result["invalid"] = verdict(result)
     Path(o.out).write_text(json.dumps(result, indent=1))
     print(json.dumps({k: result[k] for k in ("memory", "isolation")}, indent=1))
@@ -225,6 +239,7 @@ def verdict(result: dict) -> list:
     why += [f"failed: {u}" for u in iso["failed"]] + [f"guard missing: {u}" for u in iso["guard_missing"]]
     why += ["connection refused"] * bool(iso["refused"]) + ["request unknown"] * bool(iso["unknown"])
     why += [f"production directory: {p}" for p in iso.get("production_dirs_after", [])]
+    why += ["namespace beyond loopback"] * (iso.get("netns_links", ["lo"]) != ["lo"])
     why += [f"stopped for memory: {s}" for s, v in result["memory"]["slices"].items()
             if v.get("events", {}).get("oom_kill")]
     for env in result["prepared"]["envs"]:
@@ -330,6 +345,7 @@ def clean(_o) -> None:
         Path(RUN, u).unlink(missing_ok=True)
     subprocess.run(["systemctl", "daemon-reload"])
     subprocess.run(["ip", "netns", "del", un.NETNS])
+    shutil.rmtree(BENCH)
 
 
 #: THE MEMORY NOT REPLAYED, READ ON THE VPS (plan §4): every second for a minute, the kernel's own (unreclaimable slab,
