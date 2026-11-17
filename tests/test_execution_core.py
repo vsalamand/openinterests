@@ -927,6 +927,25 @@ def test_the_mutation_campaign_still_applies_to_this_code():
     assert mutate_execution.check_anchors() == []
 
 
+def test_a_mutation_that_does_not_compile_is_refused_by_the_check(tmp_path, monkeypatch):
+    """UNE MUTATION QUI NE COMPILE PAS N'EST PAS UN DÉFAUT REMIS : la suite
+    tombe à l'import, la campagne la compte « tuée », et rien n'a été jugé.
+    Deux mutations du catalogue l'étaient (2026-11-17) ; `--check` et le
+    départ de la campagne les refusent désormais."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import mutate_execution
+
+    (tmp_path / "m.py").write_text(
+        "def f():\n    try:\n        x = 1\n    except Exception:\n        pass\n", encoding="utf-8")
+    brisee = {"property": "T", "file": "m.py", "what": "brisée",
+              "old": "        x = 1", "new": "        pass\n    x = 1"}
+    saine = {"property": "T", "file": "m.py", "what": "saine",
+             "old": "        pass", "new": "        raise"}
+    monkeypatch.setattr(mutate_execution, "MUTATIONS", [brisee, saine])
+    problems = mutate_execution.stale_anchors(tmp_path)
+    assert len(problems) == 1 and "brisée" in problems[0] and "ne compile pas" in problems[0], problems
+
+
 # LA FRAÎCHEUR DE L'ARTEFACT N'EST PLUS UNE CONDITION DE LA SUITE
 # (réforme du 2026-09-21, décision Vincent) : `docs/machine/MUTATION-
 # EXECUTION.json` est un RAPPORT produit avant le premier capital réel, avant

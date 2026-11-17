@@ -3163,9 +3163,16 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": Q,
      "what": "une levée pendant la construction échappe au contrat",
-     "old": """            ligne = {"event": PUBLIEE,""",
-     "new": """            pass
-        ligne = {"event": PUBLIEE,"""},
+     #: LA LIGNE CONSTRUITE AVANT LA CAPTURE, hors du `try` : une levée de sa
+     #: construction n'atteint plus le constat (l'ancienne forme laissait le
+     #: `return` indenté sous une ligne désindentée — une SyntaxError, que la
+     #: suite « tuait » à l'import sans rien juger)
+     "old": """        try:                                    # (c)""",
+     "new": """        ligne = {"event": PUBLIEE,
+                 "intention_id": enregistree["intention_id"],
+                 "nonce": enregistree["nonce"],
+                 "decision_sha256": enregistree["sha"]}
+        try:                                    # (c)"""},
 
     {"property": "L4", "file": Q,
      "what": "le constat republie au lieu de relire",
@@ -3436,8 +3443,12 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": L,
      "what": "la décision n'est plus publiée après avoir été écrite",
-     "old": "        publiee = self._publieur.publish({\"intention_id\": ecrite[\"intention_id\"],",
-     "new": "        publiee = {\"intention_id\": ecrite[\"intention_id\"],"},
+     #: L'APPEL ENTIER, ses deux lignes : l'ancienne forme ôtait l'ouverture
+     #: de l'appel et laissait sa fermeture `})` — une SyntaxError
+     "old": """        publiee = self._publieur.publish({"intention_id": ecrite["intention_id"],
+                                          "sha": ecrite["sha"]})""",
+     "new": """        publiee = {"intention_id": ecrite["intention_id"],
+                                          "sha": ecrite["sha"]}"""},
 
     {"property": "L4", "file": L,
      "what": "une clé présente et nulle passe pour un champ",
@@ -7306,6 +7317,18 @@ def stale_anchors(repo: Path = REPO) -> list:
                 f"mutation {n} ({mutation['property']} — "
                 f"{mutation['what']}) : ancre trouvée {found} fois dans "
                 f"{path}, il en faut exactement une")
+            continue
+        #: UNE MUTATION QUI NE COMPILE PAS N'EST PAS UN DÉFAUT REMIS : la
+        #: suite tombe à l'import et la campagne la compte « tuée » sans
+        #: avoir rien jugé (deux du catalogue l'étaient, 2026-11-17).
+        if path.endswith(".py"):
+            try:
+                compile(cache[path].replace(mutation["old"], mutation["new"], 1), path, "exec")
+            except SyntaxError as exc:
+                problems.append(
+                    f"mutation {n} ({mutation['property']} — "
+                    f"{mutation['what']}) : le fichier muté ne compile pas "
+                    f"({exc.msg}, ligne {exc.lineno} de {path})")
     return problems
 
 
