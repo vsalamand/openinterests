@@ -121,6 +121,31 @@ def test_a_pass_stopped_after_any_market_loses_nothing_it_judged(tmp_path, k):
     assert not (root / ideas.DIR / ideas.PENDING).exists()
 
 
+class Killed(BaseException):
+    """The process stopped there: nothing after it runs."""
+
+
+@pytest.mark.parametrize("k", [1, 4, 5])
+def test_a_pass_stopped_between_a_market_s_record_and_the_book_s_write_loses_nothing(tmp_path, monkeypatch, k):
+    """Killed while writing the book at A (an idea born), D (an idea ended) or E (an idea forgotten), its record kept:
+    the next judge writes the book that market's write would have been."""
+    former = _former(_start(tmp_path / "former"))
+    root = _start(tmp_path / "now")
+    j = _judge(root)
+    for coin, r, _row, t in _markets()[:k - 1]:
+        j(coin, r, {}, t)
+
+    def killed(*a, **kw):
+        raise Killed
+    monkeypatch.setattr(ideas, "save", killed)
+    coin, r, _row, t = _markets()[k - 1]
+    with pytest.raises(Killed):
+        j(coin, r, {}, t)
+    monkeypatch.undo()
+    _judge(root)
+    assert _file(root) == former[k - 1]
+
+
 def test_a_record_cut_by_the_stop_is_the_market_being_written_then(tmp_path):
     """Killed while appending the 6th market's record: the five markets before are kept, the 6th is as a write of the
     book cut by a stop was before — not written; and a record appended after it still counts."""
