@@ -115,12 +115,10 @@ def test_a_pass_stopped_after_any_market_loses_nothing_it_judged(tmp_path, k):
     for coin, r, _row, t in _markets()[:k]:
         j(coin, r, {}, t)
     del j                                                # stopped: no flush
-    book = ideas.recover(root)
+    book = _judge(root).book                             # the next pass's judge
     assert _file(root) == former[k]
     assert book == ideas.load(root)
     assert not (root / ideas.DIR / ideas.PENDING).exists()
-    #: AND THE NEXT JUDGE STARTS FROM IT
-    assert _judge(root).book == ideas.load(root)
 
 
 def test_a_record_cut_by_the_stop_is_the_market_being_written_then(tmp_path):
