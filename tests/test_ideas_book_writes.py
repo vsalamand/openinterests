@@ -8,6 +8,7 @@ import copy
 import importlib.util
 import json
 import os
+import shutil
 import types
 from decimal import Decimal as D
 from pathlib import Path
@@ -146,6 +147,36 @@ def test_a_market_failed_midway_is_written_by_the_next_market_s_write_as_before(
         except RuntimeError:
             pass                                          # the pass's hook logs it and goes on
         assert _section(_file(root), "ideas") == _section(before, "ideas"), coin
+    j.flush()
+    assert _file(root) == former[-1]
+
+
+@pytest.mark.parametrize("k", range(1, len(_markets()) + 1))
+def test_a_record_refused_writes_the_book_at_once_as_before(tmp_path, monkeypatch, k):
+    """The pending record of the k-th market refused (disk full, rights): the book is written at that market, as the
+    former judge wrote it; a pass then stopped after the next market loses nothing, and one that ends writes the
+    same book."""
+    former = [_file(_start(tmp_path / "start"))] + _former(_start(tmp_path / "former"))
+    root = _start(tmp_path / "now")
+    j = _judge(root)
+    real = open
+
+    def refused(path, mode="r", *a, **kw):
+        if str(path).endswith(ideas.PENDING):
+            raise OSError("disk full")
+        return real(path, mode, *a, **kw)
+    for i, (coin, r, _row, t) in enumerate(_markets(), start=1):
+        if i == k:
+            monkeypatch.setattr(ideas, "open", refused, raising=False)
+        j(coin, r, {}, t)
+        monkeypatch.undo()
+        if i == k:
+            assert _file(root) == former[k]
+        if i == min(k + 1, len(_markets())):
+            stopped = tmp_path / "stopped"
+            shutil.copytree(root, stopped)
+            _judge(stopped)
+            assert _file(stopped) == former[i]
     j.flush()
     assert _file(root) == former[-1]
 

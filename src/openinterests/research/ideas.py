@@ -558,12 +558,16 @@ class Judge:
         rec = {"t": int(t), "ideas": {i: self.book["ideas"][i] for i in out["born"] + out["ended"]},
                "judged": {k: self.book["judged"][k] for k in keys if k in self.book["judged"]},
                "how": {k: self.book["how"][k] for k in keys if k in (self.book.get("how") or {})}}
-        p = _pending(self.root)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        with open(p, "ab") as f:
-            #: a line of its own, even after a record cut by a stop
-            f.write(b"\n" + json.dumps(rec, separators=(",", ":")).encode())
         self.due = int(t)
+        try:
+            p = _pending(self.root)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            with open(p, "ab") as f:
+                #: a line of its own, even after a record cut by a stop
+                f.write(b"\n" + json.dumps(rec, separators=(",", ":")).encode())
+        except Exception:                                # noqa: BLE001 — not kept: the book written now, as before
+            logging.getLogger(__name__).exception("trade ideas: %s not kept pending", coin)
+            self.behind = True
         #: THE IDEAS THE PAGES READ, AS AFTER EACH MARKET BEFORE: written at once when one is born, ends or is forgotten
         if out["born"] or out["ended"] or self.behind or forgotten(self.book, now_ms=self.due) != self.gone:
             self.flush()
