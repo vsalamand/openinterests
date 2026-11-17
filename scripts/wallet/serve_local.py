@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""THE CONNECT WINDOW ON THIS MAC, IN « SESSION » MODE (plan A5, lot L2, §3.2: the trial with real wallets).
+
+    ~/.cache/openinterests/venv-wallet/bin/python scripts/wallet/serve_local.py [--port 8786]
+
+then http://localhost:8786/ in a browser holding the wallets — `localhost`, never 127.0.0.1: the wallet signs for the
+host OI_PUBLIC_ORIGIN names, and the sign-in refuses any other.
+
+What it serves, nothing else: a SYNTHETIC day (the test scene of 2026-11-14: Markets, Ideas, Library rendered for
+nobody), in a scratch folder emptied at each start (`--data`, default ~/.cache/openinterests/wallet-session) — no VPS
+data, no account folder, no session, no key, no env file of production is read or copied. The decisions service is
+the real one's web desk with nothing behind it (no trader, no order possible: every trader's route answers 401/403);
+its sign-in routes are the real ones (`openinterests.account.routes`), the signature recovered by `eth_account` — the
+Python of this command must have it (`eth-account==0.13.7`, `eth-utils==5.3.1`, as deploy/probe-requirements.txt):
+
+    uv venv --python 3.12 ~/.cache/openinterests/venv-wallet
+    VIRTUAL_ENV=~/.cache/openinterests/venv-wallet uv pip install eth-account==0.13.7 eth-utils==5.3.1
+
+The dashboard's server, the shipped one, serves the pages and forwards /api/ to it. Ctrl-C stops both."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import types
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(REPO / "src"), str(REPO)]
+#: THE SERVICE'S TRADER: an address of no one (the bench's kind), so that no account signing in is ever the trader
+NOBODY = "0x" + "0" * 39 + "9"
+
+
+def refuse_machine() -> None:
+    for p in ("/etc/openinterests", "/var/lib/openinterests"):
+        if Path(p).exists():
+            raise SystemExit(f"serve_local: refused — this machine holds {p}: production, never a trial")
+
+
+def prepare(data: Path, origin: str) -> Path:
+    """The scratch folder, emptied, the synthetic day in it and its pages rendered; returns the site's folder."""
+    from openinterests.market import capture
+    from openinterests.research.momentum_breakout import account_files, columns, network, ui
+    from openinterests.research.strategies import pages as spages
+    from tests.test_strategies_ideas_page import NOW, real_day
+    if data.exists():
+        shutil.rmtree(data)
+    root, site = data / "momentum", data / "site"
+    root.mkdir(parents=True)
+    site.mkdir()
+    (root / network.current()).mkdir(parents=True, exist_ok=True)
+    (root / network.current() / "state.json").write_text(json.dumps({"account": NOBODY}))
+    with account_files.account(NOBODY):                     # the scene's files are the service's trader's
+        real_day(root)
+    cap = capture.latest(root, now_ms=NOW)
+    with account_files.common():
+        files = ui.pages([], capture=cap, now_ms=NOW, held={}, config=columns.default(), common=True)
+    with account_files.account(NOBODY):                     # Ideas and Library: the trader no one, nothing personal
+        files.update(spages.render(root, now_ms=NOW))
+    for rel, text in files.items():
+        (site / rel).parent.mkdir(parents=True, exist_ok=True)
+        (site / rel).write_text(text)
+    return site
+
+
+def desk(data: Path):
+    """THE DESK OF THE TRIAL: the real one's web desk over nothing (no trader, no order possible), its approval folder
+    made, and the clock its pages read (« Set my risk », 2026-11-17 session: the double had none) — this Mac's."""
+    from openinterests.research.momentum_breakout import web_decide as W
+    d = W.Desk.__new__(W.Desk)
+    d.service = types.SimpleNamespace(_momentum=data / "momentum", _approval_dir=data / "approval")
+    d.clock = time.time
+    (data / "approval").mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def main(argv=None) -> int:
+    a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    #: NEVER 8787, 8788: the SSH tunnel to the VPS listens there
+    a.add_argument("--port", type=int, default=8786)
+    a.add_argument("--api", type=int, default=8796)
+    a.add_argument("--data", default=str(Path.home() / ".cache/openinterests/wallet-session"))
+    o = a.parse_args(argv)
+    refuse_machine()
+    origin = f"http://localhost:{o.port}"
+    data = Path(o.data).expanduser()
+    #: THE BETA'S NETWORK FOR THE PAGES (no network line in the account menu, mockup 18): public prices read, nothing else
+    os.environ.update({"OI_ACCOUNT_MODE": "session", "OI_PUBLIC_ORIGIN": origin, "OI_NETWORK": "mainnet",
+                       "OI_SESSION_STORE": str(data / "account-sessions.json")})
+    site = prepare(data, origin)
+    import logging
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    from openinterests.research.momentum_breakout import web_decide as W
+    server = W.serve(desk(data), o.api)                    # refuses to start without OI_PUBLIC_ORIGIN or eth_account
+    dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),
+                             "--port", str(o.port), "--api", str(o.api), "--strategies", "9"], env=os.environ.copy())
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    time.sleep(1)
+    print(f"\nready: {origin}/   (Ctrl-C to stop)\n", flush=True)
+    try:
+        dash.wait()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        dash.terminate()
+        server.shutdown()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

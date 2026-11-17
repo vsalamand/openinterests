@@ -1098,7 +1098,7 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
 #: THE COMMON PAGES (plan A3, lot 2): rendered once for everybody, no account's value in them — Markets, Search, the
 #: style, the script, the palette's markets (`common_pages`), Ideas and Library (`strategies.playbook.common_files`).
 #: The one list: the dashboard serves these to anyone (`scripts/machine/dashboard_server.py`, `PUBLIC`, compared)
-COMMON_FILES = ("oi.css", "oi.js", "index.html", "screener.html", "search.html", "search.json",
+COMMON_FILES = ("oi.css", "oi.js", "oi-wallet.js", "index.html", "screener.html", "search.html", "search.json",
                 "strategies/index.html", "strategies/library/index.html")
 
 
@@ -1130,7 +1130,10 @@ def account_part(root, approval_dir) -> dict:
     kept = kept if isinstance(kept, dict) else {}
     with ui.account(account_files.named(), lambda: profile.risk_steps(root)):
         chip, steps = ui.account_chip(network.shown()), ui.RISK_STEPS
+    from openinterests.account import request
     return {"account": account_files.named().lower(), "chip": chip, "steps": steps,
+            #: A SESSION'S PAGE LISTENS TO ITS WALLET (plan A5, lot L2): « session » mode only, never the Testnet's single
+            "session": request.mode() == request.SESSION,
             "markets": {"config": columns.load(root), "states": dict(kept.get("words") or {}),
                         "hrefs": dict(kept.get("hrefs") or {})},
             "ideas": {"taken": sorted(ideas.taken(root, approval_dir))},

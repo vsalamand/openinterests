@@ -50,6 +50,7 @@
    "hrefs": {},
    "states": {}
   },
+  "session": false,
   "steps": null,
   "strategies": {
    "followed": [

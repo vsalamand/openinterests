@@ -332,6 +332,7 @@
    "lwc.js",
    "market-{id}.html",
    "market/{coin}/index.html",
+   "oi-wallet.js",
    "oi.css",
    "oi.js",
    "pair.html",

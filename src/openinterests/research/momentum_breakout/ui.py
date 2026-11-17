@@ -353,6 +353,9 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .achip .ich{width:16px;height:16px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .cpop .aaddr span{display:flex;flex-direction:column;gap:2px}.cpop .aaddr small{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
 .cpop .aaddr b{text-align:left}.cpop .srow{padding:6px 0}
+/* SIGN OUT, A ROW OF THE MENU; CONNECT, THE VISITOR'S CHIP WITHOUT ITS CHEVRON (plan A5 §6, mockups 00, 18) */
+.cpop .aout{width:100%;border:0;background:none;color:var(--oi-text);font:inherit;font-size:var(--oi-fs-md);text-align:left;cursor:pointer}
+.achip.aconn{padding:0 12px}
 .acopy{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);
  background:none;color:var(--oi-text);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .acopy svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
@@ -1004,11 +1007,15 @@ if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(PG
 //: put over what the page holds of the first — the page read anew
 function own(p){if(NOBODY||(K&&K.account!==p.account)){location.reload();return;}if(p.markets&&changed())return settle();
   K=p;chip(p.chip);markets(p);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
-  if(window.oiTimes)window.oiTimes();}
+  if(window.oiTimes)window.oiTimes();
+  //: A PAGE OF A SESSION LISTENS TO ITS WALLET (plan A5 §5): another account, chain or a disconnect closes the session
+  if(p.session){H.setAttribute("data-account",p.account);window.oiWalletLoad(function(){window.oiWallet.watch(p.account);});}}
 //: A SESSION ENDED AFTER ITS PART WAS PUT IN PLACE (Codex on cda38df1): the page everybody's again, read anew — nothing of
 //: the account stays, nor is put back by the minute
 function nobody(){if(K){K=null;location.reload();return;}if(NOBODY)return;NOBODY=true;
-  [].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s){s.remove();});
+  //: A VISITOR'S CHIP: « Connect », in the chip's place (plan A5 §6, mockup 00) — it opens the Connect window
+  [].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s,i){if(i)return s.remove();
+    s.replaceWith(frag('<button type="button" class="achip aconn" data-oi-connect>Connect</button>'));});
   [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
   if(first&&PG&&PG.fill)PG.fill(null);first=false;off();}
 function failed(){if(first){[].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s){s.style.visibility="hidden";});
@@ -1027,7 +1034,23 @@ ask();
 //: position opened): the page everybody's may not change; never while a menu or a sheet is open, as the minute itself
 setInterval(function(){if(!first&&document.visibilityState==="visible"&&!document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal"))ask();},60000);
 //: BACK ON THE PAGE FROM THE BROWSER'S CACHE: read again
-window.addEventListener("pageshow",function(e){if(e.persisted)ask();});})();
+window.addEventListener("pageshow",function(e){if(e.persisted)ask();});
+//: A SESSION OPENED OR CLOSED IN ANOTHER TAB (plan A5 §5): the part read again — another account's, or none, reloads
+if(window.BroadcastChannel){try{new BroadcastChannel("oi.session").onmessage=function(){ask();};}catch(x){}}})();
+//: THE WALLET'S MODULE, LOADED ON DEMAND (plan A5 §5, `wallet.py`): at a visitor's « Connect », on a page of a session;
+//: « Connect » and « Sign out » pressed
+(function(){var Q=[],S=null;
+window.oiWalletLoad=function(cb){if(window.oiWallet)return cb();Q.push(cb);if(S)return;S=document.createElement("script");
+  S.src="oi-wallet.js";S.onload=function(){var q=Q;Q=[];q.forEach(function(f){if(window.oiWallet)f();});};
+  S.onerror=function(){S.remove();S=null;Q=[];if(window.oiUI)window.oiUI.toast(false,"Not signed in","");};
+  document.head.appendChild(S);};
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-oi-connect],[data-oi-signout]");
+  if(!b)return;e.preventDefault();
+  if(b.hasAttribute("data-oi-connect"))window.oiWalletLoad(function(){window.oiWallet.open();});
+  else window.oiWalletLoad(function(){window.oiWallet.signOut(b.getAttribute("data-account"));});});
+//: A PERSONAL PAGE OF A SESSION, ITS MENU DRAWN BY THE SERVER (« Sign out » in it): its wallet listened to as well
+var T=document.getElementById("oiacct"),O=T&&T.content&&T.content.querySelector("[data-oi-signout][data-account]");
+if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-account"));});})();
 """
 
 
@@ -1270,6 +1293,11 @@ def account_menu(network: "str | None") -> str:
     #: THE CHIP'S GREEN DOT SAYS THE RISK PROFILE IS TO SET (independent review of lot 3): its menu leads there
     if risk_incomplete():
         rows += '<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span><b>›</b></a>'
+    #: SIGN OUT, IN « SESSION » MODE ONLY (plan A5 §6, mockup 18): this browser's session closed (`wallet.py`)
+    from openinterests.account import request
+    if request.mode() == request.SESSION:
+        rows += (f'<button type="button" class="srow aout" data-oi-signout data-account="{h(address.lower())}" data-close>'
+                 '<span>Sign out</span></button>')
     return sheet("oiacct", "Account", rows)
 
 
@@ -1495,10 +1523,10 @@ def tone_of(x) -> str:
 
 def assets() -> dict:
     from . import columns, market, markets_filters
-    from . import asset_page, idea_card, idea_list
+    from . import asset_page, idea_card, idea_list, wallet
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
             + idea_card.CSS + idea_list.CSS,
-            SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS}
+            SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS, wallet.FILE: wallet.script()}
 
 
 def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None, ideas=None,

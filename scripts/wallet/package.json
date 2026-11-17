@@ -1,0 +1,11 @@
+{
+  "name": "oi-wallet-build",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Builds vendor/wagmi.js (plan A5, lot L2, variant (a)): @wagmi/core and viem, pinned, bundled once, committed",
+  "dependencies": {
+    "@wagmi/core": "3.6.8",
+    "esbuild": "0.28.2",
+    "viem": "2.57.14"
+  }
+}

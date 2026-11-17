@@ -54,6 +54,7 @@
     "COINB": "Long"
    }
   },
+  "session": false,
   "steps": 3,
   "strategies": {
    "followed": [],
