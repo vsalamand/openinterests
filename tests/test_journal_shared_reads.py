@@ -30,11 +30,11 @@ def test_within_a_display_an_unchanged_journal_is_parsed_once(tmp_path, monkeypa
     with market.shared_lines():
         first, again = market.read_lines(path), market.read_lines(path)
         assert first == again == [{"event": "a"}] and seen[str(path)] == 1
+        first.append({"event": "mine"})                                  # a caller's list is its own
+        assert market.read_lines(path) == [{"event": "a"}]
         with path.open("a") as fh:                                       # changed: parsed afresh
             fh.write(json.dumps({"event": "b"}) + "\n")
         assert market.read_lines(path) == [{"event": "a"}, {"event": "b"}] and seen[str(path)] == 2
-        first.append({"event": "mine"})                                  # a caller's list is its own
-        assert len(market.read_lines(path)) == 2
     market.read_lines(path)
     market.read_lines(path)
     assert seen[str(path)] == 4                                          # outside a display, every read is full
