@@ -187,8 +187,10 @@ def _verified(textes, numero, precedent):
             raise _Broken(f"ligne {numero} ne se rattache pas à la précédente")
         if ligne["sha"] != _sha(ligne):
             raise _Broken(f"ligne {numero} : empreinte fausse")
-        yield ligne
+        #: THE NEXT LINK IS TAKEN BEFORE THE LINE IS HANDED OUT (Codex adversarial review of 2889dfe6): a caller that
+        #: changes the line it is given never chooses the digest the next line is checked against
         numero, precedent = numero + 1, ligne["sha"]
+        yield ligne
 
 
 #: `{chemin: (octets vérifiés, leur empreinte, leurs lignes comptées, l'empreinte de la dernière)}` — la fin d'un journal

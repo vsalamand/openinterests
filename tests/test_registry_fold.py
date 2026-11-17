@@ -103,6 +103,66 @@ def test_a_fold_with_lines_to_hand_never_skips_the_ones_already_verified(tmp_pat
     assert R.fold(path, vus.append)["count"] == 31 and [l["seq"] for l in vus] == list(range(31))
 
 
+def _forged_second_link(tmp_path):
+    """Two lines, the second chained to a digest that is not the first's (its own `sha` recomputed): only the link
+    check refuses it — and a caller that rewrote the first line's `sha` in hand could make the link « hold »."""
+    path = _journal(tmp_path / "j.jsonl", 2)
+    rows = [json.loads(t) for t in path.read_text().splitlines()]
+    rows[1]["prev_sha256"] = "f" * 64
+    rows[1]["sha"] = R._sha(rows[1])
+    path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
+    return path
+
+
+def _forger(line):
+    """A caller that changes what it is handed — every field, the chain's own included."""
+    line["sha"] = "f" * 64
+    line["seq"] = 99
+    line["prev_sha256"] = "0" * 64
+
+
+def test_a_caller_that_changes_its_lines_changes_neither_the_verdict_nor_its_reason(tmp_path):
+    """Codex adversarial review of 2889dfe6: `_verified` read the predecessor back from the line it had handed out; a
+    callback that rewrote its `sha` chose the digest the next line was checked against."""
+    path = _forged_second_link(tmp_path)
+    R._VERIFIED.clear()
+    R._TIPS.clear()
+    lu = R.read(path)
+    R._TIPS.clear()
+    plie = R.fold(path, _forger)
+    assert lu["verdict"] == plie["verdict"] == R.INDETERMINE
+    assert plie["why"] == lu["why"] and "ne se rattache pas" in plie["why"]
+    assert plie["count"] == 1
+
+
+def test_a_caller_that_changes_its_lines_never_opens_a_broken_journal_to_an_append(tmp_path):
+    path = _forged_second_link(tmp_path)
+    before = path.read_bytes()
+    R._TIPS.clear()
+    R.fold(path, _forger)
+    w = R.Writer(path)
+    try:
+        with pytest.raises(R.ExecutionRefusal, match="ne se rattache pas"):
+            w.append({"event": "tick"})
+    finally:
+        w.close()
+    assert path.read_bytes() == before
+
+
+def test_a_caller_that_changes_its_lines_leaves_an_intact_chain_s_end_as_it_is(tmp_path):
+    path = _journal(tmp_path / "j.jsonl", 5)
+    R._TIPS.clear()
+    plie = R.fold(path, _forger)
+    rows = [json.loads(t) for t in path.read_text().splitlines()]
+    assert plie == {"verdict": R.INTACT, "count": 5, "last": rows[-1]["sha"], "why": ""}
+    w = R.Writer(path)
+    try:
+        assert w.append({"event": "tick"})["prev_sha256"] == rows[-1]["sha"]
+    finally:
+        w.close()
+    assert R.read(path)["verdict"] == R.INTACT
+
+
 def _counting(monkeypatch):
     calls = {"n": 0}
     sha = R._sha

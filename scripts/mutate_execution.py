@@ -1286,6 +1286,13 @@ MUTATIONS = [
      "new": """        yield brut.decode("utf-8", errors="replace")"""},
 
     {"property": "L4", "file": J,
+     "what": "the next link is read back from the line once its caller had it",
+     "old": """        numero, precedent = numero + 1, ligne["sha"]
+        yield ligne""",
+     "new": """        yield ligne
+        numero, precedent = numero + 1, ligne["sha"]"""},
+
+    {"property": "L4", "file": J,
      "what": "a read's chain end counts none of its lines",
      "old": """    _TIPS[str(chemin)] = (taille, empreinte, len(lignes), lignes[-1]["sha"] if lignes else GENESIS)""",
      "new": """    _TIPS[str(chemin)] = (taille, empreinte, 0, lignes[-1]["sha"] if lignes else GENESIS)"""},
