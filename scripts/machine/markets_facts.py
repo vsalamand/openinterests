@@ -67,6 +67,10 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
             judge.flush()
     if judge is not None:
         logging.info("trade ideas: %d born, %d ended", len(judge.born), len(judge.ended))
+        if judge.late:
+            #: A CLOSE NOT JUDGED IN ITS PASS IS LOST (plan A6, lot 7): said, by strategy, with the markets it missed
+            logging.warning("trade ideas: closes not judged, past their pass: %s",
+                            ", ".join(f"{s} {n}" for s, n in sorted(judge.late.items())))
     code, line = mf.verdict(doc, valued=len(valued), seconds=time.monotonic() - t0)
     (logging.error if code else logging.info)("%s; weight %s", line, pacer.total)
     return code
