@@ -132,23 +132,28 @@ class SessionStore:
         live = record.get("expires", 0) > now
         if live and now - record.get("seen", 0) < SEEN_EVERY_S:
             return record["address"]
-        with self._locked():
-            try:
-                doc = self._load()
-            except StoreUnreadable:
-                return None
-            #: THE EXPIRY JUDGED NOW, after the lock: a request that waited for it is judged when it got it, never
-            #: when it asked (Codex adversarial review of 6c7b3ba9)
-            now = self.clock()
-            record = doc.get(key)
-            if not isinstance(record, dict):
-                return None
-            if record.get("expires", 0) <= now:
-                self._save(self._live(doc, now))
-                return None
-            record["seen"] = int(now)
-            self._save(doc)
-            #: AND AGAIN AFTER THE WRITE: a write that spans the expiry never lets it pass (Codex review of 82631443)
+        try:
+            with self._locked():
+                try:
+                    doc = self._load()
+                except StoreUnreadable:
+                    return None
+                #: THE EXPIRY JUDGED NOW, after the lock: a request that waited for it is judged when it got it, never
+                #: when it asked (Codex adversarial review of 6c7b3ba9)
+                now = self.clock()
+                record = doc.get(key)
+                if not isinstance(record, dict):
+                    return None
+                if record.get("expires", 0) <= now:
+                    self._save(self._live(doc, now))
+                    return None
+                record["seen"] = int(now)
+                self._save(doc)
+                #: AND AGAIN AFTER THE WRITE: a write that spans the expiry never lets it pass (Codex review of 82631443)
+                return record["address"] if record.get("expires", 0) > self.clock() else None
+        except OSError:
+            #: THE REFRESH IS BEST EFFORT (Codex adversarial review of e82c3a9a): a lock denied or a write failed never
+            #: aborts the request that asked — the session as read, its expiry judged now
             return record["address"] if record.get("expires", 0) > self.clock() else None
 
     def close(self, token) -> bool:

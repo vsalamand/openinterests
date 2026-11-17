@@ -768,16 +768,24 @@ def test_a_sign_out_never_says_ended_what_it_did_not_end(signin_scene):
 
 
 def test_a_session_store_that_cannot_be_locked_or_written_answers_503(signin_scene, monkeypatch):
-    """Codex adversarial review of 8799e2c8: a lock denied or a write failed escaped the route — no answer at all."""
+    """Codex adversarial reviews of 8799e2c8 and e82c3a9a: a lock denied or a write failed escaped the route — no answer
+    at all —, in the route itself and in the account every request resolves first (its `seen` refreshed after a minute):
+    that refresh is best effort; the route answers."""
+    import os
+    import time
     s = signin_scene
+    old = S.SessionStore(os.environ[R.STORE_ENV], clock=lambda: time.time() - 2 * S.SEEN_EVERY_S)
+    stale = _cookie(old.open(A, chain_id=1))
 
     def denied(self):
         raise PermissionError("denied")
     signed = _signed(s.port, s.table, A)
     with monkeypatch.context() as m:
         m.setattr(S.SessionStore, "_locked", denied)
-        for path, body in ((AR.SIGNOUT_PATH, {"address": A}), (AR.VERIFY_PATH, signed)):
-            status, _, r = _call(s.port, POST, path, cookie=s.cookies["A"], body=body, full=True)
+        assert _me(s.port, stale) == A.lower()
+        for cookie, path, body in ((s.cookies["A"], AR.SIGNOUT_PATH, {"address": A}), (stale, AR.SIGNOUT_PATH,
+                                   {"address": A}), (s.cookies["A"], AR.VERIFY_PATH, signed)):
+            status, _, r = _call(s.port, POST, path, cookie=cookie, body=body, full=True)
             assert status == 503 and r.getheader("Set-Cookie") is None, path
     assert _me(s.port, s.cookies["A"]) == A.lower()
 

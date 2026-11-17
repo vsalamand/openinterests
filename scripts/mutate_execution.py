@@ -6687,6 +6687,10 @@ ORDER_PATH_MUTATIONS = [
             except StoreUnreadable:
                 return None
             record = doc.get(digest(token))"""),
+        ("src/openinterests/account/sessions.py", "a seen refresh locked out escapes every route's account (Codex)",
+         """        except OSError:
+            #: THE REFRESH IS BEST EFFORT""", """        except ImportError:
+            #: THE REFRESH IS BEST EFFORT"""),
         ("src/openinterests/account/routes.py", "a session store locked out or unwritable escapes the route (Codex)",
          """    except (sessions.StoreUnreadable, OSError):""", """    except sessions.StoreUnreadable:"""),
         ("src/openinterests/account/routes.py", "a sign-out answer deletes the cookie, a newer session's too (Codex)",
