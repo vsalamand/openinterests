@@ -559,6 +559,15 @@ def test_a_name_or_an_id_another_account_took_answers_as_a_free_one(editor_scene
         store.rename(root, "a-public", "B free")                    # B's name: A's too
 
 
+@pytest.mark.parametrize("name", ("12345678901234567890123456 abc", "!!!", "Spot bid · Breakout", "a" * 60, "--x--"))
+def test_a_new_id_is_a_valid_one_whatever_the_name(tmp_path, name):
+    """Codex code review of 6389301b: a name of digits cut after « s- » left a hyphen at the cut — an id the store
+    refuses (`--`)."""
+    from openinterests.research.strategies import store
+    got = store.new_id(tmp_path, name)
+    assert store._dir(tmp_path, got) and len(got) <= 40
+
+
 def test_the_starting_strategies_are_installed_under_the_operator(tmp_path, monkeypatch):
     """Plan A6, lot 1: installed for the operator whichever account the process names — none in « session » mode
     without `operator.json`: refused, and the facts pass says it at ERROR."""

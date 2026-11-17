@@ -103,7 +103,7 @@ def new_id(root, name: str) -> str:
     import secrets
     import string
     slug = re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")[:29].strip("-")
-    slug = slug if slug[:1].isalpha() else f"s-{slug}".rstrip("-")[:29]
+    slug = slug if slug[:1].isalpha() else f"s-{slug}"[:29].rstrip("-")    # cut, then no hyphen left at its end
     while True:
         got = f"{slug}-{''.join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(10))}"
         if not (Path(root) / ROOT_NAME / got).exists():
