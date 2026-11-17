@@ -502,6 +502,10 @@ def cadence(d: dict) -> "str | None":
 
 
 def _append(root, entry: dict) -> None:
+    """THE ORDER PATH'S REGISTER HOLDS THE OPERATOR'S STRATEGIES ONLY (plan A6, lot 8): another account's is observed
+    apart (`observations.jsonl`), never written here — whatever the caller."""
+    if owner(root, entry["strategy"]) != USER:
+        raise StoreRefusal("only the operator's strategies are written to the activation register")
     p = _register_path(root)
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("a") as f:
@@ -578,10 +582,77 @@ def states(root) -> dict:
     return activations.states(root)
 
 
+# -- the observations of the accounts' strategies, apart from the order path (plan A6, lot 8) -------------------------
+#: ANOTHER ACCOUNT'S STRATEGY IS OBSERVED HERE, never in the register: read by the ideas' judge and the pages
+#: (`observed`), NEVER by `running`, `not_in_service` nor `undeclared` — what the trader reads
+OBSERVATIONS = "observations.jsonl"
+
+
+def _observations_path(root) -> Path:
+    return Path(root) / ROOT_NAME / OBSERVATIONS
+
+
+def observation_entries(root) -> list:
+    """The accounts' observations, oldest first; a line unreadable is said and skipped — never the judge stopped,
+    never the order path touched."""
+    import logging
+    p, out = _observations_path(root), []
+    try:
+        lines = p.read_text().splitlines() if p.exists() else []
+    except (OSError, UnicodeDecodeError):
+        logging.getLogger(__name__).error("%s: unreadable, no account's strategy observed", p)
+        return out
+    for n, line in enumerate(lines, 1):
+        try:
+            e = json.loads(line) if line.strip() else None
+            if e is not None:
+                out.append({"strategy": str(e["strategy"]), "event": str(e["event"]), "version": int(e["version"]),
+                            "at": e.get("at")})
+        except (ValueError, KeyError, TypeError, AttributeError):
+            logging.getLogger(__name__).error("%s: line %d unreadable, skipped", p, n)
+    return out
+
+
+def _observations(root) -> dict:
+    """{strategy: (version, since)} of the accounts' observations, replayed — only of a strategy of another account
+    than the operator's, its version there (Codex adversarial review of 47fd7087): a line naming the operator's, or one
+    that does not exist, is never judged nor taken for the register's state."""
+    from openinterests.research.momentum_breakout import idea_list
+    out, owners = {}, {s["id"]: idea_list.owner_of(s) for s in idea_list.identities(root)}
+    for e in observation_entries(root):
+        if e["event"] == "observe":
+            out[e["strategy"]] = (e["version"], e["at"])
+        elif e["event"] == "unobserve":
+            out.pop(e["strategy"], None)
+    return {k: v for k, v in out.items() if owners.get(k, USER) != USER
+            and (Path(root) / ROOT_NAME / k / f"v{v[0]}.json").exists()}
+
+
 def observed(root) -> dict:
-    """{strategy: observed version}, replayed from the register."""
+    """{strategy: observed version}: the operator's, replayed from the register, and the accounts' (`OBSERVATIONS`) —
+    what the ideas' judge and the pages read; the order path reads the register alone (`activations`)."""
     from openinterests.research import activations
-    return activations.observed(root)
+    return {**{k: v for k, (v, _) in _observations(root).items()}, **activations.observed(root)}
+
+
+def observation(root, ident) -> "dict | None":
+    """{version, since} of the observation of `ident` under way — the register's or the accounts' —, or None."""
+    from openinterests.research import activations
+    got = activations.observation(root, ident)
+    if got is None and ident in _observations(root):
+        v, at = _observations(root)[ident]
+        got = {"version": v, "since": at}
+    return got
+
+
+def _observe_entry(root, entry: dict) -> None:
+    """The operator's in the register (`_append`), another account's in `OBSERVATIONS`."""
+    if owner(root, entry["strategy"]) == USER:
+        return _append(root, entry)
+    p = _observations_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a") as f:
+        f.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
 @_owners
@@ -594,8 +665,8 @@ def observe(root, ident, *, now: str, via: str = "builder") -> dict:
         raise StoreRefusal("this strategy is already observed")
     v = _checked(root, ident, "observed")
     entry = {"strategy": ident, "version": v["version"], "sha256": doc.fingerprint(v), "event": "observe",
-             "by": "Vincent", "via": via, "at": now}
-    _append(root, entry)
+             "by": "Vincent" if owner(root, ident) == USER else owner(root, ident), "via": via, "at": now}
+    _observe_entry(root, entry)
     return entry
 
 
@@ -603,8 +674,9 @@ def observe(root, ident, *, now: str, via: str = "builder") -> dict:
 def unobserve(root, ident, *, now: str, via: str = "builder") -> dict:
     if ident not in observed(root):
         raise StoreRefusal("this strategy is not observed")
-    entry = {"strategy": ident, "version": observed(root)[ident], "event": "unobserve", "by": "Vincent", "via": via, "at": now}
-    _append(root, entry)
+    entry = {"strategy": ident, "version": observed(root)[ident], "event": "unobserve",
+             "by": "Vincent" if owner(root, ident) == USER else owner(root, ident), "via": via, "at": now}
+    _observe_entry(root, entry)
     return entry
 
 

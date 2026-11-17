@@ -47,7 +47,7 @@ def history(root, ident) -> dict:
     return {"ideas": sum(1 for i in ideas.load(root)["ideas"].values() if i.get("strategy") == ident),
             "trades": sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident),
             "served": any(e.get("strategy") == ident and e.get("event") in ("activate", "observe")
-                          for e in activations.entries(root))}
+                          for e in [*activations.entries(root), *store.observation_entries(root)])}
 
 
 def side_pill(d: dict) -> str:
