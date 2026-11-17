@@ -420,6 +420,34 @@ def test_ideas_recovering_from_a_failed_part_keeps_the_minute_s_newer_version(tm
                         "&&!document.querySelector('[data-idea=\"" + TAKEN + "\"]')", timeout=8000)
 
 
+def test_a_filter_saved_after_a_failed_part_is_never_rolled_back_by_an_older_part(tmp_path, browser):
+    """Codex on 3c0f8eb0: the opening's part unanswered (the product's setting, editable), a minute's retry read before a
+    filter's save answers after it — the save's newer scope kept, the part's view and columns taken; nor does the next
+    minute's swap bring the older scope back."""
+    s = Scene(tmp_path)
+    s.answer = None
+    p = s.open(browser, clock=True, watch=False)
+    p.clock.run_for(3_100)
+    _filled(p)
+    s.answer, s.hold_part = (200, PART), True
+    p.clock.run_for(57_000)                                     # the minute's retry asked, within its 3 s
+    p.wait_for_timeout(300)
+    assert s.held                                               # its answer the older snapshot, held
+    #: THE SAVE ANSWERED, as the bar applies it (`markets_filters`: `O.setScope(j.scope, j.scope_v)`)
+    p.evaluate("window.oiColumns.setScope({tf:'1h',types:[],where:[]},50)")
+    s.hold_part = False
+    s.release()
+    p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
+    got = p.evaluate("(()=>{const C=window.oiColumns.config();return [C.scope.tf,C.scope_v,C.v];})()")
+    assert got == ["1h", 50, 7], got
+    s.now += 60_000
+    s.render()
+    p.clock.run_for(61_000)
+    p.wait_for_timeout(500)
+    got = p.evaluate("(()=>{const C=window.oiColumns.config();return [C.scope.tf,C.scope_v,C.view];})()")
+    assert got == ["1h", 50, "mine"], got
+
+
 def test_library_counts_the_live_ideas_less_those_the_account_took(tmp_path, browser):
     """Codex on 08879627: Library's « live ideas » are Ideas' — the account's taken ones out, as its part says."""
     s = Scene(tmp_path)

@@ -958,20 +958,27 @@ function chip(html){var s=document.querySelector("[data-oi-chip]");if(s){s.repla
   if(m)m.remove();b.replaceWith(frag(html));}
 //: MARKETS' DATA AS THE PAGE HOLDS IT — or as the minute's new version brings it —, the account's setting and words in
 //: place of the product's; its pages are the assets' (Markets' rows open their asset)
-function nd(p,d){var x=O.ctx(),src=d||x.D,ty=((p.markets.config||{}).scope||{}).types||[];
+function nd(p,d,cf){var x=O.ctx(),src=d||x.D;cf=cf||p.markets.config;var ty=((cf||{}).scope||{}).types||[];
   return {facts:d?d.facts:x.F,states:p.markets.states||{},hrefs:src.hrefs||{},stale:src.stale,late_at:src.late_at,
-    nocats:src.cats_unread&&ty.length?true:undefined,config:p.markets.config};}
+    nocats:src.cats_unread&&ty.length?true:undefined,config:cf};}
 //: THE SETTING IS THE PART'S ALONE ON A COMMON PAGE (Codex on 0f8a8f43): Markets' own read of it (`fresh`, at the opening
 //: and back from the cache) never adopted — it may be another account's —; the part's adopted through the minute's
 //: path (`refresh`), the bar's saves under way respected
-var INPART=false,F=window.oiFilters,B0=F&&F.busy;
+var INPART=false,F=window.oiFilters,B0=F&&F.busy,C0=O&&O.config(),V0=C0?{v:C0.v,scope_v:C0.scope_v,views_v:C0.views_v}:{};
 if(B0)F.busy=function(){return INPART?B0():true;};
 function R(d){INPART=true;try{return R0(d);}finally{INPART=false;}}
-function markets(p){if(!R0||!p.markets)return;
+function markets(p){if(!R0||!p.markets)return;var cf=p.markets.config;
   //: THE FIRST PART TAKEN — at the opening, or a minute after a failed one —: the account's view and its phone's
-  //: landing column, as the server drew them for the account, over whatever the page held
-  if(!took){var C=O.config();C.view=p.markets.config.view||"mine";C.phone=null;delete C.v;delete C.scope_v;delete C.views_v;took=true;}
-  R(nd(p));}
+  //: landing column, as the server drew them for the account, over whatever the page held. A SETTING SAVED HERE SINCE
+  //: THE OPENING (Codex on 3c0f8eb0: after a failed first part, a filter saved, then a retry read before it) is kept over
+  //: an older part, part by part — its scope, its views, its columns —; the opening's versions, the product's, dropped
+  if(!took){var C=O.config(),m=JSON.parse(JSON.stringify(cf)),kept=false;
+    function keep(k){if(C[k]!==V0[k]&&(C[k]||0)>(cf[k]||0)){kept=true;return true;}delete C[k];return false;}
+    if(keep("scope_v")){m.scope=C.scope;m.scope_v=C.scope_v;}
+    if(keep("views_v")){m.custom=C.custom;m.views_v=C.views_v;m.view=C.view;}
+    if(keep("v")){m.columns=C.mine;m.phone=C.mphone;m.v=C.v;}
+    C.view=m.view||"mine";if(!kept)C.phone=null;took=true;cf=m;}
+  R(nd(p,null,cf));}
 if(R0)O.refresh=function(d){var r=R(K&&K.markets?nd(K,d):d);ask();return r;};
 //: EVERY SWAP TOLD TO THE PAGE, A PART IN PLACE OR NOT (Codex on 3c86ba40): its common version kept the newest
 if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(PG&&PG.swap)PG.swap(K,nw);var r=IP(nw);ask();return r;};}
