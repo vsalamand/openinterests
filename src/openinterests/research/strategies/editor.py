@@ -237,10 +237,12 @@ class Editor:
     def catalogue(self) -> dict:
         out, lib = [], {}
         on, mine = store.following(self.root), store.owner_asks(self.root)
+        from openinterests.research.momentum_breakout import idea_list
+        shown = set() if mine else idea_list.public(self.root)
         for s in store.strategies(self.root):
-            #: A STRATEGY NOT SAVED YET IS ITS OWNER'S WORK (plan A2, lot L3; Codex adversarial review of ff222f8c):
-            #: another account's catalogue is the published one, its ids and names included
-            if not mine and not store.versions(self.root, s["id"]):
+            #: A STRATEGY NOT SAVED YET, OR ARCHIVED, IS ITS OWNER'S (plan A2, lot L3; plan A4, lot 1, Codex adversarial
+            #: review of ef8c6a33): another account's catalogue is the public one, its ids and names included
+            if not mine and s["id"] not in shown:
                 continue
             if store.simple(self.root, s["id"]):        # the four parts' Builder's (Trade Ideas, lot F)
                 #: THE LIBRARY'S STATES NOW (lot 4): the minute's page corrected at once after a follow or an archive
