@@ -1,550 +1,20 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>AVAX · Open Interests</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body><div class="wrap"><div class="top"><b class="ttl">Markets</b><nav class="desk"><a class="on" href="index.html">Markets</a><a class="" href="strategies/">Strategies</a><a class="" href="portfolio/">Portfolio</a></nav><span class="grow"></span><a class="sfind" href="search.html" data-palette aria-label="Search" aria-keyshortcuts="Meta+K Control+K"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg><span>Search</span><kbd>⌘K</kbd></a><button type="button" class="achip" data-sheet="oiacct" aria-haspopup="dialog" aria-label="Account">0xc3c3…c3c3<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button><template id="oiacct" data-title="Account"><div class="srow aaddr"><span><small>Address</small><b>0xc3c3…c3c3</b></span><button type="button" class="acopy" data-copy="0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"></rect><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"></path></svg>Copy</button></div><div class="srow"><span>Network</span><b class="anet">Testnet</b></div></template></div><div class="page wide tri"><script>window.oiNow={"net":"test","at":1790899251000,"now":1790899251000,"mids":{"AVAX":"10.5","COINA":"3.45"}};(function(N){var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],end=(n&&n.responseStart>0?n.responseStart:performance.now())+15000-(N.now-N.at);setInterval(function(){if(performance.now()<end)return;[].forEach.call(document.querySelectorAll("[data-px][data-seed]"),function(e){if(+e.getAttribute("data-at")<=N.at){e.removeAttribute("data-seed");e.removeAttribute("data-at");e.classList.add("abs");e.textContent="\u2014";}});},1000);})(window.oiNow);</script><aside class="lp"><div class="gempty" id="oilate" hidden><div class="ppill"><i></i>Data delayed</div></div><div class="board"><section class="rd" data-col="0"><div class="chd named"><button type="button" class="ctitle" data-act="menu"><span class="ctn">Spot buying, perps selling</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button><span class="grow"></span><button type="button" class="cbtn" data-act="filter" aria-label="Filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"></path></svg></button><button type="button" class="cbtn srt" data-act="order" aria-label="Highest first"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button></div><div class="cdsc rule">Spot ≥ +2% · Perps ≤ −2% of volume · Binance</div><div class="rfoot">0 markets · 2 not read · Binance</div></section></div><script id="oidata" type="application/json">{"facts":{"AVAX":{"v":{"volume_usd|1h":null,"volume_usd|4h":null,"volume_usd|24h":50000000.0,"volume_usd|7d":null,"volume_spot|1h":null,"volume_spot|4h":null,"volume_spot|24h":null,"volume_spot|7d":null,"spot_cvd_pct|1h":null,"spot_cvd_pct|4h":null,"spot_cvd_pct|24h":null,"spot_cvd_pct|7d":null,"cvd_perps_pct|1h":null,"cvd_perps_pct|4h":null,"cvd_perps_pct|24h":null,"cvd_perps_pct|7d":null},"t":{"volume_usd|24h":"$50.0M"},"u":{"oi_change":"$21.0M","volume_change":"$50.0M","volume_x":"$50.0M","oi":"0.7%"},"type":"Crypto","name":"AVAX","px":"$10.500","sp":true,"s":{}},"BTC":{"v":{"volume_usd|1h":null,"volume_usd|4h":null,"volume_usd|24h":3000000000.0,"volume_usd|7d":null,"volume_spot|1h":null,"volume_spot|4h":null,"volume_spot|24h":null,"volume_spot|7d":null,"spot_cvd_pct|1h":null,"spot_cvd_pct|4h":null,"spot_cvd_pct|24h":null,"spot_cvd_pct|7d":null,"cvd_perps_pct|1h":null,"cvd_perps_pct|4h":null,"cvd_perps_pct|24h":null,"cvd_perps_pct|7d":null},"t":{"volume_usd|24h":"$3.0B"},"u":{"oi_change":"$3.0B","volume_change":"$3.0B","volume_x":"$3.0B","oi":"99.3%"},"type":"Crypto","name":"BTC","px":"$100,000","sp":true,"s":{}}},"config":{"columns":[{"metric":"oi","order":"highest","type":"All"},{"metric":"volume_change","order":"highest","window":"24h"},{"metric":"oi_change","order":"highest","window":"24h"},{"metric":"funding","order":"lowest","window":"%/yr"}],"phone":0,"mine":false,"view":"explore","custom":{},"scope":{"tf":"24h","types":[],"where":[{"metric":"volume_usd","op":"at_least","v":["1M"]}]}},"states":{},"hrefs":{},"full":"/api/markets/facts","have":["cvd_perps_pct","spot_cvd_pct","volume_spot","volume_usd"],"metrics":{"oi":{"name":"Open interest $","windows":[],"source":"Hyperliquid","sources":["Hyperliquid","Binance"],"default":null,"desc":"Value of open contracts","short":"OI $"},"volume_usd":{"name":"Volume Perps $","windows":["1h","4h","24h","7d"],"source":"Hyperliquid","sources":["Hyperliquid"],"default":"24h","desc":"Perps traded, in dollars","short":"Vol"},"volume_spot":{"name":"Volume Spot $","windows":["1h","4h","24h","7d"],"source":"Binance","sources":["Binance"],"default":"24h","desc":"Spot traded, in dollars \u00b7 Binance","short":"Spot vol"},"volume_x":{"name":"Volume \u00d7","windows":["1h","4h","24h","7d"],"source":"Hyperliquid","sources":["Hyperliquid"],"default":"24h","desc":"Volume vs its usual","short":"Vol"},"spot_cvd":{"name":"CVD Spot $","windows":["1h","4h","24h","7d"],"source":"Binance","sources":["Binance"],"default":"24h","desc":"Spot buyers minus sellers \u00b7 Binance","short":"Spot"},"funding":{"name":"Funding rate %","windows":["%/h","%/8h","%/yr"],"source":"Hyperliquid","sources":["Hyperliquid","Binance"],"default":"%/yr","desc":"Paid between longs and shorts","short":"Funding"},"oi_change":{"name":"Open interest %","windows":["1h","4h","24h","7d"],"source":"Hyperliquid","sources":["Hyperliquid","Binance"],"default":"24h","desc":"Open contracts change","short":"OI"},"volume_change":{"name":"Volume %","windows":["1h","4h","24h","7d"],"source":"Hyperliquid","sources":["Hyperliquid","Binance"],"default":"24h","desc":"Trading activity change","short":"Vol"},"price_change":{"name":"Price %","windows":["1h","4h","24h","7d"],"source":"Hyperliquid","sources":["Hyperliquid","Binance","Coinbase"],"default":"24h","desc":"Price change","short":"Price"},"cvd_perps":{"name":"CVD Perps $","windows":["1h","4h","24h","7d"],"source":"Binance","sources":["Binance"],"default":"24h","desc":"Perps buyers minus sellers \u00b7 Binance","short":"Perps"},"spot_volume_change":{"name":"Spot volume %","windows":["1h","4h","24h","7d"],"source":"Binance","sources":["Binance","Coinbase"],"default":"24h","desc":"Spot activity change \u00b7 Binance","short":"Spot vol"},"spot_cvd_pct":{"name":"CVD Spot %","windows":["1h","4h","24h","7d"],"source":"Binance","sources":["Binance"],"default":"24h","desc":"Spot buying pressure \u00b7 Binance","short":"Spot"},"cvd_perps_pct":{"name":"CVD Perps %","windows":["1h","4h","24h","7d"],"source":"Binance","sources":["Binance"],"default":"24h","desc":"Perps buying pressure \u00b7 Binance","short":"Perps"},"rsi":{"name":"RSI 14","windows":["1h","4h","1D","1W"],"source":"Hyperliquid","sources":["Hyperliquid"],"default":"1D","desc":"Overbought or oversold","short":"RSI"},"adx":{"name":"ADX 14","windows":["1h","4h","1D","1W"],"source":"Hyperliquid","sources":["Hyperliquid"],"default":"1D","desc":"Trend strength","short":"ADX"},"volatility":{"name":"Volatility","windows":["1D"],"source":"Hyperliquid","sources":["Hyperliquid"],"default":"1D","desc":"Daily price swing, 14 days","short":"Volatility"}},"views":[["explore","Explore"],["overview","Overview"],["pxoi","Price \u00d7 open interest"],["flows","Spot / perps pressure"],["mine","My columns"]],"proposed":{"explore":[{"metric":"spot_cvd_pct","order":"highest","window":"24h","where":[{"op":"at_least","v":["2"],"metric":"spot_cvd_pct","window":"24h"},{"op":"at_most","v":["-2"],"metric":"cvd_perps_pct","window":"24h"},{"op":"at_least","v":["1M"],"metric":"volume_spot","window":"24h"}],"name":"Spot buying, perps selling","reading":"Spot buying, perps selling"},{"metric":"oi_change","order":"highest","window":"24h","where":[{"op":"at_least","v":["2"],"metric":"oi_change","window":"24h"},{"op":"below","v":["0"],"metric":"price_change","window":"24h"}],"name":"OI rising as price falls","reading":"OI rising as price falls"},{"metric":"volume_x","order":"highest","window":"24h","where":[{"op":"at_least","v":["2"],"metric":"volume_x","window":"24h"}],"name":"Heavy volume","reading":"Heavy volume"}],"overview":[{"metric":"volume_x","order":"highest","window":"24h"},{"metric":"price_change","order":"highest","window":"24h"},{"metric":"oi_change","order":"highest","window":"24h"},{"metric":"funding","order":"lowest","window":"%/yr"}],"pxoi":[{"metric":"oi_change","order":"highest","window":"24h","where":[{"op":"at_least","v":["2"],"metric":"oi_change","window":"24h"},{"op":"above","v":["0"],"metric":"price_change","window":"24h"}],"name":"OI rising as price rises","reading":"OI rising as price rises"},{"metric":"oi_change","order":"highest","window":"24h","where":[{"op":"at_least","v":["2"],"metric":"oi_change","window":"24h"},{"op":"below","v":["0"],"metric":"price_change","window":"24h"}],"name":"OI rising as price falls","reading":"OI rising as price falls"},{"metric":"oi_change","order":"lowest","window":"24h","where":[{"op":"at_most","v":["-2"],"metric":"oi_change","window":"24h"},{"op":"above","v":["0"],"metric":"price_change","window":"24h"}],"name":"OI falling as price rises","reading":"OI falling as price rises"},{"metric":"oi_change","order":"lowest","window":"24h","where":[{"op":"at_most","v":["-2"],"metric":"oi_change","window":"24h"},{"op":"below","v":["0"],"metric":"price_change","window":"24h"}],"name":"OI falling as price falls","reading":"OI falling as price falls"}],"flows":[{"metric":"spot_cvd_pct","order":"highest","window":"24h","where":[{"op":"at_least","v":["1M"],"metric":"volume_spot","window":"24h"}]},{"metric":"cvd_perps","order":"highest","window":"24h"},{"metric":"spot_cvd_pct","order":"highest","window":"24h","where":[{"op":"at_least","v":["2"],"metric":"spot_cvd_pct","window":"24h"},{"op":"at_most","v":["-2"],"metric":"cvd_perps_pct","window":"24h"},{"op":"at_least","v":["1M"],"metric":"volume_spot","window":"24h"}],"name":"Spot buying, perps selling","reading":"Spot buying, perps selling"},{"metric":"spot_cvd_pct","order":"lowest","window":"24h","where":[{"op":"at_most","v":["-2"],"metric":"spot_cvd_pct","window":"24h"},{"op":"at_least","v":["2"],"metric":"cvd_perps_pct","window":"24h"},{"op":"at_least","v":["1M"],"metric":"volume_spot","window":"24h"}],"name":"Spot selling, perps buying","reading":"Spot selling, perps buying"}]},"fams":[{"id":"price","name":"Price","metrics":["price_change","rsi","adx"]},{"id":"activity","name":"Activity","metrics":["volume_usd","volume_x","volume_change"]},{"id":"positioning","name":"Positioning change","metrics":["oi","oi_change"]},{"id":"pressure","name":"Spot / perps pressure","metrics":["volume_spot","spot_cvd","cvd_perps","spot_volume_change","spot_cvd_pct","cvd_perps_pct"]},{"id":"volatility","name":"Volatility","metrics":["volatility"]},{"id":"book","name":"Book & funding","metrics":["funding"]}],"types":["All","Crypto","Stocks","Commodities","Indices","FX","Pre-IPO","Rates"],"ops":{"above":"Above","below":"Below","at_least":"At least","at_most":"At most","between":"Between"},"default":[{"metric":"oi","order":"highest","type":"All"},{"metric":"volume_change","order":"highest","window":"24h"},{"metric":"oi_change","order":"highest","window":"24h"},{"metric":"funding","order":"lowest","window":"%/yr"}],"top":50,"max":[8,4,32],"only":0,"here":"AVAX","net":"test","off":["BTC"],"readings":{"OI rising as price rises":{"metric":"oi_change","order":"highest","window":"24h","where":[{"op":"at_least","v":["2"],"metric":"oi_change","window":"24h"},{"op":"above","v":["0"],"metric":"price_change","window":"24h"}],"name":"OI rising as price rises","reading":"OI rising as price rises"},"OI rising as price falls":{"metric":"oi_change","order":"highest","window":"24h","where":[{"op":"at_least","v":["2"],"metric":"oi_change","window":"24h"},{"op":"below","v":["0"],"metric":"price_change","window":"24h"}],"name":"OI rising as price falls","reading":"OI rising as price falls"},"OI falling as price rises":{"metric":"oi_change","order":"lowest","window":"24h","where":[{"op":"at_most","v":["-2"],"metric":"oi_change","window":"24h"},{"op":"above","v":["0"],"metric":"price_change","window":"24h"}],"name":"OI falling as price rises","reading":"OI falling as price rises"},"OI falling as price falls":{"metric":"oi_change","order":"lowest","window":"24h","where":[{"op":"at_most","v":["-2"],"metric":"oi_change","window":"24h"},{"op":"below","v":["0"],"metric":"price_change","window":"24h"}],"name":"OI falling as price falls","reading":"OI falling as price falls"},"Spot buying, perps selling":{"metric":"spot_cvd_pct","order":"highest","window":"24h","where":[{"op":"at_least","v":["2"],"metric":"spot_cvd_pct","window":"24h"},{"op":"at_most","v":["-2"],"metric":"cvd_perps_pct","window":"24h"},{"op":"at_least","v":["1M"],"metric":"volume_spot","window":"24h"}],"name":"Spot buying, perps selling","reading":"Spot buying, perps selling"},"Spot selling, perps buying":{"metric":"spot_cvd_pct","order":"lowest","window":"24h","where":[{"op":"at_most","v":["-2"],"metric":"spot_cvd_pct","window":"24h"},{"op":"at_least","v":["2"],"metric":"cvd_perps_pct","window":"24h"},{"op":"at_least","v":["1M"],"metric":"volume_spot","window":"24h"}],"name":"Spot selling, perps buying","reading":"Spot selling, perps buying"},"Heavy volume":{"metric":"volume_x","order":"highest","window":"24h","where":[{"op":"at_least","v":["2"],"metric":"volume_x","window":"24h"}],"name":"Heavy volume","reading":"Heavy volume"}},"rfacts":{"OI rising as price rises":"OI \u2265 +2% \u00b7 Price \u2191","OI rising as price falls":"OI \u2265 +2% \u00b7 Price \u2193","OI falling as price rises":"OI \u2264 \u22122% \u00b7 Price \u2191","OI falling as price falls":"OI \u2264 \u22122% \u00b7 Price \u2193","Spot buying, perps selling":"Spot \u2265 +2% \u00b7 Perps \u2264 \u22122% of volume \u00b7 Binance","Spot selling, perps buying":"Spot \u2264 \u22122% \u00b7 Perps \u2265 +2% of volume \u00b7 Binance","Heavy volume":"Volume \u2265 2\u00d7 the usual"},"aq":{"OI rising as price rises":"positioning","OI rising as price falls":"positioning","OI falling as price rises":"positioning","OI falling as price falls":"positioning","Spot buying, perps selling":"pressure","Spot selling, perps buying":"pressure","Heavy volume":"activity"},"late_at":1790900091000}</script><template id="oifam-price" data-title="Price"><div class="fm"><b>Price %</b><p>Price change over the period, on closed hours.</p><span>Hyperliquid · hourly</span></div><div class="fm"><b>RSI 14</b><p>Wilder&#x27;s RSI on 14 candles of the period&#x27;s unit, from 0 to 100.</p><span>Hyperliquid · hourly</span></div><div class="fm"><b>ADX 14</b><p>Wilder&#x27;s ADX on 14 candles, from 0 to 100. It measures the strength of a trend, not its direction.</p><span>Hyperliquid · hourly</span></div></template><template id="oifam-activity" data-title="Activity"><div class="fm"><b>Volume Perps $</b><p>Dollars traded on perps over the period. 24h is Hyperliquid&#x27;s own figure; other periods are estimated from hourly candles.</p><span>Hyperliquid · every 5 min (24h), hourly</span></div><div class="fm"><b>Volume ×</b><p>Volume of the period divided by its usual. 1h, 4h, 24h: each hour against the same hour on days of the same kind, weekday or weekend, over the last two weeks. 7d: against the twelve weeks before.</p><span>Hyperliquid · hourly</span></div><div class="fm"><b>Volume %</b><p>Change against the period just before.</p><span>Hyperliquid · hourly</span></div></template><template id="oifam-positioning" data-title="Positioning change"><div class="fm"><b>Open interest $</b><p>Value of all open contracts: contracts × price.</p><span>Hyperliquid · every 5 min</span></div><div class="fm"><b>Open interest %</b><p>Change in the number of open contracts over the period.</p><span>Hyperliquid · every 5 min</span></div></template><template id="oifam-pressure" data-title="Spot / perps pressure"><div class="fm"><b>Volume Spot $</b><p>Dollars traded on spot over the period.</p><span>Binance spot · hourly</span></div><div class="fm"><b>CVD Spot $</b><p>On Binance spot: dollars bought by aggressive buyers (market orders lifting the offer) minus dollars sold by aggressive sellers, summed over the period. The % is its share of the volume traded there.</p><span>Binance spot · hourly</span></div><div class="fm"><b>CVD Perps $</b><p>The same on Binance perps. It is not Hyperliquid&#x27;s flow.</p><span>Binance USDⓈ-M · hourly</span></div><div class="fm"><b>Spot volume %</b><p>Change against the period just before.</p><span>Binance spot · hourly</span></div><div class="fm"><b>CVD Spot %</b><p>CVD Spot $ as a share of the spot volume traded on Binance over the period.</p><span>Binance spot · hourly</span></div><div class="fm"><b>CVD Perps %</b><p>CVD Perps $ as a share of the perps volume traded on Binance over the period.</p><span>Binance USDⓈ-M · hourly</span></div></template><template id="oifam-volatility" data-title="Volatility"><div class="fm"><b>Volatility</b><p>Average daily range over 14 days, as a % of price (ATR 14). The order size uses it.</p><span>Hyperliquid · hourly</span></div></template><template id="oifam-book" data-title="Book &amp; funding"><div class="fm"><b>Funding rate %</b><p>The current hourly rate between longs and shorts, shown per year. Positive: longs pay shorts. Most crypto markets rest at a base rate near 11%/yr.</p><span>Hyperliquid · every 5 min</span></div></template><script>(function(){
-var E=document.getElementById("oidata");if(!E)return;var D=JSON.parse(E.textContent),C=null,F=D.facts,M=D.metrics;
-var B=document.querySelector(".board"),T=document.getElementById("oitabs"),CHEV='<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>',FUN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"></path></svg>',DN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg>',UPA='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>',INFO='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>';
-//: THE VIEWS (metrics mandate §1.5): the setting as kept (`columns.load`) read into the page's — « My columns » (none
-//: when nothing is kept), the active view, the proposed views changed, their versions — and the active view's columns
-//: drawn; the tab a phone shows remembered per view on the device, once chosen (D3, 2026-11-13: « conserve-le »)
-var TAB={};
-function viewCols(o){if(o.view==="mine")return o.mine;var g=(o.custom||{})[o.view];return g?g.columns:D.proposed[o.view];}
-function tabOf(o){var t=TAB[o.view];if(t==null){try{var x=localStorage.getItem("oiTab."+o.view);if(x!=null)t=+x;}catch(e){}}
-  if(t==null||isNaN(t)||(o.columns[t]&&!real(o.columns[t])))return null;return t>=0&&t<o.columns.length?t:0;}
-//: A PHONE LANDS ON ROWS (D3, Vincent, 2026-11-13), as `columns.landing`: without a choice made, the column kept unless
-//: empty — then the first column with rows; never a column of ideas set aside. Decided once, on the page's opening:
-//: a refresh never moves it
-//: A COLUMN OF IDEAS KEPT IS SET ASIDE (Strategies mandate §6): kept in the setting as saved, never drawn on Markets —
-//: the others keep their index —; on an asset's pane, the view's first other column stands at its place
-function real(s){return s.kind!=="ideas";}
-function first(){for(var k=0;k<C.columns.length;k++)if(real(C.columns[k]))return k;return -1;}
-function filled(s){return real(s)&&ranked(s).length>0;}
-function landing(){var k=C.view==="mine"?C.mphone:0,cs=C.columns,i;if(!(k>=0&&k<cs.length))k=0;if(!cs.length||filled(cs[k]))return k;
-  for(i=0;i<cs.length;i++)if(filled(cs[i]))return i;return real(cs[k])||first()<0?k:first();}
-//: AN OPEN PAGE KEEPS THE VIEW IT SHOWS (independent review before UX-M2): another device's choice opens next time
-function adopt(j){var o={v:j.v,scope:j.scope,scope_v:j.scope_v,views_v:j.views_v,view:C?C.view:(j.view||"mine"),
-    custom:JSON.parse(JSON.stringify(j.custom||{})),mine:j.mine===false?[]:JSON.parse(JSON.stringify(j.columns||[])),mphone:j.phone||0};
-  o.columns=JSON.parse(JSON.stringify(viewCols(o)));o.phone=tabOf(o);
-  //: A PHONE ALWAYS SHOWS ONE COLUMN, WHATEVER ADOPTS THE SETTING (issue #1342: the opening's `fresh` and the minute's
-  //: `refresh` adopted it without a tab chosen — `tabOf` null — and the phone showed none): the tab chosen, else the column
-  //: shown while it exists, else the landing
-  //: — the page's first adoption excepted: its landing is set once the script is whole (`P0`, below)
-  var again=!!C,was=again?C.phone:null;if(o.phone==null&&was!=null&&was<o.columns.length&&real(o.columns[was]))o.phone=was;
-  C=o;if(again&&C.phone==null)C.phone=landing();}
-adopt(D.config);
-var LP={"volume_change":"24h","volume_x":"24h"};
-function title(s){return s.name||M[s.metric].name;}
-//: ON A PHONE, « 1/3 »: the column's place among those drawn
-function nth(i){var n=0,k=0;C.columns.forEach(function(s,j){if(real(s)){n++;if(j<i)k++;}});
-  return n>1?'<span class="nth">'+(k+1)+"/"+n+"</span>":"";}
-function lg(c){return '<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';}
-function tagOf(st){return st?'<span class="'+(st==="Short"?"pill side short":st==="Pending"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"";}
-function level(f,s){var u=f.u[s.metric]||"",p=LP[s.metric];return u&&p&&s.window&&s.window!==p?u+" · "+p:u;}
-function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
-function key(m,w,src){return m+"|"+(w||"")+(src&&src!==M[m].source?"|"+src:"");}
-function num(t){var s=String(t==null?"":t).trim().replace(/−/g,"-").replace(/[,$%]/g,"");
-  var m=/^(-?\d+(?:\.\d+)?)\s*([KMBkmb]?)$/.exec(s);if(!m)return null;return +m[1]*({"":1,K:1e3,M:1e6,B:1e9})[m[2].toUpperCase()];}
-function holds(x,op,v){var a=num(v[0]);if(op==="above")return x>a;if(op==="below")return x<a;if(op==="at_least")return x>=a;
-  if(op==="at_most")return x<=a;return a<=x&&x<=num(v[1]);}
-function conds(s){var o=[];if(s.filter)o.push([s.metric,s.filter_window||s.window,s.filter.op,s.filter.v]);
-  (s.where||[]).forEach(function(c){o.push([c.metric,c.window,c.op,c.v]);});return o;}
-//: A THRESHOLD JUDGES THE VALUE AS SHOWN (`columns.as_shown`, lot 2, fifth review): its rounded figure where it differs
-function sv(f,k){var s=f.s&&f.s[k];return s!=null?s:f.v[k];}
-function status(f,s){var held=conds(s).map(function(c){var x=sv(f,key(c[0],c[1]));return x==null?null:holds(x,c[2],c[3]);});
-  if((s.type||"All")!=="All")held.push(f.type?f.type===s.type:null);
-  if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window,s.source)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
-//: THE SCOPE FIRST (global filters, lot L1): the universe every column ranks, as `columns.admit` judges it
-//: a criterion on the scope's timeframe; Funding's unit its own
-function cwin(c,tf){return c.metric==="funding"?(c.unit||c.window||"%/yr"):tfw(c.metric,tf||"24h");}
-function admit(f,scope){var sc=scope||C.scope||{},u=false,ty=sc.types||[],wh=sc.where||[];
-  if(ty.length){if(D.nocats||!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
-  for(var i=0;i<wh.length;i++){var c=wh[i],x=sv(f,key(c.metric,cwin(c,sc.tf),c.source));if(x==null){u=true;continue;}
-    if(!holds(x,c.op,c.v))return "failed";}return u?"unknown":"in";}
-//: A COLUMN AT THE SCOPE'S TIMEFRAME, as `columns.effective` (D1): its window and its conditions' the timeframe's —
-//: Funding's unit its own —; a condition on a retired window not read
-var RETIRED={"12h":1,"30d":1,"72h":1};
-function tfw(m,tf){if(m==="funding"||!M[m].windows.length)return null;if(m==="volatility")return "1D";
-  return (m==="rsi"||m==="adx")?({"24h":"1D","7d":"1W"}[tf]||tf):tf;}
-function effective(s){var tf=(C.scope||{}).tf||"24h",o=JSON.parse(JSON.stringify(s));
-  if(s.metric!=="funding"&&M[s.metric].windows.length){o.window=tfw(s.metric,tf);if(RETIRED[s.window]&&s.filter)o.filter_window="retired";}
-  if(o.where)o.where=o.where.map(function(c){return c.metric==="funding"||!M[c.metric].windows.length?c
-    :Object.assign({},c,{window:RETIRED[c.window]?"retired":tfw(c.metric,tf)});});return o;}
-//: AN ANSWER'S MARKETS NOT READ (`columns.not_read`): undetermined where the question applies — a Pressure answer,
-//: a crypto with a Binance spot market
-function unread(s){var q=s.reading&&D.aq[s.reading];if(!q)return 0;var e=effective(s),n=0;
-  Object.keys(F).forEach(function(c){var f=F[c],a=admit(f);if(a==="failed")return;var st=status(f,e);
-    if((st==="unknown"||(st==="in"&&a==="unknown"))&&(q!=="pressure"||(f.sp&&(!f.type||f.type==="Crypto"))))n++;});return n;}
-function ranked(s){s=effective(s);var k=key(s.metric,s.window,s.source),sg=(s.order||"highest")==="highest"?-1:1,r=[];
-  Object.keys(F).forEach(function(c){if(admit(F[c])==="in"&&status(F[c],s)==="in")r.push(c);});
-  r.sort(function(a,b){var d=sg*F[a].v[k]-sg*F[b].v[k];return d?d:(a<b?-1:a>b?1:0);});return r;}
-//: NO TIMEFRAME IN A HEADER, the bar's (Vincent, 2026-11-09): Funding's unit alone; a named column its metric under it
-function wword(s){if(s.reading)return null;var w=s.metric==="funding"?(s.window||"%/yr"):null;return s.name?(w?M[s.metric].name+" · "+w:M[s.metric].name):w;}
-function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
-function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
-  var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="volume_x"||s.metric==="rsi"||s.metric==="adx"||s.metric==="volatility"||!sv(f,k))?"":(sv(f,k)>0?" pos":" neg"),
-    u=(s.where||[]).length?second(f,s):s.source&&s.source!==M[s.metric].source?"":level(f,s);
-  var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
-   :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
-  return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
-   +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
-   +'<div class="mid"><div class="name">'+f.name+(st?'<span class="'+(st==="Short"?"pill side short":st==="Pending"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"")+"</div>"
-   +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(f.t[k])+"</div>"
-   +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
-//: A COMBINED COLUMN (§1.5): its rule in clear under its title, as `columns.rule_text`; under each value its first
-//: condition on another metric, as `columns.second`
-var SUMS={volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},SYMB={above:">",below:"<",at_least:"≥",at_most:"≤"};
-function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),us=[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"],[1,""]],i=0;
-  while(i<4&&a<us[i][0])i++;if(i>0&&Math.round(a/us[i][0]*10)/10>=1000)i--;var u=us[i];
-  return "$"+(x<0?"−":"")+(Math.round(a/u[0]*10)/10).toFixed(1).replace(/\.0$/,"")+u[1];}
-function amount(m,t){if(num(t)===0)return "0";if(SUMS[m]||m==="oi")return money(t);var x=num(t),s=x==null?String(t):String(x);
-  return s.replace("-","−")+(m==="rsi"||m==="adx"?"":"%");}
-function ctext(c){var m=c.metric,said=c.op==="between"?amount(m,c.v[0])+"–"+amount(m,c.v[1]):SYMB[c.op]+" "+amount(m,c.v[0]),
-  w=SUMS[m]&&c.v.some(function(x){return num(x);})?c.window:null;
-  if(m==="funding")return "Funding rate "+(c.window||c.unit||"%/yr")+" "+said;return M[m].name+(w?" "+w:"")+" "+said;}
-function rule(s){if(s.reading)return D.rfacts[s.reading];var p=((s.type||"All")!=="All"?[s.type]:[]).concat((s.where||[]).map(ctext));if(!p.length)return null;
-  var src=s.source||M[s.metric].source;return p.concat(src!=="Hyperliquid"?[src]:[]).join(" · ");}
-function second(f,s){var w=s.where||[];for(var i=0;i<w.length;i++){var c=w[i];if(c.metric!==s.metric){var t=f.t[key(c.metric,c.window)];
-  return t==null?"":M[c.metric].short+" "+t;}}return "";}
-//: THE NEXT FIFTY WHEN THE LIST'S END COMES INTO VIEW (Vincent's test, 2026-11-03: « charger la suite »)
-var N={};function shown(i){return N[i]||D.top;}
-function column(s,i){if(!real(s))return D.only!=null&&first()>=0?column(C.columns[first()],i):"";var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highest",top=shown(i),e=effective(s);
-  if(named&&s.metric!=="funding"&&(rule(e)||"").indexOf(M[s.metric].name)>=0)w=null;
-  var dd=w?(s.metric==="funding"?'<button type="button" class="dd" data-act="window">'+esc(w)+CHEV+"</button>":'<span class="cmeta">'+esc(w)+"</span>"):"";
-  var h='<div class="chd'+(named?" named":"")+'"><button type="button" class="ctitle" data-act="menu"><span class="ctn">'
-   +esc(s.name||M[s.metric].name)+"</span>"+CHEV+nth(i)+"</button>"+(named?"":dd)+'<span class="grow"></span>'
-   +'<button type="button" class="cbtn'+(s.filter?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
-   +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
-   +(o==="highest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
-   +(rule(e)?'<div class="cdsc rule">'+esc(rule(e))+"</div>":'<div class="cdsc">'+esc(M[s.metric].desc)+"</div>");
-  var n=r.length,un=unread(s),foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+(un?" · "+un+" not read":"")
-    +" · "+(s.source||M[s.metric].source);
-  return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,e,i);}).join("")
-   +'<div class="rfoot">'+esc(foot)+"</div></section>";}
-//: AN ASSET'S LEFT PANE IS ONE COLUMN (`D.only`, Vincent's test, 2026-11-03: its menus did nothing), the asset marked
-function draw(){var o=D.only!=null&&!C.columns[D.only]?0:D.only;if(C.columns[C.phone]&&!real(C.columns[C.phone]))C.phone=first();
-  B.innerHTML=o!=null?(C.columns[o]?column(C.columns[o],o):""):C.columns.map(column).join("")+(C.columns.length<D.max[0]?
-  '<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>':"");tabs();watch();empty();}
-//: ON A PHONE, THE VIEW'S COLUMNS AS TABS (§1.5, A2): every one reached and named whole, the active one brought on
-//: screen; a tap on another shows it, on the active one opens its column's menu; « + Column » at the end
-//: ON A PHONE THE COLUMN'S TITLE IS THE COLUMNS' SWITCHER (Trade Ideas mandate §4.1, Vincent 2026-11-12: tabs that run
-//: off the screen do not work on the mobile web): no tab bar
-function tabs(){}
-function reveal(){if(!T)return;var on=T.querySelector(".on");
-  if(on&&(on.offsetLeft<T.scrollLeft||on.offsetLeft+on.offsetWidth>T.scrollLeft+T.clientWidth))T.scrollLeft=Math.max(0,on.offsetLeft-16);}
-//: HOW MANY MARKETS A SCOPE ADMITS (the phone's « Show N markets »)
-function count(sc){var n=0;Object.keys(F).forEach(function(c){if(admit(F[c],sc)==="in")n++;});return n;}
-//: THE EMPTY STATES (D4 and the cadrage §6): data late — never a message that would push to loosen a filter —; no market
-//: through the scope — « No market matches », « Clear filters »
-function empty(){late();var Z=document.getElementById("oiempty");if(!Z)return;var sc=C.scope||{},on=(sc.types||[]).length||(sc.where||[]).length;
-  var n=0,f=0;Object.keys(F).forEach(function(c){var a=admit(F[c]);if(a==="in")n++;else if(a==="failed")f++;});
-  var html=D.stale||(on&&!n&&!f)?'<div class="ppill"><i></i>Data delayed</div>':on&&!n?'<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>':"";
-  if(Z.innerHTML!==html)Z.innerHTML=html;Z.hidden=!html;}
-function late(){var L=document.getElementById("oilate");if(L)L.hidden=!D.stale;}
-var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;
-  var sec=e.target.closest("[data-col]"),i=+sec.dataset.col,s=C.columns[i];if(s&&!real(s))s=C.columns[first()];if(!s||ranked(s).length<=shown(i))return;
-  N[i]=shown(i)+D.top;IO.unobserve(e.target);var t=document.createElement("div");t.innerHTML=column(s,i);
-  sec.parentNode.replaceChild(t.firstChild,sec);watch();});}):null;
-function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.observe(f);});}
-//: THE MINUTE'S FIGURES DRAWN IN PLACE (2026-11-03): the rows loaded and the scroll kept, never a reload
-//: A RENDER OLDER THAN THE SETTING THIS PAGE HOLDS NEVER REPLACES IT (lot L1): the versions decide
-function newer(a,b){return (a.v||0)>=(b.v||0)&&(a.scope_v||0)>=(b.scope_v||0)&&(a.views_v||0)>=(b.views_v||0);}
-function same(a,b){return (a.v||0)===(b.v||0)&&(a.scope_v||0)===(b.scope_v||0)&&(a.views_v||0)===(b.views_v||0);}
-function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;D.stale=nd.stale;D.late_at=nd.late_at;//: a setting being saved here is never replaced by the render (the bar's or the columns')
-  var busy=saving()||(window.oiFilters&&window.oiFilters.busy());
-  if(!C||(newer(nd.config,C)&&!busy))adopt(nd.config);draw();
-  //: the bar says the scope the columns hold — another device's, when the render brings it
-  if(window.oiFilters)window.oiFilters.draw();}
-//: D4 ON THE PAGE'S OWN CLOCK (GPT review of L3: an asset's pane kept its rows past 15 minutes during the visit): a
-//: capture that ages past `late_at` while the page is open is no longer shown as current — Markets and an asset's
-//: left pane alike, whether or not the server writes the page again; the chart, the preparation and the trade untouched
-function age(){if(D.stale||!D.late_at||Date.now()<=D.late_at)return;D.stale=true;F={};draw();
-  var cp=document.querySelector(".rhead .cap");if(cp)cp.classList.add("late");}
-setInterval(age,15000);document.addEventListener("visibilitychange",age);
-//: THE SETTING KEPT, AT THE PAGE'S OPENING AND ON ITS RETURN (Vincent, 2026-11-09: a column changed, back from an
-//: asset, shown as before — the page is written once a minute): the server's adopted when newer, a save under way
-//: never overwritten
-function fresh(){fetch("/api/markets/columns",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
-  if(!j||!j.ok||!j.columns||saving()||(window.oiFilters&&window.oiFilters.busy()))return;
-  if(!newer(j,C)||same(j,C))return;
-  adopt(j);N={};draw();if(window.oiFilters)window.oiFilters.draw();}).catch(function(){});}
-fresh();window.addEventListener("pageshow",function(e){if(e.persisted)fresh();});
-function setScope(sc,v){C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
-window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
-  saving:function(){return saving();},setView:function(id){setView(id);},
-  setScope:setScope,ctx:function(){return {M:M,F:F,D:D};}};
-//: THE TAB REMEMBERED FOR THE VISIT, drawn at once when the server wrote another
-var P0=landing();if(C.phone==null)C.phone=P0;
-if(D.only==null&&C.phone!==P0)draw();else{watch();reveal();}
-var P=null,S=null;
-function close(){fclose();if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
-//: A FAMILY'S SHEET OVER THE EDITOR (§1.7): the app's sheet, its content the page's template; closed alone
-var FP=null,FS=null;
-function fclose(){if(FP){FP.remove();FP=null;}if(FS){FS.remove();FS=null;}}
-function fiche(a,id){fclose();var t=document.getElementById("oifam-"+id);if(!t)return;FP=document.createElement("div");
-  FP.className="cpop ffiche";FP.setAttribute("role","dialog");FP.setAttribute("aria-label",t.dataset.title);
-  FP.innerHTML='<div class="ph3">'+esc(t.dataset.title)+"</div>"+t.innerHTML;FP.addEventListener("click",function(e){e.stopPropagation();});
-  if(window.innerWidth<900){FS=document.createElement("div");FS.className="cscrim ffs";FS.onclick=function(e){e.stopPropagation();fclose();};
-    document.body.appendChild(FS);FP.classList.add("sheet");document.body.appendChild(FP);return;}
-  var r=a.getBoundingClientRect();document.body.appendChild(FP);var w=FP.offsetWidth;FP.style.top=(window.scrollY+r.bottom+6)+"px";
-  FP.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";}
-//: A SAVE NAMES THE VERSION IT CHANGES (`v`): refused as older, the page takes the setting kept and says so
-//: ONE SAVE AT A TIME, THE LATEST WINS (independent review of L3: two quick taps sent the same version, the second
-//: refused as older): the change shown at once; one request in flight, the next sent with the version the previous
-//: one returned; refused or failed, the last kept columns back and said — in the menu, else a toast. The scope is the
-//: bar's, never touched here
-//: A VIEW'S CHANGE IS KEPT WHERE IT BELONGS (§1.5): « My columns » as the columns, a proposed view and the active view
-//: among the views — « My columns » never touched by a view —; one request in flight, the next sent with the versions
-//: the previous one returned
-var CK=null,WM=false,WV=false,CS=null,CB=false;
-function saving(){return CB||WM||WV;}
-function snap(){return JSON.parse(JSON.stringify(C));}
-function save(next,say){if(!saving())CK=snap();
-  if(C.view==="mine"){C.mine=next.columns;C.mphone=next.phone;WM=true;}else{C.custom[C.view]={columns:next.columns};WV=true;}
-  C.columns=next.columns;C.phone=next.phone<next.columns.length?next.phone:0;TAB[C.view]=C.phone;draw();CS=say;if(!CB)cflush();}
-//: THE VIEW CHOSEN IS NAVIGATION: shown at once, kept for the next opening — never refused, never a change to undo
-function setView(id){C.view=id;C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);N={};if(C.phone==null)C.phone=landing();
-  draw();if(window.oiFilters)window.oiFilters.draw();
-  fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({view:id})}).catch(function(){});}
-function resetView(say){if(!saving())CK=snap();delete C.custom[C.view];C.columns=JSON.parse(JSON.stringify(D.proposed[C.view]));
-  C.phone=0;TAB[C.view]=0;WV=true;CS=say;draw();if(!CB)cflush();}
-function cback(j,say,line){WM=WV=false;CB=false;if(j&&j.stale)adopt(j);else if(CK)C=CK;draw();if(window.oiFilters)window.oiFilters.draw();
-  if(say&&say.isConnected)say.textContent=line;else ctoast(line);}
-function cflush(){var say=CS,body;CB=true;
-  if(WV){WV=false;body={view:C.view,custom:C.custom,views_v:C.views_v};}else{WM=false;body={columns:C.mine,phone:C.mphone,v:C.v};}
-  fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){
-    if(j.ok){C.v=j.v;C.views_v=j.views_v;CB=false;if(WV||WM)return cflush();
-      var t=C.phone;adopt(j);if(t<C.columns.length)C.phone=t;if(C.phone==null)C.phone=landing();draw();if(window.oiFilters)window.oiFilters.draw();if(say)close();return;}
-    cback(j,say,j.stale?"Changed on another page; the setting kept is shown.":(j.say||"Not saved"));})
-  .catch(function(){cback(null,say,"Not saved");});}
-//: THE TOAST, the asset page's (Vincent, 2026-11-08: the web's standard)
-function ctoast(line){var t=document.createElement("div");t.className="oitoast no";t.setAttribute("role","status");
-  t.innerHTML="<i></i><div><b>Not saved</b><span>"+esc(line==="Not saved"?"No answer. Try again.":line)+"</span></div>";
-  document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},7000);}
-function copy(){return JSON.parse(JSON.stringify(C));}
-function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
-  P.addEventListener("click",function(e){e.stopPropagation();});
-  if(window.innerWidth<900){S=document.createElement("div");S.className="cscrim";S.onclick=close;document.body.appendChild(S);
-    P.classList.add("sheet");document.body.appendChild(P);return P;}
-  var r=anchor.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;
-  P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";return P;}
-//: A MENU FILLED AFTER IT OPENED KEPT INSIDE THE WINDOW (real screens of lot L3: the last column's, cut on its right)
-function fit(){if(!P||P.classList.contains("sheet"))return;var w=P.offsetWidth,l=parseFloat(P.style.left)||0;
-  if(l+w>window.scrollX+innerWidth-8)P.style.left=Math.max(8,window.scrollX+innerWidth-w-8)+"px";}
-function foot(){return '<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pno">Cancel</button>'
-  +'<button type="button" class="pgo">Save</button></div>';}
-function chips(list,on,attr){return '<div class="pchips">'+list.map(function(x){return '<button type="button" '+attr+'="'+esc(x[0])
-  +'" class="'+(x[0]===on?"on":"")+'">'+esc(x[1])+"</button>";}).join("")+"</div>";}
-function selectOf(cls,list,on){return '<select class="'+cls+'">'+list.map(function(x){return '<option value="'+esc(x[0])+'"'
-  +(x[0]===on?" selected":"")+">"+esc(x[1])+"</option>";}).join("")+"</select>";}
-var OPS=Object.keys(D.ops).map(function(k){return [k,D.ops[k]];});
-function values(op,v){v=v||[];return '<div class="pvals"><input class="pv" inputmode="decimal" value="'+esc(v[0]||"")+'" placeholder="Value">'
-  +(op==="between"?'<span>–</span><input class="pv" inputmode="decimal" value="'+esc(v[1]||"")+'" placeholder="To">':"")+"</div>";}
-//: FUNDING'S UNIT, ITS HEADER'S ONLY MENU (Vincent, 2026-11-09: not a timeframe)
-function windowMenu(btn,i){var s=C.columns[i],list=M[s.metric].windows,on=s.window||"%/yr";
-  var p=open(btn,'<div class="plist">'+list.map(function(w){return '<button type="button" data-w="'+esc(w)+'" class="'+(w===on?"on":"")+'">'
-   +esc(w)+"</button>";}).join("")+'</div><div class="psay" aria-live="polite"></div>');
-  p.onclick=function(e){var b=e.target.closest("[data-w]");if(!b)return;var n=copy();
-    n.columns[i].window=b.dataset.w;n.phone=i;save(n,p.querySelector(".psay"));};}
-function filterMenu(btn,i){var s=C.columns[i],f=s.filter||{op:"at_least",v:[]},op=f.op;
-  //: the filter's title says the period it reads — the timeframe's, Funding's unit (the header no longer does)
-  var w=s.metric==="funding"?(s.window||"%/yr"):effective(s).window;
-  var p=open(btn,'<div class="ph3">'+esc(M[s.metric].name)+(w?" · "+esc(w):"")+"</div>"
-   +'<div class="pop">'+chips(OPS,op,"data-op")+values(op,f.v)+"</div>"+foot());
-  function paint(){p.querySelector(".pop").innerHTML=chips(OPS,op,"data-op")+values(op,
-    Array.prototype.map.call(p.querySelectorAll(".pv"),function(x){return x.value;}));}
-  p.onclick=function(e){var o=e.target.closest("[data-op]");if(o){op=o.dataset.op;paint();return;}
-    if(e.target.closest(".pno"))return close();if(!e.target.closest(".pgo"))return;
-    var v=Array.prototype.map.call(p.querySelectorAll(".pv"),function(x){return x.value.trim();}),n=copy();
-    if(!v[0])delete n.columns[i].filter;else n.columns[i].filter={op:op,v:v};n.phone=i;save(n,p.querySelector(".psay"));};}
-//: A CONDITION FOLLOWS THE TIMEFRAME (D1): no window of its own; « Asset type » one of them (formerly Open interest $'s
-//: header), any column
-function metricsList(){return [["__type","Asset type"]].concat(Object.keys(M).map(function(k){return [k,M[k].name];}));}
-//: THE METRICS UNDER THEIR FAMILY (§1.5): the editor's chips, each family's name with its ⓘ; the conditions' list grouped
-function famChips(on){return D.fams.map(function(f){if(!f.metrics.length)return "";return '<div class="pfam"><span>'+esc(f.name)
-  +'</span><button type="button" class="pfi" data-fam="'+f.id+'" aria-label="'+esc(f.name)+'">'+INFO+"</button></div>"
-  +chips(f.metrics.map(function(k){return [k,M[k].name];}),on,"data-m");}).join("");}
-function condSelect(on){return '<select class="cm"><option value="__type"'+(on==="__type"?" selected":"")+'>Asset type</option>'
-  +D.fams.map(function(f){return '<optgroup label="'+esc(f.name)+'">'+f.metrics.map(function(k){return '<option value="'+k+'"'
-  +(k===on?" selected":"")+">"+esc(M[k].name)+"</option>";}).join("")+"</optgroup>";}).join("")+"</select>";}
-function condRow(c){return '<div class="cond"><div class="cl1">'+condSelect(c.metric)
-   +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'+selectOf("co",OPS,c.op)+values(c.op,c.v)+"</div></div>";}
-function typeRow(t){return '<div class="cond"><div class="cl1">'+condSelect("__type")
-   +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'
-   +selectOf("ct",D.types.slice(1).map(function(x){return [x,x];}),t)+"</div></div>";}
-function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i])),where=s.where||[];
-  var p=open(btn,'<div class="ph3">Column</div><div class="pmenu"></div>'+foot()+'<div class="prm"></div>');
-  function read(){var ty=null;where=[];Array.prototype.forEach.call(p.querySelectorAll(".cond"),function(r){var cm=r.querySelector(".cm").value;
-    if(cm==="__type"){var ct=r.querySelector(".ct");ty=ct?ct.value:D.types[1];return;}
-    var v=Array.prototype.map.call(r.querySelectorAll(".pv"),function(x){return x.value;}),co=r.querySelector(".co");
-    where.push({metric:cm,op:co?co.value:"at_least",v:v});});
-    if(ty)s.type=ty;else if(s.metric==="oi")s.type="All";else delete s.type;
-    var nm=p.querySelector(".pname");if(nm)s.name=nm.value;}
-  //: THE READINGS, FIRST IN THE MENU (Trade Ideas mandate §4.1): the standard readings by their name — the ideas no
-  //: longer offered (Strategies mandate §6)
-  function fams(){return '<div class="pfam"><span>Readings</span></div>'+chips(Object.keys(D.readings).map(function(k){return [k,k];}),s.reading||null,"data-r")
-    +famChips(s.reading?null:s.metric);}
-  function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl">Ranked by</div>'+fams()
-     +'<div class="pl">Combined with</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(where.map(condRow)).join('<div class="pand">AND</div>')
-     +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
-     +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(title(s))+'">'
-     +'<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){
-       var on=x===(s.source||M[s.metric].source),ok=M[s.metric].sources.indexOf(x)>=0;
-       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'"'+(ok?"":" disabled")+">"+x+"</button>";}).join("")+"</div>";
-    p.querySelector(".prm").innerHTML=(!draft&&C.view==="mine"&&i<D["default"].length?'<button type="button" class="preset">Reset to default</button>':"")
-     +(!draft&&C.view!=="mine"?'<button type="button" class="pview">Reset view</button>':"")
-     +(!draft&&C.columns.filter(real).length>1&&D.only==null?'<button type="button" class="pdel">Remove this column</button>':"");fit();}
-  paint();
-  p.onchange=function(e){if(e.target.closest(".cm,.co,.ct")){read();paint();}};
-  p.onclick=function(e){var t=e.target,n;
-    var fi=t.closest("[data-fam]");if(fi)return fiche(fi,fi.dataset.fam);
-    if(t.closest(".pview"))return resetView(p.querySelector(".psay"));
-    var sb=t.closest("[data-src]");if(sb&&!sb.disabled){read();if(sb.dataset.src===M[s.metric].source)delete s.source;
-      else s.source=sb.dataset.src;paint();return;}
-    var rc=t.closest("[data-r]");if(rc){read();s=JSON.parse(JSON.stringify(D.readings[rc.dataset.r]));where=s.where||[];paint();return;}
-    var m=t.closest("[data-m]");if(m){read();if(s.reading||s.metric!==m.dataset.m){if(s.reading)delete s.name;
-      s={metric:m.dataset.m,order:"highest",name:s.name};if(!s.name)delete s.name;
-      var ws=M[s.metric].windows;if(ws.length)s.window=M[s.metric]["default"];}paint();return;}
-    if(t.closest(".padd")){read();where.push({metric:"funding",window:"%/yr",op:"below",v:[""]});paint();return;}
-    //: × on « Asset type » removes the type; on a condition, that condition (the type's row not counted)
-    var x=t.closest(".cx");if(x){read();if(x.closest(".cond").querySelector(".ct")){if(s.metric==="oi")s.type="All";else delete s.type;}
-      else where.splice(Array.prototype.indexOf.call(p.querySelectorAll(".cond:not(:has(.ct)) .cx"),x),1);paint();return;}
-    if(t.closest(".pno"))return close();
-    if(t.closest(".preset")){n=copy();n.columns[i]=JSON.parse(JSON.stringify(D["default"][i]));n.phone=i;return save(n,p.querySelector(".psay"));}
-    if(t.closest(".pdel")){n=copy();n.columns.splice(i,1);n.phone=Math.min(n.phone,n.columns.length-1);return save(n,p.querySelector(".psay"));}
-    if(!t.closest(".pgo"))return;
-    read();s.where=where.filter(function(c){return (c.v[0]||"").trim();});if(!s.where.length)delete s.where;
-    if(!(s.name||"").trim())delete s.name;
-    if(s.reading){var want=D.readings[s.reading],cs=function(xs){return JSON.stringify((xs||[]).map(function(c){return [c.metric,c.op,c.v];}));};
-      //: THE ORDER IS NOT PART OF IT (`columns._same_reading`); changed otherwise, its name gives way to its rule
-      if(s.metric!==want.metric||s.filter||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where)){var was=s.reading;delete s.reading;
-        if(s.name===was){var ru=rule(effective(s));if(ru&&ru.length<=D.max[2])s.name=ru;else delete s.name;}}}
-    n=copy();if(draft)n.columns.push(s);else n.columns[i]=s;n.phone=draft?n.columns.length-1:i;save(n,p.querySelector(".psay"));};}
-var FULL=null;
-function full(){if(!D.full)return Promise.resolve();
-  if(!FULL)FULL=fetch(D.full,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
-    .then(function(j){F=j.facts;D.full=null;play();}).catch(function(x){FULL=null;throw x;});return FULL;}
-["pointerover","touchstart","focusin"].forEach(function(k){B.addEventListener(k,function(e){
-  if(D.full&&e.target.closest&&e.target.closest(".chd"))full().catch(function(){});},{passive:true});});
-//: EACH GESTURE MADE WHILE THEY ARE READ KEPT, IN ITS ORDER, done by whichever read succeeds, before any newer one (Codex's adversarial review of 2fbbbf11: a second gesture,
-//: replayed on a button the first drew again, was lost): its act and its column, done on the pane as it then stands
-var Q=[];
-//: ON THE PANE AS IT THEN STANDS (Codex's adversarial review of 9a3fcfd1: its column removed by a newer setting, the
-//: gesture was dropped): the pane shows one column — its own, else the one it shows now
-function play(){var q=Q;Q=[];q.forEach(function(x){var b=x.i==null?B.querySelector('.addcol [data-act="'+x.a+'"]')
-    :B.querySelector('[data-col="'+x.i+'"] [data-act="'+x.a+'"]')||B.querySelector('[data-col] [data-act="'+x.a+'"]');
-  if(b)b.click();});}
-//: A FAILED READ KEEPS THEM (Codex's adversarial review of 8f47c491: discarded): read again every 1.5 s, five times at
-//: most — then the next gesture, or the pointer on the header, asks again, the ones before it still kept
-function again(done,n){full().then(done,function(){if(n<5)setTimeout(function(){again(done,n+1);},1500);else R=null;});}
-var R=null;
-B.addEventListener("click",function(e){if(!D.full)return;var b=e.target.closest("[data-act]");if(!b)return;
-  e.stopImmediatePropagation();e.preventDefault();var c=b.closest("[data-col]");
-  Q.push({a:b.dataset.act,i:c?c.dataset.col:null});if(!R){R=1;again(function(){R=null;play();},0);}},true);
-//: AND EVERY REDRAW NEEDING A METRIC THE PAGE DOES NOT CARRY (Codex's adversarial review of 88380f19: another device's
-//: column adopted at the opening, `fresh`, drawn empty): its facts read first, the rows shown kept until then
-function needs(){var sc=C.scope||{},cs=C.columns,k=first(),m={},s=cs[D.only]&&real(cs[D.only])?cs[D.only]:cs[k];
-  [s,cs[k]].forEach(function(x){if(!x)return;m[x.metric]=1;(x.where||[]).forEach(function(c){m[c.metric]=1;});});
-  (sc.where||[]).forEach(function(c){m[c.metric]=1;});return Object.keys(m);}
-function missing(){return D.full&&needs().some(function(x){return D.have.indexOf(x)<0;});}
-var draw0=draw;
-draw=function(){if(missing()){again(function(){draw0();},0);return;}draw0();};
-//: AND THE NEXT ROWS LOADED ON SCROLL (Codex, same review): no ranking from facts the page does not carry — the rows
-//: shown stay until the redraw
-var ranked0=ranked;
-ranked=function(s){return missing()?[]:ranked0(s);};
-window.oiColumns.draw=draw;
-B.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;
-  if(a==="add")return menu(b,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
-  //: A GESTURE ON THE PANE'S STAND-IN ACTS ON THE COLUMN IT STANDS FOR
-  var i=+b.closest("[data-col]").dataset.col;if(C.columns[i]&&!real(C.columns[i]))i=first();
-  if(a==="order"){var n=copy(),c=n.columns[i];c.order=c.order==="lowest"?"highest":"lowest";n.phone=i;return save(n,null);}
-  if(a==="window")return windowMenu(b,i);if(a==="filter")return filterMenu(b,i);
-  if(a==="menu")return window.innerWidth<900&&D.only==null?switcher(b,i):menu(b,i,null);});
-//: ON A PHONE, THE TITLE OPENS THE VIEW'S COLUMNS (Trade Ideas mandate §4.1): the current one checked, « + Column »,
-//: and « Edit this column » last — the column's menu
-function switcher(btn,i){var p=open(btn,'<div class="ph3">Columns</div><div class="plist sw">'+C.columns.map(function(s,k){
-    if(!real(s))return "";return '<button type="button" data-sw="'+k+'" class="'+(k===i?"on":"")+'"><span>'+esc(title(s))+"</span><span>"+(k===i?"✓":"")+"</span></button>";}).join("")
-   +(C.columns.length<D.max[0]?'<button type="button" data-sw="add"><span>+ Column</span><span></span></button>':"")
-   +'<button type="button" data-sw="edit" class="ed"><span>Edit this column</span><span>›</span></button></div>');
-  p.onclick=function(e){var b=e.target.closest("[data-sw]");if(!b)return;var k=b.dataset.sw;
-    if(k==="edit")return menu(btn,i,null);
-    if(k==="add")return menu(btn,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
-    close();C.phone=+k;TAB[C.view]=C.phone;try{localStorage.setItem("oiTab."+C.view,String(C.phone));}catch(x){}draw();};}
-if(T)T.addEventListener("click",function(e){var b=e.target.closest("[data-ct]");if(!b)return;var k=b.dataset.ct;
-  if(k==="add")return menu(b,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
-  var i=+k;if(i===C.phone){var t=B.querySelector('[data-col="'+i+'"] .ctitle');return menu(t||b,i,null);}
-  C.phone=i;TAB[C.view]=i;try{localStorage.setItem("oiTab."+C.view,String(i));}catch(x){}draw();});
-document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(FP)fclose();else close();}});
-document.addEventListener("click",function(e){if(FP&&!FP.contains(e.target)){fclose();return;}
-  if(P&&!P.contains(e.target)&&!e.target.closest("[data-act]")&&!e.target.closest("[data-ct]"))close();});
-})();</script><script>(function(){
-var O=window.oiColumns,G=document.getElementById("oifilters");if(!O||!G)return;
-var X=O.ctx(),M=X.M,TF=["1h","4h","24h","7d"],STANDING=["volume_usd","oi"],DOLLARS={oi:1,volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},
-  PRESETS={volume_usd:["1M","5M","20M","100M"],oi:["5M","20M","100M","500M"]},SYM={at_least:"≥ ",above:"> ",at_most:"≤ ",below:"< "},
-  CHEV='<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>',FUN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"></path></svg>',CANDLE={"24h":"1D","7d":"1W"},seq=0;
-function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
-function num(t){var s=String(t==null?"":t).trim().replace(/−/g,"-").replace(/[,$%]/g,"");
-  var m=/^(-?\d+(?:\.\d+)?)\s*([KMBkmb]?)$/.exec(s);if(!m)return null;return +m[1]*({"":1,K:1e3,M:1e6,B:1e9})[m[2].toUpperCase()];}
-function trim(x){var s=(Math.round(x*10)/10).toFixed(1);return s.replace(/\.0$/,"");}
-function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),us=[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"],[1,""]],i=0;
-  while(i<4&&a<us[i][0])i++;if(i>0&&Math.round(a/us[i][0]*10)/10>=1000)i--;var u=us[i];
-  return "$"+(x<0?"−":"")+trim(a/u[0])+u[1];}
-function amount(m,t){if(DOLLARS[m])return money(t);var x=num(t),s=x==null?String(t):String(x);return s.replace("-","−")+(m==="rsi"||m==="adx"?"":m==="volume_x"?"×":"%");}
-
-//: A CRITERION IS MEASURED ON THE TIMEFRAME CHOSEN ABOVE (Vincent, 2026-11-09: « ce qui est mesuré, c'est en fonction
-//: du time frame qui est choisi »): its name alone; Funding its unit, a rate's, not a period
-function label(c){var m=c.metric;if(m==="funding")return "Funding rate "+(c.unit||"%/yr");
-  var tf=S().tf||"24h",w=!M[m].windows.length?null:m==="volatility"?"1D":(m==="rsi"||m==="adx")?(CANDLE[tf]||tf):tf;
-  return M[m].name+(!w?"":(m==="rsi"||m==="adx"||m==="volatility")?" · "+w:" "+w);}
-//: THE VIEW'S MENU (metrics mandate §1.5): « My columns » and the three proposed views, the active ticked
-function vname(){var v=O.config().view||"mine",l=X.D.views||[];for(var i=0;i<l.length;i++)if(l[i][0]===v)return l[i][1];return "";}
-function vchip(){return X.D.views?'<button type="button" class="gch gview" data-g="view">'+esc(vname())+CHEV+"</button>":"";}
-//: THE METRICS UNDER THEIR FAMILY'S NAME, as the column's editor
-function grouped(list,attr){var at={};list.forEach(function(m){at[m]=1;});return (X.D.fams||[{name:"",metrics:list}]).map(function(f){
-  var ms=f.metrics.filter(function(m){return at[m];});if(!ms.length)return "";return (f.name?'<div class="pgrp">'+esc(f.name)+"</div>":"")
-  +ms.map(function(m){return '<button type="button" '+attr+'="'+m+'">'+esc(M[m].name)+"</button>";}).join("");}).join("");}
-function chip(c){var v=c.v;return label(c)+" "+(c.op==="between"?amount(c.metric,v[0])+"–"+amount(c.metric,v[1]):SYM[c.op]+amount(c.metric,v[0]));}
-function tword(t){return !t.length?"All":t.length<=2?t.join(", "):t[0]+" +"+(t.length-1);}
-function S(){var c=O.config();return c.scope||{tf:"24h",types:[],where:[]};}
-function draw(){var sc=S(),ty=sc.types||[],wh=sc.where||[],tf=sc.tf||"24h",by={},n=(ty.length?1:0)+wh.length;
-  wh.forEach(function(c){by[c.metric]=c;});
-  var tfc='<button type="button" class="gch gtfc" data-g="tf">'+esc(tf)+CHEV+"</button>";
-  var row=vchip()+'<button type="button" class="gch'+(ty.length?" on":"")+'" data-g="types">'+esc(tword(ty))+CHEV+"</button>"+tfc+'<span class="gsep"></span>'
-   +STANDING.map(function(m){return '<button type="button" class="gch'+(by[m]?" on":"")+'" data-g="ed" data-m="'+m+'">'+esc(by[m]?chip(by[m]):label({metric:m}))+CHEV+"</button>";}).join("")
-   +wh.filter(function(c){return STANDING.indexOf(c.metric)<0;}).map(function(c){return '<button type="button" class="gch on" data-g="ed" data-m="'+c.metric+'">'+esc(chip(c))+CHEV+"</button>";}).join("")
-   +'<button type="button" class="gch gadd" data-g="add">+ Filter</button>'+(ty.length||wh.length?'<button type="button" class="gclr" data-g="clear">Clear</button>':"");
-  G.innerHTML='<div class="gfd">'+row+'</div><div class="gfm"><div class="gfr">'+vchip()+tfc+'<button type="button" class="gch gfil'+(n?" on":"")+'" data-g="sheet" aria-label="Filters">'+FUN+(n?String(n):"")+"</button></div></div>";}
-//: THE TOAST, the asset page's (Vincent, 2026-11-08: the web's standard)
-function toast(title,line){var t=document.createElement("div");t.className="oitoast no";t.setAttribute("role","status");
-  t.innerHTML="<i></i><div><b>"+esc(title)+"</b><span>"+esc(line||"")+"</span></div>";document.body.appendChild(t);
-  setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},7000);}
-//: APPLIED AT ONCE, KEPT ON THE SERVER, ONE SAVE AT A TIME (independent review of L3: two quick taps sent the same
-//: version, the second refused as « changed elsewhere »): the page shows the last change at once; one request in
-//: flight, the next sent with the version the previous one returned — the latest change wins, never lost; refused
-//: by another device's newer setting, the kept one is taken back and said; failed, the last kept one
-var KEPT=JSON.parse(JSON.stringify(S())),WANT=null,BUSY=false;
-//: the setting to come back to is the one shown when a series of saves starts — another device's, brought by the
-//: minute's render, included (counter-review of L3: a refusal went back to the page's load, then erased it)
-function save(next){if(!BUSY&&!WANT)KEPT=copy();O.setScope(next);draw();WANT=next;if(!BUSY)flush();}
-function back(sc,v,title,line){WANT=null;BUSY=false;O.setScope(sc,v);draw();toast(title,line);}
-function flush(){var mine=WANT;WANT=null;BUSY=true;
-  fetch("/api/markets/scope",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({tf:mine.tf,types:mine.types,where:mine.where,v:O.config().scope_v})}).then(function(r){return r.json();})
-  .then(function(j){if(j.ok){KEPT=j.scope;BUSY=false;if(WANT){O.config().scope_v=j.scope_v;return flush();}O.setScope(j.scope,j.scope_v);draw();return;}
-    if(j.stale){KEPT=j.scope;return back(j.scope,j.scope_v,"Not saved","Changed on another page; the setting kept is shown.");}
-    back(KEPT,null,"Not saved",j.say||"");})
-  .catch(function(){back(KEPT,null,"Not saved","No answer. Try again.");});}
-function copy(){return JSON.parse(JSON.stringify(S()));}
-var P=null,SC=null;
-function close(){if(P){P.remove();P=null;}if(SC){SC.remove();SC=null;}}
-function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
-  if(window.innerWidth<900||!anchor){SC=document.createElement("div");SC.className="cscrim";SC.onclick=close;document.body.appendChild(SC);
-    P.classList.add("sheet");document.body.appendChild(P);return P;}
-  var r=anchor.getBoundingClientRect();
-  document.body.appendChild(P);var w=P.offsetWidth;
-  P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";return P;}
-//: THE TYPES OFFERED: the capture's, and those chosen even when absent from it (independent review of L3: never one
-//: dropped without a word)
-function present(){var got={},F=O.ctx().F;Object.keys(F).forEach(function(c){if(F[c].type)got[F[c].type]=1;});
-  (S().types||[]).forEach(function(t){got[t]=1;});
-  return ["Crypto","Stocks","Commodities","Indices","FX","Pre-IPO","Rates"].filter(function(t){return got[t];});}
-function typeMenu(a){var ty=S().types||[],all=present();
-  var p=open(a,'<div class="ph3">Asset type</div><div class="plist gck">'+["All"].concat(all).map(function(t){var on=t==="All"?!ty.length:ty.indexOf(t)>=0;
-    return '<button type="button" data-ty="'+esc(t)+'" class="'+(on?"on":"")+'">'+esc(t)+'<span class="ck">'+(on?"✓":"")+"</span></button>";}).join("")+"</div>");
-  p.onclick=function(e){var b=e.target.closest("[data-ty]");if(!b)return;var n=copy(),t=b.dataset.ty,i=(n.types||[]).indexOf(t);n.types=n.types||[];
-    if(t==="All")n.types=[];else if(i>=0)n.types.splice(i,1);else n.types.push(t);
-    //: every type ticked stays every type ticked — All lets in the markets Hyperliquid does not classify
-    n.types=all.filter(function(x){return n.types.indexOf(x)>=0;});save(n);typeMenu(G.querySelector('.gfd [data-g="types"]'));};}
-function tfMenu(a){var tf=S().tf||"24h";
-  var p=open(a,'<div class="ph3">Timeframe</div><div class="plist gck">'+TF.map(function(t){return '<button type="button" data-tf="'+t+'" class="'+(t===tf?"on":"")+'">'
-    +t+'<span class="ck">'+(t===tf?"✓":"")+"</span></button>";}).join("")+"</div>");
-  p.onclick=function(e){var b=e.target.closest("[data-tf]");if(!b)return;var n=copy();n.tf=b.dataset.tf;close();save(n);};}
-function find(sc,m){var w=sc.where||[];for(var i=0;i<w.length;i++)if(w[i].metric===m)return w[i];return null;}
-function seg(m,c){
-  if(m==="funding")return '<div class="pl">Unit</div><div class="pseg">'+["%/h","%/8h","%/yr"].map(function(u){return '<button type="button" data-unit="'+u+'" class="'+(u===(c.unit||"%/yr")?"on":"")+'">'+u+"</button>";}).join("")+"</div>";
-  return "";}
-function vals(m,c){var lo=c.op&&c.op!=="at_most"&&c.op!=="below"?(c.v||[])[0]:"",hi=c.op==="at_most"||c.op==="below"?(c.v||[])[0]:c.op==="between"?(c.v||[])[1]:"",cur=DOLLARS[m]?"$ ":"";
-  return '<div class="pvals"><input class="pv" data-m="'+m+'" data-k="lo" inputmode="decimal" placeholder="'+cur+'Min" value="'+esc(lo||"")+'"><span>–</span>'
-   +'<input class="pv" data-m="'+m+'" data-k="hi" inputmode="decimal" placeholder="'+cur+'Max" value="'+esc(hi||"")+'"></div>';}
-//: THE PRESETS: chips in the phone's sheet; on a desktop a list, All first (maquette s03, validated)
-function pre(m,c,has,list){var ps=PRESETS[m]||[];return '<div class="'+(list?"plist gpre":"pchips")+'"><button type="button" data-pre="" data-m="'+m+'" class="'+(has?"":"on")+'">All</button>'
-  +ps.map(function(x){var on=has&&c.op==="at_least"&&num(c.v[0])===num(x);return '<button type="button" data-pre="'+x+'" data-m="'+m+'" class="'+(on?"on":"")+'">≥ '+money(x)+"</button>";}).join("")+"</div>";}
-function read(p,m,keep){var lo=p.querySelector('.pv[data-m="'+m+'"][data-k=lo]').value.trim(),hi=p.querySelector('.pv[data-m="'+m+'"][data-k=hi]').value.trim();
-  var c=lo&&hi?{metric:m,op:"between",v:[lo,hi]}:lo?{metric:m,op:"at_least",v:[lo]}:hi?{metric:m,op:"at_most",v:[hi]}:null;
-  if(c&&keep.unit)c.unit=keep.unit;return c;}
-function keepOf(m,c){var o={};if(m==="funding")o.unit=(c&&c.unit)||"%/yr";return o;}
-function put(sc,m,c){sc.where=(sc.where||[]).filter(function(x){return x.metric!==m;});if(c)sc.where.push(c);
-  sc.where.sort(function(a,b){var ia=STANDING.indexOf(a.metric),ib=STANDING.indexOf(b.metric);return (ia<0?9:ia)-(ib<0?9:ib);});return sc;}
-//: A CRITERION'S MENU (desktop): its period or unit, All and the presets applied at once, Min – Max then Save; its source said
-function editor(a,m,draft){var c=draft||find(S(),m)||{metric:m},keep=keepOf(m,c),has=!!find(S(),m);
-  //: ITS SOURCE SAID: a global filter reads the metric's own (lot L1), never a choice that would do nothing
-  //: ITS SOURCE, as the column's menu says it (maquette s03): the metric's own chosen, the others greyed — a global
-  //: filter reads the metric's own source (lot L1)
-  var srcs='<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){return x===M[m].source
-    ?'<button type="button" class="on" tabindex="-1">'+esc(x)+"</button>":'<button type="button" disabled>'+esc(x)+"</button>";}).join("")+"</div>";
-  var p=open(a,'<div class="ph3">'+esc(label(Object.assign({metric:m},keep)))+"</div>"+seg(m,keep)+pre(m,c,has&&!draft,true)+vals(m,c)+srcs
-    +'<div class="pfoot"><button type="button" class="pno">Cancel</button><button type="button" class="pgo">Save</button></div>');
-  p.oninput=function(){p.querySelectorAll("[data-pre]").forEach(function(b){b.classList.remove("on");});};
-  p.onclick=function(e){var b=e.target.closest("[data-pre]");if(b){var c2=b.dataset.pre?Object.assign({metric:m,op:"at_least",v:[b.dataset.pre]},keep):null;close();save(put(copy(),m,c2));return;}
-    var u=e.target.closest("[data-unit]");if(u){var d=read(p,m,keep)||{metric:m};d.unit=u.dataset.unit;editor(a,m,d);return;}
-    if(e.target.closest(".pno"))return close();if(e.target.closest(".pgo")){var c3=read(p,m,keep);close();save(put(copy(),m,c3));}};}
-function adder(a){var used={};(S().where||[]).forEach(function(c){used[c.metric]=1;});
-  var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
-  var p=open(a,'<div class="ph3">Filter</div><div class="plist">'+grouped(list,"data-pick")+"</div>");
-  p.onclick=function(e){var b=e.target.closest("[data-pick]");if(b)editor(a,b.dataset.pick,{metric:b.dataset.pick});};}
-//: THE PHONE'S SHEET: every filter in one place, a draft — nothing applied before « Show N markets », the count live
-var DR=null;
-function sheet(focus){DR={tf:S().tf||"24h",types:(S().types||[]).slice(),where:JSON.parse(JSON.stringify(S().where||[])),keep:{},extra:[]};paint(focus);}
-function dcond(m){for(var i=0;i<DR.where.length;i++)if(DR.where[i].metric===m)return DR.where[i];return null;}
-function count(){return O.count({tf:S().tf,types:DR.types,where:DR.where});}
-function sec(m){var c=dcond(m),k=Object.assign(keepOf(m,c),DR.keep[m]||{});
-  return '<div class="gsec" data-sec="'+m+'"><div class="pl">'+esc(label(Object.assign({metric:m},k)))+"</div>"+seg(m,k).replace('<div class="pl">Period</div>',"").replace('<div class="pl">Unit</div>',"")
-   +pre(m,c||{},!!c)+vals(m,c||{})+"</div>";}
-function paint(focus){var all=present();
-  var types='<div class="gsec"><div class="pl">Asset type</div><div class="pchips">'+["All"].concat(all).map(function(t){
-    var on=t==="All"?!DR.types.length:DR.types.indexOf(t)>=0;return '<button type="button" data-dty="'+esc(t)+'" class="'+(on?"on":"")+'">'+esc(t)+"</button>";}).join("")+"</div></div>";
-  var ms=STANDING.concat(DR.where.map(function(c){return c.metric;}).filter(function(m){return STANDING.indexOf(m)<0;}))
-    .concat(DR.extra.filter(function(m){return STANDING.indexOf(m)<0&&!dcond(m);}));
-  //: in an asset's pane, the timeframe too — the bar is not there
-  var tfs="";
-  var p=open(null,'<div class="ph3">Filters</div>'+tfs+types+ms.map(sec).join("")+'<button type="button" class="padd" data-dadd="1">+ Filter</button>'
-    +'<div class="pfoot"><button type="button" class="pno" data-dclear="1">Clear</button><button type="button" class="pgo" data-show="1">Show '+count()+" markets</button></div>");
-  if(focus){var f=p.querySelector('[data-sec="'+focus+'"]');if(f)p.scrollTop=f.offsetTop-60;}
-  p.oninput=function(e){var i=e.target.closest(".pv");if(!i)return;var m=i.dataset.m,c=read(p,m,Object.assign(keepOf(m,dcond(m)),DR.keep[m]||{}));
-    put(DR,m,c);p.querySelector("[data-show]").textContent="Show "+count()+" markets";p.querySelectorAll('[data-pre][data-m="'+m+'"]').forEach(function(b){b.classList.remove("on");});};
-  p.onclick=function(e){var t=e.target,b=t.closest("[data-dty]");
-    if(b){var ty=b.dataset.dty,i=DR.types.indexOf(ty);if(ty==="All")DR.types=[];else if(i>=0)DR.types.splice(i,1);else DR.types.push(ty);paint();return;}
-    b=t.closest("[data-pre]");if(b){var m=b.dataset.m,k=Object.assign(keepOf(m,dcond(m)),DR.keep[m]||{});put(DR,m,b.dataset.pre?Object.assign({metric:m,op:"at_least",v:[b.dataset.pre]},k):null);paint(m);return;}
-    b=t.closest("[data-unit]");if(b){var m2=b.closest("[data-sec]").dataset.sec,c2=dcond(m2);DR.keep[m2]=DR.keep[m2]||{};
-      DR.keep[m2].unit=b.dataset.unit;if(c2)c2.unit=b.dataset.unit;paint(m2);return;}
-    if(t.closest("[data-dadd]")){var used={};DR.where.forEach(function(c){used[c.metric]=1;});DR.extra.forEach(function(x){used[x]=1;});
-      var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
-      var q=open(null,'<div class="ph3">Filter</div><div class="plist">'+grouped(list,"data-dpick")+"</div>");
-      q.onclick=function(e2){var z=e2.target.closest("[data-dpick]");if(z){DR.extra.push(z.dataset.dpick);paint(z.dataset.dpick);}};
-      //: closing the list goes back to the sheet, its draft kept (independent review of L3)
-      if(SC)SC.onclick=function(){paint();};return;}
-    if(t.closest("[data-dclear]")){DR.types=[];DR.where=[];paint();return;}
-    b=t.closest("[data-dtf]");if(b){DR.tf=b.dataset.dtf;paint();return;}
-    if(t.closest("[data-show]")){var n=copy();n.tf=DR.tf;n.types=DR.types;n.where=DR.where;close();save(n);}};}
-function viewMenu(a){var cur=O.config().view||"mine";
-  var p=open(a,'<div class="ph3">View</div><div class="plist gck">'+X.D.views.map(function(v){var on=v[0]===cur;return '<button type="button" data-vw="'+v[0]
-    +'" class="'+(on?"on":"")+'">'+esc(v[1])+'<span class="ck">'+(on?"✓":"")+"</span></button>";}).join("")+"</div>");
-  p.onclick=function(e){var b=e.target.closest("[data-vw]");if(!b)return;close();if(b.dataset.vw!==cur)O.setView(b.dataset.vw);};}
-G.addEventListener("click",function(e){var b=e.target.closest("[data-g]");if(!b)return;var g=b.dataset.g,n;
-  if(g==="view")return viewMenu(b);
-  if(g==="types")return typeMenu(b);if(g==="tf")return tfMenu(b);if(g==="ed")return window.innerWidth<900?sheet(b.dataset.m):editor(b,b.dataset.m);
-  if(g==="add")return adder(b);if(g==="sheet")return sheet();
-  if(g==="clear"){n=copy();n.types=[];n.where=[];return save(n);}
-  if(g==="untype"){n=copy();n.types=[];return save(n);}
-  if(g==="unwhere"){return save(put(copy(),b.dataset.m,null));}});
-document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
-var Z=document.getElementById("oiempty");if(Z)Z.addEventListener("click",function(e){if(e.target.closest("[data-clear]")){var n=copy();n.types=[];n.where=[];save(n);}});
-//: a tap that redrew a menu left its button detached: never a tap outside
-document.addEventListener("click",function(e){if(P&&e.target.isConnected&&!P.contains(e.target)&&!e.target.closest("#oifilters"))close();});
-window.oiFilters={draw:draw,sheet:sheet,busy:function(){return BUSY||!!WANT;},editor:function(m){return editor(G.querySelector('.gfd [data-m="'+m+'"]')||G.querySelector('.gfd [data-g="add"]'),m);},
-  typeMenu:function(){return typeMenu(G.querySelector('.gfd [data-g="types"]'));},tfMenu:function(){return tfMenu(G.querySelector('.gfd [data-g="tf"]'));},
-  adder:function(){return adder(G.querySelector('.gfd [data-g="add"]'));}};
-draw();
-})();</script></aside><div data-net="test" data-coin="AVAX"><div class="v6"><div class="dgrid"><div class="dchart"><div class="dh pf"><div class="hrow"><img class="logo" src="https://app.hyperliquid.xyz/coins/AVAX.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div class="nm"><div class="name">AVAX-USD</div></div><div class="kst"><div><em>Testnet mark</em><b class="big"><span data-px data-seed data-at="1790899251000">$10.500</span> </b></div><div><em>24h volume</em><b>$50.0M</b></div><div><em>Open interest</em><b>$21.0M</b></div><div><em>Funding</em><b>−0.0010%/h <span class="neg">(−8.8% APR)</span></b></div><div><em>Next funding</em><b data-funding>—</b></div><div class="kmd">Market data · Mainnet</div></div></div></div><div class="chartcard"><div class="tfbar" id="oitf"><button type="button" data-tf="15m" data-s="900">15M</button><button type="button" data-tf="1h" data-s="3600">1H</button><button type="button" data-tf="4h" data-s="14400" class="on">4H</button><button type="button" data-tf="1d" data-s="86400">1D</button><button type="button" data-tf="1w" data-s="604800">1W</button></div><div class="chartbox" id="oichart"></div><script src="lwc.js"></script><script>oiTimeframes(document.getElementById("oichart"),document.getElementById("oitf"),{"coin":"AVAX","mode":"pre","bars":[],"tf":"4H","tf_s":14400,"stop":null,"target":null,"target_kind":"price","entry":null,"entry_label":"Entry","limit":null,"from":1790899200,"dec":3,"levels":[],"keys":[],"abc":[],"fills":[],"net":"test","held":[],"legend":true});</script></div></div><div class="dside"><div class="tb prep" id="oiprep" data-coin="AVAX" data-rev="0"><div class="lsx"><button type="button" data-set="direction" data-v="long" class="l">Long</button><button type="button" data-set="direction" data-v="short" class="">Short</button></div><div class="side"><button type="button" data-set="kind" data-v="market" aria-pressed="true">Market buy</button><button type="button" data-set="kind" data-v="limit" aria-pressed="false">Limit buy</button></div><div class="hr"><span>Testnet price</span><b class=""><span data-px data-seed data-at="1790899251000">$10.500</span></b></div><div class="hr ef" data-row="stop"><span>Stop</span><b class=""><button type="button" class="set" data-menu="stop">Set<i>›</i></button></b></div><div class="hr ef" data-row="target"><span>Target</span><b class=""><button type="button" class="set" data-menu="target">Set<i>›</i></button></b></div><div class="hr"><span>RR</span><b class=""><span class="dash">—</span></b></div><div class="hr"><span>Risk</span><b class=""><span class="dash">—</span></b></div><div class="hr"><span>Size</span><b class=""><span class="dash">—</span></b></div><div class="hr"><span>Leverage</span><b class=""><span class="dash">—</span></b></div><div class="bact"><div class="decide"><div class="row2"><button type="button" class="go" data-go="place" disabled>Place order</button></div></div></div></div></div><div class="dpos"><div class="btabs"><button type="button" data-tab="Data" class="on">Data</button><button type="button" data-tab="Position" class="">Position</button><button type="button" data-tab="Orders" class="">Orders</button><button type="button" data-tab="History" class="">History</button></div><div class="bpanel" data-panel="Data"><div class="clist dlist" data-period="24h"><div class="dbl">Price %</div><div class="dband" role="tablist"><button type="button" role="tab" data-p="1h" aria-selected="false"><span>1h</span></button><button type="button" role="tab" data-p="4h" aria-selected="false"><span>4h</span></button><button type="button" role="tab" data-p="24h" aria-selected="true"><span>24h</span></button><button type="button" role="tab" data-p="7d" aria-selected="false"><span>7d</span></button></div><div class="dqs"><details class="dq" data-q="price"><summary><span class="q">Price</span><span class="s na"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr"><span class="mn">EMA 20 · 1D</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">EMA 50 · 1D</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">EMA 20 · 4H</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">EMA 50 · 4H</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">SMA 200 · 1D</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">ADX 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">RSI 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">+DI / −DI 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">ATR 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source · Hyperliquid</div></div></details><details class="dq" data-q="activity"><summary><span class="q">Activity</span><span class="s na" data-p="1h"><span class="w">Not available</span></span><span class="s na" data-p="4h"><span class="w">Not available</span></span><span class="s na" data-p="24h"><span class="w">Not available</span></span><span class="s na" data-p="7d"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr" data-p="1h"><span class="mn">Volume vs usual · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">Volume vs usual · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">Volume Perps $ · 24h</span><span class="mv"><b class="">$50.0M</b></span></div><div class="mr" data-p="24h"><span class="mn">Volume vs usual · 24h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="7d"><span class="mn">Volume vs usual · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source · Hyperliquid</div></div></details><details class="dq" data-q="positioning"><summary><span class="q">Positioning change<button type="button" class="dfi" data-sheet="oidat-positioning" aria-label="Positioning change"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></span><span class="s na" data-p="1h"><span class="w">Not available</span></span><span class="s na" data-p="4h"><span class="w">Not available</span></span><span class="s na" data-p="24h"><span class="w">Not available</span></span><span class="s na" data-p="7d"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr" data-p="1h"><span class="mn">Open interest % · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">Open interest % · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">Open interest % · 24h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="7d"><span class="mn">Open interest % · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">Open interest $</span><span class="mv"><b class="">$21.0M</b></span></div><div class="msrc">Source · Hyperliquid</div></div></details><details class="dq" data-q="pressure"><summary><span class="q">Spot / perps pressure</span><span class="s na" data-p="1h"><span class="w">Not available</span></span><span class="s na" data-p="4h"><span class="w">Not available</span></span><span class="s na" data-p="24h"><span class="w">Not available</span></span><span class="s na" data-p="7d"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr" data-p="1h"><span class="mn">CVD Spot $ · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="1h"><span class="mn">CVD Perps $ · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">CVD Spot $ · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">CVD Perps $ · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">CVD Spot $ · 24h</span><span class="mv"><i></i><b class="oi-sk" data-sk="cvd" data-dq data-fail="Not available" data-pair="AVAXUSDT" aria-busy="true"></b></span></div><div class="mr" data-p="24h"><span class="mn">CVD Perps $ · 24h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">Volume Spot $ · 24h</span><span class="mv"><b class="oi-sk" data-svol data-fail="Not available" aria-busy="true"></b></span></div><div class="mr" data-p="7d"><span class="mn">CVD Spot $ · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="7d"><span class="mn">CVD Perps $ · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source · Binance only (spot, USDⓈ-M perps)</div></div></details><details class="dq" data-q="volatility"><summary><span class="q">Volatility</span><span class="s na"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr"><span class="mn">Volatility vs 90 days</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source · Hyperliquid</div></div></details><details class="dq" data-q="book"><summary><span class="q">Book &amp; funding</span><span class="s usual" data-iq="book" data-cut="0" data-up="More bids than asks · shorts pay · 8.8% APR" data-up-tone="usual" data-down="More asks than bids · shorts pay · 8.8% APR" data-down-tone="usual" data-flat="Bids and asks even · shorts pay · 8.8% APR" data-flat-tone="usual" data-fail="Shorts pay · 8.8% APR" data-fail-tone="usual"><span class="w oi-sk" aria-busy="true"></span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr"><span class="mn">OB depth ±5%</span><span class="mv"><b class="oi-sk" data-sk="book" data-fail="Not available" data-books="binance-spot:AVAXUSDT coinbase:AVAX-USD" aria-busy="true"></b></span></div><div class="mr"><span class="mn">Funding</span><span class="mv"><i>−8.8% APR</i><b class="neg">−0.0010%/h</b></span></div><div class="msrc">Source · depth Binance spot, Coinbase · funding Hyperliquid</div></div></details></div><div class="cfoot">Updated 01:59</div></div><template id="oidat-positioning" data-title="Positioning change"><p class="fq">Open interest counts open contracts. Every contract has a buyer and a seller: it does not say who opens or closes them.</p><div class="pl">Common readings</div><div class="fr"><b>Price up, open interest up</b><p>More contracts are open while price rose. May be read as positions added during the rise. The data does not show which side opened them.</p></div><div class="fr"><b>Price up, open interest down</b><p>Fewer contracts are open while price rose. May be read as positions closed during the rise, shorts among them. The data does not show who closed.</p></div><div class="fr"><b>Price down, open interest up</b><p>More contracts are open while price fell. May be read as positions added during the fall. The data does not show which side opened them.</p></div><div class="fr"><b>Price down, open interest down</b><p>Fewer contracts are open while price fell. May be read as positions closed during the fall, longs among them. The data does not show who closed.</p></div></template></div><div class="bpanel" data-panel="Position" hidden></div><div class="bpanel" data-panel="Orders" hidden></div><div class="bpanel" data-panel="History" hidden></div></div></div></div></div><div class="adock" hidden><button type="button" class="go nav">Go to order ↑</button></div><script>(function(){
+<!doctype html><html lang="en" data-oi-part="wait" data-oi-view><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>AVAX · Open Interests</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body><div class="wrap"><div class="top"><b class="ttl">Markets</b><nav class="desk"><a class="on" href="index.html">Markets</a><a class="" href="strategies/">Strategies</a><a class="" href="portfolio/">Portfolio</a></nav><span class="grow"></span><a class="sfind" href="search.html" data-palette aria-label="Search" aria-keyshortcuts="Meta+K Control+K"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg><span>Search</span><kbd>⌘K</kbd></a><span class="oi-sk achk" data-oi-chip aria-busy="true">0x6a6a…6a6a<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></span></div><div class="page wide tri"><script>window.oiNow={"net":"test","at":1790899251000,"now":1790899251000,"mids":{"AVAX":"10.5","COINA":"3.45"}};(function(N){var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],end=(n&&n.responseStart>0?n.responseStart:performance.now())+15000-(N.now-N.at);setInterval(function(){if(performance.now()<end)return;[].forEach.call(document.querySelectorAll("[data-px][data-seed]"),function(e){if(+e.getAttribute("data-at")<=N.at){e.removeAttribute("data-seed");e.removeAttribute("data-at");e.classList.add("abs");e.textContent="\u2014";}});},1000);})(window.oiNow);</script><aside class="lp" data-pane="/api/asset/pane?coin=avax&amp;from=0"><div class="board"><section class="rd"><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div><div class="lpsk oi-sk" aria-busy="true"></div></section></div></aside><script>(function(){var A=document.currentScript&&document.currentScript.previousElementSibling,n=0;
+if(!A||!A.matches("aside.lp[data-pane]"))return;
+function put(html){var t=document.createElement("div");t.innerHTML=html;var a=t.firstElementChild;if(!a)throw 0;A.replaceWith(a);
+  [].forEach.call(a.querySelectorAll("script"),function(o){if(o.type&&o.type!=="text/javascript")return;
+    var x=document.createElement("script");x.textContent=o.textContent;o.replaceWith(x);});
+  if(window.oiLive)window.oiLive();else if(window.oiRepaint)window.oiRepaint();fin();}
+//: IN, OR GIVEN UP: said to the page that waits for it (plan A3, lot 3)
+function fin(){window.oiPaneIn=true;if(window.oiPaneDone)window.oiPaneDone();}
+//: A READ THAT STALLS ENDS AT 10 s (Codex's review: a connection held open left the place blurred for ever): asked again
+function read(){var c=window.AbortController?new AbortController():null,t=setTimeout(function(){if(c)c.abort();},10000);
+  fetch(A.dataset.pane,{cache:"no-store",signal:c?c.signal:undefined}).then(function(r){
+    //: NO ACCOUNT ASKING (plan A3, lot 3): never asked again
+    if(r.status===401||r.status===403)n=5;if(!r.ok)throw r.status;return r.json();})
+  .then(function(j){clearTimeout(t);if(!j||!j.html)throw 0;put(j.html);})
+  .catch(function(){clearTimeout(t);if(++n<5)return setTimeout(read,1500);
+    [].forEach.call(A.querySelectorAll(".oi-sk"),function(e){if(window.oiSk)oiSk.fail(e);else e.textContent="\u2014";});fin();});}
+read();})();</script><div data-net="test" data-coin="AVAX"><div class="v6"><div class="dgrid"><div class="dchart"><div class="dh pf"><div class="hrow"><img class="logo" src="https://app.hyperliquid.xyz/coins/AVAX.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div class="nm"><div class="name">AVAX-USD</div></div><div class="kst"><div><em>Testnet mark</em><b class="big"><span data-px data-seed data-at="1790899251000">$10.500</span> </b></div><div><em>24h volume</em><b>$50.0M</b></div><div><em>Open interest</em><b>$21.0M</b></div><div><em>Funding</em><b>−0.0010%/h <span class="neg">(−8.8% APR)</span></b></div><div><em>Next funding</em><b data-funding>—</b></div><div class="kmd">Market data · Mainnet</div></div></div></div><div class="chartcard"><div class="tfbar" id="oitf"><button type="button" data-tf="15m" data-s="900">15M</button><button type="button" data-tf="1h" data-s="3600">1H</button><button type="button" data-tf="4h" data-s="14400" class="on">4H</button><button type="button" data-tf="1d" data-s="86400">1D</button><button type="button" data-tf="1w" data-s="604800">1W</button></div><div class="chartbox" id="oichart"></div><script src="lwc.js"></script><script>oiTimeframes(document.getElementById("oichart"),document.getElementById("oitf"),{"coin":"AVAX","mode":"pre","bars":[],"tf":"4H","tf_s":14400,"stop":null,"target":null,"target_kind":"price","entry":null,"entry_label":"Entry","limit":null,"from":1790899200,"dec":4,"levels":[],"keys":[],"abc":[],"fills":[],"net":"test","held":[],"legend":true});</script></div></div><div class="dside oi-view" aria-busy="true" inert=""><div class="tb prep twait" id="oiprep" data-coin="AVAX"><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div><div class="hr"><span class="oi-sk" aria-busy="true"></span><b class="oi-sk" aria-busy="true"></b></div></div></div><div class="dpos oi-view" aria-busy="true" inert=""><div class="btabs"><button type="button" data-tab="Data" class="on">Data</button><button type="button" data-tab="Position" class="">Position</button><button type="button" data-tab="Orders" class="">Orders</button><button type="button" data-tab="History" class="">History</button></div><div class="bpanel" data-panel="Data"><div class="clist dlist" data-period="24h"><div class="dbl">Price %</div><div class="dband" role="tablist"><button type="button" role="tab" data-p="1h" aria-selected="false"><span>1h</span></button><button type="button" role="tab" data-p="4h" aria-selected="false"><span>4h</span></button><button type="button" role="tab" data-p="24h" aria-selected="true"><span>24h</span></button><button type="button" role="tab" data-p="7d" aria-selected="false"><span>7d</span></button></div><div class="dqs"><details class="dq" data-q="price"><summary><span class="q">Price</span><span class="s na"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr"><span class="mn">EMA 20 · 1D</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">EMA 50 · 1D</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">EMA 20 · 4H</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">EMA 50 · 4H</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">SMA 200 · 1D</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">ADX 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">RSI 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">+DI / −DI 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">ATR 14</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source · Hyperliquid</div></div></details><details class="dq" data-q="activity"><summary><span class="q">Activity</span><span class="s na" data-p="1h"><span class="w">Not available</span></span><span class="s na" data-p="4h"><span class="w">Not available</span></span><span class="s na" data-p="24h"><span class="w">Not available</span></span><span class="s na" data-p="7d"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr" data-p="1h"><span class="mn">Volume vs usual · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">Volume vs usual · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">Volume Perps $ · 24h</span><span class="mv"><b class="">$50.0M</b></span></div><div class="mr" data-p="24h"><span class="mn">Volume vs usual · 24h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="7d"><span class="mn">Volume vs usual · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source · Hyperliquid</div></div></details><details class="dq" data-q="positioning"><summary><span class="q">Positioning change<button type="button" class="dfi" data-sheet="oidat-positioning" aria-label="Positioning change"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></span><span class="s na" data-p="1h"><span class="w">Not available</span></span><span class="s na" data-p="4h"><span class="w">Not available</span></span><span class="s na" data-p="24h"><span class="w">Not available</span></span><span class="s na" data-p="7d"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr" data-p="1h"><span class="mn">Open interest % · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">Open interest % · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">Open interest % · 24h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="7d"><span class="mn">Open interest % · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr"><span class="mn">Open interest $</span><span class="mv"><b class="">$21.0M</b></span></div><div class="msrc">Source · Hyperliquid</div></div></details><details class="dq" data-q="pressure"><summary><span class="q">Spot / perps pressure</span><span class="s na" data-p="1h"><span class="w">Not available</span></span><span class="s na" data-p="4h"><span class="w">Not available</span></span><span class="s na" data-p="24h"><span class="w">Not available</span></span><span class="s na" data-p="7d"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr" data-p="1h"><span class="mn">CVD Spot $ · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="1h"><span class="mn">CVD Perps $ · 1h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">CVD Spot $ · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="4h"><span class="mn">CVD Perps $ · 4h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">CVD Spot $ · 24h</span><span class="mv"><i></i><b class="oi-sk" data-sk="cvd" data-dq data-fail="Not available" data-pair="AVAXUSDT" aria-busy="true"></b></span></div><div class="mr" data-p="24h"><span class="mn">CVD Perps $ · 24h</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="24h"><span class="mn">Volume Spot $ · 24h</span><span class="mv"><b class="oi-sk" data-svol data-fail="Not available" aria-busy="true"></b></span></div><div class="mr" data-p="7d"><span class="mn">CVD Spot $ · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="mr" data-p="7d"><span class="mn">CVD Perps $ · 7d</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source · Binance only (spot, USDⓈ-M perps)</div></div></details><details class="dq" data-q="volatility"><summary><span class="q">Volatility</span><span class="s na"><span class="w">Not available</span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr"><span class="mn">Volatility vs 90 days</span><span class="mv"><span class="na">Not available</span></span></div><div class="msrc">Source · Hyperliquid</div></div></details><details class="dq" data-q="book"><summary><span class="q">Book &amp; funding</span><span class="s usual" data-iq="book" data-cut="0" data-up="More bids than asks · shorts pay · 8.8% APR" data-up-tone="usual" data-down="More asks than bids · shorts pay · 8.8% APR" data-down-tone="usual" data-flat="Bids and asks even · shorts pay · 8.8% APR" data-flat-tone="usual" data-fail="Shorts pay · 8.8% APR" data-fail-tone="usual"><span class="w oi-sk" aria-busy="true"></span></span><svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="dm"><div class="mr"><span class="mn">OB depth ±5%</span><span class="mv"><b class="oi-sk" data-sk="book" data-fail="Not available" data-books="binance-spot:AVAXUSDT coinbase:AVAX-USD" aria-busy="true"></b></span></div><div class="mr"><span class="mn">Funding</span><span class="mv"><i>−8.8% APR</i><b class="neg">−0.0010%/h</b></span></div><div class="msrc">Source · depth Binance spot, Coinbase · funding Hyperliquid</div></div></details></div><div class="cfoot">Updated 01:59</div></div><template id="oidat-positioning" data-title="Positioning change"><p class="fq">Open interest counts open contracts. Every contract has a buyer and a seller: it does not say who opens or closes them.</p><div class="pl">Common readings</div><div class="fr"><b>Price up, open interest up</b><p>More contracts are open while price rose. May be read as positions added during the rise. The data does not show which side opened them.</p></div><div class="fr"><b>Price up, open interest down</b><p>Fewer contracts are open while price rose. May be read as positions closed during the rise, shorts among them. The data does not show who closed.</p></div><div class="fr"><b>Price down, open interest up</b><p>More contracts are open while price fell. May be read as positions added during the fall. The data does not show which side opened them.</p></div><div class="fr"><b>Price down, open interest down</b><p>Fewer contracts are open while price fell. May be read as positions closed during the fall, longs among them. The data does not show who closed.</p></div></template></div><div class="bpanel" data-panel="Position" hidden></div><div class="bpanel" data-panel="Orders" hidden></div><div class="bpanel" data-panel="History" hidden></div></div></div></div></div><div class="adock" hidden><button type="button" class="go nav">Go to order ↑</button></div><script>(function(){
 //: A TAB NEVER MAKES THE PAGE JUMP (Vincent, 2026-11-10: « c'est comme si la page sautait et remontait tout en haut »):
 //: the tabs' area keeps the tallest height it showed, so a shorter panel never shortens the page under the reader
 //: DATA'S PERIOD (metrics mandate §1.6): a case of the band changes this tab's rows alone — never Markets, the chart or
@@ -558,13 +28,16 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
   document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
   ps.forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
 //: ON A PHONE, THE POSITION IS THE PANEL (review of the journeys): a page opening on its Position tab shows Data instead
-(function(){var on=document.querySelector('.btabs [data-tab="Position"].on'),d=document.querySelector('.btabs [data-tab="Data"]');
-  if(on&&d&&window.matchMedia&&window.matchMedia("(max-width:899px)").matches)d.click();})();
+function phoneData(){var on=document.querySelector('.btabs [data-tab="Position"].on'),d=document.querySelector('.btabs [data-tab="Data"]');
+  if(on&&d&&window.matchMedia&&window.matchMedia("(max-width:899px)").matches)d.click();}
 //: OPENED ON A CLOSED TRADE, THE PAGE SHOWS IT (independent review of 989672ec: on a laptop it sat under the fold): its
 //: row in History brought into view — a phone already shows History first
-(function(){var q=new URLSearchParams(location.search),r=document.querySelector('.bpanel[data-panel="History"]:not([hidden]) .td.sel');
+function toClosed(){var q=new URLSearchParams(location.search),r=document.querySelector('.bpanel[data-panel="History"]:not([hidden]) .td.sel');
   if(r&&(q.get("closed")||q.get("trade"))&&!(window.matchMedia&&window.matchMedia("(max-width:899px)").matches))
-    r.scrollIntoView({block:"center"});})();
+    r.scrollIntoView({block:"center"});}
+//: THE PAGE FOR NOBODY WAITS FOR ITS ACCOUNT'S VIEW (plan A3, lot 3: `<html data-oi-view>`): both run once it is in
+var VIEWING=document.documentElement.hasAttribute("data-oi-view");
+if(!VIEWING){phoneData();toClosed();}
 //: ONE IDEA OPEN AT A TIME (Trade Ideas mandate §5.1): another one opened is the page of that idea — its card and its
 //: lines on the chart
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea.shut .ih");if(!b)return;
@@ -606,7 +79,7 @@ function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
 //: THE TRADE THE ADDRESS OPENED, KEPT AFTER AN ACTION TOO (Vincent, 2026-11-13): an action's answer knows no address —
 //: its History is not drawn over the marked one; the view, asked with the address (`kept`), draws it at once
 var OPENED=(function(){var u=new URLSearchParams(location.search);return u.get("closed")||u.get("trade");})();
-function apply(j,viewed){if(j.ideas)ideas(j.ideas);if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
+function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
   var again=false;
   Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
     var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
@@ -628,11 +101,19 @@ function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.datase
 //: then the read goes. NOR DURING A LINE'S DRAG (lot 6): the line under the finger is never redrawn
 function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
+  //: THE TICKET FIRST (independent review of be330711, finding 1): a view before the page is filled asks no ideas
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
-    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+"&ideas=1"+(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")
-    +(document.getElementById("oilist")?"&list=1":"");
+    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+(!FILLED?"":"&ideas=1"
+    +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")+(document.getElementById("oilist")?"&list=1":""));
   var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
-  .then(function(r){return r.json();}).then(function(j){if(my===gen&&!inflight)apply(j,true);}).catch(function(){});}
+  .then(function(r){
+    //: NO ACCOUNT, OR ANOTHER THAN THE TRADER'S (plan A3, lot 3: a 403 read as a 401): a visitor's page
+    if(r.status===401||r.status===403)return visitor();
+    if(NOBODY)return location.reload();
+    if(!r.ok)throw r.status;
+    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
+      if(one){filled();view();}}});})
+  .catch(function(){if(!FILLED||!IDEAS)again();});}
 function after(){if(later){later=false;view();}}
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
@@ -641,7 +122,8 @@ function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});
 function tell(t){var el=lastSay&&lastSay.isConnected?lastSay:P.querySelector(".why");
   if(!el){el=document.createElement("div");el.className="why";var d=P.querySelector(".decide");if(d)d.prepend(el);else P.appendChild(el);}
   el.textContent=t;}
-function post(changes,say,done){Object.keys(changes).forEach(function(k){pending[k]=changes[k];});
+//: NOTHING SENT BEFORE THE PAGE HOLDS ITS ACCOUNT'S VIEW (Codex on 8f0bf92b): never a change on a preparation not shown
+function post(changes,say,done){if(!FILLED||NOBODY)return;Object.keys(changes).forEach(function(k){pending[k]=changes[k];});
   if(done)dones.push(done);lastSay=say||null;if(say)say.textContent="";hold(true);if(!inflight)send();}
 //: « USE THIS PLAN » (Trade Ideas mandate §5.3): the idea's plan and origin into this preparation, as one change — the
 //: block's own answer then draws its figures; the only gesture that fills it from an idea
@@ -1017,7 +499,7 @@ function orderNow(key,v,b){var mine=M;
       answered=answered||!!s.answered;if(late())return timeout();poll();
     }).catch(function(){if(late())return timeout();poll();});},2000);})();
   }).catch(function(){back();toast(false,"Order not updated","No answer. Check the page before trying again.");});}
-function act(path,body,btn){if(inflight||acting||Object.keys(pending).length)return;
+function act(path,body,btn){if(!FILLED||NOBODY||inflight||acting||Object.keys(pending).length)return;
   var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
     var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;busyP(true);acting=true;++gen;
   //: THE SEND UNDER WAY SAYS SO (mock-up m3, ratified 2026-11-05): « Sending… », its word back if refused
@@ -1047,9 +529,11 @@ function refresh(){return fetch("/api/strategies/assisted",{method:"POST",header
       else if(o[k]){var b=P.querySelector('[data-menu="'+k+'"]');if(b&&b.dataset.v){c[k]=b.dataset.v;c[k+"_from"]=o[k].words||o[k].name;
         c[k+"_opt"]={name:o[k].name,unit:o[k].unit,close_ms:f[k].close_ms};if(o[k].move)c[k+"_opt"].move=o[k].move;c[k+"_why"]=f[k].why;}}});
     if(Object.keys(c).length)return post(c,null);}).catch(function(){});}
-if(P.dataset.opts){if(stale())refresh();var next=Object.keys(opts()).map(function(k){var s=STEP[opts()[k].unit];
+//: AT THE PAGE'S READ — its account's view's, on the page for nobody (plan A3, lot 3)
+function checkOpts(){if(!P.dataset.opts)return;if(stale())refresh();var next=Object.keys(opts()).map(function(k){var s=STEP[opts()[k].unit];
   return (Math.floor(Date.now()/s)+1)*s-Date.now();}).sort(function(a,b){return a-b;})[0];
   if(next!==undefined)setTimeout(refresh,next+5000);}
+if(!VIEWING)checkOpts();
 //: THE POSITION'S WIZARD (arbitrage K): its price or its part, then the review old → new, then Confirm — the page under
 //: it does not move; Cancel or × sends nothing
 var W=null;function wclose(keep){if(W){W.remove();W=null;}if(keep)gesture("move_keep",{});}
@@ -1124,7 +608,7 @@ function part(btn){if(W)W.remove();W=document.createElement("div");W.className="
   W.querySelector(".no").onclick=function(){W.remove();W=null;};W.querySelector(".x").onclick=W.querySelector(".no").onclick;
   W.querySelector(".scrim").onclick=W.querySelector(".no").onclick;
   W.querySelector(".go").onclick=function(){W.remove();W=null;act("/api/reduce",{plan:P.dataset.plan,value:v},btn);};}
-P.addEventListener("click",function(e){var t=e.target;
+P.addEventListener("click",function(e){var t=e.target;if(!FILLED||NOBODY)return;
   //: A SHEET OF THE BLOCK (Risk ▾, Portfolio mandate rev. 3 §1.6) is the page's one sheet component's (`oiUI`): let it pass
   //: AND A ⓘ (framing 61: the margin short's platform behind « Insufficient margin »), the page's one tip component's
   if(t.closest&&t.closest("[data-sheet],.oii"))return;
@@ -1153,7 +637,7 @@ setInterval(function(){view();var el=document.getElementById("oichart");if(el&&e
 setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible")view();},10000);
 //: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
 //: candles read once at the page's opening, so that the menu opens on them
-warm();originMarks();
+if(!VIEWING){warm();originMarks();}
 //: A UNIT CHOSEN ON THE CHART: its levels read then, before a window asks them; a Fib chosen on it marked again
 //: THE LAST UNIT CHOSEN IS THE NEXT CHART'S (Vincent's test, 2026-11-08: « c'est le dernier choix que j'ai fait sur le
 //: chart qui devient la valeur par défaut »): kept in this browser, applied at the opening
@@ -1184,8 +668,39 @@ function visit(again){var prev=null;try{prev=sessionStorage.getItem("oi.visit");
     //: never showed (consolidated review of #1227); its revision then the view's own
     .then(function(j){clearTimeout(t);if(j&&j.ok){if(j.rev!=null)BASE=String(j.rev);return free(true);}
       acting=false;view().then(function(){free(true);});}).catch(function(){clearTimeout(t);free(false);});}
-visit(false);
-window.addEventListener("pageshow",function(e){if(e.persisted)visit(true);});
+//: THE PAGE FOR NOBODY FILLED BY ITS ACCOUNT'S VIEW (plan A3, lot 3): read at once — the chip, the header's word and the
+//: strategy's line, the tab the page opens on, Data's period, then the ticket, the tabs, the ideas and the chart's lines
+//: as every view draws them (`apply`); blurred and inert until then. A visitor's (401, 403): no chip, no ticket, no
+//: Portfolio tab. Unanswered: asked again, the ticket kept blurred — never a preparation shown that the desk does not hold
+var H0=document.documentElement,FILLED=!VIEWING,NOBODY=false,TRIES=0,IDEAS=!VIEWING;
+var PANED=!document.querySelector("aside.lp[data-pane]")||!!window.oiPaneIn;
+window.oiPaneDone=function(){PANED=true;done();};
+function done(){if(!H0.hasAttribute("data-oi-view")&&PANED&&IDEAS&&H0.getAttribute("data-oi-part")==="wait")H0.removeAttribute("data-oi-part");}
+function frag(html){var t=document.createElement("template");t.innerHTML=html||"";return t.content;}
+//: THE IDEAS IN, AFTER THE TICKET (finding 1): their blur falls
+function ideasIn(){IDEAS=true;[].forEach.call(document.querySelectorAll(".oi-ideas"),function(e){e.classList.remove("oi-ideas");
+  e.removeAttribute("aria-busy");e.removeAttribute("inert");});done();}
+function unblur(){[].forEach.call(document.querySelectorAll(".oi-view"),function(e){e.classList.remove("oi-view");e.removeAttribute("aria-busy");
+  e.removeAttribute("inert");});
+  H0.removeAttribute("data-oi-view");}
+function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWith(frag(j.chip));
+  var n=document.querySelector(".dh .name");if(n&&j.pill){var o=n.querySelector(".pill");if(o)o.remove();n.appendChild(frag(j.pill));}
+  var g=document.querySelector(".dchart .sigl");if(g)g.remove();var dh=document.querySelector(".dchart .dh");
+  if(dh&&j.signal)dh.after(frag(j.signal));
+  var dg=document.querySelector(".dgrid");if(dg)dg.classList.toggle("hfirst",j.active==="History");
+  if(j.active)[].forEach.call(document.querySelectorAll(".btabs [data-tab]"),function(b){b.classList.toggle("on",b.dataset.tab===j.active);
+    var pn=document.querySelector('.bpanel[data-panel="'+b.dataset.tab+'"]');if(pn)pn.hidden=b.dataset.tab!==j.active;});
+  var l=document.querySelector(".dlist");if(l&&j.tf){l.dataset.period=j.tf;
+    l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x.dataset.p===j.tf?"true":"false");});}}
+function filled(){FILLED=true;unblur();if(window.oiRepaint)window.oiRepaint();phoneData();toClosed();warm();originMarks();checkOpts();
+  visit(false);done();}
+function visitor(){if(FILLED&&!NOBODY)return location.reload();if(NOBODY)return;NOBODY=true;FILLED=true;
+  [].forEach.call(document.querySelectorAll("[data-oi-chip],#oiprep,.adock,[data-use]"),function(e){e.remove();});
+  [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
+  unblur();ideasIn();}
+function again(){if(++TRIES<5)setTimeout(view,1500);}
+if(VIEWING){view();setTimeout(function(){H0.removeAttribute("data-oi-part");},3000);}else visit(false);
+window.addEventListener("pageshow",function(e){if(e.persisted&&FILLED&&!NOBODY)visit(true);});
 if(K&&KB&&window.IntersectionObserver){
   KB.addEventListener("click",toBlock);
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the
