@@ -1726,6 +1726,14 @@ class Desk:
         return self.asset_view(coin)
 
     def asset_view(self, coin, *, closed=None, trade=None, idea=None, ideas: bool = False, listing: bool = False) -> dict:
+        """The view below, drawn as the account's page draws itself (plan A3, lot 3: the page for nobody takes its ticket,
+        tabs and ideas from it at its opening): within the account and its risk steps — the ticket's « Set my risk »,
+        the chip's dot — as `asset_page`."""
+        from . import profile, ui
+        with ui.account(self._account(), profile.risk_steps(Path(self.service._momentum))):
+            return self._asset_view(coin, closed=closed, trade=trade, idea=idea, ideas=ideas, listing=listing)
+
+    def _asset_view(self, coin, *, closed=None, trade=None, idea=None, ideas: bool = False, listing: bool = False) -> dict:
         """AN ASSET'S PAGE, WHAT CHANGES WITH ITS TRADE, FOR THE PAGE TO REDRAW IN PLACE (Vincent, 2026-11-03: « il faut
         que ça se fasse directement dans la page »): the state, its panel rendered, the chart's prices, the Orders,
         Position and History tabs and their counts — read as a display (the few-seconds prices cache), never a press.
@@ -1762,13 +1770,12 @@ class Desk:
         hist = asset_page.history_tab(history, chosen=chosen)
         #: WHAT THE PAGE FOR NOBODY TAKES AT ITS OPENING (plan A3, lot 3), as the account's page drew it: the chip and its
         #: dot, the header's word, the strategy's line, the tab it opens on, Data's period — the account's setting
-        from . import columns, profile, ui
+        from . import columns, ui
         try:
             word = (json.loads((mine(root) / MARKET_STATES).read_text()).get("words") or {}).get(coin)
         except (OSError, ValueError, AttributeError):
             word = None
-        with ui.account(self._account(), profile.risk_steps(root)):
-            chip = ui.account_chip(network.shown())
+        chip = ui.account_chip(network.shown())
         return {"state": st, "panel": asset_page.ticket(dict(st, now_px=self._now_px(coin)), row), "chart": p, **said,
                 "chip": chip, "pill": asset_page.pill(asset_page.side_of(word, st)),
                 "signal": asset_page.signal_line(st.get("strategy"), now_ms),
