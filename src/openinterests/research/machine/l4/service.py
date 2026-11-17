@@ -184,6 +184,9 @@ TESTNET_FRESH_MS = 5_000
 #: THE PAGES KEEP THE DISPLAY'S PRICES WARM WHILE THE TRADER BROWSES (Vincent, 2026-11-03: « c'est trop long encore
 #: 1 s »): at most one background read of Testnet's markets every WARM_MS, asked by the pages (`warm_display`)
 WARM_MS = 3_000
+#: THE WARM READS BOUNDED (security review of 98d60ec6: `/api/warm` answers anyone): so many at once at most, and the
+#: display's cache never past so many entries — the oldest read dropped first
+WARM_JOBS, SEEN_MAX = 8, 512
 _DISPLAY: "ContextVar[bool]" = ContextVar("openinterests_display", default=False)
 _PRESS: "ContextVar[dict | None]" = ContextVar("openinterests_press", default=None)
 #: A WEB CONFIRM'S FIGURES, its request's own (plan A2, lot L3): set for one press in that request's thread — never seen
@@ -521,7 +524,10 @@ class Service:
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key)
         warming = self.__dict__.setdefault("_warming", set())
-        if (got is not None and now_ms - got[0] <= WARM_MS) or key in warming:
+        #: A FAILED READ PACED AS A SUCCESS (Codex on b25c1164: anyone's warm asked a failing Testnet again at once)
+        failed = self.__dict__.setdefault("_warm_failed", {})
+        if (got is not None and now_ms - got[0] <= WARM_MS) or now_ms - failed.get(key, -WARM_MS - 1) <= WARM_MS \
+                or key in warming or len(warming) >= WARM_JOBS:
             return None
         warming.add(key)
 
@@ -529,7 +535,12 @@ class Service:
             try:
                 with self.page_reads("warm"):
                     self._testnet_seen[key] = (parse_utc(self._now()) * 1000, self._testnet_info(body))
+                    while len(self._testnet_seen) > SEEN_MAX:
+                        del self._testnet_seen[min(self._testnet_seen, key=lambda k: self._testnet_seen[k][0])]
             except Exception:                               # noqa: BLE001 — the next page reads it itself
+                failed[key] = parse_utc(self._now()) * 1000
+                while len(failed) > SEEN_MAX:
+                    del failed[min(failed, key=failed.get)]
                 log.warning("warming Testnet's prices failed", exc_info=True)
             finally:
                 warming.discard(key)

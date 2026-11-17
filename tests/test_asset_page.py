@@ -185,8 +185,11 @@ class Served:
                 m = re.match(r"^/asset/([a-z0-9-]+)/$", u.path)
                 if m:
                     q = dict(x.split("=") for x in u.query.split("&") if x)
-                    return self._send(200, desk.asset_page(m.group(1), q.get("from"), q.get("trade"), q.get("idea"),
-                                                        q.get("closed")), "text/html")
+                    #: AS THE DESK'S ROUTE SERVES IT (plan A3, lot 3): for nobody, its account's part the view's
+                    from openinterests.research.momentum_breakout import account_files as _af
+                    with _af.common():
+                        page = desk.asset_page(m.group(1), q.get("from"), q.get("trade"), q.get("idea"), q.get("closed"))
+                    return self._send(200, page, "text/html")
                 if u.path == "/api/markets/columns":                 # the setting kept, as the desk's route
                     from openinterests.research.momentum_breakout import columns as _cl
                     return self._send(200, {"ok": True, **_cl.load(s.root)})

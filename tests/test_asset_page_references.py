@@ -1,7 +1,11 @@
 """THE ASSET PAGE'S VALIDATED STATES, PINNED (manual trade process mandate, revision 7 §0sexies: UX-M2 validated by
 Vincent, « ok validé », 2026-11-02): a preparation, its Confirm, its limit on the book, its position, a closed trade in
 History — rendered by the desk from the manual trade's scene, each by its sha256 in
-`tests/fixtures/manual/web/VALIDATED.json`. A visible change changes a hash and waits for Vincent's validation."""
+`tests/fixtures/manual/web/VALIDATED.json`. A visible change changes a hash and waits for Vincent's validation.
+
+Each page as the desk's route serves it, for nobody (plan A3, lot 3), and beside it what its account's view and its
+Markets column answer then (`<state>.part.json`): what the proof tool serves the page (`scripts/capture_screens.py
+refs`), shot once the page has filled itself."""
 from __future__ import annotations
 
 import hashlib
@@ -9,6 +13,7 @@ import json
 import re
 from pathlib import Path
 
+from openinterests.research.momentum_breakout import account_files as af
 from tests.test_asset_page import _confirmed, kept_closed, scene
 from tests.test_parcours_common import pinned
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -16,12 +21,24 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 HERE = Path(__file__).parent / "fixtures" / "manual" / "web"
 
 
+#: A QUOTE'S IDENTIFIER IS DRAWN AT RANDOM, nothing shown: pinned as a placeholder
+QUOTE = re.compile(r'data-quote=(\\?)"[0-9a-f]{32}(\\?)"')
+
+
+def served(s, slug, origin=None, trade=None, idea=None, closed=None) -> tuple:
+    """`(the page for nobody, its double)`: the page as the desk's route serves it, and what its account's view and its
+    Markets column answer then — the view asked as the page asks it (its ideas, the closed trade it names)."""
+    with af.common():
+        page = type(s.desk).asset_page(s.desk, slug, origin, trade, idea, closed)
+    view = s.desk.asset_view(s.desk.coin_of(slug), closed=closed, trade=trade, idea=idea, ideas=True)
+    return page, {"/api/asset/view": view, "/api/asset/pane": s.desk.asset_pane(slug, origin)}
+
+
 def states(tmp_path) -> dict:
-    """Each page with its Markets column ready (`asset_pane` read first, as a page within the same minute): the state
-    Vincent validated. The column's place blurred until it is read is the browser's (`test_asset_pane_async.py`)."""
+    """Each state Vincent validated: `{state: (the page for nobody, its double)}` — the page fills itself from the
+    double in the browser (`tests/test_asset_page_fill.py`; `capture_screens.py refs`, the pixel proof)."""
     s = scene(tmp_path)
-    page = s.desk.asset_page
-    s.desk.asset_page = lambda slug, origin=None, *a: (s.desk.asset_pane(slug, origin), page(slug, origin, *a))[1]
+    s.desk.asset_page = lambda slug, origin=None, *a: served(s, slug, origin, *a)
     out = {"asset-empty": s.desk.asset_page("avax", "0")}
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     out["asset-prepared"] = s.desk.asset_page("avax", "0")
@@ -41,9 +58,11 @@ def states(tmp_path) -> dict:
 
 
 def test_each_state_reads_as_its_validated_reference(tmp_path, sdk_types):
-    for name, text in states(tmp_path).items():
-        #: A QUOTE'S IDENTIFIER IS DRAWN AT RANDOM, nothing shown: pinned as a placeholder
-        pinned(f"{name}.html", re.sub(r'data-quote="[0-9a-f]{32}"', 'data-quote="QUOTE"', text), "../manual/web")
+    for name, (text, double) in states(tmp_path).items():
+        pinned(f"{name}.html", QUOTE.sub(r'data-quote=\1"QUOTE\2"', text), "../manual/web")
+        said = json.dumps(double, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+        said = re.sub(r'"id": "[0-9a-f]{32}"', '"id": "QUOTE"', QUOTE.sub(r'data-quote=\1"QUOTE\2"', said))
+        pinned(f"{name}.part.json", said, "../manual/web")
 
 
 def test_no_state_changes_without_vincent_s_validation():
@@ -56,7 +75,8 @@ def test_the_position_tab_reads_portfolio_s_columns_and_the_live_roe_its_leverag
     """One position, one reading (Vincent, 2026-11-10): on a desktop the asset's Position tab has the columns of its
     row in Portfolio, its Stop · Target as they stand; the live ROE is given its leverage — the trade block's facts
     hold it, never `held` (it read none, the percent never followed the price)."""
-    page = states(tmp_path)["asset-position"]
+    #: THE TAB AS THE ACCOUNT'S VIEW FILLS IT (plan A3, lot 3)
+    page = states(tmp_path)["asset-position"][1]["/api/asset/view"]["panes"]["Position"]
     i = page.index('<div class="ptab" data-net="test" data-coin="AVAX" data-kind="held"')
     tab = page[i:]
     #: its figures follow the price, as the panel's (independent review of #1280)
