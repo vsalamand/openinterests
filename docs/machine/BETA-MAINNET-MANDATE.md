@@ -22,6 +22,9 @@ de la révision 3 ne change. Relevé : `openinterests-reviews/57-beta-mainnet-ca
 *Amendement 3.2 du 2026-11-16, **RATIFIÉ par Vincent le 2026-11-16** à la tête `ba40d2bf` (« oui je ratifie ») — les décisions de Vincent sur les maquettes UX-B1 qui changent un
 passage de ce mandat, écrites avec ses mots ; le détail est au §1 bis. Rien d'autre ne change.*
 
+*Amendement 3.3 du 2026-11-17, décisions de Vincent dans la session de construction, écrites avec ses mots ; le détail
+est au §1 ter. Il remplace, pour la bêta, les stratégies privées et leur publication du complément 3.1.*
+
 *Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
 l'historique Git de ce fichier), dont elle garde les parcours, les stratégies, l'adresse publique et les portes, et
 dont elle change l'architecture, la signature, les ordres, la capacité et le budget. Sources : l'étude
@@ -71,6 +74,40 @@ aucune clé et ne décide rien en son absence. La bêta sert à valider la deman
 | *(2026-11-16, UX-B1)* « On arrive sur la page market avec les colonnes » — Markets, pas Strategies › Ideas | §0, §3, §9.1, §1 bis |
 | *(2026-11-16, UX-B1)* Les 14 décisions de la première itération : « OK, c'est bon, je valide » ; dont aucun quota visible et l'aide de la limite réduite à une ligne | §1 bis |
 | *(2026-11-16)* « ok pour wagmi » : notre propre fenêtre de connexion, les wallets du navigateur ; WalletConnect et Privy restent hors de la bêta | §2, §5, §1 bis |
+
+## 1 ter · Amendement 3.3 (2026-11-17)
+
+Décisions de Vincent du 2026-11-17. Chaque point remplace le passage qu'il nomme ; là où un passage plus bas dit autre
+chose, ce paragraphe prévaut.
+
+1. **Toute stratégie enregistrée est publique** (§4.4, complément 3.1 ; remplace « privées par défaut, publiables »).
+   Vincent : « pour cette bêta, toute stratégie enregistrée est publique. Aucun mode privé à ce stade. Une seule
+   bibliothèque rassemble les stratégies. Chaque utilisateur peut les consulter, les dupliquer et les suivre
+   explicitement ; une création ne déclenche aucun suivi automatique. Seul le propriétaire peut modifier et gérer sa
+   stratégie. Les stratégies actives produisent leurs idées selon les règles existantes. Les modifications non
+   enregistrées ne sont pas publiées. Les données personnelles du compte restent isolées. » Le parcours Private /
+   Publish / Unpublish est retiré, et avec lui le retrait par l'exploitant d'une publication. Un brouillon (modification
+   non enregistrée) reste visible de son seul propriétaire.
+2. **Le suivi est toujours explicite.** La publication ou la création d'une stratégie par un utilisateur n'entraîne
+   aucun suivi automatique ; un compte qui n'a jamais choisi ne suit rien (la revue de sécurité de #1368 l'a déjà mis
+   en place).
+3. **`wagmi` reste le choix ratifié** (§1 bis point 5). Vincent : « L'essai avec les wallets vérifie la compatibilité ;
+   un remplacement demande un avantage concret, au-delà du nombre de dépendances. »
+4. **Les lectures.** Vincent : « mesure pics et charge avant de fixer les plafonds. Binance comme source externe fixe
+   convient si les mesures Hyperliquid, les colonnes et leur provenance sont préservées. » La passe des faits lit
+   Binance comme seule source externe fixe ; aucun plafond de lectures des pages n'est fixé avant la mesure des pics
+   (comptage des pages, #1369) et la charge simulée.
+5. **Les pages de compte par session** (Portfolio, Settings, Journal, Notifications pour tout compte) : déjà promises
+   par la parité (§2). Séquencement confirmé par Vincent : Settings et Notifications d'abord ; Portfolio et le Journal,
+   rendus pour une adresse et partagés avec le profil public (§1 bis point 2, compté une seule fois), après le
+   rapprochement du journal (§4.3).
+6. **La charge simulée** tourne sur la machine éphémère dans son enveloppe existante (`docs/DEVBOX.md`), avec une copie
+   des données de marché du VPS sans aucune donnée de compte.
+7. **Le budget**, réconcilié le 2026-11-17 : réalisé ≈ 6 590 lignes, reste ≈ 9 350 – 16 020, total ≈ 15 940 – 22 610,
+   sans recompter le profil public. Vincent : « Aucun retrait de fonctionnalité ou de preuve pour rentrer dans l'ancienne
+   enveloppe. » L'arrêt du §10.2 reste le 104e jour après le premier commit (2026-11-16), soit le 2027-02-28.
+
+Rien de ce paragraphe n'autorise un essai signé, un ordre Mainnet ni une ouverture : ils gardent leur GO distinct.
 
 ## 1 bis · Amendement 3.2 (UX-B1, 2026-11-16)
 
