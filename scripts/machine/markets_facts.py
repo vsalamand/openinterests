@@ -53,12 +53,18 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     judge = _ideas(root, now_ms=now_ms, pacer=pacer)
     #: THE OTHER SOURCES MARKETS' COLUMNS ASK (§0quinquies.12), read for those metrics only
     #: EACH MARKET AT ITS OWN INSTANT, on the candles closed then
-    doc = mf.run(root, sorted(latest["ctx"]), now_ms=now_ms, read=read, daily_read=daily_cache.reader(root, read),
-                 sources=mf.asked(columns.load(root)), stop=stop, progress=valued.append,
-                 clock=lambda: int(time.time() * 1000),
-                 #: THE NIGHT'S MEASURE (Portfolio mandate revision 3, §1.6): when every market held the day just closed
-                 on_daily=lambda n: n and logging.info("daily close first: %d markets read", n),
-                 on_valued=judge or (lambda *a: None))
+    try:
+        doc = mf.run(root, sorted(latest["ctx"]), now_ms=now_ms, read=read, daily_read=daily_cache.reader(root, read),
+                     sources=mf.asked(columns.load(root)), stop=stop, progress=valued.append,
+                     clock=lambda: int(time.time() * 1000),
+                     #: THE NIGHT'S MEASURE (Portfolio mandate revision 3, §1.6): when every market held the day just
+                     #: closed
+                     on_daily=lambda n: n and logging.info("daily close first: %d markets read", n),
+                     on_valued=judge or (lambda *a: None))
+    finally:
+        #: THE BOOK WRITTEN AT THE PASS'S END, whatever ended it: the closes judged since its last write (`ideas.PENDING`)
+        if judge is not None:
+            judge.flush()
     if judge is not None:
         logging.info("trade ideas: %d born, %d ended", len(judge.born), len(judge.ended))
     code, line = mf.verdict(doc, valued=len(valued), seconds=time.monotonic() - t0)
@@ -82,6 +88,10 @@ def _ideas(root, *, now_ms: int, pacer):
         logging.exception("trade ideas: not judged this pass")
         return None
     if not docs:
+        try:
+            ideas.recover(root)                         # what a pass stopped early had judged, written to the book
+        except Exception:                               # noqa: BLE001
+            logging.exception("trade ideas: the records pending not read")
         return None
     seen = {}
 
@@ -95,16 +105,26 @@ def _ideas(root, *, now_ms: int, pacer):
                 seen["sizes"] = {}
         return seen["sizes"]
 
-    j = ideas.Judge(root, docs, sizes=sizes, latest=lambda t: capture.latest(root, now_ms=t),
-                    bases_at=lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()},
-                    now_ms=now_ms)
+    try:
+        j = ideas.Judge(root, docs, sizes=sizes, latest=lambda t: capture.latest(root, now_ms=t),
+                        bases_at=lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()},
+                        now_ms=now_ms)
+    except Exception:                                   # noqa: BLE001 — the records pending not read: kept, no judge
+        logging.exception("trade ideas: not judged this pass")
+        return None
 
     def hook(coin, r, got, t):
         try:
             j(coin, r, got, t)
         except Exception:                               # noqa: BLE001 — one market's failure never stops the pass
             logging.exception("trade ideas: %s not judged", coin)
-    hook.born, hook.ended = j.born, j.ended
+
+    def flush():
+        try:
+            j.flush()
+        except Exception:                               # noqa: BLE001 — kept pending, written by the next pass
+            logging.exception("trade ideas: the book not written at the pass's end")
+    hook.born, hook.ended, hook.flush = j.born, j.ended, flush
     return hook
 
 
