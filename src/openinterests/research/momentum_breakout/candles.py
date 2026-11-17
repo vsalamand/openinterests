@@ -239,7 +239,10 @@ def page_reads(root, net: str, day: str) -> dict:
     import statistics
     from collections import Counter, defaultdict
     per: dict = defaultdict(Counter)
-    for line in (Path(root) / "reads" / net / f"reads-{day}.jsonl").read_text().splitlines():
+    ledger = Path(root) / "reads" / net / f"reads-{day}.jsonl"
+    if not ledger.exists():
+        return {}                                   # no page read that day on that network: nothing to report
+    for line in ledger.read_text().splitlines():
         x = json.loads(line)
         for who in (x["who"], "all"):
             per[who][int(x["t"] // 60)] += x["w"]
