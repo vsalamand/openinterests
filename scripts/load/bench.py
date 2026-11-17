@@ -277,6 +277,13 @@ def cpu_seconds(text: str) -> float:
     return sum(float(n) * scale[u] for n, u in re.findall(r"([\d.]+)(h|min|ms|us|s)\b", m.group(1))) if m else None
 
 
+def memory_peaks(text: str) -> dict:
+    """systemd's « …, 200.0M memory peak, 47.4M memory swap peak » in bytes, when it says them."""
+    scale = {"B": 1, "K": 2 ** 10, "M": 2 ** 20, "G": 2 ** 30}
+    return {k.replace(" ", "_"): int(float(n) * scale[u])
+            for n, u, k in re.findall(r"([\d.]+)([BKMG]) (memory peak|memory swap peak)", text)}
+
+
 def journal_rows(journal: str):
     for line in journal.splitlines():
         e = json.loads(line)
@@ -293,6 +300,8 @@ def by_unit(journal: str) -> dict:
         u = out[unit]
         if (s := cpu_seconds(msg)) is not None:
             u["cpu"].append(s)
+            for k, v in memory_peaks(msg).items():
+                u.setdefault(k, []).append(v)
         elif msg.startswith("render cpu:"):
             u["renders"].append(msg)
         elif msg.startswith("momentum charts: rendered "):
