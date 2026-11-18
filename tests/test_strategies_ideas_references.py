@@ -24,13 +24,20 @@ def part(root) -> dict:
 
 
 def states(tmp_path, parts=None) -> dict:
+    from openinterests.research.momentum_breakout import account_files
+    from openinterests.research.strategies import playbook
+    from tests.conftest import SCENE_ACCOUNT
     day = pages.render(real_day(tmp_path / "day"), now_ms=NOW)
     empty = pages.render(scene(tmp_path / "empty", []), now_ms=NOW)
+    #: AN ADDRESS'S PUBLIC PROFILE (UX-B1 mockup 13; Vincent on UX-B2, 2026-11-18): the operator's, its catalogue
+    prof = real_day(tmp_path / "prof")
+    (prof / account_files.OPERATOR).write_text(json.dumps({"address": SCENE_ACCOUNT}))
     if parts is not None:
         parts.update({"strategies-ideas": part(tmp_path / "day"), "strategies-ideas-empty": part(tmp_path / "empty"),
-                      "strategies-library": part(tmp_path / "day")})
+                      "strategies-library": part(tmp_path / "day"), "watchlist-profile": part(prof)})
     return {"strategies-ideas": day["watchlist/index.html"], "strategies-ideas-empty": empty["watchlist/index.html"],
-            "strategies-library": day["watchlist/library/index.html"]}
+            "strategies-library": day["watchlist/library/index.html"],
+            "watchlist-profile": playbook.page_at(prof, f"watchlist/by/{SCENE_ACCOUNT}/")}
 
 
 def test_each_surface_reads_as_its_reference(tmp_path):
