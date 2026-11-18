@@ -269,6 +269,7 @@ def test_a_cancel_in_part_whose_stop_executes_meanwhile_leaves_nothing_resting(s
                                     else None, exchange(p))[1]
     assert run(s, "cancel", gid="f" * 32) == (200, {"done": True, "say": "Cancelled"})
     assert s.hl_.resting == {} and own(s).opened("AVAX") is None
+    assert ("order/positionTpsl" in kinds(s)) is (when != "before its Target")     # flat first: no Target sent at all
 
 
 def test_set_stop_on_a_position_closed_meanwhile_leaves_no_stop_resting(s):
