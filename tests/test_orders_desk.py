@@ -81,6 +81,13 @@ def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_re
         s.desk._per_account("plans")[q["id"]] = (dict(rec, idea_end_ms=1, idea_levels={"network": "mainnet"}), sealed)
         assert s.desk.entry_still("AVAX", q["id"]).startswith("Not placed — the idea ended")
         s.desk._per_account("plans")[q["id"]] = (rec, sealed)
+    with af.account(B):                                       # its Profile's max risk lowered since (Codex, 4a3b40a6)
+        from openinterests.research.momentum_breakout import profile
+        profile.write_risk(s.root, "usd", "10", at_ms=2)
+    assert "size" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
+    with af.account(B):
+        profile.write_risk(s.root, "usd", "50", at_ms=3)
+    assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""
     s.tn.book.tick("AVAX", D("9.9"))                          # the book past the stop: never opened beyond it
     assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
     _as_b(s, s.desk.prepare, "AVAX", {"stop": "9.5"})          # the figures changed: confirmed again

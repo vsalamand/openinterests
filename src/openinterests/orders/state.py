@@ -70,11 +70,12 @@ class State:
             self._save(doc)
             return True
 
-    def put(self, seq: "dict | None", *, was: str) -> bool:
-        """The sequence `was` replaced by `seq` (None: ended) — False if it is no longer the one under way."""
+    def put(self, seq: "dict | None", *, was: dict) -> bool:
+        """The sequence `was`, EXACTLY as it was read, replaced by `seq` (None: ended) — False if anything of it changed
+        since (Codex adversarial review of 4a3b40a6: a prepare read before a relay's « sent » never writes over it)."""
         with _LOCK:
             doc = self._load()
-            if (doc.get("sequence") or {}).get("id") != was:
+            if doc.get("sequence") != was:
                 return False
             doc["sequence"] = seq
             self._save(doc)

@@ -240,7 +240,7 @@ class Trading:
         """The sequence `was` replaced by `seq` (None: ended) — `(status, answer, headers)`: where it stands, for the
         page. Live, the page has the life of an action to ask its next step (`live`); an entry ended placed keeps what it
         opened (`state.opened`); a close ended « Closed » forgets it."""
-        if not own.put(seq and dict(seq, sent=False, until=self._ms() + LIFE_MS), was=was["id"]):
+        if not own.put(seq and dict(seq, sent=False, until=self._ms() + LIFE_MS), was=was):
             return 409, {"say": ONE_AT_A_TIME}, []
         if seq is None and was["kind"] == "entry" and say is None:
             own.set_opened(was["coin"], {k: was[k] for k in ("stop", "target", "at", "long")})
@@ -317,7 +317,8 @@ class Trading:
         elif seq and not self.live(seq) and seq["step"] != S.UNPROTECT:
             new, _say = (None, None) if seq["kind"] == "close" else \
                 S.undo(seq, self._facts(account, seq["coin"]), S.NOT_PLACED)
-            if not own.put(new and dict(new, until=now + LIFE_MS), was=seq["id"]):
+            new = new and dict(new, until=now + LIFE_MS)
+            if not own.put(new, was=seq):
                 return 409, {"say": ONE_AT_A_TIME}, []
             seq = new
         if seq is None:
@@ -330,7 +331,7 @@ class Trading:
             return 409, {"say": ONE_AT_A_TIME}, []
         elif gesture == "close" and seq["kind"] == "entry":
             new = S.close(coin, now, prior=seq)
-            if not own.put(new, was=seq["id"]):
+            if not own.put(new, was=seq):
                 return 409, {"say": ONE_AT_A_TIME}, []
             seq = new
         coin = seq["coin"]
@@ -340,7 +341,7 @@ class Trading:
             return self._put(own, None, seq, say)
         made, new = S.action(new, f, expires_after=now + LIFE_MS)
         ident = secrets.token_hex(16)
-        if not own.put(dict(new, until=made.expires_after, sent=False, prep=ident), was=seq["id"]):
+        if not own.put(dict(new, until=made.expires_after, sent=False, prep=ident), was=seq):
             return 409, {"say": ONE_AT_A_TIME}, []
         with self._lock:
             self._preps[ident] = {"key": key, "account": account, "agent": mine["address"], "coin": coin,
@@ -360,13 +361,19 @@ class Trading:
         if p["step"] == S.ENTRY:
             f = self._facts(account, p["coin"])
             why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"
-            if not why and (f["position"] or {o["cloid"] for o in f["listed"].values()} - set(seq["placed"])):
+            listed = {o["cloid"]: o for o in f["listed"].values()}
+            #: ITS STOP AND TARGET STILL RESTING AS THE POSITION'S, ITS LEVERAGE STILL THE ONE SET (Codex adversarial review
+            #: of 4a3b40a6: a protection gone since its read-back never lets an unprotected entry leave)
+            if not why and (not all((listed.get(c) or {}).get("pos") for c in (seq["cloids"]["stop"], seq["cloids"]["target"]))
+                            or f["leverage"] != (int(seq["leverage"]), False)):
+                why = S.NOT_PLACED
+            elif not why and (f["position"] or set(listed) - set(seq["placed"])):
                 why = f"{ONE_PER_MARKET} · an order is live on {p['coin']}"
             if why:
                 new, say = S.undo(seq, f, why)
                 return self._put(own, new, seq, say or why)
         sent = dict(seq, sent=True)
-        if not own.put(sent, was=seq["id"]):
+        if not own.put(sent, was=seq):
             return 409, {"say": ONE_AT_A_TIME}, []
         a = p["action"]
         try:

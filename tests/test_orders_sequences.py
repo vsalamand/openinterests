@@ -113,6 +113,30 @@ def test_what_an_entry_refused_placed_is_removed_and_read_back(s, case):
     assert s.hl_.resting == {} and s.hl_.position == 0 and own(s).sequence() is None and own(s).opened("AVAX") is None
 
 
+@pytest.mark.parametrize("case", ("the stop gone", "the leverage changed"))
+def test_an_entry_never_leaves_once_its_protections_or_its_leverage_changed_since_their_read_back(s, case):
+    """Codex adversarial review of 4a3b40a6: a protection removed elsewhere after its read-back, or the leverage changed."""
+    step(s, "enter"), step(s, "enter")
+    if case == "the stop gone":
+        s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v["tpsl"] != "sl"}
+    else:
+        s.hl_.leverage = {"type": "cross", "value": 3}
+    assert run(s, "enter") == (200, {"done": True, "say": "Not placed"})
+    assert "order/na" not in kinds(s) and s.hl_.position == 0 and s.hl_.resting == {}
+
+
+def test_a_sequence_is_written_only_over_exactly_what_was_read():
+    """Codex adversarial review of 4a3b40a6: a prepare read before a relay marked its step sent never writes over it."""
+    import tempfile
+    own_ = ST.State(tempfile.mkdtemp(), A, "testnet")
+    first = SQ.entry(dict(PLAN, coin="AVAX"), 0)
+    assert own_.begin(first)
+    read_by_prepare = own_.sequence()
+    assert own_.put(dict(read_by_prepare, sent=True), was=read_by_prepare)              # the relay's claim
+    assert not own_.put(dict(read_by_prepare, prep="x"), was=read_by_prepare)           # the stale prepare's
+    assert own_.sequence()["sent"] is True
+
+
 def test_an_unread_answer_holds_the_account_until_hyperliquid_is_read_past_its_expiry_even_after_a_restart(s):
     step(s, "enter")                                        # the leverage
     s.hl_.lose = {"order"}                                  # the protections placed, their answer lost

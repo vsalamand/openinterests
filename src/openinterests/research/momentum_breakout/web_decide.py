@@ -1042,8 +1042,9 @@ class Desk:
             cap = profile.allocated(root)
             signed = self._signed()
             #: SIGNED, ITS IDEA'S ORIGIN AND LEVELS IN ITS PLAN: what judges the idea dead at the relay (`entry_still`)
-            plan = recs.as_plan(dict(rec, idea=d["origin"]) if signed and d.get("origin") else rec, now_ms, (),
-                                attempt=None)
+            raw = recs.as_plan(dict(rec, idea=d["origin"]) if signed and d.get("origin") else rec, now_ms, (),
+                               attempt=None)
+            plan = dict(raw)
             if cap:
                 plan["reference_capital_usd"] = cap["amount"]
             plan = profile.attach(root, plan)
@@ -1062,7 +1063,7 @@ class Desk:
         q = dict(q, id=uuid.uuid4().hex)
         if signed:
             plans = self._per_account("plans")
-            plans[q["id"]] = (plan, fiche.get("quantity"))
+            plans[q["id"]] = (raw, fiche.get("quantity"))
             while len(plans) > 4 * self.SHOWN_KEPT_N:
                 plans.pop(next(iter(plans)))
         kept = self._per_account("shown").setdefault(coin, {})
@@ -1208,13 +1209,20 @@ class Desk:
     def entry_still(self, coin, quote_id) -> str:
         """AN ENTRY'S CHECKS REPLAYED AT ITS RELAY (mandate §6.4), as Confirm replays them (`Service.coter`): the same
         figures (`entry_plan`), its idea alive (`idea_dead`), the order still sendable as it is on the book read now —
-        never opened past its stop (`quotes.sendable`, on the quote's frozen volatility). "" or why not."""
-        from . import candles as cd, idea_dead, network, quotes
+        never opened past its stop (`quotes.sendable`, on the quote's frozen volatility) under the Profile AS IT IS NOW
+        (Codex adversarial review of 4a3b40a6: a capital or a max risk lowered since is applied). "" or why not."""
+        from . import candles as cd, idea_dead, network, profile, quotes
         plan, why = self.entry_plan(coin, quote_id)
         if plan is None:
             return why
         (q, _key, _at), (rec, sealed) = self._per_account("shown")[coin][quote_id], self._per_account("plans")[quote_id]
         root = self.service._momentum
+        cap, rec = profile.allocated(root), dict(rec)
+        if cap:
+            rec["reference_capital_usd"] = cap["amount"]
+        rec = profile.attach(root, rec)
+        if rec.get("risk_unset"):
+            return NEW_FIGURES
         dead = idea_dead.why(root, rec, coin, clock=lambda: int(self.clock() * 1000),
                              mainnet=lambda body, timeout: network.reader(network.MAINNET, timeout=timeout)(body),
                              count=lambda w: cd.pacer_for(root, "confirm").count(w))
