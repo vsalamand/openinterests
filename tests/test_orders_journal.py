@@ -136,6 +136,25 @@ def test_a_limit_rests_unfilled_fills_in_two_parts_page_closed_and_a_cancelled_o
     assert J.reconcile(tmp_path, A, NET, now_ms=at2 + 90_000, read=hl)[f"AVAX@{at2}"]["status"] == J.NOT_FILLED
 
 
+def test_a_close_and_a_reopen_in_one_millisecond_stay_two_trades_and_an_unserved_history_is_never_not_filled(tmp_path):
+    """Codex adversarial review of ca5a0f84: fills ordered by where each starts, never by a sort; history unknown."""
+    hl = Hyperliquid()
+    enter(tmp_path, A), enter(tmp_path, A, at=AT + 1)
+    path = account_files.account_root(tmp_path, A, NET) / ST.FILE      # two records with no cloid to name a fill
+    doc = json.loads(path.read_text())
+    doc["journal"] = {k: {f: v for f, v in r.items() if f != "cloid"} for k, r in doc["journal"].items()}
+    path.write_text(json.dumps(doc))
+    hl.fills[A] = [fill("AVAX", "B", "7.1", "1.74", "0.0", OPEN_MS, 3, "0.01"),
+                   fill("AVAX", "B", "7.0", "1.74", "0.0", OPEN_MS, 1, "0.01"),
+                   fill("AVAX", "A", "7.2", "1.74", "1.74", OPEN_MS, 4, "0.01"),
+                   fill("AVAX", "A", "7.2", "1.74", "1.74", OPEN_MS, 2, "0.01")]
+    got = J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)
+    for k in (f"AVAX@{AT}", f"AVAX@{AT + 1}"):
+        assert got[k]["status"] == J.RECONCILED and len(set(got[k]["tids"]) & {1, 3}) == len(set(got[k]["tids"]) & {2, 4}) == 1
+    unserved = J._judge({"at": AT}, [], False, live=False, fresh=True, funding=None, complete_ms=AT + 1, now_ms=LATER)
+    assert unserved["status"] == J.UNFILLED
+
+
 def test_to_reconcile_while_an_event_is_missing_never_a_figure(tmp_path):
     hl = Hyperliquid()
     round_trip(hl, A, enter(tmp_path, A))

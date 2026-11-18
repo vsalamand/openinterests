@@ -132,7 +132,8 @@ class State:
                     got, key = doc.setdefault("journal", {}), f"{coin}@{record['at']}"
                     cl = (was.get("cloids") or {}).get("entry") if was.get("kind") == "entry" else None
                     got[key] = {**got.get(key, {}), **record, "coin": coin, **({"cloid": cl} if cl else {})}
-                    #: THE LATEST FEW ONLY: the journal takes them within the hour, and never writes this file
+                    #: THE LATEST FEW ONLY: the journal takes them at each visit and each hour — before any read of
+                    #: Hyperliquid, so an outage of Hyperliquid never stops it — and never writes this file
                     doc["journal"] = dict(sorted(got.items(), key=lambda kr: int(kr[1]["at"]))[-JOURNALED:])
             if seq is None and (was or {}).get("gid"):
                 #: EACH GESTURE'S END, THE LATEST FEW (Codex adversarial review of 112eec14: another gesture ending

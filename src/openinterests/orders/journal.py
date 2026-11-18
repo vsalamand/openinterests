@@ -61,28 +61,30 @@ def _save(root, account: str, net: str, got: dict) -> None:
 
 
 def _segment(t: dict, rows: list, taken: set) -> tuple:
-    """`(its fills, flat again)`: from its entry's until its position is flat — or turned — again."""
+    """`(its fills, flat again)`: from its entry's, each next fill the one that starts where the last left the position
+    (Codex adversarial review of ca5a0f84: never an order of fills in one millisecond), until flat — or turned. A fill
+    missing breaks the chain: open, never flat."""
     side, cloid = ("B" if t["long"] else "A"), t.get("cloid") or (t.get("cloids") or {}).get("entry")
-    out, pos = [], None
-    for x in rows:
-        if x["coin"] != t["coin"] or x["tid"] in taken:
-            continue
-        if pos is None:
-            if (int(x["time"]) < int(t["at"]) - SKEW_MS or D(str(x["startPosition"])) != 0 or x["side"] != side
-                    or cloid and x.get("cloid") != cloid):
-                continue
-            pos = D(0)
+    mine = [x for x in rows if x["coin"] == t["coin"] and x["tid"] not in taken]
+    x = next((x for x in mine if int(x["time"]) >= int(t["at"]) - SKEW_MS and D(str(x["startPosition"])) == 0
+              and x["side"] == side and (not cloid or x.get("cloid") == cloid)), None)
+    out, pos = [], D(0)
+    while x is not None:
         out.append(x)
         pos += D(str(x["sz"])) if x["side"] == "B" else -D(str(x["sz"]))
         if pos == 0 or (pos > 0) != t["long"]:
             return out, True
+        x = next((y for y in mine if y not in out and int(y["time"]) >= int(out[-1]["time"])
+                  and D(str(y["startPosition"])) == pos), None)
     return out, False
 
 
 def _judge(t: dict, xs: list, flat: bool, *, live: bool, fresh: bool, funding, complete_ms, now_ms: int) -> dict:
     if not xs:
-        #: « NOT FILLED » ONLY ON FILLS READ AFTER ITS RECORD LEFT: an unread is never « nothing happened »
-        return {"status": NOT_FILLED if fresh and not live else UNFILLED}
+        #: « NOT FILLED » ONLY ON FILLS READ AFTER ITS RECORD LEFT, REACHING BACK TO ITS PRESS (Codex adversarial review
+        #: of ca5a0f84: a history Hyperliquid no longer serves is unknown): an unread is never « nothing happened »
+        gone = fresh and not live and not (complete_ms and complete_ms > int(t["at"]) - SKEW_MS)
+        return {"status": NOT_FILLED if gone else UNFILLED}
     out = {"tids": sorted(x["tid"] for x in xs), "entry_ms": min(int(x["time"]) for x in xs)}
     if not flat:
         return dict(out, status=OPEN)
@@ -114,7 +116,7 @@ def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
         if fills is None:
             return got
         fresh = AH._load(AH.folder(root, net) / AH.FILLS_FILE, {}).get("read_at_ms") == now_ms
-        rows = sorted({x["tid"]: x for x in fills["rows"]}.values(), key=lambda x: (int(x["time"]), abs(D(str(x["startPosition"])))))
+        rows = sorted({x["tid"]: x for x in fills["rows"]}.values(), key=lambda x: int(x["time"]))
         taken = {tid for t in got.values() if t["status"] in FINAL for tid in t.get("tids", ())}
         found = {}
         for k, t in sorted(active.items(), key=lambda kt: int(kt[1]["at"])):
