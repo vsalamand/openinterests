@@ -290,7 +290,7 @@ def test_ten_propositions_are_one_message_as_validated(tmp_path):
     assert msg["text"] == ("<b>Close · 14:00 Paris</b>\n⏰ Valid until <b>Sun 11 Oct, 14:00</b>\n"
                            "<b>⛔ Recommendations only: no order can be sent (Testnet orders are off).</b>\n\n"
                            f"<b>Divergence fade · Short</b>\n{rows}\n\n<b>Ttttt · Long</b>\n{rows}\n\n"
-                           '<a href="http://127.0.0.1:8787/">Markets ›</a>')
+                           '<a href="http://127.0.0.1:8787/markets/">Markets ›</a>')
     nonce = {(p["strategy_id"], p["coin"]): p["nonce"] for p in s.proposals()}
     order = [("rec:fade", f"K{i:03d}") for i in range(5)] + [("rec:ttttt", f"K{i:03d}") for i in range(5)]
     assert [b["callback_data"] for b in buttons_of(msg)] == [f"o:{nonce[k]}" for k in order]
