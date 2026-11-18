@@ -829,8 +829,10 @@ def test_a_hostile_address_of_a_strategy_page_is_never_its_minute_s_file(dashboa
 BYPASSES = ("//portfolio/", "/./portfolio/", "/x/../portfolio/", "/%70ortfolio/", "/portfolio%2Findex.html",
             "/portfolio/./journal/", "//trade/12/", "/%74rade-p1.html", "/portfolio/?x=/index.html",
             "/PORTFOLIO/", "/Portfolio/Journal/", "/watchlist/momentum-breakout-swing/SIMPLE/", "/oi.css/../portfolio/")
-#: THE PUBLIC FILES, of no account: the style, the script, the search palette's markets — and the common pages
-PUBLIC = ("/oi.css", "/oi.js", "/search.json")
+#: THE PUBLIC FILES, of no account: the style, the script, the chart's library (a visitor's asset page draws its chart:
+#: without it the page's script stopped at « oiTimeframes is not defined », no ticket, 2026-11-18), the search palette's
+#: markets — and the common pages
+PUBLIC = ("/oi.css", "/oi.js", "/lwc.js", "/search.json")
 COMMON = ("/markets/", "/search.html", "/watchlist/", "/watchlist/library/")
 
 
