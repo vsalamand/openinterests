@@ -584,6 +584,16 @@
      ]
     }
    ]
+  },
+  "src/openinterests/research/strategies/playbook.py::profile_page": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/strategies_ideas/web/VALIDATED.json",
+     "states": [
+      "watchlist-profile"
+     ]
+    }
+   ]
   }
  },
  "rule": "Every function that builds a visible page, and every place that sends or edits a visible Telegram message, is here (tests/test_ux_coverage.py): with its references, each pinned in a manifest Vincent validated — or, for what existed on 2026-10-11 without one, as named debt that can only shrink. A new surface without a validated reference fails the CI (Vincent, 2026-10-11)."

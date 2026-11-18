@@ -58,16 +58,17 @@ DESK = {
                                                "move_keep", "cancel", "dismiss", "entry_price", "entry_use",
                                                "entry_choose")},
 }
-#: THE EDITOR'S, the strategy's id written `<id>`
+#: THE EDITOR'S, the strategy's id written `<id>` — after the opening (plan A6, lot 9): a strategy's page anyone's, the
+#: simple strategies' acts any signed-in account's (each judged on its own strategy), the composed ones' the trader's
 EDITOR = {
-    (GET, "/api/strategies/page"): R.OWN, (GET, "/api/strategies"): R.OWN,
+    (GET, "/api/strategies/page"): R.MARKET, (GET, "/api/strategies"): R.OWN,
     **{(GET, "/api/strategies/<id>" + v): R.TRADER for v in ("", "/draft", "/preview", "/scan", "/observed")},
-    **{(POST, "/api/strategies/" + p): R.TRADER for p in ("new", "preview", "ideas-preview", "levels", "assisted",
-                                                          "counts")},
-    (POST, "/api/strategies/<id>/follow"): R.OWN, (POST, "/api/strategies/<id>/unfollow"): R.OWN,
+    **{(POST, "/api/strategies/" + p): R.TRADER for p in ("new", "preview", "levels", "assisted")},
+    **{(POST, "/api/strategies/" + p): R.OWN for p in ("ideas-preview", "counts")},
+    **{(POST, "/api/strategies/<id>/" + v): R.OWN for v in (
+        "follow", "unfollow", "simple", "observe", "unobserve", "archive", "restore", "delete")},
     **{(POST, "/api/strategies/<id>/" + v): R.TRADER for v in (
-        "edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename", "scan", "observe",
-        "unobserve", "simple", "delete")},
+        "edit", "save", "discard", "activate", "deactivate", "apply", "scan", "rename")},
 }
 #: THE STATIC PAGES THE DASHBOARD SERVES, every one rendered by the minute for the trader's account — its chip and its
 #: menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63): Portfolio, its
@@ -390,7 +391,7 @@ def test_each_editor_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(edi
     assert status == 403 if EDITOR[route] == R.TRADER else status not in (401, 403), (status, text)
     assert not [m for m in _marks_of_a() if m in text], text[:400]
     assert _tree(s.base, but=(s.base / "sessions", af.account_root(s.base, B))) == before
-    assert _call(s.port, method, url, body=body)[0] == 401
+    assert (_call(s.port, method, url, body=body)[0] == 401) is (EDITOR[route] != R.MARKET)
     assert _call(s.port, method, url, cookie=s.cookies["A"], body=body)[0] not in (401, 403)
 
 
@@ -625,6 +626,62 @@ def test_another_s_strategy_page_is_the_explicit_list_and_any_other_address_answ
     assert [s["id"] for s, _ in library.published_by(root, B.upper())] == ["b-pub"]
     assert "a-pub" in [s["id"] for s, _ in library.published_by(root, A)]
     assert not {"a-arch", "a-unsaved", "b-pub"} & {s["id"] for s, _ in library.published_by(root, A)}
+
+
+def test_another_s_strategy_says_whose_it_is_by_its_wallet(editor_scene):
+    """Plan A6, lot 10 (UX-B1 mockups 14 and 16; Vincent, 2026-11-17: the wallet names the author): another account's
+    strategy says « by 0xb7b7…b7b7 » on its page, after its trades, and on its Library row, under its state — never the
+    operator's catalogue, never the reader's own."""
+    import re
+    from openinterests.research.strategies import library, playbook, starting, store
+    root, short = editor_scene.base, profile.short_address(B.lower())
+    with af.serving(B):
+        store.create(root, ident="b-pub", name="B pub", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "b-pub", now=L1)
+        assert f"by {short}" not in playbook.page_at(root, "watchlist/b-pub/")
+    for who in (A, None):
+        with af.serving(who):
+            sub = re.search(r'<div class="pbsub">(.*?)</div>', playbook.page_at(root, "watchlist/b-pub/")).group(1)
+            assert f"4H · 0 trades · by {short}" in re.sub(r"<[^>]+>", "", sub), sub
+    with af.common():
+        page = library.page(root)
+    row = re.search(r'<div class="slr" data-sid="b-pub".*?</div>', page).group(0)
+    assert f'4H<span class="slby"> · <a href="watchlist/by/{B.lower()}/">by {short}</a></span></small>' in row
+    assert page.count(">by ") == 1                                     # the operator's catalogue says no author
+
+
+def test_after_the_opening_b_makes_runs_and_archives_its_own_through_the_routes_and_nothing_of_a_s(editor_scene):
+    """Plan A6, lot 9: through the editor's routes, B's session creates a simple strategy (its own, its id the
+    server's), switches it on (observed apart, the order path's register untouched), renames, archives and restores it;
+    A's strategy refuses each of B's acts, nothing written; a visitor reads B's page, and a hidden one as none."""
+    from openinterests.research import activations
+    from openinterests.research.strategies import store
+    s, register = editor_scene, (editor_scene.base / activations.PATH).read_bytes()
+
+    def post(path, body=None, who="B"):
+        status, text = _call(s.port, POST, path, cookie=s.cookies[who], body=body or {})
+        return status, json.loads(text)
+    status, got = post("/api/strategies/anything/simple", {"name": "B own", "fields": SIMPLE, "new": True,
+                                                           "active": True})
+    assert status == 200, got
+    ident = got["id"]
+    assert store.owner(s.base, ident) == B.lower() and ident in store.observed(s.base)
+    assert post(f"/api/strategies/{ident}/simple", {"name": "B renamed", "fields": SIMPLE})[0] == 200
+    assert post(f"/api/strategies/{ident}/unobserve")[0] == 200 and ident not in store.observed(s.base)
+    assert post(f"/api/strategies/{ident}/archive")[0] == 200
+    assert post(f"/api/strategies/{ident}/restore")[0] == 200
+    assert (s.base / activations.PATH).read_bytes() == register
+    before = _tree(s.base, but=(s.base / "sessions", af.account_root(s.base, B), s.base / store.ROOT_NAME / ident,
+                                s.base / store.ROOT_NAME / store.OBSERVATIONS))
+    for verb in ("observe", "unobserve", "archive", "delete", "simple"):
+        status, got = post(f"/api/strategies/{s.ident}/{verb}", {"name": "B's", "fields": SIMPLE})
+        assert status == 422 and "only its owner" in got["say"], (verb, got)
+    assert _tree(s.base, but=(s.base / "sessions", af.account_root(s.base, B), s.base / store.ROOT_NAME / ident,
+                              s.base / store.ROOT_NAME / store.OBSERVATIONS)) == before
+    page = _call(s.port, GET, f"/api/strategies/page?path=watchlist/{ident}/")
+    assert page[0] == 200 and "B renamed" in page[1] and "data-act=" not in page[1]
+    assert _call(s.port, GET, f"/api/strategies/page?path=watchlist/{ident}/simple/") == \
+        _call(s.port, GET, "/api/strategies/page?path=watchlist/never-was/simple/")
 
 
 def test_an_archived_strategy_is_its_owner_s_alone_and_a_copy_the_copier_s(editor_scene):

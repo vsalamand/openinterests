@@ -134,16 +134,14 @@ def test_a_save_over_an_archive_or_a_newer_version_writes_nothing_and_says_why(r
     assert '"version": 2' in page and "base:D.version" in page
 
 
-# -- IMPORTANT 5: an inactive strategy followed says it gives no idea ----------------------------------------------------
+# -- IMPORTANT 5, reversed by Vincent on 2026-11-18 (« inactive, no ideas, c'est pas nécessaire »): no service note ------
 
-def test_a_followed_inactive_strategy_says_it_gives_no_idea(root):
+def test_a_followed_inactive_strategy_says_no_service_note(root):
     ident = _copy(root)
     assert editor.Editor(root).follow(ident) == {"id": ident, "followed": True, "active": False}
     html = library.page(root)
     row = html.split(f'data-sid="{ident}"')[1].split('class="slr"')[0]
-    assert "Inactive · no ideas" in row
-    assert "Inactive · no ideas" not in html.split('data-sid="short-build-up-breakdown"')[1].split('class="slr"')[0]
-    assert "Inactive · no ideas until it is switched on" in library.JS
+    assert "Inactive" not in row and "no ideas" not in library.JS
 
 
 # -- conformity (S2, S3) and the minor ones ------------------------------------------------------------------------------
@@ -311,20 +309,6 @@ def test_every_count_is_blurred_while_read_and_not_available_only_when_unread(ro
     assert '''function kcHTML(k){var s=KC[k];return s?esc(s.t):'<span class="oi-sk"></span>';}''' in s
     assert "put(null)" in s and "markets where it is read now" in s
     assert ".sbb .kcnt:empty{display:none}" not in builder_simple.CSS                # every card says its count
-
-
-def test_inactive_one_tone_everywhere_and_no_awkward_wrap(root):
-    e = editor.Editor(root)
-    ident = _copy(root)
-    e.simple("many", {"name": "Many", "new": True, "fields": dict(FIELDS, setup=[
-        {"metric": m, "window": "24h", "op": "above", "value": "0"} for m in ("price_change", "oi_change", "rsi")])})
-    lib = library.page(root)
-    assert library.IDLE in lib.split(f'data-sid="{ident}"')[1].split('class="slr')[0]
-    assert library.IDLE not in lib.split('data-sid="short-build-up-breakdown"')[1].split('class="slr')[0]
-    assert library.IDLE in playbook.fiche(root, ident) and "Not evaluated · Inactive" not in lib
-    assert re.search(r'<span class="nw">\+\d conditions</span>', lib) and ".nw{white-space:nowrap}" in library.CSS
-    #: ROUND 4: the separator never begins a line (« · +3 conditions » at 400 px)
-    assert re.search(r' · <span class="nw">\+\d conditions</span>', lib)
 
 
 # -- ROUND 4 (third independent review, 4.5/5) --------------------------------------------------------------------------

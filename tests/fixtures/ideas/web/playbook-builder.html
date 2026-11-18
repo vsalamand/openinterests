@@ -245,8 +245,8 @@ function produced(P){if(!D.id)return '<small>Not saved: no idea comes from these
     P.state==="pending"?"Judged by "+hm(P.until_ms):"No idea can come from it now · next close "+hm(P.next_ms);
   //: THE OBJECTION (Vincent, 2026-11-13): an idea of the past is the rules' in service then, never the draft's
   var who=(P.version&&P.version!==P.saved)?"From version "+P.version+", before your last save":DIRTY?"From the saved rules, not your changes":"";
-  return '<div class="bres bprod"><div class="brh"><b>Ideas of the '+esc(at)+'</b></div>'+(say?"<small>"+esc(say)+"</small>":"")+(who?"<small>"+esc(who)+"</small>":"")+
-    (P.active?"":"<small>Inactive: its rules produce no idea</small>")+"</div>";}
+  //: NO SERVICE NOTE (Vincent, 2026-11-18): the switch above says Active or Inactive
+  return '<div class="bres bprod"><div class="brh"><b>Ideas of the '+esc(at)+'</b></div>'+(say?"<small>"+esc(say)+"</small>":"")+(who?"<small>"+esc(who)+"</small>":"")+"</div>";}
 function panel(){var h='<div class="bpvh"><h3>Check</h3>'+(PV&&!PV.fresh?'<span class="dir d-wait">Outdated</span>':"")+
   '<button class="bbtn'+(PV&&PV.fresh&&!BUSY?"":" pri")+'" id="brun"'+(BUSY?" disabled":"")+">"+(BUSY?'<span class="spin" aria-hidden="true"></span>Running…':"Run")+"</button>"+
   '<button class="bbtn" id="bpvclose" aria-label="Close the check">×</button></div>';

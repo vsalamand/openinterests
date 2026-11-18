@@ -104,7 +104,9 @@ def _strategy_address(handler) -> bool:
     no strategy's while the server served its file)."""
     rel = os.path.relpath(handler.translate_path(handler.path), handler.directory).replace(os.sep, "/")
     return bool(_STRATEGY_FILE.fullmatch(rel))
-_STRATEGY_PAGE = re.compile(r"^/watchlist/(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?(?:index\.html)?(?:[?#].*)?$")
+#: AND AN ADDRESS'S PUBLIC PROFILE (`/watchlist/by/<address>/`, UX-B1 mockup 13): the editor's alone, no minute's file
+_STRATEGY_PAGE = re.compile(r"^/watchlist/(?:(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?|by/[^/?#]+/)"
+                            r"(?:index\.html)?(?:[?#].*)?$")
 #: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses. `/watchlist/` is the
 #: Strategies library again (framing 61, lot 4): it no longer moves to the Playbook — and the Playbook, Portfolio's tab no
 #: more, is Library filtered on Followed (Strategies › Ideas mandate §4; `strategies.library.FOLLOWED`)

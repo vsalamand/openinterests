@@ -45,33 +45,28 @@
 .spg .stop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-top:14px}.spg .stop h1{margin:0;font-size:var(--oi-fs-xl);font-weight:600}
 .spg .snew{margin-left:auto;min-height:36px}.btn.pri{background:var(--oi-text);border-color:var(--oi-text);color:#0A0A0B;font-weight:600}
 .slib{margin-top:16px;border:1px solid var(--oi-line);border-radius:14px;overflow:hidden;background:var(--oi-panel)}
-.slh,.slr{display:grid;grid-template-columns:minmax(190px,1.2fr) minmax(190px,1.2fr) minmax(190px,1.3fr) minmax(180px,1fr) 72px 128px;
- gap:16px;align-items:center;padding:12px 16px}
-.slh{font-size:var(--oi-fs-sm);color:var(--oi-sub);padding-top:10px;padding-bottom:10px}
-.slr{border-top:1px solid var(--oi-line);cursor:pointer}.slr:hover{background:var(--oi-raise)}.slr[hidden]{display:none}
-.sln a{color:var(--oi-text);font-weight:600;text-decoration:none}.slr small{display:flex;align-items:center;gap:6px;margin-top:3px;
- color:var(--oi-sub);font-size:var(--oi-fs-sm)}.slr .pill{margin:0}
-.slc,.slt{min-width:0}.slc small{display:block}.slp{color:var(--oi-sub)}.slf{display:flex;justify-content:flex-end}
-.slr.old .sln a{color:var(--oi-sub);font-weight:500}
-.pbin{display:block;margin-top:3px;font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-amber);white-space:nowrap}.nw{white-space:nowrap}
+.slr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 16px}
+.slr{border-top:1px solid var(--oi-line);cursor:pointer}.slib>.slr:first-child{border-top:0}.slr:hover{background:var(--oi-raise)}
+.slr[hidden]{display:none}
+.sln{min-width:0}.sln a{color:var(--oi-text);font-weight:600;text-decoration:none}.slr small{display:flex;align-items:center;gap:6px;
+ margin-top:3px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.slr .pill{margin:0}
+.slr .slby a{color:var(--oi-sub);font-weight:400;text-decoration:none}.slr .slby a:hover{color:var(--oi-text)}
+.slby{display:none}.slr[data-by="1"] .slby{display:inline}
+.slf{display:flex;justify-content:flex-end}.slr.old .sln a{color:var(--oi-sub);font-weight:500}
 .fbtn.sm{min-height:34px;padding:0 14px;font-size:var(--oi-fs-sm)}.slnone{padding:18px 16px;color:var(--oi-sub)}
 .spg .sltg{margin:14px 0 0}.sltg .gch{cursor:pointer;padding-right:12px}
-.slh-l,.sli{text-align:right}.sli a{color:var(--oi-text);text-decoration:none;font-variant-numeric:tabular-nums}.sli a span{display:none}
-.sli em{font-style:normal;color:var(--oi-sub)}.slp small{display:block;margin-top:3px}
-@media(max-width:899px){.slh{display:none}.slib{border:0;background:none;display:grid;gap:10px}
- .slr{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:14px 16px;border:1px solid var(--oi-line);border-radius:14px;background:var(--oi-panel)}
- .slr .sln{grid-column:1}.slr .slf{grid-column:2;grid-row:1}.slr .slc,.slr .slt{grid-column:1/-1;color:var(--oi-soft);font-size:var(--oi-fs-sm)}
- .slr .slc small{display:inline;color:var(--oi-sub)}.slr .slc small:not(:empty)::before{content:" · "}
- .slr .slp{grid-column:1/-1;color:var(--oi-soft);font-size:var(--oi-fs-sm)}.slr .slp small{display:inline;margin:0}
- .slr .slp small::before{content:" · "}
- .slr .sli{grid-column:1/-1;text-align:left;font-size:var(--oi-fs-sm)}.slr .sli a span{display:inline}.slr .sli:has(em){display:none}
+.sprof .stop{gap:10px}.sprof .scopy{min-height:32px;padding:0 10px;font-size:var(--oi-fs-sm)}
+.sprof .sprh{margin:22px 0 0;font-size:var(--oi-fs-md);font-weight:600}
+@media(max-width:899px){.slib{border:0;background:none;display:grid;gap:10px}
+ .slr{gap:6px 12px;padding:14px 16px;border:1px solid var(--oi-line);border-radius:14px;background:var(--oi-panel)}
+ .slib>.slr:first-child{border-top:1px solid var(--oi-line)}
  .spg{padding:0 16px 24px}.spg .stop{gap:12px}
  .spg .snew{min-height:36px;padding:0 12px}}
 </style><style>
 .sfi .scrumb{display:inline-block;margin-top:14px;color:var(--oi-sub);font-size:var(--oi-fs-sm);text-decoration:none}
 .pbh{display:flex;align-items:center;gap:12px;padding-top:4px}.pbh .ptitle{flex:1;min-width:0;padding:0}
 .pbsub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.pbsub .pill{margin:0}.pbsub a{color:var(--oi-soft);text-decoration:none}.pbsub .pbin{flex-basis:100%;margin-top:2px}
+.pbsub .pill{margin:0}.pbsub a{color:var(--oi-soft);text-decoration:none}
 .pbact{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.pbact .btn{width:auto;min-height:36px;padding:0 16px;font-size:var(--oi-fs-sm)}
 .pbact .btn[disabled]{opacity:.4;cursor:default}.pbwhy{margin-top:6px;font-size:var(--oi-fs-xs);color:var(--oi-sub);text-align:right}
 .sconf{position:relative;z-index:5;max-width:420px;margin-top:10px;padding:16px 18px;border-radius:14px;background:var(--oi-raise);
@@ -89,7 +84,7 @@
  .sfi .pbh,.sfi .pbsub{grid-column:1}.sfi .pbwrap{grid-column:2;grid-row:2/4;align-self:end}.sfi .pbact{margin:0}
  .sfi .sconf{position:absolute;right:0;top:calc(100% + 8px);width:380px;margin:0}.sfi .sgrid{grid-column:1/-1}}
 .spf{max-width:1232px}
-</style><div class="pf sfi"><a class="scrumb" href="watchlist/library/">Watchlist ›</a><div class="pbh"><div class="ptitle">Short build-up · Breakdown</div></div><div class="pbsub"><span class="pill side short">Short</span> 4H · Not evaluated · 0 trades</div><div class="pbwrap"><div class="pbact"><button type="button" class="btn fbtn" data-follow="short-build-up-breakdown" aria-pressed="true">✓ Following</button><a class="btn" href="watchlist/short-build-up-breakdown/simple/">Edit</a><a class="btn" href="watchlist/short-build-up-breakdown/duplicate/">Duplicate</a><button type="button" class="btn" data-act="archive" data-id="short-build-up-breakdown" data-name="Short build-up · Breakdown">Archive</button><button type="button" class="btn" data-act="delete" data-id="short-build-up-breakdown" data-name="Short build-up · Breakdown" disabled title="It has been in service" aria-label="Delete · it has been in service">Delete</button></div><div class="pbwhy">Delete · it has been in service</div><div class="sconf" id="sconf" role="dialog" hidden></div></div><div class="sgrid"><section class="pcard scard scond"><div class="sch">Conditions</div><div class="prow"><span class="pk">Price</span><span class="pv">Price % · 7d &lt; 0</span></div><div class="prow"><span class="pk">Positioning change</span><span class="pv">Price ↓ · OI ↑ · 24h</span></div></section><section class="pcard scard strig"><div class="sch">Trigger</div><div class="prow"><span class="pk">Unit</span><span class="pv">4H</span></div><div class="prow"><span class="pk">Breakdown</span><span class="pv">Close below the 20-candle low</span></div></section><section class="pcard scard splan"><div class="sch">Plan</div><div class="prow"><span class="pk">Entry</span><span class="pv">Up to 1 % below the trigger close</span></div><div class="prow"><span class="pk">Stop</span><span class="pv">Above the trigger candle</span></div><div class="prow"><span class="pk">Target</span><span class="pv">2 R</span></div><div class="prow"><span class="pk">Validity</span><span class="pv">6 candles</span></div><div class="prow"><span class="pk">Size</span><span class="pv">Your risk settings</span></div></section></div></div><script>(function(){var box=document.getElementById("sconf");
+</style><div class="pf sfi"><a class="scrumb" href="watchlist/library/">Watchlist ›</a><div class="pbh"><div class="ptitle">Short build-up · Breakdown</div></div><div class="pbsub"><span class="pill side short">Short</span> 4H · 0 trades</div><div class="pbwrap"><div class="pbact"><button type="button" class="btn fbtn" data-follow="short-build-up-breakdown" aria-pressed="true">✓ Following</button><a class="btn" href="watchlist/short-build-up-breakdown/simple/">Edit</a><a class="btn" href="watchlist/short-build-up-breakdown/duplicate/">Duplicate</a><button type="button" class="btn" data-act="archive" data-id="short-build-up-breakdown" data-name="Short build-up · Breakdown">Archive</button><button type="button" class="btn" data-act="delete" data-id="short-build-up-breakdown" data-name="Short build-up · Breakdown" disabled title="It has been in service" aria-label="Delete · it has been in service">Delete</button></div><div class="pbwhy">Delete · it has been in service</div><div class="sconf" id="sconf" role="dialog" hidden></div></div><div class="sgrid"><section class="pcard scard scond"><div class="sch">Conditions</div><div class="prow"><span class="pk">Price</span><span class="pv">Price % · 7d &lt; 0</span></div><div class="prow"><span class="pk">Positioning change</span><span class="pv">Price ↓ · OI ↑ · 24h</span></div></section><section class="pcard scard strig"><div class="sch">Trigger</div><div class="prow"><span class="pk">Unit</span><span class="pv">4H</span></div><div class="prow"><span class="pk">Breakdown</span><span class="pv">Close below the 20-candle low</span></div></section><section class="pcard scard splan"><div class="sch">Plan</div><div class="prow"><span class="pk">Entry</span><span class="pv">Up to 1 % below the trigger close</span></div><div class="prow"><span class="pk">Stop</span><span class="pv">Above the trigger candle</span></div><div class="prow"><span class="pk">Target</span><span class="pv">2 R</span></div><div class="prow"><span class="pk">Validity</span><span class="pv">6 candles</span></div><div class="prow"><span class="pk">Size</span><span class="pv">Your risk settings</span></div></section></div></div><script>(function(){var box=document.getElementById("sconf");
 //: OPEN, IT HOLDS THE MINUTE'S REFRESH (`data-still`, lot 4 review): a reload never closes a confirmation
 function show(on){box.hidden=!on;if(on)box.setAttribute("data-still","");else box.removeAttribute("data-still");}
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}

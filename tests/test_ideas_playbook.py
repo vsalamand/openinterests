@@ -51,7 +51,7 @@ def test_the_fiche_its_three_parts_by_question_its_size_and_not_evaluated(root):
                   "Price % · 7d < 0",
                   "Trigger|", "Unit|", "4H", "Breakdown|", "Close below the 20-candle low", "Plan|", "Entry|",
                   "Up to 1 % below the trigger close", "Stop|", "Above the trigger candle", "Target|", "2 R", "Validity|",
-                  "6 candles", "Size|", "Your risk settings", "Not evaluated", "0 trades"):
+                  "6 candles", "Size|", "Your risk settings", "0 trades"):
         assert words in text, words
     assert "Short build-up · 24h" not in text                                 # a thesis, never a fact (framing 61 §2)
     assert 'href="watchlist/short-build-up-breakdown/duplicate/">Duplicate' in html

@@ -1,9 +1,10 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "135dba5526b0c52aa29da42521d9afade07320e1181c5a30928b9bb83142067e",
-  "strategies-ideas": "6c93b85a8fe1b6c976023ab746f390e89ff0b0648e0cb76fbdbfddd1e0f3f896",
-  "strategies-library": "7a43df44b43c0dcdc7fe5ea3cdb12dda1ee1846d7d3222b8dfaffb571874c688"
+  "strategies-ideas-empty": "53cc0ed6f0183ef3c52f6c4daa109ebdf6ead35b6e90ed4862dbcb05077220f5",
+  "strategies-ideas": "7c02a9905b2375e49b5b52d54af6b93ebb07499f189dc4f51818f045f286cef6",
+  "strategies-library": "13e303d022c738df1a752a2efeb2aaed184e18cec55e9c42f1b9e87c97614282",
+  "watchlist-profile": "51618395faa2d0a01423887901d2a59c9b0fe7e316d383fdb411e5bae844098a"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -114,6 +115,20 @@
   ],
   "from": "PR #1414, /index.html → /markets/",
   "head": "79c605ce",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "watchlist-profile-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« ok » (après la proposition : adresse et Copy, puis Published strategies avec Follow)",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library",
+   "watchlist-profile"
+  ],
+  "from": "PR #1413, simplified Library row and public profile",
+  "head": "b0bb2dd0",
   "status": "validated by Vincent, 2026-11-18"
  }
 }
