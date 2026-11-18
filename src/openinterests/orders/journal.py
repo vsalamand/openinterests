@@ -7,8 +7,9 @@ reads, kept once each by trade id and read on from where they stopped: the accou
 its fills, from its entry's (its order's cloid; a record without one, the first fill from flat on its side after its
 press) until the position is flat again. Its net is `testnet.net_result`'s; while an event is missing — its funding not
 read past its exit — it is « to reconcile », never a figure. Run at each visit (`reconcile`, the session's Portfolio
-and Journal, lot P2) and every hour in the decisions service (`hourly`), page closed. One account's files only, under
-its own folder, whatever account the thread names. HIP-3 markets (`dex:COIN`): their fills and fees recorded like any,
+and Journal, lot P2 — rendered by the decisions service, `/api/account/pages`) and every hour in that same process
+(`hourly`), page closed. It writes its own `journal.json` and the history files `account_history` keeps — one account's,
+under its own folder, whatever account the thread names —; the relay's `trading.json` it only reads. HIP-3 markets (`dex:COIN`): their fills and fees recorded like any,
 their net left « to reconcile » (`hip3_funding`): the funding of a builder's DEX is lot H3's."""
 from __future__ import annotations
 
@@ -100,14 +101,12 @@ def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
     with _GUARD:
         lock = _LOCKS.setdefault(account, threading.Lock())
     with lock, account_files.account(account):
-        st = state.State(root, account, net)
-        entries, live = st.journaled()
+        entries, live = state.State(root, account, net).journaled()      # the relay's file, read: never written here
         got = trades(root, account, net)
         for k, rec in entries.items():
             if got.setdefault(k, {"status": UNFILLED})["status"] not in FINAL:
                 got[k].update(rec)
         _save(root, account, net, got)
-        st.took(entries)                                 # after the journal holds them: a crash between takes them again
         active = {k: t for k, t in got.items() if t["status"] not in FINAL}
         if not active:
             return got
@@ -152,7 +151,10 @@ def hourly(root, net: str, *, every_s: float = EVERY_S, stop: "threading.Event |
 
     def loop():
         while True:
-            run(root, net, now_ms=int(clock() * 1000), read=read)
+            try:
+                run(root, net, now_ms=int(clock() * 1000), read=read)
+            except Exception as exc:                    # noqa: BLE001 — the accounts unlisted: next hour
+                _log.warning("journal: %s: %s", type(exc).__name__, exc)
             if stop.wait(every_s):
                 return
     thread = threading.Thread(target=loop, name="journal", daemon=True)

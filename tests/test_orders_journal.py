@@ -110,7 +110,10 @@ def test_an_entry_closed_by_our_close_before_any_pass_is_still_journaled(tmp_pat
     hl = Hyperliquid()
     round_trip(hl, A, enter(tmp_path, A))
     close(tmp_path, A)                                     # its record gone from `opened` in the same minute
+    relay_file = account_files.account_root(tmp_path, A, NET) / ST.FILE
+    before = relay_file.read_bytes()
     assert J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)[f"AVAX@{AT}"]["status"] == J.RECONCILED
+    assert relay_file.read_bytes() == before               # the relay's state: read, never written
 
 
 def test_a_limit_rests_unfilled_fills_in_two_parts_page_closed_and_a_cancelled_one_is_not_filled(tmp_path):
