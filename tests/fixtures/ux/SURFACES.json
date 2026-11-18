@@ -326,6 +326,7 @@
  },
  "page_paths": {
   "patterns": [
+   "connect.html",
    "fiche-{id}.html",
    "index.html",
    "journal.html",
@@ -574,6 +575,16 @@
       "strategies-ideas",
       "strategies-ideas-empty",
       "strategies-library"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/ui.py::connect_page": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "connect"
      ]
     }
    ]

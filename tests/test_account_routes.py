@@ -1419,9 +1419,13 @@ def test_me_says_the_chain_the_session_was_signed_on(signin_scene):
 
 def test_an_account_page_refused_for_want_of_a_session_asks_for_it_again_by_its_script(dashboard, desk_scene):
     """Arrived by a link from another site, the session's cookie (SameSite=Strict) is not sent: the 401 page loads our
-    script, which asks /me with the cookie and loads the same address again (plan A5 §5, I6). A 403 does not."""
+    script, which asks /me with the cookie and loads the same address again (plan A5 §5, I6), else opens « Connect » —
+    the render's frame (`ui.connect_page`, mockup 22) when the site has it, the desk's own. A 403 does not."""
+    from openinterests.research.momentum_breakout import ui
     status, text = _page(dashboard.port, "/portfolio/")
     assert status == 401 and "data-oi-arrive" in text and '<script src="oi.js"></script>' in text
     assert "data-oi-arrive" not in _page(dashboard.port, "/portfolio/", dashboard.cookies["B"])[1]
+    (desk_scene.base / "site" / ui.CONNECT_FILE).write_text(ui.connect_page())
+    assert _page(dashboard.port, "/portfolio/journal/") == (401, ui.connect_page())
     status, text = _call(desk_scene.port, GET, W.RISK_PAGE_PATH + "?which=set")
-    assert status == 401 and "data-oi-arrive" in text and '<script src="oi.js"></script>' in text
+    assert (status, text) == (401, ui.connect_page()) and "data-oi-arrive" in text and "data-oi-part" in text

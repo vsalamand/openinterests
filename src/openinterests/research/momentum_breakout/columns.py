@@ -1449,7 +1449,12 @@ function cback(j,say,line){WM=WV=false;CB=false;if(j&&j.stale)adopt(j);else if(C
 function cflush(){var say=CS,body;CB=true;
   if(WV){WV=false;body={view:C.view,custom:C.custom,views_v:C.views_v};}else{WM=false;body={columns:C.mine,phone:C.mphone,v:C.v};}
   fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){
+    body:JSON.stringify(body)}).then(function(r){return r.status===401?null:r.json();}).then(function(j){
+    //: A VISITOR'S CHANGE ASKS « CONNECT » (UX-B1 decision 14, mockup 00b): the setting kept back, the window opened;
+    //: AN ACCOUNT'S PAGE WHOSE SESSION ENDED (Codex on 8128e40f): read anew, nothing of the account kept
+    if(!j&&document.documentElement.hasAttribute("data-account"))return location.reload();
+    if(!j){WM=WV=CB=false;if(CK)C=CK;draw();if(window.oiFilters)window.oiFilters.draw();close();
+      return window.oiWalletLoad(function(){window.oiWallet.open();});}
     if(j.ok){C.v=j.v;C.views_v=j.views_v;CB=false;if(WV||WM)return cflush();
       var t=C.phone;adopt(j);if(t<C.columns.length)C.phone=t;if(C.phone==null)C.phone=landing();draw();if(window.oiFilters)window.oiFilters.draw();if(say)close();return;}
     cback(j,say,j.stale?"Changed on another page; the setting kept is shown.":(j.say||"Not saved"));})

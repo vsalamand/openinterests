@@ -201,8 +201,14 @@ function save(next){if(!BUSY&&!WANT)KEPT=copy();O.setScope(next);draw();WANT=nex
 function back(sc,v,title,line){WANT=null;BUSY=false;O.setScope(sc,v);draw();toast(title,line);}
 function flush(){var mine=WANT;WANT=null;BUSY=true;
   fetch("/api/markets/scope",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({tf:mine.tf,types:mine.types,where:mine.where,v:O.config().scope_v})}).then(function(r){return r.json();})
-  .then(function(j){if(j.ok){KEPT=j.scope;BUSY=false;if(WANT){O.config().scope_v=j.scope_v;return flush();}O.setScope(j.scope,j.scope_v);draw();return;}
+    body:JSON.stringify({tf:mine.tf,types:mine.types,where:mine.where,v:O.config().scope_v})})
+  .then(function(r){return r.status===401?null:r.json();})
+  //: A VISITOR'S CHANGE ASKS « CONNECT » (UX-B1 decision 14, mockup 00b): the setting kept back, the window opened
+  //: AN ACCOUNT'S PAGE WHOSE SESSION ENDED (Codex on 8128e40f): read anew, nothing of the account kept
+  .then(function(j){if(!j&&document.documentElement.hasAttribute("data-account"))return location.reload();
+    if(!j){WANT=null;BUSY=false;O.setScope(KEPT);draw();close();
+      return window.oiWalletLoad(function(){window.oiWallet.open();});}
+    if(j.ok){KEPT=j.scope;BUSY=false;if(WANT){O.config().scope_v=j.scope_v;return flush();}O.setScope(j.scope,j.scope_v);draw();return;}
     if(j.stale){KEPT=j.scope;return back(j.scope,j.scope_v,"Not saved","Changed on another page; the setting kept is shown.");}
     back(KEPT,null,"Not saved",j.say||"");})
   .catch(function(){back(KEPT,null,"Not saved","No answer. Try again.");});}
