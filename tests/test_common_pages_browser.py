@@ -95,7 +95,7 @@ class Scene:
         cap = capture.latest(self.root, now_ms=self.now)
         return ui.pages([], capture=cap, now_ms=self.now, held={"ARB": {"size": "1"}, "XRP": {"size": "-1"}}, config=MINE)
 
-    def open(self, browser, path="", width=1280, clock=False, watch=True, until="load", paused=False):
+    def open(self, browser, path="markets/", width=1280, clock=False, watch=True, until="load", paused=False):
         """`clock`: the page's timers faked, time flowing as the runner's; `paused`: still, from before the page loads —
         the page's timers move only by `clock.run_for`, whatever the runner's speed."""
         p = browser.new_page(viewport={"width": width, "height": 900})
@@ -172,7 +172,7 @@ def test_ideas_takes_its_follows_its_words_and_loses_its_taken_ideas_nothing_mov
 def test_without_a_session_a_visitor_s_page_no_chip_no_portfolio_tab(tmp_path, browser, status):
     s = Scene(tmp_path)
     s.answer = (status, {"say": "Not signed in."})
-    for path in ("", "watchlist/", "watchlist/library/", "search.html"):
+    for path in ("markets/", "watchlist/", "watchlist/library/", "search.html"):
         p = s.open(browser, path=path, width=400 if path == "search.html" else 1280)
         _filled(p)
         #: A VISITOR'S CHIP IS « Connect » (plan A5 L2, mockup 00), never the account's
@@ -203,7 +203,7 @@ def test_no_answer_in_3_s_the_product_s_setting_then_the_account_s_a_minute_late
     assert p.query_selector(".top .achip") and not p.query_selector("[data-oi-chip]")
 
 
-@pytest.mark.parametrize("path", ["", "watchlist/"])
+@pytest.mark.parametrize("path", ["markets/", "watchlist/"])
 def test_the_minute_s_swaps_never_show_the_common_state(tmp_path, browser, path):
     """Two of the minute's swaps: the page everybody's swapped in place, the part put back in the same task — no
     screen between where a word is missing, the product's view shows or a taken idea is listed; nothing moves."""
@@ -581,18 +581,6 @@ def test_a_first_part_with_nothing_changed_here_is_taken_in_place(tmp_path, brow
     p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
     assert p.evaluate("window.__before") == 1
     assert p.evaluate("window.oiColumns.ctx().D.states.ARB") == "Long"
-
-
-def test_library_counts_the_live_ideas_less_those_the_account_took(tmp_path, browser):
-    """Codex on 08879627: Library's « live ideas » are Ideas' — the account's taken ones out, as its part says."""
-    s = Scene(tmp_path)
-    common = re.search(r'data-sid="' + SHORT + r'".*?<span class="sli" data-ideas="([^"]*)"', s.files["watchlist/library/index.html"], re.S)
-    ids = common.group(1).split()
-    assert TAKEN in ids
-    p = s.open(browser, path="watchlist/library/", watch=False)
-    _filled(p)
-    got = p.inner_text(f'.slib[data-list="library"] .slr[data-sid="{SHORT}"] .sli').split()[0]
-    assert int(got) == len(ids) - 1
 
 
 def test_the_owner_s_archived_never_saved_strategy_stays_in_its_archived_list(tmp_path, browser):

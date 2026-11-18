@@ -81,14 +81,42 @@ def cents(x) -> str:
 SETTINGS = "/portfolio/settings"
 
 
-def settings_page(*, address) -> str:
-    """Settings: « Notifications › » (its page). THE ADDRESS AND THE NETWORK ARE THE ACCOUNT MENU'S (framing 61, N3;
-    Vincent: « une chose, un seul endroit »): Settings keeps what lives nowhere else."""
-    rows = '<a class="pset" href="profile/notifications/"><span>Notifications</span><b>›</b></a>'
+def settings_page(*, address, notifications: bool = True) -> str:
+    """Settings: « Notifications › » (its page) — for the account whose Telegram the recaps leave to only
+    (`notifications`, `telegram_s`). THE ADDRESS AND THE NETWORK ARE THE ACCOUNT MENU'S (framing 61, N3; Vincent: « une
+    chose, un seul endroit »): Settings keeps what lives nowhere else."""
+    rows = '<a class="pset" href="profile/notifications/"><span>Notifications</span><b>›</b></a>' if notifications else ""
     from . import portfolio_page
-    #: ON THE GRID'S EDGE (framing 61, N2): one card under the tabs, sized to its content
-    return ui.shell("Settings", "Portfolio", RISK_CSS + portfolio_page.frame("Settings",
-                                                                             f'<div class="psets pcard">{rows}</div>'))
+    #: ON THE GRID'S EDGE (framing 61, N2): one card under the tabs, sized to its content — none without a row
+    return ui.shell("Settings", "Portfolio", RISK_CSS + portfolio_page.frame(
+        "Settings", f'<div class="psets pcard">{rows}</div>' if rows else ""))
+
+
+def telegram_s(root, address) -> bool:
+    """WHETHER `address` IS THE OPERATOR'S ACCOUNT, the one whose Telegram the notifier serves (`account_files.operator`;
+    beta Mainnet mandate §4.1, the ideas' notification « le compte de Vincent seulement »): the only account whose
+    recaps leave, so the only one with a Notifications page. Any other has none (mandate §2, « aucune notification aux
+    utilisateurs », decided on 2026-11-16; UX-B1 mockup 12, no such row). `operator.json` unreadable or naming no
+    address: nobody's — said in the journal, never the configured account's in its place."""
+    from .account_files import operator
+    try:
+        return bool(address) and operator(root) == str(address).lower()
+    except ValueError:
+        import logging
+        logging.getLogger(__name__).exception("the operator's account is unreadable: no Notifications for anyone")
+        return False
+
+
+def account_settings(root, *, address) -> str:
+    """SETTINGS, RENDERED NOW FOR THE REQUEST'S ACCOUNT (beta Mainnet mandate, amendment 3.3 point 5: « Settings et
+    Notifications d'abord », every account's by its session): the operator's the minute's render's, byte for byte;
+    another account's without the Notifications row. Notifications' own page stays the minute's, the trader's
+    (`strategies.notifications_page`: no page of the order path imports the strategies package) until the Testnet
+    switch's lot B serves it by session."""
+    from . import profile
+    theirs = telegram_s(root, address)
+    with ui.account(address, profile.risk_steps(root)):
+        return settings_page(address=address, notifications=theirs)
 
 
 # -- Portfolio › Risk and Set my risk (Portfolio mandate rev. 3 §1.5, the v9 mockups) -------------------------------
@@ -354,7 +382,10 @@ show(q);})();</script>"""
 def now(root, which: str, *, address, now_ms: int) -> str:
     """RISK, OR SET MY RISK (`which` « set »), RENDERED NOW for the desk (Vincent, 2026-11-10: the Profile saved shows
     at once): the Profile read now; the account's value as Portfolio's render last read it (`account_history`'s kept
-    answer, no read here), its share unsaid when that read is old or failed."""
+    answer, no read here), its share unsaid when that read is old or failed. SETTINGS (`which` « settings ») too, the
+    account's own (`account_settings`)."""
+    if which == "settings":
+        return account_settings(root, address=address)
     from . import account_history, network, portfolio_page as pf, profile
     try:
         got = account_history.portfolio(root, network.current(), None, now_ms=now_ms)

@@ -616,7 +616,11 @@ def prepare_panel(state: dict) -> str:
     #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
     press = (f'data-go="place" data-quote="{h(q["id"])}"' if q.get("id") else 'data-go="place"')
     named = blocked(why)
-    if why == ENABLE:
+    if state.get("visitor"):
+        #: A VISITOR'S TICKET (plan A5 §6, mockup UX-B1 02): its one step, « Connect to trade », opens the Connect window
+        go = ('<div class="bact"><div class="decide"><div class="row2"><button type="button" class="go" data-oi-connect>'
+              'Connect to trade</button></div></div></div>')
+    elif why == ENABLE:
         go = (f'<div class="bact"><div class="decide"><div class="row2"><button type="button" class="go" data-go="enable">'
               f'{ENABLE}</button></div></div></div>')
     elif named:
@@ -1446,11 +1450,14 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     first = " hfirst" if active == "History" or (common and on_trade) else ""
     if common and block:
         block = block.replace('<div class="ideas"', f'<div class="ideas{wait_ideas}"', 1)
+    #: FOR NOBODY, THE TICKET'S PLACE — AND A VISITOR'S TICKET, put there by the page on a 401 (plan A5 §6, mockup 02)
+    side_ticket = (waiting(coin) + f'<template id="oivisit">{ticket(dict(state, now_px=now_px, visitor=True), f)}</template>'
+                   if common else ticket(dict(state, now_px=now_px), f))
     #: THE ORDER NETWORK'S MIDS JUST READ SEED THE PAGE'S OTHER PRICES OF THAT NETWORK (`ui.seed_script`, its rows)
     body = (ui.seed_script(now_px, "test", now_ms)
             + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
             f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
-            f'<div class="dside{wait}">{block}{waiting(coin) if common else ticket(dict(state, now_px=now_px), f)}</div><div class="dpos{wait}">{below}</div></div></div></div>'
+            f'<div class="dside{wait}">{block}{side_ticket}</div><div class="dpos{wait}">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen
@@ -1560,7 +1567,7 @@ function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true
   var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
   .then(function(r){
     //: NO ACCOUNT, OR ANOTHER THAN THE TRADER'S (plan A3, lot 3: a 403 read as a 401): a visitor's page
-    if(r.status===401||r.status===403)return visitor();
+    if(r.status===401||r.status===403)return visitor(r.status);
     if(NOBODY)return location.reload();
     if(!r.ok)throw r.status;
     return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
@@ -2135,7 +2142,9 @@ function ideasIn(){IDEAS=true;[].forEach.call(document.querySelectorAll(".oi-ide
 function unblur(){[].forEach.call(document.querySelectorAll(".oi-view"),function(e){e.classList.remove("oi-view");e.removeAttribute("aria-busy");
   e.removeAttribute("inert");});
   H0.removeAttribute("data-oi-view");}
+//: THE CHIP IN PLACE, ITS MENU WITH IT: a session's page listens to its wallet (`ui.LIVE_JS`, Codex on #1390, finding 1)
 function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWith(frag(j.chip));
+  if(window.oiWatchMenu)window.oiWatchMenu();
   var n=document.querySelector(".dh .name");if(n&&j.pill){var o=n.querySelector(".pill");if(o)o.remove();n.appendChild(frag(j.pill));}
   var g=document.querySelector(".dchart .sigl");if(g)g.remove();var dh=document.querySelector(".dchart .dh");
   if(dh&&j.signal)dh.after(frag(j.signal));
@@ -2146,8 +2155,15 @@ function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWi
     l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x.dataset.p===j.tf?"true":"false");});}}
 function filled(){FILLED=true;unblur();if(window.oiRepaint)window.oiRepaint();phoneData();toClosed();warm();originMarks();checkOpts();
   visit(false);done();}
-function visitor(){if(FILLED&&!NOBODY)return location.reload();if(NOBODY)return;NOBODY=true;FILLED=true;
-  [].forEach.call(document.querySelectorAll("[data-oi-chip],#oiprep,.adock,[data-use]"),function(e){e.remove();});
+//: A VISITOR'S (401; plan A5 §6, mockup UX-B1 02): the chip « Connect », the ticket as it opens and its one step
+//: « Connect to trade » — its gestures inert (`NOBODY`). ANOTHER ACCOUNT'S (403): no ticket; its own chip and menu, from
+//: its part, its wallet listened to as well
+function visitor(st){if(FILLED&&!NOBODY)return location.reload();if(NOBODY)return;NOBODY=true;FILLED=true;
+  var T=st===401&&document.getElementById("oivisit"),S=document.querySelector("[data-oi-chip]");if(T)swap(T.innerHTML);
+  if(S&&T)S.replaceWith(frag('<button type="button" class="achip aconn" data-oi-connect>Connect</button>'));
+  else if(S)fetch("/api/account/part",{cache:"no-store"}).then(function(r){return r.ok?r.json():{};}).then(function(p){
+    if(!p.chip)return S.remove();S.replaceWith(frag(p.chip));window.oiWatchMenu();}).catch(function(){S.remove();});
+  [].forEach.call(document.querySelectorAll((T?"":"#oiprep,")+".adock,[data-use]"),function(e){e.remove();});
   [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
   unblur();ideasIn();}
 function again(){if(++TRIES<5)setTimeout(view,1500);}
@@ -2164,6 +2180,9 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 
 
 CSS = """
+/* A SESSION CLOSING (`wallet.py`, html.oi-closed): the page's own windows hidden with it — never a figure of the account
+   left visible, nor a press left within reach (Codex adversarial review of 8128e40f) */
+html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(.oiconn){visibility:hidden}
 /* THE PERMANENT TRADE BLOCK (§0septies.3, §0octies): a value changed — after a press refused, or a gesture chosen — in
    amber, the former struck before it (on a phone, the new value alone); the exchange's marks; the way back */
 .tb .hr.chg>b{color:#F0C541}.tb .hr.chg>b s{color:var(--oi-sub);font-weight:400;margin-right:8px}

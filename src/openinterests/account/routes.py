@@ -51,12 +51,9 @@ def signin(environ=None) -> siwe.SignIn:
 
 
 def refused_page(status: int, say: str) -> str:
-    """A PAGE REFUSED, in its words. For want of a session (401), with our script: arrived by a link from another site,
-    the session's cookie (SameSite=Strict) was not sent — the script asks for it, and loads the same address again if
-    a session is there (plan A5, lot L3, §5 I6; `ui.LIVE_JS`). The dashboard's own pages say it the same way."""
-    if status != 401:
-        return f"<!doctype html><title>{say}</title><p>{say}"
-    return f'<!doctype html><html data-oi-arrive><base href="/"><title>{say}</title><p>{say}<script src="oi.js"></script>'
+    """A PAGE REFUSED, in its words — for another account (403). For want of a session (401) the desk sends the page's
+    frame with the Connect window instead (`ui.connect_page`, plan A5, lot L4)."""
+    return f"<!doctype html><title>{say}</title><p>{say}"
 
 
 def _ours(headers, origin: str) -> bool:

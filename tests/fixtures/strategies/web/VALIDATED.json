@@ -1,12 +1,12 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "d27b7fe47c922054e7619f94b37c6dc649ece112e2b8164b273655f4eb2fed04",
-  "rec-trade-page-conditions-roles": "96d089fde1e9f4afc9ca1dda864dad8c1a0b1a20febea8b9d5d90bcbd620d797",
-  "rec-trade-page-conditions": "0b6defc200984dac19efe56a00b90bfea3f9276016e5c9506106577df9731e1b",
-  "rec-trade-page-thesis-exit": "66c6d1e758879fd80b7408af0820ad8a35254fad51d837c6a36828f4612ca66a",
-  "rec-trade-page-time-exit": "740ab9f34cfcf2e82420c6fc578cf33b323e70e265720d279bfb2472ab6267b6",
-  "rec-trade-page": "eaf81c040c35ecf9403e90cbb96b711ad857cb45f8ec080c539cc673fb91b46e"
+  "rec-markets": "8da3cb579563b5429e00517d32c50dfb4145becd71e3370d543f7612983337ff",
+  "rec-trade-page-conditions-roles": "3e5574f5e84ea20365670de5b078cba6f6409062487bd016e683ac9857521a93",
+  "rec-trade-page-conditions": "268a532cc5b49220035790f635c4c9f5b4b3a8aece67b4440a070343119f186e",
+  "rec-trade-page-thesis-exit": "2c0aaa5697437110c783aa1dec42fe605bcb9551e16e3e971366726dd3e24436",
+  "rec-trade-page-time-exit": "a18a94e5db6ef7596f9cde49378d49ac04cb5b014da792663c8b370abb1e3a07",
+  "rec-trade-page": "76408e805e104b6df90bafbc358dfc3fe0c6583c818428656a24fa4f92494a86"
  },
  "validated": {
   "by": "Vincent",
@@ -514,6 +514,33 @@
   ],
   "from": "PR #1409, /strategies/ → /watchlist/",
   "head": "597504f4",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "a5-l4-connect-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« Le reste est OK pour moi après les correctifs »",
+  "pages": [
+   "rec-markets"
+  ],
+  "from": "PR #1404 (UX-B2): screens 22 (connect_page), 02 (a visitor's asset page), 00b, and the 9 re-pinned pages; the scene's fix for B after the independent review",
+  "head": "ecce886e",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "markets-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu pourras renommer ça en /markets »",
+  "pages": [
+   "rec-markets",
+   "rec-trade-page",
+   "rec-trade-page-conditions",
+   "rec-trade-page-conditions-roles",
+   "rec-trade-page-thesis-exit",
+   "rec-trade-page-time-exit"
+  ],
+  "from": "PR #1414, /index.html → /markets/",
+  "head": "79c605ce",
   "status": "validated by Vincent, 2026-11-18"
  }
 }

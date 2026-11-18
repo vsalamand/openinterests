@@ -227,23 +227,24 @@
  },
  "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7",
  "states": {
-  "journal": "acaac7d0d5753575c5e8f2c72bcfc7e645475594441c6d6fdcf6d87af95f4501",
+  "connect": "48082fbaa83619d9a048f3611c6ed34f0c0f8e9e3bf5042bad37ef01f95ed8e8",
+  "journal": "1bc757f202d36ef3f8fce08a4fad9517bc7bf66099d6b485387f5c18816fd0ab",
   "performance": "0151f5b3b0ea5fb939eea8132261a8a0911de5f6cf48ffc0414b8bf1ce197d01",
-  "plan-after-the-fill": "e2cd12db8d7df81fbffa4de9c969750a9c354bacf32501e0987129d54ba58297",
-  "plan-before-the-trade": "9258cf8879f8a7ecafe54e0675331ca6e348afd065a10f58d4ce373b6ec61af7",
-  "plan-valid-again": "60a01492af213f124b8af2b6721da3e0ab702a48dd5d066385cd31d952aa55b8",
-  "portfolio-risk-set": "2ed3f9bb3a029efbc61b76aeecb497f330748b83437ba10450ec72a1b19ac691",
-  "portfolio-risk": "26a40fda78a8412005746e9fe7f4c55be80e3ab0ae959f96d0b6ee5de777e5d2",
-  "portfolio-settings": "aaf4a50191fcf3940f589b0b9392d23972e40e30d81ddea94a1d99a54a415577",
-  "position-sui": "e339d524515fa6ddd75eeb54bb39086c2f8cf77ee443b66930666f7805c94321",
-  "positions": "07f399a3642df8cc657eb3f6e8384b839fe1fc9802074cbc325af69f01ded3c6",
-  "profile-notifications-close": "c8d4c84f8d2b20e7f5bc26a11970439207fcd1d7c76aa30a16cec660aac9684e",
-  "profile-notifications-times": "db599ae6b2a8d352595f0c66e6bac7d19b1843f91250ca991d46d28eb102b46a",
-  "scan-0600": "6988734cf7493e59280a2d93798af8e863f7c2ed0de46cde5a91391bedc41030",
-  "screener-0601": "e4f7696e37cf6600d10ecea14552776b60ad076aa7d8415c266fc2297ac88559",
-  "screener": "a1af1971c501a899970020ea666023797271b02fec0f190dd36ae573ca6a5a6b",
-  "search": "facfded0371c105a149fb1df0352b39c4af239149a9502b77406f177c1bdec26",
-  "trade-closed": "cc403a4b737c1ce8317af36ff588b986685aa29834e50966afd74ff1018db2fa"
+  "plan-after-the-fill": "d9d846e186f3be815a04e24b69d19a20400d348b039320950ea24a1c39431875",
+  "plan-before-the-trade": "fe8dae57bbd54e1cf4fae397ec14e066d9480d57694b6c9894e3cccf9930e082",
+  "plan-valid-again": "a4c1e7307857f624eacccb6a3cbcad3b2bb5e62bad803e240cbf6a68f8e52edd",
+  "portfolio-risk-set": "0b8acc2dc83e08ad9a94f629a2806ed3c4fb31fa6069ab63ba08b3e09eaa1045",
+  "portfolio-risk": "1e09dae05e28d6dbac789d9722a944f4fe8ab066e292c186f988495ec6ea0449",
+  "portfolio-settings": "822ee567d343e740a169d229f14ccef9b7a2332d2ff14b77feba06c691310f96",
+  "position-sui": "88d74731cd9af610558d88f0705b9bac84c1d1c4855acdcc986d01a0e0303bbe",
+  "positions": "867ef30f419506a224c00212a8eec5e15fe13c4013be3848d97890fc7fca0760",
+  "profile-notifications-close": "b96b6b289c3bfbc15bf53327b0a5d5c8c101c6ab222bff8fe010afea805a8dd9",
+  "profile-notifications-times": "7557859d4951e6066a99e3fbdec0595ddf9bcbb34427f65c80b5f3518289cdf4",
+  "scan-0600": "db605177e9f1f9a139634f9f6bf804cd58ea5dc49730a08d1b3746882c7b5ce6",
+  "screener-0601": "66f4102a23b5c1d24ba54c14ec0a39a3b34d947763e00336529ec17f56ba4d84",
+  "screener": "dda703dd018fd5d633c00e6e73f576c3c97a34ce3ec3bcfb1e117c6299cb029c",
+  "search": "8b925e005c03c0dbbfbf3a988e40b9310757a5174bcf4c435ee7f35722a53003",
+  "trade-closed": "1f4ab7b8ed93603fb774ace1ff7efb1ff9c94a9f9654d7db926e41c63a9f6939"
  },
  "repinned": [
   {
@@ -777,6 +778,46 @@
   ],
   "from": "PR #1409, /strategies/ → /watchlist/",
   "head": "597504f4",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "a5-l4-connect-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« Le reste est OK pour moi après les correctifs »",
+  "pages": [
+   "connect",
+   "screener",
+   "screener-0601"
+  ],
+  "from": "PR #1404 (UX-B2): screens 22 (connect_page), 02 (a visitor's asset page), 00b, and the 9 re-pinned pages; the scene's fix for B after the independent review",
+  "head": "ecce886e",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "markets-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu pourras renommer ça en /markets »",
+  "pages": [
+   "connect",
+   "journal",
+   "plan-after-the-fill",
+   "plan-before-the-trade",
+   "plan-valid-again",
+   "portfolio-risk",
+   "portfolio-risk-set",
+   "portfolio-settings",
+   "position-sui",
+   "positions",
+   "profile-notifications-close",
+   "profile-notifications-times",
+   "scan-0600",
+   "screener",
+   "screener-0601",
+   "search",
+   "trade-closed"
+  ],
+  "from": "PR #1414, /index.html → /markets/",
+  "head": "79c605ce",
   "status": "validated by Vincent, 2026-11-18"
  }
 }

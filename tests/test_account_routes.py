@@ -58,26 +58,31 @@ DESK = {
                                                "move_keep", "cancel", "dismiss", "entry_price", "entry_use",
                                                "entry_choose")},
 }
-#: THE EDITOR'S, the strategy's id written `<id>`
+#: THE EDITOR'S, the strategy's id written `<id>` — after the opening (plan A6, lot 9): a strategy's page anyone's, the
+#: simple strategies' acts any signed-in account's (each judged on its own strategy), the composed ones' the trader's
 EDITOR = {
-    (GET, "/api/strategies/page"): R.OWN, (GET, "/api/strategies"): R.OWN,
+    (GET, "/api/strategies/page"): R.MARKET, (GET, "/api/strategies"): R.OWN,
     **{(GET, "/api/strategies/<id>" + v): R.TRADER for v in ("", "/draft", "/preview", "/scan", "/observed")},
-    **{(POST, "/api/strategies/" + p): R.TRADER for p in ("new", "preview", "ideas-preview", "levels", "assisted",
-                                                          "counts")},
-    (POST, "/api/strategies/<id>/follow"): R.OWN, (POST, "/api/strategies/<id>/unfollow"): R.OWN,
+    **{(POST, "/api/strategies/" + p): R.TRADER for p in ("new", "preview", "levels", "assisted")},
+    **{(POST, "/api/strategies/" + p): R.OWN for p in ("ideas-preview", "counts")},
+    **{(POST, "/api/strategies/<id>/" + v): R.OWN for v in (
+        "follow", "unfollow", "simple", "observe", "unobserve", "archive", "restore", "delete")},
     **{(POST, "/api/strategies/<id>/" + v): R.TRADER for v in (
-        "edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename", "scan", "observe",
-        "unobserve", "simple", "delete")},
+        "edit", "save", "discard", "activate", "deactivate", "apply", "scan", "rename")},
 }
 #: THE STATIC PAGES THE DASHBOARD SERVES, every one rendered by the minute for the trader's account — its chip and its
 #: menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63): Portfolio, its
-#: Journal, Risk, Settings, the trade pages and their former addresses, a strategy's Builder, its page and its copy —
-#: Markets, Search, Ideas and the library everybody's since A3 renders them for nobody (plan A3, lot 2: `COMMON`)
-STATIC = ("/portfolio/", "/portfolio/journal/", "/portfolio/settings/", "/trade/12/", "/trade/12/orders/9/",
+#: Journal, the trade pages and their former addresses, a strategy's Builder, its page and its copy — Markets, Search,
+#: Ideas and the library everybody's since A3 renders them for nobody (plan A3, lot 2: `COMMON`); Risk and Settings
+#: each account's, rendered by the desk for the request's (`NOW`); Notifications the trader's until the switch's lot B
+STATIC = ("/portfolio/", "/portfolio/journal/", "/profile/notifications/", "/trade/12/", "/trade/12/orders/9/",
           "/trade-p1.html", "/order-9.html", "/fiche-p1.html", "/rec-p1.html", "/plan-p1.html",
           "/watchlist/momentum-breakout-swing/simple/",
           "/watchlist/new/", "/watchlist/momentum-breakout-swing/",
           "/watchlist/momentum-breakout-swing/duplicate/")
+#: THE ACCOUNT'S PAGES THE DESK RENDERS NOW FOR THE REQUEST'S ACCOUNT, their minute's file a fallback in « single » mode
+#: only: Risk, Set my risk; Settings (beta Mainnet mandate, amendment 3.3 point 5)
+NOW = ("/portfolio/risk/", "/portfolio/risk/set/", "/portfolio/settings/")
 
 
 # -- the table, read from the code ------------------------------------------------------------------------------------
@@ -390,7 +395,7 @@ def test_each_editor_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(edi
     assert status == 403 if EDITOR[route] == R.TRADER else status not in (401, 403), (status, text)
     assert not [m for m in _marks_of_a() if m in text], text[:400]
     assert _tree(s.base, but=(s.base / "sessions", af.account_root(s.base, B))) == before
-    assert _call(s.port, method, url, body=body)[0] == 401
+    assert (_call(s.port, method, url, body=body)[0] == 401) is (EDITOR[route] != R.MARKET)
     assert _call(s.port, method, url, cookie=s.cookies["A"], body=body)[0] not in (401, 403)
 
 
@@ -627,6 +632,62 @@ def test_another_s_strategy_page_is_the_explicit_list_and_any_other_address_answ
     assert not {"a-arch", "a-unsaved", "b-pub"} & {s["id"] for s, _ in library.published_by(root, A)}
 
 
+def test_another_s_strategy_says_whose_it_is_by_its_wallet(editor_scene):
+    """Plan A6, lot 10 (UX-B1 mockups 14 and 16; Vincent, 2026-11-17: the wallet names the author): another account's
+    strategy says « by 0xb7b7…b7b7 » on its page, after its trades, and on its Library row, under its state — never the
+    operator's catalogue, never the reader's own."""
+    import re
+    from openinterests.research.strategies import library, playbook, starting, store
+    root, short = editor_scene.base, profile.short_address(B.lower())
+    with af.serving(B):
+        store.create(root, ident="b-pub", name="B pub", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "b-pub", now=L1)
+        assert f"by {short}" not in playbook.page_at(root, "watchlist/b-pub/")
+    for who in (A, None):
+        with af.serving(who):
+            sub = re.search(r'<div class="pbsub">(.*?)</div>', playbook.page_at(root, "watchlist/b-pub/")).group(1)
+            assert f"4H · 0 trades · by {short}" in re.sub(r"<[^>]+>", "", sub), sub
+    with af.common():
+        page = library.page(root)
+    row = re.search(r'<div class="slr" data-sid="b-pub".*?</div>', page).group(0)
+    assert f'4H<span class="slby"> · <a href="watchlist/by/{B.lower()}/">by {short}</a></span></small>' in row
+    assert page.count(">by ") == 1                                     # the operator's catalogue says no author
+
+
+def test_after_the_opening_b_makes_runs_and_archives_its_own_through_the_routes_and_nothing_of_a_s(editor_scene):
+    """Plan A6, lot 9: through the editor's routes, B's session creates a simple strategy (its own, its id the
+    server's), switches it on (observed apart, the order path's register untouched), renames, archives and restores it;
+    A's strategy refuses each of B's acts, nothing written; a visitor reads B's page, and a hidden one as none."""
+    from openinterests.research import activations
+    from openinterests.research.strategies import store
+    s, register = editor_scene, (editor_scene.base / activations.PATH).read_bytes()
+
+    def post(path, body=None, who="B"):
+        status, text = _call(s.port, POST, path, cookie=s.cookies[who], body=body or {})
+        return status, json.loads(text)
+    status, got = post("/api/strategies/anything/simple", {"name": "B own", "fields": SIMPLE, "new": True,
+                                                           "active": True})
+    assert status == 200, got
+    ident = got["id"]
+    assert store.owner(s.base, ident) == B.lower() and ident in store.observed(s.base)
+    assert post(f"/api/strategies/{ident}/simple", {"name": "B renamed", "fields": SIMPLE})[0] == 200
+    assert post(f"/api/strategies/{ident}/unobserve")[0] == 200 and ident not in store.observed(s.base)
+    assert post(f"/api/strategies/{ident}/archive")[0] == 200
+    assert post(f"/api/strategies/{ident}/restore")[0] == 200
+    assert (s.base / activations.PATH).read_bytes() == register
+    before = _tree(s.base, but=(s.base / "sessions", af.account_root(s.base, B), s.base / store.ROOT_NAME / ident,
+                                s.base / store.ROOT_NAME / store.OBSERVATIONS))
+    for verb in ("observe", "unobserve", "archive", "delete", "simple"):
+        status, got = post(f"/api/strategies/{s.ident}/{verb}", {"name": "B's", "fields": SIMPLE})
+        assert status == 422 and "only its owner" in got["say"], (verb, got)
+    assert _tree(s.base, but=(s.base / "sessions", af.account_root(s.base, B), s.base / store.ROOT_NAME / ident,
+                              s.base / store.ROOT_NAME / store.OBSERVATIONS)) == before
+    page = _call(s.port, GET, f"/api/strategies/page?path=watchlist/{ident}/")
+    assert page[0] == 200 and "B renamed" in page[1] and "data-act=" not in page[1]
+    assert _call(s.port, GET, f"/api/strategies/page?path=watchlist/{ident}/simple/") == \
+        _call(s.port, GET, "/api/strategies/page?path=watchlist/never-was/simple/")
+
+
 def test_an_archived_strategy_is_its_owner_s_alone_and_a_copy_the_copier_s(editor_scene):
     """Plan A6, lot 5 (amendment 3.3: an archived strategy is its owner's alone; Codex adversarial review of 8ea263f6):
     never in the Library everybody reads nor in another's catalogue; its row given to its owner with its catalogue. A copy
@@ -696,7 +757,7 @@ def dashboard(tmp_path, desk_scene):
     import functools
     D = _dashboard_module()
     site = tmp_path / "site"
-    for p in STATIC + ("/portfolio/risk/", "/scan-1.html", "/charts/p1-pre.png") + PUBLIC:
+    for p in STATIC + NOW + ("/scan-1.html", "/charts/p1-pre.png") + PUBLIC:
         f = site / p.lstrip("/") / ("index.html" if p.endswith("/") else "")
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(f"<!doctype html><p>{A} page of A")
@@ -772,9 +833,11 @@ def test_a_hostile_address_of_a_strategy_page_is_never_its_minute_s_file(dashboa
 BYPASSES = ("//portfolio/", "/./portfolio/", "/x/../portfolio/", "/%70ortfolio/", "/portfolio%2Findex.html",
             "/portfolio/./journal/", "//trade/12/", "/%74rade-p1.html", "/portfolio/?x=/index.html",
             "/PORTFOLIO/", "/Portfolio/Journal/", "/watchlist/momentum-breakout-swing/SIMPLE/", "/oi.css/../portfolio/")
-#: THE PUBLIC FILES, of no account: the style, the script, the search palette's markets — and the common pages
-PUBLIC = ("/oi.css", "/oi.js", "/search.json")
-COMMON = ("/", "/index.html", "/screener.html", "/search.html", "/watchlist/", "/watchlist/library/")
+#: THE PUBLIC FILES, of no account: the style, the script, the chart's library (a visitor's asset page draws its chart:
+#: without it the page's script stopped at « oiTimeframes is not defined », no ticket, 2026-11-18), the search palette's
+#: markets — and the common pages
+PUBLIC = ("/oi.css", "/oi.js", "/lwc.js", "/search.json")
+COMMON = ("/markets/", "/search.html", "/watchlist/", "/watchlist/library/")
 
 
 @pytest.mark.parametrize("path", BYPASSES)
@@ -904,12 +967,64 @@ def test_an_editor_in_another_mode_refuses_what_the_dashboard_forwards(editor_sc
         assert r.status == 409 and A not in r.read().decode()
 
 
-def test_risk_s_static_fallback_is_never_served_without_the_desk_in_session_mode(dashboard):
+@pytest.mark.parametrize("path", NOW)
+def test_an_account_page_rendered_now_has_no_static_fallback_without_the_desk_in_session_mode(dashboard, path):
     dashboard.handler.api_port = 1                          # the desk down
     for who in ("A", "B", None):
-        status, text = _page(dashboard.port, "/portfolio/risk/", dashboard.cookies[who])
+        status, text = _page(dashboard.port, path, dashboard.cookies[who])
         assert status in (502, 503) and A not in text
     assert _page(dashboard.port, "/portfolio/", dashboard.cookies["A"])[0] == 503
+
+
+#: OTHER SPELLINGS OF THEM: escaped letters, doubled slashes, dotted segments, the letters' case
+NOW_SPELLED = ("/portfolio/%73ettings/index.html", "/portfolio/settings//index.html", "//portfolio/settings/",
+               "/portfolio/./settings/", "/portfolio/risk//set/", "/portfolio/%72isk/", "/PORTFOLIO/Settings/index.html")
+
+
+@pytest.mark.parametrize("path", NOW_SPELLED)
+def test_an_account_page_rendered_now_asked_in_another_form_is_never_the_minute_s_file(dashboard, desk_scene, path):
+    """Codex adversarial reviews of 9ee46678 and 6610e835: `/portfolio/%73ettings/index.html`, `/PORTFOLIO/SETTINGS/`
+    missed the address and reached the minute's file — rendered for the trader, its Notifications row whoever the
+    operator is — for the trader's session. Judged on the file the server resolves: the desk's page for the request's
+    account, or nothing."""
+    (desk_scene.tn.sc.root / af.OPERATOR).write_text(json.dumps({"address": B}))   # the trader is not the operator
+    for who in ("A", "B"):
+        status, text = _page(dashboard.port, path, dashboard.cookies[who])
+        assert status == 200 and "page of A" not in text, (who, status, text[:200])
+    assert 'href="profile/notifications/"' not in _page(dashboard.port, path, dashboard.cookies["A"])[1]
+    status, text = _page(dashboard.port, path)
+    assert status == 401 and A not in text
+    dashboard.handler.api_port = 1                          # the desk down: never the minute's file
+    for who in ("A", "B", None):
+        status, text = _page(dashboard.port, path, dashboard.cookies[who])
+        assert status in (502, 503) and "page of A" not in text, (who, status)
+
+
+def test_settings_is_each_account_s_own_rendered_now_by_its_session(dashboard, desk_scene):
+    """AMENDMENT 3.3 POINT 5 (« Settings et Notifications d'abord »): Settings is every account's, rendered by the desk
+    for the request's session — never the minute's file, rendered for the trader's; its « Notifications › » row the
+    operator's account's alone, the one whose Telegram the notifier serves (`operator.json`; mandate §2, no notification
+    to the beta's users; UX-B1 mockup 12, no such row). B, signed in, gets its own; nobody, the Connect window."""
+    status, text = _page(dashboard.port, "/portfolio/settings/", dashboard.cookies["B"])
+    assert status == 200 and "page of A" not in text, (status, text[:200])
+    assert not [m for m in _marks_of_a() if m in text] and 'href="profile/notifications/"' not in text
+    assert profile.short_address(B) in text                             # its own account's frame
+    status, text = _page(dashboard.port, "/portfolio/settings/")
+    assert status == 401 and A not in text
+    status, text = _page(dashboard.port, "/portfolio/settings/", dashboard.cookies["A"])
+    assert status == 200 and "page of A" not in text and 'href="profile/notifications/"' in text
+
+
+def test_b_s_settings_asked_of_the_desk_gives_nothing_of_a_and_writes_nothing(desk_scene):
+    s = desk_scene
+    from openinterests.research.momentum_breakout import network
+    but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads" / network.current())
+    before = _tree(s.base, but=but)
+    status, text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"])
+    assert status == 200 and not [m for m in _marks_of_a() if m in text], text[:400]
+    assert 'href="profile/notifications/"' not in text
+    assert _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings")[0] == 401
+    assert _tree(s.base, but=but) == before
 
 
 def test_a_route_the_table_does_not_name_is_not_found(desk_scene, monkeypatch):
@@ -1362,9 +1477,13 @@ def test_me_says_the_chain_the_session_was_signed_on(signin_scene):
 
 def test_an_account_page_refused_for_want_of_a_session_asks_for_it_again_by_its_script(dashboard, desk_scene):
     """Arrived by a link from another site, the session's cookie (SameSite=Strict) is not sent: the 401 page loads our
-    script, which asks /me with the cookie and loads the same address again (plan A5 §5, I6). A 403 does not."""
+    script, which asks /me with the cookie and loads the same address again (plan A5 §5, I6), else opens « Connect » —
+    the render's frame (`ui.connect_page`, mockup 22) when the site has it, the desk's own. A 403 does not."""
+    from openinterests.research.momentum_breakout import ui
     status, text = _page(dashboard.port, "/portfolio/")
     assert status == 401 and "data-oi-arrive" in text and '<script src="oi.js"></script>' in text
     assert "data-oi-arrive" not in _page(dashboard.port, "/portfolio/", dashboard.cookies["B"])[1]
+    (desk_scene.base / "site" / ui.CONNECT_FILE).write_text(ui.connect_page())
+    assert _page(dashboard.port, "/portfolio/journal/") == (401, ui.connect_page())
     status, text = _call(desk_scene.port, GET, W.RISK_PAGE_PATH + "?which=set")
-    assert status == 401 and "data-oi-arrive" in text and '<script src="oi.js"></script>' in text
+    assert (status, text) == (401, ui.connect_page()) and "data-oi-arrive" in text and "data-oi-part" in text

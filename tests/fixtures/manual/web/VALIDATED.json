@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "47b26a812bae24067001c915d22e242e266ca62293775ccd5bb5b5fa3a02e3b5",
-  "asset-empty": "47b26a812bae24067001c915d22e242e266ca62293775ccd5bb5b5fa3a02e3b5",
-  "asset-history": "14a27cfac117f560ac55be3fa47f43eee454d80e9b44257cb2ab7d4e51d2e0e9",
-  "asset-order-on-the-book": "e9048fe572339ba879683eee6c8f788eb2a42bbcc519dbf2a11fb747193c73c9",
-  "asset-position": "856bab5423034dd65c7d64f1217b24ed7b54082e33704ab7fb6364cbc5d086fd",
-  "asset-prepared": "47b26a812bae24067001c915d22e242e266ca62293775ccd5bb5b5fa3a02e3b5"
+  "asset-confirm": "f93e780332af4c384d7124d10b70c8c506f019ebd8ca7a3256d988992f888fea",
+  "asset-empty": "f93e780332af4c384d7124d10b70c8c506f019ebd8ca7a3256d988992f888fea",
+  "asset-history": "f4cae41ccb556466ade74445767a9e2c314dbaaf6e0c7e6b85f1f8545a9e3f0a",
+  "asset-order-on-the-book": "bc00486faa7bc15df3e635aba96cc7c75a08883940ae4109e643ba73621b1a9f",
+  "asset-position": "a6eb8d3d42d9e63fe9c396c27245d886b7469c560955801f542f7444e9ec283d",
+  "asset-prepared": "f93e780332af4c384d7124d10b70c8c506f019ebd8ca7a3256d988992f888fea"
  },
  "validated": {
   "by": "Vincent",
@@ -490,6 +490,38 @@
   ],
   "from": "PR #1409, /strategies/ → /watchlist/",
   "head": "597504f4",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "a5-l4-connect-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« Le reste est OK pour moi après les correctifs »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1404 (UX-B2): screens 22 (connect_page), 02 (a visitor's asset page), 00b, and the 9 re-pinned pages; the scene's fix for B after the independent review",
+  "head": "ecce886e",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "markets-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu pourras renommer ça en /markets »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1414, /index.html → /markets/",
+  "head": "79c605ce",
   "status": "validated by Vincent, 2026-11-18"
  }
 }

@@ -197,8 +197,9 @@ def test_the_24h_volume_under_volume_x_says_its_period_when_the_bar_s_is_another
             files = ui.pages([], capture=V.CAP, now_ms=V.CAP["t_ms"], held={}, bases=V.BASES,
                              config=columns.load(self.root), extra=V.FACTS)
             for k, v in files.items():
+                (self.site / k).parent.mkdir(parents=True, exist_ok=True)
                 (self.site / k).write_text(v)
-            return files["index.html"]
+            return files["markets/index.html"]
 
     scene = Facts(tmp_path, kept=False)
     columns.save_scope(scene.root, {"tf": "7d", "types": [], "where": []}, at_ms=2)

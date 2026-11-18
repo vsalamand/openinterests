@@ -83,7 +83,7 @@ def test_the_search_lists_every_market_by_volume_and_opens_its_asset_s_page():
         now_ms=ms(f["signal_expires_at"]) - 60_000)
     assert rows(body) == ["BTC", "AAVE", "BNB"]
     assert body.count("<a class=\"row srch\"") == 3 and 'href="/asset/aave/"' in body and "/market/" not in body
-    assert 'id="q" type="search"' in body and 'href="index.html">Cancel' in body
+    assert 'id="q" type="search"' in body and 'href="markets/">Cancel' in body
 
 
 def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
@@ -114,15 +114,15 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     assert "OpenInterests</span>" not in page and "netl" not in page
 
 
-def test_the_screener_is_the_home_page_and_keeps_its_former_address(tmp_path):
+def test_markets_is_rendered_at_its_address_and_its_former_files_no_more(tmp_path):
     (tmp_path / "scans").mkdir()
     (tmp_path / "scans" / "scan-h4-2026-10-04T08.json").write_text(json.dumps(SCAN))
     cap.append(tmp_path, {**capture_of(AAVE=("182.3", 10488289)), "t_ms": SUN_1000 - 60_000})
     files = pages.render_live(tmp_path, [AAVE], rendered_ms=SUN_1000, marks={"AAVE": D("182.565")})
-    assert files["index.html"] == files["screener.html"]
-    assert "Updated 09:59" in files["index.html"] and 'data-coin="AAVE" data-kind="held"' in files["portfolio/index.html"]
+    assert "index.html" not in files and "screener.html" not in files
+    assert "Updated 09:59" in files["markets/index.html"] and 'data-coin="AAVE" data-kind="held"' in files["portfolio/index.html"]
     assert {"search.html", "positions.html"} <= set(files)
-    assert 'href="portfolio/"' in files["index.html"] and "+$0.50" in files["portfolio/index.html"]
+    assert 'href="portfolio/"' in files["markets/index.html"] and "+$0.50" in files["portfolio/index.html"]
 
 
 def test_the_latest_capture_is_today_s_last_one_or_none(tmp_path):

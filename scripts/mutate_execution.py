@@ -273,6 +273,8 @@ ORDER_PATH_SUITES = [
     "tests/test_account_routes.py",
     #: THE WATCHLIST'S ADDRESSES, ITS FORMER ONES REDIRECTED BY PREFIX BEFORE ANY LOOKUP (Vincent, 2026-11-18)
     "tests/test_watchlist_addresses.py",
+    #: MARKETS AT /markets/, ITS FORMER ADDRESSES REDIRECTED BEFORE ANY LOOKUP (Vincent, 2026-11-18)
+    "tests/test_markets_address.py",
     #: THE ACCOUNT'S PART OF A COMMON PAGE, ITS OWN REQUEST'S (plan A3, lot 1)
     "tests/test_account_part.py",
     #: THE PAGES' READS COUNTED PER NETWORK, NEVER WAITED FOR (plan A3, lot 4a)
@@ -6743,6 +6745,12 @@ ORDER_PATH_MUTATIONS = [
      "new": """    if not handler.path.startswith("/" + FORMER_SECTION):
         return None"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "Markets address: a former address judged as written, an earlier render's root file reached by another spelling",
+     "old": """    if rel.lower() in FORMER_PAGES:
+        return MARKETS + query""",
+     "new": """    if handler.path.split("?")[0] in ("/", "/index.html", "/screener.html"):
+        return MARKETS + query"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a misspelled account mode serves the dashboard as single, every page to anyone",
      "old": """    if got not in ("single", SESSION):
         raise ValueError""", "new": """    if False:
@@ -6761,9 +6769,16 @@ ORDER_PATH_MUTATIONS = [
             return self.send_error(405)""", "new": """        if False:
             return self.send_error(405)"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
-     "what": "L3: the minute's Risk is served in session mode when the desk is down",
-     "old": """            static = None if _session_mode() else "/portfolio/risk/" + (m.group(1) or "")""",
-     "new": """            static = "/portfolio/risk/" + (m.group(1) or "")"""},
+     "what": "L3: the minute's Risk or Settings is served in session mode when the desk is down",
+     "old": """            static = None if _session_mode() else f"/{folder}/\"""",
+     "new": """            static = f"/{folder}/\""""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "Testnet switch P1: another spelling of Risk or Settings reaches the minute's file",
+     "old": """        folder, query = (m.group(1), m.group(2)) if m else (_NOW_FILES.get(self._site_file().lower()), None)""",
+     "new": """        folder, query = (m.group(1), m.group(2)) if m else (None, None)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/profile_page.py",
+     "what": "Testnet switch P1: the operator's Notifications row is in any account's Settings",
+     "old": """    theirs = telegram_s(root, address)""", "new": """    theirs = bool(address)"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a page of Strategies is asked of the editor without the request's session",
      "old": """                      headers={**self._relayed(("Cookie",)), MODE_HEADER: _mode()})
@@ -6997,7 +7012,8 @@ ORDER_PATH_MUTATIONS = [
      "old": "    wait = ' oi-view\" aria-busy=\"true\" inert=\"' if common else \"\"", "new": '    wait = ""'},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/asset_page.py",
      "what": "A3-3: another account than the trader's (403) left before a blurred ticket, never a visitor's page",
-     "old": """    if(r.status===401||r.status===403)return visitor();""", "new": """    if(r.status===401)return visitor();"""},
+     "old": """    if(r.status===401||r.status===403)return visitor(r.status);""",
+     "new": """    if(r.status===401)return visitor(r.status);"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

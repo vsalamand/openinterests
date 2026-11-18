@@ -678,16 +678,24 @@ POST_VERBS = ("edit", "save", "discard", "archive", "restore", "activate", "deac
 POST_PATHS = ("new", "preview", "ideas-preview", "levels", "assisted", "counts")
 
 
+#: THE OPENING (plan A6, lot 9): what any signed-in account does with simple strategies — follow and unfollow anyone's
+#: public one; make one, new or a copy, and save it — its name with it —, switch it on and off, archive, restore, delete
+#: its own (each judged strategy by strategy, `store.owns`); the Builder's Check and its counts. The composed strategies'
+#: routes, in pause, stay the trader's — `rename` among them, the former Builder's (a simple one is renamed at its Save)
+OPEN_VERBS = ("follow", "unfollow", "simple", "observe", "unobserve", "archive", "restore", "delete")
+OPEN_PATHS = ("ideas-preview", "counts")
+
+
 def _routes() -> dict:
-    """EVERY ROUTE OF THE EDITOR AND WHOM IT ANSWERS (plan A2, lot L3; `openinterests.account.request`): follow, unfollow,
-    the catalogue and a page any signed-in account, as its own; every other read and every write of the store only its
-    owner — the trader's account — until each account's own strategies (A6). A route this table does not name is not
-    found."""
-    from openinterests.account.request import OWN, TRADER
-    get = {"/api/strategies/page": OWN, "/api/strategies": OWN, "/api/strategies/<id>": TRADER,
+    """EVERY ROUTE OF THE EDITOR AND WHOM IT ANSWERS (plan A2, lot L3; `openinterests.account.request`): a strategy's
+    page anyone, a visitor too, as it may read it (plan A6, lots 9 and 10); the catalogue and the simple strategies'
+    acts any signed-in account, as its own (`OPEN_VERBS`, `OPEN_PATHS`); every other read and write — the composed
+    strategies' — only the trader's account. A route this table does not name is not found."""
+    from openinterests.account.request import MARKET, OWN, TRADER
+    get = {"/api/strategies/page": MARKET, "/api/strategies": OWN, "/api/strategies/<id>": TRADER,
            **{f"/api/strategies/<id>/{v}": TRADER for v in GET_VERBS}}
-    post = {**{f"/api/strategies/{p}": TRADER for p in POST_PATHS},
-            **{f"/api/strategies/<id>/{v}": OWN if v in ("follow", "unfollow") else TRADER for v in POST_VERBS}}
+    post = {**{f"/api/strategies/{p}": OWN if p in OPEN_PATHS else TRADER for p in POST_PATHS},
+            **{f"/api/strategies/<id>/{v}": OWN if v in OPEN_VERBS else TRADER for v in POST_VERBS}}
     return {**{("GET", p): k for p, k in get.items()}, **{("POST", p): k for p, k in post.items()}}
 
 
@@ -785,8 +793,9 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             #: A STRATEGY'S PAGE, ITS BUILDER, ITS COPY'S ARE AN ACCOUNT'S (plan A3, §7): never kept by the browser; the
-            #: library everybody's (`playbook.COMMON`), revalidated
-            common = status == 200 and playbook.rel_of(path) in playbook.COMMON
+            #: library everybody's (`playbook.COMMON`), revalidated — an address's public profile too
+            rel = playbook.rel_of(path)
+            common = status == 200 and (rel in playbook.COMMON or playbook._PROFILE.match(rel) is not None)
             self.send_header("Cache-Control", "no-cache" if common else "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()

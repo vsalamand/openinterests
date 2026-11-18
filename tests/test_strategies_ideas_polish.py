@@ -117,9 +117,10 @@ def test_the_layout_holds(tmp_path, sdk_types, browser, width):
             assert p.evaluate(f"getComputedStyle(document.querySelector('{first}')).borderTopWidth") == "0px"
         p.goto(site.base() + "/watchlist/library/")
         if width < 900:
-            #: THE PHONE'S LIBRARY ROW KEEPS ITS PLAN AND, UNDER IT, ITS STOP (§4)
+            #: THE PHONE'S LIBRARY ROW: ITS NAME, SIDE, UNIT AND FOLLOW, NOTHING ELSE (Vincent on UX-B2, 2026-11-18)
             row = p.locator('.slib[data-list="library"] .slr[data-sid="short-build-up-breakdown"]')
-            assert row.locator(".slp").is_visible() and "Stop above the trigger candle" in row.inner_text()
+            assert row.inner_text().split("\n") == ["Short build-up · Breakdown", "SHORT", "4H", "✓ Following"], \
+                row.inner_text()
         #: « BROWSE LIBRARY » CLEAR OF THE COLUMNS
         site.write([])
         site.render()

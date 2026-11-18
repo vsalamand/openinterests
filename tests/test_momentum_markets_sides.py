@@ -90,7 +90,7 @@ def test_positions_lists_a_recommendation_s_position_on_the_page_rendered_every_
     from openinterests.research.momentum_breakout import account_files, pages
     with account_files.account(account_files.configured(s.tn.sc.root)):
         assert pages.account_part(s.tn.sc.root, s.tn.sc.approval)["markets"]["states"].get("COINB") == "Long"
-    assert '"COINB":{' in files["index.html"]
+    assert '"COINB":{' in files["markets/index.html"]
 
 
 # -- 3. Long and short at a glance ---------------------------------------------------------------------------

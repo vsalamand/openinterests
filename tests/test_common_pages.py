@@ -92,7 +92,7 @@ def test_the_trader_s_render_writes_the_common_pages_from_the_common_pass(store_
     monkeypatch.setenv("OI_APPROVAL_DIR", str(store_scene.tn.sc.approval))
     files = pages.render_live(root, pages.load_fiches(root), rendered_ms=now_ms)
     common = pages.common_pages(root, rendered_ms=now_ms)
-    for name in ("index.html", "screener.html", "search.html", "oi.css", "oi.js", "search.json"):
+    for name in ("markets/index.html", "search.html", "oi.css", "oi.js", "search.json"):
         assert files[name] == common[name], name
     #: WHAT MARKETS SAYS OF THE TRADER'S MARKETS, still written for the account's part and the asset's page
     assert (af.account_root(root, A) / af.MARKET_STATES).exists()
@@ -110,12 +110,12 @@ def test_the_common_files_are_the_dashboard_s_public_ones():
 def test_a_common_page_waits_for_its_part_blurred_with_the_chip_s_place_and_the_portfolio_tab(store_scene):
     root, now_ms = store_scene.tn.sc.root, store_scene.tn.sc.t * 1000
     got = _common(root, now_ms)
-    for name in ("index.html", "screener.html", "search.html", "watchlist/index.html", "watchlist/library/index.html"):
+    for name in ("markets/index.html", "search.html", "watchlist/index.html", "watchlist/library/index.html"):
         page = got[name]
         assert '<html lang="en" data-oi-part="wait">' in page, name
         assert "data-oi-chip" in page and 'class="achip"' not in page, name
         assert '>Portfolio</a>' in page, name                  # removed by the page only on a 401 or a 403
-    markets = got["index.html"]
+    markets = got["markets/index.html"]
     #: BLURRED AND INERT FROM THE FIRST BYTES — to the keyboard too (Codex on d407a711)
     assert re.search(r'class="gf oi-part" aria-busy="true" inert="" id="oifilters"', markets)
     assert 'class="board oi-part" aria-busy="true" inert=""' in markets

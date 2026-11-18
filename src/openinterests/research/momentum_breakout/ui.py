@@ -37,8 +37,11 @@ STRATEGY = "Momentum Breakout Swing"
 #: THREE TABS, MARKETS · WATCHLIST · PORTFOLIO (framing 61, S1 and N1): the strategies' library at the top level — the
 #: section « Watchlist », formerly « Strategies » (Vincent, 2026-11-18: « oui uniquement la section »), its addresses kept;
 #: Positions are Portfolio's, the Journal, Risk and the Playbook its tabs; their former addresses answer 301
-#: (`dashboard_server.former_address`)
-TABS = (("Markets", "index.html"), ("Watchlist", "watchlist/"), ("Portfolio", "portfolio/"))
+#: (`dashboard_server.former_address`). MARKETS AT ITS OWN ADDRESS (Vincent, 2026-11-18, on `/index.html`: « tu pourras
+#: renommer ça en /markets »): `/markets/`, its file `markets/index.html`; the root, `/index.html` and `/screener.html`
+#: answer 301 (`dashboard_server.former_section`)
+MARKETS, MARKETS_FILE = "markets/", "markets/index.html"
+TABS = (("Markets", MARKETS), ("Watchlist", "watchlist/"), ("Portfolio", "portfolio/"))
 #: THE PHONE'S BOTTOM BAR, THE SAME THREE (N1): Search leaves it for the top bar, an icon beside the account chip
 PHONE_TABS = TABS
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
@@ -596,10 +599,12 @@ LIVE_JS = r"""
 //: THE SESSION IN THE BROWSER (plan A5, lot L3), before anything else of the page:
 (function(){var H=document.documentElement,K=["oi.ideas","oi.ideas.at","oi.visit"];
 //: ARRIVED BY A LINK FROM ANOTHER SITE (I6): the session's cookie (SameSite=Strict) was not sent with the arrival, it is
-//: with this page's own request — a session there: the same address loaded again, once within ten seconds
+//: with this page's own request — a session there: the same address loaded again, once within ten seconds; none: the
+//: Connect window open over the page's frame (`connect_page`, mockup UX-B1 22)
 if(H.hasAttribute("data-oi-arrive")){var t=0;try{t=+sessionStorage.getItem("oi.arrive")||0;}catch(x){}
   if(Date.now()-t>10000)fetch("/api/account/me",{cache:"no-store"}).then(function(r){return r.ok?r.json():{};}).then(function(j){
-    if(!j.address)return;try{sessionStorage.setItem("oi.arrive",String(Date.now()));}catch(x){}location.replace(location.href);})
+    if(!j.address)return window.oiWalletLoad(function(){window.oiWallet.open();});
+    try{sessionStorage.setItem("oi.arrive",String(Date.now()));}catch(x){}location.replace(location.href);})
     .catch(function(){});}
 //: AN ACCOUNT'S CHOICES NEVER READ UNDER ANOTHER (B3): the keys that carry them are dropped when this browser's session
 //: ends, or opens over another's (a visitor's follow the sign-in); a tab of an earlier session — restored, its
@@ -1073,9 +1078,11 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
   if(!b)return;e.preventDefault();
   if(b.hasAttribute("data-oi-connect"))window.oiWalletLoad(function(){window.oiWallet.open();});
   else window.oiWalletLoad(function(){window.oiWallet.signOut(b.getAttribute("data-account"));});});
-//: A PERSONAL PAGE OF A SESSION, ITS MENU DRAWN BY THE SERVER (« Sign out » in it): its wallet listened to as well
-var T=document.getElementById("oiacct"),O=T&&T.content&&T.content.querySelector("[data-oi-signout][data-account]");
-if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-account"));});})();
+//: A PAGE OF A SESSION, ITS MENU DRAWN BY THE SERVER (« Sign out » in it): its wallet listened to as well — a personal
+//: page's at its load, an asset's once its account's view put the chip in place (`asset_page.SCRIPT`)
+(window.oiWatchMenu=function(){var T=document.getElementById("oiacct"),
+  O=T&&T.content&&T.content.querySelector("[data-oi-signout][data-account]");
+  if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-account"));});})();})();
 //: AN ASSET TRADED BY THIS BROWSER'S SIGNATURE (trading plan, lot L2): a beta account's ticket (`data-signed`) — « Enable
 //: trading », « Place order », « Close position » — runs the account's own sequence (`oiWallet.run`): each step prepared
 //: by our server, signed by this browser's key, relayed. NO LINE OF STEPS (Vincent, 2026-11-18: « Ça fait bricolage »;
@@ -1388,6 +1395,18 @@ def search_field() -> str:
 CHIP_SLOT = (f'<span class="oi-sk achk" data-oi-chip aria-busy="true">0x6a6a\u20266a6a{ICON_DOWN}</span>')
 
 
+CONNECT_FILE = "connect.html"
+
+
+def connect_page() -> str:
+    """A PERSONAL PAGE ASKED WITHOUT A SESSION (plan A5 §5, I6; mockup UX-B1 22): its frame, empty — never an empty
+    portfolio —, the chip's place a visitor's « Connect » once the part says so, the Connect window opened once the
+    session is asked (`LIVE_JS`, `data-oi-arrive`): arrived by a link from another site, a session there, the same
+    address loaded again. Sent with its 401 by the dashboard (`CONNECT_FILE`) and by the desk."""
+    return shell("Portfolio", "Portfolio", "", common=True).replace(
+        '<html lang="en" data-oi-part="wait">', '<html lang="en" data-oi-part="wait" data-oi-arrive>', 1)
+
+
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True,
           wide: bool = False, heading: bool = True, common: bool = False) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
@@ -1548,7 +1567,7 @@ def search_body(fiches, *, capture, now_ms: "int | None" = None) -> str:
           'function(r){r.hidden=q&&r.dataset.name.indexOf(q)!==0;});});})();</script>')
     return (f'<div class="sbar"><label class="sfield">{ICON_SEARCH}<input id="q" type="search" '
             f'autocomplete="off" placeholder="Search a market"></label>'
-            f'<a class="scancel" href="index.html">Cancel</a></div>' + "".join(rows) + js)
+            f'<a class="scancel" href="{MARKETS}">Cancel</a></div>' + "".join(rows) + js)
 
 
 #: ONE STYLE AND ONE SCRIPT FOR EVERY PAGE, served by the site: each page stays a
@@ -1596,7 +1615,7 @@ def assets() -> dict:
 
 def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None, ideas=None,
           common: bool = False) -> dict:
-    """MARKETS IN COLUMNS at the home page and at its former address (manual trade process mandate, revision 6,
+    """MARKETS IN COLUMNS at its address, `/markets/` (manual trade process mandate, revision 6,
     §0quinquies.1 and .5, lots 0 and 5): every market of the latest capture in the user's columns (`config`, kept on
     the server; the product's default set without); no strategy's plan, no Watching (A4) — a recommendation lives in
     Telegram and its page. `bases`: the captures a window earlier (`capture.ctx_at`). And the search. Positions is
@@ -1609,7 +1628,8 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, e
     home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs={}, config=config,
                                                      now_ms=now_ms, extra=extra, ideas=live, strategies=strategies,
                                                      untraded=untraded, common=common), wide=True, common=common)
-    return {**assets(), "index.html": home, "screener.html": home,
+    #: A PERSONAL ADDRESS ASKED WITHOUT A SESSION, ITS PAGE (`connect_page`): the dashboard sends it with its 401
+    return {**assets(), MARKETS_FILE: home, **({CONNECT_FILE: connect_page()} if common else {}),
             "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms), common=common),
             SEARCH_FILE: json.dumps(search_rows(capture, bases=bases, extra=extra, now_ms=now_ms),
                                     separators=(",", ":"))}
