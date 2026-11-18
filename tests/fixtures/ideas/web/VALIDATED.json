@@ -2,9 +2,9 @@
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
   "library-list": "c6255dc8a62f48b57a1758f9620bcdf34c3542a1a190e27599cd4cdcb465ecc6",
-  "playbook-builder": "2d4d084b305850cb53d6126aaf57ab8f7bb5933cb4700293f27665090ebbe848",
+  "playbook-builder": "093003c3cc94d8324a231ff071b0a15865bfec22cd77ba2f526124030d487513",
   "playbook-fiche": "adaa2f872f3bab96da15828de5e1ac95138f3a2265d2a35a6faedf0b9647865d",
-  "playbook-new": "c2878962544fc88670d54549cf2101d22c63c8f14d0c4ad63c052d2b23381344",
+  "playbook-new": "ec0a64cd1a03ba3afa50de79541bb1eb5c31b001050e277462085d14f5dab975",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {

@@ -167,16 +167,11 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
     return run
 
 
-#: THE CHECK REFUSED WHILE ANOTHER RUNS (plan A6, lot 6): said where the Check says what it found
-CHECK_BUSY = "Check busy · try again in a moment"
-
-
 def checker(root, *, clock=time.time, check=None):
-    """THE BUILDER'S CHECK OF A SIMPLE STRATEGY, ONE AT A TIME FOR THE MACHINE (plan A6, lot 6, simplified 2026-11-17):
-    on the data the facts pass keeps — nothing read from the network, nothing saved, nothing switched on —; a second one
-    asked meanwhile, from any account, is refused at once (`CHECK_BUSY`), never queued — the composed preview's rule."""
+    """THE BUILDER'S CHECK OF A SIMPLE STRATEGY, FOR ANY ACCOUNT (plan A6, lot 9): on the data the facts pass keeps —
+    nothing read from the network, nothing saved, nothing switched on —; never refused for another Check (Vincent,
+    2026-11-18: the « one at a time » lock dropped, the Check a filter over the pass's table, #1411)."""
     from openinterests.research import ideas
-    lock = threading.Lock()
     run = check or (lambda body, now_ms: ideas.check(root, body, now_ms=now_ms))
 
     def go(body: dict) -> dict:
@@ -185,12 +180,7 @@ def checker(root, *, clock=time.time, check=None):
         #: archived or never-saved id lends no production, answered as an id that does not exist
         if body.get("id") is not None and body.get("id") not in idea_list.allowed(root):
             body = {k: v for k, v in body.items() if k != "id"}
-        if not lock.acquire(blocking=False):
-            raise ed.Refused(CHECK_BUSY)
-        try:
-            return run(body, int(clock() * 1000))
-        finally:
-            lock.release()
+        return run(body, int(clock() * 1000))
     return go
 
 
@@ -232,7 +222,7 @@ def main(argv=None) -> int:
     api = ed.handler(ed.Editor(root), preview=previewer(root, pacer=pacer), levels=matrix(root, pacer=pacer),
                      assisted=profiled(manual_assist.assisted(root, post=_testnet, pacer=pacer)),
                      #: THE BUILDER'S CHECK OF A SIMPLE STRATEGY (D4, 2026-11-13): its Conditions → Trigger now, and the
-                     #: ideas its rules in service produced at the last close — one at a time for the machine (A6, lot 6)
+                     #: ideas its rules in service produced at the last close — for any account, what it may read (A6, lot 9)
                      ideas_preview=checker(root))
     log.info("strategy editor on 127.0.0.1:%s", args.port)
     ThreadingHTTPServer(("127.0.0.1", args.port), api).serve_forever()

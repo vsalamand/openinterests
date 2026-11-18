@@ -247,14 +247,10 @@ function produced(P){if(!D.id)return '<small>Not saved: no idea comes from these
   var who=(P.version&&P.version!==P.saved)?"From version "+P.version+", before your last save":DIRTY?"From the saved rules, not your changes":"";
   //: NO SERVICE NOTE (Vincent, 2026-11-18): the switch above says Active or Inactive
   return '<div class="bres bprod"><div class="brh"><b>Ideas of the '+esc(at)+'</b></div>'+(say?"<small>"+esc(say)+"</small>":"")+(who?"<small>"+esc(who)+"</small>":"")+"</div>";}
-//: A CHECK REFUSED (« Check busy », plan A6, lot 6) PRODUCED NO EVALUATION (UX-B2, 2026-11-18): its words said, Run kept
-//: emphasised to invite the retry, the earlier result as it was — « Outdated » with it when it was —, never a fresh one
-var RF=null;
 function panel(){var h='<div class="bpvh"><h3>Check</h3>'+(PV&&!PV.fresh?'<span class="dir d-wait">Outdated</span>':"")+
-  '<button class="bbtn'+(PV&&PV.fresh&&!BUSY&&!RF?"":" pri")+'" id="brun"'+(BUSY?" disabled":"")+">"+(BUSY?'<span class="spin" aria-hidden="true"></span>Running…':"Run")+"</button>"+
+  '<button class="bbtn'+(PV&&PV.fresh&&!BUSY?"":" pri")+'" id="brun"'+(BUSY?" disabled":"")+">"+(BUSY?'<span class="spin" aria-hidden="true"></span>Running…':"Run")+"</button>"+
   '<button class="bbtn" id="bpvclose" aria-label="Close the check">×</button></div>';
-  if(RF)h+='<p class="bstatus no">'+esc(RF)+"</p>";
-  if(PV&&PV.say){if(!RF)h+='<p class="bstatus no">'+esc(PV.say)+"</p>";}
+  if(PV&&PV.say)h+='<p class="bstatus no">'+esc(PV.say)+"</p>";
   else if(PV){var u=PV.unit==="4h"?"4H":"Daily",d=PV.data_ms,c=PV.conditions,t=PV.trigger,close=hm(PV.close_ms);
     h+='<p class="bstatus">Now · data of '+(d?hmd(d[0])+(hmd(d[0])!==hmd(d[1])?"–"+hmd(d[1]):""):"—")+"</p>";
     h+='<div class="bres bstep"><div class="brh"><b>Conditions</b><small>'+PV.markets+" markets over its volume</small></div><div class=\"bnums\">"+nums(c)+"</div></div>";
@@ -267,9 +263,8 @@ function panel(){var h='<div class="bpvh"><h3>Check</h3>'+(PV&&!PV.fresh?'<span 
     h+=produced(PV.produced);}
   el("bpv").innerHTML=h;el("brun").onclick=run;el("bpvclose").onclick=function(){el("bpv").classList.remove("open");};
   if(el("bmore"))el("bmore").onclick=function(){ALL=true;panel();};}
-function run(){BUSY=true;RF=null;panel();fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-  body:JSON.stringify({fields:F,id:D.id})}).then(function(r){return r.json().then(function(j){BUSY=false;
-    if(r.status!==200)RF=j.say||"Not available";else{PV=j;PV.fresh=true;ALL=false;}panel();});})
+function run(){BUSY=true;panel();fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  body:JSON.stringify({fields:F,id:D.id})}).then(function(r){return r.json();}).then(function(j){BUSY=false;PV=j;PV.fresh=true;ALL=false;panel();})
   .catch(function(){BUSY=false;PV={say:"Not available"};panel();});}
 el("bsheet").onclick=function(){el("bpv").classList.add("open");};
 // ---- the top bar: the name, Active, Save -----------------------------------------------------------------------------
