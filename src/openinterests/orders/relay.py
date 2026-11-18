@@ -116,6 +116,39 @@ def _agent_signature(sig) -> dict:
     return {"r": r, "s": s, "v": v}
 
 
+class Clock:
+    """A REQUEST'S PHASES, TIMED (the Testnet rehearsal of 2026-11-18: a limit placed in 10.7 s, the scene's double in
+    5 s — where the real path spends the rest is read in the service's journal, never guessed): each phase its start
+    and its length in ms from the request's start; a read batch its bodies, each one's own time, `∥n` sent together."""
+
+    def __init__(self):
+        self.t0, self.phases, self.step, self.tag, self.kind = time.perf_counter(), [], "-", "", None
+
+    def add(self, name: str, start: float, detail: str = "") -> None:
+        at, took = (start - self.t0) * 1000, (time.perf_counter() - start) * 1000
+        self.phases.append(f"{name}@{at:.0f}+{took:.0f}" + (f"[{detail}]" if detail else ""))
+
+    def line(self) -> str:
+        return f"{(time.perf_counter() - self.t0) * 1000:.0f}ms" + "".join(f" | {p}" for p in self.phases)
+
+
+class _Timed:
+    """An account's state (`orders.state.State`), each call a phase of the request's clock."""
+
+    def __init__(self, inner, phase):
+        self._inner, self._phase = inner, phase
+
+    def __getattr__(self, name):
+        got = getattr(self._inner, name)
+        if not callable(got):
+            return got
+
+        def timed(*a, **k):
+            with self._phase("state." + name):
+                return got(*a, **k)
+        return timed
+
+
 class Trading:
     def __init__(self, root, *, net: str, signer: str, hl, clock=time.time, desk=None, cap_usd=None):
         if net != "testnet":
@@ -141,24 +174,70 @@ class Trading:
         finally:
             self._tl.memo = outer
 
+    @contextlib.contextmanager
+    def timed(self):
+        """A REQUEST'S CLOCK (`Clock`): the phases timed within it, the outer one's if any."""
+        outer = getattr(self._tl, "clock", None)
+        self._tl.clock = outer or Clock()
+        try:
+            yield self._tl.clock
+        finally:
+            self._tl.clock = outer
+
+    @contextlib.contextmanager
+    def _phase(self, name: str, detail: str = ""):
+        clock, start = getattr(self._tl, "clock", None), time.perf_counter()
+        try:
+            yield
+        finally:
+            if clock is not None:
+                clock.add(name, start, detail)
+
+    @contextlib.contextmanager
+    def _tagged(self, tag: str):
+        """The reads within named `read:<tag>` on the request's clock (`facts`, `checks`, `readback`, `pause`)."""
+        clock = getattr(self._tl, "clock", None)
+        was = clock.tag if clock else ""
+        if clock:
+            clock.tag = tag
+        try:
+            yield
+        finally:
+            if clock:
+                clock.tag = was
+
+    def _step_named(self, step, kind=None) -> None:
+        clock = getattr(self._tl, "clock", None)
+        if clock is not None:
+            clock.step, clock.kind = step, kind or clock.kind
+
+    def _info_timed(self, body: dict) -> tuple:
+        start = time.perf_counter()
+        return self.hl.info(body), time.perf_counter() - start
+
     def _read(self, bodies: list):
         """THE READS OF `bodies`, SENT TOGETHER: a callable that waits for them and returns their answers in order — a
         read refused raises (unread is never a fact). Those the request already made are not made again."""
-        memo = getattr(self._tl, "memo", None)
+        memo, clock = getattr(self._tl, "memo", None), getattr(self._tl, "clock", None)
         keys = [json.dumps(b, sort_keys=True) for b in bodies]
         miss = [i for i, k in enumerate(keys) if memo is None or k not in memo]
-        sent = {i: _READS.submit(self.hl.info, bodies[i]) for i in miss} if len(miss) > 1 else {}
+        start, tag = time.perf_counter(), clock and clock.tag
+        sent = {i: _READS.submit(self._info_timed, bodies[i]) for i in miss} if len(miss) > 1 else {}
 
         def answers() -> list:
-            out = []
+            out, took = [], []
             for i, k in enumerate(keys):
                 if memo is not None and k in memo:
                     out.append(memo[k])
+                    took.append(f"{bodies[i]['type']}=memo")
                     continue
-                got = sent[i].result() if i in sent else self.hl.info(bodies[i])
+                got, dt = sent[i].result() if i in sent else self._info_timed(bodies[i])
                 if memo is not None:
                     memo[k] = got
                 out.append(got)
+                took.append(f"{bodies[i]['type']}={dt * 1000:.0f}")
+            if clock is not None:
+                clock.add("read" + (tag and ":" + tag), start, " ".join(took) + (f" ∥{len(sent)}" if sent else ""))
             return out
         return answers
 
@@ -174,13 +253,14 @@ class Trading:
     def _exchange(self, payload: dict):
         """A SIGNED ACTION SENT, every read the request kept forgotten first — its read-back is read after it."""
         self._forget()
-        return self.hl.exchange(payload)
+        with self._phase("exchange", str((payload.get("action") or {}).get("type"))):
+            return self.hl.exchange(payload)
 
     def _ms(self) -> int:
         return int(self.clock() * 1000)
 
     def _state(self, account: str) -> state.State:
-        return state.State(self.root, account, self.net)
+        return _Timed(state.State(self.root, account, self.net), self._phase)
 
     def _keep(self, table: dict, record: dict) -> str:
         ident = secrets.token_hex(16)
@@ -212,12 +292,25 @@ class Trading:
         """(status, JSON body, extra headers) of one of the routes; `store` the sessions'."""
         if method == "GET" and path == PREPARED_PATH:
             return self._prepared((query.get("id") or [""])[0], headers, store)
+        with self.timed() as clock:
+            got, account = self._answer(method, path, body, headers, store)
+        if account and path in (PREPARE_PATH, RELAY_PATH):
+            #: ONE LINE A STEP, ITS PHASES TIMED (`Clock`): never a key, a signature, an action
+            out = got[1]
+            said = ("wait" if out.get("wait") else "next" if out.get("next") else "id" if out.get("id") else
+                    "done" if out.get("done") else "refused")
+            _log.info("orders timing %s %s %s step=%s %s %s %s", account[:10], path.rsplit("/", 1)[-1],
+                      clock.kind or body.get("gesture") or "leverage", clock.step, got[0], said, clock.line())
+        return got
+
+    def _answer(self, method, path, body, headers, store) -> tuple:
         cookie = "; ".join(headers.get_all("Cookie") or ())
         tokens = sessions._cookie_values(cookie, sessions.COOKIE_NAME)
         key = sessions.digest(tokens[0]) if len(tokens) == 1 else None
-        record = store.record(key) if key else None
+        with self._phase("session"):
+            record = store.record(key) if key else None
         if record is None:
-            return 401, {"say": "Not signed in."}, []
+            return (401, {"say": "Not signed in."}, []), None
         account, own = record["address"], self._state(record["address"])
         try:
             with self.reading():
@@ -232,7 +325,7 @@ class Trading:
         if path in (PREPARE_PATH, RELAY_PATH) and (got[0] != 200 or got[1].get("done")):
             _log.info("orders %s %s %s: %s %s", account[:10], path.rsplit("/", 1)[-1], body.get("gesture") or "",
                       got[0], got[1].get("say"))
-        return got
+        return got, account
 
     def _route(self, method, path, body, key, record, account, own) -> tuple:
         if method == "GET" and path == NOSTOP_PATH:
@@ -397,7 +490,8 @@ class Trading:
         protects it — `PAUSED`, else "". A stop protects as the position's own; any other only while no entry order rests
         on its market (Codex adversarial review of 97d7a6fd: a stop attached to a limit filled in part waits for the full
         fill and protects nothing — the mandate's §6.2). A read that fails raises: unread is never « not paused »."""
-        return PAUSED if self.unprotected(account) else ""
+        with self._tagged("pause"):
+            return PAUSED if self.unprotected(account) else ""
 
     def unprotected(self, account: str) -> list:
         """THE MARKETS WHOSE POSITION NO STOP PROTECTS (`paused`'s rule), read now — the reads of a step's facts, made
@@ -426,7 +520,8 @@ class Trading:
         the ticket showed, on a market without a position nor an order (one trade per market, mandate §6.2), none while the
         account's entries are paused (§6.6); « Cancel » of the limit resting; « Set stop » on a position without one."""
         from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
-        f = self._facts(account, coin)
+        with self._tagged("facts"):
+            f = self._facts(account, coin)
         rec = own.opened(coin) or {}
         rest = rec if rec.get("gtc") and rec["cloids"]["entry"] in {o["cloid"] for o in f["listed"].values()} else None
         if gesture == "close":
@@ -446,7 +541,9 @@ class Trading:
             if seq is None:
                 return None, why
         else:
-            plan, why = self.desk.entry_plan(coin, quote.get("quote")) if self.desk is not None else (None, "Not available")
+            with self._phase("desk.entry_plan"):
+                plan, why = self.desk.entry_plan(coin, quote.get("quote")) if self.desk is not None else (
+                    None, "Not available")
             if plan is None:
                 return None, why
             if f["position"] or f["listed"]:
@@ -610,11 +707,13 @@ class Trading:
         #: READ NOW — EVERY STEP PREPARED ON WHAT HYPERLIQUID HOLDS AT ITS PREPARATION, never on the last step's read-back
         #: (a fill between them: `test_orders_limit`, the cancel whose stop executes); a step begun in this request reads
         #: nothing twice (`reading`)
-        f = self._facts(account, coin)
+        with self._tagged("facts"):
+            f = self._facts(account, coin)
         new, say = S.ready(seq, f)
         if new is None:
             return self._put(own, None, seq, say, f)
         made, new = S.action(new, f, expires_after=now + LIFE_MS)
+        self._step_named(new["step"])
         ident = secrets.token_hex(16)
         if not own.put(dict(new, until=made.expires_after, sent=False, prep=ident), was=seq):
             return 409, {"say": ONE_AT_A_TIME}, []
@@ -630,12 +729,15 @@ class Trading:
         what was placed is removed; the sequence marked sent BEFORE the post; each order's outcome read."""
         from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
         seq = own.sequence()
+        self._step_named(p["step"], seq and seq["kind"])
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return 409, {"say": "Refused."}, []
         if p["step"] == S.ENTRY:
             #: ITS FACTS READ WHILE THE DESK REPLAYS ITS CHECKS (L3 + L4 scene: 4.3 s for this relay, read after read)
-            facts = self._facts(account, p["coin"], later=True)
-            why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"
+            with self._tagged("checks"):
+                facts = self._facts(account, p["coin"], later=True)
+            with self._phase("desk.entry_still"):
+                why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"
             f = facts()
             listed = {o["cloid"]: o for o in f["listed"].values()}
             #: ITS STOP AND TARGET STILL RESTING AS THE POSITION'S, ITS LEVERAGE STILL THE ONE SET (Codex adversarial review
@@ -659,7 +761,8 @@ class Trading:
             #: within the risk confirmed; NONE ONCE A PART FILLED (Codex adversarial review of 6e8b1a89: the limit
             #: replaced at its full new size beside the part held would risk more) — its rest cancelled instead. The facts
             #: read first, the pause from the same reads
-            f = self._facts(account, p["coin"])
+            with self._tagged("checks"):
+                f = self._facts(account, p["coin"])
             if self.paused(account):
                 return self._put(own, None, seq, PAUSED)
             if f["position"]:
@@ -683,7 +786,8 @@ class Trading:
             got = None
         if got is None or any(o["outcome"] not in ("accepted", "rejected") for o in got):
             return 200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, []
-        f = self._facts(account, p["coin"])
+        with self._tagged("readback"):
+            f = self._facts(account, p["coin"])
         new, say = S.after(sent, got, f)
         return self._put(own, new, sent, say, f)
 
@@ -711,7 +815,11 @@ class Trading:
             return 409, {"say": "Refused."}, []
         mine = own.agent()
         sig = _agent_signature(body.get("signature"))
-        if not mine or mine["address"] != p["agent"] or self._recover_l1(p, sig) != p["agent"]:
+        if not mine or mine["address"] != p["agent"]:
+            return 401, {"say": "Enable trading."}, []
+        with self._phase("recover"):
+            signer = self._recover_l1(p, sig)
+        if signer != p["agent"]:
             return 401, {"say": "Enable trading."}, []
         if "seq" in p:
             return self._relay_step(p, sig, account, own)

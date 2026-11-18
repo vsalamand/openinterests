@@ -235,21 +235,30 @@ function said(t){var e=new Error(t);e.say=t;return e;}
 function sleep(ms){return new Promise(function(ok){setTimeout(ok,Math.min(Math.max(ms,0),31000));});}
 function answer(r){return r.json().catch(function(){return {};}).then(function(j){if(r.ok)return j;
   var e=j.enable?nokey():said(j.say||"Not done");e.status=r.status;throw e;});}
+//: EACH STEP TIMED IN THE CONSOLE, ONE LINE (the Testnet rehearsal of 2026-11-18: 10.7 s a limit placed): its prepare,
+//: its signature — the signer's fetch of the action and its signing —, its relay; the key's check before the first
+function since(t){return Math.round(performance.now()-t);}
+function timing(t){if(window.console)console.info("oi-timing "+t);}
 function run(coin,gesture,quote,price,extra){var n=0,gid=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){
   return (b<16?"0":"")+b.toString(16);}).join("");
-  function step(){if(++n>24)throw said("Not done");
+  function step(){if(++n>24)throw said("Not done");var t0=performance.now(),tp=0,ts=0,t1=0,t2=0,k=gesture+" #"+n+" ";
   return post("/api/orders/prepare",Object.assign({coin:coin,gesture:gesture,quote:quote,price:price,gid:gid},extra||{}))
-    .then(answer).then(function(x){
-    if(x.done)return x.say||"";if(x.wait)return sleep(x.wait).then(step);
+    .then(answer).then(function(x){tp=since(t0);
+    if(x.done){timing(k+"prepare "+tp+" ms → done");return x.say||"";}
+    if(x.wait){timing(k+"prepare "+tp+" ms → wait "+x.wait+" ms");return sleep(x.wait).then(step);}
+    t1=performance.now();
     return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown}).catch(function(e){
       //: THE KEY GONE OR REPLACED SINCE THE PRESS (another browser enabled meanwhile): nothing signed — « Enable trading »
-      throw /^(no key|another agent)$/.test(e&&e.message)?nokey():e;}).then(function(sig){
+      throw /^(no key|another agent)$/.test(e&&e.message)?nokey():e;}).then(function(sig){ts=since(t1);t2=performance.now();
+      k+=x.step+": prepare "+tp+" ms · sign "+ts+" ms · relay ";
       return post("/api/orders/relay",{id:x.id,signature:sig}).then(answer).then(function(r){
+        timing(k+since(t2)+" ms → "+(r.done?"done":r.wait?"wait "+r.wait+" ms":"next"));
         return r.done?r.say||"":r.wait?sleep(r.wait).then(step):step();},
         //: A RELAY UNANSWERED OR REFUSED: the next step is the server's to decide, never assumed
-        function(){return sleep(1000).then(step);});});});}
+        function(){timing(k+since(t2)+" ms → unanswered or refused");return sleep(1000).then(step);});});});}
   //: THE KEY CHECKED BEFORE ANYTHING IS PREPARED (trading plan rev. 2 §3): none usable here, nothing asked of the server
-  return keyed().then(function(ok){if(!ok)throw nokey();return step();});}
+  var tk=performance.now();
+  return keyed().then(function(ok){timing(gesture+" key checked "+since(tk)+" ms");if(!ok)throw nokey();return step();});}
 window.oiWallet={open:open,watch:watch,signOut:signOut,enable:enableIn,run:run,keyed:keyed};})();
 """
 

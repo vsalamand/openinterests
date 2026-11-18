@@ -1153,13 +1153,18 @@ function busy(){var P=document.getElementById("oiprep");return !!P&&P.getAttribu
 function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),word=g.innerHTML,S=window.oiSigned;
   g.disabled=true;g.setAttribute("aria-busy","true");P.setAttribute("aria-busy","true");
   if(row)g.classList.add("oiwait");else g.innerHTML='<span class="oisp"></span>'+(BUSY[gesture]||word);
+  //: THE GESTURE TIMED IN THE CONSOLE (the Testnet rehearsal of 2026-11-18): its steps, then the view read and drawn
+  var t0=performance.now(),t1=0,ms=function(a,b){return Math.round(b-a);};
   //: NO READ DRAWN FROM ITS FIRST STEP ON — the wallet's module loaded: unloaded, nothing runs and nothing is held
   window.oiWalletLoad(function(){if(S)S.start();window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price,extra)
     //: ITS FAILURE IN THE PRODUCT'S WORDS (the server's `say`), never a developer's text; no usable key: « Enable trading »
     .then(function(t){return t;},function(e){return e&&e.enable?{enable:true}:{no:e&&e.say||"Not done"};}).then(function(t){
+      t1=performance.now();
       //: ITS END SAID ONCE THE VIEW READ AFTER IT IS DRAWN (`asset_page`, `oiSigned.end`) — the block it replaces gone
       if(!S){again();return t;}
-      return S.end().then(function(){return t;});}).then(function(t){back();
+      return S.end().then(function(){return t;});}).then(function(t){var t2=performance.now();
+        if(window.console)console.info("oi-timing "+gesture+": steps "+ms(t0,t1)+" ms · view "+ms(t1,t2)+" ms · press to end "+
+          ms(t0,t2)+" ms");back();
         if(t&&t.enable)return toEnable(P.dataset.coin);say(t&&t.no?t.no:t);if(window.oiNoStop)window.oiNoStop();});},back);
   function back(){P.removeAttribute("aria-busy");
     if(g.isConnected){g.classList.remove("oiwait");if(!row)g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}}}

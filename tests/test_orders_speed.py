@@ -7,6 +7,7 @@ preparation. What goes: the waits between reads — the facts of a step read at 
 made in the same request reused (the pause beside the facts, a step begun), never across a send."""
 from __future__ import annotations
 
+import re
 import threading
 from decimal import Decimal as D
 
@@ -174,3 +175,51 @@ def test_the_positions_without_a_stop_are_named(s):
     assert call(s, RL.NOSTOP_PATH, method="GET")[:2] == (200, {"coins": ["AVAX"]})
     assert call(s, RL.NOSTOP_PATH, method="GET", who="B")[:2] == (200, {"coins": []})   # no trading: nothing read
     assert call(s, RL.NOSTOP_PATH, method="GET", who="nobody")[0] == 401
+
+
+#: ONE LINE A STEP, ITS PHASES TIMED (the Testnet rehearsal of 2026-11-18: 10.7 s a limit placed, the scene's double
+#: 5 s — where the real path spends the rest is read in the service's journal, never guessed)
+TIMING = re.compile(r"^orders timing 0x[0-9a-f]{8} (prepare|relay) \S+ step=\S+ \d{3} \S+ \d+ms"
+                    r"(?: \| \S+@\d+\+\d+(?:\[[^\]]*\])?)+$")
+
+
+def _timings(caplog) -> list:
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("orders timing")]
+
+
+def test_each_prepare_and_each_relay_says_its_phases_in_one_line(s, caplog):
+    """Each read batch (its bodies, sent together or not, each one's time), the exchange, the state's writes, the
+    signature's recovery — one INFO line a request, never a key, a signature or an action."""
+    import logging
+    placed(s)
+    caplog.set_level(logging.INFO, logger=RL.__name__)
+    caplog.clear()
+    x = _prepare(s, "modify", key="stop", price="9.9")[1]
+    _relay(s, x)
+    prep, relay = _timings(caplog)
+    assert TIMING.match(prep) and TIMING.match(relay), (prep, relay)
+    assert " prepare modify step=modify 200 id " in prep and "read:facts@" in prep and "state.put@" in prep
+    assert "∥4" in prep and all(k in prep for k in FACTS)
+    assert " relay modify step=modify 200 next " in relay
+    for phase in ("recover@", "read:checks@", "exchange@", "read:readback@", "state.put@"):
+        assert phase in relay, (phase, relay)
+    assert relay.index("read:checks@") < relay.index("exchange@") < relay.index("read:readback@")
+    assert x["id"] not in prep + relay and "0x9" not in relay.replace(A[:10], "")
+
+
+def test_an_entry_s_relay_times_the_desk_s_checks_beside_its_reads(s, caplog):
+    import logging
+    s.desk = Desk()
+    x = _prepare(s, "enter", quote="q1")[1]
+    for _ in range(3):
+        if x.get("step") == "entry":
+            break
+        _relay(s, x)
+        x = _prepare(s, "enter", quote="q1")[1]
+    caplog.set_level(logging.INFO, logger=RL.__name__)
+    caplog.clear()
+    _relay(s, x)
+    (line,) = _timings(caplog)
+    assert TIMING.match(line) and " relay entry step=entry 200 done " in line
+    for phase in ("desk.entry_still@", "read:checks@", "read:pause@", "exchange@", "read:readback@"):
+        assert phase in line, (phase, line)

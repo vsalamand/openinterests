@@ -3545,17 +3545,31 @@ def _handler(desk: Desk):
                 q = parse_qs(url.query)
                 coin = (q.get("coin") or [""])[0]
                 try:
-                    desk.prime_display(coin)
-                    with desk.service._verrou:
-                        #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS itself):
-                        #: `profile=1` writes this request's costliest functions to the service's journal
-                        kept = {"closed": (q.get("closed") or [None])[0], "trade": (q.get("trade") or [None])[0]}
-                        #: THE PAGE'S IDEAS, asked with its idea (Strategies › Ideas mandate §5.2)
-                        if "ideas" in q:
-                            kept.update(idea=(q.get("idea") or [None])[0] or None, ideas=True, listing="list" in q)
-                        if (q.get("profile") or [""])[0] == "1":
-                            return self._send(200, _profiled(f"asset view {coin}", lambda: desk.asset_view(coin, **kept)))
-                        return self._send(200, desk.asset_view(coin, **kept))
+                    #: ITS PHASES TIMED, ONE LINE (the Testnet rehearsal of 2026-11-18: 0.8–1.3 s after each gesture's
+                    #: end): the display's priming, the wait for the press lock, the view, a signed account's reads
+                    from openinterests.orders.relay import Clock
+                    trading = getattr(desk, "trading", None)
+                    with trading.timed() if trading is not None else nullcontext(Clock()) as clock:
+                        start = time.perf_counter()
+                        desk.prime_display(coin)
+                        clock.add("prime", start)
+                        start = time.perf_counter()
+                        with desk.service._verrou:
+                            clock.add("lock", start)
+                            #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS
+                            #: itself): `profile=1` writes this request's costliest functions to the service's journal
+                            kept = {"closed": (q.get("closed") or [None])[0], "trade": (q.get("trade") or [None])[0]}
+                            #: THE PAGE'S IDEAS, asked with its idea (Strategies › Ideas mandate §5.2)
+                            if "ideas" in q:
+                                kept.update(idea=(q.get("idea") or [None])[0] or None, ideas=True, listing="list" in q)
+                            if (q.get("profile") or [""])[0] == "1":
+                                return self._send(200, _profiled(f"asset view {coin}",
+                                                                 lambda: desk.asset_view(coin, **kept)))
+                            start = time.perf_counter()
+                            out = desk.asset_view(coin, **kept)
+                            clock.add("view", start)
+                    log.info("asset view timing %s %s", coin, clock.line())
+                    return self._send(200, out)
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web asset view %s", coin)
                     return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
