@@ -93,7 +93,8 @@ def by_link(root, ident) -> str:
     """WHOSE IT IS, WHEN ANOTHER ACCOUNT'S (UX-B1 mockups 14 and 16; Vincent, 2026-11-17: « le wallet identifie
     l'auteur »; 2026-11-18: « quitte à le mettre cliquable pour qu'on puisse aller voir son portfolio et follow »):
     « by 0x12ab…9f3c », leading to that address's public profile — none for the operator's catalogue, none for the
-    reader's own (a common page cannot know whose: its reader's part marks its rows, `CSS` hides it there)."""
+    reader's own (a common page cannot know whose: « by » hidden until the reader's part says which rows are its own,
+    or the editor says a visitor — `JS`, `CSS`; Codex adversarial review of e4d02942: never shown on a failed part)."""
     from openinterests.research.momentum_breakout import profile
     who = store.owner(root, ident)
     if who == store.USER or store.owns(root, ident) or address_of(who) is None:
@@ -218,7 +219,9 @@ function post(id,verb){return fetch("/api/strategies/"+id+"/"+verb,{method:"POST
 function paint(b,on){on=on&&!VIS;b.setAttribute("aria-pressed",on?"true":"false");b.classList.toggle("pri",!on);
  b.textContent=VIS?"Connect to follow":on?"✓ Following":"Follow";var r=b.closest(".slr");if(r)r.dataset.followed=on?"1":"0";}
 //: NO SESSION, A VISITOR (the editor's 401): each Follow says « Connect to follow », and opens the Connect window
-function visitor(root){if(VIS)[].forEach.call(root.querySelectorAll("[data-follow]"),function(b){paint(b,false);});}
+//: — and owns nothing: « by » on every other account's row
+function visitor(root){if(!VIS)return;[].forEach.call(root.querySelectorAll("[data-follow]"),function(b){paint(b,false);});
+ [].forEach.call(root.querySelectorAll(".slr[data-sid]"),function(r){r.dataset.by="1";});}
 function connect(){if(window.oiWalletLoad)window.oiWalletLoad(function(){window.oiWallet.open();});}
 function apply(){each("[data-lf]",function(c){var on=!!F[c.dataset.lf];c.setAttribute("aria-pressed",on?"true":"false");c.classList.toggle("on",on);});
  each('.slib[data-list="library"],.slib[data-list="archived"],.slib[data-list="profile"]',function(l){l.hidden=(l.dataset.list==="archived")!==!!F.archived;
@@ -242,7 +245,7 @@ Object.keys(F).forEach(function(k){F[k]=Q.get(k)==="1"?1:0;});if(location.hash==
 //: page's content written anew (new rows: nothing moves), its count and toggles applied
 function own(p,root){var f=(p.strategies||{}).followed||[],m=(p.strategies||{}).mine||[];
  Array.prototype.forEach.call(root.querySelectorAll(".slr[data-sid]:not(.old)"),function(r){var id=r.dataset.sid,b=r.querySelector("[data-follow]");
-  r.dataset.mine=m.indexOf(id)>=0?"1":"0";if(b)paint(b,f.indexOf(id)>=0);else r.dataset.followed=f.indexOf(id)>=0?"1":"0";});}
+  r.dataset.mine=m.indexOf(id)>=0?"1":"0";r.dataset.by=m.indexOf(id)>=0?"0":"1";if(b)paint(b,f.indexOf(id)>=0);else r.dataset.followed=f.indexOf(id)>=0?"1":"0";});}
 var SPG=document.querySelector(".spg"),SRC=SPG?SPG.innerHTML:"",EXTRA="",CAT=null,ACC=null,CACC=null,LAST=null;
 //: THE OWNER'S STRATEGIES NEVER SAVED (`library.own_rows`, from the editor): each in its place by its name, simple first
 function place(root){if(!EXTRA)return;["library","archived"].forEach(function(name){var L=root.querySelector('.slib[data-list="'+name+'"]');
@@ -292,7 +295,7 @@ CSS = """<style>
 .sln{min-width:0}.sln a{color:var(--oi-text);font-weight:600;text-decoration:none}.slr small{display:flex;align-items:center;gap:6px;
  margin-top:3px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.slr .pill{margin:0}
 .slr .slby a{color:var(--oi-sub);font-weight:400;text-decoration:none}.slr .slby a:hover{color:var(--oi-text)}
-.slr[data-mine="1"] .slby{display:none}
+.slby{display:none}.slr[data-by="1"] .slby{display:inline}
 .slf{display:flex;justify-content:flex-end}.slr.old .sln a{color:var(--oi-sub);font-weight:500}
 .fbtn.sm{min-height:34px;padding:0 14px;font-size:var(--oi-fs-sm)}.slnone{padding:18px 16px;color:var(--oi-sub)}
 .spg .sltg{margin:14px 0 0}.sltg .gch{cursor:pointer;padding-right:12px}

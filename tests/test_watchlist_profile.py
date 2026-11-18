@@ -65,9 +65,9 @@ def test_a_library_row_says_its_name_side_unit_author_and_follow_only(editor_sce
     for gone in ("Not evaluated", "Inactive", "Live ideas", "Conditions", "candles", "Stop ", 'class="slc"',
                  'class="slt"', 'class="slp"', 'class="sli"', 'class="slh"'):
         assert gone not in page, gone
-    #: THE READER'S OWN NEVER SAYS « by » ITS OWN ADDRESS (UX-B2, #1402): the common page cannot know whose; the
-    #: reader's part marks its rows (`data-mine`), and the rule hides « by » there
-    assert '.slr[data-mine="1"] .slby{display:none}' in library.CSS
+    #: THE READER'S OWN NEVER SAYS « by » ITS OWN ADDRESS (UX-B2, #1402): the common page cannot know whose — « by »
+    #: hidden until the reader's part says whose rows are its own, or the editor says a visitor (in a browser, below)
+    assert ".slby{display:none}" in library.CSS and '.slr[data-by="1"] .slby{display:inline}' in library.CSS
 
 
 def test_no_strategy_screen_says_an_evaluation_or_a_service_note(editor_scene):
@@ -178,6 +178,8 @@ def _open(browser, files, *, part, catalogue, path, width=1280):
     def route(r):
         path_ = r.request.url[len(SITE):].split("?")[0]
         if path_ == "api/account/part":
+            if part is None:
+                return None                                   # never answered: the page's 3 s pass
             return r.fulfill(status=part[0], body=json.dumps(part[1]), content_type="application/json")
         if path_ == "api/strategies":
             return r.fulfill(status=catalogue[0], body=json.dumps(catalogue[1]), content_type="application/json")
@@ -190,7 +192,7 @@ def _open(browser, files, *, part, catalogue, path, width=1280):
     p.route(SITE + "**", route)
     p.route(__import__("re").compile(r"https?://(?!oi\.test).*"), lambda q: q.abort())
     p.goto(SITE + path)
-    p.wait_for_function("document.documentElement.getAttribute('data-oi-part')!=='wait'", timeout=5000)
+    p.wait_for_function("document.documentElement.getAttribute('data-oi-part')!=='wait'", timeout=8000)
     return p
 
 
@@ -243,3 +245,16 @@ def test_an_account_reads_its_own_follows_on_a_profile_and_its_own_rows_never_sa
                             % ("1" if mine else "0"))
         assert p.is_visible('.slr[data-sid="b-pub"] .slby') is (not mine)
         p.close()
+    #: THE PART UNANSWERED (the desk down, Codex adversarial review of e4d02942): whose rows are the reader's is unknown
+    #: — « by » stays hidden on every row, never « by » the reader's own address
+    for part in ((500, {}), None):
+        p = _open(browser, files, part=part, catalogue=(500, {}), path="watchlist/library/")
+        p.wait_for_timeout(300)
+        assert not p.is_visible('.slr[data-sid="b-pub"] .slby') and not p.is_visible('.slr[data-sid="b-two"] .slby')
+        p.close()
+    #: A VISITOR OWNS NOTHING: « by » on every other account's row
+    p = _open(browser, files, part=(401, {}), catalogue=(401, {}), path="watchlist/library/")
+    p.wait_for_function("document.querySelector('.slr[data-sid=\"b-pub\"] [data-follow]').textContent"
+                        "==='Connect to follow'")
+    assert p.is_visible('.slr[data-sid="b-pub"] .slby')
+    p.close()
