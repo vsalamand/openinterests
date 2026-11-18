@@ -75,6 +75,32 @@ def test_i1_a_prepared_id_is_served_once_and_only_while_it_is_its_sequence_s_cur
     assert own(s).sequence()["sent"] is True                   # in flight from the fetch on, before any relay
 
 
+def test_i1_a_leverage_prepared_is_given_once_too(s):
+    """The first signed action of a new key (the market's leverage, unchanged), outside any sequence: given once."""
+    ident = call(s, RL.PREPARE_PATH, {"coin": "AVAX"})[1]["id"]
+    assert fetch(s, ident)[0] == 200 and fetch(s, ident)[0] == 404
+
+
+def _forged(s, ident):
+    """A signature the test makes up for an action the signer was never given (the double's recovery set by hand)."""
+    got = s._preps[ident]
+    s.l1_signed[(got["nonce"], "0x5")] = got["agent"]
+    return {"r": "0x5", "s": "0x5", "v": 28}
+
+
+def test_i1_nothing_is_relayed_that_its_signer_was_not_given(s):
+    """The relay posts a step only once given to sign and marked in flight: a leverage never fetched, a close step whose
+    fetch was refused because another step is due (its sequence unchanged, never marked sent) — refused, nothing sent."""
+    ident = call(s, RL.PREPARE_PATH, {"coin": "AVAX"})[1]["id"]
+    assert call(s, RL.RELAY_PATH, {"id": ident, "signature": _forged(s, ident)})[0] == 409
+    s.hl_.position, s.hl_.entry = D("2"), D("10.5")
+    x = call(s, RL.PREPARE_PATH, dict(ENTER, gesture="close", gid="e" * 32))[1]
+    s.hl_.position = D("0.4")                                  # sold elsewhere: the close prepared is no longer due
+    assert fetch(s, x["id"])[0] == 404 and own(s).sequence()["sent"] is False
+    s.hl_.sent.clear()
+    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": _forged(s, x["id"])})[0] == 409 and s.hl_.sent == []
+
+
 def test_i1_an_entry_whose_checks_fail_is_never_given_to_sign_what_was_placed_removed(s):
     step(s, "enter"), step(s, "enter")
     s.desk.why = "Not placed — the idea ended"
@@ -119,6 +145,8 @@ def test_i3_the_approval_is_of_the_agent_the_signer_registered_never_one_the_pag
     assert call(t, RL.APPROVAL_PATH, {"agent": EVIL})[0] == 409                      # nothing registered
     app = "http://localhost:8786"
     for who, body, origin, site in (("A", {"account": A, "agent": EVIL}, app, "same-origin"),  # the page's own script
+                                    ("A", {"account": A, "agent": EVIL}, app, None),          # a browser without the site
+                                    ("A", {"account": A, "agent": EVIL}, "http://localhost:8787", "same-site"),
                                     ("A", {"account": A, "agent": EVIL}, "https://evil.example", "cross-site"),
                                     ("A", {"account": A, "agent": EVIL}, RS, "cross-site"),
                                     ("A", {"account": "0x" + "b7" * 20, "agent": KEY_A}, RS, "same-site"),
