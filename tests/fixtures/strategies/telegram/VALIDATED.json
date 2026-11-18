@@ -1,15 +1,15 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-card": "3d8c77071694b99a46b58dc3415a477d0beaa061a47ce3bfbe96837d789fc0a8",
   "rec-card-order-possible": "69a8a671d846be4a85e9120c5979a7c8546e8a7bb5f13a578e59f1a0feb7757c",
   "rec-card-roles": "02e14850db7073b0af75bb8c5330cfd815470bd36df10dcb8dfbe2ae3f6dbcb7",
   "rec-card-thesis-exit": "824d0c4ba738b08985991b67bb13402a2b9140e4fb3ee76131c9609552429d17",
   "rec-card-time-exit": "e8597348e066f28367346cf96e0f9191466134d1be59b3c34ea579403650a9a1",
+  "rec-card": "3d8c77071694b99a46b58dc3415a477d0beaa061a47ce3bfbe96837d789fc0a8",
   "rec-confirmation": "d8f249cea377dba30e19c9c45aa5a4600927f99fe49aab6fc38f687354f53ded",
-  "rec-list": "8466f0f7b669dd5785cc2398904673ecbc3d34fe1d0e925ec483ee16c8f675d0",
-  "rec-list-orders-on": "a6851b8addb24237ce067faa195d2e6fdec18f8abdea2c34ed548a7616704f0d",
-  "rec-list-watching-alone": "dd3ef2482d3a4dc957004589feb3dbe50f5d7a3d55112b872f6559673e0d0d22"
+  "rec-list-orders-on": "aadbf3a34c6900c6512fa694fea57e97c44940e70b0b274e10558f0797661b49",
+  "rec-list-watching-alone": "ceb9a0051b2f7f2d1588f8e15e89e18f3c951b4f04a7a38131041d4316fe6d3b",
+  "rec-list": "43d252cc9cc116341958297b496ed30ba5f8617c59db565868a324e94e5089aa"
  },
  "validated": {
   "by": "Vincent",
@@ -111,5 +111,18 @@
     "rec-list-orders-on"
    ]
   }
- ]
+ ],
+ "markets-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu pourras renommer ça en /markets »",
+  "pages": [
+   "rec-list",
+   "rec-list-orders-on",
+   "rec-list-watching-alone"
+  ],
+  "from": "PR #1414, /index.html → /markets/",
+  "head": "79c605ce",
+  "status": "validated by Vincent, 2026-11-18"
+ }
 }
