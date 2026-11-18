@@ -103,7 +103,25 @@ class Hyperliquid:
         elif a["type"] == "order":
             return {"status": "ok", "response": {"type": "order", "data": {"statuses": [
                 self._order(w, a["grouping"]) for w in a["orders"]]}}}
+        elif a["type"] == "batchModify":
+            return {"status": "ok", "response": {"type": "order", "data": {"statuses": [
+                self._modify(m["oid"], m["order"]) for m in a["modifies"]]}}}
         return {"status": "ok", "response": {"type": "default"}}
+
+    def _modify(self, oid, w):
+        """Lot L4: the order replaced under a new oid, as sent — its cloid as the wire gives it, a limit's attached
+        Target following it (the feasibility found a moved stop by its cloid)."""
+        o = self.resting.pop(oid, None)
+        if o is None:
+            return {"error": "Cannot modify canceled or filled order"}
+        self.oid += 1
+        trig = w["t"].get("trigger")
+        self.resting[self.oid] = dict(o, c=w.get("c"), px=trig["triggerPx"] if trig else w["p"],
+                                      sz="0.0" if w["s"] == "0" else w["s"], **({} if trig else {"orig": w["s"]}))
+        for v in self.resting.values():
+            if v.get("parent") == oid:
+                v["parent"] = self.oid
+        return "waitingForTrigger" if trig else {"resting": {"oid": self.oid, "cloid": w.get("c")}}
 
     def _order(self, w, grouping="na"):
         """Lot L3: a `Gtc` limit fills `fill_gtc` of its size at once (none by default) and rests the rest; its attached
