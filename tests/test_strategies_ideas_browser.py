@@ -110,7 +110,7 @@ def test_strategies_a_row_then_the_asset_with_that_idea_s_card_open(tmp_path, sd
         other = next(i for i in _book(site.close) if i["coin"] == "BTC" and i["direction"] == "short")
         assert p.get_attribute(f'.idea [data-idea="{other["id"]}"]', "aria-expanded") == "false"
         assert "Spot bid · Breakout" in p.inner_text(".idea:not(.shut)")
-        assert p.inner_text("nav.desk a.on") == "Strategies"
+        assert p.inner_text("nav.desk a.on") == "Watchlist"
     finally:
         site.close_()
 
@@ -341,7 +341,7 @@ def test_the_return_to_the_list_gives_back_the_filters_of_the_list_left(tmp_path
         if width < 900:
             p.click('.itabs [data-tab="long"]')
         assert shown(p, "long") == ["BTC"]
-        tab = "nav.desk a:text('Strategies')" if width >= 900 else "nav.tabs a:has-text('Strategies')"
+        tab = "nav.desk a:text('Watchlist')" if width >= 900 else "nav.tabs a:has-text('Watchlist')"
         for back in (lambda: p.click(tab), p.go_back):
             p.click('[data-side="long"] .irow[data-coin="BTC"]')
             p.wait_for_url(re.compile(r"/asset/btc/"))

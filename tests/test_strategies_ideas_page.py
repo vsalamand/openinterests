@@ -240,3 +240,24 @@ def test_the_page_refreshes_in_place_through_the_shell_s_minute(tmp_path):
 def test_no_row_says_a_result(tmp_path, words):
     """§1, Vincent's decision 2: an idea's row is a signal, never a trade's result."""
     assert words not in f" {text(ideas_page.page(real_day(tmp_path), now_ms=NOW))} "
+
+
+def test_the_section_is_named_watchlist_its_objects_stay_strategies(tmp_path):
+    """Vincent, 2026-11-18: « oui uniquement la section » — « Strategies » could suggest programming a trading system;
+    the section is « Watchlist »: its tab, its pages' titles and headings, the way back to it. Its objects stay
+    strategies (« You follow no strategy », « Browse Library », « + New strategy »); its addresses stay `/strategies/`."""
+    real_day(tmp_path)
+    files = pages.render(tmp_path, now_ms=NOW)
+    ideas_, library = files["strategies/index.html"], files["strategies/library/index.html"]
+    fiche = files[f"strategies/{SHORT}/index.html"]
+    assert "<title>Watchlist · Open Interests</title>" in ideas_
+    for html in (ideas_, library, fiche, files["strategies/new/index.html"]):
+        assert '<a class="on" href="strategies/">Watchlist</a>' in html            # the desktop's tab, lit
+        assert re.search(r'<a class="on" href="strategies/"><svg[^>]*>.*?</svg>Watchlist</a>', html)   # the phone's
+        assert ">Strategies</a>" not in html
+    for html in (ideas_, library):
+        assert "<h1>Watchlist</h1>" in html and "<h1>Strategies" not in html
+        assert '<nav class="sview" aria-label="Watchlist">' in html
+    assert '<a class="scrumb" href="strategies/library/">Watchlist ›</a>' in fiche
+    assert "You follow no strategy" in ideas_ and "Browse Library" in ideas_
+    assert "+ New strategy" in library and '<span class="iph">Strategies</span>' in ideas_
