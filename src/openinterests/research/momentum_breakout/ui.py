@@ -34,10 +34,11 @@ H4_MS = 4 * 3600 * 1000
 SCAN_DELAY_MS = 5_000
 LOGO = "https://app.hyperliquid.xyz/coins/{}.svg"
 STRATEGY = "Momentum Breakout Swing"
-#: THREE TABS, MARKETS · STRATEGIES · PORTFOLIO (framing 61, S1 and N1): the strategies' library at the top level;
+#: THREE TABS, MARKETS · WATCHLIST · PORTFOLIO (framing 61, S1 and N1): the strategies' library at the top level — the
+#: section « Watchlist », formerly « Strategies » (Vincent, 2026-11-18: « oui uniquement la section »), its addresses kept;
 #: Positions are Portfolio's, the Journal, Risk and the Playbook its tabs; their former addresses answer 301
 #: (`dashboard_server.former_address`)
-TABS = (("Markets", "index.html"), ("Strategies", "strategies/"), ("Portfolio", "portfolio/"))
+TABS = (("Markets", "index.html"), ("Watchlist", "strategies/"), ("Portfolio", "portfolio/"))
 #: THE PHONE'S BOTTOM BAR, THE SAME THREE (N1): Search leaves it for the top bar, an icon beside the account chip
 PHONE_TABS = TABS
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
@@ -583,7 +584,7 @@ ICON_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><pa
 TAB_ICONS = {
     "Markets": '<path d="M4 6h16M4 12h10M4 18h6"></path>',
     "Search": '<circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path>',
-    "Strategies": '<path d="M12 4.5l8 4-8 4-8-4z"></path><path d="M4 13l8 4 8-4"></path>',
+    "Watchlist": '<path d="M12 4.5l8 4-8 4-8-4z"></path><path d="M4 13l8 4 8-4"></path>',
     "Portfolio": '<rect x="3.5" y="7" width="17" height="12.5" rx="2.5"></rect><path d="M9 7V5.5h6V7M3.5 12.5h17"></path>',
 }
 
@@ -621,14 +622,14 @@ var F=window.fetch;if(F)window.fetch=function(u,o){var a=drawn(),h=o&&o.headers;
 window.addEventListener("pageshow",function(){try{if(!document.getElementById("oiprep"))sessionStorage.setItem("oi.visit","");}
   catch(e){}});
 //: THE STRATEGIES LIST COMES BACK AT THE HEIGHT IT WAS LEFT (Strategies › Ideas mandate §5.1): left for an asset, given
-//: back by the Strategies tab or the browser's back at its scroll height — kept for the visit (`sessionStorage`); its
+//: back by the Watchlist tab or the browser's back at its scroll height — kept for the visit (`sessionStorage`); its
 //: filters and its tab are the list's own
 //: AND WITH THE FILTERS OF THE LIST LEFT (Vincent at UX-S2, 2026-11-14: an address's filters, given back as the device's
 //: older choice): the address the list was left at — its filters in it, the page writes each choice there — is kept for
-//: the visit, and the Strategies tab leads back to it; the browser's back has it already. The device's choice untouched
+//: the visit, and the Watchlist tab leads back to it; the browser's back has it already. The device's choice untouched
 (function(){try{var a=sessionStorage.getItem("oi.ideas.at");if(a&&/^\/strategies\/\?/.test(a))
   [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(x){
-    if(x.textContent.trim()==="Strategies")x.setAttribute("href",a);});}catch(e){}})();
+    if(x.textContent.trim()==="Watchlist")x.setAttribute("href",a);});}catch(e){}})();
 (function(){if(location.pathname!=="/strategies/")return;var k="oi.scroll"+location.pathname;
   window.addEventListener("pagehide",function(){try{sessionStorage.setItem(k,String(window.scrollY));
     sessionStorage.setItem("oi.ideas.at",location.pathname+location.search);}catch(e){}});
@@ -876,7 +877,7 @@ try{var tn=document.querySelector("nav.desk a.on"),here=tn?tn.textContent.trim()
   if(/^\/asset\//.test(location.pathname)){var was=sessionStorage.getItem("oi.tab");
     if(was&&was!==here)[].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){
       a.classList.toggle("on",a.textContent.trim()===was);});}
-  else if(here==="Markets"||here==="Strategies"||here==="Portfolio")sessionStorage.setItem("oi.tab",here);}catch(x){}
+  else if(here==="Markets"||here==="Watchlist"||here==="Portfolio")sessionStorage.setItem("oi.tab",here);}catch(x){}
 //: THE RISK PROFILE AS SAVED, NOW (Vincent, 2026-11-10: « il ne s'enlève pas automatiquement une fois que j'ai rempli
 //: les trois étapes »): the page is the minute's render — its card « Risk profile · N of 3 » and its green dots are
 //: read again from the Profile at once, and after each refresh in place; complete, they go
@@ -1364,7 +1365,7 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
           wide: bool = False, heading: bool = True, common: bool = False) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
     its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). ONE GRID (framing 61, N1): the top bar —
-    Markets · Strategies · Portfolio, Search, the account chip — on the content's left edge; the network in the account
+    Markets · Watchlist · Portfolio, Search, the account chip — on the content's left edge; the network in the account
     menu (N3), « Testnet », never Mainnet (Vincent, 2026-10-19). On a phone the bar names the page (`heading`), its
     search and its chip; the tabs at the bottom. A COMMON PAGE (`common`, plan A3, lot 2) — the same bytes for everybody
     — says it waits for its account's part (`data-oi-part`), the chip's place a skeleton."""

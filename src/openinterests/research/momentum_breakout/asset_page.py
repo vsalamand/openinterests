@@ -1415,8 +1415,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen
             + '<div class="adock" hidden><button type="button" class="go nav">Go to order ↑</button></div>'
             + f"<script>{SCRIPT}</script>")
-    #: OPENED FROM IDEAS, STRATEGIES LIT (§5.1)
-    page = ui.shell(f"{ui.short(coin)}", "Strategies" if from_ideas else "Markets", body, wide=True,
+    #: OPENED FROM IDEAS, THE WATCHLIST LIT (§5.1)
+    page = ui.shell(f"{ui.short(coin)}", "Watchlist" if from_ideas else "Markets", body, wide=True,
                     common=common).replace('<div class="page wide">', '<div class="page wide tri">', 1)
     #: THE PAGE WAITS FOR ITS ACCOUNT'S VIEW, not for a common page's part (`ui.LIVE_JS` leaves it to `SCRIPT`)
     return page.replace('<html lang="en" data-oi-part="wait">', '<html lang="en" data-oi-part="wait" data-oi-view>', 1) \
