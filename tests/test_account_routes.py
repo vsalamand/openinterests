@@ -774,7 +774,7 @@ BYPASSES = ("//portfolio/", "/./portfolio/", "/x/../portfolio/", "/%70ortfolio/"
             "/PORTFOLIO/", "/Portfolio/Journal/", "/watchlist/momentum-breakout-swing/SIMPLE/", "/oi.css/../portfolio/")
 #: THE PUBLIC FILES, of no account: the style, the script, the search palette's markets — and the common pages
 PUBLIC = ("/oi.css", "/oi.js", "/search.json")
-COMMON = ("/", "/index.html", "/screener.html", "/search.html", "/watchlist/", "/watchlist/library/")
+COMMON = ("/markets/", "/search.html", "/watchlist/", "/watchlist/library/")
 
 
 @pytest.mark.parametrize("path", BYPASSES)

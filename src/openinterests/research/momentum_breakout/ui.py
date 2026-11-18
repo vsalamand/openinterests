@@ -37,8 +37,11 @@ STRATEGY = "Momentum Breakout Swing"
 #: THREE TABS, MARKETS · WATCHLIST · PORTFOLIO (framing 61, S1 and N1): the strategies' library at the top level — the
 #: section « Watchlist », formerly « Strategies » (Vincent, 2026-11-18: « oui uniquement la section »), its addresses kept;
 #: Positions are Portfolio's, the Journal, Risk and the Playbook its tabs; their former addresses answer 301
-#: (`dashboard_server.former_address`)
-TABS = (("Markets", "index.html"), ("Watchlist", "watchlist/"), ("Portfolio", "portfolio/"))
+#: (`dashboard_server.former_address`). MARKETS AT ITS OWN ADDRESS (Vincent, 2026-11-18, on `/index.html`: « tu pourras
+#: renommer ça en /markets »): `/markets/`, its file `markets/index.html`; the root, `/index.html` and `/screener.html`
+#: answer 301 (`dashboard_server.former_section`)
+MARKETS, MARKETS_FILE = "markets/", "markets/index.html"
+TABS = (("Markets", MARKETS), ("Watchlist", "watchlist/"), ("Portfolio", "portfolio/"))
 #: THE PHONE'S BOTTOM BAR, THE SAME THREE (N1): Search leaves it for the top bar, an icon beside the account chip
 PHONE_TABS = TABS
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
@@ -1539,7 +1542,7 @@ def search_body(fiches, *, capture, now_ms: "int | None" = None) -> str:
           'function(r){r.hidden=q&&r.dataset.name.indexOf(q)!==0;});});})();</script>')
     return (f'<div class="sbar"><label class="sfield">{ICON_SEARCH}<input id="q" type="search" '
             f'autocomplete="off" placeholder="Search a market"></label>'
-            f'<a class="scancel" href="index.html">Cancel</a></div>' + "".join(rows) + js)
+            f'<a class="scancel" href="{MARKETS}">Cancel</a></div>' + "".join(rows) + js)
 
 
 #: ONE STYLE AND ONE SCRIPT FOR EVERY PAGE, served by the site: each page stays a
@@ -1587,7 +1590,7 @@ def assets() -> dict:
 
 def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None, ideas=None,
           common: bool = False) -> dict:
-    """MARKETS IN COLUMNS at the home page and at its former address (manual trade process mandate, revision 6,
+    """MARKETS IN COLUMNS at its address, `/markets/` (manual trade process mandate, revision 6,
     §0quinquies.1 and .5, lots 0 and 5): every market of the latest capture in the user's columns (`config`, kept on
     the server; the product's default set without); no strategy's plan, no Watching (A4) — a recommendation lives in
     Telegram and its page. `bases`: the captures a window earlier (`capture.ctx_at`). And the search. Positions is
@@ -1600,7 +1603,7 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, e
     home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs={}, config=config,
                                                      now_ms=now_ms, extra=extra, ideas=live, strategies=strategies,
                                                      untraded=untraded, common=common), wide=True, common=common)
-    return {**assets(), "index.html": home, "screener.html": home,
+    return {**assets(), MARKETS_FILE: home,
             "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms), common=common),
             SEARCH_FILE: json.dumps(search_rows(capture, bases=bases, extra=extra, now_ms=now_ms),
                                     separators=(",", ":"))}

@@ -218,7 +218,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     for k in (k for k in files if k.startswith("rec-")):
         assert files[k].startswith("<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\"") \
             and 'url=/trade/' in files[k], k
-    home = files["index.html"]
+    home = files["markets/index.html"]
     number = s.proposal(r["id"])["intention_id"].split("-")[2]
     href = ui.trade_href(coin, int(number))
     assert f'href="http://dash{href}"' in text
@@ -247,7 +247,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     #: followed (arbitrages G and L), in every column — of a view that ranks every market (Overview; Explore opens a
     #: profile that kept nothing, its columns its ideas and its readings, Trade Ideas mandate §4.1)
     columns.save_view(s.tn.sc.root, "overview")
-    common, home = s.site()["index.html"], s.markets()
+    common, home = s.site()["markets/index.html"], s.markets()
     rows = re.findall(r'<a class="row cr" href="([^"]+)"[^>]*data-coin="' + coin + r'">', home)
     assert rows and {r.split("?")[0] for r in rows} == {ui.asset_href(coin)}
     assert re.search(r'data-coin="' + coin + r'">.*?<span class="pill side">Long</span>', home)

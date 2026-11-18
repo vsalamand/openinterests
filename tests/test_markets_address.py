@@ -132,14 +132,14 @@ def test_markets_is_rendered_under_its_folder_and_every_link_names_it():
     assert '<a class="scancel" href="markets/">Cancel</a>' in files["search.html"]
     assert 'href="markets/"' in market.head("ETH", None, back=ui.MARKETS)
     assert 'class="backbtn" href="markets/"' in trade_view.header(
-        {"instrument": "ETH", "side": "long", "strategy": "x"}, "")
+        {"instrument": "ETH", "side": "long"}, "")
     assert "url=/markets/" in pages.SCREENER_OF_TODAY
     assert 'href="screener.html"' not in pages.page_strategy(1_794_300_000_000)
 
 
 def test_telegram_s_markets_link_names_markets():
     from openinterests.research import recommendations_telegram as rt
-    text = rt.part_text({}, [], [], url="https://oi.example/", first=True, last=True)
+    text = rt.part_text({}, [], [], url="https://oi.example/", first=False, last=True)
     assert '<a href="https://oi.example/markets/">Markets ›</a>' in text
 
 

@@ -52,7 +52,7 @@ def test_a_recommendation_has_the_frozen_trade_page_like_a_momentum_plan(tmp_pat
     #: one plan per (strategy, market): the proposed one; the expired one and the one never proposed gone
     assert [(f["instrument"], f["plan_id"], f["approval"]["number"]) for f in fs] == [("AVAX", avax["id"], 7)]
     files = ui.pages(fs, capture=None, now_ms=NOW)
-    home = files["screener.html"]
+    home = files["markets/index.html"]
     assert 'data-kind="plan"' not in home and "Divergence fade" not in home
     assert not [k for k in files if k.startswith("rec-")]
     page = market.pages(fs, root=None, capture=None, marks={"AVAX": "11.2"}, scan=None, now_ms=NOW)[

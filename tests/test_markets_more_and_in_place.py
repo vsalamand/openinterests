@@ -23,8 +23,9 @@ class Big(Scene):
         files = ui.pages([], capture=self.capture, now_ms=CAP["t_ms"], held={}, bases=BASES,
                          config=columns.load(self.root), extra=FACTS)
         for k, v in files.items():
+            (self.site / k).parent.mkdir(parents=True, exist_ok=True)
             (self.site / k).write_text(v)
-        return files["index.html"]
+        return files["markets/index.html"]
 
 
 def _rows(p, col=0) -> int:

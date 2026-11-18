@@ -52,7 +52,8 @@ def _serve(tmp_path):
     m = _script()
     site = tmp_path / "site"
     site.mkdir()
-    (site / "index.html").write_text("<!doctype html><title>Markets</title>" + BIG)
+    (site / "markets").mkdir()
+    (site / "markets" / "index.html").write_text("<!doctype html><title>Markets</title>" + BIG)
     (site / "tiny.html").write_text("<p>x</p>")
     api = _port()
     threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", api), Desk).serve_forever, daemon=True).start()
@@ -76,7 +77,7 @@ def _get(url, **headers):
 
 def test_a_page_and_an_answer_travel_compressed_when_the_browser_accepts_it(tmp_path):
     base, site = _serve(tmp_path)
-    for path, original in (("/index.html", (site / "index.html").read_bytes()), ("/api/asset/view?coin=BTC", BIG.encode())):
+    for path, original in (("/markets/", (site / "markets" / "index.html").read_bytes()), ("/api/asset/view?coin=BTC", BIG.encode())):
         status, headers, body = _get(base + path, **{"Accept-Encoding": "gzip, deflate, br"})
         assert status == 200 and headers.get("Content-Encoding") == "gzip" and "Accept-Encoding" in headers.get("Vary", "")
         assert gzip.decompress(body) == original and len(body) * 5 < len(original)
@@ -86,8 +87,8 @@ def test_a_page_and_an_answer_travel_compressed_when_the_browser_accepts_it(tmp_
 
 def test_a_page_unchanged_still_answers_304_and_a_small_one_is_sent_as_it_is(tmp_path):
     base, site = _serve(tmp_path)
-    since = formatdate((site / "index.html").stat().st_mtime + 1, usegmt=True)
-    status, _h, body = _get(base + "/index.html", **{"Accept-Encoding": "gzip", "If-Modified-Since": since})
+    since = formatdate((site / "markets" / "index.html").stat().st_mtime + 1, usegmt=True)
+    status, _h, body = _get(base + "/markets/", **{"Accept-Encoding": "gzip", "If-Modified-Since": since})
     assert status == 304 and body == b""
     status, headers, body = _get(base + "/tiny.html", **{"Accept-Encoding": "gzip"})
     assert status == 200 and "Content-Encoding" not in headers and body == b"<p>x</p>"

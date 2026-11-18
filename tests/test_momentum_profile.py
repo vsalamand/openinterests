@@ -94,7 +94,7 @@ def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
     assert "Set my risk" in t and "portfolio/risk/set/index.html" in files
     #: THE NETWORK IN THE ACCOUNT'S MENU: Markets everybody's, its chip the account's part (plan A3, lot 2)
     from openinterests.research.momentum_breakout import account_files
-    assert "data-oi-chip" in files["index.html"]
+    assert "data-oi-chip" in files["markets/index.html"]
     with account_files.account(ADDR):
         assert '<b class="anet">Testnet</b>' in pages.account_part(tmp_path, None)["chip"]
 

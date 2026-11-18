@@ -273,6 +273,8 @@ ORDER_PATH_SUITES = [
     "tests/test_account_routes.py",
     #: THE WATCHLIST'S ADDRESSES, ITS FORMER ONES REDIRECTED BY PREFIX BEFORE ANY LOOKUP (Vincent, 2026-11-18)
     "tests/test_watchlist_addresses.py",
+    #: MARKETS AT /markets/, ITS FORMER ADDRESSES REDIRECTED BEFORE ANY LOOKUP (Vincent, 2026-11-18)
+    "tests/test_markets_address.py",
     #: THE ACCOUNT'S PART OF A COMMON PAGE, ITS OWN REQUEST'S (plan A3, lot 1)
     "tests/test_account_part.py",
     #: THE PAGES' READS COUNTED PER NETWORK, NEVER WAITED FOR (plan A3, lot 4a)
@@ -6742,6 +6744,12 @@ ORDER_PATH_MUTATIONS = [
         return None""",
      "new": """    if not handler.path.startswith("/" + FORMER_SECTION):
         return None"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "Markets address: a former address judged as written, an earlier render's root file reached by another spelling",
+     "old": """    if rel.lower() in FORMER_PAGES:
+        return MARKETS + query""",
+     "new": """    if handler.path.split("?")[0] in ("/", "/index.html", "/screener.html"):
+        return MARKETS + query"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a misspelled account mode serves the dashboard as single, every page to anyone",
      "old": """    if got not in ("single", SESSION):
