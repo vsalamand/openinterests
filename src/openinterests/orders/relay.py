@@ -459,9 +459,9 @@ class Trading:
         if e is None or s is None:
             return None, S.MOVED["order"][1]
         lim, qty, stop = D(e[1]["px"]), D(e[1]["sz"]), D(s[1]["px"])
-        mods, why = S.modify_plan(long=long, limit=lim, qty=qty, stop=stop, key=k, px=px, szd=szd,
-                                  target=D(t[1]["px"]) if t else D(rest["target"]), tsz=D(t[1]["sz"]) if t else None,
-                                  risk=D(str(rest.get("risk") or qty * abs(lim - stop))))
+        risk = D(str(rest.get("risk") or qty * abs(lim - stop)))
+        mods, why = S.modify_plan(long=long, limit=lim, qty=qty, stop=stop, key=k, px=px, szd=szd, risk=risk,
+                                  target=D(t[1]["px"]) if t else D(rest["target"]), tsz=D(t[1]["sz"]) if t else None)
         if mods is None:
             return None, why
         entry = D(next((m["px"] for m in mods if m["role"] == "entry"), lim))
@@ -478,7 +478,7 @@ class Trading:
             return None, f"Beyond the liquidation at the order's {lev}× leverage — cancel the order and place a new one."
         if self.paused(account):
             return None, PAUSED
-        return S.change(coin, long, mods, now, says=S.MOVED["order"], order=rest), ""
+        return S.change(coin, long, mods, now, says=S.MOVED["order"], order=rest, risk=risk), ""
 
     def _step(self, key, account, mine, coin, gesture, quote, own, gid) -> tuple:
         """THE NEXT STEP OF THE ACCOUNT'S SEQUENCE, prepared — begun if none —, or where it ended. A step relayed whose
@@ -570,6 +570,9 @@ class Trading:
             f = self._facts(account, p["coin"])
             if f["position"]:
                 new, say = S.ready(seq, f)
+                return self._put(own, new, seq, say, f)
+            if seq["mods"][seq["i"]]["role"] != "target" and not S.bounded(seq, f):
+                new, say = S.stopped(seq)
                 return self._put(own, new, seq, say, f)
         sent = dict(seq, sent=True)
         if not own.put(sent, was=seq):

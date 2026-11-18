@@ -276,6 +276,25 @@ def test_a_part_filled_before_the_limit_grows_is_never_relayed_its_rest_cancelle
     assert "orig" not in str(s.hl_.resting) and s.hl_.position == D("0.5")
 
 
+@pytest.mark.parametrize("elsewhere", ("its stop removed", "its stop put back"))
+def test_a_limit_s_growth_is_checked_against_the_stop_resting_at_its_relay(s, elsewhere):
+    """Codex adversarial review of 509f0bde: the stop moved closer, the growth to 3 prepared — then in Hyperliquid's app
+    the stop removed, or put back at 10: never relayed (3 unprotected, or $0.60 at risk); the change stops there."""
+    placed(s)
+    go(s, "modify", key="stop", price="10.1", gid="d" * 32)
+    status, x, _ = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
+                                              "gid": "d" * 32})
+    (oid,) = [k for k, v in s.hl_.resting.items() if v.get("tpsl") == "sl"]
+    if elsewhere == "its stop removed":
+        del s.hl_.resting[oid]
+    else:
+        s.hl_.resting[oid]["px"] = "10"
+    s.hl_.sent.clear()
+    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2] == (
+        200, {"done": True, "say": "Order not finished"})
+    assert s.hl_.sent == [] and next(v for v in s.hl_.resting.values() if "orig" in v)["sz"] == "1.5"
+
+
 def test_two_reduces_from_two_tabs_never_share_one_sequence(s):
     """Codex adversarial review of 6e8b1a89: a second « Reduce » of its own press is « One order at a time »."""
     held(s, size="4")

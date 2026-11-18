@@ -1115,11 +1115,20 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
   if(!P||!key||!(held||P.querySelector('[data-go="cancel-order"]')))return;e.stopPropagation();e.preventDefault();
   if(!v||c.disabled)return;if(held&&set&&key==="Stop"){M.querySelector(".x").click();return run(set,"stop",v);}
   if(held)return run(c,key==="Stop"?"move_stop":"move_target",v,null,M);run(c,"modify",v,{key:key.toLowerCase()},M);},true);
-//: « REDUCE » (lot L4): the part chosen in today's sheet (`asset_page`, `part`), sent at its Next — of the position shown
+//: « REDUCE » (lot L4): the part chosen in today's sheet (`asset_page`, `part`); its Next shows the review in the trader's
+//: words — the position, the part, « Reduce N% » and « Keep the position » —; only « Reduce N% » sends it (Codex adversarial
+//: review of 509f0bde: Next never sells), of the position shown
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".wz .wzf .go"),W=c&&c.closest(".wz"),
   g=c&&document.querySelector('#oiprep[data-signed][data-kind="held"] [data-wz="reduce"]'),on=W&&W.querySelector(".wzp button.on");
-  if(!g||W.querySelector("h3").textContent!=="Reduce")return;e.stopPropagation();e.preventDefault();W.remove();
-  run(g,"reduce",null,{part:on?on.dataset.v:"0.5",shown:String(g.closest("#oiprep").dataset.size).replace("-","")});},true);
+  if(!g||W.querySelector("h3").textContent!=="Reduce")return;e.stopPropagation();e.preventDefault();
+  var P=g.closest("#oiprep"),size=String(P.dataset.size).replace("-","");
+  if(c.dataset.oiReduce){W.remove();return run(g,"reduce",null,{part:c.dataset.oiReduce,shown:size});}
+  var v=on?on.dataset.v:"0.5",pct=Math.round(+v*100)+"%";
+  W.querySelector(".wzc").innerHTML='<div class="hr"><span>Position</span><b>'+size+" "+P.dataset.coin+" · "+
+    (P.dataset.dir==="short"?"Short":"Long")+'</b></div><div class="hr"><span>Reduce</span><b>'+pct+"</b></div>";
+  W.querySelector(".wzf").innerHTML='<button type="button" class="no">Keep the position</button><button type="button" '+
+    'class="go" data-oi-reduce="'+v+'">Reduce '+pct+"</button>";
+  W.querySelector(".wzf .no").onclick=function(){W.remove();};},true);
 document.addEventListener("click",function(e){var g=e.target.closest&&e.target.closest("#oiprep[data-signed] [data-go],"+
   "#oiprep[data-signed] [data-wz]"),go=g&&(g.dataset.go||g.dataset.wz);
   if(!g||["enable","place","close","cancel-order","cancel-rest"].indexOf(go)<0)return;e.stopPropagation();e.preventDefault();

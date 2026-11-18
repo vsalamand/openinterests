@@ -338,9 +338,17 @@ def test_move_stop_move_target_and_reduce_on_a_signed_position_by_today_s_window
     stack.hl.position = D("4")                                  # 4 held: a quarter above Hyperliquid's $10
     p.reload()
     _head(p, "Long")
-    p.click('#oiprep [data-wz="reduce"]')
-    p.click('.wz .wzp [data-v="0.25"]')
-    p.click(".wz .wzf .go")
+    sent = len(stack.hl.sent)
+    for keep in (True, False):
+        #: ITS PART, THEN ITS REVIEW AS THE TRADER'S (Codex adversarial review of 509f0bde): Next sends nothing
+        p.click('#oiprep [data-wz="reduce"]')
+        p.click('.wz .wzp [data-v="0.25"]')
+        p.click(".wz .wzf .go")
+        p.wait_for_selector('.wz .wzf [data-oi-reduce]')
+        assert p.inner_text(".wz .wzf [data-oi-reduce]") == "Reduce 25%" and len(stack.hl.sent) == sent
+        assert "4 AVAX · Long" in p.inner_text(".wz .wzc")
+        p.click(".wz .wzf .no" if keep else ".wz .wzf [data-oi-reduce]")
+    assert not p.query_selector(".wz")
     _said(p, "Reduced")
     assert [x["action"]["type"] for x in stack.hl.sent] == ["batchModify", "batchModify", "order"]
     assert stack.hl.position == 3 and stack.hl.sent[-1]["action"]["orders"][0]["r"] is True

@@ -93,11 +93,23 @@ def stop(coin: str, long: bool, px: str, now_ms: int) -> dict:
     return _new("stop", PROTECT, coin, now_ms, long=long, stop=px, guard=["stop"], cloids={"stop": cloid()})
 
 
-def change(coin: str, long: bool, mods: list, now_ms: int, *, says: tuple, order: "dict | None" = None) -> dict:
+def change(coin: str, long: bool, mods: list, now_ms: int, *, says: tuple, order: "dict | None" = None,
+           risk=None) -> dict:
     """« Move stop », « Move target », « Modify order » (lot L4): `mods` in their order, each {"role": entry, stop or
-    target, "px", "sz" (None: as listed)}; `order` the limit's record (`state.opened`) when the order on the book changes."""
+    target, "px", "sz" (None: as listed)}; `order` the limit's record (`state.opened`) when the order on the book changes,
+    `risk` the risk confirmed that bounds it (`bounded`)."""
     return _new("modify", MODIFY, coin, now_ms, long=long, mods=mods, i=0, says=list(says),
-                **({"order": order, "cloids": {"rest": order["cloids"]["entry"]}} if order else {}))
+                **({"order": order, "cloids": {"rest": order["cloids"]["entry"]}, "risk": f"{risk}"} if order else {}))
+
+
+def bounded(seq: dict, f: dict) -> bool:
+    """THE LIMIT, ONCE ITS CURRENT MODIFICATION IS APPLIED, STILL WITHIN THE RISK CONFIRMED against the stop resting NOW
+    (Codex adversarial review of 509f0bde: a stop removed or moved back elsewhere between two steps) — no stop, never."""
+    m, e, s = seq["mods"][seq["i"]], find(f, "entry", seq["cloids"].get("rest")), find(f, "stop")
+    if e is None or s is None:
+        return False
+    px, sz = (D(m["px"]), D(m["sz"])) if m["role"] == "entry" else (D(e[1]["px"]), D(e[1]["sz"]))
+    return sz * abs(px - D(m["px"] if m["role"] == "stop" else s[1]["px"])) <= D(seq["risk"])
 
 
 def reduce(coin: str, held, size, now_ms: int) -> dict:
@@ -150,7 +162,7 @@ def _holds(seq: dict, f: dict) -> bool:
         m["sz"] is None or D(x[1]["sz"]) == D(m["sz"]) or m["role"] != "entry" and not D(x[1]["sz"]))
 
 
-def _stopped(seq: dict) -> tuple:
+def stopped(seq: dict) -> tuple:
     return None, NOT_FINISHED if seq["i"] and seq.get("order") else seq["says"][1]
 
 
@@ -220,7 +232,7 @@ def ready(seq: dict, f: dict) -> tuple:
         elif seq["step"] == MODIFY and _holds(seq, f):
             seq, say = dict(seq, i=seq["i"] + 1), None
         elif seq["step"] == MODIFY and find(f, seq["mods"][seq["i"]]["role"], seq["cloids"].get("rest")) is None:
-            seq, say = _stopped(seq)
+            seq, say = stopped(seq)
         elif (seq["step"] == REST and not _rest(seq, f)
               or seq["step"] == PROTECT and seq["kind"] != "entry" and not f["position"]):
             seq, say = after(seq, None, f)
@@ -316,7 +328,7 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
             return _filled(seq, f), None
         if (got is None or got[0]["outcome"] == ACCEPTED) and _holds(seq, f):
             return dict(seq, i=seq["i"] + 1), None            # its end said by `ready`, once past the last
-        return _stopped(seq)
+        return stopped(seq)
     if step == REDUCE:
         return None, REDUCED if abs(f["position"]) < D(seq["held"]) else NOT_REDUCED
     if step == UNPROTECT:
