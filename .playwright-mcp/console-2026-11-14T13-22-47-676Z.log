@@ -1,4 +1,0 @@
-[     923ms] [INFO] Initializing Inversify Container {time: 2026-11-14T13:22:48.598Z, name: ServiceProvider, config: Object} @ https://altfins.com/_next/static/chunks/2aae1hrfz4a_m.js:1
-[     959ms] [INFO] Connecting to STOMP websocket wss://altfins.com/ws {time: 2026-11-14T13:22:48.634Z, name: WebsocketService} @ https://altfins.com/_next/static/chunks/2aae1hrfz4a_m.js:1
-[    1613ms] [INFO] WebSocket client connected {time: 2026-11-14T13:22:49.289Z, name: WebsocketService} @ https://altfins.com/_next/static/chunks/2aae1hrfz4a_m.js:1
-[    6723ms] [WARNING] The resource https://altfins.com/_next/static/chunks/36_bsjn7w0wvl.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally. @ https://altfins.com/signals-summary:1
