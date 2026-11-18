@@ -283,3 +283,31 @@ def test_set_stop_on_a_position_without_one_by_the_stop_s_window(stack, browser)
     (sent,) = [x["action"] for x in stack.hl.sent]
     assert sent["grouping"] == "positionTpsl" and sent["orders"][0]["t"]["trigger"]["triggerPx"] == "9.5"
     p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$9.500') >= 0", timeout=15000)
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_limit_filled_in_part_then_cancel_the_rest_keeps_the_stop_and_the_position_s_target(stack, browser, width):
+    """Trading plan, lot L3 (UX-B1 09), the case Testnet's bots do not let a scene show (BILAN §3): the limit filled in
+    part — « Long · partly filled », its stop waiting for the entry's end, its Target for the full fill, « Cancel the
+    rest »; pressed: the rest cancelled, the position's Target placed, the attached one removed — the stop kept."""
+    from decimal import Decimal as D
+    p = _trading(stack, browser, width, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'"
+                        " && !b.disabled; })", timeout=15000)
+    p.click(GO)
+    _head(p, "Long · order on the book")
+    stack.hl.fill_rest(D("2"))
+    p.reload()
+    _head(p, "Long · partly filled")
+    block = p.inner_text("#oiprep")
+    assert "after the full fill" in block and p.query_selector('#oiprep [data-tip="After the entry · cancel the rest first"]')
+    if os.environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{os.environ['OI_SHOTS']}/09-limit-partial-{width}.png")
+    stack.hl.sent.clear()
+    p.click('#oiprep [data-wz="cancel-rest"]')
+    p.wait_for_function("document.querySelector('.oitoast:not(.no)') && "
+                        "document.querySelector('.oitoast:not(.no)').innerText.indexOf('Cancelled') >= 0", timeout=30000)
+    _head(p, "Long")
+    assert [x["action"].get("grouping") or x["action"]["type"] for x in stack.hl.sent] == ["cancel", "positionTpsl", "cancel"]
+    assert sorted((v["tpsl"], v["pos"]) for v in stack.hl.resting.values()) == [("sl", True), ("tp", True)]
+    assert stack.hl.position == D("2")

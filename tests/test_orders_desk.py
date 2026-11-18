@@ -153,6 +153,7 @@ def test_an_entry_interrupted_with_its_protections_resting_says_so_and_continue_
     own.put(dict(own.sequence(), until=0), was=own.sequence())
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     assert '<em class="amb">Cancel not finished</em>' in panel and 'data-go="place">Continue</button>' in panel
+    assert f'data-tip="Until removed, its stop acts on any AVAX position"' in panel
 
 
 def test_a_signed_limit_reads_on_the_book_then_in_part_then_unprotected_and_pauses_new_orders(tmp_path, monkeypatch,

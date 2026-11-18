@@ -156,6 +156,8 @@ PAUSED, NO_STOP = "New orders paused", "A position has no stop"
 LIMIT_TIP = "A rest filled after the stop closed the position has no stop"
 #: ITS STOP WHILE A LIMIT FILLS IN PART (§6.3; UX-B1 09)
 AFTER_ENTRY = "After the entry · cancel the rest first"
+#: AN ENTRY INTERRUPTED, ITS STOP STILL RESTING (§6.2; UX-B1 11)
+RESTING_STOP = "Until removed, its stop acts on any {} position"
 
 
 def tabs(panels: dict, *, active: str = "Data", counts=None) -> str:
@@ -1048,7 +1050,9 @@ def side_summary(state: dict) -> str:
             if state.get("resume"):
                 #: A SIGNED ENTRY INTERRUPTED, ITS STOP AND TARGET RESTING (trading plan, lot L2; UX-B1, 11): removed
                 #: by « Continue »
-                out += '<div class="cif anom"><em class="amb">Cancel not finished</em></div>'
+                #: by « Continue »; WHILE IT RESTS IT WOULD ACT ON A POSITION OPENED ELSEWHERE (mandate §6.2), behind its ⓘ
+                out += (f'<div class="cif anom">{ui.info(RESTING_STOP.format(ui.short(state["coin"])))}'
+                        '<em class="amb">Cancel not finished</em></div>')
                 last = '<button type="button" class="go" data-go="place">Continue</button>'
         if state.get("say"):
             out += f'<div class="cif">{h(state["say"])}</div>'
