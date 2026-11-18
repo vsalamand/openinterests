@@ -54,6 +54,20 @@ jobs:
           fi
           echo "lane=$LANE" >> "$GITHUB_OUTPUT"
           echo "lane=$LANE ($(wc -l < /tmp/changed | tr -d ' ') chemins)"
+          # LES TESTS LOURDS (`heavy`, Vincent 2026-11-18 : « Les tests déplacés tournent chaque nuit et avant merge
+          # lorsqu'une PR affecte leur périmètre ») : la reprise et la frontière des campagnes de mutations, la passe
+          # des faits de Markets simulée heure par heure. Hors de leur périmètre, la PR ne les paie pas ; la voie
+          # nocturne (browser-nightly.yml, job `heavy`) les joue chaque nuit sur main. Un relancement à la main
+          # (`workflow_dispatch`) les joue, SAUF en voie documentaire : relancée sur une branche dont le diff contre
+          # main ne touche que des documents, la voie ne joue aucun test, lourds compris (étape suivante).
+          HEAVY=no
+          if [ "${{ github.event_name }}" != "pull_request" ] || grep -qE \
+            '^(scripts/mutate_execution\.py|scripts/devbox/|src/openinterests/research/machine/|tests/test_mutation_|scripts/machine/markets_facts\.py|src/openinterests/market/|src/openinterests/research/momentum_breakout/(candles|columns)\.py|tests/markets_facts_simulation\.py|tests/test_markets_facts_|tests/conftest\.py|pyproject\.toml|\.github/workflows/)' \
+            /tmp/changed; then
+            HEAVY=yes
+          fi
+          echo "heavy=$HEAVY" >> "$GITHUB_OUTPUT"
+          echo "heavy=$HEAVY"
       - name: Documents only — nothing to pay
         if: steps.lane.outputs.lane == 'docs'
         run: |
@@ -75,8 +89,11 @@ jobs:
           # SUR LES DEUX PROCESSEURS DU RUNNER (Vincent, 2026-11-15 : « Examine également pourquoi la voie rapide
           # dépasse sa cible, sans réduire sa couverture ») : 6 595 tests sur un seul processus prenaient 10 à 15 min ;
           # la même sélection, répartie (`-n 2`, pytest-xdist), comme la suite tourne déjà sur le Mac.
+          SELECT="not sdk_contract and not render"
+          if [ "${{ steps.lane.outputs.heavy }}" != "yes" ]; then SELECT="$SELECT and not heavy"; fi
+          echo "selection: $SELECT"
           uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -q -rs --durations=15 \
-            -n 2 -m "not sdk_contract and not render" 2>&1 | tee /tmp/pytest-out
+            -n 2 -m "$SELECT" 2>&1 | tee /tmp/pytest-out
       - name: Verify the SDK form contract in its exact environment
         if: steps.lane.outputs.lane != 'docs'
         run: |
