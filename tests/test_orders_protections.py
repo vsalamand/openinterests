@@ -86,11 +86,15 @@ def test_a_stop_triggered_in_part_is_said_with_what_it_sold_the_rest_not_protect
         "coin": "AVAX", "oid": 91, "cloid": cl, "origSz": "2.5", "sz": "0.0", "isPositionTpsl": True}}}}
     s.hl.fills = [{"coin": "AVAX", "oid": 91, "sz": "1.2"}, {"coin": "AVAX", "oid": 91, "sz": "0.5"},
                   {"coin": "AVAX", "oid": 90, "sz": "2.5"}]
-    v = _as_b(s, s.desk.asset_view, "AVAX")
+    #: SAID TO A PAGE THAT WAS FOLLOWING THE POSITION PROTECTED (`held`) — never on a later visit (Codex adversarial
+    #: review of 5a90aa3c): its lasting state is « Set stop › » and the banner
+    assert "said" not in _browser(s, s.desk.shown_view, "AVAX")[0]["state"]
+    v = _browser(s, s.desk.shown_view, "AVAX", held=True)[0]
     assert v["state"]["said"] == {"id": "91", "title": "Stop triggered", "line": "1.7 of 2.5 AVAX sold"}
-    assert rows(v["panel"])["Stop"] == "Set stop ›"
+    assert rows(v["panel"])["Stop"] == "Set stop ›" and v["state"]["guarded"] is False
     s.hl.resting = {9: {"c": "0x" + "6" * 32, "tpsl": "sl", "px": "10", "b": False, "pos": True, "sz": "0.0"}}
-    assert "said" not in _as_b(s, s.desk.asset_view, "AVAX")["state"]                       # a stop set since: past
+    v = _browser(s, s.desk.shown_view, "AVAX", held=True)[0]                                 # a stop set since: past
+    assert "said" not in v["state"] and v["state"]["guarded"] is True
     #: ALL SOLD (Codex's review of 7c09d8e8): flat, said to the page that was following the position — only to it
     s.hl.resting, s.hl.position, s.hl.fills = {}, D(0), [{"coin": "AVAX", "oid": 91, "sz": "2.5"}]
     assert "said" not in _browser(s, s.desk.shown_view, "AVAX")[0]["state"]

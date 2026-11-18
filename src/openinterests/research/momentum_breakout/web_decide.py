@@ -1232,7 +1232,10 @@ class Desk:
                and str(o.get("orderType", "")).startswith("Take Profit")]
         from datetime import datetime, timezone
         opened = self.trading.opened(account, coin) or {}
-        said = None if stops else self._triggered(account, coin, book, opened)
+        #: SAID TO A PAGE THAT WAS FOLLOWING IT PROTECTED (`held`; Codex adversarial review of 5a90aa3c: never again on a
+        #: later visit — the lasting state is « Set stop › » and the banner)
+        held_ = (getattr(self.trading._tl, "shown", None) or {}).get("held")
+        said = None if stops or not held_ else self._triggered(account, coin, book, opened)
         at_ms = opened.get("at") or int(self.clock() * 1000)
         #: OPENED ELSEWHERE, NO STOP RESTING: no R, no stop shown — never one made up (the computation's stop is its
         #: liquidation, or half or twice its entry, and nothing of it is shown)
@@ -1261,7 +1264,8 @@ class Desk:
             held["rows"][0][1] = re.sub(r"<span data-r>.*?</span>", "<span data-r></span>", held["rows"][0][1])
         facts = {"qty": hl["size"], "coin": coin, "short": short, "mark": pos["mark"], "entry": hl["entry"]}
         from ..machine.hl_transport import SLIPPAGE
-        return {"coin": coin, "panel": "filled", "signed": True, "plan_id": "", "held": held, **({"said": said} if said else {}),
+        return {"coin": coin, "panel": "filled", "signed": True, "plan_id": "", "held": held, "guarded": bool(stops),
+                **({"said": said} if said else {}),
                 "trade": {"direction": fiche["direction"]}, "cancel": "Cancel" if resting is not None else None,
                 "close_rows": [["Close", f"{size.normalize():f} {ui_short(coin)} · {'Short' if short else 'Long'} · "
                                 f"limit {Decimal(str(SLIPPAGE)) * 100:.0f}% from mid", ""]] + close_estimates(facts, Decimal(1))}
@@ -3676,7 +3680,7 @@ def _handler(desk: Desk):
                             kept.update(idea=(q.get("idea") or [None])[0] or None, ideas=True, listing="list" in q)
                         if (q.get("profile") or [""])[0] == "1":
                             return self._send(200, _profiled(f"asset view {coin}",
-                                                             lambda: desk.asset_view(coin, **kept)))
+                                                             lambda: desk.shown_view(coin, reads=reads, **kept)))
                         start = time.perf_counter()
                         out = desk.shown_view(coin, reads=reads, held="held" in q, **kept)
                         clock.add("view", start)
