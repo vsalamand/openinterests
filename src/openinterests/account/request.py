@@ -29,6 +29,8 @@ MARKET, OWN, TRADER = "market", "own", "trader"
 #: service in another mode refuses it, 409, before anything is read or written — never a « session » gate in front of a
 #: « single » service that answers the configured account to whoever asks
 MODE_HEADER = "X-OI-Account-Mode"
+#: THE ACCOUNT A PAGE WAS DRAWN FOR, said by its requests (`ui.LIVE_JS`): compared with the session's, never believed
+EXPECTED_HEADER = "X-OI-Account"
 
 
 def mode() -> str:
@@ -58,7 +60,7 @@ def is_trader(who, root) -> bool:
 def ask(headers, root, kind: str) -> "tuple[str | None, int | None]":
     """`(account, refusal)`: the account the request acts for — None, none — and None to serve it, 401 when no account
     signed in asks an account's route, 403 when another account than the trader's asks a trader's route, 409 when the
-    request was forwarded in another mode than this service's."""
+    request was forwarded in another mode than this service's, or comes from a page drawn for another account."""
     if kind not in (MARKET, OWN, TRADER):
         raise ValueError(f"no such kind of route: {kind!r}")
     from openinterests.research.momentum_breakout.account_files import configured
@@ -76,4 +78,10 @@ def ask(headers, root, kind: str) -> "tuple[str | None, int | None]":
         return None, 401
     if kind == TRADER and not is_trader(who, root):
         return who, 403
+    #: A PAGE DRAWN FOR ANOTHER ACCOUNT (plan A5, lot L3; Codex adversarial review of #1390): a tab left on A while
+    #: another signed in as B would act under B's cookie — its requests say the account they were drawn for, a
+    #: condition only, never an identity: another than the session's, refused
+    said = headers.get(EXPECTED_HEADER) if hasattr(headers, "get") else None
+    if said is not None and said.lower() != who:
+        return who, 409
     return who, None

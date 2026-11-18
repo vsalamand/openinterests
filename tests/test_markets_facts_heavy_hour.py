@@ -4,6 +4,11 @@ publication every five markets, its yield to the engine, its spread renewals, th
 time and read costs measured on the VPS (536 weight a minute; the engine reading from :02 for 8.2 minutes)."""
 from __future__ import annotations
 
+import pytest
+
+#: HEAVY (Vincent, 2026-11-18): nightly, and in a PR touching its perimeter — tests.yml, browser-nightly.yml
+pytestmark = pytest.mark.heavy
+
 from tests.markets_facts_simulation import MIN, night
 
 
