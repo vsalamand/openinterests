@@ -24,11 +24,11 @@ SIDES = (("long", "Long", "pos"), ("short", "Short", "neg"))
 
 
 def selector(on: str) -> str:
-    """« Ideas · Library » beside « Strategies » (§2): two addresses, the one shown marked."""
+    """« Ideas · Library » beside « Watchlist » (§2; the section, formerly « Strategies », Vincent 2026-11-18): two addresses, the one shown marked."""
     current = ' aria-current="page"'
-    return ('<nav class="sview" aria-label="Strategies">' + "".join(
+    return ('<nav class="sview" aria-label="Watchlist">' + "".join(
         f'<a href="{href}"{current if name == on else ""}>{name}</a>'
-        for name, href in (("Ideas", "strategies/"), ("Library", "strategies/library/"))) + "</nav>")
+        for name, href in (("Ideas", "watchlist/"), ("Library", "watchlist/library/"))) + "</nav>")
 
 
 def reason(idea: dict) -> str:
@@ -164,7 +164,7 @@ def side_of(strategy: dict) -> str:
 
 
 def page(root, *, now_ms: int) -> str:
-    """THE PAGE (§2, §3): « Strategies », the selector, the filters' bar, the phone's tabs, the two columns — each its
+    """THE PAGE (§2, §3): « Watchlist », the selector, the filters' bar, the phone's tabs, the two columns — each its
     header « Long · n », its rows, « No ideas » and the next close when it shows none, its foot the ideas Testnet does
     not trade —; in their place « You follow no strategy » with none followed, « No ideas match » and
     « Clear filters » when the filters leave nothing (§3.6); « Browse Library » when no idea is live. Written
@@ -209,16 +209,16 @@ def page(root, *, now_ms: int) -> str:
              f'<div class="erows">{"".join(ended_row(i) for i in got["ended"])}</div></details>' if got["ended"] else "")
     #: WRITTEN ALWAYS, SHOWN WITHOUT ROWS (plan A3, lot 2): the account's taken ideas leave the list in the page
     browse = (f'<div class="ibrowse"{" hidden" if got["listed"] or got["ended"] else ""}>'
-              '<a class="btn" href="strategies/library/">Browse Library</a></div>')
+              '<a class="btn" href="watchlist/library/">Browse Library</a></div>')
     #: NO FILTERS' BAR (Vincent, 2026-11-15: « c'est chargé en terme d'UI, 2 blocs de filtres »): each column's own; its
     #: caption on the title's line
-    return ('<div class="spg sideas"><div class="stop"><h1>Strategies</h1>' + selector("Ideas") +
+    return ('<div class="spg sideas"><div class="stop"><h1>Watchlist</h1>' + selector("Ideas") +
             #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT LISTS ANY (Vincent, 2026-11-14) — on a phone too, without the hour
             f'<span class="icap">{"<span class=inet>Mainnet prices<i> · </i></span>" if got["listed"] and network.two_networks() else ""}'
             f'<span class="iupd">Updated {ui.at(now_ms)}</span></span></div>'
             f'<div id="sideas"{wait}><div class="itabs" role="tablist">{tabs}</div><div class="icols">{cols}</div>'
             '<div class="inone" data-state="none" hidden><b>You follow no strategy</b>'
-            '<a class="btn" href="strategies/library/">Browse Library</a></div>'
+            '<a class="btn" href="watchlist/library/">Browse Library</a></div>'
             f'{ended}{browse}'
             f'<script type="application/json" id="sidata">{blob}</script>'
             f"</div></div><script>{JS}</script>")

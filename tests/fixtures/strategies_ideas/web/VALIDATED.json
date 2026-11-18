@@ -1,9 +1,9 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "847e19cc2f5f2c6f5fdca8dbaaee8a4cd6c875c274ece595b2a328fcd60b00bd",
-  "strategies-ideas": "20ddc4a4597d6b0414bc34e7233be1f57f5fda5c8e2a126d48783e57cddba8c2",
-  "strategies-library": "917f8f73ca7f77472f6c64d3eddb245e6076bd89078c5450a8b894e36ca7e6c7"
+  "strategies-ideas-empty": "cb6a77f473f481adea5205e40976d73205ddafd593e83593fee6600471c0206a",
+  "strategies-ideas": "b6e614a7338d558ad882a15600956b1bde2308b0a043681336f0dec580641203",
+  "strategies-library": "0fc9a7b6186da8d67a6b4ee77f9ec32440beeec0fbf924609525a1599b32de18"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -76,5 +76,31 @@
   "from": "A3 lot 2 (beta/a3-2-common-pages): Markets, Search, Ideas, Library re-pinned with their account-part doubles; 132/132 captures pixel-identical at 400 and 1280 px (reviews 57-beta-mainnet-cadrage/a3-rendu-commun/REVIEW-A3-L2.md)",
   "head": "f5973f5f",
   "status": "validated by Vincent, 2026-11-17"
+ },
+ "section-watchlist-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« oui uniquement la section » ; « pas la peine de me montrer les écrans pour ça »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library"
+  ],
+  "from": "rename of the Strategies section to Watchlist, PR #1408",
+  "head": "eb650d6a",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "watchlist-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu n'as pas mis à jour l'url de la page watchlist »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library"
+  ],
+  "from": "PR #1409, /strategies/ → /watchlist/",
+  "head": "597504f4",
+  "status": "validated by Vincent, 2026-11-18"
  }
 }

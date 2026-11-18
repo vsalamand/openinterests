@@ -246,8 +246,13 @@ def value(f: dict, metric: str, window: "str | None" = None, source: "str | None
 
 def number(text) -> "Decimal | None":
     """A typed value: « 50 », « −2.5 », « 300M », « 1.2B », « 800K »; None when it is no number."""
-    s = str(text or "").strip().replace("−", "-").replace(",", "").replace("$", "").replace("%", "")
-    m = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*([KMBkmb]?)", s)
+    from openinterests.research.typed import plain
+    s = re.fullmatch(r"(.*?)\s*([KMBkmb]?)", str(text or "").strip().replace("−", "-").replace("%", ""), re.S)
+    #: THE ONE RULE OF A TYPED NUMBER (`typed.plain`): « 1,5M » is 1.5M, never 15M
+    p = plain(s.group(1))
+    if p is None:
+        return None
+    m = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*([KMBkmb]?)", p + s.group(2))
     if not m:
         return None
     try:

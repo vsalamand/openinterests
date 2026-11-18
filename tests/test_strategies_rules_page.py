@@ -81,7 +81,7 @@ def v2_page(tmp_path, request):
     root, site = tmp_path / "root", tmp_path / "site"
     store.create(root, ident=ID, name="Breakout after consolidation", rules=doc.rules(copy.deepcopy(consolidation())), now=NOW)
     store.save(root, ID, now=NOW)
-    page = site / "strategies" / ID / "edit" / "index.html"
+    page = site / "watchlist" / ID / "edit" / "index.html"
     page.parent.mkdir(parents=True)
     page.write_text(builder_page.builder_page(ID, "Breakout after consolidation"))
     from openinterests.research.momentum_breakout import ui
@@ -93,7 +93,7 @@ def v2_page(tmp_path, request):
     front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
     for s in (editor, front):
         threading.Thread(target=s.serve_forever, daemon=True).start()
-    pw, b, p, errors = _browser(f"http://127.0.0.1:{front.server_address[1]}/strategies/{ID}/edit/", request.param)
+    pw, b, p, errors = _browser(f"http://127.0.0.1:{front.server_address[1]}/watchlist/{ID}/edit/", request.param)
     yield p, root
     assert errors == []
     b.close()
@@ -247,7 +247,7 @@ def key_page(tmp_path, request):
     root, site = tmp_path / "root", tmp_path / "site"
     store.create(root, ident=KEY, name="Key level breakout", rules=doc.rules(copy.deepcopy(key_doc())), now=NOW)
     store.save(root, KEY, now=NOW)
-    page = site / "strategies" / KEY / "edit" / "index.html"
+    page = site / "watchlist" / KEY / "edit" / "index.html"
     page.parent.mkdir(parents=True)
     page.write_text(builder_page.builder_page(KEY, "Key level breakout"))
     from openinterests.research.momentum_breakout import ui
@@ -259,7 +259,7 @@ def key_page(tmp_path, request):
     front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
     for s in (editor, front):
         threading.Thread(target=s.serve_forever, daemon=True).start()
-    pw, b, p, errors = _browser(f"http://127.0.0.1:{front.server_address[1]}/strategies/{KEY}/edit/", request.param)
+    pw, b, p, errors = _browser(f"http://127.0.0.1:{front.server_address[1]}/watchlist/{KEY}/edit/", request.param)
     yield p, root
     assert errors == []
     b.close()

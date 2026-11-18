@@ -16,7 +16,17 @@ Python of this command must have it (`eth-account==0.13.7`, `eth-utils==5.3.1`, 
     uv venv --python 3.12 ~/.cache/openinterests/venv-wallet
     VIRTUAL_ENV=~/.cache/openinterests/venv-wallet uv pip install eth-account==0.13.7 eth-utils==5.3.1
 
-The dashboard's server, the shipped one, serves the pages and forwards /api/ to it. Ctrl-C stops both."""
+The dashboard's server, the shipped one, serves the pages and forwards /api/ to it. Ctrl-C stops both.
+
+`--trading` (trading plan, lot L1, the Testnet scene): « Enable trading » on an asset's page, AVAX. The desk is the
+asset page's test scene (`tests/test_asset_page.scene`: its trader a double, never an account of anyone), so that a
+wallet signing in is another account: its ticket says « Enable trading ». The signer is served on its own origin
+(`--signer`, http://localhost:8785); the approval and the signed actions go to Hyperliquid TESTNET, nothing else
+(`OI_TRADING=testnet`). Lot L2: « Place order » and « Close position » on that wallet's account, Testnet's prices read
+for the ticket, an entry above `GO_USD` refused. This Python then needs the pinned SDK as well, for the agent's signature
+checked at the relay:
+
+    VIRTUAL_ENV=~/.cache/openinterests/venv-wallet uv pip install --no-deps -r deploy/probe-requirements.txt"""
 from __future__ import annotations
 
 import argparse
@@ -34,6 +44,8 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO / "src"), str(REPO)]
 #: THE SERVICE'S TRADER: an address of no one (the bench's kind), so that no account signing in is ever the trader
 NOBODY = "0x" + "0" * 39 + "9"
+#: AN ENTRY'S VALUE AT MOST, IN THE TRADING SCENE (Vincent's GO of 2026-11-18: $20 an order on Testnet)
+GO_USD = 20
 
 
 def refuse_machine() -> None:
@@ -68,6 +80,15 @@ def prepare(data: Path, origin: str) -> Path:
     return site
 
 
+def trading_desk(data: Path):
+    """THE DESK OF THE TRADING SCENE: the asset page's test scene, AVAX at 10.5, its trader a double."""
+    from openinterests.research.momentum_breakout import account_files
+    from tests.momentum_testnet_double import ACCOUNT
+    from tests.test_asset_page import scene
+    with account_files.account(ACCOUNT):
+        return scene(data / "asset").desk
+
+
 def desk(data: Path):
     """THE DESK OF THE TRIAL: the real one's web desk over nothing (no trader, no order possible), its approval folder
     made, and the clock its pages read (« Set my risk », 2026-11-17 session: the double had none) — this Mac's."""
@@ -85,18 +106,42 @@ def main(argv=None) -> int:
     a.add_argument("--port", type=int, default=8786)
     a.add_argument("--api", type=int, default=8796)
     a.add_argument("--data", default=str(Path.home() / ".cache/openinterests/wallet-session"))
+    a.add_argument("--trading", action="store_true", help="the trading scene, Testnet (lot L1)")
+    a.add_argument("--signer", type=int, default=8785)
     o = a.parse_args(argv)
     refuse_machine()
     origin = f"http://localhost:{o.port}"
     data = Path(o.data).expanduser()
-    #: THE BETA'S NETWORK FOR THE PAGES (no network line in the account menu, mockup 18): public prices read, nothing else
-    os.environ.update({"OI_ACCOUNT_MODE": "session", "OI_PUBLIC_ORIGIN": origin, "OI_NETWORK": "mainnet",
+    #: THE BETA'S NETWORK FOR THE PAGES (no network line in the account menu, mockup 18): public prices read, nothing else;
+    #: THE TRADING SCENE'S, TESTNET: its pages say so, its signed actions go there and nowhere else
+    os.environ.update({"OI_ACCOUNT_MODE": "session", "OI_PUBLIC_ORIGIN": origin,
+                       "OI_NETWORK": "testnet" if o.trading else "mainnet",
                        "OI_SESSION_STORE": str(data / "account-sessions.json")})
+    if o.trading:
+        os.environ.update({"OI_TRADING": "testnet", "OI_SIGNER_ORIGIN": f"http://localhost:{o.signer}"})
+    #: THE TRADING SCENES FOLLOW ONE ANOTHER (lot L2 after L1): the sessions and each account's trading state — its agent
+    #: approved, its nonces — kept across a restart, as the product keeps them; everything else of the day made anew
+    kept = {p: p.read_bytes() for n in ("account-sessions.json", "trading.json") for p in data.rglob(n)} \
+        if o.trading and data.exists() else {}
     site = prepare(data, origin)
     import logging
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     from openinterests.research.momentum_breakout import web_decide as W
-    server = W.serve(desk(data), o.api)                    # refuses to start without OI_PUBLIC_ORIGIN or eth_account
+    if o.trading:
+        from openinterests.orders import signer
+        signer.serve(o.signer, origin)
+    d = trading_desk(data) if o.trading else desk(data)
+    if o.trading:
+        from openinterests.orders import relay
+        #: LOT L2 ORDERS ON TESTNET FOR REAL: the ticket's price, book and margin read there, never the scene's (AVAX at
+        #: 10.5) — Markets and the chart stay the synthetic day
+        d.service._reader = relay.Hyperliquid("testnet").info
+        for p, b in kept.items():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b)
+    server = W.serve(d, o.api)                                  # no start without its origins, eth_account
+    if o.trading:
+        d.trading.cap_usd = GO_USD
     dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),
                              "--port", str(o.port), "--api", str(o.api), "--strategies", "9"], env=os.environ.copy())
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

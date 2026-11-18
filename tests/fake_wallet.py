@@ -45,6 +45,13 @@ var P={isMetaMask:false,
         var bytes=new Uint8Array(msg.slice(2).match(/../g).map(function(h){return parseInt(h,16);}));
         var text=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
         return window.oiFakeSign(text,addr);
+      //: TYPED DATA (trading plan, lot L1: the agent's approval) as a real wallet takes it: [address, JSON], the domain's
+      //: chain the wallet's own — signed by the test (`window.oiFakeSignTyped`)
+      case "eth_signTypedData_v4":
+        if(typeof p[1]!=="string"||visible.map(function(x){return x.toLowerCase();}).indexOf(String(p[0]).toLowerCase())<0)
+          return Promise.reject(err(4100,"Unauthorized"));
+        if(JSON.parse(p[1]).domain.chainId!==s.chainId)return Promise.reject(err(-32602,"Provided chainId must match the active chainId"));
+        return window.oiFakeSignTyped(p[1],p[0]);
     }
     return Promise.reject(err(4200,"Unsupported method "+m));}};
 window.__fw={state:st,set:function(o){var s=Object.assign(st(),o);save(s);return s;},emit:emit,provider:P};

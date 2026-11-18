@@ -13,9 +13,8 @@ request is `SIGNED_REQUEST_WINDOW_MS`.
 Every protection (stop, take-profit, the §6.3 fallback) is reduce-only by construction: no argument can make it open.
 Numbers are `Decimal`, `int` or decimal strings, never floats: a price is sent as written, or refused.
 
-WIRED TO NOTHING. The signed-trials gate (Vincent's GO of 2026-11-17, `porte-essais-signes/DOSSIER.md` §1) allows these
-builders BEFORE the gate on the condition that no route and no service uses them; `tests/test_orders_actions.py` fails
-if any module of the product imports this package. Using them to trade is the construction after the gate.
+WIRED THROUGH ONE DOOR (trading plan, lot L1): the decisions service's routes, `orders.relay`, which prepares each action
+for the browser's signer; `tests/test_orders_actions.py` fails if any other module of the product imports this package.
 """
 from __future__ import annotations
 

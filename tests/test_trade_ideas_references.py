@@ -23,10 +23,10 @@ def states(tmp_path) -> dict:
     ideas.install(tmp_path, now_iso=NOW_ISO)
     files = pages.render(tmp_path)
     #: THE PLAYBOOK'S LIST IS LIBRARY'S « FOLLOWED » (Strategies › Ideas mandate §4): Library pinned in its place
-    out = {"library-list": files["strategies/library/index.html"],
-           "playbook-fiche": files["strategies/short-build-up-breakdown/index.html"],
-           "playbook-builder": files["strategies/short-build-up-breakdown/simple/index.html"],
-           "playbook-new": files["strategies/new/index.html"]}
+    out = {"library-list": files["watchlist/library/index.html"],
+           "playbook-fiche": files["watchlist/short-build-up-breakdown/index.html"],
+           "playbook-builder": files["watchlist/short-build-up-breakdown/simple/index.html"],
+           "playbook-new": files["watchlist/new/index.html"]}
     book = _born()
     second = dict(next(iter(book["ideas"].values())), id="short-x", coin="BTC", strategy="short-build-up-breakdown",
                   name="Short build-up · Breakdown", direction="short", close_ms=C)

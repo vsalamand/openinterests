@@ -158,8 +158,8 @@ def test_markets_becomes_the_account_s_render_and_nothing_moves(tmp_path, browse
 
 def test_ideas_takes_its_follows_its_words_and_loses_its_taken_ideas_nothing_moving(tmp_path, browser):
     s = Scene(tmp_path)
-    assert TAKEN in s.files["strategies/index.html"]                        # everybody's page lists it
-    p = s.open(browser, path="strategies/")
+    assert TAKEN in s.files["watchlist/index.html"]                        # everybody's page lists it
+    p = s.open(browser, path="watchlist/")
     _filled(p)
     assert not p.query_selector(".oi-part")
     _still(p)
@@ -172,7 +172,7 @@ def test_ideas_takes_its_follows_its_words_and_loses_its_taken_ideas_nothing_mov
 def test_without_a_session_a_visitor_s_page_no_chip_no_portfolio_tab(tmp_path, browser, status):
     s = Scene(tmp_path)
     s.answer = (status, {"say": "Not signed in."})
-    for path in ("", "strategies/", "strategies/library/", "search.html"):
+    for path in ("", "watchlist/", "watchlist/library/", "search.html"):
         p = s.open(browser, path=path, width=400 if path == "search.html" else 1280)
         _filled(p)
         #: A VISITOR'S CHIP IS « Connect » (plan A5 L2, mockup 00), never the account's
@@ -203,7 +203,7 @@ def test_no_answer_in_3_s_the_product_s_setting_then_the_account_s_a_minute_late
     assert p.query_selector(".top .achip") and not p.query_selector("[data-oi-chip]")
 
 
-@pytest.mark.parametrize("path", ["", "strategies/"])
+@pytest.mark.parametrize("path", ["", "watchlist/"])
 def test_the_minute_s_swaps_never_show_the_common_state(tmp_path, browser, path):
     """Two of the minute's swaps: the page everybody's swapped in place, the part put back in the same task — no
     screen between where a word is missing, the product's view shows or a taken idea is listed; nothing moves."""
@@ -241,12 +241,12 @@ def test_library_keeps_the_editor_s_corrections_whichever_answers_first(tmp_path
     """Codex on cda38df1: a strategy the editor says archived since the page was written leaves the library, whether the
     account's part or the editor's states answer first."""
     s = Scene(tmp_path)
-    lib = s.files["strategies/library/index.html"]
+    lib = s.files["watchlist/library/index.html"]
     ids = re.findall(r'<div class="slr[^"]*" data-sid="([^"]+)"', lib.split('data-list="archived"')[0])
     gone = next(i for i in ids if i != SHORT)
     s.catalogue = {"strategies": [], "library": {i: {"followed": i == SHORT, "archived": i == gone} for i in ids}}
     s.hold_part, s.hold_catalogue = first == "catalogue", first == "part"
-    p = s.open(browser, path="strategies/library/", watch=False)
+    p = s.open(browser, path="watchlist/library/", watch=False)
     p.wait_for_timeout(500)
     s.hold_part = s.hold_catalogue = False
     s.release()
@@ -275,11 +275,11 @@ def test_library_follows_are_the_latest_part_s_never_the_first_catalogue_s(tmp_p
     """Codex on 87f2e196: a follow made since the editor's first answer, said by the part read at the next minute, is
     never painted back by that first answer."""
     s = Scene(tmp_path)
-    lib = s.files["strategies/library/index.html"]
+    lib = s.files["watchlist/library/index.html"]
     ids = re.findall(r'<div class="slr[^"]*" data-sid="([^"]+)"', lib.split('data-list="archived"')[0])
     other = next(i for i in ids if i != SHORT)
     s.catalogue = {"strategies": [], "library": {i: {"followed": i == SHORT, "archived": False} for i in ids}}
-    p = s.open(browser, path="strategies/library/", clock=True, watch=False)
+    p = s.open(browser, path="watchlist/library/", clock=True, watch=False)
     _filled(p)
     p.wait_for_timeout(300)
     assert p.get_attribute(f'.slr[data-sid="{other}"]', "data-followed") == "0"
@@ -291,8 +291,8 @@ def test_library_follows_are_the_latest_part_s_never_the_first_catalogue_s(tmp_p
 
 
 #: AN OWNER'S STRATEGY NEVER SAVED, ITS ROW AS THE EDITOR GIVES IT TO ITS OWNER (`library.own_rows`)
-UNSAVED_ROW = ('<div class="slr" data-sid="zz-own" data-followed="0" data-mine="1" data-href="strategies/zz-own/">'
-               '<span class="sln"><a href="strategies/zz-own/">Zz owner only</a></span></div>')
+UNSAVED_ROW = ('<div class="slr" data-sid="zz-own" data-followed="0" data-mine="1" data-href="watchlist/zz-own/">'
+               '<span class="sln"><a href="watchlist/zz-own/">Zz owner only</a></span></div>')
 
 
 @pytest.mark.parametrize("first", ["part", "catalogue"])
@@ -302,7 +302,7 @@ def test_another_account_never_gets_the_owner_s_rows_whatever_answers_first(tmp_
     s = Scene(tmp_path)
     s.catalogue = {"strategies": [], "library": {}, "rows": {"library": UNSAVED_ROW}, "account": "0x" + "ee" * 20}
     s.hold_part, s.hold_catalogue = first == "catalogue", first == "part"
-    p = s.open(browser, path="strategies/library/", watch=False)
+    p = s.open(browser, path="watchlist/library/", watch=False)
     p.wait_for_timeout(500)
     s.hold_part = s.hold_catalogue = False
     s.release()
@@ -316,7 +316,7 @@ def test_another_account_s_part_between_two_minutes_reads_the_page_anew(tmp_path
     what A's page holds — the page read anew."""
     s = Scene(tmp_path)
     s.catalogue = {"strategies": [], "library": {}, "rows": {"library": UNSAVED_ROW}, "account": ADDR}
-    p = s.open(browser, path="strategies/library/", clock=True, watch=False)
+    p = s.open(browser, path="watchlist/library/", clock=True, watch=False)
     _filled(p)
     p.wait_for_timeout(300)
     assert "Zz owner only" in p.content()
@@ -338,7 +338,7 @@ def test_a_visitor_never_gets_the_owner_s_rows_whatever_answers_first(tmp_path, 
     s.catalogue = {"strategies": [], "library": {}, "rows": {"library": UNSAVED_ROW}, "account": ADDR}
     s.answer = (401, {"say": "Not signed in."})
     s.hold_part, s.hold_catalogue = first == "catalogue", first == "part"
-    p = s.open(browser, path="strategies/library/", watch=False)
+    p = s.open(browser, path="watchlist/library/", watch=False)
     p.wait_for_timeout(500)
     s.hold_part = s.hold_catalogue = False
     s.release()
@@ -369,7 +369,7 @@ def test_ideas_takes_its_follows_from_the_part_only(tmp_path, browser):
     s.answer = (200, dict(PART, strategies={"followed": [], "mine": []}))
     s.catalogue = {"strategies": [], "library": {SHORT: {"followed": True, "archived": False}}, "account": "0x" + "ee" * 20}
     s.hold_catalogue = True
-    p = s.open(browser, path="strategies/", watch=False)
+    p = s.open(browser, path="watchlist/", watch=False)
     _filled(p)
     s.hold_catalogue = False
     s.release()
@@ -381,12 +381,12 @@ def test_library_s_minute_swaps_in_place_its_part_kept_even_unanswered(tmp_path,
     """Codex on 6b309af5: Library's new version swapped in place, the part put back at once — never a reload that loses it
     when the next read fails."""
     s = Scene(tmp_path)
-    p = s.open(browser, path="strategies/library/", clock=True, watch=False)
+    p = s.open(browser, path="watchlist/library/", clock=True, watch=False)
     _filled(p)
     assert p.get_attribute(f'.slr[data-sid="{SHORT}"]', "data-followed") == "1"
     p.evaluate("window.__kept = 1")
-    lib = s.files["strategies/library/index.html"]
-    s.files["strategies/library/index.html"] = lib.replace('data-none="No strategy archived"', 'data-none="No strategy archived "', 1)
+    lib = s.files["watchlist/library/index.html"]
+    s.files["watchlist/library/index.html"] = lib.replace('data-none="No strategy archived"', 'data-none="No strategy archived "', 1)
     s.answer = None                                         # the next read never answered
     p.clock.run_for(61_000)
     p.wait_for_function("document.querySelector('.slnone[data-none]') && "
@@ -404,17 +404,17 @@ def test_library_s_swap_reads_the_editor_again_never_its_opening_answer(tmp_path
     """Codex on e6498d04: a strategy restored in another tab, in the minute's new version, never hidden by the editor's
     answer of the opening."""
     s = Scene(tmp_path)
-    lib = s.files["strategies/library/index.html"]
+    lib = s.files["watchlist/library/index.html"]
     ids = re.findall(r'<div class="slr[^"]*" data-sid="([^"]+)"', lib.split('data-list="archived"')[0])
     back = next(i for i in ids if i != SHORT)
     s.catalogue = {"strategies": [], "library": {i: {"followed": i == SHORT, "archived": i == back} for i in ids},
                    "account": ADDR}
-    p = s.open(browser, path="strategies/library/", clock=True, watch=False)
+    p = s.open(browser, path="watchlist/library/", clock=True, watch=False)
     _filled(p)
     p.wait_for_timeout(300)
     assert not p.is_visible(f'.slib[data-list="library"] .slr[data-sid="{back}"]')
     s.catalogue = {"strategies": [], "library": {i: {"followed": i == SHORT, "archived": False} for i in ids}, "account": ADDR}
-    s.files["strategies/library/index.html"] = lib.replace('data-none="No strategy archived"',
+    s.files["watchlist/library/index.html"] = lib.replace('data-none="No strategy archived"',
                                                           'data-none="No strategy archived "', 1)
     p.clock.run_for(61_000)
     p.wait_for_function(f"!!document.querySelector('.slib[data-list=\"library\"] .slr[data-sid=\"{back}\"]')"
@@ -426,10 +426,10 @@ def test_ideas_recovering_from_a_failed_part_keeps_the_minute_s_newer_version(tm
     newer version kept, never the opening's."""
     s = Scene(tmp_path)
     s.answer = None
-    p = s.open(browser, path="strategies/", clock=True, watch=False)
+    p = s.open(browser, path="watchlist/", clock=True, watch=False)
     p.clock.run_for(3_100)
     _filled(p)
-    s.files["strategies/index.html"] = s.files["strategies/index.html"].replace(">Browse Library<", ">Browse Library <", 1)
+    s.files["watchlist/index.html"] = s.files["watchlist/index.html"].replace(">Browse Library<", ">Browse Library <", 1)
     s.answer = (200, PART)
     p.clock.run_for(61_000)
     p.wait_for_function("document.getElementById('sideas').innerHTML.indexOf('Browse Library <')>=0"
@@ -586,10 +586,10 @@ def test_a_first_part_with_nothing_changed_here_is_taken_in_place(tmp_path, brow
 def test_library_counts_the_live_ideas_less_those_the_account_took(tmp_path, browser):
     """Codex on 08879627: Library's « live ideas » are Ideas' — the account's taken ones out, as its part says."""
     s = Scene(tmp_path)
-    common = re.search(r'data-sid="' + SHORT + r'".*?<span class="sli" data-ideas="([^"]*)"', s.files["strategies/library/index.html"], re.S)
+    common = re.search(r'data-sid="' + SHORT + r'".*?<span class="sli" data-ideas="([^"]*)"', s.files["watchlist/library/index.html"], re.S)
     ids = common.group(1).split()
     assert TAKEN in ids
-    p = s.open(browser, path="strategies/library/", watch=False)
+    p = s.open(browser, path="watchlist/library/", watch=False)
     _filled(p)
     got = p.inner_text(f'.slib[data-list="library"] .slr[data-sid="{SHORT}"] .sli').split()[0]
     assert int(got) == len(ids) - 1
@@ -600,7 +600,7 @@ def test_the_owner_s_archived_never_saved_strategy_stays_in_its_archived_list(tm
     s = Scene(tmp_path)
     s.catalogue = {"strategies": [], "library": {"zz-own": {"followed": False, "archived": True}},
                    "rows": {"archived": UNSAVED_ROW}, "account": ADDR}
-    p = s.open(browser, path="strategies/library/?archived=1", watch=False)
+    p = s.open(browser, path="watchlist/library/?archived=1", watch=False)
     _filled(p)
     p.wait_for_function("!!document.querySelector('.slib[data-list=\"archived\"] .slr[data-sid=\"zz-own\"]')", timeout=5000)
     assert p.is_visible('.slib[data-list="archived"] .slr[data-sid="zz-own"]')
@@ -611,12 +611,12 @@ def test_library_s_swap_keeps_the_owner_s_rows_while_the_editor_is_down(tmp_path
     s = Scene(tmp_path)
     s.catalogue = {"strategies": [], "library": {"zz-own": {"followed": False, "archived": False}},
                    "rows": {"library": UNSAVED_ROW}, "account": ADDR}
-    p = s.open(browser, path="strategies/library/", clock=True, watch=False)
+    p = s.open(browser, path="watchlist/library/", clock=True, watch=False)
     _filled(p)
     p.wait_for_function("!!document.querySelector('.slr[data-sid=\"zz-own\"]')", timeout=5000)
     s.hold_catalogue = True                                  # the editor down: never answered
-    lib = s.files["strategies/library/index.html"]
-    s.files["strategies/library/index.html"] = lib.replace('data-none="No strategy archived"',
+    lib = s.files["watchlist/library/index.html"]
+    s.files["watchlist/library/index.html"] = lib.replace('data-none="No strategy archived"',
                                                           'data-none="No strategy archived "', 1)
     p.clock.run_for(61_000)
     p.wait_for_function("[].some.call(document.querySelectorAll('.slnone'),function(e){return / $/.test(e.dataset.none);})",

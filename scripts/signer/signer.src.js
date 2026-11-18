@@ -1,0 +1,116 @@
+// THE SIGNER (trading plan, lot L1; beta Mainnet mandate rev. 3 §5) — source of src/openinterests/orders/signer/signer.js,
+// bundled once by build.sh. It runs on its own origin (OI_SIGNER_ORIGIN), in an invisible iframe of our pages, and keeps
+// one agent key per account in ITS OWN localStorage, under a mark of the account (SHA-256, truncated), never the address.
+// No message returns the key. Two messages, from the app's origin only (any other: silence):
+//   address {account, create}  the agent's address of this account (made at the first « Enable trading »), or null
+//   sign {account, prep, shown} fetches THE ACTION OUR SERVER PREPARED under `prep` (one use, 30 s, the live session's),
+//                              checks it, computes its hash itself and signs: {r, s, v}
+// (« erase », the key forgotten by « Disable trading », comes with lot L6.)
+// What it signs, nothing else: an order, a cancel, a modify, a leverage — of exactly the shape built by
+// `orders/actions.py`, whose market, side, size, prices and reduce-only are those the page shows (`shown`); for this
+// account and its agent; on the network it is served for; expiring at most 30 s after ITS OWN clock, with a nonce of now.
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { keccak_256 } from "@noble/hashes/sha3.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, hexToBytes, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { encode } from "@msgpack/msgpack";
+
+const APP = document.documentElement.dataset.app;              // written by our server, never by a page
+const MAINNET = document.documentElement.dataset.mainnet === "true";
+const MAX_LIFE_MS = 30000, NONCE_SLACK_MS = 60000;
+const ADDRESS = /^0x[0-9a-f]{40}$/, ID = /^[0-9a-f]{32}$/;
+
+const slot = (account) => "oi.agent." + bytesToHex(sha256(utf8ToBytes(account))).slice(0, 16);
+function key(account, create) {
+  let hex = localStorage.getItem(slot(account));
+  if (!hex && create) localStorage.setItem(slot(account), (hex = bytesToHex(secp256k1.utils.randomSecretKey())));
+  return hex ? hexToBytes(hex) : null;
+}
+const addressOf = (sk) => "0x" + bytesToHex(keccak_256(secp256k1.getPublicKey(sk, false).slice(1)).slice(-20));
+
+// THE SHAPES SIGNED, KEY BY KEY (no other field — a builder's fee, a vault — can ride along)
+const keys = (o, ks) => o !== null && typeof o === "object" && !Array.isArray(o) &&
+  Object.keys(o).every((k) => ks.includes(k)) && ks.filter((k) => k !== "c").every((k) => k in o);
+const isInt = (n) => Number.isSafeInteger(n) && n >= 0;
+const isNum = (s) => typeof s === "string" && /^[0-9]+(\.[0-9]+)?$/.test(s);
+function wire(w) {
+  const t = w && w.t;
+  const kind = keys(t, ["limit"]) ? keys(t.limit, ["tif"]) && ["Gtc", "Ioc", "Alo"].includes(t.limit.tif)
+    : keys(t, ["trigger"]) && keys(t.trigger, ["isMarket", "triggerPx", "tpsl"]) && isNum(t.trigger.triggerPx) &&
+      typeof t.trigger.isMarket === "boolean" && ["sl", "tp"].includes(t.trigger.tpsl);
+  if (!keys(w, ["a", "b", "p", "s", "r", "t", "c"]) || !kind || !isInt(w.a) || typeof w.b !== "boolean" ||
+      !isNum(w.p) || !isNum(w.s) || typeof w.r !== "boolean" || ("c" in w && !/^0x[0-9a-f]{32}$/.test(w.c)))
+    throw new Error("bad order");
+  return [w.a, w.b, w.p, w.s, w.r, t.trigger ? t.trigger.triggerPx : null];
+}
+const each = (list, f) => { if (!Array.isArray(list) || !list.length) throw new Error("bad list"); return list.map(f); };
+// What the page compares: market, side, price, size, reduce-only and trigger of every order; the rest of each shape fixed
+function summary(a) {
+  if (a.type === "order" && keys(a, ["type", "orders", "grouping"]) && ["na", "normalTpsl", "positionTpsl"].includes(a.grouping))
+    return [a.type, a.grouping, each(a.orders, wire)];
+  if (a.type === "batchModify" && keys(a, ["type", "modifies"]))
+    return [a.type, each(a.modifies, (m) => { if (!keys(m, ["oid", "order"]) || !(isInt(m.oid) || /^0x[0-9a-f]{32}$/.test(m.oid)))
+      throw new Error("bad modify"); return [m.oid, ...wire(m.order)]; })];
+  if (a.type === "cancel" && keys(a, ["type", "cancels"]))
+    return [a.type, each(a.cancels, (c) => { if (!keys(c, ["a", "o"]) || !isInt(c.a) || !isInt(c.o)) throw new Error("bad cancel");
+      return [c.a, c.o]; })];
+  if (a.type === "cancelByCloid" && keys(a, ["type", "cancels"]))
+    return [a.type, each(a.cancels, (c) => { if (!keys(c, ["asset", "cloid"]) || !isInt(c.asset) || !/^0x[0-9a-f]{32}$/.test(c.cloid))
+      throw new Error("bad cancel"); return [c.asset, c.cloid]; })];
+  if (a.type === "updateLeverage" && keys(a, ["type", "asset", "isCross", "leverage"]) && isInt(a.asset) &&
+      typeof a.isCross === "boolean" && isInt(a.leverage) && a.leverage >= 1)
+    return [a.type, a.asset, a.leverage, a.isCross];
+  throw new Error("action type not allowed");
+}
+
+const u64 = (n) => { const out = new Uint8Array(8); new DataView(out.buffer).setBigUint64(0, BigInt(n)); return out; };
+// hyperliquid.utils.signing.action_hash (official SDK 0.24.0), no vault: msgpack, nonce, 0, 0, expiresAfter
+const actionHash = (action, nonce, expires) =>
+  keccak_256(concatBytes(encode(action), u64(nonce), Uint8Array.of(0), Uint8Array.of(0), u64(expires)));
+// EIP-712 digest of Agent{source, connectionId} under the fixed « Exchange » domain (the SDK's phantom agent)
+const khash = (text) => keccak_256(utf8ToBytes(text));
+const word = (n) => hexToBytes(BigInt(n).toString(16).padStart(64, "0"));
+const DOMAIN = keccak_256(concatBytes(khash("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+  khash("Exchange"), khash("1"), word(1337), word(0)));
+const AGENT = khash("Agent(string source,bytes32 connectionId)");
+const digest = (hash) => keccak_256(concatBytes(Uint8Array.of(0x19, 0x01), DOMAIN,
+  keccak_256(concatBytes(AGENT, khash(MAINNET ? "a" : "b"), hash))));
+
+async function sign(msg) {
+  if (!ADDRESS.test(msg.account) || typeof msg.prep !== "string" || !ID.test(msg.prep)) throw new Error("bad request");
+  const sk = key(msg.account, false);
+  if (!sk) throw new Error("no key");
+  const res = await fetch(APP + "/api/orders/prepared?id=" + msg.prep, { credentials: "omit", cache: "no-store" });
+  if (!res.ok) throw new Error("not prepared");
+  const p = await res.json(), now = Date.now();
+  if (p.account !== msg.account) throw new Error("another account");
+  if (p.agent !== addressOf(sk)) throw new Error("another agent");
+  if (p.isMainnet !== MAINNET) throw new Error("another network");
+  // A SIGNATURE DIES BY ITSELF: its deadline at most 30 s ahead of THIS clock, its nonce of now
+  if (!isInt(p.expiresAfter) || p.expiresAfter <= now || p.expiresAfter - now > MAX_LIFE_MS) throw new Error("expiresAfter out of bounds");
+  if (!isInt(p.nonce) || Math.abs(p.nonce - now) > NONCE_SLACK_MS) throw new Error("nonce out of bounds");
+  if (JSON.stringify(summary(p.action)) !== JSON.stringify(msg.shown)) throw new Error("not what the page shows");
+  // RFC 6979 deterministic, low-s; « recovered » = recovery byte || r || s; r and s as the SDK writes them
+  const sig = secp256k1.sign(digest(actionHash(p.action, p.nonce, p.expiresAfter)), sk, { prehash: false, format: "recovered" });
+  const hexInt = (b) => "0x" + BigInt("0x" + bytesToHex(b)).toString(16);
+  return { r: hexInt(sig.slice(1, 33)), s: hexInt(sig.slice(33, 65)), v: 27 + sig[0] };
+}
+
+window.addEventListener("message", async (event) => {
+  if (event.origin !== APP || !event.source) return;
+  const msg = event.data;
+  if (msg === null || typeof msg !== "object") return;
+  const reply = { id: msg.id, ok: false };
+  try {
+    if (msg.type === "address") {
+      if (!ADDRESS.test(msg.account)) throw new Error("bad account");
+      const sk = key(msg.account, msg.create === true);
+      reply.result = sk ? addressOf(sk) : null;
+    } else if (msg.type === "sign") reply.result = await sign(msg);
+    else throw new Error("unknown message type");
+    reply.ok = true;
+  } catch (e) {
+    reply.error = String(e && e.message);
+  }
+  event.source.postMessage(reply, APP);
+});

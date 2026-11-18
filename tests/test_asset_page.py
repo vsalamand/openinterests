@@ -1322,14 +1322,15 @@ def test_an_anomaly_shows_while_it_holds_in_its_own_words(tmp_path, sdk_types, m
 
 def test_a_market_has_no_entry_line(tmp_path, sdk_types):
     """Vincent on the C2 page (2026-11-05): a Market buys at the price now, its fill the book's — not a figure to show.
-    Market buy · Market sell carry no Entry line; RR at the price now (≈), Risk bounded (≤), as ratified."""
+    Market buy · Market sell carry no Entry line; RR at the price now (≈), as ratified; Risk its amount alone (Vincent,
+    2026-11-18: « possible de supprimer le ≤ dans le montant ici ? ça ne sert à rien »)."""
     from openinterests.research.momentum_breakout import asset_page
     s = scene(tmp_path)
     for side in ("long", "short"):
         s.desk.prepare("AVAX", {"kind": "market", "direction": side, "stop": "10" if side == "long" else "11",
                                 "target": "12" if side == "long" else "9"})
         t = text(asset_page.panel(s.desk.asset("AVAX")))
-        assert "Entry" not in t and "max $" not in t and "RR ≈" in t and "Risk ≤ $" in t, t
+        assert "Entry" not in t and "max $" not in t and "RR ≈" in t and "Risk $" in t and "≤" not in t, t
     s.desk.prepare("AVAX", {"kind": "limit", "direction": "long", "entry": "10.2", "stop": "10", "target": "12"})
     assert "Entry $10.200" in text(asset_page.panel(s.desk.asset("AVAX")))
 

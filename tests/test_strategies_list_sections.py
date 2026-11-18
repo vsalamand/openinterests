@@ -92,7 +92,7 @@ def test_the_rows_are_unchanged_but_for_the_switch(tmp_path):
     scene(tmp_path)
     html = pages.catalogue(tmp_path)
     row = re.search(r'<a class="row" data-sid="draft-0".*?</a>', html).group(0)
-    assert row.startswith('<a class="row" data-sid="draft-0" href="strategies/draft-0/edit/"><div class="mid"><div class="name">'
+    assert row.startswith('<a class="row" data-sid="draft-0" href="watchlist/draft-0/edit/"><div class="mid"><div class="name">'
                           'draft-0</div><div class="sub">7 conditions · Short</div></div><div class="end">'
                           '<span class="actsw" role="switch" tabindex="0" aria-checked="false"><span class="sw" aria-hidden="true">'
                           '</span>Inactive</span></div>')
@@ -122,7 +122,7 @@ def test_new_strategy_under_the_lists_at_both_widths(tmp_path, width):
     playwright = pytest.importorskip("playwright.sync_api")
     from openinterests.research.momentum_breakout import ui
     scene(tmp_path)
-    files = {"strategies/": pages.catalogue(tmp_path), "oi.css": ui.assets()[ui.STYLE_FILE], "oi.js": ui.LIVE_JS}
+    files = {"watchlist/": pages.catalogue(tmp_path), "oi.css": ui.assets()[ui.STYLE_FILE], "oi.js": ui.LIVE_JS}
     with playwright.sync_playwright() as pw:
         b = pw.chromium.launch()
         p = b.new_page(viewport={"width": width, "height": 900})
@@ -134,7 +134,7 @@ def test_new_strategy_under_the_lists_at_both_widths(tmp_path, width):
                           content_type="text/css" if path.endswith(".css") else "text/html")
         p.route("http://oi.test/**", site)
         p.route(re.compile(r"https://.*"), lambda r: r.abort())
-        p.goto("http://oi.test/strategies/")
+        p.goto("http://oi.test/watchlist/")
         new, last = p.locator("#oinew").bounding_box(), p.locator("a.row[data-sid]").last.bounding_box()
         assert new["y"] >= last["y"] + last["height"] - 1                     # after every row (the v9, §1.8)
         assert p.evaluate("document.documentElement.scrollWidth") <= width
@@ -149,7 +149,7 @@ def test_the_list_re_sorts_from_the_live_states(tmp_path):
     playwright = pytest.importorskip("playwright.sync_api")
     from openinterests.research.momentum_breakout import ui
     scene(tmp_path)
-    files = {"strategies/": pages.catalogue(tmp_path), "oi.css": ui.assets()[ui.STYLE_FILE], "oi.js": ui.LIVE_JS}
+    files = {"watchlist/": pages.catalogue(tmp_path), "oi.css": ui.assets()[ui.STYLE_FILE], "oi.js": ui.LIVE_JS}
     live = {"strategies": [
         {"id": momentum.ID, "name": "Momentum Breakout Swing", "versions": [6], "running": 6, "draft": False,
          "observed": None, "archived": False},
@@ -182,7 +182,7 @@ def test_the_list_re_sorts_from_the_live_states(tmp_path):
                           content_type="text/css" if path.endswith(".css") else "text/html")
         p.route("http://oi.test/**", site)
         p.route(re.compile(r"https://.*"), lambda r: r.abort())
-        p.goto("http://oi.test/strategies/")
+        p.goto("http://oi.test/watchlist/")
         p.wait_for_function("document.querySelector('[data-sid=\"draft-0\"] .actsw.on')")
         s = _sections(p.content())
         assert [h for h, _ in s] == ["Playbook", "Drafts · 1", "new"]

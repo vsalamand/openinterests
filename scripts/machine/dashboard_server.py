@@ -23,9 +23,11 @@ import http.client
 import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-#: `Origin` and `Sec-Fetch-Site` too: the sign-in's POSTs come from our own pages only (plan A5, lot L1, §4.3)
-FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site")
-RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control")
+#: `Origin` and `Sec-Fetch-Site` too: the sign-in's POSTs come from our own pages only (plan A5, lot L1, §4.3); and the
+#: account a page was drawn for, which the desk compares with the session's (lot L3)
+FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site", "X-OI-Account")
+#: the desk's CORS answer too: a prepared action is read by the signer's origin alone (trading plan, lot L1)
+RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control", "Access-Control-Allow-Origin", "Vary")
 #: THE PAGES TRAVEL COMPRESSED (Vincent, 2026-11-04: « le poids des pages »): Markets weighs 805 KB and an asset's page
 #: 720 KB, almost all of it JSON text gzip divides by about ten — compressed when the browser accepts it, above 1 KB
 COMPRESSED = (".html", ".js", ".css", ".json", ".svg")
@@ -47,8 +49,8 @@ PAGES_PATH = "/api/account/pages"
 #: chip and menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63) —; and every
 #: other file (a scan, a chart…). EXCEPT THE COMMON PAGES (plan A3, lot 2): Markets, Search, Ideas and Library, rendered
 #: once for nobody, their account's part asked by the page — the render's list (`pages.COMMON_FILES`), compared by a test
-PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|index\.html|screener\.html|search\.html|search\.json|strategies/index\.html"
-                    r"|strategies/library/index\.html")
+PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|index\.html|screener\.html|search\.html|search\.json|watchlist/index\.html"
+                    r"|watchlist/library/index\.html")
 #: ON EVERY RESPONSE, IN EVERY MODE (plan A5, lot L1, §4.3): no page of ours framed by another site — Strategies' sheet
 #: is a frame of our own origin —, no plug-in, no other base nor form target. The scripts' policy is only reported
 #: (twenty inline scripts today): applied to the pages that sign, with « Enable trading »
@@ -85,32 +87,32 @@ _ASSET = re.compile(r"^/asset/([a-z0-9-]+)/?(?:\?(.*))?$")
 _RISK = re.compile(r"^/portfolio/risk/(set/)?(?:index\.html)?(?:\?(.*))?$")
 #: STRATEGIES' PAGES, RENDERED NOW BY THE STRATEGY EDITOR (lot 4 review: a copy saved, an archive, a restore were
 #: missing until the minute's render): the library, a strategy's page, its Builder, its copy's — never the former
-#: Builder (`/strategies/<id>/edit/`) nor the generic pages (`edit`, `preview`). NEVER IDEAS (`/strategies/`, Strategies ›
+#: Builder (`/watchlist/<id>/edit/`) nor the generic pages (`edit`, `preview`). NEVER IDEAS (`/watchlist/`, Strategies ›
 #: Ideas mandate §3.1): the minute's render, whose process reads the orders' register as Markets and the asset do
 #: A STUCK EDITOR NEVER HOLDS A PAGE (lot 4 review): past this, the minute's file
 STRATEGY_PAGE_TIMEOUT_S = 2.5
 #: A STRATEGY'S PAGE, ITS BUILDER, ITS COPY'S, BY THE FILE THE SERVER WOULD SEND (`translate_path`, the server's own
 #: resolution) — never by whether that file is there, which would say whether one existed: in « session » mode never
 #: served from the minute's file (plan A6, lot 10) — the library, everybody's, and a former Builder are not
-_STRATEGY_FILE = re.compile(r"strategies/(?!(?:edit|preview|library)(?:/|$))[^/]+(?:/(?:simple|duplicate))?(?:/index\.html)?",
+_STRATEGY_FILE = re.compile(r"watchlist/(?!(?:edit|preview|library)(?:/|$))[^/]+(?:/(?:simple|duplicate))?(?:/index\.html)?",
                             re.I)
 
 
 def _strategy_address(handler) -> bool:
     """Whether a request is for a strategy's page, its Builder or its copy's: judged on the path the server resolves
-    and serves (the coordinator's security finding on 1600495c: a normalisation of its own judged `../strategies/<id>/`
+    and serves (the coordinator's security finding on 1600495c: a normalisation of its own judged `../watchlist/<id>/`
     no strategy's while the server served its file)."""
     rel = os.path.relpath(handler.translate_path(handler.path), handler.directory).replace(os.sep, "/")
     return bool(_STRATEGY_FILE.fullmatch(rel))
-_STRATEGY_PAGE = re.compile(r"^/strategies/(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?(?:index\.html)?(?:[?#].*)?$")
-#: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses. `/strategies/` is the
+_STRATEGY_PAGE = re.compile(r"^/watchlist/(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?(?:index\.html)?(?:[?#].*)?$")
+#: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses. `/watchlist/` is the
 #: Strategies library again (framing 61, lot 4): it no longer moves to the Playbook — and the Playbook, Portfolio's tab no
 #: more, is Library filtered on Followed (Strategies › Ideas mandate §4; `strategies.library.FOLLOWED`)
 _MOVED = {"/positions.html": "/portfolio/", "/journal.html": "/portfolio/journal/",
           "/performance.html": "/portfolio/journal/", "/profile/capital": "/portfolio/risk/",
           "/profile/capital/": "/portfolio/risk/", "/profile/capital/index.html": "/portfolio/risk/",
           **dict.fromkeys(("/portfolio/playbook", "/portfolio/playbook/", "/portfolio/playbook/index.html"),
-                          "/strategies/library/?followed=1")}
+                          "/watchlist/library/?followed=1")}
 
 
 def former_address(path: str):
@@ -127,6 +129,30 @@ def former_address(path: str):
     if n is None:
         return "/"
     return f"/trade/{n}" + (f"/orders/{oid}" if oid else "")
+
+
+#: THE WATCHLIST'S FORMER ADDRESSES (until 2026-11-18; Vincent, on `/strategies/`: « tu n'as pas mis à jour l'url de la
+#: page watchlist »): every page of the section — Ideas, Library, a strategy's page, its Builder, its copy's — was under
+#: `/strategies/`; a bookmark, a Telegram link, a tab left open lead to the same page under `/watchlist/`, the query kept.
+#: The API (`/api/strategies/…`) does not move
+FORMER_SECTION, SECTION = "strategies", "/watchlist/"
+
+
+def former_section(handler) -> "str | None":
+    """A FORMER ADDRESS OF THE WATCHLIST → its address now, or None. Judged on the path the server resolves
+    (`translate_path`: doubled, dotted or climbing segments, an escaped letter or slash, the letters' case — any spelling
+    reaching the former folder), by its prefix alone, before any file, account or strategy is looked up: the same answer
+    whether a strategy exists or not, whoever asks (plan A6, lot 10) — and never a file an earlier render left there.
+    The rest of the path escaped again: no address writes a header of its own."""
+    from urllib.parse import quote
+    resolved = handler.translate_path(handler.path)
+    rel = os.path.relpath(resolved, handler.directory).replace(os.sep, "/")
+    head, _, rest = rel.partition("/")
+    if head.lower() != FORMER_SECTION:
+        return None
+    rest = quote(rest, safe="/", errors="surrogatepass") + ("/" if rest and resolved.endswith("/") else "")
+    query = handler.path.split("#", 1)[0].partition("?")[2]
+    return SECTION + rest + (f"?{quote(query, safe='=&;%+,/:@!$*()~-._')}" if query else "")
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -238,12 +264,27 @@ class Handler(SimpleHTTPRequestHandler):
         if status == 204:
             return False
         status = status if status in (401, 403) else 503
-        data = f"<!doctype html><title>{status}</title><p>Not available.".encode()
+        #: FOR WANT OF A SESSION, OUR SCRIPT WITH IT (plan A5, lot L3, I6; `routes.refused_page`, which this server, importing
+        #: nothing of ours, says again): arrived by a link from another site, the cookie was not sent — asked, and back
+        data = (f'<!doctype html><html data-oi-arrive><base href="/"><title>{status}</title><p>Not available.'
+                '<script src="oi.js"></script>' if status == 401
+                else f"<!doctype html><title>{status}</title><p>Not available.").encode()
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+        return True
+
+    def _moved_section(self) -> bool:
+        """The Watchlist's former address answered by its permanent redirect (`former_section`), or False."""
+        now = former_section(self)
+        if now is None:
+            return False
+        self.send_response(301)
+        self.send_header("Location", now)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
         return True
 
     def list_directory(self, path):
@@ -324,6 +365,9 @@ class Handler(SimpleHTTPRequestHandler):
             static = None if _session_mode() else "/portfolio/risk/" + (m.group(1) or "")
             self.path = "/api/page/risk?which=" + ("set" if m.group(1) else "risk") + (f"&{m.group(2)}" if m.group(2) else "")
             return self._forward("GET", fallback=static)
+        #: THE WATCHLIST'S FORMER ADDRESS, BEFORE ANY LOOKUP (its strategy's page, the minute's file, the account)
+        if self._moved_section():
+            return None
         if self.strategies_port and _STRATEGY_PAGE.match(self.path) and self._strategy_page():
             return None
         #: A FORMER ADDRESS (Telegram's older links) leads to its object's address now — before any file left there
@@ -355,6 +399,8 @@ class Handler(SimpleHTTPRequestHandler):
         account page's length and date."""
         if _session_mode():
             return self.send_error(405)
+        if self._moved_section():
+            return None
         return super().do_HEAD()
 
     def do_POST(self):

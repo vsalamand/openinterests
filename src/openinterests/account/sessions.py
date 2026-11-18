@@ -157,6 +157,23 @@ class SessionStore:
             #: never holds nor aborts the request that asked — the session as read, its expiry judged now
             return record["address"] if record.get("expires", 0) > self.clock() else None
 
+    def record(self, key) -> "dict | None":
+        """THE LIVE SESSION WHOSE TOKEN'S DIGEST IS `key` — {address, chain_id, …} — or None: unknown, closed, expired,
+        or the store unread. A signed action is bound to its session by this digest (trading plan, lot L1, §3.1)."""
+        try:
+            got = self._load().get(key) if isinstance(key, str) else None
+        except StoreUnreadable:
+            return None
+        return got if isinstance(got, dict) and got.get("expires", 0) > self.clock() else None
+
+    def chain_of(self, token) -> "int | None":
+        """The chain a live session was signed on — a page compares its wallet's (plan A5, lot L3) —, or None."""
+        try:
+            record = self._load().get(digest(token)) if isinstance(token, str) and token else None
+        except StoreUnreadable:
+            return None
+        return record.get("chain_id") if isinstance(record, dict) and record.get("expires", 0) > self.clock() else None
+
     def close(self, token) -> bool:
         """Sign out here: this session ends. True if it was open."""
         if not isinstance(token, str) or not token:
