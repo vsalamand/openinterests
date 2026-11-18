@@ -511,8 +511,9 @@ class Trading:
         elif seq["step"] == S.UNPROTECT:
             pass                                        # what a sequence placed is removed before any other gesture
         elif seq["coin"] != coin or (gesture != "close" and seq.get("gid") != gid and (
-                seq["kind"] == "modify" or seq["kind"] != KINDS.get(gesture, gesture))):
-            #: ANOTHER GESTURE UNDER WAY: its own press only continues it — a change, by its own id only (lot L4)
+                seq["kind"] in ("modify", "reduce") or seq["kind"] != KINDS.get(gesture, gesture))):
+            #: ANOTHER GESTURE UNDER WAY: its own press only continues it — a change or a reduce, by its own id only (lot
+            #: L4; Codex adversarial review of 6e8b1a89: a second tab's Reduce never takes the first one's part)
             return 409, {"say": ONE_AT_A_TIME}, []
         elif gesture == "close" and seq["kind"] != "close":
             rec = own.opened(coin) or {}
@@ -560,10 +561,16 @@ class Trading:
             if why:
                 new, say = S.undo(seq, f, why)
                 return self._put(own, new, seq, say or why)
-        elif p["step"] == S.MODIFY and seq.get("order") and self.paused(account):
+        elif p["step"] == S.MODIFY and seq.get("order"):
             #: « MODIFY ORDER » IS AN ENTRY'S CHANGE: none relayed once entries are paused (§6.6) — stopped where it stands,
-            #: within the risk confirmed
-            return self._put(own, None, seq, PAUSED)
+            #: within the risk confirmed; NONE ONCE A PART FILLED (Codex adversarial review of 6e8b1a89: the limit
+            #: replaced at its full new size beside the part held would risk more) — its rest cancelled instead
+            if self.paused(account):
+                return self._put(own, None, seq, PAUSED)
+            f = self._facts(account, p["coin"])
+            if f["position"]:
+                new, say = S.ready(seq, f)
+                return self._put(own, new, seq, say, f)
         sent = dict(seq, sent=True)
         if not own.put(sent, was=seq):
             return 409, {"say": ONE_AT_A_TIME}, []

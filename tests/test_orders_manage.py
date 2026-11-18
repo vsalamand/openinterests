@@ -261,6 +261,29 @@ def test_modify_order_filled_whole_stops_and_keeps_the_position_protected(s, whe
     assert sorted((v["tpsl"], v["pos"]) for v in s.hl_.resting.values()) == [("sl", True), ("tp", True)]
 
 
+def test_a_part_filled_before_the_limit_grows_is_never_relayed_its_rest_cancelled(s):
+    """Codex adversarial review of 6e8b1a89: the limit's growth prepared, 0.5 filled before its relay — replaced at 3, the
+    0.5 held and the 3 that can fill would risk 0.35. Read again at the relay: never sent, its rest cancelled."""
+    placed(s)
+    go(s, "modify", key="stop", price="10.1", gid="d" * 32)  # the stop moved closer
+    status, x, _ = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
+                                              "gid": "d" * 32})
+    assert x["shown"][0] == "batchModify" and x["shown"][1][0][4] == "3"     # the growth to 3, prepared
+    s.hl_.fill_rest(D("0.5"))
+    call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
+    assert all(m["action"]["modifies"][0]["order"]["s"] != "3" for m in s.hl_.sent if m["action"]["type"] == "batchModify")
+    assert play(s, "modify", key="stop", price="10.1", gid="d" * 32) == (200, {"done": True, "say": "Order not updated"})
+    assert "orig" not in str(s.hl_.resting) and s.hl_.position == D("0.5")
+
+
+def test_two_reduces_from_two_tabs_never_share_one_sequence(s):
+    """Codex adversarial review of 6e8b1a89: a second « Reduce » of its own press is « One order at a time »."""
+    held(s, size="4")
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "reduce", "part": "0.25", "shown": "4",
+                                     "gid": "1" * 32})[0] == 200
+    assert play(s, "reduce", part="0.75", shown="4", gid="2" * 32) == (409, {"say": RL.ONE_AT_A_TIME})
+
+
 def test_modify_order_is_refused_at_the_press_while_entries_are_paused_and_bounded_by_the_risk_kept(s):
     s.desk.entry_plan = lambda coin, quote: (dict(LimitDesk().entry_plan(coin, quote)[0], risk="0.45"), "")
     placed(s)
