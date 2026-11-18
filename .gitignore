@@ -65,3 +65,6 @@ data/shadow_m1c1_v2.jsonl
 data/shadow_m1c1_v2_sealed.jsonl
 data/shadow_m1c1_v2_bars.jsonl
 data/executor_*.jsonl
+
+# Playwright MCP session logs and page snapshots (local tool output, never committed)
+.playwright-mcp/
