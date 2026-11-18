@@ -125,6 +125,11 @@ class State:
                     kept.pop(coin, None)
                 else:
                     kept[coin] = record
+                    #: AND JOURNALED IN THE SAME WRITE (lot L8): an entry closed before any pass of the journal is
+                    #: never lost — with its entry order's cloid, what names its first fill
+                    got, key = doc.setdefault("journal", {}), f"{coin}@{record['at']}"
+                    cl = (was.get("cloids") or {}).get("entry") if was.get("kind") == "entry" else None
+                    got[key] = {**got.get(key, {}), **record, "coin": coin, **({"cloid": cl} if cl else {})}
             if seq is None and (was or {}).get("gid"):
                 #: EACH GESTURE'S END, THE LATEST FEW (Codex adversarial review of 112eec14: another gesture ending
                 #: meanwhile never erases this one's) — A LIST, in their order of ending: the file's keys are sorted, a
@@ -148,6 +153,26 @@ class State:
             else:
                 kept[coin] = record
             self._save(doc)
+
+    def journaled(self) -> tuple:
+        """`(entries, live)` for the journal (lot L8): each entry recorded since the journal last took them, and each
+        still opened now, `coin@at` → its record and coin; `live` the keys still opened — a position or an order kept."""
+        with _LOCK:
+            doc = self._load()
+        opened = {f"{c}@{r['at']}": dict(r, coin=c) for c, r in (doc.get("opened") or {}).items()}
+        got = dict(doc.get("journal") or {})
+        return {k: {**got.get(k, {}), **opened.get(k, {})} for k in got.keys() | opened.keys()}, set(opened)
+
+    def took(self, entries: dict) -> None:
+        """The entries the journal now holds, forgotten here — each only as it was taken: one written since stays."""
+        with _LOCK:
+            doc = self._load()
+            got = doc.get("journal") or {}
+            left = {k: r for k, r in got.items() if not (k in entries and all(entries[k].get(f) == v
+                                                                                for f, v in r.items()))}
+            if left != got:
+                doc["journal"] = left
+                self._save(doc)
 
     def ended(self, gid: str) -> tuple:
         """`(ended, what was said)` of a gesture (`put`): its page, asking again after an answer lost, is told how it

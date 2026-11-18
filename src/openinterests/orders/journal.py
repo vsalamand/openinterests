@@ -1,0 +1,160 @@
+"""A SIGNED ACCOUNT'S JOURNAL, RECONCILED READ-ONLY — trading plan, lot L8; beta Mainnet mandate rev. 3 §4.3, §6.7.
+
+The only work of the server while the user is away: it READS, it never acts. Each entry our relay placed is journaled
+in the same write as its record (`state.State.put`); here, for each account with a trade not yet reconciled, the
+account's own fills and funding at Hyperliquid — `account_history.account_fills` and `.funding`, the files Portfolio
+reads, kept once each by trade id and read on from where they stopped: the account's durable cursor — give each trade
+its fills, from its entry's (its order's cloid; a record without one, the first fill from flat on its side after its
+press) until the position is flat again. Its net is `testnet.net_result`'s; while an event is missing — its funding not
+read past its exit — it is « to reconcile », never a figure. Run at each visit (`reconcile`, the session's Portfolio
+and Journal, lot P2) and every hour in the decisions service (`hourly`), page closed. One account's files only, under
+its own folder, whatever account the thread names. HIP-3 markets (`dex:COIN`): their fills and fees recorded like any,
+their net left « to reconcile » (`hip3_funding`): the funding of a builder's DEX is lot H3's."""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import threading
+import time
+from decimal import Decimal as D
+
+from openinterests.research.momentum_breakout import account_files, account_history as AH, testnet
+
+from . import state
+
+FILE = "journal.json"
+#: WHAT IT ASKS HYPERLIQUID, ALL OF IT: `info` reads
+READS = ("userFills", "userFillsByTime", "userFunding")
+UNFILLED, NOT_FILLED, OPEN, TO_RECONCILE, RECONCILED = "unfilled", "not_filled", "open", "to_reconcile", "reconciled"
+FINAL = (NOT_FILLED, RECONCILED)
+#: AN EXIT'S FUNDING SAID ONLY ONCE READ THIS LONG AFTER IT (`account_history.funding` reads it once a minute)
+SETTLE_MS = 300_000
+#: A FILL STAMPED BY HYPERLIQUID A LITTLE BEFORE OUR CLOCK'S PRESS
+SKEW_MS = 5_000
+EVERY_S = 3_600
+_ADDRESS = re.compile(r"0x[0-9a-f]{40}")
+_GUARD, _LOCKS = threading.Lock(), {}
+_log = logging.getLogger(__name__)
+
+
+def _path(root, account: str, net: str):
+    return account_files.account_root(root, account, net) / FILE
+
+
+def trades(root, account: str, net: str) -> dict:
+    """The account's journal, `coin@at` → its trade — what Portfolio and the Journal of its session render (lot P2)."""
+    try:
+        return json.loads(_path(root, account, net).read_text()).get("trades") or {}
+    except FileNotFoundError:
+        return {}
+
+
+def _save(root, account: str, net: str, got: dict) -> None:
+    p = _path(root, account, net)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(FILE + ".tmp")
+    tmp.write_text(json.dumps({"trades": got}, sort_keys=True))
+    os.replace(tmp, p)
+
+
+def _segment(t: dict, rows: list, taken: set) -> tuple:
+    """`(its fills, flat again)`: from its entry's until its position is flat — or turned — again."""
+    side, cloid = ("B" if t["long"] else "A"), t.get("cloid") or (t.get("cloids") or {}).get("entry")
+    out, pos = [], None
+    for x in rows:
+        if x["coin"] != t["coin"] or x["tid"] in taken:
+            continue
+        if pos is None:
+            if (int(x["time"]) < int(t["at"]) - SKEW_MS or D(str(x["startPosition"])) != 0 or x["side"] != side
+                    or cloid and x.get("cloid") != cloid):
+                continue
+            pos = D(0)
+        out.append(x)
+        pos += D(str(x["sz"])) if x["side"] == "B" else -D(str(x["sz"]))
+        if pos == 0 or (pos > 0) != t["long"]:
+            return out, True
+    return out, False
+
+
+def _judge(t: dict, xs: list, flat: bool, *, live: bool, fresh: bool, funding, complete_ms, now_ms: int) -> dict:
+    if not xs:
+        #: « NOT FILLED » ONLY ON FILLS READ AFTER ITS RECORD LEFT: an unread is never « nothing happened »
+        return {"status": NOT_FILLED if fresh and not live else UNFILLED}
+    out = {"tids": sorted(x["tid"] for x in xs), "entry_ms": min(int(x["time"]) for x in xs)}
+    if not flat:
+        return dict(out, status=OPEN)
+    exit_ms = max(int(x["time"]) for x in xs)
+    missing = ("hip3_funding" if ":" in t["coin"] else "history" if complete_ms and complete_ms > int(t["at"])
+               else "funding" if funding is None or exit_ms > now_ms - SETTLE_MS else None)
+    res = testnet.net_result(xs, None if missing else funding, coin=t["coin"], stop=t["stop"], short=not t["long"])
+    out.update({k: str(v) for k, v in res.items() if v is not None}, exit_ms=exit_ms)
+    return dict(out, status=TO_RECONCILE, missing=missing) if missing else dict(out, status=RECONCILED)
+
+
+def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
+    """The account's journal, its entries taken and its trades not yet reconciled read again — nothing read when none
+    is left. A read that fails leaves each trade as it was."""
+    account = str(account).lower()
+    with _GUARD:
+        lock = _LOCKS.setdefault(account, threading.Lock())
+    with lock, account_files.account(account):
+        st = state.State(root, account, net)
+        entries, live = st.journaled()
+        got = trades(root, account, net)
+        for k, rec in entries.items():
+            if got.setdefault(k, {"status": UNFILLED})["status"] not in FINAL:
+                got[k].update(rec)
+        _save(root, account, net, got)
+        st.took(entries)                                 # after the journal holds them: a crash between takes them again
+        active = {k: t for k, t in got.items() if t["status"] not in FINAL}
+        if not active:
+            return got
+        fills = AH.account_fills(root, net, account, now_ms=now_ms, read=read)
+        if fills is None:
+            return got
+        fresh = AH._load(AH.folder(root, net) / AH.FILLS_FILE, {}).get("read_at_ms") == now_ms
+        rows = sorted({x["tid"]: x for x in fills["rows"]}.values(), key=lambda x: (int(x["time"]), abs(D(str(x["startPosition"])))))
+        taken = {tid for t in got.values() if t["status"] in FINAL for tid in t.get("tids", ())}
+        found = {}
+        for k, t in sorted(active.items(), key=lambda kt: int(kt[1]["at"])):
+            found[k] = _segment(t, rows, taken)
+            taken |= {x["tid"] for x in found[k][0]}
+        flat = any(f for _xs, f in found.values())
+        fund = AH.funding(root, net, account, now_ms=now_ms, read=read) if flat else None
+        for k, (xs, f) in found.items():
+            got[k] = {key: v for key, v in got[k].items() if key not in ("missing",)}
+            got[k].update(_judge(got[k], xs, f, live=k in live, fresh=fresh, funding=fund,
+                                 complete_ms=fills.get("complete_from_ms"), now_ms=now_ms))
+        _save(root, account, net, got)
+        return got
+
+
+def run(root, net: str, *, now_ms: int, read=None) -> dict:
+    """ONE PASS: each account of the network, its own journal — one account's failure never stops another's."""
+    out = {}
+    for folder in account_files.accounts_with_data(root, net):
+        if not _ADDRESS.fullmatch(folder.name) or not (folder / state.FILE).is_file():
+            continue
+        try:
+            out[folder.name] = {k: t["status"] for k, t in reconcile(root, folder.name, net, now_ms=now_ms,
+                                                                       read=read).items()}
+        except Exception as exc:                        # noqa: BLE001 — said, and read again next hour
+            _log.warning("journal %s: %s: %s", folder.name, type(exc).__name__, exc)
+    return out
+
+
+def hourly(root, net: str, *, every_s: float = EVERY_S, stop: "threading.Event | None" = None, clock=time.time,
+           read=None) -> threading.Thread:
+    """THE PASS AT ONCE, THEN EVERY HOUR, in a thread of the decisions service — no unit of its own."""
+    stop = stop or threading.Event()
+
+    def loop():
+        while True:
+            run(root, net, now_ms=int(clock() * 1000), read=read)
+            if stop.wait(every_s):
+                return
+    thread = threading.Thread(target=loop, name="journal", daemon=True)
+    thread.start()
+    return thread
