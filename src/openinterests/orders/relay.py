@@ -73,11 +73,18 @@ _GID = re.compile(r"[0-9a-f]{16,64}")
 
 
 def network(environ=None) -> "str | None":
-    """`OI_TRADING`: unset, no trading (None); `testnet`; anything else — Mainnet included — refused."""
+    """`OI_TRADING`: unset, no trading (None); `testnet`; anything else — Mainnet included — refused. ONE NETWORK
+    (security review 2026-11-18, I4): the one the desk reads its book, its quotes and its folders on (`OI_NETWORK`,
+    `network.current`), else no start — never figures read on one network sent to the other. The signer's page is
+    served for this same network (`signer.files`)."""
     import os
-    got = (os.environ if environ is None else environ).get(ENV)
+    from openinterests.research.momentum_breakout import network as N
+    env = os.environ if environ is None else environ
+    got = env.get(ENV)
     if got and got != "testnet":
         raise ValueError(f"{ENV}={got!r}: testnet only — Mainnet trading is not built, it needs its own GO")
+    if got and env.get(N.ENV) != got:
+        raise ValueError(f"{ENV}={got!r} and {N.ENV}={env.get(N.ENV)!r}: trading on the network the desk reads only")
     return got or None
 
 
@@ -274,6 +281,12 @@ class Trading:
     def _ms(self) -> int:
         return int(self.clock() * 1000)
 
+    def _trader(self) -> "str | None":
+        """The account whose trader this service drives, as its state on the trading network names it, lower-cased."""
+        from openinterests.research.momentum_breakout.account_files import configured
+        got = configured(self.root, self.net)
+        return got.lower() if isinstance(got, str) else None
+
     def _state(self, account: str) -> state.State:
         return _Timed(state.State(self.root, account, self.net), self._phase)
 
@@ -326,6 +339,10 @@ class Trading:
             record = store.record(key) if key else None
         if record is None:
             return (401, {"say": "Not signed in."}, []), None
+        if record["address"] == self._trader():
+            #: THE ACCOUNT WHOSE TRADER THIS SERVICE DRIVES KEEPS TODAY'S PATH (security review 2026-11-18, M4): never an
+            #: agent of its own beside its trader's, never a signed action
+            return (403, {"say": "Not available for this account."}, []), None
         account, own = record["address"], self._state(record["address"])
         try:
             with self.reading():

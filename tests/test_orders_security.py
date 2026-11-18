@@ -7,10 +7,14 @@ it is served, the step marked sent before the action leaves; a step prepared aga
 its read-back. A page script that signs what it is given and posts it to Hyperliquid itself gets ONE entry, checked."""
 from __future__ import annotations
 
+import json
 from decimal import Decimal as D
+
+import pytest
 
 from openinterests.orders import relay as RL
 from openinterests.orders import sequences as SQ
+from openinterests.orders import signer as SG
 from tests.test_orders_relay import A, call, fetch, sign, t  # noqa: F401 — the fixture
 from tests.test_orders_sequences import own, run, s, step  # noqa: F401 — the fixture
 
@@ -89,3 +93,66 @@ def test_i1_the_page_s_loop_still_places_an_entry_each_step_next_prepared_by_the
     assert [p["action"]["type"] for p in s.hl_.sent] == ["updateLeverage", "order", "order"]
     assert s.hl_.position == D("1.5") and s.desk.asked == [("AVAX", "q1")]
     assert SQ.ENTRY == "entry"
+
+
+# -- I4: one network ---------------------------------------------------------------------------------------------------
+
+
+def test_i4_trading_starts_only_on_the_network_the_desk_reads():
+    """Security review 2026-11-18, I4: `OI_NETWORK` (the desk's book, quotes, folders) and `OI_TRADING` (where actions
+    go) were never compared — figures read on one network sent to the other. One network, or no start."""
+    assert RL.network({}) is None and RL.network({"OI_NETWORK": "mainnet"}) is None
+    assert RL.network({"OI_TRADING": "testnet", "OI_NETWORK": "testnet"}) == "testnet"
+    for env in ({"OI_TRADING": "testnet"}, {"OI_TRADING": "testnet", "OI_NETWORK": "mainnet"},
+                {"OI_TRADING": "mainnet", "OI_NETWORK": "mainnet"}):
+        with pytest.raises(ValueError):
+            RL.network(env)
+
+
+def test_i4_the_signer_is_served_for_that_network_and_no_other_setting(monkeypatch):
+    """The signer's network was a third setting (`serve(…, mainnet=False)`): it is now the trading network itself —
+    none configured, or two networks, no signer page."""
+    app = "http://localhost:8786"
+    monkeypatch.delenv("OI_TRADING", raising=False)
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    with pytest.raises(ValueError):
+        SG.files(app)
+    monkeypatch.setenv("OI_TRADING", "testnet")
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    with pytest.raises(ValueError):
+        SG.files(app)
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    page = SG.files(app)["/"][1].decode()
+    assert 'data-app="http://localhost:8786" data-mainnet="false"' in page
+
+
+# -- M3: the signer's origin -------------------------------------------------------------------------------------------
+
+
+def test_m3_the_signer_s_origin_is_https_on_another_host_outside_this_machine():
+    app = "https://app.example.com"
+    assert SG.origin({"OI_SIGNER_ORIGIN": "https://signer.example.com", "OI_PUBLIC_ORIGIN": app}) == \
+        "https://signer.example.com"
+    for bad in ("http://signer.example.com", "https://app.example.com:8443", "https://app.example.com",
+                "http://localhost:8785"):
+        with pytest.raises(ValueError):
+            SG.origin({"OI_SIGNER_ORIGIN": bad, "OI_PUBLIC_ORIGIN": app})
+    local = "http://localhost:8786"                              # this Mac's scenes: two ports of one machine
+    assert SG.origin({"OI_SIGNER_ORIGIN": "http://localhost:8785", "OI_PUBLIC_ORIGIN": local}) == "http://localhost:8785"
+    with pytest.raises(ValueError):
+        SG.origin({"OI_SIGNER_ORIGIN": local, "OI_PUBLIC_ORIGIN": local})
+
+
+# -- M4: the trader's account ------------------------------------------------------------------------------------------
+
+
+def test_m4_the_trader_s_account_is_refused_on_every_signed_route(t):  # noqa: F811
+    """Security review 2026-11-18, M4: the account whose trader this service drives keeps today's path — never an agent
+    of its own beside its trader's, never a signed action."""
+    (t.root / "testnet").mkdir(parents=True, exist_ok=True)
+    (t.root / "testnet" / "state.json").write_text(json.dumps({"account": "0x" + A[2:].upper()}))
+    for path in (RL.AGENT_PATH, RL.NOSTOP_PATH):
+        assert call(t, path, method="GET")[0] == 403, path
+    for path in (RL.APPROVAL_PATH, RL.APPROVE_PATH, RL.PREPARE_PATH, RL.RELAY_PATH):
+        assert call(t, path, {"coin": "AVAX", "agent": "0x" + "c3" * 20})[0] == 403, path
+    assert call(t, RL.AGENT_PATH, method="GET", who="B")[0] == 200 and t.hl_.sent == []

@@ -406,9 +406,9 @@ def test_nonces_never_repeat_across_a_restart_even_when_the_clock_goes_back(t, t
 
 
 def test_trading_is_testnet_only_and_the_signer_never_the_app_s_origin():
-    assert RL.network({}) is None and RL.network({"OI_TRADING": "testnet"}) == "testnet"
+    assert RL.network({}) is None and RL.network({"OI_TRADING": "testnet", "OI_NETWORK": "testnet"}) == "testnet"
     with pytest.raises(ValueError):
-        RL.network({"OI_TRADING": "mainnet"})
+        RL.network({"OI_TRADING": "mainnet", "OI_NETWORK": "mainnet"})
     with pytest.raises(ValueError):
         RL.Trading(".", net="mainnet", signer=SIGNER, hl=None)
     app = "http://localhost:8786"
@@ -423,7 +423,7 @@ def test_the_signer_is_the_bundle_built_framed_by_the_app_alone():
     assert "eval(" not in (SG.HERE / "signer.js").read_text()
     csp = dict(SG.headers("http://localhost:8786"))["Content-Security-Policy"]
     assert "frame-ancestors http://localhost:8786;" in csp and "connect-src http://localhost:8786;" in csp
-    page = SG.files("http://localhost:8786", False)["/"][1].decode()
+    page = SG.files("http://localhost:8786", {"OI_TRADING": "testnet", "OI_NETWORK": "testnet"})["/"][1].decode()
     assert 'data-app="http://localhost:8786" data-mainnet="false"' in page and "<script>" not in page
 
 

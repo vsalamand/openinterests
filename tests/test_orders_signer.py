@@ -59,7 +59,9 @@ def shown(a):
 
 
 @pytest.fixture
-def scene(browser):
+def scene(browser, monkeypatch):
+    monkeypatch.setenv("OI_TRADING", "testnet")                  # the signer's network, the trading one (I4)
+    monkeypatch.setenv("OI_NETWORK", "testnet")
     app, sig, third = (f"http://localhost:{p}" for p in (_free(), _free(), _free()))
     prepared, servers = {}, [SG.serve(int(sig.rsplit(":", 1)[1]), app)]
 

@@ -41,7 +41,7 @@ def stack(tmp_path, monkeypatch):
     sl = _serve_local()
     port, api, sport = _free(), _free(), _free()
     origin, signer = f"http://localhost:{port}", f"http://localhost:{sport}"
-    env = {"OI_ACCOUNT_MODE": "session", "OI_PUBLIC_ORIGIN": origin, "OI_NETWORK": "testnet",
+    env = {"OI_ACCOUNT_MODE": "session", "OI_PUBLIC_ORIGIN": origin, "OI_NETWORK": "testnet", "OI_TRADING": "testnet",
            "OI_SESSION_STORE": str(tmp_path / "account-sessions.json")}
     for k, v in env.items():
         monkeypatch.setenv(k, v)
