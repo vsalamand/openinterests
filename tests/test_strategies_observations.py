@@ -137,6 +137,31 @@ def test_an_account_s_unreadable_version_never_stops_the_judges_nor_reaches_the_
     engine.observed_documents(root)
 
 
+def test_an_account_s_active_strategy_gives_ideas_and_they_leave_with_its_archive(root, monkeypatch):
+    """Plan A6, lot 4: another account's active strategy is judged for everybody (`summaries`, every page's ideas);
+    archived, its ideas leave with it — an ended one too: out of Ideas' « Ended », its card « Idea not found »."""
+    from openinterests.research.momentum_breakout import pages
+    from openinterests.research.strategies import ideas_page
+    from tests.test_ideas_judge import C, _doc, _reading, _spot_bid
+    with af.serving(B):
+        store.observe(root, "b-simple", now=NOW)
+    assert "b-simple" in {s["id"] for s in ideas.summaries(root)}
+    idea, why = ideas.judge(dict(_doc(0), id="b-simple"), _reading(coin="X"), _spot_bid(), sz=2)
+    assert why == ""
+    t = idea["judged_at_ms"]
+    idea["end"] = {"reason": ideas.TARGET, "at_ms": t + 60_000}
+    ideas.save(root, {"ideas": {idea["id"]: idea}, "judged": {}, "how": {}}, now_ms=t)
+    monkeypatch.setattr(ideas_page, "_listing", lambda root, now_ms: None)
+    with af.common():
+        assert pages.requested(root, idea["id"], "X")[0] == pages.ENDED
+        assert [i["id"] for i in ideas_page.read(root, t + 120_000)["ended"]] == [idea["id"]]
+    with af.serving(B):
+        store.archive(root, "b-simple", now=NOW)
+    with af.common():
+        assert pages.requested(root, idea["id"], "X")[0] == pages.UNKNOWN
+        assert ideas_page.read(root, t + 120_000)["ended"] == []
+
+
 def test_a_torn_observation_line_is_skipped_and_said_the_judge_and_the_trader_go_on(root, caplog):
     with af.serving(B):
         store.observe(root, "b-simple", now=NOW)

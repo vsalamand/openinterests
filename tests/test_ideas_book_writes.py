@@ -472,3 +472,52 @@ def test_a_book_not_read_without_records_is_an_empty_book_as_before(tmp_path):
     (tmp_path / ideas.DIR / ideas.FILE).write_text("{half")
     assert ideas.recover(tmp_path) == ideas.load(tmp_path) == {"ideas": {}, "judged": {}, "how": {}}
     assert (tmp_path / ideas.DIR / ideas.FILE).read_text() == "{half"
+
+
+# -- the pass's three corrections of cost (plan A6, lot 7, simplified 2026-11-17) ---------------------------------------
+
+def test_a_pass_reads_the_book_by_market_once_never_the_whole_book_per_market(tmp_path, monkeypatch):
+    """The book was walked whole twice for each market (`update`): with a hundred accounts' strategies, ideas × markets.
+    It is indexed by market once, at the pass's start, and kept with the ideas born — the same ideas at the end."""
+    former = _former(_start(tmp_path / "former"))
+    root = _start(tmp_path / "now")
+    calls = []
+    real = ideas.by_coin
+    monkeypatch.setattr(ideas, "by_coin", lambda book: (calls.append(1), real(book))[1])
+    j = _judge(root)
+    for coin, r, _row, t in _markets():
+        j(coin, r, {}, t)
+    j.flush()
+    assert len(calls) == 1
+    assert _section(_file(root), "ideas") == _section(former[-1], "ideas")
+    assert j.index == real(j.book)
+
+
+def test_the_closes_judged_are_forgotten_with_the_ideas_of_their_age(tmp_path):
+    """`judged` and `how` were never purged: a strategy archived or deleted, a market delisted, kept for ever."""
+    old, recent = T0 - ideas.KEEP_ENDED_MS - 1, T0 - H4
+    how = {"close_ms": old, "at_ms": old, "version": 1, "unit": "4h"}
+    ideas.save(tmp_path, {"ideas": {}, "judged": {"gone|X": old, "kept|X": recent},
+                          "how": {"gone|X": how, "kept|X": dict(how, close_ms=recent)}}, now_ms=T0)
+    got = ideas.load(tmp_path)
+    assert got["judged"] == {"kept|X": recent} and list(got["how"]) == ["kept|X"]
+
+
+def test_a_close_past_its_pass_is_counted_by_strategy_for_the_journal(tmp_path):
+    """A close no pass judged in time is lost (`COVER_MS`): the judge counts it by strategy, the facts pass says it."""
+    j = _judge(_start(tmp_path))
+    late = C + 2 * H
+    j("A", _reading(coin="A", at=late), {}, late)
+    assert j.late == {d["id"]: 1 for d in DOCS}
+
+
+def test_the_facts_pass_s_hook_carries_the_closes_it_lost(tmp_path, monkeypatch):
+    """Codex code review of 33e3a050: the facts pass reads the count on the hook `_ideas` returns, not on the judge."""
+    script = _script()
+    _start(tmp_path)
+    monkeypatch.setattr(ideas, "install", lambda root, now_iso: [])
+    monkeypatch.setattr(ideas, "active", lambda root: DOCS)
+    hook = script._ideas(tmp_path, now_ms=T0, pacer=None)
+    late = C + 2 * H
+    hook("A", _reading(coin="A", at=late), {}, late)
+    assert hook.late == {d["id"]: 1 for d in DOCS}

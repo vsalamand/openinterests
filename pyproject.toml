@@ -41,6 +41,9 @@ markers = [
     "journey: an essential journey's behaviour in a real browser, run by the CI's journeys lane",
     # LA VOLATILITÉ RÉELLE — les scènes ont des marchés calmes (`tests/conftest.py`) ; un test qui lit les
     # bougies journalières gardées pour la taille d'un ordre le dit.
+    # LES TESTS LOURDS (Vincent, 2026-11-18) — joués chaque nuit (browser-nightly.yml, job `heavy`) et, avant merge,
+    # par toute PR qui touche leur périmètre (tests.yml, étape « Decide the lane ») ; hors périmètre, la PR ne les paie pas.
+    "heavy: a slow test of the mutation tooling or of the Markets facts pass; nightly, and in a PR touching its perimeter",
     "real_volatility: reads the kept Daily candles for an order's size instead of the scenes' quiet markets",
     "real_account: no scene account: a personal file is reachable only under the account the code names",
     "part_unwaited: reads a common page as it opens, before its account's part is in place (plan A3, lot 2)",

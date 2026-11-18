@@ -86,9 +86,12 @@ def read(root, now_ms: int) -> dict:
         #: ITS STRATEGY SWITCHED OFF, NOT YET WRITTEN BY A PASS: « Strategy off » at the register's moment
         off_now = [mb_pages.end_known(root, i) for i in book["ideas"].values() if not i.get("end") and i["strategy"] not in on
                    and ideas.receivable(i["close_ms"], i.get("judged_at_ms") or i["close_ms"])]
+        #: AN ARCHIVED OR DELETED STRATEGY'S IDEAS LEAVE WITH IT (amendment 3.3; plan A6, lot 4): ended ones too
+        from openinterests.research.momentum_breakout import idea_list
+        public = idea_list.public(root)
         ended = sorted([i for i in ideas.ended(book, since_ms=int(now_ms) - DAY)
                         + [i for i in off_now if (i["end"]["at_ms"] or -1) >= int(now_ms) - DAY]
-                        if i["id"] not in gone and (got is None or i["coin"] in got)],
+                        if i["id"] not in gone and (got is None or i["coin"] in got) and i["strategy"] in public],
                        key=lambda i: (-int(i["end"]["at_ms"]), i["coin"], i["strategy"]))
     except Exception:                                   # noqa: BLE001 — unread: no section, never a false end
         ended = []
