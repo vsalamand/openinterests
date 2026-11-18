@@ -246,8 +246,10 @@ def test_the_wiring_guard_sees_every_form_of_import():
 
 
 #: WIRED THROUGH ONE DOOR (trading plan, lot L1): the decisions service's routes (`orders.relay`), and the command that
-#: serves the Testnet scene on this Mac — no trader, no other service, nothing under deploy/
-WIRED = {"openinterests.research.momentum_breakout.web_decide", "scripts.wallet.serve_local"}
+#: serves the Testnet scene on this Mac — no trader, no other service, nothing under deploy/; lot L8: the decisions
+#: service's hourly journal pass (`orders.journal`, read only, its own test of imports)
+WIRED = {"openinterests.research.momentum_breakout.web_decide", "scripts.wallet.serve_local",
+         "openinterests.research.machine.l4.service"}
 
 
 def test_the_builders_are_wired_to_the_desk_s_routes_only():

@@ -895,6 +895,10 @@ class Service:
             if self._web_port:
                 from ...momentum_breakout import web_decide
                 web_decide.serve(self.web, self._web_port)
+            if getattr(self.web, "trading", None):
+                #: SIGNED TRADING SERVED: ITS JOURNAL RECONCILED EVERY HOUR, page closed, read only (lot L8)
+                from openinterests.orders import journal
+                journal.hourly(self._momentum, self.web.trading.net)
             while not self._arret:
                 #: UNE PRESSION TELEGRAM N'A PAS DE REQUÊTE : le compte configuré, celui du négociant (lot L2)
                 with account_files.account(account_files.configured(self._momentum)):
