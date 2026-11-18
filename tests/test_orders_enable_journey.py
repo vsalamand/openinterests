@@ -339,6 +339,18 @@ def test_move_stop_move_target_and_reduce_on_a_signed_position_by_today_s_window
     p.reload()
     _head(p, "Long")
     sent = len(stack.hl.sent)
+    #: A VALUE OF THE PAGE NEVER BECOMES MARKUP (security review of 509f0bde, DOM XSS): a coin, a size, a part written as
+    #: markup into the review are shown as text — no element injected, no handler run
+    bad = '"><img src=x onerror="window.__oiX=1">'
+    p.evaluate("b => { const P = document.querySelector('#oiprep'); P.dataset.coin = b; P.dataset.size = b; }", bad)
+    p.click('#oiprep [data-wz="reduce"]')
+    p.evaluate("b => { document.querySelector('.wz .wzp button.on').dataset.v = b; }", bad)
+    p.click(".wz .wzf .go")
+    p.wait_for_selector('.wz .wzf [data-oi-reduce]')
+    assert not p.query_selector(".wz img") and p.evaluate("window.__oiX") is None and bad in p.inner_text(".wz .wzc")
+    p.click(".wz .wzf .no")
+    p.reload()
+    _head(p, "Long")
     for keep in (True, False):
         #: ITS PART, THEN ITS REVIEW AS THE TRADER'S (Codex adversarial review of 509f0bde): Next sends nothing
         p.click('#oiprep [data-wz="reduce"]')
