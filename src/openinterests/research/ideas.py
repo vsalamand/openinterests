@@ -25,6 +25,7 @@ import logging
 
 import json
 import os
+import threading
 from dataclasses import replace
 from decimal import ROUND_DOWN, ROUND_UP, Decimal as D
 from pathlib import Path
@@ -441,17 +442,204 @@ def _unit_close(unit: str, at_ms: int) -> int:
     return int(at_ms) // STEP[unit] * STEP[unit]
 
 
+# -- the Builder's Check: a filter over the table the facts pass keeps ---------------------------------------------
+
+#: THE CHECK'S TABLE (Vincent, 2026-11-18: « transformer ça en sorte de filtre d'un jeu de données existant, pas en
+#: process de calcul »): each market's row of Markets' facts at its instant and its Trigger at each unit's close then,
+#: written by the hourly facts pass as it values the markets (`Table`); the Check filters it (`diagnose`)
+TABLE = Path("markets-facts") / "check-table.json"
+TABLE_SCHEMA = "check-table/1"
+#: WRITTEN EVERY `TABLE_EVERY` MARKETS AND AT THE PASS'S END: the Check at most that many markets behind the pass (« on
+#: n'est pas obligé d'utiliser les données les plus fraîches pour un check »), the pass's time spared
+TABLE_EVERY = 25
+#: THE CONDITIONS THE BUILDER OFFERS, judged on the market's row alone (`evaluate._data`)
+ROW_ELEMENTS = frozenset({"m.reading", "m.data", "m.level"})
+#: THE TABLES READ, ONE PER ROOT: {path: ((inode, mtime, size), table)} — read again once the pass has replaced it
+_TABLES: dict = {}
+_TABLES_LOCK = threading.Lock()
+
+
+def _enc(x):
+    """A row of Markets' facts as JSON keeps it: its numbers as their text, exactly."""
+    if isinstance(x, dict):
+        return {k: _enc(v) for k, v in x.items()}
+    return str(x) if isinstance(x, D) else x
+
+
+def _dec(x, key=None):
+    """`_enc`'s row read back: every text a number but the market's type."""
+    if isinstance(x, dict):
+        return {k: _dec(v, k) for k, v in x.items()}
+    return D(x) if isinstance(x, str) and key != "type" else x
+
+
+def _line(coin: str, daily, four, row: dict, t: int) -> dict:
+    """ONE MARKET'S LINE OF THE TABLE at its instant `t`: its row of Markets' facts; for each unit, its last candle's
+    close as read at the unit's close then (`at`, None when not read) and the Trigger the Builder offers there — Long and
+    Short, over each N — judged by the judge's own rule (`evaluate.judge`): « hold », « no », « no_data »."""
+    from openinterests.research.strategies import starting
+    trigger = {}
+    for unit, w in WINDOW.items():
+        r = ev.Reading(coin=coin, signal_candle_ms=t // (4 * H) * (4 * H) - 4 * H, at_ms=t, daily=daily,
+                       four_hours=four, candles={"1h": []}, closed_at_ms=_unit_close(unit, t // H * H))
+        f = ev._Facts(r, True)
+        got = f.candles(w)
+        trigger[unit] = {"at": None if isinstance(got, str) else got[1]}
+        for d in ("long", "short"):
+            trigger[unit][d] = {}
+            for n in starting.TRIGGER_N:
+                c = starting._trigger(d, w)
+                c["params"]["n"] = n
+                st = ev.judge(c, r, f).state
+                trigger[unit][d][n] = "hold" if st == ev.PASS else "no" if st == ev.FAIL else "no_data"
+    return {"row": _enc(row), "trigger": trigger}
+
+
+class Rows:
+    """Each market's row of Markets' facts as Markets builds it (`columns.facts`), on the capture current at the market's
+    instant — read again once it is no longer current; the last row kept, so that the table and the judge build it once
+    a market."""
+
+    def __init__(self, latest, bases_at):
+        self.latest, self.bases_at = latest, bases_at
+        self.cap = self.bases = None
+        self._last = None
+
+    def _capture(self, t: int):
+        from openinterests.research.momentum_breakout import columns
+        if self.cap is None or columns.is_stale(self.cap, t + 60_000):
+            self.cap = self.latest(t)
+            self.bases = self.bases_at(t)
+        return self.cap
+
+    def row(self, coin: str, got: dict, t: int) -> dict:
+        from openinterests.research.momentum_breakout import columns
+        if self._last is not None and self._last[0] == (coin, t) and self._last[1] is got:
+            return self._last[2]
+        cap = self._capture(t) or {}
+        one = dict(cap, ctx={coin: cap["ctx"][coin]}) if coin in (cap.get("ctx") or {}) else dict(cap, ctx={})
+        row = columns.facts(one, self.bases, {"markets": {coin: got}, "at": {coin: t}}, now_ms=t).get(coin) or {}
+        self._last = ((coin, t), got, row)
+        return row
+
+
+def tabulate(root) -> dict:
+    """THE TABLE FROM WHAT THE PASS KEPT — its facts, the captures, the kept candles —, as the Check read them before the
+    pass wrote the table: until its first write, and to start it."""
+    from openinterests.market import capture
+    from openinterests.market import daily_cache, markets_facts as mf
+    from openinterests.research.momentum_breakout import columns
+    kept = mf.load(root)
+    rows = Rows(lambda t: capture.latest(root, now_ms=t),
+                lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()})
+    at = {c: int(t) for c, t in (kept.get("at") or {}).items() if t}
+    lines = {}
+    for coin, got in sorted((kept.get("markets") or {}).items()):
+        t = at.get(coin)
+        if not t:
+            continue
+        four = (mf._load(root, coin, "4h") or {}).get("rows") or "its 4h candles not kept"
+        daily = (daily_cache._load(root, coin) or {}).get("rows") or "its Daily candles not kept"
+        lines[coin] = _line(coin, daily, four, rows.row(coin, got, t), t)
+    return {"schema": TABLE_SCHEMA, "at": at, "lines": lines}
+
+
+def _decoded(doc_) -> dict:
+    """A table as written, its rows read back; ValueError when it is not a whole table of this schema."""
+    if not isinstance(doc_, dict) or doc_.get("schema") != TABLE_SCHEMA:
+        raise ValueError("not a check table of this schema")
+    try:
+        return {"at": {c: int(t) for c, t in doc_["at"].items()},
+                "lines": {c: {"row": _dec(v["row"]), "trigger": v["trigger"]} for c, v in doc_["lines"].items()}}
+    except (KeyError, TypeError, AttributeError, ArithmeticError) as exc:
+        raise ValueError(f"a line not whole: {exc}") from None
+
+
+def _parsed(data: bytes) -> dict:
+    return _decoded(json.loads(data))
+
+
+def _written(root) -> "dict | None":
+    """The table as the pass last wrote it, untouched; None when there is none or it is not whole."""
+    try:
+        doc_ = json.loads((Path(root) / TABLE).read_bytes())
+        _decoded(doc_)
+        return doc_
+    except (OSError, ValueError):
+        return None
+
+
+def table(root) -> dict:
+    """THE TABLE THE CHECK FILTERS: the one the pass wrote, read once and kept until the pass replaces it (its inode,
+    time and size); one missing or not whole — never served — is the kept data's, read now (`tabulate`), never kept."""
+    p = Path(root) / TABLE
+    try:
+        with open(p, "rb") as f:
+            st = os.fstat(f.fileno())
+            key = (st.st_ino, st.st_mtime_ns, st.st_size)
+            with _TABLES_LOCK:
+                got = _TABLES.get(str(p))
+            if got is not None and got[0] == key:
+                return got[1]
+            data = f.read()
+        tab = _parsed(data)
+    except FileNotFoundError:
+        return _decoded(tabulate(root))
+    except (OSError, ValueError):
+        logging.getLogger(__name__).exception("the Check's table not read: the kept data read instead")
+        return _decoded(tabulate(root))
+    with _TABLES_LOCK:
+        _TABLES[str(p)] = (key, tab)
+    return tab
+
+
+class Table:
+    """THE CHECK'S TABLE, AS THE FACTS PASS VALUES THE MARKETS (`markets_facts.run`'s `on_valued`): the last one written
+    — or the kept data's (`tabulate`) — for the markets of the universe; each market valued, its instant and its line
+    (none when it has no fact, as the facts document); written whole every `TABLE_EVERY` markets and at the pass's end
+    (`write`), through a file of its own then renamed — never a table half written under its name."""
+
+    def __init__(self, root, coins, *, rows: Rows):
+        self.root, self.rows, self.n = root, rows, 0
+        prev = _written(root) or tabulate(root)
+        coins = set(coins)
+        self.at = {c: int(t) for c, t in prev["at"].items() if c in coins}
+        self.lines = {c: v for c, v in prev["lines"].items() if c in coins}
+
+    def __call__(self, coin: str, r: ev.Reading, got: dict, t: int) -> None:
+        #: ITS LINE FIRST: a line that fails leaves the market's former line and instant together, never the one under
+        #: the other's instant
+        line = _line(coin, r.daily, r.four_hours, self.rows.row(coin, got, t), int(t)) if got else None
+        self.at[coin] = int(t)
+        if line is not None:
+            self.lines[coin] = line
+        else:
+            self.lines.pop(coin, None)
+        self.n += 1
+        if self.n % TABLE_EVERY == 0:
+            self.write()
+
+    def write(self) -> None:
+        p = Path(self.root) / TABLE
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+        try:
+            tmp.write_text(json.dumps({"schema": TABLE_SCHEMA, "at": self.at, "lines": self.lines},
+                                      separators=(",", ":")))
+            os.replace(tmp, p)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
 def diagnose(root, fields: dict, *, now_ms: int) -> dict:
     """THE BUILDER'S DIAGNOSTIC (D4, the mockup validated as the direction by Vincent, 2026-11-13; Conditions → Trigger
-    since Context and Setup are one part): at any time, on what the hourly pass kept — each market's facts at its
-    instant, its kept candles —, the markets over the strategy's volume floor; those whose Conditions hold, don't, or
-    lack a figure; of those that hold, the Trigger at the unit's last close — the judge's own (`judge`). `{"markets",
-    "data_ms": [first, last] instants of the data, "close_ms", "conditions", "trigger", "list": [{coin, trigger}]}`.
-    No idea created, nothing saved, nothing read from the network; rules outside the parts said (`{"say"}`)."""
-    from dataclasses import replace
-    from openinterests.market import capture
-    from openinterests.research.momentum_breakout import columns
-    from openinterests.market import daily_cache, markets_facts as mf
+    since Context and Setup are one part): at any time, a filter over the table the hourly pass kept (`table`) — each
+    market's row of facts at its instant, its Trigger at each unit's close —: the markets over the strategy's volume
+    floor; those whose Conditions hold, don't, or lack a figure; of those that hold, the Trigger at the unit's last close
+    — the judge's own (`judge`). `{"markets", "data_ms": [first, last] instants of the data, "close_ms", "conditions",
+    "trigger", "list": [{coin, trigger}]}`. No idea created, nothing saved, nothing read from the network, nothing
+    computed again from the captures or the candles; rules outside the parts said (`{"say"}`)."""
+    from openinterests.market import markets_facts as mf
     from openinterests.research.strategies import starting
     try:
         rules = starting.simple_rules(fields)
@@ -461,40 +649,37 @@ def diagnose(root, fields: dict, *, now_ms: int) -> dict:
     comp, uni = d["result"]["composition"], d["selection"]["universe"]
     unit = comp["configuration"]["timeframe"]
     conds = [c for c in d["selection"]["criteria"] if c.get("role") != "setup" and c.get("enabled") is not False]
-    kept = mf.load(root)
-    j = Judge.__new__(Judge)
-    j.latest = lambda t: capture.latest(root, now_ms=t)
-    j.bases_at = lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()}
-    j.cap = j.bases = None
+    if any(c["element"] not in ROW_ELEMENTS for c in conds):
+        return {"say": "a Condition outside Data's readings, measures and levels"}
+    trig_c = next(c for c in d["selection"]["criteria"] if c.get("role") == "setup")
+    n = trig_c["params"]["n"]
+    tab = table(root)
     cond = {"hold": 0, "no": 0, "no_data": 0}
     trig = {"hold": 0, "no": 0, "no_data": 0}
-    trig_c = next(c for c in d["selection"]["criteria"] if c.get("role") == "setup")
-    at_of = {c: int(t) for c, t in (kept.get("at") or {}).items() if t}
+    at_of = tab["at"]
     #: ONE CLOSE FOR THE PANEL, NEVER A MARKET'S OLDER ONE UNDER ITS NAME (independent review of 536b91b2): the unit's
     #: last close by the newest fresh facts; a market read before it has no trigger said at it; facts older than Markets'
     #: freshness (`markets_facts.FRESH_MS`) are no data, never « now »
     fresh = [t for t in at_of.values() if now_ms - t <= mf.FRESH_MS]
     close_ms = _unit_close(unit, max(fresh) // H * H) if fresh else _unit_close(unit, now_ms // H * H)
+    floor = D(uni["notional_24h_floor"])
     out, ats = [], []
-    for coin, got in sorted((kept.get("markets") or {}).items()):
+    for coin, line in sorted(tab["lines"].items()):
         t = at_of.get(coin)
         if not t:
             continue
-        row = j.row(coin, got, t)
+        row = line["row"]
         vol = row.get("volume")
-        if vol is not None and D(str(vol)) < D(uni["notional_24h_floor"]):
+        if vol is not None and D(str(vol)) < floor:
             continue                                    # under its volume floor: not one of its markets
         if now_ms - t > mf.FRESH_MS or vol is None:
             cond["no_data"] += 1
             continue
         ats.append(t)
-        four = (mf._load(root, coin, "4h") or {}).get("rows") or "its 4h candles not kept"
-        daily = (daily_cache._load(root, coin) or {}).get("rows") or "its Daily candles not kept"
-        r = ev.Reading(coin=coin, signal_candle_ms=t // (4 * H) * (4 * H) - 4 * H, at_ms=t, daily=daily,
-                       four_hours=four, candles={"1h": []}, closed_at_ms=t // H * H)
-        own = _unit_close(unit, r.closed_at_ms)
-        rc = replace(r, closed_at_ms=own, markets=row)
-        states = [ev.judge(c, rc).state for c in conds]
+        own = _unit_close(unit, t // H * H)
+        r = ev.Reading(coin=coin, signal_candle_ms=t // (4 * H) * (4 * H) - 4 * H, at_ms=t, closed_at_ms=own,
+                       markets=row)
+        states = [ev.judge(c, r).state for c in conds]
         if any(x == ev.FAIL for x in states):
             cond["no"] += 1
             continue
@@ -504,12 +689,8 @@ def diagnose(root, fields: dict, *, now_ms: int) -> dict:
         cond["hold"] += 1
         #: THE TRIGGER ALONE (finding 6): its close against its level at the panel's close — a plan the judge would
         #: refuse is not « no trigger »
-        k = "no_data"
-        if own == close_ms:
-            candles = ev._Facts(rc, True).candles(WINDOW[unit])
-            if not isinstance(candles, str) and candles[1] == close_ms:
-                st = ev.judge(trig_c, rc, ev._Facts(rc, True)).state
-                k = "hold" if st == ev.PASS else "no" if st == ev.FAIL else "no_data"
+        at_unit = line["trigger"][unit]
+        k = at_unit[comp["direction"]][n] if own == close_ms and at_unit["at"] == close_ms else "no_data"
         trig[k] += 1
         out.append({"coin": coin, "trigger": k})
     order = {"hold": 0, "no": 1, "no_data": 2}
@@ -578,10 +759,11 @@ class Judge:
     forgotten — and at the pass's end (`flush`); the market's row of Markets' facts built as Markets builds it
     (`columns.facts`), on the capture current at the market's instant."""
 
-    def __init__(self, root, docs: list, *, sizes, latest, bases_at, now_ms: int):
+    def __init__(self, root, docs: list, *, sizes, latest=None, bases_at=None, now_ms: int, rows: "Rows | None" = None):
         self.root, self.docs, self.sizes = root, docs, sizes
-        self.latest, self.bases_at = latest, bases_at
-        self.book, self.cap, self.bases = recover(root), None, None
+        #: THE ROWS THE CHECK'S TABLE BUILDS TOO (`Rows`): each market's built once a pass
+        self.rows = rows or Rows(latest, bases_at)
+        self.book = recover(root)
         self.born, self.ended = [], []
         #: THE BOOK BY MARKET, ONCE A PASS (plan A6, lot 7); THE CLOSES NOT JUDGED, PAST THEIR PASS: {strategy: markets}
         self.index, self.late = by_coin(self.book), {}
@@ -590,18 +772,8 @@ class Judge:
         #: market failed midway, or a write refused: as when the book was written after each market)
         self.due, self.gone, self.behind = None, frozenset(), False
 
-    def _capture(self, t: int):
-        from openinterests.research.momentum_breakout import columns
-        if self.cap is None or columns.is_stale(self.cap, t + 60_000):
-            self.cap = self.latest(t)
-            self.bases = self.bases_at(t)
-        return self.cap
-
     def row(self, coin: str, got: dict, t: int) -> dict:
-        from openinterests.research.momentum_breakout import columns
-        cap = self._capture(t) or {}
-        one = dict(cap, ctx={coin: cap["ctx"][coin]}) if coin in (cap.get("ctx") or {}) else dict(cap, ctx={})
-        return columns.facts(one, self.bases, {"markets": {coin: got}, "at": {coin: t}}, now_ms=t).get(coin) or {}
+        return self.rows.row(coin, got, t)
 
     def __call__(self, coin: str, r: ev.Reading, got: dict, t: int) -> None:
         def sz():
