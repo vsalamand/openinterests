@@ -49,7 +49,7 @@ PAGES_PATH = "/api/account/pages"
 #: chip and menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63) —; and every
 #: other file (a scan, a chart…). EXCEPT THE COMMON PAGES (plan A3, lot 2): Markets, Search, Ideas and Library, rendered
 #: once for nobody, their account's part asked by the page — the render's list (`pages.COMMON_FILES`), compared by a test
-PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|index\.html|screener\.html|search\.html|search\.json|watchlist/index\.html"
+PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|lwc\.js|markets/index\.html|search\.html|search\.json|watchlist/index\.html"
                     r"|watchlist/library/index\.html")
 #: ON EVERY RESPONSE, IN EVERY MODE (plan A5, lot L1, §4.3): no page of ours framed by another site — Strategies' sheet
 #: is a frame of our own origin —, no plug-in, no other base nor form target. The scripts' policy is only reported
@@ -83,8 +83,14 @@ _FORMER = re.compile(r"^/momentum-breakout/([a-z0-9-]+)(?:/trade/(\d+)(?:/orders
 _MARKET = re.compile(r"^/(?:market/[A-Za-z0-9-]+(?:/(?:index\.html)?)?|market-[^/]+\.html)(?:[?#].*)?$")
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7): rendered on demand by the desk
 _ASSET = re.compile(r"^/asset/([a-z0-9-]+)/?(?:\?(.*))?$")
-#: RISK AND SET MY RISK, RENDERED NOW BY THE DESK (Vincent, 2026-11-10: the Profile saved shows at once)
-_RISK = re.compile(r"^/portfolio/risk/(set/)?(?:index\.html)?(?:\?(.*))?$")
+#: THE ACCOUNT'S PAGES RENDERED NOW BY THE DESK, FOR THE REQUEST'S ACCOUNT: Risk and Set my risk (Vincent, 2026-11-10:
+#: the Profile saved shows at once); Settings (beta Mainnet mandate, amendment 3.3 point 5: every account's, by its
+#: session) — each address and the page the desk is asked (`profile_page.now`, its `which`)
+_NOW = re.compile(r"^/(portfolio/risk/set|portfolio/risk|portfolio/settings)/(?:index\.html)?(?:\?(.*))?$")
+_WHICH = {"portfolio/risk/set": "set", "portfolio/risk": "risk", "portfolio/settings": "settings"}
+#: THEIR FILES, AS THE SERVER RESOLVES A REQUEST (`_site_file`; Codex adversarial review of 9ee46678): any other
+#: spelling of these addresses — an escaped letter, a doubled slash, a dotted segment — is the same page, the desk's
+_NOW_FILES = {f"{folder}/index.html": folder for folder in _WHICH}
 #: STRATEGIES' PAGES, RENDERED NOW BY THE STRATEGY EDITOR (lot 4 review: a copy saved, an archive, a restore were
 #: missing until the minute's render): the library, a strategy's page, its Builder, its copy's — never the former
 #: Builder (`/watchlist/<id>/edit/`) nor the generic pages (`edit`, `preview`). NEVER IDEAS (`/watchlist/`, Strategies ›
@@ -104,7 +110,9 @@ def _strategy_address(handler) -> bool:
     no strategy's while the server served its file)."""
     rel = os.path.relpath(handler.translate_path(handler.path), handler.directory).replace(os.sep, "/")
     return bool(_STRATEGY_FILE.fullmatch(rel))
-_STRATEGY_PAGE = re.compile(r"^/watchlist/(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?(?:index\.html)?(?:[?#].*)?$")
+#: AND AN ADDRESS'S PUBLIC PROFILE (`/watchlist/by/<address>/`, UX-B1 mockup 13): the editor's alone, no minute's file
+_STRATEGY_PAGE = re.compile(r"^/watchlist/(?:(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?|by/[^/?#]+/)"
+                            r"(?:index\.html)?(?:[?#].*)?$")
 #: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses. `/watchlist/` is the
 #: Strategies library again (framing 61, lot 4): it no longer moves to the Playbook — and the Playbook, Portfolio's tab no
 #: more, is Library filtered on Followed (Strategies › Ideas mandate §4; `strategies.library.FOLLOWED`)
@@ -121,13 +129,13 @@ def former_address(path: str):
     if moved:
         return moved
     if _MARKET.match(path):
-        return "/"
+        return MARKETS
     m = _FORMER.match(path)
     if m is None:
         return None
     coin, n, oid = m.groups()
     if n is None:
-        return "/"
+        return MARKETS
     return f"/trade/{n}" + (f"/orders/{oid}" if oid else "")
 
 
@@ -136,23 +144,30 @@ def former_address(path: str):
 #: `/strategies/`; a bookmark, a Telegram link, a tab left open lead to the same page under `/watchlist/`, the query kept.
 #: The API (`/api/strategies/…`) does not move
 FORMER_SECTION, SECTION = "strategies", "/watchlist/"
+#: MARKETS' FORMER ADDRESSES (until 2026-11-18; Vincent, on `/index.html`: « tu pourras renommer ça en /markets »): the
+#: site's root, its `index.html` and Markets' former file `screener.html` — a bookmark, the SSH tunnel's habit,
+#: Telegram's older links — lead to Markets at its address, the query kept. Files, judged whole: no section's prefix
+FORMER_PAGES, MARKETS = (".", "index.html", "screener.html"), "/markets/"
 
 
 def former_section(handler) -> "str | None":
-    """A FORMER ADDRESS OF THE WATCHLIST → its address now, or None. Judged on the path the server resolves
+    """A FORMER ADDRESS OF THE WATCHLIST OR OF MARKETS → its address now, or None. Judged on the path the server resolves
     (`translate_path`: doubled, dotted or climbing segments, an escaped letter or slash, the letters' case — any spelling
-    reaching the former folder), by its prefix alone, before any file, account or strategy is looked up: the same answer
-    whether a strategy exists or not, whoever asks (plan A6, lot 10) — and never a file an earlier render left there.
-    The rest of the path escaped again: no address writes a header of its own."""
+    reaching the former folder or file), the Watchlist's by its prefix alone, before any file, account or strategy is
+    looked up: the same answer whether a strategy exists or not, whoever asks (plan A6, lot 10) — and never a file an
+    earlier render left there. The rest of the path and the query escaped again: no address writes a header of its own."""
     from urllib.parse import quote
     resolved = handler.translate_path(handler.path)
     rel = os.path.relpath(resolved, handler.directory).replace(os.sep, "/")
+    query = handler.path.split("#", 1)[0].partition("?")[2]
+    query = f"?{quote(query, safe='=&;%+,/:@!$*()~-._')}" if query else ""
+    if rel.lower() in FORMER_PAGES:
+        return MARKETS + query
     head, _, rest = rel.partition("/")
     if head.lower() != FORMER_SECTION:
         return None
     rest = quote(rest, safe="/", errors="surrogatepass") + ("/" if rest and resolved.endswith("/") else "")
-    query = handler.path.split("#", 1)[0].partition("?")[2]
-    return SECTION + rest + (f"?{quote(query, safe='=&;%+,/:@!$*()~-._')}" if query else "")
+    return SECTION + rest + query
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -264,11 +279,16 @@ class Handler(SimpleHTTPRequestHandler):
         if status == 204:
             return False
         status = status if status in (401, 403) else 503
-        #: FOR WANT OF A SESSION, OUR SCRIPT WITH IT (plan A5, lot L3, I6; `routes.refused_page`, which this server, importing
-        #: nothing of ours, says again): arrived by a link from another site, the cookie was not sent — asked, and back
-        data = (f'<!doctype html><html data-oi-arrive><base href="/"><title>{status}</title><p>Not available.'
-                '<script src="oi.js"></script>' if status == 401
-                else f"<!doctype html><title>{status}</title><p>Not available.").encode()
+        #: FOR WANT OF A SESSION, THE PAGE'S FRAME AND THE CONNECT WINDOW (plan A5, lots L3 and L4; mockup UX-B1 22): the
+        #: render's `connect.html` (`ui.connect_page`, this server importing nothing of ours) — arrived by a link from
+        #: another site, the cookie was not sent: its script asks, and the same address comes back
+        data = f"<!doctype html><title>{status}</title><p>Not available.".encode()
+        if status == 401:
+            try:
+                with open(os.path.join(self.directory, "connect.html"), "rb") as f:
+                    data = f.read()
+            except OSError:
+                data = b'<!doctype html><html data-oi-arrive><base href="/"><title>401</title><script src="oi.js"></script>'
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -277,7 +297,7 @@ class Handler(SimpleHTTPRequestHandler):
         return True
 
     def _moved_section(self) -> bool:
-        """The Watchlist's former address answered by its permanent redirect (`former_section`), or False."""
+        """The Watchlist's or Markets' former address answered by its permanent redirect (`former_section`), or False."""
         now = former_section(self)
         if now is None:
             return False
@@ -359,13 +379,19 @@ class Handler(SimpleHTTPRequestHandler):
         if m:
             self.path = f"/api/page/asset?slug={m.group(1)}" + (f"&{m.group(2)}" if m.group(2) else "")
             return self._forward("GET")
-        m = _RISK.match(self.path)
-        if m:
-            #: THE MINUTE'S RISK, WHEN THE DESK IS DOWN, ONLY IN « SINGLE » MODE: in « session » mode no one judges whose
-            static = None if _session_mode() else "/portfolio/risk/" + (m.group(1) or "")
-            self.path = "/api/page/risk?which=" + ("set" if m.group(1) else "risk") + (f"&{m.group(2)}" if m.group(2) else "")
+        m = _NOW.match(self.path)
+        #: ITS LETTERS' CASE ASIDE (Codex adversarial review of 6610e835: a case-insensitive file system serves
+        #: `/PORTFOLIO/SETTINGS/` the minute's file)
+        folder, query = (m.group(1), m.group(2)) if m else (_NOW_FILES.get(self._site_file().lower()), None)
+        if folder is not None:
+            if m is None:
+                query = self.path.split("#", 1)[0].partition("?")[2] or None
+            #: THE MINUTE'S FILE, WHEN THE DESK IS DOWN, ONLY IN « SINGLE » MODE: in « session » mode no one judges whose
+            static = None if _session_mode() else f"/{folder}/"
+            self.path = f"/api/page/risk?which={_WHICH[folder]}" + (f"&{query}" if query else "")
             return self._forward("GET", fallback=static)
-        #: THE WATCHLIST'S FORMER ADDRESS, BEFORE ANY LOOKUP (its strategy's page, the minute's file, the account)
+        #: THE WATCHLIST'S OR MARKETS' FORMER ADDRESS, BEFORE ANY LOOKUP (its strategy's page, the minute's file, the
+        #: account)
         if self._moved_section():
             return None
         if self.strategies_port and _STRATEGY_PAGE.match(self.path) and self._strategy_page():

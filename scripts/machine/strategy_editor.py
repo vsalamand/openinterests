@@ -167,6 +167,23 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
     return run
 
 
+def checker(root, *, clock=time.time, check=None):
+    """THE BUILDER'S CHECK OF A SIMPLE STRATEGY, FOR ANY ACCOUNT (plan A6, lot 9): on the data the facts pass keeps —
+    nothing read from the network, nothing saved, nothing switched on —; never refused for another Check (Vincent,
+    2026-11-18: the « one at a time » lock dropped, the Check a filter over the pass's table, #1411)."""
+    from openinterests.research import ideas
+    run = check or (lambda body, now_ms: ideas.check(root, body, now_ms=now_ms))
+
+    def go(body: dict) -> dict:
+        from openinterests.research.momentum_breakout import idea_list
+        #: A STRATEGY IT MAY NOT READ IS NONE (plan A6, lot 9; Codex adversarial review of the opening): another's
+        #: archived or never-saved id lends no production, answered as an id that does not exist
+        if body.get("id") is not None and body.get("id") not in idea_list.allowed(root):
+            body = {k: v for k, v in body.items() if k != "id"}
+        return run(body, int(clock() * 1000))
+    return go
+
+
 def matrix(root, *, clock=time.time, pacer=None, read=cd.read):
     """The key-level matrix of one contract now (mandate §5.2), for the level picker."""
     from openinterests.research.strategies import levels as lv
@@ -202,13 +219,11 @@ def main(argv=None) -> int:
     log.info("strategy store at %s", root / store.ROOT_NAME)
     pacer = cd.pacer_for(root, "strategy-editor")
     from openinterests.research.strategies import manual_assist
-    from openinterests.research import ideas
     api = ed.handler(ed.Editor(root), preview=previewer(root, pacer=pacer), levels=matrix(root, pacer=pacer),
                      assisted=profiled(manual_assist.assisted(root, post=_testnet, pacer=pacer)),
-                     #: THE BUILDER'S CHECK OF A SIMPLE STRATEGY (D4, 2026-11-13): its Conditions → Trigger now, on the
-                     #: data the facts pass keeps, and the ideas its rules in service produced at the last close — nothing
-                     #: read from the network, nothing saved, nothing switched on
-                     ideas_preview=lambda body: ideas.check(root, body, now_ms=int(time.time() * 1000)))
+                     #: THE BUILDER'S CHECK OF A SIMPLE STRATEGY (D4, 2026-11-13): its Conditions → Trigger now, and the
+                     #: ideas its rules in service produced at the last close — for any account, what it may read (A6, lot 9)
+                     ideas_preview=checker(root))
     log.info("strategy editor on 127.0.0.1:%s", args.port)
     ThreadingHTTPServer(("127.0.0.1", args.port), api).serve_forever()
     return 0

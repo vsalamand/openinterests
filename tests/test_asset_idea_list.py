@@ -128,7 +128,7 @@ def test_opened_from_markets_the_left_keeps_its_markets_column_and_the_same_card
     html = _page(idea="btc-short", from_ideas=False, origin=0)
     left = _left(html)
     assert 'class="row cr irow' not in left and 'data-col="0"' in left
-    assert _opened(html) == ["btc-short"] and '<a class="on" href="index.html">Markets</a>' in html
+    assert _opened(html) == ["btc-short"] and '<a class="on" href="markets/">Markets</a>' in html
 
 
 def test_opened_from_ideas_strategies_stays_lit():

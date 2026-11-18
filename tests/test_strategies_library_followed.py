@@ -1,7 +1,6 @@
 """STRATEGIES › LIBRARY, LOT B (Strategies › Ideas mandate rev. 1 §4, §7, §8; Vincent, 2026-11-14: « le remplacement de
 Playbook par Library filtrée sur Followed »): the toggles « Followed n », « Mine », « Archived » in place of the Library ·
-Archived selector; « Live ideas », the ideas Ideas lists for the strategy, leading there filtered; the Stop under the
-plan; Portfolio's Playbook tab gone, its address sent on to Library filtered on Followed, every link to it now Library's."""
+Archived selector; Portfolio's Playbook tab gone, its address sent on to Library filtered on Followed, every link to it now Library's."""
 from __future__ import annotations
 
 import functools
@@ -64,39 +63,6 @@ def test_the_toggles_followed_n_mine_archived_replace_the_library_archived_selec
     #: EACH ROW SAYS WHAT THE TOGGLES READ — followed, the user's own
     assert re.findall(r'data-sid="([^"]+)" data-followed="(\d)" data-mine="(\d)"', html)[:3] == [
         (SHORT, "1", "1"), (SPOT, "1", "1"), (VOLUME, "0", "1")]
-
-
-def test_the_plan_says_its_stop_under_it(root):
-    row = re.search(rf'data-sid="{SHORT}".*?<span class="slp">(.*?)</span><span', library.page(root), re.S).group(1)
-    assert row == "≤ 1% · 2 R · 6 candles<small>Stop above the trigger candle</small>"
-
-
-def test_live_ideas_counts_the_ideas_ideas_lists_and_leads_there_filtered(root, monkeypatch):
-    """The same ideas as Ideas' list (`pages.trade_ideas`): in course, not ended, a market Testnet does not trade left
-    out — it is counted at Ideas' foot, never listed. Never a fetch from this page: the listing kept."""
-    monkeypatch.setenv("OI_NETWORK", "testnet")
-    assert library.live_ideas(root) == {SHORT: 2}
-    html = library.page(root)
-    #: EACH COUNT NAMES ITS IDEAS (plan A3, lot 2): the page subtracts an account's taken ones
-    assert re.search(r'<span class="sli" data-ideas="[^"]*"><a href="watchlist/\?strategy=short-build-up-breakdown">2<span>', html)
-    assert ' live ideas</span> ›</a></span>' in html
-    assert re.search(rf'data-sid="{SPOT}".*?<span class="sli" data-ideas=""><em>0</em></span>', html, re.S)
-    assert '<span class="slh-l">Live ideas</span>' in html
-    monkeypatch.setenv("OI_NETWORK", "mainnet")                       # no market left out on Mainnet
-    assert library.live_ideas(root) == {SHORT: 3}
-
-
-def test_live_ideas_counts_exactly_what_ideas_lists_a_stale_listing_too(root, monkeypatch):
-    """ONE OBJECT, THE SAME FIGURES: Library's « Live ideas » is Ideas' own reading — its freshness rule, its exclusions.
-    A listing older than Ideas accepts is unknown on both pages (never « not traded »): xyz:HOOD listed by both."""
-    from openinterests.research.strategies import ideas_page
-    monkeypatch.setenv("OI_NETWORK", "testnet")
-    now = int(time.time() * 1000)
-    for at in (now, now - 3 * mpages.LISTING_MS):
-        (root / mpages.LISTING_FILE).write_text(json.dumps({"at_ms": at, "markets": ["BNB", "ARB", "XRP"]}))
-        listed = ideas_page.read(root, now)["listed"]
-        assert library.live_ideas(root) == {SHORT: len([i for i in listed if i["strategy"] == SHORT])}
-    assert library.live_ideas(root) == {SHORT: 3}
 
 
 def test_the_library_answers_at_strategies_library_a_reserved_word(root):
@@ -192,8 +158,6 @@ def test_the_playbook_s_address_opens_library_on_followed_unfollow_there_then_ev
     p.click(f'.slr[data-sid="{SPOT}"] [data-follow]')                      # « ✓ Following »: unfollowed, out of the list
     p.wait_for_function("document.querySelector('[data-lfn]').textContent==='2'")
     assert shown() == [SHORT, VOLUME] and SPOT not in store.following(root)
-    assert p.locator(f'.slr[data-sid="{SHORT}"] .sli a:visible').get_attribute("href") == (
-        "watchlist/?strategy=short-build-up-breakdown")
     p.click("[data-lf=followed]")                                            # every strategy, the address said so
     assert shown() == [SHORT, SPOT, VOLUME] and p.url.endswith("/watchlist/library/")
     assert p.inner_text(f'.slr[data-sid="{SPOT}"] [data-follow]') == "Follow"

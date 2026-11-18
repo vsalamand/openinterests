@@ -326,12 +326,13 @@
  },
  "page_paths": {
   "patterns": [
+   "connect.html",
    "fiche-{id}.html",
-   "index.html",
    "journal.html",
    "lwc.js",
    "market-{id}.html",
    "market/{coin}/index.html",
+   "markets/index.html",
    "oi-wallet.js",
    "oi.css",
    "oi.js",
@@ -348,7 +349,6 @@
    "profile/notifications/index.html",
    "rec-{id}.html",
    "scan-{id}.html",
-   "screener.html",
    "search.html",
    "search.json",
    "trade/{n}/index.html"
@@ -405,9 +405,6 @@
   },
   "src/openinterests/research/momentum_breakout/pages.py::render": {
    "debt": "the full render's former Screener (overwritten by the frozen one)"
-  },
-  "src/openinterests/research/momentum_breakout/pages.py::render_live": {
-   "debt": "the live render's former Screener (overwritten by the frozen one)"
   },
   "src/openinterests/research/momentum_breakout/pages.py::render_plan": {
    "debt": "former plan page (v2), redirected since 2026-10-06"
@@ -574,6 +571,26 @@
       "strategies-ideas",
       "strategies-ideas-empty",
       "strategies-library"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/ui.py::connect_page": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "connect"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/strategies/playbook.py::profile_page": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/strategies_ideas/web/VALIDATED.json",
+     "states": [
+      "watchlist-profile"
      ]
     }
    ]

@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "eecfbcba3f460e40e4c227880982255889bde4dae8348ae8e33e0246fffe1904",
-  "playbook-builder": "03acb72e53edeb26085eb70b077964175d2c020495e58ccf36923038c1f59780",
-  "playbook-fiche": "7c78ceaabbaa5df3184e30ee11b4d51cbe66d4a1a371bdd88c0f4486f357450a",
-  "playbook-new": "0c14fd51df5159cedb38324100b20a9f52af34ace9b076beeddcf31def1b59c7",
+  "library-list": "13e303d022c738df1a752a2efeb2aaed184e18cec55e9c42f1b9e87c97614282",
+  "playbook-builder": "4e08014bf0e9ede2c725d918d3ab81f1b591d93a4057d1b9313aa9ed52ca482e",
+  "playbook-fiche": "801e2e7188d3cd582cf64da145a0a9a8477c12ef252061f90f11b30dad638d5f",
+  "playbook-new": "fc1191bc36dc8d4c9ad6302514175460242536119d67b7723c99c799bf001b2f",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -213,6 +213,34 @@
   ],
   "from": "PR #1409, /strategies/ → /watchlist/",
   "head": "597504f4",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "markets-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu pourras renommer ça en /markets »",
+  "pages": [
+   "library-list",
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "PR #1414, /index.html → /markets/",
+  "head": "79c605ce",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "watchlist-profile-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« ok » (après la proposition : adresse et Copy, puis Published strategies avec Follow)",
+  "pages": [
+   "library-list",
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "PR #1413, simplified Library row and public profile",
+  "head": "b0bb2dd0",
   "status": "validated by Vincent, 2026-11-18"
  }
 }

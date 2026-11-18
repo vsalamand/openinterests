@@ -136,10 +136,11 @@ def fiche(root, ident) -> str:
     said = (f'<a href="/portfolio/journal/?origin={quote(name)}">{trades} trade{"s" if trades != 1 else ""} ›</a>'
             if trades else "0 trades")
     archived = store.archived(root, ident)
-    state = "Archived" if archived else library.state_words(root, ident)
+    #: NO EVALUATION NOR SERVICE NOTE (Vincent, 2026-11-18: « cette feature n'existe pas »): its side, unit, Archived when
+    #: it is, its trades, « by » when another's — leading to its author's profile
     head = (f'<a class="scrumb" href="watchlist/library/">Watchlist ›</a><div class="pbh"><div class="ptitle">{h(name)}</div></div>'
-            f'<div class="pbsub">{library.side_pill(d)} {h(library.unit_of(d))} · {h(state)} · {said}'
-            f'{"" if archived else library.idle(root, ident)}</div>')
+            f'<div class="pbsub">{library.side_pill(d)} {h(library.unit_of(d))} · {"Archived · " if archived else ""}{said}'
+            + (f" · {by}" if (by := library.by_link(root, ident)) else "") + '</div>')
     comp = d["result"]["composition"]
     long = comp["direction"] == "long"
     trig = next(w for k, w, _ in parts(d) if k == "Trigger").split(" ", 1)[1]
@@ -203,6 +204,8 @@ def addresses(root) -> list:
 
 #: AN ADDRESS OF STRATEGIES: the library, a strategy's page, its Builder, its copy's, the new one's
 _ADDRESS = re.compile(r"^watchlist/(?:(?P<id>[a-z0-9-]+)/(?:(?P<kind>simple|duplicate)/)?)?$")
+#: AN ADDRESS'S PUBLIC PROFILE (`library.profile`): `watchlist/by/<address>/`, any case
+_PROFILE = re.compile(r"^watchlist/by/(?P<address>[^/]+)/$")
 
 
 def rel_of(address: str) -> str:
@@ -217,9 +220,26 @@ def page_at(root, address: str) -> "str | None":
     minute's pages until its next render): the editor answers it at once (`/api/strategies/page`), the minute's render
     writes the same (`files`). None when the address is no page of a simple strategy."""
     rel = rel_of(address)
+    if (m := _PROFILE.match(rel)) is not None:
+        return profile_page(root, m["address"])
     if _ADDRESS.match(rel) is None or rel not in addresses(root):
         return None
     return files(root, only=rel)[rel + "index.html"]
+
+
+def profile_page(root, address: str) -> "str | None":
+    """AN ADDRESS'S PUBLIC PROFILE, EVERYBODY'S BYTES (plan A6, lot 10; UX-B1 mockup 13): rendered for nobody, whoever
+    asks — its reader's follows come with its own part. An address that saved nothing is an empty profile; anything
+    that is no address, None — answered as a strategy that never was (`missing`)."""
+    from openinterests.research.momentum_breakout import account_files
+    from . import ideas_page, library
+    who = library.address_of(address)
+    if who is None:
+        return None
+    list_css, _ = _css()
+    with account_files.common():
+        return ui.shell("Profile", "Watchlist", list_css + ideas_page.CSS + library.profile(root, who), heading=False,
+                        common=True)
 
 
 def missing(root, address: str) -> tuple:
@@ -312,7 +332,7 @@ CSS = """<style>
 .sfi .scrumb{display:inline-block;margin-top:14px;color:var(--oi-sub);font-size:var(--oi-fs-sm);text-decoration:none}
 .pbh{display:flex;align-items:center;gap:12px;padding-top:4px}.pbh .ptitle{flex:1;min-width:0;padding:0}
 .pbsub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.pbsub .pill{margin:0}.pbsub a{color:var(--oi-soft);text-decoration:none}.pbsub .pbin{flex-basis:100%;margin-top:2px}
+.pbsub .pill{margin:0}.pbsub a{color:var(--oi-soft);text-decoration:none}
 .pbact{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.pbact .btn{width:auto;min-height:36px;padding:0 16px;font-size:var(--oi-fs-sm)}
 .pbact .btn[disabled]{opacity:.4;cursor:default}.pbwhy{margin-top:6px;font-size:var(--oi-fs-xs);color:var(--oi-sub);text-align:right}
 .sconf{position:relative;z-index:5;max-width:420px;margin-top:10px;padding:16px 18px;border-radius:14px;background:var(--oi-raise);

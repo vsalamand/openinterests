@@ -189,10 +189,10 @@ def test_the_bar_says_each_filter_measured_on_the_timeframe_chosen():
 def test_the_search_is_in_the_navigation_bar_of_every_page():
     files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, extra=FACTS)
     #: SEARCH'S PALETTE IN THE TOP BAR (framing 61, lot 3, 4daa8a4b): once on each page, never in Markets' body
-    for k in ("index.html", "search.html"):
+    for k in ("markets/index.html", "search.html"):
         assert files[k].count('class="sfind" href="search.html"') == 1
         assert files[k].index('class="sfind"') < files[k].index('<div class="page')
-    assert 'class="rhead gfh"' in files["index.html"] and 'href="search.html"' not in files["index.html"].split('<div class="page')[1].split('<nav class="tabs">')[0]
+    assert 'class="rhead gfh"' in files["markets/index.html"] and 'href="search.html"' not in files["markets/index.html"].split('<div class="page')[1].split('<nav class="tabs">')[0]
 
 
 # -- in a real browser ---------------------------------------------------------------------------------------------

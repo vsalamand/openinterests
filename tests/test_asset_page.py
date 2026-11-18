@@ -718,7 +718,7 @@ def test_the_minute_s_render_holds_a_manual_trade_cancelled_before_its_fill(tmp_
     for _ in range(3):
         s.tn.cycle()
     files = pages.render_live(s.root, pages.load_fiches(s.root), rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
-    assert "index.html" in files and s.desk.asset("AVAX")["panel"] == "prepare"
+    assert "markets/index.html" in files and s.desk.asset("AVAX")["panel"] == "prepare"
 
 
 
@@ -872,7 +872,7 @@ def test_a_preparation_or_a_manual_trade_awaiting_confirm_is_never_tagged(tmp_pa
     assert ">Manual<" not in left
     from openinterests.research.momentum_breakout import pages
     files = pages.render_live(s.root, [], rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
-    assert ">Manual<" not in files["index.html"]
+    assert ">Manual<" not in files["markets/index.html"]
 
 
 def kept_closed(s, *, risk="250", net_usd=None, r_net=None) -> int:

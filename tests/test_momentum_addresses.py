@@ -186,10 +186,10 @@ def test_no_strategy_in_an_address_and_every_former_one_leads_to_the_new():
     assert srv.former_address("/momentum-breakout/sui/trade/17/orders/618") == "/trade/17/orders/618"
     #: NO MARKET PAGE (Vincent, 2026-10-16): a market's former addresses lead to Markets — before any file an earlier
     #: render left there
-    assert srv.former_address("/momentum-breakout/xyz-brentoil") == "/"
-    assert srv.former_address("/momentum-breakout/sui/?x=1") == "/"
-    assert srv.former_address("/market/sui") == "/" and srv.former_address("/market/xyz-brentoil/") == "/"
-    assert srv.former_address("/market-SUI.html") == "/" and srv.former_address("/market/sui/index.html") == "/"
+    assert srv.former_address("/momentum-breakout/xyz-brentoil") == "/markets/"
+    assert srv.former_address("/momentum-breakout/sui/?x=1") == "/markets/"
+    assert srv.former_address("/market/sui") == "/markets/" and srv.former_address("/market/xyz-brentoil/") == "/markets/"
+    assert srv.former_address("/market-SUI.html") == "/markets/" and srv.former_address("/market/sui/index.html") == "/markets/"
     assert srv.former_address("/trade/60") is None and srv.former_address("/markets") is None
     assert srv.former_address("/momentum-breakout-swing/x") is None
 

@@ -447,7 +447,7 @@ def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None
         #: THE APP'S WORD (Vincent, 2026-10-18): « Watching », each line its change — armed, invalidated, expired
         lines += ["", _b("Watching")] + [esc(x) for x in group["watching"]]
     if last and url:
-        lines += ["", f'<a href="{esc(str(url).rstrip("/"))}/">Markets ›</a>']
+        lines += ["", f'<a href="{esc(str(url).rstrip("/"))}/markets/">Markets ›</a>']
     return "\n".join(lines[1:] if not first and lines[:1] == [""] else lines)
 
 

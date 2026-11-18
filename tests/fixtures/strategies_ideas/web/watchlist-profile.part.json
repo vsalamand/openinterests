@@ -1,0 +1,68 @@
+{
+ "/api/account/part": {
+  "account": null,
+  "chip": "",
+  "ideas": {
+   "taken": []
+  },
+  "markets": {
+   "config": {
+    "columns": [
+     {
+      "metric": "oi",
+      "order": "highest",
+      "type": "All"
+     },
+     {
+      "metric": "volume_change",
+      "order": "highest",
+      "window": "24h"
+     },
+     {
+      "metric": "oi_change",
+      "order": "highest",
+      "window": "24h"
+     },
+     {
+      "metric": "funding",
+      "order": "lowest",
+      "window": "%/yr"
+     }
+    ],
+    "custom": {},
+    "mine": false,
+    "phone": 0,
+    "scope": {
+     "tf": "24h",
+     "types": [],
+     "where": [
+      {
+       "metric": "volume_usd",
+       "op": "at_least",
+       "v": [
+        "1M"
+       ]
+      }
+     ]
+    },
+    "view": "explore"
+   },
+   "hrefs": {},
+   "states": {}
+  },
+  "session": false,
+  "steps": null,
+  "strategies": {
+   "followed": [
+    "short-build-up-breakdown",
+    "spot-bid-breakout",
+    "volume-spike-breakout"
+   ],
+   "mine": [
+    "short-build-up-breakdown",
+    "spot-bid-breakout",
+    "volume-spike-breakout"
+   ]
+  }
+ }
+}

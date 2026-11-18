@@ -97,7 +97,7 @@ def _open(browser, stack, wallet_state, width=1280):
     c.expose_function("oiFakeSign", lambda text, addr: stack.table.sign(text, addr))
     c.add_init_script(FAKE_WALLET_JS)
     p = c.new_page()
-    p.goto(stack.origin + "/")
+    p.goto(stack.origin + "/markets/")
     return p
 
 
@@ -125,7 +125,7 @@ def test_a_visitor_connects_signs_and_comes_back_signed_in_nothing_of_the_addres
     assert p.inner_text("[data-oi-connect]") == "Connect"
     _connect(p)
     _signed_in(p, A)
-    assert p.url == stack.origin + "/"                                  # the same address
+    assert p.url == stack.origin + "/markets/"                          # the same address
     calls = [c["method"] for c in p.evaluate("window.__fwCalls || []")]
     assert "personal_sign" not in calls                                 # a fresh page: the wallet only listened to
     stored = p.evaluate("JSON.stringify(Object.entries(localStorage).filter(e => e[0] !== 'fw').concat(Object.entries(sessionStorage)))")
@@ -240,7 +240,7 @@ def _on_set_my_risk(p):
     p.wait_for_selector("[data-oi-connect]")
     _connect(p)
     _signed_in(p, A)
-    p.goto(p.url + "portfolio/risk/set/")
+    p.goto(p.url.rsplit("/markets/", 1)[0] + "/portfolio/risk/set/")
     p.wait_for_selector(".top .achip")
 
 
@@ -350,7 +350,7 @@ def test_a_personal_page_of_a_follows_another_tab_signing_in_as_b_and_never_clos
     _on_set_my_risk(p)
     _watched(p)
     q = p.context.new_page()
-    q.goto(stack.origin + "/")
+    q.goto(stack.origin + "/markets/")
     _signed_in(q, A)
     q.evaluate("B => window.__fw.set({accounts: [B]})", B)
     q.evaluate("() => window.oiWalletLoad(() => window.oiWallet.open())")
@@ -435,7 +435,7 @@ def test_a_tab_of_a_loaded_again_under_b_reads_none_of_a_s_keys_and_a_visitor_s_
     assert p.evaluate(keys) == visitor
     p.evaluate(put, ['{"long":["a"],"short":[]}', "/watchlist/?a=1"])
     q = p.context.new_page()
-    q.goto(stack.origin + "/")
+    q.goto(stack.origin + "/markets/")
     _signed_in(q, A)
     q.click(".top .achip")
     q.click("[data-oi-signout]")

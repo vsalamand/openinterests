@@ -115,10 +115,8 @@ def counts(root, items: list, *, now_ms: int) -> dict:
     from openinterests.research.momentum_breakout import columns
     from openinterests.market import markets_facts as mf
     kept = mf.load(root)
-    j = ideas.Judge.__new__(ideas.Judge)
-    j.latest = lambda t: capture.latest(root, now_ms=t)
-    j.bases_at = lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()}
-    j.cap = j.bases = None
+    j = ideas.Rows(lambda t: capture.latest(root, now_ms=t),
+                   lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()})
     rows, ats = [], []
     for coin, got in sorted((kept.get("markets") or {}).items()):
         t = int((kept.get("at") or {}).get(coin) or 0)

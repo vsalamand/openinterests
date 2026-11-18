@@ -182,10 +182,10 @@ ICONS = {
     "Screener": '<circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4.5-4.5"></path>',
 }
 PAGES = (("Positions", "index.html"), ("Journal", "journal.html"),
-         ("Performance", "performance.html"), ("Screener", "screener.html"))
+         ("Performance", "performance.html"), ("Screener", "markets/"))
 #: ONCE MOMENTUM IS LIVE, the Screener is the home page and Positions has its
-#: own address (frozen UX of 2026-10-05, Momentum's `ui.TABS`).
-PAGES_MOMENTUM = (("Screener", "index.html"), ("Positions", "positions.html"),
+#: own address (frozen UX of 2026-10-05, Momentum's `ui.TABS`) — Markets, at `/markets/` since 2026-11-18.
+PAGES_MOMENTUM = (("Screener", "markets/"), ("Positions", "positions.html"),
                   ("Journal", "journal.html"), ("Performance", "performance.html"))
 #: WHAT SAYS « YOU CAN PRESS THIS » (Vincent, 2026-09-24): the rows of
 #: Positions were links with nothing to show it.
