@@ -21,12 +21,15 @@ press and again at the entry's relay. L4 adds the management gestures (`_manage`
 « Reduce » on a position, « Modify order » on the limit at the book — each checked here on what Hyperliquid holds now."""
 from __future__ import annotations
 
+import contextlib
 import json
+import logging
 import re
 import secrets
 import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal as D
 
 from openinterests.account import agent as A
@@ -39,7 +42,9 @@ ENV = "OI_TRADING"
 AGENT_PATH, PREPARED_PATH = "/api/orders/agent", "/api/orders/prepared"
 APPROVAL_PATH, APPROVE_PATH = "/api/orders/agent/approval", "/api/orders/agent/approve"
 PREPARE_PATH, RELAY_PATH = "/api/orders/prepare", "/api/orders/relay"
-GETS, POSTS = (AGENT_PATH, PREPARED_PATH), (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH)
+#: THE ACCOUNT'S POSITIONS NO STOP PROTECTS, NAMED (UX-B1 10c: « AVAX position has no stop » on every page)
+NOSTOP_PATH = "/api/orders/nostop"
+GETS, POSTS = (AGENT_PATH, PREPARED_PATH, NOSTOP_PATH), (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH)
 #: A PREPARED ACTION'S LIFE AND ITS `expiresAfter`: 25 s from its preparation — under the signer's 30 s, five seconds
 #: left for a browser's clock behind ours
 LIFE_MS = 25_000
@@ -48,6 +53,9 @@ APPROVAL_MS = 300_000
 #: AN ANSWER UNREAD IS DECIDED ON WHAT HYPERLIQUID HOLDS ONLY THIS LONG AFTER THE ACTION'S OWN EXPIRY
 GRACE_MS = 1_000
 ONE_AT_A_TIME = "One order at a time"
+_log = logging.getLogger(__name__)
+#: HYPERLIQUID'S READS OF ONE STEP, SENT TOGETHER (measured 2026-11-18: ≈ 260 ms a read from Europe, four in a row a step)
+_READS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="hl-read")
 #: THE ACCOUNT'S NEW ENTRIES PAUSED (mandate §6.6; UX-B1, 10): a position held without a stop resting
 PAUSED = "New orders paused"
 GESTURES = ("enter", "close", "cancel", "stop", "move_stop", "move_target", "reduce", "modify")
@@ -117,6 +125,56 @@ class Trading:
         #: an entry's value (`scripts/wallet/serve_local.py`: Vincent's GO, $20 an order), none in the product
         self.desk, self.cap_usd, self._meta = desk, cap_usd, None
         self._preps, self._approvals, self._lock = {}, {}, threading.Lock()
+        #: A REQUEST'S READS, KEPT FOR THAT REQUEST ONLY (`reading`) and forgotten at each send
+        self._tl = threading.local()
+
+    # -- Hyperliquid read: at once, each body once a request, never across a send ---------------------------------------
+
+    @contextlib.contextmanager
+    def reading(self):
+        """A REQUEST'S READS, EACH BODY READ ONCE (the pause beside the facts, a view's position and orders): kept until
+        the request ends, forgotten at every send (`_exchange`) — a read-back is never a read made before its action."""
+        outer = getattr(self._tl, "memo", None)
+        self._tl.memo = {} if outer is None else outer
+        try:
+            yield
+        finally:
+            self._tl.memo = outer
+
+    def _read(self, bodies: list):
+        """THE READS OF `bodies`, SENT TOGETHER: a callable that waits for them and returns their answers in order — a
+        read refused raises (unread is never a fact). Those the request already made are not made again."""
+        memo = getattr(self._tl, "memo", None)
+        keys = [json.dumps(b, sort_keys=True) for b in bodies]
+        miss = [i for i, k in enumerate(keys) if memo is None or k not in memo]
+        sent = {i: _READS.submit(self.hl.info, bodies[i]) for i in miss} if len(miss) > 1 else {}
+
+        def answers() -> list:
+            out = []
+            for i, k in enumerate(keys):
+                if memo is not None and k in memo:
+                    out.append(memo[k])
+                    continue
+                got = sent[i].result() if i in sent else self.hl.info(bodies[i])
+                if memo is not None:
+                    memo[k] = got
+                out.append(got)
+            return out
+        return answers
+
+    def _info(self, body: dict):
+        return self._read([body])()[0]
+
+    def _exchange(self, payload: dict):
+        """A SIGNED ACTION SENT: every read the request kept forgotten, before and after — what follows is read anew."""
+        memo = getattr(self._tl, "memo", None)
+        if memo is not None:
+            memo.clear()
+        try:
+            return self.hl.exchange(payload)
+        finally:
+            if memo is not None:
+                memo.clear()
 
     def _ms(self) -> int:
         return int(self.clock() * 1000)
@@ -162,24 +220,38 @@ class Trading:
             return 401, {"say": "Not signed in."}, []
         account, own = record["address"], self._state(record["address"])
         try:
-            if method == "GET":
-                return 200, {"account": account, "signer": self.signer, "agent": own.agent(),
-                             "until": A.valid_until(self._ms()), "revoke": REVOKE[self.net]}, []
-            if path == APPROVAL_PATH:
-                action, typed = A.approval(body.get("agent"), chain_id=record["chain_id"], network=self.net,
-                                           now_ms=self._ms())
-                ident = self._keep(self._approvals, {"key": key, "action": action, "typed": typed,
-                                                     "end": self._ms() + APPROVAL_MS})
-                return 200, {"id": ident, "typed": typed}, []
-            if path == APPROVE_PATH:
-                return self._approve(self._take(self._approvals, body.get("id")), key, account, body, own)
-            if path == PREPARE_PATH:
-                return self._prepare(key, account, body, own)
-            return self._relay(self._take(self._preps, body.get("id")), key, account, body, own)
+            with self.reading():
+                got = self._route(method, path, body, key, record, account, own)
         except ValueError:
-            return 400, {"say": "Refused."}, []
-        except (OSError, KeyError, TypeError):           # Hyperliquid unread or unanswered: nothing said done
-            return 502, {"say": "Unavailable.", "unknown": path == RELAY_PATH}, []
+            got = 400, {"say": "Refused."}, []
+        except (OSError, KeyError, TypeError) as exc:    # Hyperliquid unread or unanswered: nothing said done
+            _log.info("orders %s %s: unavailable (%s: %s)", path, body.get("gesture"), type(exc).__name__, exc)
+            got = 502, {"say": "Unavailable.", "unknown": path == RELAY_PATH}, []
+        #: EACH GESTURE'S REFUSAL AND END, IN THE SERVICE'S LOG (L3 + L4 scene, 2026-11-18: a « Modify order » on the
+        #: Target refused at its press left no trace of why — its toast only): never a key, a signature, an action
+        if path in (PREPARE_PATH, RELAY_PATH) and (got[0] != 200 or got[1].get("done")):
+            _log.info("orders %s %s %s: %s %s", account[:10], path.rsplit("/", 1)[-1], body.get("gesture") or "",
+                      got[0], got[1].get("say"))
+        return got
+
+    def _route(self, method, path, body, key, record, account, own) -> tuple:
+        if method == "GET" and path == NOSTOP_PATH:
+            #: AN ACCOUNT TRADING HERE ONLY (its new entries are the ones paused): none enabled, nothing read
+            return 200, {"coins": self.unprotected(account) if self.enabled(account) else []}, []
+        if method == "GET":
+            return 200, {"account": account, "signer": self.signer, "agent": own.agent(),
+                         "until": A.valid_until(self._ms()), "revoke": REVOKE[self.net]}, []
+        if path == APPROVAL_PATH:
+            action, typed = A.approval(body.get("agent"), chain_id=record["chain_id"], network=self.net,
+                                       now_ms=self._ms())
+            ident = self._keep(self._approvals, {"key": key, "action": action, "typed": typed,
+                                                 "end": self._ms() + APPROVAL_MS})
+            return 200, {"id": ident, "typed": typed}, []
+        if path == APPROVE_PATH:
+            return self._approve(self._take(self._approvals, body.get("id")), key, account, body, own)
+        if path == PREPARE_PATH:
+            return self._prepare(key, account, body, own)
+        return self._relay(self._take(self._preps, body.get("id")), key, account, body, own)
 
     def _approve(self, a, key, account, body, own) -> tuple:
         if a is None or a["key"] != key or a["end"] <= self._ms():
@@ -189,7 +261,7 @@ class Trading:
             return 401, {"say": "Not signed by this account."}, []
         agent = a["action"]["agentAddress"]
         try:
-            sent = self.hl.exchange({"action": a["action"], "nonce": a["action"]["nonce"], "signature": sig,
+            sent = self._exchange({"action": a["action"], "nonce": a["action"]["nonce"], "signature": sig,
                                      "vaultAddress": None, "expiresAfter": None})
         except OSError:
             sent = None                                  # its answer lost: the listing says (Codex review of ae9a7ecd)
@@ -199,7 +271,7 @@ class Trading:
         #: gives its end; unread or not yet listed, the end asked — an approval accepted is never said « not enabled ».
         #: Its answer lost: approved if listed, else unknown — Enable trading again replaces it under the same name
         try:
-            read = A.read_back(self.hl.info({"type": "extraAgents", "user": account}), agent)
+            read = A.read_back(self._info({"type": "extraAgents", "user": account}), agent)
         except (OSError, KeyError, TypeError):
             read = None
         if read is None and sent is None:
@@ -210,9 +282,9 @@ class Trading:
 
     def _leverage(self, account: str, coin: str) -> "tuple[int, int, bool]":
         """(the market's index, its leverage, cross) as Hyperliquid holds them for the account."""
-        universe = self.hl.info({"type": "meta"})["universe"]
+        universe = self._info({"type": "meta"})["universe"]
         asset = next(i for i, m in enumerate(universe) if m.get("name") == coin)
-        held = self.hl.info({"type": "activeAssetData", "user": account, "coin": coin})["leverage"]
+        held = self._info({"type": "activeAssetData", "user": account, "coin": coin})["leverage"]
         return asset, int(held["value"]), held["type"] == "cross"
 
     def _prepare(self, key, account, body, own) -> tuple:
@@ -245,17 +317,23 @@ class Trading:
 
     # -- the sequences of « Place order » and « Close » (lot L2) -------------------------------------------------------
 
-    def _facts(self, account: str, coin: str) -> dict:
-        """WHAT HYPERLIQUID HOLDS FOR THE ACCOUNT ON THE MARKET, read now (`orders.sequences`, its `facts`)."""
+    def _facts(self, account: str, coin: str, *, later: bool = False):
+        """WHAT HYPERLIQUID HOLDS FOR THE ACCOUNT ON THE MARKET, read now (`orders.sequences`, its `facts`) — its four
+        reads sent together (L3 + L4 scene, 2026-11-18: one after another, a second a step). `later`: sent now, a
+        callable returns the facts once read (an entry's relay reads them while the desk replays its checks)."""
         if self._meta is None:
-            self._meta = self.hl.info({"type": "meta"})["universe"]
+            self._meta = self._info({"type": "meta"})["universe"]
         asset = next((i for i, m in enumerate(self._meta) if m.get("name") == coin), None)
         if asset is None:
             raise ValueError(f"{coin} not traded")
-        held = self.hl.info({"type": "clearinghouseState", "user": account}).get("assetPositions") or ()
-        listed = self.hl.info({"type": "frontendOpenOrders", "user": account})
-        lev = self.hl.info({"type": "activeAssetData", "user": account, "coin": coin})["leverage"]
-        mid = self.hl.info({"type": "allMids"}).get(coin)
+        answers = self._read([{"type": "clearinghouseState", "user": account},
+                              {"type": "frontendOpenOrders", "user": account},
+                              {"type": "activeAssetData", "user": account, "coin": coin}, {"type": "allMids"}])
+        build = lambda: self._facts_of(asset, coin, *answers())                            # noqa: E731
+        return build if later else build()
+
+    def _facts_of(self, asset: int, coin: str, account_state, listed, active, mids) -> dict:
+        held, lev, mid = account_state.get("assetPositions") or (), active["leverage"], mids.get(coin)
         pos = next((r["position"] for r in held if r["position"]["coin"] == coin), None) or {"szi": 0, "entryPx": 0}
         return {"asset": asset, "szd": int(self._meta[asset].get("szDecimals", 0)), "position": D(str(pos["szi"])),
                 "entry": D(str(pos.get("entryPx") or 0)), "top": int(self._meta[asset].get("maxLeverage") or 0),
@@ -318,23 +396,29 @@ class Trading:
         protects it — `PAUSED`, else "". A stop protects as the position's own; any other only while no entry order rests
         on its market (Codex adversarial review of 97d7a6fd: a stop attached to a limit filled in part waits for the full
         fill and protects nothing — the mandate's §6.2). A read that fails raises: unread is never « not paused »."""
-        held = self.hl.info({"type": "clearinghouseState", "user": account}).get("assetPositions") or ()
-        book = self.hl.info({"type": "frontendOpenOrders", "user": account})
+        return PAUSED if self.unprotected(account) else ""
+
+    def unprotected(self, account: str) -> list:
+        """THE MARKETS WHOSE POSITION NO STOP PROTECTS (`paused`'s rule), read now — the reads of a step's facts, made
+        once in a request (`reading`). A read that fails raises."""
+        account_state, book = self._read([{"type": "clearinghouseState", "user": account},
+                                          {"type": "frontendOpenOrders", "user": account}])()
+        held = account_state.get("assetPositions") or ()
         coins = {r["position"]["coin"] for r in held if D(str(r["position"]["szi"]))}
         entering = {o.get("coin") for o in book if not o.get("reduceOnly")}
-        return PAUSED if coins - {o.get("coin") for o in book if _stop(o) and (
-            o.get("isPositionTpsl") or o.get("coin") not in entering)} else ""
+        return sorted(coins - {o.get("coin") for o in book if _stop(o) and (
+            o.get("isPositionTpsl") or o.get("coin") not in entering)})
 
     def free(self, account: str) -> D:
         """THE ACCOUNT'S FREE MARGIN, AS ITS MODE STATES IT (mandate §8, its « Marge libre » row; lot L7 the rest): a
         unified account's USDC available in its spot balance, else its perps `withdrawable`; portfolio margin refused."""
-        mode = self.hl.info({"type": "userAbstraction", "user": account})
+        mode = self._info({"type": "userAbstraction", "user": account})
         if mode == "portfolioMargin":
             raise ValueError("portfolio margin is not served")
         if mode == "unifiedAccount":
-            spot = self.hl.info({"type": "spotClearinghouseState", "user": account})
+            spot = self._info({"type": "spotClearinghouseState", "user": account})
             return D(str(dict((int(t), v) for t, v in spot.get("tokenToAvailableAfterMaintenance") or ()).get(0, "0")))
-        return D(str(self.hl.info({"type": "clearinghouseState", "user": account})["withdrawable"]))
+        return D(str(self._info({"type": "clearinghouseState", "user": account})["withdrawable"]))
 
     def _begin(self, account, coin, gesture, quote, own, now, gid) -> "tuple[dict | None, str]":
         """A GESTURE'S SEQUENCE BEGUN, the account's only one: a close of the position read now; an entry of the figures
@@ -522,6 +606,9 @@ class Trading:
                 return 409, {"say": ONE_AT_A_TIME}, []
             seq = new
         coin = seq["coin"]
+        #: READ NOW — EVERY STEP PREPARED ON WHAT HYPERLIQUID HOLDS AT ITS PREPARATION, never on the last step's read-back
+        #: (a fill between them: `test_orders_limit`, the cancel whose stop executes); a step begun in this request reads
+        #: nothing twice (`reading`)
         f = self._facts(account, coin)
         new, say = S.ready(seq, f)
         if new is None:
@@ -545,8 +632,10 @@ class Trading:
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return 409, {"say": "Refused."}, []
         if p["step"] == S.ENTRY:
-            f = self._facts(account, p["coin"])
+            #: ITS FACTS READ WHILE THE DESK REPLAYS ITS CHECKS (L3 + L4 scene: 4.3 s for this relay, read after read)
+            facts = self._facts(account, p["coin"], later=True)
             why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"
+            f = facts()
             listed = {o["cloid"]: o for o in f["listed"].values()}
             #: ITS STOP AND TARGET STILL RESTING AS THE POSITION'S, ITS LEVERAGE STILL THE ONE SET (Codex adversarial review
             #: of 4a3b40a6: a protection gone since its read-back never lets an unprotected entry leave) — a limit's, its
@@ -560,14 +649,15 @@ class Trading:
                 why = self.paused(account)
             if why:
                 new, say = S.undo(seq, f, why)
-                return self._put(own, new, seq, say or why)
+                return self._put(own, new, seq, say or why, f)
         elif p["step"] == S.MODIFY and seq.get("order"):
             #: « MODIFY ORDER » IS AN ENTRY'S CHANGE: none relayed once entries are paused (§6.6) — stopped where it stands,
             #: within the risk confirmed; NONE ONCE A PART FILLED (Codex adversarial review of 6e8b1a89: the limit
-            #: replaced at its full new size beside the part held would risk more) — its rest cancelled instead
+            #: replaced at its full new size beside the part held would risk more) — its rest cancelled instead. The facts
+            #: read first, the pause from the same reads
+            f = self._facts(account, p["coin"])
             if self.paused(account):
                 return self._put(own, None, seq, PAUSED)
-            f = self._facts(account, p["coin"])
             if f["position"]:
                 new, say = S.ready(seq, f)
                 return self._put(own, new, seq, say, f)
@@ -579,7 +669,7 @@ class Trading:
             return 409, {"say": ONE_AT_A_TIME}, []
         a = p["action"]
         try:
-            answer = self.hl.exchange({"action": a, "nonce": p["nonce"], "signature": sig, "vaultAddress": None,
+            answer = self._exchange({"action": a, "nonce": p["nonce"], "signature": sig, "vaultAddress": None,
                                        "expiresAfter": p["end"]})
             got = (read_order_answers(answer, len(a.get("orders") or a.get("modifies")))
                    if a["type"] in ("order", "batchModify") else
@@ -621,7 +711,7 @@ class Trading:
         held = (p["action"]["leverage"], p["action"]["isCross"])
         if self._leverage(account, p["coin"])[1:] != held:
             return 409, {"say": "Changed."}, []
-        sent = self.hl.exchange({"action": p["action"], "nonce": p["nonce"], "signature": sig, "vaultAddress": None,
+        sent = self._exchange({"action": p["action"], "nonce": p["nonce"], "signature": sig, "vaultAddress": None,
                                  "expiresAfter": p["end"]})
         if not isinstance(sent, dict) or sent.get("status") != "ok":
             return 409, {"say": "Refused by Hyperliquid."}, []

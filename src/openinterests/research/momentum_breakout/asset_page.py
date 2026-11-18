@@ -1553,7 +1553,13 @@ function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.datase
 //: before an act's, a follow-up's before the next — never replaces a newer state
 //: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
 //: then the read goes. NOR DURING A LINE'S DRAG (lot 6): the line under the finger is never redrawn
-function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
+//: NOR DURING A SIGNED GESTURE (L3 + L4 scene, 2026-11-18: « le bloc initial est réapparu », « Closing » lost): no
+//: read is drawn while it is under way — the minute's, a requote, a read asked before its press —; its end reads the
+//: view, draws it, then says how it ended (`ui.SIGNED_JS`): the wait, then what Hyperliquid holds, never an older state
+var SIGNING=false;
+window.oiSigned={start:function(){SIGNING=true;++gen;},
+  end:function(){SIGNING=false;later=false;return view();}};
+function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
   //: THE TICKET FIRST (independent review of be330711, finding 1): a view before the page is filled asks no ideas
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
@@ -1565,7 +1571,7 @@ function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true
     if(r.status===401||r.status===403)return visitor();
     if(NOBODY)return location.reload();
     if(!r.ok)throw r.status;
-    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
+    return r.json().then(function(j){if(my===gen&&!inflight&&!SIGNING){var one=!FILLED;if(one)fill(j);apply(j,true);
       if(one){filled();view();}}});})
   .catch(function(){if(!FILLED||!IDEAS)again();});}
 function after(){if(later){later=false;view();}}
@@ -2087,7 +2093,7 @@ P.addEventListener("click",function(e){var t=e.target;if(!FILLED||NOBODY)return;
 //: A REAL TAP OUTSIDE CLOSES A MENU — never a click the chart's redraw makes itself (its unit's button)
 document.addEventListener("click",function(e){if(M&&e.isTrusted&&!M.contains(e.target))close();});
 //: THE PAGE READS ITSELF EACH MINUTE, IN PLACE (the lists' reload no longer reaches it)
-setInterval(function(){view();var el=document.getElementById("oichart");if(el&&el.oiFresh)el.oiFresh();},60000);
+setInterval(function(){view();noStop();var el=document.getElementById("oichart");if(el&&el.oiFresh)el.oiFresh();},60000);
 setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible")view();},10000);
 //: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
 //: candles read once at the page's opening, so that the menu opens on them
@@ -2147,7 +2153,12 @@ function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWi
   var l=document.querySelector(".dlist");if(l&&j.tf){l.dataset.period=j.tf;
     l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x.dataset.p===j.tf?"true":"false");});}}
 function filled(){FILLED=true;unblur();if(window.oiRepaint)window.oiRepaint();phoneData();toClosed();warm();originMarks();checkOpts();
-  visit(false);done();}
+  visit(false);done();setStop();noStop();}
+//: A POSITION WITHOUT A STOP, ITS BANNER (UX-B1 10c, `ui.LIVE_JS`), for an account: read with the page, and each minute
+function noStop(){if(FILLED&&!NOBODY&&window.oiNoStop)window.oiNoStop();}
+//: « SET STOP » OF THE BANNER (UX-B1 10c, `ui.LIVE_JS`): the position's page opened on its stop's window, once
+function setStop(){if(location.hash!=="#stop")return;try{history.replaceState(null,"",location.pathname+location.search);}catch(x){}
+  var s=P.querySelector('.set[data-menu="stop"]');if(s)s.click();}
 function visitor(){if(FILLED&&!NOBODY)return location.reload();if(NOBODY)return;NOBODY=true;FILLED=true;
   [].forEach.call(document.querySelectorAll("[data-oi-chip],#oiprep,.adock,[data-use]"),function(e){e.remove();});
   [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
@@ -2293,6 +2304,10 @@ CSS = """
 .oitoast.no>i{background:#F87171 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 7l6 6M13 7l-6 6' stroke='%230B0B0D' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/20px no-repeat}
 @media (max-width:899px){.oitoast{left:16px;right:16px;bottom:auto;top:calc(12px + env(safe-area-inset-top));width:auto}}
 @keyframes oirot{to{transform:rotate(360deg)}}.oisp{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:8px;animation:oirot .8s linear infinite}
+/* A ROW CHANGED BY A SIGNED GESTURE (L3 + L4 scene, 2026-11-18): its value a spinner in its own place, its size kept */
+.oiwait{position:relative;cursor:default}.oiwait>*,.oiwait{color:transparent!important}.oiwait>*{visibility:hidden}
+.oiwait::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-9px 0 0 -9px;border:2px solid var(--oi-text);border-right-color:transparent;border-radius:50%;animation:oirot .8s linear infinite}
+@media (prefers-reduced-motion: reduce){.oiwait::after{animation-duration:2s}}
 .em.pm .o b{margin-left:auto;color:var(--oi-text);font-weight:500;font-variant-numeric:tabular-nums}.em.pm .o em{margin-left:auto;font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .em.pm .o em+b{margin-left:12px}.em.pm .o span{display:flex;flex-direction:column}.em.pm .o small{color:var(--oi-sub);font-size:var(--oi-fs-xs)}
 .em.pm .o.on{background:rgba(74,222,128,.14);box-shadow:inset 0 0 0 1px var(--oi-up)}.em.pm .o.on span{color:var(--oi-up)}

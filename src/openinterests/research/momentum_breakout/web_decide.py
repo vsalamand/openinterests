@@ -54,7 +54,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 from openinterests.account.routes import ME_PATH, POSTS as ACCOUNT_POSTS
-from openinterests.orders.relay import AGENT_PATH, GETS as ORDER_GETS, POSTS as ORDER_POSTS, PREPARED_PATH
+from openinterests.orders.relay import AGENT_PATH, GETS as ORDER_GETS, NOSTOP_PATH, POSTS as ORDER_POSTS, PREPARED_PATH
 from openinterests.research.momentum_breakout import account_files
 from openinterests.research.momentum_breakout.account_files import mine
 
@@ -200,7 +200,7 @@ def _routes() -> dict:
            asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET,
            #: SIGNED TRADING (trading plan, lot L1): the account's agent its own; a prepared action the signer's, whose
            #: origin sends no cookie — given only while the session that asked for it is live (`orders.relay`)
-           AGENT_PATH: OWN, PREPARED_PATH: MARKET}
+           AGENT_PATH: OWN, NOSTOP_PATH: OWN, PREPARED_PATH: MARKET}
     post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
@@ -1122,9 +1122,17 @@ class Desk:
     def _signed_asset(self, coin) -> dict:
         """A BETA ACCOUNT'S ASSET: its position as Hyperliquid holds it, read now; else its preparation as today's, its
         press « Enable trading » until the account's agent is approved and alive."""
-        from . import asset_page
+        from . import margin
         account = self._account()
-        book = [o for o in self.trading.hl.info({"type": "frontendOpenOrders", "user": account}) if o.get("coin") == coin]
+        #: ITS POSITION AND ORDERS READ AT ONCE, EACH ONCE FOR THE WHOLE VIEW (L3 + L4 scene, 2026-11-18: read three
+        #: times, one after another — the block's, the position's, the pause's)
+        with self.trading.reading():
+            self.trading._read([margin.state_query(account, coin), {"type": "frontendOpenOrders", "user": account}])()
+            return self._signed_asset_read(coin, account)
+
+    def _signed_asset_read(self, coin, account) -> dict:
+        from . import asset_page
+        book = [o for o in self.trading._info({"type": "frontendOpenOrders", "user": account}) if o.get("coin") == coin]
         #: ITS LIMIT RESTING (lot L3), by the cloid its entry recorded: the order on the book (08), or the rest of a part
         #: filled (09)
         rec = self.trading.opened(account, coin) or {}
@@ -1166,7 +1174,7 @@ class Desk:
         (`_held_view`; mockup 07, « no change »). Its initial stop the entry's (`orders.state`), else the stop resting.
         Fees and funding « unknown » until its journal is reconciled (lot L8). None flat."""
         from . import margin, market, web
-        account, read = self._account(), self.trading.hl.info
+        account, read = self._account(), self.trading._info
         hl = market.parse_account(read(margin.state_query(account, coin)))["positions"].get(coin)
         if not hl or not hl["size"]:
             return None

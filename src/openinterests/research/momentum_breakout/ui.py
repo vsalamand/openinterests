@@ -267,6 +267,10 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
 .acct b{display:block;font-size:var(--oi-fs-xxl);font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
 .acct span{font-size:var(--oi-fs-md);color:var(--oi-sub)}
 .amb,.acct b.amb{font-style:normal;color:var(--oi-amber)}
+.oiban{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 8px 6px 16px;margin:12px 24px 0;border:1px solid rgba(240,169,59,.35);border-radius:12px;background:var(--oi-panel);color:var(--oi-text);font-size:var(--oi-fs-md)}
+.oiban>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--oi-amber)}.oiban>span{flex:1;min-width:0}
+.oiban>a{flex:none;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-text);font-weight:500;text-decoration:none}
+@media (max-width:899px){.oiban{margin:12px 12px 0}}
 .acct.stack{display:block}.acct.stack b{white-space:nowrap}.acct.stack>span{display:block;margin-top:6px}
 .acct.risk{flex-wrap:wrap}.acct.risk .sides{flex-basis:100%;display:flex;gap:18px;margin-top:10px;padding-top:10px;border-top:1px solid var(--oi-line);font-size:var(--oi-fs-md);color:var(--oi-sub)}
 .acct.risk .sides b{display:inline;font-size:var(--oi-fs-md);font-weight:600;margin:0 0 0 6px;color:var(--oi-text)}
@@ -967,6 +971,22 @@ try{if(sessionStorage.getItem("oiSaved")){sessionStorage.removeItem("oiSaved");
 //: the change, the curve and Stats show the period set — 24H on a phone, 7D on a desktop until one is chosen
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".pper [data-c]");
   if(c)document.documentElement.dataset.period=c.dataset.c;});})();
+//: A POSITION THAT NO STOP PROTECTS, SAID ON EVERY PAGE WHILE IT LASTS (UX-B1 10c; L3 + L4 scene, Vincent: « New orders
+//: paused » « peu utile et peu voyant »): under the top bar, « AVAX position has no stop » and « Set stop », which opens
+//: the position's page on its stop's window — none on that page, where « Set stop › » is on screen (UX-B1 10). Read for
+//: an account trading here (`orders.relay`, its positions read now) — by a page of a session's part, an asset's page
+//: of a signed account, after each signed gesture; unread, what is shown stays. The ticket keeps its paused button
+(function(){var NS=0;
+window.oiNoStop=function(){var n=++NS;fetch("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
+  .then(function(j){if(n!==NS||!j)return;var b=document.querySelector(".oiban"),c=(j.coins||[])[0];
+    if(!c){if(b)b.remove();return;}
+    var top=document.querySelector(".wrap > .top");if(!top)return;
+    if(!b){b=document.createElement("div");b.className="oiban";b.setAttribute("role","status");top.after(b);}
+    var name=String(c).split(":").pop(),s=String(c).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,""),
+      here=[].some.call(document.querySelectorAll("#oiprep[data-coin]"),function(x){return x.dataset.coin===c;}),
+      i=document.createElement("i"),t=document.createElement("span");t.textContent=name+" position has no stop";
+    var kids=[i,t];if(!here){var a=document.createElement("a");a.href="/asset/"+s+"/#stop";a.textContent="Set stop";kids.push(a);}
+    b.replaceChildren.apply(b,kids);}).catch(function(){});};})();
 //: THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 2): Markets, Search, Ideas and Library are the same bytes for
 //: everybody (`<html data-oi-part="wait">`), drawn blurred at the product's setting; the account's part comes by its own
 //: request (`/api/account/part`) and is put in its place — the chip, Markets' setting and words, Ideas' follows, taken
@@ -1034,7 +1054,8 @@ function own(p){if(NOBODY||(K&&K.account!==p.account)){location.reload();return;
   K=p;chip(p.chip);markets(p);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
   if(window.oiTimes)window.oiTimes();
   //: A PAGE OF A SESSION LISTENS TO ITS WALLET (plan A5 §5): another account, chain or a disconnect closes the session
-  if(p.session){H.setAttribute("data-account",p.account);window.oiWalletLoad(function(){window.oiWallet.watch(p.account);});}}
+  if(p.session){H.setAttribute("data-account",p.account);window.oiWalletLoad(function(){window.oiWallet.watch(p.account);});
+    window.oiNoStop();}}
 //: A SESSION ENDED AFTER ITS PART WAS PUT IN PLACE (Codex on cda38df1): the page everybody's again, read anew — nothing of
 //: the account stays, nor is put back by the minute
 function nobody(){if(K){K=null;location.reload();return;}if(NOBODY)return;NOBODY=true;
@@ -1057,7 +1078,8 @@ function ask(){var n=++seq,ac=window.AbortController?new AbortController():null,
 ask();
 //: READ AGAIN EACH MINUTE, AS THE MINUTE'S RENDER WROTE THE ACCOUNT'S PAGES BEFORE (a follow changed in another tab, a
 //: position opened): the page everybody's may not change; never while a menu or a sheet is open, as the minute itself
-setInterval(function(){if(!first&&document.visibilityState==="visible"&&!document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal"))ask();},60000);
+setInterval(function(){if(!first&&document.visibilityState==="visible"&&!document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal")){
+  ask();if(K&&K.session)window.oiNoStop();}},60000);
 //: BACK ON THE PAGE FROM THE BROWSER'S CACHE: read again
 window.addEventListener("pageshow",function(e){if(e.persisted)ask();});
 //: A SESSION OPENED OR CLOSED IN ANOTHER TAB (plan A5 §5): the part read again — another account's, or none, reloads
@@ -1080,23 +1102,33 @@ if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-a
 //: trading », « Place order », « Close position » — runs the account's own sequence (`oiWallet.run`): each step prepared
 //: by our server, signed by this browser's key, relayed. NO LINE OF STEPS (Vincent, 2026-11-18: « Ça fait bricolage »;
 //: Hyperliquid's own ticket has none — its button locked, a toast for the outcome): THE BUTTON CARRIES THE WAIT, its
-//: spinner and « Placing order… » or « Closing… » in its own place — nothing added that moves an element; its end said
-//: by a toast, the product's own; then the page reads its view again in place, by its
-//: own « back on the page » path. Caught before the ticket's own presses, which are the trader's
+//: spinner and « Placing order… » or « Closing… » in its own place — nothing added that moves an element. THE PAGE GOES
+//: FROM THAT WAIT STRAIGHT TO WHAT HYPERLIQUID HOLDS (L3 + L4 scene, 2026-11-18: « le bloc initial est réapparu », the
+//: old values seen as the window closed, the order still shown behind « Cancelled », « Closing » lost): no read drawn
+//: while the gesture is under way (`asset_page`, `oiSigned`); at its end the view read and drawn in place, THEN its end
+//: said by a toast, the product's own. Caught before the ticket's own presses, which are the trader's
 (function(){
 function again(){[0,2000,6000].forEach(function(ms){setTimeout(function(){
   try{window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));}catch(x){}},ms);});}
 //: THE ENDS SAID THAT ARE NO FAILURE (`orders.sequences`): their toast the success one
 var DONE=["Closed","Cancelled","Stop set","Stop updated","Target updated","Order updated","Reduced"];
 function say(t){if(t&&window.oiUI&&window.oiUI.toast)window.oiUI.toast(DONE.indexOf(t)>=0,t,"");}
-//: A MANAGEMENT GESTURE'S BUTTON (lot L4) KEEPS ITS OWN WORD beside its spinner, as the trader's Confirm (`moveNow`)
 var BUSY={enter:"Placing order…",close:"Closing…",cancel:"Cancelling…",stop:"Setting stop…"};
-function run(g,gesture,price,extra,M){var P=document.getElementById("oiprep"),word=g.innerHTML;g.disabled=true;
-  g.setAttribute("aria-busy","true");g.innerHTML='<span class="oisp"></span>'+(BUSY[gesture]||word);P.setAttribute("aria-busy","true");
+//: ONE GESTURE AT A TIME ON THE PAGE TOO: none pressed while one is under way (the server refuses it as well)
+function busy(){var P=document.getElementById("oiprep");return !!P&&P.getAttribute("aria-busy")==="true";}
+//: `row`: A PRICE CHANGED BY ITS WINDOW (« Move stop », « Move target », « Modify order »; Vincent: « Ça n'aide pas de
+//: laisser la fenêtre du stop ouverte pendant le loading state »): the window closed at Confirm, the row's value carries
+//: the wait — a spinner in its place, its size kept
+function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),word=g.innerHTML,S=window.oiSigned;
+  g.disabled=true;g.setAttribute("aria-busy","true");P.setAttribute("aria-busy","true");
+  if(row)g.classList.add("oiwait");else g.innerHTML='<span class="oisp"></span>'+(BUSY[gesture]||word);if(S)S.start();
   window.oiWalletLoad(function(){window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price,extra)
-    .then(say,function(e){say(e&&e.message||"Not done");}).then(function(){P.removeAttribute("aria-busy");
-      if(M&&M.isConnected)M.querySelector(".x").click();
-      if(g.isConnected){g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}again();});});}
+    .then(function(t){return t;},function(e){return {no:e&&e.message||"Not done"};}).then(function(t){
+      if(!S){again();return t;}
+      return S.end().catch(function(){}).then(function(){return t;});}).then(function(t){P.removeAttribute("aria-busy");
+      //: THE VIEW NOT DRAWN (unread): the press given back as it was — the page reads itself again by the minute
+      if(g.isConnected){g.classList.remove("oiwait");if(!row)g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}
+      say(t&&t.no?t.no:t);if(window.oiNoStop)window.oiNoStop();});});}
 //: CLOSE, ITS REVIEW FIRST, as today's (its rows the server's, `data-oi-close`)
 function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W=document.createElement("div");W.className="wz";
   W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>Close position</h3><button type="button" '+
@@ -1108,13 +1140,14 @@ function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W
 //: THE PRICE CONFIRMED IN A WINDOW (`asset_page`, its `.pm`) of a trade signed here — caught before the window's own
 //: Confirm, which is the trader's. « SET STOP » (lot L3; UX-B1 10) on a position without one, its row's button carrying
 //: the wait; « MOVE STOP », « MOVE TARGET » on a position, « MODIFY ORDER » on the order on the book (lot L4): the
-//: window's Confirm carries it, as the trader's, the window closed at the end
+//: window closed at Confirm, the row of the price changed carrying the wait in its value's place
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".pm .pmt .pgo"),M=c&&c.closest(".pm"),
   P=c&&document.querySelector("#oiprep[data-signed]"),key=M&&(/^(Entry|Stop|Target)\b/.exec(M.querySelector("h3").textContent)||[])[1],
   held=P&&P.dataset.kind==="held",set=P&&P.querySelector('.set[data-menu="stop"]'),v=M&&M.querySelector(".pin").value.trim();
   if(!P||!key||!(held||P.querySelector('[data-go="cancel-order"]')))return;e.stopPropagation();e.preventDefault();
-  if(!v||c.disabled)return;if(held&&set&&key==="Stop"){M.querySelector(".x").click();return run(set,"stop",v);}
-  if(held)return run(c,key==="Stop"?"move_stop":"move_target",v,null,M);run(c,"modify",v,{key:key.toLowerCase()},M);},true);
+  var row=P.querySelector('[data-row="'+key.toLowerCase()+'"] [data-menu]');
+  if(!v||c.disabled||busy()||!row)return;M.querySelector(".x").click();if(held&&set&&key==="Stop")return run(set,"stop",v);
+  if(held)return run(row,key==="Stop"?"move_stop":"move_target",v,null,true);run(row,"modify",v,{key:key.toLowerCase()},true);},true);
 //: « REDUCE » (lot L4): the part chosen in today's sheet (`asset_page`, `part`); its Next shows the review in the trader's
 //: words — the position, the part, « Reduce N% » and « Keep the position » —; only « Reduce N% » sends it (Codex adversarial
 //: review of 509f0bde: Next never sells), of the position shown
@@ -1122,7 +1155,7 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
   g=c&&document.querySelector('#oiprep[data-signed][data-kind="held"] [data-wz="reduce"]'),on=W&&W.querySelector(".wzp button.on");
   if(!g||W.querySelector("h3").textContent!=="Reduce")return;e.stopPropagation();e.preventDefault();
   var P=g.closest("#oiprep"),size=String(P.dataset.size).replace("-","");
-  if(c.hasAttribute("data-oi-reduce")){W.remove();return run(g,"reduce",null,{part:c.oiPart,shown:size});}
+  if(c.hasAttribute("data-oi-reduce")){W.remove();if(busy())return;return run(g,"reduce",null,{part:c.oiPart,shown:size});}
   var v=on?on.dataset.v:"0.5",pct=Math.round(+v*100)+"%";
   //: EVERY VALUE AS TEXT, NEVER AS MARKUP (security review of 509f0bde, DOM XSS): the nodes made, their text set
   function el(tag,cls,text){var x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;}
@@ -1135,7 +1168,7 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
 document.addEventListener("click",function(e){var g=e.target.closest&&e.target.closest("#oiprep[data-signed] [data-go],"+
   "#oiprep[data-signed] [data-wz]"),go=g&&(g.dataset.go||g.dataset.wz);
   if(!g||["enable","place","close","cancel-order","cancel-rest"].indexOf(go)<0)return;e.stopPropagation();e.preventDefault();
-  if(g.disabled||g.hasAttribute("aria-busy"))return;
+  if(g.disabled||g.hasAttribute("aria-busy")||go!=="enable"&&busy())return;
   if(go==="enable")return window.oiWalletLoad(function(){window.oiWallet.enable(g.closest("#oiprep").dataset.coin,again);});
   //: « CANCEL ORDER », « CANCEL THE REST » (lot L3, §6.4): one gesture, the server's sequence decides by what is filled
   if(go==="close")return review(g);run(g,go==="place"?"enter":go.indexOf("cancel")===0?"cancel":go);},true);})();

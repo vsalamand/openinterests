@@ -311,3 +311,35 @@ def test_modify_order_is_refused_at_the_press_while_entries_are_paused_and_bound
     assert play(s, "modify", key="stop", price="10.1") == (409, {"say": SQ.MIN_TEN})     # 0.5 at its first step
     s.paused = lambda account: RL.PAUSED
     assert play(s, "modify", key="target", price="12.5") == (409, {"say": RL.PAUSED}) and s.hl_.sent == []
+
+
+def test_l4_5_modify_order_on_the_target_after_the_entry_changed_moves_the_attached_target(s):
+    """L3 + L4 scene, L4-5 (2026-11-18): after the entry changed (L4-4), « Modify order » on the Target — Hyperliquid's
+    history shows no Target modified, and the gesture left no end in the account's state: refused at its press, never
+    begun. The path itself, on the double: one `batchModify` of the attached Target, its cloid and the limit's size kept,
+    read back at its new price — « Order updated »."""
+    placed(s)
+    assert play(s, "modify", key="entry", price="10.1") == (200, {"done": True, "say": "Order updated"})
+    (tp,) = resting(s, "tp")
+    s.hl_.sent.clear()
+    assert play(s, "modify", key="target", price="12,5") == (200, {"done": True, "say": "Order updated"})
+    (sent,) = [p["action"] for p in s.hl_.sent]
+    w = sent["modifies"][0]["order"]
+    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
+    assert (w["t"]["trigger"]["triggerPx"], w["t"]["trigger"]["tpsl"], w["c"], w["s"], w["r"]) == (
+        "12.5", "tp", tp["c"], lim["sz"], True)
+    (after,) = resting(s, "tp")
+    assert (after["px"], after["pos"], after["c"]) == ("12.5", False, tp["c"]) and own(s).opened("AVAX")["target"] == "12.5"
+
+
+def test_a_gesture_refused_at_its_press_says_why_in_the_service_s_log(s, caplog):
+    """The scene's L4-5 left no trace of its refusal but its toast: each refusal and each end now logged, its reason
+    named — never a key, a signature or an action."""
+    import logging
+    placed(s)
+    with caplog.at_level(logging.INFO, logger="openinterests.orders.relay"):
+        assert play(s, "modify", key="entry", price="10.6") == (409, {"say": "The entry is past the price"})
+        assert play(s, "modify", key="target", price="12.5")[1]["say"] == "Order updated"
+    lines = [r.getMessage() for r in caplog.records]
+    assert any("prepare modify: 409 The entry is past the price" in x for x in lines), lines
+    assert any("modify: 200 Order updated" in x for x in lines) and not any("0x" + "c3" * 4 in x for x in lines)
