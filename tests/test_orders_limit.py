@@ -112,7 +112,9 @@ def test_a_limit_whose_answer_is_lost_is_placed_once_listed_past_its_expiry(s):
     step(s, "enter"), step(s, "enter")
     s.hl_.lose = {"order"}
     assert step(s, "enter")[1]["wait"] > 0
+    assert s.sending(A, "AVAX")["resume"] is False          # its button waits, within the step's life
     s.hl_.lose, s.clock_.t = set(), s.clock_.t + 27
+    assert s.sending(A, "AVAX")["resume"] is True           # past it, « Continue » — never a wait for ever
     assert run(s, "enter") == (200, {"done": True, "say": None}) and len(s.hl_.resting) == 3
 
 

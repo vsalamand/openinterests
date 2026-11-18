@@ -15,7 +15,9 @@ leverage of a market as Hyperliquid holds it — re-sent unchanged, the first si
 steps of two gestures (`orders.sequences`): « Place order » — an immediate entry of the figures the ticket showed, the
 desk's own (`desk.entry_plan`), its checks replayed before the entry is relayed (`desk.entry_still`) — and « Close ».
 The account's one sequence is written before each step is signable (`orders.state`); the page asks the next step, has
-it signed, relays it, until the sequence ends."""
+it signed, relays it, until the sequence ends. L3 adds the limit (its stop alone, then the `Gtc` order and its attached
+Target), « Cancel », « Set stop », and the pause of new entries while a position has no stop (`paused`), checked at the
+press and again at the entry's relay."""
 from __future__ import annotations
 
 import json
@@ -275,8 +277,10 @@ class Trading:
 
     def live(self, seq: dict) -> bool:
         """A SEQUENCE UNDER WAY: relayed and awaiting its outcome, or its page within the life of its next step — else
-        INTERRUPTED (the browser gone): the next gesture of the account removes first what it placed (mandate §6.2)."""
-        return bool(seq.get("sent")) or self._ms() <= seq.get("until", 0) + GRACE_MS
+        INTERRUPTED (the browser gone): the next gesture of the account removes first what it placed (mandate §6.2). A
+        step relayed whose answer was lost is under way only until its own expiry (lot L3): past it, a page opened again
+        offers « Continue », which reads where it stands (`_step`) — never a button waiting for ever."""
+        return self._ms() <= seq.get("until", 0) + GRACE_MS
 
     def sending(self, account: str, coin: str) -> "dict | None":
         """AN ENTRY UNDER WAY ON `coin`: its figures, its button carrying the wait; INTERRUPTED with protections placed
