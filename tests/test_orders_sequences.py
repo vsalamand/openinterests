@@ -147,7 +147,7 @@ def test_a_sequence_is_written_only_over_exactly_what_was_read():
     import tempfile
     own_ = ST.State(tempfile.mkdtemp(), A, "testnet")
     first = SQ.entry(dict(PLAN, coin="AVAX"), 0)
-    assert own_.begin(first)
+    assert own_.begin(first) and not own_.begin(SQ.entry(dict(PLAN, coin="BTC"), 0))
     read_by_prepare = own_.sequence()
     assert own_.put(dict(read_by_prepare, sent=True), was=read_by_prepare)              # the relay's claim
     assert not own_.put(dict(read_by_prepare, prep="x"), was=read_by_prepare)           # the stale prepare's
@@ -232,7 +232,7 @@ def test_an_entry_interrupted_after_its_protections_has_them_removed_before_any_
     step(s, "enter"), step(s, "enter")
     assert s.sending(A, "AVAX")["marks"] == "Leverage ✓ · Stop ✓ · Order …"
     s.clock_.t += 60                                        # the browser gone: no step asked within its life
-    assert s.sending(A, "AVAX") is None
+    assert s.sending(A, "AVAX")["resume"] is True             # said, « Continue » removes them (UX-B1, 11)
     assert run(s, "enter", coin="BTC") == (200, {"done": True, "say": "Not placed"})
     assert kinds(s)[2:] == ["cancel", "cancel"] and s.hl_.resting == {} and own(s).sequence() is None
 
@@ -242,6 +242,30 @@ def test_an_account_s_sequence_is_its_own(s):
     assert own(s).sequence() is not None and ST.State(s.root, "0x" + "b7" * 20, "testnet").sequence() is None
     enable(s, who="B", by="0x" + "b7" * 20, agent="0x" + "e5" * 20, n=21)
     assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "a" * 32}, who="B")[0] == 200
+
+
+def test_another_gesture_ending_meanwhile_never_lets_a_gesture_begin_again(s):
+    """Codex adversarial review of 112eec14: A ends (« Not filled »), its answer lost; B ends; A asked again — told."""
+    s.hl_.fill = D(0)
+    run(s, "enter", gid="a1" * 16)
+    run(s, "enter", gid="b2" * 16)
+    sent = len(s.hl_.sent)
+    assert step(s, "enter", gid="a1" * 16) == (200, {"done": True, "say": "Not filled"}) and len(s.hl_.sent) == sent
+
+
+def test_a_foreign_order_appearing_during_an_entry_refuses_it_and_is_never_touched(s):
+    step(s, "enter"), step(s, "enter")
+    s.hl_.resting[7] = {"c": None, "tpsl": "sl", "px": "9", "b": False}       # placed elsewhere meanwhile
+    assert run(s, "enter")[1]["say"].startswith("one trade per market")
+    assert list(s.hl_.resting) == [7] and "order/na" not in kinds(s)
+
+
+def test_an_answer_with_one_order_unread_is_waited_for_never_taken_as_known(s):
+    step(s, "enter")
+    exchange = s.hl_.exchange
+    s.hl_.exchange = lambda p: (exchange(p), {"status": "ok", "response": {"type": "order", "data": {
+        "statuses": ["waitingForTrigger", {"what": 1}]}}})[1]
+    assert step(s, "enter")[1]["wait"] > 0 and own(s).sequence()["sent"] is True
 
 
 def test_each_order_of_a_send_is_read_alone_and_an_envelope_unread_is_nothing_known():

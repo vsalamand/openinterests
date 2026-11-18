@@ -210,8 +210,9 @@ class Trading:
             gid = body.get("gid")
             if gesture not in ("enter", "close") or not isinstance(gid, str) or not _GID.fullmatch(gid):
                 raise ValueError("gesture")
-            if (own.ended() or {}).get("gid") == gid:
-                return 200, {"done": True, "say": own.ended()["say"]}, []
+            done, say = own.ended(gid)
+            if done:
+                return 200, {"done": True, "say": say}, []
             return self._step(key, account, mine, coin, gesture, body.get("quote"), own, gid)
         try:
             asset, leverage, cross = self._leverage(account, coin)
@@ -267,11 +268,14 @@ class Trading:
         return bool(seq.get("sent")) or self._ms() <= seq.get("until", 0) + GRACE_MS
 
     def sending(self, account: str, coin: str) -> "dict | None":
-        """AN ENTRY UNDER WAY ON `coin` (UX-B1, 06): its figures and its steps' marks — none once interrupted."""
+        """AN ENTRY UNDER WAY ON `coin` (UX-B1, 06): its figures and its steps' marks; INTERRUPTED with protections placed
+        (Codex adversarial review of 112eec14), `resume`: they rest until « Continue » removes them (UX-B1, 11)."""
         seq = self._state(account).sequence()
-        if not seq or seq["coin"] != coin or seq["kind"] != "entry" or not self.live(seq):
+        if not seq or seq["coin"] != coin or seq["kind"] != "entry" or not (self.live(seq) or seq["placed"]):
             return None
-        return {**{k: seq[k] for k in ("long", "qty", "stop", "target", "leverage")}, "marks": S.marks(seq)}
+        live = self.live(seq)
+        return {**{k: seq[k] for k in ("long", "qty", "stop", "target", "leverage")},
+                "marks": S.marks(seq) if live else "", "resume": not live}
 
     def opened(self, account: str, coin: str) -> "dict | None":
         return self._state(account).opened(coin)

@@ -14,6 +14,8 @@ from pathlib import Path
 from openinterests.research.momentum_breakout import account_files
 
 FILE = "trading.json"
+#: THE GESTURES WHOSE END IS KEPT, the latest
+ENDED = 32
 _LOCK = threading.Lock()
 
 
@@ -61,10 +63,11 @@ class State:
             return self._load().get("sequence")
 
     def begin(self, seq: dict) -> bool:
-        """THE ACCOUNT'S ONE SEQUENCE, BEGUN — or False, another under way: two tabs never reserve two entries."""
+        """THE ACCOUNT'S ONE SEQUENCE, BEGUN — or False, another under way (two tabs never reserve two entries), or its
+        gesture already ended (never begun again)."""
         with _LOCK:
             doc = self._load()
-            if doc.get("sequence"):
+            if doc.get("sequence") or seq.get("gid") in (doc.get("ended") or {}):
                 return False
             doc["sequence"] = seq
             self._save(doc)
@@ -78,8 +81,11 @@ class State:
             if doc.get("sequence") != was:
                 return False
             doc["sequence"] = seq
-            if seq is None:
-                doc["ended"] = {"gid": (was or {}).get("gid"), "say": say}
+            if seq is None and (was or {}).get("gid"):
+                #: EACH GESTURE'S END, THE LATEST FEW (Codex adversarial review of 112eec14: another gesture ending
+                #: meanwhile never erases this one's)
+                ended = [(k, v) for k, v in (doc.get("ended") or {}).items() if k != was["gid"]]
+                doc["ended"] = dict(ended[-(ENDED - 1):] + [(was["gid"], say)])
             self._save(doc)
             return True
 
@@ -98,8 +104,9 @@ class State:
                 kept[coin] = record
             self._save(doc)
 
-    def ended(self) -> "dict | None":
-        """THE LAST GESTURE ENDED, `{gid, say}` (`put`): its page, asking again after an answer lost, is told how it
+    def ended(self, gid: str) -> tuple:
+        """`(ended, what was said)` of a gesture (`put`): its page, asking again after an answer lost, is told how it
         ended — never begins it again."""
         with _LOCK:
-            return self._load().get("ended")
+            got = self._load().get("ended") or {}
+        return gid in got, got.get(gid)

@@ -64,6 +64,13 @@ def test_a_beta_account_s_ticket_is_today_s_its_press_enable_trading_until_its_a
     assert rows(v["panel"])["Risk"].startswith("≤ $") and rows(v["panel"])["Size"].startswith(f'{q["qty"]} AVAX')
     #: NOTHING OF THE TRADER'S: its orders and its closed trades are not this account's
     assert v["panes"]["Orders"] == "" and v["counts"]["History"] == 0
+    #: ITS OWN FREE MARGIN, never the trader's: short, its button says so
+    s.hl.withdrawable, s.hl.spot = "1.0", "1.0"
+    assert "Insufficient margin" in _as_b(s, s.desk.asset_view, "AVAX")["panel"]
+    #: THE TRADER'S ACCOUNT, IN THE SAME « SESSION » MODE: today's path, never the signed one
+    from tests.momentum_testnet_double import ACCOUNT
+    with af.serving(ACCOUNT):
+        assert 'data-signed' not in s.desk.asset_view("AVAX")["panel"]
 
 
 def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_relay(tmp_path, monkeypatch, sdk_types):
@@ -92,6 +99,9 @@ def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_re
     assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
     _as_b(s, s.desk.prepare, "AVAX", {"stop": "9.5"})          # the figures changed: confirmed again
     assert _as_b(s, s.desk.entry_plan, "AVAX", q["id"]) == (None, NEW_FIGURES)
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "limit", "entry": "10.4"})        # a limit: lot L3
+    q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
+    assert _as_b(s, s.desk.entry_plan, "AVAX", q["id"]) == (None, "Market orders only")
 
 
 def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path, monkeypatch, sdk_types):
@@ -116,3 +126,17 @@ def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path,
     assert strip(beta["panes"]["Position"]) == strip(trader["panes"]["Position"])
     assert 'data-go="close">Close position</button><template data-oi-close>' in beta["panel"]
     assert 'data-wz="reduce"' not in beta["panel"] and 'data-menu="stop"' not in beta["panel"]
+    assert trader["panes"]["Orders"] and beta["panes"]["Orders"] == ""           # the trader's orders never B's
+
+
+def test_an_entry_interrupted_with_its_protections_resting_says_so_and_continue_removes_them(tmp_path, monkeypatch,
+                                                                                               sdk_types):
+    """Codex adversarial review of 112eec14 (UX-B1, 11): « Cancel not finished », « Continue »."""
+    from openinterests.orders import sequences as SQ
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    seq = SQ.entry({"coin": "AVAX", "long": True, "qty": "2", "limit": "10.6", "stop": "10", "target": "12",
+                    "leverage": 3, "quote": "q"}, 0)
+    ST.State(s.root, B, "testnet").begin(dict(seq, step=SQ.ENTRY, placed=[seq["cloids"]["stop"]], until=0))
+    panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
+    assert '<em class="amb">Cancel not finished</em>' in panel and 'data-go="place">Continue</button>' in panel

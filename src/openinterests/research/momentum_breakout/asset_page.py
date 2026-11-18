@@ -1025,6 +1025,11 @@ def side_summary(state: dict) -> str:
                        if q.get("qty") else DASH)
             out += _hr("Leverage", f'{h(q["leverage"])}× isolated' if q.get("leverage") else DASH)
             last = '<button type="button" class="go" aria-busy="true" disabled>Sending…</button>'
+            if state.get("resume"):
+                #: A SIGNED ENTRY INTERRUPTED, ITS STOP AND TARGET RESTING (trading plan, lot L2; UX-B1, 11): removed
+                #: by « Continue »
+                out += '<div class="cif anom"><em class="amb">Cancel not finished</em></div>'
+                last = '<button type="button" class="go" data-go="place">Continue</button>'
         if state.get("say"):
             out += f'<div class="cif">{h(state["say"])}</div>'
     if state.get("anomaly") and not (panel == "filled" and state.get("held") and not state.get("is_strategy")):

@@ -1129,7 +1129,7 @@ class Desk:
         go = self.trading.sending(self._account(), coin)
         if go is not None:
             #: ITS ENTRY UNDER WAY (UX-B1, 06): what is sent, its button busy, its steps marked — any redraw says so
-            return {"coin": coin, "panel": "sending", "signed": True, "say": go["marks"],
+            return {"coin": coin, "panel": "sending", "signed": True, "say": go["marks"], "resume": go["resume"],
                     "trade": {"direction": "long" if go["long"] else "short", "stop": go["stop"], "target": go["target"]},
                     "quote": {"qty": go["qty"], "leverage": go["leverage"]}}
         out = dict(self._preparation(coin), signed=True)
