@@ -178,14 +178,18 @@ def _former_row(s: dict, on) -> str:
 
 
 def own_rows(root) -> dict:
-    """THE OWNER'S STRATEGIES NEVER SAVED (plan A3, lot 2; amendment 3.3: a draft is its owner's alone): not in the
-    library everybody reads; given to their owner by the editor (`/api/strategies`, `rows`) and put in their place by
-    the page — `{"library": …, "archived": …}`: a simple one's row from its draft (archived ones in their list: Codex on
-    68a5b9aa), a former one's greyed row. None for any other account."""
+    """THE OWNER'S STRATEGIES NEVER SAVED, AND ITS ARCHIVED ONES (plan A3, lot 2; amendment 3.3: a draft, an archived
+    strategy, are their owner's alone; plan A6, lot 5): not in the library everybody reads; given to their owner by the
+    editor (`/api/strategies`, `rows`) and put in their place by the page — `{"library": …, "archived": …}`: a simple
+    one's row from its draft or its latest version (archived ones in their list: Codex on 68a5b9aa), a former one's
+    greyed row. None for any other account."""
     out = {"library": "", "archived": ""}
     on, live = store.following(root), store.running(root)
     for s in sorted(store.strategies(root), key=lambda x: x["name"].casefold()):
         if store.versions(root, s["id"]):
+            #: ITS ARCHIVED ONES, SAVED (plan A6, lot 5): its own alone, in their list
+            if "archived_at" in s and store.simple(root, s["id"]) and store.owns(root, s["id"]):
+                out["archived"] += row(root, s, _latest(root, s["id"]), s["id"] in on)
             continue
         d = store.draft(root, s["id"])
         if d is None:
@@ -228,7 +232,10 @@ def page(root, now_ms: "int | None" = None) -> str:
             f'<div class="ibar sltg{wait}" role="group" aria-label="Strategies">'
             + chip.format("followed", f"Followed <em data-lfn>{sum(1 for s, _ in lib if s['id'] in on)}</em>")
             + chip.format("mine", "Mine") + chip.format("archived", "Archived") + "</div>"
-            + table(lib, "library") + table(published(root, archived=True), "archived") + "</div>" + JS)
+            #: AN ARCHIVED STRATEGY IS ITS OWNER'S ALONE (amendment 3.3; plan A6, lot 5): never in the page everybody
+            #: reads — there its owner's archived rows come with its part (`own_rows`)
+            + table(lib, "library") + table([(s, d) for s, d in published(root, archived=True)
+                                             if store.owns(root, s["id"])], "archived") + "</div>" + JS)
 
 
 def size_words(root) -> str:

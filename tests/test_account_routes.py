@@ -568,6 +568,41 @@ def test_a_new_id_is_a_valid_one_whatever_the_name(tmp_path, name):
     assert store._dir(tmp_path, got) and len(got) <= 40
 
 
+def test_an_archived_strategy_is_its_owner_s_alone_and_a_copy_the_copier_s(editor_scene):
+    """Plan A6, lot 5 (amendment 3.3: an archived strategy is its owner's alone; Codex adversarial review of 8ea263f6):
+    never in the Library everybody reads nor in another's catalogue; its row given to its owner with its catalogue. A copy
+    of another's public strategy is the copier's, its name unique among its own; only the owner archives or deletes."""
+    from openinterests.research.strategies import editor as ed, library, playbook, starting, store
+    root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
+    with af.serving(A):
+        store.create(root, ident="a-arch", name="A archived", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "a-arch", now=L1)
+        store.create(root, ident="a-pub", name="A public", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "a-pub", now=L1)
+        store.archive(root, "a-arch", now=L1)
+    with af.common():
+        assert "a-arch" not in library.page(root) and "a-arch" not in playbook.page_at(root, "strategies/library/")
+    for cookie in (editor_scene.cookies["B"], None):
+        assert "a-arch" not in _call(editor_scene.port, GET, "/api/strategies/page?path=strategies/library/",
+                                     cookie=cookie)[1]
+    assert "a-arch" not in _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["B"])[1]
+    got = json.loads(_call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["A"])[1])
+    assert 'data-sid="a-arch"' in got["rows"]["archived"]
+    with af.serving(B):
+        copy = e.simple("a-pub", {"name": store.copy_name(root, "a-pub"), "fields": SIMPLE, "new": True})
+        assert store.owner(root, copy["id"]) == B.lower() and copy["name"] == "A public (copy)"
+        assert store.copy_name(root, "a-pub") == "A public (copy 2)"
+        for act in (lambda: store.archive(root, "a-pub", now=L1), lambda: store.delete(root, "a-pub", now=L1,
+                                                                                       history=library.history(root, "a-pub"))):
+            with pytest.raises(store.StoreRefusal, match="only its owner"):
+                act()
+        store.archive(root, copy["id"], now=L1)
+        assert 'data-sid="a-arch"' not in library.own_rows(root)["archived"]
+        assert f'data-sid="{copy["id"]}"' in library.own_rows(root)["archived"]
+    with af.serving(A):
+        assert copy["id"] not in library.own_rows(root)["archived"] and not store.archived(root, "a-pub")
+
+
 def test_the_starting_strategies_are_installed_under_the_operator(tmp_path, monkeypatch):
     """Plan A6, lot 1: installed for the operator whichever account the process names — none in « session » mode
     without `operator.json`: refused, and the facts pass says it at ERROR."""
