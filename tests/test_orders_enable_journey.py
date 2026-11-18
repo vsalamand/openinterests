@@ -199,6 +199,7 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
     p.click(".wz .cl")
     busy("Closing…", "07b-button-closing")
     p.wait_for_function(PLACE, timeout=20000)
+    assert "Closed" in p.inner_text(".oitoast:not(.no)")                 # its end said, as a success
     if shots:
         p.wait_for_timeout(300)
         p.screenshot(path=f"{shots}/07c-closed-{width}.png")

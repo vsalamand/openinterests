@@ -1086,7 +1086,8 @@ if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-a
 (function(){
 function again(){[0,2000,6000].forEach(function(ms){setTimeout(function(){
   try{window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));}catch(x){}},ms);});}
-function say(t){if(t&&window.oiUI&&window.oiUI.toast)window.oiUI.toast(false,t,"");}
+//: « Closed », the one end said that is no failure (`orders.sequences`): its toast the success one
+function say(t){if(t&&window.oiUI&&window.oiUI.toast)window.oiUI.toast(t==="Closed",t,"");}
 function run(g,gesture){var P=g.closest("#oiprep"),word=g.innerHTML;g.disabled=true;g.setAttribute("aria-busy","true");
   g.innerHTML='<span class="oisp"></span>'+(gesture==="close"?"Closing…":"Placing order…");P.setAttribute("aria-busy","true");
   window.oiWalletLoad(function(){window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null)
