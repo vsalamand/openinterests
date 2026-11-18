@@ -31,14 +31,14 @@ import secrets
 import threading
 import time
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from decimal import Decimal as D
 
 from openinterests.account import agent as A
 from openinterests.account import sessions
 from openinterests.research.machine.hl_transport import CANCEL, ENDPOINTS, read_order_answers
 
-from . import actions, sequences as S, state
+from . import actions, protections as P, sequences as S, state
 
 ENV = "OI_TRADING"
 AGENT_PATH, PREPARED_PATH = "/api/orders/agent", "/api/orders/prepared"
@@ -50,7 +50,12 @@ REGISTER_PATH = "/api/orders/agent/register"
 #: THE ACCOUNT'S POSITIONS NO STOP PROTECTS, NAMED (UX-B1 10c: « AVAX position has no stop » on every page)
 NOSTOP_PATH = "/api/orders/nostop"
 GETS = (AGENT_PATH, PREPARED_PATH, NOSTOP_PATH)
-POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH)
+#: THE BANNER ASKED AGAIN WITH ITS BROWSER'S READS (lot L5, `Trading.shown`)
+POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH, NOSTOP_PATH)
+#: WHAT A SESSION'S PAGE READS OF ITS OWN ACCOUNT AT HYPERLIQUID FOR ITS VIEW (lot L5; mandate §4.3), at most this many
+SHOWN = ("clearinghouseState", "frontendOpenOrders", "userAbstraction", "spotClearinghouseState", "orderStatus",
+         "userFillsByTime")
+MAX_SHOWN = 16
 _ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 #: A PREPARED ACTION'S LIFE AND ITS `expiresAfter`: 25 s from its preparation — under the signer's 30 s, five seconds
 #: left for a browser's clock behind ours
@@ -117,14 +122,20 @@ class Hyperliquid:
         return self._post("/exchange", payload)
 
 
-def _stop(o: dict) -> bool:
-    """A STOP RESTING, as Hyperliquid lists it: a reduce-only trigger of the « Stop » kind."""
-    return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType", "")).startswith("Stop"))
+_stop = P.is_stop
 
 
 def _tp(o: dict) -> bool:
     """A TAKE-PROFIT RESTING: a reduce-only trigger of the « Take Profit » kind — the position's, or attached to a limit."""
     return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType", "")).startswith("Take Profit"))
+
+
+class Wanted(LookupError):
+    """A view's read of its account that its page did not give (`Trading.shown`): named to the page, never made here."""
+
+
+class NotShown(ValueError):
+    """A read the page gives that is not its session's account's, or not one a view reads: refused, nothing drawn."""
 
 
 def _agent_signature(sig) -> dict:
@@ -201,6 +212,35 @@ class Trading:
             self._tl.memo = outer
 
     @contextlib.contextmanager
+    def shown(self, account: str, reads):
+        """A VIEW OF THE SESSION'S ACCOUNT FROM ITS BROWSER'S READS (lot L5; mandate §4.3: its live state read by its page
+        at Hyperliquid, given here for that display only): within, a read naming the account is the one the page gave —
+        never made here —; one not given is named (`wanted`) and raises `Wanted`. Each given must be `[body, answer]`, of a
+        kind a view reads, naming the session's account exactly — else ValueError, nothing drawn. Nothing of them is
+        kept: a gesture reads Hyperliquid itself."""
+        if reads is not None and not (isinstance(reads, list) and len(reads) <= MAX_SHOWN):
+            raise NotShown("reads")
+        given = {}
+        for pair in reads or ():
+            if not (isinstance(pair, list) and len(pair) == 2 and isinstance(pair[0], dict)
+                    and pair[0].get("type") in SHOWN and pair[0].get("user") == account):
+                raise NotShown("read")
+            given[json.dumps(pair[0], sort_keys=True)] = pair[1]
+        outer = getattr(self._tl, "shown", None)
+        self._tl.shown = got = {"account": account, "given": given, "wanted": [], "used": []}
+        try:
+            yield got
+        finally:
+            self._tl.shown = outer
+
+    def said(self, got: dict, out: dict) -> dict:
+        """A view of its browser's reads (`shown`): the reads still to make and where, else `out` and the reads it used —
+        the page's next ones."""
+        if got["wanted"]:
+            return {"reads": got["wanted"], "info": ENDPOINTS[self.net] + "/info"}
+        return {**out, "used": got["used"]}
+
+    @contextlib.contextmanager
     def timed(self):
         """A REQUEST'S CLOCK (`Clock`): the phases timed within it, the outer one's if any."""
         outer = getattr(self._tl, "clock", None)
@@ -249,6 +289,19 @@ class Trading:
         start, tag = time.perf_counter(), clock and clock.tag
         #: EACH READ KEPT AS IT IS SENT (the desk's balance joins the relay's checks still in flight), never twice
         had = {i: memo[k] for i, k in enumerate(keys) if memo is not None and k in memo}
+        shown = getattr(self._tl, "shown", None)
+        if shown is not None:
+            #: A VIEW'S READ OF ITS ACCOUNT: the browser's (`shown`), else named to it — never made here
+            ours = [i for i in range(len(keys)) if bodies[i].get("user") == shown["account"]]
+            lost = [bodies[i] for i in ours if i not in had and keys[i] not in shown["given"]]
+            if lost:
+                shown["wanted"] += [b for b in lost if b not in shown["wanted"]]
+                raise Wanted(lost[0]["type"])
+            for i in ours:
+                shown["used"] += [bodies[i]] if bodies[i] not in shown["used"] else []
+                if i not in had:
+                    had[i] = Future()
+                    had[i].set_result((shown["given"][keys[i]], 0.0))
         miss = [i for i in range(len(keys)) if i not in had]
         sent = {i: _READS.submit(self._info_timed, bodies[i]) for i in miss} if len(miss) > 1 or memo is not None \
             else {}
@@ -376,9 +429,17 @@ class Trading:
         return got, account
 
     def _route(self, method, path, body, key, record, account, own) -> tuple:
-        if method == "GET" and path == NOSTOP_PATH:
-            #: AN ACCOUNT TRADING HERE ONLY (its new entries are the ones paused): none enabled, nothing read
-            return 200, {"coins": self.unprotected(account) if self.enabled(account) else []}, []
+        if path == NOSTOP_PATH:
+            #: AN ACCOUNT TRADING HERE ONLY (its new entries are the ones paused): none enabled, nothing read; else read
+            #: by its browser (lot L5, `shown`)
+            if not self.enabled(account):
+                return 200, {"coins": []}, []
+            with self.shown(account, body.get("reads")) as got:
+                try:
+                    out = {"coins": self.unprotected(account)}
+                except Wanted:
+                    out = {}
+            return 200, self.said(got, out), []
         if method == "GET":
             return 200, {"account": account, "signer": self.signer, "agent": own.agent(),
                          "until": A.valid_until(self._ms()), "revoke": REVOKE[self.net]}, []
@@ -549,11 +610,14 @@ class Trading:
             #: A LIMIT'S RECORD, ITS ORDERS NAMED (lot L3): what the page shows while it rests, what « Cancel » removes
             #: THE RISK CONFIRMED, KEPT (lot L4): the ticket's, else what the order sent risks to its stop — what « Move
             #: stop » and « Modify order » are bounded by, never the risk left after a change
+            #: ITS STOP'S CLOID, WHAT A STOP TRIGGERED IS READ BY (lot L5, UX-B1 20)
             opened = (was["coin"], {k: was[k] for k in ("stop", "target", "at", "long") + (
                 ("gtc", "cloids", "qty", "limit", "leverage") if was.get("gtc") else ())} | {"risk": was.get("risk") or
-                      f"{D(was['qty']) * abs(D(was['limit']) - D(was['stop'])):f}"})
+                      f"{D(was['qty']) * abs(D(was['limit']) - D(was['stop'])):f}", "stop_cloid": was["cloids"]["stop"]})
         elif seq is None and (say == S.CLOSED or say == S.CANCELLED and (was.get("flat") or was["step"] == S.REST)):
             opened = (was["coin"], None)
+        elif seq is None and say == S.STOP_SET and own.opened(was["coin"]):
+            opened = (was["coin"], dict(own.opened(was["coin"]), stop_cloid=was["cloids"]["stop"]))
         elif f is not None and was["kind"] == "modify" and own.opened(was["coin"]):
             opened = (was["coin"], S.kept(own.opened(was["coin"]), was, f))
         if seq is None and was.get("over") and say == S.CANCELLED:
@@ -597,15 +661,12 @@ class Trading:
             return PAUSED if self.unprotected(account) else ""
 
     def unprotected(self, account: str) -> list:
-        """THE MARKETS WHOSE POSITION NO STOP PROTECTS (`paused`'s rule), read now — the reads of a step's facts, made
-        once in a request (`reading`). A read that fails raises."""
+        """THE MARKETS WHOSE POSITION NO ACTIVE STOP PROTECTS (`paused`'s rule; `protections`, §6.5 — the view's own),
+        read now — the reads of a step's facts, made once in a request (`reading`). A read that fails raises."""
         account_state, book = self._read([{"type": "clearinghouseState", "user": account},
                                           {"type": "frontendOpenOrders", "user": account}])()
-        held = account_state.get("assetPositions") or ()
-        coins = {r["position"]["coin"] for r in held if D(str(r["position"]["szi"]))}
-        entering = {o.get("coin") for o in book if not o.get("reduceOnly")}
-        return sorted(coins - {o.get("coin") for o in book if _stop(o) and (
-            o.get("isPositionTpsl") or o.get("coin") not in entering)})
+        held = {r["position"]["coin"]: D(str(r["position"]["szi"])) for r in account_state.get("assetPositions") or ()}
+        return sorted(c for c, q in held.items() if q and not P.stops(c, q, book))
 
     def free(self, account: str) -> D:
         """THE ACCOUNT'S FREE MARGIN, AS ITS MODE STATES IT (mandate §8, its « Marge libre » row; lot L7 the rest): a

@@ -308,3 +308,36 @@ def test_one_toast_carries_the_wait_at_once_then_turns_into_the_outcome(stack, b
         assert {x["n"] for x in seen} == {seen[0]["n"]}, seen                           # never a second toast
         assert seen[-1]["text"] == said and not seen[-1]["wait"] and not seen[-1]["no"]
         p.wait_for_function("!document.querySelector('#oiprep [aria-busy=true]')", timeout=10000)
+
+
+def test_a_stop_triggered_in_part_is_said_once_its_account_read_by_the_page_a_late_answer_never_drawn(stack, browser):
+    """Lot L5 (UX-B1 20; mandate §4.3, §6.5): a position held, the page follows it every few seconds, its account read by
+    the page at Hyperliquid — the server reads none of it outside a gesture. Its stop triggered and sold a part: one toast
+    « Stop triggered · 1.2 of 2 AVAX sold », the rest « Set stop › », the banner without its button; a view asked before,
+    answered after, never drawn over it."""
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long")
+    p.wait_for_timeout(1000)
+    server, b = [], "0x" + "b7" * 20
+    stack.hl.info = lambda body: (server.append(body), type(stack.hl).info(stack.hl, body))[1]
+    p.evaluate("window.__t = []; new MutationObserver(m => m.forEach(r => r.addedNodes.forEach(n => {"
+               " if (n.classList && n.classList.contains('oitoast')) window.__t.push(n.innerText); })))"
+               ".observe(document.body, {childList: true})")
+    old = Held(p, "**/api/asset/view*")                         # the next refresh, its reads made before the trigger
+    old.wait(p)
+    (cl,) = [o["c"] for o in stack.hl.resting.values() if o.get("tpsl") == "sl"]
+    stack.hl.status = {cl: {"status": "order", "order": {"status": "filled", "order": {"oid": 501, "cloid": cl,
+                                                                                         "origSz": "2", "sz": "0.0"}}}}
+    stack.hl.fills, stack.hl.resting, stack.hl.position = [{"coin": "AVAX", "oid": 501, "sz": "1.2"}], {}, D("0.8")
+    _toasted(p, "Stop triggered")
+    assert "1.2 of 2 AVAX sold" in p.inner_text(".oitoast.no")
+    p.wait_for_function("document.querySelector('#oiprep [data-row=stop]').innerText.indexOf('Set stop') >= 0")
+    p.wait_for_selector(".oiban", timeout=10000)
+    assert p.inner_text(".oiban span") == "AVAX position has no stop" and not p.query_selector(".oiban a")
+    old.release(0)                                             # the stop still active in its reads: never drawn
+    p.wait_for_timeout(6000)                                   # and one refresh more: said once
+    assert "Set stop" in p.inner_text("#oiprep [data-row=stop]")
+    assert p.evaluate("window.__t.filter(t => t.indexOf('Stop triggered') >= 0).length") == 1
+    assert [x for x in server if b in json.dumps(x)] == [] and any(b in json.dumps(x) for x in stack.browser_reads)

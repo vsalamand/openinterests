@@ -210,7 +210,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _forward(self, method, fallback=None):
         n = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(n) if 0 < n <= 4096 else None
+        #: A VIEW'S OR THE BANNER'S READS OF ITS ACCOUNT, AS ITS BROWSER GOT THEM (trading plan, lot L5): a megabyte
+        live = self.path.split("?")[0] in ("/api/asset/view", "/api/orders/nostop")
+        body = self.rfile.read(n) if 0 < n <= (1 << 20 if live else 4096) else None
         port = (self.strategies_port if self.strategies_port and self.path.startswith("/api/strategies")
                 else self.api_port)
         try:

@@ -1007,9 +1007,27 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
 //: the position's page on its stop's window — none on that page, where « Set stop › » is on screen (UX-B1 10). Read for
 //: an account trading here (`orders.relay`, its positions read now) — by a page of a session's part, an asset's page
 //: of a signed account, after each signed gesture; unread, what is shown stays. The ticket keeps its paused button
+//: A SIGNED ACCOUNT READ BY ITS OWN BROWSER (trading plan, lot L5; mandate §4.3): a view of it — an asset's, this banner
+//: — is asked as before; when the desk names the reads of the account it lacks (`reads`), the page makes them at
+//: Hyperliquid (`info`) and asks again with them — the server never reads the account for a display. The reads the
+//: last answer used are made first the next time; any other answer handed back as it came
+(function(){var USED={},INFO=null;
+function hl(bodies){return Promise.all(bodies.map(function(b){return fetch(INFO,{method:"POST",
+  headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+  .then(function(a){return [b,a];});}));}
+window.oiLive=function(url,init){var path=url.split("?")[0],got=[],n=0;
+  function ask(){return fetch(url,got.length?{method:"POST",cache:"no-store",body:JSON.stringify({reads:got}),
+      headers:{"Content-Type":"application/json","X-OI-Decide":"1"}}:init).then(function(r){
+    if(!r.ok||!/json/.test(r.headers.get("Content-Type")||""))return r;
+    return r.clone().json().then(function(j){if(j&&j.used)USED[path]=j.used;if(!j||!j.reads)return r;
+      if(++n>3)throw "reads";INFO=j.info;return hl(j.reads).then(function(x){got=got.concat(x);return ask();});});});}
+  return (USED[path]&&INFO?hl(USED[path]).then(function(x){got=x;},function(){}):Promise.resolve()).then(ask);};})();
 (function(){var NS=0;
-window.oiNoStop=function(){var n=++NS;fetch("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
-  .then(function(j){if(n!==NS||!j)return;var b=document.querySelector(".oiban"),c=(j.coins||[])[0];
+window.oiNoStop=function(){var n=++NS;window.oiLive("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
+  .then(function(j){if(n===NS&&j&&j.coins)draw(j.coins);}).catch(function(){});};
+//: THE SAME POSITIONS AS A SIGNED ASSET'S VIEW READ THEM (`Desk.shown_view`), drawn at once — an older answer outnumbered
+window.oiNoStopDraw=function(coins){++NS;draw(coins);};
+function draw(coins){var b=document.querySelector(".oiban"),c=coins[0];
     if(!c){if(b)b.remove();return;}
     var top=document.querySelector(".wrap > .top");if(!top)return;
     if(!b){b=document.createElement("div");b.className="oiban";b.setAttribute("role","status");top.after(b);}
@@ -1017,7 +1035,7 @@ window.oiNoStop=function(){var n=++NS;fetch("/api/orders/nostop",{cache:"no-stor
       here=[].some.call(document.querySelectorAll("#oiprep[data-coin]"),function(x){return x.dataset.coin===c;}),
       i=document.createElement("i"),t=document.createElement("span");t.textContent=name+" position has no stop";
     var kids=[i,t];if(!here){var a=document.createElement("a");a.href="/asset/"+s+"/#stop";a.textContent="Set stop";kids.push(a);}
-    b.replaceChildren.apply(b,kids);}).catch(function(){});};})();
+    b.replaceChildren.apply(b,kids);}})();
 //: THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 2): Markets, Search, Ideas and Library are the same bytes for
 //: everybody (`<html data-oi-part="wait">`), drawn blurred at the product's setting; the account's part comes by its own
 //: request (`/api/account/part`) and is put in its place — the chip, Markets' setting and words, Ideas' follows, taken
