@@ -38,7 +38,10 @@ def go(t, gesture, **body):
         status, x, _ = call(t, RL.PREPARE_PATH, body)
         if status != 200 or x.get("done") or x.get("wait"):
             return status, x
-    assert x["shown"] == SQ.shown(fetch(t, x["id"])[1]["action"])
+    status, got, _h = fetch(t, x["id"])
+    if status != 200:                                       # not given to sign (I1): the page asks its next step again
+        return 200, {}
+    assert x["shown"] == SQ.shown(got["action"])
     status, r = call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})[:2]
     if status == 200 and r.get("id"):
         t.pending_ = dict(pending, **{body["gid"]: r})
@@ -272,14 +275,15 @@ def test_modify_order_filled_whole_stops_and_keeps_the_position_protected(s, whe
 
 def test_a_part_filled_before_the_limit_grows_is_never_relayed_its_rest_cancelled(s):
     """Codex adversarial review of 6e8b1a89: the limit's growth prepared, 0.5 filled before its relay — replaced at 3, the
-    0.5 held and the 3 that can fill would risk 0.35. Read again at the relay: never sent, its rest cancelled."""
+    0.5 held and the 3 that can fill would risk 0.35. Read again before it is given to sign (security review 2026-11-18,
+    I1: at its relay, the signature was already the page's): never given, never sent, its rest cancelled."""
     placed(s)
     go(s, "modify", key="stop", price="10.1", gid="d" * 32)  # the stop moved closer
     status, x, _ = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
                                               "gid": "d" * 32})
     assert x["shown"][0] == "batchModify" and x["shown"][1][0][4] == "3"     # the growth to 3, prepared
     s.hl_.fill_rest(D("0.5"))
-    call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
+    assert fetch(s, x["id"])[0] == 404
     assert all(m["action"]["modifies"][0]["order"]["s"] != "3" for m in s.hl_.sent if m["action"]["type"] == "batchModify")
     assert play(s, "modify", key="stop", price="10.1", gid="d" * 32) == (200, {"done": True, "say": "Order not updated"})
     assert "orig" not in str(s.hl_.resting) and s.hl_.position == D("0.5")
@@ -288,7 +292,8 @@ def test_a_part_filled_before_the_limit_grows_is_never_relayed_its_rest_cancelle
 @pytest.mark.parametrize("elsewhere", ("its stop removed", "its stop put back"))
 def test_a_limit_s_growth_is_checked_against_the_stop_resting_at_its_relay(s, elsewhere):
     """Codex adversarial review of 509f0bde: the stop moved closer, the growth to 3 prepared — then in Hyperliquid's app
-    the stop removed, or put back at 10: never relayed (3 unprotected, or $0.60 at risk); the change stops there."""
+    the stop removed, or put back at 10: never given to sign (3 unprotected, or $0.60 at risk; security review
+    2026-11-18, I1: checked before the signer is given the action); the change stops there."""
     placed(s)
     go(s, "modify", key="stop", price="10.1", gid="d" * 32)
     status, x, _ = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
@@ -299,8 +304,10 @@ def test_a_limit_s_growth_is_checked_against_the_stop_resting_at_its_relay(s, el
     else:
         s.hl_.resting[oid]["px"] = "10"
     s.hl_.sent.clear()
-    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2] == (
-        200, {"done": True, "say": "Order not finished"})
+    status, got, _h = fetch(s, x["id"])
+    assert status == 404 and "action" not in got
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
+                                     "gid": "d" * 32})[:2] == (200, {"done": True, "say": "Order not finished"})
     assert s.hl_.sent == [] and next(v for v in s.hl_.resting.values() if "orig" in v)["sz"] == "1.5"
 
 

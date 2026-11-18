@@ -15,7 +15,7 @@ import pytest
 
 from openinterests.orders import relay as RL
 from tests.test_orders_limit import LimitDesk, placed
-from tests.test_orders_relay import A, call, enable, sign, t  # noqa: F401 — the fixture
+from tests.test_orders_relay import A, call, enable, fetch, sign, t  # noqa: F401 — the fixture
 from tests.test_orders_sequences import Desk
 
 FACTS = {"clearinghouseState", "frontendOpenOrders", "activeAssetData", "l2Book"}
@@ -40,6 +40,11 @@ def _prepare(s, gesture, **body):
 
 
 def _relay(s, x):
+    """The signer's fetch, then the relay — the fetch refused (security review 2026-11-18, I1: its checks refused it, or
+    another step is due), its refusal: nothing signed, nothing relayed."""
+    status, got, _h = fetch(s, x["id"])
+    if status != 200:
+        return status, got
     return call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
 
 
@@ -176,7 +181,7 @@ def test_the_positions_without_a_stop_are_named(s):
 
 #: ONE LINE A STEP, ITS PHASES TIMED (the Testnet rehearsal of 2026-11-18: 10.7 s a limit placed, the scene's double
 #: 5 s — where the real path spends the rest is read in the service's journal, never guessed)
-TIMING = re.compile(r"^orders timing 0x[0-9a-f]{8} (prepare|relay) \S+ step=\S+ \d{3} \S+ \d+ms"
+TIMING = re.compile(r"^orders timing 0x[0-9a-f]{8} (prepare|prepared|relay) \S+ step=\S+ \d{3} \S+ \d+ms"
                     r"(?: \| \S+@\d+\+\d+(?:\[[^\]]*\])?)+$")
 
 
@@ -186,22 +191,24 @@ def _timings(caplog) -> list:
 
 def test_each_prepare_and_each_relay_says_its_phases_in_one_line(s, caplog):
     """Each read batch (its bodies, sent together or not, each one's time), the exchange, the state's writes, the
-    signature's recovery — one INFO line a request, never a key, a signature or an action."""
+    signature's recovery — one INFO line a request, never a key, a signature or an action. The step's checks read when
+    its signer fetches it (security review 2026-11-18, I1), the send and the read-back at its relay."""
     import logging
     placed(s)
     caplog.set_level(logging.INFO, logger=RL.__name__)
     caplog.clear()
     x = _prepare(s, "modify", key="stop", price="9.9")[1]
     _relay(s, x)
-    prep, relay = _timings(caplog)
-    assert TIMING.match(prep) and TIMING.match(relay), (prep, relay)
+    prep, served, relay = _timings(caplog)
+    assert TIMING.match(prep) and TIMING.match(served) and TIMING.match(relay), (prep, served, relay)
     assert " prepare modify step=modify 200 id " in prep and "read:facts@" in prep and "state.put@" in prep
     assert "∥4" in prep and all(k in prep for k in FACTS)
+    assert " prepared modify step=modify 200 given " in served and "read:checks@" in served and "state.put@" in served
     assert " relay modify step=modify 200 next " in relay
-    for phase in ("recover@", "read:checks@", "exchange@", "read:readback@", "state.put@"):
+    for phase in ("recover@", "exchange@", "read:readback@", "state.put@"):
         assert phase in relay, (phase, relay)
-    assert relay.index("read:checks@") < relay.index("exchange@") < relay.index("read:readback@")
-    assert x["id"] not in prep + relay and "0x9" not in relay.replace(A[:10], "")
+    assert "read:checks@" not in relay and relay.index("exchange@") < relay.index("read:readback@")
+    assert x["id"] not in prep + served + relay and "0x9" not in relay.replace(A[:10], "")
 
 
 def test_an_entry_s_relay_times_the_desk_s_checks_beside_its_reads(s, caplog):
@@ -216,9 +223,12 @@ def test_an_entry_s_relay_times_the_desk_s_checks_beside_its_reads(s, caplog):
     caplog.set_level(logging.INFO, logger=RL.__name__)
     caplog.clear()
     _relay(s, x)
-    (line,) = _timings(caplog)
+    served, line = _timings(caplog)
+    assert TIMING.match(served) and " prepared entry step=entry 200 given " in served
+    for phase in ("desk.entry_still@", "read:checks@", "read:pause@"):          # before it is given to sign (I1)
+        assert phase in served, (phase, served)
     assert TIMING.match(line) and " relay entry step=entry 200 done " in line
-    for phase in ("desk.entry_still@", "read:checks@", "read:pause@", "exchange@", "read:readback@"):
+    for phase in ("exchange@", "read:readback@"):
         assert phase in line, (phase, line)
 
 
@@ -286,9 +296,10 @@ def test_the_leverage_already_held_isolated_is_never_sent_again(s):
 
 
 def test_a_step_prepared_on_a_read_back_is_read_again_at_its_relay_and_never_sent_once_stale(s):
-    """THE NEXT STEP PREPARED ON THE RELAY'S READ-BACK, CHECKED AT ITS OWN RELAY on what Hyperliquid holds then: a close
-    prepared for 2 AVAX, 1 sold elsewhere before it is signed — nothing sent, the close prepared again for what is held,
-    then relayed: the step sent is always the one the facts read at its relay call for."""
+    """THE NEXT STEP PREPARED ON THE RELAY'S READ-BACK, CHECKED WHEN ITS SIGNER FETCHES IT (security review 2026-11-18,
+    I1: at its relay, the signature was already the page's) on what Hyperliquid holds then: a close prepared for 2 AVAX,
+    1 sold elsewhere before it is signed — never given, nothing sent, the close prepared again for what is held, then
+    relayed: the step given to sign is always the one the facts read then call for."""
     from tests.test_orders_sequences import kinds
     s.desk = Desk()
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")
@@ -298,8 +309,9 @@ def test_a_step_prepared_on_a_read_back_is_read_again_at_its_relay_and_never_sen
     assert status == 200 and r["next"] and r["id"] and s.hl_.position == D("1")
     s.hl_.position = D("0.4")                                     # sold elsewhere meanwhile
     s.hl_.sent.clear()
-    status, r2 = _relay(s, r)
-    assert status == 200 and r2["next"] and r2["id"] and s.hl_.sent == []        # nothing sent: prepared again
+    assert _relay(s, r)[0] == 404 and s.hl_.sent == []          # never given to sign: the page asks again
+    status, r2 = _prepare(s, "close")
+    assert status == 200 and r2["id"] and r2["step"] == "close"
     s.hl_.fill = None
     status, r3 = _relay(s, r2)
     assert (status, r3) == (200, {"done": True, "say": "Closed"})

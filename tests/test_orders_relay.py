@@ -284,7 +284,12 @@ def prepared(t, who="A"):
 
 
 def fetch(t, ident, origin=SIGNER):
-    return call(t, RL.PREPARED_PATH, method="GET", who=None, origin=origin, query={"id": [ident]})
+    """The signer's fetch of a prepared action — served once (security review 2026-11-18, I1): what it got is kept for
+    the signature (`sign`), as the signer signs the action it fetched."""
+    got = call(t, RL.PREPARED_PATH, method="GET", who=None, origin=origin, query={"id": [ident]})
+    if got[0] == 200:
+        t.__dict__.setdefault("fetched_", {})[ident] = got[1]
+    return got
 
 
 def test_a_leverage_is_prepared_only_with_an_agent_and_expires_within_30_s(t):
@@ -340,7 +345,7 @@ def test_a_prepared_action_of_an_agent_replaced_since_is_never_given_to_sign(t):
 
 
 def sign(t, ident, *, by=KEY_A, n=9):
-    got = fetch(t, ident)[1]
+    got = t.__dict__.get("fetched_", {}).get(ident) or fetch(t, ident)[1]
     t.l1_signed[(got["nonce"], hex(n))] = by
     return {"r": hex(n), "s": hex(n), "v": 28}
 
@@ -369,7 +374,7 @@ def test_a_relay_that_is_not_this_session_s_own_signed_by_its_agent_sends_nothin
         who = "A2"
     elif case == "no cookie":                           # d4 adapted: the cookie gone, the session still open server-side
         who = None
-        assert fetch(t, ident)[0] == 200                # still signable until its end (25 s), never relayed
+        assert fetch(t, ident)[0] == 404                # given once (I1): never signable again, never relayed
     elif case == "late":
         t.clock_.t += 25
     elif case == "the agent replaced":                  # another browser enabled trading since

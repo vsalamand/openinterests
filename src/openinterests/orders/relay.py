@@ -787,15 +787,22 @@ class Trading:
         status, out, h = self._next(key, account, mine, self._tl.written, f, own)
         return status, ({"next": True, **out} if status == 200 and out.get("id") else out), h
 
-    def _relay_step(self, p, sig, account, own, key, mine) -> tuple:
-        """A STEP RELAYED: still its sequence's current one; an entry's checks replayed first (§6.4: the idea alive, the
-        order sendable on the book now, the figures unchanged, still no position nor order on the market) — refused,
-        what was placed is removed; the sequence marked sent BEFORE the post; each order's outcome read."""
+    def _serve_step(self, p) -> str:
+        """A STEP GIVEN TO SIGN — "" — OR WHY NOT (security review 2026-11-18, I1: the checks lived at the relay only, and
+        a page script that signed what it was given and posted it to Hyperliquid itself went around them, again and
+        again). An action given to sign is in flight, whatever the page does with its signature: still its sequence's
+        current step, never given before; an entry's checks replayed now (§6.4: the idea alive, the order sendable on the
+        book now, the figures unchanged, still no position nor order on the market, its protections resting, its leverage
+        set, the account's entries not paused) — refused, what was placed is removed —; a change of the order on the book
+        likewise; every other step read again — what is held now calls for this very action, else nothing is given (the
+        page asks its next step again, prepared on what is read then). Passed, the sequence marked sent BEFORE the action
+        leaves: a step prepared again waits for its expiry and its read-back (`_step`)."""
         from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
+        account, own = p["account"], self._state(p["account"])
         seq = own.sequence()
         self._step_named(p["step"], seq and seq["kind"])
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
-            return 409, {"say": "Refused."}, []
+            return "Refused."
         if p["step"] == S.ENTRY:
             #: ITS FACTS READ WHILE THE DESK REPLAYS ITS CHECKS (L3 + L4 scene: 4.3 s for this relay, read after read)
             with self._tagged("checks"):
@@ -819,34 +826,48 @@ class Trading:
                 why = self.paused(account)
             if why:
                 new, say = S.undo(seq, f, why)
-                return self._then(key, account, mine, self._put(own, new, seq, say or why, f), f, own)
+                self._put(own, new, seq, say or why, f)
+                return why
         elif p["step"] == S.MODIFY and seq.get("order"):
-            #: « MODIFY ORDER » IS AN ENTRY'S CHANGE: none relayed once entries are paused (§6.6) — stopped where it stands,
+            #: « MODIFY ORDER » IS AN ENTRY'S CHANGE: none given once entries are paused (§6.6) — stopped where it stands,
             #: within the risk confirmed; NONE ONCE A PART FILLED (Codex adversarial review of 6e8b1a89: the limit
             #: replaced at its full new size beside the part held would risk more) — its rest cancelled instead. The facts
             #: read first, the pause from the same reads
             with self._tagged("checks"):
                 f = self._facts(account, p["coin"])
             if self.paused(account):
-                return self._put(own, None, seq, PAUSED)
+                self._put(own, None, seq, PAUSED)
+                return PAUSED
             if f["position"]:
                 new, say = S.ready(seq, f)
-                return self._then(key, account, mine, self._put(own, new, seq, say, f), f, own)
+                self._put(own, new, seq, say, f)
+                return "Filled meanwhile"
             if seq["mods"][seq["i"]]["role"] != "target" and not S.bounded(seq, f):
                 new, say = S.stopped(seq)
-                return self._put(own, new, seq, say, f)
+                self._put(own, new, seq, say, f)
+                return say
         if not S.fixed(seq):
-            #: EVERY STEP READ AGAIN AT ITS RELAY (the next one prepared on the previous relay's read-back): what is
-            #: held now calls for this very action, else nothing is sent — the step that is due prepared on that read
-            #: (`test_orders_limit`: flat between the rest's cancel and the position's Target, no Target sent)
+            #: EVERY STEP READ AGAIN BEFORE IT IS GIVEN (the next one prepared on the previous relay's read-back): what is
+            #: held now calls for this very action, else nothing is given — the page asks again, the step that is due
+            #: prepared on that read (`test_orders_limit`: flat between the rest's cancel and the position's Target, no
+            #: Target sent)
             with self._tagged("checks"):
                 f = self._facts(account, p["coin"])
             if not S.still(seq, p["action"], f):
-                status, out, h = self._next(key, account, mine, seq, f, own)
-                return status, ({"next": True, **out} if status == 200 and out.get("id") else out), h
-        sent = dict(seq, sent=True)
-        if not own.put(sent, was=seq):
-            return 409, {"say": ONE_AT_A_TIME}, []
+                return "Changed."
+        if not own.put(dict(seq, sent=True), was=seq):
+            return ONE_AT_A_TIME
+        return ""
+
+    def _relay_step(self, p, sig, account, own, key, mine) -> tuple:
+        """A STEP RELAYED: in flight since its signer fetched it (`_serve_step`: its checks passed then, the sequence
+        marked sent before it was given) and still its sequence's current one — posted; each order's outcome read."""
+        seq = own.sequence()
+        self._step_named(p["step"], seq and seq["kind"])
+        if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) \
+                or not seq.get("sent"):
+            return 409, {"say": "Refused."}, []
+        sent = seq
         a = p["action"]
         try:
             answer = self._exchange({"action": a, "nonce": p["nonce"], "signature": sig, "vaultAddress": None,
@@ -874,13 +895,18 @@ class Trading:
             self._kept[account] = (self._ms(), got)
 
     def _prepared(self, ident, headers, store) -> tuple:
-        """THE ACTION, TO THE SIGNER ONLY (its `Origin`), while the session that asked for it is live."""
+        """THE ACTION, TO THE SIGNER ONLY (its `Origin`), while the session that asked for it is live — ONCE (security
+        review 2026-11-18, I1): an action given to sign is in flight, whatever the page does with its signature. A
+        sequence's step only once its checks passed now, its sequence marked sent (`_serve_step`)."""
         if headers.get_all("Origin") != [self.signer]:
             return 403, {"say": "Refused."}, []
         cors = [("Access-Control-Allow-Origin", self.signer), ("Vary", "Origin")]
         with self._lock:
-            p = self._preps.get(ident)
-        live = p is not None and p["end"] > self._ms() and (store.record(p["key"]) or {}).get("address") == p["account"]
+            p = self._preps.get(ident) if isinstance(ident, str) else None
+            fresh = p is not None and not p.get("served")
+            if fresh:
+                p["served"] = True                       # claimed under the lock: two fetches never both given it
+        live = fresh and p["end"] > self._ms() and (store.record(p["key"]) or {}).get("address") == p["account"]
         if not live:
             return 404, {"say": "Not prepared."}, cors
         #: ITS AGENT STILL THE ONE RECORDED (Codex adversarial review of 4024ae92): another browser enabled trading since,
@@ -888,12 +914,25 @@ class Trading:
         mine = self._state(p["account"]).agent()
         if not mine or mine["address"] != p["agent"]:
             return 409, {"say": "Enable trading."}, cors
+        if "seq" in p:
+            from openinterests.research.momentum_breakout import account_files
+            #: THE DESK'S CHECKS ARE THE ACCOUNT'S: its quotes and plans kept under it (`Desk._per_account`) — this route
+            #: comes from the signer's origin, without the session's cookie
+            with self.timed() as clock, self.reading(), account_files.serving(p["account"]):
+                why = self._serve_step(p)
+            #: ONE LINE A STEP GIVEN OR NOT, ITS PHASES TIMED (`Clock`), WHY NOT ON ITS OWN: never a key, a signature,
+            #: an action
+            _log.info("orders timing %s prepared %s step=%s %s %s %s", p["account"][:10], clock.kind or "-",
+                      clock.step, 404 if why else 200, "refused" if why else "given", clock.line())
+            if why:
+                _log.info("orders %s prepared %s: not given, %s", p["account"][:10], clock.kind or "", why)
+                return 404, {"say": "Not prepared."}, cors
         return 200, {"account": p["account"], "agent": p["agent"], "action": p["action"], "nonce": p["nonce"],
                      "expiresAfter": p["end"], "isMainnet": self.net == "mainnet"}, cors
 
     def _relay(self, p, key, account, body, own) -> tuple:
         """ONE USE, THIS SESSION'S COOKIE, THE ACCOUNT'S AGENT'S SIGNATURE — then Hyperliquid, then the outcome read."""
-        if p is None or p["key"] != key or p["account"] != account or p["end"] <= self._ms():
+        if p is None or p["key"] != key or p["account"] != account or p["end"] <= self._ms() or not p.get("served"):
             return 409, {"say": "Refused."}, []
         mine = own.agent()
         sig = _agent_signature(body.get("signature"))
