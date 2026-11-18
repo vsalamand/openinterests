@@ -242,3 +242,30 @@ def test_modify_plan_keeps_every_intermediate_state_within_the_risk_for_any_chan
             e, q = state["entry"]
             assert q * abs(e - state["stop"]) <= 10, (key, px, mods)
         assert state["entry"][1] * abs(state["entry"][0] - state["stop"]) > D("9.9")     # the size aimed reached
+
+
+@pytest.mark.parametrize("when", ("during its first step", "between two steps"))
+def test_modify_order_filled_whole_stops_and_keeps_the_position_protected(s, when):
+    """Filled whole while it changes — Hyperliquid then refuses to modify a filled order: never « not finished » with
+    its Target left attached; the position's Target placed, the attached one removed, « Order not updated »."""
+    placed(s)
+    price = "9.9" if when == "during its first step" else "10.1"   # away: the limit's shrink first, refused once filled
+    if when == "during its first step":
+        exchange = s.hl_.exchange
+        s.hl_.exchange = lambda p: (s.hl_.fill_rest(D("1.5")) if p["action"]["type"] == "batchModify" and not
+                                    s.hl_.position else None, exchange(p))[1]
+    else:
+        go(s, "modify", key="stop", price="10.1")          # its stop moved closer; the limit grows next
+        s.hl_.fill_rest(D("1.5"))
+    assert play(s, "modify", key="stop", price=price, gid="d" * 32) == (200, {"done": True, "say": "Order not updated"})
+    assert sorted((v["tpsl"], v["pos"]) for v in s.hl_.resting.values()) == [("sl", True), ("tp", True)]
+
+
+def test_modify_order_is_refused_at_the_press_while_entries_are_paused_and_bounded_by_the_risk_kept(s):
+    s.desk.entry_plan = lambda coin, quote: (dict(LimitDesk().entry_plan(coin, quote)[0], risk="0.45"), "")
+    placed(s)
+    assert own(s).opened("AVAX")["risk"] == "0.45"            # the ticket's risk, kept with the order
+    own(s).set_opened("AVAX", dict(own(s).opened("AVAX"), risk="0.1"))
+    assert play(s, "modify", key="stop", price="10.1") == (409, {"say": SQ.MIN_TEN})     # 0.5 at its first step
+    s.paused = lambda account: RL.PAUSED
+    assert play(s, "modify", key="target", price="12.5") == (409, {"say": RL.PAUSED}) and s.hl_.sent == []
