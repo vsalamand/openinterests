@@ -468,9 +468,11 @@ def test_duplicate_then_save_lands_on_the_copy_s_page_and_the_screener_refuses_a
             p.click("#bsx")
             assert p.locator("#bcrit .kcard[data-card]").count() == 3
             p.click("#bsave")
-            p.wait_for_url(re.compile(r"/strategies/spot-bid-breakout-copy/$"))
+            #: ITS ID THE SERVER'S (plan A6, lot 3): the name's short form and ten random characters
+            p.wait_for_url(re.compile(r"/strategies/spot-bid-breakout-copy-[a-z0-9]{10}/$"))
+            copy = p.url.rstrip("/").rsplit("/", 1)[1]
             assert "Spot bid · Breakout (copy)" in p.inner_text(".ptitle") and p.is_visible('.pbact a:text("Edit")')
             b.close()
     finally:
         srv.shutdown()
-    assert store.owns(root, "spot-bid-breakout-copy") and len(store.versions(root, "spot-bid-breakout-copy")) == 1
+    assert store.owns(root, copy) and len(store.versions(root, copy)) == 1
