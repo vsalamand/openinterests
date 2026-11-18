@@ -67,7 +67,7 @@ class State:
         gesture already ended (never begun again)."""
         with _LOCK:
             doc = self._load()
-            if doc.get("sequence") or seq.get("gid") in (doc.get("ended") or {}):
+            if doc.get("sequence") or any(g == seq.get("gid") for g, _say in doc.get("ended") or ()):
                 return False
             doc["sequence"] = seq
             self._save(doc)
@@ -83,9 +83,10 @@ class State:
             doc["sequence"] = seq
             if seq is None and (was or {}).get("gid"):
                 #: EACH GESTURE'S END, THE LATEST FEW (Codex adversarial review of 112eec14: another gesture ending
-                #: meanwhile never erases this one's)
-                ended = [(k, v) for k, v in (doc.get("ended") or {}).items() if k != was["gid"]]
-                doc["ended"] = dict(ended[-(ENDED - 1):] + [(was["gid"], say)])
+                #: meanwhile never erases this one's) — A LIST, in their order of ending: the file's keys are sorted, a
+                #: list's order is kept (security review of a25ba258)
+                ended = [[g, s] for g, s in doc.get("ended") or () if g != was["gid"]]
+                doc["ended"] = ended[-(ENDED - 1):] + [[was["gid"], say]]
             self._save(doc)
             return True
 
@@ -108,5 +109,5 @@ class State:
         """`(ended, what was said)` of a gesture (`put`): its page, asking again after an answer lost, is told how it
         ended — never begins it again."""
         with _LOCK:
-            got = self._load().get("ended") or {}
+            got = dict(self._load().get("ended") or ())
         return gid in got, got.get(gid)

@@ -165,7 +165,15 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
     p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'"
                         " && !b.disabled; })", timeout=15000)
     stack.hl.sent.clear()
+    shots = os.environ.get("OI_SHOTS")
+    if shots:                                                  # the steps marked, held a moment for the shot (06)
+        exchange = stack.hl.exchange
+        stack.hl.exchange = lambda pl: (time.sleep(2) if pl["action"].get("grouping") == "na" else None, exchange(pl))[1]
     p.click(GO)
+    if shots:
+        p.wait_for_function("document.querySelector('#oiprep .cif') && "
+                            "document.querySelector('#oiprep .cif').textContent.indexOf('Order …') >= 0")
+        p.screenshot(path=f"{shots}/06-order-sending-{width}.png")
     p.wait_for_function("(() => { const h = document.querySelector('#oiprep .sumh'); return h && h.textContent === 'Long'; })",
                         timeout=20000)
     lev, prot, entry = [x["action"] for x in stack.hl.sent]

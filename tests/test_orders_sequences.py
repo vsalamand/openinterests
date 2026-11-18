@@ -253,6 +253,19 @@ def test_another_gesture_ending_meanwhile_never_lets_a_gesture_begin_again(s):
     assert step(s, "enter", gid="a1" * 16) == (200, {"done": True, "say": "Not filled"}) and len(s.hl_.sent) == sent
 
 
+def test_the_gestures_ended_kept_are_the_latest_through_the_file_whatever_their_ids_order(tmp_path):
+    """Security review of a25ba258: the file is written with sorted keys — the latest gestures' ends are kept by their
+    order of ending, never by their ids' alphabetical order."""
+    own_ = ST.State(tmp_path, A, "testnet")
+    gids = [f"{n:02x}" * 16 for n in range(ST.ENDED + 4, 0, -1)]            # ended in reverse alphabetical order
+    for g in gids:
+        seq = dict(SQ.entry(dict(PLAN, coin="AVAX"), 0), gid=g)
+        assert own_.begin(seq) and own_.put(None, was=seq, say="Not filled")
+    fresh = ST.State(tmp_path, A, "testnet")
+    assert all(fresh.ended(g) == (True, "Not filled") for g in gids[-ST.ENDED:])
+    assert not any(fresh.ended(g)[0] for g in gids[:-ST.ENDED])
+
+
 def test_a_foreign_order_appearing_during_an_entry_refuses_it_and_is_never_touched(s):
     step(s, "enter"), step(s, "enter")
     s.hl_.resting[7] = {"c": None, "tpsl": "sl", "px": "9", "b": False}       # placed elsewhere meanwhile
