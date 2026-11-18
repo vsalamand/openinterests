@@ -167,18 +167,21 @@ def test_the_end_is_said_only_once_a_view_read_after_it_is_drawn_never_on_a_fail
 
 def test_a_press_whose_wallet_module_does_not_load_is_given_back_and_the_next_one_places(stack, browser):
     """Codex adversarial review of 01481c05: the wallet's module refused, the press kept its block busy for good — every
-    later gesture refused on the page. Now given back at once; the next press loads it again and places."""
+    later gesture refused on the page. Now given back at once; the next press loads it again and places. Its key
+    unasked meanwhile (no module, no signer): « Place order » unseen (Codex adversarial re-pass on e7eb28ce) — the press
+    made by the page's script, as a click that reached it."""
     p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.route("**/oi-wallet.js", lambda r: r.abort())
     p.reload()
     p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
     p.evaluate("delete window.oiWallet")                        # as a page whose module never came
-    p.click(GO)
+    assert p.evaluate("getComputedStyle(document.querySelector('#oiprep .go')).visibility") == "hidden"
+    p.evaluate("document.querySelector('#oiprep .go').click()")
     p.wait_for_function("!document.querySelector('#oiprep[aria-busy=true]') && " + PLACE + "() && "
                         "!document.querySelector('#oiprep .go').disabled", timeout=10000)
     assert stack.hl.sent == []
     p.unroute("**/oi-wallet.js")
-    p.click(GO)
+    p.click(GO, timeout=20000)                                  # its key asked again, the module loaded: seen
     _head(p, "Long · order on the book")
 
 
