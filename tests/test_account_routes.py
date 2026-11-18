@@ -72,13 +72,17 @@ EDITOR = {
 }
 #: THE STATIC PAGES THE DASHBOARD SERVES, every one rendered by the minute for the trader's account — its chip and its
 #: menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63): Portfolio, its
-#: Journal, Risk, Settings, the trade pages and their former addresses, a strategy's Builder, its page and its copy —
-#: Markets, Search, Ideas and the library everybody's since A3 renders them for nobody (plan A3, lot 2: `COMMON`)
-STATIC = ("/portfolio/", "/portfolio/journal/", "/portfolio/settings/", "/trade/12/", "/trade/12/orders/9/",
+#: Journal, the trade pages and their former addresses, a strategy's Builder, its page and its copy — Markets, Search,
+#: Ideas and the library everybody's since A3 renders them for nobody (plan A3, lot 2: `COMMON`); Risk, Settings and
+#: Notifications each account's, rendered by the desk for the request's (`NOW`)
+STATIC = ("/portfolio/", "/portfolio/journal/", "/trade/12/", "/trade/12/orders/9/",
           "/trade-p1.html", "/order-9.html", "/fiche-p1.html", "/rec-p1.html", "/plan-p1.html",
           "/watchlist/momentum-breakout-swing/simple/",
           "/watchlist/new/", "/watchlist/momentum-breakout-swing/",
           "/watchlist/momentum-breakout-swing/duplicate/")
+#: THE ACCOUNT'S PAGES THE DESK RENDERS NOW FOR THE REQUEST'S ACCOUNT, their minute's file a fallback in « single » mode
+#: only: Risk, Set my risk; Settings and Notifications (beta Mainnet mandate, amendment 3.3 point 5)
+NOW = ("/portfolio/risk/", "/portfolio/risk/set/", "/portfolio/settings/", "/profile/notifications/")
 
 
 # -- the table, read from the code ------------------------------------------------------------------------------------
@@ -753,7 +757,7 @@ def dashboard(tmp_path, desk_scene):
     import functools
     D = _dashboard_module()
     site = tmp_path / "site"
-    for p in STATIC + ("/portfolio/risk/", "/scan-1.html", "/charts/p1-pre.png") + PUBLIC:
+    for p in STATIC + NOW + ("/scan-1.html", "/charts/p1-pre.png") + PUBLIC:
         f = site / p.lstrip("/") / ("index.html" if p.endswith("/") else "")
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(f"<!doctype html><p>{A} page of A")
@@ -961,12 +965,55 @@ def test_an_editor_in_another_mode_refuses_what_the_dashboard_forwards(editor_sc
         assert r.status == 409 and A not in r.read().decode()
 
 
-def test_risk_s_static_fallback_is_never_served_without_the_desk_in_session_mode(dashboard):
+@pytest.mark.parametrize("path", NOW)
+def test_an_account_page_rendered_now_has_no_static_fallback_without_the_desk_in_session_mode(dashboard, path):
     dashboard.handler.api_port = 1                          # the desk down
     for who in ("A", "B", None):
-        status, text = _page(dashboard.port, "/portfolio/risk/", dashboard.cookies[who])
+        status, text = _page(dashboard.port, path, dashboard.cookies[who])
         assert status in (502, 503) and A not in text
     assert _page(dashboard.port, "/portfolio/", dashboard.cookies["A"])[0] == 503
+
+
+def _a_s_recaps(s) -> str:
+    """A's own notification preference, at a time no default holds: a marker B must never get."""
+    from openinterests.research import recaps
+    with af.account(A):
+        recaps.write(s.tn.sc.root, {"mode": "times", "times": ["07:35"], "days": ["Mon"]}, at_ms=0)
+    return "07:35"
+
+
+def test_settings_and_notifications_are_each_account_s_own_rendered_now_by_its_session(dashboard, desk_scene):
+    """AMENDMENT 3.3 POINT 5 (« Settings et Notifications d'abord »): Settings is every account's, rendered by the desk
+    for the request's session — never the minute's file, rendered for the trader's; its « Notifications › » row and
+    Notifications' page the operator's account's alone, the one whose Telegram the notifier serves (`operator.json`;
+    mandate §2, no notification to the beta's users; UX-B1 mockup 12, no such row). B, signed in, gets its own; nobody,
+    the Connect window."""
+    mark = _a_s_recaps(desk_scene)
+    for path in ("/portfolio/settings/", "/profile/notifications/"):
+        status, text = _page(dashboard.port, path, dashboard.cookies["B"])
+        assert status == 200 and "page of A" not in text, (path, status, text[:200])
+        assert not [m for m in _marks_of_a() + (mark,) if m in text], (path, text[:400])
+        assert 'href="profile/notifications/"' not in text and "Opportunity recaps" not in text
+        assert profile.short_address(B) in text                         # its own account's frame
+        status, text = _page(dashboard.port, path)
+        assert status == 401 and A not in text and mark not in text
+    status, text = _page(dashboard.port, "/portfolio/settings/", dashboard.cookies["A"])
+    assert status == 200 and "page of A" not in text and 'href="profile/notifications/"' in text
+    status, text = _page(dashboard.port, "/profile/notifications/", dashboard.cookies["A"])
+    assert status == 200 and "page of A" not in text and "Opportunity recaps" in text and mark in text
+
+
+def test_b_s_settings_and_notifications_asked_of_the_desk_give_nothing_of_a_and_write_nothing(desk_scene):
+    s = desk_scene
+    mark = _a_s_recaps(s)
+    from openinterests.research.momentum_breakout import network
+    but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads" / network.current())
+    before = _tree(s.base, but=but)
+    for which in ("settings", "notifications"):
+        status, text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which={which}", cookie=s.cookies["B"])
+        assert status == 200 and not [m for m in _marks_of_a() + (mark,) if m in text], (which, text[:400])
+        assert _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which={which}")[0] == 401
+    assert _tree(s.base, but=but) == before
 
 
 def test_a_route_the_table_does_not_name_is_not_found(desk_scene, monkeypatch):

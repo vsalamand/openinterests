@@ -75,6 +75,88 @@ def test_risk_and_set_my_risk_are_asked_of_the_desk_and_served_from_the_render_w
         site.shutdown()
 
 
+def test_settings_and_notifications_are_asked_of_the_desk_and_served_from_the_render_while_it_is_down(tmp_path):
+    """AMENDMENT 3.3 POINT 5 (« Settings et Notifications d'abord »): Settings and Notifications rendered by the desk for
+    the request's account, as Risk; in « single » mode the minute's file while the desk is down."""
+    srv = _server_module()
+    asked = []
+
+    class Desk(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            return
+
+        def do_GET(self):
+            asked.append(self.path)
+            data = b"<!doctype html>live"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+    for folder in ("portfolio/settings", "profile/notifications"):
+        (tmp_path / folder).mkdir(parents=True)
+        (tmp_path / folder / "index.html").write_text(f"minute {folder}")
+    desk = _serve(Desk)
+    handler = type("H", (srv.Handler,), {"api_port": desk.server_port})
+    site = _serve(functools.partial(handler, directory=str(tmp_path)))
+    try:
+        assert _get(site.server_port, "/portfolio/settings/") == (200, b"<!doctype html>live")
+        assert _get(site.server_port, "/profile/notifications/index.html?q=2")[0] == 200
+        assert asked == ["/api/page/risk?which=settings", "/api/page/risk?which=notifications&q=2"]
+        desk.shutdown()
+        desk.server_close()
+        assert _get(site.server_port, "/portfolio/settings/") == (200, b"minute portfolio/settings")
+        assert _get(site.server_port, "/profile/notifications/") == (200, b"minute profile/notifications")
+    finally:
+        site.shutdown()
+
+
+OPERATOR = "0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7"
+
+
+def _operator_s_root(tmp_path, operator_file=None):
+    from openinterests.research import recaps
+    from openinterests.research.momentum_breakout import account_files as af, trader
+    state = trader.paths(tmp_path)["state"]
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(json.dumps({"account": OPERATOR}))
+    if operator_file is not None:
+        (tmp_path / af.OPERATOR).write_text(operator_file)
+    with af.account(OPERATOR):
+        recaps.write(tmp_path, {"mode": "times", "times": ["07:35"], "days": ["Mon"]}, at_ms=0)
+        profile.write_profile(tmp_path, "500", at_ms=T)
+    return tmp_path
+
+
+def test_the_operator_s_settings_and_notifications_rendered_now_are_the_minute_s_byte_for_byte(tmp_path):
+    """No screen changes for Vincent's account: the desk's pages are the minute's render's, the same bytes."""
+    from openinterests.research.momentum_breakout import account_files as af, profile_page
+    from openinterests.research.strategies import notifications_page
+    root = _operator_s_root(tmp_path)
+    with af.account(OPERATOR):
+        now = {w: profile_page.now(root, w, address=OPERATOR, now_ms=T) for w in ("settings", "notifications")}
+        with ui.account(OPERATOR, lambda: profile.risk_steps(root)):
+            minute = profile_page.render(root, address=OPERATOR, strategy_dexes=(), now_ms=T)
+            minute.update(notifications_page.render(root))
+    assert now["settings"] == minute["portfolio/settings/index.html"]
+    assert now["notifications"] == minute["profile/notifications/index.html"]
+    assert 'href="profile/notifications/"' in now["settings"] and "07:35" in now["notifications"]
+
+
+@pytest.mark.parametrize("operator_file", ('{"address": "nobody"}', "{", '{"address": "0x' + "b7" * 20 + '"}'),
+                         ids=("no address", "unreadable", "another account"))
+def test_notifications_are_no_one_s_but_the_operator_s(tmp_path, operator_file):
+    """`operator.json` naming another account, or none it can read: Settings without its « Notifications › » row, and
+    Notifications' address its Settings — never the configured account's pages in the operator's place."""
+    from openinterests.research.momentum_breakout import account_files as af, profile_page
+    root = _operator_s_root(tmp_path, operator_file)
+    with af.account(OPERATOR):
+        for which in ("settings", "notifications"):
+            page = profile_page.now(root, which, address=OPERATOR, now_ms=T)
+            assert 'href="profile/notifications/"' not in page and "Opportunity recaps" not in page
+            assert "07:35" not in page and 'aria-current="page">Settings</a>' in page
+
+
 def test_the_desk_renders_risk_from_the_profile_saved_now(tmp_path):
     import types
     from openinterests.research.momentum_breakout import web_decide as W
