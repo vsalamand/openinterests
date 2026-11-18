@@ -83,8 +83,14 @@ _FORMER = re.compile(r"^/momentum-breakout/([a-z0-9-]+)(?:/trade/(\d+)(?:/orders
 _MARKET = re.compile(r"^/(?:market/[A-Za-z0-9-]+(?:/(?:index\.html)?)?|market-[^/]+\.html)(?:[?#].*)?$")
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7): rendered on demand by the desk
 _ASSET = re.compile(r"^/asset/([a-z0-9-]+)/?(?:\?(.*))?$")
-#: RISK AND SET MY RISK, RENDERED NOW BY THE DESK (Vincent, 2026-11-10: the Profile saved shows at once)
-_RISK = re.compile(r"^/portfolio/risk/(set/)?(?:index\.html)?(?:\?(.*))?$")
+#: THE ACCOUNT'S PAGES RENDERED NOW BY THE DESK, FOR THE REQUEST'S ACCOUNT: Risk and Set my risk (Vincent, 2026-11-10:
+#: the Profile saved shows at once); Settings (beta Mainnet mandate, amendment 3.3 point 5: every account's, by its
+#: session) — each address and the page the desk is asked (`profile_page.now`, its `which`)
+_NOW = re.compile(r"^/(portfolio/risk/set|portfolio/risk|portfolio/settings)/(?:index\.html)?(?:\?(.*))?$")
+_WHICH = {"portfolio/risk/set": "set", "portfolio/risk": "risk", "portfolio/settings": "settings"}
+#: THEIR FILES, AS THE SERVER RESOLVES A REQUEST (`_site_file`; Codex adversarial review of 9ee46678): any other
+#: spelling of these addresses — an escaped letter, a doubled slash, a dotted segment — is the same page, the desk's
+_NOW_FILES = {f"{folder}/index.html": folder for folder in _WHICH}
 #: STRATEGIES' PAGES, RENDERED NOW BY THE STRATEGY EDITOR (lot 4 review: a copy saved, an archive, a restore were
 #: missing until the minute's render): the library, a strategy's page, its Builder, its copy's — never the former
 #: Builder (`/watchlist/<id>/edit/`) nor the generic pages (`edit`, `preview`). NEVER IDEAS (`/watchlist/`, Strategies ›
@@ -373,11 +379,16 @@ class Handler(SimpleHTTPRequestHandler):
         if m:
             self.path = f"/api/page/asset?slug={m.group(1)}" + (f"&{m.group(2)}" if m.group(2) else "")
             return self._forward("GET")
-        m = _RISK.match(self.path)
-        if m:
-            #: THE MINUTE'S RISK, WHEN THE DESK IS DOWN, ONLY IN « SINGLE » MODE: in « session » mode no one judges whose
-            static = None if _session_mode() else "/portfolio/risk/" + (m.group(1) or "")
-            self.path = "/api/page/risk?which=" + ("set" if m.group(1) else "risk") + (f"&{m.group(2)}" if m.group(2) else "")
+        m = _NOW.match(self.path)
+        #: ITS LETTERS' CASE ASIDE (Codex adversarial review of 6610e835: a case-insensitive file system serves
+        #: `/PORTFOLIO/SETTINGS/` the minute's file)
+        folder, query = (m.group(1), m.group(2)) if m else (_NOW_FILES.get(self._site_file().lower()), None)
+        if folder is not None:
+            if m is None:
+                query = self.path.split("#", 1)[0].partition("?")[2] or None
+            #: THE MINUTE'S FILE, WHEN THE DESK IS DOWN, ONLY IN « SINGLE » MODE: in « session » mode no one judges whose
+            static = None if _session_mode() else f"/{folder}/"
+            self.path = f"/api/page/risk?which={_WHICH[folder]}" + (f"&{query}" if query else "")
             return self._forward("GET", fallback=static)
         #: THE WATCHLIST'S OR MARKETS' FORMER ADDRESS, BEFORE ANY LOOKUP (its strategy's page, the minute's file, the
         #: account)
