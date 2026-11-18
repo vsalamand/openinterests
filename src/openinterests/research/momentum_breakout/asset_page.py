@@ -868,8 +868,8 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     wait = bool(state.get("signed") and part)
     if kind == "stop":
         out += _ehr("Stop", _eb("stop", new_stop, f"<s>{h(ui.price_text(stop))}</s>{h(ui.price_text(new_stop))}"), "chg")
-    elif state.get("signed") and stop is None:
-        #: NOT PROTECTED (§6.5, §6.6; UX-B1 10): its one gesture in the stop's place, by the stop's price window
+    elif state.get("signed") and not own:
+        #: NOT PROTECTED, NO STOP RESTING (§6.5, §6.6; UX-B1 10): its one gesture in the stop's place, by its price window
         out += _ehr("Stop", '<button type="button" class="set" data-menu="stop">Set stop<i>›</i></button>')
     else:
         out += _ehr("Stop", (ui.info(AFTER_ENTRY) if wait else "") + (_eb_("stop", stop, h(ui.price_text(stop)))
