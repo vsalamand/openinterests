@@ -81,8 +81,9 @@ def test_archive_and_restore_show_at_once_on_the_library_and_the_strategy_s_page
     ident = _copy(root)
     editor.Editor(root).archive(ident)
     lib = editor.page(root, "/strategies/library/")
-    assert f'data-sid="{ident}"' in lib.split('data-list="archived"')[1]
-    assert f'data-sid="{ident}"' not in lib.split('data-list="archived"')[0]
+    #: ITS OWNER'S ALONE (plan A6, lot 5): its row given to its owner with the catalogue, never in the common page
+    assert f'data-sid="{ident}"' not in lib
+    assert f'data-sid="{ident}"' in editor.Editor(root).catalogue()["rows"]["archived"]
     page = editor.page(root, f"/strategies/{ident}/")
     assert 'data-act="restore"' in page and ">Edit<" not in page and 'data-act="archive"' not in page
     editor.Editor(root).restore(ident)
@@ -190,9 +191,11 @@ def test_a_deleted_or_archived_strategy_is_gone_at_its_address_never_its_old_fil
     api = _serve(editor.handler(e))
     srv, dash = _dashboard(tmp_path, api.server_port, site)
     try:
+        #: DELETED, AS ONE THAT NEVER WAS (plan A6, lot 10): never its old file either
         status, body = _call(dash.server_port, "GET", f"/strategies/{gone}/")
-        assert status == 410 and b'url=/strategies/library/"' in body and b"Delete" not in body
-        assert _call(dash.server_port, "GET", f"/strategies/{gone}/simple/")[0] == 410
+        assert (status, body) == _call(dash.server_port, "GET", "/strategies/never-was/") and status == 404
+        assert b'url=/strategies/library/"' in body and b"Delete" not in body
+        assert _call(dash.server_port, "GET", f"/strategies/{gone}/simple/")[0] == 404
         status, body = _call(dash.server_port, "GET", f"/strategies/{kept}/simple/")
         assert status == 410 and f'url=/strategies/{kept}/"'.encode() in body       # its page, never its old Builder
         status, body = _call(dash.server_port, "GET", f"/strategies/{kept}/")

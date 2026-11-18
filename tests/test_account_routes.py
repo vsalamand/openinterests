@@ -568,6 +568,81 @@ def test_a_new_id_is_a_valid_one_whatever_the_name(tmp_path, name):
     assert store._dir(tmp_path, got) and len(got) <= 40
 
 
+def test_another_s_strategy_page_is_the_explicit_list_and_any_other_address_answers_as_none(editor_scene):
+    """Plan A6, lot 10: the page of another's strategy is served for its saved, not archived ones — Follow and Duplicate,
+    none of the owner's acts —; another's archived or never-saved one, a deleted one, and for a visitor `new/` and a
+    copy's Builder, answer the same as an address that never was. A visitor's page holds no account value."""
+    from openinterests.research.strategies import editor as ed, library, playbook, starting, store
+    root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
+    with af.serving(A):
+        for ident, saved in (("a-pub", True), ("a-arch", True), ("a-gone", True), ("a-unsaved", False)):
+            store.create(root, ident=ident, name=ident.upper(), rules=starting.simple_rules(SIMPLE), now=L1)
+            if saved:
+                store.save(root, ident, now=L1)
+        store.archive(root, "a-arch", now=L1)
+        e.delete("a-gone")
+
+    def answer(path):
+        html = playbook.page_at(root, path)
+        return (200, html) if html is not None else playbook.missing(root, path)
+    for who in (B, None):
+        with af.serving(who):
+            status, html = answer("strategies/a-pub/")
+            assert status == 200 and ">Duplicate<" in html and ">Edit<" not in html and "data-act=" not in html
+            none = answer("strategies/never-was/")
+            hidden = ["strategies/a-arch/", "strategies/a-unsaved/", "strategies/a-gone/", "strategies/a-pub/simple/",
+                      "strategies/a-arch/duplicate/"] + (["strategies/new/", "strategies/a-pub/duplicate/"] if who is None
+                                                         else [])
+            assert {p: answer(p) for p in hidden} == {p: none for p in hidden}
+    with af.serving(None):
+        html = playbook.page_at(root, "strategies/a-pub/")
+        assert "0 trades" in html and "Your risk settings" in html and "✓ Following" not in html
+    with af.serving(A):
+        assert answer("strategies/a-arch/")[0] == 200 and answer("strategies/a-arch/simple/")[0] == 410
+    #: THE PUBLIC PROFILE'S READING (mandate §1 bis point 2): an address's saved strategies
+    with af.serving(B):
+        store.create(root, ident="b-pub", name="B pub", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "b-pub", now=L1)
+    assert [s["id"] for s, _ in library.published_by(root, B.upper())] == ["b-pub"]
+    assert "a-pub" in [s["id"] for s, _ in library.published_by(root, A)]
+    assert not {"a-arch", "a-unsaved", "b-pub"} & {s["id"] for s, _ in library.published_by(root, A)}
+
+
+def test_an_archived_strategy_is_its_owner_s_alone_and_a_copy_the_copier_s(editor_scene):
+    """Plan A6, lot 5 (amendment 3.3: an archived strategy is its owner's alone; Codex adversarial review of 8ea263f6):
+    never in the Library everybody reads nor in another's catalogue; its row given to its owner with its catalogue. A copy
+    of another's public strategy is the copier's, its name unique among its own; only the owner archives or deletes."""
+    from openinterests.research.strategies import editor as ed, library, playbook, starting, store
+    root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
+    with af.serving(A):
+        store.create(root, ident="a-arch", name="A archived", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "a-arch", now=L1)
+        store.create(root, ident="a-pub", name="A public", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "a-pub", now=L1)
+        store.archive(root, "a-arch", now=L1)
+    with af.common():
+        assert "a-arch" not in library.page(root) and "a-arch" not in playbook.page_at(root, "strategies/library/")
+    for cookie in (editor_scene.cookies["B"], None):
+        assert "a-arch" not in _call(editor_scene.port, GET, "/api/strategies/page?path=strategies/library/",
+                                     cookie=cookie)[1]
+    assert "a-arch" not in _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["B"])[1]
+    got = json.loads(_call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["A"])[1])
+    assert 'data-sid="a-arch"' in got["rows"]["archived"]
+    with af.serving(B):
+        copy = e.simple("a-pub", {"name": store.copy_name(root, "a-pub"), "fields": SIMPLE, "new": True})
+        assert store.owner(root, copy["id"]) == B.lower() and copy["name"] == "A public (copy)"
+        assert store.copy_name(root, "a-pub") == "A public (copy 2)"
+        for act in (lambda: store.archive(root, "a-pub", now=L1), lambda: store.delete(root, "a-pub", now=L1,
+                                                                                       history=library.history(root, "a-pub"))):
+            with pytest.raises(store.StoreRefusal, match="only its owner"):
+                act()
+        store.archive(root, copy["id"], now=L1)
+        assert 'data-sid="a-arch"' not in library.own_rows(root)["archived"]
+        assert f'data-sid="{copy["id"]}"' in library.own_rows(root)["archived"]
+    with af.serving(A):
+        assert copy["id"] not in library.own_rows(root)["archived"] and not store.archived(root, "a-pub")
+
+
 def test_the_starting_strategies_are_installed_under_the_operator(tmp_path, monkeypatch):
     """Plan A6, lot 1: installed for the operator whichever account the process names — none in « session » mode
     without `operator.json`: refused, and the facts pass says it at ERROR."""
@@ -635,12 +710,41 @@ def _page(port, path, cookie=None):
 
 @pytest.mark.parametrize("path", STATIC + ("/scan-1.html", "/charts/p1-pre.png"))
 def test_each_static_account_page_is_its_account_s_only(dashboard, path):
-    """DENY BY DEFAULT: every file of the site but the public ones is the trader's account's."""
+    """DENY BY DEFAULT: every file of the site but the public ones is the trader's account's — and a strategy's page,
+    its Builder, its copy's, nobody's from the minute's file (plan A6, lot 10): the editor's alone."""
     for who, code in (("B", 403), (None, 401)):
         status, text = _page(dashboard.port, path, dashboard.cookies[who])
         assert status == code and A not in text, (who, status, text[:200])
     status, text = _page(dashboard.port, path, dashboard.cookies["A"])
-    assert status == 200 and A in text
+    if path.startswith("/strategies/"):
+        assert status == 503 and A not in text, (status, text[:200])
+    else:
+        assert status == 200 and A in text
+
+
+@pytest.mark.parametrize("path", ("/strategies/momentum-breakout-swing/", "/strategies/%6domentum-breakout-swing/",
+                                  "/strategies/momentum-breakout-swing/SIMPLE/", "/strategies/momentum-breakout-swing/duplicate/index.html",
+                                  "//strategies/./momentum-breakout-swing/", "/strategies/%6eever-was/"))
+def test_a_strategy_page_is_never_the_minute_s_file_in_session_mode_whoever_asks_in_whatever_form(dashboard, path):
+    """Codex adversarial review of lot 10: the trader's session got the minute's file of a strategy the editor would
+    answer as none (archived or deleted since the render) — the editor down, or the address escaped past its relay."""
+    status, text = _page(dashboard.port, path, dashboard.cookies["A"])
+    assert status == 503 and A not in text, (status, text[:200])
+    #: A FILE THERE OR NOT, THE SAME ANSWER (Codex adversarial review of 2d089d1e): never whether one existed
+    assert _page(dashboard.port, "/strategies/%6eever-was/", dashboard.cookies["A"]) == (status, text)
+
+
+@pytest.mark.parametrize("path", ("../strategies/momentum-breakout-swing/", "%2e%2e/strategies/momentum-breakout-swing/",
+                                  "strategies/momentum-breakout-swing/", "/x/../strategies/momentum-breakout-swing/",
+                                  "/strategies%2fmomentum-breakout-swing/", "//strategies//momentum-breakout-swing//",
+                                  "/%2e%2e/strategies/momentum-breakout-swing/simple/"))
+def test_a_hostile_address_of_a_strategy_page_is_never_its_minute_s_file(dashboard, path):
+    """The coordinator's security finding on 1600495c: the address was judged by its own normalisation, the file served
+    by the server's (`translate_path`) — a target such as `../strategies/<id>/` was judged no strategy's and served its
+    file. Judged on the file it is served: never the minute's file of a strategy's page, a target without its `/`
+    refused."""
+    status, text = _page(dashboard.port, path, dashboard.cookies["A"])
+    assert status != 200 and A not in text, (status, text[:200])
 
 
 #: THE ONE ACCOUNT PAGE ASKED IN EVERY FORM A SERVER RESOLVES TO THE SAME FILE (security review of 93c136a0): doubled,
@@ -720,8 +824,10 @@ def test_a_page_of_strategies_the_editor_refuses_or_cannot_render_is_never_the_m
         for port in (editor.server_address[1], 1):         # refusing, then down
             dashboard.handler.strategies_port = port
             for who, code in (("B", 403), (None, 401)):
-                status, text = _page(dashboard.port, "/strategies/momentum-breakout-swing/", dashboard.cookies[who])
-                assert status == code and A not in text, (port, who, status)
+                #: ITS PAGE AND ITS OWNER'S BUILDER ALIKE (plan A6, lot 10: no file in their place for another or nobody)
+                for path in ("/strategies/momentum-breakout-swing/", "/strategies/momentum-breakout-swing/simple/"):
+                    status, text = _page(dashboard.port, path, dashboard.cookies[who])
+                    assert status == code and A not in text, (port, who, status)
                 #: THE LIBRARY EVERYBODY'S (plan A3, lot 2): its minute's file served, nothing of an account in it
                 status, text = _page(dashboard.port, "/strategies/library/", dashboard.cookies[who])
                 assert status == 200 and A not in text, (port, who, status)
