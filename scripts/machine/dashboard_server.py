@@ -271,11 +271,16 @@ class Handler(SimpleHTTPRequestHandler):
         if status == 204:
             return False
         status = status if status in (401, 403) else 503
-        #: FOR WANT OF A SESSION, OUR SCRIPT WITH IT (plan A5, lot L3, I6; `routes.refused_page`, which this server, importing
-        #: nothing of ours, says again): arrived by a link from another site, the cookie was not sent — asked, and back
-        data = (f'<!doctype html><html data-oi-arrive><base href="/"><title>{status}</title><p>Not available.'
-                '<script src="oi.js"></script>' if status == 401
-                else f"<!doctype html><title>{status}</title><p>Not available.").encode()
+        #: FOR WANT OF A SESSION, THE PAGE'S FRAME AND THE CONNECT WINDOW (plan A5, lots L3 and L4; mockup UX-B1 22): the
+        #: render's `connect.html` (`ui.connect_page`, this server importing nothing of ours) — arrived by a link from
+        #: another site, the cookie was not sent: its script asks, and the same address comes back
+        data = f"<!doctype html><title>{status}</title><p>Not available.".encode()
+        if status == 401:
+            try:
+                with open(os.path.join(self.directory, "connect.html"), "rb") as f:
+                    data = f.read()
+            except OSError:
+                data = b'<!doctype html><html data-oi-arrive><base href="/"><title>401</title><script src="oi.js"></script>'
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))

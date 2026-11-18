@@ -7005,7 +7005,8 @@ ORDER_PATH_MUTATIONS = [
      "old": "    wait = ' oi-view\" aria-busy=\"true\" inert=\"' if common else \"\"", "new": '    wait = ""'},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/asset_page.py",
      "what": "A3-3: another account than the trader's (403) left before a blurred ticket, never a visitor's page",
-     "old": """    if(r.status===401||r.status===403)return visitor();""", "new": """    if(r.status===401)return visitor();"""},
+     "old": """    if(r.status===401||r.status===403)return visitor(r.status);""",
+     "new": """    if(r.status===401)return visitor(r.status);"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

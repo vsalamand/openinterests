@@ -126,7 +126,11 @@ def states(root) -> dict:
     #: MARKETS IN COLUMNS (manual trade process mandate, revision 6, §0quinquies.1): the product's default set, as
     #: the minute's render writes it — no plan, no scan, no Watching (A4)
     #: EVERYBODY'S PAGES (plan A3, lot 2): rendered at the product's setting, the account's part beside them (`parts`)
-    screener = ui.pages([], capture=capture, now_ms=NOW, held={}, config=columns.default(), common=True)["markets/index.html"]
+    common = ui.pages([], capture=capture, now_ms=NOW, held={}, config=columns.default(), common=True)
+    screener = common["markets/index.html"]
+    #: A PERSONAL ADDRESS WITHOUT A SESSION (plan A5, lot L4; mockup UX-B1 22, validated by Vincent in UX-B2): the
+    #: page's frame, empty, the Connect window opened by its script — the file the render writes for the 401
+    connect = common[ui.CONNECT_FILE]
     screener_0601 = ui.pages([], now_ms=1791086460000, held={}, config=columns.default(), common=True,
                              capture=dict(capture, ctx={"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866",
                                                                  "11820334.36"]}))["markets/index.html"]
@@ -186,7 +190,7 @@ def states(root) -> dict:
             "position-sui": position, "trade-closed": closed_trade,
             "screener": screener,
             "screener-0601": screener_0601, "search": search, "journal": journal,
-            "scan-0600": scan, "positions": positions, **portfolio_states(root.parent)}
+            "scan-0600": scan, "positions": positions, "connect": connect, **portfolio_states(root.parent)}
 
 
 #: PORTFOLIO › RISK, SET MY RISK, SETTINGS (Portfolio mandate rev. 3 §1.5, §1.8; validated on the real screens by
@@ -218,7 +222,7 @@ def _pinned(text: str) -> str:
                                    "position-sui", "trade-closed",
                                    "screener",
                                    "screener-0601", "search", "journal",
-                                   "scan-0600", "positions", *PORTFOLIO_STATES])
+                                   "scan-0600", "positions", "connect", *PORTFOLIO_STATES])
 def test_each_page_reads_exactly_as_the_reference(root, state):
     text = _pinned(states(root)[state])
     path = HERE / f"{state}.html"
