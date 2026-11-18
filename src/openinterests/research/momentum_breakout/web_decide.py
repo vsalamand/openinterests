@@ -1124,15 +1124,17 @@ class Desk:
         return (self.trading is not None and request.mode() == request.SESSION
                 and not request.is_trader(self._account(), self.service._momentum))
 
-    def shown_view(self, coin, *, reads=None, **kept) -> dict:
+    def shown_view(self, coin, *, reads=None, held=False, **kept) -> dict:
         """AN ASSET'S VIEW AS ITS PAGE ASKS IT (lot L5; mandate §4.3): a beta account's drawn by today's code from what its
         browser read of its account at Hyperliquid (`Trading.shown`: the reads it lacks named to the page, never made
-        here), with its positions no stop protects (the banner, `ui.LIVE_JS`). The trader's: today's view."""
+        here), with its positions no stop protects (the banner, `ui.LIVE_JS`). `held`: the page was following a position
+        — found flat, its stop triggered is said (Codex's review of 7c09d8e8). The trader's: today's view."""
         if not self._signed():
             return self.asset_view(coin, **kept)
         from openinterests.orders.relay import Wanted
         account = self._account()
         with self.trading.shown(account, reads) as got:
+            got["held"] = held
             try:
                 out = self.asset_view(coin, **kept)
                 out["nostop"] = self.trading.unprotected(account) if self.trading.enabled(account) else []
@@ -1201,6 +1203,10 @@ class Desk:
                     "risk": asset_page._usd(qty * abs(lim - stop)),
                     "size": f"{qty.normalize():f} {ui_short(coin)} · ${(qty * lim).quantize(Decimal(1)):,}"}
         out = dict(self._preparation(coin), signed=True)
+        #: FLAT AFTER A POSITION THE PAGE FOLLOWED: its stop triggered, all sold, said once (UX-B1 20)
+        if (getattr(self.trading._tl, "shown", None) or {}).get("held"):
+            said = self._triggered(account, coin, book, rec)
+            out.update({"said": said} if said else {})
         if not out.get("not_traded") and not self.trading.enabled(account):
             out["why"] = asset_page.ENABLE
         elif not out.get("not_traded") and self.trading.paused(account):
@@ -3672,7 +3678,7 @@ def _handler(desk: Desk):
                             return self._send(200, _profiled(f"asset view {coin}",
                                                              lambda: desk.asset_view(coin, **kept)))
                         start = time.perf_counter()
-                        out = desk.shown_view(coin, reads=reads, **kept)
+                        out = desk.shown_view(coin, reads=reads, held="held" in q, **kept)
                         clock.add("view", start)
                 log.info("asset view timing %s %s | laps %s", coin, clock.line(),
                          " ".join(f"{k}={v:.0f}" for k, v in lap.items()))

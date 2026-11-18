@@ -310,12 +310,14 @@ def test_one_toast_carries_the_wait_at_once_then_turns_into_the_outcome(stack, b
         p.wait_for_function("!document.querySelector('#oiprep [aria-busy=true]')", timeout=10000)
 
 
-def test_a_stop_triggered_in_part_is_said_once_its_account_read_by_the_page_a_late_answer_never_drawn(stack, browser):
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_stop_triggered_in_part_is_said_once_its_account_read_by_the_page_a_late_answer_never_drawn(stack, browser,
+                                                                                                     width):
     """Lot L5 (UX-B1 20; mandate §4.3, §6.5): a position held, the page follows it every few seconds, its account read by
     the page at Hyperliquid — the server reads none of it outside a gesture. Its stop triggered and sold a part: one toast
     « Stop triggered · 1.2 of 2 AVAX sold », the rest « Set stop › », the banner without its button; a view asked before,
     answered after, never drawn over it."""
-    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    p = _trading(stack, browser, width, {"kind": "market", "stop": "10", "target": "12"})
     p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
     p.click(GO)
     _head(p, "Long")
@@ -336,6 +338,8 @@ def test_a_stop_triggered_in_part_is_said_once_its_account_read_by_the_page_a_la
     p.wait_for_function("document.querySelector('#oiprep [data-row=stop]').innerText.indexOf('Set stop') >= 0")
     p.wait_for_selector(".oiban", timeout=10000)
     assert p.inner_text(".oiban span") == "AVAX position has no stop" and not p.query_selector(".oiban a")
+    if __import__("os").environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/20-stop-triggered-{width}.png", full_page=width < 900)
     old.release(0)                                             # the stop still active in its reads: never drawn
     p.wait_for_timeout(6000)                                   # and one refresh more: said once
     assert "Set stop" in p.inner_text("#oiprep [data-row=stop]")

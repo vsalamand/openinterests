@@ -91,6 +91,10 @@ def test_a_stop_triggered_in_part_is_said_with_what_it_sold_the_rest_not_protect
     assert rows(v["panel"])["Stop"] == "Set stop ›"
     s.hl.resting = {9: {"c": "0x" + "6" * 32, "tpsl": "sl", "px": "10", "b": False, "pos": True, "sz": "0.0"}}
     assert "said" not in _as_b(s, s.desk.asset_view, "AVAX")["state"]                       # a stop set since: past
+    #: ALL SOLD (Codex's review of 7c09d8e8): flat, said to the page that was following the position — only to it
+    s.hl.resting, s.hl.position, s.hl.fills = {}, D(0), [{"coin": "AVAX", "oid": 91, "sz": "2.5"}]
+    assert "said" not in _browser(s, s.desk.shown_view, "AVAX")[0]["state"]
+    assert _browser(s, s.desk.shown_view, "AVAX", held=True)[0]["state"]["said"]["line"] == "2.5 of 2.5 AVAX sold"
 
 
 def _browser(s, call, *a, **k):
