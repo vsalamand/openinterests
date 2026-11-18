@@ -22,14 +22,14 @@ def test_one_page_per_strategy_its_builder_and_the_list_without_versions(tmp_pat
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == kept   # read-only
     #: and Profile › Notifications, rendered with them (Notifications framing, rev 2.1): it names the strategies in service
     #: AND THE FOUR PARTS' NEW STRATEGY (Trade Ideas mandate §6.4)
-    assert set(files) == {"portfolio/playbook/index.html", "strategies/index.html", "strategies/library/index.html",
-                          "strategies/edit/index.html", "strategies/preview/index.html",
-                          "strategies/momentum-breakout-swing/edit/index.html", "profile/notifications/index.html",
-                          "strategies/new/index.html", "strategies/library/index.html"}
+    assert set(files) == {"portfolio/playbook/index.html", "watchlist/index.html", "watchlist/library/index.html",
+                          "watchlist/edit/index.html", "watchlist/preview/index.html",
+                          "watchlist/momentum-breakout-swing/edit/index.html", "profile/notifications/index.html",
+                          "watchlist/new/index.html", "watchlist/library/index.html"}
     #: THE PLAYBOOK OF THE FOUR PARTS lists Momentum Inactive, greyed (Trade Ideas mandate §6.1)
-    assert 'data-sid="momentum-breakout-swing"' in files["strategies/library/index.html"]
+    assert 'data-sid="momentum-breakout-swing"' in files["watchlist/library/index.html"]
     cat = pages.catalogue(tmp_path)                    # the former list (replaced, removed after UX-I2)
-    assert 'href="strategies/momentum-breakout-swing/edit/"' in cat and "9 conditions · Long" in cat
+    assert 'href="watchlist/momentum-breakout-swing/edit/"' in cat and "9 conditions · Long" in cat
     #: ITS VERSION ON ITS ROW (Portfolio mandate rev. 3 §1.8, the v9's « · v6 »)
     assert 'role="switch" tabindex="0" aria-checked="true"' in cat and "9 conditions · Long · v6" in cat and "/v6/" not in cat
 
@@ -43,7 +43,7 @@ def test_a_draft_of_an_active_strategy_never_replaces_what_runs_on_its_row(tmp_p
     rules["selection"]["criteria"][1]["enabled"] = False
     store.edit(tmp_path, momentum.ID, rules=rules, now=NOW)
     cat = pages.catalogue(tmp_path)  # the former list (Trade Ideas §6: replaced, removed after UX-I2)
-    assert cat.count('href="strategies/momentum-breakout-swing/edit/"') == 1 and "9 conditions · Long" in cat
+    assert cat.count('href="watchlist/momentum-breakout-swing/edit/"') == 1 and "9 conditions · Long" in cat
     assert "8 conditions" not in cat
     #: NO « DRAFT » LABEL ON THE LIST (Builder lot A; Vincent, 2026-11-01): the row keeps its switch, the Builder says it
     assert 'aria-checked="true"' in cat and "Draft</span>" not in cat
@@ -65,13 +65,13 @@ def test_every_link_of_the_list_leads_to_a_rendered_page(tmp_path):
     files = pages.render(tmp_path)
     #: NEVER SAVED, ITS OWNER'S ALONE (plan A3, lot 2): not in the library everybody reads; its row given to its owner by
     #: the editor, put in place by the page
-    assert "strategies/ttttt/" not in files["strategies/library/index.html"]
+    assert "watchlist/ttttt/" not in files["watchlist/library/index.html"]
     rows = ed.Editor(tmp_path).catalogue()["rows"]["library"]
-    links = set(re.findall(r'href="(strategies/[^"?#]+)"', files["strategies/library/index.html"] + rows))
-    assert "strategies/ttttt/edit/" in links
+    links = set(re.findall(r'href="(watchlist/[^"?#]+)"', files["watchlist/library/index.html"] + rows))
+    assert "watchlist/ttttt/edit/" in links
     for link in links:
         assert link.rstrip("/") + "/index.html" in files or link + "index.html" in files, link
-    assert '<h1 id="bname">ttttt</h1>' in files["strategies/ttttt/edit/index.html"]
+    assert '<h1 id="bname">ttttt</h1>' in files["watchlist/ttttt/edit/index.html"]
 
 
 
@@ -81,5 +81,5 @@ def test_an_empty_store_renders_no_strategy_from_the_code(tmp_path):
     code's versions; Momentum's page is its store's, as any strategy's."""
     from openinterests.research.strategies import momentum, pages as sp
     files = sp.render(tmp_path)
-    assert not [p for p in files if p.startswith(f"strategies/{momentum.ID}/")]
-    assert momentum.ID not in files["strategies/library/index.html"]
+    assert not [p for p in files if p.startswith(f"watchlist/{momentum.ID}/")]
+    assert momentum.ID not in files["watchlist/library/index.html"]

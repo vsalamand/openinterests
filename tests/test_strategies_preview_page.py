@@ -36,7 +36,7 @@ def test_three_verdicts_a_plan_and_the_base_on_one_page(tmp_path):
     front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
     for s in (server, front):
         threading.Thread(target=s.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{front.server_address[1]}/strategies/preview/?id={momentum.ID}&v="
+    base = f"http://127.0.0.1:{front.server_address[1]}/watchlist/preview/?id={momentum.ID}&v="
     try:
         with playwright.sync_playwright() as pw:
             b = pw.chromium.launch()
@@ -125,7 +125,7 @@ def test_a_divergence_watch_on_tao_avax_and_sui(tmp_path):
             b = pw.chromium.launch()
             p = b.new_page(viewport={"width": 400, "height": 900})
             p.add_init_script("try { localStorage.setItem('oi-preview-coins', 'AVAX, TAO, SUI') } catch (e) {}")
-            p.goto(f"http://127.0.0.1:{front.server_address[1]}/strategies/preview/?id=rsi-cvd-divergence&v=1")
+            p.goto(f"http://127.0.0.1:{front.server_address[1]}/watchlist/preview/?id=rsi-cvd-divergence&v=1")
             p.wait_for_selector(".srow[data-c='SUI']")
             assert "CVD: Binance USDⓈ-M list v1 of 2026-10-07: 173 Hyperliquid contracts" in p.text_content("#oidata")
             assert "Selected" in p.text_content(".srow[data-c='TAO']") and "Not selected" in p.text_content(".srow[data-c='AVAX']")

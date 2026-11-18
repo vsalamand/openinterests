@@ -94,7 +94,7 @@ def _serve(tmp_path, ident="fade"):
     root, site = tmp_path / "root", tmp_path / "site"
     store.seed(root)
     saved(root, ident)
-    page = site / "strategies" / ident / "edit" / "index.html"
+    page = site / "watchlist" / ident / "edit" / "index.html"
     page.parent.mkdir(parents=True)
     page.write_text(builder_page.builder_page(ident, ident.capitalize()))
     from openinterests.research.momentum_breakout import ui
@@ -106,7 +106,7 @@ def _serve(tmp_path, ident="fade"):
     front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
     for s in (editor, front):
         threading.Thread(target=s.serve_forever, daemon=True).start()
-    return root, (editor, front), f"http://127.0.0.1:{front.server_address[1]}/strategies/{ident}/edit/"
+    return root, (editor, front), f"http://127.0.0.1:{front.server_address[1]}/watchlist/{ident}/edit/"
 
 
 @pytest.mark.render

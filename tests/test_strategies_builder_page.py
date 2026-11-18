@@ -21,7 +21,7 @@ def _serve(tmp_path):
     root, site = tmp_path / "root", tmp_path / "site"
     store.seed(root)
     in_service(root)                                        # Momentum's v6, as production's register begins
-    page = site / "strategies" / momentum.ID / "edit" / "index.html"
+    page = site / "watchlist" / momentum.ID / "edit" / "index.html"
     page.parent.mkdir(parents=True)
     page.write_text(builder_page.builder_page(momentum.ID, momentum.NAME))
     from openinterests.research.momentum_breakout import ui
@@ -33,7 +33,7 @@ def _serve(tmp_path):
     front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
     for s in (editor, front):
         threading.Thread(target=s.serve_forever, daemon=True).start()
-    return root, (editor, front), f"http://127.0.0.1:{front.server_address[1]}/strategies/{momentum.ID}/edit/"
+    return root, (editor, front), f"http://127.0.0.1:{front.server_address[1]}/watchlist/{momentum.ID}/edit/"
 
 
 def converted(p, timeout=10000):

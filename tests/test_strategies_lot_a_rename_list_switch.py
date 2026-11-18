@@ -100,7 +100,7 @@ def site(tmp_path):
     with playwright.sync_playwright() as pw:
         import os
         b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
-        yield b, f"http://127.0.0.1:{front.server_address[1]}/strategies/library/", root
+        yield b, f"http://127.0.0.1:{front.server_address[1]}/watchlist/library/", root
         b.close()
     for s in (editor, desk, front):
         s.shutdown()
@@ -108,7 +108,7 @@ def site(tmp_path):
 
 #: THE LIST NO LONGER SWITCHES A FORMER STRATEGY (Trade Ideas lot F, 3b0c5c33 via #1294, mandate rev. 7 §6.1 ratified by
 #: Vincent 2026-11-12: « leur interrupteur est grisé »; Strategies lot 4, b4faf291 via #1305, screens validated by Vincent
-#: 2026-11-13: /strategies/ is the library, « the former strategies listed after, greyed, their former Builder kept »).
+#: 2026-11-13: /watchlist/ is the library, « the former strategies listed after, greyed, their former Builder kept »).
 #: Lot A's guarantee holds on that structure: a former strategy is switched only through its Builder's OWN Activate /
 #: Deactivate sheet — the same component, endpoint and refusals —, which its row opens; the row itself switches nothing.
 
@@ -118,7 +118,7 @@ def _open_from_the_library(p, url, ident):
     row.wait_for()
     assert row.locator('[role="switch"]').count() == 0                # the list switches nothing (lot F, lot 4)
     row.locator("a").click()
-    p.wait_for_url(f"**/strategies/{ident}/edit/")
+    p.wait_for_url(f"**/watchlist/{ident}/edit/")
     p.wait_for_selector("#bact")
     return p.locator("#bact")
 

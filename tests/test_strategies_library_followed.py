@@ -60,7 +60,7 @@ def test_the_toggles_followed_n_mine_archived_replace_the_library_archived_selec
     assert chips == [("followed", 'Followed <em data-lfn>2</em>'), ("mine", "Mine"), ("archived", "Archived")]
     assert "data-show=" not in html and ">Archived</button>" not in html.split('class="ibar sltg"')[0]
     #: « Ideas · Library » beside the title (§2), Library marked: the two views, never a Library · Archived selector
-    assert re.search(r'<nav class="sview"[^>]*><a href="strategies/">Ideas</a><a href="strategies/library/" aria-current="page">Library</a></nav>', html)
+    assert re.search(r'<nav class="sview"[^>]*><a href="watchlist/">Ideas</a><a href="watchlist/library/" aria-current="page">Library</a></nav>', html)
     #: EACH ROW SAYS WHAT THE TOGGLES READ — followed, the user's own
     assert re.findall(r'data-sid="([^"]+)" data-followed="(\d)" data-mine="(\d)"', html)[:3] == [
         (SHORT, "1", "1"), (SPOT, "1", "1"), (VOLUME, "0", "1")]
@@ -78,7 +78,7 @@ def test_live_ideas_counts_the_ideas_ideas_lists_and_leads_there_filtered(root, 
     assert library.live_ideas(root) == {SHORT: 2}
     html = library.page(root)
     #: EACH COUNT NAMES ITS IDEAS (plan A3, lot 2): the page subtracts an account's taken ones
-    assert re.search(r'<span class="sli" data-ideas="[^"]*"><a href="strategies/\?strategy=short-build-up-breakdown">2<span>', html)
+    assert re.search(r'<span class="sli" data-ideas="[^"]*"><a href="watchlist/\?strategy=short-build-up-breakdown">2<span>', html)
     assert ' live ideas</span> ›</a></span>' in html
     assert re.search(rf'data-sid="{SPOT}".*?<span class="sli" data-ideas=""><em>0</em></span>', html, re.S)
     assert '<span class="slh-l">Live ideas</span>' in html
@@ -100,8 +100,8 @@ def test_live_ideas_counts_exactly_what_ideas_lists_a_stale_listing_too(root, mo
 
 
 def test_the_library_answers_at_strategies_library_a_reserved_word(root):
-    page = playbook.page_at(root, "/strategies/library/?followed=1")
-    assert page is not None and 'data-lf="followed"' in page and "strategies/library/index.html" in playbook.files(root)
+    page = playbook.page_at(root, "/watchlist/library/?followed=1")
+    assert page is not None and 'data-lf="followed"' in page and "watchlist/library/index.html" in playbook.files(root)
     assert "library" in store.RESERVED
 
 
@@ -110,8 +110,8 @@ def test_the_playbook_tab_is_gone_its_address_sends_on_to_library_followed(root)
     assert "Playbook" not in portfolio_page.nav("Portfolio") and "pcount" not in portfolio_page.nav("Portfolio")
     srv = _dashboard()
     for path in ("/portfolio/playbook/", "/portfolio/playbook", "/portfolio/playbook/index.html"):
-        assert srv.former_address(path) == "/strategies/library/?followed=1"
-    assert 'url=/strategies/library/?followed=1"' in pages.render(root)["portfolio/playbook/index.html"]
+        assert srv.former_address(path) == "/watchlist/library/?followed=1"
+    assert 'url=/watchlist/library/?followed=1"' in pages.render(root)["portfolio/playbook/index.html"]
 
 
 def test_no_page_nor_way_back_leads_to_the_playbook_any_more(root):
@@ -182,10 +182,10 @@ def test_the_playbook_s_address_opens_library_on_followed_unfollow_there_then_ev
     b, base = served
     c = http.client.HTTPConnection(base.split("//")[1], timeout=5)
     c.request("GET", "/portfolio/playbook/")
-    assert c.getresponse().getheader("Location") == "/strategies/library/?followed=1"
+    assert c.getresponse().getheader("Location") == "/watchlist/library/?followed=1"
     p = b.new_page(viewport={"width": width, "height": 900})
     p.goto(base + "/portfolio/playbook/")
-    p.wait_for_url(re.compile(r"/strategies/library/\?followed=1$"))
+    p.wait_for_url(re.compile(r"/watchlist/library/\?followed=1$"))
     shown = lambda: [r.get_attribute("data-sid") for r in p.locator('.slib[data-list="library"] .slr:visible').all()]
     p.wait_for_function("document.querySelector('[data-lf=followed]').getAttribute('aria-pressed')==='true'")
     assert shown() == [SHORT, SPOT, VOLUME] and p.inner_text("[data-lf=followed]").split() == ["Followed", "3"]
@@ -193,9 +193,9 @@ def test_the_playbook_s_address_opens_library_on_followed_unfollow_there_then_ev
     p.wait_for_function("document.querySelector('[data-lfn]').textContent==='2'")
     assert shown() == [SHORT, VOLUME] and SPOT not in store.following(root)
     assert p.locator(f'.slr[data-sid="{SHORT}"] .sli a:visible').get_attribute("href") == (
-        "strategies/?strategy=short-build-up-breakdown")
+        "watchlist/?strategy=short-build-up-breakdown")
     p.click("[data-lf=followed]")                                            # every strategy, the address said so
-    assert shown() == [SHORT, SPOT, VOLUME] and p.url.endswith("/strategies/library/")
+    assert shown() == [SHORT, SPOT, VOLUME] and p.url.endswith("/watchlist/library/")
     assert p.inner_text(f'.slr[data-sid="{SPOT}"] [data-follow]') == "Follow"
     p.click("[data-lf=archived]")
     assert shown() == [] and p.is_visible(".slib[data-list=archived] .slnone") and p.url.endswith("?archived=1")

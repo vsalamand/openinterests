@@ -122,11 +122,11 @@ def test_the_builder_s_check_answers_long_after_the_close_and_never_lends_the_dr
         if path in assets:
             return r.fulfill(status=200, body=assets[path], content_type="text/css" if path.endswith(".css")
                              else "application/javascript")
-        if path == "strategies/x/simple/":
+        if path == "watchlist/x/simple/":
             return r.fulfill(status=200, content_type="text/html", body=html)
         return r.abort()
     p.route(re.compile(r".*"), serve)
-    p.goto("http://oi.test/strategies/x/simple/")
+    p.goto("http://oi.test/watchlist/x/simple/")
     p.click("#brun")
     p.wait_for_selector(".bstep")
     text = p.inner_text("#bpv")

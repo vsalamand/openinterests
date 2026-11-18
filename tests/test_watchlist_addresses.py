@@ -152,3 +152,21 @@ def test_the_section_s_tab_and_its_pages_link_under_the_watchlist():
     assert {"watchlist/index.html", "watchlist/library/index.html"} <= set(pages.COMMON_FILES)
     assert playbook.rel_of("/watchlist/library/index.html?x") == "watchlist/library/"
     assert playbook.missing(None, "/watchlist/new/") == (404, "/watchlist/library/")
+
+
+
+def test_the_render_removes_the_pages_an_earlier_render_left_under_the_former_folder(tmp_path):
+    """The section's former folder is written no more: its pages — a strategy's, its owner's Builder, Ideas, the
+    library — are removed by the render that writes the watchlist's, nothing else touched."""
+    from openinterests.research.paper import dashboard
+    from openinterests.research.strategies import pages
+    site = tmp_path / "site"
+    stale = ("strategies/index.html", "strategies/library/index.html", "strategies/a-pub/index.html",
+             "strategies/a-pub/simple/index.html", "strategies/a-pub/edit/index.html")
+    for rel in stale + ("portfolio/index.html", "strategies/notes.txt"):
+        (site / rel).parent.mkdir(parents=True, exist_ok=True)
+        (site / rel).write_text("x")
+    dashboard.write_site({"watchlist/index.html": "now"}, site, owned=pages.OWNED)
+    assert not any((site / rel).exists() for rel in stale)
+    assert (site / "portfolio/index.html").exists() and (site / "strategies/notes.txt").exists()
+    assert (site / "watchlist/index.html").read_text() == "now"

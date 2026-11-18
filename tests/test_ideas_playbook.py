@@ -36,7 +36,7 @@ def test_the_library_lists_the_simple_strategies_then_the_former_greyed_the_play
     html = library.page(root).split('class="slib" data-list="archived"')[0]
     assert re.findall(r'class="slr[^"]*" data-sid="([^"]+)"', html) == [
         "short-build-up-breakdown", "spot-bid-breakout", "volume-spike-breakout", "old-one"]
-    assert 'href="strategies/old-one/edit/"' in html and html.count('data-follow="') == 3
+    assert 'href="watchlist/old-one/edit/"' in html and html.count('data-follow="') == 3
     #: THE PLAYBOOK IS « FOLLOWED » (Strategies › Ideas mandate §4): those followed, marked for the toggle
     assert re.findall(r'data-sid="([^"]+)" data-followed="1"', html) == ["short-build-up-breakdown", "spot-bid-breakout"]
     assert "v1" not in html and "Observed" not in html
@@ -54,7 +54,7 @@ def test_the_fiche_its_three_parts_by_question_its_size_and_not_evaluated(root):
                   "6 candles", "Size|", "Your risk settings", "Not evaluated", "0 trades"):
         assert words in text, words
     assert "Short build-up · 24h" not in text                                 # a thesis, never a fact (framing 61 §2)
-    assert 'href="strategies/short-build-up-breakdown/duplicate/">Duplicate' in html
+    assert 'href="watchlist/short-build-up-breakdown/duplicate/">Duplicate' in html
     #: NONE, NOTHING TO OPEN (review of the journeys): never the whole Journal behind « 0 › »
     assert "/portfolio/journal/" not in html
 
@@ -102,9 +102,9 @@ def test_a_field_outside_the_four_parts_is_refused_nothing_written(root, bad):
 
 def test_the_pages_are_written_for_each_simple_strategy(root):
     _, mine = _mine(root)
-    assert {"strategies/new/index.html", "strategies/index.html", "strategies/spot-bid-breakout/index.html",
-            "strategies/spot-bid-breakout/duplicate/index.html", f"strategies/{mine}/simple/index.html"} <= set(got := playbook.files(root))
-    assert "strategies/old-one/index.html" not in got and "strategies/spot-bid-breakout/simple/index.html" in got  # the user's: its Builder
+    assert {"watchlist/new/index.html", "watchlist/index.html", "watchlist/spot-bid-breakout/index.html",
+            "watchlist/spot-bid-breakout/duplicate/index.html", f"watchlist/{mine}/simple/index.html"} <= set(got := playbook.files(root))
+    assert "watchlist/old-one/index.html" not in got and "watchlist/spot-bid-breakout/simple/index.html" in got  # the user's: its Builder
     assert starting.default_name({"direction": "long", "context": [{"reading": "Volume spike"}]}) == "Volume spike · Breakout"
 
 
@@ -188,7 +188,7 @@ def test_the_builder_of_the_validated_components_adds_a_measure_of_data_and_a_st
         with sync_playwright() as pw:
             b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
             p = b.new_page(viewport={"width": 1280, "height": 900})
-            p.goto(f"http://127.0.0.1:{srv.server_address[1]}/strategies/{mine}/simple/")
+            p.goto(f"http://127.0.0.1:{srv.server_address[1]}/watchlist/{mine}/simple/")
             #: ONE PART, « CONDITIONS » (Vincent, 2026-11-13): its « + Add », Data's families in Data's order and words
             #: SINCE LOT 4, THE SCREENER: a period and a threshold on each row, « + »
             from openinterests.research.strategies import picker

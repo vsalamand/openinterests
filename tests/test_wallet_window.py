@@ -213,7 +213,7 @@ def test_a_locked_wallet_masks_the_page_until_the_same_address_comes_back(stack,
 def test_a_second_tab_follows_the_sign_in_and_the_sign_out(stack, browser):
     p = _open(browser, stack, {"accounts": [A]})
     q = p.context.new_page()
-    q.goto(stack.origin + "/strategies/")
+    q.goto(stack.origin + "/watchlist/")
     q.wait_for_selector("[data-oi-connect]")
     p.wait_for_selector("[data-oi-connect]")
     _connect(p)
@@ -428,12 +428,12 @@ def test_a_tab_of_a_loaded_again_under_b_reads_none_of_a_s_keys_and_a_visitor_s_
     put = "k => { localStorage.setItem('oi.ideas', k[0]); sessionStorage.setItem('oi.ideas.at', k[1]); }"
     p = _open(browser, stack, {"accounts": [A]})
     p.wait_for_selector("[data-oi-connect]")
-    visitor = ['{"long":["v"],"short":[]}', "/strategies/?v=1"]
+    visitor = ['{"long":["v"],"short":[]}', "/watchlist/?v=1"]
     p.evaluate(put, visitor)
     _connect(p)
     _signed_in(p, A)
     assert p.evaluate(keys) == visitor
-    p.evaluate(put, ['{"long":["a"],"short":[]}', "/strategies/?a=1"])
+    p.evaluate(put, ['{"long":["a"],"short":[]}', "/watchlist/?a=1"])
     q = p.context.new_page()
     q.goto(stack.origin + "/")
     _signed_in(q, A)

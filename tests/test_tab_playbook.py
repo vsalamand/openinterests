@@ -16,9 +16,9 @@ def test_three_tabs_markets_watchlist_portfolio_in_both_bars():
     page = ui.shell("Markets", "Markets", "", network="Testnet")
     tabs = re.search(r'<nav class="tabs">(.*?)</nav>', page).group(1)
     desk = re.search(r'<nav class="desk">(.*?)</nav>', page).group(1)
-    assert re.findall(r'href="([^"]+)">', desk) == ["index.html", "strategies/", "portfolio/"]
+    assert re.findall(r'href="([^"]+)">', desk) == ["index.html", "watchlist/", "portfolio/"]
     assert re.findall(r'>(\w+)</a>', desk) == ["Markets", "Watchlist", "Portfolio"]
-    assert re.findall(r'href="([^"]+)"><svg', tabs) == ["index.html", "strategies/", "portfolio/"]
+    assert re.findall(r'href="([^"]+)"><svg', tabs) == ["index.html", "watchlist/", "portfolio/"]
     assert re.findall(r"</svg>(\w+)</a>", tabs) == ["Markets", "Watchlist", "Portfolio"]
     for gone in ("Playbook", "Performance", "Positions", "Journal", "acctm", "Capital and risk"):
         assert gone not in page
