@@ -1,0 +1,199 @@
+- generic [ref=e2]:
+  - generic [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e6]: Announcements
+      - img [aria-hidden] [ref=e7] [cursor=pointer]
+    - generic [ref=e9] [cursor=pointer]:
+      - generic [ref=e10]: TWAP max/min price update
+      - generic [ref=e11]: Max/min price acts as a limit price instead of cancelling the remaining order
+    - generic [ref=e12] [cursor=pointer]: "New listing: XTEN-USDC hyperp"
+    - generic [ref=e14] [cursor=pointer]:
+      - generic [ref=e15]: "New order type: Trailing stop"
+      - generic [ref=e16]: Available for perp markets only
+  - iframe [aria-hidden] [ref=e17]:
+    - generic [ref=f1e2]:
+      - generic [ref=f1e11]:
+        - heading [level=1] [ref=f1e12]:
+          - paragraph [ref=f1e13]: Status embed installed correctly
+        - generic [ref=f1e14]: This will be shown if an incident or maintenance is posted on your status page.
+        - link "View latest updates" [ref=f1e16] [cursor=pointer]:
+          - /url: https://hyperliquid.statuspage.io?utm_source=embed
+      - button [ref=f1e18] [cursor=pointer]
+  - generic [ref=e18]:
+    - generic [ref=e21]:
+      - link [ref=e22] [cursor=pointer]:
+        - /url: /trade
+      - generic [ref=e37]:
+        - link "Trade" [ref=e39] [cursor=pointer]:
+          - /url: /trade
+        - link "Portfolio" [ref=e41] [cursor=pointer]:
+          - /url: /portfolio
+        - link "Earn" [ref=e43] [cursor=pointer]:
+          - /url: /earn
+        - link "Vaults" [ref=e45] [cursor=pointer]:
+          - /url: /vaults
+        - link "Staking" [ref=e47] [cursor=pointer]:
+          - /url: /staking
+        - link "Referrals" [ref=e49] [cursor=pointer]:
+          - /url: /referrals
+        - link "Leaderboard" [ref=e51] [cursor=pointer]:
+          - /url: /leaderboard
+        - generic [ref=e52] [cursor=pointer]: More
+      - generic [ref=e56]:
+        - button "Connect" [ref=e57] [cursor=pointer]
+        - generic [ref=e58]:
+          - generic [ref=e59] [cursor=pointer]
+          - generic [ref=e63] [cursor=pointer]
+    - generic [ref=e71]:
+      - generic [ref=e72]:
+        - generic [ref=e73]: Vaults
+        - button "Connect" [ref=e74] [cursor=pointer]
+      - generic [ref=e76]:
+        - generic [ref=e77]: Total Value Locked
+        - generic [ref=e78]: $225,848,743
+      - generic [ref=e79]:
+        - generic [ref=e81]:
+          - textbox "Search by vault address, name or leader..." [ref=e87]
+          - generic [ref=e88] [cursor=pointer]: Leading, Deposited, Others
+          - generic [ref=e92]: 30D
+        - generic [ref=e98]:
+          - generic [ref=e99]: Protocol Vaults
+          - table [ref=e103]:
+            - rowgroup [ref=e104]:
+              - row [ref=e105]:
+                - cell "Vault" [ref=e106]
+                - cell "Leader" [ref=e115]
+                - cell "APR" [ref=e124]
+                - cell "TVL" [ref=e133]
+                - cell "Your Deposit" [ref=e142]
+                - cell "Age (days)" [ref=e151]
+                - cell "Snapshot" [ref=e160]
+            - rowgroup [ref=e163]:
+              - row [ref=e164]:
+                - cell "Hyperliquidity Provider (HLP)" [ref=e165]
+                - cell "0x677d...84e7" [ref=e167]
+                - cell "21.91%" [ref=e169]
+                - cell "$150,785,814.91" [ref=e171]
+                - cell "$0.00" [ref=e173]
+                - cell "1289" [ref=e175]
+                - cell [ref=e177]
+              - row [ref=e182]:
+                - cell "Liquidator" [ref=e183]
+                - cell "0xfc13...80c9" [ref=e185]
+                - cell "0.00%" [ref=e187]
+                - cell "$14,958.72" [ref=e189]
+                - cell "$0.00" [ref=e191]
+                - cell "1356" [ref=e193]
+                - cell [ref=e195]
+          - generic [ref=e198]: User Vaults
+          - generic [ref=e199]:
+            - table [ref=e202]:
+              - rowgroup [ref=e203]:
+                - row [ref=e204]:
+                  - cell "Vault" [ref=e205]
+                  - cell "Leader" [ref=e214]
+                  - cell "APR" [ref=e223]
+                  - cell "TVL" [ref=e232]
+                  - cell "Your Deposit" [ref=e241]
+                  - cell "Age (days)" [ref=e250]
+                  - cell "Snapshot" [ref=e259]
+              - rowgroup [ref=e262]:
+                - row [ref=e263]:
+                  - cell "Growi HF" [ref=e264]
+                  - cell "0x7789...f60d" [ref=e266]
+                  - cell "-6.12%" [ref=e268]
+                  - cell "$12,519,904.21" [ref=e270]
+                  - cell "$0.00" [ref=e272]
+                  - cell "859" [ref=e274]
+                  - cell [ref=e276]
+                - row [ref=e281]:
+                  - cell "[ Systemic Strategies ] L/S Grids" [ref=e282]
+                  - cell "0x2b80...6f4b" [ref=e284]
+                  - cell "114.88%" [ref=e286]
+                  - cell "$7,402,541.40" [ref=e288]
+                  - cell "$0.00" [ref=e290]
+                  - cell "660" [ref=e292]
+                  - cell [ref=e294]
+                - row [ref=e299]:
+                  - cell "DOUBLETOP Vault" [ref=e300]
+                  - cell "0xfb9c...d388" [ref=e302]
+                  - cell "-24.84%" [ref=e304]
+                  - cell "$5,643,757.67" [ref=e306]
+                  - cell "$0.00" [ref=e308]
+                  - cell "149" [ref=e310]
+                  - cell [ref=e312]
+                - row [ref=e317]:
+                  - cell "[ Systemic Strategies ] ♾️ HyperGrowth ♾️" [ref=e318]
+                  - cell "0x2b80...6f4b" [ref=e320]
+                  - cell "145.05%" [ref=e322]
+                  - cell "$5,639,880.29" [ref=e324]
+                  - cell "$0.00" [ref=e326]
+                  - cell "441" [ref=e328]
+                  - cell [ref=e330]
+                - row [ref=e335]:
+                  - cell "BredoStrategy" [ref=e336]
+                  - cell "0xf5f5...0336" [ref=e338]
+                  - cell "-44.76%" [ref=e340]
+                  - cell "$4,265,223.79" [ref=e342]
+                  - cell "$0.00" [ref=e344]
+                  - cell "269" [ref=e346]
+                  - cell [ref=e348]
+                - row [ref=e353]:
+                  - cell "drkmttr" [ref=e354]
+                  - cell "0xf4f7...239f" [ref=e356]
+                  - cell "-60.52%" [ref=e358]
+                  - cell "$3,442,180.21" [ref=e360]
+                  - cell "$0.00" [ref=e362]
+                  - cell "339" [ref=e364]
+                  - cell [ref=e366]
+                - row [ref=e371]:
+                  - cell "Long HYPE & BTC | Short Garbage" [ref=e372]
+                  - cell "0xa380...d939" [ref=e374]
+                  - cell "122.27%" [ref=e376]
+                  - cell "$2,749,181.54" [ref=e378]
+                  - cell "$0.00" [ref=e380]
+                  - cell "583" [ref=e382]
+                  - cell [ref=e384]
+                - row [ref=e389]:
+                  - cell "Bitcoin Moving Average Long/Short" [ref=e390]
+                  - cell "0x1fa1...1d08" [ref=e392]
+                  - cell "-6.34%" [ref=e394]
+                  - cell "$2,110,686.35" [ref=e396]
+                  - cell "$0.00" [ref=e398]
+                  - cell "408" [ref=e400]
+                  - cell [ref=e402]
+                - row [ref=e407]:
+                  - cell "FC Genesis - Quantum" [ref=e408]
+                  - cell "0x3d32...cfec" [ref=e410]
+                  - cell "-6.46%" [ref=e412]
+                  - cell "$1,974,575.21" [ref=e414]
+                  - cell "$0.00" [ref=e416]
+                  - cell "427" [ref=e418]
+                  - cell [ref=e420]
+                - row [ref=e425]:
+                  - cell "Long LINK Short XRP" [ref=e426]
+                  - cell "0xe282...df29" [ref=e428]
+                  - cell "-50.91%" [ref=e430]
+                  - cell "$1,522,487.91" [ref=e432]
+                  - cell "$0.00" [ref=e434]
+                  - cell "478" [ref=e436]
+                  - cell [ref=e438]
+            - generic [ref=e445]:
+              - generic [ref=e446]:
+                - generic [ref=e447]: "Rows per page:"
+                - generic [ref=e448] [cursor=pointer]: "10"
+              - generic [ref=e452]: 1-10 of 3044
+              - generic [ref=e453] [cursor=pointer]
+              - generic [ref=e456] [cursor=pointer]
+    - generic [ref=e461]:
+      - link "Online" [ref=e462] [cursor=pointer]:
+        - /url: https://hyperliquid.statuspage.io/
+      - generic [ref=e464]:
+        - link "Docs" [ref=e465] [cursor=pointer]:
+          - /url: https://hyperliquid.gitbook.io/hyperliquid-docs
+        - link "Support" [ref=e466] [cursor=pointer]:
+          - /url: https://hyperliquid.gitbook.io/hyperliquid-docs/support
+        - link "Terms" [ref=e467] [cursor=pointer]:
+          - /url: /terms
+        - link "Privacy Policy" [ref=e468] [cursor=pointer]:
+          - /url: /privacyPolicy

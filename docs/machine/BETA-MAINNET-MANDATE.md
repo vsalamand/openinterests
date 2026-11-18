@@ -25,6 +25,13 @@ passage de ce mandat, écrites avec ses mots ; le détail est au §1 bis. Rien d
 *Amendement 3.3 du 2026-11-17, décisions de Vincent dans la session de construction, écrites avec ses mots ; le détail
 est au §1 ter. Il remplace, pour la bêta, les stratégies privées et leur publication du complément 3.1.*
 
+*Amendement 3.4 du 2026-11-18, **ratifié par Vincent** avec #1417 (tête `25521bc9`) : « J'accepte la reformulation
+des §5 et §11.1 : cohérence entre l'action et son résumé, conformité aux paramètres enregistrés et aux contrôles du
+serveur, sans prétendre vérifier l'affichage ni prouver le consentement. La possibilité d'envoyer directement une
+signature encore valide reste explicitement dite, avec la portée des preuves acquises. » Seuls ces deux passages
+changent ; la revue de sécurité qui l'a motivé : `openinterests-reviews/57-beta-mainnet-cadrage/trading/REVUE-SECURITE-FABLE-2026-11-18.md`
+(I2).*
+
 *Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
 l'historique Git de ce fichier), dont elle garde les parcours, les stratégies, l'adresse publique et les portes, et
 dont elle change l'architecture, la signature, les ordres, la capacité et le budget. Sources : l'étude
@@ -386,8 +393,20 @@ ni ne transfère vers une autre adresse ; seul le wallet principal la remplace. 
   refuse une action postée après son échéance est **établi pour un ordre seulement** ; pour une annulation, une
   modification et un levier, c'est à établir à la première porte d'essais, type par type. Si l'un ne la respecte pas,
   la décision revient à Vincent : ce type-là garderait une signature utilisable après la déconnexion.
-- **Le navigateur ne signe pas à l'aveugle** : il recalcule le hachage depuis l'action reçue et vérifie que le marché,
-  le sens, la taille, les prix et « réduction seule » sont ceux de l'écran, pour le compte connecté.
+- **Le navigateur ne signe pas à l'aveugle — un contrôle de cohérence technique, qui n'est pas le consentement**
+  (amendement 3.4) : le signataire recalcule lui-même le hachage de l'action reçue et vérifie qu'elle porte le marché,
+  le sens, la taille, les prix et « réduction seule » du résumé que notre serveur a remis à la page en la préparant,
+  pour le compte connecté, son agent et le réseau : une action substituée entre la préparation et la signature est
+  refusée. Ce contrôle ne compare pas l'action aux chiffres que l'utilisateur voit sur le ticket et ne tient pas lieu de
+  son consentement : le consentement, c'est le geste de l'utilisateur sur l'écran (« Place order », « Close »…), et ce
+  qui peut être signé est borné par les paramètres enregistrés et les contrôles de notre serveur, joués avant que
+  l'action soit donnée à signer — une seule fois — puis rejoués au relais. Un script dans la page, qui écrit aussi ce
+  résumé, peut faire signer tout ce que notre serveur accepte de préparer. **Une signature obtenue peut être envoyée
+  directement à Hyperliquid, sans passer par notre relais, tant qu'elle est valide** : son échéance (`expiresAfter`)
+  est de trente secondes au plus ; que Hyperliquid refuse une action postée après son échéance est établi pour un
+  ordre (faisabilité) et, une observation chacun, pour une annulation, une annulation par `cloid`, une modification et
+  un levier (première porte d'essais signés, 2026-11-17, S6) ; nos contrôles au relais protègent le chemin de nos pages, pas une
+  signature sortie de la page ; pendant ce temps, l'étape reste réservée jusqu'à son échéance et sa relecture.
 - **Expiration et révocation dans le parcours** (Vincent) : Settings montre la date de fin de l'autorisation ; à son
   approche, « Enable trading » la renouvelle. Trois gestes jamais confondus : **se déconnecter** ferme la session ;
   **effacer la clé** de ce navigateur ne la révoque pas ; **révoquer** est une signature du wallet principal, le seul
@@ -776,8 +795,11 @@ scripts sont jetables.
 
 1. **Isolation.** Chaque route de compte essayée avec la session d'un autre : refus partout ; une route nouvelle sans
    cet essai fait échouer la suite. Le changement de wallet du §4.2. Aucune page commune ne porte une valeur de compte.
-   Les substitutions de compte et de contenu entre préparation, affichage et signature sont refusées par le
-   navigateur. De l'extérieur, seules les routes d'utilisateur répondent. **Stratégies personnelles** : les preuves
+   Les substitutions de compte et de contenu entre préparation et signature sont refusées par le signataire
+   (cohérence avec le résumé du serveur) ; entre l'écran et la préparation, par le serveur (devis affiché, chiffres
+   inchangés). Ni l'un ni l'autre n'est le consentement de l'utilisateur, qui est son geste à l'écran ; et une
+   signature obtenue reste utilisable directement chez Hyperliquid jusqu'à son échéance (trente secondes au plus), hors
+   de notre relais (amendement 3.4). De l'extérieur, seules les routes d'utilisateur répondent. **Stratégies personnelles** : les preuves
    d'autorisation du §4.4, chacune un test qui échoue sans le contrôle.
 2. **Signature.** Les essais du prototype rejoués sur le signataire du produit, sur de vrais sous-domaines ou noms en
    HTTPS, et sur Chromium, Firefox et Safari : extraction depuis une page compromise, types d'action refusés, arrêt à
