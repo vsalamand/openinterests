@@ -286,3 +286,15 @@ def test_a_limit_s_record_is_written_with_the_end_of_its_sequence_in_one_write(s
     monkeypatch.setattr(ST.State, "set_opened", lambda *a: (_ for _ in ()).throw(AssertionError("a second write")))
     assert run(s, "enter") == (200, {"done": True, "say": None}) and own(s).opened("AVAX")["gtc"]
     assert run(s, "cancel") == (200, {"done": True, "say": "Cancelled"}) and own(s).opened("AVAX") is None
+
+
+def test_a_stop_attached_to_a_limit_filled_in_part_elsewhere_protects_nothing(s):
+    """Codex adversarial review of 97d7a6fd: placed outside our pages, a limit filled in part and its attached stop —
+    waiting for the full fill (mandate §6.2) — pause new entries, and « Set stop » places the position's own."""
+    s.hl_.position, s.hl_.entry = D("0.5"), D("10.2")
+    s.hl_.resting = {7: {"c": None, "px": "10.2", "b": True, "sz": "1.5", "orig": "2"},
+                     8: {"c": None, "tpsl": "sl", "px": "9", "b": False, "pos": False, "sz": "2", "parent": 7}}
+    assert s.paused(A) == RL.PAUSED
+    assert run(s, "stop", price="9") == (200, {"done": True, "say": "Stop set"}) and s.paused(A) == ""
+    s.hl_.resting = {8: s.hl_.resting[8]}                   # no entry resting: an ordinary stop protects
+    assert s.paused(A) == ""

@@ -295,12 +295,16 @@ class Trading:
         return self._state(account).opened(coin)
 
     def paused(self, account: str) -> str:
-        """THE ACCOUNT'S NEW ENTRIES PAUSED (mandate §6.6), read now on every market: a position without a stop resting —
-        `PAUSED`, else "". A read that fails raises: unread is never « not paused »."""
+        """THE ACCOUNT'S NEW ENTRIES PAUSED (mandate §6.6), read now on every market: a position without a stop that
+        protects it — `PAUSED`, else "". A stop protects as the position's own; any other only while no entry order rests
+        on its market (Codex adversarial review of 97d7a6fd: a stop attached to a limit filled in part waits for the full
+        fill and protects nothing — the mandate's §6.2). A read that fails raises: unread is never « not paused »."""
         held = self.hl.info({"type": "clearinghouseState", "user": account}).get("assetPositions") or ()
         book = self.hl.info({"type": "frontendOpenOrders", "user": account})
         coins = {r["position"]["coin"] for r in held if D(str(r["position"]["szi"]))}
-        return PAUSED if coins - {o.get("coin") for o in book if _stop(o)} else ""
+        entering = {o.get("coin") for o in book if not o.get("reduceOnly")}
+        return PAUSED if coins - {o.get("coin") for o in book if _stop(o) and (
+            o.get("isPositionTpsl") or o.get("coin") not in entering)} else ""
 
     def free(self, account: str) -> D:
         """THE ACCOUNT'S FREE MARGIN, AS ITS MODE STATES IT (mandate §8, its « Marge libre » row; lot L7 the rest): a
@@ -355,7 +359,7 @@ class Trading:
         from openinterests.research.momentum_breakout.testnet import stop_price
         if not f["position"]:
             return None, S.NOTHING
-        if any(o["sl"] for o in f["listed"].values()):
+        if any(o["sl"] and o["pos"] for o in f["listed"].values()):         # the position's own: « Move stop » (L4)
             return None, "A stop is resting"
         short = f["position"] < 0
         try:
