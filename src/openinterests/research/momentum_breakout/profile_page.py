@@ -107,18 +107,15 @@ def telegram_s(root, address) -> bool:
         return False
 
 
-def account_settings(root, which: str, *, address) -> str:
-    """SETTINGS, OR NOTIFICATIONS (`which`), RENDERED NOW FOR THE REQUEST'S ACCOUNT (beta Mainnet mandate, amendment 3.3
-    point 5: « Settings et Notifications d'abord », every account's by its session): its own Profile read now. The
-    operator's are the minute's render's, byte for byte; another account's Settings has no Notifications row, and the
-    address of Notifications is its Settings — nothing of the operator's preference, nor any other account's."""
+def account_settings(root, *, address) -> str:
+    """SETTINGS, RENDERED NOW FOR THE REQUEST'S ACCOUNT (beta Mainnet mandate, amendment 3.3 point 5: « Settings et
+    Notifications d'abord », every account's by its session): the operator's the minute's render's, byte for byte;
+    another account's without the Notifications row. Notifications' own page stays the minute's, the trader's
+    (`strategies.notifications_page`: no page of the order path imports the strategies package) until the Testnet
+    switch's lot B serves it by session."""
     from . import profile
     theirs = telegram_s(root, address)
     with ui.account(address, profile.risk_steps(root)):
-        if which == "notifications" and theirs:
-            from openinterests.research import recaps
-            from openinterests.research.strategies import notifications_page
-            return notifications_page.page(prefs=recaps.read(root))
         return settings_page(address=address, notifications=theirs)
 
 
@@ -385,10 +382,10 @@ show(q);})();</script>"""
 def now(root, which: str, *, address, now_ms: int) -> str:
     """RISK, OR SET MY RISK (`which` « set »), RENDERED NOW for the desk (Vincent, 2026-11-10: the Profile saved shows
     at once): the Profile read now; the account's value as Portfolio's render last read it (`account_history`'s kept
-    answer, no read here), its share unsaid when that read is old or failed. SETTINGS AND NOTIFICATIONS (`which`
-    « settings », « notifications ») too, the account's own (`account_settings`)."""
-    if which in ("settings", "notifications"):
-        return account_settings(root, which, address=address)
+    answer, no read here), its share unsaid when that read is old or failed. SETTINGS (`which` « settings ») too, the
+    account's own (`account_settings`)."""
+    if which == "settings":
+        return account_settings(root, address=address)
     from . import account_history, network, portfolio_page as pf, profile
     try:
         got = account_history.portfolio(root, network.current(), None, now_ms=now_ms)

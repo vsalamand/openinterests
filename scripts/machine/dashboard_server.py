@@ -84,12 +84,10 @@ _MARKET = re.compile(r"^/(?:market/[A-Za-z0-9-]+(?:/(?:index\.html)?)?|market-[^
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7): rendered on demand by the desk
 _ASSET = re.compile(r"^/asset/([a-z0-9-]+)/?(?:\?(.*))?$")
 #: THE ACCOUNT'S PAGES RENDERED NOW BY THE DESK, FOR THE REQUEST'S ACCOUNT: Risk and Set my risk (Vincent, 2026-11-10:
-#: the Profile saved shows at once); Settings and Notifications (beta Mainnet mandate, amendment 3.3 point 5: every
-#: account's, by its session) — each address and the page the desk is asked (`profile_page.now`, its `which`)
-_NOW = re.compile(r"^/(portfolio/risk/set|portfolio/risk|portfolio/settings|profile/notifications)/(?:index\.html)?"
-                  r"(?:\?(.*))?$")
-_WHICH = {"portfolio/risk/set": "set", "portfolio/risk": "risk", "portfolio/settings": "settings",
-          "profile/notifications": "notifications"}
+#: the Profile saved shows at once); Settings (beta Mainnet mandate, amendment 3.3 point 5: every account's, by its
+#: session) — each address and the page the desk is asked (`profile_page.now`, its `which`)
+_NOW = re.compile(r"^/(portfolio/risk/set|portfolio/risk|portfolio/settings)/(?:index\.html)?(?:\?(.*))?$")
+_WHICH = {"portfolio/risk/set": "set", "portfolio/risk": "risk", "portfolio/settings": "settings"}
 #: THEIR FILES, AS THE SERVER RESOLVES A REQUEST (`_site_file`; Codex adversarial review of 9ee46678): any other
 #: spelling of these addresses — an escaped letter, a doubled slash, a dotted segment — is the same page, the desk's
 _NOW_FILES = {f"{folder}/index.html": folder for folder in _WHICH}
