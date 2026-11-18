@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "d42e7991d73f2223ff2837d9645559845ec90115f0f4cf3015d3a67dd900aa4c",
-  "asset-empty": "d42e7991d73f2223ff2837d9645559845ec90115f0f4cf3015d3a67dd900aa4c",
-  "asset-history": "d14344205ae96d47e588be991bc82e3458145cce61d70ad89b9792a63316d994",
-  "asset-order-on-the-book": "f0c57ee67b898d03f3b2e15f687f961e18536bfbf7ece8a97c98927f7088008b",
-  "asset-position": "edab663b57f33d2d0194ad92cebf799a1842b98de13000b7596cd63492fd81d6",
-  "asset-prepared": "d42e7991d73f2223ff2837d9645559845ec90115f0f4cf3015d3a67dd900aa4c"
+  "asset-confirm": "c702d5ef33655cca3be7a6baba5970b7090e9ec3bc36228154f46f78b4923626",
+  "asset-empty": "c702d5ef33655cca3be7a6baba5970b7090e9ec3bc36228154f46f78b4923626",
+  "asset-history": "d61c091b57943cc4739c4369e68d9c0bb0666fd60982e3c197b74ff84f1e1c1c",
+  "asset-order-on-the-book": "da7bbe8d876cb5e60c128cd43c04686828297b7e2521c7c3c5bac02ee69d1c30",
+  "asset-position": "f57e8a6d4befc88445d2fd233e3799160f65ddffedf85f900614761a743efd52",
+  "asset-prepared": "c702d5ef33655cca3be7a6baba5970b7090e9ec3bc36228154f46f78b4923626"
  },
  "validated": {
   "by": "Vincent",
@@ -443,5 +443,21 @@
   "from": "A3 lot 3 (beta/a3-3-asset-page): the asset page re-pinned with its view-and-column doubles; 132/132 captures pixel-identical at 400 and 1280 px, 24 of them the asset page (reviews 57-beta-mainnet-cadrage/a3-rendu-commun/REVIEW-A3-L3.md)",
   "head": "7a6db06d",
   "status": "validated by Vincent, 2026-11-17"
+ },
+ "section-watchlist-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« oui uniquement la section » ; « pas la peine de me montrer les écrans pour ça »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "rename of the Strategies section to Watchlist, PR #1408",
+  "head": "eb650d6a",
+  "status": "validated by Vincent, 2026-11-18"
  }
 }

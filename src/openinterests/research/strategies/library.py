@@ -215,7 +215,7 @@ def own_rows(root) -> dict:
 
 
 def page(root, now_ms: "int | None" = None) -> str:
-    """THE LIBRARY (S1; mandate §2, §4) at `/strategies/library/`: « Strategies », « Ideas · Library » beside it,
+    """THE LIBRARY (S1; mandate §2, §4) at `/strategies/library/`: « Watchlist », « Ideas · Library » beside it,
     « New strategy », the toggles « Followed n », « Mine », « Archived » — off at first, the address's (`?followed=1`,
     `?mine=1`, `?archived=1`) applied by the page; the table — both lists written, « Archived » shows the second."""
     from openinterests.research.momentum_breakout.account_files import nobody
@@ -240,7 +240,7 @@ def page(root, now_ms: "int | None" = None) -> str:
     from .ideas_page import selector
     #: « IDEAS · LIBRARY » BESIDE THE TITLE (§2); THE TOGGLES (§4) in Ideas' filters' bar, its chips: one design for both
     chip = '<button type="button" class="gch" data-lf="{}" aria-pressed="false">{}</button>'
-    return ('<div class="spg"><div class="stop"><h1>Strategies</h1>' + selector("Library")
+    return ('<div class="spg"><div class="stop"><h1>Watchlist</h1>' + selector("Library")
             + '<a class="btn pri snew" href="strategies/new/">+ New strategy</a></div>'
             f'<div class="ibar sltg{wait}" role="group" aria-label="Strategies">'
             + chip.format("followed", f"Followed <em data-lfn>{sum(1 for s, _ in lib if s['id'] in on)}</em>")
