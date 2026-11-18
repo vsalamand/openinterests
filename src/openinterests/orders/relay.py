@@ -874,22 +874,20 @@ class Trading:
             return ONE_AT_A_TIME
         return ""
 
-    def _refusal(self, p, seq, *, desk: bool = True) -> tuple:
+    def _refusal(self, p, seq) -> tuple:
         """`(why, what the sequence becomes)`: why the step may not go now — "" when it may —, and then `(new, say, f)`,
-        or None when it stays as it is (another step is due: prepared anew on the next ask). Read when the signer fetches
-        it, and again at its relay (Codex adversarial review of bf7fd6fa: a stop removed between the two) — there on
-        what Hyperliquid holds only (`desk=False`): the desk's own checks of an entry (the idea alive, the order sendable
-        on the book), its slowest phase, were replayed at the fetch, a signature's round trip before."""
+        or None when it stays as it is (another step is due: prepared anew on the next ask). THE SAME CHECKS, ALL OF
+        THEM, when the signer fetches it and again at its relay (mandate §6.4; Codex adversarial review of bf7fd6fa: a
+        stop removed between the two; Vincent's objection to #1417: the idea, the Profile, the book — the desk's own
+        checks — replayed at the relay too)."""
         from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
         account = p["account"]
         if p["step"] == S.ENTRY:
             #: ITS FACTS READ WHILE THE DESK REPLAYS ITS CHECKS (L3 + L4 scene: 4.3 s for this relay, read after read)
             with self._tagged("checks"):
                 facts = self._facts(account, p["coin"], later=True)
-            why = ""
-            if desk:
-                with self._phase("desk.entry_still"):
-                    why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"
+            with self._phase("desk.entry_still"):
+                why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"
             f = facts()
             listed = {o["cloid"]: o for o in f["listed"].values()}
             #: ITS STOP AND TARGET STILL RESTING AS THE POSITION'S, ITS LEVERAGE STILL THE ONE SET (Codex adversarial review
@@ -945,7 +943,7 @@ class Trading:
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) \
                 or not seq.get("sent"):
             return 409, {"say": "Refused."}, []
-        why, _become = self._refusal(p, seq, desk=False)
+        why, _become = self._refusal(p, seq)
         if why:
             _log.info("orders %s relay %s: not posted, %s", account[:10], seq["kind"], why)
             own.put(dict(seq, why=why), was=seq)

@@ -104,8 +104,8 @@ def test_i1_nothing_is_relayed_that_its_signer_was_not_given(s):
 @pytest.mark.parametrize("case", ("the stop gone", "a position opened elsewhere", "another market unprotected"))
 def test_i1_an_entry_checked_at_its_fetch_is_checked_again_at_its_relay_never_posted_by_us_once_refused(s, case):
     """Codex adversarial review of bf7fd6fa: the checks moved to the fetch, a stop removed or a position opened between
-    the signer's fetch and the relay was posted. What Hyperliquid holds checked again at the relay (the desk's own checks
-    at the fetch only, asked once): refused, nothing posted by us — the signature is the page's, so the step stays in
+    the signer's fetch and the relay was posted. Checked again at the relay (the desk's checks too, asked at the fetch
+    and at the relay): refused, nothing posted by us — the signature is the page's, so the step stays in
     flight until its expiry, then is read back: what was placed removed, its reason said."""
     step(s, "enter"), step(s, "enter")
     x = call(s, RL.PREPARE_PATH, ENTER)[1]
@@ -118,7 +118,7 @@ def test_i1_an_entry_checked_at_its_fetch_is_checked_again_at_its_relay_never_po
         s.paused = lambda account: RL.PAUSED
     s.hl_.sent.clear()
     status, r, _h = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
-    assert status == 200 and 0 < r["wait"] <= 26_000 and s.hl_.sent == [] and s.desk.asked == [("AVAX", "q1")]
+    assert status == 200 and 0 < r["wait"] <= 26_000 and s.hl_.sent == [] and s.desk.asked == [("AVAX", "q1")] * 2
     if case == "a position opened elsewhere":
         return                                                 # read back: a position — never said « not placed »
     s.clock_.t += 27
@@ -126,6 +126,26 @@ def test_i1_an_entry_checked_at_its_fetch_is_checked_again_at_its_relay_never_po
     assert run(s, "enter", gid=GID) == (200, {"done": True, "say": said})
     assert s.hl_.position == 0 and s.hl_.resting == {} and "order/na" not in [
         p["action"]["type"] + "/" + p["action"].get("grouping", "") for p in s.hl_.sent]
+
+
+@pytest.mark.parametrize("why", ("Not placed — the idea expired", "Your risk per trade is now $0.50 — confirm again.",
+                                 "The ask $10.9 is above the confirmed limit $10.6"))
+def test_i1_the_desk_s_checks_are_replayed_at_the_relay_too(s, why):
+    """Vincent's objection to #1417 (mandate §6.4): the desk's checks — the idea alive, the current Profile, the order
+    still sendable on the book — replayed at the relay as well as before the action is given. Each changing between the
+    signer's fetch and the relay: refused at the relay, nothing posted by us; the step left in flight until its expiry,
+    then read back, what was placed removed, its reason said."""
+    step(s, "enter"), step(s, "enter")
+    x = call(s, RL.PREPARE_PATH, ENTER)[1]
+    assert fetch(s, x["id"])[0] == 200
+    s.desk.why = why                                           # the idea expired, the Profile lowered, the book moved
+    s.hl_.sent.clear()
+    status, r, _h = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
+    assert status == 200 and 0 < r["wait"] <= 26_000 and s.hl_.sent == []
+    assert s.desk.asked == [("AVAX", "q1")] * 2                # before it was given, and at the relay
+    s.clock_.t += 27
+    assert run(s, "enter", gid=GID) == (200, {"done": True, "say": why})
+    assert s.hl_.position == 0 and s.hl_.resting == {}
 
 
 def test_i1_a_close_stale_at_its_relay_is_not_posted_and_closes_what_is_held_after(s):
@@ -224,10 +244,10 @@ def test_i1_an_entry_whose_checks_fail_is_never_given_to_sign_what_was_placed_re
 
 def test_i1_the_page_s_loop_still_places_an_entry_each_step_next_prepared_by_the_relay(s):
     """The speed-ups kept (L4 speed): each relay's answer carries the next step prepared; it is fetched, checked and
-    relayed as any other — four sends, the desk asked once."""
+    relayed as any other — three sends, the desk asked before the entry is given and again at its relay."""
     assert run(s, "enter") == (200, {"done": True, "say": None})
     assert [p["action"]["type"] for p in s.hl_.sent] == ["updateLeverage", "order", "order"]
-    assert s.hl_.position == D("1.5") and s.desk.asked == [("AVAX", "q1")]
+    assert s.hl_.position == D("1.5") and s.desk.asked == [("AVAX", "q1")] * 2
     assert SQ.ENTRY == "entry"
 
 

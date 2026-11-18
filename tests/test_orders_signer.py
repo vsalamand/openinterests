@@ -230,8 +230,10 @@ def _refusals():
                                                                                                     *order["orders"][1:]]}))
     out["another trigger than shown"] = (base | {"action": order}, shown({**order, "orders": [
         w, {**order["orders"][1], "t": {"trigger": {**order["orders"][1]["t"]["trigger"], "triggerPx": "1"}}}]}))
-    #: HYPERLIQUID'S OWN PERPETUALS ONLY (security review 2026-11-18, M2): a spot pair (10000 on), a builder's market
-    for name, asset in (("spot", 10_000), ("builder's market", 110_000)):
+    #: PERPETUALS ONLY (security review 2026-11-18, M2; HIP-3 kept in the beta, Vincent): a spot pair (10000 + its index,
+    #: official SDK 0.24.0), and the ids no market has (20000 to 109999: builder dexes start at 110000)
+    for name, asset in (("spot pair", 10_000), ("spot pair, its last", 19_999), ("id of no market", 50_000),
+                        ("id below the first builder dex", 100_000)):
         out[f"an order on a {name}: not a perpetual"] = base | {"action": {**order, "orders": [
             {**x, "a": asset} for x in order["orders"]]}}
         out[f"a leverage on a {name}: not a perpetual"] = base | {"action": {**lev, "asset": asset}}
@@ -264,6 +266,16 @@ def test_d_nothing_but_the_prepared_action_shown_for_this_account_s_agent_within
     ok = {"account": A, "agent": V["address"], "nonce": now, "expiresAfter": now + 29_000, "isMainnet": False,
           "action": {"type": "updateLeverage", "asset": 4, "isCross": False, "leverage": 3}}
     assert _sign(p, s, ok)["ok"] is True
+    #: A HIP-3 PERPETUAL (a builder dex's market: 110000 + 10000 × its dex's rank + its index) — entries, protections,
+    #: management: signed as Hyperliquid's own (Vincent: HIP-3 stays in the beta)
+    order = V["vectors"][4]["action"]
+    for k, (asset, action) in enumerate(((110_000, {**ok["action"], "asset": 110_000}),
+                                         (120_003, {**order, "orders": [{**x, "a": 120_003} for x in order["orders"]]}),
+                                         (110_007, {"type": "cancel", "cancels": [{"a": 110_007, "o": 7}]}),
+                                         (110_000, {"type": "cancelByCloid", "cancels": [{"asset": 110_000,
+                                                                                         "cloid": "0x" + "ab" * 16}]}))):
+        got = _sign(p, s, dict(ok, nonce=now + 10 + k, action=action))
+        assert got["ok"] is True, (asset, got)
     #: THE KEY READ AT THE SIGNATURE, NOT AT THE REQUEST (Codex adversarial review of 4024ae92): renewed while the action
     #: is fetched — the key held before never signs; an action our route says is another agent's (409): « another agent »
     ok2 = dict(ok, nonce=now + 1)

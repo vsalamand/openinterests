@@ -13,7 +13,7 @@
 //                              session's, its checks passed), checks it, computes its hash itself and signs: {r, s, v}
 // (« erase », the key forgotten by « Disable trading », comes with lot L6.)
 // What it signs, nothing else: an order, a cancel, a modify, a leverage — of exactly the shape built by
-// `orders/actions.py`, on a perpetual market of Hyperliquid's own (M2: never spot, never a builder's market); for this
+// `orders/actions.py`, on a perpetual market — Hyperliquid's own or a builder dex's (HIP-3) — never spot (M2); for this
 // account and its agent; on the network it is served for; expiring at most 30 s after ITS OWN clock, with a nonce of
 // now. WHAT `shown` PROVES (security review 2026-11-18, I2): the market, side, size, prices and reduce-only of the action
 // fetched are those our server summarised to the page when it prepared it — a substitution of the action between its
@@ -58,10 +58,15 @@ async function enroll(account) {
 const keys = (o, ks) => o !== null && typeof o === "object" && !Array.isArray(o) &&
   Object.keys(o).every((k) => ks.includes(k)) && ks.filter((k) => k !== "c").every((k) => k in o);
 const isInt = (n) => Number.isSafeInteger(n) && n >= 0;
-// HYPERLIQUID'S OWN PERPETUALS ONLY (M2): their index in `meta`'s universe — a spot pair is 10000 and above, a builder's
-// market 100000 and above
-const PERPS = 10000;
-function perp(n) { if (!isInt(n) || n >= PERPS) throw new Error("not a perpetual market"); return n; }
+// PERPETUALS ONLY (M2; HIP-3 kept in the beta, Vincent 2026-11-18), as the official SDK 0.24.0 numbers markets
+// (`Info.__init__`): Hyperliquid's own, their index in `meta`'s universe (under 10000); a builder dex's (HIP-3), 110000
+// + 10000 × its rank among the builder dexes + its index (110000 and above). Refused: a spot pair (10000 + its index)
+// and the ids between, which no market has
+const OWN_PERPS = 10000, BUILDER_PERPS = 110000;
+function perp(n) {
+  if (!isInt(n) || (n >= OWN_PERPS && n < BUILDER_PERPS)) throw new Error("not a perpetual market");
+  return n;
+}
 const isNum = (s) => typeof s === "string" && /^[0-9]+(\.[0-9]+)?$/.test(s);
 function wire(w) {
   const t = w && w.t;

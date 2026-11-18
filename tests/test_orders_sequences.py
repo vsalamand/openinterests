@@ -97,7 +97,7 @@ def test_place_order_is_the_leverage_then_the_position_s_stop_and_target_then_th
     assert nonces == sorted(set(nonces)) and all(p["expiresAfter"] - p["nonce"] <= 30_000 for p in s.hl_.sent)
     assert s.hl_.position == D("1.5") and len(s.hl_.resting) == 2 and s.hl_.leverage["type"] == "isolated"
     assert own(s).sequence() is None and own(s).opened("AVAX")["stop"] == "10"
-    assert s.desk.asked == [("AVAX", "q1")]                     # the checks replayed once, before the entry
+    assert s.desk.asked == [("AVAX", "q1")] * 2                 # replayed before it is given, again at its relay
 
 
 def test_a_partial_fill_is_a_position_its_protections_whole(s):
