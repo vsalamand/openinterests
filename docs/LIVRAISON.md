@@ -76,7 +76,13 @@ branche → commits → PR (résultat · risque · preuve) → CI verte → merg
   - **voie rapide** (job `tests`), pour tout autre diff : la suite sans
     rendu (`-m "not sdk_contract and not render"`, sur deux processus),
     puis le contrat de forme du SDK dans son environnement exact — seize
-    tests nommés, dont aucun ne peut être sauté ;
+    tests nommés, dont aucun ne peut être sauté. **Les tests lourds**
+    (marque `heavy`, décision Vincent 2026-11-18 : la reprise et la
+    frontière des campagnes de mutations, la passe des faits de Markets
+    simulée) n'y tournent que si la PR touche leur périmètre, nommé dans
+    `tests.yml` et vérifié par `tests/test_ci_heavy_lane.py` ; une relance
+    à la main les joue toujours, sauf en voie documentaire, qui ne joue
+    aucun test ;
   - **parcours navigateur** (job `journeys`), sur ce même diff non
     documentaire, à côté de la voie rapide et jamais à sa place : les tests
     marqués `journey` dans un vrai Chromium ; un parcours sauté est un
@@ -93,7 +99,10 @@ branche → commits → PR (résultat · risque · preuve) → CI verte → merg
   ne juge aucune PR et ne conditionne aucun merge ; GitHub signale un échec
   au propriétaire du dépôt. Un test sauté y est un échec ; un échec connu se
   nomme un à un dans son test (`xfail(strict=True)`), jamais par une
-  exclusion large.
+  exclusion large. Son job `heavy` joue chaque nuit tous les tests lourds
+  (`-m heavy`) ; un test lourd sauté y est aussi un échec. Les preuves
+  exigées avant du capital réel ne changent pas : la campagne complète de
+  mutations tourne sur la machine de développement à chaque porte de capital.
 - **Un cycle correctif ordinaire par PR.** Un second rouge de la même cause
   est un arrêt : on rapporte, on ne force pas.
 - **Le contrôle qualité par modèle est un outil à la demande**
