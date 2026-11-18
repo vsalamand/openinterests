@@ -19,6 +19,7 @@ it signed, relays it, until the sequence ends."""
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import threading
 import time
@@ -46,6 +47,7 @@ GRACE_MS = 1_000
 ONE_AT_A_TIME = "One order at a time"
 REVOKE = {"testnet": "https://app.hyperliquid-testnet.xyz/API", "mainnet": "https://app.hyperliquid.xyz/API"}
 _N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+_GID = re.compile(r"[0-9a-f]{16,64}")
 
 
 def network(environ=None) -> "str | None":
@@ -203,9 +205,14 @@ class Trading:
         if not isinstance(coin, str) or not coin or ":" in coin:
             raise ValueError("coin")
         if gesture is not None:
-            if gesture not in ("enter", "close"):
+            #: ONE PRESS, ONE GESTURE (Codex adversarial review of ff427170): its id, the page's, asked again after an
+            #: answer lost, is told how it ended — never begun again
+            gid = body.get("gid")
+            if gesture not in ("enter", "close") or not isinstance(gid, str) or not _GID.fullmatch(gid):
                 raise ValueError("gesture")
-            return self._step(key, account, mine, coin, gesture, body.get("quote"), own)
+            if (own.ended() or {}).get("gid") == gid:
+                return 200, {"done": True, "say": own.ended()["say"]}, []
+            return self._step(key, account, mine, coin, gesture, body.get("quote"), own, gid)
         try:
             asset, leverage, cross = self._leverage(account, coin)
         except StopIteration:
@@ -240,7 +247,7 @@ class Trading:
         """The sequence `was` replaced by `seq` (None: ended) — `(status, answer, headers)`: where it stands, for the
         page. Live, the page has the life of an action to ask its next step (`live`); an entry ended placed keeps what it
         opened (`state.opened`); a close ended « Closed » forgets it."""
-        if not own.put(seq and dict(seq, sent=False, until=self._ms() + LIFE_MS), was=was):
+        if not own.put(seq and dict(seq, sent=False, until=self._ms() + LIFE_MS), was=was, say=say):
             return 409, {"say": ONE_AT_A_TIME}, []
         if seq is None and was["kind"] == "entry" and say is None:
             own.set_opened(was["coin"], {k: was[k] for k in ("stop", "target", "at", "long")})
@@ -280,7 +287,7 @@ class Trading:
             return D(str(dict((int(t), v) for t, v in spot.get("tokenToAvailableAfterMaintenance") or ()).get(0, "0")))
         return D(str(self.hl.info({"type": "clearinghouseState", "user": account})["withdrawable"]))
 
-    def _begin(self, account, coin, gesture, quote, own, now) -> "tuple[dict | None, str]":
+    def _begin(self, account, coin, gesture, quote, own, now, gid) -> "tuple[dict | None, str]":
         """A GESTURE'S SEQUENCE BEGUN, the account's only one: a close of the position read now; an entry of the figures
         the ticket showed, on a market without a position nor an order (one trade per market, mandate §6.2)."""
         from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
@@ -288,7 +295,7 @@ class Trading:
         if gesture == "close":
             if not f["position"]:
                 return None, "Nothing to close"
-            seq = S.close(coin, now)
+            seq = dict(S.close(coin, now), gid=gid)
         else:
             plan, why = self.desk.entry_plan(coin, quote) if self.desk is not None else (None, "Not available")
             if plan is None:
@@ -297,10 +304,10 @@ class Trading:
                 return None, f"{ONE_PER_MARKET} · {'a position is open' if f['position'] else 'an order is live'} on {coin}"
             if self.cap_usd is not None and D(plan["qty"]) * D(plan["limit"]) > D(str(self.cap_usd)):
                 return None, f"Above ${self.cap_usd} an order"
-            seq = S.entry(dict(plan, coin=coin), now)
+            seq = dict(S.entry(dict(plan, coin=coin), now), gid=gid)
         return (seq, "") if own.begin(seq) else (None, ONE_AT_A_TIME)
 
-    def _step(self, key, account, mine, coin, gesture, quote, own) -> tuple:
+    def _step(self, key, account, mine, coin, gesture, quote, own, gid) -> tuple:
         """THE NEXT STEP OF THE ACCOUNT'S SEQUENCE, prepared — begun if none —, or where it ended. A step relayed whose
         answer was unread waits for its expiry, then is decided on what Hyperliquid holds. An interrupted entry's
         removal comes before any other gesture, whatever its market; an interrupted close is over."""
@@ -313,7 +320,7 @@ class Trading:
             status, out, _h = self._put(own, new, seq, say)
             if status != 200 or out.get("done"):
                 return status, out, []
-            seq = own.sequence()
+            return self._step(key, account, mine, coin, gesture, quote, own, gid)   # the recovered state, dispatched anew
         elif seq and not self.live(seq) and seq["step"] != S.UNPROTECT:
             new, _say = (None, None) if seq["kind"] == "close" else \
                 S.undo(seq, self._facts(account, seq["coin"]), S.NOT_PLACED)
@@ -322,7 +329,7 @@ class Trading:
                 return 409, {"say": ONE_AT_A_TIME}, []
             seq = new
         if seq is None:
-            seq, why = self._begin(account, coin, gesture, quote, own, now)
+            seq, why = self._begin(account, coin, gesture, quote, own, now, gid)
             if seq is None:
                 return 409, {"say": why}, []
         elif seq["step"] == S.UNPROTECT:
@@ -330,7 +337,7 @@ class Trading:
         elif seq["coin"] != coin or (gesture == "enter" and seq["kind"] == "close"):
             return 409, {"say": ONE_AT_A_TIME}, []
         elif gesture == "close" and seq["kind"] == "entry":
-            new = S.close(coin, now, prior=seq)
+            new = dict(S.close(coin, now, prior=seq), gid=gid)
             if not own.put(new, was=seq):
                 return 409, {"say": ONE_AT_A_TIME}, []
             seq = new

@@ -70,7 +70,7 @@ class State:
             self._save(doc)
             return True
 
-    def put(self, seq: "dict | None", *, was: dict) -> bool:
+    def put(self, seq: "dict | None", *, was: dict, say=None) -> bool:
         """The sequence `was`, EXACTLY as it was read, replaced by `seq` (None: ended) — False if anything of it changed
         since (Codex adversarial review of 4a3b40a6: a prepare read before a relay's « sent » never writes over it)."""
         with _LOCK:
@@ -78,6 +78,8 @@ class State:
             if doc.get("sequence") != was:
                 return False
             doc["sequence"] = seq
+            if seq is None:
+                doc["ended"] = {"gid": (was or {}).get("gid"), "say": say}
             self._save(doc)
             return True
 
@@ -95,3 +97,9 @@ class State:
             else:
                 kept[coin] = record
             self._save(doc)
+
+    def ended(self) -> "dict | None":
+        """THE LAST GESTURE ENDED, `{gid, say}` (`put`): its page, asking again after an answer lost, is told how it
+        ended — never begins it again."""
+        with _LOCK:
+            return self._load().get("ended")

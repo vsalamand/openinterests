@@ -40,9 +40,9 @@ def s(t):  # noqa: F811
     return t
 
 
-def step(t, gesture, *, who="A", coin="AVAX", quote="q1"):
+def step(t, gesture, *, who="A", coin="AVAX", quote="q1", gid="c" * 32):
     """One turn of the page's loop: the next step prepared, its action checked as the signer checks it, relayed."""
-    status, x, _ = call(t, RL.PREPARE_PATH, {"coin": coin, "gesture": gesture, "quote": quote}, who=who)
+    status, x, _ = call(t, RL.PREPARE_PATH, {"coin": coin, "gesture": gesture, "quote": quote, "gid": gid}, who=who)
     if status != 200 or x.get("done") or x.get("wait"):
         return status, x
     got = fetch(t, x["id"])[1]
@@ -52,6 +52,7 @@ def step(t, gesture, *, who="A", coin="AVAX", quote="q1"):
 
 
 def run(t, gesture, **k):
+    k.setdefault("gid", __import__("secrets").token_hex(16))
     for _ in range(24):
         status, r = step(t, gesture, **k)
         if status != 200 or r.get("done"):
@@ -125,6 +126,22 @@ def test_an_entry_never_leaves_once_its_protections_or_its_leverage_changed_sinc
     assert "order/na" not in kinds(s) and s.hl_.position == 0 and s.hl_.resting == {}
 
 
+@pytest.mark.parametrize("gesture", ("enter", "close"))
+def test_a_gesture_asked_again_after_its_end_was_lost_is_told_its_end_never_begun_again(s, gesture):
+    """Codex adversarial review of ff427170: the page's loop asks again after an answer lost — « Not filled » or « Not
+    closed » was its end: said again, nothing sent."""
+    if gesture == "close":
+        run(s, "enter")
+        s.hl_.fill = D(0)
+    else:
+        s.hl_.fill = D(0)
+    assert run(s, gesture, gid="d" * 32)[1]["say"] == ("Not closed" if gesture == "close" else "Not filled")
+    sent = len(s.hl_.sent)
+    assert step(s, gesture, gid="d" * 32) == (200, {"done": True, "say": "Not closed" if gesture == "close" else "Not filled"})
+    assert len(s.hl_.sent) == sent and own(s).sequence() is None
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": gesture, "quote": "q1"})[0] == 400   # no gesture id
+
+
 def test_a_sequence_is_written_only_over_exactly_what_was_read():
     """Codex adversarial review of 4a3b40a6: a prepare read before a relay marked its step sent never writes over it."""
     import tempfile
@@ -176,10 +193,10 @@ def test_an_entry_is_refused_before_anything_is_sent(s, case):
 
 
 def test_two_tabs_never_make_two_sequences_and_a_step_is_relayed_once(s):
-    _s, first = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1"})[:2]
-    assert call(s, RL.PREPARE_PATH, {"coin": "BTC", "gesture": "enter", "quote": "q1"}, who="A2")[:2] == (
+    _s, first = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "a" * 32})[:2]
+    assert call(s, RL.PREPARE_PATH, {"coin": "BTC", "gesture": "enter", "quote": "q1", "gid": "a" * 32}, who="A2")[:2] == (
         409, {"say": "One order at a time"})
-    _s, second = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1"}, who="A2")[:2]
+    _s, second = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "a" * 32}, who="A2")[:2]
     assert call(s, RL.RELAY_PATH, {"id": first["id"], "signature": sign(s, first["id"])})[0] == 409   # superseded
     sig = sign(s, second["id"])
     assert call(s, RL.RELAY_PATH, {"id": second["id"], "signature": sig}, who="A2")[0] == 200
@@ -224,7 +241,7 @@ def test_an_account_s_sequence_is_its_own(s):
     step(s, "enter")
     assert own(s).sequence() is not None and ST.State(s.root, "0x" + "b7" * 20, "testnet").sequence() is None
     enable(s, who="B", by="0x" + "b7" * 20, agent="0x" + "e5" * 20, n=21)
-    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1"}, who="B")[0] == 200
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "a" * 32}, who="B")[0] == 200
 
 
 def test_each_order_of_a_send_is_read_alone_and_an_envelope_unread_is_nothing_known():
