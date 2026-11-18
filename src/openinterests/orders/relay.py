@@ -432,7 +432,7 @@ class Trading:
             #: ITS STOP AND TARGET STILL RESTING AS THE POSITION'S, ITS LEVERAGE STILL THE ONE SET (Codex adversarial review
             #: of 4a3b40a6: a protection gone since its read-back never lets an unprotected entry leave) — a limit's, its
             #: stop alone (lot L3); THE ACCOUNT'S ENTRIES NOT PAUSED SINCE (§6.6), read now on every market
-            if not why and (not all((listed.get(seq["cloids"][k]) or {}).get("pos") for k in seq["guard"])
+            if not why and (not all((listed.get(seq["cloids"][k]) or {}).get("pos") for k in S.guard(seq))
                             or f["leverage"] != (int(seq["leverage"]), False)):
                 why = S.NOT_PLACED
             elif not why and (f["position"] or set(listed) - set(seq["placed"])):

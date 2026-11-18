@@ -86,7 +86,15 @@ def leftover(seq: dict, f: dict) -> list:
 
 
 def _rest(seq: dict, f: dict) -> list:
-    return sorted(oid for oid, o in f["listed"].items() if o.get("cloid") == seq["cloids"].get("rest"))
+    """The rest of a limit the sequence cancels — by its own cloid only: an order without one is never it."""
+    rest = seq["cloids"].get("rest")
+    return sorted(oid for oid, o in f["listed"].items() if rest and o.get("cloid") == rest)
+
+
+def guard(seq: dict) -> list:
+    """WHAT ITS PROTECT STEP PLACES — a sequence written before lot L3 has none named: an immediate entry's two (Codex
+    adversarial review of 29dc247d: a sequence kept across the upgrade is recovered, never blocked)."""
+    return seq.get("guard") or ["stop", "target"]
 
 
 def _undo(seq: dict, say: str) -> tuple:
@@ -101,10 +109,14 @@ def undo(seq: dict, f: dict, say: str) -> tuple:
 
 def ready(seq: dict, f: dict) -> tuple:
     """`(the sequence, what is said)` before its step is prepared: a close of nothing left, a removal with nothing left
-    to remove, a rest no longer resting — passed; ended (None)."""
+    to remove, a rest no longer resting — passed; ended (None). A close's removal finding a position again — its rest
+    refilled after a cancel refused (Codex adversarial review of 29dc247d) — closes it again once that rest is gone:
+    « Closed » is said flat only."""
     while True:
         if seq["step"] == CLOSE and not f["position"]:
             seq, say = (dict(seq, step=UNPROTECT, say=CLOSED), None) if leftover(seq, f) else (None, CLOSED)
+        elif seq["step"] == UNPROTECT and seq["kind"] == "close" and f["position"] and not _rest(seq, f):
+            seq, say = dict(seq, step=CLOSE), None
         elif seq["step"] == UNPROTECT and not leftover(seq, f):
             seq, say = None, seq.get("say")
         elif seq["step"] == REST and not _rest(seq, f):
@@ -121,7 +133,7 @@ def action(seq: dict, f: dict, *, expires_after: int) -> tuple:
     if step == LEVERAGE:
         return A.update_leverage(a, int(seq["leverage"]), expires_after=expires_after), seq
     if step == PROTECT:
-        g = seq["guard"]
+        g = guard(seq)
         return A.position_protections(a, long=seq["long"], stop_px=seq["stop"] if "stop" in g else None,
                                       target_px=seq["target"] if "target" in g else None,
                                       stop_cloid=c.get("stop") if "stop" in g else None,
@@ -134,7 +146,8 @@ def action(seq: dict, f: dict, *, expires_after: int) -> tuple:
         return A.orders([A.limit_order(a, is_buy=seq["long"], size=seq["qty"], limit_px=seq["limit"], tif="Ioc",
                                        cloid=c["entry"])], expires_after=expires_after), seq
     if step in (UNPROTECT, REST):
-        return A.cancel(a, (leftover if step == UNPROTECT else _rest)(seq, f)[0], expires_after=expires_after), seq
+        #: A REST STILL RESTING IS REMOVED BEFORE ANY PROTECTION: never a stop gone while it can still fill
+        return A.cancel(a, (_rest(seq, f) or leftover(seq, f))[0], expires_after=expires_after), seq
     #: A CLOSE, ON THE POSITION READ NOW (`execution.close_position`): its size and side from that read only, its limit
     #: the trader's bound past the mid (`intention.representable_price`, rounded inside the bound)
     from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
@@ -157,7 +170,7 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
     if step == LEVERAGE:
         return (dict(seq, step=PROTECT), None) if f["leverage"] == (int(seq["leverage"]), False) else (None, NOT_PLACED)
     if step == PROTECT:
-        pair = tuple(c[k] for k in seq["guard"])
+        pair = tuple(c[k] for k in guard(seq))
         accepted = {x for x, o in zip(pair, got or ()) if o["outcome"] == ACCEPTED}
         refused = any(o["outcome"] == REJECTED for o in got or ())
         if kind != "entry":
@@ -179,7 +192,7 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         #: THE POSITION DECIDES, read after the answer (or past the expiry): open, it is protected — placed
         return (None, None) if f["position"] else _undo(seq, NOT_FILLED)
     if step == UNPROTECT:
-        return (seq, None) if leftover(seq, f) else (None, seq.get("say"))
+        return ready(seq, f)
     if step == REST:
         if kind == "close":
             return dict(seq, step=CLOSE), None                 # the close never waits for its cancel (§6.4)

@@ -219,3 +219,36 @@ def test_a_target_alone_is_no_stop_and_a_stop_refused_is_said(s):
     assert s.paused(A) == RL.PAUSED
     s.hl_.refuse_tpsl = {"sl"}
     assert run(s, "stop", price="9") == (200, {"done": True, "say": "Stop not placed"})
+
+
+def test_close_never_says_closed_while_a_rest_refilled_after_its_cancel_was_refused(s):
+    """Codex adversarial review of 29dc247d: the rest's cancel refused, the close sells what is held, then the rest fills
+    — the removal finds a position again: closed again, « Closed » flat only."""
+    placed(s)
+    s.hl_.fill_rest(D("0.5"))
+    exchange, state = s.hl_.exchange, {"refuse": True, "filled": False}
+
+    def ex(p):
+        if p["action"]["type"] == "cancel" and state["refuse"]:
+            state["refuse"] = False
+            s.hl_.sent.append(p)
+            return {"status": "ok", "response": {"type": "cancel", "data": {"statuses": [{"error": "Busy."}]}}}
+        got = exchange(p)
+        if p["action"].get("grouping") == "na" and not state["filled"]:
+            state["filled"] = True
+            s.hl_.fill_rest(D("1"))                         # the rest fills once the position is flat
+        return got
+    s.hl_.exchange = ex
+    assert run(s, "close") == (200, {"done": True, "say": "Closed"})
+    assert s.hl_.position == 0 and s.hl_.resting == {} and kinds(s).count("order/na") == 2
+
+
+def test_a_sequence_written_before_this_lot_is_recovered(s):
+    """Codex adversarial review of 29dc247d: an entry kept across the upgrade names no guard — read as the immediate
+    entry's two protections, never a blocked account."""
+    s.desk = Desk()
+    step(s, "enter"), step(s, "enter")
+    seq = own(s).sequence()
+    old = {k: v for k, v in seq.items() if k != "guard"}
+    assert own(s).put(old, was=seq)
+    assert run(s, "enter") == (200, {"done": True, "say": None}) and s.hl_.position == D("1.5")
