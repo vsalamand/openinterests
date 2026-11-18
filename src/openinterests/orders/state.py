@@ -73,14 +73,23 @@ class State:
             self._save(doc)
             return True
 
-    def put(self, seq: "dict | None", *, was: dict, say=None) -> bool:
+    def put(self, seq: "dict | None", *, was: dict, say=None, opened: "tuple | None" = None) -> bool:
         """The sequence `was`, EXACTLY as it was read, replaced by `seq` (None: ended) — False if anything of it changed
-        since (Codex adversarial review of 4a3b40a6: a prepare read before a relay's « sent » never writes over it)."""
+        since (Codex adversarial review of 4a3b40a6: a prepare read before a relay's « sent » never writes over it).
+        `opened`, `(coin, record or None)`: what an entry opened, written IN THE SAME WRITE (Codex adversarial review of
+        49148025: a limit's record is never missing once its sequence is released, nor lost by a crash between)."""
         with _LOCK:
             doc = self._load()
             if doc.get("sequence") != was:
                 return False
             doc["sequence"] = seq
+            if opened is not None:
+                coin, record = opened
+                kept = doc.setdefault("opened", {})
+                if record is None:
+                    kept.pop(coin, None)
+                else:
+                    kept[coin] = record
             if seq is None and (was or {}).get("gid"):
                 #: EACH GESTURE'S END, THE LATEST FEW (Codex adversarial review of 112eec14: another gesture ending
                 #: meanwhile never erases this one's) — A LIST, in their order of ending: the file's keys are sorted, a

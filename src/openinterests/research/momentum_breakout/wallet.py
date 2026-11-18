@@ -224,9 +224,9 @@ function first(){var id;post("/api/orders/prepare",{coin:COIN}).then(json)
 function sleep(ms){return new Promise(function(ok){setTimeout(ok,Math.min(Math.max(ms,0),31000));});}
 function answer(r){return r.json().catch(function(){return {};}).then(function(j){if(r.ok)return j;var e=new Error(j.say||"Not done");
   e.status=r.status;throw e;});}
-function run(coin,gesture,quote){var n=0,gid=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){
+function run(coin,gesture,quote,price){var n=0,gid=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){
   return (b<16?"0":"")+b.toString(16);}).join("");return agent().then(function step(){if(++n>24)throw new Error("Not done");
-  return post("/api/orders/prepare",{coin:coin,gesture:gesture,quote:quote,gid:gid}).then(answer).then(function(x){
+  return post("/api/orders/prepare",{coin:coin,gesture:gesture,quote:quote,price:price,gid:gid}).then(answer).then(function(x){
     if(x.done)return x.say||"";if(x.wait)return sleep(x.wait).then(step);
     return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown}).then(function(sig){
       return post("/api/orders/relay",{id:x.id,signature:sig}).then(answer).then(function(r){

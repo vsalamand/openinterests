@@ -80,9 +80,11 @@ def test_the_relay_recovers_the_agent_from_the_sdk_s_signature_and_nobody_else(t
         != agent.address.lower()
 
 
-@pytest.mark.parametrize("step", ("leverage", "protect", "entry", "unprotect", "close"))
+@pytest.mark.parametrize("step", ("leverage", "protect", "entry", "unprotect", "close",
+                                  "limit stop", "limit entry", "rest", "cancel target", "set stop"))
 def test_each_step_of_place_order_and_close_is_the_sdk_s_action_byte_for_byte(step):
-    """Trading plan, lot L2: every action a sequence prepares (`orders.sequences`) hashes as the SDK's for the same order."""
+    """Trading plan, lots L2, L3: every action a sequence prepares (`orders.sequences`) hashes as the SDK's for the same
+    order — a limit's stop alone, its `Gtc` order and attached Target, « Cancel »'s rest and Target, « Set stop »."""
     from decimal import Decimal as D
 
     from eth_account import Account
@@ -97,7 +99,13 @@ def test_each_step_of_place_order_and_close_is_the_sdk_s_action_byte_for_byte(st
     c = seq["cloids"]
     f = {"asset": 1, "szd": 4, "position": D("0.0068"), "listed": {987: {"cloid": c["stop"], "pos": True}},
          "leverage": (3, False), "mark": D("2450")}
-    seq = SQ.close("ETH", 0) if step == "close" else dict(seq, step=step, placed=[c["stop"]])
+    rec = {"long": True, "target": "2700", "cloids": dict(c)}
+    seq = (SQ.close("ETH", 0) if step == "close" else
+           dict(seq, gtc=True, guard=["stop"], step=step.split()[1].replace("stop", "protect")) if step.startswith("limit")
+           else dict(SQ.cancel("ETH", dict(rec, cloids={**c, "entry": c["stop"]}), 0), step="protect")
+           if step == "cancel target" else SQ.cancel("ETH", dict(rec, cloids={**c, "entry": c["stop"]}), 0)
+           if step == "rest" else SQ.stop("ETH", True, "2400", 0) if step == "set stop"
+           else dict(seq, step=step, placed=[c["stop"]]))
     made, seq = SQ.action(seq, f, expires_after=E)
     spot = {"tokens": [{"index": 0, "name": "USDC", "szDecimals": 8}],
             "universe": [{"index": 0, "name": "USDC", "tokens": [0, 0]}]}
@@ -111,7 +119,15 @@ def test_each_step_of_place_order_and_close_is_the_sdk_s_action_byte_for_byte(st
                                         _trig("ETH", False, 0.0, 2700.0, "tp", k(c["target"]))], None, "positionTpsl"),
      "entry": lambda: ex.bulk_orders([_lim("ETH", True, 0.0068, 2500.0, "Ioc", k(c["entry"]))]),
      "unprotect": lambda: ex.cancel("ETH", 987),
-     "close": lambda: ex.bulk_orders([_lim("ETH", False, 0.0068, 2425.5, "Ioc", k(seq["cloids"]["close"]), ro=True)])}[step]()
+     "close": lambda: ex.bulk_orders([_lim("ETH", False, 0.0068, 2425.5, "Ioc", k(seq["cloids"]["close"]), ro=True)]),
+     "limit stop": lambda: ex.bulk_orders([_trig("ETH", False, 0.0, 2400.0, "sl", k(c["stop"]))], None, "positionTpsl"),
+     "limit entry": lambda: ex.bulk_orders([_lim("ETH", True, 0.0068, 2500.0, "Gtc", k(c["entry"])),
+                                            _trig("ETH", False, 0.0068, 2700.0, "tp", k(c["target"]))], None, "normalTpsl"),
+     "rest": lambda: ex.cancel("ETH", 987),
+     "cancel target": lambda: ex.bulk_orders([_trig("ETH", False, 0.0, 2700.0, "tp", k(seq["cloids"]["target"]))], None,
+                                             "positionTpsl"),
+     "set stop": lambda: ex.bulk_orders([_trig("ETH", False, 0.0, 2400.0, "sl", k(seq["cloids"]["stop"]))], None,
+                                        "positionTpsl")}[step]()
     (payload,) = sent
     assert payload["action"] == made.action and payload["expiresAfter"] == made.expires_after
     assert action_hash(made.action, None, NONCE, E) == action_hash(payload["action"], None, NONCE, E)

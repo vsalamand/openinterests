@@ -150,6 +150,14 @@ REVIEW, PLACE = "Review order", "Place order"
 ENABLE = "Enable trading"
 #: ITS SIGNED GESTURES UNDER WAY, SAID BY THEIR BUTTON (Vincent, 2026-11-18)
 PLACING, CLOSING = "Placing order…", "Closing…"
+#: ITS NEW ENTRIES PAUSED, ON EVERY MARKET'S TICKET (mandate §6.6; UX-B1 10), WHY BEHIND ITS ⓘ (`orders.relay.PAUSED`)
+PAUSED, NO_STOP = "New orders paused", "A position has no stop"
+#: A SIGNED LIMIT'S ONE UNCOVERED CASE SAID (mandate amendment 3.2 point 3; UX-B1 05), behind the ⓘ of its Order line
+LIMIT_TIP = "A rest filled after the stop closed the position has no stop"
+#: ITS STOP WHILE A LIMIT FILLS IN PART (§6.3; UX-B1 09)
+AFTER_ENTRY = "After the entry · cancel the rest first"
+#: AN ENTRY INTERRUPTED, ITS STOP STILL RESTING (§6.2; UX-B1 11)
+RESTING_STOP = "Until removed, its stop acts on any {} position"
 
 
 def tabs(panels: dict, *, active: str = "Data", counts=None) -> str:
@@ -444,8 +452,8 @@ def blocked(why) -> "tuple | None":
         return mg.LIQUIDATION_FIRST, None
     if "free margin" in w:
         return "Insufficient margin", None
-    if w.endswith(("orders are off", "orders are not authorized")):
-        return "New orders paused", None
+    if w == PAUSED or w.endswith(("orders are off", "orders are not authorized")):
+        return PAUSED, None
     if w.startswith("Max $"):
         return w, None
     return None
@@ -554,7 +562,8 @@ def prepare_panel(state: dict) -> str:
     if limit:
         out += _hr("Entry", menu("entry", d.get("entry")), attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
     #: A LIMIT BORN FROM AN IDEA ENDS WITH IT (framing 61 §5.2, C1): its end, and the limits of its protection, behind a ⓘ
-    idea_end = (d.get("origin") or {}).get("valid_until_ms") if limit else None
+    #: SIGNED, NOTHING ENDS IT BUT ITS « CANCEL » (mandate §6.7: no automatism without a key of ours)
+    idea_end = (d.get("origin") or {}).get("valid_until_ms") if limit and not state.get("signed") else None
     stop_tip = ui.info(IDEA_STOP_TIP) if idea_end else ""
     out += _hr("Stop", stop_tip + menu("stop", d.get("stop")),
                attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
@@ -601,7 +610,7 @@ def prepare_panel(state: dict) -> str:
     if idea_end:
         out += _hr("Order", ui.info(IDEA_ORDER_TIP) + f"Limit · until {ui.until(int(idea_end), state.get('now_ms'))}")
     elif limit:
-        out += _hr("Order", "Good till cancelled")
+        out += _hr("Order", (ui.info(LIMIT_TIP) if state.get("signed") else "") + "Good till cancelled")
     why = state.get("why")
     ready = bool(fig.get("qty")) and not why
     #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
@@ -622,7 +631,7 @@ def prepare_panel(state: dict) -> str:
         #: THE MARGIN SHORT, ITS FIGURES AND ITS PLATFORM BEHIND A ⓘ (framing 61, « Où est l'argent »; Vincent,
         #: 2026-11-09: secondary information behind a ⓘ): « Free margin on Hyperliquid perps $X · $Y needed at N× »
         from . import margin as mg
-        tip = mg.short_line(why, state.get("coin")) if label == "Insufficient margin" else None
+        tip = mg.short_line(why, state.get("coin")) if label == "Insufficient margin" else NO_STOP if why == PAUSED else None
         act += ui.info(tip) if tip else ""
         go = f'<div class="bact"><div class="decide"><div class="row2">{act}</div></div></div>'
     else:
@@ -861,15 +870,21 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     out += _hr("Entry", h(ui.price_text(entry)))
     #: SIGNED (trading plan, lot L2): « Close position » only — moving a stop or a Target, reducing: lot L4
     _eb_ = (lambda key, v, w: w) if state.get("signed") else _eb
+    #: SIGNED, FILLED IN PART (lot L3; UX-B1 09): its stop waits for the entry's end, its Target for the full fill
+    wait = bool(state.get("signed") and part)
     if kind == "stop":
         out += _ehr("Stop", _eb("stop", new_stop, f"<s>{h(ui.price_text(stop))}</s>{h(ui.price_text(new_stop))}"), "chg")
+    elif state.get("signed") and not own:
+        #: NOT PROTECTED, NO STOP RESTING (§6.5, §6.6; UX-B1 10): its one gesture in the stop's place, by its price window
+        out += _ehr("Stop", '<button type="button" class="set" data-menu="stop">Set stop<i>›</i></button>')
     else:
-        out += _ehr("Stop", (_eb_("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH) + (" " + _stop_mark(b, size)).rstrip())
+        out += _ehr("Stop", (ui.info(AFTER_ENTRY) if wait else "") + (_eb_("stop", stop, h(ui.price_text(stop)))
+                    if stop is not None else DASH) + (" " + _stop_mark(b, size)).rstrip())
     if kind == "target":
         out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
     else:
         out += _ehr("Target", (_eb_("target", target, h(ui.price_text(target))) if target is not None else DASH)
-                    + (" " + _target_mark(b)).rstrip())
+                    + (" " + ('<em class="amb">after the full fill</em>' if wait else _target_mark(b))).rstrip())
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
     if kind in ("stop", "reduce"):
@@ -1039,7 +1054,9 @@ def side_summary(state: dict) -> str:
             if state.get("resume"):
                 #: A SIGNED ENTRY INTERRUPTED, ITS STOP AND TARGET RESTING (trading plan, lot L2; UX-B1, 11): removed
                 #: by « Continue »
-                out += '<div class="cif anom"><em class="amb">Cancel not finished</em></div>'
+                #: by « Continue »; WHILE IT RESTS IT WOULD ACT ON A POSITION OPENED ELSEWHERE (mandate §6.2), behind its ⓘ
+                out += (f'<div class="cif anom">{ui.info(RESTING_STOP.format(ui.short(state["coin"])))}'
+                        '<em class="amb">Cancel not finished</em></div>')
                 last = '<button type="button" class="go" data-go="place">Continue</button>'
         if state.get("say"):
             out += f'<div class="cif">{h(state["say"])}</div>'

@@ -207,3 +207,107 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
     assert close["orders"][0]["r"] is True and stack.hl.position == 0 and stack.hl.resting == {}
     calls = [c["method"] for c in p.evaluate("window.__fwCalls || []")]
     assert calls.count("eth_signTypedData_v4") == 1                       # « Enable trading »'s alone
+
+
+def _trading(stack, browser, width, draft):
+    """Lot L3's journeys: the account's risk and its draft, the page opened, trading enabled (its first action done)."""
+    from openinterests.research import manual
+    from openinterests.research.momentum_breakout import account_files as af
+    from tests.profile_scene import set_profile
+    with af.account(B):
+        set_profile(stack.root, "10000", risk=("usd", "1"))
+        manual.save_draft(stack.root, "AVAX", draft, now_ms=int(time.time() * 1000))
+    p = _open(browser, stack, width)
+    p.goto(stack.origin + "/asset/avax/")
+    p.click(PRESS)
+    p.click(".oien .eg")
+    for _ in range(150):
+        if len(stack.hl.sent) == 2:
+            break
+        p.wait_for_timeout(100)
+    stack.hl.sent.clear()
+    return p
+
+
+def _head(p, words, timeout=20000):
+    p.wait_for_function(f"(() => {{ const h = document.querySelector('#oiprep .sumh'); return h && h.textContent === "
+                        f"{json.dumps(words)}; }})", timeout=timeout)
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_limit_rests_on_the_book_then_cancel_order_removes_it_and_its_stop(stack, browser, width):
+    """Trading plan, lot L3 (UX-B1 05, 08): the ticket's limit — its one uncovered case behind the ⓘ of its Order line —
+    placed: the leverage, the position's stop alone, the `Gtc` limit with its Target attached; the order on the book;
+    « Cancel order », its button carrying the wait; « Cancelled », the ticket back, nothing left at Hyperliquid."""
+    p = _trading(stack, browser, width, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'"
+                        " && !b.disabled; })", timeout=15000)
+    assert p.get_attribute("#oiprep .oii", "data-tip") == "A rest filled after the stop closed the position has no stop"
+    shots = os.environ.get("OI_SHOTS")
+    if shots:
+        p.click("#oiprep .oii")
+        p.screenshot(path=f"{shots}/05-limit-tip-{width}.png")
+        p.keyboard.press("Escape")
+    p.click(GO)
+    _head(p, "Long · order on the book")
+    assert [x["action"].get("grouping") or x["action"]["type"] for x in stack.hl.sent] == [
+        "updateLeverage", "positionTpsl", "normalTpsl"]
+    if shots:
+        p.screenshot(path=f"{shots}/08-order-resting-{width}.png")
+    exchange = stack.hl.exchange                                  # the cancel held a moment: its wait seen
+    stack.hl.exchange = lambda pl: (time.sleep(1.2), exchange(pl))[1]
+    p.click('#oiprep [data-go="cancel-order"]')
+    p.wait_for_function("(() => { const b = document.querySelector('#oiprep [aria-busy=true]'); return b && "
+                        "b.textContent === 'Cancelling…'; })", timeout=15000)
+    p.wait_for_function(PLACE, timeout=30000)
+    assert "Cancelled" in p.inner_text(".oitoast:not(.no)")
+    assert stack.hl.resting == {} and stack.hl.position == 0
+    assert [c["method"] for c in p.evaluate("window.__fwCalls || []")].count("eth_signTypedData_v4") == 1
+
+
+def test_set_stop_on_a_position_without_one_by_the_stop_s_window(stack, browser):
+    """Trading plan, lot L3 (UX-B1 10): a position held with no stop resting — « Set stop › » in its place; its price
+    window, a price typed with a comma, Confirm: the position's stop alone, signed here; « Stop set », the stop shown."""
+    from decimal import Decimal as D
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    stack.hl.position, stack.hl.entry = D("2"), D("10.5")
+    p.reload()
+    p.wait_for_selector('#oiprep [data-menu="stop"].set', timeout=20000)
+    if os.environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{os.environ['OI_SHOTS']}/10-not-protected-1280.png")
+    p.click('#oiprep [data-menu="stop"]')
+    p.fill(".pm .pin", "9,5")
+    p.click(".pm .pmt .pgo")
+    p.wait_for_function("document.querySelector('.oitoast:not(.no)') && "
+                        "document.querySelector('.oitoast:not(.no)').innerText.indexOf('Stop set') >= 0", timeout=20000)
+    (sent,) = [x["action"] for x in stack.hl.sent]
+    assert sent["grouping"] == "positionTpsl" and sent["orders"][0]["t"]["trigger"]["triggerPx"] == "9.5"
+    p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$9.500') >= 0", timeout=15000)
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_limit_filled_in_part_then_cancel_the_rest_keeps_the_stop_and_the_position_s_target(stack, browser, width):
+    """Trading plan, lot L3 (UX-B1 09), the case Testnet's bots do not let a scene show (BILAN §3): the limit filled in
+    part — « Long · partly filled », its stop waiting for the entry's end, its Target for the full fill, « Cancel the
+    rest »; pressed: the rest cancelled, the position's Target placed, the attached one removed — the stop kept."""
+    from decimal import Decimal as D
+    p = _trading(stack, browser, width, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'"
+                        " && !b.disabled; })", timeout=15000)
+    p.click(GO)
+    _head(p, "Long · order on the book")
+    stack.hl.fill_rest(D("2"))
+    p.reload()
+    _head(p, "Long · partly filled")
+    block = p.inner_text("#oiprep")
+    assert "after the full fill" in block and p.query_selector('#oiprep [data-tip="After the entry · cancel the rest first"]')
+    if os.environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{os.environ['OI_SHOTS']}/09-limit-partial-{width}.png")
+    stack.hl.sent.clear()
+    p.click('#oiprep [data-wz="cancel-rest"]')
+    p.wait_for_function("document.querySelector('.oitoast:not(.no)') && "
+                        "document.querySelector('.oitoast:not(.no)').innerText.indexOf('Cancelled') >= 0", timeout=30000)
+    _head(p, "Long")
+    assert [x["action"].get("grouping") or x["action"]["type"] for x in stack.hl.sent] == ["cancel", "positionTpsl", "cancel"]
+    assert sorted((v["tpsl"], v["pos"]) for v in stack.hl.resting.values()) == [("sl", True), ("tp", True)]
+    assert stack.hl.position == D("2")

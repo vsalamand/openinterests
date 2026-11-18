@@ -1123,21 +1123,37 @@ class Desk:
         """A BETA ACCOUNT'S ASSET: its position as Hyperliquid holds it, read now; else its preparation as today's, its
         press « Enable trading » until the account's agent is approved and alive."""
         from . import asset_page
-        held = self._signed_position(coin)
+        account = self._account()
+        book = [o for o in self.trading.hl.info({"type": "frontendOpenOrders", "user": account}) if o.get("coin") == coin]
+        #: ITS LIMIT RESTING (lot L3), by the cloid its entry recorded: the order on the book (08), or the rest of a part
+        #: filled (09)
+        rec = self.trading.opened(account, coin) or {}
+        resting = next((o for o in book if rec.get("gtc") and o.get("cloid") == rec["cloids"]["entry"]), None)
+        held = self._signed_position(coin, book, resting)
         if held is not None:
             return held
-        go = self.trading.sending(self._account(), coin)
+        go = self.trading.sending(account, coin)
         if go is not None:
             #: ITS ENTRY UNDER WAY: what is sent, its button carrying the wait (Vincent, 2026-11-18) — any redraw says so
             return {"coin": coin, "panel": "sending", "signed": True, "resume": go["resume"],
                     "trade": {"direction": "long" if go["long"] else "short", "stop": go["stop"], "target": go["target"]},
                     "quote": {"qty": go["qty"], "leverage": go["leverage"]}}
+        if resting is not None:
+            #: UX-B1 08, « no change »: today's order on the book, its size the rest read now; « Cancel order »
+            qty, lim, stop = Decimal(str(resting["sz"])), Decimal(rec["limit"]), Decimal(rec["stop"])
+            return {"coin": coin, "panel": "prepared", "signed": True, "cancel": "Cancel", "lev": rec["leverage"],
+                    "trade": {"direction": "long" if rec["long"] else "short", "limit": rec["limit"], "stop": rec["stop"],
+                              "target": rec["target"], "rr": asset_page._rr_text(lim, stop, rec["target"])},
+                    "risk": asset_page._usd(qty * abs(lim - stop)),
+                    "size": f"{qty.normalize():f} {ui_short(coin)} · ${(qty * lim).quantize(Decimal(1)):,}"}
         out = dict(self._preparation(coin), signed=True)
-        if not out.get("not_traded") and not self.trading.enabled(self._account()):
+        if not out.get("not_traded") and not self.trading.enabled(account):
             out["why"] = asset_page.ENABLE
+        elif not out.get("not_traded") and self.trading.paused(account):
+            out["why"] = asset_page.PAUSED                  # UX-B1 10: a position without a stop, on any market
         return out
 
-    def _signed_position(self, coin) -> "dict | None":
+    def _signed_position(self, coin, book, resting=None) -> "dict | None":
         """A BETA ACCOUNT'S POSITION ON THE ASSET, read now at Hyperliquid — size, entry, P&L, leverage, liquidation, and
         its stop and Target as they rest (the position's TP/SL, its whole size) —, drawn by today's renderers
         (`_held_view`; mockup 07, « no change »). Its initial stop the entry's (`orders.state`), else the stop resting.
@@ -1148,8 +1164,7 @@ class Desk:
         if not hl or not hl["size"]:
             return None
         size, short = abs(hl["size"]), hl["size"] < 0
-        rest = [o for o in read({"type": "frontendOpenOrders", "user": account})
-                if o.get("coin") == coin and o.get("reduceOnly") and o.get("isTrigger")]
+        rest = [o for o in book if o.get("reduceOnly") and o.get("isTrigger")]
         stops = [o for o in rest if str(o.get("orderType", "")).startswith("Stop")]
         tps = [o for o in rest if str(o.get("orderType", "")).startswith("Take Profit")]
         from datetime import datetime, timezone
@@ -1164,6 +1179,9 @@ class Desk:
                  "initial_stop": str(first), "execution": {"state": "declared", "declared": {
                      "at": datetime.fromtimestamp(at_ms / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                      "entry_price": str(hl["entry"]), "size": str(size)}}}
+        if resting is not None:
+            #: A LIMIT FILLED IN PART (UX-B1, 09): its rest, today's « Order » row and « Cancel the rest »
+            fiche["partial"] = {"qty": str(resting["origSz"]), "rest": str(resting["sz"]), "px": str(resting["limitPx"])}
         orders = ([{"intent": "protect", "open": True, "trigger": Decimal(str(o["triggerPx"])),
                     "qty": size if o.get("isPositionTpsl") else Decimal(str(o["sz"]))} for o in stops]
                   + [{"intent": "take_profit", "open": True} for o in tps])
@@ -1180,14 +1198,14 @@ class Desk:
         facts = {"qty": hl["size"], "coin": coin, "short": short, "mark": pos["mark"], "entry": hl["entry"]}
         from ..machine.hl_transport import SLIPPAGE
         return {"coin": coin, "panel": "filled", "signed": True, "plan_id": "", "held": held,
-                "trade": {"direction": fiche["direction"]},
+                "trade": {"direction": fiche["direction"]}, "cancel": "Cancel" if resting is not None else None,
                 "close_rows": [["Close", f"{size.normalize():f} {ui_short(coin)} · {'Short' if short else 'Long'} · "
                                 f"limit {Decimal(str(SLIPPAGE)) * 100:.0f}% from mid", ""]] + close_estimates(facts, Decimal(1))}
 
     def entry_plan(self, coin, quote_id) -> tuple:
         """THE FIGURES THE TICKET SHOWED, AS AN ENTRY'S (`orders.relay`): the quote it named — this account's, of its
-        preparation unchanged, within its time —, a Market (a limit: lot L3), its stop and Target as Hyperliquid takes
-        them. `(plan, "")` or `(None, why)`."""
+        preparation unchanged, within its time —, a Market or a limit resting until cancelled (`gtc`, lot L3), its stop
+        and Target as Hyperliquid takes them. `(plan, "")` or `(None, why)`."""
         from openinterests.research import manual
         from . import testnet as tn
         d = manual.draft(Path(self.service._momentum), coin) or {}
@@ -1195,16 +1213,18 @@ class Desk:
         if (got is None or quote_id not in self._per_account("plans") or got[1] != self._draft_key(d)
                 or int(self.clock() * 1000) - got[2] > self.SHOWN_KEPT_MS):
             return None, NEW_FIGURES
-        if d.get("kind") != "market":
-            return None, "Market orders only"
+        q, gtc = got[0], d.get("kind") == "limit"
+        if d.get("kind") not in ("market", "limit"):
+            return None, NEW_FIGURES
         circuit = self._circuit(coin)
         if isinstance(circuit, str):
             return None, circuit[:1].upper() + circuit[1:]
-        q, szd, short = got[0], circuit["szd"], d["direction"] == "short"
+        szd, short = circuit["szd"], d["direction"] == "short"
         px = lambda x: f"{Decimal(str(x)).normalize():f}"                                                   # noqa: E731
         return {"long": not short, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": int(q["leverage"]),
                 "stop": px(tn.stop_price(d["stop"], szd, short=short)), "quote": quote_id,
-                "target": px(tn.target_price({"target": {"price": d["target"]}, "direction": d["direction"]}, szd))}, ""
+                "target": px(tn.target_price({"target": {"price": d["target"]}, "direction": d["direction"]}, szd)),
+                **({"gtc": True} if gtc else {})}, ""
 
     def entry_still(self, coin, quote_id) -> str:
         """AN ENTRY'S CHECKS REPLAYED AT ITS RELAY (mandate §6.4), as Confirm replays them (`Service.coter`): the same

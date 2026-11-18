@@ -243,6 +243,8 @@ def read_order_answer(response, *, verb: str = ORDER) -> dict:
 #: A POSITION'S STOP OR TAKE-PROFIT ACCEPTED, WAITING FOR ITS TRIGGER (signed-trials gate, S1, S7): no `oid` in it — it
 #: is found again by its `cloid` in the open orders
 WAITING = "waitingForTrigger"
+#: A TAKE-PROFIT ATTACHED TO A LIMIT, ACCEPTED, WAITING FOR ITS ORDER'S FILL (signed-trials gate, S2; lot L3): no `oid`
+WAITING_FILL = "waitingForFill"
 
 
 def read_order_answers(response, n: int, *, verb: str = ORDER) -> "list | None":
@@ -256,7 +258,7 @@ def read_order_answers(response, n: int, *, verb: str = ORDER) -> "list | None":
         else None
     if not isinstance(statuses, list) or len(statuses) != n:
         return None
-    return [{"outcome": ACCEPTED, "oid": None} if s == WAITING and verb == ORDER else
+    return [{"outcome": ACCEPTED, "oid": None} if s in (WAITING, WAITING_FILL) and verb == ORDER else
             read_order_answer({"status": "ok", "response": {"type": verb, "data": {"statuses": [s]}}}, verb=verb)
             for s in statuses]
 

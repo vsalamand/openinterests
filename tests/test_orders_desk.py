@@ -13,6 +13,7 @@ import pytest
 from openinterests.orders import relay as RL
 from openinterests.orders import state as ST
 from openinterests.research.momentum_breakout import account_files as af
+from openinterests.research.momentum_breakout import asset_page
 from openinterests.research.momentum_breakout.web_decide import NEW_FIGURES
 from tests.profile_scene import set_profile
 from tests.test_asset_page import _confirmed, scene
@@ -99,9 +100,15 @@ def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_re
     assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
     _as_b(s, s.desk.prepare, "AVAX", {"stop": "9.5"})          # the figures changed: confirmed again
     assert _as_b(s, s.desk.entry_plan, "AVAX", q["id"]) == (None, NEW_FIGURES)
-    _as_b(s, s.desk.prepare, "AVAX", {"kind": "limit", "entry": "10.4"})        # a limit: lot L3
-    q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
-    assert _as_b(s, s.desk.entry_plan, "AVAX", q["id"]) == (None, "Market orders only")
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "limit", "entry": "10.4"})        # a limit, resting until cancelled (L3)
+    v = _as_b(s, s.desk.asset_view, "AVAX")
+    q = v["state"]["figures"]["quote"]
+    assert _as_b(s, s.desk.entry_plan, "AVAX", q["id"])[0] == {
+        "long": True, "qty": str(q["qty"]), "limit": "10.4", "leverage": q["leverage"], "stop": "9.5", "target": "12",
+        "quote": q["id"], "gtc": True}
+    assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""                 # resting: no bound by the book's ask
+    #: ITS ONE UNCOVERED CASE BEHIND THE ⓘ OF ITS ORDER LINE (UX-B1 05), NO END BUT ITS « CANCEL » (§6.7)
+    assert f'data-tip="{asset_page.LIMIT_TIP}"' in v["panel"] and rows(v["panel"])["Order"] == "Good till cancelled"
 
 
 def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path, monkeypatch, sdk_types):
@@ -146,3 +153,40 @@ def test_an_entry_interrupted_with_its_protections_resting_says_so_and_continue_
     own.put(dict(own.sequence(), until=0), was=own.sequence())
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     assert '<em class="amb">Cancel not finished</em>' in panel and 'data-go="place">Continue</button>' in panel
+    assert f'data-tip="Until removed, its stop acts on any AVAX position"' in panel
+
+
+def test_a_signed_limit_reads_on_the_book_then_in_part_then_unprotected_and_pauses_new_orders(tmp_path, monkeypatch,
+                                                                                              sdk_types):
+    """Trading plan, lot L3 (UX-B1 08 « no change », 09, 10): the limit resting, today's order on the book and « Cancel
+    order »; filled in part, today's partial block, its stop waiting for the entry's end and its Target for the full fill,
+    « Cancel the rest »; no stop resting, « Set stop » in its place; and every ticket « New orders paused »."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    c = {k: "0x" + n * 32 for k, n in (("entry", "1"), ("stop", "2"), ("target", "3"))}
+    ST.State(s.root, B, "testnet").set_opened("AVAX", {"stop": "10", "target": "12", "at": 1, "long": True, "gtc": True,
+                                                       "cloids": c, "qty": "2", "limit": "10.2", "leverage": 3})
+    s.hl.resting = {1: {"c": c["stop"], "tpsl": "sl", "px": "10", "b": False, "pos": True},
+                    2: {"c": c["entry"], "px": "10.2", "b": True, "sz": "2", "orig": "2"},
+                    3: {"c": c["target"], "tpsl": "tp", "px": "12", "b": False, "pos": False, "sz": "2", "parent": 2}}
+    panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
+    assert '<div class="sumh">Long · order on the book</div>' in panel and 'data-signed="1"' in panel
+    assert rows(panel) == {"Entry": "$10.200", "Stop": "$10.000", "Target": "$12.000", "RR": "9.0", "Risk": "$0.40",
+                           "Size": "2 AVAX · $20", "Leverage": "3× isolated"}
+    assert 'data-go="cancel-order">Cancel order</button>' in panel
+    s.hl.fill_rest(D("0.5"))
+    panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
+    got = rows(panel)
+    assert '<div class="sumh">Long · partly filled</div>' in panel and got["Order"].startswith("1.5 at $10.200")
+    assert got["Target"] == "$12.000 after the full fill" and f'data-tip="{asset_page.AFTER_ENTRY}"' in panel
+    assert 'data-wz="cancel-rest">Cancel the rest' in panel and 'data-wz="reduce"' not in panel
+    s.hl.fill_rest(D("1.5"))
+    s.hl.resting = {}                                         # its stop removed elsewhere
+    panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
+    assert '<button type="button" class="set" data-menu="stop">Set stop<i>›</i></button>' in panel
+    assert 'data-go="close">Close position</button>' in panel
+    s.hl.position = D(0)
+    s.desk.trading.paused = lambda account: RL.PAUSED          # a position elsewhere without a stop (`Trading.paused`)
+    panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
+    assert '<button type="button" class="go" disabled>New orders paused</button>' in panel
+    assert f'data-tip="{asset_page.NO_STOP}"' in panel
