@@ -226,18 +226,18 @@ def test_close_never_says_closed_while_a_rest_refilled_after_its_cancel_was_refu
     — the removal finds a position again: closed again, « Closed » flat only."""
     placed(s)
     s.hl_.fill_rest(D("0.5"))
-    exchange, state = s.hl_.exchange, {"refuse": True, "filled": False}
+    exchange, refused = s.hl_.exchange, []
 
     def ex(p):
-        if p["action"]["type"] == "cancel" and state["refuse"]:
-            state["refuse"] = False
+        """The rest's cancel refused twice: before the close, then once flat — when the rest fills whole."""
+        rest = next((k for k, v in s.hl_.resting.items() if "orig" in v), None)
+        if p["action"]["type"] == "cancel" and p["action"]["cancels"][0]["o"] == rest and len(refused) < 2:
+            refused.append(p)
             s.hl_.sent.append(p)
+            if len(refused) == 2:
+                s.hl_.fill_rest(D("1"))
             return {"status": "ok", "response": {"type": "cancel", "data": {"statuses": [{"error": "Busy."}]}}}
-        got = exchange(p)
-        if p["action"].get("grouping") == "na" and not state["filled"]:
-            state["filled"] = True
-            s.hl_.fill_rest(D("1"))                         # the rest fills once the position is flat
-        return got
+        return exchange(p)
     s.hl_.exchange = ex
     assert run(s, "close") == (200, {"done": True, "say": "Closed"})
     assert s.hl_.position == 0 and s.hl_.resting == {} and kinds(s).count("order/na") == 2
