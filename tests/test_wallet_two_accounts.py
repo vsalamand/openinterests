@@ -1,8 +1,9 @@
 """TWO ACCOUNTS IN ONE BROWSER, AND THE SCREENS THAT ASK « CONNECT » (plan A5, lot L4; beta Mainnet mandate §11.1).
 
 The stack: an asset scene whose trader is A (an order possible on AVAX, its Profile, its follows and Markets' words of
-its own), the shipped dashboard's server in « session » mode in front of the real desk; the sign-in's recovery the
-strict test table, the wallet the fake one (`tests/fake_wallet.py`). The browser keeps its back-forward cache, as a
+its own), the shipped dashboard's server in « session » mode in front of the real desk, signed trading configured as the
+beta has it (trading plan, lot L2: any other account its own ticket, over Hyperliquid's double); the sign-in's recovery
+the strict test table, the wallet the fake one (`tests/fake_wallet.py`). The browser keeps its back-forward cache, as a
 user's does; the pages of an account are `no-store`, which Chromium does not keep there (measured: `persisted` false):
 the back button gives back a new load, judged as it shows."""
 from __future__ import annotations
@@ -47,6 +48,11 @@ def scene(tmp_path, monkeypatch, sdk_types):
         _a_s_own_files(s.root)
     site = _serve_local().prepare(tmp_path / "data", origin)
     s.desk.signin = TableSignIn(origin)                     # test code, in its own process (plan A5 §8, I3)
+    #: SIGNED TRADING, AS THE BETA SERVES IT (trading plan, lot L2): B, any account but the trader's, gets its own ticket
+    #: — A's path stays the trader's (independent review of UX-B2: B was left without a ticket nor Portfolio)
+    from openinterests.orders import relay
+    from tests.test_orders_relay import Hyperliquid
+    s.desk.trading = relay.Trading(s.desk.service._momentum, net="testnet", signer=origin, hl=Hyperliquid(), desk=s.desk)
     server = W.serve(s.desk, api)
     dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),
                              "--port", str(port), "--api", str(api), "--strategies", "9"], env={**os.environ, **env})
@@ -185,12 +191,42 @@ def test_a_price_menu_open_on_the_trader_s_asset_page_is_masked_with_it(scene, b
     assert not p.is_visible("body > .pm")
 
 
+#: THE CHIP'S GREEN DOT: « To set », the account's risk profile below its three settings (`ui.account_chip`; Portfolio
+#: mandate rev. 3 §1.2) — its menu then leads to Set my risk
+def _dot(p) -> "tuple[bool, bool]":
+    """(the chip's green dot, its menu's « Set my risk »)."""
+    return tuple(p.evaluate("() => { const m = document.getElementById('oiacct');"
+                            " return [!!document.querySelector('.top .achip .odot'),"
+                            " !!(m && m.content && m.content.querySelector('.arisk'))]; }"))
+
+
+def _b_usable(p, scene, width):
+    """B's asset page at `width` (independent review of UX-B2): B's chip, its green dot (B's risk profile, 0 of 3), its
+    own ticket — its first step « Enable trading », B's agent never approved —, its Portfolio tab; and its Portfolio's
+    page of its own, Risk: B's, nothing set, « Set my risk »."""
+    p.set_viewport_size({"width": width, "height": 900})
+    p.goto(scene.origin + "/asset/avax/")
+    _chip_of(p, B)
+    _ticket(p, "Enable trading")
+    assert p.is_visible(f'{"nav.desk" if width > 600 else "nav.tabs"} a:text-is("Portfolio")') and _dot(p) == (True, True)
+    if os.environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{os.environ['OI_SHOTS']}/b-asset-{width}.png")
+    p.goto(scene.origin + "/portfolio/risk/")
+    _chip_of(p, B)
+    p.wait_for_selector('.page a:text-is("Set my risk")', timeout=10000)
+    assert _dot(p) == (True, True) and "Trading capital" in _shown(p)
+    assert not [m for m in MARKS_OF_A if m in _shown(p)]
+    if os.environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{os.environ['OI_SHOTS']}/b-risk-{width}.png")
+
+
 @pytest.mark.journey
 def test_two_accounts_in_one_browser_b_sees_nothing_of_a_and_a_finds_its_own_again(scene, browser):
     """§11.1 of the mandate: A with what exists — its Profile, its asset page and ticket, its follow, Markets' words,
     its choices kept in the browser —; a second tab; there, the wallet passes to B. Nothing of A on screen, none of A's
     keys read, A's address nowhere in the browser's storage nor in any response received once A's session closed; A's
-    tab and the page its back button gives back show nothing of A; back to A, A's own values."""
+    tab and the page its back button gives back show nothing of A, and B can use them (independent review of UX-B2): its
+    own ticket, its Portfolio tab, its own Risk; back to A, A's own values."""
     c = _context(browser, scene, [A])
     got, judged = [], [False]
 
@@ -207,6 +243,7 @@ def test_two_accounts_in_one_browser_b_sees_nothing_of_a_and_a_finds_its_own_aga
     _signed_in(p, A)
     p.goto(scene.origin + "/asset/avax/")
     _ticket(p, "Place order")
+    assert _dot(p) == (False, False)                                    # A's risk profile: its three settings set
     p.goto(scene.origin + "/portfolio/risk/set/")
     p.fill("input", "73519")
     p.click("text=Continue")
@@ -229,7 +266,14 @@ def test_two_accounts_in_one_browser_b_sees_nothing_of_a_and_a_finds_its_own_aga
     p.wait_for_function("() => document.querySelector('.top .achip') && !document.documentElement.classList"
                         ".contains('oi-closed')", timeout=10000)
     _chip_of(p, B)                                                      # B's chip there, never a ticket of A's
-    assert early and p.url == scene.origin + "/asset/avax/" and not p.query_selector("#oiprep")
+    assert early and p.url == scene.origin + "/asset/avax/"
+    #: B USABLE THERE (independent review of UX-B2): its own ticket, its Portfolio tab and page — at a phone's width too
+    _ticket(p, "Enable trading")
+    _b_usable(p, scene, 1280)
+    _b_usable(p, scene, 400)
+    p.set_viewport_size({"width": 1280, "height": 900})
+    p.goto(scene.origin + "/asset/avax/")
+    _ticket(p, "Enable trading")
     for page in (p, q):
         shown, stored = _shown(page), _stored(page)
         assert not [m for m in MARKS_OF_A if m in shown or m in stored or m in stored.lower()], (page.url, shown[:300])
@@ -244,5 +288,6 @@ def test_two_accounts_in_one_browser_b_sees_nothing_of_a_and_a_finds_its_own_aga
     p.goto(scene.origin + "/portfolio/risk/set/")
     _chip_of(p, A)
     p.wait_for_function("() => /^73,?519$/.test((document.querySelector('input') || {}).value || '')")
+    assert _dot(p) == (False, False)
     part = p.evaluate("fetch('/api/account/part', {cache: 'no-store'}).then(r => r.json())")
     assert part["account"] == A.lower() and part["markets"]["states"] == {"COINA": "a-only-word"}
