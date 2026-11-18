@@ -101,6 +101,58 @@ def test_i1_nothing_is_relayed_that_its_signer_was_not_given(s):
     assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": _forged(s, x["id"])})[0] == 409 and s.hl_.sent == []
 
 
+@pytest.mark.parametrize("case", ("the stop gone", "a position opened elsewhere", "another market unprotected"))
+def test_i1_an_entry_checked_at_its_fetch_is_checked_again_at_its_relay_never_posted_by_us_once_refused(s, case):
+    """Codex adversarial review of bf7fd6fa: the checks moved to the fetch, a stop removed or a position opened between
+    the signer's fetch and the relay was posted. What Hyperliquid holds checked again at the relay (the desk's own checks
+    at the fetch only, asked once): refused, nothing posted by us — the signature is the page's, so the step stays in
+    flight until its expiry, then is read back: what was placed removed, its reason said."""
+    step(s, "enter"), step(s, "enter")
+    x = call(s, RL.PREPARE_PATH, ENTER)[1]
+    assert fetch(s, x["id"])[0] == 200
+    if case == "the stop gone":
+        s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v["tpsl"] != "sl"}
+    elif case == "a position opened elsewhere":
+        s.hl_.position, s.hl_.entry = D("1"), D("10.5")
+    else:
+        s.paused = lambda account: RL.PAUSED
+    s.hl_.sent.clear()
+    status, r, _h = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
+    assert status == 200 and 0 < r["wait"] <= 26_000 and s.hl_.sent == [] and s.desk.asked == [("AVAX", "q1")]
+    if case == "a position opened elsewhere":
+        return                                                 # read back: a position — never said « not placed »
+    s.clock_.t += 27
+    said = {"the stop gone": "Not placed", "another market unprotected": RL.PAUSED}[case]
+    assert run(s, "enter", gid=GID) == (200, {"done": True, "say": said})
+    assert s.hl_.position == 0 and s.hl_.resting == {} and "order/na" not in [
+        p["action"]["type"] + "/" + p["action"].get("grouping", "") for p in s.hl_.sent]
+
+
+def test_i1_a_close_stale_at_its_relay_is_not_posted_and_closes_what_is_held_after(s):
+    s.hl_.position, s.hl_.entry = D("2"), D("10.5")
+    x = call(s, RL.PREPARE_PATH, dict(ENTER, gesture="close", gid="e" * 32))[1]
+    assert fetch(s, x["id"])[0] == 200
+    s.hl_.position = D("0.4")                                  # sold elsewhere between the fetch and the relay
+    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0 and s.hl_.sent == []
+    s.clock_.t += 27
+    assert run(s, "close", gid="e" * 32) == (200, {"done": True, "say": "Closed"})
+    assert [p["action"]["orders"][0]["s"] for p in s.hl_.sent] == ["0.4"]
+
+
+@pytest.mark.parametrize("case", ("the leverage changed", "a sequence under way"))
+def test_i1_a_standalone_leverage_is_given_only_while_it_is_still_the_one_held(s, case):
+    """Codex adversarial review of bf7fd6fa: the first signed action (the leverage as held, re-sent) was given without
+    any check — prepared at 5× cross, changed in Hyperliquid's app, the old one signed and posted by the page would put
+    it back. Given only while still held, and never beside a sequence under way."""
+    ident = call(s, RL.PREPARE_PATH, {"coin": "AVAX"})[1]["id"]
+    if case == "the leverage changed":
+        s.hl_.leverage = {"type": "isolated", "value": 2}
+    else:
+        assert call(s, RL.PREPARE_PATH, ENTER)[0] == 200          # begun, nothing sent: the leverage still held
+    status, got, _h = fetch(s, ident)
+    assert status == 404 and "action" not in got
+
+
 def test_i1_an_entry_whose_checks_fail_is_never_given_to_sign_what_was_placed_removed(s):
     step(s, "enter"), step(s, "enter")
     s.desk.why = "Not placed — the idea ended"

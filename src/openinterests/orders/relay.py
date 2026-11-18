@@ -775,6 +775,13 @@ class Trading:
                 return 200, {"wait": seq["until"] + GRACE_MS - now}, []
             f = self._facts(account, seq["coin"])
             new, say = S.after(seq, None, f)
+            if seq.get("why") and seq["step"] == S.ENTRY:
+                #: AN ENTRY REFUSED AT ITS RELAY, NEVER POSTED BY US (`_relay_step`): not placed, its reason said — never
+                #: « Not filled »; placed after all (its signature posted by the page), what Hyperliquid holds
+                if new is not None and new["step"] == S.UNPROTECT:
+                    new = dict(new, say=seq["why"])
+                elif new is None and say not in S.PLACED:
+                    say = seq["why"]
             status, out, _h = self._put(own, new, seq, say, f)
             if status != 200 or out.get("done"):
                 return status, out, []
@@ -848,18 +855,37 @@ class Trading:
         likewise; every other step read again — what is held now calls for this very action, else nothing is given (the
         page asks its next step again, prepared on what is read then). Passed, the sequence marked sent BEFORE the action
         leaves: a step prepared again waits for its expiry and its read-back (`_step`)."""
-        from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
-        account, own = p["account"], self._state(p["account"])
+        own = self._state(p["account"])
         seq = own.sequence()
         self._step_named(p["step"], seq and seq["kind"])
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return "Refused."
+        why, become = self._refusal(p, seq)
+        if why:
+            if become is not None:
+                new, say, f = become
+                self._put(own, new, seq, say, f)
+            return why
+        if not own.put(dict(seq, sent=True), was=seq):
+            return ONE_AT_A_TIME
+        return ""
+
+    def _refusal(self, p, seq, *, desk: bool = True) -> tuple:
+        """`(why, what the sequence becomes)`: why the step may not go now — "" when it may —, and then `(new, say, f)`,
+        or None when it stays as it is (another step is due: prepared anew on the next ask). Read when the signer fetches
+        it, and again at its relay (Codex adversarial review of bf7fd6fa: a stop removed between the two) — there on
+        what Hyperliquid holds only (`desk=False`): the desk's own checks of an entry (the idea alive, the order sendable
+        on the book), its slowest phase, were replayed at the fetch, a signature's round trip before."""
+        from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
+        account = p["account"]
         if p["step"] == S.ENTRY:
             #: ITS FACTS READ WHILE THE DESK REPLAYS ITS CHECKS (L3 + L4 scene: 4.3 s for this relay, read after read)
             with self._tagged("checks"):
                 facts = self._facts(account, p["coin"], later=True)
-            with self._phase("desk.entry_still"):
-                why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"
+            why = ""
+            if desk:
+                with self._phase("desk.entry_still"):
+                    why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"
             f = facts()
             listed = {o["cloid"]: o for o in f["listed"].values()}
             #: ITS STOP AND TARGET STILL RESTING AS THE POSITION'S, ITS LEVERAGE STILL THE ONE SET (Codex adversarial review
@@ -877,8 +903,7 @@ class Trading:
                 why = self.paused(account)
             if why:
                 new, say = S.undo(seq, f, why)
-                self._put(own, new, seq, say or why, f)
-                return why
+                return why, (new, say or why, f)
         elif p["step"] == S.MODIFY and seq.get("order"):
             #: « MODIFY ORDER » IS AN ENTRY'S CHANGE: none given once entries are paused (§6.6) — stopped where it stands,
             #: within the risk confirmed; NONE ONCE A PART FILLED (Codex adversarial review of 6e8b1a89: the limit
@@ -887,16 +912,13 @@ class Trading:
             with self._tagged("checks"):
                 f = self._facts(account, p["coin"])
             if self.paused(account):
-                self._put(own, None, seq, PAUSED)
-                return PAUSED
+                return PAUSED, (None, PAUSED, None)
             if f["position"]:
                 new, say = S.ready(seq, f)
-                self._put(own, new, seq, say, f)
-                return "Filled meanwhile"
+                return "Filled meanwhile", (new, say, f)
             if seq["mods"][seq["i"]]["role"] != "target" and not S.bounded(seq, f):
                 new, say = S.stopped(seq)
-                self._put(own, new, seq, say, f)
-                return say
+                return say or "Stopped", (new, say, f)
         if not S.fixed(seq):
             #: EVERY STEP READ AGAIN BEFORE IT IS GIVEN (the next one prepared on the previous relay's read-back): what is
             #: held now calls for this very action, else nothing is given — the page asks again, the step that is due
@@ -905,19 +927,25 @@ class Trading:
             with self._tagged("checks"):
                 f = self._facts(account, p["coin"])
             if not S.still(seq, p["action"], f):
-                return "Changed."
-        if not own.put(dict(seq, sent=True), was=seq):
-            return ONE_AT_A_TIME
-        return ""
+                return "Changed.", None
+        return "", None
 
     def _relay_step(self, p, sig, account, own, key, mine) -> tuple:
         """A STEP RELAYED: in flight since its signer fetched it (`_serve_step`: its checks passed then, the sequence
-        marked sent before it was given) and still its sequence's current one — posted; each order's outcome read."""
+        marked sent before it was given) and still its sequence's current one; ITS CHECKS READ AGAIN (Codex adversarial
+        review of bf7fd6fa) — refused, nothing posted by us: its signature is the page's, so the step stays in flight
+        until its expiry, then is decided on what Hyperliquid holds (`_step`), its reason kept; else posted, each order's
+        outcome read."""
         seq = own.sequence()
         self._step_named(p["step"], seq and seq["kind"])
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) \
                 or not seq.get("sent"):
             return 409, {"say": "Refused."}, []
+        why, _become = self._refusal(p, seq, desk=False)
+        if why:
+            _log.info("orders %s relay %s: not posted, %s", account[:10], seq["kind"], why)
+            own.put(dict(seq, why=why), was=seq)
+            return 200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, []
         sent = seq
         a = p["action"]
         try:
@@ -977,6 +1005,17 @@ class Trading:
                       clock.step, 404 if why else 200, "refused" if why else "given", clock.line())
             if why:
                 _log.info("orders %s prepared %s: not given, %s", p["account"][:10], clock.kind or "", why)
+                return 404, {"say": "Not prepared."}, cors
+        else:
+            #: THE FIRST SIGNED ACTION, THE LEVERAGE AS HELD RE-SENT (Codex adversarial review of bf7fd6fa): given only
+            #: while Hyperliquid still holds it — never one that would put back a leverage changed since — and never
+            #: beside a sequence under way
+            try:
+                with self.reading():
+                    held = self._leverage(p["account"], p["coin"])[1:]
+            except (OSError, KeyError, TypeError, ValueError, StopIteration):
+                held = None
+            if held != (p["action"]["leverage"], p["action"]["isCross"]) or self._state(p["account"]).sequence():
                 return 404, {"say": "Not prepared."}, cors
         return 200, {"account": p["account"], "agent": p["agent"], "action": p["action"], "nonce": p["nonce"],
                      "expiresAfter": p["end"], "isMainnet": self.net == "mainnet"}, cors

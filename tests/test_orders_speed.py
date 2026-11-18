@@ -75,9 +75,10 @@ def test_a_failed_read_among_them_is_never_a_fact():
 
 def test_a_change_of_three_steps_is_one_preparation_then_three_relays_each_answering_the_next_step(s):
     """« Modify order », the stop moved away (three signed steps; the Testnet rehearsal of 2026-11-18: 10.3 s): the press
-    reads the facts once; each relay reads them before its send (its checks) and after it (its read-back), and answers
-    the next step prepared on that read-back — no preparation asked between two relays (before: one more round trip and
-    one more read a step), none after the last: its relay says the end."""
+    reads the facts once; each step reads them when its signer fetches it and again at its relay (its checks: security
+    review 2026-11-18, I1, and Codex's review of bf7fd6fa — one batch of reads more a step, sent together) and after its
+    send (its read-back), and its relay answers the next step prepared on that read-back — no preparation asked between
+    two relays, none after the last: its relay says the end."""
     placed(s)
     s.reads_.clear()
     status, x = _prepare(s, "modify", key="stop", price="9.9")
@@ -89,7 +90,7 @@ def test_a_change_of_three_steps_is_one_preparation_then_three_relays_each_answe
         assert status == 200
         relays.append(sorted(s.reads_))
     assert x == {"done": True, "say": "Order updated"} and len(relays) == 3
-    assert relays == [sorted(list(FACTS) * 2)] * 3
+    assert relays == [sorted(list(FACTS) * 3)] * 3
 
 
 def test_a_read_made_before_a_send_is_never_its_read_back(s):
@@ -125,7 +126,8 @@ def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_sen
     s.reads_.clear()
     status, r = _relay(s, x)
     assert (status, r) == (200, {"done": True, "say": None}) and s.hl_.position > 0
-    assert sorted(s.reads_) == sorted(list(FACTS) * 2 + ["clearinghouseState", "frontendOpenOrders"])
+    #: at the fetch (beside the desk's checks, the pause after them), again at the relay, then the read-back
+    assert sorted(s.reads_) == sorted(list(FACTS) * 3 + ["clearinghouseState", "frontendOpenOrders"] * 2)
 
 
 def test_an_entry_is_never_sent_once_another_market_lost_its_stop_during_the_desk_s_checks(s):
@@ -205,9 +207,9 @@ def test_each_prepare_and_each_relay_says_its_phases_in_one_line(s, caplog):
     assert "∥4" in prep and all(k in prep for k in FACTS)
     assert " prepared modify step=modify 200 given " in served and "read:checks@" in served and "state.put@" in served
     assert " relay modify step=modify 200 next " in relay
-    for phase in ("recover@", "exchange@", "read:readback@", "state.put@"):
+    for phase in ("recover@", "read:checks@", "exchange@", "read:readback@", "state.put@"):
         assert phase in relay, (phase, relay)
-    assert "read:checks@" not in relay and relay.index("exchange@") < relay.index("read:readback@")
+    assert relay.index("read:checks@") < relay.index("exchange@") < relay.index("read:readback@")
     assert x["id"] not in prep + served + relay and "0x9" not in relay.replace(A[:10], "")
 
 
