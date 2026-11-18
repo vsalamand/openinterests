@@ -1,8 +1,11 @@
 // THE SIGNER (trading plan, lot L1; beta Mainnet mandate rev. 3 §5) — source of src/openinterests/orders/signer/signer.js,
 // bundled once by build.sh. It runs on its own origin (OI_SIGNER_ORIGIN), in an invisible iframe of our pages, and keeps
 // one agent key per account in ITS OWN localStorage, under a mark of the account (SHA-256, truncated), never the address.
-// No message returns the key. Two messages, from the app's origin only (any other: silence):
-//   address {account, create}  the agent's address of this account (made at the first « Enable trading »), or null
+// No message returns the key. Three messages, from the app's origin only (any other: silence):
+//   address {account}          the address of this browser's agent key for the account, or null — never a key made
+//   renew {account}            at « Enable trading »: a NEW key for the account, the one held before replaced; its address
+//                              (trading plan rev. 2 §3: the approval replaces the former agent under the same name — an
+//                              agent's address is never approved again once replaced)
 //   sign {account, prep, shown} fetches THE ACTION OUR SERVER PREPARED under `prep` (one use, 30 s, the live session's),
 //                              checks it, computes its hash itself and signs: {r, s, v}
 // (« erase », the key forgotten by « Disable trading », comes with lot L6.)
@@ -21,10 +24,14 @@ const MAX_LIFE_MS = 30000, NONCE_SLACK_MS = 60000;
 const ADDRESS = /^0x[0-9a-f]{40}$/, ID = /^[0-9a-f]{32}$/;
 
 const slot = (account) => "oi.agent." + bytesToHex(sha256(utf8ToBytes(account))).slice(0, 16);
-function key(account, create) {
-  let hex = localStorage.getItem(slot(account));
-  if (!hex && create) localStorage.setItem(slot(account), (hex = bytesToHex(secp256k1.utils.randomSecretKey())));
+function key(account) {
+  const hex = localStorage.getItem(slot(account));
   return hex ? hexToBytes(hex) : null;
+}
+function renew(account) {
+  const sk = secp256k1.utils.randomSecretKey();
+  localStorage.setItem(slot(account), bytesToHex(sk));
+  return sk;
 }
 const addressOf = (sk) => "0x" + bytesToHex(keccak_256(secp256k1.getPublicKey(sk, false).slice(1)).slice(-20));
 
@@ -78,7 +85,7 @@ const digest = (hash) => keccak_256(concatBytes(Uint8Array.of(0x19, 0x01), DOMAI
 
 async function sign(msg) {
   if (!ADDRESS.test(msg.account) || typeof msg.prep !== "string" || !ID.test(msg.prep)) throw new Error("bad request");
-  const sk = key(msg.account, false);
+  const sk = key(msg.account);
   if (!sk) throw new Error("no key");
   const res = await fetch(APP + "/api/orders/prepared?id=" + msg.prep, { credentials: "omit", cache: "no-store" });
   if (!res.ok) throw new Error("not prepared");
@@ -102,9 +109,9 @@ window.addEventListener("message", async (event) => {
   if (msg === null || typeof msg !== "object") return;
   const reply = { id: msg.id, ok: false };
   try {
-    if (msg.type === "address") {
+    if (msg.type === "address" || msg.type === "renew") {
       if (!ADDRESS.test(msg.account)) throw new Error("bad account");
-      const sk = key(msg.account, msg.create === true);
+      const sk = msg.type === "renew" ? renew(msg.account) : key(msg.account);
       reply.result = sk ? addressOf(sk) : null;
     } else if (msg.type === "sign") reply.result = await sign(msg);
     else throw new Error("unknown message type");

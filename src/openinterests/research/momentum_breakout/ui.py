@@ -1116,6 +1116,25 @@ function again(){[0,2000,6000].forEach(function(ms){setTimeout(function(){
 var DONE=["Closed","Cancelled","Stop set","Stop updated","Target updated","Order updated","Reduced"];
 function say(t){if(t&&window.oiUI&&window.oiUI.toast)window.oiUI.toast(DONE.indexOf(t)>=0,t,"");}
 var BUSY={enter:"Placing order…",close:"Closing…",cancel:"Cancelling…",stop:"Setting stop…"};
+//: THIS BROWSER'S KEY (trading plan rev. 2 §3: « a second browser enabling trading replaces the first browser's agent »;
+//: mandate §5): the server records the account enabled, yet the key lives in ONE browser's signer. Asked at the ticket's
+//: first drawing, and at every gesture before anything is prepared (`oiWallet.keyed`, `run`): none here, or not the agent
+//: recorded — the ticket's « Place order » is « Enable trading », its sheet 03 approving a new key (as the server's own
+//: drawing, `asset_page`: the same button, in the same place); every redraw of the ticket keeps it so until enabled here.
+//: Unanswered: the ticket as drawn, each gesture checking again
+var NOKEY=false,ASKED=false;
+function enableShown(){[].forEach.call(document.querySelectorAll('#oiprep[data-signed] [data-go="place"]'),function(b){
+  var w=b.closest(".decide"),y=w&&w.querySelector(".why");if(y)y.remove();b.setAttribute("data-go","enable");
+  b.removeAttribute("data-quote");b.disabled=false;b.textContent="Enable trading";});}
+function keyed(){if(ASKED)return;ASKED=true;window.oiWalletLoad(function(){window.oiWallet.keyed().then(function(ok){
+    NOKEY=!ok;if(NOKEY)enableShown();},function(){ASKED=false;});},function(){ASKED=false;});}
+function drawn(){if(!document.querySelector('#oiprep[data-signed] [data-go="place"]'))return;if(NOKEY)enableShown();else keyed();}
+if(window.MutationObserver)new MutationObserver(drawn).observe(document.documentElement,{childList:true,subtree:true});
+drawn();
+//: ENABLED HERE: the ticket read again, « Place order » the server's
+function enabled(){NOKEY=false;again();}
+//: A GESTURE REFUSED FOR WANT OF A KEY: nothing sent; the ticket's « Enable trading », its sheet opened
+function toEnable(coin){NOKEY=true;enableShown();window.oiWallet.enable(coin,enabled);}
 //: ONE GESTURE AT A TIME ON THE PAGE TOO: none pressed while one is under way (the server refuses it as well)
 function busy(){var P=document.getElementById("oiprep");return !!P&&P.getAttribute("aria-busy")==="true";}
 //: `row`: A PRICE CHANGED BY ITS WINDOW (« Move stop », « Move target », « Modify order »; Vincent: « Ça n'aide pas de
@@ -1126,10 +1145,12 @@ function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),
   if(row)g.classList.add("oiwait");else g.innerHTML='<span class="oisp"></span>'+(BUSY[gesture]||word);
   //: NO READ DRAWN FROM ITS FIRST STEP ON — the wallet's module loaded: unloaded, nothing runs and nothing is held
   window.oiWalletLoad(function(){if(S)S.start();window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price,extra)
-    .then(function(t){return t;},function(e){return {no:e&&e.message||"Not done"};}).then(function(t){
+    //: ITS FAILURE IN THE PRODUCT'S WORDS (the server's `say`), never a developer's text; no usable key: « Enable trading »
+    .then(function(t){return t;},function(e){return e&&e.enable?{enable:true}:{no:e&&e.say||"Not done"};}).then(function(t){
       //: ITS END SAID ONCE THE VIEW READ AFTER IT IS DRAWN (`asset_page`, `oiSigned.end`) — the block it replaces gone
       if(!S){again();return t;}
-      return S.end().then(function(){return t;});}).then(function(t){back();say(t&&t.no?t.no:t);if(window.oiNoStop)window.oiNoStop();});},back);
+      return S.end().then(function(){return t;});}).then(function(t){back();
+        if(t&&t.enable)return toEnable(P.dataset.coin);say(t&&t.no?t.no:t);if(window.oiNoStop)window.oiNoStop();});},back);
   function back(){P.removeAttribute("aria-busy");
     if(g.isConnected){g.classList.remove("oiwait");if(!row)g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}}}
 //: CLOSE, ITS REVIEW FIRST, as today's (its rows the server's, `data-oi-close`)
@@ -1172,7 +1193,7 @@ document.addEventListener("click",function(e){var g=e.target.closest&&e.target.c
   "#oiprep[data-signed] [data-wz]"),go=g&&(g.dataset.go||g.dataset.wz);
   if(!g||["enable","place","close","cancel-order","cancel-rest"].indexOf(go)<0)return;e.stopPropagation();e.preventDefault();
   if(g.disabled||g.hasAttribute("aria-busy")||go!=="enable"&&busy())return;
-  if(go==="enable")return window.oiWalletLoad(function(){window.oiWallet.enable(g.closest("#oiprep").dataset.coin,again);});
+  if(go==="enable")return window.oiWalletLoad(function(){window.oiWallet.enable(g.closest("#oiprep").dataset.coin,enabled);});
   //: « CANCEL ORDER », « CANCEL THE REST » (lot L3, §6.4): one gesture, the server's sequence decides by what is filled
   if(go==="close")return review(g);run(g,go==="place"?"enter":go.indexOf("cancel")===0?"cancel":go);},true);})();
 """

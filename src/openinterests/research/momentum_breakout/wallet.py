@@ -203,12 +203,14 @@ function sheet(){if(EM)return;EM=document.createElement("div");EM.className="psh
   [".scrim",".x",".ex"].forEach(function(s){EM.querySelector(s).onclick=unsheet;});
   EM.querySelector(".eg").onclick=enable;document.body.appendChild(EM);}
 function unsheet(){if(EM&&!EB){EM.remove();EM=null;}}
-//: « ENABLE TRADING »: the key made in the signer, its approval signed by the wallet, read back at Hyperliquid — then
-//: enabled, said at once (Codex adversarial review of 567ebbce: an approved agent is never hidden by what follows).
+//: « ENABLE TRADING »: A NEW KEY made in the signer, the one this browser held replaced (trading plan rev. 2 §3: a second
+//: browser enabling trading replaces the first one's agent, under the same name; an agent's address never approved again
+//: once replaced), its approval signed by the wallet, read back at Hyperliquid — then enabled, said at once (Codex
+//: adversarial review of 567ebbce: an approved agent is never hidden by what follows).
 //: Refused in the wallet (4001): the sheet stays, nothing said; any other failure: « Trading not enabled »
 function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document.createElement("span");sp.className="oisp";
   g.disabled=true;g.insertBefore(sp,g.firstChild);
-  ask({type:"address",account:J.account,create:true}).then(function(a){return post("/api/orders/agent/approval",{agent:a});})
+  ask({type:"renew",account:J.account}).then(function(a){return post("/api/orders/agent/approval",{agent:a});})
   .then(json).then(approve).then(function(x){J.agent=x.agent;EB=false;unsheet();if(DONE)DONE();first();})
   .catch(function(e){EB=false;sp.remove();g.disabled=false;if(window.console)console.info("oi-wallet: trading not enabled",e&&e.message);
     if(code(e)!==4001)toast("Trading not enabled");});}
@@ -221,20 +223,34 @@ function first(){var id;post("/api/orders/prepare",{coin:COIN}).then(json)
 //: A GESTURE SIGNED HERE (trading plan, lot L2): the account's sequence until it ends — each step prepared by our
 //: server, its action fetched and checked by the signer, signed, relayed; an answer unread waits for its expiry. Its end
 //: said (« Not filled », « Closed »…), nothing when the position is open
+//: THIS BROWSER'S KEY, USABLE (trading plan rev. 2 §3; mandate §5: erasing it here never revokes it): the address of the
+//: key its signer holds for the account — asked, never made — and the agent the server records, read anew, never the
+//: one kept, are the same. None held, or another (another browser enabled since): false — « Enable trading »
+function keyed(){JP=null;return agent().then(function(j){var a=j.agent&&j.agent.address;if(!a)return false;
+  return ask({type:"address",account:j.account}).then(function(k){return !!k&&k===String(a).toLowerCase();});});}
+//: A GESTURE WITHOUT A USABLE KEY: refused, the page offers « Enable trading » — never the signer's words
+function nokey(){var e=new Error("Enable trading");e.enable=true;return e;}
+//: WHAT THE PAGE MAY SAY OF A GESTURE'S FAILURE: the server's words (`say`), else « Not done » — never a developer's text
+function said(t){var e=new Error(t);e.say=t;return e;}
 function sleep(ms){return new Promise(function(ok){setTimeout(ok,Math.min(Math.max(ms,0),31000));});}
-function answer(r){return r.json().catch(function(){return {};}).then(function(j){if(r.ok)return j;var e=new Error(j.say||"Not done");
-  e.status=r.status;throw e;});}
+function answer(r){return r.json().catch(function(){return {};}).then(function(j){if(r.ok)return j;
+  var e=j.enable?nokey():said(j.say||"Not done");e.status=r.status;throw e;});}
 function run(coin,gesture,quote,price,extra){var n=0,gid=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){
-  return (b<16?"0":"")+b.toString(16);}).join("");return agent().then(function step(){if(++n>24)throw new Error("Not done");
+  return (b<16?"0":"")+b.toString(16);}).join("");
+  function step(){if(++n>24)throw said("Not done");
   return post("/api/orders/prepare",Object.assign({coin:coin,gesture:gesture,quote:quote,price:price,gid:gid},extra||{}))
     .then(answer).then(function(x){
     if(x.done)return x.say||"";if(x.wait)return sleep(x.wait).then(step);
-    return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown}).then(function(sig){
+    return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown}).catch(function(e){
+      //: THE KEY GONE OR REPLACED SINCE THE PRESS (another browser enabled meanwhile): nothing signed — « Enable trading »
+      throw /^(no key|another agent)$/.test(e&&e.message)?nokey():e;}).then(function(sig){
       return post("/api/orders/relay",{id:x.id,signature:sig}).then(answer).then(function(r){
         return r.done?r.say||"":r.wait?sleep(r.wait).then(step):step();},
         //: A RELAY UNANSWERED OR REFUSED: the next step is the server's to decide, never assumed
-        function(){return sleep(1000).then(step);});});});});}
-window.oiWallet={open:open,watch:watch,signOut:signOut,enable:enableIn,run:run};})();
+        function(){return sleep(1000).then(step);});});});}
+  //: THE KEY CHECKED BEFORE ANYTHING IS PREPARED (trading plan rev. 2 §3): none usable here, nothing asked of the server
+  return keyed().then(function(ok){if(!ok)throw nokey();return step();});}
+window.oiWallet={open:open,watch:watch,signOut:signOut,enable:enableIn,run:run,keyed:keyed};})();
 """
 
 

@@ -133,6 +133,93 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
     assert _me(p) == B.lower() and len(stack.hl.sent) == 2              # nothing more sent by the reload
 
 
+ENABLED = (f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Enable trading' && "
+           "b.dataset.go === 'enable' && !b.disabled; })")
+DEV = ("no key", "another agent", "signer", "status ")
+
+
+def _orders(p):
+    """Every call the page makes to the desk's trading routes, in order."""
+    seen = []
+    p.on("request", lambda r: seen.append(r.url.split("?")[0].rsplit("/api/orders/", 1)[-1])
+         if "/api/orders/" in r.url else None)
+    return seen
+
+
+def _no_developer_text(p):
+    said = " ".join(p.evaluate("[...document.querySelectorAll('.oitoast')].map(t => t.innerText)"))
+    assert not any(w in said for w in DEV), said
+
+
+def test_a_second_browser_without_the_key_says_enable_trading_and_its_approval_replaces_the_agent(stack, browser):
+    """Trading plan rev. 2 §3 (« a second browser enabling trading replaces the first browser's agent »), mandate §5:
+    the account enabled from a first browser, a second one — its signer's storage empty — opens the asset: the server
+    records the account enabled, yet its ticket says « Enable trading », never « Place order », and nothing is prepared
+    nor sent. Pressed: sheet 03, the wallet's approval of a NEW key under the same name, the agent recorded replaced."""
+    p1 = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    first = ST.State(stack.root, B, "testnet").agent()["address"]
+    p1.wait_for_function(PLACE, timeout=15000)
+    p2 = _open(browser, stack, 1280)
+    calls = _orders(p2)
+    p2.goto(stack.origin + "/asset/avax/")
+    p2.wait_for_function(ENABLED, timeout=15000)
+    p2.wait_for_timeout(1500)                                  # the page's reads settled: still « Enable trading »
+    assert p2.evaluate(ENABLED) and not p2.query_selector('#oiprep [data-go="place"]')
+    assert stack.hl.sent == [] and not {"prepare", "relay"} & set(calls)
+    p2.click(GO)
+    p2.wait_for_selector(".oien .pbox")
+    p2.click(".oien .eg")
+    p2.wait_for_function(PLACE, timeout=15000)
+    for _ in range(100):
+        if len(stack.hl.sent) == 2:
+            break
+        p2.wait_for_timeout(100)
+    approve = stack.hl.sent[0]["action"]
+    assert approve["type"] == "approveAgent" and approve["agentName"].startswith("openinterests valid_until ")
+    second = ST.State(stack.root, B, "testnet").agent()["address"]
+    assert approve["agentAddress"] == second != first
+    assert [a["address"] for a in stack.hl.agents] == [second]           # the same name: the first agent replaced
+    _no_developer_text(p2)
+
+
+def test_a_key_another_browser_replaced_is_never_used_its_press_leads_to_enable_trading(stack, browser):
+    """The first browser's key, no longer the agent the server records (another browser enabled since): its « Place
+    order » pressed is refused before anything is prepared or sent — no « no key », no wait — and the page returns to
+    « Enable trading », its sheet open; reloaded, it says « Enable trading » at once; enabled again, a fresh key — never
+    the replaced one — is approved."""
+    p1 = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    first = ST.State(stack.root, B, "testnet").agent()["address"]
+    p1.wait_for_function(PLACE.replace("'Place order'", "'Place order' && !b.disabled"), timeout=15000)
+    p2 = _open(browser, stack, 1280)
+    p2.goto(stack.origin + "/asset/avax/")
+    p2.wait_for_function(ENABLED, timeout=15000)
+    p2.click(GO)
+    p2.click(".oien .eg")
+    p2.wait_for_function(PLACE, timeout=15000)
+    second = ST.State(stack.root, B, "testnet").agent()["address"]
+    assert second != first
+    for _ in range(100):
+        if len(stack.hl.sent) == 2:
+            break
+        p2.wait_for_timeout(100)
+    stack.hl.sent.clear()
+    calls = _orders(p1)
+    p1.click(GO)                                                # the first browser's page, drawn before the change
+    p1.wait_for_selector(".oien .pbox", timeout=15000)
+    p1.wait_for_function(ENABLED, timeout=15000)
+    assert not {"prepare", "relay"} & set(calls) and stack.hl.sent == []
+    _no_developer_text(p1)
+    p1.click(".oien .ex")
+    p1.reload()
+    p1.wait_for_function(ENABLED, timeout=15000)
+    p1.click(GO)
+    p1.click(".oien .eg")
+    p1.wait_for_function(PLACE, timeout=15000)
+    third = ST.State(stack.root, B, "testnet").agent()["address"]
+    assert third not in (first, second) and stack.hl.sent[0]["action"]["agentAddress"] == third
+    _no_developer_text(p1)
+
+
 def test_a_first_action_refused_after_the_approval_never_hides_the_approved_agent(stack, browser):
     """Codex adversarial review of 567ebbce: once Hyperliquid has approved and listed the agent, the page says trading is
     enabled — a refused first action does not undo the approval — and says the first action was not confirmed."""

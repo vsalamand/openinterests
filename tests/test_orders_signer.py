@@ -131,9 +131,16 @@ def test_b_the_key_never_leaves_the_signer(scene):
                                              f".contentWindow.{read}); }} catch (e) {{ return e.name; }} }}")
     for t in ("export", "getKey", "dump", "importKey", "erase", "", None):
         assert p.evaluate("m => callSigner(m)", {"type": t, "account": A})["error"] == "unknown message type"
-    made = p.evaluate("m => callSigner(m)", {"type": "address", "account": "0x" + "e5" * 20, "create": True})["result"]
+    #: AN ADDRESS ASKED NEVER MAKES A KEY (trading plan rev. 2 §3): only « renew », at « Enable trading », does — a new
+    #: one each time, the former replaced (Hyperliquid: an agent's address is never approved again once replaced)
+    e5 = "0x" + "e5" * 20
+    assert p.evaluate("m => callSigner(m)", {"type": "address", "account": e5, "create": True})["result"] is None
+    made = p.evaluate("m => callSigner(m)", {"type": "renew", "account": e5})["result"]
     assert p.evaluate("m => callSigner(m)", {"type": "address", "account": "0x" + "f6" * 20})["result"] is None
-    assert made and made == p.evaluate("m => callSigner(m)", {"type": "address", "account": "0x" + "e5" * 20})["result"]
+    assert made and made == p.evaluate("m => callSigner(m)", {"type": "address", "account": e5})["result"]
+    again = p.evaluate("m => callSigner(m)", {"type": "renew", "account": e5})["result"]
+    assert again and again != made and again == p.evaluate("m => callSigner(m)", {"type": "address", "account": e5})["result"]
+    assert p.evaluate("m => callSigner(m)", {"type": "renew", "account": "bad"})["error"] == "bad account"
     assert p.evaluate("u => fetch(u + '/signer.js').then(() => 'read', e => e.name)", s.sig) == "TypeError"
     assert V["key"][2:] not in json.dumps(p.evaluate("window.replies"))
 
@@ -150,7 +157,7 @@ def test_c_another_site_neither_frames_the_signer_nor_is_answered(scene):
     assert top and p.evaluate("m => callSigner(m, window.w)", {"type": "address", "account": A}) == {"timeout": True}
     #: nor acted on unanswered: no key made for an account another site named
     fresh = "0x" + "d8" * 20
-    p.evaluate("m => callSigner(m, window.w)", {"type": "address", "account": fresh, "create": True})
+    p.evaluate("m => callSigner(m, window.w)", {"type": "renew", "account": fresh})
     assert _app(s).evaluate("m => callSigner(m)", {"type": "address", "account": fresh})["result"] is None
 
 

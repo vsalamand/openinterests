@@ -290,7 +290,8 @@ class Trading:
     def _prepare(self, key, account, body, own) -> tuple:
         mine = own.agent()
         if not mine or mine["valid_until"] <= self._ms():
-            return 409, {"say": "Enable trading."}, []
+            #: THE PAGE OFFERS « ENABLE TRADING » (trading plan rev. 2 §3), its sheet, never these words in a toast
+            return 409, {"say": "Enable trading.", "enable": True}, []
         coin, gesture = body.get("coin"), body.get("gesture")
         if not isinstance(coin, str) or not coin or ":" in coin:
             raise ValueError("coin")
