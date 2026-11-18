@@ -1139,11 +1139,18 @@ class Desk:
                     "trade": {"direction": "long" if go["long"] else "short", "stop": go["stop"], "target": go["target"]},
                     "quote": {"qty": go["qty"], "leverage": go["leverage"]}}
         if resting is not None:
-            #: UX-B1 08, « no change »: today's order on the book, its size the rest read now; « Cancel order »
-            qty, lim, stop = Decimal(str(resting["sz"])), Decimal(rec["limit"]), Decimal(rec["stop"])
+            #: UX-B1 08, « no change »: today's order on the book, its size the rest read now; « Cancel order »; ITS PRICES
+            #: AS HYPERLIQUID HOLDS THEM, each open to « Modify order » (lot L4) — after a change half applied, the truth
+            stops = [o for o in book if o.get("isPositionTpsl") and str(o.get("orderType", "")).startswith("Stop")]
+            tps = [o for o in book if o.get("cloid") == rec["cloids"]["target"]]
+            qty, lim = Decimal(str(resting["sz"])), Decimal(str(resting["limitPx"]))
+            stop = Decimal(str(stops[0]["triggerPx"])) if stops else Decimal(rec["stop"])
+            target = Decimal(str(tps[0]["triggerPx"])) if tps else Decimal(rec["target"])
+            px = lambda x: f"{x.normalize():f}"                                                 # noqa: E731
             return {"coin": coin, "panel": "prepared", "signed": True, "cancel": "Cancel", "lev": rec["leverage"],
-                    "trade": {"direction": "long" if rec["long"] else "short", "limit": rec["limit"], "stop": rec["stop"],
-                              "target": rec["target"], "rr": asset_page._rr_text(lim, stop, rec["target"])},
+                    "on_book": True,
+                    "trade": {"direction": "long" if rec["long"] else "short", "limit": px(lim), "stop": px(stop),
+                              "target": px(target), "rr": asset_page._rr_text(lim, stop, target)},
                     "risk": asset_page._usd(qty * abs(lim - stop)),
                     "size": f"{qty.normalize():f} {ui_short(coin)} · ${(qty * lim).quantize(Decimal(1)):,}"}
         out = dict(self._preparation(coin), signed=True)
@@ -1221,7 +1228,9 @@ class Desk:
             return None, circuit[:1].upper() + circuit[1:]
         szd, short = circuit["szd"], d["direction"] == "short"
         px = lambda x: f"{Decimal(str(x)).normalize():f}"                                                   # noqa: E731
-        return {"long": not short, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": int(q["leverage"]),
+        #: THE RISK CONFIRMED (lot L4): what « Move stop » and « Modify order » are bounded by, the Profile's at the quote
+        risk = {"risk": str(q["risk_budget_usd"])} if q.get("risk_budget_usd") is not None else {}
+        return {**risk, "long": not short, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": int(q["leverage"]),
                 "stop": px(tn.stop_price(d["stop"], szd, short=short)), "quote": quote_id,
                 "target": px(tn.target_price({"target": {"price": d["target"]}, "direction": d["direction"]}, szd)),
                 **({"gtc": True} if gtc else {})}, ""

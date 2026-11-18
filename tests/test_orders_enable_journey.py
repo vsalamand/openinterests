@@ -311,3 +311,53 @@ def test_a_limit_filled_in_part_then_cancel_the_rest_keeps_the_stop_and_the_posi
     assert [x["action"].get("grouping") or x["action"]["type"] for x in stack.hl.sent] == ["cancel", "positionTpsl", "cancel"]
     assert sorted((v["tpsl"], v["pos"]) for v in stack.hl.resting.values()) == [("sl", True), ("tp", True)]
     assert stack.hl.position == D("2")
+
+
+def _said(p, word, timeout=30000):
+    p.wait_for_function("[...document.querySelectorAll('.oitoast:not(.no)')].some(t => t.innerText.indexOf("
+                        f"{json.dumps(word)}) >= 0)", timeout=timeout)
+
+
+def test_move_stop_move_target_and_reduce_on_a_signed_position_by_today_s_windows(stack, browser):
+    """Trading plan, lot L4: a position placed here shows the trader's gestures — its Stop and Target windows, « Reduce »
+    and its quarters —, each sent at its Confirm, signed here, its end a toast; no wallet signature but the approval."""
+    from decimal import Decimal as D
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE, timeout=15000)
+    p.click(GO)
+    _head(p, "Long")
+    stack.hl.sent.clear()
+    for key, price, word in (("stop", "10,2", "Stop updated"), ("target", "13", "Target updated")):
+        p.click(f'#oiprep [data-menu="{key}"]')
+        p.fill(".pm .pin", price)
+        p.click(".pm .pmt .pgo")
+        _said(p, word)
+        p.wait_for_selector(".pm", state="detached")
+    p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$10.200') >= 0", timeout=15000)
+    assert [c["method"] for c in p.evaluate("window.__fwCalls || []")].count("eth_signTypedData_v4") == 1
+    stack.hl.position = D("4")                                  # 4 held: a quarter above Hyperliquid's $10
+    p.reload()
+    _head(p, "Long")
+    p.click('#oiprep [data-wz="reduce"]')
+    p.click('.wz .wzp [data-v="0.25"]')
+    p.click(".wz .wzf .go")
+    _said(p, "Reduced")
+    assert [x["action"]["type"] for x in stack.hl.sent] == ["batchModify", "batchModify", "order"]
+    assert stack.hl.position == 3 and stack.hl.sent[-1]["action"]["orders"][0]["r"] is True
+
+
+def test_modify_order_by_the_stop_s_window_of_the_order_on_the_book(stack, browser):
+    """Trading plan, lot L4 (§6.4): the order on the book, its stop moved away by its window — the limit shrunk first,
+    then the stop, then its attached Target to the new size —; « Order updated », the new figures read back."""
+    p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE, timeout=15000)
+    p.click(GO)
+    _head(p, "Long · order on the book")
+    stack.hl.sent.clear()
+    p.click('#oiprep [data-menu="stop"]')
+    p.fill(".pm .pin", "9,9")
+    p.click(".pm .pmt .pgo")
+    _said(p, "Order updated")
+    roles = [("trigger" in m["order"]["t"], m["order"]["s"]) for m in (x["action"]["modifies"][0] for x in stack.hl.sent)]
+    assert [r[0] for r in roles] == [False, True, True] and roles[0][1] == roles[2][1] and roles[1][1] == "0"
+    p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$9.9000') >= 0", timeout=15000)

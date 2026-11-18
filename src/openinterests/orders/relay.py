@@ -17,7 +17,8 @@ desk's own (`desk.entry_plan`), its checks replayed before the entry is relayed 
 The account's one sequence is written before each step is signable (`orders.state`); the page asks the next step, has
 it signed, relays it, until the sequence ends. L3 adds the limit (its stop alone, then the `Gtc` order and its attached
 Target), « Cancel », « Set stop », and the pause of new entries while a position has no stop (`paused`), checked at the
-press and again at the entry's relay."""
+press and again at the entry's relay. L4 adds the management gestures (`_manage`): « Move stop », « Move target »,
+« Reduce » on a position, « Modify order » on the limit at the book — each checked here on what Hyperliquid holds now."""
 from __future__ import annotations
 
 import json
@@ -49,7 +50,9 @@ GRACE_MS = 1_000
 ONE_AT_A_TIME = "One order at a time"
 #: THE ACCOUNT'S NEW ENTRIES PAUSED (mandate §6.6; UX-B1, 10): a position held without a stop resting
 PAUSED = "New orders paused"
-GESTURES = ("enter", "close", "cancel", "stop")
+GESTURES = ("enter", "close", "cancel", "stop", "move_stop", "move_target", "reduce", "modify")
+#: A SEQUENCE'S KIND BY THE GESTURE THAT BEGAN IT, where they differ
+KINDS = {"enter": "entry", "move_stop": "modify", "move_target": "modify"}
 REVOKE = {"testnet": "https://app.hyperliquid-testnet.xyz/API", "mainnet": "https://app.hyperliquid.xyz/API"}
 _N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 _GID = re.compile(r"[0-9a-f]{16,64}")
@@ -89,6 +92,11 @@ class Hyperliquid:
 def _stop(o: dict) -> bool:
     """A STOP RESTING, as Hyperliquid lists it: a reduce-only trigger of the « Stop » kind."""
     return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType", "")).startswith("Stop"))
+
+
+def _tp(o: dict) -> bool:
+    """A TAKE-PROFIT RESTING: a reduce-only trigger of the « Take Profit » kind — the position's, or attached to a limit."""
+    return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType", "")).startswith("Take Profit"))
 
 
 def _agent_signature(sig) -> dict:
@@ -223,8 +231,7 @@ class Trading:
             done, say = own.ended(gid)
             if done:
                 return 200, {"done": True, "say": say}, []
-            return self._step(key, account, mine, coin, gesture, body.get("price") if gesture == "stop" else
-                              body.get("quote"), own, gid)
+            return self._step(key, account, mine, coin, gesture, body, own, gid)
         try:
             asset, leverage, cross = self._leverage(account, coin)
         except StopIteration:
@@ -249,23 +256,35 @@ class Trading:
         listed = self.hl.info({"type": "frontendOpenOrders", "user": account})
         lev = self.hl.info({"type": "activeAssetData", "user": account, "coin": coin})["leverage"]
         mid = self.hl.info({"type": "allMids"}).get(coin)
-        return {"asset": asset, "szd": int(self._meta[asset].get("szDecimals", 0)),
-                "position": next((D(str(r["position"]["szi"])) for r in held if r["position"]["coin"] == coin), D(0)),
-                "listed": {int(o["oid"]): {"cloid": o.get("cloid"), "pos": bool(o.get("isPositionTpsl")), "sl": _stop(o)}
+        pos = next((r["position"] for r in held if r["position"]["coin"] == coin), None) or {"szi": 0, "entryPx": 0}
+        return {"asset": asset, "szd": int(self._meta[asset].get("szDecimals", 0)), "position": D(str(pos["szi"])),
+                "entry": D(str(pos.get("entryPx") or 0)), "top": int(self._meta[asset].get("maxLeverage") or 0),
+                #: EACH ORDER'S ROLE, PRICE AND SIZE (lot L4): a trigger's price its trigger, a limit's its limit
+                "listed": {int(o["oid"]): {"cloid": o.get("cloid"), "pos": bool(o.get("isPositionTpsl")), "sl": _stop(o),
+                                           "tp": _tp(o), "sz": str(o.get("sz")),
+                                           "px": str(o["triggerPx"] if o.get("isTrigger") else o.get("limitPx"))}
                            for o in listed if o.get("coin") == coin},
                 "leverage": (int(lev["value"]), lev["type"] == "cross"), "mark": D(str(mid)) if mid else None}
 
-    def _put(self, own, seq, was: dict, say=None) -> tuple:
+    def _put(self, own, seq, was: dict, say=None, f=None) -> tuple:
         """The sequence `was` replaced by `seq` (None: ended) — `(status, answer, headers)`: where it stands, for the
         page. Live, the page has the life of an action to ask its next step (`live`); an entry ended placed keeps what it
-        opened (`state.opened`); a close ended « Closed » forgets it."""
+        opened (`state.opened`); a close ended « Closed » forgets it; a change, read in `f`, keeps what Hyperliquid now
+        holds (`sequences.kept`)."""
         opened = None
         if seq is None and was["kind"] == "entry" and say in S.PLACED:
             #: A LIMIT'S RECORD, ITS ORDERS NAMED (lot L3): what the page shows while it rests, what « Cancel » removes
+            #: THE RISK CONFIRMED, KEPT (lot L4): the ticket's, else what the order sent risks to its stop — what « Move
+            #: stop » and « Modify order » are bounded by, never the risk left after a change
             opened = (was["coin"], {k: was[k] for k in ("stop", "target", "at", "long") + (
-                ("gtc", "cloids", "qty", "limit", "leverage") if was.get("gtc") else ())})
+                ("gtc", "cloids", "qty", "limit", "leverage") if was.get("gtc") else ())} | {"risk": was.get("risk") or
+                      f"{D(was['qty']) * abs(D(was['limit']) - D(was['stop'])):f}"})
         elif seq is None and (say == S.CLOSED or say == S.CANCELLED and (was.get("flat") or was["step"] == S.REST)):
             opened = (was["coin"], None)
+        elif f is not None and was["kind"] == "modify" and own.opened(was["coin"]):
+            opened = (was["coin"], S.kept(own.opened(was["coin"]), was, f))
+        if seq is None and was.get("over") and say == S.CANCELLED:
+            say = was["over"]                           # a change filled meanwhile: its rest cancelled, the change not
         if not own.put(seq and dict(seq, sent=False, until=self._ms() + LIFE_MS), was=was, say=say, opened=opened):
             return 409, {"say": ONE_AT_A_TIME}, []
         return 200, ({"next": True} if seq else {"done": True, "say": say}), []
@@ -334,11 +353,15 @@ class Trading:
                 return None, "Nothing to cancel"
             seq = S.cancel(coin, rest, now)
         elif gesture == "stop":
-            seq, why = self._set_stop(f, coin, quote, now)
+            seq, why = self._set_stop(f, coin, quote.get("price"), now)
+            if seq is None:
+                return None, why
+        elif gesture != "enter":
+            seq, why = self._manage(account, f, rec, rest, gesture, quote, coin, now)
             if seq is None:
                 return None, why
         else:
-            plan, why = self.desk.entry_plan(coin, quote) if self.desk is not None else (None, "Not available")
+            plan, why = self.desk.entry_plan(coin, quote.get("quote")) if self.desk is not None else (None, "Not available")
             if plan is None:
                 return None, why
             if f["position"] or f["listed"]:
@@ -370,6 +393,93 @@ class Trading:
             return None, "The stop is past the price"
         return S.stop(coin, not short, f"{px.normalize():f}", now), ""
 
+    def _manage(self, account, f, rec, rest, gesture, ask, coin, now) -> tuple:
+        """THE MANAGEMENT GESTURES (lot L4; mandate §6.3, §6.4), `(sequence, "")` or `(None, why)`, on what Hyperliquid
+        holds now. On a position: « Move stop » on its side of the price, its loss within the risk per trade (`moves`,
+        the trader's checks); « Move target » on its side; « Reduce » by quarters, of the position the page showed, never
+        under Hyperliquid's $10 — « Move stop » and « Reduce » refused while the limit still fills, « Move target » not.
+        « Modify order » on a limit with nothing filled: its size the risk confirmed at the new prices (`modify_plan`),
+        resting on its side of the price, each size it passes through above $10, the liquidation beyond the new stop at
+        the leverage held — never while new entries are paused."""
+        from openinterests.research import typed
+        from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+        from openinterests.research.momentum_breakout import margin, moves, testnet as tn
+        from openinterests.research.momentum_breakout.asset_page import AFTER_ENTRY
+        from openinterests.research.momentum_breakout.web_decide import NEW_FIGURES
+        held, szd = f["position"], f["szd"]
+
+        def price(buy) -> "D | None":
+            try:
+                got = representable_price(float(D(typed.plain(ask.get("price")))), side=BUY if buy else SELL,
+                                          sz_decimals=szd, ecart=D(0))
+            except (ArithmeticError, TypeError, ValueError):
+                return None
+            return None if got is None else D(str(got))
+        if gesture == "modify":
+            if rest is None or held:
+                return None, "Nothing to modify"
+            long, k = rest["long"], ask.get("key")
+            if k not in ("entry", "stop", "target"):
+                raise ValueError("key")
+        elif not held:
+            return None, "No position"
+        else:
+            long, k = held > 0, {"move_stop": "stop", "move_target": "target"}.get(gesture)
+            if rest is not None and gesture != "move_target":
+                return None, AFTER_ENTRY
+        if f["mark"] is None:
+            raise OSError("the mid is not read")                # unread is never a check passed
+        if gesture == "reduce":
+            part = str(ask.get("part"))
+            if part not in moves.FRACTIONS:
+                return None, "A reduce is by quarters"
+            try:
+                if abs(D(str(ask.get("shown")))) != abs(held):
+                    return None, NEW_FIGURES
+            except ArithmeticError:
+                raise ValueError("shown") from None
+            size = tn.floor_size(abs(held) * D(part), szd)
+            return (S.reduce(coin, abs(held), size, now), "") if size * f["mark"] >= 10 else (None, S.MIN_TEN)
+        px = price(long if k == "entry" else not long)
+        if px is None:
+            return None, "Give a price."
+        if gesture == "move_stop":
+            if S.find(f, "stop") is None:
+                return None, "No stop resting"
+            risk = rec.get("risk") or (abs(held) * abs(f["entry"] - D(rec["stop"])) if rec.get("stop") else None)
+            why = "The risk per trade is not read" if risk is None else moves.stop_refusal(
+                short=not long, qty=held, entry=f["entry"], new=px, mark=f["mark"], max_loss=risk)
+        elif gesture == "move_target":
+            why = moves.target_refusal(short=not long, new=px, mark=f["mark"]) if S.find(f, "target") else \
+                S.MOVED["target"][1]
+        if gesture != "modify":
+            return (None, why[:1].upper() + why[1:]) if why else (
+                S.change(coin, long, [{"role": k, "px": f"{px.normalize():f}", "sz": None}], now, says=S.MOVED[k]), "")
+        e, s, t = (S.find(f, r, rest["cloids"]["entry"]) for r in ("entry", "stop", "target"))
+        if e is None or s is None:
+            return None, S.MOVED["order"][1]
+        lim, qty, stop = D(e[1]["px"]), D(e[1]["sz"]), D(s[1]["px"])
+        mods, why = S.modify_plan(long=long, limit=lim, qty=qty, stop=stop, key=k, px=px, szd=szd,
+                                  target=D(t[1]["px"]) if t else D(rest["target"]), tsz=D(t[1]["sz"]) if t else None,
+                                  risk=D(str(rest.get("risk") or qty * abs(lim - stop))))
+        if mods is None:
+            return None, why
+        entry = D(next((m["px"] for m in mods if m["role"] == "entry"), lim))
+        new_stop = D(next((m["px"] for m in mods if m["role"] == "stop"), stop))
+        sizes = [D(m["sz"]) for m in mods if m["role"] == "entry"] or [qty]
+        lev, allowed = f["leverage"][0], margin.leverage(float(entry), new_stop, f.get("top"), short=not long)
+        if entry >= f["mark"] if long else entry <= f["mark"]:
+            return None, "The entry is past the price"
+        if min(sizes) * entry < 10:
+            return None, S.MIN_TEN
+        if self.cap_usd is not None and max(sizes) * entry > D(str(self.cap_usd)):
+            return None, f"Above ${self.cap_usd} an order"
+        if allowed is None or lev > allowed:
+            return None, f"Beyond the liquidation at the order's {lev}× leverage — cancel the order and place a new one."
+        if self.paused(account):
+            return None, PAUSED
+        return S.change(coin, long, mods, now, says=S.MOVED["order"], order=rest), ""
+
     def _step(self, key, account, mine, coin, gesture, quote, own, gid) -> tuple:
         """THE NEXT STEP OF THE ACCOUNT'S SEQUENCE, prepared — begun if none —, or where it ended. A step relayed whose
         answer was unread waits for its expiry, then is decided on what Hyperliquid holds. An interrupted entry's
@@ -379,8 +489,9 @@ class Trading:
         if seq and seq.get("sent"):
             if now <= seq["until"] + GRACE_MS:
                 return 200, {"wait": seq["until"] + GRACE_MS - now}, []
-            new, say = S.after(seq, None, self._facts(account, seq["coin"]))
-            status, out, _h = self._put(own, new, seq, say)
+            f = self._facts(account, seq["coin"])
+            new, say = S.after(seq, None, f)
+            status, out, _h = self._put(own, new, seq, say, f)
             if status != 200 or out.get("done"):
                 return status, out, []
             return self._step(key, account, mine, coin, gesture, quote, own, gid)   # the recovered state, dispatched anew
@@ -399,7 +510,9 @@ class Trading:
                 return 409, {"say": why}, []
         elif seq["step"] == S.UNPROTECT:
             pass                                        # what a sequence placed is removed before any other gesture
-        elif seq["coin"] != coin or (gesture != "close" and seq["kind"] != {"enter": "entry"}.get(gesture, gesture)):
+        elif seq["coin"] != coin or (gesture != "close" and seq.get("gid") != gid and (
+                seq["kind"] == "modify" or seq["kind"] != KINDS.get(gesture, gesture))):
+            #: ANOTHER GESTURE UNDER WAY: its own press only continues it — a change, by its own id only (lot L4)
             return 409, {"say": ONE_AT_A_TIME}, []
         elif gesture == "close" and seq["kind"] != "close":
             rec = own.opened(coin) or {}
@@ -411,7 +524,7 @@ class Trading:
         f = self._facts(account, coin)
         new, say = S.ready(seq, f)
         if new is None:
-            return self._put(own, None, seq, say)
+            return self._put(own, None, seq, say, f)
         made, new = S.action(new, f, expires_after=now + LIFE_MS)
         ident = secrets.token_hex(16)
         if not own.put(dict(new, until=made.expires_after, sent=False, prep=ident), was=seq):
@@ -447,6 +560,10 @@ class Trading:
             if why:
                 new, say = S.undo(seq, f, why)
                 return self._put(own, new, seq, say or why)
+        elif p["step"] == S.MODIFY and seq.get("order") and self.paused(account):
+            #: « MODIFY ORDER » IS AN ENTRY'S CHANGE: none relayed once entries are paused (§6.6) — stopped where it stands,
+            #: within the risk confirmed
+            return self._put(own, None, seq, PAUSED)
         sent = dict(seq, sent=True)
         if not own.put(sent, was=seq):
             return 409, {"say": ONE_AT_A_TIME}, []
@@ -454,15 +571,17 @@ class Trading:
         try:
             answer = self.hl.exchange({"action": a, "nonce": p["nonce"], "signature": sig, "vaultAddress": None,
                                        "expiresAfter": p["end"]})
-            got = (read_order_answers(answer, len(a["orders"])) if a["type"] == "order" else
+            got = (read_order_answers(answer, len(a.get("orders") or a.get("modifies")))
+                   if a["type"] in ("order", "batchModify") else
                    read_order_answers(answer, len(a["cancels"]), verb=CANCEL) if a["type"] == "cancel" else
                    [] if isinstance(answer, dict) and answer.get("status") in ("ok", "err") else None)
         except OSError:
             got = None
         if got is None or any(o["outcome"] not in ("accepted", "rejected") for o in got):
             return 200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, []
-        new, say = S.after(sent, got, self._facts(account, p["coin"]))
-        return self._put(own, new, sent, say)
+        f = self._facts(account, p["coin"])
+        new, say = S.after(sent, got, f)
+        return self._put(own, new, sent, say, f)
 
     def _prepared(self, ident, headers, store) -> tuple:
         """THE ACTION, TO THE SIGNER ONLY (its `Origin`), while the session that asked for it is live."""

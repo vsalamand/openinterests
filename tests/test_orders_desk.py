@@ -81,7 +81,7 @@ def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_re
     q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
     plan, why = _as_b(s, s.desk.entry_plan, "AVAX", q["id"])
     assert (plan, why) == ({"long": True, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": q["leverage"],
-                            "stop": "10", "target": "12", "quote": q["id"]}, "")
+                            "stop": "10", "target": "12", "quote": q["id"], "risk": "50.00"}, "")
     assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""
     assert _as_b(s, s.desk.entry_plan, "AVAX", "f" * 32) == (None, NEW_FIGURES)           # another quote
     with af.serving(B):                                       # the idea it came from ended since
@@ -105,7 +105,7 @@ def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_re
     q = v["state"]["figures"]["quote"]
     assert _as_b(s, s.desk.entry_plan, "AVAX", q["id"])[0] == {
         "long": True, "qty": str(q["qty"]), "limit": "10.4", "leverage": q["leverage"], "stop": "9.5", "target": "12",
-        "quote": q["id"], "gtc": True}
+        "quote": q["id"], "gtc": True, "risk": "50.00"}
     assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""                 # resting: no bound by the book's ask
     #: ITS ONE UNCOVERED CASE BEHIND THE ⓘ OF ITS ORDER LINE (UX-B1 05), NO END BUT ITS « CANCEL » (§6.7)
     assert f'data-tip="{asset_page.LIMIT_TIP}"' in v["panel"] and rows(v["panel"])["Order"] == "Good till cancelled"
@@ -113,7 +113,8 @@ def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_re
 
 def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path, monkeypatch, sdk_types):
     """Mockup 07, « no change »: the same position — Hyperliquid's figures, its stop and Target resting — reads the same
-    on both paths; only its gestures wait for lot L4 (Move, Reduce) and its fees for lot L8."""
+    on both paths, WITH THE SAME GESTURES (lot L4: its Stop and Target windows, « Reduce », « Close position »); only its
+    fees wait for lot L8."""
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
@@ -132,7 +133,9 @@ def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path,
     strip = lambda h: " ".join(unescape(re.sub(r"<[^>]+>", " ", h)).split())             # noqa: E731
     assert strip(beta["panes"]["Position"]) == strip(trader["panes"]["Position"])
     assert 'data-go="close">Close position</button><template data-oi-close>' in beta["panel"]
-    assert 'data-wz="reduce"' not in beta["panel"] and 'data-menu="stop"' not in beta["panel"]
+    controls = lambda h: re.findall(r'(data-(?:menu|wz|go)="[^"]+")', h)                  # noqa: E731
+    assert controls(beta["panel"]) == controls(trader["panel"]) == [
+        'data-menu="stop"', 'data-menu="target"', 'data-wz="reduce"', 'data-go="close"']
     assert trader["panes"]["Orders"] and beta["panes"]["Orders"] == ""           # the trader's orders never B's
 
 
@@ -173,13 +176,19 @@ def test_a_signed_limit_reads_on_the_book_then_in_part_then_unprotected_and_paus
     assert '<div class="sumh">Long · order on the book</div>' in panel and 'data-signed="1"' in panel
     assert rows(panel) == {"Entry": "$10.200", "Stop": "$10.000", "Target": "$12.000", "RR": "9.0", "Risk": "$0.40",
                            "Size": "2 AVAX · $20", "Leverage": "3× isolated"}
+    #: « MODIFY ORDER » (lot L4): each price its window, as today's order on the book — never the trader's order route
+    assert all(f'data-menu="{k}"' in panel for k in ("entry", "stop", "target")) and "data-order" not in panel
+    s.hl.resting[1]["px"] = "9.9"                             # a change half applied: the stop as Hyperliquid holds it
+    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"])["Stop"] == "$9.9000"
+    s.hl.resting[1]["px"] = "10"
     assert 'data-go="cancel-order">Cancel order</button>' in panel
     s.hl.fill_rest(D("0.5"))
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     got = rows(panel)
     assert '<div class="sumh">Long · partly filled</div>' in panel and got["Order"].startswith("1.5 at $10.200")
     assert got["Target"] == "$12.000 after the full fill" and f'data-tip="{asset_page.AFTER_ENTRY}"' in panel
-    assert 'data-wz="cancel-rest">Cancel the rest' in panel and 'data-wz="reduce"' not in panel
+    assert 'data-wz="cancel-rest">Cancel the rest' in panel and 'data-wz="reduce" disabled>' in panel
+    assert 'data-menu="stop"' not in panel and 'data-menu="target"' in panel               # « Move target » offered
     s.hl.fill_rest(D("1.5"))
     s.hl.resting = {}                                         # its stop removed elsewhere
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]

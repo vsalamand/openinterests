@@ -864,10 +864,10 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         out += (f'<div class="hr chg"><span>To the stop</span><b><s>{to_stop(size, stop)}</s>'
                 f'{to_stop(new_size, new_stop, proposed=True)}</b></div>')
     out += _hr("Entry", h(ui.price_text(entry)))
-    #: SIGNED (trading plan, lot L2): « Close position » only — moving a stop or a Target, reducing: lot L4
-    _eb_ = (lambda key, v, w: w) if state.get("signed") else _eb
-    #: SIGNED, FILLED IN PART (lot L3; UX-B1 09): its stop waits for the entry's end, its Target for the full fill
+    #: SIGNED, FILLED IN PART (lot L3; UX-B1 09): its stop waits for the entry's end, its Target for the full fill — its
+    #: stop and « Reduce » closed until then (lot L4, §6.3), its Target open to « Move target »
     wait = bool(state.get("signed") and part)
+    _eb_ = (lambda key, v, w: w) if wait else _eb
     if kind == "stop":
         out += _ehr("Stop", _eb("stop", new_stop, f"<s>{h(ui.price_text(stop))}</s>{h(ui.price_text(new_stop))}"), "chg")
     elif state.get("signed") and not own:
@@ -879,7 +879,7 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     if kind == "target":
         out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
     else:
-        out += _ehr("Target", (_eb_("target", target, h(ui.price_text(target))) if target is not None else DASH)
+        out += _ehr("Target", (_eb("target", target, h(ui.price_text(target))) if target is not None else DASH)
                     + (" " + ('<em class="amb">after the full fill</em>' if wait else _target_mark(b))).rstrip())
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
@@ -917,7 +917,7 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     acts, last = [], ""
     close = state.get("close")
     if close in ("open", "stalled", "confirming", None):
-        acts = [] if state.get("signed") else [("reduce", "Reduce")]
+        acts = [("reduce", "Reduce", " disabled" if wait else "")]
         if part and state.get("cancel"):
             acts.append(("cancel-rest", "Cancel the rest"))
         last = '<button type="button" class="cl" data-go="close">Close position</button>'
@@ -1059,7 +1059,8 @@ def side_summary(state: dict) -> str:
     if state.get("anomaly") and not (panel == "filled" and state.get("held") and not state.get("is_strategy")):
         at, said = state["anomaly"]
         out += f'<div class="cif anom"><em class="amb">{h(ui.paris(at))} · {h(said)}</em></div>'
-    lst = "".join(f'<button type="button" class="act" data-wz="{k}">{h(w)}<i>›</i></button>' for k, w in acts)
+    lst = "".join(f'<button type="button" class="act" data-wz="{k}"{off}>{h(w)}<i>›</i></button>'
+                  for k, w, off in (a + ("",) * (3 - len(a)) for a in acts))
     held = state.get("held") or {}
     data = (f' data-net="test" data-kind="held" data-dir="{h((state.get("trade") or {}).get("direction") or "long")}"'
             f' data-entry="{h(held["held"]["entry"])}"'
@@ -1068,7 +1069,8 @@ def side_summary(state: dict) -> str:
             ) if held.get("held") else ""
     #: AN ORDER ON THE BOOK (§0decies): its side and its prices, for its price window measured from its entry
     trade = state.get("trade") or {}
-    if not data and state.get("on_book") and trade.get("limit"):
+    #: SIGNED, ITS WINDOW'S CONFIRM IS THE SIGNED « MODIFY ORDER » (`ui.SIGNED_JS`), never the trader's order route
+    if not data and state.get("on_book") and trade.get("limit") and not state.get("signed"):
         data = (f' data-order="1" data-dir="{h(trade.get("direction") or "long")}" data-entry="{h(trade["limit"])}"'
                 f' data-stop="{h(trade.get("stop") or "")}" data-target="{h(trade.get("target") or "")}"')
     return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}'

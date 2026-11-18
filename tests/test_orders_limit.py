@@ -151,7 +151,7 @@ def test_set_stop_and_close_pass_while_new_entries_are_paused(s):
     assert s.paused(A) == "" and run(s, "stop", price="9")[1]["say"] == "A stop is resting"
     s.hl_.resting = {}
     assert s.paused(A) == RL.PAUSED and run(s, "close") == (200, {"done": True, "say": "Closed"})
-    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "reduce", "gid": "a" * 32})[0] == 400
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "withdraw", "gid": "a" * 32})[0] == 400
 
 
 def test_a_limit_filled_whole_at_once_its_answer_lost_keeps_its_stop(s):

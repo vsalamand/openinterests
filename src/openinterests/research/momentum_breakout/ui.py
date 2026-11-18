@@ -1086,13 +1086,16 @@ if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-a
 (function(){
 function again(){[0,2000,6000].forEach(function(ms){setTimeout(function(){
   try{window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));}catch(x){}},ms);});}
-//: « Closed », « Cancelled », « Stop set », the ends said that are no failure (`orders.sequences`): their toast the success one
-function say(t){if(t&&window.oiUI&&window.oiUI.toast)window.oiUI.toast(["Closed","Cancelled","Stop set"].indexOf(t)>=0,t,"");}
-var BUSY={close:"Closing…",cancel:"Cancelling…",stop:"Setting stop…"};
-function run(g,gesture,price){var P=g.closest("#oiprep"),word=g.innerHTML;g.disabled=true;g.setAttribute("aria-busy","true");
-  g.innerHTML='<span class="oisp"></span>'+(BUSY[gesture]||"Placing order…");P.setAttribute("aria-busy","true");
-  window.oiWalletLoad(function(){window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price)
+//: THE ENDS SAID THAT ARE NO FAILURE (`orders.sequences`): their toast the success one
+var DONE=["Closed","Cancelled","Stop set","Stop updated","Target updated","Order updated","Reduced"];
+function say(t){if(t&&window.oiUI&&window.oiUI.toast)window.oiUI.toast(DONE.indexOf(t)>=0,t,"");}
+//: A MANAGEMENT GESTURE'S BUTTON (lot L4) KEEPS ITS OWN WORD beside its spinner, as the trader's Confirm (`moveNow`)
+var BUSY={enter:"Placing order…",close:"Closing…",cancel:"Cancelling…",stop:"Setting stop…"};
+function run(g,gesture,price,extra,M){var P=document.getElementById("oiprep"),word=g.innerHTML;g.disabled=true;
+  g.setAttribute("aria-busy","true");g.innerHTML='<span class="oisp"></span>'+(BUSY[gesture]||word);P.setAttribute("aria-busy","true");
+  window.oiWalletLoad(function(){window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price,extra)
     .then(say,function(e){say(e&&e.message||"Not done");}).then(function(){P.removeAttribute("aria-busy");
+      if(M&&M.isConnected)M.querySelector(".x").click();
       if(g.isConnected){g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}again();});});}
 //: CLOSE, ITS REVIEW FIRST, as today's (its rows the server's, `data-oi-close`)
 function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W=document.createElement("div");W.className="wz";
@@ -1102,12 +1105,21 @@ function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W
   if(t)W.querySelector(".wzc").appendChild(t.content.cloneNode(true));document.body.appendChild(W);
   W.querySelector(".scrim").onclick=W.querySelector(".x").onclick=W.querySelector(".no").onclick=function(){W.remove();};
   W.querySelector(".cl").onclick=function(){W.remove();run(g,"close");};}
-//: « SET STOP » (lot L3; UX-B1 10): the price confirmed in the stop's window (`asset_page`, its `.pm`) of a position
-//: signed here, its button carrying the wait — caught before the window's own Confirm, which is the trader's
+//: THE PRICE CONFIRMED IN A WINDOW (`asset_page`, its `.pm`) of a trade signed here — caught before the window's own
+//: Confirm, which is the trader's. « SET STOP » (lot L3; UX-B1 10) on a position without one, its row's button carrying
+//: the wait; « MOVE STOP », « MOVE TARGET » on a position, « MODIFY ORDER » on the order on the book (lot L4): the
+//: window's Confirm carries it, as the trader's, the window closed at the end
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".pm .pmt .pgo"),M=c&&c.closest(".pm"),
-  g=c&&document.querySelector('#oiprep[data-signed][data-kind="held"] [data-menu="stop"]'),v=M&&M.querySelector(".pin").value.trim();
-  if(!g||!/^Stop\b/.test(M.querySelector("h3").textContent))return;e.stopPropagation();e.preventDefault();
-  if(!v)return;M.querySelector(".x").click();run(g,"stop",v);},true);
+  P=c&&document.querySelector("#oiprep[data-signed]"),key=M&&(/^(Entry|Stop|Target)\b/.exec(M.querySelector("h3").textContent)||[])[1],
+  held=P&&P.dataset.kind==="held",set=P&&P.querySelector('.set[data-menu="stop"]'),v=M&&M.querySelector(".pin").value.trim();
+  if(!P||!key||!(held||P.querySelector('[data-go="cancel-order"]')))return;e.stopPropagation();e.preventDefault();
+  if(!v||c.disabled)return;if(held&&set&&key==="Stop"){M.querySelector(".x").click();return run(set,"stop",v);}
+  if(held)return run(c,key==="Stop"?"move_stop":"move_target",v,null,M);run(c,"modify",v,{key:key.toLowerCase()},M);},true);
+//: « REDUCE » (lot L4): the part chosen in today's sheet (`asset_page`, `part`), sent at its Next — of the position shown
+document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".wz .wzf .go"),W=c&&c.closest(".wz"),
+  g=c&&document.querySelector('#oiprep[data-signed][data-kind="held"] [data-wz="reduce"]'),on=W&&W.querySelector(".wzp button.on");
+  if(!g||W.querySelector("h3").textContent!=="Reduce")return;e.stopPropagation();e.preventDefault();W.remove();
+  run(g,"reduce",null,{part:on?on.dataset.v:"0.5",shown:String(g.closest("#oiprep").dataset.size).replace("-","")});},true);
 document.addEventListener("click",function(e){var g=e.target.closest&&e.target.closest("#oiprep[data-signed] [data-go],"+
   "#oiprep[data-signed] [data-wz]"),go=g&&(g.dataset.go||g.dataset.wz);
   if(!g||["enable","place","close","cancel-order","cancel-rest"].indexOf(go)<0)return;e.stopPropagation();e.preventDefault();

@@ -84,16 +84,16 @@ def test_move_stop_is_one_modification_of_the_position_s_stop_its_cloid_kept_and
     assert own(s).opened("AVAX")["stop"] == "10"            # the trade's initial stop: its R never moved
 
 
-@pytest.mark.parametrize("price,why", (("10.6", "Wrong side of the price $10.50"),
-                                       ("9.8", "Over the $1.00 risk per trade"), ("x", "Give a price.")))
+@pytest.mark.parametrize("price,why", (("10.6", "Wrong side of the price $10.500"),
+                                       ("9.8", "Over the $0.90 risk per trade"), ("x", "Give a price.")))
 def test_move_stop_is_refused_past_the_price_or_over_the_risk_per_trade(s, price, why):
-    held(s)                                                 # 2 held from 10.5; its initial risk 2 × 0.5
+    held(s)                                                 # 2 held from 10.5; the risk confirmed 1.5 × 0.6
     assert play(s, "move_stop", price=price) == (409, {"say": why}) and s.hl_.sent == []
 
 
 def test_move_target_modifies_the_position_s_target_on_its_side_of_the_price(s):
     held(s)
-    assert play(s, "move_target", price="10.4")[1]["say"] == "Wrong side of the price $10.50"
+    assert play(s, "move_target", price="10.4")[1]["say"] == "Wrong side of the price $10.500"
     assert play(s, "move_target", price="13") == (200, {"done": True, "say": "Target updated"})
     (tp,) = resting(s, "tp")
     assert (tp["px"], tp["pos"]) == ("13", True) and own(s).opened("AVAX")["target"] == "13"
@@ -190,7 +190,7 @@ def test_a_fill_during_modify_order_stops_it_and_cancels_the_rest(s):
     placed(s)
     go(s, "modify", key="stop", price="9.9")                # the limit shrunk to 1
     s.hl_.fill_rest(D("0.4"))
-    assert play(s, "modify", key="stop", price="9.9") == (200, {"done": True, "say": "Order not updated"})
+    assert play(s, "modify", key="stop", price="9.9", gid="d" * 32) == (200, {"done": True, "say": "Order not updated"})
     assert "orig" not in str(s.hl_.resting) and s.hl_.position == D("0.4")
     assert sorted((v["tpsl"], v["pos"]) for v in s.hl_.resting.values()) == [("sl", True), ("tp", True)]
 
@@ -208,6 +208,14 @@ def test_modify_order_refuses_a_size_under_10_dollars_and_a_liquidation_short_of
     own(s).set_opened("AVAX", dict(own(s).opened("AVAX"), risk="3"))                   # the risk confirmed: $3
     s.hl_.leverage = {"type": "isolated", "value": 10}
     assert play(s, "modify", key="stop", price="9.1")[1]["say"].startswith("Beyond the liquidation at the order's 10×")
+
+
+def test_modify_order_is_an_entry_s_change_never_relayed_once_entries_are_paused(s):
+    placed(s)
+    go(s, "modify", key="stop", price="10.1", gid="3" * 32)  # its stop moved closer; the limit's growth next
+    s.paused = lambda account: RL.PAUSED                     # a position elsewhere lost its stop meanwhile
+    assert play(s, "modify", key="stop", price="10.1", gid="3" * 32) == (200, {"done": True, "say": RL.PAUSED})
+    assert kinds(s) == ["batchModify"] and exposure(s) <= RISK and own(s).opened("AVAX")["stop"] == "10.1"
 
 
 def test_one_gesture_at_a_time_and_none_on_a_market_without_its_order(s):
