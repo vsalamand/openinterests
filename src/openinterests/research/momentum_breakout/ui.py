@@ -1015,7 +1015,7 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
 function hl(bodies){return Promise.all(bodies.map(function(b){return fetch(INFO,{method:"POST",
   headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){if(!r.ok)throw r.status;return r.json();})
   .then(function(a){return [b,a];});}));}
-window.oiLive=function(url,init){var path=url.split("?")[0],got=[],n=0;
+window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0;
   function ask(){return fetch(url,got.length?{method:"POST",cache:"no-store",body:JSON.stringify({reads:got}),
       headers:{"Content-Type":"application/json","X-OI-Decide":"1"}}:init).then(function(r){
     if(!r.ok||!/json/.test(r.headers.get("Content-Type")||""))return r;
@@ -1023,7 +1023,7 @@ window.oiLive=function(url,init){var path=url.split("?")[0],got=[],n=0;
       if(++n>3)throw "reads";INFO=j.info;return hl(j.reads).then(function(x){got=got.concat(x);return ask();});});});}
   return (USED[path]&&INFO?hl(USED[path]).then(function(x){got=x;},function(){}):Promise.resolve()).then(ask);};})();
 (function(){var NS=0;
-window.oiNoStop=function(){var n=++NS;window.oiLive("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
+window.oiNoStop=function(){var n=++NS;window.oiOwnRead("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
   .then(function(j){if(n===NS&&j&&j.coins)draw(j.coins);}).catch(function(){});};
 //: THE SAME POSITIONS AS A SIGNED ASSET'S VIEW READ THEM (`Desk.shown_view`), drawn at once — an older answer outnumbered
 window.oiNoStopDraw=function(coins){++NS;draw(coins);};

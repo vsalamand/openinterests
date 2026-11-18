@@ -115,16 +115,23 @@ function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){l
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
     +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+(!FILLED?"":"&ideas=1"
     +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")+(document.getElementById("oilist")?"&list=1":""));
-  var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
+  var my=++gen;return (window.oiOwnRead||fetch)("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
   .then(function(r){
     //: NO ACCOUNT, OR ANOTHER THAN THE TRADER'S (plan A3, lot 3: a 403 read as a 401): a visitor's page
     if(r.status===401||r.status===403)return visitor(r.status);
     if(NOBODY)return location.reload();
     if(!r.ok)throw r.status;
-    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);drawn();
+    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);live(j);drawn();
       if(one){filled();view();}}});})
   .catch(function(){if(!FILLED||!IDEAS)again();else if(DRAWN&&my===gen)setTimeout(view,2000);});}
 function after(){if(later){later=false;view();}}
+//: A SIGNED POSITION OR ORDER FOLLOWED EVERY FEW SECONDS, ITS ACCOUNT READ BY THIS BROWSER (trading plan, lot L5; §4.3,
+//: `ui.LIVE_JS`): the banner drawn from the same reads; its stop triggered said once (UX-B1 20)
+var LIVE=false,SAID={};
+function live(j){var s=j.state||{};LIVE=!!(s.signed&&(s.panel==="filled"||s.on_book));
+  if(j.nostop&&window.oiNoStopDraw)window.oiNoStopDraw(j.nostop);
+  if(s.said&&!SAID[s.said.id]){SAID[s.said.id]=1;toast(false,s.said.title,s.said.line);}}
+setInterval(function(){if(LIVE&&document.visibilityState==="visible")view();},5000);
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
 //: A REFUSAL SAID WHERE THE TRADER LOOKS (independent review of 1616b18b): the sheet still open that sent the last

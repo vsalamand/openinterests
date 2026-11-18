@@ -1570,7 +1570,7 @@ function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){l
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
     +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+(!FILLED?"":"&ideas=1"
     +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")+(document.getElementById("oilist")?"&list=1":""));
-  var my=++gen;return (window.oiLive||fetch)("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
+  var my=++gen;return (window.oiOwnRead||fetch)("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
   .then(function(r){
     //: NO ACCOUNT, OR ANOTHER THAN THE TRADER'S (plan A3, lot 3: a 403 read as a 401): a visitor's page
     if(r.status===401||r.status===403)return visitor(r.status);
