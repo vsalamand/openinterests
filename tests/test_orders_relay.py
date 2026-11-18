@@ -1,0 +1,310 @@
+"""SIGNED TRADING, THE SERVER'S HALF (trading plan, lot L1; `openinterests.orders.relay`, `account.agent`): « Enable
+trading » checked, relayed and read back; a prepared action given to the signer only while the session that asked for
+it is live, relayed only with that session's cookie, once, before its end, signed by the account's agent. Hyperliquid
+is a double here; the two recoveries are a strict table set by this test code (the real ones: `test_orders_sdk.py`)."""
+from __future__ import annotations
+
+import hashlib
+from email.message import Message
+
+import pytest
+
+from openinterests.account import agent as AG
+from openinterests.account import sessions as S
+from openinterests.orders import relay as RL
+from openinterests.orders import signer as SG
+from openinterests.orders import state as ST
+
+A, B = "0x" + "a1" * 20, "0x" + "b7" * 20
+KEY_A = "0x" + "c3" * 20                            # this browser's agent of A
+SIGNER = "http://localhost:8785"
+T0 = 1_800_000_000.0
+
+
+class Clock:
+    def __init__(self):
+        self.t = T0
+
+    def __call__(self):
+        return self.t
+
+
+class Hyperliquid:
+    """The exchange's double: AVAX the market of index 1, its leverage held, the agents listed, every payload kept."""
+
+    def __init__(self):
+        self.sent, self.agents, self.leverage, self.refuse, self.down = [], [], {"type": "cross", "value": 5}, False, False
+
+    def info(self, body):
+        if self.down:
+            raise OSError("down")
+        if body["type"] == "meta":
+            return {"universe": [{"name": "BTC"}, {"name": "AVAX"}]}
+        if body["type"] == "activeAssetData":
+            return {"coin": body["coin"], "leverage": dict(self.leverage)}
+        return list(self.agents)
+
+    def exchange(self, payload):
+        if self.down:
+            raise OSError("down")
+        self.sent.append(payload)
+        if self.refuse or payload["action"]["type"] in getattr(self, "refuse_types", ()):
+            return {"status": "err", "response": "refused"}
+        a = payload["action"]
+        if a["type"] == "approveAgent":
+            name, until = a["agentName"].split(" valid_until ")
+            self.agents = [x for x in self.agents if x["name"] != name] + [
+                {"name": name, "address": a["agentAddress"], "validUntil": int(until)}]
+        return {"status": "ok", "response": {"type": "default"}}
+
+
+@pytest.fixture
+def t(tmp_path):
+    clock, store = Clock(), S.SessionStore(tmp_path / "s.json")
+    hl = Hyperliquid()
+    tr = RL.Trading(tmp_path, net="testnet", signer=SIGNER, hl=hl, clock=clock)
+    tr.typed_signed, tr.l1_signed = {}, {}
+    tr._recover_typed = lambda typed, sig: tr.typed_signed[(repr(typed), sig["r"])]
+    tr._recover_l1 = lambda p, sig: tr.l1_signed[(p["nonce"], sig["r"])]
+    cookies = {k: f"{S.COOKIE_NAME}={store.open(a, chain_id=42161)}" for k, a in (("A", A), ("A2", A), ("B", B))}
+    tr.store, tr.cookies, tr.clock_, tr.hl_ = store, cookies, clock, hl
+    return tr
+
+
+def _headers(cookie=None, origin=None):
+    m = Message()
+    if cookie:
+        m["Cookie"] = cookie
+    if origin:
+        m["Origin"] = origin
+    return m
+
+
+def call(t, path, body=None, *, who="A", method="POST", origin=None, query=None):
+    return t.answer(method, path, query or {}, body or {}, _headers(t.cookies.get(who), origin), t.store)
+
+
+def _sig(n: int) -> str:
+    return "0x" + f"{n:064x}" + f"{n:064x}" + "1b"
+
+
+def enable(t, *, who="A", by=A, agent=KEY_A, n=7):
+    status, out, _ = call(t, RL.APPROVAL_PATH, {"agent": agent}, who=who)
+    assert status == 200, out
+    t.typed_signed[(repr(out["typed"]), hex(n))] = by
+    return out, call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(n)}, who=who)
+
+
+def test_the_approval_is_the_named_agent_for_180_days_on_the_session_s_chain(t):
+    out, (status, got, _) = enable(t)
+    typed = out["typed"]
+    assert typed["domain"]["chainId"] == 42161 and typed["primaryType"] == "HyperliquidTransaction:ApproveAgent"
+    until = int(T0 * 1000) + 180 * 86_400_000 - 3_600_000
+    assert typed["message"] == {"hyperliquidChain": "Testnet", "agentAddress": KEY_A,
+                                "agentName": f"openinterests valid_until {until}", "nonce": int(T0 * 1000)}
+    assert status == 200 and got == {"agent": {"address": KEY_A, "valid_until": until}}
+    sent = t.hl_.sent[0]
+    assert sent["action"] == {"type": "approveAgent", "agentAddress": KEY_A, **{k: typed["message"][k] for k in (
+        "agentName", "nonce")}, "signatureChainId": "0xa4b1", "hyperliquidChain": "Testnet"}
+    assert sent["signature"] == {"r": "0x7", "s": "0x7", "v": 27} and sent["vaultAddress"] is None
+    assert ST.State(t.root, A, "testnet").agent() == got["agent"]
+
+
+@pytest.mark.parametrize("case", ("another signer", "reused", "another session", "late", "refused"))
+def test_an_approval_that_is_not_the_account_s_own_now_changes_nothing(t, case):
+    if case == "reused":
+        out, _ = enable(t)
+        t.hl_.sent.clear()
+        status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(7)})[0]
+    elif case == "another session":                               # A's second browser: never A's first's approval
+        out = call(t, RL.APPROVAL_PATH, {"agent": KEY_A})[1]
+        t.typed_signed[(repr(out["typed"]), "0x7")] = A
+        status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(7)}, who="A2")[0]
+    else:
+        if case == "late":
+            out = call(t, RL.APPROVAL_PATH, {"agent": KEY_A})[1]
+            t.clock_.t += 301
+            t.typed_signed[(repr(out["typed"]), "0x7")] = A
+            status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(7)})[0]
+        else:
+            t.hl_.refuse = case == "refused"
+            status = enable(t, by=B if case == "another signer" else A)[1][0]
+    assert status in (401, 409, 502)
+    assert case == "reused" or ST.State(t.root, A, "testnet").agent() is None
+    if case in ("another signer", "reused", "another session", "late"):
+        assert t.hl_.sent == []
+
+
+@pytest.mark.parametrize("case", ("not listed yet", "list unread"))
+def test_an_approval_accepted_by_hyperliquid_is_kept_even_unread_back(t, case):
+    """Codex adversarial review of 7c67962d: accepted, then the list unread or without it — the agent is approved, its
+    end the one asked; never « not enabled » over an authority Hyperliquid granted."""
+    def info(body):
+        if case == "list unread":
+            raise OSError("down")
+        return [{"name": "openinterests", "address": "0x" + "d4" * 20, "validUntil": 123}]    # an older agent, not ours
+    t.hl_.info = info
+    out, (status, got, _) = enable(t)
+    assert status == 200 and got["agent"] == {"address": KEY_A, "valid_until": int(T0 * 1000) + AG.VALID_MS}
+    assert ST.State(t.root, A, "testnet").agent() == got["agent"]
+
+
+@pytest.mark.parametrize("listed", (True, False))
+def test_an_approval_whose_answer_is_lost_is_what_the_listing_says(t, listed):
+    """Codex adversarial review of ae9a7ecd: Hyperliquid applies the approval, its answer lost — listed, approved; not
+    listed, unknown (never « refused »), nothing kept."""
+    exchange = t.hl_.exchange
+
+    def lost(payload):
+        exchange(payload)
+        if not listed:
+            t.hl_.agents = []
+        raise OSError("answer lost")
+    t.hl_.exchange = lost
+    status, got, _ = enable(t)[1]
+    if listed:
+        assert status == 200 and ST.State(t.root, A, "testnet").agent() == got["agent"] and got["agent"]["address"] == KEY_A
+    else:
+        assert (status, got.get("unknown")) == (502, True) and ST.State(t.root, A, "testnet").agent() is None
+
+
+def prepared(t, who="A"):
+    status, out, _ = call(t, RL.PREPARE_PATH, {"coin": "AVAX"}, who=who)
+    assert status == 200, out
+    return out
+
+
+def fetch(t, ident, origin=SIGNER):
+    return call(t, RL.PREPARED_PATH, method="GET", who=None, origin=origin, query={"id": [ident]})
+
+
+def test_a_leverage_is_prepared_only_with_an_agent_and_expires_within_30_s(t):
+    assert call(t, RL.PREPARE_PATH, {"coin": "AVAX"})[0] == 409            # no agent: « Enable trading »
+    enable(t)
+    out = prepared(t)
+    assert out["shown"] == ["updateLeverage", 1, 5, True]
+    status, got, headers = fetch(t, out["id"])
+    assert status == 200 and ("Access-Control-Allow-Origin", SIGNER) in headers
+    assert got["action"] == {"type": "updateLeverage", "asset": 1, "isCross": True, "leverage": 5}
+    assert got["account"] == A and got["agent"] == KEY_A and got["isMainnet"] is False
+    now = int(T0 * 1000)
+    assert got["nonce"] == now and 0 < got["expiresAfter"] - now <= 30_000
+    assert fetch(t, prepared(t)["id"])[1]["nonce"] == now + 1                 # the same instant: never the same nonce
+
+
+def test_a_session_past_its_end_binds_nothing(tmp_path):
+    clock = Clock()
+    store = S.SessionStore(tmp_path / "s.json", clock=clock)
+    key = S.digest(store.open(A, chain_id=1))
+    assert store.record(key)["address"] == A
+    clock.t += S.SESSION_S
+    assert store.record(key) is None and store.record(None) is None
+
+
+@pytest.mark.parametrize("case", ("another origin", "unknown", "expired", "its session closed", "another account's"))
+def test_a_prepared_action_is_given_only_to_the_signer_while_its_own_session_is_live(t, case):
+    enable(t)
+    ident = prepared(t)["id"]
+    if case == "expired":
+        t.clock_.t += 25
+    elif case == "its session closed":                       # A's other browser still signed in: no matter
+        t.store.close(t.cookies["A"].split("=", 1)[1])
+    elif case == "another account's":
+        enable(t, who="B", by=B)
+        ident = prepared(t, who="B")["id"]
+        t.store.close(t.cookies["B"].split("=", 1)[1])
+    status, got, _ = fetch(t, "f" * 32 if case == "unknown" else ident,
+                           origin="http://localhost:8786" if case == "another origin" else SIGNER)
+    assert status in (403, 404) and "action" not in got
+
+
+def sign(t, ident, *, by=KEY_A, n=9):
+    got = fetch(t, ident)[1]
+    t.l1_signed[(got["nonce"], hex(n))] = by
+    return {"r": hex(n), "s": hex(n), "v": 28}
+
+
+def test_the_relay_sends_the_agent_s_signature_once_and_reads_the_leverage_back(t):
+    enable(t)
+    ident = prepared(t)["id"]
+    t.hl_.sent.clear()
+    sig = sign(t, ident)
+    assert call(t, RL.RELAY_PATH, {"id": ident, "signature": sig})[:2] == (200, {"ok": True})
+    assert t.hl_.sent == [{"action": {"type": "updateLeverage", "asset": 1, "isCross": True, "leverage": 5},
+                           "nonce": int(T0 * 1000), "signature": sig, "vaultAddress": None,
+                           "expiresAfter": int(T0 * 1000) + 25_000}]
+    assert call(t, RL.RELAY_PATH, {"id": ident, "signature": sig})[0] == 409          # once
+    assert fetch(t, ident)[0] == 404
+
+
+@pytest.mark.parametrize("case", ("another session of the account", "no cookie", "late", "not the agent",
+                                  "the agent replaced", "high s", "the leverage changed since"))
+def test_a_relay_that_is_not_this_session_s_own_signed_by_its_agent_sends_nothing(t, case):
+    enable(t)
+    ident = prepared(t)["id"]
+    sig, who = sign(t, ident, by=B if case == "not the agent" else KEY_A), "A"
+    t.hl_.sent.clear()
+    if case == "another session of the account":
+        who = "A2"
+    elif case == "no cookie":                           # d4 adapted: the cookie gone, the session still open server-side
+        who = None
+        assert fetch(t, ident)[0] == 200                # still signable until its end (25 s), never relayed
+    elif case == "late":
+        t.clock_.t += 25
+    elif case == "the agent replaced":                  # another browser enabled trading since
+        enable(t, agent="0x" + "d4" * 20, n=11)
+        t.hl_.sent.clear()
+    elif case == "high s":
+        sig["s"] = hex(RL._N - 9)
+    elif case == "the leverage changed since":           # Codex adversarial review of 567ebbce: never reverted by us
+        t.hl_.leverage = {"type": "isolated", "value": 2}
+    assert call(t, RL.RELAY_PATH, {"id": ident, "signature": sig}, who=who)[0] in (400, 401, 409)
+    assert t.hl_.sent == []
+
+
+@pytest.mark.parametrize("case", ("refused", "down"))
+def test_a_relay_refused_or_unanswered_is_never_said_done(t, case):
+    enable(t)
+    ident = prepared(t)["id"]
+    sig = sign(t, ident)
+    setattr(t.hl_, {"refused": "refuse", "down": "down"}[case], True)
+    status, out, _ = call(t, RL.RELAY_PATH, {"id": ident, "signature": sig})
+    assert (status, out.get("unknown")) == ((409, None) if case == "refused" else (502, True))
+
+
+def test_nonces_never_repeat_across_a_restart_even_when_the_clock_goes_back(t, tmp_path):
+    first = ST.State(tmp_path, A, "testnet")
+    got = [first.nonce(KEY_A, 1000), first.nonce(KEY_A, 1000), ST.State(tmp_path, A, "testnet").nonce(KEY_A, 500)]
+    assert got == [1000, 1001, 1002]
+    assert ST.State(tmp_path, B, "testnet").nonce(KEY_A, 10) == 10                 # an account's own file
+
+
+def test_trading_is_testnet_only_and_the_signer_never_the_app_s_origin():
+    assert RL.network({}) is None and RL.network({"OI_TRADING": "testnet"}) == "testnet"
+    with pytest.raises(ValueError):
+        RL.network({"OI_TRADING": "mainnet"})
+    with pytest.raises(ValueError):
+        RL.Trading(".", net="mainnet", signer=SIGNER, hl=None)
+    app = "http://localhost:8786"
+    assert SG.origin({"OI_SIGNER_ORIGIN": SIGNER, "OI_PUBLIC_ORIGIN": app}) == SIGNER
+    for bad in (app, "", "http://localhost:8785/path", "javascript:x"):
+        with pytest.raises(ValueError):
+            SG.origin({"OI_SIGNER_ORIGIN": bad, "OI_PUBLIC_ORIGIN": app})
+
+
+def test_the_signer_is_the_bundle_built_framed_by_the_app_alone():
+    assert hashlib.sha256((SG.HERE / "signer.js").read_bytes()).hexdigest() == SG.BUNDLE_SHA256
+    assert "eval(" not in (SG.HERE / "signer.js").read_text()
+    csp = dict(SG.headers("http://localhost:8786"))["Content-Security-Policy"]
+    assert "frame-ancestors http://localhost:8786;" in csp and "connect-src http://localhost:8786;" in csp
+    page = SG.files("http://localhost:8786", False)["/"][1].decode()
+    assert 'data-app="http://localhost:8786" data-mainnet="false"' in page and "<script>" not in page
+
+
+def test_a_wallet_signature_has_one_canonical_form():
+    good = "0x" + "11" * 32 + "22" * 32 + "1c"
+    assert AG.split(good) == {"r": "0x" + "11" * 32, "s": "0x" + "22" * 32, "v": 28}
+    for bad in ("0x" + "11" * 32 + "f" * 64 + "1b", "0x" + "11" * 32 + f"{AG._N - 1:064x}" + "1b", good[:-2], "0x" + "00" * 64 + "1b",
+                None):
+        with pytest.raises(ValueError):
+            AG.split(bad)

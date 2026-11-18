@@ -245,10 +245,15 @@ def test_the_wiring_guard_sees_every_form_of_import():
     assert not _imports_orders("from . import orders", "openinterests.research.__init__")
 
 
-def test_the_builders_are_wired_to_no_route_and_no_service():
+#: WIRED THROUGH ONE DOOR (trading plan, lot L1): the decisions service's routes (`orders.relay`), and the command that
+#: serves the Testnet scene on this Mac — no trader, no other service, nothing under deploy/
+WIRED = {"openinterests.research.momentum_breakout.web_decide", "scripts.wallet.serve_local"}
+
+
+def test_the_builders_are_wired_to_the_desk_s_routes_only():
     root = Path(__file__).resolve().parents[1]
     files = [(p, p.relative_to(root / "src" if top == "src" else root).with_suffix("").parts)
              for top in ("src", "scripts", "deploy") for p in (root / top).rglob("*.py")]
-    found = [".".join(m) for p, m in files                   # a package keeps `__init__`: `.` is itself
-             if m[:2] != ("openinterests", "orders") and _imports_orders(p.read_text(encoding="utf-8"), ".".join(m))]
-    assert found == []
+    found = {".".join(m) for p, m in files                   # a package keeps `__init__`: `.` is itself
+             if m[:2] != ("openinterests", "orders") and _imports_orders(p.read_text(encoding="utf-8"), ".".join(m))}
+    assert found == WIRED

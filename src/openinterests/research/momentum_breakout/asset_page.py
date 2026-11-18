@@ -533,9 +533,11 @@ def prepare_panel(state: dict) -> str:
         shut = lambda x: x.replace('<button type="button" data-set', '<button type="button" disabled data-set')  # noqa: E731
         rows = "".join(_hr(k, DASH) for k in (("Entry",) if limit else ()) + ("Stop", "Target", "RR", "Risk", "Size",
                                                                               "Leverage"))
+        #: OR THE ONE STEP LEFT BEFORE A TICKET, ITS PRESS (trading plan, lot L1: « Enable trading », sheet 03)
+        press = (f'<button type="button" class="go" data-oi-press>{h(state["press"])}</button>' if state.get("press") else
+                 f'<button type="button" class="go" disabled>Not traded on {h(network.where())}</button>')
         return (f'<div class="tb prep off" id="oiprep" data-coin="{h(state["coin"])}">{shut(side)}{shut(kind)}{rows}'
-                f'<div class="bact"><div class="decide"><div class="row2"><button type="button" class="go" disabled>'
-                f'Not traded on {h(network.where())}</button></div></div></div></div>')
+                f'<div class="bact"><div class="decide"><div class="row2">{press}</div></div></div></div>')
     fig = state.get("figures") or {}
     q = fig.get("quote") or {}
     out = side + kind
