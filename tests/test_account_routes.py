@@ -977,7 +977,7 @@ def test_an_account_page_rendered_now_has_no_static_fallback_without_the_desk_in
 #: OTHER SPELLINGS OF THEM: escaped letters, doubled slashes, dotted segments
 NOW_SPELLED = ("/portfolio/%73ettings/index.html", "/profile/%6eotifications/index.html",
                "/profile/notifications//index.html", "//portfolio/settings/", "/portfolio/./settings/",
-               "/portfolio/risk//set/", "/portfolio/%72isk/")
+               "/portfolio/risk//set/", "/portfolio/%72isk/", "/PORTFOLIO/Settings/index.html")
 
 
 @pytest.mark.parametrize("path", NOW_SPELLED)

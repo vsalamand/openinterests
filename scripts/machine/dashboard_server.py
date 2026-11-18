@@ -382,7 +382,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = f"/api/page/asset?slug={m.group(1)}" + (f"&{m.group(2)}" if m.group(2) else "")
             return self._forward("GET")
         m = _NOW.match(self.path)
-        folder, query = (m.group(1), m.group(2)) if m else (_NOW_FILES.get(self._site_file()), None)
+        #: ITS LETTERS' CASE ASIDE (Codex adversarial review of 6610e835: a case-insensitive file system serves
+        #: `/PORTFOLIO/SETTINGS/` the minute's file)
+        folder, query = (m.group(1), m.group(2)) if m else (_NOW_FILES.get(self._site_file().lower()), None)
         if folder is not None:
             if m is None:
                 query = self.path.split("#", 1)[0].partition("?")[2] or None
