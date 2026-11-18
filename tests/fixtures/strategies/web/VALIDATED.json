@@ -1,12 +1,12 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "b73a2362d9788f973db826f45eea65628fd4dafd7bec21eb34766b1e0c8c5b32",
-  "rec-trade-page-conditions-roles": "a9f452edd9eb034a2044b3db2160070214f97ecbcd06af95cd5baa35c5016c94",
-  "rec-trade-page-conditions": "002befe1877d839f6d958435cad175e891b98af636ad83f4b6065f5154ce3883",
-  "rec-trade-page-thesis-exit": "da0b7d5075a78da149e87dd8d4eb09e1e64963467f2640427c5def357783f822",
-  "rec-trade-page-time-exit": "54625f7b076d3759e2d82814917b2126a00b3831d77c325c2eb2977799119910",
-  "rec-trade-page": "685e3a12a79d27378f3a1877f1ff5e110791a095aaeb332c0f57c977bb3f68f2"
+  "rec-markets": "dba3dde9593e42929d7e88c0eb8375f0b69ce5e66051bf2eeeb2fe889c2df4b7",
+  "rec-trade-page-conditions-roles": "4671ddf6ed7d3d28d0d85cda2334817bb811f803c8251c3d5eead7558a98c4c5",
+  "rec-trade-page-conditions": "e4bf5d28df2535be1c206386d71d463bb67489576de80554775b593711e9c645",
+  "rec-trade-page-thesis-exit": "7be1bc360ec2f6541b9552fcb083d48f8ca37ac48f7b659ee30d479422db50a7",
+  "rec-trade-page-time-exit": "947260a5ebab09cc55ad6ae0a432e14cb9654878d169e866a8d36555689bcae6",
+  "rec-trade-page": "0f71300efa1ad50332423b42ec0d8eb48bd6e76baea9656bdbc2c2a471014e5c"
  },
  "validated": {
   "by": "Vincent",
@@ -483,5 +483,21 @@
   "from": "A3 lot 2 (beta/a3-2-common-pages): Markets, Search, Ideas, Library re-pinned with their account-part doubles; 132/132 captures pixel-identical at 400 and 1280 px (reviews 57-beta-mainnet-cadrage/a3-rendu-commun/REVIEW-A3-L2.md)",
   "head": "f5973f5f",
   "status": "validated by Vincent, 2026-11-17"
+ },
+ "section-watchlist-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« oui uniquement la section » ; « pas la peine de me montrer les écrans pour ça »",
+  "pages": [
+   "rec-markets",
+   "rec-trade-page",
+   "rec-trade-page-conditions",
+   "rec-trade-page-conditions-roles",
+   "rec-trade-page-thesis-exit",
+   "rec-trade-page-time-exit"
+  ],
+  "from": "rename of the Strategies section to Watchlist, PR #1408",
+  "head": "eb650d6a",
+  "status": "validated by Vincent, 2026-11-18"
  }
 }

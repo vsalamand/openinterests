@@ -26,7 +26,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 #: `Origin` and `Sec-Fetch-Site` too: the sign-in's POSTs come from our own pages only (plan A5, lot L1, §4.3); and the
 #: account a page was drawn for, which the desk compares with the session's (lot L3)
 FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site", "X-OI-Account")
-RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control")
+#: the desk's CORS answer too: a prepared action is read by the signer's origin alone (trading plan, lot L1)
+RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control", "Access-Control-Allow-Origin", "Vary")
 #: THE PAGES TRAVEL COMPRESSED (Vincent, 2026-11-04: « le poids des pages »): Markets weighs 805 KB and an asset's page
 #: 720 KB, almost all of it JSON text gzip divides by about ten — compressed when the browser accepts it, above 1 KB
 COMPRESSED = (".html", ".js", ".css", ".json", ".svg")
@@ -90,6 +91,19 @@ _RISK = re.compile(r"^/portfolio/risk/(set/)?(?:index\.html)?(?:\?(.*))?$")
 #: Ideas mandate §3.1): the minute's render, whose process reads the orders' register as Markets and the asset do
 #: A STUCK EDITOR NEVER HOLDS A PAGE (lot 4 review): past this, the minute's file
 STRATEGY_PAGE_TIMEOUT_S = 2.5
+#: A STRATEGY'S PAGE, ITS BUILDER, ITS COPY'S, BY THE FILE THE SERVER WOULD SEND (`translate_path`, the server's own
+#: resolution) — never by whether that file is there, which would say whether one existed: in « session » mode never
+#: served from the minute's file (plan A6, lot 10) — the library, everybody's, and a former Builder are not
+_STRATEGY_FILE = re.compile(r"strategies/(?!(?:edit|preview|library)(?:/|$))[^/]+(?:/(?:simple|duplicate))?(?:/index\.html)?",
+                            re.I)
+
+
+def _strategy_address(handler) -> bool:
+    """Whether a request is for a strategy's page, its Builder or its copy's: judged on the path the server resolves
+    and serves (the coordinator's security finding on 1600495c: a normalisation of its own judged `../strategies/<id>/`
+    no strategy's while the server served its file)."""
+    rel = os.path.relpath(handler.translate_path(handler.path), handler.directory).replace(os.sep, "/")
+    return bool(_STRATEGY_FILE.fullmatch(rel))
 _STRATEGY_PAGE = re.compile(r"^/strategies/(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?(?:index\.html)?(?:[?#].*)?$")
 #: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses. `/strategies/` is the
 #: Strategies library again (framing 61, lot 4): it no longer moves to the Playbook — and the Playbook, Portfolio's tab no
@@ -331,10 +345,18 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return None
+        if _session_mode() and not self.path.startswith("/"):
+            #: A TARGET WITHOUT ITS « / » (« ../x », « %2e%2e/x »): no page of ours, refused before any file is judged
+            return self.send_error(400)
         if _session_mode() and not PUBLIC.fullmatch(self._site_file()):
             self._no_store = True
             if self._account_page_refused():
                 return None
+            #: NO MINUTE'S FILE FOR A STRATEGY'S PAGE IN « SESSION » MODE, THE TRADER'S SESSION INCLUDED (plan A6, lot 10;
+            #: Codex adversarial review of the lot): a strategy archived or deleted since the file was written, or its
+            #: address escaped past the editor's relay, is the editor's to answer — unanswered, not available
+            if _strategy_address(self):
+                return self.send_error(503, "Not available")
         if self._static_gzipped():
             return None
         return super().do_GET()

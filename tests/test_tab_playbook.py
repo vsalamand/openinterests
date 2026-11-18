@@ -1,4 +1,5 @@
-"""THREE TABS, MARKETS · STRATEGIES · PORTFOLIO (framing 61, S1 and N1; formerly two, Portfolio mandate §1.1): the same
+"""THREE TABS, MARKETS · WATCHLIST · PORTFOLIO (framing 61, S1 and N1; the section « Strategies » renamed « Watchlist »,
+Vincent 2026-11-18; formerly two, Portfolio mandate §1.1): the same
 three in the desktop's top bar and the phone's bottom bar; Search a field with its shortcut on a desktop, an icon in the
 phone's top bar (N4); the account chip opens the account menu — the address to copy and the network —, never Portfolio,
 already in the bar (N3); « Testnet » no longer a label of the bar; Positions, the Journal, Risk and the Playbook are
@@ -10,21 +11,21 @@ from openinterests.research.momentum_breakout import ui
 ADDR = "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"
 
 
-def test_three_tabs_markets_strategies_portfolio_in_both_bars():
-    assert [label for label, _ in ui.TABS] == ["Markets", "Strategies", "Portfolio"]
+def test_three_tabs_markets_watchlist_portfolio_in_both_bars():
+    assert [label for label, _ in ui.TABS] == ["Markets", "Watchlist", "Portfolio"]
     page = ui.shell("Markets", "Markets", "", network="Testnet")
     tabs = re.search(r'<nav class="tabs">(.*?)</nav>', page).group(1)
     desk = re.search(r'<nav class="desk">(.*?)</nav>', page).group(1)
     assert re.findall(r'href="([^"]+)">', desk) == ["index.html", "strategies/", "portfolio/"]
-    assert re.findall(r'>(\w+)</a>', desk) == ["Markets", "Strategies", "Portfolio"]
+    assert re.findall(r'>(\w+)</a>', desk) == ["Markets", "Watchlist", "Portfolio"]
     assert re.findall(r'href="([^"]+)"><svg', tabs) == ["index.html", "strategies/", "portfolio/"]
-    assert re.findall(r"</svg>(\w+)</a>", tabs) == ["Markets", "Strategies", "Portfolio"]
+    assert re.findall(r"</svg>(\w+)</a>", tabs) == ["Markets", "Watchlist", "Portfolio"]
     for gone in ("Playbook", "Performance", "Positions", "Journal", "acctm", "Capital and risk"):
         assert gone not in page
 
 
 def test_search_stays_reachable_on_every_page_and_lights_markets():
-    """On a phone Search left the bottom bar for Strategies: its icon is in the top bar of every page, a detail page's
+    """On a phone Search left the bottom bar for the Watchlist: its icon is in the top bar of every page, a detail page's
     too; its page lights Markets in both bars."""
     for page in (ui.shell("Markets", "Markets", ""), ui.shell("BTC", "Markets", "", tabs=False),
                  ui.shell("Portfolio", "Portfolio", "")):
@@ -37,8 +38,16 @@ def test_search_stays_reachable_on_every_page_and_lights_markets():
 
 def test_the_phone_s_bar_names_its_page_unless_the_page_has_its_own_title():
     assert '<b class="ttl">Portfolio</b>' in ui.shell("Portfolio", "Portfolio", "")
-    assert 'class="ttl"' not in ui.shell("Strategies", "Strategies", "", heading=False)
+    assert 'class="ttl"' not in ui.shell("Watchlist", "Watchlist", "", heading=False)
     assert 'class="ttl"' not in ui.shell("BTC", "Markets", "", tabs=False)
+
+
+def test_the_script_finds_the_watchlist_tab_by_its_word():
+    """The tab given back the list's address and the tab remembered for an asset's page read the tab's word: the
+    section's word now (Vincent, 2026-11-18), never the former one."""
+    js = ui.assets()[ui.SCRIPT_FILE]
+    assert 'x.textContent.trim()==="Watchlist"' in js and 'here==="Watchlist"' in js
+    assert '"Strategies"' not in js
 
 
 def test_the_chip_opens_the_account_menu_never_portfolio_and_the_network_lives_there():
@@ -89,7 +98,7 @@ def test_the_strategies_pages_keep_their_own_title_and_light_strategies():
     import inspect
     src = inspect.getsource(pages)
     assert 'ui.redirect(library.FOLLOWED)' in src                   # the Playbook is Library's « Followed »
-    assert 'ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(' \
+    assert 'ui.shell("Library", "Watchlist", LIST_CSS + ideas_page.CSS + library.page(' \
         in inspect.getsource(playbook)
-    assert 'html = ui.shell("Strategies", "Strategies", LIST_CSS + ideas_page.CSS + ideas_page.page(' \
+    assert 'html = ui.shell("Watchlist", "Watchlist", LIST_CSS + ideas_page.CSS + ideas_page.page(' \
         in inspect.getsource(playbook)

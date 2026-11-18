@@ -24,6 +24,7 @@ import pytest
 
 from openinterests.account import request as R, routes as AR
 from openinterests.account import sessions as S
+from openinterests.orders import relay as RL
 from openinterests.research.momentum_breakout import account_files as af, profile, web_decide as W
 from tests.account_signin_table import TableSignIn
 from tests.momentum_testnet_double import ACCOUNT as A
@@ -36,17 +37,22 @@ ORIGIN = "http://localhost:8787"
 
 #: THE DESK'S ROUTES AND WHOM EACH ANSWERS — written by hand, compared with the handler's code
 DESK = {
-    (GET, W.ASSET_PAGE_PATH): R.MARKET, (GET, W.ASSET_VIEW_PATH): R.TRADER, (GET, W.ASSET_PATH): R.TRADER,
+    #: AN ASSET'S VIEW AND ITS PREPARATION, EVERY ACCOUNT'S OWN WHERE SIGNED TRADING IS CONFIGURED (trading plan, lot L2)
+    (GET, W.ASSET_PAGE_PATH): R.MARKET, (GET, W.ASSET_VIEW_PATH): R.OWN, (GET, W.ASSET_PATH): R.TRADER,
     (GET, W.STATE_PATH): R.TRADER, (GET, W.PAGES_PATH): R.TRADER,
     (GET, W.RISK_PAGE_PATH): R.OWN, (GET, W.STEPS_PATH): R.OWN, (GET, W.WARM_PATH): R.MARKET,
     (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.OWN, (GET, W.PART_PATH): R.OWN,
     (GET, W.asset_page_facts_path()): R.MARKET, (GET, AR.ME_PATH): R.MARKET,
+    #: SIGNED TRADING (trading plan, lot L1): the agent the account's own; a prepared action the signer's (no cookie)
+    (GET, RL.AGENT_PATH): R.OWN, (GET, RL.PREPARED_PATH): R.MARKET,
+    **{(POST, p): R.OWN for p in (RL.APPROVAL_PATH, RL.APPROVE_PATH, RL.PREPARE_PATH, RL.RELAY_PATH)},
     **{(POST, p): R.MARKET for p in (AR.CHALLENGE_PATH, AR.VERIFY_PATH, AR.SIGNOUT_PATH)},
     **{(POST, p): R.OWN for p in (W.ALLOCATED_PATH, W.RISK_PATH, W.DRAWDOWN_PATH, W.NOTIFICATIONS_PATH,
                                   W.COLUMNS_PATH, W.SCOPE_PATH)},
     **{(POST, p): R.TRADER for p in (W.PLACE_ASSET_PATH, W.APPROVE_ASSET_PATH, W.CANCEL_ASSET_PATH,
                                      W.MODIFY_PREVIEW_PATH, W.MODIFY_ORDER_PATH, W.MODIFY_STATUS_PATH,
-                                     W.MOVE_STATUS_PATH, W.LEAVE_PATH, W.PREPARE_PATH)},
+                                     W.MOVE_STATUS_PATH)},
+    **{(POST, p): R.OWN for p in (W.LEAVE_PATH, W.PREPARE_PATH)},
     **{(POST, "/api/" + g): R.TRADER for g in ("approve", "confirm", "reject", "again", "close", "close_confirm",
                                                "close_keep", "move_stop", "move_target", "reduce", "move_confirm",
                                                "move_keep", "cancel", "dismiss", "entry_price", "entry_use",
@@ -184,6 +190,8 @@ def desk_scene(tmp_path, monkeypatch, sdk_types):
     (tn.sc.root / af.OPERATOR).write_text(json.dumps({"address": A}))   # the trader's account is the operator's (A6)
     cookies = _sessions(tmp_path, monkeypatch)
     tn.sc.service.web.signin = TableSignIn(ORIGIN)          # test code, in its own process (plan A5 §8, I3)
+    from tests.test_orders_relay import Hyperliquid          # signed trading over Hyperliquid's double (lot L1)
+    tn.sc.service.web.trading = RL.Trading(tmp_path, net="testnet", signer="http://localhost:8785", hl=Hyperliquid())
     server = W.serve(tn.sc.service.web, 0)
     yield types.SimpleNamespace(tn=tn, port=server.server_address[1], cookies=cookies, pid=PID, base=tmp_path)
     server.shutdown()
@@ -222,15 +230,16 @@ def test_each_desk_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(desk_
     but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads" / network.current())
     before = _tree(s.base, but=but)
     status, text = _call(s.port, method, url, cookie=s.cookies["B"], body=body())
-    assert status == 403 if DESK[route] == R.TRADER else status not in (401, 403), (status, text)
+    assert status == 403 if DESK[route] == R.TRADER or path == RL.PREPARED_PATH else status not in (401, 403), (status, text)
     assert not [m for m in _marks_of_a() + (s.pid,) if m in text], text[:400]
     assert _tree(s.base, but=but) == before
-    #: no cookie: refused, but the market's
+    #: no cookie: refused, but the market's — a prepared action the signer's origin's alone, whoever asks
     status, text = _call(s.port, method, url, body=body())
-    assert status == (401 if DESK[route] != R.MARKET else 204 if path in (AR.SIGNOUT_PATH, W.WARM_PATH) else 200), (status, text)
+    assert status == (401 if DESK[route] != R.MARKET else 403 if path == RL.PREPARED_PATH
+                      else 204 if path in (AR.SIGNOUT_PATH, W.WARM_PATH) else 200), (status, text)
     assert not [m for m in _marks_of_a() + (s.pid,) if m in text]
     #: A, the trader's account: served
-    assert _call(s.port, method, url, cookie=s.cookies["A"], body=body())[0] not in (401, 403)
+    assert path == RL.PREPARED_PATH or _call(s.port, method, url, cookie=s.cookies["A"], body=body())[0] not in (401, 403)
 
 
 def test_a_page_sent_address_or_header_is_never_believed(desk_scene):
@@ -244,6 +253,16 @@ def test_a_page_sent_address_or_header_is_never_believed(desk_scene):
     #: two session cookies in one request — one planted beside B's — are nobody
     status, _ = _call(s.port, GET, f"{W.STATE_PATH}?plan={s.pid}", cookie=f"{s.cookies['A']}; {s.cookies['B']}")
     assert status == 401
+
+
+def test_an_asset_s_view_and_preparation_are_another_account_s_only_where_signed_trading_is_configured(desk_scene):
+    """Trading plan, lot L2, the one switch: without signed trading, B is refused as before; A, the trader's, served."""
+    s = desk_scene
+    s.tn.sc.service.web.trading = None
+    for method, path in ((GET, W.ASSET_VIEW_PATH), (POST, W.PREPARE_PATH), (POST, W.LEAVE_PATH)):
+        url, body = _desk_path(method, path, s.pid), _desk_body(s, path)
+        assert _call(s.port, method, url, cookie=s.cookies["B"], body=body)[0] == 403
+        assert _call(s.port, method, url, cookie=s.cookies["A"], body=body)[0] == 200
 
 
 def test_b_s_own_route_writes_b_s_files_and_a_s_stay_as_they_were(desk_scene):
@@ -502,6 +521,147 @@ def test_a_trader_who_is_not_the_operator_learns_nothing_of_the_operator_s_priva
             "no strategy '<id>'"] * 3, (verb, got)
 
 
+def test_the_editor_reads_a_strategy_for_its_owner_alone_whoever_the_owner_is(editor_scene):
+    """Plan A6, lot 2: the editor's reads of a strategy — its draft, what it produced, its scans — and its owner's acts
+    are decided strategy by strategy: another account's own strategy is its; the operator's, or another's, is not found
+    for it — a public one's acts « only its owner can … », a hidden one's as none."""
+    from openinterests.research.strategies import editor as ed, starting, store
+    root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
+    with af.serving(B):
+        e.create("b-comp", "B composed")
+        store.create(root, ident="b-unsaved", name="B unsaved", rules=starting.simple_rules(SIMPLE), now=L1)
+        assert e.draft("b-comp")["draft"] is not None and e.observed("b-comp")["records"] == []
+        for read in (lambda: e.draft(editor_scene.ident), lambda: e.observed(editor_scene.ident),
+                     lambda: e.scan_state(editor_scene.ident), lambda: e.draft("no-such")):
+            with pytest.raises(ed.Refused, match="^not found$"):
+                read()
+        with pytest.raises(ed.Refused, match="only its owner can edit"):
+            e._owner_only(editor_scene.ident, "edit")
+        e._owner_only("b-comp", "edit")
+    for who in (A, None):
+        with af.serving(who):
+            for read in (lambda: e.draft("b-comp"), lambda: e.observed("b-comp"), lambda: e.scan_state("b-comp")):
+                with pytest.raises(ed.Refused, match="^not found$"):
+                    read()
+            for ident in ("b-comp", "b-unsaved"):
+                with pytest.raises(ed.Refused, match=f"^no strategy '{ident}'$"):
+                    e._owner_only(ident, "edit")
+    with af.serving(A):
+        assert e.draft(editor_scene.ident)["base"] is not None
+
+
+def test_a_name_or_an_id_another_account_took_answers_as_a_free_one(editor_scene):
+    """Plan A6, lot 3 (Vincent, 2026-11-17: no name unique across the library, the wallet names the author): B creating
+    with the name and the id of A's strategy never saved gets the answer of a free name, its id the server's; a name
+    is unique among one's own only — B may take the name of A's public strategy, never twice its own."""
+    import re
+    from openinterests.research.strategies import editor as ed, starting, store
+    root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
+    with af.serving(A):
+        store.create(root, ident="a-hidden", name="A hidden", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.create(root, ident="a-public", name="A public", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "a-public", now=L1)
+
+    def made(ident, name):
+        with af.serving(B):
+            got = e.simple(ident, {"name": name, "fields": SIMPLE, "new": True})
+        assert re.fullmatch(r"[a-z0-9-]+-[a-z0-9]{10}", got["id"]) and store.owner(root, got["id"]) == B.lower()
+        assert got["name"] == name and got["id"].startswith(re.sub(r"[^a-z0-9]+", "-", name.lower()) + "-")
+        return json.dumps(dict(got, id="<id>", name="<n>"))
+
+    assert made("a-hidden", "A hidden") == made("b-free", "B free")
+    made("a-public", "A public")                                    # another's public name: B's too
+    with af.serving(B), pytest.raises(ed.Refused, match="already named"):
+        e.simple("x", {"name": "A public", "fields": SIMPLE, "new": True})
+    with af.serving(A):
+        assert store.name(root, "a-hidden") == "A hidden" and store.versions(root, "a-hidden") == []
+        store.rename(root, "a-public", "B free")                    # B's name: A's too
+
+
+@pytest.mark.parametrize("name", ("12345678901234567890123456 abc", "!!!", "Spot bid · Breakout", "a" * 60, "--x--"))
+def test_a_new_id_is_a_valid_one_whatever_the_name(tmp_path, name):
+    """Codex code review of 6389301b: a name of digits cut after « s- » left a hyphen at the cut — an id the store
+    refuses (`--`)."""
+    from openinterests.research.strategies import store
+    got = store.new_id(tmp_path, name)
+    assert store._dir(tmp_path, got) and len(got) <= 40
+
+
+def test_another_s_strategy_page_is_the_explicit_list_and_any_other_address_answers_as_none(editor_scene):
+    """Plan A6, lot 10: the page of another's strategy is served for its saved, not archived ones — Follow and Duplicate,
+    none of the owner's acts —; another's archived or never-saved one, a deleted one, and for a visitor `new/` and a
+    copy's Builder, answer the same as an address that never was. A visitor's page holds no account value."""
+    from openinterests.research.strategies import editor as ed, library, playbook, starting, store
+    root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
+    with af.serving(A):
+        for ident, saved in (("a-pub", True), ("a-arch", True), ("a-gone", True), ("a-unsaved", False)):
+            store.create(root, ident=ident, name=ident.upper(), rules=starting.simple_rules(SIMPLE), now=L1)
+            if saved:
+                store.save(root, ident, now=L1)
+        store.archive(root, "a-arch", now=L1)
+        e.delete("a-gone")
+
+    def answer(path):
+        html = playbook.page_at(root, path)
+        return (200, html) if html is not None else playbook.missing(root, path)
+    for who in (B, None):
+        with af.serving(who):
+            status, html = answer("strategies/a-pub/")
+            assert status == 200 and ">Duplicate<" in html and ">Edit<" not in html and "data-act=" not in html
+            none = answer("strategies/never-was/")
+            hidden = ["strategies/a-arch/", "strategies/a-unsaved/", "strategies/a-gone/", "strategies/a-pub/simple/",
+                      "strategies/a-arch/duplicate/"] + (["strategies/new/", "strategies/a-pub/duplicate/"] if who is None
+                                                         else [])
+            assert {p: answer(p) for p in hidden} == {p: none for p in hidden}
+    with af.serving(None):
+        html = playbook.page_at(root, "strategies/a-pub/")
+        assert "0 trades" in html and "Your risk settings" in html and "✓ Following" not in html
+    with af.serving(A):
+        assert answer("strategies/a-arch/")[0] == 200 and answer("strategies/a-arch/simple/")[0] == 410
+    #: THE PUBLIC PROFILE'S READING (mandate §1 bis point 2): an address's saved strategies
+    with af.serving(B):
+        store.create(root, ident="b-pub", name="B pub", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "b-pub", now=L1)
+    assert [s["id"] for s, _ in library.published_by(root, B.upper())] == ["b-pub"]
+    assert "a-pub" in [s["id"] for s, _ in library.published_by(root, A)]
+    assert not {"a-arch", "a-unsaved", "b-pub"} & {s["id"] for s, _ in library.published_by(root, A)}
+
+
+def test_an_archived_strategy_is_its_owner_s_alone_and_a_copy_the_copier_s(editor_scene):
+    """Plan A6, lot 5 (amendment 3.3: an archived strategy is its owner's alone; Codex adversarial review of 8ea263f6):
+    never in the Library everybody reads nor in another's catalogue; its row given to its owner with its catalogue. A copy
+    of another's public strategy is the copier's, its name unique among its own; only the owner archives or deletes."""
+    from openinterests.research.strategies import editor as ed, library, playbook, starting, store
+    root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
+    with af.serving(A):
+        store.create(root, ident="a-arch", name="A archived", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "a-arch", now=L1)
+        store.create(root, ident="a-pub", name="A public", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "a-pub", now=L1)
+        store.archive(root, "a-arch", now=L1)
+    with af.common():
+        assert "a-arch" not in library.page(root) and "a-arch" not in playbook.page_at(root, "strategies/library/")
+    for cookie in (editor_scene.cookies["B"], None):
+        assert "a-arch" not in _call(editor_scene.port, GET, "/api/strategies/page?path=strategies/library/",
+                                     cookie=cookie)[1]
+    assert "a-arch" not in _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["B"])[1]
+    got = json.loads(_call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["A"])[1])
+    assert 'data-sid="a-arch"' in got["rows"]["archived"]
+    with af.serving(B):
+        copy = e.simple("a-pub", {"name": store.copy_name(root, "a-pub"), "fields": SIMPLE, "new": True})
+        assert store.owner(root, copy["id"]) == B.lower() and copy["name"] == "A public (copy)"
+        assert store.copy_name(root, "a-pub") == "A public (copy 2)"
+        for act in (lambda: store.archive(root, "a-pub", now=L1), lambda: store.delete(root, "a-pub", now=L1,
+                                                                                       history=library.history(root, "a-pub"))):
+            with pytest.raises(store.StoreRefusal, match="only its owner"):
+                act()
+        store.archive(root, copy["id"], now=L1)
+        assert 'data-sid="a-arch"' not in library.own_rows(root)["archived"]
+        assert f'data-sid="{copy["id"]}"' in library.own_rows(root)["archived"]
+    with af.serving(A):
+        assert copy["id"] not in library.own_rows(root)["archived"] and not store.archived(root, "a-pub")
+
+
 def test_the_starting_strategies_are_installed_under_the_operator(tmp_path, monkeypatch):
     """Plan A6, lot 1: installed for the operator whichever account the process names — none in « session » mode
     without `operator.json`: refused, and the facts pass says it at ERROR."""
@@ -569,12 +729,41 @@ def _page(port, path, cookie=None):
 
 @pytest.mark.parametrize("path", STATIC + ("/scan-1.html", "/charts/p1-pre.png"))
 def test_each_static_account_page_is_its_account_s_only(dashboard, path):
-    """DENY BY DEFAULT: every file of the site but the public ones is the trader's account's."""
+    """DENY BY DEFAULT: every file of the site but the public ones is the trader's account's — and a strategy's page,
+    its Builder, its copy's, nobody's from the minute's file (plan A6, lot 10): the editor's alone."""
     for who, code in (("B", 403), (None, 401)):
         status, text = _page(dashboard.port, path, dashboard.cookies[who])
         assert status == code and A not in text, (who, status, text[:200])
     status, text = _page(dashboard.port, path, dashboard.cookies["A"])
-    assert status == 200 and A in text
+    if path.startswith("/strategies/"):
+        assert status == 503 and A not in text, (status, text[:200])
+    else:
+        assert status == 200 and A in text
+
+
+@pytest.mark.parametrize("path", ("/strategies/momentum-breakout-swing/", "/strategies/%6domentum-breakout-swing/",
+                                  "/strategies/momentum-breakout-swing/SIMPLE/", "/strategies/momentum-breakout-swing/duplicate/index.html",
+                                  "//strategies/./momentum-breakout-swing/", "/strategies/%6eever-was/"))
+def test_a_strategy_page_is_never_the_minute_s_file_in_session_mode_whoever_asks_in_whatever_form(dashboard, path):
+    """Codex adversarial review of lot 10: the trader's session got the minute's file of a strategy the editor would
+    answer as none (archived or deleted since the render) — the editor down, or the address escaped past its relay."""
+    status, text = _page(dashboard.port, path, dashboard.cookies["A"])
+    assert status == 503 and A not in text, (status, text[:200])
+    #: A FILE THERE OR NOT, THE SAME ANSWER (Codex adversarial review of 2d089d1e): never whether one existed
+    assert _page(dashboard.port, "/strategies/%6eever-was/", dashboard.cookies["A"]) == (status, text)
+
+
+@pytest.mark.parametrize("path", ("../strategies/momentum-breakout-swing/", "%2e%2e/strategies/momentum-breakout-swing/",
+                                  "strategies/momentum-breakout-swing/", "/x/../strategies/momentum-breakout-swing/",
+                                  "/strategies%2fmomentum-breakout-swing/", "//strategies//momentum-breakout-swing//",
+                                  "/%2e%2e/strategies/momentum-breakout-swing/simple/"))
+def test_a_hostile_address_of_a_strategy_page_is_never_its_minute_s_file(dashboard, path):
+    """The coordinator's security finding on 1600495c: the address was judged by its own normalisation, the file served
+    by the server's (`translate_path`) — a target such as `../strategies/<id>/` was judged no strategy's and served its
+    file. Judged on the file it is served: never the minute's file of a strategy's page, a target without its `/`
+    refused."""
+    status, text = _page(dashboard.port, path, dashboard.cookies["A"])
+    assert status != 200 and A not in text, (status, text[:200])
 
 
 #: THE ONE ACCOUNT PAGE ASKED IN EVERY FORM A SERVER RESOLVES TO THE SAME FILE (security review of 93c136a0): doubled,
@@ -654,8 +843,10 @@ def test_a_page_of_strategies_the_editor_refuses_or_cannot_render_is_never_the_m
         for port in (editor.server_address[1], 1):         # refusing, then down
             dashboard.handler.strategies_port = port
             for who, code in (("B", 403), (None, 401)):
-                status, text = _page(dashboard.port, "/strategies/momentum-breakout-swing/", dashboard.cookies[who])
-                assert status == code and A not in text, (port, who, status)
+                #: ITS PAGE AND ITS OWNER'S BUILDER ALIKE (plan A6, lot 10: no file in their place for another or nobody)
+                for path in ("/strategies/momentum-breakout-swing/", "/strategies/momentum-breakout-swing/simple/"):
+                    status, text = _page(dashboard.port, path, dashboard.cookies[who])
+                    assert status == code and A not in text, (port, who, status)
                 #: THE LIBRARY EVERYBODY'S (plan A3, lot 2): its minute's file served, nothing of an account in it
                 status, text = _page(dashboard.port, "/strategies/library/", dashboard.cookies[who])
                 assert status == 200 and A not in text, (port, who, status)

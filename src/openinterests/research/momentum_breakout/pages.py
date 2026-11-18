@@ -1058,7 +1058,11 @@ def requested(root, ident: str, coin: str, approval_dir=None) -> tuple:
             return UNKNOWN, None
         #: THE SAME REGISTER AS THE LIVE LIST'S (`trade_ideas`)
         gone = ideas.taken(root, approval_dir if approval_dir is not None else os.environ.get("OI_APPROVAL_DIR"))
-        return (TAKEN, None) if ident in gone else (ENDED, end_known(root, idea))
+        if ident in gone:
+            return TAKEN, None
+        #: ITS STRATEGY ARCHIVED OR DELETED (amendment 3.3; plan A6, lot 4): its ideas leave with it — not found
+        from . import idea_list
+        return (ENDED, end_known(root, idea)) if idea["strategy"] in idea_list.public(root) else (UNKNOWN, None)
     except Exception:                                   # noqa: BLE001 — unread: the page as before, nothing said
         return None, None
 

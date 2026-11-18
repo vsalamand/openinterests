@@ -52,7 +52,12 @@ function cfg(){return C||(C=W.config());}
   ".oiconn .wrow i,.oiconn .wrow img{flex:none;width:26px;height:26px;border-radius:8px}"+
   ".oiconn .wrow .wn{flex:1}.oiconn .wrow .wi{color:var(--oi-sub);font-size:var(--oi-fs-sm)}"+
   ".oiconn .wrow .oisp{margin:0}"+
-  "html.oi-closed .page,html.oi-closed .top .achip,html.oi-closed .cpop,html.oi-closed .cscrim,html.oi-closed body>iframe{visibility:hidden}";
+  "html.oi-closed .page,html.oi-closed .top .achip,html.oi-closed .cpop,html.oi-closed .cscrim,html.oi-closed body>iframe{visibility:hidden}"+
+  ".oien .erows{border-top:1px solid var(--oi-line)}.oien .erows div{display:flex;justify-content:space-between;align-items:center;"+
+  "gap:12px;min-height:44px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md)}.oien .erows b{font-weight:600}"+
+  ".oien .ebtn{display:flex;gap:10px;margin-top:18px}.oien .ebtn .btn{flex:1}"+
+  "@media (max-width:899px){.psheet.oien .pbox{padding-left:16px;padding-right:16px}}"+
+  ".oien .erev{display:block;margin-top:14px;text-align:center;color:var(--oi-soft);font-size:var(--oi-fs-sm);text-decoration:none}";
   document.head.appendChild(s);})();
 function toast(t){if(window.oiUI&&window.oiUI.toast)window.oiUI.toast(false,t,"");}
 function post(path,body){return fetch(path,{method:"POST",cache:"no-store",credentials:"same-origin",
@@ -116,7 +121,7 @@ function pick(c,id,b){if(BUSY)return;BUSY=true;[].forEach.call(M.querySelectorAl
     settle(b,k!==4001);});}
 
 // -- the session: the watch, the ordered close -----------------------------------------------------------------------
-var SHOWN=null,NOW=null,P=null,ENDING=false,FAILED=false,LK=false;
+var SHOWN=null,NOW=null,P=null,ENDING=false,FAILED=false,LK=false,PR=null,PW=new Promise(function(r){PR=r;});
 function mask(){H.classList.add("oi-closed");[].forEach.call(document.querySelectorAll(".page"),function(p){p.setAttribute("inert","");});}
 function unmask(){H.classList.remove("oi-closed");[].forEach.call(document.querySelectorAll(".page"),function(p){p.removeAttribute("inert");});}
 //: CLOSE, IN ORDER (plan A5 §5, B1, B2): masked first; the session asked — another tab may have opened the wallet's own
@@ -151,7 +156,7 @@ function watch(address){if(SHOWN||window!==window.top)return;SHOWN=String(addres
   var tries=0;cfg();setTimeout(function look(){var id=kept(),c=W.getConnectors(cfg()).filter(function(x){return x.id===id;})[0];
     if(!c&&++tries<6)return setTimeout(look,500);
     if(!c){if(window.console)console.info("oi-wallet: the wallet retained is not announced",id);return end();}
-    c.getProvider().then(function(p){if(!p)return end();P=p;
+    c.getProvider().then(function(p){if(!p)return end();P=p;PR(p);
       //: WHAT THE WALLET SAYS, IN THE CONSOLE: the trial with real wallets reads it (plan A5 §3.2)
       p.on("accountsChanged",function(a){if(window.console)console.info("oi-wallet: accountsChanged",a);seen(a);});
       p.on("chainChanged",function(c){if(window.console)console.info("oi-wallet: chainChanged",c);end();});
@@ -164,7 +169,71 @@ function watch(address){if(SHOWN||window!==window.top)return;SHOWN=String(addres
     .catch(function(){end();});},1000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&FAILED)end();});}
 function signOut(a){if(!SHOWN){a=a||H.getAttribute("data-account");if(!a)return;SHOWN=String(a).toLowerCase();}NOW=null;end();}
-window.oiWallet={open:open,watch:watch,signOut:signOut};})();
+
+// -- trading (trading plan, lots L1, L2): the signer, « Enable trading » (sheet 03), the signed gestures -------------
+//: THE SIGNER, an invisible frame of its own origin (`orders/signer`): asked by message, answered to this origin only
+var SG=null,SO=null,SQ={},SN=0,J=null,JP=null,COIN=null,EM=null,EB=false,DONE=null;
+function signer(o){if(SG)return SG;SO=o;window.addEventListener("message",function(e){
+    if(e.origin!==SO||!e.data)return;var f=SQ[e.data.id];if(f){delete SQ[e.data.id];f(e.data);}});
+  return SG=new Promise(function(ok){var f=document.createElement("iframe");f.hidden=true;f.title="signer";
+    f.onload=function(){ok(f.contentWindow);};f.src=o+"/";document.body.appendChild(f);});}
+function ask(m){return SG.then(function(w){return new Promise(function(ok,ko){var id=++SN,t=setTimeout(function(){
+    delete SQ[id];ko(new Error("signer"));},10000);
+  SQ[id]=function(r){clearTimeout(t);if(r.ok)ok(r.result);else ko(new Error(r.error));};
+  w.postMessage(Object.assign({},m,{id:id}),SO);});});}
+function json(r){if(!r.ok)throw new Error("status "+r.status);return r.json();}
+//: THE MAIN WALLET'S SECOND SIGNATURE (mandate §5): an approval of Hyperliquid, typed data the server built, on the
+//: session's chain; then sent back to be checked, relayed and read back
+function approve(x){return PW.then(function(p){return p.request({method:"eth_signTypedData_v4",params:[J.account,JSON.stringify(x.typed)]});})
+  .then(function(sig){return post("/api/orders/agent/approve",{id:x.id,signature:sig});}).then(json);}
+//: THE ACCOUNT'S TRADING, read once: its signer's origin, its agent, its end; its wallet listened to (plan A5 §5)
+function agent(){return JP||(JP=fetch("/api/orders/agent",{cache:"no-store"}).then(json).then(function(j){J=j;signer(j.signer);
+  watch(j.account);return j;}).catch(function(e){JP=null;throw e;}));}
+//: « ENABLE TRADING » PRESSED (the ticket's, lot L2): its sheet; enabled, `done` — the page reads its ticket again
+function enableIn(coin,done){COIN=coin;DONE=done;agent().then(sheet).catch(function(){toast("Trading not enabled");});}
+function day(ms){return new Date(ms).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});}
+function sheet(){if(EM)return;EM=document.createElement("div");EM.className="psheet oiconn oien";
+  EM.innerHTML='<div class="scrim"></div><div class="pbox" role="dialog" aria-modal="true" aria-label="Enable trading">'+
+    '<div class="whd"><b>Enable trading</b><button type="button" class="x" aria-label="Close">✕</button></div><div class="erows">'+
+    '<div>Trades on your whole account and its sub-accounts</div><div>Cannot withdraw or transfer</div>'+
+    '<div>Key kept in this browser</div><div><span>Valid until</span><b></b></div></div><div class="ebtn">'+
+    '<button type="button" class="btn ex">Cancel</button><button type="button" class="btn go eg">Enable trading</button></div>'+
+    '<a class="erev" target="_blank" rel="noopener noreferrer">Revoke on Hyperliquid ↗</a></div>';
+  EM.querySelector(".erows b").textContent=day(J.until);EM.querySelector(".erev").href=J.revoke;
+  [".scrim",".x",".ex"].forEach(function(s){EM.querySelector(s).onclick=unsheet;});
+  EM.querySelector(".eg").onclick=enable;document.body.appendChild(EM);}
+function unsheet(){if(EM&&!EB){EM.remove();EM=null;}}
+//: « ENABLE TRADING »: the key made in the signer, its approval signed by the wallet, read back at Hyperliquid — then
+//: enabled, said at once (Codex adversarial review of 567ebbce: an approved agent is never hidden by what follows).
+//: Refused in the wallet (4001): the sheet stays, nothing said; any other failure: « Trading not enabled »
+function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document.createElement("span");sp.className="oisp";
+  g.disabled=true;g.insertBefore(sp,g.firstChild);
+  ask({type:"address",account:J.account,create:true}).then(function(a){return post("/api/orders/agent/approval",{agent:a});})
+  .then(json).then(approve).then(function(x){J.agent=x.agent;EB=false;unsheet();if(DONE)DONE();first();})
+  .catch(function(e){EB=false;sp.remove();g.disabled=false;if(window.console)console.info("oi-wallet: trading not enabled",e&&e.message);
+    if(code(e)!==4001)toast("Trading not enabled");});}
+//: THE FIRST SIGNED ACTION: the market's leverage as Hyperliquid holds it, re-sent unchanged — the new key proved end to
+//: end; refused, changed meanwhile or unanswered: « Signed action not confirmed »
+function first(){var id;post("/api/orders/prepare",{coin:COIN}).then(json)
+  .then(function(x){id=x.id;return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown});})
+  .then(function(sig){return post("/api/orders/relay",{id:id,signature:sig});}).then(json)
+  .catch(function(e){if(window.console)console.info("oi-wallet: first signed action",e&&e.message);toast("Signed action not confirmed");});}
+//: A GESTURE SIGNED HERE (trading plan, lot L2): the account's sequence until it ends — each step prepared by our
+//: server, its action fetched and checked by the signer, signed, relayed; an answer unread waits for its expiry. Its end
+//: said (« Not filled », « Closed »…), nothing when the position is open
+function sleep(ms){return new Promise(function(ok){setTimeout(ok,Math.min(Math.max(ms,0),31000));});}
+function answer(r){return r.json().catch(function(){return {};}).then(function(j){if(r.ok)return j;var e=new Error(j.say||"Not done");
+  e.status=r.status;throw e;});}
+function run(coin,gesture,quote){var n=0,gid=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){
+  return (b<16?"0":"")+b.toString(16);}).join("");return agent().then(function step(){if(++n>24)throw new Error("Not done");
+  return post("/api/orders/prepare",{coin:coin,gesture:gesture,quote:quote,gid:gid}).then(answer).then(function(x){
+    if(x.done)return x.say||"";if(x.wait)return sleep(x.wait).then(step);
+    return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown}).then(function(sig){
+      return post("/api/orders/relay",{id:x.id,signature:sig}).then(answer).then(function(r){
+        return r.done?r.say||"":r.wait?sleep(r.wait).then(step):step();},
+        //: A RELAY UNANSWERED OR REFUSED: the next step is the server's to decide, never assumed
+        function(){return sleep(1000).then(step);});});});});}
+window.oiWallet={open:open,watch:watch,signOut:signOut,enable:enableIn,run:run};})();
 """
 
 

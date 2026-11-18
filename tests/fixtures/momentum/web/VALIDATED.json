@@ -227,23 +227,23 @@
  },
  "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7",
  "states": {
-  "journal": "ed7678cb38ed5664f6646492ceae9fe5efc084a69b95b4e8af781d111678012f",
+  "journal": "1924222d4d4e945850a7f7a3e50b6d88eb28d5e5da5675f8403174451043eb52",
   "performance": "0151f5b3b0ea5fb939eea8132261a8a0911de5f6cf48ffc0414b8bf1ce197d01",
-  "plan-after-the-fill": "3a9d4609eec8e4441142479b59bd0227edf78ea2d68ae9af352b1d7219a88830",
-  "plan-before-the-trade": "2ea659990878858e39c6c6a17ca78897b86ff070ad85f13cfd4eda0ee393238f",
-  "plan-valid-again": "31a0ee1a663fd7700a79e308255523dcaa2e25fd5dfeb977b82925971d99a9e1",
-  "portfolio-risk-set": "e1dbff04862897a4ef72b05cc112dc6cc36ecd45628a0ef65f52e50389024686",
-  "portfolio-risk": "343e5c58184aca15baf18023edf8a69ea3c3748a95b4f85a26bd7f3424313fdc",
-  "portfolio-settings": "669c7b343ab29fd14180aa9809dfa08a263ff86b9bda33a9085261eef3215ac2",
-  "position-sui": "9a2077232592ac5abed25a0a7b60a6457ba493ec21af6beff1f51e47765f1359",
-  "positions": "362f7d7866b65088e2707189027f6557ead259461173ed8e149a5d1137445a4f",
-  "profile-notifications-close": "1d92c5c24daf7c215cf43928d8f42b7d124b8caa6d795ce0a79cea0e1d5177c4",
-  "profile-notifications-times": "f0e4c9afd85161778c32f68369d5aaa68b752e976f2cf1fe013607c93d56d555",
+  "plan-after-the-fill": "91078c596731d6a271a1f54b463017a313a23667f91b5bbaedf47cc0f6812908",
+  "plan-before-the-trade": "b2d836b614c08aa472ced0bd0a75705a08998c9b4e9f4a95232e6c831898b426",
+  "plan-valid-again": "0c21518396e12cd4a59cfec88d06ff10e41c40ce4d0decbefa2b5bdc16a027f9",
+  "portfolio-risk-set": "99682a20b4df27fc29bcb5b74e8d2482a1ce14a20aab47fe9fe919d92814e4b6",
+  "portfolio-risk": "ed4f300a5bfbd7274640900620fb6b842dc0194bb50607114012d2a3ba2ebbd7",
+  "portfolio-settings": "49563bc315101f3164783765d320e2beefb2ec937f017912522b6e13a70e3d72",
+  "position-sui": "26263ac9ded4ec29a3982d801accb6696a21794c918656fd9971be5fefa1abcc",
+  "positions": "66f0e47134f010e179e2661fd344ba6d70f13fb87ef8144fd4b1721518a9df53",
+  "profile-notifications-close": "23a13c12760718e335e652f49b19474ca2bba8d3d6fda4ef282e921c264df114",
+  "profile-notifications-times": "772b1fd50ed4bf3e6134d22f8cb87c2d94ef3d96d97575dfdadb7d9a942b684c",
   "scan-0600": "6988734cf7493e59280a2d93798af8e863f7c2ed0de46cde5a91391bedc41030",
-  "screener-0601": "f4881ca2c8b04d2ca3eb852dd01c6af22853a6699d5cdda83dc5d775d593bb53",
-  "screener": "a48c765f7e1055aadcd40e11d822a8b04d6a2c6dc7e39e88f00be2368ec3cd94",
-  "search": "be39574e6f11b448b2d4cb9913cf3bbe21aa13c12c99ec437d6e78a584c65940",
-  "trade-closed": "ea81690767b9948397851563dfdc8b2f09d58371c5bd266c83e45a2ac804eb82"
+  "screener-0601": "fc03fbcac93e8703874a6c5f6ade788ff382957ce2e849e7ea70b8126a0afe05",
+  "screener": "134dff2fc5ca61ca657a3bd7c963319eadffdcaeac474323727023463bb6035d",
+  "search": "479830d3b8f503590c0a7026fcffd2c62ba4a0ac84613e4a5afd6a1412da00cd",
+  "trade-closed": "26fbf3f075973a8d6573528ef763ac708669cb4bcaaf2b0abf6a2c5c3b0f7d1b"
  },
  "repinned": [
   {
@@ -717,5 +717,41 @@
   "from": "A3 lot 2 (beta/a3-2-common-pages): Markets, Search, Ideas, Library re-pinned with their account-part doubles; 132/132 captures pixel-identical at 400 and 1280 px (reviews 57-beta-mainnet-cadrage/a3-rendu-commun/REVIEW-A3-L2.md)",
   "head": "f5973f5f",
   "status": "validated by Vincent, 2026-11-17"
+ },
+ "section-watchlist-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« oui uniquement la section » ; « pas la peine de me montrer les écrans pour ça »",
+  "pages": [
+   "journal",
+   "plan-after-the-fill",
+   "plan-before-the-trade",
+   "plan-valid-again",
+   "portfolio-risk",
+   "portfolio-risk-set",
+   "portfolio-settings",
+   "position-sui",
+   "positions",
+   "profile-notifications-close",
+   "profile-notifications-times",
+   "screener",
+   "screener-0601",
+   "search",
+   "trade-closed"
+  ],
+  "from": "rename of the Strategies section to Watchlist, PR #1408",
+  "head": "eb650d6a",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "risk-no-le-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« possible de supprimer le ≤ dans le montant ici ? ça ne sert à rien »",
+  "pages": [
+   "portfolio-risk-set"
+  ],
+  "from": "PR #1407, Risk chip",
+  "head": "43297b5a",
+  "status": "validated by Vincent, 2026-11-18"
  }
 }

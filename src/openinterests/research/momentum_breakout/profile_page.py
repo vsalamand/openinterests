@@ -316,7 +316,8 @@ SET_JS = r"""<script>(function(){
 var R=document.querySelector(".mrisk");if(!R)return;
 var q=+(new URLSearchParams(location.search).get("q")||R.dataset.first)||1,acct=+R.dataset.account||0;
 function show(n){q=n;R.querySelectorAll("section").forEach(function(s){s.hidden=+s.dataset.q!==n;});hint();}
-function val(n){var i=R.querySelector('input[name="'+n+'"]');return i?i.value.trim().replace(/[$,%\s]/g,""):"";}
+function val(n){var i=R.querySelector('input[name="'+n+'"]');if(!i)return "";var v=i.value.replace(/[%\s]/g,""),p=(window.oiPlain||String)(v);
+  return p===null?v:p;}
 function cap(){return +val("capital")||+R.dataset.capital||0;}
 function usd(x,d){return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
 //: THE AMOUNTS EACH ANSWER GIVES (§1.5): the daily swing per trade, capital × drawdown ÷ 2.5 ÷ √365; the max loss and

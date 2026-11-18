@@ -3,9 +3,9 @@ strategy's page and its Builder.
 
 - IDEAS (`ideas_page.page`) at the top bar's `/strategies/`; THE LIBRARY (`library.page`) at `/strategies/library/`
   (Strategies › Ideas mandate §2, §4): Portfolio's Playbook is its « Followed » toggle now, its former address sent
-  there; every way back from a strategy (its page's « Strategies › », a new strategy's Cancel, Archive, Delete,
+  there; every way back from a strategy (its page's « Watchlist › », a new strategy's Cancel, Archive, Delete,
   Restore, an address no page answers) lands on the library.
-- THE STRATEGY'S PAGE: « Strategies › », its name, side, unit, evaluation and trades; its actions at the top by
+- THE STRATEGY'S PAGE: « Watchlist › », its name, side, unit, evaluation and trades; its actions at the top by
   ownership — the owner Follow · Edit · Duplicate · Archive · Delete, anyone else Follow · Duplicate —, Archive and
   Delete confirmed in the page; its Conditions by question, its Trigger, its Plan. No action reads or touches an order or
   a position.
@@ -129,13 +129,15 @@ def fiche(root, ident) -> str:
     from . import library
     d = _latest(root, ident)
     name = store.name(root, ident)
-    trades = sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident)
+    from openinterests.research.momentum_breakout.account_files import nobody
+    #: THE READER'S TRADES, NOBODY'S NONE (plan A6, lot 10): never a personal file asked for a visitor
+    trades = 0 if nobody() else sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident)
     #: ITS TRADES, ONLY THEIRS (review of the journeys, 2026-11-12): the Journal filtered by its name; none, nothing to open
     said = (f'<a href="/portfolio/journal/?origin={quote(name)}">{trades} trade{"s" if trades != 1 else ""} ›</a>'
             if trades else "0 trades")
     archived = store.archived(root, ident)
     state = "Archived" if archived else library.state_words(root, ident)
-    head = (f'<a class="scrumb" href="strategies/library/">Strategies ›</a><div class="pbh"><div class="ptitle">{h(name)}</div></div>'
+    head = (f'<a class="scrumb" href="strategies/library/">Watchlist ›</a><div class="pbh"><div class="ptitle">{h(name)}</div></div>'
             f'<div class="pbsub">{library.side_pill(d)} {h(library.unit_of(d))} · {h(state)} · {said}'
             f'{"" if archived else library.idle(root, ident)}</div>')
     comp = d["result"]["composition"]
@@ -178,16 +180,24 @@ def _css() -> tuple:
 def addresses(root) -> list:
     """Every address `page_at` answers: Ideas, the library (Strategies › Ideas mandate §2), the new strategy's Builder,
     each simple strategy's page, its owner's Builder and its copy's."""
-    out = ["strategies/", "strategies/library/", "strategies/new/"]
+    from openinterests.research.momentum_breakout.account_files import nobody
+    #: A PAGE OF ANOTHER'S STRATEGY, THE EXPLICIT LIST (plan A6, lot 10): a saved one's page, not archived — an archived
+    #: one, its Builder, are its owner's alone; a visitor makes nothing, neither new nor copy
+    visitor = nobody()
+    out = ["strategies/", "strategies/library/", *([] if visitor else ["strategies/new/"])]
     for s in store.strategies(root):
         if not store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
             continue
-        out.append(f"strategies/{s['id']}/")
+        mine = store.owns(root, s["id"])
         if "archived_at" in s:
+            if mine:
+                out.append(f"strategies/{s['id']}/")
             continue
-        if store.owns(root, s["id"]):
+        out.append(f"strategies/{s['id']}/")
+        if mine:
             out.append(f"strategies/{s['id']}/simple/")
-        out.append(f"strategies/{s['id']}/duplicate/")
+        if not visitor:
+            out.append(f"strategies/{s['id']}/duplicate/")
     return out
 
 
@@ -215,7 +225,8 @@ def page_at(root, address: str) -> "str | None":
 def missing(root, address: str) -> tuple:
     """WHERE AN ADDRESS NO PAGE ANSWERS SENDS (lot 4 review: a deleted copy stayed served, an archived one's Builder
     too): `(410, its page)` for an archived strategy's Builder or copy; `(410, the library)` for a strategy deleted;
-    `(404, the library)` otherwise — never the minute's old file."""
+    `(404, the library)` otherwise — another's archived one, a deleted one (plan A6, lot 10: the same answer as for one
+    that never was) — never the minute's old file."""
     rel = address.split("?", 1)[0].split("#", 1)[0].lstrip("/")
     rel = rel[:-len("index.html")] if rel.endswith("index.html") else rel
     m = _ADDRESS.match(rel if rel.endswith("/") else rel + "/")
@@ -223,13 +234,12 @@ def missing(root, address: str) -> tuple:
     if not ident or ident == "new":
         return 404, "/strategies/library/"
     try:
-        if store.archived(root, ident):
+        #: ITS OWNER'S ARCHIVED ONE ONLY: another's, a deleted one, answer as one that never was (plan A6, lot 10)
+        if store.archived(root, ident) and store.owns(root, ident):
             return 410, f"/strategies/{ident}/"
-        return 404, "/strategies/library/"
     except store.StoreRefusal:
-        from pathlib import Path
-        gone = any((Path(root) / store.ROOT_NAME / ".deleted").glob(f"{ident}.*"))
-        return (410 if gone else 404), "/strategies/library/"
+        pass
+    return 404, "/strategies/library/"
 
 
 #: IDEAS AND LIBRARY, EVERYBODY'S (plan A3, lot 2): rendered for nobody, the account's part put in place by the page
@@ -256,25 +266,25 @@ def files(root, *, only: "str | None" = None, now_ms: "int | None" = None) -> di
         m = _ADDRESS.match(rel)
         ident, kind = m["id"], m["kind"]
         if ident is None:
-            #: IDEAS AT THE TOP BAR'S « Strategies » (Strategies › Ideas mandate §2): its own title, none in a phone's bar
+            #: IDEAS AT THE TOP BAR'S « Watchlist » (Strategies › Ideas mandate §2): its own title, none in a phone's bar
             #: FOR NOBODY (plan A3, lot 2): the same bytes for every account and every visitor
             with account_files.common():
-                html = ui.shell("Strategies", "Strategies", LIST_CSS + ideas_page.CSS + ideas_page.page(
+                html = ui.shell("Watchlist", "Watchlist", LIST_CSS + ideas_page.CSS + ideas_page.page(
                     root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False, common=True)
         elif ident == "library":
             #: THE LIBRARY AT ITS OWN ADDRESS (§2), « Ideas · Library » beside the title
             #: ITS « LIVE IDEAS » READ AT THE SAME INSTANT AS IDEAS: the same ideas, the same figures
             with account_files.common():
-                html = ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(
+                html = ui.shell("Library", "Watchlist", LIST_CSS + ideas_page.CSS + library.page(
                     root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False, common=True)
         elif ident == "new":
-            html = ui.shell("New strategy", "Strategies", BUILDER_CSS + builder(root, None), heading=False)
+            html = ui.shell("New strategy", "Watchlist", BUILDER_CSS + builder(root, None), heading=False)
         elif kind == "simple":
-            html = ui.shell(store.name(root, ident), "Strategies", BUILDER_CSS + builder(root, ident), heading=False)
+            html = ui.shell(store.name(root, ident), "Watchlist", BUILDER_CSS + builder(root, ident), heading=False)
         elif kind == "duplicate":
-            html = ui.shell("New strategy", "Strategies", BUILDER_CSS + builder(root, None, copy_of=ident), heading=False)
+            html = ui.shell("New strategy", "Watchlist", BUILDER_CSS + builder(root, None, copy_of=ident), heading=False)
         else:
-            html = ui.shell(store.name(root, ident), "Strategies", LIST_CSS + CSS + fiche(root, ident), heading=False)
+            html = ui.shell(store.name(root, ident), "Watchlist", LIST_CSS + CSS + fiche(root, ident), heading=False)
         out[rel + "index.html"] = html
     return out
 

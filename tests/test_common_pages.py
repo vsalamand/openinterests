@@ -70,9 +70,9 @@ def test_the_common_pages_are_the_same_bytes_for_a_b_and_nobody_and_hold_nothing
                  r'<div class="name">[^<]*(?:<span class="dex">[^<]*</span>)?<span class="pill',
                  r'class="inm name">[^<]*(?:<span class="dex">[^<]*</span>)?<span class="pill'):
         assert not re.search(said, text), said
-    #: THE ARCHIVED STRATEGY IS A SAVED ONE: in the archived list, the same for everybody
+    #: AN ARCHIVED STRATEGY IS ITS OWNER'S ALONE (amendment 3.3; plan A6, lot 5): in nobody's list, never
     library = nobody["strategies/library/index.html"]
-    assert f'data-sid="{store_scene.second}"' in library.split('data-list="archived"')[1]
+    assert f'data-sid="{store_scene.second}"' not in library
     #: NOBODY'S PASS NEVER ASKS A PERSONAL FILE (a reader swallowing `NoAccount` says it only in the journal)
     assert not [r for r in caplog.records if "no account named" in r.getMessage()]
 

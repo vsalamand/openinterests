@@ -166,7 +166,7 @@ def test_the_strategies_list_comes_back_at_the_height_it_was_left(tmp_path, sdk_
     tall = "".join(f'<a class="row" href="/asset/avax/?from=ideas&idea=avax-short" style="display:block;height:80px">'
                    f"Row {n}</a>" for n in range(60))
     (tmp_path / "site" / "strategies").mkdir()
-    (tmp_path / "site" / "strategies" / "index.html").write_text(ui.shell("Strategies", "Strategies", tall))
+    (tmp_path / "site" / "strategies" / "index.html").write_text(ui.shell("Watchlist", "Watchlist", tall))
     p = browser.new_page(viewport={"width": width, "height": 860}, has_touch=width < 900, is_mobile=width < 900)
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(f"http://127.0.0.1:{srv.port}/strategies/")
@@ -179,7 +179,7 @@ def test_the_strategies_list_comes_back_at_the_height_it_was_left(tmp_path, sdk_
     p.click("text=Row 25")
     p.wait_for_selector("#oiprep")
     #: the Strategies tab: a new visit of the list, the same height
-    p.click("nav.desk a:text('Strategies')" if width >= 900 else "nav.tabs a[href='strategies/']")
+    p.click("nav.desk a:text('Watchlist')" if width >= 900 else "nav.tabs a[href='strategies/']")
     p.wait_for_function("() => location.pathname === '/strategies/' && Math.abs(window.scrollY - 1500) < 4", timeout=5000)
     srv.server.shutdown()
 

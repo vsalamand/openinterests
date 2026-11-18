@@ -24,9 +24,9 @@ SIDES = (("long", "Long", "pos"), ("short", "Short", "neg"))
 
 
 def selector(on: str) -> str:
-    """« Ideas · Library » beside « Strategies » (§2): two addresses, the one shown marked."""
+    """« Ideas · Library » beside « Watchlist » (§2; the section, formerly « Strategies », Vincent 2026-11-18): two addresses, the one shown marked."""
     current = ' aria-current="page"'
-    return ('<nav class="sview" aria-label="Strategies">' + "".join(
+    return ('<nav class="sview" aria-label="Watchlist">' + "".join(
         f'<a href="{href}"{current if name == on else ""}>{name}</a>'
         for name, href in (("Ideas", "strategies/"), ("Library", "strategies/library/"))) + "</nav>")
 
@@ -86,9 +86,12 @@ def read(root, now_ms: int) -> dict:
         #: ITS STRATEGY SWITCHED OFF, NOT YET WRITTEN BY A PASS: « Strategy off » at the register's moment
         off_now = [mb_pages.end_known(root, i) for i in book["ideas"].values() if not i.get("end") and i["strategy"] not in on
                    and ideas.receivable(i["close_ms"], i.get("judged_at_ms") or i["close_ms"])]
+        #: AN ARCHIVED OR DELETED STRATEGY'S IDEAS LEAVE WITH IT (amendment 3.3; plan A6, lot 4): ended ones too
+        from openinterests.research.momentum_breakout import idea_list
+        public = idea_list.public(root)
         ended = sorted([i for i in ideas.ended(book, since_ms=int(now_ms) - DAY)
                         + [i for i in off_now if (i["end"]["at_ms"] or -1) >= int(now_ms) - DAY]
-                        if i["id"] not in gone and (got is None or i["coin"] in got)],
+                        if i["id"] not in gone and (got is None or i["coin"] in got) and i["strategy"] in public],
                        key=lambda i: (-int(i["end"]["at_ms"]), i["coin"], i["strategy"]))
     except Exception:                                   # noqa: BLE001 — unread: no section, never a false end
         ended = []
@@ -161,7 +164,7 @@ def side_of(strategy: dict) -> str:
 
 
 def page(root, *, now_ms: int) -> str:
-    """THE PAGE (§2, §3): « Strategies », the selector, the filters' bar, the phone's tabs, the two columns — each its
+    """THE PAGE (§2, §3): « Watchlist », the selector, the filters' bar, the phone's tabs, the two columns — each its
     header « Long · n », its rows, « No ideas » and the next close when it shows none, its foot the ideas Testnet does
     not trade —; in their place « You follow no strategy » with none followed, « No ideas match » and
     « Clear filters » when the filters leave nothing (§3.6); « Browse Library » when no idea is live. Written
@@ -209,7 +212,7 @@ def page(root, *, now_ms: int) -> str:
               '<a class="btn" href="strategies/library/">Browse Library</a></div>')
     #: NO FILTERS' BAR (Vincent, 2026-11-15: « c'est chargé en terme d'UI, 2 blocs de filtres »): each column's own; its
     #: caption on the title's line
-    return ('<div class="spg sideas"><div class="stop"><h1>Strategies</h1>' + selector("Ideas") +
+    return ('<div class="spg sideas"><div class="stop"><h1>Watchlist</h1>' + selector("Ideas") +
             #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT LISTS ANY (Vincent, 2026-11-14) — on a phone too, without the hour
             f'<span class="icap">{"<span class=inet>Mainnet prices<i> · </i></span>" if got["listed"] and network.two_networks() else ""}'
             f'<span class="iupd">Updated {ui.at(now_ms)}</span></span></div>'

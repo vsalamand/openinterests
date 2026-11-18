@@ -240,6 +240,27 @@ def read_order_answer(response, *, verb: str = ORDER) -> dict:
     return out
 
 
+#: A POSITION'S STOP OR TAKE-PROFIT ACCEPTED, WAITING FOR ITS TRIGGER (signed-trials gate, S1, S7): no `oid` in it — it
+#: is found again by its `cloid` in the open orders
+WAITING = "waitingForTrigger"
+
+
+def read_order_answers(response, n: int, *, verb: str = ORDER) -> "list | None":
+    """EACH ORDER OF ONE SEND, CLASSIFIED ALONE (trading plan, lot L2): `n` outcomes in the send's order, each exactly
+    as `read_order_answer` classifies a send of that one order — a protection `waitingForTrigger` accepted —, or None
+    when the envelope itself is unreadable or does not hold `n` statuses: then nothing of it is known, never refused."""
+    if not isinstance(response, dict) or str(response.get("status")) != "ok":
+        return None
+    body = response.get("response")
+    statuses = (body.get("data") or {}).get("statuses") if isinstance(body, dict) and isinstance(body.get("data"), dict) \
+        else None
+    if not isinstance(statuses, list) or len(statuses) != n:
+        return None
+    return [{"outcome": ACCEPTED, "oid": None} if s == WAITING and verb == ORDER else
+            read_order_answer({"status": "ok", "response": {"type": verb, "data": {"statuses": [s]}}}, verb=verb)
+            for s in statuses]
+
+
 def _names_an_order(status: dict) -> bool:
     """Le statut porte-t-il une identité d'exchange exploitable, où qu'elle
     soit ? À la racine de l'enregistrement, ou dans l'une de ses formes."""
