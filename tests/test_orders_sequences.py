@@ -50,7 +50,11 @@ def step(t, gesture, *, who="A", coin="AVAX", quote="q1", gid="c" * 32, price=No
                                                  "price": price}, who=who)
         if status != 200 or x.get("done") or x.get("wait"):
             return status, x
-    got = fetch(t, x["id"])[1]
+    status, got, _h = fetch(t, x["id"])
+    if status != 200:
+        #: NOT GIVEN TO SIGN (security review 2026-11-18, I1: its checks refused it, or another step is due): the page's
+        #: loop asks its next step again (`oiWallet.run`)
+        return 200, {}
     assert x["shown"] == SQ.shown(got["action"]) and 0 < got["expiresAfter"] - got["nonce"] <= 30_000
     status, r, _ = call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])}, who=who)
     if status == 200 and r.get("id"):
@@ -93,7 +97,7 @@ def test_place_order_is_the_leverage_then_the_position_s_stop_and_target_then_th
     assert nonces == sorted(set(nonces)) and all(p["expiresAfter"] - p["nonce"] <= 30_000 for p in s.hl_.sent)
     assert s.hl_.position == D("1.5") and len(s.hl_.resting) == 2 and s.hl_.leverage["type"] == "isolated"
     assert own(s).sequence() is None and own(s).opened("AVAX")["stop"] == "10"
-    assert s.desk.asked == [("AVAX", "q1")]                     # the checks replayed once, before the entry
+    assert s.desk.asked == [("AVAX", "q1")] * 2                 # replayed before it is given, again at its relay
 
 
 def test_a_partial_fill_is_a_position_its_protections_whole(s):
@@ -204,7 +208,7 @@ def test_two_tabs_never_make_two_sequences_and_a_step_is_relayed_once(s):
     assert call(s, RL.PREPARE_PATH, {"coin": "BTC", "gesture": "enter", "quote": "q1", "gid": "a" * 32}, who="A2")[:2] == (
         409, {"say": "One order at a time"})
     _s, second = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "a" * 32}, who="A2")[:2]
-    assert call(s, RL.RELAY_PATH, {"id": first["id"], "signature": sign(s, first["id"])})[0] == 409   # superseded
+    assert fetch(s, first["id"])[0] == 404                   # superseded: never given to sign (I1)
     sig = sign(s, second["id"])
     assert call(s, RL.RELAY_PATH, {"id": second["id"], "signature": sig}, who="A2")[0] == 200
     assert call(s, RL.RELAY_PATH, {"id": second["id"], "signature": sig}, who="A2")[0] == 409         # once

@@ -197,8 +197,19 @@ def _sig(n: int) -> str:
     return "0x" + f"{n:064x}" + f"{n:064x}" + "1b"
 
 
+def register(t, *, who="A", agent=KEY_A):
+    """THE SIGNER REGISTERS THE KEY IT JUST MADE (security review 2026-11-18, I3): from its own origin, same-site, with the
+    session's cookie — the approval is of that agent, never of one the page names."""
+    m = _headers(t.cookies.get(who), SIGNER)
+    m["Sec-Fetch-Site"] = "same-site"
+    status, out, _h = t.answer("POST", RL.REGISTER_PATH, {}, {"account": {"A": A, "A2": A, "B": B}[who], "agent": agent},
+                               m, t.store)
+    assert status == 200, out
+
+
 def enable(t, *, who="A", by=A, agent=KEY_A, n=7):
-    status, out, _ = call(t, RL.APPROVAL_PATH, {"agent": agent}, who=who)
+    register(t, who=who, agent=agent)
+    status, out, _ = call(t, RL.APPROVAL_PATH, {}, who=who)
     assert status == 200, out
     t.typed_signed[(repr(out["typed"]), hex(n))] = by
     return out, call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(n)}, who=who)
@@ -226,12 +237,14 @@ def test_an_approval_that_is_not_the_account_s_own_now_changes_nothing(t, case):
         t.hl_.sent.clear()
         status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(7)})[0]
     elif case == "another session":                               # A's second browser: never A's first's approval
-        out = call(t, RL.APPROVAL_PATH, {"agent": KEY_A})[1]
+        register(t)
+        out = call(t, RL.APPROVAL_PATH, {})[1]
         t.typed_signed[(repr(out["typed"]), "0x7")] = A
         status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(7)}, who="A2")[0]
     else:
         if case == "late":
-            out = call(t, RL.APPROVAL_PATH, {"agent": KEY_A})[1]
+            register(t)
+            out = call(t, RL.APPROVAL_PATH, {})[1]
             t.clock_.t += 301
             t.typed_signed[(repr(out["typed"]), "0x7")] = A
             status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(7)})[0]
@@ -284,7 +297,12 @@ def prepared(t, who="A"):
 
 
 def fetch(t, ident, origin=SIGNER):
-    return call(t, RL.PREPARED_PATH, method="GET", who=None, origin=origin, query={"id": [ident]})
+    """The signer's fetch of a prepared action — served once (security review 2026-11-18, I1): what it got is kept for
+    the signature (`sign`), as the signer signs the action it fetched."""
+    got = call(t, RL.PREPARED_PATH, method="GET", who=None, origin=origin, query={"id": [ident]})
+    if got[0] == 200:
+        t.__dict__.setdefault("fetched_", {})[ident] = got[1]
+    return got
 
 
 def test_a_leverage_is_prepared_only_with_an_agent_and_expires_within_30_s(t):
@@ -340,7 +358,7 @@ def test_a_prepared_action_of_an_agent_replaced_since_is_never_given_to_sign(t):
 
 
 def sign(t, ident, *, by=KEY_A, n=9):
-    got = fetch(t, ident)[1]
+    got = t.__dict__.get("fetched_", {}).get(ident) or fetch(t, ident)[1]
     t.l1_signed[(got["nonce"], hex(n))] = by
     return {"r": hex(n), "s": hex(n), "v": 28}
 
@@ -369,7 +387,7 @@ def test_a_relay_that_is_not_this_session_s_own_signed_by_its_agent_sends_nothin
         who = "A2"
     elif case == "no cookie":                           # d4 adapted: the cookie gone, the session still open server-side
         who = None
-        assert fetch(t, ident)[0] == 200                # still signable until its end (25 s), never relayed
+        assert fetch(t, ident)[0] == 404                # given once (I1): never signable again, never relayed
     elif case == "late":
         t.clock_.t += 25
     elif case == "the agent replaced":                  # another browser enabled trading since
@@ -401,9 +419,9 @@ def test_nonces_never_repeat_across_a_restart_even_when_the_clock_goes_back(t, t
 
 
 def test_trading_is_testnet_only_and_the_signer_never_the_app_s_origin():
-    assert RL.network({}) is None and RL.network({"OI_TRADING": "testnet"}) == "testnet"
+    assert RL.network({}) is None and RL.network({"OI_TRADING": "testnet", "OI_NETWORK": "testnet"}) == "testnet"
     with pytest.raises(ValueError):
-        RL.network({"OI_TRADING": "mainnet"})
+        RL.network({"OI_TRADING": "mainnet", "OI_NETWORK": "mainnet"})
     with pytest.raises(ValueError):
         RL.Trading(".", net="mainnet", signer=SIGNER, hl=None)
     app = "http://localhost:8786"
@@ -418,7 +436,7 @@ def test_the_signer_is_the_bundle_built_framed_by_the_app_alone():
     assert "eval(" not in (SG.HERE / "signer.js").read_text()
     csp = dict(SG.headers("http://localhost:8786"))["Content-Security-Policy"]
     assert "frame-ancestors http://localhost:8786;" in csp and "connect-src http://localhost:8786;" in csp
-    page = SG.files("http://localhost:8786", False)["/"][1].decode()
+    page = SG.files("http://localhost:8786", {"OI_TRADING": "testnet", "OI_NETWORK": "testnet"})["/"][1].decode()
     assert 'data-app="http://localhost:8786" data-mainnet="false"' in page and "<script>" not in page
 
 

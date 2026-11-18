@@ -3,10 +3,12 @@
 The server holds no key and signs nothing. It PREPARES each action (`orders.actions`), under a one-time id of 128 bits
 bound to the exact session that asked and to the account's agent, alive until the action's own `expiresAfter` (25 s
 ahead, under the signer's 30 s); the signer fetches the action itself by that id, from its own origin, without cookie
-(`PREPARED_PATH`): it is given only while THAT session is live. The page brings the signature back (`RELAY_PATH`) WITH
+(`PREPARED_PATH`): it is given only while THAT session is live, and ONCE — given, it is in flight, its checks run
+before (security review 2026-11-18, I1). The page brings the signature back (`RELAY_PATH`) WITH
 THAT SESSION'S COOKIE; the server checks it is the account's agent's, sends it to Hyperliquid and reads the outcome
 back. Nonces are given here, per agent key (`state.State.nonce`). « Enable trading » is the main wallet's approval
-(`account.agent`), checked and relayed the same way, read back in Hyperliquid's list of agents (« Disable trading »:
+(`account.agent`) of the agent its signer registered itself (`REGISTER_PATH`, I3), checked and relayed the same way,
+read back in Hyperliquid's list of agents (« Disable trading »:
 lot L6, with its Settings row).
 
 Testnet only in this lot (`OI_TRADING=testnet`): Mainnet trading is not built — it is a decision of its own, with its
@@ -42,9 +44,14 @@ ENV = "OI_TRADING"
 AGENT_PATH, PREPARED_PATH = "/api/orders/agent", "/api/orders/prepared"
 APPROVAL_PATH, APPROVE_PATH = "/api/orders/agent/approval", "/api/orders/agent/approve"
 PREPARE_PATH, RELAY_PATH = "/api/orders/prepare", "/api/orders/relay"
+#: THE SIGNER'S OWN POST (security review 2026-11-18, I3): the address of the key it just made, from its origin, with the
+#: session's cookie — the approval is built from it alone, never from an address the page sends
+REGISTER_PATH = "/api/orders/agent/register"
 #: THE ACCOUNT'S POSITIONS NO STOP PROTECTS, NAMED (UX-B1 10c: « AVAX position has no stop » on every page)
 NOSTOP_PATH = "/api/orders/nostop"
-GETS, POSTS = (AGENT_PATH, PREPARED_PATH, NOSTOP_PATH), (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH)
+GETS = (AGENT_PATH, PREPARED_PATH, NOSTOP_PATH)
+POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH)
+_ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 #: A PREPARED ACTION'S LIFE AND ITS `expiresAfter`: 25 s from its preparation — under the signer's 30 s, five seconds
 #: left for a browser's clock behind ours
 LIFE_MS = 25_000
@@ -73,11 +80,18 @@ _GID = re.compile(r"[0-9a-f]{16,64}")
 
 
 def network(environ=None) -> "str | None":
-    """`OI_TRADING`: unset, no trading (None); `testnet`; anything else — Mainnet included — refused."""
+    """`OI_TRADING`: unset, no trading (None); `testnet`; anything else — Mainnet included — refused. ONE NETWORK
+    (security review 2026-11-18, I4): the one the desk reads its book, its quotes and its folders on (`OI_NETWORK`,
+    `network.current`), else no start — never figures read on one network sent to the other. The signer's page is
+    served for this same network (`signer.files`)."""
     import os
-    got = (os.environ if environ is None else environ).get(ENV)
+    from openinterests.research.momentum_breakout import network as N
+    env = os.environ if environ is None else environ
+    got = env.get(ENV)
     if got and got != "testnet":
         raise ValueError(f"{ENV}={got!r}: testnet only — Mainnet trading is not built, it needs its own GO")
+    if got and env.get(N.ENV) != got:
+        raise ValueError(f"{ENV}={got!r} and {N.ENV}={env.get(N.ENV)!r}: trading on the network the desk reads only")
     return got or None
 
 
@@ -164,6 +178,8 @@ class Trading:
         #: an entry's value (`scripts/wallet/serve_local.py`: Vincent's GO, $20 an order), none in the product
         self.desk, self.cap_usd, self._meta = desk, cap_usd, None
         self._preps, self._approvals, self._lock, self._kept = {}, {}, threading.Lock(), {}
+        #: EACH SESSION'S AGENT AS ITS SIGNER REGISTERED IT (`REGISTER_PATH`), until its approval asks it, five minutes
+        self._registered = {}
         #: A REQUEST'S READS, KEPT FOR THAT REQUEST ONLY (`reading`) and forgotten at each send
         self._tl = threading.local()
 
@@ -274,6 +290,12 @@ class Trading:
     def _ms(self) -> int:
         return int(self.clock() * 1000)
 
+    def _trader(self) -> "str | None":
+        """The account whose trader this service drives, as its state on the trading network names it, lower-cased."""
+        from openinterests.research.momentum_breakout.account_files import configured
+        got = configured(self.root, self.net)
+        return got.lower() if isinstance(got, str) else None
+
     def _state(self, account: str) -> state.State:
         return _Timed(state.State(self.root, account, self.net), self._phase)
 
@@ -326,7 +348,13 @@ class Trading:
             record = store.record(key) if key else None
         if record is None:
             return (401, {"say": "Not signed in."}, []), None
+        if record["address"] == self._trader():
+            #: THE ACCOUNT WHOSE TRADER THIS SERVICE DRIVES KEEPS TODAY'S PATH (security review 2026-11-18, M4): never an
+            #: agent of its own beside its trader's, never a signed action
+            return (403, {"say": "Not available for this account."}, []), None
         account, own = record["address"], self._state(record["address"])
+        if path == REGISTER_PATH:
+            return self._register(headers, key, account, body), account
         try:
             with self.reading():
                 got = self._route(method, path, body, key, record, account, own)
@@ -351,7 +379,12 @@ class Trading:
             return 200, {"account": account, "signer": self.signer, "agent": own.agent(),
                          "until": A.valid_until(self._ms()), "revoke": REVOKE[self.net]}, []
         if path == APPROVAL_PATH:
-            action, typed = A.approval(body.get("agent"), chain_id=record["chain_id"], network=self.net,
+            #: THE AGENT ITS SIGNER REGISTERED FOR THIS SESSION (I3), once — never an address the page sends
+            with self._lock:
+                mine = self._registered.pop(key, None)
+            if mine is None or mine["end"] <= self._ms():
+                return 409, {"say": "Refused."}, []
+            action, typed = A.approval(mine["agent"], chain_id=record["chain_id"], network=self.net,
                                        now_ms=self._ms())
             ident = self._keep(self._approvals, {"key": key, "action": action, "typed": typed,
                                                  "end": self._ms() + APPROVAL_MS})
@@ -361,6 +394,24 @@ class Trading:
         if path == PREPARE_PATH:
             return self._prepare(key, account, body, own)
         return self._relay(self._take(self._preps, body.get("id")), key, account, body, own)
+
+    def _register(self, headers, key, account, body) -> tuple:
+        """THE SIGNER'S AGENT, REGISTERED BY THE SIGNER ITSELF (security review 2026-11-18, I3: a page script swapped its
+        own address into the approval and held an approved key, page closed): a POST from the signer's origin exactly,
+        same-site (its subdomain; this Mac's other port), carrying the session's cookie — which a page script can neither
+        read nor send from that origin. The account the signer was asked for is the session's; the address a key's."""
+        sites = headers.get_all("Sec-Fetch-Site") or []
+        agent = body.get("agent")
+        if (headers.get_all("Origin") or []) != [self.signer] or sites not in ([], ["same-site"]) \
+                or body.get("account") != account or not isinstance(agent, str) or not _ADDRESS.fullmatch(agent):
+            return 409, {"say": "Refused."}, []
+        with self._lock:
+            now = self._ms()
+            for k in [k for k, v in self._registered.items() if v["end"] <= now]:
+                del self._registered[k]
+            self._registered[key] = {"agent": agent, "end": now + APPROVAL_MS}
+        return 200, {"ok": True}, [("Access-Control-Allow-Origin", self.signer),
+                                   ("Access-Control-Allow-Credentials", "true"), ("Vary", "Origin")]
 
     def _approve(self, a, key, account, body, own) -> tuple:
         if a is None or a["key"] != key or a["end"] <= self._ms():
@@ -605,7 +656,7 @@ class Trading:
                 return None, PAUSED
             seq = S.entry(dict(plan, coin=coin), now)
         seq = dict(seq, gid=gid)
-        return (seq, "") if own.begin(seq) else (None, ONE_AT_A_TIME)
+        return (seq, "") if own.begin(seq, now) else (None, ONE_AT_A_TIME)
 
     @staticmethod
     def _set_stop(f, coin, typed_px, now) -> tuple:
@@ -724,6 +775,13 @@ class Trading:
                 return 200, {"wait": seq["until"] + GRACE_MS - now}, []
             f = self._facts(account, seq["coin"])
             new, say = S.after(seq, None, f)
+            if seq.get("why") and seq["step"] == S.ENTRY:
+                #: AN ENTRY REFUSED AT ITS RELAY, NEVER POSTED BY US (`_relay_step`): not placed, its reason said — never
+                #: « Not filled »; placed after all (its signature posted by the page), what Hyperliquid holds
+                if new is not None and new["step"] == S.UNPROTECT:
+                    new = dict(new, say=seq["why"])
+                elif new is None and say not in S.PLACED:
+                    say = seq["why"]
             status, out, _h = self._put(own, new, seq, say, f)
             if status != 200 or out.get("done"):
                 return status, out, []
@@ -737,6 +795,10 @@ class Trading:
             if not own.put(new, was=seq):
                 return 409, {"say": ONE_AT_A_TIME}, []
             seq = new
+        held = own.lone(now) if seq is None else 0
+        if held:
+            #: A FIRST LEVERAGE GIVEN TO SIGN, ITS SIGNATURE ALIVE (`hold_lone`): the gesture waits for the last of them
+            return 200, {"wait": max(held - now, 1)}, []
         if seq is None:
             seq, why = self._begin(account, coin, gesture, quote, own, now, gid)
             if seq is None:
@@ -787,15 +849,39 @@ class Trading:
         status, out, h = self._next(key, account, mine, self._tl.written, f, own)
         return status, ({"next": True, **out} if status == 200 and out.get("id") else out), h
 
-    def _relay_step(self, p, sig, account, own, key, mine) -> tuple:
-        """A STEP RELAYED: still its sequence's current one; an entry's checks replayed first (§6.4: the idea alive, the
-        order sendable on the book now, the figures unchanged, still no position nor order on the market) — refused,
-        what was placed is removed; the sequence marked sent BEFORE the post; each order's outcome read."""
-        from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
+    def _serve_step(self, p) -> str:
+        """A STEP GIVEN TO SIGN — "" — OR WHY NOT (security review 2026-11-18, I1: the checks lived at the relay only, and
+        a page script that signed what it was given and posted it to Hyperliquid itself went around them, again and
+        again). An action given to sign is in flight, whatever the page does with its signature: still its sequence's
+        current step, never given before; an entry's checks replayed now (§6.4: the idea alive, the order sendable on the
+        book now, the figures unchanged, still no position nor order on the market, its protections resting, its leverage
+        set, the account's entries not paused) — refused, what was placed is removed —; a change of the order on the book
+        likewise; every other step read again — what is held now calls for this very action, else nothing is given (the
+        page asks its next step again, prepared on what is read then). Passed, the sequence marked sent BEFORE the action
+        leaves: a step prepared again waits for its expiry and its read-back (`_step`)."""
+        own = self._state(p["account"])
         seq = own.sequence()
         self._step_named(p["step"], seq and seq["kind"])
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
-            return 409, {"say": "Refused."}, []
+            return "Refused."
+        why, become = self._refusal(p, seq)
+        if why:
+            if become is not None:
+                new, say, f = become
+                self._put(own, new, seq, say, f)
+            return why
+        if not own.put(dict(seq, sent=True), was=seq):
+            return ONE_AT_A_TIME
+        return ""
+
+    def _refusal(self, p, seq) -> tuple:
+        """`(why, what the sequence becomes)`: why the step may not go now — "" when it may —, and then `(new, say, f)`,
+        or None when it stays as it is (another step is due: prepared anew on the next ask). THE SAME CHECKS, ALL OF
+        THEM, when the signer fetches it and again at its relay (mandate §6.4; Codex adversarial review of bf7fd6fa: a
+        stop removed between the two; Vincent's objection to #1417: the idea, the Profile, the book — the desk's own
+        checks — replayed at the relay too)."""
+        from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
+        account = p["account"]
         if p["step"] == S.ENTRY:
             #: ITS FACTS READ WHILE THE DESK REPLAYS ITS CHECKS (L3 + L4 scene: 4.3 s for this relay, read after read)
             with self._tagged("checks"):
@@ -819,34 +905,50 @@ class Trading:
                 why = self.paused(account)
             if why:
                 new, say = S.undo(seq, f, why)
-                return self._then(key, account, mine, self._put(own, new, seq, say or why, f), f, own)
+                return why, (new, say or why, f)
         elif p["step"] == S.MODIFY and seq.get("order"):
-            #: « MODIFY ORDER » IS AN ENTRY'S CHANGE: none relayed once entries are paused (§6.6) — stopped where it stands,
+            #: « MODIFY ORDER » IS AN ENTRY'S CHANGE: none given once entries are paused (§6.6) — stopped where it stands,
             #: within the risk confirmed; NONE ONCE A PART FILLED (Codex adversarial review of 6e8b1a89: the limit
             #: replaced at its full new size beside the part held would risk more) — its rest cancelled instead. The facts
             #: read first, the pause from the same reads
             with self._tagged("checks"):
                 f = self._facts(account, p["coin"])
             if self.paused(account):
-                return self._put(own, None, seq, PAUSED)
+                return PAUSED, (None, PAUSED, None)
             if f["position"]:
                 new, say = S.ready(seq, f)
-                return self._then(key, account, mine, self._put(own, new, seq, say, f), f, own)
+                return "Filled meanwhile", (new, say, f)
             if seq["mods"][seq["i"]]["role"] != "target" and not S.bounded(seq, f):
                 new, say = S.stopped(seq)
-                return self._put(own, new, seq, say, f)
+                return say or "Stopped", (new, say, f)
         if not S.fixed(seq):
-            #: EVERY STEP READ AGAIN AT ITS RELAY (the next one prepared on the previous relay's read-back): what is
-            #: held now calls for this very action, else nothing is sent — the step that is due prepared on that read
-            #: (`test_orders_limit`: flat between the rest's cancel and the position's Target, no Target sent)
+            #: EVERY STEP READ AGAIN BEFORE IT IS GIVEN (the next one prepared on the previous relay's read-back): what is
+            #: held now calls for this very action, else nothing is given — the page asks again, the step that is due
+            #: prepared on that read (`test_orders_limit`: flat between the rest's cancel and the position's Target, no
+            #: Target sent)
             with self._tagged("checks"):
                 f = self._facts(account, p["coin"])
             if not S.still(seq, p["action"], f):
-                status, out, h = self._next(key, account, mine, seq, f, own)
-                return status, ({"next": True, **out} if status == 200 and out.get("id") else out), h
-        sent = dict(seq, sent=True)
-        if not own.put(sent, was=seq):
-            return 409, {"say": ONE_AT_A_TIME}, []
+                return "Changed.", None
+        return "", None
+
+    def _relay_step(self, p, sig, account, own, key, mine) -> tuple:
+        """A STEP RELAYED: in flight since its signer fetched it (`_serve_step`: its checks passed then, the sequence
+        marked sent before it was given) and still its sequence's current one; ITS CHECKS READ AGAIN (Codex adversarial
+        review of bf7fd6fa) — refused, nothing posted by us: its signature is the page's, so the step stays in flight
+        until its expiry, then is decided on what Hyperliquid holds (`_step`), its reason kept; else posted, each order's
+        outcome read."""
+        seq = own.sequence()
+        self._step_named(p["step"], seq and seq["kind"])
+        if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) \
+                or not seq.get("sent"):
+            return 409, {"say": "Refused."}, []
+        why, _become = self._refusal(p, seq)
+        if why:
+            _log.info("orders %s relay %s: not posted, %s", account[:10], seq["kind"], why)
+            own.put(dict(seq, why=why), was=seq)
+            return 200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, []
+        sent = seq
         a = p["action"]
         try:
             answer = self._exchange({"action": a, "nonce": p["nonce"], "signature": sig, "vaultAddress": None,
@@ -874,13 +976,18 @@ class Trading:
             self._kept[account] = (self._ms(), got)
 
     def _prepared(self, ident, headers, store) -> tuple:
-        """THE ACTION, TO THE SIGNER ONLY (its `Origin`), while the session that asked for it is live."""
+        """THE ACTION, TO THE SIGNER ONLY (its `Origin`), while the session that asked for it is live — ONCE (security
+        review 2026-11-18, I1): an action given to sign is in flight, whatever the page does with its signature. A
+        sequence's step only once its checks passed now, its sequence marked sent (`_serve_step`)."""
         if headers.get_all("Origin") != [self.signer]:
             return 403, {"say": "Refused."}, []
         cors = [("Access-Control-Allow-Origin", self.signer), ("Vary", "Origin")]
         with self._lock:
-            p = self._preps.get(ident)
-        live = p is not None and p["end"] > self._ms() and (store.record(p["key"]) or {}).get("address") == p["account"]
+            p = self._preps.get(ident) if isinstance(ident, str) else None
+            fresh = p is not None and not p.get("served")
+            if fresh:
+                p["served"] = True                       # claimed under the lock: two fetches never both given it
+        live = fresh and p["end"] > self._ms() and (store.record(p["key"]) or {}).get("address") == p["account"]
         if not live:
             return 404, {"say": "Not prepared."}, cors
         #: ITS AGENT STILL THE ONE RECORDED (Codex adversarial review of 4024ae92): another browser enabled trading since,
@@ -888,12 +995,44 @@ class Trading:
         mine = self._state(p["account"]).agent()
         if not mine or mine["address"] != p["agent"]:
             return 409, {"say": "Enable trading."}, cors
+        if "seq" in p:
+            from openinterests.research.momentum_breakout import account_files
+            #: THE DESK'S CHECKS ARE THE ACCOUNT'S: its quotes and plans kept under it (`Desk._per_account`) — this route
+            #: comes from the signer's origin, without the session's cookie
+            with self.timed() as clock, self.reading(), account_files.serving(p["account"]):
+                try:
+                    why = self._serve_step(p)
+                except (OSError, KeyError, TypeError, ValueError) as exc:
+                    #: HYPERLIQUID UNREAD (Codex code review of 0da60ac1): not given, said as any refusal — the page
+                    #: asks its step again; unread is never a check passed
+                    why = f"Unavailable ({type(exc).__name__})"
+            #: ONE LINE A STEP GIVEN OR NOT, ITS PHASES TIMED (`Clock`), WHY NOT ON ITS OWN: never a key, a signature,
+            #: an action
+            _log.info("orders timing %s prepared %s step=%s %s %s %s", p["account"][:10], clock.kind or "-",
+                      clock.step, 404 if why else 200, "refused" if why else "given", clock.line())
+            if why:
+                _log.info("orders %s prepared %s: not given, %s", p["account"][:10], clock.kind or "", why)
+                return 404, {"say": "Not prepared."}, cors
+        else:
+            #: THE FIRST SIGNED ACTION, THE LEVERAGE AS HELD RE-SENT (Codex adversarial review of bf7fd6fa): given only
+            #: while Hyperliquid still holds it — never one that would put back a leverage changed since — and never
+            #: beside a sequence under way
+            try:
+                with self.reading():
+                    held = self._leverage(p["account"], p["coin"])[1:]
+            except (OSError, KeyError, TypeError, ValueError, StopIteration):
+                held = None
+            #: GIVEN, IT HOLDS THE ACCOUNT (Codex adversarial re-pass on 9b65e7be): no gesture begins until its nonce is
+            #: spent by our relay or its expiry is past — its signature never lands on a position opened meanwhile
+            if held != (p["action"]["leverage"], p["action"]["isCross"]) \
+                    or not self._state(p["account"]).hold_lone(ident, p["end"] + GRACE_MS, now_ms=self._ms()):
+                return 404, {"say": "Not prepared."}, cors
         return 200, {"account": p["account"], "agent": p["agent"], "action": p["action"], "nonce": p["nonce"],
                      "expiresAfter": p["end"], "isMainnet": self.net == "mainnet"}, cors
 
     def _relay(self, p, key, account, body, own) -> tuple:
         """ONE USE, THIS SESSION'S COOKIE, THE ACCOUNT'S AGENT'S SIGNATURE — then Hyperliquid, then the outcome read."""
-        if p is None or p["key"] != key or p["account"] != account or p["end"] <= self._ms():
+        if p is None or p["key"] != key or p["account"] != account or p["end"] <= self._ms() or not p.get("served"):
             return 409, {"say": "Refused."}, []
         mine = own.agent()
         sig = _agent_signature(body.get("signature"))
@@ -914,6 +1053,7 @@ class Trading:
                                  "expiresAfter": p["end"]}, account)
         if not isinstance(sent, dict) or sent.get("status") != "ok":
             return 409, {"say": "Refused by Hyperliquid."}, []
+        own.release_lone(body.get("id"))                 # accepted: its nonce spent, its signature dead — its hold alone
         if self._leverage(account, p["coin"])[1:] != held:
             return 502, {"say": "Unavailable.", "unknown": True}, []
         return 200, {"ok": True}, []

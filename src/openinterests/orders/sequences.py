@@ -383,7 +383,9 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
 
 def shown(action: dict) -> list:
     """WHAT THE SIGNER COMPARES (`signer.src.js`, `summary`): market, side, price, size, reduce-only and trigger of every
-    order, the cancels, the leverage."""
+    order, the cancels, the leverage — OUR SERVER'S SUMMARY, given to the page with the preparation (security review
+    2026-11-18, I2): a substitution of the action between its preparation and its signature is refused; it is not a
+    comparison with figures the page drew from its ticket."""
     t = action["type"]
     row = lambda w: [w["a"], w["b"], w["p"], w["s"], w["r"], (w["t"].get("trigger") or {}).get("triggerPx")]  # noqa: E731
     if t == "order":

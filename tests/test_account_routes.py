@@ -45,7 +45,7 @@ DESK = {
     (GET, W.asset_page_facts_path()): R.MARKET, (GET, AR.ME_PATH): R.MARKET,
     #: SIGNED TRADING (trading plan, lot L1): the agent the account's own; a prepared action the signer's (no cookie)
     (GET, RL.AGENT_PATH): R.OWN, (GET, RL.PREPARED_PATH): R.MARKET, (GET, RL.NOSTOP_PATH): R.OWN,
-    **{(POST, p): R.OWN for p in (RL.APPROVAL_PATH, RL.APPROVE_PATH, RL.PREPARE_PATH, RL.RELAY_PATH)},
+    **{(POST, p): R.OWN for p in (RL.APPROVAL_PATH, RL.APPROVE_PATH, RL.PREPARE_PATH, RL.RELAY_PATH, RL.REGISTER_PATH)},
     **{(POST, p): R.MARKET for p in (AR.CHALLENGE_PATH, AR.VERIFY_PATH, AR.SIGNOUT_PATH)},
     **{(POST, p): R.OWN for p in (W.ALLOCATED_PATH, W.RISK_PATH, W.DRAWDOWN_PATH, W.NOTIFICATIONS_PATH,
                                   W.COLUMNS_PATH, W.SCOPE_PATH)},
@@ -245,6 +245,22 @@ def test_each_desk_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(desk_
     assert not [m for m in _marks_of_a() + (s.pid,) if m in text]
     #: A, the trader's account: served
     assert path == RL.PREPARED_PATH or _call(s.port, method, url, cookie=s.cookies["A"], body=body())[0] not in (401, 403)
+
+
+def test_the_order_posts_come_from_our_pages_the_signer_s_registration_alone_from_its_origin(desk_scene):
+    """Security review 2026-11-18, I3: the signer's registration skips the page's header and the page's origin — its own
+    origin, its site and the session's account checked by the relay. No other order route skips them."""
+    s, signer = desk_scene, "http://localhost:8785"
+    for path in (RL.APPROVAL_PATH, RL.APPROVE_PATH, RL.PREPARE_PATH, RL.RELAY_PATH):
+        assert _call(s.port, POST, path, cookie=s.cookies["B"], body={"coin": "COINA"},
+                     extra={"Origin": signer, "Sec-Fetch-Site": "same-site"})[0] == 403, path
+    status, text, r = _call(s.port, POST, RL.REGISTER_PATH, cookie=s.cookies["B"],
+                            body={"account": B, "agent": "0x" + "c3" * 20},
+                            extra={"Origin": signer, "Sec-Fetch-Site": "same-site", "Content-Type": "text/plain"}, full=True)
+    assert status == 200 and r.getheader("Access-Control-Allow-Origin") == signer, text
+    assert r.getheader("Access-Control-Allow-Credentials") == "true"
+    assert _call(s.port, POST, RL.REGISTER_PATH, cookie=s.cookies["B"], body={"account": B, "agent": "0x" + "c3" * 20}
+                 )[0] == 409                                     # from our pages' origin: never the signer's
 
 
 def test_a_page_sent_address_or_header_is_never_believed(desk_scene):

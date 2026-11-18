@@ -210,7 +210,9 @@ function unsheet(){if(EM&&!EB){EM.remove();EM=null;}}
 //: Refused in the wallet (4001): the sheet stays, nothing said; any other failure: « Trading not enabled »
 function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document.createElement("span");sp.className="oisp";
   g.disabled=true;g.insertBefore(sp,g.firstChild);
-  ask({type:"renew",account:J.account}).then(function(a){return post("/api/orders/agent/approval",{agent:a});})
+  //: THE NEW KEY'S ADDRESS NEVER CARRIED BY THIS PAGE (security review 2026-11-18, I3): the signer registers it with our
+  //: server itself, from its own origin with the session's cookie; the approval asked is of that agent alone
+  ask({type:"renew",account:J.account}).then(function(){return post("/api/orders/agent/approval",{});})
   .then(json).then(approve).then(function(x){J.agent=x.agent;EB=false;unsheet();if(DONE)DONE();first();})
   .catch(function(e){EB=false;sp.remove();g.disabled=false;if(window.console)console.info("oi-wallet: trading not enabled",e&&e.message);
     if(code(e)!==4001)toast("Trading not enabled");});}
@@ -252,7 +254,11 @@ function run(coin,gesture,quote,price,extra){var n=0,gid=Array.prototype.map.cal
   function relay(x,tp){var t1=performance.now(),k=gesture+" #"+n+" "+x.step+": "+tp,t2=0;
     return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown}).catch(function(e){
       //: THE KEY GONE OR REPLACED SINCE THE PRESS (another browser enabled meanwhile): nothing signed — « Enable trading »
-      throw /^(no key|another agent)$/.test(e&&e.message)?nokey():e;}).then(function(sig){t2=performance.now();
+      if(/^(no key|another agent)$/.test(e&&e.message))throw nokey();
+      //: NOT GIVEN TO SIGN (security review 2026-11-18, I1): the step's checks, run when the signer fetches it, refused
+      //: it — what was placed removed —, or another step is due: nothing signed, the next step asked of the server
+      if((e&&e.message)==="not prepared")return null;
+      throw e;}).then(function(sig){if(sig===null){timing(k+"not given → asked again");return step();}t2=performance.now();
       k+="sign "+since(t1)+" ms · relay ";
       return post("/api/orders/relay",{id:x.id,signature:sig}).then(answer).then(function(r){
         timing(k+since(t2)+" ms → "+(r.done?"done":r.wait?"wait "+r.wait+" ms":r.id?"next prepared":"next"));

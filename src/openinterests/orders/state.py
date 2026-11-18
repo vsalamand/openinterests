@@ -62,12 +62,47 @@ class State:
         with _LOCK:
             return self._load().get("sequence")
 
-    def begin(self, seq: dict) -> bool:
-        """THE ACCOUNT'S ONE SEQUENCE, BEGUN — or False, another under way (two tabs never reserve two entries), or its
-        gesture already ended (never begun again)."""
+    @staticmethod
+    def _held(doc: dict, now_ms: int) -> int:
+        held = doc.get("lone")
+        return max((int(u) for u in held.values() if int(u) >= now_ms), default=0) if isinstance(held, dict) else 0
+
+    def lone(self, now_ms: int) -> int:
+        """Until when (ms) the signed actions outside any sequence — the first leverage — still alive at `now_ms` hold the
+        account: the latest of them; 0, none."""
+        with _LOCK:
+            return self._held(self._load(), now_ms)
+
+    def hold_lone(self, ident: str, until_ms: int, *, now_ms: int) -> bool:
+        """A SIGNED ACTION OUTSIDE ANY SEQUENCE GIVEN TO SIGN (Codex adversarial re-pass on 9b65e7be): the account held by
+        it, under its own id, until `until_ms` — or False, a sequence under way. EACH ITS OWN HOLD (security review of
+        b971b164): another given, relayed or shorter, never frees nor shortens it. Those past `now_ms` forgotten."""
+        with _LOCK:
+            doc = self._load()
+            if doc.get("sequence"):
+                return False
+            held = doc.get("lone") if isinstance(doc.get("lone"), dict) else {}
+            doc["lone"] = {k: u for k, u in held.items() if int(u) >= now_ms} | {ident: int(until_ms)}
+            self._save(doc)
+            return True
+
+    def release_lone(self, ident: str) -> None:
+        """Its nonce spent at Hyperliquid (accepted by our relay): its signature dead — its hold alone released."""
+        with _LOCK:
+            doc = self._load()
+            if isinstance(doc.get("lone"), dict) and ident in doc["lone"]:
+                del doc["lone"][ident]
+                self._save(doc)
+
+    def begin(self, seq: dict, now_ms: "int | None" = None) -> bool:
+        """THE ACCOUNT'S ONE SEQUENCE, BEGUN — or False, another under way (two tabs never reserve two entries), a signed
+        action outside any sequence still alive at `now_ms` (`hold_lone`), or its gesture already ended (never begun
+        again)."""
         with _LOCK:
             doc = self._load()
             if doc.get("sequence") or any(g == seq.get("gid") for g, _say in doc.get("ended") or ()):
+                return False
+            if now_ms is not None and self._held(doc, now_ms):
                 return False
             doc["sequence"] = seq
             self._save(doc)
