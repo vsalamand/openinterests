@@ -2,9 +2,9 @@
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
   "library-list": "c5de753705fb1dca8ce61b8d6a0c1c0ab1d2e163a1ae5cce57d5901ea21ffd56",
-  "playbook-builder": "fb8c653550730e0c6a5304bee243490c5a52c9ccc19f75c0770ab62c25c4ed31",
+  "playbook-builder": "7268188ed217674348fbcfc5a6ce8424a929b4f18291040382562e6c0dd399c7",
   "playbook-fiche": "8c7103f475cab5289707343e1814bb7182b3ee0b281bcd9a301d0e123250bfbc",
-  "playbook-new": "5853bfcdca52758145f680970f88411cf7f7668fe4450af907f1d1a043878df0",
+  "playbook-new": "7a9e96d6f08de220264f49fc1e6bf8256408e2267b6dd568718bdc830d69eb15",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -187,6 +187,18 @@
   ],
   "from": "rename of the Strategies section to Watchlist, PR #1408",
   "head": "eb650d6a",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "risk-no-le-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« possible de supprimer le ≤ dans le montant ici ? ça ne sert à rien »",
+  "pages": [
+   "playbook-builder",
+   "playbook-new"
+  ],
+  "from": "PR #1407, Risk chip",
+  "head": "43297b5a",
   "status": "validated by Vincent, 2026-11-18"
  }
 }
