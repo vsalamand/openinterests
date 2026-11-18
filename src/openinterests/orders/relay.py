@@ -165,11 +165,15 @@ class Trading:
     def _info(self, body: dict):
         return self._read([body])()[0]
 
-    def _exchange(self, payload: dict):
-        """A SIGNED ACTION SENT: every read the request kept forgotten first — what follows is read anew."""
+    def _forget(self) -> None:
+        """Every read the request kept forgotten: what follows is read anew."""
         memo = getattr(self._tl, "memo", None)
         if memo is not None:
             memo.clear()
+
+    def _exchange(self, payload: dict):
+        """A SIGNED ACTION SENT, every read the request kept forgotten first — its read-back is read after it."""
+        self._forget()
         return self.hl.exchange(payload)
 
     def _ms(self) -> int:
@@ -642,6 +646,9 @@ class Trading:
             elif not why and (f["position"] or set(listed) - set(seq["placed"])):
                 why = f"{ONE_PER_MARKET} · an order is live on {p['coin']}"
             elif not why:
+                #: THE PAUSE READ AFTER THE DESK'S CHECKS, as before the reads were sent together (Codex adversarial review
+                #: of 757451ef: another market's stop gone while the desk replayed its checks) — never from the facts' reads
+                self._forget()
                 why = self.paused(account)
             if why:
                 new, say = S.undo(seq, f, why)

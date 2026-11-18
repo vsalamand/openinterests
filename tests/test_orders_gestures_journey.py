@@ -139,6 +139,32 @@ def test_cancel_order_says_cancelled_once_the_ticket_is_back(stack, browser):
     assert any(s.get("head") == "ticket" for s in seen[:toast])                       # the ticket drawn, then said
 
 
+def test_the_end_is_said_only_once_a_view_read_after_it_is_drawn_never_on_a_failed_or_outnumbered_one(stack, browser):
+    """Codex adversarial review of 757451ef: the end's own read failed, then outnumbered by a newer read — « Cancelled »
+    never said over the order still drawn; the wait kept until a view read after the end is drawn."""
+    p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long · order on the book")
+    p.click('#oiprep [data-go="cancel-order"]')
+    h = held_views(p)
+    h.wait(p, 1)                                                # the end's own read
+    assert stack.hl.resting == {}
+    h.routes[0].fulfill(status=500, content_type="application/json", body="{}")
+    h.wait(p, 2)                                                # read again
+    p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")       # a newer read
+    h.wait(p, 3)
+    h.release(1)                                                # the outnumbered one lands
+    p.wait_for_timeout(800)
+    said = "[...document.querySelectorAll('.oitoast')].some(t => t.innerText.indexOf('Cancelled') >= 0)"
+    assert not p.evaluate(said) and p.query_selector("#oiprep [aria-busy=true]")
+    assert p.inner_text("#oiprep .sumh") == "Long · order on the book"                 # still the wait, never said
+    h.count = 0
+    h.release(2)
+    _toasted(p, "Cancelled")
+    assert p.evaluate(PLACE + "()")                             # the ticket drawn before it was said
+
+
 def test_close_position_keeps_closing_on_its_button_whatever_read_lands_meanwhile(stack, browser):
     """C6: « Closing… » until the ticket is back — a read of the page landing during the close (the minute's, a previous
     gesture's follow-up) never redraws the position under it."""

@@ -104,8 +104,8 @@ def test_a_read_made_before_a_send_is_never_its_read_back(s):
 
 
 def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_send(s):
-    """« Place order », its entry's relay: the facts read while the desk replays its checks, the pause from them; after
-    the send, the read-back — never fewer: the entry is reported placed only once read back."""
+    """« Place order », its entry's relay: the facts read while the desk replays its checks, the pause read after them;
+    after the send, the read-back — never fewer: the entry is reported placed only once read back."""
     s.desk = Desk()
     seen, still = [], s.desk.entry_still
 
@@ -122,7 +122,40 @@ def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_sen
     s.reads_.clear()
     status, r = _relay(s, x)
     assert (status, r) == (200, {"done": True, "say": None}) and s.hl_.position > 0
-    assert sorted(s.reads_) == sorted(list(FACTS) * 2)
+    assert sorted(s.reads_) == sorted(list(FACTS) * 2 + ["clearinghouseState", "frontendOpenOrders"])
+
+
+def test_an_entry_is_never_sent_once_another_market_lost_its_stop_during_the_desk_s_checks(s):
+    """Codex adversarial review of 757451ef: the facts read beside the desk's checks — the pause is read after them,
+    never from those reads: BTC's stop removed while the desk replays its checks, the entry is not sent."""
+    s.desk = Desk()
+    btc = {"stop": True}
+    info, still = s.hl_.info, s.desk.entry_still
+
+    def with_btc(body):
+        got = info(body)
+        if body["type"] == "clearinghouseState":
+            got = dict(got, assetPositions=list(got["assetPositions"]) + [{"type": "oneWay", "position": {
+                "coin": "BTC", "szi": "0.01", "entryPx": "100000"}}])
+        elif body["type"] == "frontendOpenOrders" and btc["stop"]:
+            got = list(got) + [{"coin": "BTC", "oid": 1, "cloid": None, "isTrigger": True, "isPositionTpsl": True,
+                                "reduceOnly": True, "orderType": "Stop Market", "sz": "0.0", "triggerPx": "90000"}]
+        return got
+    s.hl_.info = with_btc
+
+    def desk_check(coin, quote):
+        btc["stop"] = False                                  # removed in Hyperliquid's app meanwhile
+        return still(coin, quote)
+    x = _prepare(s, "enter", quote="q1")[1]
+    for _ in range(3):
+        if x.get("step") == "entry":
+            break
+        _relay(s, x)
+        x = _prepare(s, "enter", quote="q1")[1]
+    s.desk.entry_still = desk_check
+    s.hl_.sent.clear()
+    _relay(s, x)
+    assert all(p["action"].get("grouping") != "na" for p in s.hl_.sent) and s.hl_.position == 0
 
 
 def test_one_gesture_at_a_time_holds_with_the_reads_sent_together(s):

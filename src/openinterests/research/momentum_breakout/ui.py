@@ -1121,12 +1121,13 @@ function busy(){var P=document.getElementById("oiprep");return !!P&&P.getAttribu
 //: the wait — a spinner in its place, its size kept
 function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),word=g.innerHTML,S=window.oiSigned;
   g.disabled=true;g.setAttribute("aria-busy","true");P.setAttribute("aria-busy","true");
-  if(row)g.classList.add("oiwait");else g.innerHTML='<span class="oisp"></span>'+(BUSY[gesture]||word);if(S)S.start();
-  window.oiWalletLoad(function(){window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price,extra)
+  if(row)g.classList.add("oiwait");else g.innerHTML='<span class="oisp"></span>'+(BUSY[gesture]||word);
+  //: NO READ DRAWN FROM ITS FIRST STEP ON — the wallet's module loaded: unloaded, nothing runs and nothing is held
+  window.oiWalletLoad(function(){if(S)S.start();window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price,extra)
     .then(function(t){return t;},function(e){return {no:e&&e.message||"Not done"};}).then(function(t){
+      //: ITS END SAID ONCE THE VIEW READ AFTER IT IS DRAWN (`asset_page`, `oiSigned.end`) — the block it replaces gone
       if(!S){again();return t;}
-      return S.end().catch(function(){}).then(function(){return t;});}).then(function(t){P.removeAttribute("aria-busy");
-      //: THE VIEW NOT DRAWN (unread): the press given back as it was — the page reads itself again by the minute
+      return S.end().then(function(){return t;});}).then(function(t){P.removeAttribute("aria-busy");
       if(g.isConnected){g.classList.remove("oiwait");if(!row)g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}
       say(t&&t.no?t.no:t);if(window.oiNoStop)window.oiNoStop();});});}
 //: CLOSE, ITS REVIEW FIRST, as today's (its rows the server's, `data-oi-close`)
