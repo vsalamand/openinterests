@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "01b7f8f2cec0005d52ad085371e5fdb8dc2a4717e00cbfa65ea246408b881c70",
-  "playbook-builder": "f03e065ef403ae91fc3a7859d1cd93deef33d1bc3adb5e240cbe69ebe3edb6a3",
-  "playbook-fiche": "371307dba4d31558000f72cb602a97d35ae1747fa094ec4f05f235bbca40e99b",
-  "playbook-new": "4282bed775c88d56150eb6016bb1501407406e80a5072f6af4f2feffa1fa197a",
+  "library-list": "c5de753705fb1dca8ce61b8d6a0c1c0ab1d2e163a1ae5cce57d5901ea21ffd56",
+  "playbook-builder": "fb8c653550730e0c6a5304bee243490c5a52c9ccc19f75c0770ab62c25c4ed31",
+  "playbook-fiche": "8c7103f475cab5289707343e1814bb7182b3ee0b281bcd9a301d0e123250bfbc",
+  "playbook-new": "5853bfcdca52758145f680970f88411cf7f7668fe4450af907f1d1a043878df0",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -174,5 +174,19 @@
   "from": "A3 lot 2 (beta/a3-2-common-pages): Markets, Search, Ideas, Library re-pinned with their account-part doubles; 132/132 captures pixel-identical at 400 and 1280 px (reviews 57-beta-mainnet-cadrage/a3-rendu-commun/REVIEW-A3-L2.md)",
   "head": "f5973f5f",
   "status": "validated by Vincent, 2026-11-17"
+ },
+ "section-watchlist-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« oui uniquement la section » ; « pas la peine de me montrer les écrans pour ça »",
+  "pages": [
+   "library-list",
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "rename of the Strategies section to Watchlist, PR #1408",
+  "head": "eb650d6a",
+  "status": "validated by Vincent, 2026-11-18"
  }
 }

@@ -1,9 +1,9 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "847e19cc2f5f2c6f5fdca8dbaaee8a4cd6c875c274ece595b2a328fcd60b00bd",
-  "strategies-ideas": "20ddc4a4597d6b0414bc34e7233be1f57f5fda5c8e2a126d48783e57cddba8c2",
-  "strategies-library": "917f8f73ca7f77472f6c64d3eddb245e6076bd89078c5450a8b894e36ca7e6c7"
+  "strategies-ideas-empty": "b8b695024df5c8e49c64cd7021341b86d9ca7fd1de9aa1d480d1556b9cb9e271",
+  "strategies-ideas": "853a2d5c8eec3fcbcebe29f8c43e0eb83d6bfe7d7ad35582ff35239f536f3c0e",
+  "strategies-library": "fe3fb43b16fbd691bbe1c9903f3100d8639cdeb372783e200a9ed52cbdf31994"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -76,5 +76,18 @@
   "from": "A3 lot 2 (beta/a3-2-common-pages): Markets, Search, Ideas, Library re-pinned with their account-part doubles; 132/132 captures pixel-identical at 400 and 1280 px (reviews 57-beta-mainnet-cadrage/a3-rendu-commun/REVIEW-A3-L2.md)",
   "head": "f5973f5f",
   "status": "validated by Vincent, 2026-11-17"
+ },
+ "section-watchlist-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« oui uniquement la section » ; « pas la peine de me montrer les écrans pour ça »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library"
+  ],
+  "from": "rename of the Strategies section to Watchlist, PR #1408",
+  "head": "eb650d6a",
+  "status": "validated by Vincent, 2026-11-18"
  }
 }
