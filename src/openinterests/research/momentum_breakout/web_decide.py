@@ -55,6 +55,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from openinterests.account.routes import ME_PATH, POSTS as ACCOUNT_POSTS
 from openinterests.orders.relay import AGENT_PATH, GETS as ORDER_GETS, NOSTOP_PATH, POSTS as ORDER_POSTS, PREPARED_PATH
+from openinterests.orders.relay import REGISTER_PATH as ORDER_REGISTER_PATH
 from openinterests.research.momentum_breakout import account_files
 from openinterests.research.momentum_breakout.account_files import mine
 
@@ -3467,7 +3468,7 @@ def _handler(desk: Desk):
             q = parse_qs(url.query)
             if request.mode() != request.SESSION or desk.trading is None or desk.signin is None:
                 return self._reply(409, {"say": "Not available."}, [])
-            if method == "POST" and not routes._ours(self.headers, desk.signin.uri):
+            if method == "POST" and url.path != ORDER_REGISTER_PATH and not routes._ours(self.headers, desk.signin.uri):
                 return self._reply(403, {"say": "Refused."}, [])
             return self._reply(*desk.trading.answer(method, url.path, q, body or {}, self.headers,
                                                     request.store(desk.service._momentum)))
@@ -3636,6 +3637,10 @@ def _handler(desk: Desk):
 
         def _post(self):
             url = urlparse(self.path)
+            if url.path == ORDER_REGISTER_PATH:
+                #: THE SIGNER'S OWN POST (security review 2026-11-18, I3): a simple request from its origin, with the
+                #: session's cookie — its origin, its site and the account checked by the relay (`Trading._register`)
+                return self._orders("POST", url, self._body())
             if self.headers.get(HEADER) != "1":
                 return self._send(403, {"say": "Refused."})
             body = self._body()

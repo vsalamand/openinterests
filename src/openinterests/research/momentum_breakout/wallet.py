@@ -210,7 +210,9 @@ function unsheet(){if(EM&&!EB){EM.remove();EM=null;}}
 //: Refused in the wallet (4001): the sheet stays, nothing said; any other failure: « Trading not enabled »
 function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document.createElement("span");sp.className="oisp";
   g.disabled=true;g.insertBefore(sp,g.firstChild);
-  ask({type:"renew",account:J.account}).then(function(a){return post("/api/orders/agent/approval",{agent:a});})
+  //: THE NEW KEY'S ADDRESS NEVER CARRIED BY THIS PAGE (security review 2026-11-18, I3): the signer registers it with our
+  //: server itself, from its own origin with the session's cookie; the approval asked is of that agent alone
+  ask({type:"renew",account:J.account}).then(function(){return post("/api/orders/agent/approval",{});})
   .then(json).then(approve).then(function(x){J.agent=x.agent;EB=false;unsheet();if(DONE)DONE();first();})
   .catch(function(e){EB=false;sp.remove();g.disabled=false;if(window.console)console.info("oi-wallet: trading not enabled",e&&e.message);
     if(code(e)!==4001)toast("Trading not enabled");});}

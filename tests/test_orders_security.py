@@ -15,7 +15,7 @@ import pytest
 from openinterests.orders import relay as RL
 from openinterests.orders import sequences as SQ
 from openinterests.orders import signer as SG
-from tests.test_orders_relay import A, call, fetch, sign, t  # noqa: F401 — the fixture
+from tests.test_orders_relay import SIGNER as RS, A, KEY_A, call, fetch, sign, t  # noqa: F401 — the fixture
 from tests.test_orders_sequences import own, run, s, step  # noqa: F401 — the fixture
 
 GID = "c" * 32
@@ -93,6 +93,49 @@ def test_i1_the_page_s_loop_still_places_an_entry_each_step_next_prepared_by_the
     assert [p["action"]["type"] for p in s.hl_.sent] == ["updateLeverage", "order", "order"]
     assert s.hl_.position == D("1.5") and s.desk.asked == [("AVAX", "q1")]
     assert SQ.ENTRY == "entry"
+
+
+# -- I3: the agent's address never carried by the page -----------------------------------------------------------------
+
+EVIL = "0x" + "e6" * 20                                          # a key a page script holds
+
+
+def _from(t, who, body, *, origin, site="same-site"):
+    """A POST as a browser sends it: its session's cookie, its `Origin`, its `Sec-Fetch-Site`."""
+    from email.message import Message
+    m = Message()
+    if who:
+        m["Cookie"] = t.cookies[who]
+    m["Origin"] = origin
+    if site:
+        m["Sec-Fetch-Site"] = site
+    return t.answer("POST", RL.REGISTER_PATH, {}, body, m, t.store)
+
+
+def test_i3_the_approval_is_of_the_agent_the_signer_registered_never_one_the_page_names(t):  # noqa: F811
+    """Security review 2026-11-18, I3: the approval took the agent's address from the page — a page script swapped in its
+    own and held an approved key for 180 days, page closed. The signer registers its own address itself, from its own
+    origin, with the session's cookie; the approval is built from that registration alone, whatever the page names."""
+    assert call(t, RL.APPROVAL_PATH, {"agent": EVIL})[0] == 409                      # nothing registered
+    app = "http://localhost:8786"
+    for who, body, origin, site in (("A", {"account": A, "agent": EVIL}, app, "same-origin"),  # the page's own script
+                                    ("A", {"account": A, "agent": EVIL}, "https://evil.example", "cross-site"),
+                                    ("A", {"account": A, "agent": EVIL}, RS, "cross-site"),
+                                    ("A", {"account": "0x" + "b7" * 20, "agent": KEY_A}, RS, "same-site"),
+                                    ("A", {"account": A, "agent": "0xnot"}, RS, "same-site"),
+                                    (None, {"account": A, "agent": EVIL}, RS, "same-site")):
+        assert _from(t, who, body, origin=origin, site=site)[0] in (401, 409), (who, origin, site)
+    assert call(t, RL.APPROVAL_PATH, {"agent": EVIL})[0] == 409
+    status, out, headers = _from(t, "A", {"account": A, "agent": KEY_A}, origin=RS)
+    assert status == 200 and ("Access-Control-Allow-Origin", RS) in headers \
+        and ("Access-Control-Allow-Credentials", "true") in headers
+    assert call(t, RL.APPROVAL_PATH, {"agent": EVIL}, who="A2")[0] == 409            # another session's: never
+    out = call(t, RL.APPROVAL_PATH, {"agent": EVIL})[1]
+    assert out["typed"]["message"]["agentAddress"] == KEY_A                          # the signer's, the page's ignored
+    assert call(t, RL.APPROVAL_PATH, {})[0] == 409                                   # once: a new approval, a new key
+    _from(t, "A", {"account": A, "agent": KEY_A}, origin=RS)
+    t.clock_.t += 301                                                                # five minutes, as a sign-in
+    assert call(t, RL.APPROVAL_PATH, {})[0] == 409
 
 
 # -- I4: one network ---------------------------------------------------------------------------------------------------

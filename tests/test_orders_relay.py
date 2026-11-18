@@ -197,8 +197,19 @@ def _sig(n: int) -> str:
     return "0x" + f"{n:064x}" + f"{n:064x}" + "1b"
 
 
+def register(t, *, who="A", agent=KEY_A):
+    """THE SIGNER REGISTERS THE KEY IT JUST MADE (security review 2026-11-18, I3): from its own origin, same-site, with the
+    session's cookie — the approval is of that agent, never of one the page names."""
+    m = _headers(t.cookies.get(who), SIGNER)
+    m["Sec-Fetch-Site"] = "same-site"
+    status, out, _h = t.answer("POST", RL.REGISTER_PATH, {}, {"account": {"A": A, "A2": A, "B": B}[who], "agent": agent},
+                               m, t.store)
+    assert status == 200, out
+
+
 def enable(t, *, who="A", by=A, agent=KEY_A, n=7):
-    status, out, _ = call(t, RL.APPROVAL_PATH, {"agent": agent}, who=who)
+    register(t, who=who, agent=agent)
+    status, out, _ = call(t, RL.APPROVAL_PATH, {}, who=who)
     assert status == 200, out
     t.typed_signed[(repr(out["typed"]), hex(n))] = by
     return out, call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(n)}, who=who)
@@ -226,12 +237,14 @@ def test_an_approval_that_is_not_the_account_s_own_now_changes_nothing(t, case):
         t.hl_.sent.clear()
         status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(7)})[0]
     elif case == "another session":                               # A's second browser: never A's first's approval
-        out = call(t, RL.APPROVAL_PATH, {"agent": KEY_A})[1]
+        register(t)
+        out = call(t, RL.APPROVAL_PATH, {})[1]
         t.typed_signed[(repr(out["typed"]), "0x7")] = A
         status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(7)}, who="A2")[0]
     else:
         if case == "late":
-            out = call(t, RL.APPROVAL_PATH, {"agent": KEY_A})[1]
+            register(t)
+            out = call(t, RL.APPROVAL_PATH, {})[1]
             t.clock_.t += 301
             t.typed_signed[(repr(out["typed"]), "0x7")] = A
             status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(7)})[0]

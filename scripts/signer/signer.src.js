@@ -1,17 +1,24 @@
 // THE SIGNER (trading plan, lot L1; beta Mainnet mandate rev. 3 §5) — source of src/openinterests/orders/signer/signer.js,
 // bundled once by build.sh. It runs on its own origin (OI_SIGNER_ORIGIN), in an invisible iframe of our pages, and keeps
-// one agent key per account in ITS OWN localStorage, under a mark of the account (SHA-256, truncated), never the address.
+// one agent key per account and network in ITS OWN localStorage, under a mark of both (the network named, the account's
+// SHA-256 truncated — security review 2026-11-18, M1: a Testnet « renew » never replaces a Mainnet key), never the address.
 // No message returns the key. Three messages, from the app's origin only (any other: silence):
 //   address {account}          the address of this browser's agent key for the account, or null — never a key made
 //   renew {account}            at « Enable trading »: a NEW key for the account, the one held before replaced; its address
-//                              (trading plan rev. 2 §3: the approval replaces the former agent under the same name — an
-//                              agent's address is never approved again once replaced)
-//   sign {account, prep, shown} fetches THE ACTION OUR SERVER PREPARED under `prep` (one use, 30 s, the live session's),
-//                              checks it, computes its hash itself and signs: {r, s, v}
+//                              REGISTERED WITH OUR SERVER BY THIS ORIGIN ITSELF, with the session's cookie (security
+//                              review 2026-11-18, I3: never carried by the page, which could swap in its own) — then
+//                              told to the page (trading plan rev. 2 §3: the approval replaces the former agent under
+//                              the same name — an agent's address is never approved again once replaced)
+//   sign {account, prep, shown} fetches THE ACTION OUR SERVER PREPARED under `prep` (given once, 30 s, the live
+//                              session's, its checks passed), checks it, computes its hash itself and signs: {r, s, v}
 // (« erase », the key forgotten by « Disable trading », comes with lot L6.)
 // What it signs, nothing else: an order, a cancel, a modify, a leverage — of exactly the shape built by
-// `orders/actions.py`, whose market, side, size, prices and reduce-only are those the page shows (`shown`); for this
-// account and its agent; on the network it is served for; expiring at most 30 s after ITS OWN clock, with a nonce of now.
+// `orders/actions.py`, on a perpetual market of Hyperliquid's own (M2: never spot, never a builder's market); for this
+// account and its agent; on the network it is served for; expiring at most 30 s after ITS OWN clock, with a nonce of
+// now. WHAT `shown` PROVES (security review 2026-11-18, I2): the market, side, size, prices and reduce-only of the action
+// fetched are those our server summarised to the page when it prepared it — a substitution of the action between its
+// preparation and its signature is refused; it is NOT a comparison with figures the page computed from its ticket, and
+// a script in the page, which writes `shown` too, is bounded by what our server accepts to prepare, not by this check.
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -23,7 +30,8 @@ const MAINNET = document.documentElement.dataset.mainnet === "true";
 const MAX_LIFE_MS = 30000, NONCE_SLACK_MS = 60000;
 const ADDRESS = /^0x[0-9a-f]{40}$/, ID = /^[0-9a-f]{32}$/;
 
-const slot = (account) => "oi.agent." + bytesToHex(sha256(utf8ToBytes(account))).slice(0, 16);
+const NETWORK = MAINNET ? "mainnet" : "testnet";
+const slot = (account) => "oi.agent." + NETWORK + "." + bytesToHex(sha256(utf8ToBytes(account))).slice(0, 16);
 function key(account) {
   const hex = localStorage.getItem(slot(account));
   return hex ? hexToBytes(hex) : null;
@@ -34,17 +42,33 @@ function renew(account) {
   return sk;
 }
 const addressOf = (sk) => "0x" + bytesToHex(keccak_256(secp256k1.getPublicKey(sk, false).slice(1)).slice(-20));
+// « ENABLE TRADING »: a new key, its address registered by THIS origin with the session's cookie (I3) — refused or
+// unanswered, nothing told to the page, which then asks no approval
+async function enroll(account) {
+  const address = addressOf(renew(account));
+  // A REFUSAL CARRIES NO CORS HEADER: the fetch itself rejects — refused or unanswered alike
+  const res = await fetch(APP + "/api/orders/agent/register", { method: "POST", credentials: "include", cache: "no-store",
+    headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ account, agent: address }) })
+    .catch(() => null);
+  if (!res || !res.ok) throw new Error("not registered");
+  return address;
+}
 
 // THE SHAPES SIGNED, KEY BY KEY (no other field — a builder's fee, a vault — can ride along)
 const keys = (o, ks) => o !== null && typeof o === "object" && !Array.isArray(o) &&
   Object.keys(o).every((k) => ks.includes(k)) && ks.filter((k) => k !== "c").every((k) => k in o);
 const isInt = (n) => Number.isSafeInteger(n) && n >= 0;
+// HYPERLIQUID'S OWN PERPETUALS ONLY (M2): their index in `meta`'s universe — a spot pair is 10000 and above, a builder's
+// market 100000 and above
+const PERPS = 10000;
+function perp(n) { if (!isInt(n) || n >= PERPS) throw new Error("not a perpetual market"); return n; }
 const isNum = (s) => typeof s === "string" && /^[0-9]+(\.[0-9]+)?$/.test(s);
 function wire(w) {
   const t = w && w.t;
   const kind = keys(t, ["limit"]) ? keys(t.limit, ["tif"]) && ["Gtc", "Ioc", "Alo"].includes(t.limit.tif)
     : keys(t, ["trigger"]) && keys(t.trigger, ["isMarket", "triggerPx", "tpsl"]) && isNum(t.trigger.triggerPx) &&
       typeof t.trigger.isMarket === "boolean" && ["sl", "tp"].includes(t.trigger.tpsl);
+  if (w && isInt(w.a)) perp(w.a);
   if (!keys(w, ["a", "b", "p", "s", "r", "t", "c"]) || !kind || !isInt(w.a) || typeof w.b !== "boolean" ||
       !isNum(w.p) || !isNum(w.s) || typeof w.r !== "boolean" || ("c" in w && !/^0x[0-9a-f]{32}$/.test(w.c)))
     throw new Error("bad order");
@@ -60,13 +84,13 @@ function summary(a) {
       throw new Error("bad modify"); return [m.oid, ...wire(m.order)]; })];
   if (a.type === "cancel" && keys(a, ["type", "cancels"]))
     return [a.type, each(a.cancels, (c) => { if (!keys(c, ["a", "o"]) || !isInt(c.a) || !isInt(c.o)) throw new Error("bad cancel");
-      return [c.a, c.o]; })];
+      return [perp(c.a), c.o]; })];
   if (a.type === "cancelByCloid" && keys(a, ["type", "cancels"]))
     return [a.type, each(a.cancels, (c) => { if (!keys(c, ["asset", "cloid"]) || !isInt(c.asset) || !/^0x[0-9a-f]{32}$/.test(c.cloid))
-      throw new Error("bad cancel"); return [c.asset, c.cloid]; })];
+      throw new Error("bad cancel"); return [perp(c.asset), c.cloid]; })];
   if (a.type === "updateLeverage" && keys(a, ["type", "asset", "isCross", "leverage"]) && isInt(a.asset) &&
       typeof a.isCross === "boolean" && isInt(a.leverage) && a.leverage >= 1)
-    return [a.type, a.asset, a.leverage, a.isCross];
+    return [a.type, perp(a.asset), a.leverage, a.isCross];
   throw new Error("action type not allowed");
 }
 
@@ -116,8 +140,8 @@ window.addEventListener("message", async (event) => {
   try {
     if (msg.type === "address" || msg.type === "renew") {
       if (!ADDRESS.test(msg.account)) throw new Error("bad account");
-      const sk = msg.type === "renew" ? renew(msg.account) : key(msg.account);
-      reply.result = sk ? addressOf(sk) : null;
+      if (msg.type === "renew") reply.result = await enroll(msg.account);
+      else { const sk = key(msg.account); reply.result = sk ? addressOf(sk) : null; }
     } else if (msg.type === "sign") reply.result = await sign(msg);
     else throw new Error("unknown message type");
     reply.ok = true;

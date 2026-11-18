@@ -26,8 +26,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 #: `Origin` and `Sec-Fetch-Site` too: the sign-in's POSTs come from our own pages only (plan A5, lot L1, §4.3); and the
 #: account a page was drawn for, which the desk compares with the session's (lot L3)
 FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site", "X-OI-Account")
-#: the desk's CORS answer too: a prepared action is read by the signer's origin alone (trading plan, lot L1)
-RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control", "Access-Control-Allow-Origin", "Vary")
+#: the desk's CORS answer too: a prepared action is read by the signer's origin alone (trading plan, lot L1), its own
+#: agent registered by it with the session's cookie (security review 2026-11-18, I3)
+RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control", "Access-Control-Allow-Origin", "Access-Control-Allow-Credentials",
+            "Vary")
 #: THE PAGES TRAVEL COMPRESSED (Vincent, 2026-11-04: « le poids des pages »): Markets weighs 805 KB and an asset's page
 #: 720 KB, almost all of it JSON text gzip divides by about ten — compressed when the browser accepts it, above 1 KB
 COMPRESSED = (".html", ".js", ".css", ".json", ".svg")

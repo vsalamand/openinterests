@@ -3,10 +3,12 @@
 The server holds no key and signs nothing. It PREPARES each action (`orders.actions`), under a one-time id of 128 bits
 bound to the exact session that asked and to the account's agent, alive until the action's own `expiresAfter` (25 s
 ahead, under the signer's 30 s); the signer fetches the action itself by that id, from its own origin, without cookie
-(`PREPARED_PATH`): it is given only while THAT session is live. The page brings the signature back (`RELAY_PATH`) WITH
+(`PREPARED_PATH`): it is given only while THAT session is live, and ONCE — given, it is in flight, its checks run
+before (security review 2026-11-18, I1). The page brings the signature back (`RELAY_PATH`) WITH
 THAT SESSION'S COOKIE; the server checks it is the account's agent's, sends it to Hyperliquid and reads the outcome
 back. Nonces are given here, per agent key (`state.State.nonce`). « Enable trading » is the main wallet's approval
-(`account.agent`), checked and relayed the same way, read back in Hyperliquid's list of agents (« Disable trading »:
+(`account.agent`) of the agent its signer registered itself (`REGISTER_PATH`, I3), checked and relayed the same way,
+read back in Hyperliquid's list of agents (« Disable trading »:
 lot L6, with its Settings row).
 
 Testnet only in this lot (`OI_TRADING=testnet`): Mainnet trading is not built — it is a decision of its own, with its
@@ -42,9 +44,14 @@ ENV = "OI_TRADING"
 AGENT_PATH, PREPARED_PATH = "/api/orders/agent", "/api/orders/prepared"
 APPROVAL_PATH, APPROVE_PATH = "/api/orders/agent/approval", "/api/orders/agent/approve"
 PREPARE_PATH, RELAY_PATH = "/api/orders/prepare", "/api/orders/relay"
+#: THE SIGNER'S OWN POST (security review 2026-11-18, I3): the address of the key it just made, from its origin, with the
+#: session's cookie — the approval is built from it alone, never from an address the page sends
+REGISTER_PATH = "/api/orders/agent/register"
 #: THE ACCOUNT'S POSITIONS NO STOP PROTECTS, NAMED (UX-B1 10c: « AVAX position has no stop » on every page)
 NOSTOP_PATH = "/api/orders/nostop"
-GETS, POSTS = (AGENT_PATH, PREPARED_PATH, NOSTOP_PATH), (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH)
+GETS = (AGENT_PATH, PREPARED_PATH, NOSTOP_PATH)
+POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH)
+_ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 #: A PREPARED ACTION'S LIFE AND ITS `expiresAfter`: 25 s from its preparation — under the signer's 30 s, five seconds
 #: left for a browser's clock behind ours
 LIFE_MS = 25_000
@@ -171,6 +178,8 @@ class Trading:
         #: an entry's value (`scripts/wallet/serve_local.py`: Vincent's GO, $20 an order), none in the product
         self.desk, self.cap_usd, self._meta = desk, cap_usd, None
         self._preps, self._approvals, self._lock, self._kept = {}, {}, threading.Lock(), {}
+        #: EACH SESSION'S AGENT AS ITS SIGNER REGISTERED IT (`REGISTER_PATH`), until its approval asks it, five minutes
+        self._registered = {}
         #: A REQUEST'S READS, KEPT FOR THAT REQUEST ONLY (`reading`) and forgotten at each send
         self._tl = threading.local()
 
@@ -344,6 +353,8 @@ class Trading:
             #: agent of its own beside its trader's, never a signed action
             return (403, {"say": "Not available for this account."}, []), None
         account, own = record["address"], self._state(record["address"])
+        if path == REGISTER_PATH:
+            return self._register(headers, key, account, body), account
         try:
             with self.reading():
                 got = self._route(method, path, body, key, record, account, own)
@@ -368,7 +379,12 @@ class Trading:
             return 200, {"account": account, "signer": self.signer, "agent": own.agent(),
                          "until": A.valid_until(self._ms()), "revoke": REVOKE[self.net]}, []
         if path == APPROVAL_PATH:
-            action, typed = A.approval(body.get("agent"), chain_id=record["chain_id"], network=self.net,
+            #: THE AGENT ITS SIGNER REGISTERED FOR THIS SESSION (I3), once — never an address the page sends
+            with self._lock:
+                mine = self._registered.pop(key, None)
+            if mine is None or mine["end"] <= self._ms():
+                return 409, {"say": "Refused."}, []
+            action, typed = A.approval(mine["agent"], chain_id=record["chain_id"], network=self.net,
                                        now_ms=self._ms())
             ident = self._keep(self._approvals, {"key": key, "action": action, "typed": typed,
                                                  "end": self._ms() + APPROVAL_MS})
@@ -378,6 +394,24 @@ class Trading:
         if path == PREPARE_PATH:
             return self._prepare(key, account, body, own)
         return self._relay(self._take(self._preps, body.get("id")), key, account, body, own)
+
+    def _register(self, headers, key, account, body) -> tuple:
+        """THE SIGNER'S AGENT, REGISTERED BY THE SIGNER ITSELF (security review 2026-11-18, I3: a page script swapped its
+        own address into the approval and held an approved key, page closed): a POST from the signer's origin exactly,
+        same-site (its subdomain; this Mac's other port), carrying the session's cookie — which a page script can neither
+        read nor send from that origin. The account the signer was asked for is the session's; the address a key's."""
+        sites = headers.get_all("Sec-Fetch-Site") or []
+        agent = body.get("agent")
+        if (headers.get_all("Origin") or []) != [self.signer] or sites not in ([], ["same-site"]) \
+                or body.get("account") != account or not isinstance(agent, str) or not _ADDRESS.fullmatch(agent):
+            return 409, {"say": "Refused."}, []
+        with self._lock:
+            now = self._ms()
+            for k in [k for k, v in self._registered.items() if v["end"] <= now]:
+                del self._registered[k]
+            self._registered[key] = {"agent": agent, "end": now + APPROVAL_MS}
+        return 200, {"ok": True}, [("Access-Control-Allow-Origin", self.signer),
+                                   ("Access-Control-Allow-Credentials", "true"), ("Vary", "Origin")]
 
     def _approve(self, a, key, account, body, own) -> tuple:
         if a is None or a["key"] != key or a["end"] <= self._ms():

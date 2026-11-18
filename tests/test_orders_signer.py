@@ -63,11 +63,25 @@ def scene(browser, monkeypatch):
     monkeypatch.setenv("OI_TRADING", "testnet")                  # the signer's network, the trading one (I4)
     monkeypatch.setenv("OI_NETWORK", "testnet")
     app, sig, third = (f"http://localhost:{p}" for p in (_free(), _free(), _free()))
-    prepared, servers = {}, [SG.serve(int(sig.rsplit(":", 1)[1]), app)]
+    prepared, servers, registered = {}, [SG.serve(int(sig.rsplit(":", 1)[1]), app)], []
 
     class App(BaseHTTPRequestHandler):
         def log_message(self, *a):
             return
+
+        def do_POST(self):
+            """OUR REGISTRATION ROUTE'S DOUBLE (I3): what reached it — its origin, its site, its cookie, its body —, and
+            the answer our route gives (`refuse`: 409, no CORS)."""
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+            registered.append({"path": self.path, "origin": self.headers.get("Origin"), "body": json.loads(body),
+                               "site": self.headers.get("Sec-Fetch-Site"), "cookie": self.headers.get("Cookie"),
+                               "type": self.headers.get("Content-Type")})
+            refused = getattr(App, "refuse", False)
+            self.send_response(409 if refused else 200)
+            if not refused:
+                self.send_header("Access-Control-Allow-Origin", sig)
+                self.send_header("Access-Control-Allow-Credentials", "true")
+            self.end_headers()
 
         def do_GET(self):
             got = prepared.get(self.path.split("id=")[-1]) if self.path.startswith("/api/orders/prepared") else None
@@ -87,7 +101,11 @@ def scene(browser, monkeypatch):
         servers.append(ThreadingHTTPServer(("127.0.0.1", int(port.rsplit(":", 1)[1])), App))
         threading.Thread(target=servers[-1].serve_forever, daemon=True).start()
     ctx = browser.new_context()
-    yield type("S", (), {"app": app, "sig": sig, "third": third, "prepared": prepared, "ctx": ctx})
+    #: THE APP'S SESSION COOKIE, as ours is set: SameSite=Strict, the app's host (a host's cookie, whatever its port)
+    ctx.add_cookies([{"name": "oi_session", "value": "s1", "domain": "localhost", "path": "/", "sameSite": "Strict",
+                      "httpOnly": True}])
+    yield type("S", (), {"app": app, "sig": sig, "third": third, "prepared": prepared, "ctx": ctx,
+                         "registered": registered, "App": App})
     ctx.close()
     for s in servers:
         s.shutdown()
@@ -97,7 +115,7 @@ def _key(s, account, key):
     """The test's key put in the signer's own storage, from a page of the signer's origin (no hook in the product)."""
     p = s.ctx.new_page()
     p.goto(s.sig + "/")
-    slot = "oi.agent." + hashlib.sha256(account.encode()).hexdigest()[:16]
+    slot = "oi.agent.testnet." + hashlib.sha256(account.encode()).hexdigest()[:16]     # its network named (M1)
     p.evaluate("([k, v]) => localStorage.setItem(k, v)", [slot, key[2:]])
     p.close()
 
@@ -168,6 +186,28 @@ def test_c_another_site_neither_frames_the_signer_nor_is_answered(scene):
     assert _app(s).evaluate("m => callSigner(m)", {"type": "address", "account": fresh})["result"] is None
 
 
+def test_i3_m1_a_new_key_is_registered_by_the_signer_s_origin_itself_under_its_network(scene):
+    """Security review 2026-11-18, I3: « Enable trading »'s new key — its address goes to our server from the signer's
+    own origin, same-site, with the session's cookie (a POST no page script can make from there), never through the
+    page; refused there, the page is told nothing. M1: the key is kept under its network's name."""
+    s = scene
+    p = _app(s)
+    e5 = "0x" + "e5" * 20
+    made = p.evaluate("m => callSigner(m, null, 4000)", {"type": "renew", "account": e5})
+    assert made["ok"] is True and made["result"].startswith("0x")
+    (reg,) = s.registered
+    assert reg["path"] == "/api/orders/agent/register" and reg["origin"] == s.sig and reg["site"] == "same-site"
+    assert reg["body"] == {"account": e5, "agent": made["result"]} and "oi_session=s1" in (reg["cookie"] or "")
+    assert reg["type"].startswith("text/plain")                  # a simple request: no preflight, no custom header
+    s.App.refuse = True
+    refused = p.evaluate("m => callSigner(m, null, 4000)", {"type": "renew", "account": e5})
+    assert refused["ok"] is False and refused["error"] == "not registered" and "result" not in refused
+    q = s.ctx.new_page()
+    q.goto(s.sig + "/")
+    slots = q.evaluate("Object.keys(localStorage)")
+    assert slots and all(k.startswith("oi.agent.testnet.") for k in slots), slots
+
+
 def _refusals():
     now = int(time.time() * 1000)
     lev = {"type": "updateLeverage", "asset": 4, "isCross": False, "leverage": 3}
@@ -190,6 +230,15 @@ def _refusals():
                                                                                                     *order["orders"][1:]]}))
     out["another trigger than shown"] = (base | {"action": order}, shown({**order, "orders": [
         w, {**order["orders"][1], "t": {"trigger": {**order["orders"][1]["t"]["trigger"], "triggerPx": "1"}}}]}))
+    #: HYPERLIQUID'S OWN PERPETUALS ONLY (security review 2026-11-18, M2): a spot pair (10000 on), a builder's market
+    for name, asset in (("spot", 10_000), ("builder's market", 110_000)):
+        out[f"an order on a {name}: not a perpetual"] = base | {"action": {**order, "orders": [
+            {**x, "a": asset} for x in order["orders"]]}}
+        out[f"a leverage on a {name}: not a perpetual"] = base | {"action": {**lev, "asset": asset}}
+        out[f"a cancel on a {name}: not a perpetual"] = base | {"action": {"type": "cancel", "cancels": [
+            {"a": asset, "o": 7}]}}
+        out[f"a cancel by cloid on a {name}: not a perpetual"] = base | {"action": {"type": "cancelByCloid", "cancels": [
+            {"asset": asset, "cloid": "0x" + "ab" * 16}]}}
     return out
 
 
@@ -200,8 +249,10 @@ def test_d_nothing_but_the_prepared_action_shown_for_this_account_s_agent_within
     for name, case in _refusals().items():
         prep, show = case if isinstance(case, tuple) else (case, None)
         got = _sign(p, s, prep, show=show if show is not None else (shown(prep["action"]) if prep["action"]["type"]
-                                                                    in ("order", "updateLeverage") else []))
-        why = next(r for k, r in (("type", "action type not allowed"), ("builder", "action type not allowed"),
+                                                                    in ("order", "updateLeverage", "cancel",
+                                                                        "cancelByCloid") else []))
+        why = next(r for k, r in (("perpetual", "not a perpetual market"), ("type", "action type not allowed"),
+                                  ("builder", "action type not allowed"),
                                   ("expiry", "expiresAfter out of bounds"), ("nonce", "nonce out of bounds"),
                                   ("than shown", "not what the page shows"), ("account", "another account"),
                                   ("agent", "another agent"), ("mainnet", "another network")) if k in name)
