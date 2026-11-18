@@ -164,6 +164,10 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
     p.click(".oien .eg")
     p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'"
                         " && !b.disabled; })", timeout=15000)
+    for _ in range(100):                                       # the approval and its first signed action, done
+        if len(stack.hl.sent) == 2:
+            break
+        p.wait_for_timeout(100)
     stack.hl.sent.clear()
     shots = os.environ.get("OI_SHOTS")
     if shots:                                                  # the steps marked, held a moment for the shot (06)
