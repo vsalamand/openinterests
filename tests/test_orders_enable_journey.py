@@ -133,6 +133,112 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
     assert _me(p) == B.lower() and len(stack.hl.sent) == 2              # nothing more sent by the reload
 
 
+ENABLED = (f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Enable trading' && "
+           "b.dataset.go === 'enable' && !b.disabled; })")
+DEV = ("no key", "another agent", "signer", "status ")
+
+
+def _orders(p):
+    """Every call the page makes to the desk's trading routes, in order."""
+    seen = []
+    p.on("request", lambda r: seen.append(r.url.split("?")[0].rsplit("/api/orders/", 1)[-1])
+         if "/api/orders/" in r.url else None)
+    return seen
+
+
+def _no_developer_text(p):
+    said = " ".join(p.evaluate("[...document.querySelectorAll('.oitoast')].map(t => t.innerText)"))
+    assert not any(w in said for w in DEV), said
+
+
+def test_a_second_browser_without_the_key_says_enable_trading_and_its_approval_replaces_the_agent(stack, browser):
+    """Trading plan rev. 2 §3 (« a second browser enabling trading replaces the first browser's agent »), mandate §5:
+    the account enabled from a first browser, a second one — its signer's storage empty — opens the asset: the server
+    records the account enabled, yet its ticket says « Enable trading », never « Place order », and nothing is prepared
+    nor sent. Pressed: sheet 03, the wallet's approval of a NEW key under the same name, the agent recorded replaced."""
+    p1 = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    first = ST.State(stack.root, B, "testnet").agent()["address"]
+    p1.wait_for_function(PLACE, timeout=15000)
+    p2 = _open(browser, stack, 1280)
+    calls = _orders(p2)
+    p2.goto(stack.origin + "/asset/avax/")
+    p2.wait_for_function(ENABLED, timeout=15000)
+    p2.wait_for_timeout(1500)                                  # the page's reads settled: still « Enable trading »
+    assert p2.evaluate(ENABLED) and not p2.query_selector('#oiprep [data-go="place"]')
+    assert stack.hl.sent == [] and not {"prepare", "relay"} & set(calls)
+    p2.click(GO)
+    p2.wait_for_selector(".oien .pbox")
+    p2.click(".oien .eg")
+    p2.wait_for_function(PLACE, timeout=15000)
+    for _ in range(100):
+        if len(stack.hl.sent) == 2:
+            break
+        p2.wait_for_timeout(100)
+    approve = stack.hl.sent[0]["action"]
+    assert approve["type"] == "approveAgent" and approve["agentName"].startswith("openinterests valid_until ")
+    second = ST.State(stack.root, B, "testnet").agent()["address"]
+    assert approve["agentAddress"] == second != first
+    assert [a["address"] for a in stack.hl.agents] == [second]           # the same name: the first agent replaced
+    _no_developer_text(p2)
+    #: THE FIRST BROWSER, BACK ON ITS PAGE (Codex adversarial review of 4024ae92: a check once passed never kept for good):
+    #: asked again, its ticket says « Enable trading » without a press
+    p1.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    p1.wait_for_function(ENABLED, timeout=15000)
+
+
+def test_a_key_another_browser_replaced_is_never_used_its_press_leads_to_enable_trading(stack, browser):
+    """The first browser's key, no longer the agent the server records (another browser enabled since): its « Place
+    order » pressed is refused before anything is prepared or sent — no « no key », no wait — and the page returns to
+    « Enable trading », its sheet open; reloaded, it says « Enable trading » at once; enabled again, a fresh key — never
+    the replaced one — is approved."""
+    p1 = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    first = ST.State(stack.root, B, "testnet").agent()["address"]
+    p1.wait_for_function(PLACE.replace("'Place order'", "'Place order' && !b.disabled"), timeout=15000)
+    p2 = _open(browser, stack, 1280)
+    p2.goto(stack.origin + "/asset/avax/")
+    p2.wait_for_function(ENABLED, timeout=15000)
+    p2.click(GO)
+    p2.click(".oien .eg")
+    p2.wait_for_function(PLACE, timeout=15000)
+    second = ST.State(stack.root, B, "testnet").agent()["address"]
+    assert second != first
+    for _ in range(100):
+        if len(stack.hl.sent) == 2:
+            break
+        p2.wait_for_timeout(100)
+    stack.hl.sent.clear()
+    calls = _orders(p1)
+    p1.click(GO)                                                # the first browser's page, drawn before the change
+    p1.wait_for_selector(".oien .pbox", timeout=15000)
+    p1.wait_for_function(ENABLED, timeout=15000)
+    assert not {"prepare", "relay"} & set(calls) and stack.hl.sent == []
+    _no_developer_text(p1)
+    p1.click(".oien .ex")
+    p1.reload()
+    p1.wait_for_function(ENABLED, timeout=15000)
+    p1.click(GO)
+    p1.click(".oien .eg")
+    p1.wait_for_function(PLACE, timeout=15000)
+    third = ST.State(stack.root, B, "testnet").agent()["address"]
+    assert third not in (first, second) and stack.hl.sent[0]["action"]["agentAddress"] == third
+    _no_developer_text(p1)
+
+
+def test_a_key_check_unanswered_never_shows_place_order_and_is_asked_again(stack, browser):
+    """Codex adversarial re-pass on e7eb28ce: the account enabled elsewhere, this browser's check unanswered (the agent's
+    record unread) — « Place order » stays unseen, its place kept; answered on a retry: « Enable trading »."""
+    _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    p2 = _open(browser, stack, 1280)
+    p2.route("**/api/orders/agent", lambda r: r.fulfill(status=502, body="{}"))
+    p2.goto(stack.origin + "/asset/avax/")
+    p2.wait_for_selector('#oiprep [data-go="place"]', state="attached", timeout=15000)
+    p2.wait_for_timeout(2000)
+    assert p2.evaluate("getComputedStyle(document.querySelector('#oiprep [data-go=\"place\"]')).visibility") == "hidden"
+    p2.unroute("**/api/orders/agent")
+    p2.wait_for_function(ENABLED, timeout=15000)
+    assert stack.hl.sent == []
+
+
 def test_a_first_action_refused_after_the_approval_never_hides_the_approved_agent(stack, browser):
     """Codex adversarial review of 567ebbce: once Hyperliquid has approved and listed the agent, the page says trading is
     enabled — a refused first action does not undo the approval — and says the first action was not confirmed."""
@@ -199,7 +305,7 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
     p.click(".wz .cl")
     busy("Closing…", "07b-button-closing")
     p.wait_for_function(PLACE, timeout=20000)
-    assert "Closed" in p.inner_text(".oitoast:not(.no)")                 # its end said, as a success
+    assert "Closed" in p.evaluate("[...document.querySelectorAll('.oitoast:not(.no)')].map(t => t.innerText).join(' ')")                 # its end said, as a success
     if shots:
         p.wait_for_timeout(300)
         p.screenshot(path=f"{shots}/07c-closed-{width}.png")
@@ -260,7 +366,7 @@ def test_a_limit_rests_on_the_book_then_cancel_order_removes_it_and_its_stop(sta
     p.wait_for_function("(() => { const b = document.querySelector('#oiprep [aria-busy=true]'); return b && "
                         "b.textContent === 'Cancelling…'; })", timeout=15000)
     p.wait_for_function(PLACE, timeout=30000)
-    assert "Cancelled" in p.inner_text(".oitoast:not(.no)")
+    assert "Cancelled" in p.evaluate("[...document.querySelectorAll('.oitoast:not(.no)')].map(t => t.innerText).join(' ')")
     assert stack.hl.resting == {} and stack.hl.position == 0
     assert [c["method"] for c in p.evaluate("window.__fwCalls || []")].count("eth_signTypedData_v4") == 1
 
@@ -278,8 +384,7 @@ def test_set_stop_on_a_position_without_one_by_the_stop_s_window(stack, browser)
     p.click('#oiprep [data-menu="stop"]')
     p.fill(".pm .pin", "9,5")
     p.click(".pm .pmt .pgo")
-    p.wait_for_function("document.querySelector('.oitoast:not(.no)') && "
-                        "document.querySelector('.oitoast:not(.no)').innerText.indexOf('Stop set') >= 0", timeout=20000)
+    _said(p, "Stop set", timeout=20000)
     (sent,) = [x["action"] for x in stack.hl.sent]
     assert sent["grouping"] == "positionTpsl" and sent["orders"][0]["t"]["trigger"]["triggerPx"] == "9.5"
     p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$9.500') >= 0", timeout=15000)
@@ -305,9 +410,78 @@ def test_a_limit_filled_in_part_then_cancel_the_rest_keeps_the_stop_and_the_posi
         p.screenshot(path=f"{os.environ['OI_SHOTS']}/09-limit-partial-{width}.png")
     stack.hl.sent.clear()
     p.click('#oiprep [data-wz="cancel-rest"]')
-    p.wait_for_function("document.querySelector('.oitoast:not(.no)') && "
-                        "document.querySelector('.oitoast:not(.no)').innerText.indexOf('Cancelled') >= 0", timeout=30000)
+    _said(p, "Cancelled", timeout=30000)
     _head(p, "Long")
     assert [x["action"].get("grouping") or x["action"]["type"] for x in stack.hl.sent] == ["cancel", "positionTpsl", "cancel"]
     assert sorted((v["tpsl"], v["pos"]) for v in stack.hl.resting.values()) == [("sl", True), ("tp", True)]
     assert stack.hl.position == D("2")
+
+
+def _said(p, word, timeout=30000):
+    p.wait_for_function("[...document.querySelectorAll('.oitoast:not(.no)')].some(t => t.innerText.indexOf("
+                        f"{json.dumps(word)}) >= 0)", timeout=timeout)
+
+
+def test_move_stop_move_target_and_reduce_on_a_signed_position_by_today_s_windows(stack, browser):
+    """Trading plan, lot L4: a position placed here shows the trader's gestures — its Stop and Target windows, « Reduce »
+    and its quarters —, each sent at its Confirm, signed here, its end a toast; no wallet signature but the approval."""
+    from decimal import Decimal as D
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE, timeout=15000)
+    p.click(GO)
+    _head(p, "Long")
+    stack.hl.sent.clear()
+    for key, price, word in (("stop", "10,2", "Stop updated"), ("target", "13", "Target updated")):
+        p.click(f'#oiprep [data-menu="{key}"]')
+        p.fill(".pm .pin", price)
+        p.click(".pm .pmt .pgo")
+        _said(p, word)
+        p.wait_for_selector(".pm", state="detached")
+    p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$10.200') >= 0", timeout=15000)
+    assert [c["method"] for c in p.evaluate("window.__fwCalls || []")].count("eth_signTypedData_v4") == 1
+    stack.hl.position = D("4")                                  # 4 held: a quarter above Hyperliquid's $10
+    p.reload()
+    _head(p, "Long")
+    sent = len(stack.hl.sent)
+    #: A VALUE OF THE PAGE NEVER BECOMES MARKUP (security review of 509f0bde, DOM XSS): a coin, a size, a part written as
+    #: markup into the review are shown as text — no element injected, no handler run
+    bad = '"><img src=x onerror="window.__oiX=1">'
+    p.evaluate("b => { const P = document.querySelector('#oiprep'); P.dataset.coin = b; P.dataset.size = b; }", bad)
+    p.click('#oiprep [data-wz="reduce"]')
+    p.evaluate("b => { document.querySelector('.wz .wzp button.on').dataset.v = b; }", bad)
+    p.click(".wz .wzf .go")
+    p.wait_for_selector('.wz .wzf [data-oi-reduce]')
+    assert not p.query_selector(".wz img") and p.evaluate("window.__oiX") is None and bad in p.inner_text(".wz .wzc")
+    p.click(".wz .wzf .no")
+    p.reload()
+    _head(p, "Long")
+    for keep in (True, False):
+        #: ITS PART, THEN ITS REVIEW AS THE TRADER'S (Codex adversarial review of 509f0bde): Next sends nothing
+        p.click('#oiprep [data-wz="reduce"]')
+        p.click('.wz .wzp [data-v="0.25"]')
+        p.click(".wz .wzf .go")
+        p.wait_for_selector('.wz .wzf [data-oi-reduce]')
+        assert p.inner_text(".wz .wzf [data-oi-reduce]") == "Reduce 25%" and len(stack.hl.sent) == sent
+        assert "4 AVAX · Long" in p.inner_text(".wz .wzc")
+        p.click(".wz .wzf .no" if keep else ".wz .wzf [data-oi-reduce]")
+    assert not p.query_selector(".wz")
+    _said(p, "Reduced")
+    assert [x["action"]["type"] for x in stack.hl.sent] == ["batchModify", "batchModify", "order"]
+    assert stack.hl.position == 3 and stack.hl.sent[-1]["action"]["orders"][0]["r"] is True
+
+
+def test_modify_order_by_the_stop_s_window_of_the_order_on_the_book(stack, browser):
+    """Trading plan, lot L4 (§6.4): the order on the book, its stop moved away by its window — the limit shrunk first,
+    then the stop, then its attached Target to the new size —; « Order updated », the new figures read back."""
+    p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE, timeout=15000)
+    p.click(GO)
+    _head(p, "Long · order on the book")
+    stack.hl.sent.clear()
+    p.click('#oiprep [data-menu="stop"]')
+    p.fill(".pm .pin", "9,9")
+    p.click(".pm .pmt .pgo")
+    _said(p, "Order updated")
+    roles = [("trigger" in m["order"]["t"], m["order"]["s"]) for m in (x["action"]["modifies"][0] for x in stack.hl.sent)]
+    assert [r[0] for r in roles] == [False, True, True] and roles[0][1] == roles[2][1] and roles[1][1] == "0"
+    p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$9.9000') >= 0", timeout=15000)

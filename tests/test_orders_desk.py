@@ -81,7 +81,7 @@ def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_re
     q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
     plan, why = _as_b(s, s.desk.entry_plan, "AVAX", q["id"])
     assert (plan, why) == ({"long": True, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": q["leverage"],
-                            "stop": "10", "target": "12", "quote": q["id"]}, "")
+                            "stop": "10", "target": "12", "quote": q["id"], "risk": "50.00"}, "")
     assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""
     assert _as_b(s, s.desk.entry_plan, "AVAX", "f" * 32) == (None, NEW_FIGURES)           # another quote
     with af.serving(B):                                       # the idea it came from ended since
@@ -105,7 +105,7 @@ def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_re
     q = v["state"]["figures"]["quote"]
     assert _as_b(s, s.desk.entry_plan, "AVAX", q["id"])[0] == {
         "long": True, "qty": str(q["qty"]), "limit": "10.4", "leverage": q["leverage"], "stop": "9.5", "target": "12",
-        "quote": q["id"], "gtc": True}
+        "quote": q["id"], "gtc": True, "risk": "50.00"}
     assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""                 # resting: no bound by the book's ask
     #: ITS ONE UNCOVERED CASE BEHIND THE ⓘ OF ITS ORDER LINE (UX-B1 05), NO END BUT ITS « CANCEL » (§6.7)
     assert f'data-tip="{asset_page.LIMIT_TIP}"' in v["panel"] and rows(v["panel"])["Order"] == "Good till cancelled"
@@ -113,7 +113,8 @@ def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_re
 
 def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path, monkeypatch, sdk_types):
     """Mockup 07, « no change »: the same position — Hyperliquid's figures, its stop and Target resting — reads the same
-    on both paths; only its gestures wait for lot L4 (Move, Reduce) and its fees for lot L8."""
+    on both paths, WITH THE SAME GESTURES (lot L4: its Stop and Target windows, « Reduce », « Close position »); only its
+    fees wait for lot L8."""
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
@@ -132,7 +133,9 @@ def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path,
     strip = lambda h: " ".join(unescape(re.sub(r"<[^>]+>", " ", h)).split())             # noqa: E731
     assert strip(beta["panes"]["Position"]) == strip(trader["panes"]["Position"])
     assert 'data-go="close">Close position</button><template data-oi-close>' in beta["panel"]
-    assert 'data-wz="reduce"' not in beta["panel"] and 'data-menu="stop"' not in beta["panel"]
+    controls = lambda h: re.findall(r'(data-(?:menu|wz|go)="[^"]+")', h)                  # noqa: E731
+    assert controls(beta["panel"]) == controls(trader["panel"]) == [
+        'data-menu="stop"', 'data-menu="target"', 'data-wz="reduce"', 'data-go="close"']
     assert trader["panes"]["Orders"] and beta["panes"]["Orders"] == ""           # the trader's orders never B's
 
 
@@ -173,13 +176,19 @@ def test_a_signed_limit_reads_on_the_book_then_in_part_then_unprotected_and_paus
     assert '<div class="sumh">Long · order on the book</div>' in panel and 'data-signed="1"' in panel
     assert rows(panel) == {"Entry": "$10.200", "Stop": "$10.000", "Target": "$12.000", "RR": "9.0", "Risk": "$0.40",
                            "Size": "2 AVAX · $20", "Leverage": "3× isolated"}
+    #: « MODIFY ORDER » (lot L4): each price its window, as today's order on the book — never the trader's order route
+    assert all(f'data-menu="{k}"' in panel for k in ("entry", "stop", "target")) and "data-order" not in panel
+    s.hl.resting[1]["px"] = "9.9"                             # a change half applied: the stop as Hyperliquid holds it
+    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"])["Stop"] == "$9.9000"
+    s.hl.resting[1]["px"] = "10"
     assert 'data-go="cancel-order">Cancel order</button>' in panel
     s.hl.fill_rest(D("0.5"))
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     got = rows(panel)
     assert '<div class="sumh">Long · partly filled</div>' in panel and got["Order"].startswith("1.5 at $10.200")
     assert got["Target"] == "$12.000 after the full fill" and f'data-tip="{asset_page.AFTER_ENTRY}"' in panel
-    assert 'data-wz="cancel-rest">Cancel the rest' in panel and 'data-wz="reduce"' not in panel
+    assert 'data-wz="cancel-rest">Cancel the rest' in panel and 'data-wz="reduce" disabled>' in panel
+    assert 'data-menu="stop"' not in panel and 'data-menu="target"' in panel               # « Move target » offered
     s.hl.fill_rest(D("1.5"))
     s.hl.resting = {}                                         # its stop removed elsewhere
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
@@ -190,3 +199,87 @@ def test_a_signed_limit_reads_on_the_book_then_in_part_then_unprotected_and_paus
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     assert '<button type="button" class="go" disabled>New orders paused</button>' in panel
     assert f'data-tip="{asset_page.NO_STOP}"' in panel
+
+
+def test_an_entry_s_checks_read_its_balance_together_the_markets_kept_and_the_book_last(tmp_path, monkeypatch,
+                                                                                       sdk_types):
+    """The Testnet rehearsal of 2026-11-18: an entry's checks replayed in 1.5 s, five reads one after another — the
+    balance's reads sent together, Hyperliquid's markets as the account's trading keeps them (no `meta`, no
+    `metaAndAssetCtxs`), the book read last (Codex adversarial re-pass on 69f34794)."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "market", "stop": "10", "target": "12"})
+    q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
+    reader, info, seen = s.desk.service._reader, s.hl.info, []
+    s.desk.service._reader = lambda body: (seen.append(body["type"]), reader(body))[1]
+    s.hl.info = lambda body: (seen.append(body["type"]), info(body))[1]
+    assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""
+    assert "meta" not in seen and "metaAndAssetCtxs" not in seen
+    assert seen.index("l2Book") > max(seen.index(k) for k in ("userAbstraction", "spotClearinghouseState"))
+
+
+def test_the_view_of_a_beta_account_reads_its_last_read_back(tmp_path, monkeypatch, sdk_types):
+    """The view asked right after a gesture draws the position and orders its last relay read back (`Trading.reading`,
+    the account's own)."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    asked, reading = [], s.desk.trading.reading
+    s.desk.trading.reading = lambda account=None: (asked.append(account), reading(account))[1]
+    _as_b(s, s.desk.asset_view, "AVAX")
+    assert B in asked
+
+
+def test_an_entry_s_book_is_read_after_its_idea_s_check_never_before_it(tmp_path, monkeypatch, sdk_types):
+    """Codex adversarial review of ed181fac: the idea's prices read beside the book let a slow idea check approve an
+    entry on a book read before it — the market fallen past the stop meanwhile. The book is read once the idea is
+    checked: past the stop, refused."""
+    import threading
+    from openinterests.research.momentum_breakout import idea_dead
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "market", "stop": "10", "target": "12"})
+    q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
+    read, reader = threading.Event(), s.desk.service._reader
+    s.desk.service._reader = lambda body: (read.set() if body["type"] == "l2Book" else None, reader(body))[1]
+
+    def slow_check(*a, **k):
+        read.wait(1)                                         # a book read meanwhile, if any
+        s.tn.book.tick("AVAX", D("9.9"))                     # the market past the stop while the idea is checked
+        return None
+    monkeypatch.setattr(idea_dead, "why", slow_check)
+    assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
+
+
+def test_a_view_s_ideas_read_testnet_s_markets_as_a_display_never_afresh(tmp_path, monkeypatch, sdk_types):
+    """The Testnet rehearsal of 2026-11-18, the view after each gesture 0.8–1.5 s — its ideas' cards read Testnet's markets
+    (`meta`, `metaAndAssetCtxs`: 0.47 + 0.7 s) afresh, outside the view's display scope: read as the display's few-seconds
+    read (`_order_mark`'s own rule), as the rest of the view."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    reader, seen = s.desk.service._reader, []
+    s.desk.service._reader = lambda body: (seen.append(body["type"]), reader(body))[1]
+    _as_b(s, s.desk.asset_view, "AVAX", ideas=True)
+    seen.clear()
+    _as_b(s, s.desk.asset_view, "AVAX", ideas=True)            # within the few seconds: nothing read again
+    assert "meta" not in seen and "metaAndAssetCtxs" not in seen, seen
+
+
+def test_an_entry_s_book_is_read_after_its_balance_never_before_it(tmp_path, monkeypatch, sdk_types):
+    """Codex adversarial re-pass on 69f34794: the book read beside the balance let a slow balance read approve an entry
+    on a book read before it — the market fallen past the stop meanwhile. The book is read last: past the stop,
+    refused."""
+    import threading
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "market", "stop": "10", "target": "12"})
+    q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
+    read, reader, info = threading.Event(), s.desk.service._reader, s.hl.info
+    s.desk.service._reader = lambda body: (read.set() if body["type"] == "l2Book" else None, reader(body))[1]
+
+    def slow_balance(body):
+        if body["type"] == "userAbstraction":
+            read.wait(1)                                     # a book read meanwhile, if any
+            s.tn.book.tick("AVAX", D("9.9"))                 # the market past the stop while the balance is read
+        return info(body)
+    s.hl.info = slow_balance
+    assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])

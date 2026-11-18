@@ -54,7 +54,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 from openinterests.account.routes import ME_PATH, POSTS as ACCOUNT_POSTS
-from openinterests.orders.relay import AGENT_PATH, GETS as ORDER_GETS, POSTS as ORDER_POSTS, PREPARED_PATH
+from openinterests.orders.relay import AGENT_PATH, GETS as ORDER_GETS, NOSTOP_PATH, POSTS as ORDER_POSTS, PREPARED_PATH
 from openinterests.research.momentum_breakout import account_files
 from openinterests.research.momentum_breakout.account_files import mine
 
@@ -200,7 +200,7 @@ def _routes() -> dict:
            asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET,
            #: SIGNED TRADING (trading plan, lot L1): the account's agent its own; a prepared action the signer's, whose
            #: origin sends no cookie — given only while the session that asked for it is live (`orders.relay`)
-           AGENT_PATH: OWN, PREPARED_PATH: MARKET}
+           AGENT_PATH: OWN, NOSTOP_PATH: OWN, PREPARED_PATH: MARKET}
     post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
@@ -846,7 +846,9 @@ class Desk:
         if not state.get("open"):
             return f"{_pre()}orders are not authorized"
         try:
-            sizes = {a["name"]: int(a["szDecimals"]) for a in s._testnet_info({"type": "meta"})["universe"]}
+            #: A BETA ACCOUNT'S, THE MARKETS ITS TRADING KEEPS (`Trading.universe`, an hour; 251 ms a read on Testnet)
+            universe = self.trading.universe(coin) if self._signed() else s._testnet_info({"type": "meta"})["universe"]
+            sizes = {a["name"]: int(a["szDecimals"]) for a in universe}
         except Exception:                                   # noqa: BLE001
             return f"{_where()} could not be read"
         if coin not in sizes:
@@ -1115,16 +1117,37 @@ class Desk:
                 and not request.is_trader(self._account(), self.service._momentum))
 
     def _quote_inputs(self, coin, plan):
-        """A QUOTE'S INPUTS (`Service.quote_inputs`); a beta account's free margin its own, as its mode states it."""
-        free = self.trading.free(self._account()) if self._signed() else None
-        return self.service.quote_inputs(coin, plan, self.service._read_testnet, free=free)
+        """A QUOTE'S INPUTS (`Service.quote_inputs`); a beta account's free margin its own, as its mode states it (its
+        reads sent together, `Trading.free`), its market's size decimals and maximum leverage Hyperliquid's markets as
+        its trading keeps them (`Trading.universe`: `meta`, the first half of `metaAndAssetCtxs`, kept an hour) — THE
+        BOOK READ LAST (Codex adversarial re-pass on 69f34794: read beside a slow balance, an entry was approved on a
+        book read before the market crossed its stop)."""
+        if not self._signed():
+            return self.service.quote_inputs(coin, plan, self.service._read_testnet, free=None)
+        universe = self.trading.universe(coin)
+        free = self.trading.free(self._account())
+
+        def read(body):
+            if body == {"type": "metaAndAssetCtxs"}:
+                return {"universe": universe}, None
+            return self.service._read_testnet(body)
+        return self.service.quote_inputs(coin, plan, read, free=free)
 
     def _signed_asset(self, coin) -> dict:
         """A BETA ACCOUNT'S ASSET: its position as Hyperliquid holds it, read now; else its preparation as today's, its
         press « Enable trading » until the account's agent is approved and alive."""
-        from . import asset_page
+        from . import margin
         account = self._account()
-        book = [o for o in self.trading.hl.info({"type": "frontendOpenOrders", "user": account}) if o.get("coin") == coin]
+        #: ITS POSITION AND ORDERS READ AT ONCE, EACH ONCE FOR THE WHOLE VIEW (L3 + L4 scene, 2026-11-18: read three
+        #: times, one after another — the block's, the position's, the pause's)
+        #: AFTER A GESTURE, ITS LAST READ-BACK (`Trading.reading`): the position and orders its relay read after its send
+        with self.trading.reading(account):
+            self.trading._read([margin.state_query(account, coin), {"type": "frontendOpenOrders", "user": account}])()
+            return self._signed_asset_read(coin, account)
+
+    def _signed_asset_read(self, coin, account) -> dict:
+        from . import asset_page
+        book = [o for o in self.trading._info({"type": "frontendOpenOrders", "user": account}) if o.get("coin") == coin]
         #: ITS LIMIT RESTING (lot L3), by the cloid its entry recorded: the order on the book (08), or the rest of a part
         #: filled (09)
         rec = self.trading.opened(account, coin) or {}
@@ -1139,11 +1162,18 @@ class Desk:
                     "trade": {"direction": "long" if go["long"] else "short", "stop": go["stop"], "target": go["target"]},
                     "quote": {"qty": go["qty"], "leverage": go["leverage"]}}
         if resting is not None:
-            #: UX-B1 08, « no change »: today's order on the book, its size the rest read now; « Cancel order »
-            qty, lim, stop = Decimal(str(resting["sz"])), Decimal(rec["limit"]), Decimal(rec["stop"])
+            #: UX-B1 08, « no change »: today's order on the book, its size the rest read now; « Cancel order »; ITS PRICES
+            #: AS HYPERLIQUID HOLDS THEM, each open to « Modify order » (lot L4) — after a change half applied, the truth
+            stops = [o for o in book if o.get("isPositionTpsl") and str(o.get("orderType", "")).startswith("Stop")]
+            tps = [o for o in book if o.get("cloid") == rec["cloids"]["target"]]
+            qty, lim = Decimal(str(resting["sz"])), Decimal(str(resting["limitPx"]))
+            stop = Decimal(str(stops[0]["triggerPx"])) if stops else Decimal(rec["stop"])
+            target = Decimal(str(tps[0]["triggerPx"])) if tps else Decimal(rec["target"])
+            px = lambda x: f"{x.normalize():f}"                                                 # noqa: E731
             return {"coin": coin, "panel": "prepared", "signed": True, "cancel": "Cancel", "lev": rec["leverage"],
-                    "trade": {"direction": "long" if rec["long"] else "short", "limit": rec["limit"], "stop": rec["stop"],
-                              "target": rec["target"], "rr": asset_page._rr_text(lim, stop, rec["target"])},
+                    "on_book": True,
+                    "trade": {"direction": "long" if rec["long"] else "short", "limit": px(lim), "stop": px(stop),
+                              "target": px(target), "rr": asset_page._rr_text(lim, stop, target)},
                     "risk": asset_page._usd(qty * abs(lim - stop)),
                     "size": f"{qty.normalize():f} {ui_short(coin)} · ${(qty * lim).quantize(Decimal(1)):,}"}
         out = dict(self._preparation(coin), signed=True)
@@ -1159,7 +1189,7 @@ class Desk:
         (`_held_view`; mockup 07, « no change »). Its initial stop the entry's (`orders.state`), else the stop resting.
         Fees and funding « unknown » until its journal is reconciled (lot L8). None flat."""
         from . import margin, market, web
-        account, read = self._account(), self.trading.hl.info
+        account, read = self._account(), self.trading._info
         hl = market.parse_account(read(margin.state_query(account, coin)))["positions"].get(coin)
         if not hl or not hl["size"]:
             return None
@@ -1221,7 +1251,9 @@ class Desk:
             return None, circuit[:1].upper() + circuit[1:]
         szd, short = circuit["szd"], d["direction"] == "short"
         px = lambda x: f"{Decimal(str(x)).normalize():f}"                                                   # noqa: E731
-        return {"long": not short, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": int(q["leverage"]),
+        #: THE RISK CONFIRMED (lot L4): what « Move stop » and « Modify order » are bounded by, the Profile's at the quote
+        risk = {"risk": str(q["risk_budget_usd"])} if q.get("risk_budget_usd") is not None else {}
+        return {**risk, "long": not short, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": int(q["leverage"]),
                 "stop": px(tn.stop_price(d["stop"], szd, short=short)), "quote": quote_id,
                 "target": px(tn.target_price({"target": {"price": d["target"]}, "direction": d["direction"]}, szd)),
                 **({"gtc": True} if gtc else {})}, ""
@@ -1243,6 +1275,8 @@ class Desk:
         rec = profile.attach(root, rec)
         if rec.get("risk_unset"):
             return NEW_FIGURES
+        #: THE IDEA CHECKED BEFORE THE BOOK IS READ (Codex adversarial review of ed181fac: read beside it, a slow idea
+        #: check approved an entry on a book read before it, the market past the stop meanwhile)
         dead = idea_dead.why(root, rec, coin, clock=lambda: int(self.clock() * 1000),
                              mainnet=lambda body, timeout: network.reader(network.MAINNET, timeout=timeout)(body),
                              count=lambda w: cd.pacer_for(root, "confirm").count(w))
@@ -1931,8 +1965,10 @@ class Desk:
         from . import asset_page, chart, network
         #: THE WHOLE VIEW IS A DISPLAY (2026-11-03): its history and its tabs read with its state, each answer once
         with self.service.display_reads():
-            self._prime(coin)
-            st = self.asset(coin)
+            with _lap("view.prime"):
+                self._prime(coin)
+            with _lap("view.state"):
+                st = self.asset(coin)
             trips, numbers = self._closed(coin)
             history = asset_page.history_rows(trips, numbers, coin)
             #: THE TRADE THE PAGE WAS OPENED ON, KEPT THROUGH ITS REFRESH (independent review of 989672ec)
@@ -1940,20 +1976,26 @@ class Desk:
             rows = self._orders(coin)
         orders, position = asset_page.orders_tab(st, rows), asset_page.position_tab(st)
         now_ms = int(self.clock() * 1000)
-        p = asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin), now_ms=now_ms,
-                                     net="test" if network.shown() and not st.get("not_traded") else "main")
+        with _lap("view.chart"):
+            p = asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin),
+                                         now_ms=now_ms, net="test" if network.shown() and not st.get("not_traded") else
+                                         "main")
         said = {}
         if ideas:
             from . import idea_card
-            html, opened, pane = self._ideas_now(coin, idea, st, now_ms, listing=listing)
+            #: READ AS THE VIEW'S DISPLAY (the Testnet rehearsal of 2026-11-18: Testnet's markets read afresh for the
+            #: cards' mark, 1.2 s of each view after a gesture) — `_order_mark`'s own rule, the display's few seconds
+            with _lap("view.ideas"), self.service.display_reads():
+                html, opened, pane = self._ideas_now(coin, idea, st, now_ms, listing=listing)
             said = {"ideas": {"html": html, "sig": _sig(html, "oiideas"),
                               **({"list": pane, "list_sig": _sig(pane, "oilist")} if pane else {})}}
             if opened and not p.get("held"):
                 p = dict(p, held=idea_card.lines(opened))
         #: THE TICKET AS THE PAGE DRAWS IT, its « Funding » row included (served a77eac4f, 2026-11-14: gone at a redraw)
         root = Path(self.service._momentum)
-        cap, bases, extra, (table, _per) = self._left_table(root, now_ms)
-        row = asset_page.centre_table(cap, bases, extra, table, now_ms).get(coin)
+        with _lap("view.left"):
+            cap, bases, extra, (table, _per) = self._left_table(root, now_ms)
+            row = asset_page.centre_table(cap, bases, extra, table, now_ms).get(coin)
         hist = asset_page.history_tab(history, chosen=chosen)
         #: WHAT THE PAGE FOR NOBODY TAKES AT ITS OPENING (plan A3, lot 3), as the account's page drew it: the chip and its
         #: dot, the header's word, the strategy's line, the tab it opens on, Data's period — the account's setting
@@ -1963,7 +2005,9 @@ class Desk:
         except (OSError, ValueError, AttributeError):
             word = None
         chip = ui.account_chip(network.shown())
-        return {"state": st, "panel": asset_page.ticket(dict(st, now_px=self._now_px(coin)), row), "chart": p, **said,
+        with _lap("view.ticket"):
+            panel = asset_page.ticket(dict(st, now_px=self._now_px(coin)), row)
+        return {"state": st, "panel": panel, "chart": p, **said,
                 "chip": chip, "pill": asset_page.pill(asset_page.side_of(word, st)),
                 "signal": asset_page.signal_line(st.get("strategy"), now_ms),
                 "active": asset_page.opened_tab(chosen, hist, position, rows),
@@ -3530,17 +3574,32 @@ def _handler(desk: Desk):
                 q = parse_qs(url.query)
                 coin = (q.get("coin") or [""])[0]
                 try:
-                    desk.prime_display(coin)
-                    with desk.service._verrou:
-                        #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS itself):
-                        #: `profile=1` writes this request's costliest functions to the service's journal
-                        kept = {"closed": (q.get("closed") or [None])[0], "trade": (q.get("trade") or [None])[0]}
-                        #: THE PAGE'S IDEAS, asked with its idea (Strategies › Ideas mandate §5.2)
-                        if "ideas" in q:
-                            kept.update(idea=(q.get("idea") or [None])[0] or None, ideas=True, listing="list" in q)
-                        if (q.get("profile") or [""])[0] == "1":
-                            return self._send(200, _profiled(f"asset view {coin}", lambda: desk.asset_view(coin, **kept)))
-                        return self._send(200, desk.asset_view(coin, **kept))
+                    #: ITS PHASES TIMED, ONE LINE (the Testnet rehearsal of 2026-11-18: 0.8–1.3 s after each gesture's
+                    #: end): the display's priming, the wait for the press lock, the view, a signed account's reads
+                    from openinterests.orders.relay import Clock
+                    trading = getattr(desk, "trading", None)
+                    with trading.timed() if trading is not None else nullcontext(Clock()) as clock, laps() as lap:
+                        start = time.perf_counter()
+                        desk.prime_display(coin)
+                        clock.add("prime", start)
+                        start = time.perf_counter()
+                        with desk.service._verrou:
+                            clock.add("lock", start)
+                            #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS
+                            #: itself): `profile=1` writes this request's costliest functions to the service's journal
+                            kept = {"closed": (q.get("closed") or [None])[0], "trade": (q.get("trade") or [None])[0]}
+                            #: THE PAGE'S IDEAS, asked with its idea (Strategies › Ideas mandate §5.2)
+                            if "ideas" in q:
+                                kept.update(idea=(q.get("idea") or [None])[0] or None, ideas=True, listing="list" in q)
+                            if (q.get("profile") or [""])[0] == "1":
+                                return self._send(200, _profiled(f"asset view {coin}",
+                                                                 lambda: desk.asset_view(coin, **kept)))
+                            start = time.perf_counter()
+                            out = desk.asset_view(coin, **kept)
+                            clock.add("view", start)
+                    log.info("asset view timing %s %s | laps %s", coin, clock.line(),
+                             " ".join(f"{k}={v:.0f}" for k, v in lap.items()))
+                    return self._send(200, out)
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web asset view %s", coin)
                     return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})

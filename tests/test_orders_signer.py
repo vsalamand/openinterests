@@ -69,6 +69,11 @@ def scene(browser):
 
         def do_GET(self):
             got = prepared.get(self.path.split("id=")[-1]) if self.path.startswith("/api/orders/prepared") else None
+            if isinstance(got, int):                                     # our route's refusal, its status alone
+                self.send_response(got)
+                self.send_header("Access-Control-Allow-Origin", sig)
+                self.end_headers()
+                return
             body = json.dumps(got).encode() if got else PAGE % (sig.encode(), sig.encode())
             self.send_response(200 if got or self.path == "/" else 404)
             self.send_header("Content-Type", "application/json" if got else "text/html")
@@ -131,9 +136,16 @@ def test_b_the_key_never_leaves_the_signer(scene):
                                              f".contentWindow.{read}); }} catch (e) {{ return e.name; }} }}")
     for t in ("export", "getKey", "dump", "importKey", "erase", "", None):
         assert p.evaluate("m => callSigner(m)", {"type": t, "account": A})["error"] == "unknown message type"
-    made = p.evaluate("m => callSigner(m)", {"type": "address", "account": "0x" + "e5" * 20, "create": True})["result"]
+    #: AN ADDRESS ASKED NEVER MAKES A KEY (trading plan rev. 2 §3): only « renew », at « Enable trading », does — a new
+    #: one each time, the former replaced (Hyperliquid: an agent's address is never approved again once replaced)
+    e5 = "0x" + "e5" * 20
+    assert p.evaluate("m => callSigner(m)", {"type": "address", "account": e5, "create": True})["result"] is None
+    made = p.evaluate("m => callSigner(m)", {"type": "renew", "account": e5})["result"]
     assert p.evaluate("m => callSigner(m)", {"type": "address", "account": "0x" + "f6" * 20})["result"] is None
-    assert made and made == p.evaluate("m => callSigner(m)", {"type": "address", "account": "0x" + "e5" * 20})["result"]
+    assert made and made == p.evaluate("m => callSigner(m)", {"type": "address", "account": e5})["result"]
+    again = p.evaluate("m => callSigner(m)", {"type": "renew", "account": e5})["result"]
+    assert again and again != made and again == p.evaluate("m => callSigner(m)", {"type": "address", "account": e5})["result"]
+    assert p.evaluate("m => callSigner(m)", {"type": "renew", "account": "bad"})["error"] == "bad account"
     assert p.evaluate("u => fetch(u + '/signer.js').then(() => 'read', e => e.name)", s.sig) == "TypeError"
     assert V["key"][2:] not in json.dumps(p.evaluate("window.replies"))
 
@@ -150,7 +162,7 @@ def test_c_another_site_neither_frames_the_signer_nor_is_answered(scene):
     assert top and p.evaluate("m => callSigner(m, window.w)", {"type": "address", "account": A}) == {"timeout": True}
     #: nor acted on unanswered: no key made for an account another site named
     fresh = "0x" + "d8" * 20
-    p.evaluate("m => callSigner(m, window.w)", {"type": "address", "account": fresh, "create": True})
+    p.evaluate("m => callSigner(m, window.w)", {"type": "renew", "account": fresh})
     assert _app(s).evaluate("m => callSigner(m)", {"type": "address", "account": fresh})["result"] is None
 
 
@@ -199,3 +211,15 @@ def test_d_nothing_but_the_prepared_action_shown_for_this_account_s_agent_within
     ok = {"account": A, "agent": V["address"], "nonce": now, "expiresAfter": now + 29_000, "isMainnet": False,
           "action": {"type": "updateLeverage", "asset": 4, "isCross": False, "leverage": 3}}
     assert _sign(p, s, ok)["ok"] is True
+    #: THE KEY READ AT THE SIGNATURE, NOT AT THE REQUEST (Codex adversarial review of 4024ae92): renewed while the action
+    #: is fetched — the key held before never signs; an action our route says is another agent's (409): « another agent »
+    ok2 = dict(ok, nonce=now + 1)
+    ident = hashlib.md5(json.dumps(ok2, sort_keys=True).encode()).hexdigest()
+    s.prepared[ident] = ok2
+    got = p.evaluate("""([m, r]) => { const w = callSigner(m, null, 4000); callSigner(r); return w; }""",
+                     [{"type": "sign", "account": A, "prep": ident, "shown": shown(ok2["action"])},
+                      {"type": "renew", "account": A}])
+    assert got.get("ok") is False and got["error"] == "another agent"
+    s.prepared["4" * 32] = 409
+    assert p.evaluate("m => callSigner(m, null, 4000)", {"type": "sign", "account": A, "prep": "4" * 32,
+                                                         "shown": []})["error"] == "another agent"

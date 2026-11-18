@@ -270,6 +270,10 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
 .acct b{display:block;font-size:var(--oi-fs-xxl);font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
 .acct span{font-size:var(--oi-fs-md);color:var(--oi-sub)}
 .amb,.acct b.amb{font-style:normal;color:var(--oi-amber)}
+.oiban{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 8px 6px 16px;margin:12px 24px 0;border:1px solid rgba(240,169,59,.35);border-radius:12px;background:var(--oi-panel);color:var(--oi-text);font-size:var(--oi-fs-md)}
+.oiban>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--oi-amber)}.oiban>span{flex:1;min-width:0}
+.oiban>a{flex:none;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-text);font-weight:500;text-decoration:none}
+@media (max-width:899px){.oiban{margin:12px 12px 0}}
 .acct.stack{display:block}.acct.stack b{white-space:nowrap}.acct.stack>span{display:block;margin-top:6px}
 .acct.risk{flex-wrap:wrap}.acct.risk .sides{flex-basis:100%;display:flex;gap:18px;margin-top:10px;padding-top:10px;border-top:1px solid var(--oi-line);font-size:var(--oi-fs-md);color:var(--oi-sub)}
 .acct.risk .sides b{display:inline;font-size:var(--oi-fs-md);font-weight:600;margin:0 0 0 6px;color:var(--oi-text)}
@@ -953,7 +957,33 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
 function toast(ok,title,line){var t=document.createElement("div");t.className="oitoast"+(ok?"":" no");t.setAttribute("role","status");
   t.innerHTML="<i></i><div><b></b><span></span></div>";t.querySelector("b").textContent=title;t.querySelector("span").textContent=line||"";
   document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
-window.oiUI={toast:toast,close:shut};
+//: ONE TOAST CARRIES THE WAIT, THEN THE OUTCOME (Vincent, 2026-11-18: « faire comprendre à l'utilisateur qu'une action est
+//: en cours »; Hyperliquid's own pattern): its spinner and its words at once, turned in place into the outcome — never a
+//: second toast; `end(ok, said)` says it, `drop()` removes it
+function waiting(title){var t=document.createElement("div");t.className="oitoast wait";t.setAttribute("role","status");
+  t.innerHTML="<i></i><div><b></b><span></span></div>";t.querySelector("b").textContent=title;document.body.appendChild(t);
+  return {end:function(ok,said){t.className="oitoast"+(ok?"":" no");t.querySelector("b").textContent=said;placed(t);
+    setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);},
+    drop:function(){t.remove();}};}
+window.oiUI={toast:toast,close:shut,waiting:waiting};
+//: A TOAST NEVER COVERS THE TICKET'S BUTTONS (the Testnet rehearsal of 2026-11-18: « Cancelled » over « Place order » for
+//: its four seconds; Vincent: a message never shifts an element — nor masks the action just used): any page's toast,
+//: fixed, placed before it is painted where none of them is — on a desktop always beside the ticket, at the bottom (never
+//: over it, wherever its buttons are, and never moved when its words change); on a phone at the top, else at the bottom
+//: above the tabs — placed again when it turns into the outcome, the ticket redrawn under it
+function placed(t){var P=document.getElementById("oiprep"),S=t.style;if(!P)return;var p=P.getBoundingClientRect();
+  if(innerWidth>=900&&p.width&&p.left>=t.offsetWidth+48){S.right=(innerWidth-p.left+24)+"px";return;}
+  S.top=S.bottom="";
+  var B=[].map.call(P.querySelectorAll("button,[data-menu]"),function(b){return b.getBoundingClientRect();})
+    .filter(function(r){return r.width&&r.height;});
+  function clear(){var r=t.getBoundingClientRect();
+    return !B.some(function(b){return b.left<r.right&&b.right>r.left&&b.top<r.bottom&&b.bottom>r.top;});}
+  if(clear())return;
+  if(innerWidth<900){var n=document.querySelector("nav.tabs");S.top="auto";
+    S.bottom=((n?n.getBoundingClientRect().height:0)+12)+"px";}else{S.bottom="auto";S.top="80px";}
+  if(!clear()){S.top="";S.bottom="";}}
+if(window.MutationObserver)new MutationObserver(function(ms){ms.forEach(function(m){[].forEach.call(m.addedNodes,function(n){
+  if(n.classList&&n.classList.contains("oitoast"))placed(n);});});}).observe(document.body,{childList:true});
 //: A DETOUR COMES BACK TO THE PAGE AS IT WAS (Vincent, 2026-11-16: « retrouver exactement l'idée consultée, sans
 //: substitution »): a link marked `data-back`, when followed, carries in its `from` the address of the page it is followed
 //: from — its idea, its column; that page then opens that idea or says it ended or was not found, never another.
@@ -972,6 +1002,22 @@ try{if(sessionStorage.getItem("oiSaved")){sessionStorage.removeItem("oiSaved");
 //: the change, the curve and Stats show the period set — 24H on a phone, 7D on a desktop until one is chosen
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".pper [data-c]");
   if(c)document.documentElement.dataset.period=c.dataset.c;});})();
+//: A POSITION THAT NO STOP PROTECTS, SAID ON EVERY PAGE WHILE IT LASTS (UX-B1 10c; L3 + L4 scene, Vincent: « New orders
+//: paused » « peu utile et peu voyant »): under the top bar, « AVAX position has no stop » and « Set stop », which opens
+//: the position's page on its stop's window — none on that page, where « Set stop › » is on screen (UX-B1 10). Read for
+//: an account trading here (`orders.relay`, its positions read now) — by a page of a session's part, an asset's page
+//: of a signed account, after each signed gesture; unread, what is shown stays. The ticket keeps its paused button
+(function(){var NS=0;
+window.oiNoStop=function(){var n=++NS;fetch("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
+  .then(function(j){if(n!==NS||!j)return;var b=document.querySelector(".oiban"),c=(j.coins||[])[0];
+    if(!c){if(b)b.remove();return;}
+    var top=document.querySelector(".wrap > .top");if(!top)return;
+    if(!b){b=document.createElement("div");b.className="oiban";b.setAttribute("role","status");top.after(b);}
+    var name=String(c).split(":").pop(),s=String(c).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,""),
+      here=[].some.call(document.querySelectorAll("#oiprep[data-coin]"),function(x){return x.dataset.coin===c;}),
+      i=document.createElement("i"),t=document.createElement("span");t.textContent=name+" position has no stop";
+    var kids=[i,t];if(!here){var a=document.createElement("a");a.href="/asset/"+s+"/#stop";a.textContent="Set stop";kids.push(a);}
+    b.replaceChildren.apply(b,kids);}).catch(function(){});};})();
 //: THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 2): Markets, Search, Ideas and Library are the same bytes for
 //: everybody (`<html data-oi-part="wait">`), drawn blurred at the product's setting; the account's part comes by its own
 //: request (`/api/account/part`) and is put in its place — the chip, Markets' setting and words, Ideas' follows, taken
@@ -1039,7 +1085,8 @@ function own(p){if(NOBODY||(K&&K.account!==p.account)){location.reload();return;
   K=p;chip(p.chip);markets(p);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
   if(window.oiTimes)window.oiTimes();
   //: A PAGE OF A SESSION LISTENS TO ITS WALLET (plan A5 §5): another account, chain or a disconnect closes the session
-  if(p.session){H.setAttribute("data-account",p.account);window.oiWalletLoad(function(){window.oiWallet.watch(p.account);});}}
+  if(p.session){H.setAttribute("data-account",p.account);window.oiWalletLoad(function(){window.oiWallet.watch(p.account);});
+    window.oiNoStop();}}
 //: A SESSION ENDED AFTER ITS PART WAS PUT IN PLACE (Codex on cda38df1): the page everybody's again, read anew — nothing of
 //: the account stays, nor is put back by the minute
 function nobody(){if(K){K=null;location.reload();return;}if(NOBODY)return;NOBODY=true;
@@ -1062,17 +1109,20 @@ function ask(){var n=++seq,ac=window.AbortController?new AbortController():null,
 ask();
 //: READ AGAIN EACH MINUTE, AS THE MINUTE'S RENDER WROTE THE ACCOUNT'S PAGES BEFORE (a follow changed in another tab, a
 //: position opened): the page everybody's may not change; never while a menu or a sheet is open, as the minute itself
-setInterval(function(){if(!first&&document.visibilityState==="visible"&&!document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal"))ask();},60000);
+setInterval(function(){if(!first&&document.visibilityState==="visible"&&!document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal")){
+  ask();if(K&&K.session)window.oiNoStop();}},60000);
 //: BACK ON THE PAGE FROM THE BROWSER'S CACHE: read again
 window.addEventListener("pageshow",function(e){if(e.persisted)ask();});
 //: A SESSION OPENED OR CLOSED IN ANOTHER TAB (plan A5 §5): the part read again — another account's, or none, reloads
 if(window.BroadcastChannel){try{new BroadcastChannel("oi.session").onmessage=function(){ask();};}catch(x){}}})();
 //: THE WALLET'S MODULE, LOADED ON DEMAND (plan A5 §5, `wallet.py`): at a visitor's « Connect », on a page of a session;
-//: « Connect » and « Sign out » pressed
+//: « Connect » and « Sign out » pressed. NOT LOADED, `ko` CALLED (Codex adversarial review of 01481c05: a signed gesture's
+//: press kept its block busy for good): the press given back, the next one loads it again
 (function(){var Q=[],S=null;
-window.oiWalletLoad=function(cb){if(window.oiWallet)return cb();Q.push(cb);if(S)return;S=document.createElement("script");
-  S.src="oi-wallet.js";S.onload=function(){var q=Q;Q=[];q.forEach(function(f){if(window.oiWallet)f();});};
-  S.onerror=function(){S.remove();S=null;Q=[];if(window.oiUI)window.oiUI.toast(false,"Not signed in","");};
+window.oiWalletLoad=function(cb,ko){if(window.oiWallet)return cb();Q.push([cb,ko]);if(S)return;S=document.createElement("script");
+  S.src="oi-wallet.js";S.onload=function(){var q=Q;Q=[];q.forEach(function(f){if(window.oiWallet)f[0]();else if(f[1])f[1]();});};
+  S.onerror=function(){S.remove();S=null;var q=Q;Q=[];q.forEach(function(f){if(f[1])f[1]();});
+    if(window.oiUI)window.oiUI.toast(false,"Not signed in","");};
   document.head.appendChild(S);};
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-oi-connect],[data-oi-signout]");
   if(!b)return;e.preventDefault();
@@ -1087,20 +1137,76 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
 //: trading », « Place order », « Close position » — runs the account's own sequence (`oiWallet.run`): each step prepared
 //: by our server, signed by this browser's key, relayed. NO LINE OF STEPS (Vincent, 2026-11-18: « Ça fait bricolage »;
 //: Hyperliquid's own ticket has none — its button locked, a toast for the outcome): THE BUTTON CARRIES THE WAIT, its
-//: spinner and « Placing order… » or « Closing… » in its own place — nothing added that moves an element; its end said
-//: by a toast, the product's own; then the page reads its view again in place, by its
-//: own « back on the page » path. Caught before the ticket's own presses, which are the trader's
+//: spinner and « Placing order… » or « Closing… » in its own place — nothing added that moves an element. THE PAGE GOES
+//: FROM THAT WAIT STRAIGHT TO WHAT HYPERLIQUID HOLDS (L3 + L4 scene, 2026-11-18: « le bloc initial est réapparu », the
+//: old values seen as the window closed, the order still shown behind « Cancelled », « Closing » lost): no read drawn
+//: while the gesture is under way (`asset_page`, `oiSigned`); at its end the view read and drawn in place, THEN its end
+//: said by a toast, the product's own. Caught before the ticket's own presses, which are the trader's
 (function(){
 function again(){[0,2000,6000].forEach(function(ms){setTimeout(function(){
   try{window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));}catch(x){}},ms);});}
-//: « Closed », « Cancelled », « Stop set », the ends said that are no failure (`orders.sequences`): their toast the success one
-function say(t){if(t&&window.oiUI&&window.oiUI.toast)window.oiUI.toast(["Closed","Cancelled","Stop set"].indexOf(t)>=0,t,"");}
-var BUSY={close:"Closing…",cancel:"Cancelling…",stop:"Setting stop…"};
-function run(g,gesture,price){var P=g.closest("#oiprep"),word=g.innerHTML;g.disabled=true;g.setAttribute("aria-busy","true");
-  g.innerHTML='<span class="oisp"></span>'+(BUSY[gesture]||"Placing order…");P.setAttribute("aria-busy","true");
-  window.oiWalletLoad(function(){window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price)
-    .then(say,function(e){say(e&&e.message||"Not done");}).then(function(){P.removeAttribute("aria-busy");
-      if(g.isConnected){g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}again();});});}
+//: THE ENDS SAID THAT ARE NO FAILURE (`orders.sequences`): their toast the success one
+var DONE=["Order placed","Closed","Cancelled","Stop set","Stop updated","Target updated","Order updated","Reduced"];
+//: ITS END SAID BY THE TOAST THAT CARRIED ITS WAIT (`oiUI.waiting`): an entry placed, « Order placed »; nothing to say,
+//: the toast removed
+function say(t,w){if(!t){if(w)w.drop();return;}var ok=DONE.indexOf(t)>=0;
+  if(w)w.end(ok,t);else if(window.oiUI&&window.oiUI.toast)window.oiUI.toast(ok,t,"");}
+var BUSY={enter:"Placing order…",close:"Closing…",cancel:"Cancelling…",stop:"Setting stop…"};
+//: THIS BROWSER'S KEY (trading plan rev. 2 §3: « a second browser enabling trading replaces the first browser's agent »;
+//: mandate §5): the server records the account enabled, yet the key lives in ONE browser's signer. Asked when the ticket
+//: is drawn — again at a redraw past 15 s, at the page's return —, and at every gesture before anything is prepared
+//: (`oiWallet.keyed`, `run`): none here, or not the agent recorded — the ticket's « Place order » is « Enable trading »,
+//: its sheet 03 approving a new key (as the server's own drawing, `asset_page`: the same button, in the same place).
+//: UNKNOWN IS NEVER « PLACE ORDER » (Codex adversarial review of 4024ae92): the press unseen, its place kept, until the
+//: first answer; unanswered, still unseen (Codex re-pass on e7eb28ce), asked again 3 s on at a redraw or at the page's
+//: return. Only the latest answer counts
+var NOKEY=null,SEQ=0,AT=0,INFL=0,HT=document.documentElement,PL='#oiprep[data-signed] [data-go="place"]';
+(function(){var s=document.createElement("style");s.textContent="html:not(.oi-keyed) "+PL+"{visibility:hidden}";
+  document.head.appendChild(s);})();
+function enableShown(){[].forEach.call(document.querySelectorAll(PL),function(b){
+  var w=b.closest(".decide"),y=w&&w.querySelector(".why");if(y)y.remove();b.setAttribute("data-go","enable");
+  b.removeAttribute("data-quote");b.disabled=false;b.textContent="Enable trading";});}
+function known(ok){if(ok!==null)NOKEY=!ok;else{AT=Date.now()-12000;setTimeout(drawn,3100);}
+  if(NOKEY!==null)HT.classList.add("oi-keyed");
+  if(NOKEY)enableShown();}
+function keyed(){if(INFL===SEQ&&INFL)return;var my=INFL=++SEQ;AT=Date.now();
+  function ans(ok){if(my!==SEQ)return;INFL=0;known(ok);}
+  window.oiWalletLoad(function(){window.oiWallet.keyed().then(ans,function(){ans(null);});},function(){ans(null);});}
+function drawn(){if(!document.querySelector(PL))return;if(NOKEY)enableShown();if(Date.now()-AT>15000)keyed();}
+if(window.MutationObserver)new MutationObserver(drawn).observe(HT,{childList:true,subtree:true});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"){AT=0;drawn();}});
+window.addEventListener("pageshow",function(e){if(e.persisted){AT=0;drawn();}});
+drawn();
+//: ENABLED HERE: the ticket read again, « Place order » the server's; an answer asked before, outnumbered
+function enabled(){SEQ++;INFL=0;AT=Date.now();known(true);again();}
+//: A GESTURE REFUSED FOR WANT OF A KEY: nothing sent; the ticket's « Enable trading », its sheet opened
+function toEnable(coin){SEQ++;INFL=0;AT=Date.now();known(false);window.oiWallet.enable(coin,enabled);}
+//: ONE GESTURE AT A TIME ON THE PAGE TOO: none pressed while one is under way (the server refuses it as well)
+function busy(){var P=document.getElementById("oiprep");return !!P&&P.getAttribute("aria-busy")==="true";}
+//: `row`: A PRICE CHANGED BY ITS WINDOW (« Move stop », « Move target », « Modify order »; Vincent: « Ça n'aide pas de
+//: laisser la fenêtre du stop ouverte pendant le loading state »): the window closed at Confirm, the row's value carries
+//: the wait — a spinner in its place, its size kept
+function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),word=g.innerHTML,S=window.oiSigned;
+  g.disabled=true;g.setAttribute("aria-busy","true");P.setAttribute("aria-busy","true");
+  if(row)g.classList.add("oiwait");else g.innerHTML='<span class="oisp"></span>'+(BUSY[gesture]||word);
+  var W=window.oiUI&&window.oiUI.waiting?window.oiUI.waiting("Sending to Hyperliquid…"):null;
+  //: THE GESTURE TIMED IN THE CONSOLE (the Testnet rehearsal of 2026-11-18): its steps, then the view read and drawn
+  var t0=performance.now(),t1=0,ms=function(a,b){return Math.round(b-a);};
+  //: NO READ DRAWN FROM ITS FIRST STEP ON — the wallet's module loaded: unloaded, nothing runs and nothing is held
+  window.oiWalletLoad(function(){if(S)S.start();window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price,extra)
+    //: ITS FAILURE IN THE PRODUCT'S WORDS (the server's `say`), never a developer's text; no usable key: « Enable trading »
+    .then(function(t){return t;},function(e){return e&&e.enable?{enable:true}:{no:e&&e.say||"Not done"};}).then(function(t){
+      t1=performance.now();
+      //: ITS END SAID ONCE THE VIEW READ AFTER IT IS DRAWN (`asset_page`, `oiSigned.end`) — the block it replaces gone
+      if(!S){again();return t;}
+      return S.end().then(function(){return t;});}).then(function(t){var t2=performance.now();
+        if(window.console)console.info("oi-timing "+gesture+": steps "+ms(t0,t1)+" ms · view "+ms(t1,t2)+" ms · press to end "+
+          ms(t0,t2)+" ms");back();
+        if(t&&t.enable){if(W)W.drop();return toEnable(P.dataset.coin);}
+        say(t&&t.no?t.no:t||(gesture==="enter"?"Order placed":""),W);if(window.oiNoStop)window.oiNoStop();});},
+    function(){if(W)W.drop();back();});
+  function back(){P.removeAttribute("aria-busy");
+    if(g.isConnected){g.classList.remove("oiwait");if(!row)g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}}}
 //: CLOSE, ITS REVIEW FIRST, as today's (its rows the server's, `data-oi-close`)
 function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W=document.createElement("div");W.className="wz";
   W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>Close position</h3><button type="button" '+
@@ -1109,17 +1215,39 @@ function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W
   if(t)W.querySelector(".wzc").appendChild(t.content.cloneNode(true));document.body.appendChild(W);
   W.querySelector(".scrim").onclick=W.querySelector(".x").onclick=W.querySelector(".no").onclick=function(){W.remove();};
   W.querySelector(".cl").onclick=function(){W.remove();run(g,"close");};}
-//: « SET STOP » (lot L3; UX-B1 10): the price confirmed in the stop's window (`asset_page`, its `.pm`) of a position
-//: signed here, its button carrying the wait — caught before the window's own Confirm, which is the trader's
+//: THE PRICE CONFIRMED IN A WINDOW (`asset_page`, its `.pm`) of a trade signed here — caught before the window's own
+//: Confirm, which is the trader's. « SET STOP » (lot L3; UX-B1 10) on a position without one, its row's button carrying
+//: the wait; « MOVE STOP », « MOVE TARGET » on a position, « MODIFY ORDER » on the order on the book (lot L4): the
+//: window closed at Confirm, the row of the price changed carrying the wait in its value's place
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".pm .pmt .pgo"),M=c&&c.closest(".pm"),
-  g=c&&document.querySelector('#oiprep[data-signed][data-kind="held"] [data-menu="stop"]'),v=M&&M.querySelector(".pin").value.trim();
-  if(!g||!/^Stop\b/.test(M.querySelector("h3").textContent))return;e.stopPropagation();e.preventDefault();
-  if(!v)return;M.querySelector(".x").click();run(g,"stop",v);},true);
+  P=c&&document.querySelector("#oiprep[data-signed]"),key=M&&(/^(Entry|Stop|Target)\b/.exec(M.querySelector("h3").textContent)||[])[1],
+  held=P&&P.dataset.kind==="held",set=P&&P.querySelector('.set[data-menu="stop"]'),v=M&&M.querySelector(".pin").value.trim();
+  if(!P||!key||!(held||P.querySelector('[data-go="cancel-order"]')))return;e.stopPropagation();e.preventDefault();
+  var row=P.querySelector('[data-row="'+key.toLowerCase()+'"] [data-menu]');
+  if(!v||c.disabled||busy()||!row)return;M.querySelector(".x").click();if(held&&set&&key==="Stop")return run(set,"stop",v);
+  if(held)return run(row,key==="Stop"?"move_stop":"move_target",v,null,true);run(row,"modify",v,{key:key.toLowerCase()},true);},true);
+//: « REDUCE » (lot L4): the part chosen in today's sheet (`asset_page`, `part`); its Next shows the review in the trader's
+//: words — the position, the part, « Reduce N% » and « Keep the position » —; only « Reduce N% » sends it (Codex adversarial
+//: review of 509f0bde: Next never sells), of the position shown
+document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".wz .wzf .go"),W=c&&c.closest(".wz"),
+  g=c&&document.querySelector('#oiprep[data-signed][data-kind="held"] [data-wz="reduce"]'),on=W&&W.querySelector(".wzp button.on");
+  if(!g||W.querySelector("h3").textContent!=="Reduce")return;e.stopPropagation();e.preventDefault();
+  var P=g.closest("#oiprep"),size=String(P.dataset.size).replace("-","");
+  if(c.hasAttribute("data-oi-reduce")){W.remove();if(busy())return;return run(g,"reduce",null,{part:c.oiPart,shown:size});}
+  var v=on?on.dataset.v:"0.5",pct=Math.round(+v*100)+"%";
+  //: EVERY VALUE AS TEXT, NEVER AS MARKUP (security review of 509f0bde, DOM XSS): the nodes made, their text set
+  function el(tag,cls,text){var x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;}
+  function row(k,v){var r=el("div","hr");r.append(el("span","",k),el("b","",v));return r;}
+  var no=el("button","no","Keep the position"),go=el("button","go","Reduce "+pct);no.type=go.type="button";
+  go.setAttribute("data-oi-reduce","");go.oiPart=v;no.onclick=function(){W.remove();};
+  W.querySelector(".wzc").replaceChildren(row("Position",size+" "+P.dataset.coin+" · "+(P.dataset.dir==="short"?"Short":"Long")),
+    row("Reduce",pct));
+  W.querySelector(".wzf").replaceChildren(no,go);},true);
 document.addEventListener("click",function(e){var g=e.target.closest&&e.target.closest("#oiprep[data-signed] [data-go],"+
   "#oiprep[data-signed] [data-wz]"),go=g&&(g.dataset.go||g.dataset.wz);
   if(!g||["enable","place","close","cancel-order","cancel-rest"].indexOf(go)<0)return;e.stopPropagation();e.preventDefault();
-  if(g.disabled||g.hasAttribute("aria-busy"))return;
-  if(go==="enable")return window.oiWalletLoad(function(){window.oiWallet.enable(g.closest("#oiprep").dataset.coin,again);});
+  if(g.disabled||g.hasAttribute("aria-busy")||go!=="enable"&&busy())return;
+  if(go==="enable")return window.oiWalletLoad(function(){window.oiWallet.enable(g.closest("#oiprep").dataset.coin,enabled);});
   //: « CANCEL ORDER », « CANCEL THE REST » (lot L3, §6.4): one gesture, the server's sequence decides by what is filled
   if(go==="close")return review(g);run(g,go==="place"?"enter":go.indexOf("cancel")===0?"cancel":go);},true);})();
 """

@@ -868,10 +868,10 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         out += (f'<div class="hr chg"><span>To the stop</span><b><s>{to_stop(size, stop)}</s>'
                 f'{to_stop(new_size, new_stop, proposed=True)}</b></div>')
     out += _hr("Entry", h(ui.price_text(entry)))
-    #: SIGNED (trading plan, lot L2): « Close position » only — moving a stop or a Target, reducing: lot L4
-    _eb_ = (lambda key, v, w: w) if state.get("signed") else _eb
-    #: SIGNED, FILLED IN PART (lot L3; UX-B1 09): its stop waits for the entry's end, its Target for the full fill
+    #: SIGNED, FILLED IN PART (lot L3; UX-B1 09): its stop waits for the entry's end, its Target for the full fill — its
+    #: stop and « Reduce » closed until then (lot L4, §6.3), its Target open to « Move target »
     wait = bool(state.get("signed") and part)
+    _eb_ = (lambda key, v, w: w) if wait else _eb
     if kind == "stop":
         out += _ehr("Stop", _eb("stop", new_stop, f"<s>{h(ui.price_text(stop))}</s>{h(ui.price_text(new_stop))}"), "chg")
     elif state.get("signed") and not own:
@@ -883,7 +883,7 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     if kind == "target":
         out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
     else:
-        out += _ehr("Target", (_eb_("target", target, h(ui.price_text(target))) if target is not None else DASH)
+        out += _ehr("Target", (_eb("target", target, h(ui.price_text(target))) if target is not None else DASH)
                     + (" " + ('<em class="amb">after the full fill</em>' if wait else _target_mark(b))).rstrip())
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
@@ -921,7 +921,7 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     acts, last = [], ""
     close = state.get("close")
     if close in ("open", "stalled", "confirming", None):
-        acts = [] if state.get("signed") else [("reduce", "Reduce")]
+        acts = [("reduce", "Reduce", " disabled" if wait else "")]
         if part and state.get("cancel"):
             acts.append(("cancel-rest", "Cancel the rest"))
         last = '<button type="button" class="cl" data-go="close">Close position</button>'
@@ -1063,7 +1063,8 @@ def side_summary(state: dict) -> str:
     if state.get("anomaly") and not (panel == "filled" and state.get("held") and not state.get("is_strategy")):
         at, said = state["anomaly"]
         out += f'<div class="cif anom"><em class="amb">{h(ui.paris(at))} · {h(said)}</em></div>'
-    lst = "".join(f'<button type="button" class="act" data-wz="{k}">{h(w)}<i>›</i></button>' for k, w in acts)
+    lst = "".join(f'<button type="button" class="act" data-wz="{k}"{off}>{h(w)}<i>›</i></button>'
+                  for k, w, off in (a + ("",) * (3 - len(a)) for a in acts))
     held = state.get("held") or {}
     data = (f' data-net="test" data-kind="held" data-dir="{h((state.get("trade") or {}).get("direction") or "long")}"'
             f' data-entry="{h(held["held"]["entry"])}"'
@@ -1072,7 +1073,8 @@ def side_summary(state: dict) -> str:
             ) if held.get("held") else ""
     #: AN ORDER ON THE BOOK (§0decies): its side and its prices, for its price window measured from its entry
     trade = state.get("trade") or {}
-    if not data and state.get("on_book") and trade.get("limit"):
+    #: SIGNED, ITS WINDOW'S CONFIRM IS THE SIGNED « MODIFY ORDER » (`ui.SIGNED_JS`), never the trader's order route
+    if not data and state.get("on_book") and trade.get("limit") and not state.get("signed"):
         data = (f' data-order="1" data-dir="{h(trade.get("direction") or "long")}" data-entry="{h(trade["limit"])}"'
                 f' data-stop="{h(trade.get("stop") or "")}" data-target="{h(trade.get("target") or "")}"')
     return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}'
@@ -1558,7 +1560,17 @@ function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.datase
 //: before an act's, a follow-up's before the next — never replaces a newer state
 //: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
 //: then the read goes. NOR DURING A LINE'S DRAG (lot 6): the line under the finger is never redrawn
-function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
+//: NOR DURING A SIGNED GESTURE (L3 + L4 scene, 2026-11-18: « le bloc initial est réapparu », « Closing » lost): no
+//: read is drawn while it is under way — the minute's, a requote, none started; a read asked before its press, its
+//: answer outnumbered (`gen`) —; its end reads the view, draws it, then says how it ended (`ui.SIGNED_JS`): the wait,
+//: then what Hyperliquid holds, never an older state. ITS END WAITS FOR A VIEW DRAWN (Codex adversarial review of
+//: 757451ef: the end's read outnumbered by the minute's, or failed, said « Cancelled » over the order still drawn): the
+//: first view drawn after it — its own or a newer one —; a read failed meanwhile asked again
+var SIGNING=false,DRAWN=null;
+window.oiSigned={start:function(){SIGNING=true;++gen;},
+  end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;view();});}};
+function drawn(){if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
+function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
   //: THE TICKET FIRST (independent review of be330711, finding 1): a view before the page is filled asks no ideas
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
@@ -1570,9 +1582,9 @@ function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true
     if(r.status===401||r.status===403)return visitor(r.status);
     if(NOBODY)return location.reload();
     if(!r.ok)throw r.status;
-    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
+    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);drawn();
       if(one){filled();view();}}});})
-  .catch(function(){if(!FILLED||!IDEAS)again();});}
+  .catch(function(){if(!FILLED||!IDEAS)again();else if(DRAWN&&my===gen)setTimeout(view,2000);});}
 function after(){if(later){later=false;view();}}
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
@@ -2092,7 +2104,7 @@ P.addEventListener("click",function(e){var t=e.target;if(!FILLED||NOBODY)return;
 //: A REAL TAP OUTSIDE CLOSES A MENU — never a click the chart's redraw makes itself (its unit's button)
 document.addEventListener("click",function(e){if(M&&e.isTrusted&&!M.contains(e.target))close();});
 //: THE PAGE READS ITSELF EACH MINUTE, IN PLACE (the lists' reload no longer reaches it)
-setInterval(function(){view();var el=document.getElementById("oichart");if(el&&el.oiFresh)el.oiFresh();},60000);
+setInterval(function(){view();noStop();var el=document.getElementById("oichart");if(el&&el.oiFresh)el.oiFresh();},60000);
 setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible")view();},10000);
 //: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
 //: candles read once at the page's opening, so that the menu opens on them
@@ -2154,7 +2166,12 @@ function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWi
   var l=document.querySelector(".dlist");if(l&&j.tf){l.dataset.period=j.tf;
     l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x.dataset.p===j.tf?"true":"false");});}}
 function filled(){FILLED=true;unblur();if(window.oiRepaint)window.oiRepaint();phoneData();toClosed();warm();originMarks();checkOpts();
-  visit(false);done();}
+  visit(false);done();setStop();noStop();}
+//: A POSITION WITHOUT A STOP, ITS BANNER (UX-B1 10c, `ui.LIVE_JS`), for an account: read with the page, and each minute
+function noStop(){if(FILLED&&!NOBODY&&window.oiNoStop)window.oiNoStop();}
+//: « SET STOP » OF THE BANNER (UX-B1 10c, `ui.LIVE_JS`): the position's page opened on its stop's window, once
+function setStop(){if(location.hash!=="#stop")return;try{history.replaceState(null,"",location.pathname+location.search);}catch(x){}
+  var s=P.querySelector('.set[data-menu="stop"]');if(s)s.click();}
 //: A VISITOR'S (401; plan A5 §6, mockup UX-B1 02): the chip « Connect », the ticket as it opens and its one step
 //: « Connect to trade » — its gestures inert (`NOBODY`). ANOTHER ACCOUNT'S (403): no ticket; its own chip and menu, from
 //: its part, its wallet listened to as well
@@ -2307,9 +2324,14 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .oitoast{position:fixed;z-index:120;right:24px;bottom:24px;width:340px;display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:#17171A;border:1px solid #2A2A30;box-shadow:0 12px 32px rgba(0,0,0,.5);color:var(--oi-text);font-size:var(--oi-fs-md);line-height:1.4;transition:opacity .4s}
 .oitoast.out{opacity:0}.em.pm .psz{color:var(--oi-sub);font-size:var(--oi-fs-sm);margin:8px 2px 0;font-variant-numeric:tabular-nums}.em.pm .psz.no{color:var(--oi-amber)}.em.pm .psz:empty{display:none}.oitoast b{display:block;font-weight:600}.oitoast span{display:block;color:var(--oi-sub);margin-top:2px}
 .oitoast>i{flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;background:var(--oi-up) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.6L14 7.6' stroke='%230B0B0D' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat}
+.oitoast.wait>i{background:none;box-sizing:border-box;border:2px solid var(--oi-sub);border-right-color:transparent;animation:oirot .8s linear infinite}
 .oitoast.no>i{background:#F87171 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 7l6 6M13 7l-6 6' stroke='%230B0B0D' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/20px no-repeat}
 @media (max-width:899px){.oitoast{left:16px;right:16px;bottom:auto;top:calc(12px + env(safe-area-inset-top));width:auto}}
 @keyframes oirot{to{transform:rotate(360deg)}}.oisp{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:8px;animation:oirot .8s linear infinite}
+/* A ROW CHANGED BY A SIGNED GESTURE (L3 + L4 scene, 2026-11-18): its value a spinner in its own place, its size kept */
+.oiwait{position:relative;cursor:default}.oiwait>*,.oiwait{color:transparent!important}.oiwait>*{visibility:hidden}
+.oiwait::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-9px 0 0 -9px;border:2px solid var(--oi-text);border-right-color:transparent;border-radius:50%;animation:oirot .8s linear infinite}
+@media (prefers-reduced-motion: reduce){.oiwait::after{animation-duration:2s}}
 .em.pm .o b{margin-left:auto;color:var(--oi-text);font-weight:500;font-variant-numeric:tabular-nums}.em.pm .o em{margin-left:auto;font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .em.pm .o em+b{margin-left:12px}.em.pm .o span{display:flex;flex-direction:column}.em.pm .o small{color:var(--oi-sub);font-size:var(--oi-fs-xs)}
 .em.pm .o.on{background:rgba(74,222,128,.14);box-shadow:inset 0 0 0 1px var(--oi-up)}.em.pm .o.on span{color:var(--oi-up)}

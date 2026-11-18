@@ -14,6 +14,13 @@ POSITION's Target placed, read back, then the attached one removed — the stop 
 over a limit resting cancels its rest first, and closes without waiting for that cancel's outcome. « Set stop » (§6.6):
 the position's stop alone, on a position without one — offered while new entries are paused.
 
+THE MANAGEMENT GESTURES (lot L4, §6.4), each a sequence of `batchModify` on the orders as Hyperliquid lists them (the
+same cloid kept: the feasibility found a moved position stop again by it): « Move stop » the position's stop, « Move
+target » the position's Target or the one attached to the limit, « Modify order » the limit, its stop and its attached
+Target in the order of `modify_plan` — at every step what can fill stays within the risk confirmed; a step refused stops
+it where it stands (« Order not finished »), a fill meanwhile stops it and cancels the rest as « Cancel » does.
+« Reduce »: one reduce-only `Ioc` of the part, the position's stop following by itself.
+
 Pure: the relay reads the facts, posts, writes the sequence (`orders.state`); this module decides. Each step is decided
 on what Hyperliquid answers, order by order, then holds; an answer unread is never a refusal — the step is decided on
 what Hyperliquid lists and holds, read once the action's own `expiresAfter` is past, when no late arrival can change it.
@@ -24,7 +31,7 @@ account's open orders on the market, `{oid: {"cloid", "pos": a position's TP/SL,
 from __future__ import annotations
 
 import secrets
-from decimal import Decimal as D
+from decimal import ROUND_FLOOR, Decimal as D
 
 from openinterests.research.machine.execution import ACCEPTED, REJECTED
 from openinterests.research.machine.hl_transport import SLIPPAGE
@@ -38,6 +45,12 @@ NOT_PLACED, STOP_REFUSED, NOT_FILLED = "Not placed", "Stop not placed", "Not fil
 CLOSED, NOT_CLOSED = "Closed", "Not closed"
 CANCELLED, NOT_CANCELLED, NO_TARGET, STOP_SET = "Cancelled", "Not cancelled", "Target not placed", "Stop set"
 NOTHING = "Nothing to protect"
+#: THE MANAGEMENT GESTURES' ENDS (lot L4), the trader's words where it has them (`asset_page`, `moveNow`, `orderNow`)
+MODIFY, REDUCE = "modify", "reduce"
+MOVED = {"stop": ("Stop updated", "Stop not updated"), "target": ("Target updated", "Target not updated"),
+         "order": ("Order updated", "Order not updated")}
+NOT_FINISHED, REDUCED, NOT_REDUCED = "Order not finished", "Reduced", "Not reduced"
+MIN_TEN = "Below Hyperliquid's $10 minimum"
 #: AN ENTRY'S ENDS THAT LEAVE IT PLACED: its order or its position kept (`orders.state.opened`)
 PLACED = (None, NO_TARGET)
 
@@ -80,6 +93,98 @@ def stop(coin: str, long: bool, px: str, now_ms: int) -> dict:
     return _new("stop", PROTECT, coin, now_ms, long=long, stop=px, guard=["stop"], cloids={"stop": cloid()})
 
 
+def change(coin: str, long: bool, mods: list, now_ms: int, *, says: tuple, order: "dict | None" = None,
+           risk=None) -> dict:
+    """« Move stop », « Move target », « Modify order » (lot L4): `mods` in their order, each {"role": entry, stop or
+    target, "px", "sz" (None: as listed)}; `order` the limit's record (`state.opened`) when the order on the book changes,
+    `risk` the risk confirmed that bounds it (`bounded`)."""
+    return _new("modify", MODIFY, coin, now_ms, long=long, mods=mods, i=0, says=list(says),
+                **({"order": order, "cloids": {"rest": order["cloids"]["entry"]}, "risk": f"{risk}"} if order else {}))
+
+
+def bounded(seq: dict, f: dict) -> bool:
+    """THE LIMIT, ONCE ITS CURRENT MODIFICATION IS APPLIED, STILL WITHIN THE RISK CONFIRMED against the stop resting NOW
+    (Codex adversarial review of 509f0bde: a stop removed or moved back elsewhere between two steps) — no stop, never."""
+    m, e, s = seq["mods"][seq["i"]], find(f, "entry", seq["cloids"].get("rest")), find(f, "stop")
+    if e is None or s is None:
+        return False
+    px, sz = (D(m["px"]), D(m["sz"])) if m["role"] == "entry" else (D(e[1]["px"]), D(e[1]["sz"]))
+    return sz * abs(px - D(m["px"] if m["role"] == "stop" else s[1]["px"])) <= D(seq["risk"])
+
+
+def reduce(coin: str, held, size, now_ms: int) -> dict:
+    """« Reduce »: a reduce-only `Ioc` of `size` out of the `held` the page showed."""
+    return _new("reduce", REDUCE, coin, now_ms, held=f"{held}", sz=f"{size}")
+
+
+def modify_plan(*, long, limit, qty, stop, target, key, px, risk, szd, tsz=None) -> tuple:
+    """« MODIFY ORDER » (§6.4), `(mods, "")` or `(None, why)`: its size the risk confirmed at its new prices; its steps
+    ordered so that what can fill never risks more than `risk` — (1) the limit at its new price and THE LARGEST SIZE
+    WHOSE RISK HOLDS UNDER THE OLD STOP AS UNDER THE NEW; (2) the stop; (3) the limit at the size aimed, if larger; the
+    attached Target last — `tsz` its size, None without one — at its price and the final size (it follows the limit)."""
+    e, s, t = (px if key == k else v for k, v in (("entry", limit), ("stop", stop), ("target", target)))
+    side = 1 if long else -1
+    if side * (s - e) >= 0 or side * (t - e) <= 0:
+        return None, "The stop and the Target must be either side of the entry."
+    if key == "target":
+        return ([{"role": "target", "px": _plain(t), "sz": None}], "") if tsz is not None else (None, MOVED["order"][1])
+    step = D(1).scaleb(-int(szd))
+    aim, first = ((risk / d).quantize(step, ROUND_FLOOR) for d in (abs(e - s), max(abs(e - stop), abs(e - s))))
+    if first <= 0:
+        return None, MIN_TEN
+    mods = [{"role": "entry", "px": _plain(e), "sz": _plain(first)}] if (e, first) != (limit, qty) else []
+    mods += [{"role": "stop", "px": _plain(s), "sz": None}] if s != stop else []
+    mods += [{"role": "entry", "px": _plain(e), "sz": _plain(aim)}] if aim > first else []
+    mods += [{"role": "target", "px": _plain(t), "sz": _plain(aim)}] if tsz is not None and (t != target or aim != tsz) else []
+    return (mods, "") if mods else (None, MOVED["order"][1])
+
+
+def _plain(x) -> str:
+    return f"{D(x).normalize():f}"
+
+
+def find(f: dict, role: str, entry: "str | None" = None) -> "tuple | None":
+    """`(oid, order)` of `role` as Hyperliquid lists it on the market: the entry by its cloid; the position's stop; the
+    Target — the position's first, else the one attached to the limit — or None."""
+    xs = sorted(f["listed"].items())
+    got = ([x for x in xs if entry and x[1].get("cloid") == entry] if role == "entry" else
+           [x for x in xs if x[1]["sl"] and x[1]["pos"]] if role == "stop" else
+           sorted((x for x in xs if x[1].get("tp")), key=lambda x: not x[1]["pos"]))
+    return got[0] if got else None
+
+
+def _holds(seq: dict, f: dict) -> bool:
+    """THE CURRENT MODIFICATION READ BACK: its order listed at its price, and at its size when it names one — the limit's
+    always (what can fill), an attached Target's when Hyperliquid lists one."""
+    m = seq["mods"][seq["i"]]
+    x = find(f, m["role"], seq["cloids"].get("rest"))
+    return x is not None and D(x[1]["px"]) == D(m["px"]) and (
+        m["sz"] is None or D(x[1]["sz"]) == D(m["sz"]) or m["role"] != "entry" and not D(x[1]["sz"]))
+
+
+def stopped(seq: dict) -> tuple:
+    return None, NOT_FINISHED if seq["i"] and seq.get("order") else seq["says"][1]
+
+
+def _filled(seq: dict, f: dict) -> dict:
+    """FILLED DURING THE CHANGE (§6.4, `trader.py:1407`): it stops; the rest cancelled as « Cancel » does — the stop kept,
+    the position's Target placed at the attached one's price, that one removed; its end said « Order not updated »."""
+    t = find(f, "target")
+    rec = dict(seq["order"], target=t[1]["px"] if t else seq["order"]["target"])
+    return dict(cancel(seq["coin"], rec, seq["at"]), gid=seq.get("gid"), over=MOVED["order"][1])
+
+
+def kept(rec: dict, seq: dict, f: dict) -> dict:
+    """A RECORD AFTER A CHANGE, as Hyperliquid now holds it: its Target; a limit's price, size and stop — never the
+    initial stop of a position (« Move stop » moves the risk, never the R)."""
+    e, s, t = (find(f, r, (rec.get("cloids") or {}).get("entry")) for r in ("entry", "stop", "target"))
+    out = dict(rec, **({"target": _plain(t[1]["px"])} if t else {}))
+    if seq.get("order"):
+        out.update({"limit": _plain(e[1]["px"]), "qty": _plain(e[1]["sz"])} if e else {},
+                   **({"stop": _plain(s[1]["px"])} if s else {}))
+    return out
+
+
 def leftover(seq: dict, f: dict) -> list:
     """The oids still resting that the sequence must remove: what it placed — on a close, every TP/SL of the position."""
     return sorted(oid for oid, o in f["listed"].items()
@@ -120,13 +225,54 @@ def ready(seq: dict, f: dict) -> tuple:
             seq, say = dict(seq, step=CLOSE), None
         elif seq["step"] == UNPROTECT and not leftover(seq, f):
             seq, say = None, seq.get("say")
+        elif seq["step"] == MODIFY and seq.get("order") and f["position"]:
+            seq, say = _filled(seq, f), None
+        elif seq["step"] == MODIFY and seq["i"] >= len(seq["mods"]):
+            seq, say = None, seq["says"][0]
+        elif seq["step"] == MODIFY and _holds(seq, f):
+            seq, say = dict(seq, i=seq["i"] + 1), None
+        elif seq["step"] == MODIFY and find(f, seq["mods"][seq["i"]]["role"], seq["cloids"].get("rest")) is None:
+            seq, say = stopped(seq)
         elif (seq["step"] == REST and not _rest(seq, f)
               or seq["step"] == PROTECT and seq["kind"] != "entry" and not f["position"]):
             seq, say = after(seq, None, f)
+        elif seq["step"] == LEVERAGE and f["leverage"] == (int(seq["leverage"]), False):
+            #: THE LEVERAGE ALREADY THE ONE WANTED, ISOLATED (the Testnet rehearsal of 2026-11-18: a send ≈ 1 s): nothing to
+            #: change — its read-back's own test (`after`), passed on what is read now; the entry's relay reads it again
+            seq, say = dict(seq, step=PROTECT), None
         else:
             return seq, None
         if seq is None:
             return None, say
+
+
+def fixed(seq: dict) -> bool:
+    """AN ENTRY'S LEVERAGE, PROTECTIONS AND ENTRY: steps whose action and whose turn nothing read can change (`ready`
+    passes them as they are, their action is the sequence's own figures) — the entry's relay reads its own checks."""
+    return seq["kind"] == "entry" and seq["step"] in (LEVERAGE, PROTECT, ENTRY)
+
+
+def still(seq: dict, sent: dict, f: dict) -> bool:
+    """THE STEP PREPARED IS STILL THE ONE TO SEND on `f`, read at its relay (the next step prepared on the previous
+    relay's read-back, the Testnet rehearsal of 2026-11-18): its sequence passes `ready` unchanged, and the action `f`
+    calls for is the one prepared — the same orders, sizes, prices and ids; a reduce-only `Ioc`'s limit aside, the
+    trader's bound past the mid at its preparation."""
+    new, _say = ready(seq, f)
+    if new is not seq:
+        return False
+    try:
+        made, _seq = action(seq, f, expires_after=1)
+    except (ArithmeticError, KeyError, TypeError, ValueError):
+        return False
+    return _essence(made.action) == _essence(sent)
+
+
+def _essence(a: dict) -> list:
+    out = shown(a)
+    if a["type"] == "order":
+        out[2] = [r[:2] + r[3:] if w["r"] and (w["t"].get("limit") or {}).get("tif") == "Ioc" else r
+                  for r, w in zip(out[2], a["orders"])]
+    return out
 
 
 def action(seq: dict, f: dict, *, expires_after: int) -> tuple:
@@ -147,11 +293,21 @@ def action(seq: dict, f: dict, *, expires_after: int) -> tuple:
     if step == ENTRY:
         return A.orders([A.limit_order(a, is_buy=seq["long"], size=seq["qty"], limit_px=seq["limit"], tif="Ioc",
                                        cloid=c["entry"])], expires_after=expires_after), seq
+    if step == MODIFY:
+        m = seq["mods"][seq["i"]]
+        oid, o = find(f, m["role"], c.get("rest"))
+        w = (A.limit_order(a, is_buy=seq["long"], size=m["sz"], limit_px=m["px"], cloid=o.get("cloid"))
+             if m["role"] == "entry" else
+             #: AN ATTACHED TARGET KEEPS A SIZE OF ITS OWN: the one asked, else as listed, else its limit's (`order`)
+             A.trigger_order(a, is_buy=not seq["long"], size=0 if o["pos"] else m["sz"] or (
+                 o["sz"] if D(o["sz"]) else (seq.get("order") or {}).get("qty")), trigger_px=m["px"],
+                             tpsl="sl" if m["role"] == "stop" else "tp", cloid=o.get("cloid")))
+        return A.modify(oid, w, expires_after=expires_after), seq
     if step in (UNPROTECT, REST):
         #: A REST STILL RESTING IS REMOVED BEFORE ANY PROTECTION: never a stop gone while it can still fill
         return A.cancel(a, (_rest(seq, f) or leftover(seq, f))[0], expires_after=expires_after), seq
     #: A CLOSE, ON THE POSITION READ NOW (`execution.close_position`): its size and side from that read only, its limit
-    #: the trader's bound past the mid (`intention.representable_price`, rounded inside the bound)
+    #: the trader's bound past the mid (`intention.representable_price`, rounded inside the bound); A REDUCE, its part
     from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
     held = f["position"]
     px = representable_price(float(f["mark"]), side=BUY if held < 0 else SELL, sz_decimals=f["szd"],
@@ -159,7 +315,8 @@ def action(seq: dict, f: dict, *, expires_after: int) -> tuple:
     if px is None:
         raise ValueError("the mid is not read")
     k = cloid()
-    return (A.orders([A.limit_order(a, is_buy=held < 0, size=abs(held), limit_px=D(str(px)), tif="Ioc",
+    return (A.orders([A.limit_order(a, is_buy=held < 0, size=D(seq["sz"]) if step == REDUCE else abs(held),
+                                    limit_px=D(str(px)), tif="Ioc",
                                     reduce_only=True, cloid=k)], expires_after=expires_after),
             dict(seq, cloids={**c, "close": k}))
 
@@ -199,6 +356,14 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
     if step == ENTRY:
         #: THE POSITION DECIDES, read after the answer (or past the expiry): open, it is protected — placed
         return (None, None) if f["position"] else _undo(seq, NOT_FILLED)
+    if step == MODIFY:
+        if seq.get("order") and f["position"]:
+            return _filled(seq, f), None
+        if (got is None or got[0]["outcome"] == ACCEPTED) and _holds(seq, f):
+            return dict(seq, i=seq["i"] + 1), None            # its end said by `ready`, once past the last
+        return stopped(seq)
+    if step == REDUCE:
+        return None, REDUCED if abs(f["position"]) < D(seq["held"]) else NOT_REDUCED
     if step == UNPROTECT:
         return ready(seq, f)
     if step == REST:
@@ -220,9 +385,11 @@ def shown(action: dict) -> list:
     """WHAT THE SIGNER COMPARES (`signer.src.js`, `summary`): market, side, price, size, reduce-only and trigger of every
     order, the cancels, the leverage."""
     t = action["type"]
+    row = lambda w: [w["a"], w["b"], w["p"], w["s"], w["r"], (w["t"].get("trigger") or {}).get("triggerPx")]  # noqa: E731
     if t == "order":
-        return [t, action["grouping"], [[w["a"], w["b"], w["p"], w["s"], w["r"],
-                                         (w["t"].get("trigger") or {}).get("triggerPx")] for w in action["orders"]]]
+        return [t, action["grouping"], [row(w) for w in action["orders"]]]
+    if t == "batchModify":
+        return [t, [[m["oid"], *row(m["order"])] for m in action["modifies"]]]
     if t == "cancel":
         return [t, [[x["a"], x["o"]] for x in action["cancels"]]]
     return [t, action["asset"], action["leverage"], action["isCross"]]

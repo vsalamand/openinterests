@@ -51,6 +51,11 @@ class Hyperliquid:
             return {"coin": body["coin"], "leverage": dict(self.leverage)}
         if t == "allMids":
             return {"AVAX": str(self.mid)}
+        if t == "l2Book":
+            #: THE MARKET'S BOOK, its mid `mid` (`book`: its two sides as given — [] a side empty)
+            bid, ask = self.book if getattr(self, "book", None) else ([self.mid - D("0.01")], [self.mid + D("0.01")])
+            return {"coin": body["coin"], "levels": [[{"px": str(p), "sz": "100", "n": 1} for p in side]
+                                                     for side in (bid, ask)]}
         if t == "userAbstraction":
             return self.mode
         if t == "spotClearinghouseState":
@@ -103,7 +108,25 @@ class Hyperliquid:
         elif a["type"] == "order":
             return {"status": "ok", "response": {"type": "order", "data": {"statuses": [
                 self._order(w, a["grouping"]) for w in a["orders"]]}}}
+        elif a["type"] == "batchModify":
+            return {"status": "ok", "response": {"type": "order", "data": {"statuses": [
+                self._modify(m["oid"], m["order"]) for m in a["modifies"]]}}}
         return {"status": "ok", "response": {"type": "default"}}
+
+    def _modify(self, oid, w):
+        """Lot L4: the order replaced under a new oid, as sent — its cloid as the wire gives it, a limit's attached
+        Target following it (the feasibility found a moved stop by its cloid)."""
+        o = self.resting.pop(oid, None)
+        if o is None:
+            return {"error": "Cannot modify canceled or filled order"}
+        self.oid += 1
+        trig = w["t"].get("trigger")
+        self.resting[self.oid] = dict(o, c=w.get("c"), px=trig["triggerPx"] if trig else w["p"],
+                                      sz="0.0" if w["s"] == "0" else w["s"], **({} if trig else {"orig": w["s"]}))
+        for v in self.resting.values():
+            if v.get("parent") == oid:
+                v["parent"] = self.oid
+        return "waitingForTrigger" if trig else {"resting": {"oid": self.oid, "cloid": w.get("c")}}
 
     def _order(self, w, grouping="na"):
         """Lot L3: a `Gtc` limit fills `fill_gtc` of its size at once (none by default) and rests the rest; its attached
@@ -302,6 +325,18 @@ def test_a_prepared_action_is_given_only_to_the_signer_while_its_own_session_is_
     status, got, _ = fetch(t, "f" * 32 if case == "unknown" else ident,
                            origin="http://localhost:8786" if case == "another origin" else SIGNER)
     assert status in (403, 404) and "action" not in got
+
+
+def test_a_prepared_action_of_an_agent_replaced_since_is_never_given_to_sign(t):
+    """Codex adversarial review of 4024ae92: prepared for this browser's agent, then another browser enabled trading — a
+    new agent recorded under the same name. The action is no longer given: its signer is told « another agent » (409),
+    nothing signed with the replaced key."""
+    enable(t)
+    ident = prepared(t)["id"]
+    t.clock_.t += 1
+    enable(t, agent="0x" + "d4" * 20, n=8)
+    status, got, _ = fetch(t, ident)
+    assert status == 409 and "action" not in got
 
 
 def sign(t, ident, *, by=KEY_A, n=9):

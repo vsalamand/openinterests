@@ -99,7 +99,17 @@ function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.datase
 //: before an act's, a follow-up's before the next — never replaces a newer state
 //: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
 //: then the read goes. NOR DURING A LINE'S DRAG (lot 6): the line under the finger is never redrawn
-function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
+//: NOR DURING A SIGNED GESTURE (L3 + L4 scene, 2026-11-18: « le bloc initial est réapparu », « Closing » lost): no
+//: read is drawn while it is under way — the minute's, a requote, none started; a read asked before its press, its
+//: answer outnumbered (`gen`) —; its end reads the view, draws it, then says how it ended (`ui.SIGNED_JS`): the wait,
+//: then what Hyperliquid holds, never an older state. ITS END WAITS FOR A VIEW DRAWN (Codex adversarial review of
+//: 757451ef: the end's read outnumbered by the minute's, or failed, said « Cancelled » over the order still drawn): the
+//: first view drawn after it — its own or a newer one —; a read failed meanwhile asked again
+var SIGNING=false,DRAWN=null;
+window.oiSigned={start:function(){SIGNING=true;++gen;},
+  end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;view();});}};
+function drawn(){if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
+function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
   //: THE TICKET FIRST (independent review of be330711, finding 1): a view before the page is filled asks no ideas
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
@@ -111,9 +121,9 @@ function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true
     if(r.status===401||r.status===403)return visitor(r.status);
     if(NOBODY)return location.reload();
     if(!r.ok)throw r.status;
-    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
+    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);drawn();
       if(one){filled();view();}}});})
-  .catch(function(){if(!FILLED||!IDEAS)again();});}
+  .catch(function(){if(!FILLED||!IDEAS)again();else if(DRAWN&&my===gen)setTimeout(view,2000);});}
 function after(){if(later){later=false;view();}}
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
@@ -633,7 +643,7 @@ P.addEventListener("click",function(e){var t=e.target;if(!FILLED||NOBODY)return;
 //: A REAL TAP OUTSIDE CLOSES A MENU — never a click the chart's redraw makes itself (its unit's button)
 document.addEventListener("click",function(e){if(M&&e.isTrusted&&!M.contains(e.target))close();});
 //: THE PAGE READS ITSELF EACH MINUTE, IN PLACE (the lists' reload no longer reaches it)
-setInterval(function(){view();var el=document.getElementById("oichart");if(el&&el.oiFresh)el.oiFresh();},60000);
+setInterval(function(){view();noStop();var el=document.getElementById("oichart");if(el&&el.oiFresh)el.oiFresh();},60000);
 setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible")view();},10000);
 //: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
 //: candles read once at the page's opening, so that the menu opens on them
@@ -695,7 +705,12 @@ function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWi
   var l=document.querySelector(".dlist");if(l&&j.tf){l.dataset.period=j.tf;
     l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x.dataset.p===j.tf?"true":"false");});}}
 function filled(){FILLED=true;unblur();if(window.oiRepaint)window.oiRepaint();phoneData();toClosed();warm();originMarks();checkOpts();
-  visit(false);done();}
+  visit(false);done();setStop();noStop();}
+//: A POSITION WITHOUT A STOP, ITS BANNER (UX-B1 10c, `ui.LIVE_JS`), for an account: read with the page, and each minute
+function noStop(){if(FILLED&&!NOBODY&&window.oiNoStop)window.oiNoStop();}
+//: « SET STOP » OF THE BANNER (UX-B1 10c, `ui.LIVE_JS`): the position's page opened on its stop's window, once
+function setStop(){if(location.hash!=="#stop")return;try{history.replaceState(null,"",location.pathname+location.search);}catch(x){}
+  var s=P.querySelector('.set[data-menu="stop"]');if(s)s.click();}
 //: A VISITOR'S (401; plan A5 §6, mockup UX-B1 02): the chip « Connect », the ticket as it opens and its one step
 //: « Connect to trade » — its gestures inert (`NOBODY`). ANOTHER ACCOUNT'S (403): no ticket; its own chip and menu, from
 //: its part, its wallet listened to as well

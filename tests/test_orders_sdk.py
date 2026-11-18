@@ -81,7 +81,8 @@ def test_the_relay_recovers_the_agent_from_the_sdk_s_signature_and_nobody_else(t
 
 
 @pytest.mark.parametrize("step", ("leverage", "protect", "entry", "unprotect", "close",
-                                  "limit stop", "limit entry", "rest", "cancel target", "set stop"))
+                                  "limit stop", "limit entry", "rest", "cancel target", "set stop",
+                                  "move stop", "move limit", "move target", "reduce"))
 def test_each_step_of_place_order_and_close_is_the_sdk_s_action_byte_for_byte(step):
     """Trading plan, lots L2, L3: every action a sequence prepares (`orders.sequences`) hashes as the SDK's for the same
     order — a limit's stop alone, its `Gtc` order and attached Target, « Cancel »'s rest and Target, « Set stop »."""
@@ -100,7 +101,16 @@ def test_each_step_of_place_order_and_close_is_the_sdk_s_action_byte_for_byte(st
     f = {"asset": 1, "szd": 4, "position": D("0.0068"), "listed": {987: {"cloid": c["stop"], "pos": True}},
          "leverage": (3, False), "mark": D("2450")}
     rec = {"long": True, "target": "2700", "cloids": dict(c)}
-    seq = (SQ.close("ETH", 0) if step == "close" else
+    #: LOT L4: « Move stop » the position's stop (size 0, its cloid kept), « Modify order » the limit then its attached
+    #: Target (a size of their own), « Reduce » a reduce-only `Ioc` of the part
+    f["listed"].update({988: {"cloid": c["entry"], "pos": False, "sl": False, "px": "2500", "sz": "0.0068"},
+                        989: {"cloid": c["target"], "pos": False, "sl": False, "tp": True, "px": "2700", "sz": "0.0068"}})
+    f["listed"][987].update(sl=True, px="2400", sz="0.0")
+    mods = {"move stop": ("stop", "2390", None), "move limit": ("entry", "2490", "0.0067"),
+            "move target": ("target", "2750", "0.0067")}
+    seq = (SQ.change("ETH", True, [dict(zip(("role", "px", "sz"), mods[step]))], 0, says=SQ.MOVED["order"], order=rec)
+           if step in mods else SQ.reduce("ETH", D("0.0068"), D("0.0034"), 0) if step == "reduce" else
+           SQ.close("ETH", 0) if step == "close" else
            dict(seq, gtc=True, guard=["stop"], step=step.split()[1].replace("stop", "protect")) if step.startswith("limit")
            else dict(SQ.cancel("ETH", dict(rec, cloids={**c, "entry": c["stop"]}), 0), step="protect")
            if step == "cancel target" else SQ.cancel("ETH", dict(rec, cloids={**c, "entry": c["stop"]}), 0)
@@ -127,7 +137,15 @@ def test_each_step_of_place_order_and_close_is_the_sdk_s_action_byte_for_byte(st
      "cancel target": lambda: ex.bulk_orders([_trig("ETH", False, 0.0, 2700.0, "tp", k(seq["cloids"]["target"]))], None,
                                              "positionTpsl"),
      "set stop": lambda: ex.bulk_orders([_trig("ETH", False, 0.0, 2400.0, "sl", k(seq["cloids"]["stop"]))], None,
-                                        "positionTpsl")}[step]()
+                                        "positionTpsl"),
+     "move stop": lambda: ex.bulk_modify_orders_new([{"oid": 987, "order": _trig("ETH", False, 0.0, 2390.0, "sl",
+                                                                                   k(c["stop"]))}]),
+     "move limit": lambda: ex.bulk_modify_orders_new([{"oid": 988, "order": _lim("ETH", True, 0.0067, 2490.0, "Gtc",
+                                                                                  k(c["entry"]))}]),
+     "move target": lambda: ex.bulk_modify_orders_new([{"oid": 989, "order": _trig("ETH", False, 0.0067, 2750.0, "tp",
+                                                                                    k(c["target"]))}]),
+     "reduce": lambda: ex.bulk_orders([_lim("ETH", False, 0.0034, 2425.5, "Ioc", k(seq["cloids"]["close"]), ro=True)])
+     }[step]()
     (payload,) = sent
     assert payload["action"] == made.action and payload["expiresAfter"] == made.expires_after
     assert action_hash(made.action, None, NONCE, E) == action_hash(payload["action"], None, NONCE, E)

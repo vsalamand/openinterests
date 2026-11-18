@@ -1,0 +1,368 @@
+"""A SIGNED GESTURE AS FAST AS ITS SAFETY ALLOWS (L3 + L4 scene, 2026-11-18, Vincent: « tous les changements d'états sont
+trop longs. On a l'impression que ça bug »). Measured on the scene stack at Testnet's latency (≈ 260 ms a read): each step
+read Hyperliquid one request after another — up to 15 reads in a row for an entry's relay, the next step's facts read
+again a few milliseconds after the relay had read them back. What stays: each step reported done only once read back,
+one gesture at a time, every check at the relay read at that relay, every step prepared on what Hyperliquid holds at its
+preparation. What goes: the waits between reads — the facts of a step read at once (`Trading._facts`); a read already
+made in the same request reused (the pause beside the facts, a step begun), never across a send."""
+from __future__ import annotations
+
+import re
+import threading
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.orders import relay as RL
+from tests.test_orders_limit import LimitDesk, placed
+from tests.test_orders_relay import A, call, enable, sign, t  # noqa: F401 — the fixture
+from tests.test_orders_sequences import Desk
+
+FACTS = {"clearinghouseState", "frontendOpenOrders", "activeAssetData", "l2Book"}
+
+
+@pytest.fixture
+def s(t):  # noqa: F811
+    t.desk = LimitDesk()
+    enable(t)
+    t.hl_.sent.clear()
+    reads, info = [], t.hl_.info
+
+    def counted(body):
+        reads.append(body["type"])
+        return info(body)
+    t.hl_.info, t.reads_ = counted, reads
+    return t
+
+
+def _prepare(s, gesture, **body):
+    return call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": gesture, "gid": "e" * 32, **body})[:2]
+
+
+def _relay(s, x):
+    return call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
+
+
+def test_the_facts_of_a_step_are_read_at_once_never_one_after_another(s):
+    """Four reads that wait for each other cost four round trips: the position, the orders, the leverage and the mid
+    read together — a read alone would never pass the barrier."""
+    barrier, info = threading.Barrier(4, timeout=5), s.hl_.info
+
+    def together(body):
+        if body["type"] in FACTS:
+            barrier.wait()
+        return info(body)
+    s.hl_.info = together
+    f = s._facts(A, "AVAX")
+    assert f["asset"] == 1 and f["position"] == 0 and f["mark"] == D("10.5")
+
+
+def test_a_failed_read_among_them_is_never_a_fact():
+    """Unread is never a check passed: one read refused among the four, the facts raise."""
+    from tests.test_orders_relay import Hyperliquid
+    hl = Hyperliquid()
+    info = hl.info
+    hl.info = lambda body: (_ for _ in ()).throw(OSError("down")) if body["type"] == "l2Book" else info(body)
+    tr = RL.Trading("/nonexistent", net="testnet", signer="x", hl=hl)
+    with pytest.raises(OSError):
+        tr._facts(A, "AVAX")
+
+
+def test_a_change_of_three_steps_is_one_preparation_then_three_relays_each_answering_the_next_step(s):
+    """« Modify order », the stop moved away (three signed steps; the Testnet rehearsal of 2026-11-18: 10.3 s): the press
+    reads the facts once; each relay reads them before its send (its checks) and after it (its read-back), and answers
+    the next step prepared on that read-back — no preparation asked between two relays (before: one more round trip and
+    one more read a step), none after the last: its relay says the end."""
+    placed(s)
+    s.reads_.clear()
+    status, x = _prepare(s, "modify", key="stop", price="9.9")
+    assert status == 200 and x["id"] and sorted(s.reads_) == sorted(FACTS)
+    relays = []
+    while not x.get("done"):
+        s.reads_.clear()
+        status, x = _relay(s, x)
+        assert status == 200
+        relays.append(sorted(s.reads_))
+    assert x == {"done": True, "say": "Order updated"} and len(relays) == 3
+    assert relays == [sorted(list(FACTS) * 2)] * 3
+
+
+def test_a_read_made_before_a_send_is_never_its_read_back(s):
+    """The reads a request keeps are forgotten at its send: the relay's read-back is read after the action."""
+    placed(s)
+    x = _prepare(s, "modify", key="stop", price="9.9")[1]
+    order = []
+    info, exchange = s.hl_.info, s.hl_.exchange
+    s.hl_.info = lambda body: (order.append(body["type"]), info(body))[1]
+    s.hl_.exchange = lambda p: (order.append("exchange"), exchange(p))[1]
+    status, r = _relay(s, x)
+    assert status == 200 and r["next"] and r["id"] != x["id"]
+    after = order[order.index("exchange") + 1:]
+    assert sorted(after) == sorted(FACTS)
+
+
+def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_send(s):
+    """« Place order », its entry's relay: the facts read while the desk replays its checks, the pause read after them;
+    after the send, the read-back — never fewer: the entry is reported placed only once read back."""
+    s.desk = Desk()
+    seen, still = [], s.desk.entry_still
+
+    def desk_check(coin, quote):
+        seen.append(len(s.reads_))
+        return still(coin, quote)
+    s.desk.entry_still = desk_check
+    status, x = _prepare(s, "enter", quote="q1")
+    for _ in range(3):
+        if x.get("step") == "entry":
+            break
+        _relay(s, x)
+        x = _prepare(s, "enter", quote="q1")[1]
+    s.reads_.clear()
+    status, r = _relay(s, x)
+    assert (status, r) == (200, {"done": True, "say": None}) and s.hl_.position > 0
+    assert sorted(s.reads_) == sorted(list(FACTS) * 2 + ["clearinghouseState", "frontendOpenOrders"])
+
+
+def test_an_entry_is_never_sent_once_another_market_lost_its_stop_during_the_desk_s_checks(s):
+    """Codex adversarial review of 757451ef: the facts read beside the desk's checks — the pause is read after them,
+    never from those reads: BTC's stop removed while the desk replays its checks, the entry is not sent."""
+    s.desk = Desk()
+    btc = {"stop": True}
+    info, still = s.hl_.info, s.desk.entry_still
+
+    def with_btc(body):
+        got = info(body)
+        if body["type"] == "clearinghouseState":
+            got = dict(got, assetPositions=list(got["assetPositions"]) + [{"type": "oneWay", "position": {
+                "coin": "BTC", "szi": "0.01", "entryPx": "100000"}}])
+        elif body["type"] == "frontendOpenOrders" and btc["stop"]:
+            got = list(got) + [{"coin": "BTC", "oid": 1, "cloid": None, "isTrigger": True, "isPositionTpsl": True,
+                                "reduceOnly": True, "orderType": "Stop Market", "sz": "0.0", "triggerPx": "90000"}]
+        return got
+    s.hl_.info = with_btc
+
+    def desk_check(coin, quote):
+        btc["stop"] = False                                  # removed in Hyperliquid's app meanwhile
+        return still(coin, quote)
+    x = _prepare(s, "enter", quote="q1")[1]
+    for _ in range(3):
+        if x.get("step") == "entry":
+            break
+        _relay(s, x)
+        x = _prepare(s, "enter", quote="q1")[1]
+    s.desk.entry_still = desk_check
+    s.hl_.sent.clear()
+    _relay(s, x)
+    assert all(p["action"].get("grouping") != "na" for p in s.hl_.sent) and s.hl_.position == 0
+
+
+def test_one_gesture_at_a_time_holds_with_the_reads_sent_together(s):
+    placed(s)
+    x = _prepare(s, "modify", key="stop", price="9.9")[1]
+    assert _relay(s, x)[1]["next"]
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "1" * 32})[:2] == (
+        409, {"say": RL.ONE_AT_A_TIME})
+
+
+def test_the_positions_without_a_stop_are_named(s):
+    """« AVAX position has no stop » (UX-B1 10c): the markets whose position no stop protects, read now."""
+    s.desk = Desk()
+    assert call(s, RL.NOSTOP_PATH, method="GET")[:2] == (200, {"coins": []})
+    s.hl_.position, s.hl_.entry = D("2"), D("10.5")
+    assert call(s, RL.NOSTOP_PATH, method="GET")[:2] == (200, {"coins": ["AVAX"]})
+    assert call(s, RL.NOSTOP_PATH, method="GET", who="B")[:2] == (200, {"coins": []})   # no trading: nothing read
+    assert call(s, RL.NOSTOP_PATH, method="GET", who="nobody")[0] == 401
+
+
+#: ONE LINE A STEP, ITS PHASES TIMED (the Testnet rehearsal of 2026-11-18: 10.7 s a limit placed, the scene's double
+#: 5 s — where the real path spends the rest is read in the service's journal, never guessed)
+TIMING = re.compile(r"^orders timing 0x[0-9a-f]{8} (prepare|relay) \S+ step=\S+ \d{3} \S+ \d+ms"
+                    r"(?: \| \S+@\d+\+\d+(?:\[[^\]]*\])?)+$")
+
+
+def _timings(caplog) -> list:
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("orders timing")]
+
+
+def test_each_prepare_and_each_relay_says_its_phases_in_one_line(s, caplog):
+    """Each read batch (its bodies, sent together or not, each one's time), the exchange, the state's writes, the
+    signature's recovery — one INFO line a request, never a key, a signature or an action."""
+    import logging
+    placed(s)
+    caplog.set_level(logging.INFO, logger=RL.__name__)
+    caplog.clear()
+    x = _prepare(s, "modify", key="stop", price="9.9")[1]
+    _relay(s, x)
+    prep, relay = _timings(caplog)
+    assert TIMING.match(prep) and TIMING.match(relay), (prep, relay)
+    assert " prepare modify step=modify 200 id " in prep and "read:facts@" in prep and "state.put@" in prep
+    assert "∥4" in prep and all(k in prep for k in FACTS)
+    assert " relay modify step=modify 200 next " in relay
+    for phase in ("recover@", "read:checks@", "exchange@", "read:readback@", "state.put@"):
+        assert phase in relay, (phase, relay)
+    assert relay.index("read:checks@") < relay.index("exchange@") < relay.index("read:readback@")
+    assert x["id"] not in prep + relay and "0x9" not in relay.replace(A[:10], "")
+
+
+def test_an_entry_s_relay_times_the_desk_s_checks_beside_its_reads(s, caplog):
+    import logging
+    s.desk = Desk()
+    x = _prepare(s, "enter", quote="q1")[1]
+    for _ in range(3):
+        if x.get("step") == "entry":
+            break
+        _relay(s, x)
+        x = _prepare(s, "enter", quote="q1")[1]
+    caplog.set_level(logging.INFO, logger=RL.__name__)
+    caplog.clear()
+    _relay(s, x)
+    (line,) = _timings(caplog)
+    assert TIMING.match(line) and " relay entry step=entry 200 done " in line
+    for phase in ("desk.entry_still@", "read:checks@", "read:pause@", "exchange@", "read:readback@"):
+        assert phase in line, (phase, line)
+
+
+# -- the cuts of the Testnet rehearsal (2026-11-18: allMids 650–870 ms, a send ≈ 1 s, a limit placed in 10.7 s) ---------
+
+
+def test_the_mid_is_read_from_the_market_s_own_book_never_every_market_s_mids(s):
+    """`allMids` (every market's mid) cost 650–870 ms where each other read costs ≈ 255: the mid of the market alone,
+    its book's — `allMids`' own definition (`Service.display_mids`) —, the best bid and the best ask halved."""
+    s.hl_.book = ([D("10.40")], [D("10.70")])
+    s._facts(A, "AVAX")                                          # the markets read once, then kept
+    s.reads_.clear()
+    f = s._facts(A, "AVAX")
+    assert sorted(s.reads_) == sorted(FACTS) and "allMids" not in s.reads_ and f["mark"] == D("10.55")
+
+
+@pytest.mark.parametrize("side", (0, 1))
+def test_a_book_with_one_side_empty_has_no_mid_and_a_close_is_never_priced_without_one(s, side):
+    from tests.test_orders_sequences import run
+    s.hl_.position, s.hl_.entry = D("2"), D("10.5")
+    s.hl_.book = tuple([] if i == side else [D("10.5")] for i in (0, 1))
+    assert s._facts(A, "AVAX")["mark"] is None
+    assert run(s, "close")[0] == 400 and s.hl_.sent == []
+
+
+def test_the_markets_are_read_once_a_process_again_for_a_market_they_do_not_name_and_after_an_hour(s):
+    """`meta` (466 ms on Testnet) read once, then kept; a market it does not name — listed since — read again at once;
+    kept an hour at most (a market's size decimals or its maximum leverage changed)."""
+    s.reads_.clear()
+    s._facts(A, "AVAX")
+    s._facts(A, "AVAX")
+    assert s.reads_.count("meta") == 1
+    info = s.hl_.info
+
+    def listed(body):
+        got = info(body)
+        return dict(got, universe=got["universe"] + [{"name": "SOL", "szDecimals": 2}]) if body["type"] == "meta" else got
+    s.hl_.info = listed
+    assert s._facts(A, "SOL")["asset"] == 2 and s.reads_.count("meta") == 2
+    s._facts(A, "AVAX")
+    assert s.reads_.count("meta") == 2
+    s.clock_.t += 3601
+    s._facts(A, "AVAX")
+    assert s.reads_.count("meta") == 3
+
+
+def test_the_markets_read_again_are_read_beside_the_facts(s):
+    barrier, info = threading.Barrier(5, timeout=5), s.hl_.info
+
+    def together(body):
+        if body["type"] in FACTS | {"meta"}:
+            barrier.wait()
+        return info(body)
+    s.hl_.info = together
+    assert s._facts(A, "AVAX")["asset"] == 1
+
+
+def test_the_leverage_already_held_isolated_is_never_sent_again(s):
+    """« Place order » on a market whose leverage is the one wanted, isolated: nothing to change — its stop, then its
+    limit; read at the press and again at the entry's relay, as before."""
+    from tests.test_orders_sequences import kinds, run
+    s.hl_.leverage = {"type": "isolated", "value": 3}
+    assert run(s, "enter") == (200, {"done": True, "say": None})
+    assert kinds(s) == ["order/positionTpsl", "order/normalTpsl"]
+
+
+def test_a_step_prepared_on_a_read_back_is_read_again_at_its_relay_and_never_sent_once_stale(s):
+    """THE NEXT STEP PREPARED ON THE RELAY'S READ-BACK, CHECKED AT ITS OWN RELAY on what Hyperliquid holds then: a close
+    prepared for 2 AVAX, 1 sold elsewhere before it is signed — nothing sent, the close prepared again for what is held,
+    then relayed: the step sent is always the one the facts read at its relay call for."""
+    from tests.test_orders_sequences import kinds
+    s.desk = Desk()
+    s.hl_.position, s.hl_.entry = D("2"), D("10.5")
+    s.hl_.fill = D("1")                                           # each close fills 1 AVAX
+    x = _prepare(s, "close")[1]
+    status, r = _relay(s, x)
+    assert status == 200 and r["next"] and r["id"] and s.hl_.position == D("1")
+    s.hl_.position = D("0.4")                                     # sold elsewhere meanwhile
+    s.hl_.sent.clear()
+    status, r2 = _relay(s, r)
+    assert status == 200 and r2["next"] and r2["id"] and s.hl_.sent == []        # nothing sent: prepared again
+    s.hl_.fill = None
+    status, r3 = _relay(s, r2)
+    assert (status, r3) == (200, {"done": True, "say": "Closed"})
+    assert kinds(s) == ["order/na"] and s.hl_.sent[0]["action"]["orders"][0]["s"] == "0.4"
+
+
+def test_a_relay_whose_read_back_ends_the_gesture_says_it_and_prepares_nothing(s):
+    placed(s)
+    x = _prepare(s, "cancel")[1]
+    r = _relay(s, x)[1]
+    assert r["next"] and r["id"]
+    assert _relay(s, r) == (200, {"done": True, "say": "Cancelled"})
+    assert RL.state.State(s.root, A, "testnet").sequence() is None and s._preps.get(r["id"]) is None
+
+
+def test_the_free_margin_s_reads_are_sent_together(s):
+    """`userAbstraction` then the balance it names, one after the other (≈ 510 ms in each entry's relay): the three read
+    at once, the mode deciding which counts."""
+    barrier, info = threading.Barrier(3, timeout=5), s.hl_.info
+
+    def together(body):
+        if body["type"] in ("userAbstraction", "spotClearinghouseState", "clearinghouseState"):
+            barrier.wait()
+        return info(body)
+    s.hl_.info, s.hl_.mode, s.hl_.spot = together, "unifiedAccount", "42.5"
+    assert s.free(A) == D("42.5")
+    s.hl_.mode = "default"
+    assert s.free(A) == D("100.0")
+
+
+def test_a_read_made_in_a_request_is_shared_while_it_is_still_in_flight(s):
+    """The relay's checks sent before the desk replays its own: the desk's balance read joins the one in flight."""
+    with s.reading():
+        later = s._read([{"type": "clearinghouseState", "user": A}, {"type": "frontendOpenOrders", "user": A}])
+        s.free(A)
+        later()
+    assert s.reads_.count("clearinghouseState") == 1
+
+
+def test_the_view_after_a_gesture_is_drawn_from_its_last_read_back_a_moment_only(s):
+    """THE GESTURE'S END READ ONCE (the Testnet rehearsal: 0.8–1.5 s a view after each gesture): its last relay read the
+    position and the orders after its send — the one view asked right after draws them, a few seconds at most, never
+    across another send; any other view reads Hyperliquid (a reload: what changed elsewhere since)."""
+    from tests.test_orders_sequences import run
+    body = [{"type": "clearinghouseState", "user": A}, {"type": "frontendOpenOrders", "user": A}]
+
+    def view(who=A):
+        s.reads_.clear()
+        with s.reading(who):
+            s._read([dict(b, user=who) for b in body])()
+        return sorted(s.reads_)
+    placed(s)
+    assert run(s, "cancel", gid="e" * 32)[1]["say"] == "Cancelled"
+    assert view() == []
+    assert view() == sorted(["clearinghouseState", "frontendOpenOrders"])                # once only
+    placed(s)
+    assert run(s, "cancel", gid="f" * 32)[1]["say"] == "Cancelled"
+    assert view("0x" + "c" * 40) == sorted(["clearinghouseState", "frontendOpenOrders"])  # never another account's
+    s.clock_.t += RL.KEPT_MS / 1000 + 0.1
+    assert view() == sorted(["clearinghouseState", "frontendOpenOrders"])                # a moment only
+    placed(s)
+    x = _prepare(s, "cancel", gid="1" * 32)[1]
+    assert _relay(s, x)[1]["next"]                               # its read-back kept…
+    s.hl_.exchange = lambda payload: {"status": "ok"}
+    s._exchange({"action": {"type": "noop"}}, A)                 # …then another send of the account
+    assert view() == sorted(["clearinghouseState", "frontendOpenOrders"])
