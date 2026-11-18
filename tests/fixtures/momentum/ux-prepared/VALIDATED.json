@@ -2,20 +2,20 @@
  "rule": "Every visible Telegram text of the prepared entry Vincent validated, by its sha256 (UX-P). A visible change changes a hash: it waits for his validation, then this file is updated with it (docs/LIVRAISON.md, Merger).",
  "states": {
   "prepared-card-a": "850e88d734417e1470945d6483d698096792cd8c460c25bdf6c03a3121e0452e",
-  "prepared-card-b": "77f795622a63382638b7417ce8a0e5df3624213a8cfaf27c58ba0421b6d4d776",
   "prepared-card-b-level": "4a9d363d6375adbd581c8cb9358f4a1d781672dadb146949f09cb060da3a2513",
+  "prepared-card-b": "77f795622a63382638b7417ce8a0e5df3624213a8cfaf27c58ba0421b6d4d776",
   "prepared-card-c": "bae13183854bc6d9c071a9179ec98c82007a519831249674f81e6d2a07490b60",
   "prepared-card-cancelled": "77307a59462e823aacff197a29380b7e48c5ed706de86df867515248963e1335",
   "prepared-confirm-a": "991651ac341c075fd9b4357b5ad6670d311ce389481be744b107223b10ec919a",
-  "prepared-confirm-b": "dc2b9d1e5edb10996f691b3a5904277875fe0a32680e6528b6e7e710d4de2993",
   "prepared-confirm-b-level": "00f53ead379211834e9777db6b620e51a6c0491ea8d938254700e2533a1f1963",
+  "prepared-confirm-b": "dc2b9d1e5edb10996f691b3a5904277875fe0a32680e6528b6e7e710d4de2993",
   "prepared-confirm-c": "621b8239d68c2d43b6b06ee710a388e0542787687c0a2fe1fada32c62ccbe803",
   "prepared-cycle-cancelled": "f247c2409d5eb3f9f9d33367467026204997160712514367e62fcdf519dd7f1d",
   "prepared-cycle-partly-filled": "df543e7e27809b1246a5226659a375825b0f8dfab7fc9274f7918d8e69346ee9",
   "prepared-cycle-position-open": "6ea3d021f879125c723e4537953e04f1f23ade9e8d643b9000eb5b4a5d81a974",
   "prepared-decided-b": "d1ab33b6f63fe757745c5ebd138e470fc35cc5f46298ece357399e8eb5579cdf",
   "prepared-decided-c": "95bd5b6a8db2e76fdf7d1516d176bceab5a57a4d480eddef7be29355b4a22c70",
-  "prepared-list-limit": "d650feb09bcf83fe8ec67e668dd9a389a4786c42c6cc6297c6d8b60f8a3fbd61"
+  "prepared-list-limit": "7212253a303feb51caca3b5e5fd3173415eca17741d08e789e8032c820980e89"
  },
  "validated": {
   "by": "Vincent",
@@ -40,5 +40,16 @@
     }
    }
   }
+ },
+ "markets-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu pourras renommer ça en /markets »",
+  "pages": [
+   "prepared-list-limit"
+  ],
+  "from": "PR #1414, /index.html → /markets/",
+  "head": "79c605ce",
+  "status": "validated by Vincent, 2026-11-18"
  }
 }

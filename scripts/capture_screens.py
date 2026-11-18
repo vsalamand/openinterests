@@ -36,7 +36,7 @@ MENUS = (("chip", ".achip"), ("filters", "#oifilters button"), ("column", '.gfh 
 OPEN = ".cpop"
 #: THE RUN'S RECORD, beside its images: complete or not, the images it took — `diff` compares complete runs only
 MANIFEST = "MANIFEST.json"
-LIVE = (("markets", "", None), ("markets-filters", "", "filters"), ("asset-btc", "asset/btc/", None),
+LIVE = (("markets", "markets/", None), ("markets-filters", "markets/", "filters"), ("asset-btc", "asset/btc/", None),
         ("asset-btc-stop", "asset/btc/", "stop"), ("search", "search.html", None), ("portfolio", "portfolio/", None),
         ("portfolio-menu", "portfolio/", "menu"), ("journal", "portfolio/journal/", None),
         ("risk", "portfolio/risk/", None), ("set-q1", "portfolio/risk/set/?q=1", None),

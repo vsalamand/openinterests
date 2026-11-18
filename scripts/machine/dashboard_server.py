@@ -49,7 +49,7 @@ PAGES_PATH = "/api/account/pages"
 #: chip and menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63) —; and every
 #: other file (a scan, a chart…). EXCEPT THE COMMON PAGES (plan A3, lot 2): Markets, Search, Ideas and Library, rendered
 #: once for nobody, their account's part asked by the page — the render's list (`pages.COMMON_FILES`), compared by a test
-PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|index\.html|screener\.html|search\.html|search\.json|watchlist/index\.html"
+PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|markets/index\.html|search\.html|search\.json|watchlist/index\.html"
                     r"|watchlist/library/index\.html")
 #: ON EVERY RESPONSE, IN EVERY MODE (plan A5, lot L1, §4.3): no page of ours framed by another site — Strategies' sheet
 #: is a frame of our own origin —, no plug-in, no other base nor form target. The scripts' policy is only reported
@@ -121,13 +121,13 @@ def former_address(path: str):
     if moved:
         return moved
     if _MARKET.match(path):
-        return "/"
+        return MARKETS
     m = _FORMER.match(path)
     if m is None:
         return None
     coin, n, oid = m.groups()
     if n is None:
-        return "/"
+        return MARKETS
     return f"/trade/{n}" + (f"/orders/{oid}" if oid else "")
 
 
@@ -136,23 +136,30 @@ def former_address(path: str):
 #: `/strategies/`; a bookmark, a Telegram link, a tab left open lead to the same page under `/watchlist/`, the query kept.
 #: The API (`/api/strategies/…`) does not move
 FORMER_SECTION, SECTION = "strategies", "/watchlist/"
+#: MARKETS' FORMER ADDRESSES (until 2026-11-18; Vincent, on `/index.html`: « tu pourras renommer ça en /markets »): the
+#: site's root, its `index.html` and Markets' former file `screener.html` — a bookmark, the SSH tunnel's habit,
+#: Telegram's older links — lead to Markets at its address, the query kept. Files, judged whole: no section's prefix
+FORMER_PAGES, MARKETS = (".", "index.html", "screener.html"), "/markets/"
 
 
 def former_section(handler) -> "str | None":
-    """A FORMER ADDRESS OF THE WATCHLIST → its address now, or None. Judged on the path the server resolves
+    """A FORMER ADDRESS OF THE WATCHLIST OR OF MARKETS → its address now, or None. Judged on the path the server resolves
     (`translate_path`: doubled, dotted or climbing segments, an escaped letter or slash, the letters' case — any spelling
-    reaching the former folder), by its prefix alone, before any file, account or strategy is looked up: the same answer
-    whether a strategy exists or not, whoever asks (plan A6, lot 10) — and never a file an earlier render left there.
-    The rest of the path escaped again: no address writes a header of its own."""
+    reaching the former folder or file), the Watchlist's by its prefix alone, before any file, account or strategy is
+    looked up: the same answer whether a strategy exists or not, whoever asks (plan A6, lot 10) — and never a file an
+    earlier render left there. The rest of the path and the query escaped again: no address writes a header of its own."""
     from urllib.parse import quote
     resolved = handler.translate_path(handler.path)
     rel = os.path.relpath(resolved, handler.directory).replace(os.sep, "/")
+    query = handler.path.split("#", 1)[0].partition("?")[2]
+    query = f"?{quote(query, safe='=&;%+,/:@!$*()~-._')}" if query else ""
+    if rel.lower() in FORMER_PAGES:
+        return MARKETS + query
     head, _, rest = rel.partition("/")
     if head.lower() != FORMER_SECTION:
         return None
     rest = quote(rest, safe="/", errors="surrogatepass") + ("/" if rest and resolved.endswith("/") else "")
-    query = handler.path.split("#", 1)[0].partition("?")[2]
-    return SECTION + rest + (f"?{quote(query, safe='=&;%+,/:@!$*()~-._')}" if query else "")
+    return SECTION + rest + query
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -282,7 +289,7 @@ class Handler(SimpleHTTPRequestHandler):
         return True
 
     def _moved_section(self) -> bool:
-        """The Watchlist's former address answered by its permanent redirect (`former_section`), or False."""
+        """The Watchlist's or Markets' former address answered by its permanent redirect (`former_section`), or False."""
         now = former_section(self)
         if now is None:
             return False
@@ -370,7 +377,8 @@ class Handler(SimpleHTTPRequestHandler):
             static = None if _session_mode() else "/portfolio/risk/" + (m.group(1) or "")
             self.path = "/api/page/risk?which=" + ("set" if m.group(1) else "risk") + (f"&{m.group(2)}" if m.group(2) else "")
             return self._forward("GET", fallback=static)
-        #: THE WATCHLIST'S FORMER ADDRESS, BEFORE ANY LOOKUP (its strategy's page, the minute's file, the account)
+        #: THE WATCHLIST'S OR MARKETS' FORMER ADDRESS, BEFORE ANY LOOKUP (its strategy's page, the minute's file, the
+        #: account)
         if self._moved_section():
             return None
         if self.strategies_port and _STRATEGY_PAGE.match(self.path) and self._strategy_page():

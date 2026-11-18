@@ -459,7 +459,7 @@ def _score_rows(s) -> str:
 def page_candidate(record, c, rendered_ms) -> str:
     s = c["score"]
     why = (record.get("withheld") or {}).get(c["coin"])
-    body = [UI, '<a class="back sec" href="screener.html">‹ Markets</a>',
+    body = [UI, '<a class="back sec" href="markets/">‹ Markets</a>',
             f'<div class="state"><b>CANDIDATE · #{c["rank"]}</b></div>',
             f'<div class="hero" style="padding-bottom:6px"><h1>{h(c["coin"])}</h1></div>',
             f'<div class="sub">{_when(record)}</div>',
@@ -488,7 +488,7 @@ def page_scans(scans, rendered_ms) -> str:
                  if n else '<span class="sec">no candidate</span>')
         rows.append(_row(f'scan-{r["scan_id"]}.html', f'<span class="sub" style="padding:0">{_when(r)}</span>',
                          right))
-    body = (UI + '<a class="back sec" href="screener.html">‹ Markets</a>'
+    body = (UI + '<a class="back sec" href="markets/">‹ Markets</a>'
             '<div class="hero"><h1>Previous scans</h1></div>'
             + ("".join(rows) or '<div class="empty"><b>No scan yet</b></div>')
             + '<div class="tail"></div>')
@@ -503,7 +503,7 @@ def _rules(title, rows, *, open_=False, note="") -> str:
 def page_strategy(rendered_ms) -> str:
     s = sessions.SESSIONS
     body = [
-        UI, '<a class="back sec" href="screener.html">‹ Markets</a>',
+        UI, '<a class="back sec" href="markets/">‹ Markets</a>',
         '<div class="hero" style="padding-bottom:6px"><h1>Momentum Breakout Swing</h1></div>',
         f'<div class="sub"><span class="pill">{RULES_VERSION}</span><span>read-only · long plans, '
         f'you decide each one</span></div>',
@@ -561,7 +561,7 @@ def page_strategy_v3(rendered_ms) -> str:
     changed from v2 said plainly. No reference capital (Mainnet readiness plan, M1b): the Profile's allocated
     capital is the one capital."""
     body = [
-        UI, '<a class="back sec" href="screener.html">‹ Markets</a>',
+        UI, '<a class="back sec" href="markets/">‹ Markets</a>',
         '<div class="hero" style="padding-bottom:6px"><h1>Momentum Breakout Swing</h1></div>',
         '<div class="sub"><span class="pill">Rules v3</span><span>read-only · long plans, '
         'you decide each one</span></div>',
@@ -670,7 +670,7 @@ def still_open(fiches, record) -> list:
 #: THE DETECTION'S « Screener › » LINK (Telegram's card names `scan-<id>.html`) opens the
 #: Screener of today (Vincent, 2026-10-07: « le lien Screener sur Telegram ouvre toujours
 #: l'ancienne version du Screener »): a rules-v3 scan's page sends on to it.
-SCREENER_OF_TODAY = ui.redirect("/")
+SCREENER_OF_TODAY = ui.redirect("/" + ui.MARKETS)
 
 
 def render(scans: list, *, rendered_ms: int, fiches=(), root=None,
@@ -932,7 +932,7 @@ def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, lab
     files = render_live(root, load_fiches(root), rendered_ms=now_ms, marks=marks, approval_dir=approval_dir, label=label,
                         top=top)
     keep = {k: v for k, v in files.items()
-            if k in ("index.html", "screener.html") or k.startswith("trade/")}
+            if k == ui.MARKETS_FILE or k.startswith("trade/")}
     dashboard.write_site(keep, site_dir)
     return sorted(keep)
 
@@ -1102,8 +1102,11 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
 #: THE COMMON PAGES (plan A3, lot 2): rendered once for everybody, no account's value in them — Markets, Search, the
 #: style, the script, the palette's markets (`common_pages`), Ideas and Library (`strategies.playbook.common_files`).
 #: The one list: the dashboard serves these to anyone (`scripts/machine/dashboard_server.py`, `PUBLIC`, compared)
-COMMON_FILES = ("oi.css", "oi.js", "oi-wallet.js", "index.html", "screener.html", "search.html", "search.json",
+COMMON_FILES = ("oi.css", "oi.js", "oi-wallet.js", ui.MARKETS_FILE, "search.html", "search.json",
                 "watchlist/index.html", "watchlist/library/index.html")
+#: MARKETS' FORMER FILES (until 2026-11-18, Markets at `/markets/` since): its addresses redirect (`dashboard_server`),
+#: its files are written no more and are removed (`paper.write_site(owned=)`)
+FORMER = ("index.html", "screener.html")
 
 
 def common_pages(root, *, rendered_ms: int) -> dict:
@@ -1171,14 +1174,11 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     for f in fiches:
         files[f"plan-{f['plan_id']}.html"] = render_plan(f, rendered_ms=rendered_ms, root=root,
                                                          marks=marks)
+    #: THE LATEST DETECTION'S PAGE LEADS TO MARKETS — `screener.html` is no page any more (Markets at `/markets/`,
+    #: 2026-11-18; the common pass wrote Markets over it since lot 2): its address redirects (`dashboard_server`)
     scans = [r for r in load_scans(root) if r.get("rules_version") == 3]
     if scans:
         r = max(scans, key=lambda x: x["decision_ms"])
-        plans = _plans_of(fiches).get(r["scan_id"])
-        by_id = {f["plan_id"]: f for f in fiches}
-        files["screener.html"] = shell("Markets", scan_body(
-            r, latest=True, plans=plans, fiches_by_id=by_id, root=root, marks=marks,
-            earlier=still_open(fiches, r)), rendered_ms)
         files[f"scan-{r['scan_id']}.html"] = SCREENER_OF_TODAY
     #: THE FROZEN UX (2026-10-05): the Screener is the home page, Positions moves
     #: to its own address, the search lists the strategy's markets.
@@ -1261,7 +1261,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: THE PLAN'S FORMER JOURNAL PAGE — Telegram's « View position » until
     #: 2026-10-06 — leads to its trade.
     for f in fiches:
-        files[f"fiche-{f['plan_id']}.html"] = ui.redirect(ui.page_href(f) or "/")
+        files[f"fiche-{f['plan_id']}.html"] = ui.redirect(ui.page_href(f) or "/" + ui.MARKETS)
     #: A MANUAL TRADE'S PAGE IS ITS ASSET'S (manual trade process mandate, revision 6, §0quinquies.7): its trade's
     #: address — Positions', the Journal's — leads there, its History on that trade
     for f in recos + ended:
@@ -1605,7 +1605,7 @@ def render_plan(f, *, rendered_ms: int, root=None, marks=None) -> str:
     trailing = f["trailing"]
     plus = _plus_2r_event(f)
     body = [
-        UI, '<a class="back sec" href="screener.html">‹ Markets</a>',
+        UI, '<a class="back sec" href="markets/">‹ Markets</a>',
         f'<div class="state"><b>PLAN · #{f["rank"]}</b>{_state_pill(f)}</div>',
         f'<div class="hero" style="padding-bottom:4px"><h1>{h(coin)} <span class="sec" '
         f'style="font-size:18px">LONG</span></h1></div>',

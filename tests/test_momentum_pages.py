@@ -150,10 +150,10 @@ def test_pages_are_json_free_and_escape_what_they_show():
 
 
 def test_the_dashboard_shows_the_screener_tab_only_once_the_page_exists():
-    assert "screener.html" not in dashboard.shell("Journal", "Journal", "", {
+    assert "markets/" not in dashboard.shell("Journal", "Journal", "", {
         "status": {"system": "online"}}, dashboard.context(rendered=T / 1000, driver_sha="x"))
     ctx = dashboard.context(rendered=T / 1000, driver_sha="x", screener=True)
-    assert 'href="screener.html"' in dashboard.shell("Journal", "Journal", "", {
+    assert 'href="markets/"' in dashboard.shell("Journal", "Journal", "", {
         "status": {"system": "online"}}, ctx)
 
 
@@ -197,5 +197,5 @@ def test_telegram_s_screener_link_opens_the_screener_of_today():
     old = dict(scan(), scan_id="us-2026-09-29", session="us", decision_ms=T - 2 * 86_400_000)
     v3 = dict(scan(), rules_version=3)
     files = render(old, v3)
-    assert files["scan-london-2026-10-02.html"] == ui.redirect("/")
+    assert files["scan-london-2026-10-02.html"] == ui.redirect("/markets/")
     assert "Rules v1" in files["scan-us-2026-09-29.html"]

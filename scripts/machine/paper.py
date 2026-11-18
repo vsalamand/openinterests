@@ -147,6 +147,11 @@ def _render_live(snap, paper_dir) -> None:
     #: THE PLAN PAGES AND THE SCREENER FOLLOW THEIR FICHE every minute (the
     #: trade, the trailing state, the live price) — with their Testnet trade.
     if live:
+        #: MARKETS AT `/markets/` (Vincent, 2026-11-18): the root's index.html and `screener.html` are no page any more
+        #: — their addresses redirect (`dashboard_server.former_section`) —, written no more and removed
+        for gone in mb_pages.FORMER:
+            fichiers.pop(gone, None)
+        owned = mb_pages.FORMER
         try:
             from openinterests.market import capture
             from openinterests.research.strategies import engine, trade_top, words
@@ -174,7 +179,7 @@ def _render_live(snap, paper_dir) -> None:
                                                       now_ms=int(maintenant * 1000)))
             #: THE STRATEGIES' PAGES ARE THIS RENDER'S (lot 4 review): one it no longer writes — a strategy deleted,
             #: an archived one's Builder — is removed; only after a render that succeeded
-            owned = strategy_pages.OWNED
+            owned = owned + strategy_pages.OWNED
         except Exception:                               # noqa: BLE001
             logging.getLogger(__name__).exception("strategies pages not rendered")
     with _timed("write"):

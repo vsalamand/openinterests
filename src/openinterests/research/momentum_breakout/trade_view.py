@@ -160,7 +160,7 @@ def header(f, status: str) -> str:
     from .market import BACK, market_name
     coin = f["instrument"]
     dex = f'<span class="dex">{h(coin.split(":")[0])}</span>' if ":" in coin else ""
-    return (f'<a class="backbtn" href="index.html" aria-label="Back">{BACK}</a><div class="dh"><div class="hrow">'
+    return (f'<a class="backbtn" href="{ui.MARKETS}" aria-label="Back">{BACK}</a><div class="dh"><div class="hrow">'
             f'{ui.logo(coin)}<div class="mid"><div class="name">{h(market_name(coin))}{dex}{ui.side_pill(f)}</div>'
             f'<div class="sub">{h(ui.strategy_name(f))}</div></div></div><div class="st">{status}</div></div>')
 

@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "91b114fdbc327eb88768d4676e8f93cfacbb9c46a0812079ce4c2978e1ea86b8",
-  "asset-empty": "91b114fdbc327eb88768d4676e8f93cfacbb9c46a0812079ce4c2978e1ea86b8",
-  "asset-history": "bc1021458ec76018f12b4ec41e97d85b46257ed73fb5d2179cd6dcb8b5930c5d",
-  "asset-order-on-the-book": "226211897e198da8c11cca974da7e5871c4a85ddcc17d046a5d37d04f390afdc",
-  "asset-position": "30cba225ee4306336a029f75a8987d867d0c5427418d7dcafafdb1e16ac6e765",
-  "asset-prepared": "91b114fdbc327eb88768d4676e8f93cfacbb9c46a0812079ce4c2978e1ea86b8"
+  "asset-confirm": "f93e780332af4c384d7124d10b70c8c506f019ebd8ca7a3256d988992f888fea",
+  "asset-empty": "f93e780332af4c384d7124d10b70c8c506f019ebd8ca7a3256d988992f888fea",
+  "asset-history": "f4cae41ccb556466ade74445767a9e2c314dbaaf6e0c7e6b85f1f8545a9e3f0a",
+  "asset-order-on-the-book": "bc00486faa7bc15df3e635aba96cc7c75a08883940ae4109e643ba73621b1a9f",
+  "asset-position": "a6eb8d3d42d9e63fe9c396c27245d886b7469c560955801f542f7444e9ec283d",
+  "asset-prepared": "f93e780332af4c384d7124d10b70c8c506f019ebd8ca7a3256d988992f888fea"
  },
  "validated": {
   "by": "Vincent",
@@ -506,6 +506,22 @@
   ],
   "from": "PR #1404 (UX-B2): screens 22 (connect_page), 02 (a visitor's asset page), 00b, and the 9 re-pinned pages; the scene's fix for B after the independent review",
   "head": "ecce886e",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "markets-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu pourras renommer ça en /markets »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1414, /index.html → /markets/",
+  "head": "79c605ce",
   "status": "validated by Vincent, 2026-11-18"
  }
 }
