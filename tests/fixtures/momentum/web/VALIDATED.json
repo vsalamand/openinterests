@@ -227,6 +227,7 @@
  },
  "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7",
  "states": {
+  "connect": "3a461c8d7518aa250c367e29b5c3fe23da23d149c33a406f6b29047f5e2a9eee",
   "journal": "acaac7d0d5753575c5e8f2c72bcfc7e645475594441c6d6fdcf6d87af95f4501",
   "performance": "0151f5b3b0ea5fb939eea8132261a8a0911de5f6cf48ffc0414b8bf1ce197d01",
   "plan-after-the-fill": "e2cd12db8d7df81fbffa4de9c969750a9c354bacf32501e0987129d54ba58297",
@@ -240,8 +241,8 @@
   "profile-notifications-close": "c8d4c84f8d2b20e7f5bc26a11970439207fcd1d7c76aa30a16cec660aac9684e",
   "profile-notifications-times": "db599ae6b2a8d352595f0c66e6bac7d19b1843f91250ca991d46d28eb102b46a",
   "scan-0600": "6988734cf7493e59280a2d93798af8e863f7c2ed0de46cde5a91391bedc41030",
-  "screener-0601": "e4f7696e37cf6600d10ecea14552776b60ad076aa7d8415c266fc2297ac88559",
-  "screener": "a1af1971c501a899970020ea666023797271b02fec0f190dd36ae573ca6a5a6b",
+  "screener-0601": "88fe48df04c0ea0d1b1465f08a5f2739fdc627c9ff09473751ade4e708c9d234",
+  "screener": "42b9de55bf9429a7055c2a9123e060b1ac18d2597fd5b65ec5763a506173b417",
   "search": "facfded0371c105a149fb1df0352b39c4af239149a9502b77406f177c1bdec26",
   "trade-closed": "cc403a4b737c1ce8317af36ff588b986685aa29834e50966afd74ff1018db2fa"
  },
@@ -777,6 +778,19 @@
   ],
   "from": "PR #1409, /strategies/ → /watchlist/",
   "head": "597504f4",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "a5-l4-connect-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« Le reste est OK pour moi après les correctifs »",
+  "pages": [
+   "connect",
+   "screener",
+   "screener-0601"
+  ],
+  "from": "PR #1404 (UX-B2): screens 22 (connect_page), 02 (a visitor's asset page), 00b, and the 9 re-pinned pages; the scene's fix for B after the independent review",
+  "head": "ecce886e",
   "status": "validated by Vincent, 2026-11-18"
  }
 }
