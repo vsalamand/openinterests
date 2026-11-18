@@ -795,9 +795,10 @@ class Trading:
             if not own.put(new, was=seq):
                 return 409, {"say": ONE_AT_A_TIME}, []
             seq = new
-        if seq is None and now <= own.lone():
-            #: THE FIRST LEVERAGE GIVEN TO SIGN, ITS SIGNATURE ALIVE (`hold_lone`): the gesture waits for it
-            return 200, {"wait": max(own.lone() - now, 1)}, []
+        held = own.lone(now) if seq is None else 0
+        if held:
+            #: A FIRST LEVERAGE GIVEN TO SIGN, ITS SIGNATURE ALIVE (`hold_lone`): the gesture waits for the last of them
+            return 200, {"wait": max(held - now, 1)}, []
         if seq is None:
             seq, why = self._begin(account, coin, gesture, quote, own, now, gid)
             if seq is None:
@@ -1021,7 +1022,7 @@ class Trading:
             #: GIVEN, IT HOLDS THE ACCOUNT (Codex adversarial re-pass on 9b65e7be): no gesture begins until its nonce is
             #: spent by our relay or its expiry is past — its signature never lands on a position opened meanwhile
             if held != (p["action"]["leverage"], p["action"]["isCross"]) \
-                    or not self._state(p["account"]).hold_lone(p["end"] + GRACE_MS):
+                    or not self._state(p["account"]).hold_lone(ident, p["end"] + GRACE_MS, now_ms=self._ms()):
                 return 404, {"say": "Not prepared."}, cors
         return 200, {"account": p["account"], "agent": p["agent"], "action": p["action"], "nonce": p["nonce"],
                      "expiresAfter": p["end"], "isMainnet": self.net == "mainnet"}, cors
@@ -1049,7 +1050,7 @@ class Trading:
                                  "expiresAfter": p["end"]}, account)
         if not isinstance(sent, dict) or sent.get("status") != "ok":
             return 409, {"say": "Refused by Hyperliquid."}, []
-        own.hold_lone(None)                              # accepted: its nonce spent, the signature dead — the account free
+        own.release_lone(body.get("id"))                 # accepted: its nonce spent, its signature dead — its hold alone
         if self._leverage(account, p["coin"])[1:] != held:
             return 502, {"say": "Unavailable.", "unknown": True}, []
         return 200, {"ok": True}, []

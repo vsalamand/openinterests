@@ -172,9 +172,34 @@ def test_i1_the_hold_and_a_sequence_exclude_each_other_in_one_write(tmp_path):
     own_ = ST.State(tmp_path, A, "testnet")
     seq = dict(SQ.entry({"coin": "AVAX", "long": True, "qty": "1", "limit": "10", "stop": "9", "target": "12",
                          "leverage": 3, "quote": "q"}, 0), gid="a" * 32)
-    assert own_.hold_lone(1_000)
+    assert own_.hold_lone("a" * 32, 1_000, now_ms=0)
     assert not own_.begin(seq, 1_000) and own_.sequence() is None
-    assert own_.begin(seq, 1_001) and not own_.hold_lone(5_000) and own_.lone() == 1_000
+    assert own_.begin(seq, 1_001) and not own_.hold_lone("b" * 32, 5_000, now_ms=1_001)
+    assert own_.lone(now_ms=0) == 1_000
+
+
+def test_i1_each_standalone_leverage_given_holds_on_its_own(s):
+    """Security review of b971b164 (two MEDIUM): one hold for the account — the first relay accepted released it while a
+    second leverage given was still alive, and a later hold overwrote an earlier one. Each given holds by its own id:
+    relaying one frees only it; the account is free once none is alive."""
+    first, second = (call(s, RL.PREPARE_PATH, {"coin": "AVAX"})[1]["id"] for _ in range(2))
+    assert fetch(s, first)[0] == 200
+    s.clock_.t += 5
+    assert fetch(s, second)[0] == 200
+    assert call(s, RL.RELAY_PATH, {"id": second, "signature": sign(s, second)})[:2] == (200, {"ok": True})
+    status, x, _h = call(s, RL.PREPARE_PATH, ENTER)
+    assert status == 200 and 0 < x["wait"] <= 21_000 and own(s).sequence() is None    # the first still alive
+    s.clock_.t += 22                                           # past the first one's expiry and grace
+    assert call(s, RL.PREPARE_PATH, ENTER)[1].get("id")
+
+
+def test_i1_a_later_shorter_hold_never_shortens_an_earlier_one(tmp_path):
+    from openinterests.orders import state as ST
+    own_ = ST.State(tmp_path, A, "testnet")
+    assert own_.hold_lone("a" * 32, 9_000, now_ms=0) and own_.hold_lone("b" * 32, 2_000, now_ms=0)
+    assert own_.lone(now_ms=3_000) == 9_000 and own_.lone(now_ms=1_000) == 9_000      # the latest alive
+    own_.release_lone("a" * 32)
+    assert own_.lone(now_ms=3_000) == 0 and own_.lone(now_ms=1_000) == 2_000
 
 
 def test_i1_a_standalone_leverage_relayed_frees_the_account_at_once(s):
