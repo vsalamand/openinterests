@@ -136,7 +136,7 @@ def test_a_limit_rests_unfilled_fills_in_two_parts_page_closed_and_a_cancelled_o
     assert J.reconcile(tmp_path, A, NET, now_ms=at2 + 90_000, read=hl)[f"AVAX@{at2}"]["status"] == J.NOT_FILLED
 
 
-def test_a_close_and_a_reopen_in_one_millisecond_stay_two_trades_and_an_unserved_history_is_never_not_filled(tmp_path):
+def test_fills_in_one_millisecond_never_merge_two_trades_and_an_unserved_history_is_never_not_filled(tmp_path):
     """Codex adversarial review of ca5a0f84: fills ordered by where each starts, never by a sort; history unknown."""
     hl = Hyperliquid()
     enter(tmp_path, A), enter(tmp_path, A, at=AT + 1)
@@ -150,7 +150,16 @@ def test_a_close_and_a_reopen_in_one_millisecond_stay_two_trades_and_an_unserved
                    fill("AVAX", "A", "7.2", "1.74", "1.74", OPEN_MS, 2, "0.01")]
     got = J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)
     for k in (f"AVAX@{AT}", f"AVAX@{AT + 1}"):
-        assert got[k]["status"] == J.RECONCILED and len(set(got[k]["tids"]) & {1, 3}) == len(set(got[k]["tids"]) & {2, 4}) == 1
+        #: TWO CLOSES ALIKE IN ONE MILLISECOND: each trade its own entry, never both, never a figure
+        assert got[k]["status"] == J.TO_RECONCILE and len(got[k]["tids"]) == 1 and got[k]["missing"] == "ambiguous"
+    #: Codex adversarial re-pass of ee9d5f6a: a fill that turns the position, two that could come next — never figures
+    for n, (coin, end, xs) in enumerate((("BTC", "turned", [fill("BTC", "A", "110", "2", "1", OPEN_MS, 6, "0.1")]),
+                                         ("ETH", "ambiguous", [fill("ETH", "A", "110", "0.5", "1", OPEN_MS, 7, "0.1"),
+                                                               fill("ETH", "B", "110", "0.5", "0.5", OPEN_MS, 8, "0.1"),
+                                                               fill("ETH", "A", "110", "1", "1", OPEN_MS, 9, "0.1")]))):
+        hl.fills[A] += [fill(coin, "B", "100", "1", "0.0", OPEN_MS, 10 + n, "0.1", enter(tmp_path, A, coin))] + xs
+        got = J.reconcile(tmp_path, A, NET, now_ms=LATER + 120_000 * (n + 1), read=hl)[f"{coin}@{AT}"]
+        assert got["status"] == J.TO_RECONCILE and got["missing"] == end and "pnl_usd" not in got
     unserved = J._judge({"at": AT}, [], False, live=False, fresh=True, funding=None, complete_ms=AT + 1, now_ms=LATER)
     assert unserved["status"] == J.UNFILLED
 

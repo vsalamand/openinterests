@@ -63,7 +63,8 @@ def _save(root, account: str, net: str, got: dict) -> None:
 def _segment(t: dict, rows: list, taken: set) -> tuple:
     """`(its fills, flat again)`: from its entry's, each next fill the one that starts where the last left the position
     (Codex adversarial review of ca5a0f84: never an order of fills in one millisecond), until flat — or turned. A fill
-    missing breaks the chain: open, never flat."""
+    missing breaks the chain: open, never flat. Two fills that could come next in one millisecond (`ambiguous`), or a fill
+    that turns the position (`turned`): its end said, never its figures (Codex adversarial re-pass of ee9d5f6a)."""
     side, cloid = ("B" if t["long"] else "A"), t.get("cloid") or (t.get("cloids") or {}).get("entry")
     mine = [x for x in rows if x["coin"] == t["coin"] and x["tid"] not in taken]
     x = next((x for x in mine if int(x["time"]) >= int(t["at"]) - SKEW_MS and D(str(x["startPosition"])) == 0
@@ -73,9 +74,12 @@ def _segment(t: dict, rows: list, taken: set) -> tuple:
         out.append(x)
         pos += D(str(x["sz"])) if x["side"] == "B" else -D(str(x["sz"]))
         if pos == 0 or (pos > 0) != t["long"]:
-            return out, True
-        x = next((y for y in mine if y not in out and int(y["time"]) >= int(out[-1]["time"])
-                  and D(str(y["startPosition"])) == pos), None)
+            return out, True if pos == 0 else "turned"
+        nxt = [y for y in mine if y not in out and int(y["time"]) >= int(x["time"]) and D(str(y["startPosition"])) == pos]
+        nxt = [y for y in nxt if int(y["time"]) == min(int(z["time"]) for z in nxt)]
+        if len(nxt) > 1:
+            return out, "ambiguous"
+        x = nxt[0] if nxt else None
     return out, False
 
 
@@ -89,6 +93,8 @@ def _judge(t: dict, xs: list, flat: bool, *, live: bool, fresh: bool, funding, c
     if not flat:
         return dict(out, status=OPEN)
     exit_ms = max(int(x["time"]) for x in xs)
+    if flat is not True:
+        return dict(out, exit_ms=exit_ms, status=TO_RECONCILE, missing=flat)
     missing = ("hip3_funding" if ":" in t["coin"] else "history" if complete_ms and complete_ms > int(t["at"])
                else "funding" if funding is None or exit_ms > now_ms - SETTLE_MS else None)
     res = testnet.net_result(xs, None if missing else funding, coin=t["coin"], stop=t["stop"], short=not t["long"])
