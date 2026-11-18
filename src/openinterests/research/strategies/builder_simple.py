@@ -64,7 +64,7 @@ def fields_of(base: "dict | None") -> dict:
 
 
 def page(root, ident: "str | None", base: "dict | None", *, name: str = "", active: bool = False,
-         back: str = "strategies/library/", version: "int | None" = None) -> str:
+         back: str = "watchlist/library/", version: "int | None" = None) -> str:
     from . import picker
     data = {"id": ident, "name": name, "active": active, "version": version, "fields": fields_of(base),
             "families": families(),
@@ -319,7 +319,7 @@ el("bcancel").onclick=function(){location.href="/"+D.back;};
 el("bsave").onclick=function(){if(el("bsave").disabled)return;var id=D.id||NAME.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);status("Saving…");
   fetch("/api/strategies/"+id+"/simple",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
    body:JSON.stringify({name:NAME,fields:F,"new":!D.id,auto:!TYPED,active:ACTIVE,base:D.version,base_active:D.id?INIT.ACTIVE:null},function(k,v){return k==="_new"?undefined:v;})}).then(function(r){return r.json().then(function(j){
-   if(r.status!==200)return status("Not saved: "+(j.say||"nothing written"),true);location.href="/strategies/"+j.id+"/";});})
+   if(r.status!==200)return status("Not saved: "+(j.say||"nothing written"),true);location.href="/watchlist/"+j.id+"/";});})
   .catch(function(){status("Not saved",true);});};
 auto();render();})();</script>"""
 

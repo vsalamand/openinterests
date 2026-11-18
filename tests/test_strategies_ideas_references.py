@@ -29,8 +29,8 @@ def states(tmp_path, parts=None) -> dict:
     if parts is not None:
         parts.update({"strategies-ideas": part(tmp_path / "day"), "strategies-ideas-empty": part(tmp_path / "empty"),
                       "strategies-library": part(tmp_path / "day")})
-    return {"strategies-ideas": day["strategies/index.html"], "strategies-ideas-empty": empty["strategies/index.html"],
-            "strategies-library": day["strategies/library/index.html"]}
+    return {"strategies-ideas": day["watchlist/index.html"], "strategies-ideas-empty": empty["watchlist/index.html"],
+            "strategies-library": day["watchlist/library/index.html"]}
 
 
 def test_each_surface_reads_as_its_reference(tmp_path):

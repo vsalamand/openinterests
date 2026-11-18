@@ -271,6 +271,8 @@ ORDER_PATH_SUITES = [
     "tests/test_fresh_environment.py",
     #: EVERY ROUTE ANSWERS ONLY FOR ITS REQUEST'S ACCOUNT, THE STATIC ACCOUNT PAGES WITH THEM (plan A2, lot L3)
     "tests/test_account_routes.py",
+    #: THE WATCHLIST'S ADDRESSES, ITS FORMER ONES REDIRECTED BY PREFIX BEFORE ANY LOOKUP (Vincent, 2026-11-18)
+    "tests/test_watchlist_addresses.py",
     #: THE ACCOUNT'S PART OF A COMMON PAGE, ITS OWN REQUEST'S (plan A3, lot 1)
     "tests/test_account_part.py",
     #: THE PAGES' READS COUNTED PER NETWORK, NEVER WAITED FOR (plan A3, lot 4a)
@@ -6732,8 +6734,14 @@ ORDER_PATH_MUTATIONS = [
      "new": """        if _session_mode() and self._site_file().startswith(("portfolio/", "trade/")):"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "A3 lot 2: a strategy's page, an account's, served to anyone in session mode beside the common pages",
-     "old": """                    r"|strategies/library/index\\.html")""",
-     "new": """                    r"|strategies/library/index\\.html|strategies/[a-z0-9-]+/index\\.html")"""},
+     "old": """                    r"|watchlist/library/index\\.html")""",
+     "new": """                    r"|watchlist/library/index\\.html|watchlist/[a-z0-9-]+/index\\.html")"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "Watchlist addresses: a former address judged as written, an earlier render's file reached by another spelling",
+     "old": """    if head.lower() != FORMER_SECTION:
+        return None""",
+     "new": """    if not handler.path.startswith("/" + FORMER_SECTION):
+        return None"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a misspelled account mode serves the dashboard as single, every page to anyone",
      "old": """    if got not in ("single", SESSION):

@@ -40,7 +40,7 @@ LIVE = (("markets", "", None), ("markets-filters", "", "filters"), ("asset-btc",
         ("asset-btc-stop", "asset/btc/", "stop"), ("search", "search.html", None), ("portfolio", "portfolio/", None),
         ("portfolio-menu", "portfolio/", "menu"), ("journal", "portfolio/journal/", None),
         ("risk", "portfolio/risk/", None), ("set-q1", "portfolio/risk/set/?q=1", None),
-        ("library", "strategies/library/?followed=1", None), ("settings", "portfolio/settings/", None),
+        ("library", "watchlist/library/?followed=1", None), ("settings", "portfolio/settings/", None),
         ("notifications", "profile/notifications/", None))
 FROZEN_MS = 1_794_300_000_000
 SITE = "http://oi.test/"

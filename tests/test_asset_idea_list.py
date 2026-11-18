@@ -132,7 +132,7 @@ def test_opened_from_markets_the_left_keeps_its_markets_column_and_the_same_card
 
 
 def test_opened_from_ideas_strategies_stays_lit():
-    assert '<a class="on" href="strategies/">Watchlist</a>' in _page(idea="btc-short")
+    assert '<a class="on" href="watchlist/">Watchlist</a>' in _page(idea="btc-short")
 
 
 def test_the_list_s_signature_says_the_follows_its_filters_read():
