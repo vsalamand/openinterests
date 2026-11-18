@@ -239,7 +239,7 @@ def test_the_minute_s_render_removes_the_strategy_pages_it_no_longer_writes_and_
     assert all((site / k).read_text() == v for k, v in others.items())                  # never anything else
     #: ONLY AFTER A RENDER OF STRATEGIES THAT SUCCEEDED (scripts/machine/paper.py)
     text = (ROOT / "scripts/machine/paper.py").read_text()
-    assert text.index("owned = strategy_pages.OWNED") < text.index('exception("strategies pages not rendered")')
+    assert text.index("owned = owned + strategy_pages.OWNED") < text.index('exception("strategies pages not rendered")')
     assert "dashboard.write_site(fichiers, site, owned=owned)" in text
 
 

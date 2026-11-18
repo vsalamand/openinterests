@@ -37,7 +37,7 @@ def test_the_scene_serves_the_pages_the_desk_and_its_events_labelled(tmp_path, s
     port, api = _free(), _free()
     server = serve(js, port, api)
     try:
-        code, home = _http(port, "/")
+        code, home = _http(port, "/markets/")
         assert code == 200 and "TEST SCENE" in home
         #: THE IMMEDIATE ENTRY AND A, ON MARKETS: in what its columns draw from — the page everybody's, its rows drawn at
         #: the account's view once its part is in place (plan A3, lot 2)

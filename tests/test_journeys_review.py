@@ -177,7 +177,7 @@ def test_a_phone_s_choice_stays_on_reload(tmp_path, browser):
     from tests.test_markets_columns_browser import Scene, _open
     from tests.test_markets_views import BASES, CAP, FACTS
     scene = Scene(tmp_path, kept=False)
-    (scene.site / "index.html").write_text(ui.shell("Markets", "Markets", columns.board(
+    (scene.site / "markets" / "index.html").write_text(ui.shell("Markets", "Markets", columns.board(
         CAP, bases=BASES, extra=FACTS, config=columns.load(scene.root), ideas=IDEAS, strategies=STRATS)))
     p = _open(browser, scene.serve(), width=400)
     shown = lambda: p.evaluate("document.querySelector('.rd.ph').dataset.col")      # noqa: E731

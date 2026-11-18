@@ -117,8 +117,9 @@ def test_the_script_draws_the_column_as_the_server_at_each_timeframe(tmp_path):
             files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, config=columns.load(self.root),
                              extra=EXTRA)
             for k, v in files.items():
+                (self.site / k).parent.mkdir(parents=True, exist_ok=True)
                 (self.site / k).write_text(v)
-            return files["index.html"]
+            return files["markets/index.html"]
 
     with pw.sync_playwright() as play:
         b = play.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM")

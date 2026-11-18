@@ -726,7 +726,7 @@ def pair_page(rendered_ms: int) -> str:
             '<p class="note">No sign-in is needed: every browser that opens the dashboard '
             + ('decides there. Testnet orders only: Mainnet is never decided here.</p>' if _said() == "Testnet"
                else 'decides there.</p>')
-            + '<a class="back sec" href="index.html">Positions ›</a><div class="tail"></div>')
+            + f'<a class="back sec" href="{ui.MARKETS}">Positions ›</a><div class="tail"></div>')
     return pages.shell("Sign in", body, rendered_ms)
 
 
@@ -735,7 +735,7 @@ def plan_page(f, *, rendered_ms: int, candles=(), mark=None, network=None) -> st
     from . import pages
     coin = f["instrument"]
     p = position(f, mark) if open_trade(f) or f["execution"].get("declared") else None
-    body = [pages.UI, CSS, '<a class="back sec" href="screener.html">‹ Markets</a>',
+    body = [pages.UI, CSS, f'<a class="back sec" href="{ui.MARKETS}">‹ Markets</a>',
             f'<div class="state"><b>PLAN · #{number_of(f)}</b>{pill(f)}</div>',
             f'<div class="hero" style="padding-bottom:10px"><h1>{h(coin)} <span class="sec" '
             f'style="font-size:18px">LONG</span></h1></div>',

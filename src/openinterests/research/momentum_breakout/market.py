@@ -922,7 +922,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                                       perps=perps(values, before=(oi_24h or {}).get(coin)), base=_base(f),
                                       price=price, funding=order_funding.view(funding_rates, f, n), net=net)
         return ui.shell(f"{ui.short(coin)} plan", "Markets", _live(body, coin, net), tabs=False)
-    body = (head(coin, price, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
+    body = (head(coin, price, back=ui.MARKETS, strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + again_block(f, n, summary)
             + plan_block(f, n=n, grey=grey) + "</div></div>" + criteria(f, now=now))
@@ -1101,7 +1101,7 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
                                         perps=perps(values, before=(oi_24h or {}).get(coin)),
                                         net=provisional_net(pos, hl, orders, known), facts=facts)
         return ui.shell(f"{ui.short(coin)} position", "Portfolio", _live(body, coin, net_tag()), tabs=False)
-    body = (head(coin, mark, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
+    body = (head(coin, mark, back=ui.MARKETS, strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + position_block(f, pos, hl, orders, coin=coin)
             + "</div></div>" + criteria(f, now=now))
@@ -1174,5 +1174,5 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
         href = ui.page_href(f)
         if href:
             files[f"plan-{f['plan_id']}.html"] = ui.redirect(href)
-            files.setdefault(ui.file_of(href), ui.redirect("/"))
+            files.setdefault(ui.file_of(href), ui.redirect("/" + ui.MARKETS))
     return files

@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "c6255dc8a62f48b57a1758f9620bcdf34c3542a1a190e27599cd4cdcb465ecc6",
-  "playbook-builder": "093003c3cc94d8324a231ff071b0a15865bfec22cd77ba2f526124030d487513",
-  "playbook-fiche": "adaa2f872f3bab96da15828de5e1ac95138f3a2265d2a35a6faedf0b9647865d",
-  "playbook-new": "ec0a64cd1a03ba3afa50de79541bb1eb5c31b001050e277462085d14f5dab975",
+  "library-list": "eba323fac00ca2b1680564f516f7696c7dbbe5ef61977bb4a7bd1048108185f2",
+  "playbook-builder": "1d851f486bb043df72b2190e65280cdd90dad2fdf7d47c8046779a6dfce2e4e3",
+  "playbook-fiche": "3f2a4d14c60d317b6aa953d2b92a57ca0e7fdb10b194bce9549cd47597208506",
+  "playbook-new": "da567c7e8d2c9fd866b2a9b8fd61c36949d2844fdd414f27300f212d41181ec1",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -213,6 +213,20 @@
   ],
   "from": "PR #1409, /strategies/ → /watchlist/",
   "head": "597504f4",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "markets-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu pourras renommer ça en /markets »",
+  "pages": [
+   "library-list",
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "PR #1414, /index.html → /markets/",
+  "head": "79c605ce",
   "status": "validated by Vincent, 2026-11-18"
  }
 }

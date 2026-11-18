@@ -127,13 +127,13 @@ def states(root) -> dict:
     #: the minute's render writes it — no plan, no scan, no Watching (A4)
     #: EVERYBODY'S PAGES (plan A3, lot 2): rendered at the product's setting, the account's part beside them (`parts`)
     common = ui.pages([], capture=capture, now_ms=NOW, held={}, config=columns.default(), common=True)
-    screener = common["index.html"]
+    screener = common["markets/index.html"]
     #: A PERSONAL ADDRESS WITHOUT A SESSION (plan A5, lot L4; mockup UX-B1 22, validated by Vincent in UX-B2): the
     #: page's frame, empty, the Connect window opened by its script — the file the render writes for the 401
     connect = common[ui.CONNECT_FILE]
     screener_0601 = ui.pages([], now_ms=1791086460000, held={}, config=columns.default(), common=True,
                              capture=dict(capture, ctx={"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866",
-                                                                 "11820334.36"]}))["index.html"]
+                                                                 "11820334.36"]}))["markets/index.html"]
     search = ui.shell("Search", "Markets", ui.search_body(FICHES, capture=capture, now_ms=NOW), common=True)
     scan = pages.shell("Scan", pages.scan_body(
         SCAN_04, latest=False, plans={"AAVE": AAVE["plan_id"]},
@@ -307,4 +307,4 @@ def test_the_live_render_keeps_the_testnet_trade_on_the_plan_page(root, monkeypa
     assert 'class="held' in page and "+0.3R" in page
     #: TELEGRAM'S FORMER « View position » (the reference follow's page) leads to the trade
     assert 'url=/trade/3"' in files[f"fiche-{AAVE['plan_id']}.html"]
-    assert "screener.html" in files
+    assert "markets/index.html" in files

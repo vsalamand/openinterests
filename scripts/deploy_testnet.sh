@@ -18,7 +18,8 @@ VPS="${OI_VPS:?set OI_VPS=user@host (kept in .claude/settings.local.json env, ne
 REMOTE_DIR="${OI_VPS_REPO:-/root/openinterests}"
 SERVICES=(openinterests-momentum-trader openinterests-approval openinterests-admin openinterests-dashboard
           openinterests-momentum-follow openinterests-strategy-editor)
-PAGES=("" "portfolio/" "portfolio/risk/" "asset/btc/" "api/profile/steps")
+#: MARKETS AT ITS ADDRESS (2026-11-18): `/markets/` answers 200; the root its permanent redirect there, checked below
+PAGES=("markets/" "portfolio/" "portfolio/risk/" "asset/btc/" "api/profile/steps")
 ssh_vps() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$VPS" "$@"; }
 
 cd "$(git rev-parse --show-toplevel)"
@@ -57,7 +58,8 @@ ssh_vps "set -o pipefail; cd $REMOTE_DIR && OI_ALERT_STATE=/var/lib/openinterest
 
 for p in "${PAGES[@]}"; do
   code=000
-  for _ in 1 2 3 4 5 6; do
+  #: up to two minutes: a page the dashboard renders each minute (Markets' first render at its address) has its time
+  for _ in $(seq 24); do
     code=$(ssh_vps "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/$p" || echo 000)
     [ "$code" = 200 ] && break
     sleep 5
@@ -65,4 +67,8 @@ for p in "${PAGES[@]}"; do
   echo "/$p $code"
   [ "$code" = 200 ] || { echo "refused: /$p answers $code"; exit 1; }
 done
+#: THE ROOT, A BOOKMARK'S AND THE SSH TUNNEL'S HABIT, LEADS TO MARKETS: a 301 to /markets/
+root=$(ssh_vps "curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1:8787/" || echo 000)
+echo "/ $root"
+[ "$root" = "301 http://127.0.0.1:8787/markets/" ] || { echo "refused: / answers $root, not 301 to /markets/"; exit 1; }
 echo "serving $(ssh_vps "git -C $REMOTE_DIR rev-parse --short HEAD")"

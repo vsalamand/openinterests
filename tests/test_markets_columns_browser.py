@@ -57,8 +57,9 @@ class Scene:
         files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, config=columns.load(self.root),
                          extra=FACTS)
         for k, v in files.items():
+            (self.site / k).parent.mkdir(parents=True, exist_ok=True)
             (self.site / k).write_text(v)
-        return files["index.html"]
+        return files["markets/index.html"]
 
     def serve(self):
         scene = self
@@ -99,7 +100,7 @@ class Scene:
         s.close()
         self.server = ThreadingHTTPServer(("127.0.0.1", port), H)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        return f"http://127.0.0.1:{port}/index.html"
+        return f"http://127.0.0.1:{port}/markets/"
 
 
 @pytest.fixture
@@ -268,7 +269,7 @@ def test_an_open_menu_is_never_closed_by_the_minute(tmp_path, browser):
     p.click('[data-col="1"] [data-act="menu"]')
     p.wait_for_selector(".cpop")
     _settled(p)
-    index = scene.site / "index.html"
+    index = scene.site / "markets" / "index.html"
     index.write_text(index.read_text().replace('<div class="board">', '<div class="board"><!-- the next minute -->', 1))
     p.clock.run_for(62_000)
     p.wait_for_timeout(800)
