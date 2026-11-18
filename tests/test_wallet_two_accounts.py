@@ -52,7 +52,8 @@ def scene(tmp_path, monkeypatch, sdk_types):
     #: — A's path stays the trader's (independent review of UX-B2: B was left without a ticket nor Portfolio)
     from openinterests.orders import relay
     from tests.test_orders_relay import Hyperliquid
-    s.desk.trading = relay.Trading(s.desk.service._momentum, net="testnet", signer=origin, hl=Hyperliquid(), desk=s.desk)
+    hl = Hyperliquid()
+    s.desk.trading = relay.Trading(s.desk.service._momentum, net="testnet", signer=origin, hl=hl, desk=s.desk)
     server = W.serve(s.desk, api)
     dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),
                              "--port", str(port), "--api", str(api), "--strategies", "9"], env={**os.environ, **env})
@@ -62,7 +63,7 @@ def scene(tmp_path, monkeypatch, sdk_types):
             break
         except OSError:
             time.sleep(0.1)
-    yield types.SimpleNamespace(origin=origin, table=s.desk.signin)
+    yield types.SimpleNamespace(origin=origin, table=s.desk.signin, hl=hl, browser_reads=[])
     dash.terminate()
     server.shutdown()
 
@@ -84,6 +85,9 @@ def _context(browser, scene, accounts, width=1280):
     c.add_init_script("if (!localStorage.getItem('fw')) localStorage.setItem('fw', %s);"
                       % json.dumps(json.dumps({"accounts": accounts})))
     c.route(re.compile(rf"^(?!{re.escape(scene.origin)}).*"), lambda r: r.abort())
+    #: A SIGNED ACCOUNT'S VIEW READ BY ITS BROWSER (trading plan, lot L5): Hyperliquid's double answers it
+    from tests.test_orders_enable_journey import INFO, _hl
+    c.route(INFO, lambda r: _hl(scene, r))
     c.expose_function("oiFakeSign", lambda text, addr: scene.table.sign(text, addr))
     c.add_init_script(FAKE_WALLET_JS)
     return c

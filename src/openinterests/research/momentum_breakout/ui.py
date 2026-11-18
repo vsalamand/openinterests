@@ -1210,8 +1210,10 @@ function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),
   var W=window.oiUI&&window.oiUI.waiting?window.oiUI.waiting("Sending to Hyperliquid…"):null;
   //: THE GESTURE TIMED IN THE CONSOLE (the Testnet rehearsal of 2026-11-18): its steps, then the view read and drawn
   var t0=performance.now(),t1=0,ms=function(a,b){return Math.round(b-a);};
-  //: NO READ DRAWN FROM ITS FIRST STEP ON — the wallet's module loaded: unloaded, nothing runs and nothing is held
-  window.oiWalletLoad(function(){if(S)S.start();window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price,extra)
+  //: NO READ DRAWN FROM THE PRESS ON (lot L5: a position followed every five seconds, a read answered while the wallet's
+  //: module loads drew the block over the button's wait); unloaded, nothing runs and the reads are drawn again
+  if(S)S.start();
+  window.oiWalletLoad(function(){window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price,extra)
     //: ITS FAILURE IN THE PRODUCT'S WORDS (the server's `say`), never a developer's text; no usable key: « Enable trading »
     .then(function(t){return t;},function(e){return e&&e.enable?{enable:true}:{no:e&&e.say||"Not done"};}).then(function(t){
       t1=performance.now();
@@ -1222,7 +1224,7 @@ function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),
           ms(t0,t2)+" ms");back();
         if(t&&t.enable){if(W)W.drop();return toEnable(P.dataset.coin);}
         say(t&&t.no?t.no:t||(gesture==="enter"?"Order placed":""),W);if(window.oiNoStop)window.oiNoStop();});},
-    function(){if(W)W.drop();back();});
+    function(){if(W)W.drop();back();if(S)S.end();});
   function back(){P.removeAttribute("aria-busy");
     if(g.isConnected){g.classList.remove("oiwait");if(!row)g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}}}
 //: CLOSE, ITS REVIEW FIRST, as today's (its rows the server's, `data-oi-close`)
