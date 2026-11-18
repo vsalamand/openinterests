@@ -58,7 +58,8 @@ jobs:
           # lorsqu'une PR affecte leur périmètre ») : la reprise et la frontière des campagnes de mutations, la passe
           # des faits de Markets simulée heure par heure. Hors de leur périmètre, la PR ne les paie pas ; la voie
           # nocturne (browser-nightly.yml, job `heavy`) les joue chaque nuit sur main. Un relancement à la main
-          # (`workflow_dispatch`) les joue toujours.
+          # (`workflow_dispatch`) les joue, SAUF en voie documentaire : relancée sur une branche dont le diff contre
+          # main ne touche que des documents, la voie ne joue aucun test, lourds compris (étape suivante).
           HEAVY=no
           if [ "${{ github.event_name }}" != "pull_request" ] || grep -qE \
             '^(scripts/mutate_execution\.py|scripts/devbox/|src/openinterests/research/machine/|tests/test_mutation_|scripts/machine/markets_facts\.py|src/openinterests/market/|src/openinterests/research/momentum_breakout/(candles|columns)\.py|tests/markets_facts_simulation\.py|tests/test_markets_facts_|tests/conftest\.py|pyproject\.toml|\.github/workflows/)' \
