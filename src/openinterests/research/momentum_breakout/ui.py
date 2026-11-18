@@ -1117,24 +1117,31 @@ var DONE=["Closed","Cancelled","Stop set","Stop updated","Target updated","Order
 function say(t){if(t&&window.oiUI&&window.oiUI.toast)window.oiUI.toast(DONE.indexOf(t)>=0,t,"");}
 var BUSY={enter:"Placing order…",close:"Closing…",cancel:"Cancelling…",stop:"Setting stop…"};
 //: THIS BROWSER'S KEY (trading plan rev. 2 §3: « a second browser enabling trading replaces the first browser's agent »;
-//: mandate §5): the server records the account enabled, yet the key lives in ONE browser's signer. Asked at the ticket's
-//: first drawing, and at every gesture before anything is prepared (`oiWallet.keyed`, `run`): none here, or not the agent
-//: recorded — the ticket's « Place order » is « Enable trading », its sheet 03 approving a new key (as the server's own
-//: drawing, `asset_page`: the same button, in the same place); every redraw of the ticket keeps it so until enabled here.
-//: Unanswered: the ticket as drawn, each gesture checking again
-var NOKEY=false,ASKED=false;
-function enableShown(){[].forEach.call(document.querySelectorAll('#oiprep[data-signed] [data-go="place"]'),function(b){
+//: mandate §5): the server records the account enabled, yet the key lives in ONE browser's signer. Asked when the ticket
+//: is drawn — again at a redraw past 15 s, at the page's return —, and at every gesture before anything is prepared
+//: (`oiWallet.keyed`, `run`): none here, or not the agent recorded — the ticket's « Place order » is « Enable trading »,
+//: its sheet 03 approving a new key (as the server's own drawing, `asset_page`: the same button, in the same place).
+//: UNKNOWN IS NEVER « PLACE ORDER » (Codex adversarial review of 4024ae92): the press unseen, its place kept, until the
+//: first answer; unanswered, shown — each gesture checks again. Only the latest answer counts
+var NOKEY=null,SEQ=0,AT=0,INFL=0,HT=document.documentElement,PL='#oiprep[data-signed] [data-go="place"]';
+(function(){var s=document.createElement("style");s.textContent="html:not(.oi-keyed) "+PL+"{visibility:hidden}";
+  document.head.appendChild(s);})();
+function enableShown(){[].forEach.call(document.querySelectorAll(PL),function(b){
   var w=b.closest(".decide"),y=w&&w.querySelector(".why");if(y)y.remove();b.setAttribute("data-go","enable");
   b.removeAttribute("data-quote");b.disabled=false;b.textContent="Enable trading";});}
-function keyed(){if(ASKED)return;ASKED=true;window.oiWalletLoad(function(){window.oiWallet.keyed().then(function(ok){
-    NOKEY=!ok;if(NOKEY)enableShown();},function(){ASKED=false;});},function(){ASKED=false;});}
-function drawn(){if(!document.querySelector('#oiprep[data-signed] [data-go="place"]'))return;if(NOKEY)enableShown();else keyed();}
-if(window.MutationObserver)new MutationObserver(drawn).observe(document.documentElement,{childList:true,subtree:true});
+function known(ok){if(ok!==null)NOKEY=!ok;HT.classList.add("oi-keyed");if(NOKEY)enableShown();}
+function keyed(){if(INFL===SEQ&&INFL)return;var my=INFL=++SEQ;AT=Date.now();
+  function ans(ok){if(my!==SEQ)return;INFL=0;known(ok);}
+  window.oiWalletLoad(function(){window.oiWallet.keyed().then(ans,function(){ans(null);});},function(){ans(null);});}
+function drawn(){if(!document.querySelector(PL))return;if(NOKEY)enableShown();if(Date.now()-AT>15000)keyed();}
+if(window.MutationObserver)new MutationObserver(drawn).observe(HT,{childList:true,subtree:true});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"){AT=0;drawn();}});
+window.addEventListener("pageshow",function(e){if(e.persisted){AT=0;drawn();}});
 drawn();
-//: ENABLED HERE: the ticket read again, « Place order » the server's
-function enabled(){NOKEY=false;again();}
+//: ENABLED HERE: the ticket read again, « Place order » the server's; an answer asked before, outnumbered
+function enabled(){SEQ++;INFL=0;AT=Date.now();known(true);again();}
 //: A GESTURE REFUSED FOR WANT OF A KEY: nothing sent; the ticket's « Enable trading », its sheet opened
-function toEnable(coin){NOKEY=true;enableShown();window.oiWallet.enable(coin,enabled);}
+function toEnable(coin){SEQ++;INFL=0;AT=Date.now();known(false);window.oiWallet.enable(coin,enabled);}
 //: ONE GESTURE AT A TIME ON THE PAGE TOO: none pressed while one is under way (the server refuses it as well)
 function busy(){var P=document.getElementById("oiprep");return !!P&&P.getAttribute("aria-busy")==="true";}
 //: `row`: A PRICE CHANGED BY ITS WINDOW (« Move stop », « Move target », « Modify order »; Vincent: « Ça n'aide pas de

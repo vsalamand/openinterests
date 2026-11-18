@@ -85,11 +85,16 @@ const digest = (hash) => keccak_256(concatBytes(Uint8Array.of(0x19, 0x01), DOMAI
 
 async function sign(msg) {
   if (!ADDRESS.test(msg.account) || typeof msg.prep !== "string" || !ID.test(msg.prep)) throw new Error("bad request");
-  const sk = key(msg.account);
-  if (!sk) throw new Error("no key");
+  if (!key(msg.account)) throw new Error("no key");
   const res = await fetch(APP + "/api/orders/prepared?id=" + msg.prep, { credentials: "omit", cache: "no-store" });
+  // OUR ROUTE SAYS ITS AGENT WAS REPLACED SINCE (409): another browser enabled trading
+  if (res.status === 409) throw new Error("another agent");
   if (!res.ok) throw new Error("not prepared");
   const p = await res.json(), now = Date.now();
+  // THE KEY READ NOW, AFTER THE FETCH (Codex adversarial review of 4024ae92): one renewed meanwhile never lets the key
+  // held before sign — the key signing is the one stored at this instant, and it must be the action's agent
+  const sk = key(msg.account);
+  if (!sk) throw new Error("no key");
   if (p.account !== msg.account) throw new Error("another account");
   if (p.agent !== addressOf(sk)) throw new Error("another agent");
   if (p.isMainnet !== MAINNET) throw new Error("another network");

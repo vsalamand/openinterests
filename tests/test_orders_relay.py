@@ -322,6 +322,18 @@ def test_a_prepared_action_is_given_only_to_the_signer_while_its_own_session_is_
     assert status in (403, 404) and "action" not in got
 
 
+def test_a_prepared_action_of_an_agent_replaced_since_is_never_given_to_sign(t):
+    """Codex adversarial review of 4024ae92: prepared for this browser's agent, then another browser enabled trading — a
+    new agent recorded under the same name. The action is no longer given: its signer is told « another agent » (409),
+    nothing signed with the replaced key."""
+    enable(t)
+    ident = prepared(t)["id"]
+    t.clock_.t += 1
+    enable(t, agent="0x" + "d4" * 20, n=8)
+    status, got, _ = fetch(t, ident)
+    assert status == 409 and "action" not in got
+
+
 def sign(t, ident, *, by=KEY_A, n=9):
     got = fetch(t, ident)[1]
     t.l1_signed[(got["nonce"], hex(n))] = by

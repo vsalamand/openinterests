@@ -180,6 +180,10 @@ def test_a_second_browser_without_the_key_says_enable_trading_and_its_approval_r
     assert approve["agentAddress"] == second != first
     assert [a["address"] for a in stack.hl.agents] == [second]           # the same name: the first agent replaced
     _no_developer_text(p2)
+    #: THE FIRST BROWSER, BACK ON ITS PAGE (Codex adversarial review of 4024ae92: a check once passed never kept for good):
+    #: asked again, its ticket says « Enable trading » without a press
+    p1.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    p1.wait_for_function(ENABLED, timeout=15000)
 
 
 def test_a_key_another_browser_replaced_is_never_used_its_press_leads_to_enable_trading(stack, browser):

@@ -18,7 +18,7 @@ from openinterests.account import routes
 ENV = "OI_SIGNER_ORIGIN"
 HERE = Path(__file__).parent
 #: THE SHA-256 OF THE COMMITTED BUNDLE — the fast suite compares; a rebuilt bundle is committed with its new value
-BUNDLE_SHA256 = "700a5600196895920b0fb3adc6b89fc674b73e840cfcf76f017fb6b149c9ce5f"
+BUNDLE_SHA256 = "2a78451eee2922783327f1225c71b1cb4fcf71fe556d3a0a8993201bed0f49c0"
 
 
 def origin(environ=None) -> str:

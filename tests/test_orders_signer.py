@@ -69,6 +69,11 @@ def scene(browser):
 
         def do_GET(self):
             got = prepared.get(self.path.split("id=")[-1]) if self.path.startswith("/api/orders/prepared") else None
+            if isinstance(got, int):                                     # our route's refusal, its status alone
+                self.send_response(got)
+                self.send_header("Access-Control-Allow-Origin", sig)
+                self.end_headers()
+                return
             body = json.dumps(got).encode() if got else PAGE % (sig.encode(), sig.encode())
             self.send_response(200 if got or self.path == "/" else 404)
             self.send_header("Content-Type", "application/json" if got else "text/html")
@@ -206,3 +211,15 @@ def test_d_nothing_but_the_prepared_action_shown_for_this_account_s_agent_within
     ok = {"account": A, "agent": V["address"], "nonce": now, "expiresAfter": now + 29_000, "isMainnet": False,
           "action": {"type": "updateLeverage", "asset": 4, "isCross": False, "leverage": 3}}
     assert _sign(p, s, ok)["ok"] is True
+    #: THE KEY READ AT THE SIGNATURE, NOT AT THE REQUEST (Codex adversarial review of 4024ae92): renewed while the action
+    #: is fetched — the key held before never signs; an action our route says is another agent's (409): « another agent »
+    ok2 = dict(ok, nonce=now + 1)
+    ident = hashlib.md5(json.dumps(ok2, sort_keys=True).encode()).hexdigest()
+    s.prepared[ident] = ok2
+    got = p.evaluate("""([m, r]) => { const w = callSigner(m, null, 4000); callSigner(r); return w; }""",
+                     [{"type": "sign", "account": A, "prep": ident, "shown": shown(ok2["action"])},
+                      {"type": "renew", "account": A}])
+    assert got.get("ok") is False and got["error"] == "another agent"
+    s.prepared["4" * 32] = 409
+    assert p.evaluate("m => callSigner(m, null, 4000)", {"type": "sign", "account": A, "prep": "4" * 32,
+                                                         "shown": []})["error"] == "another agent"

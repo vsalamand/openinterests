@@ -697,6 +697,11 @@ class Trading:
         live = p is not None and p["end"] > self._ms() and (store.record(p["key"]) or {}).get("address") == p["account"]
         if not live:
             return 404, {"say": "Not prepared."}, cors
+        #: ITS AGENT STILL THE ONE RECORDED (Codex adversarial review of 4024ae92): another browser enabled trading since,
+        #: its new agent replacing this one under the same name — the action is never given to the replaced key to sign
+        mine = self._state(p["account"]).agent()
+        if not mine or mine["address"] != p["agent"]:
+            return 409, {"say": "Enable trading."}, cors
         return 200, {"account": p["account"], "agent": p["agent"], "action": p["action"], "nonce": p["nonce"],
                      "expiresAfter": p["end"], "isMainnet": self.net == "mainnet"}, cors
 
