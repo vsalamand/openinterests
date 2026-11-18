@@ -1085,11 +1085,13 @@ window.addEventListener("pageshow",function(e){if(e.persisted)ask();});
 //: A SESSION OPENED OR CLOSED IN ANOTHER TAB (plan A5 §5): the part read again — another account's, or none, reloads
 if(window.BroadcastChannel){try{new BroadcastChannel("oi.session").onmessage=function(){ask();};}catch(x){}}})();
 //: THE WALLET'S MODULE, LOADED ON DEMAND (plan A5 §5, `wallet.py`): at a visitor's « Connect », on a page of a session;
-//: « Connect » and « Sign out » pressed
+//: « Connect » and « Sign out » pressed. NOT LOADED, `ko` CALLED (Codex adversarial review of 01481c05: a signed gesture's
+//: press kept its block busy for good): the press given back, the next one loads it again
 (function(){var Q=[],S=null;
-window.oiWalletLoad=function(cb){if(window.oiWallet)return cb();Q.push(cb);if(S)return;S=document.createElement("script");
-  S.src="oi-wallet.js";S.onload=function(){var q=Q;Q=[];q.forEach(function(f){if(window.oiWallet)f();});};
-  S.onerror=function(){S.remove();S=null;Q=[];if(window.oiUI)window.oiUI.toast(false,"Not signed in","");};
+window.oiWalletLoad=function(cb,ko){if(window.oiWallet)return cb();Q.push([cb,ko]);if(S)return;S=document.createElement("script");
+  S.src="oi-wallet.js";S.onload=function(){var q=Q;Q=[];q.forEach(function(f){if(window.oiWallet)f[0]();else if(f[1])f[1]();});};
+  S.onerror=function(){S.remove();S=null;var q=Q;Q=[];q.forEach(function(f){if(f[1])f[1]();});
+    if(window.oiUI)window.oiUI.toast(false,"Not signed in","");};
   document.head.appendChild(S);};
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-oi-connect],[data-oi-signout]");
   if(!b)return;e.preventDefault();
@@ -1127,9 +1129,9 @@ function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),
     .then(function(t){return t;},function(e){return {no:e&&e.message||"Not done"};}).then(function(t){
       //: ITS END SAID ONCE THE VIEW READ AFTER IT IS DRAWN (`asset_page`, `oiSigned.end`) — the block it replaces gone
       if(!S){again();return t;}
-      return S.end().then(function(){return t;});}).then(function(t){P.removeAttribute("aria-busy");
-      if(g.isConnected){g.classList.remove("oiwait");if(!row)g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}
-      say(t&&t.no?t.no:t);if(window.oiNoStop)window.oiNoStop();});});}
+      return S.end().then(function(){return t;});}).then(function(t){back();say(t&&t.no?t.no:t);if(window.oiNoStop)window.oiNoStop();});},back);
+  function back(){P.removeAttribute("aria-busy");
+    if(g.isConnected){g.classList.remove("oiwait");if(!row)g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}}}
 //: CLOSE, ITS REVIEW FIRST, as today's (its rows the server's, `data-oi-close`)
 function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W=document.createElement("div");W.className="wz";
   W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>Close position</h3><button type="button" '+

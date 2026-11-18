@@ -165,6 +165,23 @@ def test_the_end_is_said_only_once_a_view_read_after_it_is_drawn_never_on_a_fail
     assert p.evaluate(PLACE + "()")                             # the ticket drawn before it was said
 
 
+def test_a_press_whose_wallet_module_does_not_load_is_given_back_and_the_next_one_places(stack, browser):
+    """Codex adversarial review of 01481c05: the wallet's module refused, the press kept its block busy for good — every
+    later gesture refused on the page. Now given back at once; the next press loads it again and places."""
+    p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.route("**/oi-wallet.js", lambda r: r.abort())
+    p.reload()
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.evaluate("delete window.oiWallet")                        # as a page whose module never came
+    p.click(GO)
+    p.wait_for_function("!document.querySelector('#oiprep[aria-busy=true]') && " + PLACE + "() && "
+                        "!document.querySelector('#oiprep .go').disabled", timeout=10000)
+    assert stack.hl.sent == []
+    p.unroute("**/oi-wallet.js")
+    p.click(GO)
+    _head(p, "Long · order on the book")
+
+
 def test_close_position_keeps_closing_on_its_button_whatever_read_lands_meanwhile(stack, browser):
     """C6: « Closing… » until the ticket is back — a read of the page landing during the close (the minute's, a previous
     gesture's follow-up) never redraws the position under it."""
