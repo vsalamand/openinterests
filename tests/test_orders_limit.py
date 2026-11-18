@@ -152,3 +152,70 @@ def test_set_stop_and_close_pass_while_new_entries_are_paused(s):
     s.hl_.resting = {}
     assert s.paused(A) == RL.PAUSED and run(s, "close") == (200, {"done": True, "say": "Closed"})
     assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "reduce", "gid": "a" * 32})[0] == 400
+
+
+def test_a_limit_filled_whole_at_once_its_answer_lost_keeps_its_stop(s):
+    """Unread, past its expiry, flat of its listing but filled: a position — its stop never removed."""
+    step(s, "enter"), step(s, "enter")
+    s.hl_.fill_gtc, s.hl_.lose = D("1.5"), {"order"}
+    assert step(s, "enter")[1]["wait"] > 0
+    s.hl_.lose, s.clock_.t = set(), s.clock_.t + 27
+    assert run(s, "enter") == (200, {"done": True, "say": None})
+    assert s.hl_.position == D("1.5") and [v["tpsl"] for v in s.hl_.resting.values() if v.get("pos")] == ["sl"]
+
+
+def test_a_limit_accepted_but_not_listed_yet_keeps_its_stop(s):
+    """Hyperliquid's answer « resting » trusted over a listing behind it: a limit is never left without its stop."""
+    step(s, "enter"), step(s, "enter")
+    info = s.hl_.info
+    s.hl_.info = lambda b: [o for o in info(b) if o.get("orderType") != "Limit"] if b["type"] == "frontendOpenOrders" \
+        else info(b)
+    assert run(s, "enter") == (200, {"done": True, "say": None}) and "cancel" not in kinds(s)
+
+
+def test_a_cancel_refused_three_times_says_so_and_leaves_the_stop(s):
+    placed(s)
+    exchange = s.hl_.exchange
+    s.hl_.exchange = lambda p: exchange(p) if p["action"]["type"] != "cancel" else (s.hl_.sent.append(p), {
+        "status": "ok", "response": {"type": "cancel", "data": {"statuses": [{"error": "Busy."}]}}})[1]
+    assert run(s, "cancel") == (200, {"done": True, "say": "Not cancelled"})
+    assert kinds(s) == ["cancel"] * 3 and len(s.hl_.resting) == 3
+
+
+def test_nothing_to_cancel_once_the_limit_filled_whole(s):
+    placed(s)
+    s.hl_.fill_rest(D("1.5"))
+    assert run(s, "cancel") == (409, {"say": "Nothing to cancel"}) and s.hl_.sent == []
+
+
+def test_a_cancel_in_part_interrupted_is_over_never_undone(s):
+    """The browser gone after the rest's cancel: the next gesture never removes the attached Target nor the stop."""
+    placed(s)
+    s.hl_.fill_rest(D("0.5"))
+    step(s, "cancel")                                       # the rest cancelled; the position's Target not placed yet
+    s.clock_.t += 60
+    assert run(s, "enter", quote="q2")[0] == 409
+    assert sorted(v["tpsl"] for v in s.hl_.resting.values()) == ["sl", "tp"] and kinds(s) == ["cancel"]
+
+
+def test_close_pressed_during_a_cancel_cancels_the_rest_first(s):
+    placed(s)
+    s.hl_.fill_rest(D("0.5"))
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "e" * 32})[0] == 200
+    assert run(s, "close") == (200, {"done": True, "say": "Closed"})
+    assert kinds(s)[:2] == ["cancel", "order/na"] and s.hl_.resting == {} and s.hl_.position == 0
+
+
+def test_an_immediate_entry_never_leaves_once_its_target_is_gone(s):
+    s.desk = Desk()
+    step(s, "enter"), step(s, "enter")
+    s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v["tpsl"] != "tp"}
+    assert run(s, "enter") == (200, {"done": True, "say": "Not placed"}) and "order/na" not in kinds(s)
+
+
+def test_a_target_alone_is_no_stop_and_a_stop_refused_is_said(s):
+    _unprotected(s)
+    s.hl_.resting = {9: {"c": None, "tpsl": "tp", "px": "12", "b": False, "pos": True}}
+    assert s.paused(A) == RL.PAUSED
+    s.hl_.refuse_tpsl = {"sl"}
+    assert run(s, "stop", price="9") == (200, {"done": True, "say": "Stop not placed"})

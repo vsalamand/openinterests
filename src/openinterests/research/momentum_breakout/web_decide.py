@@ -1214,7 +1214,7 @@ class Desk:
                 or int(self.clock() * 1000) - got[2] > self.SHOWN_KEPT_MS):
             return None, NEW_FIGURES
         q, gtc = got[0], d.get("kind") == "limit"
-        if (d.get("kind") != "market" and not gtc) or gtc != (q.get("tif") == "Gtc"):
+        if d.get("kind") not in ("market", "limit"):
             return None, NEW_FIGURES
         circuit = self._circuit(coin)
         if isinstance(circuit, str):
