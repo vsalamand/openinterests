@@ -135,13 +135,17 @@ def forgotten(book: dict, *, now_ms: int) -> frozenset:
 
 
 def save(root, book: dict, *, now_ms: int) -> None:
-    """The book written whole, atomically; ended ideas older than `KEEP_ENDED_MS` dropped."""
+    """The book written whole, atomically; ended ideas older than `KEEP_ENDED_MS` dropped — and the closes judged, and
+    how, of the same age (plan A6, lot 7: a strategy archived or deleted, a market delisted, no longer kept for ever).
+    A close that old is never judged again: every strategy's unit closes far more often."""
     gone = forgotten(book, now_ms=now_ms)
     keep = {k: v for k, v in book["ideas"].items() if k not in gone}
+    judged = {k: v for k, v in book["judged"].items() if now_ms - int(v) <= KEEP_ENDED_MS}
+    how = {k: v for k, v in (book.get("how") or {}).items() if k in judged}
     p = _path(root)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(f".{p.name}.tmp")
-    tmp.write_text(json.dumps({"schema": SCHEMA, "ideas": keep, "judged": book["judged"], "how": book.get("how") or {}},
+    tmp.write_text(json.dumps({"schema": SCHEMA, "ideas": keep, "judged": judged, "how": how},
                               separators=(",", ":")))
     os.replace(tmp, p)
 
@@ -348,12 +352,27 @@ def _touched(idea: dict, r: ev.Reading) -> "dict | None":
     return None
 
 
-def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None", now_ms: int) -> dict:
+def by_coin(book: dict) -> dict:
+    """THE BOOK'S IDEAS BY MARKET (plan A6, lot 7): {coin: [idea ids]}, read once a pass — never the whole book per market."""
+    out = {}
+    for k, idea in book["ideas"].items():
+        out.setdefault(idea["coin"], []).append(k)
+    return out
+
+
+#: A CLOSE NO PASS JUDGED IN TIME: never judged on later facts — said at the pass's end (`Judge.late`)
+PAST = "its close is past the pass that covers it"
+
+
+def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None", now_ms: int,
+           index: "dict | None" = None) -> dict:
     """One market at its pass: its live ideas' ends, then each active strategy judged at its unit's last close if it
-    was not yet and has no live idea here. `{"born": [ids], "ended": [ids], "why": {strategy: reason}}`; in place."""
+    was not yet and has no live idea here. `{"born": [ids], "ended": [ids], "why": {strategy: reason}}`; in place —
+    `index` (`by_coin`) kept with it when given."""
     ids = {d["id"] for d in docs}
     out = {"born": [], "ended": [], "why": {}}
-    for idea in book["ideas"].values():
+    here = [book["ideas"][k] for k in (by_coin(book) if index is None else index).get(r.coin, ())]
+    for idea in here:
         if idea["coin"] != r.coin or idea.get("end"):
             continue
         late = not receivable(idea["close_ms"], idea.get("judged_at_ms") or idea["close_ms"])
@@ -363,7 +382,7 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
         if end:
             idea["end"] = end
             out["ended"].append(idea["id"])
-    living = {i["strategy"] for i in book["ideas"].values() if i["coin"] == r.coin and not i.get("end")}
+    living = {i["strategy"] for i in here if not i.get("end")}
     for d in docs:
         unit = d["result"]["composition"]["configuration"]["timeframe"]
         close_ms = r.closed_at_ms // STEP[unit] * STEP[unit]
@@ -376,7 +395,7 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
         #: an idea of the past is the rules' in service then): judged at the pass's instant, or its data late
         how = book.setdefault("how", {})
         if not receivable(close_ms, r.at_ms):
-            out["why"][d["id"]] = "its close is past the pass that covers it"
+            out["why"][d["id"]] = PAST
             book["judged"][key] = close_ms               # a final « no »: never judged again, the book not rewritten
             how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version"), "unit": unit, "late": True}
             continue
@@ -396,6 +415,8 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
         book["judged"][key] = close_ms
         how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version"), "unit": unit}
         book["ideas"][idea["id"]] = idea
+        if index is not None:
+            index.setdefault(r.coin, []).append(idea["id"])
         out["born"].append(idea["id"])
     return out
 
@@ -562,6 +583,8 @@ class Judge:
         self.latest, self.bases_at = latest, bases_at
         self.book, self.cap, self.bases = recover(root), None, None
         self.born, self.ended = [], []
+        #: THE BOOK BY MARKET, ONCE A PASS (plan A6, lot 7); THE CLOSES NOT JUDGED, PAST THEIR PASS: {strategy: markets}
+        self.index, self.late = by_coin(self.book), {}
         #: the instant of the last market whose change the book file lacks (None: it lacks none); the ideas the file
         #: leaves out of the book — none, as just read; whether the next market writes the book whatever it changed (a
         #: market failed midway, or a write refused: as when the book was written after each market)
@@ -584,12 +607,15 @@ class Judge:
         def sz():
             return ((self.sizes() if callable(self.sizes) else self.sizes) or {}).get(coin)
         try:
-            out = update(self.book, self.docs, r, self.row(coin, got, t), sz=sz, now_ms=t)
+            out = update(self.book, self.docs, r, self.row(coin, got, t), sz=sz, now_ms=t, index=self.index)
         except Exception:
             self.behind = True                          # the book may have changed before the failure
             raise
         self.born += out["born"]
         self.ended += out["ended"]
+        for s, why in out["why"].items():
+            if why == PAST:
+                self.late[s] = self.late.get(s, 0) + 1
         if not (out["born"] or out["ended"] or out["why"]):
             return
         #: THE MARKET'S CHANGE, KEPT FIRST: its ideas born or ended, its closes judged and how, as they are now
