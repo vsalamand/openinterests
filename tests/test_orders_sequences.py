@@ -40,9 +40,10 @@ def s(t):  # noqa: F811
     return t
 
 
-def step(t, gesture, *, who="A", coin="AVAX", quote="q1", gid="c" * 32):
+def step(t, gesture, *, who="A", coin="AVAX", quote="q1", gid="c" * 32, price=None):
     """One turn of the page's loop: the next step prepared, its action checked as the signer checks it, relayed."""
-    status, x, _ = call(t, RL.PREPARE_PATH, {"coin": coin, "gesture": gesture, "quote": quote, "gid": gid}, who=who)
+    status, x, _ = call(t, RL.PREPARE_PATH, {"coin": coin, "gesture": gesture, "quote": quote, "gid": gid, "price": price},
+                        who=who)
     if status != 200 or x.get("done") or x.get("wait"):
         return status, x
     got = fetch(t, x["id"])[1]

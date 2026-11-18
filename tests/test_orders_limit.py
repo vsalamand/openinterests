@@ -1,0 +1,152 @@
+"""THE LIMIT, « CANCEL », « SET STOP » AND THE PAUSE OF NEW ENTRIES, SIGNED (trading plan, lot L3; beta Mainnet mandate
+rev. 3 §6.2, §6.3, §6.4, §6.6) — over Hyperliquid's double (`tests/test_orders_relay.Hyperliquid`: a `Gtc` limit rests,
+its attached Target beside it), the page's loop played (`tests/test_orders_sequences.run`). A limit: the leverage; the
+position's stop ALONE; the `Gtc` limit with its only Target attached. « Cancel »: its rest, then flat its stop, or in part
+the position's Target, then the attached one. « Close » over a rest cancels it first. No entry while a position has no
+stop, at the press and at the relay; « Close » and « Set stop » pass."""
+from __future__ import annotations
+
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.orders import relay as RL
+from tests.test_orders_relay import A, call, t  # noqa: F401 — the fixture
+from tests.test_orders_sequences import PLAN, Desk, kinds, own, run, step
+
+LIMIT = dict(PLAN, limit="10.2", gtc=True)
+
+
+class LimitDesk(Desk):
+    def entry_plan(self, coin, quote):
+        return (dict(LIMIT), "") if quote == "q1" else (None, "New figures — confirm again.")
+
+
+@pytest.fixture
+def s(t):  # noqa: F811
+    from tests.test_orders_relay import enable
+    t.desk = LimitDesk()
+    enable(t)
+    t.hl_.sent.clear()
+    return t
+
+
+def placed(s):
+    assert run(s, "enter") == (200, {"done": True, "say": None})
+    s.hl_.sent.clear()
+
+
+def _kinds_cancelled(s):
+    return [(p["action"]["cancels"][0]["o"]) for p in s.hl_.sent if p["action"]["type"] == "cancel"]
+
+
+def test_a_limit_is_the_leverage_then_the_position_s_stop_alone_then_the_gtc_limit_with_its_target_attached(s):
+    from openinterests.research.machine.hl_transport import read_order_answers
+    assert run(s, "enter") == (200, {"done": True, "say": None})
+    assert kinds(s) == ["updateLeverage", "order/positionTpsl", "order/normalTpsl"]
+    (stop,), (limit, target) = [p["action"]["orders"] for p in s.hl_.sent[1:]]
+    assert (stop["s"], stop["r"], stop["t"]) == ("0", True, {"trigger": {"isMarket": True, "triggerPx": "10", "tpsl": "sl"}})
+    assert {k: limit[k] for k in "bpsrt"} == {"b": True, "p": "10.2", "s": "1.5", "r": False, "t": {"limit": {"tif": "Gtc"}}}
+    assert {k: target[k] for k in "bpsrt"} == {"b": False, "p": "12", "s": "1.5", "r": True,
+                                               "t": {"trigger": {"isMarket": True, "triggerPx": "12", "tpsl": "tp"}}}
+    assert s.hl_.position == 0 and len(s.hl_.resting) == 3 and own(s).sequence() is None
+    rec = own(s).opened("AVAX")
+    assert rec["gtc"] and rec["cloids"]["entry"] == limit["c"] and (rec["qty"], rec["limit"]) == ("1.5", "10.2")
+    ok = {"status": "ok", "response": {"type": "order", "data": {"statuses": ["waitingForFill"]}}}
+    assert read_order_answers(ok, 1)[0]["outcome"] == "accepted"          # the attached Target's answer (gate, S2)
+
+
+def test_cancel_with_nothing_filled_removes_the_limit_then_its_stop_read_back(s):
+    placed(s)
+    assert run(s, "cancel") == (200, {"done": True, "say": "Cancelled"})
+    assert kinds(s) == ["cancel", "cancel"] and s.hl_.resting == {} and s.hl_.position == 0
+    assert own(s).opened("AVAX") is None and own(s).sequence() is None
+    assert run(s, "cancel") == (409, {"say": "Nothing to cancel"})
+
+
+def test_cancel_filled_in_part_keeps_the_stop_places_the_position_s_target_then_removes_the_attached_one(s):
+    placed(s)
+    s.hl_.fill_rest(D("0.5"))
+    attached = next(k for k, v in s.hl_.resting.items() if v.get("tpsl") == "tp")
+    assert run(s, "cancel") == (200, {"done": True, "say": "Cancelled"})
+    assert kinds(s) == ["cancel", "order/positionTpsl", "cancel"] and _kinds_cancelled(s)[1] == attached
+    (tp,) = s.hl_.sent[1]["action"]["orders"]
+    assert (tp["s"], tp["t"]["trigger"]["tpsl"], tp["t"]["trigger"]["triggerPx"]) == ("0", "tp", "12")
+    assert sorted((v["tpsl"], v["pos"]) for v in s.hl_.resting.values()) == [("sl", True), ("tp", True)]
+    assert s.hl_.position == D("0.5") and own(s).opened("AVAX")["stop"] == "10"
+
+
+def test_close_over_a_limit_filled_in_part_cancels_its_rest_first_then_closes_flat(s):
+    placed(s)
+    s.hl_.fill_rest(D("0.5"))
+    rest = next(k for k, v in s.hl_.resting.items() if "orig" in v)
+    assert run(s, "close") == (200, {"done": True, "say": "Closed"})
+    assert kinds(s)[:2] == ["cancel", "order/na"] and _kinds_cancelled(s)[0] == rest
+    assert s.hl_.resting == {} and s.hl_.position == 0 and own(s).opened("AVAX") is None
+
+
+@pytest.mark.parametrize("after", ("leverage", "stop", "limit"))
+def test_a_limit_interrupted_after_each_step_leaves_the_right_state(s, after):
+    for _ in range(("leverage", "stop", "limit").index(after) + 1):
+        step(s, "enter")
+    s.clock_.t += 60                                        # the browser gone
+    if after == "limit":                                    # placed: the order on the book, nothing to resume
+        assert s.sending(A, "AVAX") is None and own(s).opened("AVAX")["gtc"] and len(s.hl_.resting) == 3
+        return
+    assert (s.sending(A, "AVAX") or {}).get("resume", False) is (after == "stop")   # « Cancel not finished » (11)
+    out = run(s, "enter", coin="BTC", quote="q2")           # the next gesture removes the stop first, whatever it is
+    assert s.hl_.resting == {} and "order/normalTpsl" not in kinds(s) and own(s).sequence() is None
+    assert out[1]["say"] == ("Not placed" if after == "stop" else "New figures — confirm again.")
+
+
+def test_a_limit_refused_by_hyperliquid_has_its_stop_removed(s):
+    exchange = s.hl_.exchange
+    s.hl_.exchange = lambda p: exchange(p) if p["action"].get("grouping") != "normalTpsl" else (
+        s.hl_.sent.append(p), {"status": "ok", "response": {"type": "order", "data": {"statuses": [
+            {"error": "Order has invalid price."}, {"error": "Order has invalid price."}]}}})[1]
+    assert run(s, "enter") == (200, {"done": True, "say": "Not placed"})
+    assert kinds(s)[-1] == "cancel" and s.hl_.resting == {} and own(s).opened("AVAX") is None
+
+
+def test_a_limit_whose_answer_is_lost_is_placed_once_listed_past_its_expiry(s):
+    step(s, "enter"), step(s, "enter")
+    s.hl_.lose = {"order"}
+    assert step(s, "enter")[1]["wait"] > 0
+    s.hl_.lose, s.clock_.t = set(), s.clock_.t + 27
+    assert run(s, "enter") == (200, {"done": True, "say": None}) and len(s.hl_.resting) == 3
+
+
+def _unprotected(s):
+    """A position held on AVAX with no stop resting (its stop removed elsewhere)."""
+    s.hl_.position, s.hl_.entry = D("2"), D("10.5")
+
+
+@pytest.mark.parametrize("who", ("A", "A2", "restarted"))
+def test_no_entry_while_a_position_has_no_stop_from_any_browser_after_a_restart(s, who):
+    _unprotected(s)
+    t2 = s
+    if who == "restarted":
+        t2 = RL.Trading(s.root, net="testnet", signer=s.signer, hl=s.hl_, clock=s.clock_, desk=s.desk)
+        t2._recover_l1, t2.store, t2.cookies, t2.clock_, t2.hl_, t2.l1_signed = (
+            s._recover_l1, s.store, s.cookies, s.clock_, s.hl_, s.l1_signed)
+    assert run(t2, "enter", coin="BTC", who="A2" if who == "A2" else "A") == (409, {"say": RL.PAUSED})
+    assert s.hl_.sent == [] and s.paused(A) == RL.PAUSED
+
+
+def test_the_pause_is_checked_again_at_the_relay_of_the_entry(s):
+    step(s, "enter"), step(s, "enter")                      # the leverage, the stop
+    s.paused = lambda account: RL.PAUSED                    # a position elsewhere lost its stop meanwhile
+    assert run(s, "enter") == (200, {"done": True, "say": RL.PAUSED})
+    assert "order/normalTpsl" not in kinds(s) and s.hl_.resting == {}
+
+
+def test_set_stop_and_close_pass_while_new_entries_are_paused(s):
+    _unprotected(s)
+    assert run(s, "stop", price="11")[1]["say"] == "The stop is past the price"          # above the mid of a long
+    assert run(s, "stop", price="9,5") == (200, {"done": True, "say": "Stop set"})       # a comma read (typed.py)
+    (sl,) = s.hl_.sent[-1]["action"]["orders"]
+    assert (s.hl_.sent[-1]["action"]["grouping"], sl["s"], sl["t"]["trigger"]["triggerPx"]) == ("positionTpsl", "0", "9.5")
+    assert s.paused(A) == "" and run(s, "stop", price="9")[1]["say"] == "A stop is resting"
+    s.hl_.resting = {}
+    assert s.paused(A) == RL.PAUSED and run(s, "close") == (200, {"done": True, "say": "Closed"})
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "reduce", "gid": "a" * 32})[0] == 400

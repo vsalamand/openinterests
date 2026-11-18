@@ -64,9 +64,13 @@ class Hyperliquid:
                     "unrealizedPnl": str(pnl), "returnOnEquity": "0", "marginUsed": "1", "cumFunding": {"sinceOpen": "0"}}}]
                 if self.position else []}
         if t == "frontendOpenOrders":
-            return [{"coin": "AVAX", "oid": oid, "cloid": o["c"], "isTrigger": True, "isPositionTpsl": True, "reduceOnly": True,
-                     "orderType": "Stop Market" if o["tpsl"] == "sl" else "Take Profit Market", "sz": "0.0",
-                     "triggerPx": o["px"], "side": "B" if o["b"] else "A", "limitPx": o["px"], "timestamp": 0}
+            return [{"coin": "AVAX", "oid": oid, "cloid": o["c"], "side": "B" if o["b"] else "A", "limitPx": o["px"],
+                     "timestamp": 0, **({"isTrigger": False, "isPositionTpsl": False, "reduceOnly": False,
+                                         "orderType": "Limit", "sz": o["sz"], "origSz": o["orig"], "triggerPx": "0.0"}
+                                        if "orig" in o else
+                                        {"isTrigger": True, "isPositionTpsl": o.get("pos", True), "reduceOnly": True,
+                                         "orderType": "Stop Market" if o["tpsl"] == "sl" else "Take Profit Market",
+                                         "sz": o.get("sz", "0.0"), "triggerPx": o["px"]})}
                     for oid, o in sorted(self.resting.items())]
         return list(self.agents)
 
@@ -90,31 +94,54 @@ class Hyperliquid:
         elif a["type"] == "updateLeverage":
             self.leverage = {"type": "cross" if a["isCross"] else "isolated", "value": a["leverage"]}
         elif a["type"] == "cancel":
-            gone = self.resting.pop(a["cancels"][0]["o"], None)
+            oid = a["cancels"][0]["o"]
+            gone = self.resting.pop(oid, None)
+            if gone and gone.get("orig") == gone.get("sz"):     # a limit unfilled takes its attached Target with it
+                self.resting = {k: v for k, v in self.resting.items() if v.get("parent") != oid}
             return {"status": "ok", "response": {"type": "cancel", "data": {"statuses": [
                 "success" if gone else {"error": "Order was never placed, already canceled, or filled."}]}}}
         elif a["type"] == "order":
-            return {"status": "ok", "response": {"type": "order", "data": {"statuses": [self._order(w) for w in a["orders"]]}}}
+            return {"status": "ok", "response": {"type": "order", "data": {"statuses": [
+                self._order(w, a["grouping"]) for w in a["orders"]]}}}
         return {"status": "ok", "response": {"type": "default"}}
 
-    def _order(self, w):
+    def _order(self, w, grouping="na"):
+        """Lot L3: a `Gtc` limit fills `fill_gtc` of its size at once (none by default) and rests the rest; its attached
+        Target (`normalTpsl`) rests beside it, waiting for the fill, of the order's size."""
         self.oid += 1
         if "trigger" in w["t"]:
             if w["t"]["trigger"]["tpsl"] in self.refuse_tpsl:
                 return {"error": "Invalid TP/SL price. asset=1"}
             self.resting[self.oid] = {"c": w.get("c"), "tpsl": w["t"]["trigger"]["tpsl"], "px": w["t"]["trigger"]["triggerPx"],
-                                      "b": w["b"]}
-            return "waitingForTrigger"
-        size = D(w["s"]) if self.fill is None else min(self.fill, D(w["s"]))
+                                      "b": w["b"], "pos": grouping == "positionTpsl", "sz": "0.0" if w["s"] == "0" else w["s"],
+                                      "parent": self.oid - 1 if grouping == "normalTpsl" else None}
+            return "waitingForFill" if grouping == "normalTpsl" else "waitingForTrigger"
+        gtc = w["t"]["limit"]["tif"] == "Gtc"
+        size = min(getattr(self, "fill_gtc", D(0)) if gtc else D(w["s"]) if self.fill is None else self.fill, D(w["s"]))
         if w["r"]:
             size = min(size, abs(self.position))
+        if gtc and size < D(w["s"]):
+            self.resting[self.oid] = {"c": w.get("c"), "px": w["p"], "b": w["b"], "sz": str(D(w["s"]) - size), "orig": w["s"]}
+            if not size:
+                return {"resting": {"oid": self.oid, "cloid": w.get("c")}}
         if not size:
             return {"error": "Order could not immediately match against any resting orders. asset=1"}
-        self.entry = self.entry if w["r"] else self.mid
-        self.position += size if w["b"] else -size
-        if not self.position:
-            self.resting = {}                                   # a position's TP/SL go with it at zero
+        self._fill(size if w["b"] else -size, w["r"])
         return {"filled": {"totalSz": str(size), "avgPx": str(self.mid), "oid": self.oid}}
+
+    def _fill(self, signed, reduce=False):
+        self.entry = self.entry if reduce else self.mid
+        self.position += signed
+        if not self.position:                                   # a position's TP/SL go with it at zero
+            self.resting = {k: v for k, v in self.resting.items() if not v.get("pos", "orig" not in v)}
+
+    def fill_rest(self, qty):
+        """The resting limit fills `qty` more."""
+        oid, o = next((k, v) for k, v in self.resting.items() if "orig" in v)
+        o["sz"] = str(D(o["sz"]) - qty)
+        if not D(o["sz"]):
+            del self.resting[oid]
+        self._fill(qty if o["b"] else -qty)
 
 
 @pytest.fixture

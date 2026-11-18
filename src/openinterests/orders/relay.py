@@ -45,6 +45,9 @@ APPROVAL_MS = 300_000
 #: AN ANSWER UNREAD IS DECIDED ON WHAT HYPERLIQUID HOLDS ONLY THIS LONG AFTER THE ACTION'S OWN EXPIRY
 GRACE_MS = 1_000
 ONE_AT_A_TIME = "One order at a time"
+#: THE ACCOUNT'S NEW ENTRIES PAUSED (mandate §6.6; UX-B1, 10): a position held without a stop resting
+PAUSED = "New orders paused"
+GESTURES = ("enter", "close", "cancel", "stop")
 REVOKE = {"testnet": "https://app.hyperliquid-testnet.xyz/API", "mainnet": "https://app.hyperliquid.xyz/API"}
 _N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 _GID = re.compile(r"[0-9a-f]{16,64}")
@@ -79,6 +82,11 @@ class Hyperliquid:
 
     def exchange(self, payload: dict):
         return self._post("/exchange", payload)
+
+
+def _stop(o: dict) -> bool:
+    """A STOP RESTING, as Hyperliquid lists it: a reduce-only trigger of the « Stop » kind."""
+    return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType", "")).startswith("Stop"))
 
 
 def _agent_signature(sig) -> dict:
@@ -208,12 +216,13 @@ class Trading:
             #: ONE PRESS, ONE GESTURE (Codex adversarial review of ff427170): its id, the page's, asked again after an
             #: answer lost, is told how it ended — never begun again
             gid = body.get("gid")
-            if gesture not in ("enter", "close") or not isinstance(gid, str) or not _GID.fullmatch(gid):
+            if gesture not in GESTURES or not isinstance(gid, str) or not _GID.fullmatch(gid):
                 raise ValueError("gesture")
             done, say = own.ended(gid)
             if done:
                 return 200, {"done": True, "say": say}, []
-            return self._step(key, account, mine, coin, gesture, body.get("quote"), own, gid)
+            return self._step(key, account, mine, coin, gesture, body.get("price") if gesture == "stop" else
+                              body.get("quote"), own, gid)
         try:
             asset, leverage, cross = self._leverage(account, coin)
         except StopIteration:
@@ -240,7 +249,7 @@ class Trading:
         mid = self.hl.info({"type": "allMids"}).get(coin)
         return {"asset": asset, "szd": int(self._meta[asset].get("szDecimals", 0)),
                 "position": next((D(str(r["position"]["szi"])) for r in held if r["position"]["coin"] == coin), D(0)),
-                "listed": {int(o["oid"]): {"cloid": o.get("cloid"), "pos": bool(o.get("isPositionTpsl"))}
+                "listed": {int(o["oid"]): {"cloid": o.get("cloid"), "pos": bool(o.get("isPositionTpsl")), "sl": _stop(o)}
                            for o in listed if o.get("coin") == coin},
                 "leverage": (int(lev["value"]), lev["type"] == "cross"), "mark": D(str(mid)) if mid else None}
 
@@ -250,9 +259,11 @@ class Trading:
         opened (`state.opened`); a close ended « Closed » forgets it."""
         if not own.put(seq and dict(seq, sent=False, until=self._ms() + LIFE_MS), was=was, say=say):
             return 409, {"say": ONE_AT_A_TIME}, []
-        if seq is None and was["kind"] == "entry" and say is None:
-            own.set_opened(was["coin"], {k: was[k] for k in ("stop", "target", "at", "long")})
-        elif seq is None and say == S.CLOSED:
+        if seq is None and was["kind"] == "entry" and say in S.PLACED:
+            #: A LIMIT'S RECORD, ITS ORDERS NAMED (lot L3): what the page shows while it rests, what « Cancel » removes
+            own.set_opened(was["coin"], {k: was[k] for k in ("stop", "target", "at", "long") + (
+                ("gtc", "cloids", "qty", "limit", "leverage") if was.get("gtc") else ())})
+        elif seq is None and (say == S.CLOSED or say == S.CANCELLED and (was.get("flat") or was["step"] == S.REST)):
             own.set_opened(was["coin"], None)
         return 200, ({"next": True} if seq else {"done": True, "say": say}), []
 
@@ -278,6 +289,14 @@ class Trading:
     def opened(self, account: str, coin: str) -> "dict | None":
         return self._state(account).opened(coin)
 
+    def paused(self, account: str) -> str:
+        """THE ACCOUNT'S NEW ENTRIES PAUSED (mandate §6.6), read now on every market: a position without a stop resting —
+        `PAUSED`, else "". A read that fails raises: unread is never « not paused »."""
+        held = self.hl.info({"type": "clearinghouseState", "user": account}).get("assetPositions") or ()
+        book = self.hl.info({"type": "frontendOpenOrders", "user": account})
+        coins = {r["position"]["coin"] for r in held if D(str(r["position"]["szi"]))}
+        return PAUSED if coins - {o.get("coin") for o in book if _stop(o)} else ""
+
     def free(self, account: str) -> D:
         """THE ACCOUNT'S FREE MARGIN, AS ITS MODE STATES IT (mandate §8, its « Marge libre » row; lot L7 the rest): a
         unified account's USDC available in its spot balance, else its perps `withdrawable`; portfolio margin refused."""
@@ -291,13 +310,24 @@ class Trading:
 
     def _begin(self, account, coin, gesture, quote, own, now, gid) -> "tuple[dict | None, str]":
         """A GESTURE'S SEQUENCE BEGUN, the account's only one: a close of the position read now; an entry of the figures
-        the ticket showed, on a market without a position nor an order (one trade per market, mandate §6.2)."""
+        the ticket showed, on a market without a position nor an order (one trade per market, mandate §6.2), none while the
+        account's entries are paused (§6.6); « Cancel » of the limit resting; « Set stop » on a position without one."""
         from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
         f = self._facts(account, coin)
+        rec = own.opened(coin) or {}
+        rest = rec if rec.get("gtc") and rec["cloids"]["entry"] in {o["cloid"] for o in f["listed"].values()} else None
         if gesture == "close":
             if not f["position"]:
                 return None, "Nothing to close"
-            seq = dict(S.close(coin, now), gid=gid)
+            seq = S.close(coin, now, rest=rest)
+        elif gesture == "cancel":
+            if rest is None:
+                return None, "Nothing to cancel"
+            seq = S.cancel(coin, rest, now)
+        elif gesture == "stop":
+            seq, why = self._set_stop(f, coin, quote, now)
+            if seq is None:
+                return None, why
         else:
             plan, why = self.desk.entry_plan(coin, quote) if self.desk is not None else (None, "Not available")
             if plan is None:
@@ -306,8 +336,30 @@ class Trading:
                 return None, f"{ONE_PER_MARKET} · {'a position is open' if f['position'] else 'an order is live'} on {coin}"
             if self.cap_usd is not None and D(plan["qty"]) * D(plan["limit"]) > D(str(self.cap_usd)):
                 return None, f"Above ${self.cap_usd} an order"
-            seq = dict(S.entry(dict(plan, coin=coin), now), gid=gid)
+            if self.paused(account):
+                return None, PAUSED
+            seq = S.entry(dict(plan, coin=coin), now)
+        seq = dict(seq, gid=gid)
         return (seq, "") if own.begin(seq) else (None, ONE_AT_A_TIME)
+
+    @staticmethod
+    def _set_stop(f, coin, typed_px, now) -> tuple:
+        """« SET STOP » (§6.6, UX-B1 10): a position held without a stop, the price typed on the closing side of the mid,
+        rounded as every stop (`testnet.stop_price`)."""
+        from openinterests.research import typed
+        from openinterests.research.momentum_breakout.testnet import stop_price
+        if not f["position"]:
+            return None, "Nothing to protect"
+        if any(o["sl"] for o in f["listed"].values()):
+            return None, "A stop is resting"
+        short = f["position"] < 0
+        try:
+            px = D(str(stop_price(D(typed.plain(typed_px)), f["szd"], short=short)))
+        except (ArithmeticError, TypeError, ValueError):
+            return None, "The stop is not a price"
+        if f["mark"] is None or (px <= f["mark"] if short else px >= f["mark"]):
+            return None, "The stop is past the price"
+        return S.stop(coin, not short, f"{px.normalize():f}", now), ""
 
     def _step(self, key, account, mine, coin, gesture, quote, own, gid) -> tuple:
         """THE NEXT STEP OF THE ACCOUNT'S SEQUENCE, prepared — begun if none —, or where it ended. A step relayed whose
@@ -324,7 +376,9 @@ class Trading:
                 return status, out, []
             return self._step(key, account, mine, coin, gesture, quote, own, gid)   # the recovered state, dispatched anew
         elif seq and not self.live(seq) and seq["step"] != S.UNPROTECT:
-            new, _say = (None, None) if seq["kind"] == "close" else \
+            #: AN INTERRUPTED ENTRY'S PROTECTIONS REMOVED; ANY OTHER GESTURE INTERRUPTED IS OVER — never undone: a cancel's
+            #: or a « Set stop »'s orders protect what is held
+            new, _say = (None, None) if seq["kind"] != "entry" else \
                 S.undo(seq, self._facts(account, seq["coin"]), S.NOT_PLACED)
             new = new and dict(new, until=now + LIFE_MS)
             if not own.put(new, was=seq):
@@ -336,10 +390,11 @@ class Trading:
                 return 409, {"say": why}, []
         elif seq["step"] == S.UNPROTECT:
             pass                                        # what a sequence placed is removed before any other gesture
-        elif seq["coin"] != coin or (gesture == "enter" and seq["kind"] == "close"):
+        elif seq["coin"] != coin or (gesture != "close" and seq["kind"] != {"enter": "entry"}.get(gesture, gesture)):
             return 409, {"say": ONE_AT_A_TIME}, []
-        elif gesture == "close" and seq["kind"] == "entry":
-            new = dict(S.close(coin, now, prior=seq), gid=gid)
+        elif gesture == "close" and seq["kind"] != "close":
+            rec = own.opened(coin) or {}
+            new = dict(S.close(coin, now, prior=seq, rest=rec if rec.get("gtc") else None), gid=gid)
             if not own.put(new, was=seq):
                 return 409, {"say": ONE_AT_A_TIME}, []
             seq = new
@@ -371,12 +426,15 @@ class Trading:
             why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"
             listed = {o["cloid"]: o for o in f["listed"].values()}
             #: ITS STOP AND TARGET STILL RESTING AS THE POSITION'S, ITS LEVERAGE STILL THE ONE SET (Codex adversarial review
-            #: of 4a3b40a6: a protection gone since its read-back never lets an unprotected entry leave)
-            if not why and (not all((listed.get(c) or {}).get("pos") for c in (seq["cloids"]["stop"], seq["cloids"]["target"]))
+            #: of 4a3b40a6: a protection gone since its read-back never lets an unprotected entry leave) — a limit's, its
+            #: stop alone (lot L3); THE ACCOUNT'S ENTRIES NOT PAUSED SINCE (§6.6), read now on every market
+            if not why and (not all((listed.get(seq["cloids"][k]) or {}).get("pos") for k in seq["guard"])
                             or f["leverage"] != (int(seq["leverage"]), False)):
                 why = S.NOT_PLACED
             elif not why and (f["position"] or set(listed) - set(seq["placed"])):
                 why = f"{ONE_PER_MARKET} · an order is live on {p['coin']}"
+            elif not why:
+                why = self.paused(account)
             if why:
                 new, say = S.undo(seq, f, why)
                 return self._put(own, new, seq, say or why)
