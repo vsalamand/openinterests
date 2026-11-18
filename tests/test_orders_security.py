@@ -153,6 +153,39 @@ def test_i1_a_standalone_leverage_is_given_only_while_it_is_still_the_one_held(s
     assert status == 404 and "action" not in got
 
 
+def test_i1_no_gesture_begins_while_a_standalone_leverage_given_to_sign_is_alive(s):
+    """Codex adversarial re-pass on 9b65e7be: the leverage given to sign reserved nothing — an entry began, set its own
+    leverage and opened, then the old signature, posted by the page, would change the position's leverage. Given, it
+    holds the account until its nonce is spent by our relay, or until its expiry: meanwhile a gesture waits."""
+    ident = call(s, RL.PREPARE_PATH, {"coin": "AVAX"})[1]["id"]
+    assert fetch(s, ident)[0] == 200
+    status, x, _h = call(s, RL.PREPARE_PATH, ENTER)
+    assert status == 200 and 0 < x["wait"] <= 26_000 and own(s).sequence() is None and s.hl_.sent == []
+    s.clock_.t += 27                                           # its expiry past: the account free
+    assert run(s, "enter", gid=GID) == (200, {"done": True, "say": None})
+
+
+def test_i1_the_hold_and_a_sequence_exclude_each_other_in_one_write(tmp_path):
+    """The account's hold and its sequence, each refused while the other is there — in the same locked write, never by
+    a read before (two requests between the read and the write)."""
+    from openinterests.orders import state as ST
+    own_ = ST.State(tmp_path, A, "testnet")
+    seq = dict(SQ.entry({"coin": "AVAX", "long": True, "qty": "1", "limit": "10", "stop": "9", "target": "12",
+                         "leverage": 3, "quote": "q"}, 0), gid="a" * 32)
+    assert own_.hold_lone(1_000)
+    assert not own_.begin(seq, 1_000) and own_.sequence() is None
+    assert own_.begin(seq, 1_001) and not own_.hold_lone(5_000) and own_.lone() == 1_000
+
+
+def test_i1_a_standalone_leverage_relayed_frees_the_account_at_once(s):
+    """The first signed action relayed by us — its nonce spent at Hyperliquid —: « Place order » right after, no wait."""
+    ident = call(s, RL.PREPARE_PATH, {"coin": "AVAX"})[1]["id"]
+    assert fetch(s, ident)[0] == 200
+    assert call(s, RL.RELAY_PATH, {"id": ident, "signature": sign(s, ident)})[:2] == (200, {"ok": True})
+    status, x, _h = call(s, RL.PREPARE_PATH, ENTER)
+    assert status == 200 and x.get("id") and not x.get("wait")
+
+
 def test_i1_an_entry_whose_checks_fail_is_never_given_to_sign_what_was_placed_removed(s):
     step(s, "enter"), step(s, "enter")
     s.desk.why = "Not placed — the idea ended"

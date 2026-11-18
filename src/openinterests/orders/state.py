@@ -62,12 +62,31 @@ class State:
         with _LOCK:
             return self._load().get("sequence")
 
-    def begin(self, seq: dict) -> bool:
-        """THE ACCOUNT'S ONE SEQUENCE, BEGUN — or False, another under way (two tabs never reserve two entries), or its
-        gesture already ended (never begun again)."""
+    def lone(self) -> int:
+        """Until when (ms) a signed action outside any sequence — the first leverage — holds the account: 0, none."""
+        with _LOCK:
+            return int(self._load().get("lone") or 0)
+
+    def hold_lone(self, until_ms: "int | None") -> bool:
+        """A SIGNED ACTION OUTSIDE ANY SEQUENCE GIVEN TO SIGN (Codex adversarial re-pass on 9b65e7be): the account held
+        until `until_ms` — or False, a sequence under way. None: released (its nonce spent at Hyperliquid)."""
+        with _LOCK:
+            doc = self._load()
+            if until_ms is not None and doc.get("sequence"):
+                return False
+            doc["lone"] = until_ms
+            self._save(doc)
+            return True
+
+    def begin(self, seq: dict, now_ms: "int | None" = None) -> bool:
+        """THE ACCOUNT'S ONE SEQUENCE, BEGUN — or False, another under way (two tabs never reserve two entries), a signed
+        action outside any sequence still alive at `now_ms` (`hold_lone`), or its gesture already ended (never begun
+        again)."""
         with _LOCK:
             doc = self._load()
             if doc.get("sequence") or any(g == seq.get("gid") for g, _say in doc.get("ended") or ()):
+                return False
+            if now_ms is not None and now_ms <= int(doc.get("lone") or 0):
                 return False
             doc["sequence"] = seq
             self._save(doc)
