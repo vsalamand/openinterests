@@ -155,6 +155,12 @@ def test_the_table_keeps_the_universe_s_markets_and_their_last_line(tmp_path, mo
     r = ev.Reading(coin="Y", signal_candle_ms=0, at_ms=AT + H, closed_at_ms=AT + H)
     table("Y", r, {}, AT + H)                                        # valued, no fact: no line, its instant kept
     assert "Y" not in table.lines and table.at["Y"] == AT + H
+    #: A LINE THAT FAILS: the market's former line and instant, together — never the former row at the new instant
+    former = (table.lines["X"], table.at["X"])
+    monkeypatch.setattr(ideas, "_line", lambda *a: (_ for _ in ()).throw(ArithmeticError("a candle unread")))
+    with pytest.raises(ArithmeticError):
+        table("X", ev.Reading(coin="X", signal_candle_ms=0, at_ms=AT + H, closed_at_ms=AT + H), {"x": 1}, AT + H)
+    assert (table.lines["X"], table.at["X"]) == former
 
 
 def test_a_market_s_row_reads_back_exactly_as_markets_built_it():

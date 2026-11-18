@@ -607,9 +607,12 @@ class Table:
         self.lines = {c: v for c, v in prev["lines"].items() if c in coins}
 
     def __call__(self, coin: str, r: ev.Reading, got: dict, t: int) -> None:
+        #: ITS LINE FIRST: a line that fails leaves the market's former line and instant together, never the one under
+        #: the other's instant
+        line = _line(coin, r.daily, r.four_hours, self.rows.row(coin, got, t), int(t)) if got else None
         self.at[coin] = int(t)
-        if got:
-            self.lines[coin] = _line(coin, r.daily, r.four_hours, self.rows.row(coin, got, t), int(t))
+        if line is not None:
+            self.lines[coin] = line
         else:
             self.lines.pop(coin, None)
         self.n += 1
