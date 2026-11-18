@@ -1122,14 +1122,17 @@ var BUSY={enter:"Placing order…",close:"Closing…",cancel:"Cancelling…",sto
 //: (`oiWallet.keyed`, `run`): none here, or not the agent recorded — the ticket's « Place order » is « Enable trading »,
 //: its sheet 03 approving a new key (as the server's own drawing, `asset_page`: the same button, in the same place).
 //: UNKNOWN IS NEVER « PLACE ORDER » (Codex adversarial review of 4024ae92): the press unseen, its place kept, until the
-//: first answer; unanswered, shown — each gesture checks again. Only the latest answer counts
+//: first answer; unanswered, still unseen (Codex re-pass on e7eb28ce), asked again 3 s on at a redraw or at the page's
+//: return. Only the latest answer counts
 var NOKEY=null,SEQ=0,AT=0,INFL=0,HT=document.documentElement,PL='#oiprep[data-signed] [data-go="place"]';
 (function(){var s=document.createElement("style");s.textContent="html:not(.oi-keyed) "+PL+"{visibility:hidden}";
   document.head.appendChild(s);})();
 function enableShown(){[].forEach.call(document.querySelectorAll(PL),function(b){
   var w=b.closest(".decide"),y=w&&w.querySelector(".why");if(y)y.remove();b.setAttribute("data-go","enable");
   b.removeAttribute("data-quote");b.disabled=false;b.textContent="Enable trading";});}
-function known(ok){if(ok!==null)NOKEY=!ok;HT.classList.add("oi-keyed");if(NOKEY)enableShown();}
+function known(ok){if(ok!==null)NOKEY=!ok;else{AT=Date.now()-12000;setTimeout(drawn,3100);}
+  if(NOKEY!==null)HT.classList.add("oi-keyed");
+  if(NOKEY)enableShown();}
 function keyed(){if(INFL===SEQ&&INFL)return;var my=INFL=++SEQ;AT=Date.now();
   function ans(ok){if(my!==SEQ)return;INFL=0;known(ok);}
   window.oiWalletLoad(function(){window.oiWallet.keyed().then(ans,function(){ans(null);});},function(){ans(null);});}

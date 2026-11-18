@@ -224,6 +224,21 @@ def test_a_key_another_browser_replaced_is_never_used_its_press_leads_to_enable_
     _no_developer_text(p1)
 
 
+def test_a_key_check_unanswered_never_shows_place_order_and_is_asked_again(stack, browser):
+    """Codex adversarial re-pass on e7eb28ce: the account enabled elsewhere, this browser's check unanswered (the agent's
+    record unread) — « Place order » stays unseen, its place kept; answered on a retry: « Enable trading »."""
+    _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    p2 = _open(browser, stack, 1280)
+    p2.route("**/api/orders/agent", lambda r: r.fulfill(status=502, body="{}"))
+    p2.goto(stack.origin + "/asset/avax/")
+    p2.wait_for_selector('#oiprep [data-go="place"]', state="attached", timeout=15000)
+    p2.wait_for_timeout(2000)
+    assert p2.evaluate("getComputedStyle(document.querySelector('#oiprep [data-go=\"place\"]')).visibility") == "hidden"
+    p2.unroute("**/api/orders/agent")
+    p2.wait_for_function(ENABLED, timeout=15000)
+    assert stack.hl.sent == []
+
+
 def test_a_first_action_refused_after_the_approval_never_hides_the_approved_agent(stack, browser):
     """Codex adversarial review of 567ebbce: once Hyperliquid has approved and listed the agent, the page says trading is
     enabled — a refused first action does not undo the approval — and says the first action was not confirmed."""
