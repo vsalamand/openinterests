@@ -974,6 +974,30 @@ def test_an_account_page_rendered_now_has_no_static_fallback_without_the_desk_in
     assert _page(dashboard.port, "/portfolio/", dashboard.cookies["A"])[0] == 503
 
 
+#: OTHER SPELLINGS OF THEM: escaped letters, doubled slashes, dotted segments
+NOW_SPELLED = ("/portfolio/%73ettings/index.html", "/profile/%6eotifications/index.html",
+               "/profile/notifications//index.html", "//portfolio/settings/", "/portfolio/./settings/",
+               "/portfolio/risk//set/", "/portfolio/%72isk/")
+
+
+@pytest.mark.parametrize("path", NOW_SPELLED)
+def test_an_account_page_rendered_now_asked_in_another_form_is_never_the_minute_s_file(dashboard, desk_scene, path):
+    """Codex adversarial review of 9ee46678: `/portfolio/%73ettings/index.html` missed the address and reached the
+    minute's file — rendered for the trader, its Notifications row whoever the operator is — for the trader's session.
+    Judged on the file the server resolves: rendered by the desk for the request's account, or nothing."""
+    (desk_scene.tn.sc.root / af.OPERATOR).write_text(json.dumps({"address": B}))   # the trader is not the operator
+    for who in ("A", "B"):
+        status, text = _page(dashboard.port, path, dashboard.cookies[who])
+        assert status == 200 and "page of A" not in text, (who, status, text[:200])
+    assert 'href="profile/notifications/"' not in _page(dashboard.port, path, dashboard.cookies["A"])[1]
+    status, text = _page(dashboard.port, path)
+    assert status == 401 and A not in text
+    dashboard.handler.api_port = 1                          # the desk down: never the minute's file
+    for who in ("A", "B", None):
+        status, text = _page(dashboard.port, path, dashboard.cookies[who])
+        assert status in (502, 503) and "page of A" not in text, (who, status)
+
+
 def _a_s_recaps(s) -> str:
     """A's own notification preference, at a time no default holds: a marker B must never get."""
     from openinterests.research import recaps
