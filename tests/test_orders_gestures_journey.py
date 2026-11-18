@@ -147,17 +147,23 @@ def test_close_position_keeps_closing_on_its_button_whatever_read_lands_meanwhil
     p.click(GO)
     _head(p, "Long")
     exchange = stack.hl.exchange
-    stack.hl.exchange = lambda pl: (time.sleep(1.5), exchange(pl))[1]
+    stack.hl.exchange = lambda pl: (time.sleep(3), exchange(pl))[1]
     p.click('#oiprep [data-go="close"]')
     p.wait_for_selector(".wz .cl")
     p.evaluate(RECORD)
+    before = Held(p, "**/api/asset/view*", count=1)
+    p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")     # asked before the press
+    before.wait(p)
     p.click(".wz .cl")
     p.wait_for_function("(() => { const b = document.querySelector('#oiprep [aria-busy=true]'); return b && "
                         "b.textContent === 'Closing…'; })()", timeout=10000)
-    p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")     # a read lands
+    closing = "(() => { const b = document.querySelector('#oiprep [aria-busy=true]'); return b && b.textContent; })()"
+    before.release(0)                                           # its answer lands during the close
     p.wait_for_timeout(800)
-    assert p.evaluate("(() => { const b = document.querySelector('#oiprep [aria-busy=true]'); return b && "
-                      "b.textContent; })()") == "Closing…"
+    assert p.evaluate(closing) == "Closing…"
+    p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")     # asked during it
+    p.wait_for_timeout(800)
+    assert p.evaluate(closing) == "Closing…"
     _toasted(p, "Closed")
     p.wait_for_function(PLACE + "()")
     seen = after_wait(states(p))

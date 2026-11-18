@@ -166,15 +166,11 @@ class Trading:
         return self._read([body])()[0]
 
     def _exchange(self, payload: dict):
-        """A SIGNED ACTION SENT: every read the request kept forgotten, before and after — what follows is read anew."""
+        """A SIGNED ACTION SENT: every read the request kept forgotten first — what follows is read anew."""
         memo = getattr(self._tl, "memo", None)
         if memo is not None:
             memo.clear()
-        try:
-            return self.hl.exchange(payload)
-        finally:
-            if memo is not None:
-                memo.clear()
+        return self.hl.exchange(payload)
 
     def _ms(self) -> int:
         return int(self.clock() * 1000)

@@ -100,8 +100,9 @@ function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.datase
 //: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
 //: then the read goes. NOR DURING A LINE'S DRAG (lot 6): the line under the finger is never redrawn
 //: NOR DURING A SIGNED GESTURE (L3 + L4 scene, 2026-11-18: « le bloc initial est réapparu », « Closing » lost): no
-//: read is drawn while it is under way — the minute's, a requote, a read asked before its press —; its end reads the
-//: view, draws it, then says how it ended (`ui.SIGNED_JS`): the wait, then what Hyperliquid holds, never an older state
+//: read is drawn while it is under way — the minute's, a requote, none started; a read asked before its press, its
+//: answer outnumbered (`gen`) —; its end reads the view, draws it, then says how it ended (`ui.SIGNED_JS`): the wait,
+//: then what Hyperliquid holds, never an older state
 var SIGNING=false;
 window.oiSigned={start:function(){SIGNING=true;++gen;},
   end:function(){SIGNING=false;later=false;return view();}};
@@ -117,7 +118,7 @@ function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){l
     if(r.status===401||r.status===403)return visitor();
     if(NOBODY)return location.reload();
     if(!r.ok)throw r.status;
-    return r.json().then(function(j){if(my===gen&&!inflight&&!SIGNING){var one=!FILLED;if(one)fill(j);apply(j,true);
+    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
       if(one){filled();view();}}});})
   .catch(function(){if(!FILLED||!IDEAS)again();});}
 function after(){if(later){later=false;view();}}
