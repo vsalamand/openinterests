@@ -252,3 +252,36 @@ def test_a_sequence_written_before_this_lot_is_recovered(s):
     old = {k: v for k, v in seq.items() if k != "guard"}
     assert own(s).put(old, was=seq)
     assert run(s, "enter") == (200, {"done": True, "say": None}) and s.hl_.position == D("1.5")
+
+
+@pytest.mark.parametrize("when", ("before its Target", "while its Target is placed"))
+def test_a_cancel_in_part_whose_stop_executes_meanwhile_leaves_nothing_resting(s, when):
+    """Codex adversarial review of 49148025: flat between the rest's cancel and the position's Target — never a Target
+    placed then left resting flat; every order of the limit removed, « Cancelled »."""
+    placed(s)
+    s.hl_.fill_rest(D("0.5"))
+    step(s, "cancel", gid="f" * 32)                         # the rest cancelled
+    if when == "before its Target":
+        s.hl_._fill(-s.hl_.position)                        # the stop sold what was held
+    else:
+        exchange = s.hl_.exchange
+        s.hl_.exchange = lambda p: (s.hl_._fill(-s.hl_.position) if p["action"].get("grouping") == "positionTpsl"
+                                    else None, exchange(p))[1]
+    assert run(s, "cancel", gid="f" * 32) == (200, {"done": True, "say": "Cancelled"})
+    assert s.hl_.resting == {} and own(s).opened("AVAX") is None
+
+
+def test_set_stop_on_a_position_closed_meanwhile_leaves_no_stop_resting(s):
+    _unprotected(s)
+    exchange = s.hl_.exchange
+    s.hl_.exchange = lambda p: (s.hl_._fill(-s.hl_.position), exchange(p))[1]   # closed elsewhere as it is sent
+    assert run(s, "stop", price="9") == (200, {"done": True, "say": "Nothing to protect"})
+    assert s.hl_.resting == {}
+
+
+def test_a_limit_s_record_is_written_with_the_end_of_its_sequence_in_one_write(s, monkeypatch):
+    """Codex adversarial review of 49148025: never a sequence released before its limit's record exists — one write."""
+    from openinterests.orders import state as ST
+    monkeypatch.setattr(ST.State, "set_opened", lambda *a: (_ for _ in ()).throw(AssertionError("a second write")))
+    assert run(s, "enter") == (200, {"done": True, "say": None}) and own(s).opened("AVAX")["gtc"]
+    assert run(s, "cancel") == (200, {"done": True, "say": "Cancelled"}) and own(s).opened("AVAX") is None

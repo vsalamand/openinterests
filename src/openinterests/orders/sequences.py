@@ -37,6 +37,7 @@ MAX_CLOSES = 3
 NOT_PLACED, STOP_REFUSED, NOT_FILLED = "Not placed", "Stop not placed", "Not filled"
 CLOSED, NOT_CLOSED = "Closed", "Not closed"
 CANCELLED, NOT_CANCELLED, NO_TARGET, STOP_SET = "Cancelled", "Not cancelled", "Target not placed", "Stop set"
+NOTHING = "Nothing to protect"
 #: AN ENTRY'S ENDS THAT LEAVE IT PLACED: its order or its position kept (`orders.state.opened`)
 PLACED = (None, NO_TARGET)
 
@@ -68,10 +69,10 @@ def close(coin: str, now_ms: int, prior: "dict | None" = None, rest: "dict | Non
 def cancel(coin: str, rest: dict, now_ms: int) -> dict:
     """« Cancel » a limit, from its record (`state.opened`): its rest; then flat, its stop and attached Target; in part,
     the position's Target, then the attached one."""
-    c = rest["cloids"]
+    c, k = rest["cloids"], cloid()
     return _new("cancel", REST, coin, now_ms, long=rest["long"], target=rest["target"], guard=["target"],
-                cloids={"rest": c["entry"], "attached": c["target"], "target": cloid()},
-                placed=sorted({c["entry"], c["stop"], c["target"]}))
+                cloids={"rest": c["entry"], "attached": c["target"], "target": k},
+                placed=sorted({c["entry"], c["stop"], c["target"], k}))
 
 
 def stop(coin: str, long: bool, px: str, now_ms: int) -> dict:
@@ -119,7 +120,8 @@ def ready(seq: dict, f: dict) -> tuple:
             seq, say = dict(seq, step=CLOSE), None
         elif seq["step"] == UNPROTECT and not leftover(seq, f):
             seq, say = None, seq.get("say")
-        elif seq["step"] == REST and not _rest(seq, f):
+        elif (seq["step"] == REST and not _rest(seq, f)
+              or seq["step"] == PROTECT and seq["kind"] != "entry" and not f["position"]):
             seq, say = after(seq, None, f)
         else:
             return seq, None
@@ -173,6 +175,12 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         pair = tuple(c[k] for k in guard(seq))
         accepted = {x for x, o in zip(pair, got or ()) if o["outcome"] == ACCEPTED}
         refused = any(o["outcome"] == REJECTED for o in got or ())
+        if kind != "entry" and not f["position"]:
+            #: FLAT MEANWHILE, ITS STOP EXECUTED (Codex adversarial review of 49148025): nothing left to protect — what the
+            #: gesture placed, or a cancel's every order, removed; never a protection left resting flat
+            if kind == "cancel":
+                return dict(seq, step=UNPROTECT, say=CANCELLED, flat=True), None
+            return _undo(dict(seq, placed=[c["stop"]]), NOTHING)
         if kind != "entry":
             #: « SET STOP », A CANCEL'S TARGET: listed is placed, an answer unread or not
             done = all(x in ours for x in pair) and (got is None or len(accepted) == len(pair))

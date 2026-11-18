@@ -259,14 +259,15 @@ class Trading:
         """The sequence `was` replaced by `seq` (None: ended) — `(status, answer, headers)`: where it stands, for the
         page. Live, the page has the life of an action to ask its next step (`live`); an entry ended placed keeps what it
         opened (`state.opened`); a close ended « Closed » forgets it."""
-        if not own.put(seq and dict(seq, sent=False, until=self._ms() + LIFE_MS), was=was, say=say):
-            return 409, {"say": ONE_AT_A_TIME}, []
+        opened = None
         if seq is None and was["kind"] == "entry" and say in S.PLACED:
             #: A LIMIT'S RECORD, ITS ORDERS NAMED (lot L3): what the page shows while it rests, what « Cancel » removes
-            own.set_opened(was["coin"], {k: was[k] for k in ("stop", "target", "at", "long") + (
+            opened = (was["coin"], {k: was[k] for k in ("stop", "target", "at", "long") + (
                 ("gtc", "cloids", "qty", "limit", "leverage") if was.get("gtc") else ())})
         elif seq is None and (say == S.CLOSED or say == S.CANCELLED and (was.get("flat") or was["step"] == S.REST)):
-            own.set_opened(was["coin"], None)
+            opened = (was["coin"], None)
+        if not own.put(seq and dict(seq, sent=False, until=self._ms() + LIFE_MS), was=was, say=say, opened=opened):
+            return 409, {"say": ONE_AT_A_TIME}, []
         return 200, ({"next": True} if seq else {"done": True, "say": say}), []
 
     # -- what the desk reads of an account's signed trading -------------------------------------------------------
@@ -353,7 +354,7 @@ class Trading:
         from openinterests.research import typed
         from openinterests.research.momentum_breakout.testnet import stop_price
         if not f["position"]:
-            return None, "Nothing to protect"
+            return None, S.NOTHING
         if any(o["sl"] for o in f["listed"].values()):
             return None, "A stop is resting"
         short = f["position"] < 0
