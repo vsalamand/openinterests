@@ -222,7 +222,8 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
         #: EACH READ IN ITS CALLER'S CONTEXT (2026-11-03): a press's shared reads reach the pool's threads too
         futures = [pool.submit(contextvars.copy_context().run, ask, body) for body in asked.values()]
         got = dict(zip(asked, (f.result() for f in futures)))
-    out["tps"] = {}
+    #: AND THE ENTRIES RESTING (Testnet switch, lot P2): a signed account's limit, by its cloid (`portfolio_page.signed_book`)
+    out["tps"], out["entries"] = {}, []
     for d in dexes:
         try:
             (state, e1), (orders, e2) = got[(d, "clearinghouseState")], got[(d, "frontendOpenOrders")]
@@ -262,6 +263,8 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
             elif o.get("reduceOnly") and not o.get("isTrigger") and o.get("limitPx") is not None:
                 #: A REDUCE-ONLY LIMIT RESTING: the app's Target sale (`trader`, take_profit) — a TP as posed
                 out["tps"].setdefault(o["coin"], []).append({"px": D(str(o["limitPx"])), "sz": D(str(o["sz"]))})
+            elif not o.get("reduceOnly"):
+                out["entries"].append(o)
     if path:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -991,11 +994,10 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     if root and keep_nets:
         _write_nets(root, nets)
     #: PORTFOLIO AND ITS TRADE JOURNAL (Portfolio mandate rev. 3 §1.1, §1.4): the former pages send on to them
-    files = {pf.file_of("Portfolio"): ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", positions_body(
-                 positions, marks=marks, capture=capture, book=b, orders=orders, now_ms=(capture or {}).get("t_ms"),
-                 anomalies=_anomalies(root), more=pf.history_tabs(numbers)), numbers, book=b)),
-             pf.file_of("Trade journal"): ui.shell("Trade journal", "Portfolio", pf.frame(
-                 "Trade journal", pf.journal_body(pf.TRADES, numbers))),
+    #: ONE RENDERER, THE SESSION'S ACCOUNT'S TOO (Testnet switch, lot P2: `pages.account_page`)
+    from .pages import portfolio_pages
+    files = {**portfolio_pages(positions, marks=marks, capture=capture, book=b, orders=orders, anomalies=_anomalies(root),
+                              numbers=numbers),
              **{k: pf.former(k) for k in ("positions.html", "journal.html", "performance.html")}}
     #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
     for f in (v for plan in fiches for v in market.trade_views(plan)):

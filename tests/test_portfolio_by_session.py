@@ -11,7 +11,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.orders import journal, state
-from openinterests.research.momentum_breakout import account_files as af, portfolio_page as pf, trades
+from openinterests.research.momentum_breakout import account_files as af, pages, portfolio_page as pf, trades
 
 pytestmark = pytest.mark.real_account
 A, B = "0x" + "a1" * 20, "0x" + "b7" * 20
@@ -84,7 +84,7 @@ def root(tmp_path):
 
 def _page(root, which, who, trading):
     with af.serving(who):
-        return pf.account_page(root, which, address=who, now_ms=NOW, trading=trading)
+        return pages.account_page(root, which, address=who, now_ms=NOW, trading=trading)
 
 
 def test_b_s_journal_is_its_own_trades_never_the_trader_s_records(root):
@@ -140,7 +140,7 @@ def test_an_unread_book_is_never_no_position(root):
                                                    (True, "New orders paused", True), (True, OSError("down"), True)])
 def test_new_orders_paused_is_the_account_s_own_never_the_trader_s(root, enabled, paused, pill):
     """The trader's state (open or not) is not this account's: its own pause, read now; unread, paused."""
-    (root / "testnet" / "state.json").write_text(json.dumps({"account": A, "open": True, "at": "x"}))
+    (root / "testnet" / "state.json").write_text(json.dumps({"account": A, "open": True, "at_ms": NOW}))
     status, text = _page(root, "portfolio", B, Trading(Exchange(), enabled=enabled, paused=paused))
     assert status == 200 and ("New orders paused" in text) is pill
 
@@ -157,11 +157,34 @@ def test_another_page_is_not_found(root, which):
 
 
 def test_the_minute_s_portfolio_and_journal_are_the_one_renderer_s(root, monkeypatch):
-    """`trades.pages` builds Portfolio and its Journal by `portfolio_page.pages` — the trader's bytes the session's
+    """`trades.pages` builds Portfolio and its Journal by `pages.portfolio_pages` — the trader's bytes the session's
     renderer's."""
     seen = []
-    real = pf.pages
-    monkeypatch.setattr(pf, "pages", lambda *a, **k: seen.append(k) or real(*a, **k))
+    real = pages.portfolio_pages
+    monkeypatch.setattr(pages, "portfolio_pages", lambda *a, **k: seen.append(k) or real(*a, **k))
     with af.account(A):
         files = trades.pages([], root=None, capture=None, marks={}, account=None, address=None)
-    assert seen and files[pf.file_of("Portfolio")] == real((), **seen[0])[pf.file_of("Portfolio")]
+        again = real([], **seen[0])
+    assert len(seen) == 1 and all(files[k] == again[k] for k in (pf.file_of("Portfolio"), pf.file_of("Trade journal")))
+
+
+@pytest.mark.parametrize("ident,owner_gets", [("7", 200), ("7-avax", 200), ("7-eth", 404), ("8", 404), ("x", 404),
+                                              ("", 404)])
+def test_a_trade_page_is_the_history_owner_s_closed_trade_on_its_asset_and_nobody_else_s(root, ident, owner_gets):
+    """The trader's numbering, A's: its closed trade's History on its asset's page; B, whatever the number, not found —
+    the answer A's unknown number gets."""
+    status, text = pages.account_page(root, "trade", trade=ident, address=A, now_ms=NOW)
+    assert status == owner_gets and (owner_gets != 200 or "/asset/avax/?trade=7" in text)
+    assert pages.account_page(root, "trade", trade=ident, address=B, now_ms=NOW) == (404, pages.NOT_FOUND)
+
+
+def test_the_asset_s_history_names_the_trader_s_record_for_the_history_owner_alone(root):
+    from openinterests.research.momentum_breakout import account_history as AH, asset_page
+    for who in (A, B):
+        with af.serving(who):
+            AH.account_fills(root, "testnet", who, now_ms=NOW, read=Exchange().info)
+    with af.serving(A):
+        assert asset_page.closed_of(root, "AVAX", "testnet")[1][0][3] == "a-only-strategy"
+    with af.serving(B):
+        trips, numbers = asset_page.closed_of(root, "AVAX", "testnet")
+        assert trips and numbers == []

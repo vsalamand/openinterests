@@ -271,6 +271,8 @@ ORDER_PATH_SUITES = [
     "tests/test_fresh_environment.py",
     #: EVERY ROUTE ANSWERS ONLY FOR ITS REQUEST'S ACCOUNT, THE STATIC ACCOUNT PAGES WITH THEM (plan A2, lot L3)
     "tests/test_account_routes.py",
+    #: PORTFOLIO AND ITS JOURNAL EACH ACCOUNT'S OWN, THE TRADER'S RECORDS ITS HISTORY OWNER'S ALONE (Testnet switch, P2)
+    "tests/test_portfolio_by_session.py",
     #: THE WATCHLIST'S ADDRESSES, ITS FORMER ONES REDIRECTED BY PREFIX BEFORE ANY LOOKUP (Vincent, 2026-11-18)
     "tests/test_watchlist_addresses.py",
     #: MARKETS AT /markets/, ITS FORMER ADDRESSES REDIRECTED BEFORE ANY LOOKUP (Vincent, 2026-11-18)
@@ -6779,6 +6781,28 @@ ORDER_PATH_MUTATIONS = [
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/profile_page.py",
      "what": "Testnet switch P1: the operator's Notifications row is in any account's Settings",
      "old": """    theirs = telegram_s(root, address)""", "new": """    theirs = bool(address)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/pages.py",
+     "what": "Testnet switch P2: the trader's records in any account's Portfolio and Journal",
+     "old": """    if address == pf.history_owner(root):""", "new": """    if True:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/pages.py",
+     "what": "Testnet switch P2: a trade page of the trader's numbering leads any account to its trade",
+     "old": """    if m and address and str(address).lower() == pf.history_owner(root):""", "new": """    if m and address:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/asset_page.py",
+     "what": "Testnet switch P2: the trader's records on any account's History of an asset",
+     "old": """    return trips, ((pf.kept_numbers(root, coin) if who and who.lower() == pf.history_owner(root) else [])""",
+     "new": """    return trips, ((pf.kept_numbers(root, coin) if who else [])"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/portfolio_page.py",
+     "what": "Testnet switch P2: a session's Portfolio says new orders as the trader's state says them",
+     "old": """    if state is not TRADER_STATE:""", "new": """    if False:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/portfolio_page.py",
+     "what": "Testnet switch P2: an unread entries' pause is said open",
+     "old": """    except Exception:                                   # noqa: BLE001 — unread is never « not paused »
+        return None""", "new": """    except Exception:                                   # noqa: BLE001 — unread is never « not paused »
+        return {"open": True}"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "Testnet switch P2: another account than the trader's is sent the minute's Portfolio",
+     "old": """            if self._account_page_refused(by_session(self._site_file())):""",
+     "new": """            if self._account_page_refused(by_session(self._site_file())) and False:"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a page of Strategies is asked of the editor without the request's session",
      "old": """                      headers={**self._relayed(("Cookie",)), MODE_HEADER: _mode()})

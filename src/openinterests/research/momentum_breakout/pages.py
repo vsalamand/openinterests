@@ -963,6 +963,73 @@ def _with_trader_account(render):
     return wrapped
 
 
+# -- Portfolio and its Trade journal, one renderer for the minute's account and a session's (Testnet switch, lot P2) -
+def portfolio_pages(positions, *, marks, capture, book, orders, anomalies, numbers) -> dict:
+    """PORTFOLIO AND ITS TRADE JOURNAL, within a `portfolio_page.scope`: the minute's render of the trader's
+    (`trades.pages`) and the desk's of a session's account (`account_page`) — one renderer, never two (Portfolio mandate
+    rev. 3 §1.1, §1.4)."""
+    from . import portfolio_page as pf, trades, ui
+    return {pf.file_of("Portfolio"): ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", trades.positions_body(
+                positions, marks=marks, capture=capture, book=book, orders=orders, now_ms=(capture or {}).get("t_ms"),
+                anomalies=anomalies, more=pf.history_tabs(numbers)), numbers, book=book)),
+            pf.file_of("Trade journal"): ui.shell("Trade journal", "Portfolio", pf.frame(
+                "Trade journal", pf.journal_body(pf.TRADES, numbers)))}
+
+
+NOT_FOUND = "<!doctype html><title>Not found</title><p>Not found."
+
+
+def trade_address(root, ident: str, *, address) -> tuple:
+    """A TRADE PAGE'S ADDRESS FOR THE REQUEST'S ACCOUNT (`/trade/<n>[-<market>]/`, Testnet switch, lot P2) — `(status,
+    page)`: a number is the trader's numbering, the history owner's account's alone — its closed trade on its asset's
+    page, History on it (`?trade=<n>`, where a manual trade's address already leads); any other account, or a number its
+    records do not name, or name twice: not found, the same answer whether a page exists or not."""
+    import re
+    from . import portfolio_page as pf, ui
+    m = re.fullmatch(r"(\d+)(?:-([a-z0-9-]+))?", ident or "")
+    if m and address and str(address).lower() == pf.history_owner(root):
+        coins = {c for c, _ms, n, *_x in pf.kept_numbers(root)
+                 if n == int(m.group(1)) and m.group(2) in (None, ui.slug(c))}
+        if len(coins) == 1:
+            return 200, ui.redirect(f"{ui.asset_href(coins.pop())}?trade={int(m.group(1))}")
+    return 404, NOT_FOUND
+
+
+def account_page(root, which: str, *, address, now_ms: int, trading=None, trade: str = "") -> tuple:
+    """PORTFOLIO OR ITS TRADE JOURNAL (`which` « portfolio », « journal »), RENDERED NOW FOR THE REQUEST'S ACCOUNT
+    (Testnet switch, lot P2; beta Mainnet mandate, amendment 3.3 point 5) — `(status, page)`: its journal reconciled
+    first (lot L8, at each visit), its own reads and files (the session names them, `account_files`), its signed trades;
+    the trader's records for the history owner's account alone (`portfolio_page.history_owner`), never another's. A
+    trade page's address (`which` « trade »): `trade_address`."""
+    from openinterests.orders import journal
+    from . import network, portfolio_page as pf, profile, trades, ui
+    if which == "trade":
+        return trade_address(root, trade, address=address)
+    if which not in ("portfolio", "journal") or not address:
+        return 404, NOT_FOUND
+    address = str(address).lower()
+    net = trading.net if trading is not None else network.current()
+    read = trading._info if trading is not None else None
+    if trading is not None:
+        try:
+            journal.reconcile(root, address, net, now_ms=now_ms, read=read)
+        except Exception:                               # noqa: BLE001 — its trades as kept: to reconcile, never a figure
+            import logging
+            logging.getLogger(__name__).exception("journal not reconciled for %s", address[:10])
+    numbers = pf.signed_numbers(pf.signed_trades(root, address, net))
+    if address == pf.history_owner(root):
+        numbers = pf.kept_numbers(root) + numbers
+    with ui.account(address, lambda: profile.risk_steps(root)), \
+            pf.scope(root, address, now_ms=now_ms, read=read, state=pf.entries_state(trading, address)):
+        if which == "journal":
+            return 200, portfolio_pages((), marks={}, capture=None, book=None, orders=(), anomalies={},
+                                        numbers=numbers)[pf.file_of("Trade journal")]
+        book = trades.book(root, address, now_ms=now_ms, post=read)
+        held, orders = pf.signed_book(root, address, net, book)
+        return 200, portfolio_pages(held, marks={}, capture=None, book=book, orders=orders, anomalies={},
+                                    numbers=numbers)[pf.file_of("Portfolio")]
+
+
 def _markets_facts(root) -> dict:
     """THE HOURLY FACTS PASS'S LAST DOCUMENT (`strategies.markets_facts`), read as a file — nothing on the order path
     imports the strategies package; {} before any."""

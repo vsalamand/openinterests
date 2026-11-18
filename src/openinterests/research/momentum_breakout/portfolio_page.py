@@ -161,9 +161,13 @@ def _usd(x, *, sign: bool = False) -> str:
     return ("+" if q > 0 else "−" if q < 0 else "") + s if sign else ("−" if q < 0 else "") + s
 
 
-def reads(root, address, *, now_ms: int, read=None) -> dict:
-    """The account's reads for Portfolio (`account_history`, each at most once a minute) and the trader's state; any
-    failure None — an unknown, never a figure, never an authorisation."""
+#: THE TRADER'S STATE, READ (`reads`): the minute's account's — a session's account gives its own (`account_page`)
+TRADER_STATE = object()
+
+
+def reads(root, address, *, now_ms: int, read=None, state=TRADER_STATE) -> dict:
+    """The account's reads for Portfolio (`account_history`, each at most once a minute) and the trader's state — or
+    `state`, the account's own; any failure None — an unknown, never a figure, never an authorisation."""
     from . import account_history, network, trader
     net, out = network.current(), {}
     for key, fn in () if not address else (("portfolio", account_history.portfolio), ("fills", account_history.account_fills),
@@ -174,6 +178,8 @@ def reads(root, address, *, now_ms: int, read=None) -> dict:
             out[key] = None
     for key in ("portfolio", "fills", "funding", "spot"):
         out.setdefault(key, None)
+    if state is not TRADER_STATE:
+        return dict(out, state=state)
     try:
         out["state"] = trader.read_state(root, now_ms)
     except Exception:                                   # noqa: BLE001 — unknown: paused, never open
@@ -220,12 +226,12 @@ def given(**values):
 
 
 @contextmanager
-def scope(root, address, *, now_ms: int, read=None):
+def scope(root, address, *, now_ms: int, read=None, state=TRADER_STATE):
     """Portfolio, rendered within, carries the head, the Stats and the trades of `root`'s account, read once; none
     after — in this thread, and in the jobs it starts, only."""
     values = dict(_SCOPE.get())
     if root:
-        r = reads(root, address, now_ms=now_ms, read=read)
+        r = reads(root, address, now_ms=now_ms, read=read, state=state)
         known = _known(r["portfolio"], now_ms)
         from . import history_figures
         values.update(
@@ -584,4 +590,92 @@ def funding_table(rows, now_ms) -> str:
                 f'<span class="nm">{ui.name(d["coin"])}{side}</span><span>{ui.h(_qty(szi))} {ui.h(ui.short(d["coin"]))}</span>'
                 f'<span>{ui.h(ui.signed_pct(D(str(rate)) * 100, "0.0001")) if rate is not None else "—"}</span>'
                 f'<b class="{tone}">{ui.h(_pay(paid))}</b></div>')
-    return f'<div class="jt">{_total(xs, now_ms, total)}{head}{out}</div>' 
+    return f'<div class="jt">{_total(xs, now_ms, total)}{head}{out}</div>'
+
+
+# -- a session's account's Portfolio and Journal: their records (Testnet switch, lot P2; `pages.account_page`) -----
+def history_owner(root) -> "str | None":
+    """THE ACCOUNT THE TRADER'S FILES ARE ABOUT, its state's (`pages.trader_account`), lower-cased: the one account whose
+    Portfolio and Journal carry the trader's records (Testnet switch §3, point 5: « lus par P2 pour l'historique de son
+    adresse ») — Vincent's, before and after his switch; never another."""
+    from .pages import trader_account
+    got = trader_account(root)
+    return got.lower() if isinstance(got, str) and got else None
+
+
+def kept_numbers(root, coin=None) -> list:
+    """THE TRADER'S CLOSED TRADES, `(coin, last exit fill ms, number, origin, initial risk)`, as the minute's render wrote
+    them (`trades.NETS_FILE`) — `coin`'s only when given. Unread: none, never a guess."""
+    import json
+    from pathlib import Path
+    from .trades import NETS_FILE
+    try:
+        nets = json.loads((Path(root) / NETS_FILE).read_text())
+    except (OSError, ValueError):
+        nets = {}
+    return [(n["coin"], int(n["exit_ms"]), int(n["number"]), n.get("origin"),
+             D(n["risk_usd"]) if n.get("risk_usd") is not None else None)
+            for n in nets.values()
+            if (coin is None or n.get("coin") == coin) and n.get("exit_ms") is not None and n.get("number") is not None]
+
+
+def signed_trades(root, address, net) -> dict:
+    """The account's signed trades as its journal keeps them (`orders.journal.trades`); no account, none; unreadable,
+    none — said, their R « — », never a figure."""
+    from openinterests.orders import journal
+    if not address:
+        return {}
+    try:
+        return journal.trades(root, address, net)
+    except (OSError, ValueError):
+        import logging
+        logging.getLogger(__name__).exception("journal unread for %s", str(address)[:10])
+        return {}
+
+
+def signed_numbers(signed: dict) -> list:
+    """A SIGNED ACCOUNT'S TRADES THE JOURNAL RECONCILED (lot L8, `orders.journal.trades`), as `kept_numbers` says the
+    trader's: no number, no origin (its record keeps none), its R its recorded risk's — one still to reconcile, none."""
+    from openinterests.orders import journal
+    return [(t["coin"], int(t["exit_ms"]), None, None, D(str(t["risk"])) if t.get("risk") else None)
+            for t in signed.values() if t.get("status") == journal.RECONCILED and t.get("exit_ms") is not None]
+
+
+def signed_book(root, address, net, book) -> tuple:
+    """`(positions, orders)` OF A SIGNED ACCOUNT for `trades.positions_body`: each entry our relay placed and still keeps
+    (`orders.state`) — its position as Hyperliquid holds it, the app's, never « Not managed »; its limit resting (the
+    book's `entries`, by the cloid its entry recorded), « Resting », or « Partly filled » beside its position. A DEX the
+    book did not read: its position loading, never none."""
+    from openinterests.orders import state
+    from . import prepared
+    entries, live = state.State(root, address, net).journaled()
+    held, orders = [], []
+    for rec in sorted((entries[k] for k in live), key=lambda r: int(r["at"])):
+        coin = rec["coin"]
+        dex = ((book or {}).get("dexes") or {}).get(coin.split(":")[0] if ":" in coin else "", {})
+        pos = ((book or {}).get("positions") or {}).get(coin)
+        f = {"instrument": coin, "direction": "long" if rec["long"] else "short", "origin": "manual",
+             "href": ui.asset_href(coin), "status": "active", "initial_stop": rec["stop"],
+             "target": {"price": rec["target"]}, "limit_order": bool(rec.get("gtc")),
+             "execution": {"state": "declared", "declared": {"at": int(rec["at"])}}}
+        if (pos is not None and pos["size"]) or not dex.get("positions"):
+            held.append(f)
+        rest = next((o for o in (book or {}).get("entries") or () if rec.get("gtc")
+                     and o.get("cloid") == (rec.get("cloids") or {}).get("entry")), None)
+        if rest is not None:
+            qty = D(str(rec["qty"]))
+            orders.append({"fiche": f, "qty": qty, "filled": qty - D(str(rest["sz"])), "px": D(str(rest["limitPx"])),
+                           "state": prepared.PARTLY if pos is not None and pos["size"] else prepared.RESTING})
+    return held, orders
+
+
+def entries_state(trading, address) -> "dict | None":
+    """« NEW ORDERS PAUSED » FOR A SIGNED ACCOUNT (mandate §6.6): its own entries paused — a position no stop protects,
+    read now (`orders.relay.Trading.paused`) — or unknown (unread; no signed trading here); never the trader's state. An
+    account whose trading is not enabled has nothing paused: « Enable trading » is its asset page's word."""
+    if trading is None:
+        return None
+    try:
+        return {"open": True} if not trading.enabled(address) or not trading.paused(address) else None
+    except Exception:                                   # noqa: BLE001 — unread is never « not paused »
+        return None

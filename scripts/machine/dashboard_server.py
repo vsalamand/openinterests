@@ -93,6 +93,20 @@ _WHICH = {"portfolio/risk/set": "set", "portfolio/risk": "risk", "portfolio/sett
 #: THEIR FILES, AS THE SERVER RESOLVES A REQUEST (`_site_file`; Codex adversarial review of 9ee46678): any other
 #: spelling of these addresses — an escaped letter, a doubled slash, a dotted segment — is the same page, the desk's
 _NOW_FILES = {f"{folder}/index.html": folder for folder in _WHICH}
+#: PORTFOLIO, ITS JOURNAL AND THE TRADE PAGES IN « SESSION » MODE (Testnet switch, lot P2; amendment 3.3 point 5): the
+#: trader's session the minute's file, as before; any other account's own, rendered now by the desk for the request's
+#: session (`ACCOUNT_PAGE_PATH`) — judged on the file the server resolves (`_site_file`), there or not
+ACCOUNT_PAGE_PATH = "/api/page/account"
+_BY_SESSION = re.compile(r"portfolio(/journal)?(?:/index\.html)?|trade/(\d+(?:-[a-z0-9-]+)?)(?:/orders/\d+)?(?:/index\.html)?")
+
+
+def by_session(site_file: str) -> "str | None":
+    """The desk's address of an account page another account than the trader's gets its own of, or None."""
+    m = _BY_SESSION.fullmatch(site_file.lower())
+    if m is None:
+        return None
+    return ACCOUNT_PAGE_PATH + (f"?which=trade&trade={m.group(2)}" if m.group(2)
+                                else "?which=journal" if m.group(1) else "?which=portfolio")
 #: STRATEGIES' PAGES, RENDERED NOW BY THE STRATEGY EDITOR (lot 4 review: a copy saved, an archive, a restore were
 #: missing until the minute's render): the library, a strategy's page, its Builder, its copy's — never the former
 #: Builder (`/watchlist/<id>/edit/`) nor the generic pages (`edit`, `preview`). NEVER IDEAS (`/watchlist/`, Strategies ›
@@ -265,10 +279,11 @@ class Handler(SimpleHTTPRequestHandler):
         real, base = os.path.realpath(p), os.path.realpath(self.directory)
         return os.path.relpath(real, base).replace(os.sep, "/")
 
-    def _account_page_refused(self) -> bool:
+    def _account_page_refused(self, own=None) -> bool:
         """IN « SESSION » MODE, A MINUTE'S ACCOUNT PAGE IS SERVED TO ITS ACCOUNT ONLY (plan A2, lot L3): the desk judges
         the request's session (`PAGES_PATH`); refused — its 401 or 403, or 503 when the desk cannot say — the refusal
-        is sent and True returned. Never a page without the desk's 204."""
+        is sent and True returned. Never a page without the desk's 204. `own`: the desk's address of the page another
+        account gets its own of (`by_session`), sent in place of the 403."""
         try:
             c = http.client.HTTPConnection("127.0.0.1", self.api_port, timeout=20)
             c.request("GET", PAGES_PATH,
@@ -280,6 +295,11 @@ class Handler(SimpleHTTPRequestHandler):
             status = 503
         if status == 204:
             return False
+        if status == 403 and own is not None:
+            #: ANOTHER ACCOUNT'S OWN PAGE (Testnet switch, lot P2), the desk judging its session again
+            self.path = own
+            self._forward("GET")
+            return True
         status = status if status in (401, 403) else 503
         #: FOR WANT OF A SESSION, THE PAGE'S FRAME AND THE CONNECT WINDOW (plan A5, lots L3 and L4; mockup UX-B1 22): the
         #: render's `connect.html` (`ui.connect_page`, this server importing nothing of ours) — arrived by a link from
@@ -411,7 +431,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(400)
         if _session_mode() and not PUBLIC.fullmatch(self._site_file()):
             self._no_store = True
-            if self._account_page_refused():
+            if self._account_page_refused(by_session(self._site_file())):
                 return None
             #: NO MINUTE'S FILE FOR A STRATEGY'S PAGE IN « SESSION » MODE, THE TRADER'S SESSION INCLUDED (plan A6, lot 10;
             #: Codex adversarial review of the lot): a strategy archived or deleted since the file was written, or its

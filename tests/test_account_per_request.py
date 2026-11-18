@@ -80,7 +80,7 @@ def test_a_background_job_keeps_the_account_it_was_started_in():
 
 def test_portfolio_s_figures_are_the_render_s_own(monkeypatch):
     """Portfolio's head, stats and value are read once per render (`scope`): two renders at once keep their own."""
-    def reads(root, address, now_ms, read=None):
+    def reads(root, address, now_ms, read=None, state=None):
         return {"portfolio": None, "state": None, "fills": None, "funding": None, "spot": None, "address": address}
     monkeypatch.setattr(portfolio_page, "reads", reads)
     monkeypatch.setattr(portfolio_page, "head", lambda portfolio, state, now_ms: f"HEAD:{threading.current_thread().name}")
@@ -111,7 +111,7 @@ def test_portfolio_s_figures_are_the_render_s_own(monkeypatch):
 
 def test_portfolio_s_figures_end_with_their_render(monkeypatch):
     """In the same thread: once the render's `scope` is left, Portfolio reads no figure of it any more."""
-    monkeypatch.setattr(portfolio_page, "reads", lambda root, address, now_ms, read=None: {
+    monkeypatch.setattr(portfolio_page, "reads", lambda root, address, now_ms, read=None, state=None: {
         "portfolio": None, "state": None, "fills": None, "funding": None, "spot": None})
     monkeypatch.setattr(portfolio_page, "head", lambda portfolio, state, now_ms: "HEAD:A")
     monkeypatch.setattr(portfolio_page, "stats", lambda *a: "STATS:A")

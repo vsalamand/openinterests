@@ -876,7 +876,8 @@ def test_a_public_name_linked_to_an_account_page_is_judged_as_that_page(dashboar
     site = tmp_path / "site"
     outside = tmp_path / "outside.html"
     outside.write_text(f"<p>{A}")
-    for name, target in (("oi.css", site / "portfolio" / "index.html"), ("search.json", outside)):
+    #: (a page the trader's alone: Portfolio is every account's own since the Testnet switch's lot P2)
+    for name, target in (("oi.css", site / "profile" / "notifications" / "index.html"), ("search.json", outside)):
         (site / name).unlink()
         os.symlink(target, site / name)
         for who, code in (("B", 403), (None, 401)):
