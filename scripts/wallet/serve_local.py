@@ -119,6 +119,10 @@ def main(argv=None) -> int:
                        "OI_SESSION_STORE": str(data / "account-sessions.json")})
     if o.trading:
         os.environ.update({"OI_TRADING": "testnet", "OI_SIGNER_ORIGIN": f"http://localhost:{o.signer}"})
+    #: THE TRADING SCENES FOLLOW ONE ANOTHER (lot L2 after L1): the sessions and each account's trading state — its agent
+    #: approved, its nonces — kept across a restart, as the product keeps them; everything else of the day made anew
+    kept = {p: p.read_bytes() for n in ("account-sessions.json", "trading.json") for p in data.rglob(n)} \
+        if o.trading and data.exists() else {}
     site = prepare(data, origin)
     import logging
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -132,6 +136,9 @@ def main(argv=None) -> int:
         #: LOT L2 ORDERS ON TESTNET FOR REAL: the ticket's price, book and margin read there, never the scene's (AVAX at
         #: 10.5) — Markets and the chart stay the synthetic day
         d.service._reader = relay.Hyperliquid("testnet").info
+        for p, b in kept.items():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b)
     server = W.serve(d, o.api)                                  # no start without its origins, eth_account
     if o.trading:
         d.trading.cap_usd = GO_USD
