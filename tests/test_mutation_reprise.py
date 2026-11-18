@@ -8,6 +8,11 @@ expire à l'appel DÉCLARÉ.
 """
 from __future__ import annotations
 
+import pytest
+
+#: HEAVY (Vincent, 2026-11-18): nightly, and in a PR touching its perimeter — tests.yml, browser-nightly.yml
+pytestmark = pytest.mark.heavy
+
 import hashlib
 import json
 import sys

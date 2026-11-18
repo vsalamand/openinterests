@@ -29,6 +29,11 @@ s'éprouve sur `sleep`.
 """
 from __future__ import annotations
 
+import pytest
+
+#: HEAVY (Vincent, 2026-11-18): nightly, and in a PR touching its perimeter — tests.yml, browser-nightly.yml
+pytestmark = pytest.mark.heavy
+
 import json
 import os
 import subprocess

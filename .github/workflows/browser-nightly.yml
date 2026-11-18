@@ -5,6 +5,10 @@
 # A skipped browser test fails it, as in the journeys lane: a journey not played is no proof. A failure is reported by
 # GitHub to the repository's owner; known failures are named one by one in their test (`xfail(strict=True)`), never by
 # an exclusion here. Cost measured 2026-11-15: about 13–15 min on two processes.
+# AND EVERY HEAVY TEST, EACH NIGHT (Vincent, 2026-11-18: « Les tests déplacés tournent chaque nuit et avant merge lorsqu'une
+# PR affecte leur périmètre ») — job `heavy`: the tests marked `heavy` (mutation campaigns' resume and frontier, the
+# Markets facts pass simulated hour by hour), which a PR outside their perimeter does not pay (tests.yml). The proofs
+# required before real capital are unchanged: the full mutation campaign runs on the dev box at each capital gate.
 name: browser-nightly
 
 on:
@@ -35,5 +39,26 @@ jobs:
             -q -rs --color=no --durations=20 -n 2 -m "browser and not sdk_contract" 2>&1 | tee /tmp/pytest-browser
           if grep -qE "^SKIPPED " /tmp/pytest-browser; then
             echo "::error::a browser test was SKIPPED — a test not played is no proof"
+            exit 1
+          fi
+
+  heavy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: pip install uv
+      - name: Run every heavy test
+        run: |
+          set -o pipefail
+          # No heavy test selected is a failure (pytest exit 5), a skipped one too: a test not played is no proof.
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests \
+            -q -rs --color=no --durations=20 -n 2 -m "heavy and not sdk_contract and not render" 2>&1 | tee /tmp/pytest-heavy
+          if grep -qE "^SKIPPED " /tmp/pytest-heavy; then
+            echo "::error::a heavy test was SKIPPED — a test not played is no proof"
             exit 1
           fi
