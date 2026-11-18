@@ -38,7 +38,7 @@ STRATEGY = "Momentum Breakout Swing"
 #: section « Watchlist », formerly « Strategies » (Vincent, 2026-11-18: « oui uniquement la section »), its addresses kept;
 #: Positions are Portfolio's, the Journal, Risk and the Playbook its tabs; their former addresses answer 301
 #: (`dashboard_server.former_address`)
-TABS = (("Markets", "index.html"), ("Watchlist", "strategies/"), ("Portfolio", "portfolio/"))
+TABS = (("Markets", "index.html"), ("Watchlist", "watchlist/"), ("Portfolio", "portfolio/"))
 #: THE PHONE'S BOTTOM BAR, THE SAME THREE (N1): Search leaves it for the top bar, an icon beside the account chip
 PHONE_TABS = TABS
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
@@ -629,10 +629,10 @@ window.addEventListener("pageshow",function(){try{if(!document.getElementById("o
 //: AND WITH THE FILTERS OF THE LIST LEFT (Vincent at UX-S2, 2026-11-14: an address's filters, given back as the device's
 //: older choice): the address the list was left at — its filters in it, the page writes each choice there — is kept for
 //: the visit, and the Watchlist tab leads back to it; the browser's back has it already. The device's choice untouched
-(function(){try{var a=sessionStorage.getItem("oi.ideas.at");if(a&&/^\/strategies\/\?/.test(a))
+(function(){try{var a=sessionStorage.getItem("oi.ideas.at");if(a&&/^\/watchlist\/\?/.test(a))
   [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(x){
     if(x.textContent.trim()==="Watchlist")x.setAttribute("href",a);});}catch(e){}})();
-(function(){if(location.pathname!=="/strategies/")return;var k="oi.scroll"+location.pathname;
+(function(){if(location.pathname!=="/watchlist/")return;var k="oi.scroll"+location.pathname;
   window.addEventListener("pagehide",function(){try{sessionStorage.setItem(k,String(window.scrollY));
     sessionStorage.setItem("oi.ideas.at",location.pathname+location.search);}catch(e){}});
   window.addEventListener("pageshow",function(e){if(e.persisted)return;var y=0;try{y=+sessionStorage.getItem(k)||0;}catch(x){}

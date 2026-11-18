@@ -115,7 +115,7 @@ def page(tmp_path, request):
     playwright = pytest.importorskip("playwright.sync_api")
     root, site = tmp_path / "root", tmp_path / "site"
     saved(root)
-    p = site / "strategies" / ID / "edit" / "index.html"
+    p = site / "watchlist" / ID / "edit" / "index.html"
     p.parent.mkdir(parents=True)
     p.write_text(builder_page.builder_page(ID, "Pullback in a trend"))
     from openinterests.research.momentum_breakout import chart as mchart, ui
@@ -133,7 +133,7 @@ def page(tmp_path, request):
     pg = b.new_page(viewport={"width": request.param, "height": 900})
     errors = []
     pg.on("pageerror", lambda x: errors.append(str(x)))
-    pg.goto(f"http://127.0.0.1:{front.server_address[1]}/strategies/{ID}/edit/")
+    pg.goto(f"http://127.0.0.1:{front.server_address[1]}/watchlist/{ID}/edit/")
     pg.wait_for_selector(".kcard")
     yield pg, root
     assert errors == []

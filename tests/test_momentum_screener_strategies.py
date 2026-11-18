@@ -41,6 +41,6 @@ def test_the_strategy_s_name_and_the_list_s_states_are_seen_at_both_widths(tmp_p
         by = p.locator(".row[data-kind='held'] .by:visible")                 # under the size, or the name on a desktop
         assert by.count() == 1 and by.inner_text() == "Momentum Breakout Swing"
         p.set_content(_styled(listing))
-        sub = p.locator(f'a.row[href="strategies/{momentum.ID}/edit/"] .sub')
+        sub = p.locator(f'a.row[href="watchlist/{momentum.ID}/edit/"] .sub')
         assert sub.is_visible() and sub.inner_text() == "9 conditions · Long · v6"
         b.close()

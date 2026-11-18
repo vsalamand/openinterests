@@ -1,7 +1,7 @@
 """STRATEGIES' PAGES (`docs/machine/IDEAS-MANDATE.md` §6; framing 61 §4, mockups S2–S3): Ideas, the library, a simple
 strategy's page and its Builder.
 
-- IDEAS (`ideas_page.page`) at the top bar's `/strategies/`; THE LIBRARY (`library.page`) at `/strategies/library/`
+- IDEAS (`ideas_page.page`) at the top bar's `/watchlist/`; THE LIBRARY (`library.page`) at `/watchlist/library/`
   (Strategies › Ideas mandate §2, §4): Portfolio's Playbook is its « Followed » toggle now, its former address sent
   there; every way back from a strategy (its page's « Watchlist › », a new strategy's Cancel, Archive, Delete,
   Restore, an address no page answers) lands on the library.
@@ -105,9 +105,9 @@ def actions(root, ident) -> str:
     out = [] if archived else [library.follow_button(ident, ident in store.following(root))]
     mine = store.owns(root, ident)
     if mine and not archived:
-        out.append(f'<a class="btn" href="strategies/{h(ident)}/simple/">Edit</a>')
+        out.append(f'<a class="btn" href="watchlist/{h(ident)}/simple/">Edit</a>')
     if not archived:
-        out.append(f'<a class="btn" href="strategies/{h(ident)}/duplicate/">Duplicate</a>')
+        out.append(f'<a class="btn" href="watchlist/{h(ident)}/duplicate/">Duplicate</a>')
     if mine:
         out.append(f'<button type="button" class="btn" data-act="restore" data-id="{h(ident)}">Restore</button>' if archived
                    else f'<button type="button" class="btn" data-act="archive" data-id="{h(ident)}" '
@@ -137,7 +137,7 @@ def fiche(root, ident) -> str:
             if trades else "0 trades")
     archived = store.archived(root, ident)
     state = "Archived" if archived else library.state_words(root, ident)
-    head = (f'<a class="scrumb" href="strategies/library/">Watchlist ›</a><div class="pbh"><div class="ptitle">{h(name)}</div></div>'
+    head = (f'<a class="scrumb" href="watchlist/library/">Watchlist ›</a><div class="pbh"><div class="ptitle">{h(name)}</div></div>'
             f'<div class="pbsub">{library.side_pill(d)} {h(library.unit_of(d))} · {h(state)} · {said}'
             f'{"" if archived else library.idle(root, ident)}</div>')
     comp = d["result"]["composition"]
@@ -162,7 +162,7 @@ def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
     src = ident or copy_of
     base = _latest(root, src) if src and store.simple(root, src) else None
     name = store.name(root, ident) if ident else store.copy_name(root, copy_of) if copy_of else ""
-    back = f"strategies/{ident or copy_of}/" if src else "strategies/library/"
+    back = f"watchlist/{ident or copy_of}/" if src else "watchlist/library/"
     #: THE VERSION THE EDIT STARTS FROM (lot 4 review, IMPORTANT 4): a Save over a newer one is refused, never written
     version = (base or {}).get("version") if ident else None
     return builder_simple.page(root, ident, base, name=name, active=bool(ident) and ident in store.observed(root),
@@ -184,29 +184,29 @@ def addresses(root) -> list:
     #: A PAGE OF ANOTHER'S STRATEGY, THE EXPLICIT LIST (plan A6, lot 10): a saved one's page, not archived — an archived
     #: one, its Builder, are its owner's alone; a visitor makes nothing, neither new nor copy
     visitor = nobody()
-    out = ["strategies/", "strategies/library/", *([] if visitor else ["strategies/new/"])]
+    out = ["watchlist/", "watchlist/library/", *([] if visitor else ["watchlist/new/"])]
     for s in store.strategies(root):
         if not store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
             continue
         mine = store.owns(root, s["id"])
         if "archived_at" in s:
             if mine:
-                out.append(f"strategies/{s['id']}/")
+                out.append(f"watchlist/{s['id']}/")
             continue
-        out.append(f"strategies/{s['id']}/")
+        out.append(f"watchlist/{s['id']}/")
         if mine:
-            out.append(f"strategies/{s['id']}/simple/")
+            out.append(f"watchlist/{s['id']}/simple/")
         if not visitor:
-            out.append(f"strategies/{s['id']}/duplicate/")
+            out.append(f"watchlist/{s['id']}/duplicate/")
     return out
 
 
 #: AN ADDRESS OF STRATEGIES: the library, a strategy's page, its Builder, its copy's, the new one's
-_ADDRESS = re.compile(r"^strategies/(?:(?P<id>[a-z0-9-]+)/(?:(?P<kind>simple|duplicate)/)?)?$")
+_ADDRESS = re.compile(r"^watchlist/(?:(?P<id>[a-z0-9-]+)/(?:(?P<kind>simple|duplicate)/)?)?$")
 
 
 def rel_of(address: str) -> str:
-    """`/strategies/library/index.html?x` → `strategies/library/`."""
+    """`/watchlist/library/index.html?x` → `watchlist/library/`."""
     rel = address.split("?", 1)[0].split("#", 1)[0].lstrip("/")
     rel = rel[:-len("index.html")] if rel.endswith("index.html") else rel
     return rel if rel.endswith("/") else rel + "/"
@@ -232,18 +232,18 @@ def missing(root, address: str) -> tuple:
     m = _ADDRESS.match(rel if rel.endswith("/") else rel + "/")
     ident = m["id"] if m else None
     if not ident or ident == "new":
-        return 404, "/strategies/library/"
+        return 404, "/watchlist/library/"
     try:
         #: ITS OWNER'S ARCHIVED ONE ONLY: another's, a deleted one, answer as one that never was (plan A6, lot 10)
         if store.archived(root, ident) and store.owns(root, ident):
-            return 410, f"/strategies/{ident}/"
+            return 410, f"/watchlist/{ident}/"
     except store.StoreRefusal:
         pass
-    return 404, "/strategies/library/"
+    return 404, "/watchlist/library/"
 
 
 #: IDEAS AND LIBRARY, EVERYBODY'S (plan A3, lot 2): rendered for nobody, the account's part put in place by the page
-COMMON = ("strategies/", "strategies/library/")
+COMMON = ("watchlist/", "watchlist/library/")
 
 
 def common_files(root, *, now_ms: "int | None" = None) -> dict:
@@ -301,11 +301,11 @@ function fail(m){if(window.oiUI&&oiUI.toast)oiUI.toast(false,typeof m==="string"
 var SAY={archive:["Archive","It stops producing ideas. Open positions and orders are not touched."],
  delete:["Delete","It is removed with its versions. Open positions and orders are not touched."]};
 document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest("[data-act]");
- if(b){var a=b.dataset.act,id=b.dataset.id;if(a==="restore"){b.disabled=true;post(id,"restore").then(function(){location.href="/strategies/library/";}).catch(function(m){b.disabled=false;fail(m);});return;}
+ if(b){var a=b.dataset.act,id=b.dataset.id;if(a==="restore"){b.disabled=true;post(id,"restore").then(function(){location.href="/watchlist/library/";}).catch(function(m){b.disabled=false;fail(m);});return;}
   var s=SAY[a];box.innerHTML="<b>"+s[0]+" "+esc(b.dataset.name)+"?</b><p>"+s[1]+'</p><div class="sca"><button type="button" class="btn ghost" data-no>Cancel</button>'+
    '<button type="button" class="btn pri" data-yes="'+a+'" data-id="'+esc(id)+'">'+s[0]+"</button></div>";show(true);box.querySelector("[data-yes]").focus();return;}
  if(e.target.closest("[data-no]")){show(false);return;}
- var y=e.target.closest("[data-yes]");if(y){y.disabled=true;post(y.dataset.id,y.dataset.yes).then(function(){location.href="/strategies/library/";}).catch(function(m){y.disabled=false;show(false);fail(m);});}});
+ var y=e.target.closest("[data-yes]");if(y){y.disabled=true;post(y.dataset.id,y.dataset.yes).then(function(){location.href="/watchlist/library/";}).catch(function(m){y.disabled=false;show(false);fail(m);});}});
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&box)show(false);});})();</script>"""
 
 CSS = """<style>

@@ -44,7 +44,7 @@ def _read(path: Path):
     return json.loads(path.read_text()) if path.exists() else None
 
 
-#: The generic draft page (strategies/edit/) and the editor's routes (/api/strategies/<verb>)
+#: The generic draft page (watchlist/edit/) and the editor's routes (/api/strategies/<verb>)
 #: « manual » names the manual trades' proposals (`recommendations_telegram.MANUAL_KEY`): no strategy takes it
 #: « archived » and « counts » name the library's Archived page and the picker's counts (Strategies, lot 4); « library »
 #: the library's address (Strategies › Ideas mandate §2)

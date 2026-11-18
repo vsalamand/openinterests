@@ -17,7 +17,7 @@ from . import picker, store
 
 UNIT = {"4h": "4H", "Daily": "Daily"}
 #: LIBRARY'S ADDRESS (mandate §2), and the Playbook's former one's destination: Library filtered on Followed (§4)
-HREF = "strategies/library/"
+HREF = "watchlist/library/"
 FOLLOWED = f"/{HREF}?followed=1"
 
 
@@ -120,7 +120,7 @@ def live_cell(ident: str, n: "int | None", ids=None) -> str:
     said = f' data-ideas="{h(" ".join(ids))}"' if ids is not None else ""
     if not n:
         return f'<span class="sli"{said}><em>0</em></span>'
-    return (f'<span class="sli"{said}><a href="strategies/?strategy={h(ident)}">{n}<span> live idea{"s" if n > 1 else ""}'
+    return (f'<span class="sli"{said}><a href="watchlist/?strategy={h(ident)}">{n}<span> live idea{"s" if n > 1 else ""}'
             '</span> ›</a></span>')
 
 
@@ -164,7 +164,7 @@ def row(root, s: dict, d: dict, on: bool, live: "int | None" = None, ids=None) -
     more = re.sub(r"(\+\d+ conditions?)$", r'<span class="nw">\1</span>', h(second))
     #: WHAT THE TOGGLES READ (§4): followed, and the user's own (« Mine »)
     return (f'<div class="slr" data-sid="{h(ident)}" data-followed="{int(on)}" data-mine="{int(store.owns(root, ident))}" '
-            f'data-href="strategies/{h(ident)}/"><span class="sln"><a href="strategies/{h(ident)}/">{h(s["name"])}</a>'
+            f'data-href="watchlist/{h(ident)}/"><span class="sln"><a href="watchlist/{h(ident)}/">{h(s["name"])}</a>'
             f'<small>{side_pill(d)} {h(unit_of(d))} · {h(state_words(root, ident))}</small>{idle(root, ident)}</span>'
             f'<span class="slc" title="{h(full)}">{h(first)}<small>{more}</small></span>'
             f'<span class="slt">{h(trigger_words(d))}</span><span class="slp">{h(plan_words(d))}'
@@ -183,8 +183,8 @@ def former(root) -> str:
 
 
 def _former_row(s: dict, on) -> str:
-    return (f'<div class="slr old" data-sid="{h(s["id"])}" data-href="strategies/{h(s["id"])}/edit/">'
-            f'<span class="sln"><a href="strategies/{h(s["id"])}/edit/">{h(s["name"])}</a>'
+    return (f'<div class="slr old" data-sid="{h(s["id"])}" data-href="watchlist/{h(s["id"])}/edit/">'
+            f'<span class="sln"><a href="watchlist/{h(s["id"])}/edit/">{h(s["name"])}</a>'
             f'<small>Former strategy · {"Active" if s["id"] in on else "Inactive"}</small></span>'
             '<span class="slc"></span><span class="slt"></span>'
             '<span class="slp"></span><span class="sli"></span><span class="slf"></span></div>')
@@ -215,7 +215,7 @@ def own_rows(root) -> dict:
 
 
 def page(root, now_ms: "int | None" = None) -> str:
-    """THE LIBRARY (S1; mandate §2, §4) at `/strategies/library/`: « Watchlist », « Ideas · Library » beside it,
+    """THE LIBRARY (S1; mandate §2, §4) at `/watchlist/library/`: « Watchlist », « Ideas · Library » beside it,
     « New strategy », the toggles « Followed n », « Mine », « Archived » — off at first, the address's (`?followed=1`,
     `?mine=1`, `?archived=1`) applied by the page; the table — both lists written, « Archived » shows the second."""
     from openinterests.research.momentum_breakout.account_files import nobody
@@ -241,7 +241,7 @@ def page(root, now_ms: "int | None" = None) -> str:
     #: « IDEAS · LIBRARY » BESIDE THE TITLE (§2); THE TOGGLES (§4) in Ideas' filters' bar, its chips: one design for both
     chip = '<button type="button" class="gch" data-lf="{}" aria-pressed="false">{}</button>'
     return ('<div class="spg"><div class="stop"><h1>Watchlist</h1>' + selector("Library")
-            + '<a class="btn pri snew" href="strategies/new/">+ New strategy</a></div>'
+            + '<a class="btn pri snew" href="watchlist/new/">+ New strategy</a></div>'
             f'<div class="ibar sltg{wait}" role="group" aria-label="Strategies">'
             + chip.format("followed", f"Followed <em data-lfn>{sum(1 for s, _ in lib if s['id'] in on)}</em>")
             + chip.format("mine", "Mine") + chip.format("archived", "Archived") + "</div>"
@@ -289,7 +289,7 @@ Object.keys(F).forEach(function(k){F[k]=Q.get(k)==="1"?1:0;});if(location.hash==
 //: page's content written anew (new rows: nothing moves), its counts and toggles applied
 //: ITS LIVE IDEAS LESS THOSE THE ACCOUNT TOOK (Codex on 08879627), as `live_cell` draws them
 function count(c,t){var ids=(c.dataset.ideas||"").split(" ").filter(Boolean),n=ids.filter(function(x){return t.indexOf(x)<0;}).length,
-  id=c.closest(".slr").dataset.sid;c.innerHTML=n?'<a href="strategies/?strategy='+id+'">'+n+"<span> live idea"+(n>1?"s":"")+"</span> ›</a>":"<em>0</em>";}
+  id=c.closest(".slr").dataset.sid;c.innerHTML=n?'<a href="watchlist/?strategy='+id+'">'+n+"<span> live idea"+(n>1?"s":"")+"</span> ›</a>":"<em>0</em>";}
 function own(p,root){var f=(p.strategies||{}).followed||[],m=(p.strategies||{}).mine||[],t=(p.ideas||{}).taken||[];
  [].forEach.call(root.querySelectorAll(".sli[data-ideas]"),function(c){count(c,t);});
  Array.prototype.forEach.call(root.querySelectorAll(".slr[data-sid]:not(.old)"),function(r){var id=r.dataset.sid,b=r.querySelector("[data-follow]");

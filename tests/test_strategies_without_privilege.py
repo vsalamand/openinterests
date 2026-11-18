@@ -33,7 +33,7 @@ def test_seeded_once_an_archived_momentum_is_never_written_back(tmp_path):
     assert store.seed(tmp_path) == []                                 # the editor restarts
     assert sorted(p.name for p in (tmp_path / "strategies" / momentum.ID).iterdir()) == before
     assert store.archived(tmp_path, momentum.ID) and momentum.ID not in store.running(tmp_path)
-    assert "Momentum Breakout Swing" not in pages.render(tmp_path)["strategies/library/index.html"].split('<div class="sgroup">Archived</div>')[0]
+    assert "Momentum Breakout Swing" not in pages.render(tmp_path)["watchlist/library/index.html"].split('<div class="sgroup">Archived</div>')[0]
 
 
 def test_removed_never_recreated(tmp_path):
@@ -69,4 +69,4 @@ def test_archived_momentum_the_builder_and_another_strategy_still_work(tmp_path)
     out = engine.pass_close(tmp_path, now_ms=NOW, read=read, contexts=contexts, oi_at=oi_at)
     assert out["issued"] == 1 and engine.recommendations(tmp_path)[0]["strategy"]["sha256"] == doc.fingerprint(v)
     assert activations.running(tmp_path) == {"pullback": 1}
-    assert 'href="strategies/pullback/edit/"' in pages.render(tmp_path)["strategies/library/index.html"]
+    assert 'href="watchlist/pullback/edit/"' in pages.render(tmp_path)["watchlist/library/index.html"]

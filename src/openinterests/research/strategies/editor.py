@@ -765,7 +765,7 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             self.wfile.write(data)
 
         def _page(self):
-            """A PAGE OF STRATEGIES, NOW (lot 4 review, BLOCKER 1): `?path=strategies/<id>/` — the copy just saved, the
+            """A PAGE OF STRATEGIES, NOW (lot 4 review, BLOCKER 1): `?path=watchlist/<id>/` — the copy just saved, the
             library after an archive — rendered from the store at once (`playbook.page_at`). No such page: 410 for a
             strategy deleted or an archived one's Builder, 404 otherwise, each sending on (`playbook.missing`) — the
             dashboard serves its answer, never the minute's old file; 503 when it cannot render (the file then)."""

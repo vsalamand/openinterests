@@ -39,7 +39,7 @@ def test_the_mock_up_s_draft_end_to_end_in_a_browser(tmp_path):
     playwright = pytest.importorskip("playwright.sync_api")
     root, site = tmp_path / "root", tmp_path / "site"
     store.seed(root)
-    page_file = site / "strategies" / momentum.ID / "edit" / "index.html"
+    page_file = site / "watchlist" / momentum.ID / "edit" / "index.html"
     page_file.parent.mkdir(parents=True)
     page_file.write_text(edit_page.edit_page(momentum.ID, momentum.NAME))
     editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
@@ -48,7 +48,7 @@ def test_the_mock_up_s_draft_end_to_end_in_a_browser(tmp_path):
     front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
     for s in (editor, front):
         threading.Thread(target=s.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{front.server_address[1]}/strategies/{momentum.ID}/edit/"
+    url = f"http://127.0.0.1:{front.server_address[1]}/watchlist/{momentum.ID}/edit/"
     try:
         with playwright.sync_playwright() as pw:
             b = pw.chromium.launch()
@@ -68,7 +68,7 @@ def test_the_mock_up_s_draft_end_to_end_in_a_browser(tmp_path):
             assert "below Monthly · Previous High" in p.inner_text(".erow[data-i='9']")
             assert p.inner_text("#oisave") == "Save as v7"
             p.click("#oisave")
-            p.wait_for_url(f"**/strategies/{momentum.ID}/v7/")
+            p.wait_for_url(f"**/watchlist/{momentum.ID}/v7/")
             b.close()
         v7 = store.load(root, momentum.ID, 7)
         assert v7["selection"]["criteria"][1]["values"] == ["50", "75"]
@@ -86,7 +86,7 @@ def test_the_risk_rules_take_any_positive_value(tmp_path):
     playwright = pytest.importorskip("playwright.sync_api")
     root, site = tmp_path / "root", tmp_path / "site"
     store.seed(root)
-    page_file = site / "strategies" / momentum.ID / "edit" / "index.html"
+    page_file = site / "watchlist" / momentum.ID / "edit" / "index.html"
     page_file.parent.mkdir(parents=True)
     page_file.write_text(edit_page.edit_page(momentum.ID, momentum.NAME))
     editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
@@ -99,7 +99,7 @@ def test_the_risk_rules_take_any_positive_value(tmp_path):
         with playwright.sync_playwright() as pw:
             b = pw.chromium.launch()
             p = b.new_page(viewport={"width": 400, "height": 900})
-            p.goto(f"http://127.0.0.1:{front.server_address[1]}/strategies/{momentum.ID}/edit/")
+            p.goto(f"http://127.0.0.1:{front.server_address[1]}/watchlist/{momentum.ID}/edit/")
             p.wait_for_selector(".erow[data-r='risk_per_plan']")
             row = lambda f: p.text_content(f".erow[data-r='{f}'] .rule")          # noqa: E731
             assert (row("capital_base"), row("risk_per_plan"), row("stop_max"), row("validity_hours")) == (

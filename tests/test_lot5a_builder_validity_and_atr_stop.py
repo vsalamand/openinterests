@@ -169,7 +169,7 @@ def test_the_builder_sets_the_atr_stop_and_says_the_validity(tmp_path):
         with sync_playwright() as pw:
             b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
             p = b.new_page(viewport={"width": 1280, "height": 900})
-            p.goto(f"http://127.0.0.1:{srv.server_address[1]}/strategies/new/")
+            p.goto(f"http://127.0.0.1:{srv.server_address[1]}/watchlist/new/")
             assert "3 candles · 12h" in p.inner_text('[data-plan="validity"]')
             p.click('[data-unit="Daily"]')
             assert "3 candles · 3d" in p.inner_text('[data-plan="validity"]')

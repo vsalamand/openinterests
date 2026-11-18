@@ -50,19 +50,19 @@ def test_the_starting_strategies_are_the_user_s_and_another_user_s_offers_follow
     assert {store.owner(root, i) for i, _n, _r in starting.STARTING} == {store.USER}
     assert _acts(playbook.fiche(root, "short-build-up-breakdown")) == ["✓ Following", "Edit", "Duplicate", "Archive",
                                                                        "Delete"]
-    assert "strategies/short-build-up-breakdown/simple/index.html" in playbook.files(root)
+    assert "watchlist/short-build-up-breakdown/simple/index.html" in playbook.files(root)
     _other(root, "short-build-up-breakdown")
     assert _acts(playbook.fiche(root, "short-build-up-breakdown")) == ["✓ Following", "Duplicate"]
     files = playbook.files(root)
-    assert "strategies/short-build-up-breakdown/simple/index.html" not in files          # no Builder but the owner's
-    assert "strategies/short-build-up-breakdown/duplicate/index.html" in files
+    assert "watchlist/short-build-up-breakdown/simple/index.html" not in files          # no Builder but the owner's
+    assert "watchlist/short-build-up-breakdown/duplicate/index.html" in files
 
 
 def test_the_owner_sees_edit_duplicate_archive_delete(root):
     ident = _copy(root)
     assert store.owner(root, ident) == store.USER
     assert _acts(playbook.fiche(root, ident)) == ["Follow", "Edit", "Duplicate", "Archive", "Delete"]
-    assert f"strategies/{ident}/simple/index.html" in playbook.files(root)
+    assert f"watchlist/{ident}/simple/index.html" in playbook.files(root)
 
 
 def test_only_the_owner_edits_archives_deletes_or_switches_on(root):
@@ -208,7 +208,7 @@ def test_the_library_row_its_conditions_as_measures_the_first_two_then_plus_n(ro
     page = library.page(root)
     assert "Price ↓ · OI ↑ · 24h" in page and "Volume ≥ 2× usual · 24h" in page and "≤ 1% · 2 R · 6 candles" in page
     assert "Short build-up · 24h" not in page                               # a thesis never shown as a fact
-    assert 'href="strategies/new/">+ New strategy' in page and 'data-lf="archived"' in page
+    assert 'href="watchlist/new/">+ New strategy' in page and 'data-lf="archived"' in page
 
 
 # -- the screener ----------------------------------------------------------------------------------------------------
@@ -260,9 +260,9 @@ def test_markets_now_counts_the_markets_meeting_each_condition_on_fresh_facts_no
 # -- the Builder: one Cancel, one Save --------------------------------------------------------------------------------
 
 def test_the_builder_has_one_cancel_and_one_save_and_active_is_a_change_of_the_edit():
-    page = builder_simple.page(None, "x", starting.STARTING[0][2], name="X", back="strategies/x/")
+    page = builder_simple.page(None, "x", starting.STARTING[0][2], name="X", back="watchlist/x/")
     assert page.count('id="bcancel"') == 1 and page.count('id="bsave"') == 1 and "Editing" in page
-    assert '"back": "strategies/x/"' in page
+    assert '"back": "watchlist/x/"' in page
     s = builder_simple.SCRIPT
     #: the switch writes nothing at its click: no observe / unobserve call left in the Builder
     assert "/observe" not in s and "unobserve" not in s and "active:ACTIVE" in s
@@ -335,10 +335,10 @@ def test_library_to_page_to_builder_then_cancel_writes_nothing(root):
             b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
             p = b.new_page(viewport={"width": 1280, "height": 900})
             p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-            p.goto(base + "/strategies/library/")
+            p.goto(base + "/watchlist/library/")
             p.click(f'.slr[data-sid="{ident}"] .sln a')
-            p.wait_for_url(re.compile(rf"/strategies/{ident}/$"))
-            p.click(f'.pbact a[href="strategies/{ident}/simple/"]')
+            p.wait_for_url(re.compile(rf"/watchlist/{ident}/$"))
+            p.click(f'.pbact a[href="watchlist/{ident}/simple/"]')
             p.wait_for_selector("#bcancel")
             p.click('[data-addto="context"]')
             assert p.locator("#blayer .pkg > span:first-child").all_text_contents() == [q["name"] for q in picker.catalogue()]
@@ -348,7 +348,7 @@ def test_library_to_page_to_builder_then_cancel_writes_nothing(root):
             p.click('[data-dir="short"]')
             assert p.inner_text("#bchg") == "2 unsaved changes" and "RSI 14" in p.inner_text("#rsec-conditions")
             p.click("#bcancel")
-            p.wait_for_url(re.compile(rf"/strategies/{ident}/$"))
+            p.wait_for_url(re.compile(rf"/watchlist/{ident}/$"))
             b.close()
     finally:
         srv.shutdown()

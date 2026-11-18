@@ -49,27 +49,27 @@ def _store(root) -> dict:
 # -- BLOCKER 1 and IMPORTANT 2: the pages, at once ---------------------------------------------------------------------
 
 def test_a_copy_s_page_and_the_library_exist_right_after_save_through_the_dashboard(root, tmp_path):
-    """Counter-case: Duplicate → Save sent the user to /strategies/<id>/, a 404 until the minute's render."""
+    """Counter-case: Duplicate → Save sent the user to /watchlist/<id>/, a 404 until the minute's render."""
     ident = _copy(root)
-    page = editor.page(root, f"/strategies/{ident}/")
-    assert page and "Spot bid · Breakout (copy)" in page and f'href="strategies/{ident}/simple/">Edit' in page
-    assert f'data-sid="{ident}"' in editor.page(root, "/strategies/library/")
-    assert editor.page(root, f"/strategies/{ident}/simple/") and editor.page(root, "/strategies/nothing-here/") is None
+    page = editor.page(root, f"/watchlist/{ident}/")
+    assert page and "Spot bid · Breakout (copy)" in page and f'href="watchlist/{ident}/simple/">Edit' in page
+    assert f'data-sid="{ident}"' in editor.page(root, "/watchlist/library/")
+    assert editor.page(root, f"/watchlist/{ident}/simple/") and editor.page(root, "/watchlist/nothing-here/") is None
     #: THE DASHBOARD ASKS THE EDITOR FIRST, the minute's file otherwise (the editor down, or no such page)
     spec = importlib.util.spec_from_file_location("srv", ROOT / "scripts/machine/dashboard_server.py")
     srv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(srv)
     api = _serve(editor.handler(editor.Editor(root)))
     site = tmp_path / "site"
-    (site / "strategies" / "x" / "edit").mkdir(parents=True)
-    (site / "strategies" / "x" / "edit" / "index.html").write_text("former builder")
+    (site / "watchlist" / "x" / "edit").mkdir(parents=True)
+    (site / "watchlist" / "x" / "edit" / "index.html").write_text("former builder")
     handler = type("H", (srv.Handler,), {"strategies_port": api.server_port})
     dash = _serve(functools.partial(handler, directory=str(site)))
     try:
-        status, body = _call(dash.server_port, "GET", f"/strategies/{ident}/")
+        status, body = _call(dash.server_port, "GET", f"/watchlist/{ident}/")
         assert status == 200 and "Spot bid · Breakout (copy)" in body.decode()
-        assert _call(dash.server_port, "GET", "/strategies/x/edit/") == (200, b"former builder")    # never the editor's
-        assert _call(dash.server_port, "GET", "/strategies/nothing-here/")[0] == 404                 # the file, absent
+        assert _call(dash.server_port, "GET", "/watchlist/x/edit/") == (200, b"former builder")    # never the editor's
+        assert _call(dash.server_port, "GET", "/watchlist/nothing-here/")[0] == 404                 # the file, absent
     finally:
         dash.shutdown()
         api.shutdown()
@@ -80,14 +80,14 @@ def test_archive_and_restore_show_at_once_on_the_library_and_the_strategy_s_page
     still offered Edit, Archive and Delete."""
     ident = _copy(root)
     editor.Editor(root).archive(ident)
-    lib = editor.page(root, "/strategies/library/")
+    lib = editor.page(root, "/watchlist/library/")
     #: ITS OWNER'S ALONE (plan A6, lot 5): its row given to its owner with the catalogue, never in the common page
     assert f'data-sid="{ident}"' not in lib
     assert f'data-sid="{ident}"' in editor.Editor(root).catalogue()["rows"]["archived"]
-    page = editor.page(root, f"/strategies/{ident}/")
+    page = editor.page(root, f"/watchlist/{ident}/")
     assert 'data-act="restore"' in page and ">Edit<" not in page and 'data-act="archive"' not in page
     editor.Editor(root).restore(ident)
-    assert f'data-sid="{ident}"' in editor.page(root, "/strategies/library/").split('data-list="archived"')[0]
+    assert f'data-sid="{ident}"' in editor.page(root, "/watchlist/library/").split('data-list="archived"')[0]
 
 
 # -- IMPORTANT 3: every route that writes is the owner's, checked before any write ---------------------------------------
@@ -192,22 +192,22 @@ def test_a_deleted_or_archived_strategy_is_gone_at_its_address_never_its_old_fil
     srv, dash = _dashboard(tmp_path, api.server_port, site)
     try:
         #: DELETED, AS ONE THAT NEVER WAS (plan A6, lot 10): never its old file either
-        status, body = _call(dash.server_port, "GET", f"/strategies/{gone}/")
-        assert (status, body) == _call(dash.server_port, "GET", "/strategies/never-was/") and status == 404
-        assert b'url=/strategies/library/"' in body and b"Delete" not in body
-        assert _call(dash.server_port, "GET", f"/strategies/{gone}/simple/")[0] == 404
-        status, body = _call(dash.server_port, "GET", f"/strategies/{kept}/simple/")
-        assert status == 410 and f'url=/strategies/{kept}/"'.encode() in body       # its page, never its old Builder
-        status, body = _call(dash.server_port, "GET", f"/strategies/{kept}/")
+        status, body = _call(dash.server_port, "GET", f"/watchlist/{gone}/")
+        assert (status, body) == _call(dash.server_port, "GET", "/watchlist/never-was/") and status == 404
+        assert b'url=/watchlist/library/"' in body and b"Delete" not in body
+        assert _call(dash.server_port, "GET", f"/watchlist/{gone}/simple/")[0] == 404
+        status, body = _call(dash.server_port, "GET", f"/watchlist/{kept}/simple/")
+        assert status == 410 and f'url=/watchlist/{kept}/"'.encode() in body       # its page, never its old Builder
+        status, body = _call(dash.server_port, "GET", f"/watchlist/{kept}/")
         assert status == 200 and b'data-act="restore"' in body and b">Edit<" not in body
-        assert _call(dash.server_port, "GET", "/strategies/never-was/")[0] == 404
+        assert _call(dash.server_port, "GET", "/watchlist/never-was/")[0] == 404
     finally:
         dash.shutdown()
         api.shutdown()
     #: THE EDITOR UNREACHABLE: the minute's file, then and only then
     srv, dash = _dashboard(tmp_path, _closed_port(), site)
     try:
-        assert _call(dash.server_port, "GET", f"/strategies/{kept}/")[0] == 200
+        assert _call(dash.server_port, "GET", f"/watchlist/{kept}/")[0] == 200
     finally:
         dash.shutdown()
 
@@ -228,16 +228,16 @@ def test_the_minute_s_render_removes_the_strategy_pages_it_no_longer_writes_and_
     gone, kept = _copy(root), _copy(root, "short-build-up-breakdown")
     site = tmp_path / "site"
     dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
-    others = {"strategies/momentum-breakout-swing/edit/index.html": "former builder", "strategies/x/v2/index.html": "v2",
-              "portfolio/index.html": "portfolio", "strategies/notes.txt": "kept"}
+    others = {"watchlist/momentum-breakout-swing/edit/index.html": "former builder", "watchlist/x/v2/index.html": "v2",
+              "portfolio/index.html": "portfolio", "watchlist/notes.txt": "kept"}
     for k, v in others.items():
         (site / k).parent.mkdir(parents=True, exist_ok=True)
         (site / k).write_text(v)
     e.delete(gone)
     e.archive(kept)
     dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
-    assert not (site / f"strategies/{gone}/index.html").exists() and not (site / f"strategies/{gone}/simple/index.html").exists()
-    assert not (site / f"strategies/{kept}/simple/index.html").exists() and (site / f"strategies/{kept}/index.html").exists()
+    assert not (site / f"watchlist/{gone}/index.html").exists() and not (site / f"watchlist/{gone}/simple/index.html").exists()
+    assert not (site / f"watchlist/{kept}/simple/index.html").exists() and (site / f"watchlist/{kept}/index.html").exists()
     assert all((site / k).read_text() == v for k, v in others.items())                  # never anything else
     #: ONLY AFTER A RENDER OF STRATEGIES THAT SUCCEEDED (scripts/machine/paper.py)
     text = (ROOT / "scripts/machine/paper.py").read_text()
@@ -249,8 +249,8 @@ def test_a_stuck_or_broken_editor_never_holds_the_page(root, tmp_path):
     import time
     from http.server import BaseHTTPRequestHandler
     site = tmp_path / "site"
-    (site / "strategies" / "library").mkdir(parents=True)
-    (site / "strategies" / "library" / "index.html").write_text("the minute's library")
+    (site / "watchlist" / "library").mkdir(parents=True)
+    (site / "watchlist" / "library" / "index.html").write_text("the minute's library")
 
     class Slow(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -270,7 +270,7 @@ def test_a_stuck_or_broken_editor_never_holds_the_page(root, tmp_path):
         srv, dash = _dashboard(tmp_path, api.server_port, site)
         t = time.monotonic()
         try:
-            assert _call(dash.server_port, "GET", "/strategies/library/") == (200, b"the minute's library"), bad.__name__
+            assert _call(dash.server_port, "GET", "/watchlist/library/") == (200, b"the minute's library"), bad.__name__
             assert time.monotonic() - t < srv.STRATEGY_PAGE_TIMEOUT_S + 1.5 and srv.STRATEGY_PAGE_TIMEOUT_S <= 3
         finally:
             dash.shutdown()
@@ -331,27 +331,27 @@ def test_inactive_one_tone_everywhere_and_no_awkward_wrap(root):
 
 def test_removing_a_page_removes_the_folders_it_empties_and_a_folder_is_never_listed(root, tmp_path):
     """Counter-case: the deleted copy's folders stayed; the editor down, the static server listed
-    « Directory listing for /strategies/gone-copy/ »."""
+    « Directory listing for /watchlist/gone-copy/ »."""
     from openinterests.research.paper import dashboard
     from openinterests.research.strategies import pages
     gone = _copy(root)
     site = tmp_path / "site"
     dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
-    assert (site / "strategies" / gone / "simple").is_dir()
+    assert (site / "watchlist" / gone / "simple").is_dir()
     editor.Editor(root).delete(gone)
     dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
-    assert not (site / "strategies" / gone).exists() and (site / "strategies" / "index.html").exists()
-    (site / "strategies" / "empty-one").mkdir()
+    assert not (site / "watchlist" / gone).exists() and (site / "watchlist" / "index.html").exists()
+    (site / "watchlist" / "empty-one").mkdir()
     srv, dash = _dashboard(tmp_path, _closed_port(), site)
     try:
-        status, body = _call(dash.server_port, "GET", "/strategies/empty-one/")
+        status, body = _call(dash.server_port, "GET", "/watchlist/empty-one/")
         assert status == 404 and b"Directory listing" not in body
     finally:
         dash.shutdown()
 
 
 def test_the_render_never_removes_through_a_link_nor_outside_the_site(root, tmp_path):
-    """Counter-case (probe): a strategies/linkdir pointing outside the site had its index.html deleted outside."""
+    """Counter-case (probe): a watchlist/linkdir pointing outside the site had its index.html deleted outside."""
     from openinterests.research.paper import dashboard
     from openinterests.research.strategies import pages
     outside = tmp_path / "outside"
@@ -359,14 +359,14 @@ def test_the_render_never_removes_through_a_link_nor_outside_the_site(root, tmp_
     (outside / "index.html").write_text("not the site's")
     (outside / "simple" / "index.html").write_text("not the site's either")
     site = tmp_path / "site"
-    (site / "strategies").mkdir(parents=True)
-    (site / "strategies" / "linkdir").symlink_to(outside, target_is_directory=True)
-    (site / "strategies" / "real").mkdir()
-    (site / "strategies" / "real" / "index.html").symlink_to(outside / "index.html")
+    (site / "watchlist").mkdir(parents=True)
+    (site / "watchlist" / "linkdir").symlink_to(outside, target_is_directory=True)
+    (site / "watchlist" / "real").mkdir()
+    (site / "watchlist" / "real" / "index.html").symlink_to(outside / "index.html")
     dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
     assert (outside / "index.html").read_text() == "not the site's"
     assert (outside / "simple" / "index.html").read_text() == "not the site's either"
-    assert (site / "strategies" / "linkdir").is_symlink() and (site / "strategies" / "real" / "index.html").is_symlink()
+    assert (site / "watchlist" / "linkdir").is_symlink() and (site / "watchlist" / "real" / "index.html").is_symlink()
 
 
 def test_an_editor_s_answer_that_is_no_page_is_never_relayed(root, tmp_path):
@@ -374,8 +374,8 @@ def test_an_editor_s_answer_that_is_no_page_is_never_relayed(root, tmp_path):
     JSON 404, shown raw. Only an HTML answer is relayed, the minute's file otherwise."""
     from http.server import BaseHTTPRequestHandler
     site = tmp_path / "site"
-    (site / "strategies" / "library").mkdir(parents=True)
-    (site / "strategies" / "library" / "index.html").write_text("the minute's library")
+    (site / "watchlist" / "library").mkdir(parents=True)
+    (site / "watchlist" / "library" / "index.html").write_text("the minute's library")
 
     class Before(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -391,7 +391,7 @@ def test_an_editor_s_answer_that_is_no_page_is_never_relayed(root, tmp_path):
     api = _serve(Before)
     srv, dash = _dashboard(tmp_path, api.server_port, site)
     try:
-        assert _call(dash.server_port, "GET", "/strategies/library/") == (200, b"the minute's library")
+        assert _call(dash.server_port, "GET", "/watchlist/library/") == (200, b"the minute's library")
     finally:
         dash.shutdown()
         api.shutdown()
@@ -437,7 +437,7 @@ def test_duplicate_then_save_lands_on_the_copy_s_page_and_the_screener_refuses_a
         def do_GET(self):
             if self.path.startswith("/api/"):
                 return self._api("GET")
-            page = editor.page(root, self.path) if self.path.startswith("/strategies/") else None
+            page = editor.page(root, self.path) if self.path.startswith("/watchlist/") else None
             if page is None:
                 return super().do_GET()
             data = page.encode()
@@ -456,8 +456,8 @@ def test_duplicate_then_save_lands_on_the_copy_s_page_and_the_screener_refuses_a
             b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
             p = b.new_page(viewport={"width": 1280, "height": 900})
             p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-            p.goto(base + "/strategies/spot-bid-breakout/")
-            p.click('.pbact a[href="strategies/spot-bid-breakout/duplicate/"]')
+            p.goto(base + "/watchlist/spot-bid-breakout/")
+            p.click('.pbact a[href="watchlist/spot-bid-breakout/duplicate/"]')
             p.wait_for_selector("#bcancel")
             p.wait_for_function("document.querySelectorAll('#bcrit .kcnt').length===2 && "
                                 "[...document.querySelectorAll('#bcrit .kcnt')].every(s=>s.textContent==='1 of 2 markets now')")
@@ -469,7 +469,7 @@ def test_duplicate_then_save_lands_on_the_copy_s_page_and_the_screener_refuses_a
             assert p.locator("#bcrit .kcard[data-card]").count() == 3
             p.click("#bsave")
             #: ITS ID THE SERVER'S (plan A6, lot 3): the name's short form and ten random characters
-            p.wait_for_url(re.compile(r"/strategies/spot-bid-breakout-copy-[a-z0-9]{10}/$"))
+            p.wait_for_url(re.compile(r"/watchlist/spot-bid-breakout-copy-[a-z0-9]{10}/$"))
             copy = p.url.rstrip("/").rsplit("/", 1)[1]
             assert "Spot bid · Breakout (copy)" in p.inner_text(".ptitle") and p.is_visible('.pbact a:text("Edit")')
             b.close()

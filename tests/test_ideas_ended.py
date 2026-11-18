@@ -72,7 +72,7 @@ def test_no_live_idea_the_ended_section_in_place_of_browse_library(tmp_path):
     #: « BROWSE LIBRARY » WRITTEN HIDDEN, SHOWN WITHOUT ROWS (plan A3, lot 2: an account's taken ideas leave in the page)
     assert "No ideas" in html and 'class="iend"' in html and '<div class="ibrowse" hidden>' in html
     html = ideas_page.page(scene(tmp_path / "none", []), now_ms=NOW)
-    assert 'class="iend"' not in html and '<div class="ibrowse"><a class="btn" href="strategies/library/">' in html
+    assert 'class="iend"' not in html and '<div class="ibrowse"><a class="btn" href="watchlist/library/">' in html
 
 
 @pytest.mark.parametrize("reason", list(REASONS))

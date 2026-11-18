@@ -71,7 +71,7 @@ def test_the_common_pages_are_the_same_bytes_for_a_b_and_nobody_and_hold_nothing
                  r'class="inm name">[^<]*(?:<span class="dex">[^<]*</span>)?<span class="pill'):
         assert not re.search(said, text), said
     #: AN ARCHIVED STRATEGY IS ITS OWNER'S ALONE (amendment 3.3; plan A6, lot 5): in nobody's list, never
-    library = nobody["strategies/library/index.html"]
+    library = nobody["watchlist/library/index.html"]
     assert f'data-sid="{store_scene.second}"' not in library
     #: NOBODY'S PASS NEVER ASKS A PERSONAL FILE (a reader swallowing `NoAccount` says it only in the journal)
     assert not [r for r in caplog.records if "no account named" in r.getMessage()]
@@ -79,10 +79,10 @@ def test_the_common_pages_are_the_same_bytes_for_a_b_and_nobody_and_hold_nothing
 
 def test_the_editor_s_library_is_the_minute_s(store_scene):
     root, now_ms = store_scene.tn.sc.root, store_scene.tn.sc.t * 1000
-    minute = _common(root, now_ms)["strategies/library/index.html"]
+    minute = _common(root, now_ms)["watchlist/library/index.html"]
     for who in (A, B, None):
         with af.serving(who):
-            got = playbook.page_at(root, "/strategies/library/")
+            got = playbook.page_at(root, "/watchlist/library/")
         assert got == minute, who
 
 
@@ -110,7 +110,7 @@ def test_the_common_files_are_the_dashboard_s_public_ones():
 def test_a_common_page_waits_for_its_part_blurred_with_the_chip_s_place_and_the_portfolio_tab(store_scene):
     root, now_ms = store_scene.tn.sc.root, store_scene.tn.sc.t * 1000
     got = _common(root, now_ms)
-    for name in ("index.html", "screener.html", "search.html", "strategies/index.html", "strategies/library/index.html"):
+    for name in ("index.html", "screener.html", "search.html", "watchlist/index.html", "watchlist/library/index.html"):
         page = got[name]
         assert '<html lang="en" data-oi-part="wait">' in page, name
         assert "data-oi-chip" in page and 'class="achip"' not in page, name
@@ -120,8 +120,8 @@ def test_a_common_page_waits_for_its_part_blurred_with_the_chip_s_place_and_the_
     assert re.search(r'class="gf oi-part" aria-busy="true" inert="" id="oifilters"', markets)
     assert 'class="board oi-part" aria-busy="true" inert=""' in markets
     assert '"states":{}' in markets and '"view":"explore"' in markets      # the product's setting
-    assert 'id="sideas" class="oi-part" aria-busy="true" inert' in got["strategies/index.html"]
-    assert 'class="slib oi-part" inert=""' in got["strategies/library/index.html"]
+    assert 'id="sideas" class="oi-part" aria-busy="true" inert' in got["watchlist/index.html"]
+    assert 'class="slib oi-part" inert=""' in got["watchlist/library/index.html"]
 
 
 # -- the caches (plan A3, §7) ------------------------------------------------------------------------------------------
@@ -158,9 +158,9 @@ def test_a_strategy_s_page_is_never_kept_by_the_browser_the_library_revalidated(
     try:
         port = server.server_address[1]
         for who in ("A", "B"):
-            status, _, said = _get(port, f"/strategies/{ident}/", editor_scene.cookies[who])
+            status, _, said = _get(port, f"/watchlist/{ident}/", editor_scene.cookies[who])
             assert status == 200 and said == ["no-store"], (who, said)
-            status, _, said = _get(port, "/strategies/library/", editor_scene.cookies[who])
+            status, _, said = _get(port, "/watchlist/library/", editor_scene.cookies[who])
             assert status == 200 and said == ["no-cache"], (who, said)
     finally:
         server.shutdown()

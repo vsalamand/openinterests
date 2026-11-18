@@ -1103,7 +1103,7 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
 #: style, the script, the palette's markets (`common_pages`), Ideas and Library (`strategies.playbook.common_files`).
 #: The one list: the dashboard serves these to anyone (`scripts/machine/dashboard_server.py`, `PUBLIC`, compared)
 COMMON_FILES = ("oi.css", "oi.js", "oi-wallet.js", "index.html", "screener.html", "search.html", "search.json",
-                "strategies/index.html", "strategies/library/index.html")
+                "watchlist/index.html", "watchlist/library/index.html")
 
 
 def common_pages(root, *, rendered_ms: int) -> dict:

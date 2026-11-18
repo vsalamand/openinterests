@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "eadc6f3248d8111c92138cab634efee6669ea2f5217db19d14491030a5cf1add",
-  "asset-empty": "eadc6f3248d8111c92138cab634efee6669ea2f5217db19d14491030a5cf1add",
-  "asset-history": "f0593899935345e9be83134f423305ac073d5dd4c90dc5b7c1df85f7f213bfd2",
-  "asset-order-on-the-book": "2f551cbdc77c33741ca4ffb49e33607e609e8c0c4f6a31e9223fe8122067dd97",
-  "asset-position": "e9baf2f808fde3cdc15945e2439dcb8a21995f794235820c26870d9a0bde7d95",
-  "asset-prepared": "eadc6f3248d8111c92138cab634efee6669ea2f5217db19d14491030a5cf1add"
+  "asset-confirm": "47b26a812bae24067001c915d22e242e266ca62293775ccd5bb5b5fa3a02e3b5",
+  "asset-empty": "47b26a812bae24067001c915d22e242e266ca62293775ccd5bb5b5fa3a02e3b5",
+  "asset-history": "14a27cfac117f560ac55be3fa47f43eee454d80e9b44257cb2ab7d4e51d2e0e9",
+  "asset-order-on-the-book": "e9048fe572339ba879683eee6c8f788eb2a42bbcc519dbf2a11fb747193c73c9",
+  "asset-position": "856bab5423034dd65c7d64f1217b24ed7b54082e33704ab7fb6364cbc5d086fd",
+  "asset-prepared": "47b26a812bae24067001c915d22e242e266ca62293775ccd5bb5b5fa3a02e3b5"
  },
  "validated": {
   "by": "Vincent",
@@ -474,6 +474,22 @@
   ],
   "from": "PR #1407, Risk chip",
   "head": "43297b5a",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "watchlist-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu n'as pas mis à jour l'url de la page watchlist »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1409, /strategies/ → /watchlist/",
+  "head": "597504f4",
   "status": "validated by Vincent, 2026-11-18"
  }
 }

@@ -8,7 +8,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "openinterests" / "research"
 #: THE MODULES THE CODE ORGANISATION'S STEP 2 MOVED TO `market/` (docs/machine/ORG-STEP-2.md), still guarded as in
-#: their former folders: the order path's, out of `momentum_breakout/`; the strategies', out of `strategies/`
+#: their former folders: the order path's, out of `momentum_breakout/`; the strategies', out of `watchlist/`
 MARKET = SRC.parent / "market"
 FROM_MOMENTUM = [MARKET / f for f in ("capture.py", "ws.py", "volume.py")]
 FROM_STRATEGIES = [MARKET / f for f in ("daily_cache.py", "markets_facts.py", "markets_sources.py", "binance.py")]

@@ -1,5 +1,5 @@
-"""STRATEGIES › IDEAS, LOT A (`docs/machine/STRATEGIES-IDEAS-MANDATE.md` rev. 1, §2, §3, §7, §8): `/strategies/` shows
-Ideas, `/strategies/library/` the library; two columns Long and Short, their rows, their order, their foot and their
+"""STRATEGIES › IDEAS, LOT A (`docs/machine/STRATEGIES-IDEAS-MANDATE.md` rev. 1, §2, §3, §7, §8): `/watchlist/` shows
+Ideas, `/watchlist/library/` the library; two columns Long and Short, their rows, their order, their foot and their
 states, as the server writes them — the filters and the phone's tabs are the page's script's (`test_strategies_ideas_
 browser.py`). Scenes: the real day of 2026-11-14 (one productive strategy, one side), every idea on markets Testnet does
 not trade, no idea at all, two ideas on one market in opposite sides."""
@@ -77,20 +77,20 @@ def text(html):
 
 
 def test_strategies_shows_ideas_and_the_library_moves_to_its_own_address(tmp_path):
-    """§2: `/strategies/` Ideas, `/strategies/library/` the library, « Ideas · Library » beside « Strategies » —
+    """§2: `/watchlist/` Ideas, `/watchlist/library/` the library, « Ideas · Library » beside « Strategies » —
     the one shown marked; the minute's render and the editor's answer the same addresses."""
     real_day(tmp_path)
     files = pages.render(tmp_path, now_ms=NOW)
-    ideas_, library = files["strategies/index.html"], files["strategies/library/index.html"]
+    ideas_, library = files["watchlist/index.html"], files["watchlist/library/index.html"]
     assert 'data-side="long"' in ideas_ and 'class="slib"' not in ideas_
     assert 'data-sid="short-build-up-breakdown"' in library and 'data-side="long"' not in library
     for html, on in ((ideas_, "Ideas"), (library, "Library")):
         seg = re.search(r'<nav class="sview"[^>]*>(.*?)</nav>', html).group(1)
-        assert re.findall(r'<a href="([^"]+)"[^>]*>(\w+)</a>', seg) == [("strategies/", "Ideas"),
-                                                                         ("strategies/library/", "Library")]
+        assert re.findall(r'<a href="([^"]+)"[^>]*>(\w+)</a>', seg) == [("watchlist/", "Ideas"),
+                                                                         ("watchlist/library/", "Library")]
         assert re.search(rf'aria-current="page">{on}</a>', seg)
-    assert "strategies/library/" in playbook.addresses(tmp_path)
-    assert 'class="slib' in playbook.page_at(tmp_path, "/strategies/library/")
+    assert "watchlist/library/" in playbook.addresses(tmp_path)
+    assert 'class="slib' in playbook.page_at(tmp_path, "/watchlist/library/")
 
 
 def test_library_is_a_reserved_address_no_strategy_takes():
@@ -170,7 +170,7 @@ def test_every_idea_on_markets_testnet_does_not_trade_no_rows_their_count_and_th
     html = ideas_page.page(scene(tmp_path, book), now_ms=NOW)
     assert rows(html, "short") == rows(html, "long") == []
     assert "4 not traded on Testnet" in text(column(html, "short"))
-    assert '<div class="ibrowse"><a class="btn" href="strategies/library/">Browse Library</a>' in html
+    assert '<div class="ibrowse"><a class="btn" href="watchlist/library/">Browse Library</a>' in html
 
 
 def test_no_idea_at_all_says_no_ideas_and_the_next_close_in_each_column_then_the_library(tmp_path):
@@ -181,7 +181,7 @@ def test_no_idea_at_all_says_no_ideas_and_the_next_close_in_each_column_then_the
     for side in ("long", "short"):
         col = column(html, side)
         assert "No ideas" in text(col) and f'Next close <time data-at="{nxt}"' in col and "not traded" not in text(col)
-    assert '<div class="ibrowse"><a class="btn" href="strategies/library/">' in html
+    assert '<div class="ibrowse"><a class="btn" href="watchlist/library/">' in html
     #: WITH IDEAS, NO WAY TO THE LIBRARY UNDER THE COLUMNS (the selector is beside the title): written hidden, shown by the
     #: page when an account's taken ideas leave none (plan A3, lot 2)
     assert '<div class="ibrowse" hidden>' in ideas_page.page(real_day(tmp_path / "x"), now_ms=NOW)
@@ -214,16 +214,16 @@ def test_the_page_carries_what_its_filters_need_the_strategies_followed_and_the_
 
 def test_the_ideas_page_is_the_minute_s_render_never_the_editor_s_answer(tmp_path):
     """§3.1: the list is the one Markets and the asset show — the minute's render, whose process reads the orders'
-    register (an order ended unfilled gives its idea back) — so the dashboard serves `/strategies/` from its file; the
+    register (an order ended unfilled gives its idea back) — so the dashboard serves `/watchlist/` from its file; the
     library and a strategy's pages stay the editor's, at once."""
     import importlib.util
     from pathlib import Path
     spec = importlib.util.spec_from_file_location("srv", Path(__file__).parents[1] / "scripts/machine/dashboard_server.py")
     srv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(srv)
-    for path in ("/strategies/", "/strategies/index.html", "/strategies/?followed=1&strategy=spot-bid-breakout"):
+    for path in ("/watchlist/", "/watchlist/index.html", "/watchlist/?followed=1&strategy=spot-bid-breakout"):
         assert not srv._STRATEGY_PAGE.match(path), path
-    for path in ("/strategies/library/", "/strategies/spot-bid-breakout/", "/strategies/spot-bid-breakout/simple/"):
+    for path in ("/watchlist/library/", "/watchlist/spot-bid-breakout/", "/watchlist/spot-bid-breakout/simple/"):
         assert srv._STRATEGY_PAGE.match(path), path
 
 
@@ -245,19 +245,19 @@ def test_no_row_says_a_result(tmp_path, words):
 def test_the_section_is_named_watchlist_its_objects_stay_strategies(tmp_path):
     """Vincent, 2026-11-18: « oui uniquement la section » — « Strategies » could suggest programming a trading system;
     the section is « Watchlist »: its tab, its pages' titles and headings, the way back to it. Its objects stay
-    strategies (« You follow no strategy », « Browse Library », « + New strategy »); its addresses stay `/strategies/`."""
+    strategies (« You follow no strategy », « Browse Library », « + New strategy »); its addresses stay `/watchlist/`."""
     real_day(tmp_path)
     files = pages.render(tmp_path, now_ms=NOW)
-    ideas_, library = files["strategies/index.html"], files["strategies/library/index.html"]
-    fiche = files[f"strategies/{SHORT}/index.html"]
+    ideas_, library = files["watchlist/index.html"], files["watchlist/library/index.html"]
+    fiche = files[f"watchlist/{SHORT}/index.html"]
     assert "<title>Watchlist · Open Interests</title>" in ideas_
-    for html in (ideas_, library, fiche, files["strategies/new/index.html"]):
-        assert '<a class="on" href="strategies/">Watchlist</a>' in html            # the desktop's tab, lit
-        assert re.search(r'<a class="on" href="strategies/"><svg[^>]*>.*?</svg>Watchlist</a>', html)   # the phone's
+    for html in (ideas_, library, fiche, files["watchlist/new/index.html"]):
+        assert '<a class="on" href="watchlist/">Watchlist</a>' in html            # the desktop's tab, lit
+        assert re.search(r'<a class="on" href="watchlist/"><svg[^>]*>.*?</svg>Watchlist</a>', html)   # the phone's
         assert ">Strategies</a>" not in html
     for html in (ideas_, library):
         assert "<h1>Watchlist</h1>" in html and "<h1>Strategies" not in html
         assert '<nav class="sview" aria-label="Watchlist">' in html
-    assert '<a class="scrumb" href="strategies/library/">Watchlist ›</a>' in fiche
+    assert '<a class="scrumb" href="watchlist/library/">Watchlist ›</a>' in fiche
     assert "You follow no strategy" in ideas_ and "Browse Library" in ideas_
     assert "+ New strategy" in library and '<span class="iph">Strategies</span>' in ideas_

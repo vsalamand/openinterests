@@ -28,7 +28,7 @@ def selector(on: str) -> str:
     current = ' aria-current="page"'
     return ('<nav class="sview" aria-label="Watchlist">' + "".join(
         f'<a href="{href}"{current if name == on else ""}>{name}</a>'
-        for name, href in (("Ideas", "strategies/"), ("Library", "strategies/library/"))) + "</nav>")
+        for name, href in (("Ideas", "watchlist/"), ("Library", "watchlist/library/"))) + "</nav>")
 
 
 def reason(idea: dict) -> str:
@@ -209,7 +209,7 @@ def page(root, *, now_ms: int) -> str:
              f'<div class="erows">{"".join(ended_row(i) for i in got["ended"])}</div></details>' if got["ended"] else "")
     #: WRITTEN ALWAYS, SHOWN WITHOUT ROWS (plan A3, lot 2): the account's taken ideas leave the list in the page
     browse = (f'<div class="ibrowse"{" hidden" if got["listed"] or got["ended"] else ""}>'
-              '<a class="btn" href="strategies/library/">Browse Library</a></div>')
+              '<a class="btn" href="watchlist/library/">Browse Library</a></div>')
     #: NO FILTERS' BAR (Vincent, 2026-11-15: « c'est chargé en terme d'UI, 2 blocs de filtres »): each column's own; its
     #: caption on the title's line
     return ('<div class="spg sideas"><div class="stop"><h1>Watchlist</h1>' + selector("Ideas") +
@@ -218,7 +218,7 @@ def page(root, *, now_ms: int) -> str:
             f'<span class="iupd">Updated {ui.at(now_ms)}</span></span></div>'
             f'<div id="sideas"{wait}><div class="itabs" role="tablist">{tabs}</div><div class="icols">{cols}</div>'
             '<div class="inone" data-state="none" hidden><b>You follow no strategy</b>'
-            '<a class="btn" href="strategies/library/">Browse Library</a></div>'
+            '<a class="btn" href="watchlist/library/">Browse Library</a></div>'
             f'{ended}{browse}'
             f'<script type="application/json" id="sidata">{blob}</script>'
             f"</div></div><script>{JS}</script>")

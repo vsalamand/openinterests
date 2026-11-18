@@ -30,8 +30,8 @@ def test_rename_keeps_the_id_and_the_saved_versions(tmp_path):
     assert (tmp_path / "strategies" / "fade" / "v1.json").read_bytes() == before
     assert [s["id"] for s in store.strategies(tmp_path) if s["id"] == "fade"] == ["fade"]
     files = pages.render(tmp_path)
-    assert "Fade the divergence" in files["strategies/library/index.html"]
-    assert "Fade the divergence" in files["strategies/fade/edit/index.html"]
+    assert "Fade the divergence" in files["watchlist/library/index.html"]
+    assert "Fade the divergence" in files["watchlist/fade/edit/index.html"]
 
 
 def test_a_draft_takes_the_new_name_and_so_does_its_next_version(tmp_path):

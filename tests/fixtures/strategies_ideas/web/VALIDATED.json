@@ -1,9 +1,9 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "b8b695024df5c8e49c64cd7021341b86d9ca7fd1de9aa1d480d1556b9cb9e271",
-  "strategies-ideas": "853a2d5c8eec3fcbcebe29f8c43e0eb83d6bfe7d7ad35582ff35239f536f3c0e",
-  "strategies-library": "fe3fb43b16fbd691bbe1c9903f3100d8639cdeb372783e200a9ed52cbdf31994"
+  "strategies-ideas-empty": "cb6a77f473f481adea5205e40976d73205ddafd593e83593fee6600471c0206a",
+  "strategies-ideas": "b6e614a7338d558ad882a15600956b1bde2308b0a043681336f0dec580641203",
+  "strategies-library": "0fc9a7b6186da8d67a6b4ee77f9ec32440beeec0fbf924609525a1599b32de18"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -88,6 +88,19 @@
   ],
   "from": "rename of the Strategies section to Watchlist, PR #1408",
   "head": "eb650d6a",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "watchlist-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu n'as pas mis à jour l'url de la page watchlist »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library"
+  ],
+  "from": "PR #1409, /strategies/ → /watchlist/",
+  "head": "597504f4",
   "status": "validated by Vincent, 2026-11-18"
  }
 }

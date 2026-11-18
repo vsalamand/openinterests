@@ -54,7 +54,7 @@ CSS = ("<style>"
        "@media(min-width:900px){.shead{display:flex;align-items:flex-end;justify-content:space-between}"
        ".shead #oinew{flex:none;border:0}}</style>")
 #: THE DETAIL PAGES' BACK BUTTON, the plan and trade pages' own
-BACK = f'<a class="backbtn" href="strategies/library/" aria-label="Back">{market.BACK}</a>'
+BACK = f'<a class="backbtn" href="watchlist/library/" aria-label="Back">{market.BACK}</a>'
 
 
 def _day(iso: str) -> str:
@@ -152,7 +152,7 @@ def catalogue(root, *, fiches=()) -> str:
                    f'<div class="sub">{n} not taken</div>' if n and not unknown else '<div class="px mut">—</div>')
         else:
             end = switch(bool(live))
-        (rows[0 if live else 1 if watched else 2] if vs else drafts).append(f'<a class="row" data-sid="{h(ident)}" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(title)}</div>'
+        (rows[0 if live else 1 if watched else 2] if vs else drafts).append(f'<a class="row" data-sid="{h(ident)}" href="watchlist/{h(ident)}/edit/"><div class="mid"><div class="name">{h(title)}</div>'
                     f'<div class="sub">{h(sub)}</div></div><div class="end">{end}</div>{_more(ident, title)}</a>')
     #: « + NEW STRATEGY » AT THE VERY TOP (Vincent, 2026-10-15): beside the title on a desktop, right under it on a phone
     #: PORTFOLIO › PLAYBOOK (Portfolio mandate §1.1, lot A): the views' bar names it, no title
@@ -166,7 +166,7 @@ def catalogue(root, *, fiches=()) -> str:
            'if(e.key!=="Enter")return;var n=i.value.trim(),id=n.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");'
            'fetch("/api/strategies/new",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},'
            'body:JSON.stringify({id:id,name:n})}).then(function(r){return r.json().then(function(j){if(r.status!==200){'
-           'document.getElementById("oinewsay").textContent=j.say||"Not created.";return;}location.href="strategies/edit/?id="+id;'
+           'document.getElementById("oinewsay").textContent=j.say||"Not created.";return;}location.href="watchlist/edit/?id="+id;'
            '});}).catch(function(){document.getElementById("oinewsay").textContent="The strategy editor is not running.";});};})();'
            '</script>')
     #: THE STATES AS THEY ARE NOW (Vincent, 2026-10-10): the rows re-read from the editor at each visit
@@ -188,7 +188,7 @@ def catalogue(root, *, fiches=()) -> str:
                #: opens its Builder, where Save then Activate are done; never a sheet that can only fail
                'function open(t){var a=t.closest(".row");if(!a||document.querySelector("iframe.oisheet"))return;'
                'if(a.closest("#oidrafts")){location.href=a.href;return;}var f=document.createElement("iframe");'
-               'f.className="oisheet";f.title="Activate";f.src="strategies/"+a.dataset.sid+"/edit/?sheet=switch";document.body.appendChild(f);}'
+               'f.className="oisheet";f.title="Activate";f.src="watchlist/"+a.dataset.sid+"/edit/?sheet=switch";document.body.appendChild(f);}'
                'document.addEventListener("click",function(e){var t=e.target.closest(\'.row [role="switch"]\');if(!t)return;e.preventDefault();e.stopPropagation();open(t);},true);'
                'document.addEventListener("keydown",function(e){var t=e.target.closest&&e.target.closest(\'.row [role="switch"]\');'
                'if(t&&(e.key==="Enter"||e.key===" ")){e.preventDefault();open(t);}},true);'
@@ -214,8 +214,11 @@ def _title(root, ident, fallback: str) -> str:
 
 #: THE PAGES OF STRATEGIES THIS RENDER OWNS (lot 4 review): a strategy's page, its Builder, its copy's — and the generic
 #: pages (`new`, `edit`, `preview`) it writes each time; one it no longer writes is removed (`paper.write_site(owned=)`).
-#: Never the former Builders' (`<id>/edit/`) nor anything outside them
-OWNED = ("strategies/*/index.html", "strategies/*/simple/index.html", "strategies/*/duplicate/index.html")
+#: Never the former Builders' (`<id>/edit/`) nor anything outside them — AND EVERY PAGE AN EARLIER RENDER LEFT UNDER THE
+#: SECTION'S FORMER FOLDER (`strategies/`, until 2026-11-18: the Watchlist's pages are under `watchlist/` since): its
+#: addresses redirect (`dashboard_server`), its files are written no more and are removed
+OWNED = ("watchlist/*/index.html", "watchlist/*/simple/index.html", "watchlist/*/duplicate/index.html",
+         "strategies/**/*.html")
 
 
 def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
@@ -227,8 +230,8 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     files = {"portfolio/playbook/index.html": ui.redirect(library.FOLLOWED),
              **(playbook.files(root, now_ms=now_ms) if root is not None else {}),
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
-             "strategies/edit/index.html": builder_page.builder_page("", "New strategy"),
-             "strategies/preview/index.html": preview_page.preview_page()}
+             "watchlist/edit/index.html": builder_page.builder_page("", "New strategy"),
+             "watchlist/preview/index.html": preview_page.preview_page()}
     if root is not None:                                # PROFILE › NOTIFICATIONS: when the recaps leave (rev 2.1)
         from . import notifications_page
         files.update(notifications_page.render(root))
@@ -238,8 +241,8 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
         for v in vs:
             doc.check({k: x for k, x in v.items() if k != "sha256"})
         if vs:
-            files[f"strategies/{ident}/edit/index.html"] = builder_page.builder_page(ident, _title(root, ident, vs[-1]["name"]))
+            files[f"watchlist/{ident}/edit/index.html"] = builder_page.builder_page(ident, _title(root, ident, vs[-1]["name"]))
         elif root is not None and store.draft(root, ident):  # created, never saved: its draft only
-            files[f"strategies/{ident}/edit/index.html"] = builder_page.builder_page(
+            files[f"watchlist/{ident}/edit/index.html"] = builder_page.builder_page(
                 ident, store.draft(root, ident)["name"])
     return files

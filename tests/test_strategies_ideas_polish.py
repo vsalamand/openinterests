@@ -28,7 +28,7 @@ def test_browse_library_is_one_form_the_product_s_button():
     from pathlib import Path
     with tempfile.TemporaryDirectory() as d:
         html = ideas_page.page(scene(Path(d), []), now_ms=NOW)
-    assert html.count('<a class="btn" href="strategies/library/">Browse Library</a>') == 2 and "slgo" not in html
+    assert html.count('<a class="btn" href="watchlist/library/">Browse Library</a>') == 2 and "slgo" not in html
 
 
 def test_ideas_shows_the_strategies_library_says_followed(tmp_path):
@@ -112,10 +112,10 @@ def test_the_layout_holds(tmp_path, sdk_types, browser, width):
             assert box(".erow .enm")[0] == box('[data-side="long"] .irow .inm')[0]
             assert abs(box(".erow .ist")[0] - box('[data-side="long"] .irow .ist')[0]) <= 1
             #: ONE RULE BETWEEN VISIBLE ROWS: the first row hidden by a filter leaves none under the header
-            p.goto(site.base() + "/strategies/?strategy=volume-spike-breakout")
+            p.goto(site.base() + "/watchlist/?strategy=volume-spike-breakout")
             first = '[data-side="long"] .irow:not([hidden])'
             assert p.evaluate(f"getComputedStyle(document.querySelector('{first}')).borderTopWidth") == "0px"
-        p.goto(site.base() + "/strategies/library/")
+        p.goto(site.base() + "/watchlist/library/")
         if width < 900:
             #: THE PHONE'S LIBRARY ROW KEEPS ITS PLAN AND, UNDER IT, ITS STOP (§4)
             row = p.locator('.slib[data-list="library"] .slr[data-sid="short-build-up-breakdown"]')
@@ -123,7 +123,7 @@ def test_the_layout_holds(tmp_path, sdk_types, browser, width):
         #: « BROWSE LIBRARY » CLEAR OF THE COLUMNS
         site.write([])
         site.render()
-        p.goto(site.base() + "/strategies/")
+        p.goto(site.base() + "/watchlist/")
         gap = p.evaluate("""document.querySelector('#sideas > .ibrowse').getBoundingClientRect().top
             - document.querySelector('.icols').getBoundingClientRect().bottom""")
         assert gap >= 12

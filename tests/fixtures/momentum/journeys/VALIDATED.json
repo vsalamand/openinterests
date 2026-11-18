@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "b92e01cde03c788cbc2f750e60ac613cb308bd8f8224bed2ade29f4a0ef1333b",
-  "journeys-wait-page-b": "18c4b22d6ccf269f7edd4015c0f1e1a85a88fb44d3670e0b769de8ea50497bea",
-  "journeys-wait-page-c": "dd63b09892240948a1eb189e87bdee45b6a095983018907b4bc1e8844087762a"
+  "journeys-positions-orders": "255b45ef3ef7d6508af8aa190846223b9a4a84542242aa841407d5d4b277d866",
+  "journeys-wait-page-b": "ecbc86060fdc7575e5f83a524275a0e67877885f7f9351eccc25208944e28059",
+  "journeys-wait-page-c": "cd8cdb178460c64f80face5577a201555d00c5b30835c20bdf7256fb5108bb9a"
  },
  "validated": {
   "by": "Vincent",
@@ -187,6 +187,19 @@
   ],
   "from": "rename of the Strategies section to Watchlist, PR #1408",
   "head": "eb650d6a",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "watchlist-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu n'as pas mis à jour l'url de la page watchlist »",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "PR #1409, /strategies/ → /watchlist/",
+  "head": "597504f4",
   "status": "validated by Vincent, 2026-11-18"
  }
 }

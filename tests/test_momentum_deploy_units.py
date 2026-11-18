@@ -3,7 +3,7 @@ every strategy, Momentum's v6 included, is judged by the engine and proposed by 
 
 THE PROOF OF CHECKPOINT C (mandate §5, « Critère de fin »): the retired units are no longer installed — deploy/ has
 none of their eight files, no installer installs or enables them, the engine's installer removes them first —, and
-neither `strategies/` nor the engine's script imports `detect`."""
+neither `watchlist/` nor the engine's script imports `detect`."""
 import ast
 import re
 from pathlib import Path

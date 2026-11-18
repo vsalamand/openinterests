@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "c5de753705fb1dca8ce61b8d6a0c1c0ab1d2e163a1ae5cce57d5901ea21ffd56",
-  "playbook-builder": "7268188ed217674348fbcfc5a6ce8424a929b4f18291040382562e6c0dd399c7",
-  "playbook-fiche": "8c7103f475cab5289707343e1814bb7182b3ee0b281bcd9a301d0e123250bfbc",
-  "playbook-new": "7a9e96d6f08de220264f49fc1e6bf8256408e2267b6dd568718bdc830d69eb15",
+  "library-list": "eecfbcba3f460e40e4c227880982255889bde4dae8348ae8e33e0246fffe1904",
+  "playbook-builder": "03acb72e53edeb26085eb70b077964175d2c020495e58ccf36923038c1f59780",
+  "playbook-fiche": "7c78ceaabbaa5df3184e30ee11b4d51cbe66d4a1a371bdd88c0f4486f357450a",
+  "playbook-new": "0c14fd51df5159cedb38324100b20a9f52af34ace9b076beeddcf31def1b59c7",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -199,6 +199,20 @@
   ],
   "from": "PR #1407, Risk chip",
   "head": "43297b5a",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "watchlist-url-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« tu n'as pas mis à jour l'url de la page watchlist »",
+  "pages": [
+   "library-list",
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "PR #1409, /strategies/ → /watchlist/",
+  "head": "597504f4",
   "status": "validated by Vincent, 2026-11-18"
  }
 }

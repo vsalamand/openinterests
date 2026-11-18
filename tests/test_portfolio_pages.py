@@ -1,6 +1,6 @@
 """PORTFOLIO AND THE PAGES OF ITS MENU, AND THE FORMER ADDRESSES (Portfolio mandate rev. 3 §1.1): Portfolio at
-/portfolio/, Risk, Trade journal, Playbook and Settings under it, each with its way back; /positions.html, /journal.html, /profile/capital/ and /strategies/ answer
-301 to their view — before any file an earlier render left there —, the Builder's own addresses under /strategies/
+/portfolio/, Risk, Trade journal, Playbook and Settings under it, each with its way back; /positions.html, /journal.html, /profile/capital/ and /watchlist/ answer
+301 to their view — before any file an earlier render left there —, the Builder's own addresses under /watchlist/
 untouched; the render leaves a page that sends on at each former address, and no in-app link leads to one."""
 from __future__ import annotations
 
@@ -35,10 +35,10 @@ def test_each_former_page_leads_to_its_view(path, view):
     assert _server_module().former_address(path) == view
 
 
-#: `/strategies/` IS THE STRATEGIES LIBRARY AGAIN (framing 61, lot 4): never moved to the Playbook
-@pytest.mark.parametrize("path", ["/strategies/momentum/edit/", "/strategies/edit/?id=x", "/strategies/preview/",
-                                  "/strategies/x/v2/", "/portfolio/", "/profile/notifications/", "/journal.htmlx",
-                                  "/strategies", "/strategies/", "/strategies/index.html"])
+#: `/watchlist/` IS THE STRATEGIES LIBRARY AGAIN (framing 61, lot 4): never moved to the Playbook
+@pytest.mark.parametrize("path", ["/watchlist/momentum/edit/", "/watchlist/edit/?id=x", "/watchlist/preview/",
+                                  "/watchlist/x/v2/", "/portfolio/", "/profile/notifications/", "/journal.htmlx",
+                                  "/strategies", "/watchlist/", "/watchlist/index.html"])
 def test_the_builder_s_addresses_and_the_views_are_not_moved(path):
     assert _server_module().former_address(path) is None
 
@@ -46,8 +46,8 @@ def test_the_builder_s_addresses_and_the_views_are_not_moved(path):
 def test_the_server_answers_301_before_a_file_left_at_the_former_address(tmp_path):
     srv = _server_module()
     (tmp_path / "positions.html").write_text("stale")
-    (tmp_path / "strategies" / "x" / "edit").mkdir(parents=True)
-    (tmp_path / "strategies" / "x" / "edit" / "index.html").write_text("builder")
+    (tmp_path / "watchlist" / "x" / "edit").mkdir(parents=True)
+    (tmp_path / "watchlist" / "x" / "edit" / "index.html").write_text("builder")
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(srv.Handler, directory=str(tmp_path)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -58,8 +58,8 @@ def test_the_server_answers_301_before_a_file_left_at_the_former_address(tmp_pat
             return r.status, r.getheader("Location"), r.read()
         assert get("/positions.html")[:2] == (301, "/portfolio/")
         #: the library's address, never moved (lot 4); its file absent here, 404 — a folder is never listed
-        assert get("/strategies/")[:2] == (404, None)
-        assert get("/strategies/x/edit/") == (200, None, b"builder")
+        assert get("/watchlist/")[:2] == (404, None)
+        assert get("/watchlist/x/edit/") == (200, None, b"builder")
     finally:
         server.shutdown()
 
@@ -103,7 +103,7 @@ def test_no_in_app_link_leads_to_a_former_address():
                                                  "markets_facts.py", "markets_sources.py", "binance.py")]
     for f in list((src / "momentum_breakout").glob("*.py")) + list((src / "strategies").glob("*.py")) + moved:
         text = f.read_text()
-        #: `strategies/` is the library since lot 4, no longer a former address
+        #: `watchlist/` is the library since lot 4, no longer a former address
         assert not re.search(r'href="(positions|journal|performance)\.html"|, "journal\.html", f\)'
                              r'|href="profile/capital/"', text), f.name
 

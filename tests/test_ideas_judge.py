@@ -272,7 +272,7 @@ def test_the_former_builder_never_opens_a_simple_strategy_and_its_pages_stay(tmp
     ideas.install(full, now_iso=NOW)
     after = pages.render(full)
     #: AND THE LIBRARY (Strategies, lot 4), which lists them
-    listed = {ui.file_of(notifications_page.HREF), "strategies/index.html", "strategies/library/index.html"}
+    listed = {ui.file_of(notifications_page.HREF), "watchlist/index.html", "watchlist/library/index.html"}
     assert {k: v for k, v in after.items() if k in before and k not in listed} == \
         {k: v for k, v in before.items() if k not in listed}
     e = editor.Editor(full)
