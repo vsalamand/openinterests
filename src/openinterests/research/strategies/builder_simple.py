@@ -138,7 +138,7 @@ function field(label,inner){return '<div class="field"><label>'+esc(label)+"</la
 function segVal(n){var g=document.querySelector('#blayer [data-seg="'+n+'"] [aria-pressed="true"]');return g?g.dataset.v:null;}
 function wireSegs(on){Array.prototype.forEach.call(document.querySelectorAll("#blayer [data-seg] button"),function(b){b.onclick=function(){
   Array.prototype.forEach.call(b.parentNode.children,function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});if(on)on();};});}
-function num(id){var i=el(id);return i?i.value.trim().replace(",","."):"";}
+function num(id){var i=el(id);if(!i)return "";var v=i.value.trim(),p=(window.oiPlain||String)(v);return p===null?v:p;}
 // ---- a condition: its sheet ----------------------------------------------------------------------------------------
 function editCard(part,i,isNew){var c=F[part][i],w=cardWords(c),body="";
   if(c.reading)body=field("Period",seg("w",D.windows.map(function(x){return [x,x];}),c.window));

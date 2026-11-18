@@ -1,8 +1,9 @@
 """AN ACCOUNT'S TRADING STATE, ONE FILE — trading plan §3.3, lot L1: the agent approved for it, as Hyperliquid read it
 back after the approval, and the last nonce given to each agent key (`max(now, last + 1)`, kept across restarts: a nonce
 is never given twice). Under the account's folder of the trading network (`account_files.account_root`), replaced
-atomically under one lock of the process (the decisions service is one process of threads). L2 adds the reservations,
-the actions in flight and the sequences here."""
+atomically under one lock of the process (the decisions service is one process of threads). Lot L2: the account's one
+SEQUENCE under way (`orders.sequences`) — its market reserved, its step, the cloids of its orders, an outcome unread —
+written before each step is signable, kept across restarts."""
 from __future__ import annotations
 
 import json
@@ -13,6 +14,8 @@ from pathlib import Path
 from openinterests.research.momentum_breakout import account_files
 
 FILE = "trading.json"
+#: THE GESTURES WHOSE END IS KEPT, the latest
+ENDED = 32
 _LOCK = threading.Lock()
 
 
@@ -54,3 +57,57 @@ class State:
             nonces[agent] = got
             self._save(doc)
             return got
+
+    def sequence(self) -> "dict | None":
+        with _LOCK:
+            return self._load().get("sequence")
+
+    def begin(self, seq: dict) -> bool:
+        """THE ACCOUNT'S ONE SEQUENCE, BEGUN — or False, another under way (two tabs never reserve two entries), or its
+        gesture already ended (never begun again)."""
+        with _LOCK:
+            doc = self._load()
+            if doc.get("sequence") or any(g == seq.get("gid") for g, _say in doc.get("ended") or ()):
+                return False
+            doc["sequence"] = seq
+            self._save(doc)
+            return True
+
+    def put(self, seq: "dict | None", *, was: dict, say=None) -> bool:
+        """The sequence `was`, EXACTLY as it was read, replaced by `seq` (None: ended) — False if anything of it changed
+        since (Codex adversarial review of 4a3b40a6: a prepare read before a relay's « sent » never writes over it)."""
+        with _LOCK:
+            doc = self._load()
+            if doc.get("sequence") != was:
+                return False
+            doc["sequence"] = seq
+            if seq is None and (was or {}).get("gid"):
+                #: EACH GESTURE'S END, THE LATEST FEW (Codex adversarial review of 112eec14: another gesture ending
+                #: meanwhile never erases this one's) — A LIST, in their order of ending: the file's keys are sorted, a
+                #: list's order is kept (security review of a25ba258)
+                ended = [[g, s] for g, s in doc.get("ended") or () if g != was["gid"]]
+                doc["ended"] = ended[-(ENDED - 1):] + [[was["gid"], say]]
+            self._save(doc)
+            return True
+
+    def opened(self, coin: str) -> "dict | None":
+        """WHAT AN ENTRY OPENED ON `coin`, kept while its position lives: its initial stop, its Target, its instant."""
+        with _LOCK:
+            return (self._load().get("opened") or {}).get(coin)
+
+    def set_opened(self, coin: str, record: "dict | None") -> None:
+        with _LOCK:
+            doc = self._load()
+            kept = doc.setdefault("opened", {})
+            if record is None:
+                kept.pop(coin, None)
+            else:
+                kept[coin] = record
+            self._save(doc)
+
+    def ended(self, gid: str) -> tuple:
+        """`(ended, what was said)` of a gesture (`put`): its page, asking again after an answer lost, is told how it
+        ended — never begins it again."""
+        with _LOCK:
+            got = dict(self._load().get("ended") or ())
+        return gid in got, got.get(gid)

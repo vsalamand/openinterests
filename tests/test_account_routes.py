@@ -37,7 +37,8 @@ ORIGIN = "http://localhost:8787"
 
 #: THE DESK'S ROUTES AND WHOM EACH ANSWERS — written by hand, compared with the handler's code
 DESK = {
-    (GET, W.ASSET_PAGE_PATH): R.MARKET, (GET, W.ASSET_VIEW_PATH): R.TRADER, (GET, W.ASSET_PATH): R.TRADER,
+    #: AN ASSET'S VIEW AND ITS PREPARATION, EVERY ACCOUNT'S OWN WHERE SIGNED TRADING IS CONFIGURED (trading plan, lot L2)
+    (GET, W.ASSET_PAGE_PATH): R.MARKET, (GET, W.ASSET_VIEW_PATH): R.OWN, (GET, W.ASSET_PATH): R.TRADER,
     (GET, W.STATE_PATH): R.TRADER, (GET, W.PAGES_PATH): R.TRADER,
     (GET, W.RISK_PAGE_PATH): R.OWN, (GET, W.STEPS_PATH): R.OWN, (GET, W.WARM_PATH): R.MARKET,
     (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.OWN, (GET, W.PART_PATH): R.OWN,
@@ -50,7 +51,8 @@ DESK = {
                                   W.COLUMNS_PATH, W.SCOPE_PATH)},
     **{(POST, p): R.TRADER for p in (W.PLACE_ASSET_PATH, W.APPROVE_ASSET_PATH, W.CANCEL_ASSET_PATH,
                                      W.MODIFY_PREVIEW_PATH, W.MODIFY_ORDER_PATH, W.MODIFY_STATUS_PATH,
-                                     W.MOVE_STATUS_PATH, W.LEAVE_PATH, W.PREPARE_PATH)},
+                                     W.MOVE_STATUS_PATH)},
+    **{(POST, p): R.OWN for p in (W.LEAVE_PATH, W.PREPARE_PATH)},
     **{(POST, "/api/" + g): R.TRADER for g in ("approve", "confirm", "reject", "again", "close", "close_confirm",
                                                "close_keep", "move_stop", "move_target", "reduce", "move_confirm",
                                                "move_keep", "cancel", "dismiss", "entry_price", "entry_use",
@@ -251,6 +253,16 @@ def test_a_page_sent_address_or_header_is_never_believed(desk_scene):
     #: two session cookies in one request — one planted beside B's — are nobody
     status, _ = _call(s.port, GET, f"{W.STATE_PATH}?plan={s.pid}", cookie=f"{s.cookies['A']}; {s.cookies['B']}")
     assert status == 401
+
+
+def test_an_asset_s_view_and_preparation_are_another_account_s_only_where_signed_trading_is_configured(desk_scene):
+    """Trading plan, lot L2, the one switch: without signed trading, B is refused as before; A, the trader's, served."""
+    s = desk_scene
+    s.tn.sc.service.web.trading = None
+    for method, path in ((GET, W.ASSET_VIEW_PATH), (POST, W.PREPARE_PATH), (POST, W.LEAVE_PATH)):
+        url, body = _desk_path(method, path, s.pid), _desk_body(s, path)
+        assert _call(s.port, method, url, cookie=s.cookies["B"], body=body)[0] == 403
+        assert _call(s.port, method, url, cookie=s.cookies["A"], body=body)[0] == 200
 
 
 def test_b_s_own_route_writes_b_s_files_and_a_s_stay_as_they_were(desk_scene):

@@ -232,7 +232,7 @@
   "plan-after-the-fill": "91078c596731d6a271a1f54b463017a313a23667f91b5bbaedf47cc0f6812908",
   "plan-before-the-trade": "b2d836b614c08aa472ced0bd0a75705a08998c9b4e9f4a95232e6c831898b426",
   "plan-valid-again": "0c21518396e12cd4a59cfec88d06ff10e41c40ce4d0decbefa2b5bdc16a027f9",
-  "portfolio-risk-set": "77739d4bd49715d8b0856c6872b4faf25868984008c0c36aea9d37985e750b7e",
+  "portfolio-risk-set": "99682a20b4df27fc29bcb5b74e8d2482a1ce14a20aab47fe9fe919d92814e4b6",
   "portfolio-risk": "ed4f300a5bfbd7274640900620fb6b842dc0194bb50607114012d2a3ba2ebbd7",
   "portfolio-settings": "49563bc315101f3164783765d320e2beefb2ec937f017912522b6e13a70e3d72",
   "position-sui": "26263ac9ded4ec29a3982d801accb6696a21794c918656fd9971be5fefa1abcc",
@@ -741,6 +741,17 @@
   ],
   "from": "rename of the Strategies section to Watchlist, PR #1408",
   "head": "eb650d6a",
+  "status": "validated by Vincent, 2026-11-18"
+ },
+ "risk-no-le-2026-11-18": {
+  "at": "2026-11-18",
+  "by": "Vincent",
+  "words": "« possible de supprimer le ≤ dans le montant ici ? ça ne sert à rien »",
+  "pages": [
+   "portfolio-risk-set"
+  ],
+  "from": "PR #1407, Risk chip",
+  "head": "43297b5a",
   "status": "validated by Vincent, 2026-11-18"
  }
 }

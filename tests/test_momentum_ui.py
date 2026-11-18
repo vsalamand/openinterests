@@ -97,10 +97,9 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     #: palette opens (framing 61, N4), the minute's render's file; and an asset read ahead while a pointer rests on its
     #: link (Vincent, 2026-11-15: « le préchargement borné »), the same signal, a 204 — never a price; and a common page's
     #: account part (plan A3, lot 2), the account's own files read by the desk — never a price; and a page refused for
-    #: want of a session asking whether one is there (plan A5, lot L3) — never a price; and an asset's page refused to
-    #: an account other than the trader's asking its agent (trading plan, lot L1) — never a price
-    assert "allMids" in script and script.count("fetch(") == 9 and "fetch(location.href" in script
-    assert 'fetch("/api/orders/agent?coin="+encodeURIComponent(c.dataset.coin),{cache:"no-store"})' in script
+    #: want of a session asking whether one is there (plan A5, lot L3) — never a price (a beta account's signed trading,
+    #: lot L2, reads through the wallet's module: `wallet.py`)
+    assert "allMids" in script and script.count("fetch(") == 8 and "fetch(location.href" in script
     assert 'fetch("/api/account/part",{cache:"no-store"' in script
     assert 'fetch("/api/warm?coin="+encodeURIComponent(c),{cache:"no-store"}).catch(function(){})' in script
     #: the asset in view, its own ticks from Hyperliquid too (2026-11-15)

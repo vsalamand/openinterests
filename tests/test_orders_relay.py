@@ -5,6 +5,7 @@ is a double here; the two recoveries are a strict table set by this test code (t
 from __future__ import annotations
 
 import hashlib
+from decimal import Decimal as D
 from email.message import Message
 
 import pytest
@@ -30,32 +31,90 @@ class Clock:
 
 
 class Hyperliquid:
-    """The exchange's double: AVAX the market of index 1, its leverage held, the agents listed, every payload kept."""
+    """The exchange's double: AVAX the market of index 1 (mid `mid`), its leverage held, the agents listed, every payload
+    kept (lot L2: the account's AVAX position and its TP/SL resting, as Hyperliquid states them — an `Ioc` fills `fill`
+    of its size, all by default, against `mid`; a position at zero takes its TP/SL with it; `refuse_tpsl` the kinds of
+    trigger refused, `lose` the action types applied but whose answer is lost)."""
 
     def __init__(self):
         self.sent, self.agents, self.leverage, self.refuse, self.down = [], [], {"type": "cross", "value": 5}, False, False
+        self.position, self.mid, self.entry, self.fill, self.resting, self.oid = D(0), D("10.5"), D(0), None, {}, 100
+        self.mode, self.withdrawable, self.spot, self.refuse_tpsl, self.lose = "default", "100.0", "0", set(), set()
 
     def info(self, body):
         if self.down:
             raise OSError("down")
-        if body["type"] == "meta":
-            return {"universe": [{"name": "BTC"}, {"name": "AVAX"}]}
-        if body["type"] == "activeAssetData":
+        t = body["type"]
+        if t == "meta":
+            return {"universe": [{"name": "BTC", "szDecimals": 5}, {"name": "AVAX", "szDecimals": 2, "maxLeverage": 10}]}
+        if t == "activeAssetData":
             return {"coin": body["coin"], "leverage": dict(self.leverage)}
+        if t == "allMids":
+            return {"AVAX": str(self.mid)}
+        if t == "userAbstraction":
+            return self.mode
+        if t == "spotClearinghouseState":
+            return {"balances": [], "tokenToAvailableAfterMaintenance": [[0, self.spot]]}
+        if t == "clearinghouseState":
+            lev, pnl = self.leverage, self.position * (self.mid - self.entry)
+            return {"withdrawable": self.withdrawable, "marginSummary": {"accountValue": "100.0"}, "assetPositions": [
+                {"type": "oneWay", "position": {
+                    "coin": "AVAX", "szi": str(self.position), "entryPx": str(self.entry), "liquidationPx": None,
+                    "leverage": dict(lev), "positionValue": str(abs(self.position) * self.mid),
+                    "unrealizedPnl": str(pnl), "returnOnEquity": "0", "marginUsed": "1", "cumFunding": {"sinceOpen": "0"}}}]
+                if self.position else []}
+        if t == "frontendOpenOrders":
+            return [{"coin": "AVAX", "oid": oid, "cloid": o["c"], "isTrigger": True, "isPositionTpsl": True, "reduceOnly": True,
+                     "orderType": "Stop Market" if o["tpsl"] == "sl" else "Take Profit Market", "sz": "0.0",
+                     "triggerPx": o["px"], "side": "B" if o["b"] else "A", "limitPx": o["px"], "timestamp": 0}
+                    for oid, o in sorted(self.resting.items())]
         return list(self.agents)
 
     def exchange(self, payload):
         if self.down:
             raise OSError("down")
         self.sent.append(payload)
-        if self.refuse or payload["action"]["type"] in getattr(self, "refuse_types", ()):
-            return {"status": "err", "response": "refused"}
         a = payload["action"]
+        if self.refuse or a["type"] in getattr(self, "refuse_types", ()):
+            return {"status": "err", "response": "refused"}
+        got = self._apply(a)
+        if a["type"] in self.lose:
+            raise OSError("answer lost")
+        return got
+
+    def _apply(self, a):
         if a["type"] == "approveAgent":
             name, until = a["agentName"].split(" valid_until ")
             self.agents = [x for x in self.agents if x["name"] != name] + [
                 {"name": name, "address": a["agentAddress"], "validUntil": int(until)}]
+        elif a["type"] == "updateLeverage":
+            self.leverage = {"type": "cross" if a["isCross"] else "isolated", "value": a["leverage"]}
+        elif a["type"] == "cancel":
+            gone = self.resting.pop(a["cancels"][0]["o"], None)
+            return {"status": "ok", "response": {"type": "cancel", "data": {"statuses": [
+                "success" if gone else {"error": "Order was never placed, already canceled, or filled."}]}}}
+        elif a["type"] == "order":
+            return {"status": "ok", "response": {"type": "order", "data": {"statuses": [self._order(w) for w in a["orders"]]}}}
         return {"status": "ok", "response": {"type": "default"}}
+
+    def _order(self, w):
+        self.oid += 1
+        if "trigger" in w["t"]:
+            if w["t"]["trigger"]["tpsl"] in self.refuse_tpsl:
+                return {"error": "Invalid TP/SL price. asset=1"}
+            self.resting[self.oid] = {"c": w.get("c"), "tpsl": w["t"]["trigger"]["tpsl"], "px": w["t"]["trigger"]["triggerPx"],
+                                      "b": w["b"]}
+            return "waitingForTrigger"
+        size = D(w["s"]) if self.fill is None else min(self.fill, D(w["s"]))
+        if w["r"]:
+            size = min(size, abs(self.position))
+        if not size:
+            return {"error": "Order could not immediately match against any resting orders. asset=1"}
+        self.entry = self.entry if w["r"] else self.mid
+        self.position += size if w["b"] else -size
+        if not self.position:
+            self.resting = {}                                   # a position's TP/SL go with it at zero
+        return {"filled": {"totalSz": str(size), "avgPx": str(self.mid), "oid": self.oid}}
 
 
 @pytest.fixture

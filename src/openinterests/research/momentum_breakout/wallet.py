@@ -170,9 +170,9 @@ function watch(address){if(SHOWN||window!==window.top)return;SHOWN=String(addres
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&FAILED)end();});}
 function signOut(a){if(!SHOWN){a=a||H.getAttribute("data-account");if(!a)return;SHOWN=String(a).toLowerCase();}NOW=null;end();}
 
-// -- trading (trading plan, lot L1): the signer, « Enable trading » (sheet 03), the first signed action ---------------
+// -- trading (trading plan, lots L1, L2): the signer, « Enable trading » (sheet 03), the signed gestures -------------
 //: THE SIGNER, an invisible frame of its own origin (`orders/signer`): asked by message, answered to this origin only
-var SG=null,SO=null,SQ={},SN=0,J=null,COIN=null,EM=null,EB=false;
+var SG=null,SO=null,SQ={},SN=0,J=null,JP=null,COIN=null,EM=null,EB=false,DONE=null;
 function signer(o){if(SG)return SG;SO=o;window.addEventListener("message",function(e){
     if(e.origin!==SO||!e.data)return;var f=SQ[e.data.id];if(f){delete SQ[e.data.id];f(e.data);}});
   return SG=new Promise(function(ok){var f=document.createElement("iframe");f.hidden=true;f.title="signer";
@@ -186,12 +186,11 @@ function json(r){if(!r.ok)throw new Error("status "+r.status);return r.json();}
 //: session's chain; then sent back to be checked, relayed and read back
 function approve(x){return PW.then(function(p){return p.request({method:"eth_signTypedData_v4",params:[J.account,JSON.stringify(x.typed)]});})
   .then(function(sig){return post("/api/orders/agent/approve",{id:x.id,signature:sig});}).then(json);}
-function press(){return document.querySelector("#oiprep [data-oi-press]");}
-function enabled(){var b=press();if(b){b.textContent="Place order";b.disabled=true;b.onclick=null;}}
-//: THE TICKET'S PRESS: « Enable trading », unless this browser's key is the account's agent, read back and alive
-function trading(j,coin){J=j;COIN=coin;signer(j.signer);var b=press();if(b)b.onclick=sheet;
-  ask({type:"address",account:j.account,create:false}).then(function(a){
-    if(a&&j.agent&&j.agent.address===a&&j.agent.valid_until>Date.now())enabled();}).catch(function(){});}
+//: THE ACCOUNT'S TRADING, read once: its signer's origin, its agent, its end; its wallet listened to (plan A5 §5)
+function agent(){return JP||(JP=fetch("/api/orders/agent",{cache:"no-store"}).then(json).then(function(j){J=j;signer(j.signer);
+  watch(j.account);return j;}).catch(function(e){JP=null;throw e;}));}
+//: « ENABLE TRADING » PRESSED (the ticket's, lot L2): its sheet; enabled, `done` — the page reads its ticket again
+function enableIn(coin,done){COIN=coin;DONE=done;agent().then(sheet).catch(function(){toast("Trading not enabled");});}
 function day(ms){return new Date(ms).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});}
 function sheet(){if(EM)return;EM=document.createElement("div");EM.className="psheet oiconn oien";
   EM.innerHTML='<div class="scrim"></div><div class="pbox" role="dialog" aria-modal="true" aria-label="Enable trading">'+
@@ -210,7 +209,7 @@ function unsheet(){if(EM&&!EB){EM.remove();EM=null;}}
 function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document.createElement("span");sp.className="oisp";
   g.disabled=true;g.insertBefore(sp,g.firstChild);
   ask({type:"address",account:J.account,create:true}).then(function(a){return post("/api/orders/agent/approval",{agent:a});})
-  .then(json).then(approve).then(function(x){J.agent=x.agent;EB=false;unsheet();enabled();first();})
+  .then(json).then(approve).then(function(x){J.agent=x.agent;EB=false;unsheet();if(DONE)DONE();first();})
   .catch(function(e){EB=false;sp.remove();g.disabled=false;if(window.console)console.info("oi-wallet: trading not enabled",e&&e.message);
     if(code(e)!==4001)toast("Trading not enabled");});}
 //: THE FIRST SIGNED ACTION: the market's leverage as Hyperliquid holds it, re-sent unchanged — the new key proved end to
@@ -219,7 +218,22 @@ function first(){var id;post("/api/orders/prepare",{coin:COIN}).then(json)
   .then(function(x){id=x.id;return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown});})
   .then(function(sig){return post("/api/orders/relay",{id:id,signature:sig});}).then(json)
   .catch(function(e){if(window.console)console.info("oi-wallet: first signed action",e&&e.message);toast("Signed action not confirmed");});}
-window.oiWallet={open:open,watch:watch,signOut:signOut,trading:trading};})();
+//: A GESTURE SIGNED HERE (trading plan, lot L2): the account's sequence until it ends — each step prepared by our
+//: server, its action fetched and checked by the signer, signed, relayed; an answer unread waits for its expiry. Its end
+//: said (« Not filled », « Closed »…), nothing when the position is open
+function sleep(ms){return new Promise(function(ok){setTimeout(ok,Math.min(Math.max(ms,0),31000));});}
+function answer(r){return r.json().catch(function(){return {};}).then(function(j){if(r.ok)return j;var e=new Error(j.say||"Not done");
+  e.status=r.status;throw e;});}
+function run(coin,gesture,quote){var n=0,gid=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){
+  return (b<16?"0":"")+b.toString(16);}).join("");return agent().then(function step(){if(++n>24)throw new Error("Not done");
+  return post("/api/orders/prepare",{coin:coin,gesture:gesture,quote:quote,gid:gid}).then(answer).then(function(x){
+    if(x.done)return x.say||"";if(x.wait)return sleep(x.wait).then(step);
+    return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown}).then(function(sig){
+      return post("/api/orders/relay",{id:x.id,signature:sig}).then(answer).then(function(r){
+        return r.done?r.say||"":r.wait?sleep(r.wait).then(step):step();},
+        //: A RELAY UNANSWERED OR REFUSED: the next step is the server's to decide, never assumed
+        function(){return sleep(1000).then(step);});});});});}
+window.oiWallet={open:open,watch:watch,signOut:signOut,enable:enableIn,run:run};})();
 """
 
 

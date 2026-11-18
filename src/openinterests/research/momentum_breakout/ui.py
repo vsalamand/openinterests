@@ -1076,18 +1076,36 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
 //: A PERSONAL PAGE OF A SESSION, ITS MENU DRAWN BY THE SERVER (« Sign out » in it): its wallet listened to as well
 var T=document.getElementById("oiacct"),O=T&&T.content&&T.content.querySelector("[data-oi-signout][data-account]");
 if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-account"));});})();
-//: AN ASSET'S PAGE REFUSED TO A SIGNED-IN ACCOUNT OTHER THAN THE TRADER'S (trading plan, lot L1): once its view has said
-//: so (no ticket left), the ticket's place says the one step left — « Enable trading » (`oiWallet.trading`)
-(function(){var H=document.documentElement,n=0;if(!H.hasAttribute("data-oi-view"))return;
-(function look(){if(H.hasAttribute("data-oi-view")){if(++n<100)setTimeout(look,200);return;}
-  var d=document.querySelector(".dside"),c=document.querySelector("[data-net][data-coin]");
-  if(document.getElementById("oiprep")||!d||!c)return;
-  fetch("/api/orders/agent?coin="+encodeURIComponent(c.dataset.coin),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
-  .then(function(j){if(!j||!j.ticket||document.getElementById("oiprep"))return;d.insertAdjacentHTML("afterbegin",j.ticket);
-    //: THE PAGE NOW DRAWN FOR THIS ACCOUNT: its presses say so (`X-OI-Account`, plan A5 lot L3), another session's refused
-    H.setAttribute("data-account",j.account);
-    window.oiWalletLoad(function(){window.oiWallet.watch(j.account);window.oiWallet.trading(j,c.dataset.coin);});})
-  .catch(function(){});})();})();
+//: AN ASSET TRADED BY THIS BROWSER'S SIGNATURE (trading plan, lot L2): a beta account's ticket (`data-signed`) — « Enable
+//: trading », « Place order », « Close position » — runs the account's own sequence (`oiWallet.run`): each step prepared
+//: by our server, signed by this browser's key, relayed. NO LINE OF STEPS (Vincent, 2026-11-18: « Ça fait bricolage »;
+//: Hyperliquid's own ticket has none — its button locked, a toast for the outcome): THE BUTTON CARRIES THE WAIT, its
+//: spinner and « Placing order… » or « Closing… » in its own place — nothing added that moves an element; its end said
+//: by a toast, the product's own; then the page reads its view again in place, by its
+//: own « back on the page » path. Caught before the ticket's own presses, which are the trader's
+(function(){
+function again(){[0,2000,6000].forEach(function(ms){setTimeout(function(){
+  try{window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));}catch(x){}},ms);});}
+//: « Closed », the one end said that is no failure (`orders.sequences`): its toast the success one
+function say(t){if(t&&window.oiUI&&window.oiUI.toast)window.oiUI.toast(t==="Closed",t,"");}
+function run(g,gesture){var P=g.closest("#oiprep"),word=g.innerHTML;g.disabled=true;g.setAttribute("aria-busy","true");
+  g.innerHTML='<span class="oisp"></span>'+(gesture==="close"?"Closing…":"Placing order…");P.setAttribute("aria-busy","true");
+  window.oiWalletLoad(function(){window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null)
+    .then(say,function(e){say(e&&e.message||"Not done");}).then(function(){P.removeAttribute("aria-busy");
+      if(g.isConnected){g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}again();});});}
+//: CLOSE, ITS REVIEW FIRST, as today's (its rows the server's, `data-oi-close`)
+function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W=document.createElement("div");W.className="wz";
+  W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>Close position</h3><button type="button" '+
+    'class="x" aria-label="Close">×</button></div><div class="wzc"></div><div class="wzf"><button type="button" class="no">Cancel'+
+    '</button><button type="button" class="cl">Confirm</button></div></div>';
+  if(t)W.querySelector(".wzc").appendChild(t.content.cloneNode(true));document.body.appendChild(W);
+  W.querySelector(".scrim").onclick=W.querySelector(".x").onclick=W.querySelector(".no").onclick=function(){W.remove();};
+  W.querySelector(".cl").onclick=function(){W.remove();run(g,"close");};}
+document.addEventListener("click",function(e){var g=e.target.closest&&e.target.closest("#oiprep[data-signed] [data-go]");
+  if(!g||["enable","place","close"].indexOf(g.dataset.go)<0)return;e.stopPropagation();e.preventDefault();
+  if(g.disabled||g.hasAttribute("aria-busy"))return;
+  if(g.dataset.go==="enable")return window.oiWalletLoad(function(){window.oiWallet.enable(g.closest("#oiprep").dataset.coin,again);});
+  if(g.dataset.go==="close")return review(g);run(g,"enter");},true);})();
 """
 
 
@@ -1559,11 +1577,12 @@ def tone_of(x) -> str:
 
 
 def assets() -> dict:
+    from openinterests.research import typed
     from . import columns, market, markets_filters
     from . import asset_page, idea_card, idea_list, wallet
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
             + idea_card.CSS + idea_list.CSS,
-            SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS, wallet.FILE: wallet.script()}
+            SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS, wallet.FILE: wallet.script()}
 
 
 def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None, ideas=None,

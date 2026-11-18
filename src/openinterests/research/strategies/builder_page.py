@@ -347,7 +347,7 @@ SCRIPT = r"""
   function holds(id) { var out = []; S.builder.forEach(function (b, i) { if (b && b.element === id) out.push(i); }); return out; }
   function winOf(m, c) { return c.params[m.window_param]; }
   function shown(m, v) { return pct(m.unit) ? shift(String(v), 2) : String(v); }
-  function stored(m, v) { return pct(m.unit) ? shift(v.trim(), -2) : v.trim(); }
+  function stored(m, v) { var p = (window.oiPlain || String)(v.trim()); v = p === null ? v.trim() : p; return pct(m.unit) ? shift(v, -2) : v; }
   var SHORT = {between: "Between", above: "Above", below: "Below", at_most: "At most", at_least: "At least", closes_above: "Close above",
     closes_below: "Close below", outperforms: "Beats", underperforms: "Trails", confirmed: "Confirmed", rising: "Rising", falling: "Falling",
     bearish: "Bearish", bullish: "Bullish", fast_above: "Fast above slow", fast_below: "Fast below slow"};
