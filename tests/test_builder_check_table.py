@@ -85,7 +85,7 @@ def test_the_check_on_the_pass_s_table_says_what_it_said_on_the_kept_data_for_ev
     assert before[0]["trigger"] == {"hold": 1, "no": 0, "no_data": 1}
     assert before[1]["trigger"] == {"hold": 0, "no": 1, "no_data": 1}                     # Short: X closed above
     assert before[2]["trigger"] == {"hold": 0, "no": 0, "no_data": 2}                     # Daily: no candle kept
-    assert before[4]["conditions"]["no_data"] == 3                                        # no level in the rows
+    assert before[4]["conditions"] == {"hold": 0, "no": 1, "no_data": 2}                  # no level in the rows
     _pass(tmp_path)
     _no_recomputation(monkeypatch)
     for i, d in enumerate(DRAFTS):

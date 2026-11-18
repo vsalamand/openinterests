@@ -50,7 +50,16 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     read = mf.yielding(lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer),
                        busy=lambda: mf.engine_reading(root, now_s=time.time()), sleep=time.sleep, stop=stop)
     from openinterests.research.momentum_breakout import columns
-    judge = _ideas(root, now_ms=now_ms, pacer=pacer)
+    rows = _rows(root)
+    judge = _ideas(root, now_ms=now_ms, pacer=pacer, rows=rows)
+    #: THE BUILDER CHECK'S TABLE (2026-11-18), whether a strategy is active or not: the Check filters it
+    table = _table(root, sorted(latest["ctx"]), rows=rows)
+
+    def on_valued(coin, r, got, t):
+        if table is not None:
+            table(coin, r, got, t)
+        if judge is not None:
+            judge(coin, r, got, t)
     #: THE OTHER SOURCES MARKETS' COLUMNS ASK (§0quinquies.12), read for those metrics only
     #: EACH MARKET AT ITS OWN INSTANT, on the candles closed then
     try:
@@ -60,11 +69,13 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
                      #: THE NIGHT'S MEASURE (Portfolio mandate revision 3, §1.6): when every market held the day just
                      #: closed
                      on_daily=lambda n: n and logging.info("daily close first: %d markets read", n),
-                     on_valued=judge or (lambda *a: None))
+                     on_valued=on_valued)
     finally:
         #: THE BOOK WRITTEN AT THE PASS'S END, whatever ended it: the closes judged since its last write (`ideas.PENDING`)
         if judge is not None:
             judge.flush()
+        if table is not None:
+            table.flush()
     if judge is not None:
         logging.info("trade ideas: %d born, %d ended", len(judge.born), len(judge.ended))
         if judge.late:
@@ -76,14 +87,47 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     return code
 
 
-def _ideas(root, *, now_ms: int, pacer):
+def _rows(root):
+    """Each market's row of Markets' facts, built once for the Check's table and the trade ideas' judge."""
+    from openinterests.research import ideas
+    from openinterests.market import capture
+    from openinterests.research.momentum_breakout import columns
+    return ideas.Rows(latest=lambda t: capture.latest(root, now_ms=t),
+                      bases_at=lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()})
+
+
+def _table(root, coins, *, rows):
+    """THE BUILDER CHECK'S TABLE (`ideas.Table`), written as the markets are valued and at the pass's end, or None when
+    it cannot start. A failure here is logged and never stops the facts pass nor the trade ideas."""
+    from openinterests.research import ideas
+    try:
+        t = ideas.Table(root, coins, rows=rows)
+    except Exception:                                   # noqa: BLE001 — the facts pass goes on without the table
+        logging.exception("check table: not kept this pass")
+        return None
+
+    def hook(coin, r, got, at):
+        try:
+            t(coin, r, got, at)
+        except Exception:                               # noqa: BLE001 — one market's failure never stops the pass
+            logging.exception("check table: %s not kept", coin)
+
+    def flush():
+        try:
+            t.write()
+        except Exception:                               # noqa: BLE001 — the former table stays, whole
+            logging.exception("check table: not written at the pass's end")
+    hook.flush = flush
+    return hook
+
+
+def _ideas(root, *, now_ms: int, pacer, rows=None):
     """THE TRADE IDEAS' JUDGE (Trade Ideas mandate §4.3), or None when no simple strategy is active: the starting
     strategies installed and switched on once; each market valued then judged by every active simple strategy. A
     failure here is logged and never stops the facts pass."""
     import datetime as dt
     from openinterests.research import ideas
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout import columns
     try:
         now_iso = dt.datetime.fromtimestamp(now_ms / 1000, dt.timezone.utc).isoformat(timespec="milliseconds")
         ideas.install(root, now_iso=now_iso.replace("+00:00", "Z"))
@@ -110,9 +154,7 @@ def _ideas(root, *, now_ms: int, pacer):
         return seen["sizes"]
 
     try:
-        j = ideas.Judge(root, docs, sizes=sizes, latest=lambda t: capture.latest(root, now_ms=t),
-                        bases_at=lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()},
-                        now_ms=now_ms)
+        j = ideas.Judge(root, docs, sizes=sizes, now_ms=now_ms, rows=rows or _rows(root))
     except Exception:                                   # noqa: BLE001 — the records pending not read: kept, no judge
         logging.exception("trade ideas: not judged this pass")
         return None
