@@ -638,10 +638,10 @@ def test_another_s_strategy_says_whose_it_is_by_its_wallet(editor_scene):
     with af.serving(B):
         store.create(root, ident="b-pub", name="B pub", rules=starting.simple_rules(SIMPLE), now=L1)
         store.save(root, "b-pub", now=L1)
-        assert f"by {short}" not in playbook.page_at(root, "strategies/b-pub/")
+        assert f"by {short}" not in playbook.page_at(root, "watchlist/b-pub/")
     for who in (A, None):
         with af.serving(who):
-            sub = re.search(r'<div class="pbsub">(.*?)</div>', playbook.page_at(root, "strategies/b-pub/")).group(1)
+            sub = re.search(r'<div class="pbsub">(.*?)</div>', playbook.page_at(root, "watchlist/b-pub/")).group(1)
             assert f"4H · Not evaluated · 0 trades · by {short}" in re.sub(r"<[^>]+>", "", sub), sub
     with af.common():
         page = library.page(root)
@@ -678,10 +678,10 @@ def test_after_the_opening_b_makes_runs_and_archives_its_own_through_the_routes_
         assert status == 422 and "only its owner" in got["say"], (verb, got)
     assert _tree(s.base, but=(s.base / "sessions", af.account_root(s.base, B), s.base / store.ROOT_NAME / ident,
                               s.base / store.ROOT_NAME / store.OBSERVATIONS)) == before
-    page = _call(s.port, GET, f"/api/strategies/page?path=strategies/{ident}/")
+    page = _call(s.port, GET, f"/api/strategies/page?path=watchlist/{ident}/")
     assert page[0] == 200 and "B renamed" in page[1] and "data-act=" not in page[1]
-    assert _call(s.port, GET, f"/api/strategies/page?path=strategies/{ident}/simple/") == \
-        _call(s.port, GET, "/api/strategies/page?path=strategies/never-was/simple/")
+    assert _call(s.port, GET, f"/api/strategies/page?path=watchlist/{ident}/simple/") == \
+        _call(s.port, GET, "/api/strategies/page?path=watchlist/never-was/simple/")
 
 
 def test_an_archived_strategy_is_its_owner_s_alone_and_a_copy_the_copier_s(editor_scene):
