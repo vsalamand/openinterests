@@ -1000,7 +1000,12 @@ class Trading:
             #: THE DESK'S CHECKS ARE THE ACCOUNT'S: its quotes and plans kept under it (`Desk._per_account`) — this route
             #: comes from the signer's origin, without the session's cookie
             with self.timed() as clock, self.reading(), account_files.serving(p["account"]):
-                why = self._serve_step(p)
+                try:
+                    why = self._serve_step(p)
+                except (OSError, KeyError, TypeError, ValueError) as exc:
+                    #: HYPERLIQUID UNREAD (Codex code review of 0da60ac1): not given, said as any refusal — the page
+                    #: asks its step again; unread is never a check passed
+                    why = f"Unavailable ({type(exc).__name__})"
             #: ONE LINE A STEP GIVEN OR NOT, ITS PHASES TIMED (`Clock`), WHY NOT ON ITS OWN: never a key, a signature,
             #: an action
             _log.info("orders timing %s prepared %s step=%s %s %s %s", p["account"][:10], clock.kind or "-",

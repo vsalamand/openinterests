@@ -148,6 +148,20 @@ def test_i1_the_desk_s_checks_are_replayed_at_the_relay_too(s, why):
     assert s.hl_.position == 0 and s.hl_.resting == {}
 
 
+def test_i1_a_read_failing_before_a_step_is_given_is_not_given_and_the_page_asks_again(s):
+    """Codex code review of 0da60ac1: a Hyperliquid read failing while a step's checks run before it is given escaped
+    the route — the signer got a network error, which the page's loop does not take as « ask again ». Not given, said
+    to the signer as any refusal (its CORS answer); the step asked again goes on once Hyperliquid answers."""
+    step(s, "enter"), step(s, "enter")
+    x = call(s, RL.PREPARE_PATH, ENTER)[1]
+    s.hl_.down = True
+    status, got, headers = fetch(s, x["id"])
+    assert status == 404 and "action" not in got and ("Access-Control-Allow-Origin", RS) in headers
+    assert own(s).sequence()["sent"] is False
+    s.hl_.down = False
+    assert run(s, "enter", gid=GID) == (200, {"done": True, "say": None}) and s.hl_.position == D("1.5")
+
+
 def test_i1_a_close_stale_at_its_relay_is_not_posted_and_closes_what_is_held_after(s):
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")
     x = call(s, RL.PREPARE_PATH, dict(ENTER, gesture="close", gid="e" * 32))[1]
