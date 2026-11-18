@@ -192,22 +192,11 @@ def test_no_action_on_a_strategy_reads_or_touches_an_order_or_a_position(root, m
 
 # -- the library -----------------------------------------------------------------------------------------------------
 
-def test_the_library_row_its_conditions_as_measures_the_first_two_then_plus_n(root):
-    e = editor.Editor(root)
-    many = dict(FIELDS, setup=[{"metric": m, "window": "24h", "op": "above", "value": "0"}
-                               for m in ("price_change", "volume_x", "oi_change", "rsi")])
-    ident = e.simple("many", {"name": "Many", "fields": many, "new": True})["id"]
-    d = store.versions(root, ident)[-1]
-    first, second, full = library.conditions_cell(d)
-    #: IN THE QUESTIONS' ORDER, Data's and the page's (lot 4 review), whatever that order is
-    from openinterests.research.momentum_breakout import readings
-    kept = [c for c in d["selection"]["criteria"] if c.get("role") in playbook.CONDITION_ROLES]
-    ordered = [picker.words(c) for _n, g in readings.by_family(kept) for c in g]
-    assert (first, second) == (ordered[0], f"{ordered[1]} · +3 conditions")          # the « · » never begins a line
-    assert full.count("\n") == 4
+def test_the_library_row_says_no_condition_nor_plan_and_offers_new_and_archived(root):
+    """Vincent, 2026-11-18 (« juste le titre, la direction, le time frame, le bouton follow »): the row's conditions,
+    trigger and plan are on the strategy's page only."""
     page = library.page(root)
-    assert "Price ↓ · OI ↑ · 24h" in page and "Volume ≥ 2× usual · 24h" in page and "≤ 1% · 2 R · 6 candles" in page
-    assert "Short build-up · 24h" not in page                               # a thesis never shown as a fact
+    assert "Price ↓ · OI ↑ · 24h" not in page and "≤ 1% · 2 R · 6 candles" not in page
     assert 'href="watchlist/new/">+ New strategy' in page and 'data-lf="archived"' in page
 
 
@@ -380,14 +369,13 @@ def test_the_picker_says_not_available_never_not_read():
     assert '"Not available"' in src and '"Not read"' not in src
 
 
-def test_a_former_strategy_says_its_real_state_in_its_builder_s_words_never_paused_when_in_service(tmp_path):
-    """A FORMER STRATEGY'S ROW SAYS ITS STATE AS ITS BUILDER — the page the row opens — SAYS IT: « Active » in service,
-    « Inactive » otherwise; never « Paused » over a strategy in service (found on the integration of the Strategies ›
-    Ideas lots: every former strategy read « Former strategy · Paused »). No new word."""
+def test_a_former_strategy_says_former_strategy_and_no_state(tmp_path):
+    """A FORMER STRATEGY'S ROW SAYS « Former strategy » — never « Paused » over a strategy in service (found on the
+    integration of the Strategies › Ideas lots), and no service state (Vincent, 2026-11-18: no service note on a
+    strategy's row)."""
     from tests.test_strategies_list_sections import scene
     scene(tmp_path)
     said = dict(re.findall(r'<div class="slr old" data-sid="([^"]+)".*?<small>(.*?)</small>', library.former(tmp_path)))
     on = store.running(tmp_path)
     assert {"ttttt", "edited-live", "momentum-breakout-swing"} <= set(on) and "resting" in said
-    assert said and all(w == ("Former strategy · Active" if i in on else "Former strategy · Inactive")
-                        for i, w in said.items()), said
+    assert said and set(said.values()) == {"Former strategy"}, said

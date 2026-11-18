@@ -642,11 +642,11 @@ def test_another_s_strategy_says_whose_it_is_by_its_wallet(editor_scene):
     for who in (A, None):
         with af.serving(who):
             sub = re.search(r'<div class="pbsub">(.*?)</div>', playbook.page_at(root, "watchlist/b-pub/")).group(1)
-            assert f"4H · Not evaluated · 0 trades · by {short}" in re.sub(r"<[^>]+>", "", sub), sub
+            assert f"4H · 0 trades · by {short}" in re.sub(r"<[^>]+>", "", sub), sub
     with af.common():
         page = library.page(root)
-    row = re.search(r'<div class="slr" data-sid="b-pub".*?<span class="slc"', page).group(0)
-    assert f"Not evaluated</small><small>by {short}</small>" in row
+    row = re.search(r'<div class="slr" data-sid="b-pub".*?</div>', page).group(0)
+    assert f'4H<span class="slby"> · <a href="watchlist/by/{B.lower()}/">by {short}</a></span></small>' in row
     assert page.count(">by ") == 1                                     # the operator's catalogue says no author
 
 

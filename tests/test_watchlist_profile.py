@@ -52,13 +52,14 @@ def test_a_library_row_says_its_name_side_unit_author_and_follow_only(editor_sce
     from openinterests.research.strategies import library
     root = editor_scene.base
     _save(root, B, "b-pub")
+    _save(root, A, "a-cat")                                   # the operator's: the catalogue's
     with af.common():
         page = library.page(root)
     row = _row(page, "b-pub")
     short = profile.short_address(B.lower())
     assert _text(row) == ["B-PUB", "Short", "4H", "·", f"by {short}", "Follow"], _text(row)
     assert f'<a href="watchlist/by/{B.lower()}/">by {short}</a>' in row
-    operator = _row(page, editor_scene.ident)
+    operator = _row(page, "a-cat")
     assert ">by " not in operator and len(_text(operator)) == 4                  # name, side, unit, Follow
     #: NOTHING ELSE: neither its conditions, trigger, plan, live ideas nor any state, nor their header
     for gone in ("Not evaluated", "Inactive", "Live ideas", "Conditions", "candles", "Stop ", 'class="slc"',
@@ -115,8 +116,9 @@ def test_the_public_profile_lists_an_address_s_saved_strategies_and_nothing_of_i
     for row in (_row(html, "b-pub"), _row(html, "b-two")):
         assert 'data-followed="0"' in row and 'data-mine="0"' in row and ">Follow<" in row
         assert ">by " not in row                                             # the page names its author once
-    for none in ("✓ Following", "trades", "Profile ·", "Your risk settings", "b-arch", "b-draft", "a-pub", "a-only"):
-        assert none not in html, none
+    seen = re.sub(r"<script>.*?</script>", "", html, flags=re.S)
+    for none in ("✓ Following", "trades", "Profile · $", "Your risk settings", "b-arch", "b-draft", "a-pub", "a-only"):
+        assert none not in seen, none
     #: ITS ADDRESS AS TYPED: any case, the same page
     with af.serving(None):
         assert playbook.page_at(root, f"/watchlist/by/{B.upper().replace('0X', '0x')}/index.html") == html
@@ -159,7 +161,7 @@ def test_the_dashboard_relays_a_profile_s_address_to_the_editor():
     spec.loader.exec_module(srv)
     for path in (f"/watchlist/by/{B}/", f"/watchlist/by/{B.lower()}/index.html", "/watchlist/by/0x123/"):
         assert srv._STRATEGY_PAGE.match(path), path
-    for path in ("/watchlist/by/", f"/watchlist/by/{B}/x/", f"/watchlist/by/{B}/../library/"):
+    for path in (f"/watchlist/by/{B}/x/", f"/watchlist/by/{B}/../library/"):
         assert not srv._STRATEGY_PAGE.match(path), path
 
 

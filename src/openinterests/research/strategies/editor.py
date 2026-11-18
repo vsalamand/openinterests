@@ -793,8 +793,9 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             #: A STRATEGY'S PAGE, ITS BUILDER, ITS COPY'S ARE AN ACCOUNT'S (plan A3, §7): never kept by the browser; the
-            #: library everybody's (`playbook.COMMON`), revalidated
-            common = status == 200 and playbook.rel_of(path) in playbook.COMMON
+            #: library everybody's (`playbook.COMMON`), revalidated — an address's public profile too
+            rel = playbook.rel_of(path)
+            common = status == 200 and (rel in playbook.COMMON or playbook._PROFILE.match(rel) is not None)
             self.send_header("Cache-Control", "no-cache" if common else "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
