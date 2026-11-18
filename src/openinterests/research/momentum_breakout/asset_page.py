@@ -146,6 +146,8 @@ TABS = ("Data", "Position", "Orders", "History")
 #: THE WORDS OF THE TWO STEPS (Vincent, 2026-11-02, on UX-M2: « Place order » rather than « Approve trade »): the
 #: preparation is reviewed, then its order placed — market or limit, Hyperliquid's own word; a wait keeps its own
 REVIEW, PLACE = "Review order", "Place order"
+#: A BETA ACCOUNT'S ONE STEP BEFORE ITS FIRST ORDER (trading plan, lots L1, L2; UX-B1 sheet 03): its press
+ENABLE = "Enable trading"
 
 
 def tabs(panels: dict, *, active: str = "Data", counts=None) -> str:
@@ -533,11 +535,9 @@ def prepare_panel(state: dict) -> str:
         shut = lambda x: x.replace('<button type="button" data-set', '<button type="button" disabled data-set')  # noqa: E731
         rows = "".join(_hr(k, DASH) for k in (("Entry",) if limit else ()) + ("Stop", "Target", "RR", "Risk", "Size",
                                                                               "Leverage"))
-        #: OR THE ONE STEP LEFT BEFORE A TICKET, ITS PRESS (trading plan, lot L1: « Enable trading », sheet 03)
-        press = (f'<button type="button" class="go" data-oi-press>{h(state["press"])}</button>' if state.get("press") else
-                 f'<button type="button" class="go" disabled>Not traded on {h(network.where())}</button>')
         return (f'<div class="tb prep off" id="oiprep" data-coin="{h(state["coin"])}">{shut(side)}{shut(kind)}{rows}'
-                f'<div class="bact"><div class="decide"><div class="row2">{press}</div></div></div></div>')
+                f'<div class="bact"><div class="decide"><div class="row2"><button type="button" class="go" disabled>'
+                f'Not traded on {h(network.where())}</button></div></div></div></div>')
     fig = state.get("figures") or {}
     q = fig.get("quote") or {}
     out = side + kind
@@ -604,7 +604,10 @@ def prepare_panel(state: dict) -> str:
     #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
     press = (f'data-go="place" data-quote="{h(q["id"])}"' if q.get("id") else 'data-go="place"')
     named = blocked(why)
-    if named:
+    if why == ENABLE:
+        go = (f'<div class="bact"><div class="decide"><div class="row2"><button type="button" class="go" data-go="enable">'
+              f'{ENABLE}</button></div></div></div>')
+    elif named:
         #: THE BUTTON NAMES THE BLOCK (Portfolio mandate rev. 3 §1.6, as « Not traded on … »): no sentence above it
         label, href = named
         act = (f'<a class="go" href="{h(href)}">{h(label)}</a>' if href
@@ -632,8 +635,10 @@ def prepare_panel(state: dict) -> str:
     rev = f' data-rev="{int(state.get("rev", d.get("rev")) or 0)}"' + (' data-reset="1"' if d.get("at_ms") and (d.get("page") or not d.get("rev")) else "")
     #: ITS SIDE ON THE BLOCK (`sh`, a Short): its act and its mark in the side's colour (Vincent, 2026-11-15: « vert = long,
     #: rouge = short »)
-    return (f'<div class="tb prep{" sh" if short else ""}" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>'
-            f'{out}{go}</div>')
+    #: SIGNED BY THIS BROWSER (trading plan, lot L2): its presses run the account's own sequence (`oiWallet`)
+    signed = ' data-signed="1"' if state.get("signed") else ""
+    return (f'<div class="tb prep{" sh" if short else ""}" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}'
+            f'{signed}>{out}{go}</div>')
 
 
 # -- the trade panel, Approve then Confirm --------------------------------------------------------------------------
@@ -847,14 +852,16 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         out += (f'<div class="hr chg"><span>To the stop</span><b><s>{to_stop(size, stop)}</s>'
                 f'{to_stop(new_size, new_stop, proposed=True)}</b></div>')
     out += _hr("Entry", h(ui.price_text(entry)))
+    #: SIGNED (trading plan, lot L2): « Close position » only — moving a stop or a Target, reducing: lot L4
+    _eb_ = (lambda key, v, w: w) if state.get("signed") else _eb
     if kind == "stop":
         out += _ehr("Stop", _eb("stop", new_stop, f"<s>{h(ui.price_text(stop))}</s>{h(ui.price_text(new_stop))}"), "chg")
     else:
-        out += _ehr("Stop", (_eb("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH) + (" " + _stop_mark(b, size)).rstrip())
+        out += _ehr("Stop", (_eb_("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH) + (" " + _stop_mark(b, size)).rstrip())
     if kind == "target":
         out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
     else:
-        out += _ehr("Target", (_eb("target", target, h(ui.price_text(target))) if target is not None else DASH)
+        out += _ehr("Target", (_eb_("target", target, h(ui.price_text(target))) if target is not None else DASH)
                     + (" " + _target_mark(b)).rstrip())
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
@@ -892,10 +899,14 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     acts, last = [], ""
     close = state.get("close")
     if close in ("open", "stalled", "confirming", None):
-        acts = [("reduce", "Reduce")]
+        acts = [] if state.get("signed") else [("reduce", "Reduce")]
         if part and state.get("cancel"):
             acts.append(("cancel-rest", "Cancel the rest"))
         last = '<button type="button" class="cl" data-go="close">Close position</button>'
+        if state.get("signed"):
+            #: ITS REVIEW BEFORE ITS CONFIRM, as today's close's (`close_rows`): for the page's own sheet (`ui.SIGNED_JS`)
+            last += ("<template data-oi-close>" + "".join(_hr(h(r[0]), h(r[1]), r[2]) for r in state.get("close_rows") or ())
+                     + "</template>")
     elif state.get("say"):
         out += f'<div class="cif">{h(state["say"])}</div>'
     return out, acts, last
@@ -1031,7 +1042,8 @@ def side_summary(state: dict) -> str:
     if not data and state.get("on_book") and trade.get("limit"):
         data = (f' data-order="1" data-dir="{h(trade.get("direction") or "long")}" data-entry="{h(trade["limit"])}"'
                 f' data-stop="{h(trade.get("stop") or "")}" data-target="{h(trade.get("target") or "")}"')
-    return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}>'
+    return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}'
+            + (' data-signed="1"' if state.get("signed") else "") + '>'
             f'<div class="sumh">{h(title)}</div>'
             #: ITS ORIGIN, the idea it was prepared from (Trade Ideas mandate §5.3, §7): its order and its position say it
             + (_hr("Origin", h(state["origin"])) if state.get("origin") else "")

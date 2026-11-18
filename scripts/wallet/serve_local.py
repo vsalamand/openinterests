@@ -22,7 +22,9 @@ The dashboard's server, the shipped one, serves the pages and forwards /api/ to 
 asset page's test scene (`tests/test_asset_page.scene`: its trader a double, never an account of anyone), so that a
 wallet signing in is another account: its ticket says « Enable trading ». The signer is served on its own origin
 (`--signer`, http://localhost:8785); the approval and the signed actions go to Hyperliquid TESTNET, nothing else
-(`OI_TRADING=testnet`). This Python then needs the pinned SDK as well, for the agent's signature checked at the relay:
+(`OI_TRADING=testnet`). Lot L2: « Place order » and « Close position » on that wallet's account, Testnet's prices read
+for the ticket, an entry above `GO_USD` refused. This Python then needs the pinned SDK as well, for the agent's signature
+checked at the relay:
 
     VIRTUAL_ENV=~/.cache/openinterests/venv-wallet uv pip install --no-deps -r deploy/probe-requirements.txt"""
 from __future__ import annotations
@@ -42,6 +44,8 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO / "src"), str(REPO)]
 #: THE SERVICE'S TRADER: an address of no one (the bench's kind), so that no account signing in is ever the trader
 NOBODY = "0x" + "0" * 39 + "9"
+#: AN ENTRY'S VALUE AT MOST, IN THE TRADING SCENE (Vincent's GO of 2026-11-18: $20 an order on Testnet)
+GO_USD = 20
 
 
 def refuse_machine() -> None:
@@ -122,7 +126,15 @@ def main(argv=None) -> int:
     if o.trading:
         from openinterests.orders import signer
         signer.serve(o.signer, origin)
-    server = W.serve(trading_desk(data) if o.trading else desk(data), o.api)  # no start without its origins, eth_account
+    d = trading_desk(data) if o.trading else desk(data)
+    if o.trading:
+        from openinterests.orders import relay
+        #: LOT L2 ORDERS ON TESTNET FOR REAL: the ticket's price, book and margin read there, never the scene's (AVAX at
+        #: 10.5) — Markets and the chart stay the synthetic day
+        d.service._reader = relay.Hyperliquid("testnet").info
+    server = W.serve(d, o.api)                                  # no start without its origins, eth_account
+    if o.trading:
+        d.trading.cap_usd = GO_USD
     dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),
                              "--port", str(o.port), "--api", str(o.api), "--strategies", "9"], env=os.environ.copy())
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

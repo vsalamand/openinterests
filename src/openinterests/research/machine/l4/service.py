@@ -445,16 +445,19 @@ class Service:
             return None
         return mids, int(got[0])
 
-    def quote_inputs(self, coin, plan, read, *, exclude=None):
+    def quote_inputs(self, coin, plan, read, *, exclude=None, free=None):
         """WHAT A QUOTE IS COMPUTED FROM, read with `read` (a press's fresh reads, or a display's): the book's price on
         the order's side, the contract's size decimals and maximum leverage, the free margin less what the prepared
-        authorisations hold — `(book, szd, top, free)`, or why not. Raises on a read that fails."""
+        authorisations hold — `(book, szd, top, free)`, or why not. Raises on a read that fails. `free` given: a beta
+        account's own, read by its signed trading (trading plan, lot L2) — no trader's account, no authorisation."""
         from ...momentum_breakout import margin as mb_margin, quotes, testnet as tn, trader as mb_trader
         meta, _ctx = read({"type": "metaAndAssetCtxs"})
         asset = next(a for a in meta["universe"] if a["name"] == coin)
         szd, top = int(asset["szDecimals"]), int(asset.get("maxLeverage") or 0)
         levels = read({"type": "l2Book", "coin": coin})["levels"]
         book = D(str(levels[0][0]["px"] if tn.is_short(plan) else levels[1][0]["px"]))
+        if free is not None:
+            return book, szd, top, free
         #: THE QUOTE'S ISOLATED LEVERAGE (Vincent, 2026-10-13): on the account's free margin, read as the
         #: trader reads it before the order (`trader._free_margin`)
         account = json.loads(mb_trader.paths(self._momentum)["state"].read_text())["account"]

@@ -1,8 +1,9 @@
 """AN ACCOUNT'S TRADING STATE, ONE FILE — trading plan §3.3, lot L1: the agent approved for it, as Hyperliquid read it
 back after the approval, and the last nonce given to each agent key (`max(now, last + 1)`, kept across restarts: a nonce
 is never given twice). Under the account's folder of the trading network (`account_files.account_root`), replaced
-atomically under one lock of the process (the decisions service is one process of threads). L2 adds the reservations,
-the actions in flight and the sequences here."""
+atomically under one lock of the process (the decisions service is one process of threads). Lot L2: the account's one
+SEQUENCE under way (`orders.sequences`) — its market reserved, its step, the cloids of its orders, an outcome unread —
+written before each step is signable, kept across restarts."""
 from __future__ import annotations
 
 import json
@@ -54,3 +55,42 @@ class State:
             nonces[agent] = got
             self._save(doc)
             return got
+
+    def sequence(self) -> "dict | None":
+        with _LOCK:
+            return self._load().get("sequence")
+
+    def begin(self, seq: dict) -> bool:
+        """THE ACCOUNT'S ONE SEQUENCE, BEGUN — or False, another under way: two tabs never reserve two entries."""
+        with _LOCK:
+            doc = self._load()
+            if doc.get("sequence"):
+                return False
+            doc["sequence"] = seq
+            self._save(doc)
+            return True
+
+    def put(self, seq: "dict | None", *, was: str) -> bool:
+        """The sequence `was` replaced by `seq` (None: ended) — False if it is no longer the one under way."""
+        with _LOCK:
+            doc = self._load()
+            if (doc.get("sequence") or {}).get("id") != was:
+                return False
+            doc["sequence"] = seq
+            self._save(doc)
+            return True
+
+    def opened(self, coin: str) -> "dict | None":
+        """WHAT AN ENTRY OPENED ON `coin`, kept while its position lives: its initial stop, its Target, its instant."""
+        with _LOCK:
+            return (self._load().get("opened") or {}).get(coin)
+
+    def set_opened(self, coin: str, record: "dict | None") -> None:
+        with _LOCK:
+            doc = self._load()
+            kept = doc.setdefault("opened", {})
+            if record is None:
+                kept.pop(coin, None)
+            else:
+                kept[coin] = record
+            self._save(doc)

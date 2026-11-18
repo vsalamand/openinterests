@@ -1,0 +1,111 @@
+"""A BETA ACCOUNT'S ASSET, TRADED BY ITS OWN SIGNATURE (trading plan, lot L2; the one switch of §2): its view and its
+ticket are today's, built from its own Profile, its own free margin and Hyperliquid read now — never the trader's files —;
+the figures the ticket showed are the ones an entry sends (`entry_plan`), its checks replayed at the relay
+(`entry_still`); its position drawn by today's renderers, the same figures as the trader's for the same position."""
+from __future__ import annotations
+
+import re
+from decimal import Decimal as D
+from html import unescape
+
+import pytest
+
+from openinterests.orders import relay as RL
+from openinterests.orders import state as ST
+from openinterests.research.momentum_breakout import account_files as af
+from openinterests.research.momentum_breakout.web_decide import NEW_FIGURES
+from tests.profile_scene import set_profile
+from tests.test_asset_page import _confirmed, scene
+from tests.test_orders_relay import Hyperliquid
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+B = "0x" + "b7" * 20
+
+
+def _signed_in(s, monkeypatch):
+    monkeypatch.setenv("OI_ACCOUNT_MODE", "session")
+    s.hl = Hyperliquid()
+    s.hl.withdrawable = "1000.0"
+    s.desk.trading = RL.Trading(s.root, net="testnet", signer="http://localhost:8785", hl=s.hl, clock=s.desk.clock,
+                                desk=s.desk)
+    with af.account(B):
+        set_profile(s.root, "10000", risk=("usd", "50"))
+    return s
+
+
+def _enabled(s):
+    ST.State(s.root, B, "testnet").set_agent({"address": "0x" + "e5" * 20, "valid_until": 2 ** 62})
+
+
+def _as_b(s, call, *a, **k):
+    with af.serving(B):
+        return call(*a, **k)
+
+
+def rows(html: str) -> dict:
+    return {unescape(re.sub(r"<[^>]+>", "", k)): " ".join(unescape(re.sub(r"<[^>]+>", " ", v)).split())
+            for k, v in re.findall(r'<div class="hr[^"]*"[^>]*><span>(.*?)</span><b[^>]*>(.*?)</b></div>', html)}
+
+
+@pytest.mark.parametrize("unified", (False, True))
+def test_a_beta_account_s_ticket_is_today_s_its_press_enable_trading_until_its_agent(tmp_path, monkeypatch, sdk_types,
+                                                                                       unified):
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    if unified:                                             # its USDC in its spot balance (mandate §8)
+        s.hl.mode, s.hl.withdrawable, s.hl.spot = "unifiedAccount", "0.0", "1000.0"
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "market", "stop": "10", "target": "12"})
+    v = _as_b(s, s.desk.asset_view, "AVAX")
+    assert 'data-signed="1"' in v["panel"] and '<button type="button" class="go" data-go="enable">Enable trading</button>' \
+        in v["panel"] and "Place order" not in v["panel"]
+    _enabled(s)
+    v = _as_b(s, s.desk.asset_view, "AVAX")
+    q = v["state"]["figures"]["quote"]
+    assert f'data-go="place" data-quote="{q["id"]}">Place order</button>' in v["panel"]
+    assert rows(v["panel"])["Risk"].startswith("≤ $") and rows(v["panel"])["Size"].startswith(f'{q["qty"]} AVAX')
+    #: NOTHING OF THE TRADER'S: its orders and its closed trades are not this account's
+    assert v["panes"]["Orders"] == "" and v["counts"]["History"] == 0
+
+
+def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_relay(tmp_path, monkeypatch, sdk_types):
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "market", "stop": "10", "target": "12"})
+    q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
+    plan, why = _as_b(s, s.desk.entry_plan, "AVAX", q["id"])
+    assert (plan, why) == ({"long": True, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": q["leverage"],
+                            "stop": "10", "target": "12", "quote": q["id"]}, "")
+    assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""
+    assert _as_b(s, s.desk.entry_plan, "AVAX", "f" * 32) == (None, NEW_FIGURES)           # another quote
+    with af.serving(B):                                       # the idea it came from ended since
+        rec, sealed = s.desk._per_account("plans")[q["id"]]
+        s.desk._per_account("plans")[q["id"]] = (dict(rec, idea_end_ms=1, idea_levels={"network": "mainnet"}), sealed)
+        assert s.desk.entry_still("AVAX", q["id"]).startswith("Not placed — the idea ended")
+        s.desk._per_account("plans")[q["id"]] = (rec, sealed)
+    s.tn.book.tick("AVAX", D("9.9"))                          # the book past the stop: never opened beyond it
+    assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
+    _as_b(s, s.desk.prepare, "AVAX", {"stop": "9.5"})          # the figures changed: confirmed again
+    assert _as_b(s, s.desk.entry_plan, "AVAX", q["id"]) == (None, NEW_FIGURES)
+
+
+def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path, monkeypatch, sdk_types):
+    """Mockup 07, « no change »: the same position — Hyperliquid's figures, its stop and Target resting — reads the same
+    on both paths; only its gestures wait for lot L4 (Move, Reduce) and its fees for lot L8."""
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    trader = s.desk.asset_view("AVAX")
+    _signed_in(s, monkeypatch)
+    double = s.tn.book.http
+    s.hl.resting = {1: {"c": "0x" + "a1" * 16, "tpsl": "sl", "px": "10", "b": False},
+                    2: {"c": "0x" + "a2" * 16, "tpsl": "tp", "px": "12", "b": False}}
+    fake = s.hl.info
+    s.hl.info = lambda body: double(body) if body["type"] == "clearinghouseState" else fake(body)
+    ST.State(s.root, B, "testnet").set_opened("AVAX", {"stop": "10", "target": "12", "at": 1, "long": True})
+    beta = _as_b(s, s.desk.asset_view, "AVAX")
+    mine, theirs = rows(beta["panel"].split("<template")[0]), rows(trader["panel"])
+    assert mine.pop("Fees · Funding") == "unknown" and theirs.pop("Fees · Funding")
+    assert mine == theirs and len(mine) == 8, (mine, theirs)
+    strip = lambda h: " ".join(unescape(re.sub(r"<[^>]+>", " ", h)).split())             # noqa: E731
+    assert strip(beta["panes"]["Position"]) == strip(trader["panes"]["Position"])
+    assert 'data-go="close">Close position</button><template data-oi-close>' in beta["panel"]
+    assert 'data-wz="reduce"' not in beta["panel"] and 'data-menu="stop"' not in beta["panel"]

@@ -78,3 +78,40 @@ def test_the_relay_recovers_the_agent_from_the_sdk_s_signature_and_nobody_else(t
     assert t._recover_l1({**prep, "nonce": NONCE + 1}, sig) != agent.address.lower()
     assert t._recover_l1(prep, RL._agent_signature(sign_l1_action(other, prep["action"], None, NONCE, E, False))) \
         != agent.address.lower()
+
+
+@pytest.mark.parametrize("step", ("leverage", "protect", "entry", "unprotect", "close"))
+def test_each_step_of_place_order_and_close_is_the_sdk_s_action_byte_for_byte(step):
+    """Trading plan, lot L2: every action a sequence prepares (`orders.sequences`) hashes as the SDK's for the same order."""
+    from decimal import Decimal as D
+
+    from eth_account import Account
+    from hyperliquid.exchange import Exchange
+    from hyperliquid.utils.signing import action_hash
+    from hyperliquid.utils.types import Cloid
+
+    from openinterests.orders import sequences as SQ
+    from tests.test_orders_actions import META, _lim, _trig
+    seq = SQ.entry({"coin": "ETH", "long": True, "qty": "0.0068", "limit": "2500", "stop": "2400", "target": "2700",
+                    "leverage": 3, "quote": "q"}, 0)
+    c = seq["cloids"]
+    f = {"asset": 1, "szd": 4, "position": D("0.0068"), "listed": {987: {"cloid": c["stop"], "pos": True}},
+         "leverage": (3, False), "mark": D("2450")}
+    seq = SQ.close("ETH", 0) if step == "close" else dict(seq, step=step, placed=[c["stop"]])
+    made, seq = SQ.action(seq, f, expires_after=E)
+    spot = {"tokens": [{"index": 0, "name": "USDC", "szDecimals": 8}],
+            "universe": [{"index": 0, "name": "USDC", "tokens": [0, 0]}]}
+    ex = Exchange(Account.from_key("0x" + "11" * 32), "https://api.hyperliquid-testnet.xyz", meta=META, spot_meta=spot)
+    sent = []
+    ex.post = lambda path, payload: sent.append(payload) or {"status": "ok"}
+    ex.set_expires_after(E)
+    k = Cloid.from_str
+    {"leverage": lambda: ex.update_leverage(3, "ETH", False),
+     "protect": lambda: ex.bulk_orders([_trig("ETH", False, 0.0, 2400.0, "sl", k(c["stop"])),
+                                        _trig("ETH", False, 0.0, 2700.0, "tp", k(c["target"]))], None, "positionTpsl"),
+     "entry": lambda: ex.bulk_orders([_lim("ETH", True, 0.0068, 2500.0, "Ioc", k(c["entry"]))]),
+     "unprotect": lambda: ex.cancel("ETH", 987),
+     "close": lambda: ex.bulk_orders([_lim("ETH", False, 0.0068, 2425.5, "Ioc", k(seq["cloids"]["close"]), ro=True)])}[step]()
+    (payload,) = sent
+    assert payload["action"] == made.action and payload["expiresAfter"] == made.expires_after
+    assert action_hash(made.action, None, NONCE, E) == action_hash(payload["action"], None, NONCE, E)

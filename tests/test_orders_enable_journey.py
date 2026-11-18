@@ -50,7 +50,8 @@ def stack(tmp_path, monkeypatch):
     desk = sl.trading_desk(tmp_path / "data")
     desk.signin = TableSignIn(origin)                           # test code, in its own process (plan A5 §8, I3)
     hl, typed = Hyperliquid(), {}
-    desk.trading = t = RL.Trading(desk.service._momentum, net="testnet", signer=signer, hl=hl)
+    hl.withdrawable = "1000.0"
+    desk.trading = t = RL.Trading(desk.service._momentum, net="testnet", signer=signer, hl=hl, desk=desk)
     t._recover_typed = lambda data, sig: typed.get((json.dumps(data, sort_keys=True), sig["r"]))
     if not REAL:
         t._recover_l1 = lambda prep, sig: prep["agent"]
@@ -92,7 +93,8 @@ def _open(browser, stack, width):
     return p
 
 
-PRESS = "#oiprep [data-oi-press]"
+PRESS, GO = '#oiprep [data-go="enable"]', "#oiprep .go"
+PLACE = f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'; }})"
 
 
 @pytest.mark.parametrize("width", (1280, 400))
@@ -111,7 +113,7 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
     if os.environ.get("OI_SHOTS"):
         p.screenshot(path=f"{os.environ['OI_SHOTS']}/03-enable-{width}.png")
     p.click(".oien .eg")
-    p.wait_for_function(f"(() => {{ const b = document.querySelector('{PRESS}'); return b && b.textContent === 'Place order'"
+    p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'"
                         " && b.disabled && !document.querySelector('.oien'); })", timeout=15000)
     for _ in range(100):                                       # the first signed action follows the approval
         if len(stack.hl.sent) == 2:
@@ -127,7 +129,7 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
     calls = [c["method"] for c in p.evaluate("window.__fwCalls || []")]
     assert calls.count("eth_signTypedData_v4") == 1                       # one wallet signature, then none
     p.reload()
-    p.wait_for_function(f"(() => {{ const b = document.querySelector('{PRESS}'); return b && b.textContent === 'Place order'; }})")
+    p.wait_for_function(PLACE)
     assert _me(p) == B.lower() and len(stack.hl.sent) == 2              # nothing more sent by the reload
 
 
@@ -141,5 +143,46 @@ def test_a_first_action_refused_after_the_approval_never_hides_the_approved_agen
     p.click(PRESS)
     p.click(".oien .eg")
     p.wait_for_function("document.body.innerText.indexOf('Signed action not confirmed') >= 0", timeout=15000)
-    assert p.inner_text(PRESS) == "Place order" and not p.query_selector(".oien")
-    assert ST.State(stack.root, B, "testnet").agent() is not None
+    p.wait_for_function(PLACE)
+    assert not p.query_selector(".oien") and ST.State(stack.root, B, "testnet").agent() is not None
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_place_order_then_close_position_signed_by_the_browser_alone(stack, browser, width):
+    """Trading plan, lot L2: the ticket's figures placed — the leverage, the position's stop and Target, the `Ioc` entry,
+    each signed in this browser, no wallet signature —, the position shown with its stop and Target as they rest; then
+    « Close position », its review, its reduce-only close until flat; the ticket back."""
+    from openinterests.research import manual
+    from openinterests.research.momentum_breakout import account_files as af
+    from tests.profile_scene import set_profile
+    with af.account(B):
+        set_profile(stack.root, "10000", risk=("usd", "1"))
+        manual.save_draft(stack.root, "AVAX", {"kind": "market", "stop": "10", "target": "12"}, now_ms=int(time.time() * 1000))
+    p = _open(browser, stack, width)
+    p.goto(stack.origin + "/asset/avax/")
+    p.click(PRESS)
+    p.click(".oien .eg")
+    p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'"
+                        " && !b.disabled; })", timeout=15000)
+    stack.hl.sent.clear()
+    p.click(GO)
+    p.wait_for_function("(() => { const h = document.querySelector('#oiprep .sumh'); return h && h.textContent === 'Long'; })",
+                        timeout=20000)
+    lev, prot, entry = [x["action"] for x in stack.hl.sent]
+    assert (lev["type"], lev["isCross"], prot["grouping"], entry["orders"][0]["t"]) == (
+        "updateLeverage", False, "positionTpsl", {"limit": {"tif": "Ioc"}})
+    block = p.inner_text("#oiprep")
+    assert "Stop\n$10.000" in block.replace("\t", "\n") and "Target\n$12.000" in block.replace("\t", "\n")
+    assert "not resting" not in block and stack.hl.position > 0
+    if os.environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{os.environ['OI_SHOTS']}/07-position-signed-{width}.png")
+    stack.hl.sent.clear()
+    p.click('#oiprep [data-go="close"]')
+    p.wait_for_selector(".wz .wzc .hr")
+    assert "limit 1% from mid" in p.inner_text(".wz .wzc")
+    p.click(".wz .cl")
+    p.wait_for_function(PLACE, timeout=20000)
+    (close,) = [x["action"] for x in stack.hl.sent]
+    assert close["orders"][0]["r"] is True and stack.hl.position == 0 and stack.hl.resting == {}
+    calls = [c["method"] for c in p.evaluate("window.__fwCalls || []")]
+    assert calls.count("eth_signTypedData_v4") == 1                       # « Enable trading »'s alone

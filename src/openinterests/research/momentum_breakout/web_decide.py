@@ -194,7 +194,7 @@ def _routes() -> dict:
     A route this table does not name is not found."""
     from openinterests.account.request import MARKET, OWN, TRADER
     #: AN ASSET'S PAGE IS THE MARKET'S, FOR ANYONE (plan A3, lot 3): its account's part the view's (`ASSET_VIEW_PATH`)
-    get = {**dict.fromkeys((ASSET_VIEW_PATH, ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER), ASSET_PAGE_PATH: MARKET,
+    get = {**dict.fromkeys((ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER), ASSET_PAGE_PATH: MARKET, ASSET_VIEW_PATH: OWN,
            **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PANE_PATH, PART_PATH), OWN),
            #: THE PRICES KEPT WARM ARE THE MARKET'S, FOR ANYONE (plan A3, lot 3; review of the plan, blocker 2)
            asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET,
@@ -204,13 +204,17 @@ def _routes() -> dict:
     post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
-                             MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH, LEAVE_PATH, PREPARE_PATH,
+                             MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
                              *("/api/" + p for p in PRESSES)), TRADER), **dict.fromkeys(ACCOUNT_POSTS, MARKET),
-            **dict.fromkeys(ORDER_POSTS, OWN)}
+            **dict.fromkeys(ORDER_POSTS + (LEAVE_PATH, PREPARE_PATH), OWN)}
     return {**{("GET", p): k for p, k in get.items()}, **{("POST", p): k for p, k in post.items()}}
 
 
 ROUTES = _routes()
+#: AN ASSET'S VIEW AND ITS PREPARATION, THE ONE SWITCH (trading plan §2, lot L2): the trader's account keeps today's path,
+#: byte for byte; any other account its own, signed (`Desk._signed`) — only where signed trading is configured, else
+#: refused as before (403)
+SIGNED_ROUTES = (ASSET_VIEW_PATH, LEAVE_PATH, PREPARE_PATH)
 
 
 def _sig(html: str, ident: str) -> str:
@@ -834,7 +838,9 @@ class Desk:
         not listed."""
         from . import trader
         s = self.service
-        state = trader.read_state(s._momentum, int(self.clock() * 1000))
+        #: A BETA ACCOUNT'S ORDERS ARE ITS OWN, SIGNED (trading plan, lot L2): no trader's state to read
+        state = {"account": self._account(), "open": True} if self._signed() else \
+            trader.read_state(s._momentum, int(self.clock() * 1000))
         if not state:
             return f"{_pre()}orders are off"
         if not state.get("open"):
@@ -902,6 +908,8 @@ class Desk:
         """AN ASSET'S PAGE, ITS STATE (lot 2): its manual trade under way, as the desk follows it (`state`); else its
         preparation — side, Market or Limit, the prices set — with the figures they give and the reason Approve
         refuses, if any. A figure not computable yet is « — » (arbitrage C)."""
+        if self._signed():
+            return self._signed_asset(coin)
         from openinterests.research import manual
         root = Path(self.service._momentum)
         m = manual.live(root, coin, self.service._approval_dir)
@@ -927,6 +935,12 @@ class Desk:
             got = self._strategy_view(coin, sp)
             if got is not None:
                 return got
+        return self._preparation(coin)
+
+    def _preparation(self, coin) -> dict:
+        """AN ASSET'S PREPARATION, ITS FIGURES AND WHY ITS PRESS WAITS (`asset`), the trader's and a beta account's."""
+        from openinterests.research import manual
+        root = Path(self.service._momentum)
         d = manual.draft(root, coin) or {"coin": coin, "direction": "long", "kind": "market"}
         live = self._traded_here()
         if live is not None and coin not in live:
@@ -1026,13 +1040,16 @@ class Desk:
                 return None, ""
             #: AS THE SEND READS IT (`trader.plan_of`): a manual trade is sized without a trading capital (R6 §2.2)
             cap = profile.allocated(root)
-            plan = recs.as_plan(rec, now_ms, (), attempt=None)
+            signed = self._signed()
+            #: SIGNED, ITS IDEA'S ORIGIN AND LEVELS IN ITS PLAN: what judges the idea dead at the relay (`entry_still`)
+            plan = recs.as_plan(dict(rec, idea=d["origin"]) if signed and d.get("origin") else rec, now_ms, (),
+                                attempt=None)
             if cap:
                 plan["reference_capital_usd"] = cap["amount"]
             plan = profile.attach(root, plan)
             if plan.get("risk_unset"):
                 return None, ""
-            got = self.service.quote_inputs(coin, plan, self.service._read_testnet)
+            got = self._quote_inputs(coin, plan)
             if isinstance(got, str):
                 return None, ""
             book, szd, top, free = got
@@ -1043,6 +1060,11 @@ class Desk:
         if q is None:
             return None, why
         q = dict(q, id=uuid.uuid4().hex)
+        if signed:
+            plans = self._per_account("plans")
+            plans[q["id"]] = (plan, fiche.get("quantity"))
+            while len(plans) > 4 * self.SHOWN_KEPT_N:
+                plans.pop(next(iter(plans)))
         kept = self._per_account("shown").setdefault(coin, {})
         kept[q["id"]] = (q, self._draft_key(d), now_ms)
         for old in [k for k, (_q, _d, at) in kept.items() if now_ms - at > self.SHOWN_KEPT_MS]:
@@ -1082,6 +1104,131 @@ class Desk:
         sent = self.press(st["plan_id"], "confirm", quote_at=shown["id"])
         return {**sent, "state": self.asset(coin)}
 
+    # -- a beta account's own trading, signed by its browser (trading plan, lot L2) ------------------------------------
+
+    def _signed(self) -> bool:
+        """THE REQUEST'S ACCOUNT TRADES BY ITS OWN SIGNATURE (trading plan §2, the one switch): signed trading configured
+        and an account other than the trader's — the trader's keeps today's path, byte for byte (mandate §6.7)."""
+        from openinterests.account import request
+        return (self.trading is not None and request.mode() == request.SESSION
+                and not request.is_trader(self._account(), self.service._momentum))
+
+    def _quote_inputs(self, coin, plan):
+        """A QUOTE'S INPUTS (`Service.quote_inputs`); a beta account's free margin its own, as its mode states it."""
+        free = self.trading.free(self._account()) if self._signed() else None
+        return self.service.quote_inputs(coin, plan, self.service._read_testnet, free=free)
+
+    def _signed_asset(self, coin) -> dict:
+        """A BETA ACCOUNT'S ASSET: its position as Hyperliquid holds it, read now; else its preparation as today's, its
+        press « Enable trading » until the account's agent is approved and alive."""
+        from . import asset_page
+        held = self._signed_position(coin)
+        if held is not None:
+            return held
+        go = self.trading.sending(self._account(), coin)
+        if go is not None:
+            #: ITS ENTRY UNDER WAY (UX-B1, 06): what is sent, its button busy, its steps marked — any redraw says so
+            return {"coin": coin, "panel": "sending", "signed": True, "say": go["marks"],
+                    "trade": {"direction": "long" if go["long"] else "short", "stop": go["stop"], "target": go["target"]},
+                    "quote": {"qty": go["qty"], "leverage": go["leverage"]}}
+        out = dict(self._preparation(coin), signed=True)
+        if not out.get("not_traded") and not self.trading.enabled(self._account()):
+            out["why"] = asset_page.ENABLE
+        return out
+
+    def _signed_position(self, coin) -> "dict | None":
+        """A BETA ACCOUNT'S POSITION ON THE ASSET, read now at Hyperliquid — size, entry, P&L, leverage, liquidation, and
+        its stop and Target as they rest (the position's TP/SL, its whole size) —, drawn by today's renderers
+        (`_held_view`; mockup 07, « no change »). Its initial stop the entry's (`orders.state`), else the stop resting.
+        Fees and funding « unknown » until its journal is reconciled (lot L8). None flat."""
+        from . import margin, market, web
+        account, read = self._account(), self.trading.hl.info
+        hl = market.parse_account(read(margin.state_query(account, coin)))["positions"].get(coin)
+        if not hl or not hl["size"]:
+            return None
+        size, short = abs(hl["size"]), hl["size"] < 0
+        rest = [o for o in read({"type": "frontendOpenOrders", "user": account})
+                if o.get("coin") == coin and o.get("reduceOnly") and o.get("isTrigger")]
+        stops = [o for o in rest if str(o.get("orderType", "")).startswith("Stop")]
+        tps = [o for o in rest if str(o.get("orderType", "")).startswith("Take Profit")]
+        from datetime import datetime, timezone
+        opened = self.trading.opened(account, coin) or {}
+        at_ms = opened.get("at") or int(self.clock() * 1000)
+        #: OPENED ELSEWHERE, NO STOP RESTING: no R, no stop shown — never one made up (the computation's stop is its
+        #: liquidation, or half or twice its entry, and nothing of it is shown)
+        unknown = not opened.get("stop") and not stops
+        first = opened.get("stop") or (stops[-1]["triggerPx"] if stops else hl["liq"] or hl["entry"] * Decimal(2 if short else "0.5"))
+        fiche = {"instrument": coin, "direction": "short" if short else "long", "status": "active",
+                 "target": {"price": tps[-1]["triggerPx"] if tps else opened.get("target") or str(hl["entry"])},
+                 "initial_stop": str(first), "execution": {"state": "declared", "declared": {
+                     "at": datetime.fromtimestamp(at_ms / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                     "entry_price": str(hl["entry"]), "size": str(size)}}}
+        orders = ([{"intent": "protect", "open": True, "trigger": Decimal(str(o["triggerPx"])),
+                    "qty": size if o.get("isPositionTpsl") else Decimal(str(o["sz"]))} for o in stops]
+                  + [{"intent": "take_profit", "open": True} for o in tps])
+        got = self.service._prix_testnet(coin)
+        pos = web.position(fiche, None if got is None else Decimal(str(got[0])))
+        held = self._held_view(fiche, pos, hl, orders, {})
+        if not tps:
+            held["block"]["target"] = None
+        if unknown:
+            import re
+            held["block"].update(stop=None, initial_stop=None)
+            held["held"]["risk"] = "0"
+            held["rows"][0][1] = re.sub(r"<span data-r>.*?</span>", "<span data-r></span>", held["rows"][0][1])
+        facts = {"qty": hl["size"], "coin": coin, "short": short, "mark": pos["mark"], "entry": hl["entry"]}
+        from ..machine.hl_transport import SLIPPAGE
+        return {"coin": coin, "panel": "filled", "signed": True, "plan_id": "", "held": held,
+                "trade": {"direction": fiche["direction"]},
+                "close_rows": [["Close", f"{size.normalize():f} {ui_short(coin)} · {'Short' if short else 'Long'} · "
+                                f"limit {Decimal(str(SLIPPAGE)) * 100:.0f}% from mid", ""]] + close_estimates(facts, Decimal(1))}
+
+    def entry_plan(self, coin, quote_id) -> tuple:
+        """THE FIGURES THE TICKET SHOWED, AS AN ENTRY'S (`orders.relay`): the quote it named — this account's, of its
+        preparation unchanged, within its time —, a Market (a limit: lot L3), its stop and Target as Hyperliquid takes
+        them. `(plan, "")` or `(None, why)`."""
+        from openinterests.research import manual
+        from . import testnet as tn
+        d = manual.draft(Path(self.service._momentum), coin) or {}
+        got = (self._per_account("shown").get(coin) or {}).get(quote_id) if isinstance(quote_id, str) else None
+        if (got is None or quote_id not in self._per_account("plans") or got[1] != self._draft_key(d)
+                or int(self.clock() * 1000) - got[2] > self.SHOWN_KEPT_MS):
+            return None, NEW_FIGURES
+        if d.get("kind") != "market":
+            return None, "Market orders only"
+        circuit = self._circuit(coin)
+        if isinstance(circuit, str):
+            return None, circuit[:1].upper() + circuit[1:]
+        q, szd, short = got[0], circuit["szd"], d["direction"] == "short"
+        px = lambda x: f"{Decimal(str(x)).normalize():f}"                                                   # noqa: E731
+        return {"long": not short, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": int(q["leverage"]),
+                "stop": px(tn.stop_price(d["stop"], szd, short=short)), "quote": quote_id,
+                "target": px(tn.target_price({"target": {"price": d["target"]}, "direction": d["direction"]}, szd))}, ""
+
+    def entry_still(self, coin, quote_id) -> str:
+        """AN ENTRY'S CHECKS REPLAYED AT ITS RELAY (mandate §6.4), as Confirm replays them (`Service.coter`): the same
+        figures (`entry_plan`), its idea alive (`idea_dead`), the order still sendable as it is on the book read now —
+        never opened past its stop (`quotes.sendable`, on the quote's frozen volatility). "" or why not."""
+        from . import candles as cd, idea_dead, network, quotes
+        plan, why = self.entry_plan(coin, quote_id)
+        if plan is None:
+            return why
+        (q, _key, _at), (rec, sealed) = self._per_account("shown")[coin][quote_id], self._per_account("plans")[quote_id]
+        root = self.service._momentum
+        dead = idea_dead.why(root, rec, coin, clock=lambda: int(self.clock() * 1000),
+                             mainnet=lambda body, timeout: network.reader(network.MAINNET, timeout=timeout)(body),
+                             count=lambda w: cd.pacer_for(root, "confirm").count(w))
+        if dead:
+            return dead if dead == idea_dead.UNREAD else f"Not placed — {dead}"
+        with self.service._verrou:
+            got = self._quote_inputs(coin, rec)
+        if isinstance(got, str):
+            return got
+        book, szd, top, free = got
+        why = quotes.sendable(q, quotes.frozen(rec, q), book=book, sz_decimals=szd, free=free, max_leverage=top,
+                              sealed_qty=sealed)
+        return why[:1].upper() + why[1:]
+
     def listed(self, coin: str) -> bool:
         """`coin` is a market of the latest capture."""
         cap = self.service._capture_now(int(self.clock() * 1000)) or {}
@@ -1096,6 +1243,8 @@ class Desk:
         """AN ASSET'S ORDER HISTORY (manual trade mandate §0decies, M5), newest first — Hyperliquid's Order History: every
         entry sent on it, when, its type, its entry, stop and Target, its size, and where it stands: Open, Cancelling,
         Cancelled or Filled, a part filled said with it."""
+        if self._signed():
+            return []                                   # the trader's registers: never a beta account's (lot L3: its own)
         from openinterests.research import recommendations_telegram as rt
         from ..machine.l4 import registry
         from . import testnet as tn, trader, ui
@@ -1161,7 +1310,10 @@ class Desk:
             return None
 
     def _closed(self, coin) -> tuple:
-        """AN ASSET'S CLOSED TRADES, the Journal's (D2): read by the renderer (`asset_page.closed_of`), never here."""
+        """AN ASSET'S CLOSED TRADES, the Journal's (D2): read by the renderer (`asset_page.closed_of`), never here. A beta
+        account's: none yet — its journal is reconciled by lot L8."""
+        if self._signed():
+            return [], []
         from . import asset_page, network
         return asset_page.closed_of(Path(self.service._momentum), coin, network.current())
 
@@ -2365,16 +2517,22 @@ class Desk:
             return None
         fiche, pos, hl, orders = got["fiche"], got["pos"], got["hl"], got["orders"]
         net = market.provisional_net(pos, hl, orders, tr.fills(Path(self.service._momentum), None, got["journal"]))
+        from . import trader as tr_
+        moved = [l for l in market.read_lines(tr_.paths(Path(self.service._momentum))["trades"])
+                 if l.get("event") == "target_level" and l.get("intention_id") == proposition["intention_id"]]
+        return self._held_view(fiche, pos, hl, orders, net, Decimal(str(moved[-1]["target"])) if moved else None)
+
+    def _held_view(self, fiche, pos, hl, orders, net, moved=None) -> dict:
+        """A POSITION'S ROWS, FACTS AND LINES (`_asset_position`), the trader's and a beta account's alike (lot L2:
+        mockup 07, « no change »)."""
+        from . import market, trade_view
         rows, held = trade_view.position_figures(fiche, pos, hl, orders, net=net, now_ms=int(self.clock() * 1000))
         #: THE TRADE BLOCK'S FACTS (manual trade mandate §0octies): the stop and Target as they stand — a Target moved on
         #: the page, the trader's own —, each stop order resting, the Target's sale, the leverage Hyperliquid holds
         fx = {k: held.pop(k) for k in ("stop", "target", "mark", "stop_sizes", "attached_sizes", "sale", "leverage",
                                        "cross", "initial_stop")}
-        from . import trader as tr_
-        moved = [l for l in market.read_lines(tr_.paths(Path(self.service._momentum))["trades"])
-                 if l.get("event") == "target_level" and l.get("intention_id") == proposition["intention_id"]]
-        if moved:
-            fx["target"] = Decimal(str(moved[-1]["target"]))
+        if moved is not None:
+            fx["target"] = moved
         block = {"stop": None if fx["stop"] is None else str(fx["stop"]), "target": str(fx["target"]),
                  "mark": None if fx["mark"] is None else str(fx["mark"]),
                  "stop_sizes": [str(x) for x in fx["stop_sizes"]], "attached_sizes": [str(x) for x in fx["attached_sizes"]],
@@ -3169,6 +3327,9 @@ def _handler(desk: Desk):
             if kind is None:
                 return self._send(404, {"say": "Not found."})
             who, refused = request.ask(self.headers, desk.service._momentum, kind)
+            if (refused is None and path in SIGNED_ROUTES and desk.trading is None
+                    and not request.is_trader(who, desk.service._momentum)):
+                refused = 403
             if refused is not None:
                 say = "Not signed in." if refused == 401 else "Not available for this account."
                 if path in (ASSET_PAGE_PATH, RISK_PAGE_PATH):
@@ -3226,22 +3387,16 @@ def _handler(desk: Desk):
                                        request.store(desk.service._momentum)))
 
         def _orders(self, method, url, body=None):
-            """SIGNED TRADING (trading plan, lot L1; `openinterests.orders.relay`): in « session » mode, configured; its
-            POSTs from our own pages only, as the sign-in's. An agent asked with a market: the ticket's place with it,
-            closed, its press « Enable trading » (sheet 03)."""
+            """SIGNED TRADING (trading plan, lots L1, L2; `openinterests.orders.relay`): in « session » mode, configured;
+            its POSTs from our own pages only, as the sign-in's."""
             from openinterests.account import request, routes
             q = parse_qs(url.query)
             if request.mode() != request.SESSION or desk.trading is None or desk.signin is None:
                 return self._reply(409, {"say": "Not available."}, [])
             if method == "POST" and not routes._ours(self.headers, desk.signin.uri):
                 return self._reply(403, {"say": "Refused."}, [])
-            status, out, headers = desk.trading.answer(method, url.path, q, body or {}, self.headers,
-                                                       request.store(desk.service._momentum))
-            coin = (q.get("coin") or [""])[0]
-            if status == 200 and url.path == AGENT_PATH and coin and desk.listed(coin):
-                from . import asset_page
-                out["ticket"] = asset_page.prepare_panel({"coin": coin, "not_traded": True, "press": "Enable trading"})
-            return self._reply(status, out, headers)
+            return self._reply(*desk.trading.answer(method, url.path, q, body or {}, self.headers,
+                                                    request.store(desk.service._momentum)))
 
         def _reply(self, status, out, headers):
             data = b"" if out is None else json.dumps(out).encode()
@@ -3476,7 +3631,8 @@ def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
         from openinterests.orders import relay, signer
         net = relay.network()                                      # OI_TRADING: unset, none; anything but testnet, no start
         if net:
-            desk.trading = relay.Trading(desk.service._momentum, net=net, signer=signer.origin(), hl=relay.Hyperliquid(net))
+            desk.trading = relay.Trading(desk.service._momentum, net=net, signer=signer.origin(), hl=relay.Hyperliquid(net),
+                                         desk=desk)
     #: A DISPLAY READ SHOWN AT ONCE UP TO 60 S, READ AGAIN ON THE WEB'S THREADS (Vincent, 2026-11-17)
     desk.service.spawn = desk._background
     desk.service.warm_lock = threading.Lock()                      # ONE WARM READ PER ANSWER, WARM_JOBS AT MOST
