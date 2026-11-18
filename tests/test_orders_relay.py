@@ -51,6 +51,11 @@ class Hyperliquid:
             return {"coin": body["coin"], "leverage": dict(self.leverage)}
         if t == "allMids":
             return {"AVAX": str(self.mid)}
+        if t == "l2Book":
+            #: THE MARKET'S BOOK, its mid `mid` (`book`: its two sides as given — [] a side empty)
+            bid, ask = self.book if getattr(self, "book", None) else ([self.mid - D("0.01")], [self.mid + D("0.01")])
+            return {"coin": body["coin"], "levels": [[{"px": str(p), "sz": "100", "n": 1} for p in side]
+                                                     for side in (bid, ask)]}
         if t == "userAbstraction":
             return self.mode
         if t == "spotClearinghouseState":

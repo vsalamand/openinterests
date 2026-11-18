@@ -24,6 +24,7 @@ pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.real_account]
 
 #: EACH STATE OF THE BLOCK AS DRAWN: its head, whether something in it carries the wait, its rows; each toast
 RECORD = """(() => { window.__st = []; const P = document.querySelector('#oiprep');
+  document.querySelectorAll('.oitoast').forEach(t => { t.dataset.seen = 1; });     // an earlier gesture's, said before
   const snap = () => { const h = P.querySelector('.sumh');
     const busy = !!P.querySelector('[aria-busy=true],.oiwait');
     const rows = [...P.querySelectorAll('.hr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim()).join(' | ');
@@ -32,9 +33,9 @@ RECORD = """(() => { window.__st = []; const P = document.querySelector('#oiprep
     const last = window.__st[window.__st.length - 1]; if (!last || last.s !== s) window.__st.push({s}); };
   snap(); new MutationObserver(snap).observe(P, {subtree: true, childList: true, characterData: true, attributes: true});
   new MutationObserver(snap).observe(document.body, {childList: true});
-  new MutationObserver(() => [...document.querySelectorAll('.oitoast')].forEach(t => { if (!t.dataset.seen) {
+  new MutationObserver(() => [...document.querySelectorAll('.oitoast:not(.wait)')].forEach(t => { if (!t.dataset.seen) {
     t.dataset.seen = 1; window.__st.push({s: JSON.stringify({toast: t.innerText.replace(/\\s+/g, ' ').trim()})}); } }))
-    .observe(document.body, {childList: true}); })()"""
+    .observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["class"]}); })()"""
 
 
 def states(p):
@@ -81,7 +82,8 @@ def test_place_order_goes_from_its_wait_straight_to_the_order_on_the_book(stack,
     p.wait_for_timeout(300)
     seen = after_wait(states(p))
     assert all(s.get("busy") for s in seen if s.get("head") == "ticket"), seen       # the ticket never back unbusy
-    assert seen[-1]["head"] == "Long · order on the book" and not seen[-1]["busy"]
+    last = [s for s in seen if "head" in s][-1]
+    assert last["head"] == "Long · order on the book" and not last["busy"]
 
 
 @pytest.mark.parametrize("width", (1280, 400))
@@ -239,3 +241,70 @@ def test_a_position_without_a_stop_is_said_on_every_page_its_set_stop_leading_to
     p.click(".pm .pmt .pgo")
     _toasted(p, "Stop set")
     p.wait_for_selector(".oiban", state="detached", timeout=10000)
+
+
+#: THE TICKET'S BUTTONS THE GESTURE'S TOAST COVERS, as drawn: none (Vincent: « a message never shifts an element » —
+#: covering the action just used is not acceptable either)
+COVERED = """(() => { const ts = [...document.querySelectorAll('.oitoast')].slice(-1).map(t => t.getBoundingClientRect());
+  return [...document.querySelectorAll('#oiprep button, #oiprep [data-menu]')].filter(b => {
+    const r = b.getBoundingClientRect(); return r.width && r.height && ts.some(t => r.left < t.right && r.right > t.left
+      && r.top < t.bottom && r.bottom > t.top); }).map(b => b.textContent.trim()); })()"""
+
+
+@pytest.mark.parametrize("width,height", ((1280, 900), (1440, 760), (400, 860)))
+def test_a_toast_never_covers_the_ticket_s_buttons(stack, browser, width, height):
+    """« Cancelled » drawn over « Place order » for its four seconds (the Testnet rehearsal of 2026-11-18): every toast
+    placed where no button of the ticket is — the one just pressed first."""
+    p = _trading(stack, browser, width, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.set_viewport_size({"width": width, "height": height})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.evaluate("document.querySelector('#oiprep .go').scrollIntoView({block: 'end'})")
+    p.click(GO)
+    _head(p, "Long · order on the book")
+    p.evaluate("document.querySelector('#oiprep [data-go=cancel-order]').scrollIntoView({block: 'end'})")
+    p.click('#oiprep [data-go="cancel-order"]')
+    _toasted(p, "Cancelled")
+    p.wait_for_function(PLACE + "()")
+    if __import__("os").environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/toast-cancelled-{width}.png")
+    assert p.evaluate(COVERED) == []
+
+
+#: EVERY TOAST AS IT IS SEEN, its element numbered: its class and its words
+TOASTS = """(() => { window.__toasts = []; let n = 0; const seen = () => [...document.querySelectorAll('.oitoast')].forEach(t => {
+    if (!t.dataset.n) t.dataset.n = ++n; const x = {n: +t.dataset.n, wait: t.classList.contains('wait'),
+      no: t.classList.contains('no'), text: t.innerText.replace(/\\s+/g, ' ').trim(), at: performance.now()};
+    const last = window.__toasts.filter(y => y.n === x.n).pop();
+    if (!last || last.wait !== x.wait || last.text !== x.text) window.__toasts.push(x); });
+  window.__pressed = 0; document.addEventListener('click', () => { window.__pressed = performance.now(); }, true);
+  new MutationObserver(seen).observe(document.body, {childList: true, subtree: true, characterData: true,
+                                                     attributes: true, attributeFilter: ['class']}); })()"""
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_one_toast_carries_the_wait_at_once_then_turns_into_the_outcome(stack, browser, width):
+    """Vincent, 2026-11-18: « faire comprendre à l'utilisateur qu'une action est en cours, afin qu'il n'ait pas
+    l'impression de lenteur et de bug » — Hyperliquid's pattern: at the press, within 100 ms, the button's wait and ONE
+    toast, its spinner and « Sending to Hyperliquid… »; that same toast then says the outcome — « Order placed »,
+    « Order updated », « Cancelled » —, never a second one."""
+    p = _trading(stack, browser, width, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    exchange = stack.hl.exchange
+    stack.hl.exchange = lambda pl: (time.sleep(0.3), exchange(pl))[1]
+    p.evaluate(TOASTS)
+    for press, said in ((lambda: p.click(GO), "Order placed"),
+                        (lambda: (p.click('#oiprep [data-menu="stop"]'), p.fill(".pm .pin", "9,9"),
+                                  p.click(".pm .pmt .pgo")), "Order updated"),
+                        (lambda: p.click('#oiprep [data-go="cancel-order"]'), "Cancelled")):
+        p.evaluate("window.__toasts = []; document.querySelectorAll('.oitoast').forEach(t => t.remove())")
+        press()
+        p.wait_for_function("window.__toasts.length > 0", timeout=2000)
+        first = p.evaluate("window.__toasts[0].at - window.__pressed")
+        assert first < 100 and p.evaluate("window.__toasts[0]")["wait"]
+        assert p.evaluate("window.__toasts[0].text") == "Sending to Hyperliquid…"
+        assert p.query_selector("#oiprep [aria-busy=true], #oiprep .oiwait")             # the press's own wait
+        _toasted(p, said)
+        seen = p.evaluate("window.__toasts")
+        assert {x["n"] for x in seen} == {seen[0]["n"]}, seen                           # never a second toast
+        assert seen[-1]["text"] == said and not seen[-1]["wait"] and not seen[-1]["no"]
+        p.wait_for_function("!document.querySelector('#oiprep [aria-busy=true]')", timeout=10000)

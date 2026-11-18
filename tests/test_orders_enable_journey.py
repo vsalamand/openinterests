@@ -305,7 +305,7 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
     p.click(".wz .cl")
     busy("Closing…", "07b-button-closing")
     p.wait_for_function(PLACE, timeout=20000)
-    assert "Closed" in p.inner_text(".oitoast:not(.no)")                 # its end said, as a success
+    assert "Closed" in p.evaluate("[...document.querySelectorAll('.oitoast:not(.no)')].map(t => t.innerText).join(' ')")                 # its end said, as a success
     if shots:
         p.wait_for_timeout(300)
         p.screenshot(path=f"{shots}/07c-closed-{width}.png")
@@ -366,7 +366,7 @@ def test_a_limit_rests_on_the_book_then_cancel_order_removes_it_and_its_stop(sta
     p.wait_for_function("(() => { const b = document.querySelector('#oiprep [aria-busy=true]'); return b && "
                         "b.textContent === 'Cancelling…'; })", timeout=15000)
     p.wait_for_function(PLACE, timeout=30000)
-    assert "Cancelled" in p.inner_text(".oitoast:not(.no)")
+    assert "Cancelled" in p.evaluate("[...document.querySelectorAll('.oitoast:not(.no)')].map(t => t.innerText).join(' ')")
     assert stack.hl.resting == {} and stack.hl.position == 0
     assert [c["method"] for c in p.evaluate("window.__fwCalls || []")].count("eth_signTypedData_v4") == 1
 
@@ -384,8 +384,7 @@ def test_set_stop_on_a_position_without_one_by_the_stop_s_window(stack, browser)
     p.click('#oiprep [data-menu="stop"]')
     p.fill(".pm .pin", "9,5")
     p.click(".pm .pmt .pgo")
-    p.wait_for_function("document.querySelector('.oitoast:not(.no)') && "
-                        "document.querySelector('.oitoast:not(.no)').innerText.indexOf('Stop set') >= 0", timeout=20000)
+    _said(p, "Stop set", timeout=20000)
     (sent,) = [x["action"] for x in stack.hl.sent]
     assert sent["grouping"] == "positionTpsl" and sent["orders"][0]["t"]["trigger"]["triggerPx"] == "9.5"
     p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$9.500') >= 0", timeout=15000)
@@ -411,8 +410,7 @@ def test_a_limit_filled_in_part_then_cancel_the_rest_keeps_the_stop_and_the_posi
         p.screenshot(path=f"{os.environ['OI_SHOTS']}/09-limit-partial-{width}.png")
     stack.hl.sent.clear()
     p.click('#oiprep [data-wz="cancel-rest"]')
-    p.wait_for_function("document.querySelector('.oitoast:not(.no)') && "
-                        "document.querySelector('.oitoast:not(.no)').innerText.indexOf('Cancelled') >= 0", timeout=30000)
+    _said(p, "Cancelled", timeout=30000)
     _head(p, "Long")
     assert [x["action"].get("grouping") or x["action"]["type"] for x in stack.hl.sent] == ["cancel", "positionTpsl", "cancel"]
     assert sorted((v["tpsl"], v["pos"]) for v in stack.hl.resting.values()) == [("sl", True), ("tp", True)]

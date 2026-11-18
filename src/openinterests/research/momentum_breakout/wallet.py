@@ -241,21 +241,25 @@ function since(t){return Math.round(performance.now()-t);}
 function timing(t){if(window.console)console.info("oi-timing "+t);}
 function run(coin,gesture,quote,price,extra){var n=0,gid=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){
   return (b<16?"0":"")+b.toString(16);}).join("");
-  function step(){if(++n>24)throw said("Not done");var t0=performance.now(),tp=0,ts=0,t1=0,t2=0,k=gesture+" #"+n+" ";
+  function step(){if(++n>24)throw said("Not done");var t0=performance.now();
   return post("/api/orders/prepare",Object.assign({coin:coin,gesture:gesture,quote:quote,price:price,gid:gid},extra||{}))
-    .then(answer).then(function(x){tp=since(t0);
-    if(x.done){timing(k+"prepare "+tp+" ms → done");return x.say||"";}
-    if(x.wait){timing(k+"prepare "+tp+" ms → wait "+x.wait+" ms");return sleep(x.wait).then(step);}
-    t1=performance.now();
+    .then(answer).then(function(x){var tp="prepare "+since(t0)+" ms";
+    if(x.done){timing(gesture+" #"+n+" "+tp+" → done");return x.say||"";}
+    if(x.wait){timing(gesture+" #"+n+" "+tp+" → wait "+x.wait+" ms");return sleep(x.wait).then(step);}
+    return relay(x,tp+" · ");});}
+  //: THE NEXT STEP AS THE RELAY THAT ANSWERS PREPARED IT (the Testnet rehearsal of 2026-11-18: a preparation asked
+  //: between two relays), signed and relayed at once — its relay reads it again before sending it
+  function relay(x,tp){var t1=performance.now(),k=gesture+" #"+n+" "+x.step+": "+tp,t2=0;
     return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown}).catch(function(e){
       //: THE KEY GONE OR REPLACED SINCE THE PRESS (another browser enabled meanwhile): nothing signed — « Enable trading »
-      throw /^(no key|another agent)$/.test(e&&e.message)?nokey():e;}).then(function(sig){ts=since(t1);t2=performance.now();
-      k+=x.step+": prepare "+tp+" ms · sign "+ts+" ms · relay ";
+      throw /^(no key|another agent)$/.test(e&&e.message)?nokey():e;}).then(function(sig){t2=performance.now();
+      k+="sign "+since(t1)+" ms · relay ";
       return post("/api/orders/relay",{id:x.id,signature:sig}).then(answer).then(function(r){
-        timing(k+since(t2)+" ms → "+(r.done?"done":r.wait?"wait "+r.wait+" ms":"next"));
-        return r.done?r.say||"":r.wait?sleep(r.wait).then(step):step();},
+        timing(k+since(t2)+" ms → "+(r.done?"done":r.wait?"wait "+r.wait+" ms":r.id?"next prepared":"next"));
+        if(r.done)return r.say||"";if(r.wait)return sleep(r.wait).then(step);
+        if(!r.id)return step();if(++n>24)throw said("Not done");return relay(r,"");},
         //: A RELAY UNANSWERED OR REFUSED: the next step is the server's to decide, never assumed
-        function(){timing(k+since(t2)+" ms → unanswered or refused");return sleep(1000).then(step);});});});}
+        function(){timing(k+since(t2)+" ms → unanswered or refused");return sleep(1000).then(step);});});}
   //: THE KEY CHECKED BEFORE ANYTHING IS PREPARED (trading plan rev. 2 §3): none usable here, nothing asked of the server
   var tk=performance.now();
   return keyed().then(function(ok){timing(gesture+" key checked "+since(tk)+" ms");if(!ok)throw nokey();return step();});}

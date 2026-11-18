@@ -41,14 +41,20 @@ def s(t):  # noqa: F811
 
 
 def step(t, gesture, *, who="A", coin="AVAX", quote="q1", gid="c" * 32, price=None):
-    """One turn of the page's loop: the next step prepared, its action checked as the signer checks it, relayed."""
-    status, x, _ = call(t, RL.PREPARE_PATH, {"coin": coin, "gesture": gesture, "quote": quote, "gid": gid, "price": price},
-                        who=who)
-    if status != 200 or x.get("done") or x.get("wait"):
-        return status, x
+    """One turn of the page's loop (`oiWallet.run`): the next step — the one the gesture's last relay answered prepared,
+    else prepared now —, its action checked as the signer checks it, relayed."""
+    pending = getattr(t, "pending_", {})
+    x = pending.pop(gid, None)
+    if x is None:
+        status, x, _ = call(t, RL.PREPARE_PATH, {"coin": coin, "gesture": gesture, "quote": quote, "gid": gid,
+                                                 "price": price}, who=who)
+        if status != 200 or x.get("done") or x.get("wait"):
+            return status, x
     got = fetch(t, x["id"])[1]
     assert x["shown"] == SQ.shown(got["action"]) and 0 < got["expiresAfter"] - got["nonce"] <= 30_000
     status, r, _ = call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])}, who=who)
+    if status == 200 and r.get("id"):
+        t.pending_ = dict(pending, **{gid: r})
     return status, r
 
 

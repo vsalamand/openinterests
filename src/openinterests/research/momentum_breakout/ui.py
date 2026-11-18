@@ -952,7 +952,33 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
 function toast(ok,title,line){var t=document.createElement("div");t.className="oitoast"+(ok?"":" no");t.setAttribute("role","status");
   t.innerHTML="<i></i><div><b></b><span></span></div>";t.querySelector("b").textContent=title;t.querySelector("span").textContent=line||"";
   document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
-window.oiUI={toast:toast,close:shut};
+//: ONE TOAST CARRIES THE WAIT, THEN THE OUTCOME (Vincent, 2026-11-18: « faire comprendre à l'utilisateur qu'une action est
+//: en cours »; Hyperliquid's own pattern): its spinner and its words at once, turned in place into the outcome — never a
+//: second toast; `end(ok, said)` says it, `drop()` removes it
+function waiting(title){var t=document.createElement("div");t.className="oitoast wait";t.setAttribute("role","status");
+  t.innerHTML="<i></i><div><b></b><span></span></div>";t.querySelector("b").textContent=title;document.body.appendChild(t);
+  return {end:function(ok,said){t.className="oitoast"+(ok?"":" no");t.querySelector("b").textContent=said;placed(t);
+    setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);},
+    drop:function(){t.remove();}};}
+window.oiUI={toast:toast,close:shut,waiting:waiting};
+//: A TOAST NEVER COVERS THE TICKET'S BUTTONS (the Testnet rehearsal of 2026-11-18: « Cancelled » over « Place order » for
+//: its four seconds; Vincent: a message never shifts an element — nor masks the action just used): any page's toast,
+//: fixed, placed before it is painted where none of them is — on a desktop always beside the ticket, at the bottom (never
+//: over it, wherever its buttons are, and never moved when its words change); on a phone at the top, else at the bottom
+//: above the tabs — placed again when it turns into the outcome, the ticket redrawn under it
+function placed(t){var P=document.getElementById("oiprep"),S=t.style;if(!P)return;var p=P.getBoundingClientRect();
+  if(innerWidth>=900&&p.width&&p.left>=t.offsetWidth+48){S.right=(innerWidth-p.left+24)+"px";return;}
+  S.top=S.bottom="";
+  var B=[].map.call(P.querySelectorAll("button,[data-menu]"),function(b){return b.getBoundingClientRect();})
+    .filter(function(r){return r.width&&r.height;});
+  function clear(){var r=t.getBoundingClientRect();
+    return !B.some(function(b){return b.left<r.right&&b.right>r.left&&b.top<r.bottom&&b.bottom>r.top;});}
+  if(clear())return;
+  if(innerWidth<900){var n=document.querySelector("nav.tabs");S.top="auto";
+    S.bottom=((n?n.getBoundingClientRect().height:0)+12)+"px";}else{S.bottom="auto";S.top="80px";}
+  if(!clear()){S.top="";S.bottom="";}}
+if(window.MutationObserver)new MutationObserver(function(ms){ms.forEach(function(m){[].forEach.call(m.addedNodes,function(n){
+  if(n.classList&&n.classList.contains("oitoast"))placed(n);});});}).observe(document.body,{childList:true});
 //: A DETOUR COMES BACK TO THE PAGE AS IT WAS (Vincent, 2026-11-16: « retrouver exactement l'idée consultée, sans
 //: substitution »): a link marked `data-back`, when followed, carries in its `from` the address of the page it is followed
 //: from — its idea, its column; that page then opens that idea or says it ended or was not found, never another.
@@ -1113,8 +1139,11 @@ if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-a
 function again(){[0,2000,6000].forEach(function(ms){setTimeout(function(){
   try{window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));}catch(x){}},ms);});}
 //: THE ENDS SAID THAT ARE NO FAILURE (`orders.sequences`): their toast the success one
-var DONE=["Closed","Cancelled","Stop set","Stop updated","Target updated","Order updated","Reduced"];
-function say(t){if(t&&window.oiUI&&window.oiUI.toast)window.oiUI.toast(DONE.indexOf(t)>=0,t,"");}
+var DONE=["Order placed","Closed","Cancelled","Stop set","Stop updated","Target updated","Order updated","Reduced"];
+//: ITS END SAID BY THE TOAST THAT CARRIED ITS WAIT (`oiUI.waiting`): an entry placed, « Order placed »; nothing to say,
+//: the toast removed
+function say(t,w){if(!t){if(w)w.drop();return;}var ok=DONE.indexOf(t)>=0;
+  if(w)w.end(ok,t);else if(window.oiUI&&window.oiUI.toast)window.oiUI.toast(ok,t,"");}
 var BUSY={enter:"Placing order…",close:"Closing…",cancel:"Cancelling…",stop:"Setting stop…"};
 //: THIS BROWSER'S KEY (trading plan rev. 2 §3: « a second browser enabling trading replaces the first browser's agent »;
 //: mandate §5): the server records the account enabled, yet the key lives in ONE browser's signer. Asked when the ticket
@@ -1153,6 +1182,7 @@ function busy(){var P=document.getElementById("oiprep");return !!P&&P.getAttribu
 function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),word=g.innerHTML,S=window.oiSigned;
   g.disabled=true;g.setAttribute("aria-busy","true");P.setAttribute("aria-busy","true");
   if(row)g.classList.add("oiwait");else g.innerHTML='<span class="oisp"></span>'+(BUSY[gesture]||word);
+  var W=window.oiUI&&window.oiUI.waiting?window.oiUI.waiting("Sending to Hyperliquid…"):null;
   //: THE GESTURE TIMED IN THE CONSOLE (the Testnet rehearsal of 2026-11-18): its steps, then the view read and drawn
   var t0=performance.now(),t1=0,ms=function(a,b){return Math.round(b-a);};
   //: NO READ DRAWN FROM ITS FIRST STEP ON — the wallet's module loaded: unloaded, nothing runs and nothing is held
@@ -1165,7 +1195,9 @@ function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),
       return S.end().then(function(){return t;});}).then(function(t){var t2=performance.now();
         if(window.console)console.info("oi-timing "+gesture+": steps "+ms(t0,t1)+" ms · view "+ms(t1,t2)+" ms · press to end "+
           ms(t0,t2)+" ms");back();
-        if(t&&t.enable)return toEnable(P.dataset.coin);say(t&&t.no?t.no:t);if(window.oiNoStop)window.oiNoStop();});},back);
+        if(t&&t.enable){if(W)W.drop();return toEnable(P.dataset.coin);}
+        say(t&&t.no?t.no:t||(gesture==="enter"?"Order placed":""),W);if(window.oiNoStop)window.oiNoStop();});},
+    function(){if(W)W.drop();back();});
   function back(){P.removeAttribute("aria-busy");
     if(g.isConnected){g.classList.remove("oiwait");if(!row)g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}}}
 //: CLOSE, ITS REVIEW FIRST, as today's (its rows the server's, `data-oi-close`)

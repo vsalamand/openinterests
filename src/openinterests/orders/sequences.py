@@ -236,10 +236,43 @@ def ready(seq: dict, f: dict) -> tuple:
         elif (seq["step"] == REST and not _rest(seq, f)
               or seq["step"] == PROTECT and seq["kind"] != "entry" and not f["position"]):
             seq, say = after(seq, None, f)
+        elif seq["step"] == LEVERAGE and f["leverage"] == (int(seq["leverage"]), False):
+            #: THE LEVERAGE ALREADY THE ONE WANTED, ISOLATED (the Testnet rehearsal of 2026-11-18: a send ≈ 1 s): nothing to
+            #: change — its read-back's own test (`after`), passed on what is read now; the entry's relay reads it again
+            seq, say = dict(seq, step=PROTECT), None
         else:
             return seq, None
         if seq is None:
             return None, say
+
+
+def fixed(seq: dict) -> bool:
+    """AN ENTRY'S LEVERAGE, PROTECTIONS AND ENTRY: steps whose action and whose turn nothing read can change (`ready`
+    passes them as they are, their action is the sequence's own figures) — the entry's relay reads its own checks."""
+    return seq["kind"] == "entry" and seq["step"] in (LEVERAGE, PROTECT, ENTRY)
+
+
+def still(seq: dict, sent: dict, f: dict) -> bool:
+    """THE STEP PREPARED IS STILL THE ONE TO SEND on `f`, read at its relay (the next step prepared on the previous
+    relay's read-back, the Testnet rehearsal of 2026-11-18): its sequence passes `ready` unchanged, and the action `f`
+    calls for is the one prepared — the same orders, sizes, prices and ids; a reduce-only `Ioc`'s limit aside, the
+    trader's bound past the mid at its preparation."""
+    new, _say = ready(seq, f)
+    if new is not seq:
+        return False
+    try:
+        made, _seq = action(seq, f, expires_after=1)
+    except (ArithmeticError, KeyError, TypeError, ValueError):
+        return False
+    return _essence(made.action) == _essence(sent)
+
+
+def _essence(a: dict) -> list:
+    out = shown(a)
+    if a["type"] == "order":
+        out[2] = [r[:2] + r[3:] if w["r"] and (w["t"].get("limit") or {}).get("tif") == "Ioc" else r
+                  for r, w in zip(out[2], a["orders"])]
+    return out
 
 
 def action(seq: dict, f: dict, *, expires_after: int) -> tuple:

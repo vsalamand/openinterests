@@ -31,11 +31,20 @@ def s(t):  # noqa: F811
 def go(t, gesture, **body):
     """One turn of the page's loop, as `oiWallet.run` plays it — or its answer when nothing is to sign."""
     body = {"coin": "AVAX", "gesture": gesture, "gid": "d" * 32, **body}
-    status, x, _ = call(t, RL.PREPARE_PATH, body)
-    if status != 200 or x.get("done") or x.get("wait"):
-        return status, x
+    pending = getattr(t, "pending_", {})
+    x = pending.pop(body["gid"], None)                      # the step the gesture's last relay prepared
+    x = x and dict(x, pending=True)
+    if x is None:
+        status, x, _ = call(t, RL.PREPARE_PATH, body)
+        if status != 200 or x.get("done") or x.get("wait"):
+            return status, x
     assert x["shown"] == SQ.shown(fetch(t, x["id"])[1]["action"])
-    return call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})[:2]
+    status, r = call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})[:2]
+    if status == 200 and r.get("id"):
+        t.pending_ = dict(pending, **{body["gid"]: r})
+    if status != 200 and x is not None and "pending" in x:     # refused: the page asks its next step anew
+        return go(t, gesture, **{k: v for k, v in body.items() if k not in ("coin", "gesture")})
+    return status, r
 
 
 def play(t, gesture, **body):
@@ -220,7 +229,7 @@ def test_modify_order_is_an_entry_s_change_never_relayed_once_entries_are_paused
 
 def test_one_gesture_at_a_time_and_none_on_a_market_without_its_order(s):
     placed(s)
-    assert go(s, "modify", key="stop", price="9.9", gid="1" * 32)[1] == {"next": True}
+    assert go(s, "modify", key="stop", price="9.9", gid="1" * 32)[1]["next"]
     assert play(s, "move_target", price="13") == (409, {"say": RL.ONE_AT_A_TIME})
     s.clock_.t += 60
     assert play(s, "modify", key="entry", price="10.1", coin="BTC") == (409, {"say": "Nothing to modify"})

@@ -846,7 +846,9 @@ class Desk:
         if not state.get("open"):
             return f"{_pre()}orders are not authorized"
         try:
-            sizes = {a["name"]: int(a["szDecimals"]) for a in s._testnet_info({"type": "meta"})["universe"]}
+            #: A BETA ACCOUNT'S, THE MARKETS ITS TRADING KEEPS (`Trading.universe`, an hour; 251 ms a read on Testnet)
+            universe = self.trading.universe(coin) if self._signed() else s._testnet_info({"type": "meta"})["universe"]
+            sizes = {a["name"]: int(a["szDecimals"]) for a in universe}
         except Exception:                                   # noqa: BLE001
             return f"{_where()} could not be read"
         if coin not in sizes:
@@ -1115,9 +1117,21 @@ class Desk:
                 and not request.is_trader(self._account(), self.service._momentum))
 
     def _quote_inputs(self, coin, plan):
-        """A QUOTE'S INPUTS (`Service.quote_inputs`); a beta account's free margin its own, as its mode states it."""
-        free = self.trading.free(self._account()) if self._signed() else None
-        return self.service.quote_inputs(coin, plan, self.service._read_testnet, free=free)
+        """A QUOTE'S INPUTS (`Service.quote_inputs`); a beta account's free margin its own, as its mode states it (its
+        reads sent together, `Trading.free`), its market's size decimals and maximum leverage Hyperliquid's markets as
+        its trading keeps them (`Trading.universe`: `meta`, the first half of `metaAndAssetCtxs`, kept an hour) — THE
+        BOOK READ LAST (Codex adversarial re-pass on 69f34794: read beside a slow balance, an entry was approved on a
+        book read before the market crossed its stop)."""
+        if not self._signed():
+            return self.service.quote_inputs(coin, plan, self.service._read_testnet, free=None)
+        universe = self.trading.universe(coin)
+        free = self.trading.free(self._account())
+
+        def read(body):
+            if body == {"type": "metaAndAssetCtxs"}:
+                return {"universe": universe}, None
+            return self.service._read_testnet(body)
+        return self.service.quote_inputs(coin, plan, read, free=free)
 
     def _signed_asset(self, coin) -> dict:
         """A BETA ACCOUNT'S ASSET: its position as Hyperliquid holds it, read now; else its preparation as today's, its
@@ -1126,7 +1140,8 @@ class Desk:
         account = self._account()
         #: ITS POSITION AND ORDERS READ AT ONCE, EACH ONCE FOR THE WHOLE VIEW (L3 + L4 scene, 2026-11-18: read three
         #: times, one after another — the block's, the position's, the pause's)
-        with self.trading.reading():
+        #: AFTER A GESTURE, ITS LAST READ-BACK (`Trading.reading`): the position and orders its relay read after its send
+        with self.trading.reading(account):
             self.trading._read([margin.state_query(account, coin), {"type": "frontendOpenOrders", "user": account}])()
             return self._signed_asset_read(coin, account)
 
@@ -1260,6 +1275,8 @@ class Desk:
         rec = profile.attach(root, rec)
         if rec.get("risk_unset"):
             return NEW_FIGURES
+        #: THE IDEA CHECKED BEFORE THE BOOK IS READ (Codex adversarial review of ed181fac: read beside it, a slow idea
+        #: check approved an entry on a book read before it, the market past the stop meanwhile)
         dead = idea_dead.why(root, rec, coin, clock=lambda: int(self.clock() * 1000),
                              mainnet=lambda body, timeout: network.reader(network.MAINNET, timeout=timeout)(body),
                              count=lambda w: cd.pacer_for(root, "confirm").count(w))
@@ -1948,8 +1965,10 @@ class Desk:
         from . import asset_page, chart, network
         #: THE WHOLE VIEW IS A DISPLAY (2026-11-03): its history and its tabs read with its state, each answer once
         with self.service.display_reads():
-            self._prime(coin)
-            st = self.asset(coin)
+            with _lap("view.prime"):
+                self._prime(coin)
+            with _lap("view.state"):
+                st = self.asset(coin)
             trips, numbers = self._closed(coin)
             history = asset_page.history_rows(trips, numbers, coin)
             #: THE TRADE THE PAGE WAS OPENED ON, KEPT THROUGH ITS REFRESH (independent review of 989672ec)
@@ -1957,20 +1976,26 @@ class Desk:
             rows = self._orders(coin)
         orders, position = asset_page.orders_tab(st, rows), asset_page.position_tab(st)
         now_ms = int(self.clock() * 1000)
-        p = asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin), now_ms=now_ms,
-                                     net="test" if network.shown() and not st.get("not_traded") else "main")
+        with _lap("view.chart"):
+            p = asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin),
+                                         now_ms=now_ms, net="test" if network.shown() and not st.get("not_traded") else
+                                         "main")
         said = {}
         if ideas:
             from . import idea_card
-            html, opened, pane = self._ideas_now(coin, idea, st, now_ms, listing=listing)
+            #: READ AS THE VIEW'S DISPLAY (the Testnet rehearsal of 2026-11-18: Testnet's markets read afresh for the
+            #: cards' mark, 1.2 s of each view after a gesture) — `_order_mark`'s own rule, the display's few seconds
+            with _lap("view.ideas"), self.service.display_reads():
+                html, opened, pane = self._ideas_now(coin, idea, st, now_ms, listing=listing)
             said = {"ideas": {"html": html, "sig": _sig(html, "oiideas"),
                               **({"list": pane, "list_sig": _sig(pane, "oilist")} if pane else {})}}
             if opened and not p.get("held"):
                 p = dict(p, held=idea_card.lines(opened))
         #: THE TICKET AS THE PAGE DRAWS IT, its « Funding » row included (served a77eac4f, 2026-11-14: gone at a redraw)
         root = Path(self.service._momentum)
-        cap, bases, extra, (table, _per) = self._left_table(root, now_ms)
-        row = asset_page.centre_table(cap, bases, extra, table, now_ms).get(coin)
+        with _lap("view.left"):
+            cap, bases, extra, (table, _per) = self._left_table(root, now_ms)
+            row = asset_page.centre_table(cap, bases, extra, table, now_ms).get(coin)
         hist = asset_page.history_tab(history, chosen=chosen)
         #: WHAT THE PAGE FOR NOBODY TAKES AT ITS OPENING (plan A3, lot 3), as the account's page drew it: the chip and its
         #: dot, the header's word, the strategy's line, the tab it opens on, Data's period — the account's setting
@@ -1980,7 +2005,9 @@ class Desk:
         except (OSError, ValueError, AttributeError):
             word = None
         chip = ui.account_chip(network.shown())
-        return {"state": st, "panel": asset_page.ticket(dict(st, now_px=self._now_px(coin)), row), "chart": p, **said,
+        with _lap("view.ticket"):
+            panel = asset_page.ticket(dict(st, now_px=self._now_px(coin)), row)
+        return {"state": st, "panel": panel, "chart": p, **said,
                 "chip": chip, "pill": asset_page.pill(asset_page.side_of(word, st)),
                 "signal": asset_page.signal_line(st.get("strategy"), now_ms),
                 "active": asset_page.opened_tab(chosen, hist, position, rows),
@@ -3549,7 +3576,7 @@ def _handler(desk: Desk):
                     #: end): the display's priming, the wait for the press lock, the view, a signed account's reads
                     from openinterests.orders.relay import Clock
                     trading = getattr(desk, "trading", None)
-                    with trading.timed() if trading is not None else nullcontext(Clock()) as clock:
+                    with trading.timed() if trading is not None else nullcontext(Clock()) as clock, laps() as lap:
                         start = time.perf_counter()
                         desk.prime_display(coin)
                         clock.add("prime", start)
@@ -3568,7 +3595,8 @@ def _handler(desk: Desk):
                             start = time.perf_counter()
                             out = desk.asset_view(coin, **kept)
                             clock.add("view", start)
-                    log.info("asset view timing %s %s", coin, clock.line())
+                    log.info("asset view timing %s %s | laps %s", coin, clock.line(),
+                             " ".join(f"{k}={v:.0f}" for k, v in lap.items()))
                     return self._send(200, out)
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web asset view %s", coin)

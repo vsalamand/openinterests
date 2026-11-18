@@ -199,3 +199,87 @@ def test_a_signed_limit_reads_on_the_book_then_in_part_then_unprotected_and_paus
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     assert '<button type="button" class="go" disabled>New orders paused</button>' in panel
     assert f'data-tip="{asset_page.NO_STOP}"' in panel
+
+
+def test_an_entry_s_checks_read_its_balance_together_the_markets_kept_and_the_book_last(tmp_path, monkeypatch,
+                                                                                       sdk_types):
+    """The Testnet rehearsal of 2026-11-18: an entry's checks replayed in 1.5 s, five reads one after another — the
+    balance's reads sent together, Hyperliquid's markets as the account's trading keeps them (no `meta`, no
+    `metaAndAssetCtxs`), the book read last (Codex adversarial re-pass on 69f34794)."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "market", "stop": "10", "target": "12"})
+    q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
+    reader, info, seen = s.desk.service._reader, s.hl.info, []
+    s.desk.service._reader = lambda body: (seen.append(body["type"]), reader(body))[1]
+    s.hl.info = lambda body: (seen.append(body["type"]), info(body))[1]
+    assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""
+    assert "meta" not in seen and "metaAndAssetCtxs" not in seen
+    assert seen.index("l2Book") > max(seen.index(k) for k in ("userAbstraction", "spotClearinghouseState"))
+
+
+def test_the_view_of_a_beta_account_reads_its_last_read_back(tmp_path, monkeypatch, sdk_types):
+    """The view asked right after a gesture draws the position and orders its last relay read back (`Trading.reading`,
+    the account's own)."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    asked, reading = [], s.desk.trading.reading
+    s.desk.trading.reading = lambda account=None: (asked.append(account), reading(account))[1]
+    _as_b(s, s.desk.asset_view, "AVAX")
+    assert B in asked
+
+
+def test_an_entry_s_book_is_read_after_its_idea_s_check_never_before_it(tmp_path, monkeypatch, sdk_types):
+    """Codex adversarial review of ed181fac: the idea's prices read beside the book let a slow idea check approve an
+    entry on a book read before it — the market fallen past the stop meanwhile. The book is read once the idea is
+    checked: past the stop, refused."""
+    import threading
+    from openinterests.research.momentum_breakout import idea_dead
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "market", "stop": "10", "target": "12"})
+    q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
+    read, reader = threading.Event(), s.desk.service._reader
+    s.desk.service._reader = lambda body: (read.set() if body["type"] == "l2Book" else None, reader(body))[1]
+
+    def slow_check(*a, **k):
+        read.wait(1)                                         # a book read meanwhile, if any
+        s.tn.book.tick("AVAX", D("9.9"))                     # the market past the stop while the idea is checked
+        return None
+    monkeypatch.setattr(idea_dead, "why", slow_check)
+    assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
+
+
+def test_a_view_s_ideas_read_testnet_s_markets_as_a_display_never_afresh(tmp_path, monkeypatch, sdk_types):
+    """The Testnet rehearsal of 2026-11-18, the view after each gesture 0.8–1.5 s — its ideas' cards read Testnet's markets
+    (`meta`, `metaAndAssetCtxs`: 0.47 + 0.7 s) afresh, outside the view's display scope: read as the display's few-seconds
+    read (`_order_mark`'s own rule), as the rest of the view."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    reader, seen = s.desk.service._reader, []
+    s.desk.service._reader = lambda body: (seen.append(body["type"]), reader(body))[1]
+    _as_b(s, s.desk.asset_view, "AVAX", ideas=True)
+    seen.clear()
+    _as_b(s, s.desk.asset_view, "AVAX", ideas=True)            # within the few seconds: nothing read again
+    assert "meta" not in seen and "metaAndAssetCtxs" not in seen, seen
+
+
+def test_an_entry_s_book_is_read_after_its_balance_never_before_it(tmp_path, monkeypatch, sdk_types):
+    """Codex adversarial re-pass on 69f34794: the book read beside the balance let a slow balance read approve an entry
+    on a book read before it — the market fallen past the stop meanwhile. The book is read last: past the stop,
+    refused."""
+    import threading
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "market", "stop": "10", "target": "12"})
+    q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
+    read, reader, info = threading.Event(), s.desk.service._reader, s.hl.info
+    s.desk.service._reader = lambda body: (read.set() if body["type"] == "l2Book" else None, reader(body))[1]
+
+    def slow_balance(body):
+        if body["type"] == "userAbstraction":
+            read.wait(1)                                     # a book read meanwhile, if any
+            s.tn.book.tick("AVAX", D("9.9"))                 # the market past the stop while the balance is read
+        return info(body)
+    s.hl.info = slow_balance
+    assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
