@@ -220,14 +220,14 @@ function first(){var id;post("/api/orders/prepare",{coin:COIN}).then(json)
   .catch(function(e){if(window.console)console.info("oi-wallet: first signed action",e&&e.message);toast("Signed action not confirmed");});}
 //: A GESTURE SIGNED HERE (trading plan, lot L2): the account's sequence until it ends — each step prepared by our
 //: server, its action fetched and checked by the signer, signed, relayed; an answer unread waits for its expiry. Its end
-//: said (« Not filled », « Closed »…), nothing when the position is open; `mark` given each step's marks
+//: said (« Not filled », « Closed »…), nothing when the position is open
 function sleep(ms){return new Promise(function(ok){setTimeout(ok,Math.min(Math.max(ms,0),31000));});}
 function answer(r){return r.json().catch(function(){return {};}).then(function(j){if(r.ok)return j;var e=new Error(j.say||"Not done");
   e.status=r.status;throw e;});}
-function run(coin,gesture,quote,mark){var n=0,gid=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){
+function run(coin,gesture,quote){var n=0,gid=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){
   return (b<16?"0":"")+b.toString(16);}).join("");return agent().then(function step(){if(++n>24)throw new Error("Not done");
   return post("/api/orders/prepare",{coin:coin,gesture:gesture,quote:quote,gid:gid}).then(answer).then(function(x){
-    if(x.done)return x.say||"";if(x.wait)return sleep(x.wait).then(step);mark(x.marks);
+    if(x.done)return x.say||"";if(x.wait)return sleep(x.wait).then(step);
     return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown}).then(function(sig){
       return post("/api/orders/relay",{id:x.id,signature:sig}).then(answer).then(function(r){
         return r.done?r.say||"":r.wait?sleep(r.wait).then(step):step();},

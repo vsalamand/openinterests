@@ -26,8 +26,6 @@ from . import actions as A
 
 LEVERAGE, PROTECT, ENTRY, UNPROTECT, CLOSE = "leverage", "protect", "entry", "unprotect", "close"
 MAX_CLOSES = 3
-#: EACH STEP'S WORD ON THE TICKET (UX-B1, 06)
-WORDS = {LEVERAGE: "Leverage", PROTECT: "Stop", ENTRY: "Order"}
 #: WHAT THE PAGE SAYS AT THE END (none when the position is open: the page shows it)
 NOT_PLACED, STOP_REFUSED, NOT_FILLED = "Not placed", "Stop not placed", "Not filled"
 CLOSED, NOT_CLOSED = "Closed", "Not closed"
@@ -127,15 +125,6 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         return (dict(seq, step=UNPROTECT, say=CLOSED), None) if leftover(seq, f) else (None, CLOSED)
     tries = seq["tries"] + 1
     return (dict(seq, tries=tries), None) if tries < MAX_CLOSES else (None, NOT_CLOSED)
-
-
-def marks(seq: dict) -> str:
-    """« Leverage ✓ · Stop ✓ · Order … » (UX-B1, 06): an entry's steps done, and the one under way."""
-    steps = (LEVERAGE, PROTECT, ENTRY)
-    if seq["step"] not in steps:
-        return ""
-    i = steps.index(seq["step"])
-    return " · ".join([f"{WORDS[s]} ✓" for s in steps[:i]] + [f"{WORDS[steps[i]]} …"])
 
 
 def shown(action: dict) -> list:

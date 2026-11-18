@@ -1078,19 +1078,20 @@ var T=document.getElementById("oiacct"),O=T&&T.content&&T.content.querySelector(
 if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-account"));});})();
 //: AN ASSET TRADED BY THIS BROWSER'S SIGNATURE (trading plan, lot L2): a beta account's ticket (`data-signed`) — « Enable
 //: trading », « Place order », « Close position » — runs the account's own sequence (`oiWallet.run`): each step prepared
-//: by our server, signed by this browser's key, relayed; the entry's steps marked on the ticket (UX-B1, 06), its end
-//: said, then the page reads its view again in place, by its own « back on the page » path. Caught before the ticket's
-//: own presses, which are the trader's
+//: by our server, signed by this browser's key, relayed. NO LINE OF STEPS (Vincent, 2026-11-18: « Ça fait bricolage »;
+//: Hyperliquid's own ticket has none — its button locked, a toast for the outcome): THE BUTTON CARRIES THE WAIT, its
+//: spinner and « Placing order… » or « Closing… » in its own place — nothing added that moves an element; its end said
+//: by a toast, the product's own; then the page reads its view again in place, by its
+//: own « back on the page » path. Caught before the ticket's own presses, which are the trader's
 (function(){
 function again(){[0,2000,6000].forEach(function(ms){setTimeout(function(){
   try{window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));}catch(x){}},ms);});}
 function say(t){if(t&&window.oiUI&&window.oiUI.toast)window.oiUI.toast(false,t,"");}
-function run(g,gesture){var P=g.closest("#oiprep"),word=g.textContent,d=P.querySelector(".decide")||P,m=null;
-  g.disabled=true;g.setAttribute("aria-busy","true");g.textContent="Sending…";P.setAttribute("aria-busy","true");
-  window.oiWalletLoad(function(){window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,function(marks){if(!marks)return;
-      if(!m){m=document.createElement("div");m.className="cif";d.insertBefore(m,d.firstChild);}m.textContent=marks;})
-    .then(say,function(e){say(e&&e.message||"Not done");}).then(function(){P.removeAttribute("aria-busy");if(m)m.remove();
-      if(g.isConnected){g.textContent=word;g.disabled=false;g.removeAttribute("aria-busy");}again();});});}
+function run(g,gesture){var P=g.closest("#oiprep"),word=g.innerHTML;g.disabled=true;g.setAttribute("aria-busy","true");
+  g.innerHTML='<span class="oisp"></span>'+(gesture==="close"?"Closing…":"Placing order…");P.setAttribute("aria-busy","true");
+  window.oiWalletLoad(function(){window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null)
+    .then(say,function(e){say(e&&e.message||"Not done");}).then(function(){P.removeAttribute("aria-busy");
+      if(g.isConnected){g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}again();});});}
 //: CLOSE, ITS REVIEW FIRST, as today's (its rows the server's, `data-oi-close`)
 function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W=document.createElement("div");W.className="wz";
   W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>Close position</h3><button type="button" '+
@@ -1575,11 +1576,12 @@ def tone_of(x) -> str:
 
 
 def assets() -> dict:
+    from openinterests.research import typed
     from . import columns, market, markets_filters
     from . import asset_page, idea_card, idea_list, wallet
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
             + idea_card.CSS + idea_list.CSS,
-            SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS, wallet.FILE: wallet.script()}
+            SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS, wallet.FILE: wallet.script()}
 
 
 def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None, ideas=None,

@@ -81,9 +81,11 @@ def dated(doc: dict, key: str) -> "str | None":
 # -- the allocated capital -------------------------------------------------------------------
 
 def _positive(text, what: str) -> D:
+    from openinterests.research.typed import plain
     try:
-        value = D(str(text).strip().replace(",", ""))
-    except (ArithmeticError, ValueError):
+        #: THE ONE RULE OF A TYPED NUMBER (`typed.plain`): « 0,40 » is $0.40, never $40
+        value = D(plain(text))
+    except (ArithmeticError, ValueError, TypeError):
         raise ValueError(what) from None
     if not value.is_finite() or value <= 0 or value > D("1e9"):
         raise ValueError(what)

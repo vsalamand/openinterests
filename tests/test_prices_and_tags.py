@@ -11,19 +11,22 @@ from openinterests.research import manual
 from openinterests.research.momentum_breakout import ui
 
 
-@pytest.mark.parametrize("typed, read", [("76,541", "76541"), ("$76,541.5", "76541.5"), (" 0.003925 ", "0.003925"),
-                                         ("1,234,567", "1234567"), ("76541", "76541")])
+#: AND A DECIMAL COMMA (Vincent, 2026-11-18: « possible de gérer les , comme les . pour saisir les prix ? »): « 1,23 »
+#: is 1.23; « 76,541 » alone could be either — refused; the display's « $76,541 » read (`research/typed.py`)
+@pytest.mark.parametrize("typed, read", [("$76,541", "76541"), ("$76,541.5", "76541.5"), (" 0.003925 ", "0.003925"),
+                                         ("1,234,567", "1234567"), ("76541", "76541"), ("1,23", "1.23"),
+                                         ("1,2345", "1.2345")])
 def test_a_typed_price_with_its_separator_is_read(typed, read):
     assert manual.read_price(typed) == D(read)
 
 
-@pytest.mark.parametrize("typed", ["", "ten", "76.541,5", "1,23", "-5", "0", "1,2345"])
+@pytest.mark.parametrize("typed", ["", "ten", "76.541,5", "76,541", "-5", "0", "1,2,3"])
 def test_anything_else_is_no_price(typed):
     assert manual.read_price(typed) is None
 
 
 def test_the_draft_takes_a_price_typed_with_its_separator(tmp_path):
-    manual.save_draft(tmp_path, "BTC", {"kind": "limit", "entry": "76,541", "stop": "75,323", "target": "80,001"},
+    manual.save_draft(tmp_path, "BTC", {"kind": "limit", "entry": "$76,541", "stop": "$75,323", "target": "80001"},
                       now_ms=1_793_000_000_000)
     d = manual.draft(tmp_path, "BTC")
     assert (d["entry"], d["stop"], d["target"]) == ("76541", "75323", "80001")

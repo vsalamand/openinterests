@@ -268,14 +268,12 @@ class Trading:
         return bool(seq.get("sent")) or self._ms() <= seq.get("until", 0) + GRACE_MS
 
     def sending(self, account: str, coin: str) -> "dict | None":
-        """AN ENTRY UNDER WAY ON `coin` (UX-B1, 06): its figures and its steps' marks; INTERRUPTED with protections placed
+        """AN ENTRY UNDER WAY ON `coin`: its figures, its button carrying the wait; INTERRUPTED with protections placed
         (Codex adversarial review of 112eec14), `resume`: they rest until « Continue » removes them (UX-B1, 11)."""
         seq = self._state(account).sequence()
         if not seq or seq["coin"] != coin or seq["kind"] != "entry" or not (self.live(seq) or seq["placed"]):
             return None
-        live = self.live(seq)
-        return {**{k: seq[k] for k in ("long", "qty", "stop", "target", "leverage")},
-                "marks": S.marks(seq) if live else "", "resume": not live}
+        return {**{k: seq[k] for k in ("long", "qty", "stop", "target", "leverage")}, "resume": not self.live(seq)}
 
     def opened(self, account: str, coin: str) -> "dict | None":
         return self._state(account).opened(coin)
@@ -358,8 +356,7 @@ class Trading:
             self._preps[ident] = {"key": key, "account": account, "agent": mine["address"], "coin": coin,
                                   "action": made.action, "nonce": own.nonce(mine["address"], now),
                                   "end": made.expires_after, "seq": new["id"], "step": new["step"], "ident": ident}
-        return 200, {"id": ident, "shown": S.shown(made.action), "step": new["step"],
-                     "marks": S.marks(new)}, []
+        return 200, {"id": ident, "shown": S.shown(made.action), "step": new["step"]}, []
 
     def _relay_step(self, p, sig, account, own) -> tuple:
         """A STEP RELAYED: still its sequence's current one; an entry's checks replayed first (§6.4: the idea alive, the

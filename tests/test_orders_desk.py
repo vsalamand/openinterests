@@ -61,7 +61,7 @@ def test_a_beta_account_s_ticket_is_today_s_its_press_enable_trading_until_its_a
     v = _as_b(s, s.desk.asset_view, "AVAX")
     q = v["state"]["figures"]["quote"]
     assert f'data-go="place" data-quote="{q["id"]}">Place order</button>' in v["panel"]
-    assert rows(v["panel"])["Risk"].startswith("≤ $") and rows(v["panel"])["Size"].startswith(f'{q["qty"]} AVAX')
+    assert rows(v["panel"])["Risk"].startswith("$") and rows(v["panel"])["Size"].startswith(f'{q["qty"]} AVAX')
     #: NOTHING OF THE TRADER'S: its orders and its closed trades are not this account's
     assert v["panes"]["Orders"] == "" and v["counts"]["History"] == 0
     #: ITS OWN FREE MARGIN, never the trader's: short, its button says so
@@ -137,6 +137,12 @@ def test_an_entry_interrupted_with_its_protections_resting_says_so_and_continue_
     _enabled(s)
     seq = SQ.entry({"coin": "AVAX", "long": True, "qty": "2", "limit": "10.6", "stop": "10", "target": "12",
                     "leverage": 3, "quote": "q"}, 0)
-    ST.State(s.root, B, "testnet").begin(dict(seq, step=SQ.ENTRY, placed=[seq["cloids"]["stop"]], until=0))
+    own = ST.State(s.root, B, "testnet")
+    #: UNDER WAY, ANY REDRAW: the button carries the wait, no line of steps (Vincent, 2026-11-18: « Ça fait bricolage »)
+    own.begin(dict(seq, step=SQ.ENTRY, placed=[seq["cloids"]["stop"]], until=2 ** 62))
+    panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
+    assert '<button type="button" class="go" aria-busy="true" disabled><span class="oisp"></span>Placing order…</button>' \
+        in panel and 'class="cif' not in panel
+    own.put(dict(own.sequence(), until=0), was=own.sequence())
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
     assert '<em class="amb">Cancel not finished</em>' in panel and 'data-go="place">Continue</button>' in panel

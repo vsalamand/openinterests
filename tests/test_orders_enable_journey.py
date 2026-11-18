@@ -170,14 +170,18 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
         p.wait_for_timeout(100)
     stack.hl.sent.clear()
     shots = os.environ.get("OI_SHOTS")
-    if shots:                                                  # the steps marked, held a moment for the shot (06)
-        exchange = stack.hl.exchange
-        stack.hl.exchange = lambda pl: (time.sleep(2) if pl["action"].get("grouping") == "na" else None, exchange(pl))[1]
+    exchange = stack.hl.exchange                                # the entry and the close held a moment: their wait seen
+    stack.hl.exchange = lambda pl: (time.sleep(1.5) if pl["action"].get("grouping") == "na" else None, exchange(pl))[1]
+
+    def busy(word, shot):
+        """THE BUTTON CARRIES THE WAIT (Vincent, 2026-11-18): its spinner and its words; no line added above it."""
+        p.wait_for_function(f"(() => {{ const b = document.querySelector('#oiprep [aria-busy=true]'); return b && "
+                            f"b.textContent === '{word}' && b.querySelector('.oisp'); }})", timeout=15000)
+        assert not p.query_selector("#oiprep .cif")
+        if shots:
+            p.screenshot(path=f"{shots}/{shot}-{width}.png")
     p.click(GO)
-    if shots:
-        p.wait_for_function("document.querySelector('#oiprep .cif') && "
-                            "document.querySelector('#oiprep .cif').textContent.indexOf('Order …') >= 0")
-        p.screenshot(path=f"{shots}/06-order-sending-{width}.png")
+    busy("Placing order…", "06-button-placing")
     p.wait_for_function("(() => { const h = document.querySelector('#oiprep .sumh'); return h && h.textContent === 'Long'; })",
                         timeout=20000)
     lev, prot, entry = [x["action"] for x in stack.hl.sent]
@@ -193,7 +197,11 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
     p.wait_for_selector(".wz .wzc .hr")
     assert "limit 1% from mid" in p.inner_text(".wz .wzc")
     p.click(".wz .cl")
+    busy("Closing…", "07b-button-closing")
     p.wait_for_function(PLACE, timeout=20000)
+    if shots:
+        p.wait_for_timeout(300)
+        p.screenshot(path=f"{shots}/07c-closed-{width}.png")
     (close,) = [x["action"] for x in stack.hl.sent]
     assert close["orders"][0]["r"] is True and stack.hl.position == 0 and stack.hl.resting == {}
     calls = [c["method"] for c in p.evaluate("window.__fwCalls || []")]

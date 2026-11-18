@@ -230,7 +230,7 @@ def test_close_is_offered_over_an_entry_under_way_and_removes_what_it_placed(s):
 
 def test_an_entry_interrupted_after_its_protections_has_them_removed_before_any_other_gesture(s):
     step(s, "enter"), step(s, "enter")
-    assert s.sending(A, "AVAX")["marks"] == "Leverage ✓ · Stop ✓ · Order …"
+    assert s.sending(A, "AVAX")["resume"] is False                # under way: its button carries the wait
     s.clock_.t += 60                                        # the browser gone: no step asked within its life
     assert s.sending(A, "AVAX")["resume"] is True             # said, « Continue » removes them (UX-B1, 11)
     assert run(s, "enter", coin="BTC") == (200, {"done": True, "say": "Not placed"})

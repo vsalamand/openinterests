@@ -148,6 +148,8 @@ TABS = ("Data", "Position", "Orders", "History")
 REVIEW, PLACE = "Review order", "Place order"
 #: A BETA ACCOUNT'S ONE STEP BEFORE ITS FIRST ORDER (trading plan, lots L1, L2; UX-B1 sheet 03): its press
 ENABLE = "Enable trading"
+#: ITS SIGNED GESTURES UNDER WAY, SAID BY THEIR BUTTON (Vincent, 2026-11-18)
+PLACING, CLOSING = "Placing order…", "Closing…"
 
 
 def tabs(panels: dict, *, active: str = "Data", counts=None) -> str:
@@ -559,9 +561,10 @@ def prepare_panel(state: dict) -> str:
     out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
     est = "≈ " if q and (not limit or fig.get("at_quote")) else ""
     out += _hr("RR", est + h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
-    #: A MARKET'S RISK AT ITS CEILING (≤): what the Profile bounds. ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3
-    #: §1.6): a risk for this trade only, at most the max loss — the Profile's and the max in one gesture each
-    risk = ("≈ " if fig.get("at_quote") else "≤ " if est else "") + h(fig["risk"]) if fig.get("risk") else DASH
+    #: A MARKET'S RISK, ITS AMOUNT ALONE (Vincent, 2026-11-18: « possible de supprimer le ≤ dans le montant ici ? ça ne
+    #: sert à rien »). ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a risk for this trade only, at most
+    #: the max loss
+    risk = ("≈ " if fig.get("at_quote") else "") + h(fig["risk"]) if fig.get("risk") else DASH
     if fig.get("risk") or fig.get("forced") or fig.get("risk_max"):
         risk = (f'<button type="button" class="eb" data-sheet="oirisk" aria-expanded="false">{risk}<i>{CHEV}</i></button>'
                 + ui.sheet("oirisk", "Risk", risk_sheet(fig, d)))
@@ -658,14 +661,14 @@ def _usd(x, *, sign: bool = False) -> str:
 
 def _quote_lines(q: dict, m: dict, coin: str) -> dict:
     """A QUOTE'S LINES as the block shows them (§0octies): a limit at its price; a Market's RR at the book's estimate (≈),
-    its risk at the ceiling (≤) — its entry not shown; the size, the leverage."""
+    its risk, its amount alone (Vincent, 2026-11-18) — its entry not shown; the size, the leverage."""
     limit = m.get("kind") == "limit"
     lim, qty = D(str(q["limit_px"])), D(str(q["qty"]))
     est = D(str(q.get("book") or q["limit_px"]))
     at = lim if limit else est
     return {"Entry": ui.price_text(lim),
             "RR": ("" if limit else "≈ ") + _rr_text(at, m.get("stop"), m.get("target")),
-            "Risk": ("" if limit else "≤ ") + (_usd(q["risk_usd"]) if q.get("risk_usd") else "—"),
+            "Risk": (_usd(q["risk_usd"]) if q.get("risk_usd") else "—"),
             "Size": f"{qty.normalize():f} {ui.short(coin)} · {'' if limit else '≈ '}${(qty * at).quantize(D(1)):,}",
             "Leverage": f'{int(q["leverage"])}× isolated' if q.get("leverage") else "—"}
 
@@ -1025,6 +1028,10 @@ def side_summary(state: dict) -> str:
                        if q.get("qty") else DASH)
             out += _hr("Leverage", f'{h(q["leverage"])}× isolated' if q.get("leverage") else DASH)
             last = '<button type="button" class="go" aria-busy="true" disabled>Sending…</button>'
+            if state.get("signed"):
+                #: THE BUTTON CARRIES THE WAIT (Vincent, 2026-11-18: « Ça fait bricolage »): its spinner and its words,
+                #: no line of steps; its end said by the toasts (`ui.py`, the signed ticket's script)
+                last = f'<button type="button" class="go" aria-busy="true" disabled><span class="oisp"></span>{PLACING}</button>'
             if state.get("resume"):
                 #: A SIGNED ENTRY INTERRUPTED, ITS STOP AND TARGET RESTING (trading plan, lot L2; UX-B1, 11): removed
                 #: by « Continue »
@@ -1566,14 +1573,14 @@ document.addEventListener("click",function(e){var u=e.target.closest&&e.target.c
     var go=b.querySelector(".go:not([disabled])");if(go)go.focus({preventScroll:true});},0);});});
 //: THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a chip fills the amount; above the max loss Confirm says « Max $x »,
 //: greyed; Confirm keeps it for this trade — the Profile's amount clears it. Caught before the sheet closes
-function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=+i.value,m=i.dataset.max?+i.dataset.max:Infinity;
+function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=(window.oiNum||Number)(i.value),m=i.dataset.max?+i.dataset.max:Infinity;
   ok.disabled=!(v>0)||v>m;ok.textContent=v>m?"Max $"+(m%1===0?m.toLocaleString("en-US"):m.toFixed(2)):"Confirm";}
 document.addEventListener("input",function(e){if(e.target&&e.target.id==="oirk")rk(e.target);});
 document.addEventListener("click",function(e){if(!e.target.closest)return;var c=e.target.closest(".cpop [data-rk]");
   if(c){var i=document.getElementById("oirk");i.value=c.dataset.rk.replace(/[$,]/g,"");rk(i);e.preventDefault();
     e.stopPropagation();return;}
   if(e.target.closest(".cpop .rkok:not([disabled])")){var t=document.getElementById("oirk"),v=t.value.trim();
-    post({risk:(+v===+t.dataset.auto)?"":v});}
+    post({risk:((window.oiNum||Number)(v)===+t.dataset.auto)?"":v});}
   //: THE LEVERAGE SHEET: Confirm keeps it for this trade — the margin rule's clears it
   if(e.target.closest(".cpop .lvok:not([disabled])")){var f=document.getElementById("oilv"),n=+f.value;
     post({lev:(String(n)===f.dataset.auto)?"":String(n)});}},true);
@@ -1746,7 +1753,7 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
   function ref(){var j=ST.j||{};return key==="entry"?j.price:(j.ref||j.price);}
   function set(k){var j=ST.j||{},v=(j.set||{})[k];return v===undefined||v===null||v===""?null:v;}
   //: THE FIELD SAYS ITS PRICE'S DISTANCE, AND ITS RR ONCE THE TWO OTHER PRICES ARE SET, WHATEVER ITS SOURCE (R5)
-  function tag(){var v=i.value.trim();if(!v||!isFinite(+v)||!ST.j){tz.textContent="";i.style.paddingRight="";return;}
+  function tag(){var v=((window.oiPlain||String)(i.value)||"").trim();if(!v||!isFinite(+v)||!ST.j){tz.textContent="";i.style.paddingRight="";return;}
     var e=key==="entry"?v:(set("entry")||ST.j.price),rr=key==="entry"?rrw(v,set("stop"),set("target")):key==="stop"?rrw(e,v,set("target")):rrw(e,set("stop"),v);
     tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"");i.style.paddingRight=(tz.offsetWidth+28)+"px";}
   function chartName(o){return o.words.split(" · ").slice(0,2).join(" · ");}
@@ -1860,7 +1867,7 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
     if(M!==me||my!==asked||u!==unitWin()&&!phone)return;if(!L.querySelector(".oi-sk"))return;
     ST.j=j;ST.mi=0;ST.open=false;ST.folds={};
     //: THE PRICE SET, ITS ROW TICKED (its origin, the move it was taken on first)
-    var c=(j.chosen||{})[key];ST.sel=null;render();if(c&&i.value)ST.sel=ST.rows.filter(function(x){return x.o.words===c&&+x.o.price===+i.value;})[0]||null;
+    var c=(j.chosen||{})[key];ST.sel=null;render();if(c&&i.value)ST.sel=ST.rows.filter(function(x){return x.o.words===c&&+x.o.price===(window.oiNum||Number)(i.value);})[0]||null;
     if(ST.sel)render();})
     //: AN OLDER READ'S FAILURE NEVER TOUCHES THE WINDOW EITHER (GPT review of bad4cbd5: 1H failing late wrote « Not
     //: read » over 1D's read, whose levels were then ignored)
