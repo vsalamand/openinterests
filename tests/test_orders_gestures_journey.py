@@ -219,6 +219,27 @@ def test_close_position_keeps_closing_on_its_button_whatever_read_lands_meanwhil
     assert all(s.get("busy") for s in seen[:toast] if s.get("head") == "Long"), seen
 
 
+def test_close_position_says_closing_on_the_block_s_button_after_a_read_drawn_while_its_sheet_was_open(stack, browser):
+    """C6 again (scene S-A rehearsal, 2026-11-19: Confirm pressed, « Sending to Hyperliquid… » toasted, the block's « Close
+    position » unchanged): a position followed every five seconds (lot L5) is drawn again while the Close sheet is open —
+    the button the sheet was opened from replaced by an identical one. Its Confirm puts the wait on the button shown."""
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long")
+    exchange = stack.hl.exchange
+    stack.hl.exchange = lambda pl: (time.sleep(3), exchange(pl))[1]
+    p.click('#oiprep [data-go="close"]')
+    p.wait_for_selector(".wz .cl")
+    p.evaluate("window.__old = document.querySelector('#oiprep [data-go=\"close\"]')")
+    p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")     # the five seconds' read
+    p.wait_for_function("!window.__old.isConnected", timeout=10000)                               # drawn under the sheet
+    p.click(".wz .cl")
+    p.wait_for_function("(() => { const b = document.querySelector('#oiprep [data-go=\"close\"]'); return b && "
+                        "b.getAttribute('aria-busy') === 'true' && b.textContent === 'Closing…'; })()", timeout=5000)
+    _toasted(p, "Closed")
+
+
 def test_a_position_without_a_stop_is_said_on_every_page_its_set_stop_leading_to_it(stack, browser):
     """UX-B1 10c: « AVAX position has no stop » under the top bar of every page while it lasts, « Set stop » leading to
     the position's page, its stop's window open; on that page the banner without its button (« Set stop › » is on

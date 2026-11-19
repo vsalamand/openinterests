@@ -1234,7 +1234,12 @@ function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W
     '</button><button type="button" class="cl">Confirm</button></div></div>';
   if(t)W.querySelector(".wzc").appendChild(t.content.cloneNode(true));document.body.appendChild(W);
   W.querySelector(".scrim").onclick=W.querySelector(".x").onclick=W.querySelector(".no").onclick=function(){W.remove();};
-  W.querySelector(".cl").onclick=function(){W.remove();run(g,"close");};}
+  W.querySelector(".cl").onclick=function(){W.remove();run(shown(g),"close");};}
+//: THE BUTTON SHOWN, NEVER ONE DRAWN OVER (scene S-A rehearsal, 2026-11-19: Confirm pressed, the block's « Close position »
+//: unchanged): a position followed every five seconds (lot L5) is drawn again while its sheet is open, the button pressed
+//: replaced by its like — the wait goes on the one the block shows now, if any
+function shown(g){if(g.isConnected)return g;var k=g.dataset.go?'[data-go="'+g.dataset.go+'"]':g.dataset.wz?'[data-wz="'+g.dataset.wz+'"]':null;
+  return k&&document.querySelector("#oiprep[data-signed] "+k)||g;}
 //: THE PRICE CONFIRMED IN A WINDOW (`asset_page`, its `.pm`) of a trade signed here — caught before the window's own
 //: Confirm, which is the trader's. « SET STOP » (lot L3; UX-B1 10) on a position without one, its row's button carrying
 //: the wait; « MOVE STOP », « MOVE TARGET » on a position, « MODIFY ORDER » on the order on the book (lot L4): the
