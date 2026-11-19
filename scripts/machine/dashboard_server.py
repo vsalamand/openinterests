@@ -100,6 +100,11 @@ ACCOUNT_PAGE_PATH = "/api/page/account"
 _BY_SESSION = re.compile(r"portfolio(/journal)?(?:/index\.html)?|trade/(\d+(?:-[a-z0-9-]+)?)(?:/orders/\d+)?(?:/index\.html)?")
 
 
+#: NOTIFICATIONS' FILE (Testnet switch, lot B): the minute's, the trader's, for the trader's session; without a trader,
+#: the operator's rendered now by the strategy editor (`strategies.notifications_page.for_session`)
+NOTIFICATIONS_FILE = "profile/notifications/index.html"
+
+
 def by_session(site_file: str) -> "str | None":
     """The desk's address of an account page another account than the trader's gets its own of, or None."""
     m = _BY_SESSION.fullmatch(site_file.lower())
@@ -236,15 +241,16 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _strategy_page(self) -> bool:
+    def _strategy_page(self, path=None, served=(200, 404, 410)) -> bool:
         """The editor's answer for a page of Strategies, sent — its page, or its 410 / 404 that sends on (a strategy
         deleted, an archived one's Builder: never the minute's old file); False to serve the minute's file only when the
-        editor cannot answer (unreachable, slow past `STRATEGY_PAGE_TIMEOUT_S`, or failing)."""
+        editor cannot answer (unreachable, slow past `STRATEGY_PAGE_TIMEOUT_S`, or failing). `path`, the page asked
+        (the request's own by default); `served`, the statuses relayed."""
         from urllib.parse import quote
         try:
             c = http.client.HTTPConnection("127.0.0.1", self.strategies_port, timeout=STRATEGY_PAGE_TIMEOUT_S)
             #: WITH THE REQUEST'S SESSION (plan A2, lot L3): the editor renders the page for its account
-            c.request("GET", "/api/strategies/page?path=" + quote(re.split(r"[?#]", self.path, maxsplit=1)[0]),
+            c.request("GET", "/api/strategies/page?path=" + quote(path or re.split(r"[?#]", self.path, maxsplit=1)[0]),
                       headers={**self._relayed(("Cookie",)), MODE_HEADER: _mode()})
             r = c.getresponse()
             data = r.read()
@@ -252,7 +258,7 @@ class Handler(SimpleHTTPRequestHandler):
             return False
         #: ONLY A PAGE IS RELAYED (lot 4 review: an editor of before, still running while the dashboard restarts, answers
         #: this path a JSON 404 — never shown raw): anything but HTML, the minute's file
-        if r.status not in (200, 404, 410) or not (r.getheader("Content-Type") or "").startswith("text/html"):
+        if r.status not in served or not (r.getheader("Content-Type") or "").startswith("text/html"):
             return False
         if self._gzip_accepted() and len(data) > COMPRESS_ABOVE:
             data, extra = gzip.compress(data, 5), [("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")]
@@ -299,6 +305,12 @@ class Handler(SimpleHTTPRequestHandler):
             #: ANOTHER ACCOUNT'S OWN PAGE (Testnet switch, lot P2), the desk judging its session again
             self.path = own
             self._forward("GET")
+            return True
+        #: NOTIFICATIONS BY SESSION (Testnet switch, lot B): without a trader, the operator's rendered now by the strategy
+        #: editor, its page alone relayed — the editor refusing (with a trader, another account), down or failing, the
+        #: refusal below, as before
+        if (status == 403 and self.strategies_port and self._site_file().lower() == NOTIFICATIONS_FILE
+                and self._strategy_page("/profile/notifications/", served=(200,))):
             return True
         status = status if status in (401, 403) else 503
         #: FOR WANT OF A SESSION, THE PAGE'S FRAME AND THE CONNECT WINDOW (plan A5, lots L3 and L4; mockup UX-B1 22): the

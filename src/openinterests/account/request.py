@@ -10,7 +10,11 @@ static account page acts for, and whether its route answers it. Two modes, the s
 
 Never an address the page sends. Every route is of one kind: `MARKET` answers anyone (nothing of an account in it);
 `OWN` a signed-in account, on its own files only; `TRADER` only the account whose trader the service drives and whose
-store of strategies it is — no other account has one here until the beta's own (A3, A6)."""
+store of strategies it is — no other account has one here until the beta's own (A3, A6).
+
+NO TRADER (Testnet switch, lot B): `NO_TRADER_ENV` set to « 1 », in « session » mode only, says the trader's process is
+stopped — no account is the trader's: its routes refused to every account, every account on the signed path, the one its
+state names included. Unset, or « 0 »: the trader's account keeps today's path, byte for byte (mandate §6.7)."""
 from __future__ import annotations
 
 import os
@@ -25,6 +29,9 @@ SINGLE, SESSION = "single", "session"
 #: session is how a request finds its account
 STORE_ENV, STORE_FILE = "OI_SESSION_STORE", "account-sessions.json"
 MARKET, OWN, TRADER = "market", "own", "trader"
+#: NO ACCOUNT IS THE TRADER'S (Testnet switch, lot B): « 1 » on, unset or « 0 » off — set by the switch's deployment beside
+#: `OI_ACCOUNT_MODE=session`, on the decisions service and the strategy editor, once the trader's process is stopped
+NO_TRADER_ENV = "OI_NO_TRADER"
 #: THE MODE THE DASHBOARD FORWARDS IN, said on every request it forwards (Codex adversarial review of 0e99963f): a
 #: service in another mode refuses it, 409, before anything is read or written — never a « session » gate in front of a
 #: « single » service that answers the configured account to whoever asks
@@ -38,7 +45,23 @@ def mode() -> str:
     got = os.environ.get(MODE_ENV) or SINGLE
     if got not in (SINGLE, SESSION):
         raise ValueError(f"{MODE_ENV}={got!r}: {SINGLE} or {SESSION} only")
+    #: NO TRADER IN « SINGLE » MODE, whose one account is the trader's: a misconfiguration, refused as a misspelling
+    if _no_trader_said() and got != SESSION:
+        raise ValueError(f"{NO_TRADER_ENV}=1 in {SESSION} mode only")
     return got
+
+
+def _no_trader_said() -> bool:
+    """`NO_TRADER_ENV` as said: « 1 » on, unset, empty or « 0 » off; any other value refused — never read as either."""
+    got = os.environ.get(NO_TRADER_ENV) or "0"
+    if got not in ("0", "1"):
+        raise ValueError(f"{NO_TRADER_ENV}={got!r}: 1 or 0 only")
+    return got == "1"
+
+
+def no_trader() -> bool:
+    """WHETHER NO ACCOUNT IS THE TRADER'S HERE (Testnet switch, lot B): said, in « session » mode."""
+    return mode() == SESSION and _no_trader_said()
 
 
 def store(root) -> sessions.SessionStore:
@@ -46,14 +69,17 @@ def store(root) -> sessions.SessionStore:
 
 
 def trader(root) -> "str | None":
-    """The account whose trader and strategies this service holds, lower-cased."""
+    """The account whose trader and strategies this service holds, lower-cased — none without a trader (`no_trader`)."""
+    if no_trader():
+        return None
     from openinterests.research.momentum_breakout.account_files import configured
     got = configured(root)
     return got.lower() if isinstance(got, str) and got else None
 
 
 def is_trader(who, root) -> bool:
-    """Whether `who` is the account whose trader and strategies this service holds — always, in « single » mode."""
+    """Whether `who` is the account whose trader and strategies this service holds — always, in « single » mode; never
+    without a trader (`no_trader`)."""
     return mode() == SINGLE or (isinstance(who, str) and who.lower() == trader(root))
 
 
