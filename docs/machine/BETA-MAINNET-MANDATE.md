@@ -32,6 +32,14 @@ signature encore valide reste explicitement dite, avec la portée des preuves ac
 changent ; la revue de sécurité qui l'a motivé : `openinterests-reviews/57-beta-mainnet-cadrage/trading/REVUE-SECURITE-FABLE-2026-11-18.md`
 (I2).*
 
+*Amendement 3.5 du 2026-11-19, **à ratifier par Vincent** — ses décisions du jour, écrites avec ses mots ; le détail
+est au §1 quater. **Les deux modes de compte, standard et unifié, restent servis, comme le §8 le dit** : l'exclusion
+des comptes standard à l'ouverture, acceptée le 2026-11-18 dans un lot de propositions, est retirée ; l'application ne
+change aucun mode de compte. Renew toujours visible ; tous les ordres ouverts du compte affichés, ceux passés sur
+Hyperliquid compris ; la ligne « Orders, fills, protections, alerts · Immediate » retirée ; les protections acceptées
+par Hyperliquid restent actives en l'absence de l'utilisateur (§6.7). Le §13 dit ce qui est désormais observé, et ses
+limites. **Aucune acceptation des risques Mainnet.***
+
 *Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
 l'historique Git de ce fichier), dont elle garde les parcours, les stratégies, l'adresse publique et les portes, et
 dont elle change l'architecture, la signature, les ordres, la capacité et le budget. Sources : l'étude
@@ -81,6 +89,50 @@ aucune clé et ne décide rien en son absence. La bêta sert à valider la deman
 | *(2026-11-16, UX-B1)* « On arrive sur la page market avec les colonnes » — Markets, pas Strategies › Ideas | §0, §3, §9.1, §1 bis |
 | *(2026-11-16, UX-B1)* Les 14 décisions de la première itération : « OK, c'est bon, je valide » ; dont aucun quota visible et l'aide de la limite réduite à une ligne | §1 bis |
 | *(2026-11-16)* « ok pour wagmi » : notre propre fenêtre de connexion, les wallets du navigateur ; WalletConnect et Privy restent hors de la bêta | §2, §5, §1 bis |
+
+## 1 quater · Amendement 3.5 (2026-11-19)
+
+Décisions de Vincent du 2026-11-19. Chaque point remplace le passage qu'il nomme ; là où un passage plus bas dit autre
+chose, ce paragraphe prévaut. Vincent : « Je retiens Renew toujours visible, l'affichage de tous les ordres ouverts du
+compte, y compris ceux passés sur Hyperliquid, et le retrait de la ligne "Orders, fills, protections, alerts ·
+Immediate". Actualise le mandat avec les observations acquises et leurs limites, ainsi que le raccord sur les comptes
+unifiés seulement. »
+
+1. **Les deux modes de compte restent servis** (§8, §11.3). Vincent : « Pour un utilisateur ayant déjà un compte
+   Hyperliquid standard, pourquoi imposer le passage en mode unifié ? […] Le mandat prévoit encore les deux modes […] Je
+   privilégie la compatibilité avec le compte existant, sauf raison valable démontrée. Ne change aucun mode de compte
+   automatiquement. » **Le raccord.** « Comptes unifiés seulement à l'ouverture » venait de la proposition
+   « accélérer » du coordinateur, le 2026-11-18 : elle appelait « le mode standard » le lot L7 du plan du trading,
+   prévu pour adapter le produit au mode unifié et vérifier les deux modes (`trading/PLAN.md`, poste « Mode unifié »
+   et lot L7), et proposait de le reporter après l'ouverture, les comptes standard exclus jusque-là ; Vincent a accepté le lot entier (« ok j'accept tout sauf le report de la réorganisation du
+   code »). Ce mandat n'a jamais été amendé en ce sens, et le code n'a jamais construit l'exclusion. Aucune raison
+   technique ne la porte : la marge libre du chemin signé se lit déjà selon le mode (§8). **Cette exclusion est
+   retirée** ; l'application ne change le mode d'aucun compte, celui de Vincent compris, qui est en mode standard. Ce
+   qui reste à faire et à prouver est au §8.
+2. **« Renew » toujours visible** (§5, « Expiration et révocation dans le parcours » ; maquette 12 de UX-B1). Settings
+   montre « Trading · Enabled until … » et « Renew » tant que le trading est activé, pas seulement à l'approche de la
+   fin ; « Renew » refait « Enable trading ». Remplace « à son approche, « Enable trading » la renouvelle ».
+3. **Tous les ordres ouverts du compte sont affichés**, y compris ceux passés directement sur Hyperliquid (§3
+   parcours 6, §6.5) : Portfolio et la liste des positions les montrent tels que Hyperliquid les liste. Ce que l'écran
+   dit de leur protection reste la règle du §6.5 : sans lien relu, « protection non confirmée », jamais « Protected ».
+4. **La ligne « Orders, fills, protections, alerts · Immediate » de Notifications est retirée** à la bascule du
+   Testnet : sans négociant, aucun message de remplissage n'est plus envoyé (§6.7, dernière ligne), et la ligne
+   deviendrait fausse (décision 13 de `BASCULE-TESTNET.md`).
+5. **Les protections acceptées par Hyperliquid restent actives en l'absence de l'utilisateur** (§6.7, §7). Le stop et
+   la Target de la position sont tenus par Hyperliquid et ferment la position à leur déclenchement, page fermée et
+   serveur arrêté compris. Ce que l'on perd, ce sont **les actions correctives que notre serveur faisait seul** : le
+   retrait d'une limite, la fermeture d'urgence, la réparation d'une protection, la fermeture préventive. Le §6.7 est
+   corrigé en ce sens ; rien d'autre n'y change.
+6. **Le §13 est mis à jour** avec ce qui est observé depuis le 2026-11-16 — la première porte d'essais signés, les
+   scènes L1 à L4, les délais mesurés, la revue de sécurité — et les limites de chaque observation. La phrase du §5
+   « établi pour un ordre seulement » rejoint l'observation S6 (une signature d'annulation, de modification ou de levier
+   refusée après son échéance) que l'amendement 3.4 citait déjà.
+7. **Aucune acceptation des risques Mainnet.** Vincent : « Aucune acceptation des risques Mainnet à ce stade. » Le
+   fichier des risques (`57-beta-mainnet-cadrage/RISQUES-A-ACCEPTER-MAINNET.md`) reste à décider, ligne par ligne ; la
+   porte « Acceptation du risque Mainnet » du §12 est inchangée.
+
+Rien de ce paragraphe n'autorise un essai signé, un ordre Mainnet, un changement de `deploy/` ni une ouverture : ils
+gardent leur GO distinct.
 
 ## 1 ter · Amendement 3.3 (2026-11-17)
 
@@ -390,9 +442,9 @@ ni ne transfère vers une autre adresse ; seul le wallet principal la remplace. 
 - **Le signataire borne ce qu'il signe** : seulement un ordre, une annulation, une modification ou un levier ;
   seulement si notre serveur confirme une session vivante ; toujours avec une échéance à trente secondes au plus de
   sa propre horloge, que la page ne peut ni choisir ni omettre, et un numéro d'ordre du moment. Que Hyperliquid
-  refuse une action postée après son échéance est **établi pour un ordre seulement** ; pour une annulation, une
-  modification et un levier, c'est à établir à la première porte d'essais, type par type. Si l'un ne la respecte pas,
-  la décision revient à Vincent : ce type-là garderait une signature utilisable après la déconnexion.
+  refuse une action postée après son échéance est établi pour les cinq types, une observation chacun : l'ordre
+  (faisabilité), l'annulation, l'annulation par `cloid`, la modification et le levier (première porte d'essais
+  signés, S6, 2026-11-17 ; amendement 3.5).
 - **Le navigateur ne signe pas à l'aveugle — un contrôle de cohérence technique, qui n'est pas le consentement**
   (amendement 3.4) : le signataire recalcule lui-même le hachage de l'action reçue et vérifie qu'elle porte le marché,
   le sens, la taille, les prix et « réduction seule » du résumé que notre serveur a remis à la page en la préparant,
@@ -407,8 +459,8 @@ ni ne transfère vers une autre adresse ; seul le wallet principal la remplace. 
   ordre (faisabilité) et, une observation chacun, pour une annulation, une annulation par `cloid`, une modification et
   un levier (première porte d'essais signés, 2026-11-17, S6) ; nos contrôles au relais protègent le chemin de nos pages, pas une
   signature sortie de la page ; pendant ce temps, l'étape reste réservée jusqu'à son échéance et sa relecture.
-- **Expiration et révocation dans le parcours** (Vincent) : Settings montre la date de fin de l'autorisation ; à son
-  approche, « Enable trading » la renouvelle. Trois gestes jamais confondus : **se déconnecter** ferme la session ;
+- **Expiration et révocation dans le parcours** (Vincent) : Settings montre la date de fin de l'autorisation et
+  « Renew », **toujours visible** tant que le trading est activé, qui refait « Enable trading » (amendement 3.5). Trois gestes jamais confondus : **se déconnecter** ferme la session ;
   **effacer la clé** de ce navigateur ne la révoque pas ; **révoquer** est une signature du wallet principal, le seul
   arrêt effectif. « Disable trading » fait les trois ; « Revoke on Hyperliquid ↗ » reste à l'écran dans tous les états.
 - **Une interface, deux wallets** : le wallet principal n'est appelé qu'à deux endroits — prouver l'adresse à la
@@ -568,7 +620,9 @@ sans position, ou attachée à un ordre incomplet ;
 **déclenchée** ; **quantité effectivement sortie**, lue sur les remplissages de l'ordre lui-même. Quand le lien manque
 — ordre passé ailleurs, lecture en échec —, « protection non confirmée », jamais « Protected ». Le calcul
 d'aujourd'hui (`trades.covered`) additionne les stops listés sans regarder s'ils attendent : il est refait. Une
-position sans stop actif est dite « Not protected » et propose le geste.
+position sans stop actif est dite « Not protected » et propose le geste. **Tous les ordres ouverts du compte sont
+affichés** — dans Portfolio et la liste des positions —, ceux passés directement sur Hyperliquid compris, tels que
+Hyperliquid les liste ; leurs protections suivent la règle de ce paragraphe (amendement 3.5).
 
 ### 6.6 Un geste à la fois, et l'arrêt des entrées
 
@@ -584,13 +638,18 @@ suivante, pas avant.
 
 ### 6.7 Ce que l'on perd par rapport à aujourd'hui
 
+**Ce qui reste actif en l'absence de l'utilisateur** (amendement 3.5) : les protections que Hyperliquid a acceptées —
+le stop et la Target de la position — restent au carnet de Hyperliquid et ferment la position à leur déclenchement,
+page fermée et serveur arrêté compris. Ce que l'on perd, ce sont **les actions correctives que notre serveur faisait
+seul** :
+
 | Aujourd'hui, notre serveur… | Dans la bêta | Ce que l'utilisateur perd |
 |---|---|---|
 | retire un ordre limite quand son idée se termine, que sa validité passe ou que le prix a touché la Target avant le remplissage | L'ordre reste au carnet ; présent, la page l'annonce et l'annule sur son geste | **La perte de fond** : absent, l'ordre peut se remplir après la fin de son idée — avec ses protections |
 | repose la Target en limite au carnet | Prise de profit tenue par Hyperliquid ; au marché, ou à cours limité si la porte d'essais l'établit et que Vincent le décide (§2) | Au marché : le prix exact et les frais de teneur de la Target |
-| referme d'urgence si le stop est franchi sans sortie complète, répare une protection absente | Rien en son absence ; geste proposé à son retour | Une quantité exposée jusqu'à son retour ; la perte peut dépasser le risque calculé |
+| referme d'urgence si le stop est franchi sans sortie complète, répare une protection absente | Aucune correction en son absence — les protections acceptées, elles, agissent ; geste proposé à son retour | Une quantité exposée jusqu'à son retour ; la perte peut dépasser le risque calculé |
 | contrôle la marge après le remplissage | Avant l'envoi ; liquidation native, marge isolée | La fermeture préventive après un glissement |
-| envoie des messages Telegram sur les remplissages (compte de Vincent) | Le journal est rapproché à l'heure | L'immédiateté, page fermée |
+| envoie des messages Telegram sur les remplissages (compte de Vincent) | Le journal est rapproché à l'heure ; la ligne « Orders, fills, protections, alerts · Immediate » de Notifications est retirée à la bascule (amendement 3.5) | L'immédiateté, page fermée |
 
 **Le compte de Vincent.** Le négociant actuel continue de servir son compte Testnet tant que le chemin signé n'a pas
 passé ses preuves ; il n'est ni étendu ni supprimé. Vincent décide ensuite d'y basculer son compte.
@@ -607,22 +666,39 @@ passé ses preuves ; il n'est ni étendu ni supprimé. Vincent décide ensuite d
 Les valeurs se fixent à UX-B1 et se mesurent (§11.4) ; mesuré par la session de construction le 2026-11-16 sur
 Mainnet : lectures d'ouverture 683 ms en médiane, vue du bloc seul 122 ms (`66-rapidite-lots/mesures/`).
 
-## 8 · Le mode unifié
+## 8 · Le mode unifié, et le mode standard
 
 Les comptes neufs sont en mode unifié (constaté sur les deux comptes dédiés du 2026-11-16) ; tous les essais de
-faisabilité y ont tourné, l'ordre signé du navigateur compris. Le code n'admet aujourd'hui que le mode standard et
-« sans choix » (`probe_pilot.ACCOUNT_MODES`). L'utilisateur ne change pas le mode de son compte ; les deux modes sont
-servis.
+faisabilité, la première porte d'essais signés et les scènes L1 à L4 y ont tourné. Un compte plus ancien peut être en
+mode standard — celui de Vincent l'est, sur Testnet (`userAbstraction` lu « disabled ») comme sur Mainnet (« default »,
+`probe_pilot.py`, le commentaire de `ACCOUNT_MODES`). **L'utilisateur ne change pas le mode de son compte ; les deux
+modes sont servis ; l'application ne change aucun mode de compte** (amendement 3.5 : l'exclusion des comptes standard à
+l'ouverture, acceptée le 2026-11-18, est retirée).
+
+**Ce qui existe sur `main`.** Le négociant d'aujourd'hui n'admet que le mode standard et « sans choix »
+(`probe_pilot.ACCOUNT_MODES`). Le chemin signé lit la marge libre selon le mode (`orders/relay.py`, `Trading.free`) :
+en unifié, l'USDC disponible du solde spot (`tokenToAvailableAfterMaintenance`) ; en standard (« disabled ») ou sans
+choix (« default »), le `withdrawable` des perpétuels ; portfolio margin refusé. Le ticket d'un compte signé s'en sert
+(`web_decide.py`, `Desk._quote_inputs`). Aucun blocage technique n'écarte donc un compte standard ; ce qui manque est
+une preuve, et deux points ci-dessous.
 
 | Sujet | À adapter | À vérifier (§11.3) |
 |---|---|---|
-| Solde | La valeur du compte (`market.py`, Portfolio, puce) lit le bon état selon le mode | Égale à celle de Hyperliquid, compte avec position |
-| Marge libre | La préparation côté serveur, `l4/service.py` à la cotation (« Insufficient margin »), `trades.py` (« usable ») | Un ordre au plus juste passe ; un ordre trop grand est refusé avec sa raison |
-| Liquidation | Rien de prévu : la règle « liquidation au-delà du stop » porte sur la marge isolée | Notre prix calculé égale celui de l'exchange sur une position isolée d'un compte unifié |
-| Ordres | Marge isolée, protections attachées, modification : inchangés en principe | Le parcours complet sur un compte dédié unifié ; la limite de 50 000 actions par jour de ce mode |
-| Porte de retrait | Aucune lecture de solde : inchangée | Le refus du retrait par l'agent sur un compte unifié |
+| Solde | La valeur du compte (`market.py`, Portfolio, puce) lit le bon état selon le mode. **Pas encore fait** : l'état du compte (`market.py:311`) et les soldes par dex de Portfolio (`trades.py:242`) lisent `marginSummary.accountValue` des perpétuels dans les deux modes — la tête de Portfolio, elle, lit `accountValueHistory`, perpétuels et spot ; en unifié, l'état des perpétuels n'est pas la mesure du compte (lecture de la documentation consignée dans `probe_pilot.py`) : ces valeurs peuvent différer de celle du compte | Égale à celle de Hyperliquid, compte avec position, **dans chaque mode** |
+| Marge libre | Fait pour le chemin signé (`Trading.free`, ci-dessus) ; reste la cotation du négociant (`l4/service.py`, « Insufficient margin ») et `trades.py` (« usable »), qui lisent `withdrawable` | Un ordre au plus juste passe ; un ordre trop grand est refusé avec sa raison |
+| Liquidation | Rien de prévu : la règle « liquidation au-delà du stop » porte sur la marge isolée | Notre prix calculé égale celui de l'exchange sur une position isolée, dans chaque mode |
+| Ordres | Marge isolée, protections attachées, modification : inchangés en principe | Le parcours complet sur un compte dédié de chaque mode ; la limite de 50 000 actions par jour du mode unifié (le mode standard n'en a pas, documentation de Hyperliquid) |
+| Porte de retrait | Aucune lecture de solde : inchangée | Le refus du retrait par l'agent, dans chaque mode (observé sur un compte unifié, S0) |
+| Marchés HIP-3 (perpétuels ouverts par des tiers, chacun sur son propre « dex ») | En mode standard, chaque dex a sa marge et son solde (« separate DEX balances », [documentation des modes de compte](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/account-abstraction-modes) ; « independent margining », [HIP-3](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals)) : le ticket du lot HIP-3 (PR #1423, ouverte) se dimensionne sur le `withdrawable` de ce dex et dit « Insufficient margin » s'il est vide. Y porter de l'USDC est un transfert : Hyperliquid documente une forme signable par un agent, vers la même adresse seulement (`agentSendAsset`, [exchange endpoint](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint)), mais notre signataire ne signe que l'ordre, l'annulation, la modification et le levier : l'utilisateur fait ce transfert dans l'app de Hyperliquid. En unifié, un seul solde USDC sert les perpétuels de Hyperliquid et ceux d'un dex nommé par la documentation (« XYZ perps ») ; que cela vaille pour tout dex HIP-3 est une déduction | Un ordre HIP-3 sur un compte standard, sans puis avec USDC sur ce dex ; si l'app de Hyperliquid déplace elle-même ce solde en mode standard : non vérifié |
 
-Portfolio margin est refusé avec sa raison.
+Portfolio margin est refusé avec sa raison. Le mode « DEX abstraction », abandonné par Hyperliquid (documentation des
+modes de compte), n'est pas un mode servi : le contrôle préalable de la bascule le refuse (PR #1426) ; le relais le lit
+aujourd'hui comme un compte standard — à aligner au lot L7.
+
+**Ce qui reste à prouver pour le mode standard** : (1) les cinq vérifications ci-dessus par le chemin signé, sur un
+compte dédié en mode standard que Vincent nomme — D1 et D2 sont unifiés ; le GO du 2026-11-18 prévoit déjà ce compte,
+nommé avant sa scène ; (2) un marché HIP-3 sur ce compte, avec la limite dite plus haut ; (3) en mode unifié, la valeur
+du compte affichée (ligne « Solde »).
 
 ## 9 · L'adresse publique, la machine, l'exploitation
 
@@ -805,7 +881,8 @@ scripts sont jetables.
    HTTPS, et sur Chromium, Firefox et Safari : extraction depuis une page compromise, types d'action refusés, arrêt à
    la fin de session — la reconnexion exigeant une signature du wallet —, échéance bornée, signature gardée refusée
    après son échéance. Le cas du serveur compromis est dit, pas défendu.
-3. **Mode unifié.** Les cinq vérifications du §8 sur un compte unifié et sur un compte standard.
+3. **Mode unifié et mode standard.** Les vérifications du §8 sur un compte unifié et sur un compte standard, par le
+   chemin signé ; la valeur du compte affichée dans chaque mode ; un marché HIP-3 sur un compte standard (amendement 3.5).
 4. **Charge simulée**, sur une machine isolée de la taille du VPS, sans clé ni ordre réel : un faux Hyperliquid qui
    applique ses plafonds, des latences, des erreurs, des remplissages partiels et des issues incertaines ; cent comptes
    simulés ; vingt confirmations dans la même seconde pendant que d'autres comptes ferment et protègent, le rendu de la
@@ -843,7 +920,7 @@ scripts sont jetables.
 9. **Les preuves Mainnet.** Rien de ce mandat n'a été observé sur Mainnet. Avant l'ouverture, chacune à sa porte :
    « Enable trading » depuis un wallet de navigateur sur le vrai nom ; l'entrée immédiate et ses protections, une
    limite et ses protections de position, la gestion et la clôture — le trade de Vincent par la page publique ; le
-   solde et la liquidation d'un compte unifié réel ; une idée sur un marché que Testnet ne traite pas ; la campagne
+   solde et la liquidation d'un compte unifié réel et d'un compte standard réel (amendement 3.5) ; une idée sur un marché que Testnet ne traite pas ; la campagne
    complète de mutations. Ce qui ne peut pas être prouvé avant est écrit dans le risque à accepter.
 
 ## 12 · Les portes
@@ -865,19 +942,89 @@ scripts sont jetables.
 
 ## 13 · Limites observées, et ce qui reste non vérifié
 
-- **La faisabilité** : Testnet seul ; deux marchés (ETH, SUI) ; des ordres de 11 à 17 $ ; **une observation par
-  question** ; des comptes en mode unifié ; un seul navigateur, des ports locaux. Sept rapports sur dix-neuf écartés
-  pour des défauts de scénario, listés au bilan. Les trois agents d'essai expirent le 2026-11-23.
-- **Non observé** : le reste d'une limite se remplissant après un retour à zéro ; un stop ou une prise de profit de
-  position franchis avant tout remplissage ; un stop de position posé seul ; une prise de profit attachée seule ; un
-  stop déclenché sans liquidité ; qu'une protection attachée modifiée reste en attente ; l'échéance d'une signature
-  d'annulation, de modification ou de levier ; une entrée immédiate précédée de ses protections de position.
+*Mis à jour par l'amendement 3.5 (2026-11-19). Chaque observation dit quoi, où, quand, et sa limite. Dossiers cités
+sous `openinterests-reviews/57-beta-mainnet-cadrage/`.*
+
+**Limites communes à tout ce qui suit** : Testnet seulement ; les comptes dédiés D1 et D2, **tous deux en mode
+unifié** — aucun compte standard n'a encore tradé par le chemin signé ; ETH et SUI (faisabilité), ETH (porte
+d'essais), AVAX (scènes), aucun marché HIP-3 ; **une observation par question** ; un seul navigateur, des ports locaux
+de ce Mac (`localhost`), ni vrai nom ni HTTPS ; depuis la faisabilité, aucun remplissage partiel tenu. Rien sur
+Mainnet.
+
+### Ce qui est observé
+
+- **La faisabilité** (2026-11-16, `faisabilite/BILAN-FINAL.md`) : deux marchés (ETH, SUI) ; des ordres de 11 à 17 $ ;
+  scripts jetables. Sept rapports sur dix-neuf écartés pour des défauts de scénario, listés au bilan. Ses agents d'essai
+  sont retirés (relu le 2026-11-18).
+- **La première porte d'essais signés** (2026-11-17, 20:03 – 20:17 UTC, `porte-essais-signes/BILAN.md`, 34 ordres) :
+  l'agent d'un compte unifié **ne peut pas retirer** (S0) ; un **stop de position seul est accepté à plat** et, provoqué,
+  vend exactement la part tenue (S1) ; une **prise de profit attachée seule** à une limite est acceptée — l'acceptation
+  seulement (S2) ; **l'échéance est respectée** par l'annulation, l'annulation par `cloid`, la modification et le levier
+  (S6) — avec l'ordre de la faisabilité, les cinq types du signataire ; un ordre de moins de 10 $ est refusé. *Limite
+  propre* : la signature venait du SDK officiel, pas du navigateur ; ETH seulement.
+- **Scène L1, « Enable trading »** (2026-11-18 ≈ 09:44 UTC, D2, tête `1d4cff64` de #1397, `trading/SCENE-L1.md`) :
+  l'approbation de l'agent nommé, signée par le wallet de Vincent sur la chaîne de sa session, est acceptée
+  (`validUntil` ≈ 180 jours) ; une première action, le levier, signée par la clé du navigateur et relayée ; aucune
+  seconde fenêtre de wallet.
+- **Scène L2, l'entrée immédiate puis « Close »** (≈ 10:29 UTC, D2, AVAX, tête `86c2c682` de #1407,
+  `trading/SCENE-L2.md`) : le stop et la Target de la position posés puis l'entrée `Ioc` — 1,74 AVAX, marge isolée
+  10× ; « Close » ramène D2 à plat, stop et Target retirés (preuve à plat à 10:31 UTC) ; aucune fenêtre de wallet.
+- **Scène L3 + L4, la limite et les gestes de gestion** (après-midi, D2, AVAX, tête `5d8be35f` de #1412,
+  `trading/SCENE-L3.md`) : une limite avec le stop de position seul et sa Target attachée, relus chez Hyperliquid ;
+  « Modify order » — stop éloigné, stop rapproché (taille recalculée au risque confirmé), Entry — conforme ; une entrée
+  immédiate dont le stop est retiré dans l'app de Hyperliquid : « Set stop › » sur la position, « New orders paused » sur
+  un autre marché ; « Set stop », « Move stop », « Move target » ; « Reduce » refusé sous les 10 $ de Hyperliquid ;
+  « Close » ; D2 à plat. **Six défauts relevés par Vincent** (un état dépassé redessiné, « Closing… » absent, la fenêtre
+  de prix ouverte pendant l'attente, la lenteur, « New orders paused » peu visible, une Target modifiée absente de
+  l'historique), corrigés dans #1410 et #1412 avant leur merge, tests d'abord ; le sixième est expliqué : le geste a été
+  refusé à l'appui, rien n'est parti — sa raison n'avait pas été journalisée, elle l'est désormais.
+- **Les délais mesurés** (2026-11-18 ≈ 19:50 UTC, D2, AVAX, après le correctif de rapidité `00b79897` ; journal
+  `orders timing` du service, extrait dans `trading/reports/timing-2026-11-18.log`) : de l'appui à l'état final, une
+  limite **3,9 s**, « Modify order » sur le stop (trois actions signées) **5,1 s**, une annulation **4,2 s**. Chaque
+  envoi à Hyperliquid prend **≈ 0,93 – 1,02 s** — c'est le temps de Hyperliquid, pas le nôtre ; chaque lot de lectures
+  ≈ 0,25 – 0,47 s. *Limite* : une mesure par geste, Testnet, depuis ce Mac.
+- **La revue de sécurité indépendante** (Fable, 2026-11-18, `trading/REVUE-SECURITE-FABLE-2026-11-18.md`) : aucun
+  bloquant ; quatre points importants — les contrôles d'une entrée contournables par des préparations répétées (I1),
+  « vérifié contre l'écran » non tenu (I2), l'agent d'un script approuvé à la place du nôtre (I3), deux réglages de
+  réseau jamais comparés (I4) — et quatre mineurs, fermés par #1417 ; I2 est dit tel qu'il est par l'amendement 3.4.
+  *Non vérifié par elle* : le comportement de Hyperliquid sur un `cloid` réutilisé ; le signataire sur de vrais noms en
+  HTTPS, Firefox et Safari ; la politique de contenu appliquée (lot L6, PR #1425, ouverte) ; le paquet du signataire
+  non reconstruit depuis ses sources.
+
+### Ce qui n'est pas observé
+
+Les scénarios de la porte restés sans observation sont clos sans nouveau montage, sur décision de Vincent
+(2026-11-17, 20:35 UTC : « Clôture les scénarios dont les tentatives sont épuisées, sans nouveau montage ») : sur
+Testnet, des robots prennent tout ordre posé dans l'écart, et ni la porte ni les scènes n'ont pu tenir un remplissage
+partiel.
+
+- **Les remplissages partiels sur le code du produit** — la faisabilité en a tenu (§6.2, §6.3), pas la porte ni les
+  scènes : le stop seul sur un partiel (S1) ; la Target attachée en attente pendant un partiel,
+  son déplacement, son déclenchement à l'ordre complet (S2) ; l'écran 09 ; « Move stop » et « Reduce » refusés pendant
+  un partiel — tenus par les tests sur le faux Hyperliquid et la campagne L9 (la campagne Testnet du §11.5), pas vus.
+- Le reste d'une limite rempli après un retour à zéro (S5, cas 2 du §6.3) ; un stop puis une prise de profit de position
+  franchis à plat, puis l'entrée remplie (S4 a et b ; cas 3) ; stop et prise de profit de position posés à plat puis une
+  entrée immédiate **partielle** (S7) ; un stop déclenché sans liquidité (cas 4) ; qu'une protection attachée modifiée
+  reste en attente.
+- La prise de profit à cours limité (S3) : non construite — la Target est au marché (Vincent, 2026-11-17).
+- Un « Reduce » réussi : sous le plafond de 20 $ du GO, toute part laisse moins de 10 $.
+- Une séquence interrompue navigateur fermé (écran 11) : tenue par les tests, pas attrapée à la main.
+- **Un compte standard** par le chemin signé ; **un marché HIP-3** (PR #1423, ouverte) ; la valeur du compte affichée
+  en mode unifié (§8).
+
+**Une correction du bilan de la porte.** `porte-essais-signes/BILAN.md` §4 dit les cas 2 et 3 du §6.3 « déjà nommés à
+l'écran ». Seul le cas 2 l'est (amendement 3.2, point 3). Le cas 3 — S4a, un stop de position franchi à plat puis
+l'entrée remplie — n'a **rien à l'écran**, par décision de Vincent (GO du 2026-11-18, point 3) ; il est au fichier des
+risques, à décider.
+
+### Ce qui n'est ni mesuré ni vérifié
+
 - **Non mesuré** : le calcul d'un jugement de stratégie, le coût d'un « Check » du Builder, donc le nombre de
   stratégies actives et de vérifications que la machine tient ; l'estimation des stratégies personnelles vient d'un
   relevé d'agent classé par taille, non relu ligne à ligne.
-- **Non vérifié** : que l'API de Hyperliquid reste ouverte aux navigateurs ; que le wallet créé par Privy remplisse les
-  deux signatures du §5 sans son interface React ; la capacité, objet de la charge simulée ; la disponibilité et le
-  prix d'un nom ; la restauration ; tout Mainnet.
+- **Non vérifié** : que l'API de Hyperliquid reste ouverte aux navigateurs ; le signataire sur de vrais noms, Firefox
+  et Safari (lot L10) ; que le wallet créé par Privy remplisse les deux signatures du §5 sans son interface React ; la
+  capacité, objet de la charge simulée ; la disponibilité et le prix d'un nom ; la restauration ; tout Mainnet.
 - Les fourchettes de lignes sont des estimations par postes.
 - ETH et SUI restent « indéterminés » sur le compte Testnet de Vincent depuis le 2026-11-12, sans effet sur ce mandat.
 
