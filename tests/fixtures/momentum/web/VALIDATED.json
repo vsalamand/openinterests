@@ -819,5 +819,16 @@
   "from": "PR #1414, /index.html → /markets/",
   "head": "79c605ce",
   "status": "validated by Vincent, 2026-11-18"
+ },
+ "scene-s-a-l5-2026-11-19": {
+  "at": "2026-11-19",
+  "by": "Vincent",
+  "words": "« ok pour tout »",
+  "pages": [
+   "portfolio-risk-set"
+  ],
+  "from": "scene S-A 2026-11-19, MOTS-DE-VINCENT.md — PR #1421 (L5): the asset page's references (its reads by the browser, the title's word after a gesture) and Set my risk's daily swing to the cent",
+  "head": "b760d20f",
+  "status": "validated by Vincent, 2026-11-19"
  }
 }
