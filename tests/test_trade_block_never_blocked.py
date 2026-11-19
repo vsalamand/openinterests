@@ -13,7 +13,9 @@ from __future__ import annotations
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import margin as mg, profile, quotes, testnet as tn
+from openinterests.research.momentum_breakout import margin as mg, profile
+from openinterests.orders import quotes
+from openinterests.orders import sizing
 from tests.test_asset_page import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from tests.account_scene import mine
@@ -158,10 +160,10 @@ def test_without_a_capital_the_sealed_size_is_the_risk_s_at_the_price_prepared(t
                      target="103000", now_ms=1)
     m["forced_risk_usd"] = "300"
     p = profile.attach(tmp_path, recs.as_plan(m), now_ms=1)
-    assert p["risk_budget"]["allocated_usd"] is None and tn.allocated(p) is None
+    assert p["risk_budget"]["allocated_usd"] is None and sizing.allocated(p) is None
     #: 300 / (100 000 − 99 000): $30 000 of BTC, no capital to cap it
-    assert tn.size_at(p, D("100000"), 5) == (D("0.3"), "")
-    cap = tn.quantity_cap(p, 5)
+    assert sizing.size_at(p, D("100000"), 5) == (D("0.3"), "")
+    cap = sizing.quantity_cap(p, 5)
     assert cap == D("0.3")
     q, why = quotes.quote(p, book="100000", sz_decimals=5, limit_px="101000", free="1000000", max_leverage=10,
                           sealed_qty=cap)

@@ -82,10 +82,11 @@ from openinterests.research import recommendations_telegram as rt
 from . import campaign
 from . import intention as l4
 from . import margin as mg
-from . import moves as mv
+from openinterests.orders import moves as mv
 from . import record as rec
 from . import telegram as tg
 from . import testnet as tn
+from openinterests.orders import sizing
 
 
 def _said() -> str:
@@ -644,7 +645,8 @@ class Trader:
         """WHEN A WAIT'S AUTHORISATION IS SENT (Mainnet readiness plan, M3; review 2026-10-20): `WAIT` while its wait is
         not `triggered`; why not — the trigger close at or before the authorisation (Confirm's figures), or a close
         that has passed (a stop of the trader: never sent on a past close) —; None: send now, once."""
-        from . import candles, quotes
+        from openinterests.research.momentum_breakout import candles
+        from openinterests.orders import quotes
         path = Path(self.root) / recs.DIR / recs.WAITING / f"{rt.rec_id_of(prop)}.json"
         try:
             w = json.loads(path.read_text())
@@ -734,13 +736,13 @@ class Trader:
         #: SHOWN = SENT (Vincent, 2026-10-12, TIA #70): the order is exactly the quote Confirm submitted —
         #: its limit and its size, computed by the size rule when Approve showed them — re-checked against
         #: the book now; one that would change is not sent: Confirm again
-        from . import quotes
+        from openinterests.orders import quotes
         q = quotes.last(self.approval, ident, quotes.CONFIRMED)
         if q is None:
             return self._no_trade(prop, "no confirmed figures — confirm again", out)
         #: THE VOLATILITY FROZEN WITH THE QUOTE (R6 §2.2; framing 61 §5.1, S5): the send sizes on the one Confirm accepted
         plan = quotes.frozen(plan, q)
-        short = tn.is_short(plan)
+        short = sizing.is_short(plan)
         if q.get("side", "long") != ("short" if short else "long"):
             return self._no_trade(prop, "the confirmed figures are another side's — confirm again", out)
         try:
@@ -762,18 +764,18 @@ class Trader:
         if prop.get("send_after") and prop.get("tif") == "Ioc":
             #: B · AT ONCE AFTER THE TRIGGER (M3): an Ioc at the book read now, within the sealed CAPS — the price at
             #: most the cap, the size the smaller of the sealed one and the rule's at that price; beyond: refused, said
-            first = tn.short_order_limit(ask, szd) if short else tn.order_limit(ask, szd)
+            first = sizing.short_order_limit(ask, szd) if short else sizing.order_limit(ask, szd)
             if first is None or ((first < float(prop["limit_px"])) if short else (first > float(prop["limit_px"]))):
                 return self._no_trade(prop, f"the {_pre()}{'bid' if short else 'ask'} {tn._px(ask)} is beyond the "
                                             f"cap {tn._px(prop['limit_px'])}", out)
-            entry = (tn.short_entry_limit if short else tn.entry_limit)(ask, szd, prop["limit_px"])
+            entry = (sizing.short_entry_limit if short else sizing.entry_limit)(ask, szd, prop["limit_px"])
             #: THE STRATEGY'S MINIMUM RR AT THE LIMIT ACTUALLY SENT (Vincent, 2026-10-16; review of #1083): never on the
             #: mark — under a fixed Target it only rises from the cap Confirm checked, and the check holds it whatever
-            from . import entry_rr
+            from openinterests.orders import entry_rr
             why = entry_rr.rr_refusal(plan, entry)
             if why:
                 return self._no_trade(prop, why, out)
-            at, why = tn.size_at(plan, entry, szd)
+            at, why = sizing.size_at(plan, entry, szd)
             if at is None:
                 return self._no_trade(prop, why, out)
             limit, size = float(entry), min(Decimal(str(prop["quantity"])), Decimal(str(at)))
@@ -801,7 +803,7 @@ class Trader:
         #: A PREPARED LIMIT (Mainnet readiness plan, M3) leaves with the plan's stop attached, rounded as the trader's
         #: own protection rounds it; the immediate path attaches nothing
         prepared = prop.get("tif") == "Gtc"
-        attached = tn.stop_price(plan["initial_stop"], szd, short=short) if prepared else None
+        attached = sizing.stop_price(plan["initial_stop"], szd, short=short) if prepared else None
         if prepared and attached is None:
             return self._no_trade(prop, "the stop is not representable on this contract", out)
         try:
@@ -1025,7 +1027,7 @@ class Trader:
             #: THE GESTURES ASKED ON THE PAGE (swing trader experience mandate, lot 4), checked again before anything
             self._moves(t, plan, net, mark)
             level = self._level(t, plan)
-            short = tn.is_short(plan)
+            short = sizing.is_short(plan)
             protected = self._protect(t, net, level, szd, mark, short=short)
             #: A POSITION REOPENED AFTER THE FLAT READING (framing 61 §5.1, S3): the remainder filled after the exit —
             #: protected above, then exited again, the remainder cancelled
@@ -1053,7 +1055,7 @@ class Trader:
         except ExecutionRefusal as exc:
             log.error("trade %s: an outcome uncertain and the position unreadable: %s", t["ident"], exc)
             return
-        short = tn.is_short(plan)
+        short = sizing.is_short(plan)
         #: A POSITION READ ON THE OTHER SIDE IS NOT THIS TRADE'S: no stop guessed for it, the alert stands
         if abs(held) > _EPS and (held < 0) == short:
             read = self._stops_read(t)
@@ -1207,7 +1209,7 @@ class Trader:
             return None
         if mark is None:
             return None
-        mark, short = D(str(mark)), tn.is_short(plan)
+        mark, short = D(str(mark)), sizing.is_short(plan)
         target, stop = D(str(plan["target"]["price"])), D(str(plan["initial_stop"]))
         if (mark <= target) if short else (mark >= target):
             return "the Target was reached before the fill"
@@ -1258,9 +1260,9 @@ class Trader:
         try:
             #: THE VOLATILITY FROZEN WITH THE ORDER (R6 §2.2; framing 61 §5.1, S5): « lue à la cotation et gelée avec
             #: elle » — the Daily candle changing at 00:00 UTC never cancels it
-            from . import quotes
+            from openinterests.orders import quotes
             sized = quotes.frozen(self._plan_of(prop, at_send=True), self._frozen_with(t))
-            size, _why = tn.size_at(sized, sealed["limit_px"], self._meta()[prop["coin"]][0])
+            size, _why = sizing.size_at(sized, sealed["limit_px"], self._meta()[prop["coin"]][0])
         except Exception:                                   # noqa: BLE001 — unread is no reason to cancel
             return None
         if size is None or D(str(size)) != D(str(sealed["quantity"])):
@@ -1273,7 +1275,7 @@ class Trader:
         m = next((l for l in reversed(t["log"]) if l["event"] == "entry_modified"), None)
         if m is not None:
             return m
-        from . import quotes
+        from openinterests.orders import quotes
         return quotes.last(self.approval, t["ident"], quotes.CONFIRMED)
 
     @staticmethod
@@ -1317,7 +1319,7 @@ class Trader:
             return refuse("the order is being cancelled")
         if entry["oid"] is None or entry["closed"] or entry.get("modifying") is not None:
             return refuse("the order is not on the book")
-        sealed, short = self._sealed(t), tn.is_short(plan)
+        sealed, short = self._sealed(t), sizing.is_short(plan)
         limit = D(str(r.get("limit_px") or sealed["limit_px"]))
         stop = D(str(r.get("stop") or plan["initial_stop"]))
         target = D(str(r.get("target") or plan["target"]["price"]))
@@ -1328,7 +1330,7 @@ class Trader:
             return refuse("the stop and the Target must be either side of the entry")
         try:
             sized = dict(self._plan_of(prop, at_send=True), initial_stop=str(stop))
-            size, why = tn.size_at(sized, float(limit), szd)
+            size, why = sizing.size_at(sized, float(limit), szd)
         except Exception as exc:                            # noqa: BLE001 — nothing sent on an unread size
             return refuse(f"the size is not read ({type(exc).__name__})")
         if size is None:
@@ -1355,14 +1357,14 @@ class Trader:
                           "and place a new one")
         child = next((c for c, o in orders.items() if o.get("intent") == "attached_stop" and o["oid"] is not None
                       and not o["closed"] and o["phase"] != RECONCILED), None)
-        trigger = tn.stop_price(stop, szd, short=short)
+        trigger = sizing.stop_price(stop, szd, short=short)
         changes = [{"cloid": prop["cloid"], "qty": float(size), "limit_px": float(limit), "ref": r["request_id"]}]
         if child is not None:
             changes.append({"cloid": child, "qty": float(size), "limit_px": trigger, "trigger_px": trigger,
                             "ref": r["request_id"]})
         before = self._oids(entry)
         old = {"limit": D(str(sealed["limit_px"])), "qty": D(str(sealed["quantity"])),
-               "trigger": tn.stop_price(D(str(plan["initial_stop"])), szd, short=short)}
+               "trigger": sizing.stop_price(D(str(plan["initial_stop"])), szd, short=short)}
         t["log"].append(self._note("entry_modify_sent", intention_id=ident, request_id=r["request_id"],
                                    limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target), **vol))
         try:
@@ -1481,8 +1483,8 @@ class Trader:
                                                     and l.get("cloid") == parent and l.get("outcome") == "accepted"}
         plan, sealed = self._plan_of(t["prop"]), self._sealed(t)
         old = {"limit": D(str(sealed["limit_px"])), "qty": D(str(sealed["quantity"])),
-               "trigger": tn.stop_price(D(str(plan["initial_stop"])), self._meta()[t["coin"]][0],
-                                        short=tn.is_short(plan))}
+               "trigger": sizing.stop_price(D(str(plan["initial_stop"])), self._meta()[t["coin"]][0],
+                                        short=sizing.is_short(plan))}
         self._modify_outcome(t, s_, child, before,
                              [outcome.get(parent, False)] + ([outcome[child]] if child else []), "not applied",
                              D(s_["limit_px"]), D(s_["quantity"]), D(s_["stop"]), D(s_["target"]), old=old)
@@ -1520,7 +1522,7 @@ class Trader:
             return moved[-1]
         levels = [D(l["level"]) for l in t["log"] if l["event"] == "level"]
         #: a SHORT's stop only ever comes DOWN
-        return (min if tn.is_short(plan) else max)([D(plan["initial_stop"]), *levels])
+        return (min if sizing.is_short(plan) else max)([D(plan["initial_stop"]), *levels])
 
     def _stops(self, t) -> list:
         """The trade's live stops, with their trigger price."""
@@ -1538,7 +1540,7 @@ class Trader:
         stop that no longer fits (size changed, level raised) is REPLACED:
         the new one placed and accepted first, then the old one cancelled."""
         ident, number, coin = t["ident"], t["number"], t["coin"]
-        want = tn.stop_price(level, szd, short=short)
+        want = sizing.stop_price(level, szd, short=short)
         #: UNDER AN UNCERTAIN OUTCOME (framing 61 §5.1, S1), our stops as the fresh reading holds them
         live = self._stops(t) if read is None else read["live"]
         #: a stop fits when it protects at least as well: a long's not lower, a short's not higher — and, once a stop was
@@ -1666,12 +1668,12 @@ class Trader:
             if t["prop"].get("tif") == "Gtc":
                 self._target_grow(t, sales, filled, plan, szd, touched=touched)
             return self._target_again(t, sales, plan, szd, touched=touched)
-        share, why = tn.target_share(D(str(filled)), plan, szd)
+        share, why = sizing.target_share(D(str(filled)), plan, szd)
         if share is None:
             self._note("target_sale_skipped", intention_id=ident, why=why)
             self._say(f"{ident}:target_sale", tn.target_sale_skipped(number, coin, why_text=why))
             return
-        price = tn.target_price(self._target_plan(t, plan), szd)
+        price = sizing.target_price(self._target_plan(t, plan), szd)
         try:
             res = self.ex.take_profit(coin=coin, boundary=number * PER_TRADE + TARGET_K,
                                       qty=float(share), limit_px=price)
@@ -1732,7 +1734,7 @@ class Trader:
         else:
             if not live or any(o["filled"] > _EPS for o in sales):
                 return
-            want, _why = tn.target_share(D(str(filled)), self._target_plan(t, plan), szd)
+            want, _why = sizing.target_share(D(str(filled)), self._target_plan(t, plan), szd)
             if want is None or D(str(want)) <= max(D(str(o["qty"])) for o in live):
                 return
         t["log"].append(self._note("target_grow", intention_id=t["ident"], qty=str(want)))
@@ -1772,13 +1774,13 @@ class Trader:
         held = min(held, D(str(abs(known))))
         if held <= 0:
             return
-        share, _why = tn.target_share(held, self._target_plan(t, plan), szd)
+        share, _why = sizing.target_share(held, self._target_plan(t, plan), szd)
         if share is None:
             if touched:                                     # framing 61 §5.5, its written limit
                 self._say(f"{ident}:target_minimum", tn.alert(number, coin, (
                     "Target not placed: under Hyperliquid's minimum · the stop stays")), alert=True)
             return
-        price, k = tn.target_price(self._target_plan(t, plan), szd), len(sales)
+        price, k = sizing.target_price(self._target_plan(t, plan), szd), len(sales)
         try:
             res = self.ex.take_profit(coin=coin, boundary=number * PER_TRADE + TARGET_K + k,
                                       qty=float(share), limit_px=price)
@@ -1874,7 +1876,7 @@ class Trader:
             return
         oids = {o["oid"] for o in orders.values() if o["oid"] is not None}
         fills = [f for f in self._fills() if f.get("oid") in oids]
-        short = tn.is_short(plan)
+        short = sizing.is_short(plan)
         #: THE NET, AFTER THE FUNDING REALLY PAID (Vincent, 2026-10-14, « ok sur tout »): unread, unknown
         res = tn.net_result(fills, self._funding(fills), coin=t["coin"], stop=plan["initial_stop"], short=short)
         #: THE EXIT'S REASON IS THE ONE THAT ENDED THE TRADE (Codex adversarial review of S3): only the orders filled by
@@ -1983,8 +1985,8 @@ class Trader:
             if t["prop"].get("tif") == "Gtc" and entry is not None \
                     and not any(l["event"] == "entry_end" for l in t["log"]):
                 limit = D(str(t["prop"]["limit_px"]))
-                qty, at = D(str(t["prop"]["quantity"])), (min if tn.is_short(plan) else max)(entry, limit)
-            why = why or mv.stop_refusal(short=tn.is_short(plan), qty=qty, entry=at, new=new, mark=mark,
+                qty, at = D(str(t["prop"]["quantity"])), (min if sizing.is_short(plan) else max)(entry, limit)
+            why = why or mv.stop_refusal(short=sizing.is_short(plan), qty=qty, entry=at, new=new, mark=mark,
                                          max_loss=budget)
             if why:
                 t["log"].append(self._note("stop_move_refused", intention_id=t["ident"], request_id=r["request_id"],
@@ -2002,7 +2004,7 @@ class Trader:
         """MOVE TARGET (lot 4, D2): checked again — on its side of the price now —, then the trade's Target: the sale
         resting is cancelled, and the new one placed only once none is read resting on Hyperliquid (`_target_again`):
         never two Targets; the stop protects meanwhile."""
-        why = mv.target_refusal(short=tn.is_short(plan), new=r["target"], mark=mark)
+        why = mv.target_refusal(short=sizing.is_short(plan), new=r["target"], mark=mark)
         if why:
             t["log"].append(self._note("target_move_refused", intention_id=t["ident"], request_id=r["request_id"],
                                        why=why))
@@ -2045,14 +2047,14 @@ class Trader:
         r = re.fullmatch(r"(\d+(?:\.\d+)?) R", str(target.get("kind", "")))
         if t["prop"].get("send_after") and t["prop"].get("tif") == "Ioc" and r and entry is not None:
             avg, stop = D(entry["avg"]), D(plan["initial_stop"])
-            price = avg + D(r.group(1)) * (avg - stop) if not tn.is_short(plan) else avg - D(r.group(1)) * (stop - avg)
+            price = avg + D(r.group(1)) * (avg - stop) if not sizing.is_short(plan) else avg - D(r.group(1)) * (stop - avg)
             return dict(plan, target=dict(target, price=str(price)))
         return plan
 
     def _risk_used(self, t, plan) -> "D | None":
         """THE RISK PER TRADE THE ORDER USED (swing trader experience mandate §1): its confirmed quote's budget, else the
         plan's; None when neither is read — never a guess."""
-        from . import quotes
+        from openinterests.orders import quotes
         q = quotes.last(self.approval, t["ident"], quotes.CONFIRMED) or {}
         got = q.get("risk_budget_usd") or (plan.get("risk_budget") or {}).get("usd")
         return None if got is None else D(str(got))
@@ -2171,7 +2173,7 @@ class Trader:
         if net is not UNDETERMINED:
             #: THE REST STAYS PROTECTED: the stop is resized to what is left — judged on the trade's side, as the
             #: main path does (2026-10-14: a Short's remainder was rounded, compared and checked as a Long's)
-            self._protect(t, net, self._level(t, plan), szd, mark, short=tn.is_short(plan))
+            self._protect(t, net, self._level(t, plan), szd, mark, short=sizing.is_short(plan))
         self._cancel_remainder(orders)
         tries = self._close_tries(t)
         in_flight = any(o.get("intent") == "close" and o["closed"] is None
@@ -2198,7 +2200,7 @@ class Trader:
         #: WHAT THE PAGE SAYS OF IT (swing trader experience mandate, lot 1b): the rule closing it, if one does — its
         #: Close button then gone —, and the stop kept on the rest as a PRICE
         self._closing[ident] = {"request_id": last["request_id"], **({"rule": last["rule"]} if last.get("rule") else {}),
-                                "stop": str(tn.stop_price(self._level(t, plan), szd, short=tn.is_short(plan)))}
+                                "stop": str(sizing.stop_price(self._level(t, plan), szd, short=sizing.is_short(plan)))}
         if now is UNDETERMINED or net is UNDETERMINED:
             self._closing[ident].update(state="unknown")
             return False

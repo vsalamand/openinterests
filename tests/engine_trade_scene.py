@@ -109,7 +109,7 @@ class OnTheDouble:
     # -- a wait: proposed, its figures shown then confirmed, approved — the service's own paths ---------------------
     def authorise_wait(self):
         from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
-        from openinterests.research.momentum_breakout import quotes
+        from openinterests.orders import quotes
         from tests.test_momentum_testnet_trader import ACCOUNT
         sc, w = self.tn.sc, self.wait()
         line = rt.propose_wait(sc.root, sc.approval, w, account=ACCOUNT, sz_decimals=2, now_ms=sc.t * 1000)

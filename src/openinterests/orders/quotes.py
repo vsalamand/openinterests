@@ -1,7 +1,7 @@
 """SHOWN = SENT (Vincent, 2026-10-12, TIA #70: the block showed 154.1 TIA, the trader sent 146.4).
 
 A Testnet order's figures — its limit and its size — are computed ONCE, by the trader's own rule
-(`testnet.entry_limit` / `short_entry_limit`, `testnet.size_at`), when Approve shows them: a QUOTE.
+(`sizing.entry_limit` / `short_entry_limit`, `sizing.size_at`), when Approve shows them: a QUOTE.
 Confirm submits that quote; the service re-reads the book at the press and records it CONFIRMED only
 while it can still be sent as it is — else it shows a new quote and asks Confirm again, nothing decided.
 The trader sends exactly the confirmed quote, or nothing.
@@ -23,9 +23,10 @@ import uuid
 from decimal import Decimal as D
 from pathlib import Path
 
-from . import entry_rr
-from . import margin as mg
-from . import testnet as tn
+from openinterests.research.momentum_breakout import margin as mg
+from openinterests.research.momentum_breakout import testnet as tn
+
+from . import entry_rr, sizing
 
 
 def _said() -> str:
@@ -61,7 +62,7 @@ def _leverage(qty, limit, plan, free, max_leverage) -> "tuple[int | None, str]":
     estimated liquidation lies beyond the plan's stop, at most the leverage chosen for the trade, then the margin it
     needs), or (None, why)."""
     return mg.choose(notional=D(str(qty)) * D(str(limit)), limit=limit, stop=plan["initial_stop"],
-                     short=tn.is_short(plan), free=free, max_leverage=max_leverage,
+                     short=sizing.is_short(plan), free=free, max_leverage=max_leverage,
                      at_most=plan.get("forced_leverage"))
 
 
@@ -91,32 +92,32 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
     limit, its RR not under the strategy's minimum at entry; the size at that limit, within the sealed
     fiche's quantity `sealed_qty`; the isolated leverage by the margin rule on the free margin `free`
     (`margin.choose`)."""
-    short = tn.is_short(plan)
+    short = sizing.is_short(plan)
     if prepared:
         #: A PREPARED LIMIT (Mainnet readiness plan, M3): its price is the sealed one, exactly — never the book's —
         #: and its size the sealed one, exactly; it rests, so the book does not bound it
         limit = float(limit_px)
     elif short:
-        first = tn.short_order_limit(book, sz_decimals)
+        first = sizing.short_order_limit(book, sz_decimals)
         if first is None or first < float(limit_px):
             return None, f"the {_pre()}bid {tn._px(book)} is under the sell limit {tn._px(limit_px)}"
-        limit = tn.short_entry_limit(book, sz_decimals, limit_px)
+        limit = sizing.short_entry_limit(book, sz_decimals, limit_px)
     else:
-        first = tn.order_limit(book, sz_decimals)
+        first = sizing.order_limit(book, sz_decimals)
         if first is None or first > float(limit_px):
             return None, f"the {_pre()}ask {tn._px(book)} is above the buy limit {tn._px(limit_px)}"
-        limit = tn.entry_limit(book, sz_decimals, limit_px)
+        limit = sizing.entry_limit(book, sz_decimals, limit_px)
     if limit is None:
         return None, "the limit is not representable on this contract"
     #: THE STRATEGY'S MINIMUM RR AT ENTRY AT THE QUOTE'S EXACT LIMIT (Vincent, 2026-10-16): no quote under it
     why = entry_rr.rr_refusal(plan, limit)
     if why:
         return None, why
-    size, why = tn.size_at(plan, limit, sz_decimals)
+    size, why = sizing.size_at(plan, limit, sz_decimals)
     if size is None:
         return None, why
     why = (_not_sealed(size, sealed_qty) if prepared
-           else _above_sealed(size, sealed_qty, capital=tn.allocated(plan) is not None))
+           else _above_sealed(size, sealed_qty, capital=sizing.allocated(plan) is not None))
     if why:
         return None, why
     lev, why = _leverage(size, limit, plan, free, max_leverage)
@@ -127,7 +128,7 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
     return {"limit_px": str(limit), "qty": str(size), "book": str(book), "side": "short" if short else "long",
             "leverage": lev, "margin": mg.ISOLATED,
             #: THE BASE THE VALUE IS CAPPED ON: the allocated capital (Vincent, 2026-10-13)
-            "base": None if tn.allocated(plan) is None else format(tn.allocated(plan), "f"), "stop": str(stop),
+            "base": None if sizing.allocated(plan) is None else format(sizing.allocated(plan), "f"), "stop": str(stop),
             "risk_usd": str((size * abs(lim - stop)).quantize(D("0.01"))),
             "notional_usd": str((size * lim).quantize(D("0.01"))),
             #: THE RISK THE SIZE WAS COMPUTED ON, and where it comes from (Vincent, 2026-10-12): the strategy's
@@ -179,13 +180,13 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage,
             return f"the {_pre()}bid {tn._px(book)} is under the confirmed limit {tn._px(lim)}"
     elif float(book) > lim:
         return f"the {_pre()}ask {tn._px(book)} is above the confirmed limit {tn._px(lim)}"
-    size, why = tn.size_at(plan, lim, sz_decimals)
+    size, why = sizing.size_at(plan, lim, sz_decimals)
     if size is None:
         return why
     if D(str(size)) != D(q["qty"]):
         return f"the size at the limit is now {size}, not {q['qty']}"
     why = (_not_sealed(q["qty"], sealed_qty) if q.get("tif") == "Gtc"
-           else _above_sealed(q["qty"], sealed_qty, capital=tn.allocated(plan) is not None))
+           else _above_sealed(q["qty"], sealed_qty, capital=sizing.allocated(plan) is not None))
     if why:
         return why
     lev, why = _leverage(q["qty"], q["limit_px"], plan, free, max_leverage)
@@ -204,8 +205,8 @@ def engaged_margin(approval_dir, *, root=None, exclude=None) -> "D | None":
     P1). `exclude`: the authorisation being quoted. None when the registers cannot be read — never assumed zero."""
     from openinterests.research import recommendations as recs
     from openinterests.research import recommendations_telegram as rt
-    from ..machine.l4 import registry
-    from ..machine.l4.lifecycle import VIVANTE, fin_locale
+    from openinterests.research.machine.l4 import registry
+    from openinterests.research.machine.l4.lifecycle import VIVANTE, fin_locale
     try:
         lines = registry.read(Path(approval_dir) / "intentions.jsonl")
         decisions = registry.read(Path(approval_dir) / "decisions.jsonl")

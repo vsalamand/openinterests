@@ -12,7 +12,7 @@ import json
 from decimal import Decimal as D
 
 from openinterests.research.momentum_breakout import profile
-from openinterests.research.momentum_breakout import quotes
+from openinterests.orders import quotes
 from openinterests.research.momentum_breakout import trader as T
 from tests.momentum_testnet_double import NO_MATCH, _error
 from tests.test_momentum_testnet_trader import TN, opened
@@ -80,7 +80,7 @@ def test_a_margin_close_that_never_fills_is_tried_the_bound_then_said(tmp_path, 
 def test_an_rr_under_the_strategy_s_minimum_at_the_limit_is_refused_at_it_or_above_never():
     """The strategy's minimum RR at entry, at the quote's exact limit (Vincent, 2026-10-16): long 100 → Target 110,
     stop 95 is RR 2; under a minimum of 2.5 it is refused, at a minimum of 2 it passes."""
-    from openinterests.research.momentum_breakout import entry_rr
+    from openinterests.orders import entry_rr
     plan = {"initial_stop": "95", "target": {"price": "110"}, "min_rr_at_entry": "2.5"}
     assert entry_rr.rr_refusal(plan, "100") == "RR 2.00 under this strategy's minimum 2.5"
     assert entry_rr.rr_refusal(dict(plan, min_rr_at_entry="2"), "100") is None

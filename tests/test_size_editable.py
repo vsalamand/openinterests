@@ -123,7 +123,7 @@ def test_the_size_typed_is_kept_through_approve_and_every_later_quote(tmp_path, 
     """Codex adversarial (2026-11-19): Approve kept only the risk, and the confirmation's requote divided it by a new
     distance (25 AVAX became 21.52). The record keeps the size; every quote sizes it, its risk at that limit."""
     from openinterests.research import recommendations as recs
-    from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.orders import sizing
     s = scene(tmp_path)                                                        # max loss $50, capital $10,000
     s.desk.prepare("AVAX", {"kind": "market", "stop": "10", "target": "12", "size": "25"})
     assert D(s.desk.asset("AVAX")["figures"]["quote"]["qty"]) == 25
@@ -132,15 +132,15 @@ def test_the_size_typed_is_kept_through_approve_and_every_later_quote(tmp_path, 
     assert m["forced_qty"] == "25" and recs.as_plan(m)["forced_qty"] == "25"
     plan = profile.attach(s.root, recs.as_plan(m))
     for limit in ("10.3", "10.605", "11.9"):
-        assert tn.size_at(plan, D(limit), 2) == (D("25.00"), ""), limit
+        assert sizing.size_at(plan, D(limit), 2) == (D("25.00"), ""), limit
     #: ITS RISK AT A LIMIT FAR FROM THE STOP ABOVE THE MAX LOSS: refused, never a smaller size
-    assert tn.size_at(plan, D("12.1"), 2) == (None, "Max $50")
+    assert sizing.size_at(plan, D("12.1"), 2) == (None, "Max $50")
     #: ITS VALUE ABOVE THE TRADING CAPITAL: refused
     big = dict(plan, forced_qty="990", risk_budget=dict(plan["risk_budget"], max_usd=None))
-    assert tn.size_at(big, D("10.11"), 2) == (None, "Max $10,000")
-    assert tn.size_at(dict(big, forced_qty="980"), D("10.11"), 2) == (D("980.00"), "")
+    assert sizing.size_at(big, D("10.11"), 2) == (None, "Max $10,000")
+    assert sizing.size_at(dict(big, forced_qty="980"), D("10.11"), 2) == (D("980.00"), "")
     #: UNDER HYPERLIQUID'S MINIMUM VALUE: refused, as any size
-    assert tn.size_at(dict(plan, forced_qty="0.9"), D("10.3"), 2) == (None, f"the size at $0.27 risk is {tn.UNDER_MINIMUM}")
+    assert sizing.size_at(dict(plan, forced_qty="0.9"), D("10.3"), 2) == (None, f"the size at $0.27 risk is {sizing.UNDER_MINIMUM}")
 
 
 @pytest.mark.parametrize("chosen, kept", [({"size": "25"}, {"size": "25"}), ({"risk": "7.5", "lev": "3"},

@@ -12,7 +12,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 
 def _ask(s, plan_id, request="r1", **change):
     from openinterests.research.machine.l4 import registry
-    from openinterests.research.momentum_breakout import moves as mv
+    from openinterests.orders import moves as mv
     f = s.desk._plan(plan_id)
     registry.Writer(s.desk._moves_path()).append({
         "event": mv.ORDER_MODIFY, "intention_id": f["approval"]["intention_id"], "plan_id": plan_id,

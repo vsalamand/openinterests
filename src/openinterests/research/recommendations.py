@@ -299,7 +299,7 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
         **({"manual_limit": True} if manual and r.get("order") else {}),
         #: ITS RISK FORCED FOR THIS TRADE (capital contract R6 §2.2), written in its record at Approve
         **({"forced_risk_usd": str(r["forced_risk_usd"])} if manual and r.get("forced_risk_usd") else {}),
-        #: ITS SIZE TYPED FOR THIS TRADE (Vincent, 2026-11-19), its risk forced at each quote (`testnet.size_at`)
+        #: ITS SIZE TYPED FOR THIS TRADE (Vincent, 2026-11-19), its risk forced at each quote (`sizing.size_at`)
         **({"forced_qty": str(r["forced_qty"])} if manual and r.get("forced_qty") else {}),
         #: ITS LEVERAGE CHOSEN FOR THIS TRADE (Vincent, 2026-11-10), at most the margin rule's (`margin.choose`)
         **({"forced_leverage": int(r["forced_leverage"])} if manual and r.get("forced_leverage") else {}),

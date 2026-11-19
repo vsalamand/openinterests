@@ -62,7 +62,7 @@ def test_a_close_cancels_the_entry_remainder_in_the_same_cycle(tmp_path, sdk_typ
 
 
 def test_a_reduce_cancels_the_entry_remainder_in_the_same_cycle(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import moves as mv
+    from openinterests.orders import moves as mv
     from tests.test_swing_target_reduce import ask
     tn, entry = _resting_partly_filled(tmp_path)
     ask(tn, mv.REDUCE, fraction="0.5")
@@ -84,7 +84,7 @@ def _prepared(tmp_path, monkeypatch, **order):
 
 def test_a_prepared_limit_is_sealed_exact_quoted_as_sealed_and_sent_once_with_its_stop_attached(
         tmp_path, sdk_types, monkeypatch):
-    from openinterests.research.momentum_breakout import quotes
+    from openinterests.orders import quotes
     s = _prepared(tmp_path, monkeypatch)
     p = s.proposal()
     assert (p["order"], p["tif"], p["limit_px"]) == ("limit", "Gtc", 3.3) and "send_after" not in p
@@ -134,15 +134,16 @@ def test_a_prepared_limit_outside_the_plan_is_no_order(tmp_path, sdk_types, monk
 
 def test_a_prepared_quote_is_the_sealed_price_and_size_exactly_or_none(tmp_path, sdk_types, monkeypatch):
     """A Profile changed since the sealing never resizes a prepared limit: the quote is refused, a new card asks."""
-    from openinterests.research.momentum_breakout import quotes
+    from openinterests.orders import quotes
     from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.orders import sizing
     s = _prepared(tmp_path, monkeypatch)
     p = s.proposal()
     plan = s.tn.trader._plan_of(p, at_send=True)
     kw = dict(book=D("3.45"), sz_decimals=0, limit_px=p["limit_px"], free=D("1000"), max_leverage=10, prepared=True)
     q, why = quotes.quote(plan, sealed_qty=p["quantity"], **kw)
     assert why == "" and (D(q["limit_px"]), D(q["qty"]), q["tif"]) == (D("3.3"), D(str(p["quantity"])), "Gtc")
-    assert tn.size_at(plan, 3.3, 0)[0] == D(str(p["quantity"]))
+    assert sizing.size_at(plan, 3.3, 0)[0] == D(str(p["quantity"]))
     q, why = quotes.quote(plan, sealed_qty=p["quantity"] + 1, **kw)
     assert q is None and "sealed" in why
     assert quotes.sendable(dict(q or {}, limit_px="3.3", qty=str(p["quantity"] + 1), tif="Gtc", leverage=None),

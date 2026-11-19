@@ -18,7 +18,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import market, quotes, trades, ui
+from openinterests.research.momentum_breakout import market, trades, ui
+from openinterests.orders import quotes
 from tests.test_momentum_ui import AAVE, before_the_trade, rows
 from tests.test_recommendations_surfaces import NOW, rec
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

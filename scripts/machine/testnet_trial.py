@@ -49,8 +49,8 @@ def _cloid() -> str:
 
 def _px(x: D, sz_decimals: int, *, up: bool) -> D:
     """A price Hyperliquid accepts: five significant figures, at most 6 − szDecimals decimals (perps)."""
-    from openinterests.research.momentum_breakout import testnet as tn
-    return D(str(tn.representable_price(float(x), side=tn.SELL if up else tn.BUY, sz_decimals=sz_decimals, ecart=D(0))))
+    from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+    return D(str(representable_price(float(x), side=SELL if up else BUY, sz_decimals=sz_decimals, ecart=D(0))))
 
 
 def _sz(notional: D, px: D, sz_decimals: int) -> D:

@@ -101,6 +101,8 @@ def test_no_in_app_link_leads_to_a_former_address():
     #: with the modules the code organisation's step 2 moved out of both folders (docs/machine/ORG-STEP-2.md)
     moved = [src.parent / "market" / f for f in ("capture.py", "ws.py", "volume.py", "daily_cache.py",
                                                  "markets_facts.py", "markets_sources.py", "binance.py")]
+    #: and the orders' modules step 4 moved out of `momentum_breakout/` (docs/machine/ORG-STEP-4.md)
+    moved += sorted((src.parent / "orders").glob("*.py"))
     for f in list((src / "momentum_breakout").glob("*.py")) + list((src / "strategies").glob("*.py")) + moved:
         text = f.read_text()
         #: `watchlist/` is the library since lot 4, no longer a former address

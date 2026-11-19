@@ -14,7 +14,7 @@ from decimal import Decimal as D
 
 from openinterests.research import recommendations as recs
 from openinterests.research import recommendations_telegram as rt
-from openinterests.research.momentum_breakout import quotes
+from openinterests.orders import quotes
 from tests.in_service_scene import in_service
 from tests.profile_scene import allocated_at, set_profile
 from tests.test_momentum_testnet_trader import ACCOUNT, TN
@@ -148,7 +148,7 @@ def test_b_s_rr_is_checked_at_the_exact_limit_sent(tmp_path, sdk_types):
 def test_b_s_rr_at_any_limit_under_its_cap_is_at_least_its_rr_at_the_cap():
     """Why Confirm's check at the cap already holds at the limit sent, with a Target that does not move: the RR only
     rises as the limit moves from the cap towards the market — a Long under its cap, a Short above its floor."""
-    from openinterests.research.momentum_breakout import entry_rr
+    from openinterests.orders import entry_rr
     long_ = {"direction": "long", "initial_stop": "3.18", "target": {"price": "3.62"}}
     short = {"direction": "short", "initial_stop": "3.80", "target": {"price": "3.20"}}
     for plan, cap, better in ((long_, "3.5333", ("3.50", "3.4569", "3.30")), (short, "3.40", ("3.45", "3.55", "3.70"))):

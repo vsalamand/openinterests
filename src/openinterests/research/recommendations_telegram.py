@@ -260,6 +260,7 @@ def short_confirmation(r: dict, number: int, *, price, until_ts, quote: "dict | 
     coin = r["instrument"]
     lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_shown()} order" if _shown() else ""), "", esc(tg.side_word(r, quote))]
     from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.orders import sizing
     view = tn.prepared_view({"recommendation": r})
     if view.get("wait") and not view["wait"].get("order"):
         #: B'S LEVERAGE IS SET ON THE ORDER SENT AT ITS TRIGGER (independent review of 04b4952a): its side alone
@@ -625,6 +626,7 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     caps the order is sent within — a float limit (the worst entry, representable, rounded down) and a
     float quantity cap — or `(None, why)`. Its size is re-computed at the send (lot 4)."""
     from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.orders import sizing
     from openinterests.research.paper.model import fmt_usd
     if r["direction"] not in DIRECTIONS:
         return None, f"{r['direction']} orders are not delivered yet"
@@ -636,11 +638,11 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     #: its 1 % cap allows, which refused an order whose quote was above Hyperliquid's minimum (scene S-A, 2026-11-19);
     #: the quote, at its own limit, refuses what the rule refuses there. A manual limit is sized at its limit, as before
     market = r.get("origin") == recs.MANUAL and not r.get("order")
-    size, why = (tn.size_at(plan, plan["execution"]["suggested"]["entry_price"], sz_decimals) if market
-                 else tn.size_for(plan, sz_decimals))
+    size, why = (sizing.size_at(plan, plan["execution"]["suggested"]["entry_price"], sz_decimals) if market
+                 else sizing.size_for(plan, sz_decimals))
     if size is None:
         return None, why
-    limit, cap = tn.max_price(plan, sz_decimals), tn.quantity_cap(plan, sz_decimals)
+    limit, cap = sizing.max_price(plan, sz_decimals), sizing.quantity_cap(plan, sz_decimals)
     if limit is None:
         return None, f"the {'sell' if r['direction'] == 'short' else 'buy'} limit is not representable on this contract"
     prepared = _prepared_limit(r, plan, limit, sz_decimals,
@@ -664,7 +666,7 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
         "limit_px": limit, "quantity": float(cap),
         #: THE VALUE CAP IS THE ALLOCATED CAPITAL (Vincent, 2026-10-13), as `quantity_cap` seals it — a manual trade
         #: without one (R6 §2.2), its sealed quantity at its limit
-        "notional_estimate": f"at most {fmt_usd(tn.allocated(plan) or D(str(cap)) * D(str(limit)))}",
+        "notional_estimate": f"at most {fmt_usd(sizing.allocated(plan) or D(str(cap)) * D(str(limit)))}",
         "risk_to_stop": str(risk), "funded_capital": str(plan["risk_budget"]["allocated_usd"] or "not set"),
         "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on {_where()}",
         #: THE RULE AFTER THE FILL, SEALED (lot 6b): approving the order approves it; a hold adds nothing
@@ -700,6 +702,7 @@ def waiting_proposal(w: dict, number: int, now_s: int, *, account: str, sz_decim
     from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
     from openinterests.research.momentum_breakout import profile
     from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.orders import sizing
     base, why = testnet_proposal({k: v for k, v in w.items() if k != "order"}, number, now_s, account=account,
                                  sz_decimals=sz_decimals, url=url, root=root)
     if base is None:
@@ -728,7 +731,7 @@ def waiting_proposal(w: dict, number: int, now_s: int, *, account: str, sz_decim
         px = got
         how = how.replace(str(base["limit_px"]), str(px)) if order is None else \
             f"a limit Gtc at {px} placed after the {tf} close that passes the trigger"
-    qty, why = tn.size_at(plan, px, sz_decimals)
+    qty, why = sizing.size_at(plan, px, sz_decimals)
     if qty is None:
         return None, why
     fiche = dict(base, hash="")
@@ -821,6 +824,7 @@ def _prepared_limit(r: dict, plan: dict, cap_px: float, sz_decimals: int, moved=
     Long, the price at most the plan's buy limit and above the stop; Short, at least the sell limit and under it."""
     from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
     from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.orders import sizing
     order = r.get("order")
     if order is None:
         return None
@@ -839,7 +843,7 @@ def _prepared_limit(r: dict, plan: dict, cap_px: float, sz_decimals: int, moved=
         where = "under the plan's sell" if short else "above the plan's buy"
         return None, f"the limit {px} is {where} limit {cap_px}"
     #: THE STOP'S SIDE AND THE SIZE AT THAT PRICE: the size rule's own (`size_at` refuses a price not beyond the stop)
-    qty, why = tn.size_at(plan, px, sz_decimals)
+    qty, why = sizing.size_at(plan, px, sz_decimals)
     return (px, qty) if qty is not None else (None, why)
 
 
@@ -1323,6 +1327,7 @@ class Notifier:
         capture's Mainnet mark otherwise — the prices its card reads (`Service._prix_testnet`, `_recommendation`)."""
         from openinterests.market import capture
         from openinterests.research.momentum_breakout import testnet as tn
+        from openinterests.orders import sizing
         test, main = None, None
         out = {}
         for r in rs:

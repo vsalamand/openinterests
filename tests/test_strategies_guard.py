@@ -12,8 +12,11 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "openinterests" / "research"
 MARKET = SRC.parent / "market"
 FROM_MOMENTUM = [MARKET / f for f in ("capture.py", "ws.py", "volume.py")]
 FROM_STRATEGIES = [MARKET / f for f in ("daily_cache.py", "markets_facts.py", "markets_sources.py", "binance.py")]
+#: THE ORDERS' MODULES (step 4, docs/machine/ORG-STEP-4.md): the sizes and prices, the quotes, the gestures, the RR at
+#: entry, the prepared entries' states moved out of `momentum_breakout/`, and the signed trading's own
+ORDERS = sorted((SRC.parent / "orders").rglob("*.py"))
 GUARDED = [*sorted((SRC / "momentum_breakout").glob("*.py")), *sorted((SRC / "machine").rglob("*.py")),
-           *FROM_MOMENTUM]
+           *FROM_MOMENTUM, *ORDERS]
 
 
 def _imports(path: Path) -> set:

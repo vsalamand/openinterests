@@ -134,14 +134,14 @@ def test_risk_never_says_a_limit_of_the_account(tmp_path, monkeypatch):
 
 def test_risk_s_example_is_the_size_the_order_path_gives(tmp_path, monkeypatch):
     """« Size of a trade »: the smaller of the size the max loss at the stop allows and the size whose daily move is the
-    targeted one — the value `testnet.size_at` gives for a manual trade's budget, its stop one daily range away."""
-    from openinterests.research.momentum_breakout import testnet
+    targeted one — the value `sizing.size_at` gives for a manual trade's budget, its stop one daily range away."""
+    from openinterests.orders import sizing
     _risk_root(tmp_path)
     monkeypatch.setattr(profile, "_volatility", lambda r, c, now_ms: D("0.061"))
     ex = profile_page.size_example(tmp_path, now_ms=NOW)
     budget, _ = profile.manual_budget(tmp_path)
     price = D(80_000)                                                  # another price: the same value
-    size, _ = testnet.size_at({"initial_stop": str(price * (1 - D("0.061"))), "risk_budget": budget,
+    size, _ = sizing.size_at({"initial_stop": str(price * (1 - D("0.061"))), "risk_budget": budget,
                                "vol_1d": "0.061"}, price, 8)
     assert abs(size * price - ex["value"]) < D("0.01")
     assert ex["value"].quantize(D(1)) == min(ex["by_loss"], ex["by_day"]).quantize(D(1)) == D(158)   # 9.65 ÷ 6.1 %

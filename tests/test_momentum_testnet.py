@@ -107,9 +107,9 @@ def test_the_entry_order_leaves_0_2_percent_over_the_ask_never_above_the_buy_lim
     """AVAX #24 (2026-10-07): an IOC at the exact ask found nothing when the book moved a
     tick. 3.45 × 1.002 = 3.4569 under the buy limit 3.5333; 3.53 × 1.002 = 3.537 would
     exceed it: the buy limit is sent."""
-    from openinterests.research.momentum_breakout import testnet as TNM
-    assert TNM.entry_limit("3.45", 0, 3.5333) == 3.4569
-    assert TNM.entry_limit("3.53", 0, 3.5333) == 3.5333
+    from openinterests.orders import sizing
+    assert sizing.entry_limit("3.45", 0, 3.5333) == 3.4569
+    assert sizing.entry_limit("3.53", 0, 3.5333) == 3.5333
 
 
 def test_the_go_s_digest_covers_the_detection_s_indicators():

@@ -14,7 +14,8 @@ from decimal import ROUND_DOWN, Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import profile, quotes
+from openinterests.research.momentum_breakout import profile
+from openinterests.orders import quotes
 from tests.manual_scene import Manual
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 

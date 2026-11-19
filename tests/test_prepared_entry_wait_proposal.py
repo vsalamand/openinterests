@@ -14,7 +14,9 @@ import pytest
 from openinterests.research import recommendations as recs
 from openinterests.research import recommendations_telegram as rt
 from openinterests.research.machine.l4 import registry
-from openinterests.research.momentum_breakout import profile, quotes, testnet as tn
+from openinterests.research.momentum_breakout import profile
+from openinterests.orders import quotes
+from openinterests.orders import sizing
 from tests.profile_scene import set_profile
 from tests.test_strategies_arming import CONF, b_doc
 from tests.test_strategies_hourly_engine import pass_at, put_in_service, root  # noqa: F401 - fixture
@@ -39,10 +41,10 @@ def test_b_is_sealed_at_once_with_its_caps_after_the_trigger(root, tmp_path_fact
     w, approval = _wait(root, tmp_path_factory)
     line = _propose(root, approval, w)
     plan = profile.attach(root, recs.as_plan(w))
-    cap = tn.max_price(plan, 2)
+    cap = sizing.max_price(plan, 2)
     assert (line["order"], line["tif"], line["limit_px"]) == ("once", "Ioc", cap) and cap == 11.155
     assert line["send_after"] == {"configuration": w["configuration"]["id"], "timeframe": "1h"}
-    assert D(str(line["quantity"])) == tn.size_at(plan, cap, 2)[0]                  # the size at most the risk at the cap
+    assert D(str(line["quantity"])) == sizing.size_at(plan, cap, 2)[0]                  # the size at most the risk at the cap
     assert rt.rec_id_of(line) == w["id"] and "message_id" not in line
     assert registry.read(approval / "intentions.jsonl")["lines"][-1]["intention_id"] == line["intention_id"]
 
@@ -55,7 +57,7 @@ def test_c_is_sealed_a_limit_at_its_exact_price(root, tmp_path_factory):
     plan = profile.attach(root, recs.as_plan(w))
     assert (line["order"], line["tif"], line["limit_px"]) == ("limit", "Gtc", 11.1)    # the trigger's level, frozen
     assert w["order"]["rests_ms"] == 6 * 3_600_000                                     # the validity: 6 candles of 1h
-    assert D(str(line["quantity"])) == tn.size_at(plan, 11.1, 2)[0]
+    assert D(str(line["quantity"])) == sizing.size_at(plan, 11.1, 2)[0]
     assert line["send_after"]["configuration"] == w["configuration"]["id"]
 
 

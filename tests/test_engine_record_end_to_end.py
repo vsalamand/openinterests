@@ -10,7 +10,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import quotes
+from openinterests.orders import quotes
 from tests.engine_trade_scene import OnTheDouble
 from tests.test_strategies_arming import BREAK, CONF, b_doc, reading
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture

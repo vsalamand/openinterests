@@ -8,7 +8,7 @@ from decimal import Decimal as D
 
 from openinterests.research import manual
 from openinterests.research import recommendations_telegram as rt
-from openinterests.research.momentum_breakout import quotes
+from openinterests.orders import quotes
 
 
 class Manual:

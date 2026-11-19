@@ -12,8 +12,10 @@ import pytest
 
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the SDK types the trader signs with
 
-from openinterests.research.momentum_breakout import profile, quotes
+from openinterests.research.momentum_breakout import profile
+from openinterests.orders import quotes
 from openinterests.research.momentum_breakout import testnet as tn
+from openinterests.orders import sizing
 from openinterests.research.paper.model import fmt_usd
 from tests.momentum_v3_example import v3_fiche
 from tests.profile_scene import set_profile
@@ -34,14 +36,14 @@ def test_the_value_is_capped_at_the_allocated_capital(tmp_path, short, stop):
     """$300 allocated, a wide risk (5 % of $300 = $15, max 100 %): $15 over a $1 stop is 15 units ($1,500) —
     capped at $300 / 100 = 3 units, not at the $500 reference (5 units)."""
     set_profile(tmp_path, "300")
-    assert tn.size_at(_plan(tmp_path, short=short, stop=stop), "100", 2) == (D("3"), "")
+    assert sizing.size_at(_plan(tmp_path, short=short, stop=stop), "100", 2) == (D("3"), "")
 
 
 @pytest.mark.parametrize("short, stop", [(False, "99"), (True, "101")])
 def test_an_allocated_capital_above_500_lets_a_position_exceed_500(tmp_path, short, stop):
     """$10,000 allocated, max $100: $100 over a $1 stop is 100 units ($10,000) — under the $10,000 cap."""
     set_profile(tmp_path, "10000", ("usd", "100"))
-    size, why = tn.size_at(_plan(tmp_path, short=short, stop=stop, fraction="0.01"), "100", 2)
+    size, why = sizing.size_at(_plan(tmp_path, short=short, stop=stop, fraction="0.01"), "100", 2)
     assert why == "" and size == D("100") and size * 100 > D(REFERENCE)
 
 
@@ -49,7 +51,7 @@ def test_no_allocated_capital_no_size_and_no_fallback_on_the_reference(tmp_path)
     profile.write_risk(tmp_path, "usd", "5", at_ms=0)
     profile.write_max_drawdown(tmp_path, "100", at_ms=0)
     plan = _plan(tmp_path, stop="99")
-    assert tn.size_at(plan, "100", 2) == (None, "Allocated capital not set")
+    assert sizing.size_at(plan, "100", 2) == (None, "Allocated capital not set")
 
 
 @pytest.mark.parametrize("short, stop, max_price, cap", [
@@ -58,7 +60,7 @@ def test_no_allocated_capital_no_size_and_no_fallback_on_the_reference(tmp_path)
 ])
 def test_the_quantity_cap_is_sealed_on_the_allocated_capital(tmp_path, short, stop, max_price, cap):
     set_profile(tmp_path, "300")
-    assert tn.quantity_cap(_plan(tmp_path, short=short, stop=stop, max_price=max_price), 2) == D(cap)
+    assert sizing.quantity_cap(_plan(tmp_path, short=short, stop=stop, max_price=max_price), 2) == D(cap)
 
 
 def test_the_momentum_fiche_seals_the_allocated_capital(tmp_path):
@@ -81,7 +83,7 @@ def test_the_recommendation_proposal_seals_the_allocated_capital(tmp_path):
     n.run()
     [p] = proposals(approval)
     plan = profile.attach(root, recs.as_plan(SOL))
-    assert p["quantity"] == float(tn.quantity_cap(plan, 2))
+    assert p["quantity"] == float(sizing.quantity_cap(plan, 2))
     assert p["notional_estimate"] == f"at most {fmt_usd(D('300'))}"
 
 
@@ -92,7 +94,7 @@ def test_an_allocation_changed_between_approve_and_confirm_is_a_new_quote(tmp_pa
     plan = _plan(tmp_path, short=short, stop=stop, max_price="99" if short else "101")
     q, why = quotes.quote(plan, book=book, sz_decimals=2, limit_px="99" if short else "101", free="100000",
                           max_leverage=10)
-    assert why == "" and D(q["qty"]) == tn.floor_size(D("300") / D(q["limit_px"]), 2)
+    assert why == "" and D(q["qty"]) == sizing.floor_size(D("300") / D(q["limit_px"]), 2)
     assert q["base"] == "300"
     set_profile(tmp_path, "200")
     moved = quotes.sendable(q, _plan(tmp_path, short=short, stop=stop), book=book, sz_decimals=2, free="100000",
@@ -108,12 +110,12 @@ def test_a_quote_above_the_sealed_quantity_is_refused(tmp_path):
     can exceed it: no quote (the runner would refuse it at the send)."""
     set_profile(tmp_path, "300")
     plan = _plan(tmp_path, stop="99", max_price="101")
-    sealed = tn.quantity_cap(plan, 2)
+    sealed = sizing.quantity_cap(plan, 2)
     set_profile(tmp_path, "10000")
     plan = _plan(tmp_path, stop="99", max_price="101")
     q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="100000", max_leverage=10,
                           sealed_qty=sealed)
-    size, _ = tn.size_at(plan, tn.entry_limit(D("100"), 2, "101"), 2)
+    size, _ = sizing.size_at(plan, sizing.entry_limit(D("100"), 2, "101"), 2)
     assert q is None and why == (f"the size {size} is above the {sealed} sealed when this order was proposed: "
                                  "the allocated capital changed since")
 

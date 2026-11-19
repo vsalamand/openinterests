@@ -214,7 +214,8 @@ def test_a_s_card_says_its_exact_limit(tmp_path, sdk_types):
 # -- Positions › Orders (lot P4c) ---------------------------------------------------------------------------------------
 
 def positions_of(s, *, book=True):
-    from openinterests.research.momentum_breakout import prepared, trades
+    from openinterests.orders import prepared
+    from openinterests.research.momentum_breakout import trades
     root, approval, now = s.tn.sc.root, s.tn.sc.approval, s.tn.sc.t * 1000
     fiches = pages.wait_fiches(root, approval, now)
     orders = prepared.orders(root, approval, fiches)
@@ -422,7 +423,8 @@ def test_a_wait_filled_reads_as_its_position_on_its_page(tmp_path, sdk_types):
 
 
 def test_a_part_filled_is_listed_a_position_its_rest_a_pending_order(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import prepared, trades
+    from openinterests.orders import prepared
+    from openinterests.research.momentum_breakout import trades
     s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30", "rests_ms": 48 * 3_600_000})
     d, line = placed_c(s)
     s.tn.book.fill_part(line["cloid"], 4)
@@ -508,7 +510,7 @@ def test_a_stop_moved_during_a_part_is_bounded_on_the_whole_sealed_size(tmp_path
 
 
 def test_the_trader_bounds_a_stop_moved_during_a_part_on_the_whole_sealed_size(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import moves as mv
+    from openinterests.orders import moves as mv
     s, d, line = part_filled(tmp_path)
     w = registry.Writer(d._moves_path())                                              # the register's own writer
     w.append({"event": mv.STOP_MOVE, "intention_id": line["intention_id"], "plan_id": s.w["id"],

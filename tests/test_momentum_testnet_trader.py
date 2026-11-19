@@ -633,7 +633,8 @@ def test_a_triggered_stop_read_after_a_restart_ends_the_trade_once(tmp_path, sdk
 
 # -- each reason to send nothing, alone ---------------------------------------------------
 
-from openinterests.research.momentum_breakout import testnet as TNM  # noqa: E402
+from openinterests.research.momentum_breakout import testnet as TNM
+from openinterests.orders import sizing  # noqa: E402
 
 QUIET = dict(mark="3.45", positions=[], open_orders=[], undetermined=False, in_flight=[],
              listed=True, mainnet="3.45", divergence=D("0.01"))
@@ -666,11 +667,11 @@ def test_the_size_at_the_buy_limit_is_the_smallest_the_rule_gives(tmp_path):
     from tests.profile_scene import set_profile
     set_profile(tmp_path, "10000")
     plan = profile.attach(tmp_path, v3_fiche())
-    assert TNM.size_for(plan, 0) == (D(283), "")
-    assert TNM.size_for(plan, 2) == (D("283.04"), "")
-    assert TNM.size_at(plan, D("3.45"), 0) == (D(370), "")
+    assert sizing.size_for(plan, 0) == (D(283), "")
+    assert sizing.size_for(plan, 2) == (D("283.04"), "")
+    assert sizing.size_at(plan, D("3.45"), 0) == (D(370), "")
     #: a limit one tick over the stop: the reference capital's worth, not more
-    assert TNM.size_at(plan, D("3.1801"), 0) == (D(3144), "")
+    assert sizing.size_at(plan, D("3.1801"), 0) == (D(3144), "")
 
 
 def test_a_go_window_that_ended_sends_nothing(tmp_path, sdk_types):
