@@ -37,9 +37,12 @@ from pathlib import Path
 
 #: HOW LONG A SESSION LIVES: 30 DAYS FROM ITS LAST USE (Vincent, 2026-11-19: 30 days, renewed on use, instead of 7 days
 #: fixed) — each use renews it, with `seen`; a paused session is never renewed, and ends 30 days after its last use.
-#: Unused for 30 days, the wallet signs again. A stolen cookie lives as long as it is used: « Sign out everywhere »
-#: (`close_all`) and « Disable trading » end it.
+#: Unused for 30 days, the wallet signs again; and 180 days after the sign-in in any case (`MAX_S`). « Sign out
+#: everywhere » (`close_all`) and « Disable trading » end it before.
 SESSION_S = 30 * 86400
+#: AND NEVER PAST 180 DAYS FROM ITS SIGN-IN, HOWEVER USED (security review of 01c8bdb0: sliding alone kept a used cookie
+#: for ever) — the trading agent's own lifetime (Vincent, 2026-11-16); then the wallet signs again. Judged on every read
+MAX_S = 180 * 86400
 #: THE COOKIE OUTLIVES THE SESSION — 400 days, the longest a browser keeps one: the server's expiry, which slides, is the
 #: session's. Never written again after the sign-in: an answer arriving after another tab's sign-in would put back an
 #: older token (Codex adversarial review of 727099f6)
@@ -76,9 +79,20 @@ class StoreUnreadable(Exception):
     """The session store exists and cannot be read: nothing may be written over it."""
 
 
+def _end(record) -> float:
+    """THE INSTANT A SESSION ENDS: its sliding expiry, never past 180 days from its sign-in (`MAX_S`) — a record without
+    its sign-in's date has already ended."""
+    return min(record.get("expires", 0), record.get("created", float("-inf")) + MAX_S)
+
+
 def _serves(record, now: float) -> bool:
-    """WHETHER A SESSION'S RECORD SERVES ITS ACCOUNT NOW: a record, not paused, not expired — every read's one rule."""
-    return isinstance(record, dict) and not record.get("paused") and record.get("expires", 0) > now
+    """WHETHER A SESSION'S RECORD SERVES ITS ACCOUNT NOW: a record, not paused, not ended — every read's one rule."""
+    return isinstance(record, dict) and not record.get("paused") and _end(record) > now
+
+
+def _renew(record, now: float) -> None:
+    """USED NOW: `seen`, and its expiry 30 days on — never past its 180 days."""
+    record["seen"], record["expires"] = int(now), min(int(now) + SESSION_S, record["created"] + MAX_S)
 
 
 class SessionStore:
@@ -121,7 +135,7 @@ class SessionStore:
         os.replace(tmp, self.path)
 
     def _live(self, doc: dict, now: float) -> dict:
-        return {h: s for h, s in doc.items() if isinstance(s, dict) and s.get("expires", 0) > now}
+        return {h: s for h, s in doc.items() if isinstance(s, dict) and _end(s) > now}
 
     def open(self, address, *, chain_id: int) -> str:
         """A new session for `address` (already proved by a signature), its token returned once and never kept.
@@ -152,7 +166,7 @@ class SessionStore:
         #: EVERY EXPIRY IS JUDGED AT THE MOMENT OF USE — the clock read after the store, on every path (Codex
         #: adversarial reviews of 6c7b3ba9 and efc0e0eb): a read or a lock that spans the expiry never lets it pass
         now = self.clock()
-        live = record.get("expires", 0) > now
+        live = _end(record) > now
         if live and now - record.get("seen", 0) < SEEN_EVERY_S:
             return record["address"]
         try:
@@ -168,11 +182,11 @@ class SessionStore:
                 held = doc.get(key)
                 if not isinstance(held, dict) or held.get("paused"):
                     return None
-                if held.get("expires", 0) <= now:
+                if _end(held) <= now:
                     self._save(self._live(doc, now))
                     return None
                 #: RENEWED ON USE (Vincent, 2026-11-19): judged live when the lock was taken, never revived after
-                held["seen"], held["expires"] = int(now), int(now) + SESSION_S
+                _renew(held, now)
                 self._save(doc)
                 return held["address"] if _serves(held, self.clock()) else None
         except OSError:
@@ -219,7 +233,7 @@ class SessionStore:
         with self._locked():
             doc = self._load()
             record = doc.get(digest(token))
-            if not isinstance(record, dict) or record.get("expires", 0) <= self.clock():
+            if not isinstance(record, dict) or _end(record) <= self.clock():
                 return None
             if record.get("paused") and record.get("address") != address:
                 return None
@@ -243,12 +257,12 @@ class SessionStore:
             doc = self._load()
             record = doc.get(digest(token))
             now = self.clock()
-            if not isinstance(record, dict) or record.get("expires", 0) <= now:
+            if not isinstance(record, dict) or _end(record) <= now:
                 return None
             if record.get("address") != address or record.get("chain_id") != chain_id:
                 return None
             record.pop("paused", None)
-            record["seen"], record["expires"] = int(now), int(now) + SESSION_S
+            _renew(record, now)
             self._save(self._live(doc, now))
             return record["address"] if _serves(record, self.clock()) else None
 

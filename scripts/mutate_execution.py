@@ -6925,19 +6925,23 @@ ORDER_PATH_MUTATIONS = [
                 return None
 """, ""),
         ("src/openinterests/account/sessions.py", "a used session is not renewed: 30 days from its sign-in (2026-11-19)",
-         """                held["seen"], held["expires"] = int(now), int(now) + SESSION_S""",
-         """                held["seen"] = int(now)"""),
+         """                _renew(held, now)""", """                held["seen"] = int(now)"""),
+        ("src/openinterests/account/sessions.py", "a used session lives past its 180 days (security review of 01c8bdb0)",
+         """    return min(record.get("expires", 0), record.get("created", float("-inf")) + MAX_S)""",
+         """    return record.get("expires", 0)"""),
+        ("src/openinterests/account/sessions.py", "a renewal writes an expiry past the 180 days (security review)",
+         """min(int(now) + SESSION_S, record["created"] + MAX_S)""", """int(now) + SESSION_S"""),
         ("src/openinterests/account/routes.py", "two session cookies: the first is signed out, 204 (security review)",
          """        if len(tokens) > 1 or not isinstance(close, bool):""", """        if not isinstance(close, bool):"""),
         ("src/openinterests/account/sessions.py", "an unreadable store is read as no session at sign-out: 204",
          """            doc = self._load()
             record = doc.get(digest(token))
-            if not isinstance(record, dict) or record.get("expires", 0) <= self.clock():""", """            try:
+            if not isinstance(record, dict) or _end(record) <= self.clock():""", """            try:
                 doc = self._load()
             except StoreUnreadable:
                 return None
             record = doc.get(digest(token))
-            if not isinstance(record, dict) or record.get("expires", 0) <= self.clock():"""),
+            if not isinstance(record, dict) or _end(record) <= self.clock():"""),
         ("src/openinterests/account/sessions.py", "a seen refresh waits for a writer's lock: every request held (Codex)",
          """            with self._locked(wait=False):""", """            with self._locked():"""),
         ("src/openinterests/account/sessions.py", "a seen refresh locked out escapes every route's account (Codex)",

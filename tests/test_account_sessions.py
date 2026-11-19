@@ -107,6 +107,41 @@ def test_a_session_used_lives_on_thirty_days_after_its_last_use(store, clock):
     assert store.resolve(token) is None
 
 
+def test_a_session_ends_180_days_after_its_sign_in_however_used(store, clock):
+    """Security review of 01c8bdb0: the sliding expiry alone kept a used cookie for ever. An absolute end, 180 days from the
+    sign-in — the trading agent's own lifetime (Vincent, 2026-11-16) —, then the wallet signs again."""
+    assert S.MAX_S == 180 * 86400
+    start, token = clock.t, store.open(A, chain_id=42161)
+    while clock.t + 86400 < start + S.MAX_S:
+        clock.t += 86400
+        assert store.resolve(token) == A
+    record = json.loads(store.path.read_text())[S.digest(token)]
+    assert record["expires"] <= record["created"] + S.MAX_S          # the renewal never writes past the end
+    clock.t = start + S.MAX_S
+    assert store.resolve(token) is None and store.record(S.digest(token)) is None and store.chain_of(token) is None
+    assert store.resume(token, A, chain_id=42161) is None
+
+
+def test_a_paused_session_is_never_resumed_past_its_180_days(store, clock):
+    start, token = clock.t, store.open(A, chain_id=42161)
+    while clock.t + 20 * 86400 < start + S.MAX_S:
+        clock.t += 20 * 86400
+        assert store.resolve(token) == A
+    store.sign_out(token, A)
+    clock.t = start + S.MAX_S + 1
+    assert store.resume(token, A, chain_id=42161) is None
+    assert store.sign_out(token, A) is None
+
+
+def test_a_record_without_its_sign_in_date_serves_nobody(store, clock):
+    token = store.open(A, chain_id=42161)
+    doc = json.loads(store.path.read_text())
+    del doc[S.digest(token)]["created"]
+    store.path.write_text(json.dumps(doc))
+    assert store.resolve(token) is None and store.record(S.digest(token)) is None
+    assert store.resume(token, A, chain_id=42161) is None
+
+
 def test_a_renewal_never_revives_an_expired_session(store, clock):
     token = store.open(A, chain_id=42161)
     clock.t += S.SESSION_S
