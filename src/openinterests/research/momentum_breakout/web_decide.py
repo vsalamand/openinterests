@@ -1223,23 +1223,19 @@ class Desk:
         """A SIGNED POSITION'S FEES AND FUNDING SO FAR (scene S-A rehearsal, 2026-11-19: « unknown » on an open position;
         mockup UX-B1 07 shows them): its fees the fills since it opened — from its entry's, by the cloid its record keeps,
         until now (`orders.journal`'s own chaining) —, the account's fills since its press (`_fills_since`, the read
-        « Stop triggered » makes too) as the request already has them, never asked for this figure alone; its funding Hyperliquid's `cumFunding.sinceOpen` (`testnet.provisional`).
+        « Stop triggered » makes too) as the request already holds them, never read for this figure alone; its funding Hyperliquid's `cumFunding.sinceOpen` (`testnet.provisional`).
         Its opening not among them, or no record of ours: {} — « unknown », never a figure made up."""
         from openinterests.orders import journal
         from . import account_history, market, testnet
         cloid = opened.get("cloid") or (opened.get("cloids") or {}).get("entry")
         if not cloid or not opened.get("at"):
             return {}
-        body = _fills_since(account, opened)
-        #: A FIGURE FOR DISPLAY ONLY NEVER MAKES THE VIEW WAIT (Codex adversarial review of 3273ce2b): a browser's view
-        #: uses the read it gave, never asks one; a read of ours, failed, is « unknown »
-        if getattr(self.trading._tl, "shown", None) is not None:
-            rows = self.trading.held(body)
-        else:
-            try:
-                rows = self.trading._info(body)
-            except Exception:                               # noqa: BLE001 — unread: unknown, never a figure
-                rows = None
+        #: A FIGURE FOR DISPLAY ONLY NEVER MAKES THE VIEW WAIT (Codex adversarial review of 3273ce2b and its re-pass): the
+        #: fills the request already holds — given by its browser, or read and answered in it —, never a read of its own
+        #: ITS LIMIT, ACCEPTED (Codex re-pass on d87fc19e, proportionate review: a figure for display): the page reads the
+        #: fills and the position together, not at one instant — a reduce and re-add of the same size between the two
+        #: snapshots leaves their fee unseen until the next read, five seconds on
+        rows = self.trading.held(_fills_since(account, opened))
         #: A PAGE AT HYPERLIQUID'S CAP MAY MISS A FILL OF THE POSITION (Codex adversarial review of 3273ce2b): unknown
         if not isinstance(rows, list) or len(rows) >= account_history.FILLS_CAP:
             return {}

@@ -336,8 +336,8 @@ class Trading:
             shown["used"] += [body] if body not in shown["used"] else []
             return shown["given"][key]
         memo = getattr(self._tl, "memo", None)
-        try:
-            return memo[key].result()[0] if memo is not None and key in memo else None
+        try:                                            # answered already, never waited for (Codex re-pass on d87fc19e)
+            return memo[key].result()[0] if memo is not None and key in memo and memo[key].done() else None
         except Exception:                                   # noqa: BLE001 — a read failed: none, never a figure
             return None
 

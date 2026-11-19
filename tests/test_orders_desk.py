@@ -154,26 +154,29 @@ def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_
     fill = lambda side, sz, start, t, tid, fee, c=None: {                                     # noqa: E731
         "coin": "AVAX", "px": "10.2", "sz": sz, "side": side, "time": t, "startPosition": start, "oid": tid, "fee": fee,
         "tid": tid, "cloid": c, "feeToken": "USDC", "crossed": True, "hash": "0x" + "0" * 64}
-    s.hl.fills = [fill("B", "1", "0.0", at - 600_000, 1, "0.40"), fill("A", "1", "1", at - 500_000, 2, "0.40"),
-                  fill("B", "2", "0.0", at + 1_000, 3, "0.0092", cloid)]
-    got = rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])
-    assert got["Fees · Funding"] == "−$0.01 · $0.00"
-    s.hl.fills = [fill("B", "2", "0.0", at + 1_000, 3, "0.0092", "0x" + "99" * 16)]            # not its entry's
-    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "unknown"
-    #: CODEX ADVERSARIAL REVIEW OF 3273ce2b: A PAGE AT HYPERLIQUID'S CAP may miss a fill of the position — unknown
-    s.hl.fills = ([fill("B", "2", "0.0", at + 1_000, 3, "0.0092", cloid)]
-                  + [dict(fill("B", "1", "0.0", at + 2_000 + n, 10 + n, "0.1"), coin="BTC") for n in range(1999)])
-    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "unknown"
-    #: AND A BROWSER'S VIEW NEVER WAITS ON THAT READ: drawn from its position and orders alone, the fees unknown until
-    #: its page gives the account's fills for another reason
-    s.hl.fills = [fill("B", "2", "0.0", at + 1_000, 3, "0.0092", cloid)]
     from openinterests.research.momentum_breakout import margin
-    given = [[b, s.hl.info(b)] for b in (margin.state_query(B, "AVAX"), {"type": "frontendOpenOrders", "user": B})]
-    v = _as_b(s, s.desk.shown_view, "AVAX", reads=given)
-    assert "reads" not in v and rows(v["panel"].split("<template")[0])["Fees · Funding"] == "unknown"
-    v = _as_b(s, s.desk.shown_view, "AVAX", reads=given + [[{"type": "userFillsByTime", "user": B, "startTime": at},
-                                                             s.hl.fills]])
-    assert rows(v["panel"].split("<template")[0])["Fees · Funding"] == "−$0.01 · $0.00"
+    state, orders = margin.state_query(B, "AVAX"), {"type": "frontendOpenOrders", "user": B}
+    fills = {"type": "userFillsByTime", "user": B, "startTime": at}
+
+    def fees(given_fills=None):
+        reads = [[b, s.hl.info(b)] for b in (state, orders)] + ([[fills, given_fills]] if given_fills is not None else [])
+        v = _as_b(s, s.desk.shown_view, "AVAX", reads=reads)
+        assert "reads" not in v                         # never a read asked for this figure alone (Codex, 3273ce2b)
+        return rows(v["panel"].split("<template")[0])["Fees · Funding"]
+    entry = fill("B", "2", "0.0", at + 1_000, 3, "0.0092", cloid)
+    assert fees([fill("B", "1", "0.0", at - 600_000, 1, "0.40"), fill("A", "1", "1", at - 500_000, 2, "0.40"),
+                 entry]) == "−$0.01 · $0.00"
+    assert fees([dict(entry, cloid="0x" + "99" * 16)]) == "unknown"                          # not its entry's
+    #: CODEX ADVERSARIAL REVIEW OF 3273ce2b: A PAGE AT HYPERLIQUID'S CAP may miss a fill of the position — unknown
+    assert fees([entry] + [dict(fill("B", "1", "0.0", at + 2_000 + n, 10 + n, "0.1"), coin="BTC")
+                           for n in range(1999)]) == "unknown"
+    #: THE VIEW NEVER WAITS ON THAT READ: the fills not given, drawn from its position and orders, the fees unknown;
+    #: nor does a view the server reads itself (Codex re-pass on d87fc19e): only what the request already holds
+    assert fees() == "unknown"
+    s.hl.fills, asked, info = [entry], [], s.hl.info
+    s.hl.info = lambda body: (asked.append(body["type"]), info(body))[1]
+    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "unknown"
+    assert "clearinghouseState" in asked and "userFillsByTime" not in asked
 
 
 def test_an_entry_interrupted_with_its_protections_resting_says_so_and_continue_removes_them(tmp_path, monkeypatch,
