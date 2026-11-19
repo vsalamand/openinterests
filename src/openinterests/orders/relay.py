@@ -1196,7 +1196,19 @@ class Trading:
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) \
                 or not seq.get("sent"):
             return 409, {"say": "Refused."}, []
-        why, _become = self._refusal(p, seq)
+        try:
+            why, _become = self._refusal(p, seq)
+        except (OSError, KeyError, TypeError):
+            #: AN ENTRY'S CHECKS UNREAD — Hyperliquid's minute full, down —: not posted by us, its reason kept (the
+            #: simulated load, 2026-11-20: read back after its expiry it was said « Not filled », never sent); any other
+            #: step's stays unknown, as before
+            if p["step"] != S.ENTRY:
+                raise
+            why = S.NOT_PLACED
+        if not why and self._ms() >= p["end"]:
+            #: ITS CHECKS ENDED PAST ITS OWN EXPIRY (the same run: queued behind other accounts' checks, entries posted
+            #: seconds late, refused by Hyperliquid, then said « Not filled »): never posted — Hyperliquid would refuse it
+            why = S.NOT_PLACED if p["step"] == S.ENTRY else "Expired."
         if why:
             _log.info("orders %s relay %s: not posted, %s", account[:10], seq["kind"], why)
             own.put(dict(seq, why=why), was=seq)
