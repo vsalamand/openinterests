@@ -97,7 +97,7 @@ def test_a_market_already_isolated_at_the_leverage_is_set_again(tmp_path, sdk_ty
     (lambda b: b.max_leverage.__setitem__("COINA", 5),
      "the leverage is now 5× isolated, not 7× — confirm again"),
     (lambda b: setattr(b, "withdrawable", D("100")),
-     "the free margin $100.00 does not cover the $1247.94 position even at 7× isolated, 2% kept "
+     "the $100.00 available to trade does not cover the $1247.94 position even at 7× isolated, 2% kept "
      "— confirm again"),
 ], ids=["not-read-back", "rejected", "other-leverage", "not-covered"])
 def test_no_order_leaves_without_its_isolated_margin(tmp_path, sdk_types, setup, why):
@@ -182,7 +182,7 @@ def test_a_short_whose_margin_at_its_leverage_is_not_covered_is_no_trade(tmp_pat
     s.tn.cycle(dt=2)
     assert s.tn.orders() == [] and levers(s.tn.book) == []
     assert s.tn.log("no_trade")[-1]["why"] == (
-        "the free margin $150.00 does not cover the $1339.37 position even at 7× isolated, 2% kept "
+        "the $150.00 available to trade does not cover the $1339.37 position even at 7× isolated, 2% kept "
         "— confirm again")
 
 

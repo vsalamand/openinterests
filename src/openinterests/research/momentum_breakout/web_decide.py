@@ -814,10 +814,10 @@ class Desk:
         from . import margin as mg
         why = view.get("quote_why")
         #: and the quote refused at its exact limit by the strategy's minimum RR at entry, like the margin's
-        refusal = refusal or mg.short_line(why, f["instrument"]) or (why if entry_rr.is_rr_refusal(why) else None)
+        refusal = refusal or mg.short_line(why) or (why if entry_rr.is_rr_refusal(why) else None)
         #: THE DECISION HEADER'S STATUS (v6, Vincent 2026-10-13): the first blocking reason in its own words, and
         #: the leverage the margin rule gives — the quote's, else the refusal's
-        block = (mg.status_words(why, f["instrument"]) if refusal and refusal == mg.short_line(why, f["instrument"])
+        block = (mg.status_words(why) if refusal and refusal == mg.short_line(why)
                  else refusal if entry_rr.is_rr_refusal(refusal)
                  else (refusal[:1].lower() + refusal[1:]).rstrip(".") if refusal else None)
         lev = (view.get("quote") or {}).get("leverage") or (mg.figures(why) or (None, None, None))[2]

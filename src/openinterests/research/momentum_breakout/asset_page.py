@@ -473,7 +473,7 @@ def blocked(why) -> "tuple | None":
         return PLACE, None
     if w.startswith(mg.LIQUIDATION_FIRST):
         return mg.LIQUIDATION_FIRST, None
-    if "free margin" in w:
+    if mg.figures(w) is not None or "free margin" in w:
         return "Insufficient margin", None
     if w == PAUSED or w.endswith(("orders are off", "orders are not authorized")):
         return PAUSED, None
@@ -652,9 +652,9 @@ def prepare_panel(state: dict) -> str:
         act = (f'<a class="go" href="{h(href)}">{h(label)}</a>' if href
                else f'<button type="button" class="go" disabled>{h(label)}</button>')
         #: THE MARGIN SHORT, ITS FIGURES AND ITS PLATFORM BEHIND A ⓘ (framing 61, « Où est l'argent »; Vincent,
-        #: 2026-11-09: secondary information behind a ⓘ): « Free margin on Hyperliquid perps $X · $Y needed at N× »
+        #: 2026-11-09: secondary information behind a ⓘ): « Available to trade $X · $Y needed at N× » (2026-11-19)
         from . import margin as mg
-        tip = mg.short_line(why, state.get("coin")) if label == "Insufficient margin" else NO_STOP if why == PAUSED else None
+        tip = mg.short_line(why) if label == "Insufficient margin" else NO_STOP if why == PAUSED else None
         act += ui.info(tip) if tip else ""
         go = f'<div class="bact"><div class="decide"><div class="row2">{act}</div></div></div>'
     else:

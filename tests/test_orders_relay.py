@@ -521,3 +521,74 @@ def test_disable_trading_not_applied_keeps_the_agent_as_it_is(t, case):
         t.hl_.down = case == "lost unlisted"
         status = disable(t)[1][0]
     assert status in (409, 502) and ST.State(t.root, A, "testnet").agent()["address"] == KEY_A
+
+
+# -- a refusal by Hyperliquid, its own words in the service's log (2026-11-19) ------------------------------------------
+
+def test_a_send_hyperliquid_refuses_logs_its_answer_never_a_key_or_a_signature(t, caplog):
+    """Vincent's standard account, 2026-11-19: a leverage refused by Hyperliquid answered « Refused by Hyperliquid. »
+    and its own reason was nowhere. Every refused send now logs Hyperliquid's status and message — an address cut to
+    its first ten characters, no signature, no key."""
+    import logging
+    enable(t)
+    ident = prepared(t)["id"]
+    sig = sign(t, ident)
+    said = "User or API Wallet " + KEY_A + " does not exist. sig 0x" + "e5" * 32
+    t.hl_.exchange = lambda payload: {"status": "err", "response": said}
+    with caplog.at_level(logging.INFO, logger="openinterests.orders.relay"):
+        assert call(t, RL.RELAY_PATH, {"id": ident, "signature": sig})[:2] == (409, {"say": "Refused by Hyperliquid."})
+    lines = [r.getMessage() for r in caplog.records]
+    assert any("refused by Hyperliquid" in x and "updateLeverage" in x and "err" in x
+               and "User or API Wallet 0xc3c3c3c3… does not exist." in x for x in lines), lines
+    assert not any(KEY_A in x or "e5" * 8 in x for x in lines), lines
+
+
+def test_a_log_that_fails_never_replaces_hyperliquid_s_answer(t):
+    """Codex adversarial re-pass on 2fb8fe58: the action is sent — a handler that raises leaves its answer as it came."""
+    import logging
+
+    class Broken(logging.Handler):
+        def emit(self, record):
+            raise RuntimeError("log down")
+
+    log, broken = logging.getLogger("openinterests.orders.relay"), Broken()
+    t.hl_.exchange = lambda payload: {"status": "err", "response": "refused"}
+    log.addHandler(broken)
+    level = log.level
+    log.setLevel(logging.INFO)
+    try:
+        assert t._exchange({"action": {"type": "order"}}, A) == {"status": "err", "response": "refused"}
+    finally:
+        log.removeHandler(broken)
+        log.setLevel(level)
+
+
+def test_an_approval_hyperliquid_refuses_logs_its_answer(t, caplog):
+    import logging
+    t.hl_.refuse = True
+    with caplog.at_level(logging.INFO, logger="openinterests.orders.relay"):
+        assert enable(t)[1][0] == 409
+    assert any("refused by Hyperliquid" in x and "approveAgent" in x and "err: refused" in x
+               for x in (r.getMessage() for r in caplog.records))
+
+
+@pytest.mark.parametrize("answer,said", [
+    ({"status": "err", "response": "Insufficient margin"}, "err: Insufficient margin"),
+    ({"status": "ok", "response": {"type": "order", "data": {"statuses": [
+        {"resting": {"oid": 1}}, {"error": "Order must have minimum value of $10."}]}}},
+     "ok: Order must have minimum value of $10."),
+    ({"status": "ok", "response": {"type": "cancel", "data": {"statuses": [
+        {"error": "Order was never placed, already canceled, or filled."}]}}},
+     "ok: Order was never placed, already canceled, or filled."),
+    ("garbage", "unreadable answer: 'garbage'"),
+    ({"status": "ok", "response": {"type": "order", "data": {"statuses": [{"filled": {"oid": 2}}]}}}, None),
+    ({"status": "ok", "response": {"type": "cancel", "data": {"statuses": ["success"]}}}, None),
+    ({"status": "ok", "response": {"type": "default"}}, None),
+    #: Codex adversarial review of 91761438: a malformed answer never raises after the send — said, not inspected
+    ({"status": "ok", "response": {"data": "unreadable"}}, "ok: unreadable statuses"),
+    ({"status": "ok", "response": {"data": {"statuses": 7}}}, "ok: unreadable statuses"),
+    ({"status": "ok", "response": "text"}, "ok: unreadable statuses"),
+    ({"status": 1}, "unreadable answer: {'status': 1}"),
+])
+def test_hyperliquid_s_refusal_in_its_own_words(answer, said):
+    assert RL.refusal_said(answer) == said
