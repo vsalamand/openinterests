@@ -34,6 +34,7 @@ EXCLUDED = {
     "alert@": "sends to Telegram (§9.3: no outside signal)",
     "heartbeat": "sends to an outside service",
     "admin": "a manual command",
+    "signer": "two committed files served from memory, no read nor write; installed by the Testnet switch only",
 }
 #: WHAT L1 STARTS: the timers and the permanent services; the others are started by them, or never
 STARTED = ("approval.service", "strategy-editor.service", "dashboard.service", "paper.timer", "markets-facts.timer",

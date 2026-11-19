@@ -11,6 +11,11 @@
 #   3. fast-forward, then a restart of the long services (the every-minute ones load the new code by themselves);
 #   4. checks: the services active, the incident register (`incidents.py check`), the pages served answer 200.
 # The trader's last journal line is printed before its restart: a trade in flight resumes from its registry.
+#
+# AFTER THE TESTNET SWITCH (deploy/switch-to-session.sh; its mark, /etc/openinterests/session.env, read on the VPS): no
+# trader to restart — its unit would not start anyway (oi-no-trader.conf) —, the signer's page restarted with the others,
+# and the account's pages checked refused to a visitor without a session (401, the Connect window), Markets and an
+# asset's page served to anyone.
 set -euo pipefail
 
 SHA="${1:?usage: OI_VPS=user@host scripts/deploy_testnet.sh <sha-on-main>}"
@@ -20,6 +25,8 @@ SERVICES=(openinterests-momentum-trader openinterests-approval openinterests-adm
           openinterests-momentum-follow openinterests-strategy-editor)
 #: MARKETS AT ITS ADDRESS (2026-11-18): `/markets/` answers 200; the root its permanent redirect there, checked below
 PAGES=("markets/" "portfolio/" "portfolio/risk/" "asset/btc/" "api/profile/steps")
+#: IN SESSION MODE, NOBODY'S ANSWERS: Markets and an asset's page for anyone; the account's pages and routes, 401
+SESSION_PAGES=("markets/:200" "asset/btc/:200" "portfolio/:401" "portfolio/risk/:401" "api/profile/steps:401")
 ssh_vps() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$VPS" "$@"; }
 
 cd "$(git rev-parse --show-toplevel)"
@@ -47,8 +54,18 @@ else
   echo "fast-forwarded $SERVED -> $FULL"
 fi
 
-echo "trader's last journal line:"
-ssh_vps "tail -n 1 /var/lib/openinterests/momentum-breakout/testnet/trades.jsonl 2>/dev/null | cut -c1-200" || true
+if ssh_vps "test -f /etc/openinterests/session.env"; then
+  echo "switched to session mode: no trader to restart, the signer's page restarted"
+  KEPT=()
+  for s in "${SERVICES[@]}"; do [ "$s" = openinterests-momentum-trader ] || KEPT+=("$s"); done
+  SERVICES=("${KEPT[@]}" openinterests-signer)
+  EXPECT=("${SESSION_PAGES[@]}")
+else
+  echo "trader's last journal line:"
+  ssh_vps "tail -n 1 /var/lib/openinterests/momentum-breakout/testnet/trades.jsonl 2>/dev/null | cut -c1-200" || true
+  EXPECT=()
+  for p in "${PAGES[@]}"; do EXPECT+=("$p:200"); done
+fi
 ssh_vps "for s in ${SERVICES[*]}; do systemctl restart \$s.service; done"
 sleep 20
 ssh_vps "bad=0; for s in ${SERVICES[*]}; do st=\$(systemctl is-active \$s.service); echo \"\$s \$st\"; [ \"\$st\" = active ] || bad=1; done; exit \$bad"
@@ -56,16 +73,16 @@ ssh_vps "bad=0; for s in ${SERVICES[*]}; do st=\$(systemctl is-active \$s.servic
 #: that status through the tail that shortens the output)
 ssh_vps "set -o pipefail; cd $REMOTE_DIR && OI_ALERT_STATE=/var/lib/openinterests/alerts .venv/bin/python scripts/machine/incidents.py check | tail -3"
 
-for p in "${PAGES[@]}"; do
-  code=000
+for e in "${EXPECT[@]}"; do
+  p="${e%:*}" want="${e##*:}" code=000
   #: up to two minutes: a page the dashboard renders each minute (Markets' first render at its address) has its time
   for _ in $(seq 24); do
     code=$(ssh_vps "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/$p" || echo 000)
-    [ "$code" = 200 ] && break
+    [ "$code" = "$want" ] && break
     sleep 5
   done
   echo "/$p $code"
-  [ "$code" = 200 ] || { echo "refused: /$p answers $code"; exit 1; }
+  [ "$code" = "$want" ] || { echo "refused: /$p answers $code, not $want"; exit 1; }
 done
 #: THE ROOT, A BOOKMARK'S AND THE SSH TUNNEL'S HABIT, LEADS TO MARKETS: a 301 to /markets/
 root=$(ssh_vps "curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1:8787/" || echo 000)

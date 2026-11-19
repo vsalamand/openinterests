@@ -1,0 +1,27 @@
+[Unit]
+# THE SIGNER'S PAGE (Testnet switch, 57-beta-mainnet-cadrage/BASCULE-TESTNET.md §3 point 2): the agent key's own origin,
+# its two committed files on 127.0.0.1:8791 ONLY — no public port; read from the Mac through the SSH tunnel
+# (deploy/dashboard-tunnel.sh), framed by the app's pages. It holds no key, reads no file of secrets, writes nothing.
+# INSTALLED AND STARTED BY `deploy/switch-to-session.sh apply` only: without /etc/openinterests/session.env it has no
+# origin to serve, and does not start.
+Description=OpenInterests - signer page (localhost only)
+OnFailure=openinterests-alert@%n.service
+# A LOOP ENDS FAILED, AND IS SAID (review of 2026-10-15), as the dashboard's.
+StartLimitIntervalSec=600
+StartLimitBurst=5
+After=network.target
+ConditionPathExists=/etc/openinterests/session.env
+
+[Service]
+# THE CIRCUIT'S NETWORK, declared once per deployment, without a default (Mainnet readiness plan, M1).
+Environment=OI_NETWORK=testnet
+Type=simple
+WorkingDirectory=/root/openinterests
+EnvironmentFile=/etc/openinterests/session.env
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/signer_server.py --port 8791
+Restart=on-failure
+RestartSec=5
+MemoryMax=60M
+
+[Install]
+WantedBy=multi-user.target

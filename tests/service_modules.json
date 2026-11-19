@@ -1888,6 +1888,24 @@
    "scripts/machine/recommendations_notify.py"
   ]
  },
+ "openinterests-signer.service": {
+  "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/routes.py",
+   "account/sessions.py",
+   "account/siwe.py",
+   "orders/__init__.py",
+   "research/machine/execution.py",
+   "research/machine/hl_transport.py",
+   "research/momentum_breakout/__init__.py",
+   "research/momentum_breakout/account_files.py",
+   "research/momentum_breakout/network.py"
+  ],
+  "scripts": [
+   "scripts/machine/signer_server.py"
+  ]
+ },
  "openinterests-spot-trades.service": {
   "modules": [
    "account/__init__.py",
