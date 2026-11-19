@@ -155,11 +155,12 @@ def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_
         "coin": "AVAX", "px": "10.2", "sz": sz, "side": side, "time": t, "startPosition": start, "oid": tid, "fee": fee,
         "tid": tid, "cloid": c, "feeToken": "USDC", "crossed": True, "hash": "0x" + "0" * 64}
     from openinterests.research.momentum_breakout import margin
-    state, orders = margin.state_query(B, "AVAX"), {"type": "frontendOpenOrders", "user": B}
-    fills = {"type": "userFillsByTime", "user": B, "startTime": at}
+    pause = s.desk.trading.pause_reads(B)
 
-    def fees(given_fills=None):
-        reads = [[b, s.hl.info(b)] for b in (state, orders)] + ([[fills, given_fills]] if given_fills is not None else [])
+    def fees(given_fills):
+        """The view as its browser gives its reads (lot H3: its position, its orders and the pause's)."""
+        bodies = [margin.state_query(B, "AVAX"), margin.orders_query(B, "AVAX")] + pause
+        reads = [[b, given_fills if b["type"] == "userFillsByTime" else s.hl.info(b)] for b in bodies]
         v = _as_b(s, s.desk.shown_view, "AVAX", reads=reads)
         assert "reads" not in v                         # never a read asked for this figure alone (Codex, 3273ce2b)
         return rows(v["panel"].split("<template")[0])["Fees · Funding"]
@@ -167,16 +168,15 @@ def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_
     assert fees([fill("B", "1", "0.0", at - 600_000, 1, "0.40"), fill("A", "1", "1", at - 500_000, 2, "0.40"),
                  entry]) == "−$0.01 · $0.00"
     assert fees([dict(entry, cloid="0x" + "99" * 16)]) == "unknown"                          # not its entry's
+    assert fees([]) == "unknown"                                                             # not among them
     #: CODEX ADVERSARIAL REVIEW OF 3273ce2b: A PAGE AT HYPERLIQUID'S CAP may miss a fill of the position — unknown
     assert fees([entry] + [dict(fill("B", "1", "0.0", at + 2_000 + n, 10 + n, "0.1"), coin="BTC")
                            for n in range(1999)]) == "unknown"
-    #: THE VIEW NEVER WAITS ON THAT READ: the fills not given, drawn from its position and orders, the fees unknown;
-    #: nor does a view the server reads itself (Codex re-pass on d87fc19e): only what the request already holds
-    assert fees() == "unknown"
+    #: A VIEW THE SERVER READS ITSELF (Codex re-pass on d87fc19e): the pause's fills it reads anyway, no read of its own
     s.hl.fills, asked, info = [entry], [], s.hl.info
     s.hl.info = lambda body: (asked.append(body["type"]), info(body))[1]
-    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "unknown"
-    assert "clearinghouseState" in asked and "userFillsByTime" not in asked
+    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "−$0.01 · $0.00"
+    assert asked.count("userFillsByTime") == 1
 
 
 def test_an_entry_interrupted_with_its_protections_resting_says_so_and_continue_removes_them(tmp_path, monkeypatch,

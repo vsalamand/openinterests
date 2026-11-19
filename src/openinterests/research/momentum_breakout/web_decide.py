@@ -1269,11 +1269,14 @@ class Desk:
         if not cloid or not opened.get("at"):
             return {}
         #: A FIGURE FOR DISPLAY ONLY NEVER MAKES THE VIEW WAIT (Codex adversarial review of 3273ce2b and its re-pass): the
-        #: fills the request already holds — given by its browser, or read and answered in it —, never a read of its own
+        #: fills the request already holds — given by its browser, or read and answered in it —, never a read of its own;
+        #: LOT H3: THE PAUSE'S FILLS OF THE LAST HOURS, read with the view's first reads (`Trading.pause_reads`).
         #: ITS LIMIT, ACCEPTED (Codex re-pass on d87fc19e, proportionate review: a figure for display): the page reads the
         #: fills and the position together, not at one instant — a reduce and re-add of the same size between the two
         #: snapshots leaves their fee unseen until the next read, five seconds on
         rows = self.trading.held(_fills_since(account, opened))
+        if rows is None and self.trading.enabled(account):
+            rows = self.trading.held(self.trading.pause_reads(account)[0])
         #: A PAGE AT HYPERLIQUID'S CAP MAY MISS A FILL OF THE POSITION (Codex adversarial review of 3273ce2b): unknown
         if not isinstance(rows, list) or len(rows) >= account_history.FILLS_CAP:
             return {}
