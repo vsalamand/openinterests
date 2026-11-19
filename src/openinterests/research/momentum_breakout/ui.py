@@ -828,14 +828,23 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
 function focus(net){var P=document.getElementById("oiprep"),c=P&&P.dataset.coin;
   return c&&document.querySelector('[data-net="'+net+'"][data-coin="'+c+'"]')?[c]:[];}
 function got(net,mids){Object.keys(mids).forEach(function(c){delete seedAt[net][c];});upd(net,mids);held(net,mids);document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:mids}}));}
-function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
-  ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));
+//: A BUILDER'S MARKET'S PRICE FROM ITS OWN DEX (lot H3; scene S-A rehearsal, 2026-11-19: Portfolio's « Entry → Mark »
+//: « — » for a `scpe:` position): Hyperliquid's `allMids` is per dex — Hyperliquid's own, then each builder's dex a row
+//: of the page names (`{type:"allMids",dex:"scpe"}`), asked once each, a part drawn later asking its own; one dex's
+//: frame never takes another's prices away
+var WSO={},DX={main:{},test:{}};
+function dexes(net){var o={};[].forEach.call(document.querySelectorAll('[data-net="'+net+'"][data-coin*=":"]'),function(e){
+  o[e.dataset.coin.split(":")[0]]=1;});return Object.keys(o);}
+function subDex(net){var ws=WSO[net];if(!ws||!ws.oiOpen)return;dexes(net).forEach(function(x){if(DX[net][x])return;DX[net][x]=1;
+  ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids",dex:x}}));});}
+function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}WSO[net]=ws;DX[net]={};
+  ws.onopen=function(){ws.oiOpen=true;ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));subDex(net);
     focus(net).forEach(function(c){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"activeAssetCtx",coin:c}}));});};
   ws.onmessage=function(m){try{var d=JSON.parse(m.data);
-    if(d.channel==="allMids"){var x=d.data.mids,t=Date.now();
-      Object.keys(tickAt[net]).forEach(function(c){if(t-tickAt[net][c]<4000&&last[net]&&last[net][c]!==undefined){
-        if(x===d.data.mids)x=Object.assign({},x);x[c]=last[net][c];}});
-      last[net]=x;got(net,x);}
+    if(d.channel==="allMids"){var x=Object.assign({},d.data.mids),t=Date.now();
+      Object.keys(tickAt[net]).forEach(function(c){if(x[c]!==undefined&&t-tickAt[net][c]<4000&&last[net]&&last[net][c]!==undefined)
+        x[c]=last[net][c];});
+      last[net]=Object.assign({},last[net]||{},x);got(net,x);}
     else if(d.channel==="activeAssetCtx"&&d.data&&d.data.ctx&&d.data.ctx.midPx!=null){var one={};one[d.data.coin]=d.data.ctx.midPx;
       tickAt[net][d.data.coin]=Date.now();last[net]=Object.assign({},last[net]||{},one);got(net,one);}}catch(e){}};
   ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
@@ -856,7 +865,8 @@ var ON={},WS={main:"wss://api.hyperliquid.xyz/ws",test:"wss://api.hyperliquid-te
 //: 14 s a second later): those then on the page and not yet timed, each failed only if still waiting
 function timed(){var mine=[].filter.call(document.querySelectorAll("[data-px].oi-sk"),function(e){if(e.oiTimed)return false;e.oiTimed=1;return true;});
   if(mine.length)setTimeout(function(){mine.forEach(function(e){if(e.isConnected&&e.classList.contains("oi-sk"))oiSk.fail(e);});},15000);}
-function live(){["main","test"].forEach(function(n){if(!ON[n]&&document.querySelector('[data-net="'+n+'"]')){ON[n]=1;stream(n,WS[n]);}});timed();}
+function live(){["main","test"].forEach(function(n){if(!ON[n]&&document.querySelector('[data-net="'+n+'"]')){ON[n]=1;stream(n,WS[n]);}
+  subDex(n);});timed();}
 //: AND EVERY SKELETON A REDRAW BRINGS (Codex's review: a column sorted or scrolled drew new ones no timer held), once
 var LATE=false;if(window.MutationObserver)new MutationObserver(function(){if(LATE)return;LATE=true;
   requestAnimationFrame(function(){LATE=false;timed();});}).observe(document.body,{childList:true,subtree:true});
