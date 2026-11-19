@@ -240,6 +240,8 @@ def book(root, address, *, coins=(), dexes=(), now_ms: int, post=None, funds=Fal
                 raise e1
             rows = [r["position"] for r in state.get("assetPositions") or ()]
         except Exception:                               # noqa: BLE001 — unread: said, never zero
+            if funds and mode is None:                  # nor a last figure the mode read now does not state (Codex
+                kept.pop(d, None)                       # adversarial re-pass on 2acea961)
             k = kept.get(d) or {}
             out["dexes"][d] = {"read": False, "positions": False, "at_ms": k.get("at_ms"),
                                "usable": D(k["usable"]) if k.get("usable") is not None else None}

@@ -199,6 +199,25 @@ def test_a_free_margin_once_read_is_gone_when_the_mode_no_longer_states_it(tmp_p
         assert profile_page.free_margin(tmp_path, now_ms=NOW) is None
 
 
+@pytest.mark.parametrize("then,down", [("portfolioMargin", ("clearinghouseState",)),
+                                       ("disabled", ("clearinghouseState", "userAbstraction"))])
+def test_a_perps_read_failing_never_brings_back_a_free_margin_its_mode_does_not_state(tmp_path, then, down):
+    """Codex adversarial re-pass on 2acea961: the perps read failing too, the last free margin came back as the dex's
+    « last read » — under a mode refused, or unread."""
+    _book(tmp_path, STANDARD_HELD)
+    b = _book(tmp_path, {**STANDARD_HELD, "userAbstraction": then}, down=down)
+    assert b["dexes"][""]["usable"] is None and not b["dexes"][""]["read"]
+    with af.serving(ADDRESS):
+        assert profile_page.free_margin(tmp_path, now_ms=NOW) is None
+
+
+def test_a_perps_read_failing_under_a_mode_served_keeps_its_last_figure_dated(tmp_path):
+    """The book's rule kept (« the last usable margin read and its instant »): the mode read now and served."""
+    _book(tmp_path, STANDARD_HELD)
+    b = _book(tmp_path, STANDARD_HELD, down=("clearinghouseState",))
+    assert b["dexes"][""]["usable"] == D("54.388149") and b["dexes"][""]["at_ms"] == NOW
+
+
 @pytest.mark.parametrize("doc,down", [({**STANDARD_HELD, "userAbstraction": "portfolioMargin"}, ()),
                                       ({**STANDARD_HELD, "userAbstraction": "dexAbstraction"}, ()),
                                       (UNIFIED_HELD, ("userAbstraction",))])
