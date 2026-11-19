@@ -1,0 +1,433 @@
+"""THE MAINNET ENVIRONMENT BESIDE TESTNET, WITHOUT TRADING (beta Mainnet mandate §9.2, §11.6): its units are Testnet's
+rendered for Mainnet — its own user, root, settings, ports and frozen code, Testnet's paths out of reach —, its settings
+pass the code's own checks with no trading, its Caddy site matches them, nothing writes the trading switch, and
+`deploy/mainnet-env.sh` builds, installs, checks and removes it — in a sandbox (fake systemctl, curl, caddy, git…)."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import pwd
+import re
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+DEPLOY = ROOT / "deploy"
+MAINNET = DEPLOY / "mainnet"
+SHA = "a" * 40
+APP, SIGNER = "https://openinterests.trade", "https://sign.openinterests.trade"
+TESTNET_TOKEN, MAINNET_TOKEN = "111:testnet-token-never-printed", "222:mainnet-token-never-printed"
+PASSWORD = "Gate0pass0word0Test1"
+HERE_IP = "203.0.113.7"
+
+
+def _module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+U = _module(MAINNET / "units.py", "mainnet_units")
+C = _module(ROOT / "scripts" / "machine" / "mainnet_settings_check.py", "mainnet_settings_check")
+
+
+def _rendered():
+    return U.units(DEPLOY)
+
+
+# -- the units ------------------------------------------------------------------------------------------------------------
+
+def test_every_testnet_unit_is_rendered_or_left_out_with_its_reason():
+    got = U.classify(DEPLOY)
+    assert set(got) == {p.name for p in DEPLOY.glob("openinterests-*.*")}
+    assert all(U.LEFT_OUT[f] for f, rendered in got.items() if not rendered)
+    for never in ("momentum-trader", "momentum-follow", "momentum-watch", "admin"):
+        assert not any(rendered for f, rendered in got.items() if never in f)
+
+
+def test_the_rendered_units_name_no_testnet_path_network_or_unit():
+    for name, text in _rendered().items():
+        code = "\n".join(x for x in text.splitlines() if not x.startswith(("#", "InaccessiblePaths=")))
+        for testnet in U.TESTNET_PATHS:
+            assert not re.search(rf"{re.escape(testnet)}(?![\w-])", code), (name, testnet)
+        assert "OI_NETWORK=testnet" not in code and "OI_TRADING" not in code, name
+        assert not re.search(r"openinterests-(?!mainnet|alert@)[a-z]", code.replace("/srv/openinterests-mainnet", "")
+                             .replace("/var/lib/openinterests-mainnet", "").replace("/etc/openinterests-mainnet", "")), name
+
+
+def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_of_reach():
+    for name, text in _rendered().items():
+        if not name.endswith(".service"):
+            continue
+        service = text.split("[Service]\n", 1)[1]
+        for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
+                     "ReadWritePaths=/var/lib/openinterests-mainnet",
+                     "InaccessiblePaths=-/var/lib/openinterests -/etc/openinterests -/root/openinterests "
+                     "-/run/openinterests-momentum"):
+            assert line in service.splitlines(), (name, line)
+        testnet = (DEPLOY / name.replace("openinterests-mainnet-", "openinterests-")).read_text()
+        assert ("OI_NETWORK=" in text) == ("OI_NETWORK=" in testnet)
+        assert re.findall(r"^Environment=OI_NETWORK=(\S+)$", text, re.M) in ([], ["mainnet"]), name
+
+
+def test_ports_plus_1000_the_signer_waits_for_trading_and_the_facts_pass_moves_to_50():
+    r = _rendered()
+    assert "--port 9787 --api 9789 --strategies 9790" in r["openinterests-mainnet-dashboard.service"]
+    assert "Environment=OI_WEB_PORT=9789" in r["openinterests-mainnet-approval.service"]
+    assert "--port 9790" in r["openinterests-mainnet-strategy-editor.service"]
+    signer = r["openinterests-mainnet-signer.service"]
+    assert "--port 9791" in signer and "ConditionPathExists=/etc/openinterests-mainnet/trading.env" in signer
+    assert "EnvironmentFile=-/etc/openinterests-mainnet/trading.env" in signer
+    assert "OnCalendar=*-*-* *:50:00 UTC" in r["openinterests-mainnet-markets-facts.timer"]
+    assert "ExecStartPost" not in r["openinterests-mainnet-strategies-scan.service"]
+    for u in ("approval", "strategy-editor", "dashboard", "signer"):
+        assert "EnvironmentFile=/etc/openinterests-mainnet/mainnet.env" in r[f"openinterests-mainnet-{u}.service"]
+
+
+def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
+    text = (DEPLOY / "openinterests-approval.service").read_text() + "EnvironmentFile=/run/openinterests-momentum/x\n"
+    with pytest.raises(ValueError):
+        U.render("openinterests-approval.service", text)
+
+
+# -- the settings, no trading -----------------------------------------------------------------------------------------
+
+def _settings():
+    from openinterests.research.machine import l4  # noqa: F401 — the src path, as the suite has it
+    sys.path.insert(0, str(ROOT / "scripts" / "machine"))
+    import switch_preflight as P
+    return P.read_settings(MAINNET / "mainnet.env")
+
+
+def test_the_settings_pass_the_code_s_own_checks_without_trading():
+    assert set(_settings()) == {"OI_ACCOUNT_MODE", "OI_NO_TRADER", "OI_PUBLIC_ORIGIN", "OI_SESSION_STORE",
+                                "OI_SIGNER_ORIGIN"}
+    said = C.check(ROOT, MAINNET / "mainnet.env", "mainnet")
+    assert f"app {APP}, signer {SIGNER}" in said and "no trading" in said
+
+
+@pytest.mark.parametrize("extra", ["OI_TRADING=mainnet", "OI_TRADING=testnet", "OI_NETWORK=mainnet",
+                                   f"OI_SIGNER_ORIGIN={APP}", "OI_SIGNER_ORIGIN=http://sign.openinterests.trade",
+                                   "OI_NO_TRADER=0"])
+def test_trading_or_a_signer_not_apart_is_refused(tmp_path, extra):
+    f = tmp_path / "mainnet.env"
+    f.write_text((MAINNET / "mainnet.env").read_text() + extra + "\n")
+    sys.path.insert(0, str(ROOT / "scripts" / "machine"))
+    import switch_preflight as P
+    with pytest.raises(P.Refused):
+        C.check(ROOT, f, "mainnet")
+
+
+def test_mainnet_and_testnet_share_no_origin():
+    gate = (DEPLOY / "gate" / "public.env").read_text()
+    for origin in _settings()["OI_PUBLIC_ORIGIN"], _settings()["OI_SIGNER_ORIGIN"]:
+        assert origin not in gate
+
+
+def test_nothing_writes_the_trading_switch():
+    """Its absence is this PR's guarantee: no script, unit or installer writes /etc/openinterests-mainnet/trading.env."""
+    for f in [*DEPLOY.rglob("*"), *(ROOT / "scripts").rglob("*.sh")]:
+        if f.is_file() and f.suffix in ("", ".sh", ".py", ".conf", ".service", ".env"):
+            for line in f.read_text(errors="replace").splitlines():
+                if "trading.env" in line and not line.lstrip().startswith("#"):
+                    assert not re.search(r"(>|install |cp |mv |tee |touch |ln )[^#]*trading\.env", line), (f, line)
+
+
+def test_the_caddy_site_is_the_settings_names_on_the_rendered_ports():
+    text = (MAINNET / "mainnet.caddy").read_text()
+    sites = dict(re.findall(r"^([a-z0-9.-]+) \{\n\timport (oi_\w+ \d+)\n\}", text, re.M))
+    assert sites == {APP.split("://")[1]: "oi_app 9787", SIGNER.split("://")[1]: "oi_signer 9791"}
+    assert "www.openinterests.trade {\n\timport oi_common\n\tredir https://openinterests.trade{uri} permanent" in text
+
+
+# -- deploy/mainnet-env.sh, in a sandbox ----------------------------------------------------------------------------------
+
+FAKE_SYSTEMCTL = r'''#!{py}
+import os, sys
+d, log, units = os.environ["FAKE_STATE"], os.environ["FAKE_LOG"], os.environ["OI_SYSTEMD"]
+args = [a for a in sys.argv[1:] if a != "--quiet"]
+open(log, "a").write("systemctl " + " ".join(args) + "\n")
+verb = args[0]
+names = [a for a in args[1:] if not a.startswith("-")]
+def state(u):
+    p = os.path.join(d, u)
+    if os.path.exists(p):
+        return open(p).read()
+    return "inactive" if "openinterests-mainnet" in u else "active"
+if verb == "is-active":
+    print(state(names[0])); sys.exit(0 if state(names[0]) == "active" else 3)
+if verb == "show":
+    prop, u = args[args.index("-p") + 1], names[-1]
+    if prop == "User":
+        print(os.environ["OI_MAINNET_USER"] if "openinterests-mainnet" in u else "")
+    elif prop == "Environment":
+        p = os.path.join(units, u)
+        lines = open(p).read().splitlines() if os.path.exists(p) else []
+        print(" ".join(x.split("=", 1)[1] for x in lines if x.startswith("Environment=")))
+    else:
+        print("104857600")
+    sys.exit(0)
+for u in names:
+    if verb in ("restart", "start") or (verb == "enable" and "--now" in args):
+        open(os.path.join(d, u), "w").write("active")
+    if verb in ("stop",) or (verb == "disable" and "--now" in args):
+        open(os.path.join(d, u), "w").write("inactive")
+'''
+
+FAKE_CURL = r'''#!{py}
+import os, sys
+a = sys.argv[1:]
+url = a[-1]
+authed = "-K" in a and sys.stdin.read().strip() == 'user = "vincent:{pw}"'
+served = os.path.exists(os.path.join(os.environ["OI_CADDY_ETC"], "oi", "mainnet.caddy")) and os.path.exists(
+    os.path.join(os.environ["OI_SYSTEMD"], "openinterests-mainnet-dashboard.service"))
+host, _, path = url.split("://", 1)[1].partition("/")
+path = "/" + path
+fmt = a[a.index("-w") + 1] if "-w" in a else None
+if host.endswith("openinterests.trade") and not served:
+    print("000", end="") if fmt else None
+    sys.exit(7)
+status, body, where = 404, "", ""
+if host == "openinterests.trade":
+    status = (200 if path == "/markets/" else 404) if authed else 401
+elif host == "www.openinterests.trade":
+    status, where = 308, "https://openinterests.trade" + path
+elif host == "sign.openinterests.trade":
+    status = 502
+elif host == "127.0.0.1:9787":
+    status, body = 200, '{"address": null, "chainId": null}'
+if fmt:
+    print(fmt.replace("%{http_code}", str(status)).replace("%{redirect_url}", where), end="")
+else:
+    print(body, end="")
+'''.replace("{pw}", PASSWORD)
+
+FAKE_CADDY = r'''#!{py}
+import os, sys
+a = sys.argv[1:]
+open(os.environ["FAKE_LOG"], "a").write("caddy " + a[0] + "\n")
+if a[0] == "validate":
+    sys.exit(int(os.environ.get("FAKE_INVALID", "0")))
+'''
+
+FAKE_GETENT = r'''#!/bin/sh
+case "$1" in
+  ahostsv4) [ -n "$FAKE_DNS4" ] && printf '%s STREAM %s\n' "$FAKE_DNS4" "$2" ;;
+  ahostsv6) [ -n "$FAKE_DNS4" ] && printf '::ffff:%s STREAM %s\n' "$FAKE_DNS4" "$2" ;;
+  passwd) [ -f "$FAKE_STATE/user-created" ] || exit 2 ;;
+esac
+exit 0
+'''
+
+FAKE_GIT = r'''#!/bin/sh
+echo "git $*" >> "$FAKE_LOG"
+case "$*" in
+  *cat-file*) exit "${FAKE_NO_COMMIT:-0}" ;;
+  *archive*) out=""; prev=""; for a in "$@"; do [ "$prev" = -o ] && out="$a"; prev="$a"; done
+             cd "$FAKE_TREE" && tar -c -f "$out" . ;;
+esac
+'''
+
+FAKE_PYTHON3 = r'''#!/bin/sh
+if [ "$1" = -m ] && [ "$2" = venv ]; then
+  mkdir -p "$3/bin"
+  printf '#!/bin/sh\nexec %s "$@"\n' "{py}" > "$3/bin/python"
+  printf '#!/bin/sh\necho "pip $*" >> "$FAKE_LOG"\n' > "$3/bin/pip"
+  chmod +x "$3/bin/python" "$3/bin/pip"
+  exit 0
+fi
+exec "{py}" "$@"
+'''
+
+FAKE_SS = r'''#!/bin/sh
+printf 'LISTEN 0 5 127.0.0.1:8787 0.0.0.0:*\nLISTEN 0 4096 *:443 *:*\n'
+[ -f "$OI_SYSTEMD/openinterests-mainnet-dashboard.service" ] && \
+  printf 'LISTEN 0 5 127.0.0.1:9787 0.0.0.0:*\nLISTEN 0 5 127.0.0.1:9789 0.0.0.0:*\nLISTEN 0 5 127.0.0.1:9790 0.0.0.0:*\n'
+[ -n "$FAKE_BUSY" ] && printf 'LISTEN 0 5 0.0.0.0:%s 0.0.0.0:*\n' "$FAKE_BUSY"
+exit 0
+'''
+
+FAKE_LOGGED = '#!/bin/sh\necho "{name} $*" >> "$FAKE_LOG"\n{extra}exit 0\n'
+
+
+@pytest.fixture
+def box(tmp_path):
+    #: THE COMMIT'S TREE, as `git archive` gives it: deploy/ as it is, the code and the account's plan
+    tree = tmp_path / "tree"
+    (tree / "data" / "canary" / "mainnet" / "2026-09-22").mkdir(parents=True)
+    plan = "data/canary/mainnet/2026-09-22/CANARY-PLAN-mn2.json"
+    (tree / plan).write_bytes((ROOT / plan).read_bytes())
+    subprocess.run(["cp", "-R", str(DEPLOY), str(tree / "deploy")], check=True)
+    for d in ("src", "scripts"):
+        (tree / d).symlink_to(ROOT / d)
+    home = tmp_path / "home"
+    (home / "deploy").mkdir(parents=True)
+    (home / "deploy" / "mainnet-env.sh").write_bytes((DEPLOY / "mainnet-env.sh").read_bytes())
+    (home / ".env").write_text(f"OI_WEB_PASSWORD={PASSWORD}\n")
+    bins = tmp_path / "bin"
+    bins.mkdir()
+    fakes = {"systemctl": FAKE_SYSTEMCTL, "curl": FAKE_CURL, "caddy": FAKE_CADDY, "getent": FAKE_GETENT,
+             "git": FAKE_GIT, "python3": FAKE_PYTHON3, "ss": FAKE_SS,
+             "ip": f"#!/bin/sh\nprintf '2: eth0 inet {HERE_IP}/24 scope global eth0\\n'\n",
+             "useradd": FAKE_LOGGED.format(name="useradd", extra=': > "$FAKE_STATE/user-created"\n'),
+             "chown": FAKE_LOGGED.format(name="chown", extra="")}
+    for name, text in fakes.items():
+        (bins / name).write_text(text.replace("{py}", sys.executable))
+        (bins / name).chmod(0o755)
+    #: THE MACHINE TODAY: the gate applied, Testnet's units, its bot; Mainnet's bot put by Vincent
+    tetc, metc, caddy, units, state = (tmp_path / n for n in ("etc", "metc", "caddy", "systemd", "state"))
+    for d in (tetc, metc, caddy / "oi", units, state):
+        d.mkdir(parents=True)
+    (tetc / "public.env").write_bytes((DEPLOY / "gate" / "public.env").read_bytes())
+    (tetc / "approval.env").write_text(f"OI_TG_TOKEN_AGENT={TESTNET_TOKEN}\nOI_TG_CHAT_AGENT=1\n")
+    (metc / "approval.env").write_text(f"OI_TG_TOKEN_AGENT={MAINNET_TOKEN}\nOI_TG_CHAT_AGENT=1\n")
+    (metc / "approval.env").chmod(0o600)
+    (caddy / "Caddyfile").write_bytes((DEPLOY / "gate" / "Caddyfile").read_bytes())
+    (caddy / "oi" / "testnet.caddy").write_bytes((DEPLOY / "gate" / "testnet.caddy").read_bytes())
+    (caddy / "oi-gate.users").write_text("vincent $2a$14$x\n")
+    for u in ("openinterests-approval.service", "openinterests-admin.service", "openinterests-alert@.service"):
+        (units / u).write_bytes((DEPLOY / u).read_bytes())
+    (state / "openinterests-admin.service").write_text("inactive")
+    (tmp_path / "meminfo").write_text("MemTotal: 984678 kB\nMemAvailable: 409600 kB\n")
+    me = pwd.getpwuid(os.getuid()).pw_name
+    env = {**os.environ, "OI_HOME": str(home), "OI_MAINNET_SRV": str(tmp_path / "srv"),
+           "OI_MAINNET_DATA": str(tmp_path / "data"), "OI_MAINNET_ETC": str(metc), "OI_ETC": str(tetc),
+           "OI_SYSTEMD": str(units), "OI_CADDY_ETC": str(caddy), "OI_MAINNET_BACKUP": str(tmp_path / "backups"),
+           "SYSTEMCTL": str(bins / "systemctl"), "CURL": str(bins / "curl"), "CADDY": str(bins / "caddy"),
+           "GETENT": str(bins / "getent"), "IP_CMD": str(bins / "ip"), "SS": str(bins / "ss"),
+           "GIT": str(bins / "git"), "PYTHON3": str(bins / "python3"), "USERADD": str(bins / "useradd"),
+           "CHOWN": str(bins / "chown"), "OI_MEMINFO": str(tmp_path / "meminfo"), "OI_MAINNET_USER": me,
+           "OI_MAINNET_SETTLE_S": "0", "FAKE_STATE": str(state), "FAKE_LOG": str(tmp_path / "calls.log"),
+           "FAKE_TREE": str(tree), "FAKE_DNS4": HERE_IP}
+
+    class Box:
+        path, log = tmp_path, tmp_path / "calls.log"
+
+        def run(self, *verb, **more):
+            return subprocess.run(["bash", str(home / "deploy" / "mainnet-env.sh"), *verb], env={**env, **more},
+                                  capture_output=True, text=True)
+
+        def calls(self):
+            return self.log.read_text().splitlines() if self.log.exists() else []
+
+        def changes(self):
+            return [c for c in self.calls() if not re.match(r"(systemctl (is-active|show)|caddy validate|git |pip )", c)]
+
+        def mainnet_units(self):
+            return sorted(p.name for p in units.iterdir() if p.name.startswith("openinterests-mainnet"))
+    return Box()
+
+
+def test_prepare_builds_the_frozen_release_and_changes_nothing_that_runs(box):
+    done = box.run("prepare", SHA)
+    assert done.returncode == 0, done.stdout + done.stderr
+    rel = box.path / "srv" / "releases" / SHA
+    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 15
+    assert f"ok       settings: session, no trader; app {APP}, signer {SIGNER}; network mainnet, no trading" in done.stdout
+    assert "ok       trading: off" in done.stdout and "ok       memory: 400 MiB" in done.stdout
+    assert box.changes() == [] and box.mainnet_units() == []
+    assert not (box.path / "caddy" / "oi" / "mainnet.caddy").exists() and not (box.path / "data").exists()
+    assert not (box.path / "srv" / "current").exists()
+
+
+@pytest.mark.parametrize("setup, more, why", [
+    (lambda p: (p / "metc" / "approval.env").unlink(), {}, "bot: no"),
+    (lambda p: (p / "metc" / "approval.env").write_text(f"OI_TG_TOKEN_AGENT={TESTNET_TOKEN}\nOI_TG_CHAT_AGENT=1\n"),
+     {}, "Testnet's"),
+    (lambda p: (p / "metc" / "approval.env").chmod(0o644), {}, "not 600"),
+    (lambda p: (p / "metc" / "trading.env").write_text(""), {}, "trading:"),
+    (lambda p: (p / "etc" / "public.env").unlink(), {}, "gate: not applied"),
+    (None, {"FAKE_DNS4": "104.21.3.4"}, "not this machine"),
+    (None, {"OI_MEMINFO": "/dev/null"}, "memory:"),
+    (None, {"FAKE_BUSY": "9789"}, "ports: 9789"),
+    (None, {"FAKE_INVALID": "1"}, "caddy:"),
+])
+def test_apply_refused_by_a_precondition_changes_nothing(box, setup, more, why):
+    assert box.run("prepare", SHA).returncode == 0
+    box.log.unlink()
+    if setup:
+        setup(box.path)
+    done = box.run("apply", SHA, **more)
+    assert done.returncode == 1 and "nothing changed" in done.stderr, done.stdout + done.stderr
+    assert why in done.stdout
+    assert box.changes() == [] and box.mainnet_units() == [] and not (box.path / "data").exists()
+
+
+def test_a_release_whose_settings_would_trade_is_refused(box):
+    env = box.path / "tree" / "deploy" / "mainnet" / "mainnet.env"
+    env.write_text(env.read_text() + "OI_TRADING=mainnet\n")
+    done = box.run("prepare", SHA)
+    assert done.returncode == 1 and "REFUSED  settings:" in done.stdout
+
+
+def test_a_sha_not_full_or_not_in_the_testnet_clone_is_refused(box):
+    assert box.run("prepare", "main").returncode == 1
+    done = box.run("prepare", SHA, FAKE_NO_COMMIT="1")
+    assert done.returncode == 1 and "is not in" in done.stderr
+
+
+def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach(box):
+    assert box.run("prepare", SHA).returncode == 0
+    done = box.run("apply", SHA)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert len(box.mainnet_units()) == 15
+    calls = box.changes()
+    assert [c for c in calls if c.startswith("useradd --system --user-group")]
+    for u in ("approval.service", "dashboard.service", "paper.timer", "markets-facts.timer", "strategies-scan.path"):
+        assert f"systemctl enable --now openinterests-mainnet-{u}" in calls
+    assert "systemctl enable openinterests-mainnet-signer.service" in calls
+    assert not [c for c in calls if "--now openinterests-mainnet-signer" in c or "start openinterests-mainnet-signer" in c]
+    assert "systemctl restart openinterests-approval.service" in calls
+    assert "systemctl restart openinterests-admin.service" not in calls          # it was not running
+    assert calls.index("systemctl daemon-reload") < calls.index("systemctl enable --now openinterests-mainnet-approval"
+                                                                ".service")
+    for u in ("openinterests-approval.service", "openinterests-admin.service", "openinterests-alert@.service"):
+        assert (box.path / "systemd" / f"{u}.d" / "zz-oi-not-mainnet.conf").exists()
+    data = box.path / "data"
+    assert stat.S_IMODE(data.stat().st_mode) == 0o700 and (data / "paper" / "site").is_dir()
+    paper = (box.path / "metc" / "paper.env").read_text()
+    assert re.search(r"^OI_PAPER_ACCOUNT=0x[0-9a-fA-F]{40}$", paper, re.M) and stat.S_IMODE(
+        (box.path / "metc" / "paper.env").stat().st_mode) == 0o600
+    assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA)
+    assert not (box.path / "metc" / "trading.env").exists()
+    for out in (done.stdout, done.stderr, box.log.read_text()):
+        assert MAINNET_TOKEN not in out and TESTNET_TOKEN not in out and PASSWORD not in out
+    assert "(no trading)" in done.stdout and "308 https://openinterests.trade/x" in done.stdout
+    again = box.run("apply", SHA)
+    assert again.returncode == 1 and "already applied" in again.stderr
+
+
+@pytest.mark.parametrize("trading", ["signer started", "switch put"])
+def test_check_fails_once_trading_is_on(box, trading):
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    if trading == "signer started":
+        (box.path / "state" / "openinterests-mainnet-signer.service").write_text("active")
+    else:
+        (box.path / "metc" / "trading.env").write_text("")
+    assert box.run("check").returncode == 1
+
+
+def test_rollback_removes_every_unit_and_site_and_keeps_mainnet_s_data(box):
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    (box.path / "data" / "momentum-breakout" / "kept.json").write_text("{}")
+    done = box.run("rollback")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert box.mainnet_units() == [] and not (box.path / "caddy" / "oi" / "mainnet.caddy").exists()
+    assert not list((box.path / "systemd").rglob("zz-oi-not-mainnet.conf"))
+    assert not (box.path / "srv" / "current").exists() and (box.path / "srv" / "releases" / SHA).is_dir()
+    assert (box.path / "data" / "momentum-breakout" / "kept.json").exists()
+    assert (box.path / "metc" / "approval.env").exists() and "000" in done.stdout
+    assert "systemctl disable --now openinterests-mainnet-approval.service" in box.calls()
+    assert box.run("rollback").returncode == 1
+
+
+def test_the_scripts_are_executable():
+    for f in (DEPLOY / "mainnet-env.sh", MAINNET / "units.py", ROOT / "scripts" / "machine" / "mainnet_settings_check.py"):
+        assert f.stat().st_mode & stat.S_IXUSR
+    assert subprocess.run(["bash", "-n", str(DEPLOY / "mainnet-env.sh")]).returncode == 0
