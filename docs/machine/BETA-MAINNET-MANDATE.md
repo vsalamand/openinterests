@@ -104,8 +104,8 @@ unifiés seulement. »
    automatiquement. » **Le raccord.** « Comptes unifiés seulement à l'ouverture » venait de la proposition
    « accélérer » du coordinateur, le 2026-11-18 : elle appelait « le mode standard » le lot L7 du plan du trading,
    prévu pour adapter le produit au mode unifié et vérifier les deux modes (`trading/PLAN.md`, poste « Mode unifié »
-   et lot L7), et proposait de le reporter après l'ouverture, les comptes standard exclus jusque-là ; Vincent a accepté le lot entier (« ok j'accept tout sauf le report de la réorganisation du
-   code »). Ce mandat n'a jamais été amendé en ce sens, et le code n'a jamais construit l'exclusion. Aucune raison
+   et lot L7), et proposait de le reporter après l'ouverture, les comptes standard exclus jusque-là ; Vincent a
+   accepté l'ensemble des propositions (« ok j'accept tout sauf le report de la réorganisation du code »). Ce mandat n'a jamais été amendé en ce sens, et le code n'a jamais construit l'exclusion. Aucune raison
    technique ne la porte : la marge libre du chemin signé se lit déjà selon le mode (§8). **Cette exclusion est
    retirée** ; l'application ne change le mode d'aucun compte, celui de Vincent compris, qui est en mode standard. Ce
    qui reste à faire et à prouver est au §8.
@@ -670,8 +670,8 @@ Mainnet : lectures d'ouverture 683 ms en médiane, vue du bloc seul 122 ms (`66-
 
 Les comptes neufs sont en mode unifié (constaté sur les deux comptes dédiés du 2026-11-16) ; tous les essais de
 faisabilité, la première porte d'essais signés et les scènes L1 à L4 y ont tourné. Un compte plus ancien peut être en
-mode standard — celui de Vincent l'est, sur Testnet (`userAbstraction` lu « disabled ») comme sur Mainnet (« default »,
-`probe_pilot.py`, le commentaire de `ACCOUNT_MODES`). **L'utilisateur ne change pas le mode de son compte ; les deux
+mode standard — celui de Vincent l'est sur Testnet (`userAbstraction` lu « disabled ») ; son compte Mainnet était lu
+« default », sans choix, qui se comporte en standard (le 2026-09-21, commentaire de `probe_pilot.ACCOUNT_MODES`). **L'utilisateur ne change pas le mode de son compte ; les deux
 modes sont servis ; l'application ne change aucun mode de compte** (amendement 3.5 : l'exclusion des comptes standard à
 l'ouverture, acceptée le 2026-11-18, est retirée).
 
