@@ -248,3 +248,11 @@ def test_a_view_of_a_builder_s_position_keeps_the_read_back_of_its_dex(s):
     kept = s._kept[A][1]
     assert sorted(kept) == sorted(RL.json.dumps(b, sort_keys=True) for b in (
         {"type": "clearinghouseState", "user": A, "dex": DEX}, {"type": "frontendOpenOrders", "user": A, "dex": DEX}))
+
+
+def test_one_name_one_dex():
+    """`dex:COIN` names one builder's dex; Hyperliquid's own has no prefix; any other name is refused before any read."""
+    assert (RL.dex_of("AVAX"), RL.dex_of(COIN)) == ("", DEX)
+    for bad in ("a:b:SHAU", ":SHAU", "SHAU:", ":", "", None, 7):
+        with pytest.raises(ValueError):
+            RL.dex_of(bad)
