@@ -48,6 +48,17 @@ NOBODY = "0x" + "0" * 39 + "9"
 GO_USD = 20
 
 
+#: WHAT A RESTART OF THE TRADING SCENE KEEPS (lot L2 after L1): the sessions, each account's trading state — its agent
+#: approved, its nonces, its entries journaled — AND ITS PROFILE (scene S-A rehearsal, 2026-11-19: its risk lost at each
+#: restart, « Set my risk » asked again)
+KEPT = ("account-sessions.json", "trading.json", "profile.json")
+
+
+def keep(data: Path) -> dict:
+    """`{path: bytes}` of the files a restart keeps (`KEPT`), wherever they are under `data`."""
+    return {p: p.read_bytes() for n in KEPT for p in data.rglob(n)}
+
+
 def refuse_machine() -> None:
     for p in ("/etc/openinterests", "/var/lib/openinterests"):
         if Path(p).exists():
@@ -93,14 +104,46 @@ def trading_desk(data: Path, coin: "str | None" = None):
     from tests.test_asset_page import scene
     with account_files.account(ACCOUNT):
         s = scene(data / "asset")
+    cap = capture.latest(s.root, now_ms=s.now_ms())
+    #: THE SCENE ON THIS MAC'S CLOCK (scene S-A rehearsal, 2026-11-19: its clock stood at the scene's instant — the
+    #: account's fills read once a minute by that clock were never read again, a HIP-3 close never journaled; the
+    #: journal's funding never read past an exit of today): its markets' capture taken again now, its clock following
+    #: the Mac's — as the product's one clock
+    real_time(s)
     if coin:
         meta, ctxs = relay.Hyperliquid("testnet").info({"type": "metaAndAssetCtxs", "dex": relay.dex_of(coin)})
         c = next(c for m, c in zip(meta["universe"], ctxs) if m["name"] == coin)
-        cap = capture.latest(s.root, now_ms=s.now_ms())
-        capture.append(s.root, dict(cap, t_ms=cap["t_ms"] + 1, ctx=dict(cap["ctx"], **{coin: [str(c[k]) for k in
-                                                                                           capture.FIELDS]}),
-                                    prev_day=dict(cap.get("prev_day") or {}, **{coin: str(c["prevDayPx"])})))
+        cap = dict(cap, ctx=dict(cap["ctx"], **{coin: [str(c[k]) for k in capture.FIELDS]}),
+                   prev_day=dict(cap.get("prev_day") or {}, **{coin: str(c["prevDayPx"])}))
+    capture.append(s.root, dict(cap, t_ms=s.now_ms()))
     return s.desk
+
+
+def real_time(s) -> None:
+    """THE SCENE'S CLOCK, THE MAC'S: set now, then every half second, by a thread of its own."""
+    import threading
+    sc = s.tn.sc
+
+    def follow():
+        while True:
+            sc.t = int(time.time())
+            time.sleep(0.5)
+    sc.t = int(time.time())
+    threading.Thread(target=follow, name="scene-clock", daemon=True).start()
+
+
+def proposed_prices(root, port: int) -> int:
+    """THE PROPOSED PRICES OF THE TICKET'S AND THE POSITION'S WINDOWS (scene S-A rehearsal, 2026-11-19: Stop and Target
+    said « Not read » under their price — no strategy editor behind `/api/strategies/`): the editor's own route
+    (`manual_assist.assisted`, the product's), on the scene's files and Testnet's public reads, in a thread; its port."""
+    import threading
+    from http.server import ThreadingHTTPServer
+    from openinterests.orders import relay
+    from openinterests.research.strategies import editor as ed, manual_assist
+    api = ed.handler(ed.Editor(Path(root)), assisted=manual_assist.assisted(Path(root), post=relay.Hyperliquid("testnet").info))
+    server = ThreadingHTTPServer(("127.0.0.1", port), api)
+    threading.Thread(target=server.serve_forever, name="proposed-prices", daemon=True).start()
+    return port
 
 
 def desk(data: Path):
@@ -134,10 +177,8 @@ def main(argv=None) -> int:
                        "OI_SESSION_STORE": str(data / "account-sessions.json")})
     if o.trading:
         os.environ.update({"OI_TRADING": "testnet", "OI_SIGNER_ORIGIN": f"http://localhost:{o.signer}"})
-    #: THE TRADING SCENES FOLLOW ONE ANOTHER (lot L2 after L1): the sessions and each account's trading state — its agent
-    #: approved, its nonces — kept across a restart, as the product keeps them; everything else of the day made anew
-    kept = {p: p.read_bytes() for n in ("account-sessions.json", "trading.json") for p in data.rglob(n)} \
-        if o.trading and data.exists() else {}
+    #: THE TRADING SCENES FOLLOW ONE ANOTHER (`KEPT`, as the product keeps them); everything else of the day made anew
+    kept = keep(data) if o.trading and data.exists() else {}
     site = prepare(data, origin)
     import logging
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -155,10 +196,13 @@ def main(argv=None) -> int:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(b)
     server = W.serve(d, o.api)                                  # no start without its origins, eth_account
+    strategies = 9                                              # nothing listens there: none of the editor's routes
     if o.trading:
         d.trading.cap_usd = GO_USD
+        strategies = proposed_prices(d.service._momentum, o.api + 1)
     dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),
-                             "--port", str(o.port), "--api", str(o.api), "--strategies", "9"], env=os.environ.copy())
+                             "--port", str(o.port), "--api", str(o.api), "--strategies", str(strategies)],
+                            env=os.environ.copy())
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     time.sleep(1)
     print(f"\nready: {origin}/   (Ctrl-C to stop)\n", flush=True)

@@ -446,3 +446,22 @@ def test_a_tab_of_a_loaded_again_under_b_reads_none_of_a_s_keys_and_a_visitor_s_
     p.reload()
     _signed_in(p, B)
     assert p.evaluate(keys) == [None, None]
+
+
+def test_the_trading_scene_runs_on_this_mac_s_clock_and_a_restart_keeps_each_account_s_profile(tmp_path):
+    """Scene S-A rehearsal, 2026-11-19: the trading scene's clock stood at the scene's instant — the account's fills,
+    read once a minute by that clock, were never read again (a HIP-3 close never journaled), the journal's funding never
+    read past an exit of today —; and a restart lost the account's risk. Its clock is the Mac's, and moves; a restart
+    keeps each account's Profile with its sessions and trading state."""
+    import time as _time
+    sl = _serve_local()
+    desk = sl.trading_desk(tmp_path / "data")
+    first = desk.clock()
+    assert abs(first - _time.time()) < 2
+    _time.sleep(1.2)
+    assert desk.clock() > first
+    acct = tmp_path / "data" / "asset" / "momentum" / "testnet" / "accounts" / ("0x" + "d4" * 20)
+    acct.mkdir(parents=True)
+    for name in ("profile.json", "trading.json", "journal.json"):
+        (acct / name).write_text("{}")
+    assert {p.name for p in sl.keep(tmp_path / "data") if p.parent == acct} == {"profile.json", "trading.json"}
