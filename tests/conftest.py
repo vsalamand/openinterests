@@ -170,3 +170,31 @@ def _waits_without_eval():
 
 
 _waits_without_eval()
+
+
+#: A JOURNEY NEVER READS HYPERLIQUID ITSELF (PR #1436's CI, 2026-11-19: `test_the_close_review_estimates_its_net_…`
+#: failed twice — the scene's mark 10.6 overwritten by Testnet's real AVAX ≈ 7.03). Tests abort outside HTTP with
+#: `page.route`, but a WebSocket is not a request a route sees: the live price stream (`ui.py` `stream`, per dex since
+#: lot H3) reached `wss://api.hyperliquid*.xyz` from CI. Every Chromium the suite launches resolves Hyperliquid's hosts
+#: to nothing; a test that serves Hyperliquid itself (`page.route`, `route_web_socket`) is answered before any lookup.
+_NO_HYPERLIQUID = ("--host-resolver-rules=MAP api.hyperliquid.xyz ~NOTFOUND, MAP api.hyperliquid-testnet.xyz ~NOTFOUND, "
+                   "MAP api-ui.hyperliquid.xyz ~NOTFOUND, MAP api-ui.hyperliquid-testnet.xyz ~NOTFOUND")
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _browsers_never_reach_hyperliquid():
+    try:
+        from playwright.sync_api import BrowserType
+    except ImportError:
+        yield
+        return
+    launch = BrowserType.launch
+
+    def hermetic(self, *a, **k):
+        k["args"] = [*(k.get("args") or ()), _NO_HYPERLIQUID]
+        return launch(self, *a, **k)
+    BrowserType.launch = hermetic
+    try:
+        yield
+    finally:
+        BrowserType.launch = launch
