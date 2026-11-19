@@ -138,7 +138,8 @@ def pytest_collection_modifyitems(config, items):
         func = getattr(item, "function", None)
         defs = getattr(getattr(item, "_fixtureinfo", None), "name2fixturedefs", None) or {}
         if (func is not None and _drives_playwright(cache, func)) or any(
-                _drives_playwright(cache, d.func) for ds in defs.values() for d in ds):
+                _drives_playwright(cache, d.func) for ds in defs.values() for d in ds
+                if d.argname != "_browsers_never_reach_hyperliquid"):   # every test's guard, never a browser of its own
             item.add_marker(pytest.mark.browser)
 
 
