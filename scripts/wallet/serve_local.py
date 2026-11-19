@@ -72,6 +72,8 @@ def prepare(data: Path, origin: str) -> Path:
     cap = capture.latest(root, now_ms=NOW)
     with account_files.common():
         files = ui.pages([], capture=cap, now_ms=NOW, held={}, config=columns.default(), common=True)
+    from openinterests.research.momentum_breakout import chart
+    files[chart.LIBRARY_FILE] = chart.library()                 # the chart's library, as `common_pages` serves it (#1416)
     with account_files.account(NOBODY):                     # Ideas and Library: the trader no one, nothing personal
         files.update(spages.render(root, now_ms=NOW))
     for rel, text in files.items():
