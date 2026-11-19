@@ -245,6 +245,12 @@ def _seconds(text) -> int:
     return parse_utc(text)
 
 
+def _fills_since(account, opened) -> dict:
+    """THE ACCOUNT'S FILLS SINCE ITS RECORD'S PRESS (`orders.state`): one body for the view's reads — its stop triggered,
+    its fees so far —, the same across a page's rounds (`Trading.shown`)."""
+    return {"type": "userFillsByTime", "user": account, "startTime": int(opened.get("at") or 0)}
+
+
 def press_lock():
     """THE ONE LOCK of the approval service's presses, Telegram's and the
     web's: the web's thread lives here, outside L4, and every entry into the
@@ -1167,8 +1173,11 @@ class Desk:
         #: ITS POSITION AND ORDERS READ AT ONCE, EACH ONCE FOR THE WHOLE VIEW (L3 + L4 scene, 2026-11-18: read three
         #: times, one after another — the block's, the position's, the pause's)
         #: AFTER A GESTURE, ITS LAST READ-BACK (`Trading.reading`): the position and orders its relay read after its send
+        #: AND THE FILLS SINCE ITS RECORD'S PRESS, ITS FEES' (`_signed_net`): in the same first round
+        rec = self.trading.opened(account, coin) or {}
         with self.trading.reading(account):
-            self.trading._read([margin.state_query(account, coin), {"type": "frontendOpenOrders", "user": account}])()
+            self.trading._read([margin.state_query(account, coin), {"type": "frontendOpenOrders", "user": account}]
+                               + ([_fills_since(account, rec)] if rec.get("at") else []))()
             return self._signed_asset_read(coin, account)
 
     def _signed_asset_read(self, coin, account) -> dict:
@@ -1213,11 +1222,33 @@ class Desk:
             out["why"] = asset_page.PAUSED                  # UX-B1 10: a position without a stop, on any market
         return out
 
+    def _signed_net(self, account, coin, hl, opened, pos) -> dict:
+        """A SIGNED POSITION'S FEES AND FUNDING SO FAR (scene S-A rehearsal, 2026-11-19: « unknown » on an open position;
+        mockup UX-B1 07 shows them): its fees the fills since it opened — from its entry's, by the cloid its record keeps,
+        until now (`orders.journal`'s own chaining) —, the account's fills since its press read by its page
+        (`_fills_since`, the read « Stop triggered » makes too); its funding Hyperliquid's `cumFunding.sinceOpen` (`testnet.provisional`).
+        Its opening not among them, or no record of ours: {} — « unknown », never a figure made up."""
+        from openinterests.orders import journal
+        from . import market, testnet
+        cloid = opened.get("cloid") or (opened.get("cloids") or {}).get("entry")
+        if not cloid or not opened.get("at"):
+            return {}
+        rows = self.trading._info(_fills_since(account, opened))
+        rows = sorted({x["tid"]: x for x in rows if x.get("coin") == coin}.values(), key=lambda x: int(x["time"]))
+        xs, flat = journal._segment({"coin": coin, "long": hl["size"] > 0, "at": opened["at"], "cloid": cloid}, rows, set())
+        if not xs or flat is not False or sum((Decimal(str(x["sz"])) * (1 if x["side"] == "B" else -1) for x in xs),
+                                              Decimal(0)) != hl["size"]:
+            return {}
+        fees = sum((Decimal(str(x["fee"])) for x in xs), Decimal(0))
+        got = testnet.provisional(unrealized=hl.get("pnl"), since_open=hl.get("since_open"), entry_fees=fees,
+                                  risk=pos["risk"])
+        return dict(got, fees_usd=market._q(fees))
+
     def _signed_position(self, coin, book, resting=None) -> "dict | None":
         """A BETA ACCOUNT'S POSITION ON THE ASSET, read now at Hyperliquid — size, entry, P&L, leverage, liquidation, and
         its stop and Target as they rest (the position's TP/SL, its whole size) —, drawn by today's renderers
         (`_held_view`; mockup 07, « no change »). Its initial stop the entry's (`orders.state`), else the stop resting.
-        Fees and funding « unknown » until its journal is reconciled (lot L8). None flat."""
+        Its fees and funding so far read (`_signed_net`). None flat."""
         from . import margin, market, web
         account, read = self._account(), self.trading._info
         hl = market.parse_account(read(margin.state_query(account, coin)))["positions"].get(coin)
@@ -1254,7 +1285,7 @@ class Desk:
                   + [{"intent": "take_profit", "open": True} for o in tps])
         got = self.service._prix_testnet(coin)
         pos = web.position(fiche, None if got is None else Decimal(str(got[0])))
-        held = self._held_view(fiche, pos, hl, orders, {})
+        held = self._held_view(fiche, pos, hl, orders, self._signed_net(account, coin, hl, opened, pos))
         if not tps:
             held["block"]["target"] = None
         if unknown:
@@ -1281,7 +1312,7 @@ class Desk:
         status = self.trading._info({"type": "orderStatus", "user": account, "oid": cl})
         if P.exited(status, ()) is None:
             return None
-        fills = self.trading._info({"type": "userFillsByTime", "user": account, "startTime": int(opened.get("at") or 0)})
+        fills = self.trading._info(_fills_since(account, opened))
         sold, of, oid = P.exited(status, fills)
         n = lambda x: f"{x.normalize():f}"                                                  # noqa: E731
         return {"id": str(oid), "title": "Stop triggered", "line": f"{n(sold)} of {n(of)} {ui_short(coin)} sold"}

@@ -139,6 +139,29 @@ def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path,
     assert trader["panes"]["Orders"] and beta["panes"]["Orders"] == ""           # the trader's orders never B's
 
 
+def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_path, monkeypatch, sdk_types):
+    """Scene S-A rehearsal, 2026-11-19: an open position's « Fees · Funding » said « unknown » — mockup UX-B1 07 waits for
+    the figures and shows them. Read: its fees the fills of the position since it opened (its entry's, by the cloid its
+    record keeps — the account's fills its page reads beside the pause, `Trading.pause_reads`), its funding Hyperliquid's
+    `cumFunding.sinceOpen`; a fill of an earlier trade on the market never counted. Not read: « unknown », as before."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    s.hl.position, s.hl.entry, s.hl.mid = D("2"), D("10.2"), D("10.5")
+    s.hl.resting = {1: {"c": "0x" + "a1" * 16, "tpsl": "sl", "px": "10", "b": False}}
+    at, cloid = s.desk.trading._ms() - 60_000, "0x" + "c4" * 16
+    ST.State(s.root, B, "testnet").set_opened("AVAX", {"stop": "10", "target": "12", "at": at, "long": True,
+                                                       "cloid": cloid})
+    fill = lambda side, sz, start, t, tid, fee, c=None: {                                     # noqa: E731
+        "coin": "AVAX", "px": "10.2", "sz": sz, "side": side, "time": t, "startPosition": start, "oid": tid, "fee": fee,
+        "tid": tid, "cloid": c, "feeToken": "USDC", "crossed": True, "hash": "0x" + "0" * 64}
+    s.hl.fills = [fill("B", "1", "0.0", at - 600_000, 1, "0.40"), fill("A", "1", "1", at - 500_000, 2, "0.40"),
+                  fill("B", "2", "0.0", at + 1_000, 3, "0.0092", cloid)]
+    got = rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])
+    assert got["Fees · Funding"] == "−$0.01 · $0.00"
+    s.hl.fills = [fill("B", "2", "0.0", at + 1_000, 3, "0.0092", "0x" + "99" * 16)]            # not its entry's
+    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "unknown"
+
+
 def test_an_entry_interrupted_with_its_protections_resting_says_so_and_continue_removes_them(tmp_path, monkeypatch,
                                                                                                sdk_types):
     """Codex adversarial review of 112eec14 (UX-B1, 11): « Cancel not finished », « Continue »."""
