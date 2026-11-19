@@ -70,7 +70,7 @@ def stack(tmp_path, monkeypatch):
         typed[(json.dumps(json.loads(text), sort_keys=True), hex(int(r, 16)))] = address.lower()
         return r + "1" * 64 + "1b"
     yield types.SimpleNamespace(origin=origin, signer=signer, hl=hl, table=desk.signin, sign_typed=sign_typed,
-                                root=desk.service._momentum, browser_reads=[])
+                                root=desk.service._momentum, browser_reads=[], desk=desk)
     dash.terminate()
     for s in servers:
         s.shutdown()
