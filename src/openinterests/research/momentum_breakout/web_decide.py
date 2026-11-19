@@ -466,6 +466,30 @@ def _sent_at_once(proposition) -> bool:
     return bool(proposition and proposition.get("send_after") and proposition.get("tif") == "Ioc")
 
 
+class _Listing(frozenset):
+    """THE MARKETS THE ORDER'S NETWORK TRADES, A BUILDER'S DEX INCLUDED (lot H3; scene S-A rehearsal, 2026-11-19: every
+    `dex:COIN` read « Not traded on Testnet », Hyperliquid's own listing naming none): a `dex:COIN` is in it when ITS
+    dex's listing names it, read once per dex and kept; that dex unread is unknown, never « not traded »."""
+
+    def __new__(cls, names, info):
+        self = super().__new__(cls, names)
+        self._info, self._dexes = info, {}
+        return self
+
+    def __contains__(self, coin) -> bool:
+        if not isinstance(coin, str) or ":" not in coin:
+            return frozenset.__contains__(self, coin)
+        dex = coin.partition(":")[0]
+        if dex not in self._dexes:
+            try:
+                uni = self._info({"type": "meta", "dex": dex})["universe"]
+                self._dexes[dex] = frozenset(a["name"] for a in uni if not a.get("isDelisted"))
+            except Exception:                               # noqa: BLE001 — unread: unknown, never « not traded »
+                self._dexes[dex] = None
+        names = self._dexes[dex]
+        return names is None or coin in names
+
+
 class Desk:
     """The web's view of a plan's decision and its three presses, over the
     approval service (`service`): its responder, registries, prices."""
@@ -844,7 +868,7 @@ class Desk:
             uni = self.service._testnet_info({"type": "meta"})["universe"]
         except Exception:                                   # noqa: BLE001 — unread: unknown, never « not traded »
             return None
-        return frozenset(a["name"] for a in uni if not a.get("isDelisted"))
+        return _Listing((a["name"] for a in uni if not a.get("isDelisted")), self.service._testnet_info)
 
     def _circuit(self, coin):
         """What an order on `coin` is written with now — the trader's account, the contract's size decimals — or why
