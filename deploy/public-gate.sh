@@ -152,17 +152,21 @@ preconditions() {
   if "$UFW" version >/dev/null 2>&1; then ok "firewall: ufw present"; else no "firewall: ufw not installed"; fi
   if grep -q '^OI_WEB_PASSWORD=.' "$SECRETS" 2>/dev/null; then ok "password: the August gate's (OI_WEB_PASSWORD, not read out)"
   else no "password: no OI_WEB_PASSWORD in $SECRETS — the gate's password is a decision of Vincent's, never made here"; fi
+  if [ -L "$CADDY_LOG" ]; then no "caddy log: $CADDY_LOG is a link — refused, it would be given to Caddy's user"
+  else ok "caddy log: $CADDY_LOG, a folder Caddy writes its log in"; fi
   check_settings
   stage_and_validate
   check_dns
   return "$PRE_REFUSED"
 }
 
-#: CADDY'S LOG, CREATED FOR CADDY'S USER BEFORE ANY VALIDATION OR RELOAD (Codex review of fce0f6c1)
+#: CADDY'S LOG FOLDER, GIVEN TO CADDY'S USER BEFORE ANY RELOAD (Codex review of fce0f6c1) — THE FOLDER ONLY: Caddy
+#: creates its log itself, as its own user. Root never touches nor chowns a file in a folder Caddy can write: a link
+#: planted there would hand its target over (security review of 905acf13). The folder itself is never a link
+#: (a precondition), and lives in root's /var/log, where Caddy cannot put one
 caddy_log() {
   install -d -m 755 "$CADDY_LOG"
-  touch "$CADDY_LOG/openinterests.log"
-  if "$GETENT" passwd caddy >/dev/null 2>&1; then chown caddy:caddy "$CADDY_LOG" "$CADDY_LOG/openinterests.log"; fi
+  if "$GETENT" passwd caddy >/dev/null 2>&1; then chown -h caddy:caddy "$CADDY_LOG"; fi
 }
 #: THE INSTALLED CONFIGURATION VALIDATED AS IT IS — its imports resolved in place —, its log written in a scratch folder
 validate_installed() {

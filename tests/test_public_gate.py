@@ -401,11 +401,35 @@ def test_apply_installs_the_gate_opens_ssh_before_the_firewall_and_restarts(box)
     assert "systemctl reload caddy" in calls
     assert box.ufw() == {"active": True, "rules": ["22/tcp", "80/tcp", "443/tcp"], "incoming": "DROP",
                          "outgoing": "ACCEPT"}
-    assert (box.path / "log" / "openinterests.log").exists()
+    #: CADDY CREATES ITS OWN LOG, AS ITS OWN USER: root makes the folder only, never a file inside it
+    assert (box.path / "log").is_dir() and not (box.path / "log" / "openinterests.log").exists()
     assert (box.path / "backups" / "Caddyfile.before").read_text().startswith("old.sslip.io")
     #: twice: refused
     again = box.run("apply")
     assert again.returncode == 1 and "already applied" in again.stderr
+
+
+def test_a_link_planted_at_caddy_s_log_is_neither_followed_nor_given_away(box):
+    """Security review of 905acf13: root never touches nor chowns a file in a folder Caddy can write — a link planted at
+    the log's path would hand its target to Caddy's user. The link stays a link, its target untouched; a folder that is
+    itself a link refuses the gate before anything changes."""
+    target = box.path / "precious"
+    target.write_text("root's own\n")
+    before = target.stat()
+    (box.path / "log").mkdir()
+    (box.path / "log" / "openinterests.log").symlink_to(target)
+    assert box.run("apply").returncode == 0
+    assert (box.path / "log" / "openinterests.log").is_symlink()
+    after = target.stat()
+    assert target.read_text() == "root's own\n" and (after.st_mtime_ns, after.st_uid) == (before.st_mtime_ns, before.st_uid)
+    assert not [c for c in box.calls() if "chown" in c]
+
+
+def test_a_log_folder_that_is_a_link_refuses_the_gate(box):
+    (box.path / "elsewhere").mkdir()
+    (box.path / "log").symlink_to(box.path / "elsewhere")
+    done = box.run("apply")
+    assert done.returncode == 1 and "is a link" in done.stdout and box.changes() == []
 
 
 def test_the_password_is_never_written_out_nor_put_in_a_file_but_its_hash(box):
