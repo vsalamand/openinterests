@@ -227,3 +227,49 @@ def test_balances_of_a_mode_unread_or_not_served_never_read_its_perps_state_as_s
     rows = pf.balances(_book(tmp_path, doc, down=down), _spot(doc))
     assert [r for r in rows if r[0].endswith(" perps")] == [("Hyperliquid perps", None, None), ("XYZ perps", None, None)]
     assert pf.free_to_trade(rows) is None
+
+
+class Builders(Exchange):
+    """The same account trading a builder's dex too (lot H3, `scpe`): its own `withdrawable` there, 12.5."""
+
+    def __call__(self, body, **_kw):
+        if body["type"] == "clearinghouseState" and body.get("dex") == "scpe" and "clearinghouseState" not in self.down:
+            self.asked.append("clearinghouseState")
+            return {**UNIFIED_FLAT["clearinghouseState"], "withdrawable": "12.5",
+                    "marginSummary": {**_EMPTY, "accountValue": "15.0"}}
+        return super().__call__(body)
+
+
+def _builders(root, doc, down=()):
+    x = Builders(doc, down)
+    with af.serving(ADDRESS):
+        return trades.book(root, ADDRESS, dexes=("scpe",), now_ms=NOW, post=x, funds=True), x
+
+
+@pytest.mark.parametrize("doc,free", [(UNIFIED_HELD, {"": "973.438971", "xyz": "973.438971", "scpe": "973.438971"}),
+                                      (STANDARD_HELD, {"": "54.388149", "xyz": "0.0", "scpe": "12.5"})])
+def test_a_builder_s_dex_free_margin_is_its_mode_s_its_mode_and_spot_read_once(tmp_path, doc, free):
+    """THE MODE AND THE DEX TOGETHER (#1429 rebased on lot H3): standard, each dex its own `withdrawable` (« separate DEX
+    balances »); unified, the one spot USDC for every dex (« individual perp dex user states are not meaningful »). The
+    mode and the spot state read once for the page, whatever its dexes."""
+    b, x = _builders(tmp_path, doc)
+    assert {d: v["usable"] for d, v in b["dexes"].items()} == {d: D(v) for d, v in free.items()}
+    assert x.asked.count("userAbstraction") == 1 and x.asked.count("spotClearinghouseState") == 1
+    rows = pf.balances(b, _spot(doc))
+    if doc is UNIFIED_HELD:
+        assert rows == [("Spot USDC", D("978.805157"), D("973.438971"))]
+        assert pf.free_to_trade(rows) == D("973.438971")
+    else:
+        assert [r for r in rows if r[0].endswith(" perps")] == [
+            ("Hyperliquid perps", D("59.153339"), D("54.388149")), ("XYZ perps", D("0.0"), D("0.0")),
+            ("SCPE perps", D("15.0"), D("12.5"))]
+        assert pf.free_to_trade(rows) == D("54.388149") + D("12.5")
+
+
+@pytest.mark.parametrize("mode", REFUSED)
+def test_a_mode_not_served_is_refused_on_every_dex(tmp_path, mode):
+    b, _x = _builders(tmp_path, {**STANDARD_HELD, "userAbstraction": mode})
+    assert set(b["dexes"]) == {"", "xyz", "scpe"} and all(v["usable"] is None for v in b["dexes"].values())
+    rows = pf.balances(b, _spot(STANDARD_HELD))
+    assert all(r[1] is None and r[2] is None for r in rows if r[0].endswith(" perps"))
+    assert pf.free_to_trade(rows) is None
