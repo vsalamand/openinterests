@@ -154,6 +154,8 @@ ENABLE = "Enable trading"
 PLACING, CLOSING = "Placing order…", "Closing…"
 #: ITS NEW ENTRIES PAUSED, ON EVERY MARKET'S TICKET (mandate §6.6; UX-B1 10), WHY BEHIND ITS ⓘ (`orders.relay.PAUSED`)
 PAUSED, NO_STOP = "New orders paused", "A position has no stop"
+#: A READ THAT FAILED, IN ITS OWN WORDS (`Desk._circuit`, « Testnet could not be read »): said by the button
+UNREAD = "could not be read"
 #: A SIGNED LIMIT'S ONE UNCOVERED CASE SAID (mandate amendment 3.2 point 3; UX-B1 05), behind the ⓘ of its Order line
 LIMIT_TIP = "A rest filled after the stop closed the position has no stop"
 #: ITS STOP WHILE A LIMIT FILLS IN PART (§6.3; UX-B1 09)
@@ -443,11 +445,18 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
 def blocked(why) -> "tuple | None":
     """WHAT BLOCKS THE ORDER, SAID BY ITS BUTTON (Portfolio mandate rev. 3 §1.6), `(label, href or None)`: no risk yet
     (its Risk line says « Set › »); a leverage chosen whose liquidation comes before the stop; the free margin short;
-    new orders paused; a forced risk above the max loss. A
+    new orders paused; a forced risk above the max loss; the size the rule gives under Hyperliquid's minimum, or rounding
+    to zero; a read that failed (scene S-A, 2026-11-19: no quote and « Place order » greyed without a word). A
     profile not complete or a volatility not read never blocks it (Vincent, 2026-11-10). Any other refusal keeps its
     sentence (None)."""
-    from . import margin as mg, profile
+    from . import margin as mg, profile, testnet as tn
     w = str(why or "")
+    if w.endswith(tn.UNDER_MINIMUM):
+        return f"Under Hyperliquid's ${tn.MIN_NOTIONAL_USD:,.0f} minimum", None
+    if w.endswith(tn.ROUNDS_TO_ZERO):
+        return "Size rounds to zero", None
+    if w.endswith(UNREAD):
+        return w[:1].upper() + w[1:], None
     if w == profile.NO_RISK:
         return PLACE, None
     if w.startswith(mg.LIQUIDATION_FIRST):

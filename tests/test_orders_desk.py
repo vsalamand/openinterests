@@ -148,9 +148,14 @@ def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_
     _enabled(s)
     s.hl.position, s.hl.entry, s.hl.mid = D("2"), D("10.2"), D("10.5")
     s.hl.resting = {1: {"c": "0x" + "a1" * 16, "tpsl": "sl", "px": "10", "b": False}}
-    at, cloid = s.desk.trading._ms() - 60_000, "0x" + "c4" * 16
-    ST.State(s.root, B, "testnet").set_opened("AVAX", {"stop": "10", "target": "12", "at": at, "long": True,
-                                                       "cloid": cloid})
+    #: ITS RECORD AS A MARKET ENTRY PLACED WRITES IT (`relay.opened_record`; scene S-A, 2026-11-19: a record written by
+    #: hand here named a cloid the real one never kept, and the live page stayed « unknown »)
+    from openinterests.orders import sequences as SQ
+    at = s.desk.trading._ms() - 60_000
+    record = RL.opened_record(SQ.entry({"coin": "AVAX", "long": True, "qty": "2", "limit": "10.6", "stop": "10",
+                                        "target": "12", "leverage": 3, "quote": "q"}, at))
+    cloid = record["cloid"]
+    ST.State(s.root, B, "testnet").set_opened("AVAX", record)
     fill = lambda side, sz, start, t, tid, fee, c=None: {                                     # noqa: E731
         "coin": "AVAX", "px": "10.2", "sz": sz, "side": side, "time": t, "startPosition": start, "oid": tid, "fee": fee,
         "tid": tid, "cloid": c, "feeToken": "USDC", "crossed": True, "hash": "0x" + "0" * 64}
