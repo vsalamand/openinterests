@@ -27,9 +27,9 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 #: account a page was drawn for, which the desk compares with the session's (lot L3)
 FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site", "X-OI-Account")
 #: the desk's CORS answer too: a prepared action is read by the signer's origin alone (trading plan, lot L1), its own
-#: agent registered by it with the session's cookie (security review 2026-11-18, I3)
+#: agent registered by it with the session's cookie (security review 2026-11-18, I3); a page that signs, its policy
 RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control", "Access-Control-Allow-Origin", "Access-Control-Allow-Credentials",
-            "Vary")
+            "Vary", "Content-Security-Policy")
 #: THE PAGES TRAVEL COMPRESSED (Vincent, 2026-11-04: « le poids des pages »): Markets weighs 805 KB and an asset's page
 #: 720 KB, almost all of it JSON text gzip divides by about ten — compressed when the browser accepts it, above 1 KB
 COMPRESSED = (".html", ".js", ".css", ".json", ".svg")
@@ -54,8 +54,9 @@ PAGES_PATH = "/api/account/pages"
 PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|lwc\.js|markets/index\.html|search\.html|search\.json|watchlist/index\.html"
                     r"|watchlist/library/index\.html")
 #: ON EVERY RESPONSE, IN EVERY MODE (plan A5, lot L1, §4.3): no page of ours framed by another site — Strategies' sheet
-#: is a frame of our own origin —, no plug-in, no other base nor form target. The scripts' policy is only reported
-#: (twenty inline scripts today): applied to the pages that sign, with « Enable trading »
+#: is a frame of our own origin —, no plug-in, no other base nor form target. The scripts' policy is only reported here:
+#: ENFORCED ON THE PAGES THAT SIGN (trading plan, lot L6) — the asset's page and Settings, by the desk that renders them
+#: (`momentum_breakout.policy`), their report-only one then left out
 FRAMING = (("Content-Security-Policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"),
            ("X-Frame-Options", "SAMEORIGIN"),
            ("Content-Security-Policy-Report-Only",
@@ -395,6 +396,8 @@ class Handler(SimpleHTTPRequestHandler):
     def send_header(self, keyword, value):
         if keyword.lower() == "cache-control":
             self._cache_said = True
+        if keyword.lower() == "content-security-policy":
+            self._enforced = True
         return super().send_header(keyword, value)
 
     def end_headers(self):
@@ -403,9 +406,11 @@ class Handler(SimpleHTTPRequestHandler):
         #: A CACHE ALREADY SAID (plan A3, §7: the editor's « no-store » for a strategy's page)
         if not self.path.startswith("/api/") and not getattr(self, "_cache_said", False):
             self.send_header("Cache-Control", "no-store" if self._no_store else "no-cache")
+        enforced = getattr(self, "_enforced", False)
         for k, v in FRAMING:
-            self.send_header(k, v)
-        self._cache_said = False
+            if not (enforced and k == "Content-Security-Policy-Report-Only"):
+                self.send_header(k, v)
+        self._cache_said = self._enforced = False
         super().end_headers()
 
     def do_GET(self):

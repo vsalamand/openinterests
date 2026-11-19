@@ -8,8 +8,8 @@ before (security review 2026-11-18, I1). The page brings the signature back (`RE
 THAT SESSION'S COOKIE; the server checks it is the account's agent's, sends it to Hyperliquid and reads the outcome
 back. Nonces are given here, per agent key (`state.State.nonce`). « Enable trading » is the main wallet's approval
 (`account.agent`) of the agent its signer registered itself (`REGISTER_PATH`, I3), checked and relayed the same way,
-read back in Hyperliquid's list of agents (« Disable trading »:
-lot L6, with its Settings row).
+read back in Hyperliquid's list of agents. « Disable trading » (lot L6, mandate §5): the main wallet approves under the
+same name an address no key exists for, made here (`DISABLE_PATH`) — the agent replaced, the only effective stop.
 
 Testnet only in this lot (`OI_TRADING=testnet`): Mainnet trading is not built — it is a decision of its own, with its
 own GO (contract of capital R6); any other value refuses the service's start. L1 prepared one kind of action, the
@@ -50,11 +50,12 @@ PREPARE_PATH, RELAY_PATH = "/api/orders/prepare", "/api/orders/relay"
 #: THE SIGNER'S OWN POST (security review 2026-11-18, I3): the address of the key it just made, from its origin, with the
 #: session's cookie — the approval is built from it alone, never from an address the page sends
 REGISTER_PATH = "/api/orders/agent/register"
+DISABLE_PATH = "/api/orders/agent/disable"
 #: THE ACCOUNT'S POSITIONS NO STOP PROTECTS, NAMED (UX-B1 10c: « AVAX position has no stop » on every page)
 NOSTOP_PATH = "/api/orders/nostop"
 GETS = (AGENT_PATH, PREPARED_PATH, NOSTOP_PATH)
 #: THE BANNER ASKED AGAIN WITH ITS BROWSER'S READS (lot L5, `Trading.shown`)
-POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH, NOSTOP_PATH)
+POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH, NOSTOP_PATH, DISABLE_PATH)
 #: WHAT A SESSION'S PAGE READS OF ITS OWN ACCOUNT AT HYPERLIQUID FOR ITS VIEW (lot L5; mandate §4.3), at most this many
 SHOWN = ("clearinghouseState", "frontendOpenOrders", "userAbstraction", "spotClearinghouseState", "orderStatus",
          "userFillsByTime", "userFunding")
@@ -243,6 +244,9 @@ class Trading:
         #: an entry's value (`scripts/wallet/serve_local.py`: Vincent's GO, $20 an order), none in the product
         self.desk, self.cap_usd, self._meta = desk, cap_usd, {}
         self._preps, self._approvals, self._lock, self._kept = {}, {}, threading.Lock(), {}
+        #: ONE APPROVAL AT A TIME, sent, read back and recorded (Codex adversarial review of 2d64fcdc: a « Renew » of
+        #: another session landing inside a « Disable trading » left its new agent approved and unrecorded)
+        self._approving = threading.Lock()
         #: EACH SESSION'S AGENT AS ITS SIGNER REGISTERED IT (`REGISTER_PATH`), until its approval asks it, five minutes
         self._registered = {}
         #: A REQUEST'S READS, KEPT FOR THAT REQUEST ONLY (`reading`) and forgotten at each send
@@ -512,15 +516,17 @@ class Trading:
         if method == "GET":
             return 200, {"account": account, "signer": self.signer, "agent": own.agent(),
                          "until": A.valid_until(self._ms()), "revoke": REVOKE[self.net]}, []
-        if path == APPROVAL_PATH:
-            #: THE AGENT ITS SIGNER REGISTERED FOR THIS SESSION (I3), once — never an address the page sends
+        if path in (APPROVAL_PATH, DISABLE_PATH):
+            #: THE AGENT ITS SIGNER REGISTERED FOR THIS SESSION (I3), once — never an address the page sends; « DISABLE
+            #: TRADING », AN ADDRESS NO KEY EXISTS FOR: 160 random bits, made here, kept nowhere
             with self._lock:
-                mine = self._registered.pop(key, None)
+                mine = self._registered.pop(key, None) if path == APPROVAL_PATH else {
+                    "agent": "0x" + secrets.token_hex(20), "end": self._ms() + 1}
             if mine is None or mine["end"] <= self._ms():
                 return 409, {"say": "Refused."}, []
             action, typed = A.approval(mine["agent"], chain_id=record["chain_id"], network=self.net,
                                        now_ms=self._ms())
-            ident = self._keep(self._approvals, {"key": key, "action": action, "typed": typed,
+            ident = self._keep(self._approvals, {"key": key, "action": action, "typed": typed, "off": path == DISABLE_PATH,
                                                  "end": self._ms() + APPROVAL_MS})
             return 200, {"id": ident, "typed": typed}, []
         if path == APPROVE_PATH:
@@ -550,6 +556,10 @@ class Trading:
     def _approve(self, a, key, account, body, own) -> tuple:
         if a is None or a["key"] != key or a["end"] <= self._ms():
             return 409, {"say": "Refused."}, []
+        with self._approving:
+            return self._approved(a, account, body, own)
+
+    def _approved(self, a, account, body, own) -> tuple:
         sig = A.split(body.get("signature"))
         if self._recover_typed(a["typed"], sig) != account:
             return 401, {"say": "Not signed by this account."}, []
@@ -570,7 +580,7 @@ class Trading:
             read = None
         if read is None and sent is None:
             return 502, {"say": "Unavailable.", "unknown": True}, []
-        read = read or {"address": agent, "valid_until": A.valid_until(a["action"]["nonce"])}
+        read = None if a["off"] else read or {"address": agent, "valid_until": A.valid_until(a["action"]["nonce"])}
         own.set_agent(read)
         return 200, {"agent": read}, []
 

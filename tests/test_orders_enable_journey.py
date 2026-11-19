@@ -503,3 +503,57 @@ def test_modify_order_by_the_stop_s_window_of_the_order_on_the_book(stack, brows
     roles = [("trigger" in m["order"]["t"], m["order"]["s"]) for m in (x["action"]["modifies"][0] for x in stack.hl.sent)]
     assert [r[0] for r in roles] == [False, True, True] and roles[0][1] == roles[2][1] and roles[1][1] == "0"
     p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$9.9000') >= 0", timeout=15000)
+
+
+#: EVERY REFUSAL OF A CONTENT POLICY, IN EVERY FRAME, KEPT FOR THE TEST — but this harness's own: Playwright evaluates its
+#: waits' predicates by `eval` in the page (`UtilityScript.evaluate`, no source file), refused as it should be
+#: A REFUSAL ONLY: Markets, where « Disable trading » ends, keeps the policy in report only (`policy.py`) — what it reports
+#: there is no refusal
+WATCH_CSP = ("window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){"
+             "if(e.blockedURI==='eval'&&!e.sourceFile)return;if(e.disposition==='report')return;"
+             "window.__csp.push(e.violatedDirective+' '+e.blockedURI+' '+e.sourceFile+':'+e.lineNumber);});")
+
+
+def test_the_pages_that_sign_run_under_their_policy_and_disable_trading_ends_all_three(stack, browser):
+    """Trading plan, lot L6 (mandate §5; UX-B1 mockup 12): the asset's page and Settings served with their policy
+    enforced — trading enabled, the Markets column read apart, Settings opened: not one refusal. Settings says the agent's
+    end; « Disable trading »: one wallet signature approving, under the agent's name, an address our server made; the
+    agent forgotten; this browser's key erased; the session closed."""
+    p = _open(browser, stack, 1280)
+    p.context.add_init_script(WATCH_CSP)
+    said = []
+    p.on("console", lambda m: said.append(m.text)
+         if "Content Security Policy" in m.text and "report-only" not in m.text else None)
+    r = p.goto(stack.origin + "/asset/avax/")
+    assert "script-src 'self' 'unsafe-hashes'" in r.headers["content-security-policy"]
+    p.click(PRESS)
+    p.click(".oien .eg")
+    p.wait_for_function(PLACE, timeout=15000)
+    p.wait_for_selector("aside.lp:not([data-pane]) .board", state="attached", timeout=15000)
+    assert p.evaluate("window.__csp") == [] and said == []
+    agent = ST.State(stack.root, B, "testnet").agent()
+    r = p.goto(stack.origin + "/portfolio/settings/")
+    assert "frame-src 'self' " + stack.signer in r.headers["content-security-policy"]
+    text = p.inner_text(".psets")
+    for row in ("Trading · Enabled until", "Renew", "Disable trading", "Revoke on Hyperliquid ↗", "This browser · Signed in",
+                "Sign out", "Withdraw on Hyperliquid ↗"):
+        assert row in text
+    assert p.evaluate("window.__csp") == [] and said == []
+    if os.environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{os.environ['OI_SHOTS']}/12-settings-1280.png")
+    stack.hl.sent.clear()
+    p.click("[data-oi-disable]")
+    #: ON MARKETS, NEVER SETTINGS AGAIN (scene S-A, Vincent 2026-11-19: « ça ouvre automatiquement la fenêtre de
+    #: connexion » — Settings is an account's page: a visitor's opens Connect by itself)
+    p.wait_for_url(stack.origin + "/markets/", timeout=15000)
+    p.wait_for_selector("[data-oi-connect]", timeout=15000)
+    p.wait_for_timeout(1500)
+    assert not p.query_selector(".oiconn")
+    assert _me(p) is None and ST.State(stack.root, B, "testnet").agent() is None
+    [approve] = [x["action"] for x in stack.hl.sent]
+    assert approve["type"] == "approveAgent" and approve["agentAddress"] != agent["address"]
+    assert approve["agentName"].startswith("openinterests valid_until ")
+    assert p.evaluate("window.__csp") == [] and said == []
+    s = p.context.new_page()
+    s.goto(stack.signer + "/")
+    assert s.evaluate("Object.keys(localStorage).filter(k => k.indexOf('oi.agent.') === 0)") == []

@@ -245,15 +245,22 @@ def _on_set_my_risk(p):
 
 
 @pytest.mark.render
+@pytest.mark.journey
 @pytest.mark.real_account
-def test_on_a_personal_page_sign_out_closes_the_session(stack, browser):
-    """Codex on ba47eab3: the menu drawn by the server named no address — « Sign out » did nothing there."""
+def test_on_a_personal_page_sign_out_closes_the_session_and_goes_to_markets(stack, browser):
+    """Codex on ba47eab3: the menu drawn by the server named no address — « Sign out » did nothing there. Scene S-A
+    (Vincent, 2026-11-19, « ok pour tout »): signed out, the page goes to Markets — an account's page loaded again for a
+    visitor opened the Connect window by itself."""
     p = _open(browser, stack, {"accounts": [A]})
     _on_set_my_risk(p)
     p.click(".top .achip")
     p.wait_for_selector(".cpop [data-oi-signout]")
     p.click(".cpop [data-oi-signout]")
+    p.wait_for_url(stack.origin + "/markets/", timeout=10000)
+    p.wait_for_selector("[data-oi-connect]", timeout=10000)
     p.wait_for_function("() => !document.documentElement.classList.contains('oi-closed')", timeout=10000)
+    p.wait_for_timeout(1500)
+    assert not p.query_selector(".oiconn")
     assert _me(p) is None
 
 

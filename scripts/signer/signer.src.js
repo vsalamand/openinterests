@@ -2,7 +2,7 @@
 // bundled once by build.sh. It runs on its own origin (OI_SIGNER_ORIGIN), in an invisible iframe of our pages, and keeps
 // one agent key per account and network in ITS OWN localStorage, under a mark of both (the network named, the account's
 // SHA-256 truncated — security review 2026-11-18, M1: a Testnet « renew » never replaces a Mainnet key), never the address.
-// No message returns the key. Three messages, from the app's origin only (any other: silence):
+// No message returns the key. Four messages, from the app's origin only (any other: silence):
 //   address {account}          the address of this browser's agent key for the account, or null — never a key made
 //   renew {account}            at « Enable trading »: a NEW key for the account, the one held before replaced; its address
 //                              REGISTERED WITH OUR SERVER BY THIS ORIGIN ITSELF, with the session's cookie (security
@@ -11,7 +11,7 @@
 //                              the same name — an agent's address is never approved again once replaced)
 //   sign {account, prep, shown} fetches THE ACTION OUR SERVER PREPARED under `prep` (given once, 30 s, the live
 //                              session's, its checks passed), checks it, computes its hash itself and signs: {r, s, v}
-// (« erase », the key forgotten by « Disable trading », comes with lot L6.)
+//   erase {account}            at « Disable trading » (lot L6), once the agent is replaced: this browser's key forgotten
 // What it signs, nothing else: an order, a cancel, a modify, a leverage — of exactly the shape built by
 // `orders/actions.py`, on a perpetual market — Hyperliquid's own or a builder dex's (HIP-3) — never spot (M2); for this
 // account and its agent; on the network it is served for; expiring at most 30 s after ITS OWN clock, with a nonce of
@@ -143,9 +143,10 @@ window.addEventListener("message", async (event) => {
   if (msg === null || typeof msg !== "object") return;
   const reply = { id: msg.id, ok: false };
   try {
-    if (msg.type === "address" || msg.type === "renew") {
+    if (msg.type === "address" || msg.type === "renew" || msg.type === "erase") {
       if (!ADDRESS.test(msg.account)) throw new Error("bad account");
       if (msg.type === "renew") reply.result = await enroll(msg.account);
+      else if (msg.type === "erase") localStorage.removeItem(slot(msg.account));
       else { const sk = key(msg.account); reply.result = sk ? addressOf(sk) : null; }
     } else if (msg.type === "sign") reply.result = await sign(msg);
     else throw new Error("unknown message type");

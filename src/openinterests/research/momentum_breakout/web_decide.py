@@ -1630,7 +1630,21 @@ class Desk:
         it (`account_history`'s kept answer — no read here), its share unsaid when that read is old."""
         from . import profile_page
         return profile_page.now(Path(self.service._momentum), which, address=self._account(),
-                                now_ms=int(self.clock() * 1000))
+                                now_ms=int(self.clock() * 1000), session=self.session_rows() if which == "settings" else None)
+
+    def session_rows(self) -> "dict | None":
+        """SETTINGS' ROWS OF A SESSION (UX-B1 mockup 12; trading plan, lot L6) — none in « single » mode: Hyperliquid's
+        network for « Withdraw », and for an account trading by this browser's signature (never the trader's) its agent
+        as recorded, read back at Hyperliquid by its approval (`orders.relay`)."""
+        from openinterests.account import request
+        from openinterests.orders import relay
+        from . import network
+        if request.mode() != request.SESSION:
+            return None
+        t, who = self.trading, self._account()
+        if t is None or request.is_trader(who, self.service._momentum):
+            return {"net": network.current()}
+        return {"net": t.net, "agent": t._state(who).agent(), "now_ms": t._ms(), "revoke": relay.REVOKE[t.net]}
 
     def asset_page(self, slug, origin=None, trade=None, idea=None, closed=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
@@ -3629,11 +3643,15 @@ def _handler(desk: Desk):
                 return {}
             return got if isinstance(got, dict) else {}
 
-        def _html(self, code, text):
+        def _html(self, code, text, signs=False):
             data = text.encode()
             self.send_response(code)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            if signs:
+                #: A PAGE THAT CARRIES THE SIGNER (trading plan, lot L6): its policy enforced, its inline scripts ours
+                from . import policy
+                self.send_header("Content-Security-Policy", policy.strict(text, desk.trading and desk.trading.signer))
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -3711,14 +3729,15 @@ def _handler(desk: Desk):
                     return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
                 if text is None:
                     return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
-                return self._html(200, text)
+                return self._html(200, text, signs=True)
             if url.path == RISK_PAGE_PATH:
+                which = (parse_qs(url.query).get("which") or [""])[0]
                 try:
-                    text = desk.risk_page((parse_qs(url.query).get("which") or [""])[0])
+                    text = desk.risk_page(which)
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web risk page %s", url.query)
                     return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
-                return self._html(200, text)
+                return self._html(200, text, signs=which == "settings")
             if url.path == ACCOUNT_PAGE_PATH:
                 from . import pages
                 q = parse_qs(url.query)

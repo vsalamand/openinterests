@@ -244,7 +244,8 @@
   "screener-0601": "66f4102a23b5c1d24ba54c14ec0a39a3b34d947763e00336529ec17f56ba4d84",
   "screener": "dda703dd018fd5d633c00e6e73f576c3c97a34ce3ec3bcfb1e117c6299cb029c",
   "search": "8b925e005c03c0dbbfbf3a988e40b9310757a5174bcf4c435ee7f35722a53003",
-  "trade-closed": "1f4ab7b8ed93603fb774ace1ff7efb1ff9c94a9f9654d7db926e41c63a9f6939"
+  "trade-closed": "1f4ab7b8ed93603fb774ace1ff7efb1ff9c94a9f9654d7db926e41c63a9f6939",
+  "portfolio-settings-session": "6ef012b3b3f2891c81b45e1e568a3e5ab320dd53c4bbc3647c513e4bb93366b1"
  },
  "repinned": [
   {
@@ -839,6 +840,17 @@
    "portfolio-risk"
   ],
   "from": "scene S-A 2026-11-19, MOTS-DE-VINCENT.md — PR #1429, (5): « Available to trade » in Risk instead of « Free on Hyperliquid perps », « available to trade » in Portfolio instead of « free to trade »; (4) Balances « Spot USDC » on a unified account",
+  "head": "b760d20f",
+  "status": "validated by Vincent, 2026-11-19"
+ },
+ "scene-s-a-l6-2026-11-19": {
+  "at": "2026-11-19",
+  "by": "Vincent",
+  "words": "« ok pour tout »",
+  "pages": [
+   "portfolio-settings-session"
+  ],
+  "from": "scene S-A 2026-11-19, MOTS-DE-VINCENT.md — PR #1425 (L6), (1): Settings, mockup 12, and its words (« Trading · Enabled until … », « Renew », « Disable trading », « Revoke on Hyperliquid ↗ », « This browser · Signed in », « Withdraw on Hyperliquid ↗ »); (6) Markets after « Disable trading » and « Sign out » — the candidate promoted into states",
   "head": "b760d20f",
   "status": "validated by Vincent, 2026-11-19"
  }
