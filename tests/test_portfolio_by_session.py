@@ -188,14 +188,17 @@ def test_the_asset_s_history_names_the_trader_s_record_for_the_history_owner_alo
         assert trips and numbers == []
 
 
-def test_a_limit_whose_orders_are_unread_is_never_no_open_order(root):
-    """Codex adversarial review of f647c6a1: the positions read, the orders' read failed — a live limit recorded is
-    loading, never « No open order » (« No position » is read: flat)."""
-    st = state.State(root, B, "testnet")
-    seq = {"kind": "entry", "coin": "AVAX", "cloids": {"entry": "0xc9"}}
-    assert st.put(seq, was=None)
-    assert st.put(None, was=seq, opened=("AVAX", {"stop": "8", "target": "15", "at": NOW - 1000, "long": True,
-                                                    "gtc": True, "cloids": {"entry": "0xc9"}, "qty": "2",
-                                                    "limit": "10", "leverage": 5, "risk": "4"}))
+@pytest.mark.parametrize("recorded", (True, False))
+def test_orders_unread_are_never_no_open_order(root, recorded):
+    """Codex adversarial reviews of f647c6a1 and 7ae23e3c: the positions read, the orders' read failed — with a live
+    limit recorded or without, the orders load, uncounted, never « No open order » (« No position » is read: flat)."""
+    if recorded:
+        st = state.State(root, B, "testnet")
+        seq = {"kind": "entry", "coin": "AVAX", "cloids": {"entry": "0xc9"}}
+        assert st.put(seq, was=None)
+        assert st.put(None, was=seq, opened=("AVAX", {"stop": "8", "target": "15", "at": NOW - 1000, "long": True,
+                                                        "gtc": True, "cloids": {"entry": "0xc9"}, "qty": "2",
+                                                        "limit": "10", "leverage": 5, "risk": "4"}))
     status, text = _page(root, "portfolio", B, Trading(Exchange(down={"frontendOpenOrders"})))
-    assert status == 200 and "No open order" not in text and "1 pending order" in text
+    assert status == 200 and "No open order" not in text and "pending order" not in text
+    assert 'data-ptab="ord"><div class="row hold">' in text

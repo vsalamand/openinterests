@@ -547,8 +547,6 @@ def orders_section(orders, marks=None) -> str:
     rows = []
     for o in orders:
         if o["state"] is None:
-            #: AN ORDER NOT READ (a session's account, Testnet switch lot P2): loading, as an unread DEX's positions
-            rows.append(f'<div class="row hold">{ui.skeleton("div", cls="sub blk")}</div>')
             continue
         f = o["fiche"]
         coin, w = f["instrument"], f.get("wait") or {}
@@ -571,9 +569,12 @@ def orders_section(orders, marks=None) -> str:
                          value=f'<div class="px">{_usd(left * o["px"])}</div>', fig=f'<div class="fig osz">{h(state)}</div>',
                          cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"',
                          by=h(f"{_qty(left)} {ui.short(coin)}")))
-    n = len(orders)
+    #: THE ORDERS NOT READ (a session's account, Testnet switch lot P2): loading, uncounted — as an unread DEX's positions
+    unread = "".join(f'<div class="row hold">{ui.skeleton("div", cls="sub blk")}</div>'
+                     for o in orders if o["state"] is None)
+    n = len(rows)
     return (f'<div class="plh"><span>{n} pending order{"s" if n != 1 else ""}</span></div>' + ORDER_COLUMNS
-            + "".join(rows))
+            + "".join(rows) if rows else "") + unread
 
 
 def outside_section(held, book, marks) -> str:
@@ -605,7 +606,8 @@ def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None,
     n_pos = sum(1 for f in held) + sum(1 for c, x in ((book or {}).get("positions") or {}).items()
                                        if x["size"] and c not in {f["instrument"] for f in held})
     #: `more`, a desktop's other tabs `(key, label, html)` — Trade history and Funding (the mockups, § 5 and § 6)
-    tabs = ui.tabs("ptab", (("pos", "Positions", n_pos), ("ord", "Open orders", len(orders)))
+    tabs = ui.tabs("ptab", (("pos", "Positions", n_pos),
+                            ("ord", "Open orders", sum(1 for o in orders if o["state"] is not None)))
                    + tuple((k, label, 0) for k, label, _x in more))
     none = '<div class="empty dt">No position</div>' if not (mine or outside) else ""
     return (f'<div class="posx"><div class="posh"><b>Positions</b></div>{tabs}'

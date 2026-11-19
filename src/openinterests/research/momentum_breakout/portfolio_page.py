@@ -662,14 +662,14 @@ def signed_book(root, address, net, book) -> tuple:
             held.append(f)
         rest = next((o for o in (book or {}).get("entries") or () if rec.get("gtc")
                      and o.get("cloid") == (rec.get("cloids") or {}).get("entry")), None)
-        if rest is None and rec.get("gtc") and not dex.get("read"):
-            #: ITS LIMIT UNREAD (Codex adversarial review of f647c6a1: the orders' read failed, the positions' did not —
-            #: « No open order » while it may rest): loading, never none
-            orders.append({"fiche": f, "state": None})
-        elif rest is not None:
+        if rest is not None:
             qty = D(str(rec["qty"]))
             orders.append({"fiche": f, "qty": qty, "filled": qty - D(str(rest["sz"])), "px": D(str(rest["limitPx"])),
                            "state": prepared.PARTLY if pos is not None and pos["size"] else prepared.RESTING})
+    if book is not None and any(not d.get("read") for d in book["dexes"].values()):
+        #: AN ORDERS' READ FAILED (Codex adversarial reviews of f647c6a1 and 7ae23e3c): the account's orders unknown,
+        #: with a record of ours or without — loading, never « No open order »
+        orders.append({"state": None})
     return held, orders
 
 
