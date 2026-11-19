@@ -779,10 +779,17 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             dashboard serves its answer, never the minute's old file; 503 when it cannot render (the file then)."""
             from urllib.parse import parse_qs, urlsplit
             from openinterests.research.momentum_breakout import ui
-            from . import playbook
+            from . import notifications_page, playbook
             path = (parse_qs(urlsplit(self.path).query).get("path") or [""])[0]
             try:
-                html, status = page(editor.root, path), 200
+                if playbook.rel_of(path) == notifications_page.HREF.strip("/") + "/":
+                    #: NOTIFICATIONS BY SESSION (Testnet switch, lot B): the operator's without a trader; else refused
+                    #: in JSON, never a page — the dashboard then answers as it does without an editor
+                    html, status = notifications_page.for_session(editor.root), 200
+                    if html is None:
+                        return self._send(403, {"say": "Refused."})
+                else:
+                    html, status = page(editor.root, path), 200
                 if html is None:
                     status, href = playbook.missing(editor.root, path)
                     html = ui.redirect(href)

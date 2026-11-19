@@ -81,8 +81,16 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});p
 })();</script>"""
 
 
-def page(*, prefs: dict) -> str:
-    """The page, from the saved preference — the first paint server-side (`recaps.summary`), the edits in the page."""
+#: WHAT STAYS IMMEDIATE — the trader's messages of orders and fills (decision 13 of the Testnet switch, Vincent's: false
+#: once no trader sends them, §6.7 — absent from the page served by session without a trader, `for_session`)
+IMMEDIATE_BLOCK = ('<div class="pgh"><span>Orders and alerts</span></div>'
+                   '<section class="pcard"><div class="prow"><span class="pk">Orders, fills, protections, alerts</span>'
+                   '<span class="pv">Immediate</span></div></section>')
+
+
+def page(*, prefs: dict, immediate: bool = True) -> str:
+    """The page, from the saved preference — the first paint server-side (`recaps.summary`), the edits in the page;
+    « Orders and alerts » unless `immediate` is False."""
     state = {k: prefs[k] for k in ("mode", "times", "days")}
     data = f'<div id="nfstate" hidden data-prefs="{ui.h(json.dumps(state))}"></div>'
     #: REACHED FROM PORTFOLIO › SETTINGS (Portfolio mandate rev. 3 §1.8): its way back there
@@ -92,9 +100,7 @@ def page(*, prefs: dict) -> str:
             f'<div class="ptitle">Notifications</div>{data}'
             '<div class="pgh"><span>Opportunity recaps</span></div>'
             f'<section class="pcard" id="nfrec"><div class="nsum">{ui.h(recaps.summary(prefs))}</div></section>'
-            '<div class="pgh"><span>Orders and alerts</span></div>'
-            '<section class="pcard"><div class="prow"><span class="pk">Orders, fills, protections, alerts</span>'
-            '<span class="pv">Immediate</span></div></section>'
+            + (IMMEDIATE_BLOCK if immediate else "") +
             '<div class="nsave"><button id="nfsave" disabled>Saved</button><div class="neg" id="nfsaysave"></div></div>'
             '</div><div id="nflayer"></div>' + JS)
     #: A PAGE OF PORTFOLIO (review of the journeys, 2026-11-12): Portfolio lit, its bottom bar, its tabs at their place
@@ -104,3 +110,19 @@ def page(*, prefs: dict) -> str:
 def render(root) -> dict:
     """The page's file, at its address, for the every-minute render."""
     return {ui.file_of(HREF): page(prefs=recaps.read(root))}
+
+
+def for_session(root) -> "str | None":
+    """NOTIFICATIONS, RENDERED NOW FOR THE REQUEST'S ACCOUNT (Testnet switch, lot B), by the strategy editor's process —
+    this package's, which no page of the order path imports: only without a trader (`request.no_trader`; with one, the
+    minute's file, the trader's, as before), only for the operator's account, the one whose Telegram the recaps leave to
+    (`profile_page.telegram_s`) — None for any other, a visitor, or with a trader. Its chip and risk dot the account's."""
+    from openinterests.account import request
+    from openinterests.research.momentum_breakout import account_files, profile
+    if not request.no_trader():
+        return None
+    who = account_files.asking(root)
+    if not who or not profile_page.telegram_s(root, who):
+        return None
+    with ui.account(who, lambda: profile.risk_steps(root)):
+        return page(prefs=recaps.read(root), immediate=False)

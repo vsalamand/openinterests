@@ -291,7 +291,11 @@ class Trading:
         return int(self.clock() * 1000)
 
     def _trader(self) -> "str | None":
-        """The account whose trader this service drives, as its state on the trading network names it, lower-cased."""
+        """The account whose trader this service drives, as its state on the trading network names it, lower-cased —
+        none once the trader is stopped (Testnet switch, lot B: `request.no_trader`), M4's refusal then no one's."""
+        from openinterests.account import request
+        if request.no_trader():
+            return None
         from openinterests.research.momentum_breakout.account_files import configured
         got = configured(self.root, self.net)
         return got.lower() if isinstance(got, str) else None
