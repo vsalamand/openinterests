@@ -37,7 +37,8 @@ est au §1 quater. **Les deux modes de compte, standard et unifié, restent serv
 des comptes standard à l'ouverture, acceptée le 2026-11-18 dans un lot de propositions, est retirée ; l'application ne
 change aucun mode de compte. Renew toujours visible ; tous les ordres ouverts du compte affichés, ceux passés sur
 Hyperliquid compris ; la ligne « Orders, fills, protections, alerts · Immediate » retirée ; les protections acceptées
-par Hyperliquid restent actives en l'absence de l'utilisateur (§6.7). Le §13 dit ce qui est désormais observé, et ses
+par Hyperliquid restent actives en l'absence de l'utilisateur, sans garantie de fermeture complète (§6.7) ; le type de
+la Target, au marché, décidé le 2026-11-17, raccordé aux §2 et §6.3. Le §13 dit ce qui est désormais observé, et ses
 limites. **Aucune acceptation des risques Mainnet.***
 
 *Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
@@ -119,15 +120,22 @@ unifiés seulement. »
    Testnet : sans négociant, aucun message de remplissage n'est plus envoyé (§6.7, dernière ligne), et la ligne
    deviendrait fausse (décision 13 de `BASCULE-TESTNET.md`).
 5. **Les protections acceptées par Hyperliquid restent actives en l'absence de l'utilisateur** (§6.7, §7). Le stop et
-   la Target de la position sont tenus par Hyperliquid et ferment la position à leur déclenchement, page fermée et
-   serveur arrêté compris. Ce que l'on perd, ce sont **les actions correctives que notre serveur faisait seul** : le
+   la Target de la position restent tenus par Hyperliquid et s'exécutent à leur déclenchement, selon leurs conditions,
+   page fermée et serveur arrêté compris — sans garantie de fermeture complète : un stop déclenché sort au marché et
+   peut ne pas tout sortir dans un carnet mince (§6.3, cas 4) ; une Target attachée à une limite n'est active qu'au
+   remplissage complet (cas 1). Ce que l'on perd, ce sont **les actions correctives que notre serveur faisait seul** : le
    retrait d'une limite, la fermeture d'urgence, la réparation d'une protection, la fermeture préventive. Le §6.7 est
    corrigé en ce sens ; rien d'autre n'y change.
 6. **Le §13 est mis à jour** avec ce qui est observé depuis le 2026-11-16 — la première porte d'essais signés, les
    scènes L1 à L4, les délais mesurés, la revue de sécurité — et les limites de chaque observation. La phrase du §5
    « établi pour un ordre seulement » rejoint l'observation S6 (une signature d'annulation, de modification ou de levier
    refusée après son échéance) que l'amendement 3.4 citait déjà.
-7. **Aucune acceptation des risques Mainnet.** Vincent : « Aucune acceptation des risques Mainnet à ce stade. » Le
+7. **Le type de la Target, raccordé** (§2, §6.3, §6.7). Il était décidé depuis le 2026-11-17 sans que le mandat le
+   dise : après la première porte d'essais, Vincent a répondu « Ok go » à la recommandation « la Target au marché pour
+   la bêta » (`porte-essais-signes/BILAN.md` §7). La Target est une prise de profit tenue par Hyperliquid, au marché ;
+   la Target à cours limité n'est pas construite, et sa comparaison n'est plus requise. Ce choix fonctionnel n'accepte
+   pas ses conséquences pour du capital réel (frais de preneur, glissement), qui restent au fichier des risques.
+8. **Aucune acceptation des risques Mainnet.** Vincent : « Aucune acceptation des risques Mainnet à ce stade. » Le
    fichier des risques (`57-beta-mainnet-cadrage/RISQUES-A-ACCEPTER-MAINNET.md`) reste à décider, ligne par ligne ; la
    porte « Acceptation du risque Mainnet » du §12 est inchangée.
 
@@ -211,7 +219,7 @@ un retrait qui n'y est pas est un défaut. **UX-B1 porte un inventaire de parit�
 | Pendant qu'une limite n'est remplie qu'en partie : « Move stop » et « Reduce » refusés jusqu'à la fin de l'entrée | Le cas le plus rare et le plus coûteux à tenir vrai sans serveur | **Décidé** le 2026-11-16 |
 | Les utilisateurs de la bêta ne tradent pas sur Testnet | Bêta Mainnet ; Testnet pour les vérifications internes | **Décidé** le 2026-11-12 |
 | « Enable trading » à refaire au bout de 180 jours | Le maximum de Hyperliquid pour un agent nommé | **Décidé** le 2026-11-16 |
-| La Target sort au marché au lieu de reposer en limite au carnet | Une vente en limite ordinaire sans position est refusée par Hyperliquid (essai du 2026-11-12), et la poser après le remplissage demanderait un automatisme. **Cela n'écarte pas la prise de profit à cours limité que Hyperliquid propose**, jamais essayée ici | **À décider après la première porte d'essais** (§6.3), qui compare cette prise de profit à cours limité au comportement d'aujourd'hui. D'ici là, ni l'exception ni la parité ne sont acquises ; la construction ne fige pas le type de la Target |
+| La Target sort au marché au lieu de reposer en limite au carnet | Une vente en limite ordinaire sans position est refusée par Hyperliquid (essai du 2026-11-12), et la poser après le remplissage demanderait un automatisme. **Cela n'écarte pas la prise de profit à cours limité que Hyperliquid propose**, jamais essayée ici | ~~À décider après la première porte d'essais~~ — **Décidé par Vincent le 2026-11-17** après cette porte, où la prise de profit à cours limité n'a pas été observée (S3) : « Ok go » sur la recommandation « la Target au marché pour la bêta » (`porte-essais-signes/BILAN.md` §7) ; la Target à cours limité n'est pas construite (raccord de l'amendement 3.5). Ses conséquences pour du capital réel — frais de preneur, glissement — restent au fichier des risques, à décider |
 | Sur une limite remplie en partie, la Target n'est pas active tant que l'ordre est incomplet (aujourd'hui le négociant l'agrandit à chaque remplissage) | Une Target posée sans position pourrait emporter le stop avant le premier remplissage (§6.3) | **À valider.** Recommandé : l'exception, jusqu'au résultat des essais du §6.3 |
 | Plus de fermeture préventive quand la liquidation passe avant le stop après le remplissage | Automatisme ; le contrôle reste fait avant l'envoi, en marge isolée | **À valider.** Recommandé : l'exception |
 | Page fermée, le journal d'un trade est rapproché à l'heure, pas à l'instant | Conséquence de l'absence de négociant ; page ouverte, il est immédiat | **À valider.** Recommandé : l'exception |
@@ -526,9 +534,8 @@ Constaté sur Testnet le 2026-11-16, une observation chacun (`faisabilite/BILAN-
 ### 6.3 L'entrée immédiate, et l'entrée en limite
 
 **Immédiate** (`Ioc`, à sa borne). Étape 2 : le stop **et** la prise de profit de la position, ensemble — ils ne
-restent sans position que l'instant de l'envoi. La Target est une prise de profit tenue par Hyperliquid — au marché
-ou à cours limité, décidé après la première porte d'essais (§2) ; elle se déplace par
-geste. *Repli éprouvé, si la porte d'essais l'exige* : stop et prise de profit attachés à l'ordre, puis convertis en
+restent sans position que l'instant de l'envoi. La Target est une prise de profit tenue par Hyperliquid, **au marché** (décidé le 2026-11-17, §2) ; elle se
+déplace par geste. *Repli éprouvé, si la porte d'essais l'exige* : stop et prise de profit attachés à l'ordre, puis convertis en
 protections de position par le navigateur dès l'issue relue.
 
 **Limite** (`Gtc`, au carnet de Hyperliquid — le comportement validé d'aujourd'hui ; elle y reste tant que
@@ -557,7 +564,8 @@ disparaîtrait avant le premier remplissage**. Le mandat n'expose pas le stop à
 acquis : un stop de position posé **seul** sans position ; une prise de profit attachée seule à une limite, puis son
 déplacement ; **une prise de profit à cours limité**, attachée et de position — acceptée, à quel prix elle repose et
 sort, avec quels frais, sur un remplissage partiel —, comparée à la Target en limite d'aujourd'hui (§2) : c'est un
-scénario de cette même porte, pas un essai signé de plus ; un stop, puis une prise de profit, franchis à plat, suivis du remplissage de l'entrée ; le reste d'une
+scénario de cette même porte, pas un essai signé de plus (non observé ; la Target au marché a été choisie le
+2026-11-17, cette comparaison n'est plus requise — amendement 3.5) ; un stop, puis une prise de profit, franchis à plat, suivis du remplissage de l'entrée ; le reste d'une
 limite se remplissant après un retour à zéro. Si le stop de position seul n'est pas accepté, le repli est un stop
 ordinaire en réduction seule, de la taille de l'ordre, posé avant l'entrée (accepté à plat et couvrant les
 remplissages le 2026-11-12 ; un stop plus grand que la position ne vend que la position, 2026-11-16). Si un stop posé
@@ -639,14 +647,15 @@ suivante, pas avant.
 ### 6.7 Ce que l'on perd par rapport à aujourd'hui
 
 **Ce qui reste actif en l'absence de l'utilisateur** (amendement 3.5) : les protections que Hyperliquid a acceptées —
-le stop et la Target de la position — restent au carnet de Hyperliquid et ferment la position à leur déclenchement,
-page fermée et serveur arrêté compris. Ce que l'on perd, ce sont **les actions correctives que notre serveur faisait
+le stop et la Target de la position — restent tenus par Hyperliquid et s'exécutent à leur déclenchement, selon leurs
+conditions, page fermée et serveur arrêté compris ; sans garantie de fermeture complète (§6.3, cas 1 et 4). Ce que
+l'on perd, ce sont **les actions correctives que notre serveur faisait
 seul** :
 
 | Aujourd'hui, notre serveur… | Dans la bêta | Ce que l'utilisateur perd |
 |---|---|---|
 | retire un ordre limite quand son idée se termine, que sa validité passe ou que le prix a touché la Target avant le remplissage | L'ordre reste au carnet ; présent, la page l'annonce et l'annule sur son geste | **La perte de fond** : absent, l'ordre peut se remplir après la fin de son idée — avec ses protections |
-| repose la Target en limite au carnet | Prise de profit tenue par Hyperliquid ; au marché, ou à cours limité si la porte d'essais l'établit et que Vincent le décide (§2) | Au marché : le prix exact et les frais de teneur de la Target |
+| repose la Target en limite au carnet | Prise de profit tenue par Hyperliquid, au marché (décidé le 2026-11-17, §2) | Au marché : le prix exact et les frais de teneur de la Target |
 | referme d'urgence si le stop est franchi sans sortie complète, répare une protection absente | Aucune correction en son absence — les protections acceptées, elles, agissent ; geste proposé à son retour | Une quantité exposée jusqu'à son retour ; la perte peut dépasser le risque calculé |
 | contrôle la marge après le remplissage | Avant l'envoi ; liquidation native, marge isolée | La fermeture préventive après un glissement |
 | envoie des messages Telegram sur les remplissages (compte de Vincent) | Le journal est rapproché à l'heure ; la ligne « Orders, fills, protections, alerts · Immediate » de Notifications est retirée à la bascule (amendement 3.5) | L'immédiateté, page fermée |
@@ -996,17 +1005,23 @@ Mainnet.
 Les scénarios de la porte restés sans observation sont clos sans nouveau montage, sur décision de Vincent
 (2026-11-17, 20:35 UTC : « Clôture les scénarios dont les tentatives sont épuisées, sans nouveau montage ») : sur
 Testnet, des robots prennent tout ordre posé dans l'écart, et ni la porte ni les scènes n'ont pu tenir un remplissage
-partiel.
+partiel. **Cette clôture est celle de la porte, pas une dispense de preuve** : le §11.5 exige toujours ces scénarios
+sur le code du produit, seuil constaté franchi et remplissages lus (la campagne L9, encore à jouer) ; les tests sur le
+faux Hyperliquid ne les remplacent pas ; ce qui ne pourra pas être observé avant l'ouverture passe au fichier des
+risques, à décider explicitement (§11.9, §12). Seuls le stop de position seul, la Target attachée seule et l'échéance
+des signatures, préalables du §6.3 aux écrans de trading, sont établis (ci-dessus).
 
 - **Les remplissages partiels sur le code du produit** — la faisabilité en a tenu (§6.2, §6.3), pas la porte ni les
   scènes : le stop seul sur un partiel (S1) ; la Target attachée en attente pendant un partiel,
   son déplacement, son déclenchement à l'ordre complet (S2) ; l'écran 09 ; « Move stop » et « Reduce » refusés pendant
-  un partiel — tenus par les tests sur le faux Hyperliquid et la campagne L9 (la campagne Testnet du §11.5), pas vus.
+  un partiel — couverts par les tests sur le faux Hyperliquid, pas vus ; la campagne L9 (la campagne Testnet du §11.5)
+  reste prévue pour les observer.
 - Le reste d'une limite rempli après un retour à zéro (S5, cas 2 du §6.3) ; un stop puis une prise de profit de position
   franchis à plat, puis l'entrée remplie (S4 a et b ; cas 3) ; stop et prise de profit de position posés à plat puis une
   entrée immédiate **partielle** (S7) ; un stop déclenché sans liquidité (cas 4) ; qu'une protection attachée modifiée
   reste en attente.
-- La prise de profit à cours limité (S3) : non construite — la Target est au marché (Vincent, 2026-11-17).
+- La prise de profit à cours limité (S3) : non observée, et plus requise — la Target est au marché, décidé par Vincent
+  le 2026-11-17 (§2).
 - Un « Reduce » réussi : sous le plafond de 20 $ du GO, toute part laisse moins de 10 $.
 - Une séquence interrompue navigateur fermé (écran 11) : tenue par les tests, pas attrapée à la main.
 - **Un compte standard** par le chemin signé ; **un marché HIP-3** (PR #1423, ouverte) ; la valeur du compte affichée
