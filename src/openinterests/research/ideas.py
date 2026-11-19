@@ -84,6 +84,9 @@ def taken(root, approval_dir=None) -> set:
     from openinterests.research.momentum_breakout import account_files
     if account_files.nobody():                          # nobody asking took none (plan A3, lot 2)
         return set()
+    if account_files.signs(root):
+        from openinterests.research.momentum_breakout.pages import signed_taken
+        return signed_taken(root)
     out = set()
     for m in manual.read(root):
         ident = (m.get("idea") or {}).get("idea")

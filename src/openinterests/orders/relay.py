@@ -260,7 +260,9 @@ def opened_record(was: dict) -> dict:
     return {k: was[k] for k in ("stop", "target", "at", "long") + (
         ("gtc", "cloids", "qty", "limit", "leverage") if was.get("gtc") else ())} | {
         "risk": was.get("risk") or f"{D(was['qty']) * abs(D(was['limit']) - D(was['stop'])):f}",
-        "stop_cloid": was["cloids"]["stop"], "cloid": was["cloids"]["entry"]}
+        "stop_cloid": was["cloids"]["stop"], "cloid": was["cloids"]["entry"],
+        #: THE IDEA IT CAME FROM (Testnet switch, 2026-11-19): what takes the idea on the signed path (`ideas.taken`)
+        **({"idea": was["idea"]} if was.get("idea") else {})}
 
 
 class Trading:

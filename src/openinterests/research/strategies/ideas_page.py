@@ -40,8 +40,10 @@ def reason(idea: dict) -> str:
 
 def _states(root) -> dict:
     """What Markets says each market holds (« Long », « Short », « Pending »), as the minute's render wrote it."""
-    from openinterests.research.momentum_breakout.account_files import MARKET_STATES, mine, nobody
+    from openinterests.research.momentum_breakout.account_files import MARKET_STATES, mine, nobody, signs
     if nobody():                                        # nobody's page: none (plan A3, lot 2)
+        return {}
+    if signs(root):                                     # a signed session's: none of the trader's render
         return {}
     try:
         return dict(json.loads((mine(root) / MARKET_STATES).read_text()).get("words") or {})

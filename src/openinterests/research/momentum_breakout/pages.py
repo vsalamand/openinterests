@@ -1182,6 +1182,17 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     return dict(got, **{chart.LIBRARY_FILE: chart.library()})
 
 
+def signed_taken(root) -> set:
+    """THE IDEAS A SIGNED ACCOUNT'S OWN ENTRIES CAME FROM (`orders.state`: what each entry opened and journaled, its idea
+    carried from the ticket's « Use this plan »), never a trader's manual record. An entry placed takes its idea — while
+    its order or its position lives, and after: whether a limit ended filled is not in its record, and unknown is never
+    « not filled »."""
+    from openinterests.orders import state
+    from . import account_files, network
+    entries, _live = state.State(root, account_files.named(), network.current()).journaled()
+    return {r["idea"] for r in entries.values() if isinstance(r.get("idea"), str) and r["idea"]}
+
+
 def account_part(root, approval_dir) -> dict:
     """THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 1), for the account the request names: the chip and its menu as
     every page draws them, the risk steps set, Markets' setting with what Markets says of each market and its page, the
@@ -1192,7 +1203,8 @@ def account_part(root, approval_dir) -> dict:
     from . import account_files, columns, idea_list, network, profile, ui
     path = account_files.mine(root) / account_files.MARKET_STATES          # no account named: refused, never « none »
     try:
-        kept = json.loads(path.read_text())
+        #: A SIGNED SESSION'S MARKETS ARE NONE OF THE TRADER'S RENDER (`account_files.signs`), as any beta account's
+        kept = {} if account_files.signs(root) else json.loads(path.read_text())
     except (OSError, ValueError):
         kept = {}
     kept = kept if isinstance(kept, dict) else {}

@@ -15,6 +15,7 @@ process refuses to start while the bare layout holds any (`refuse_bare_layout`).
 from __future__ import annotations
 
 import json
+import os
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -120,6 +121,18 @@ def nobody() -> bool:
         return False
     from openinterests.account import request
     return _COMMON.get() or request.mode() == request.SESSION
+
+
+def signs(root) -> bool:
+    """A REQUEST OF AN ACCOUNT TRADING BY ITS OWN SIGNATURE (trading plan §2; Testnet switch, live 2026-11-19), as the
+    desk's switch says it (`web_decide.Desk._signed`): signed trading configured (`OI_TRADING`, checked at the desk's start
+    by `orders.relay.network`), « session » mode, an account named, not the trader's — the trader's files in its folder
+    (lot L2: its manual records, the minute's render's words) are never its state: a record the stopped trader never
+    ended stays « under way » forever. Outside a request, and on the trader's own path, False: today's reads."""
+    if not _SERVING.get() or not named() or not os.environ.get("OI_TRADING"):
+        return False
+    from openinterests.account import request
+    return request.mode() == request.SESSION and not request.is_trader(named(), root)
 
 
 def asking(root) -> "str | None":
