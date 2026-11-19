@@ -885,7 +885,7 @@ class Desk:
             return f"{_pre()}orders are not authorized"
         try:
             #: A BETA ACCOUNT'S, THE MARKETS ITS TRADING KEEPS (`Trading.universe`, an hour; 251 ms a read on Testnet)
-            universe = self.trading.universe(coin) if self._signed() else s._testnet_info({"type": "meta"})["universe"]
+            universe = self._universe_of(coin)
             sizes = {a["name"]: int(a["szDecimals"]) for a in universe}
         except Exception:                                   # noqa: BLE001
             return f"{_where()} could not be read"
@@ -2198,7 +2198,7 @@ class Desk:
         if not state.get("open"):
             return f"{_pre()}orders are not authorized"
         try:
-            sizes = {a["name"]: int(a["szDecimals"]) for a in s._testnet_info({"type": "meta"})["universe"]}
+            sizes = {a["name"]: int(a["szDecimals"]) for a in self._universe_of(f["instrument"])}
         except Exception:                                   # noqa: BLE001
             return f"{_where()} could not be read"
         if f["instrument"] not in sizes:
@@ -2497,9 +2497,19 @@ class Desk:
         except (OSError, ValueError, KeyError):
             return {}
 
+    def _universe_of(self, coin) -> list:
+        """THE MARKETS OF `coin`'S DEX ON THE ORDER'S NETWORK (lot H3; scene S-A rehearsal, 2026-11-19: a builder's market
+        read in Hyperliquid's own listing had no size decimals and no maximum leverage, « no leverage keeps the
+        liquidation beyond the stop »): a beta account's as its trading keeps them (`Trading.universe`, an hour), else
+        that dex's `meta`. A read that fails raises."""
+        if self._signed():
+            return self.trading.universe(coin)
+        dex = coin.partition(":")[0] if isinstance(coin, str) and ":" in coin else ""
+        return self.service._testnet_info({"type": "meta", **({"dex": dex} if dex else {})})["universe"]
+
     def _max_leverage(self, coin) -> int:
         try:
-            meta = self.service._testnet_info({"type": "meta"})["universe"]
+            meta = self._universe_of(coin)
         except Exception:                                   # noqa: BLE001 — unread: no leverage, no limit
             return 0
         return next((int(a.get("maxLeverage") or 0) for a in meta if a["name"] == coin), 0)
@@ -3063,7 +3073,7 @@ class Desk:
             return {"state": "pending", "say": "", "answered": False}
         coin, short = f["instrument"], tn.is_short(f)
         try:
-            szd = {a["name"]: int(a["szDecimals"]) for a in self.service._testnet_info({"type": "meta"})["universe"]}[coin]
+            szd = {a["name"]: int(a["szDecimals"]) for a in self._universe_of(coin)}[coin]
             orders = self.service._display_read({"type": "frontendOpenOrders", "user": self._account()})
         except Exception:                                   # noqa: BLE001 — not read is never done
             return {"state": "pending", "say": "", "answered": True}
@@ -3129,7 +3139,7 @@ class Desk:
             and l.get("intention_id") == o["prop"]["intention_id"] and l.get("leverage")), None)
         try:
             top = {a["name"]: int(a.get("maxLeverage") or 0)
-                   for a in self.service._testnet_info({"type": "meta"})["universe"]}[o["coin"]]
+                   for a in self._universe_of(o["coin"])}[o["coin"]]
         except Exception:                                   # noqa: BLE001 — unread: nothing asked
             return "The contract's maximum leverage is not read."
         allowed = mg.leverage(float(limit), stop, top, short=o["short"])
@@ -3214,7 +3224,7 @@ class Desk:
             return {"state": "pending", "say": "", "answered": any(l["event"] == "entry_modify_sent" for l in lines)}
         coin, short = f["instrument"], f.get("direction") == "short"
         try:
-            szd = {a["name"]: int(a["szDecimals"]) for a in self.service._testnet_info({"type": "meta"})["universe"]}[coin]
+            szd = {a["name"]: int(a["szDecimals"]) for a in self._universe_of(coin)}[coin]
             orders = self.service._display_read({"type": "frontendOpenOrders", "user": self._account()})
         except Exception:                                   # noqa: BLE001 — not read is never done
             return {"state": "pending", "say": "", "answered": True}

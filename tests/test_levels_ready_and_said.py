@@ -644,3 +644,18 @@ def test_a_builders_market_is_traded_here_when_its_dex_lists_it(tmp_path, sdk_ty
     assert "scpe:NOPE" not in live and "scpe:OLD" not in live
     assert "gone:SHAU" in live                                  # unread: unknown, never « not traded »
     assert asked.count("scpe") == 1                             # one read per dex, kept
+
+
+def test_a_builders_market_has_its_dexs_maximum_leverage(tmp_path, sdk_types):
+    """Scene S-A rehearsal, 2026-11-19 (lot H3): `scpe:SHAU`'s ticket said « no leverage keeps the liquidation beyond
+    the stop » — its maximum leverage read in Hyperliquid's own listing, where it is not, so 0. Read on its dex: 3×."""
+    s = scene(tmp_path)
+    real = s.desk.service._testnet_info
+
+    def info(body):
+        if body.get("type") == "meta" and body.get("dex") == "scpe":
+            return {"universe": [{"name": "scpe:SHAU", "szDecimals": 4, "maxLeverage": 3}]}
+        return real(body)
+    s.desk.service._testnet_info = info
+    assert s.desk._max_leverage("scpe:SHAU") == 3
+    assert s.desk._max_leverage("AVAX") == s.desk._max_leverage("AVAX") > 0
