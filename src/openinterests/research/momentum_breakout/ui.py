@@ -1124,9 +1124,13 @@ window.oiWalletLoad=function(cb,ko){if(window.oiWallet)return cb();Q.push([cb,ko
   S.onerror=function(){S.remove();S=null;var q=Q;Q=[];q.forEach(function(f){if(f[1])f[1]();});
     if(window.oiUI)window.oiUI.toast(false,"Not signed in","");};
   document.head.appendChild(S);};
-document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-oi-connect],[data-oi-signout]");
+//: SETTINGS' « RENEW » (« Enable trading » again, its sheet; the page read again once enabled) AND « DISABLE TRADING »
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(
+  "[data-oi-connect],[data-oi-signout],[data-oi-renew],[data-oi-disable]");
   if(!b)return;e.preventDefault();
   if(b.hasAttribute("data-oi-connect"))window.oiWalletLoad(function(){window.oiWallet.open();});
+  else if(b.hasAttribute("data-oi-renew"))window.oiWalletLoad(function(){window.oiWallet.enable(null,function(){location.reload();});});
+  else if(b.hasAttribute("data-oi-disable"))window.oiWalletLoad(function(){window.oiWallet.disable();});
   else window.oiWalletLoad(function(){window.oiWallet.signOut(b.getAttribute("data-account"));});});
 //: A PAGE OF A SESSION, ITS MENU DRAWN BY THE SERVER (« Sign out » in it): its wallet listened to as well — a personal
 //: page's at its load, an asset's once its account's view put the chip in place (`asset_page.SCRIPT`)
@@ -1348,22 +1352,24 @@ def seeded(now_px, coin: str, *, tag: str = "span", cls: str = "") -> str:
             f'{h(price_text(Decimal(mid)))}</{tag}>')
 
 
+#: WITHDRAWN AT ITS DEADLINE BY THE PAGE ITSELF (Codex's adversarial review of 9a3fcfd1: only `oi.js`, loaded last,
+#: withdrew it — late or failed, the price stayed): this script, at the page's top, withdraws every price of this read
+#: still unconfirmed 15 s after it — timed from the page's first byte, checked every second, prices parsed later too
+SEED_GUARD = ('(function(N){var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],'
+              'end=(n&&n.responseStart>0?n.responseStart:performance.now())+15000-(N.now-N.at);'
+              'setInterval(function(){if(performance.now()<end)return;'
+              '[].forEach.call(document.querySelectorAll("[data-px][data-seed]"),function(e){'
+              'if(+e.getAttribute("data-at")<=N.at){e.removeAttribute("data-seed");e.removeAttribute("data-at");'
+              'e.classList.add("abs");e.textContent="\\u2014";}});},1000);})(window.oiNow);')
+
+
 def seed_script(now_px, net: str, now_ms: int) -> str:
     """THE SAME READ FOR THE PAGE'S OTHER PRICES OF ITS NETWORK (its rows): `window.oiNow`, read by `LIVE_JS` — the
     network, the read's time, the desk's time now (the browser's clock against the desk's), the mids."""
     if not now_px:
         return ""
     doc = json.dumps({"net": net, "at": int(now_px[1]), "now": int(now_ms), "mids": now_px[0]}, separators=(",", ":"))
-    #: WITHDRAWN AT ITS DEADLINE BY THE PAGE ITSELF (Codex's adversarial review of 9a3fcfd1: only `oi.js`, loaded last,
-    #: withdrew it — late or failed, the price stayed): this script, at the page's top, withdraws every price of this read
-    #: still unconfirmed 15 s after it — timed from the page's first byte, checked every second, prices parsed later too
-    guard = ('(function(N){var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],'
-             'end=(n&&n.responseStart>0?n.responseStart:performance.now())+15000-(N.now-N.at);'
-             'setInterval(function(){if(performance.now()<end)return;'
-             '[].forEach.call(document.querySelectorAll("[data-px][data-seed]"),function(e){'
-             'if(+e.getAttribute("data-at")<=N.at){e.removeAttribute("data-seed");e.removeAttribute("data-at");'
-             'e.classList.add("abs");e.textContent="\\u2014";}});},1000);})(window.oiNow);')
-    return "<script>window.oiNow=" + doc.replace("</", "<\\/") + ";" + guard + "</script>"
+    return "<script>window.oiNow=" + doc.replace("</", "<\\/") + ";" + SEED_GUARD + "</script>"
 
 
 def seed_now(page: str, now_ms: int) -> str:

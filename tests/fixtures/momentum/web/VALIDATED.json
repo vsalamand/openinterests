@@ -819,5 +819,11 @@
   "from": "PR #1414, /index.html → /markets/",
   "head": "79c605ce",
   "status": "validated by Vincent, 2026-11-18"
+ },
+ "candidate": {
+  "what": "UX-B1 mockup 12, a session's Settings trading by its browser's signature (trading plan, lot L6): awaiting Vincent's validation at scene S-A — never a validation",
+  "states": {
+   "portfolio-settings-session": "6ef012b3b3f2891c81b45e1e568a3e5ab320dd53c4bbc3647c513e4bb93366b1"
+  }
  }
 }

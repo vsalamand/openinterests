@@ -8,8 +8,8 @@ before (security review 2026-11-18, I1). The page brings the signature back (`RE
 THAT SESSION'S COOKIE; the server checks it is the account's agent's, sends it to Hyperliquid and reads the outcome
 back. Nonces are given here, per agent key (`state.State.nonce`). « Enable trading » is the main wallet's approval
 (`account.agent`) of the agent its signer registered itself (`REGISTER_PATH`, I3), checked and relayed the same way,
-read back in Hyperliquid's list of agents (« Disable trading »:
-lot L6, with its Settings row).
+read back in Hyperliquid's list of agents. « Disable trading » (lot L6, mandate §5): the main wallet approves under the
+same name an address no key exists for, made here (`DISABLE_PATH`) — the agent replaced, the only effective stop.
 
 Testnet only in this lot (`OI_TRADING=testnet`): Mainnet trading is not built — it is a decision of its own, with its
 own GO (contract of capital R6); any other value refuses the service's start. L1 prepared one kind of action, the
@@ -47,10 +47,11 @@ PREPARE_PATH, RELAY_PATH = "/api/orders/prepare", "/api/orders/relay"
 #: THE SIGNER'S OWN POST (security review 2026-11-18, I3): the address of the key it just made, from its origin, with the
 #: session's cookie — the approval is built from it alone, never from an address the page sends
 REGISTER_PATH = "/api/orders/agent/register"
+DISABLE_PATH = "/api/orders/agent/disable"
 #: THE ACCOUNT'S POSITIONS NO STOP PROTECTS, NAMED (UX-B1 10c: « AVAX position has no stop » on every page)
 NOSTOP_PATH = "/api/orders/nostop"
 GETS = (AGENT_PATH, PREPARED_PATH, NOSTOP_PATH)
-POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH)
+POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH, DISABLE_PATH)
 _ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 #: A PREPARED ACTION'S LIFE AND ITS `expiresAfter`: 25 s from its preparation — under the signer's 30 s, five seconds
 #: left for a browser's clock behind ours
@@ -382,15 +383,17 @@ class Trading:
         if method == "GET":
             return 200, {"account": account, "signer": self.signer, "agent": own.agent(),
                          "until": A.valid_until(self._ms()), "revoke": REVOKE[self.net]}, []
-        if path == APPROVAL_PATH:
-            #: THE AGENT ITS SIGNER REGISTERED FOR THIS SESSION (I3), once — never an address the page sends
+        if path in (APPROVAL_PATH, DISABLE_PATH):
+            #: THE AGENT ITS SIGNER REGISTERED FOR THIS SESSION (I3), once — never an address the page sends; « DISABLE
+            #: TRADING », AN ADDRESS NO KEY EXISTS FOR: 160 random bits, made here, kept nowhere
             with self._lock:
-                mine = self._registered.pop(key, None)
+                mine = self._registered.pop(key, None) if path == APPROVAL_PATH else {
+                    "agent": "0x" + secrets.token_hex(20), "end": self._ms() + 1}
             if mine is None or mine["end"] <= self._ms():
                 return 409, {"say": "Refused."}, []
             action, typed = A.approval(mine["agent"], chain_id=record["chain_id"], network=self.net,
                                        now_ms=self._ms())
-            ident = self._keep(self._approvals, {"key": key, "action": action, "typed": typed,
+            ident = self._keep(self._approvals, {"key": key, "action": action, "typed": typed, "off": path == DISABLE_PATH,
                                                  "end": self._ms() + APPROVAL_MS})
             return 200, {"id": ident, "typed": typed}, []
         if path == APPROVE_PATH:
@@ -440,7 +443,7 @@ class Trading:
             read = None
         if read is None and sent is None:
             return 502, {"say": "Unavailable.", "unknown": True}, []
-        read = read or {"address": agent, "valid_until": A.valid_until(a["action"]["nonce"])}
+        read = None if a["off"] else read or {"address": agent, "valid_until": A.valid_until(a["action"]["nonce"])}
         own.set_agent(read)
         return 200, {"agent": read}, []
 

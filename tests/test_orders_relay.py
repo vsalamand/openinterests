@@ -447,3 +447,40 @@ def test_a_wallet_signature_has_one_canonical_form():
                 None):
         with pytest.raises(ValueError):
             AG.split(bad)
+
+
+def disable(t, *, who="A", by=A, n=11, body=None):
+    status, out, _ = call(t, RL.DISABLE_PATH, body or {}, who=who)
+    assert status == 200, out
+    t.typed_signed[(repr(out["typed"]), hex(n))] = by
+    return out, call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(n)}, who=who)
+
+
+def test_disable_trading_replaces_the_agent_by_an_address_no_key_exists_for(t):
+    """« DISABLE TRADING » (lot L6; mandate §5, the only effective stop): the main wallet approves, under the agent's name,
+    an address our server made — never one the page sends, never twice the same —; accepted, the agent is forgotten: no
+    action is prepared, none prepared before is given to sign."""
+    enable(t)
+    before = prepared(t)["id"]
+    out, (status, got, _) = disable(t, body={"agent": KEY_A})
+    burner = out["typed"]["message"]["agentAddress"]
+    assert len(burner) == 42 and int(burner, 16) and burner != KEY_A
+    assert out["typed"]["message"]["agentName"].startswith("openinterests valid_until ")
+    assert (status, got) == (200, {"agent": None}) and ST.State(t.root, A, "testnet").agent() is None
+    assert t.hl_.sent[-1]["action"]["agentAddress"] == burner and [a["address"] for a in t.hl_.agents] == [burner]
+    assert call(t, RL.PREPARE_PATH, {"coin": "AVAX"})[0] == 409 and fetch(t, before)[0] == 409
+    assert call(t, RL.DISABLE_PATH, {})[1]["typed"]["message"]["agentAddress"] != burner
+
+
+@pytest.mark.parametrize("case", ("refused", "lost unlisted", "another session"))
+def test_disable_trading_not_applied_keeps_the_agent_as_it_is(t, case):
+    enable(t)
+    if case == "another session":                               # A's second browser never approves A's first's
+        out = call(t, RL.DISABLE_PATH, {})[1]
+        t.typed_signed[(repr(out["typed"]), "0xb")] = A
+        status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(11)}, who="A2")[0]
+    else:
+        t.hl_.refuse = case == "refused"
+        t.hl_.down = case == "lost unlisted"
+        status = disable(t)[1][0]
+    assert status in (409, 502) and ST.State(t.root, A, "testnet").agent()["address"] == KEY_A

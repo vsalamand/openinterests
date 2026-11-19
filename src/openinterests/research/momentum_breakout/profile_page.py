@@ -13,6 +13,7 @@ allow, sized by the order path's own function. Settings on the page's width too.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from . import ui
@@ -81,11 +82,34 @@ def cents(x) -> str:
 SETTINGS = "/portfolio/settings"
 
 
-def settings_page(*, address, notifications: bool = True) -> str:
+#: HYPERLIQUID'S OWN PAGE OF THE ACCOUNT'S MONEY (mandate §3.8): withdrawing is never ours
+WITHDRAW = {"testnet": "https://app.hyperliquid-testnet.xyz/portfolio", "mainnet": "https://app.hyperliquid.xyz/portfolio"}
+
+
+def session_rows(s: dict, address) -> str:
+    """A SESSION'S ROWS (UX-B1 mockup 12; mandate §5, three gestures never confused): its trading — the agent's end as
+    Hyperliquid listed it at its approval, « Renew » (« Enable trading » again), « Disable trading » (the agent replaced
+    by the main wallet, this browser's key erased, the session closed) — while it lasts; « Revoke on Hyperliquid ↗ » in
+    every state; this browser's session and « Sign out »; « Withdraw on Hyperliquid ↗ »."""
+    out, agent = "", s.get("agent")
+    if agent and agent["valid_until"] > s["now_ms"]:
+        until = datetime.fromtimestamp(agent["valid_until"] / 1000, timezone.utc).astimezone(ui.PARIS)
+        out += (f'<div class="pset"><span>Trading · Enabled until {until.day} {until:%b %Y}</span>'
+                '<button type="button" class="btn" data-oi-renew>Renew</button></div>'
+                '<a class="pset" href="#" role="button" data-oi-disable><span>Disable trading</span><b>›</b></a>')
+    link = '<a class="pset" href="{}" target="_blank" rel="noopener noreferrer"><span>{} on Hyperliquid ↗</span></a>'
+    if s.get("revoke"):
+        out += link.format(ui.h(s["revoke"]), "Revoke")
+    return (out + '<div class="pset"><span>This browser · Signed in</span><button type="button" class="btn" '
+            f'data-oi-signout data-account="{ui.h(address)}">Sign out</button></div>' + link.format(WITHDRAW[s["net"]], "Withdraw"))
+
+
+def settings_page(*, address, notifications: bool = True, session: "dict | None" = None) -> str:
     """Settings: « Notifications › » (its page) — for the account whose Telegram the recaps leave to only
-    (`notifications`, `telegram_s`). THE ADDRESS AND THE NETWORK ARE THE ACCOUNT MENU'S (framing 61, N3; Vincent: « une
-    chose, un seul endroit »): Settings keeps what lives nowhere else."""
+    (`notifications`, `telegram_s`); a session's own rows (`session_rows`). THE ADDRESS AND THE NETWORK ARE THE ACCOUNT
+    MENU'S (framing 61, N3; Vincent: « une chose, un seul endroit »): Settings keeps what lives nowhere else."""
     rows = '<a class="pset" href="profile/notifications/"><span>Notifications</span><b>›</b></a>' if notifications else ""
+    rows += session_rows(session, address) if session else ""
     from . import portfolio_page
     #: ON THE GRID'S EDGE (framing 61, N2): one card under the tabs, sized to its content — none without a row
     return ui.shell("Settings", "Portfolio", RISK_CSS + portfolio_page.frame(
@@ -107,7 +131,7 @@ def telegram_s(root, address) -> bool:
         return False
 
 
-def account_settings(root, *, address) -> str:
+def account_settings(root, *, address, session: "dict | None" = None) -> str:
     """SETTINGS, RENDERED NOW FOR THE REQUEST'S ACCOUNT (beta Mainnet mandate, amendment 3.3 point 5: « Settings et
     Notifications d'abord », every account's by its session): the operator's the minute's render's, byte for byte;
     another account's without the Notifications row. Notifications' own page stays the minute's, the trader's
@@ -116,7 +140,7 @@ def account_settings(root, *, address) -> str:
     from . import profile
     theirs = telegram_s(root, address)
     with ui.account(address, profile.risk_steps(root)):
-        return settings_page(address=address, notifications=theirs)
+        return settings_page(address=address, notifications=theirs, session=session)
 
 
 # -- Portfolio › Risk and Set my risk (Portfolio mandate rev. 3 §1.5, the v9 mockups) -------------------------------
@@ -379,13 +403,13 @@ var bk=document.querySelector("[data-from]");if(bk&&new URLSearchParams(location
 show(q);})();</script>"""
 
 
-def now(root, which: str, *, address, now_ms: int) -> str:
+def now(root, which: str, *, address, now_ms: int, session: "dict | None" = None) -> str:
     """RISK, OR SET MY RISK (`which` « set »), RENDERED NOW for the desk (Vincent, 2026-11-10: the Profile saved shows
     at once): the Profile read now; the account's value as Portfolio's render last read it (`account_history`'s kept
     answer, no read here), its share unsaid when that read is old or failed. SETTINGS (`which` « settings ») too, the
     account's own (`account_settings`)."""
     if which == "settings":
-        return account_settings(root, address=address)
+        return account_settings(root, address=address, session=session)
     from . import account_history, network, portfolio_page as pf, profile
     try:
         got = account_history.portfolio(root, network.current(), None, now_ms=now_ms)
