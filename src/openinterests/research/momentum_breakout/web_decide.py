@@ -1173,11 +1173,8 @@ class Desk:
         #: ITS POSITION AND ORDERS READ AT ONCE, EACH ONCE FOR THE WHOLE VIEW (L3 + L4 scene, 2026-11-18: read three
         #: times, one after another — the block's, the position's, the pause's)
         #: AFTER A GESTURE, ITS LAST READ-BACK (`Trading.reading`): the position and orders its relay read after its send
-        #: AND THE FILLS SINCE ITS RECORD'S PRESS, ITS FEES' (`_signed_net`): in the same first round
-        rec = self.trading.opened(account, coin) or {}
         with self.trading.reading(account):
-            self.trading._read([margin.state_query(account, coin), {"type": "frontendOpenOrders", "user": account}]
-                               + ([_fills_since(account, rec)] if rec.get("at") else []))()
+            self.trading._read([margin.state_query(account, coin), {"type": "frontendOpenOrders", "user": account}])()
             return self._signed_asset_read(coin, account)
 
     def _signed_asset_read(self, coin, account) -> dict:
@@ -1225,15 +1222,27 @@ class Desk:
     def _signed_net(self, account, coin, hl, opened, pos) -> dict:
         """A SIGNED POSITION'S FEES AND FUNDING SO FAR (scene S-A rehearsal, 2026-11-19: « unknown » on an open position;
         mockup UX-B1 07 shows them): its fees the fills since it opened — from its entry's, by the cloid its record keeps,
-        until now (`orders.journal`'s own chaining) —, the account's fills since its press read by its page
-        (`_fills_since`, the read « Stop triggered » makes too); its funding Hyperliquid's `cumFunding.sinceOpen` (`testnet.provisional`).
+        until now (`orders.journal`'s own chaining) —, the account's fills since its press (`_fills_since`, the read
+        « Stop triggered » makes too) as the request already has them, never asked for this figure alone; its funding Hyperliquid's `cumFunding.sinceOpen` (`testnet.provisional`).
         Its opening not among them, or no record of ours: {} — « unknown », never a figure made up."""
         from openinterests.orders import journal
-        from . import market, testnet
+        from . import account_history, market, testnet
         cloid = opened.get("cloid") or (opened.get("cloids") or {}).get("entry")
         if not cloid or not opened.get("at"):
             return {}
-        rows = self.trading._info(_fills_since(account, opened))
+        body = _fills_since(account, opened)
+        #: A FIGURE FOR DISPLAY ONLY NEVER MAKES THE VIEW WAIT (Codex adversarial review of 3273ce2b): a browser's view
+        #: uses the read it gave, never asks one; a read of ours, failed, is « unknown »
+        if getattr(self.trading._tl, "shown", None) is not None:
+            rows = self.trading.held(body)
+        else:
+            try:
+                rows = self.trading._info(body)
+            except Exception:                               # noqa: BLE001 — unread: unknown, never a figure
+                rows = None
+        #: A PAGE AT HYPERLIQUID'S CAP MAY MISS A FILL OF THE POSITION (Codex adversarial review of 3273ce2b): unknown
+        if not isinstance(rows, list) or len(rows) >= account_history.FILLS_CAP:
+            return {}
         rows = sorted({x["tid"]: x for x in rows if x.get("coin") == coin}.values(), key=lambda x: int(x["time"]))
         xs, flat = journal._segment({"coin": coin, "long": hl["size"] > 0, "at": opened["at"], "cloid": cloid}, rows, set())
         if not xs or flat is not False or sum((Decimal(str(x["sz"])) * (1 if x["side"] == "B" else -1) for x in xs),

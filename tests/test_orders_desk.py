@@ -160,6 +160,20 @@ def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_
     assert got["Fees · Funding"] == "−$0.01 · $0.00"
     s.hl.fills = [fill("B", "2", "0.0", at + 1_000, 3, "0.0092", "0x" + "99" * 16)]            # not its entry's
     assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "unknown"
+    #: CODEX ADVERSARIAL REVIEW OF 3273ce2b: A PAGE AT HYPERLIQUID'S CAP may miss a fill of the position — unknown
+    s.hl.fills = ([fill("B", "2", "0.0", at + 1_000, 3, "0.0092", cloid)]
+                  + [dict(fill("B", "1", "0.0", at + 2_000 + n, 10 + n, "0.1"), coin="BTC") for n in range(1999)])
+    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "unknown"
+    #: AND A BROWSER'S VIEW NEVER WAITS ON THAT READ: drawn from its position and orders alone, the fees unknown until
+    #: its page gives the account's fills for another reason
+    s.hl.fills = [fill("B", "2", "0.0", at + 1_000, 3, "0.0092", cloid)]
+    from openinterests.research.momentum_breakout import margin
+    given = [[b, s.hl.info(b)] for b in (margin.state_query(B, "AVAX"), {"type": "frontendOpenOrders", "user": B})]
+    v = _as_b(s, s.desk.shown_view, "AVAX", reads=given)
+    assert "reads" not in v and rows(v["panel"].split("<template")[0])["Fees · Funding"] == "unknown"
+    v = _as_b(s, s.desk.shown_view, "AVAX", reads=given + [[{"type": "userFillsByTime", "user": B, "startTime": at},
+                                                             s.hl.fills]])
+    assert rows(v["panel"].split("<template")[0])["Fees · Funding"] == "−$0.01 · $0.00"
 
 
 def test_an_entry_interrupted_with_its_protections_resting_says_so_and_continue_removes_them(tmp_path, monkeypatch,

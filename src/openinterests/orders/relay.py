@@ -326,6 +326,21 @@ class Trading:
     def _info(self, body: dict):
         return self._read([body])()[0]
 
+    def held(self, body: dict):
+        """A READ THE REQUEST ALREADY HAS — given by its view's browser (`shown`), or made in this request (`reading`) —,
+        else None: never asked of the page nor made here (scene S-A rehearsal, Codex adversarial review of 3273ce2b: a
+        figure for display only never makes a view wait on a read of its own)."""
+        key = json.dumps(body, sort_keys=True)
+        shown = getattr(self._tl, "shown", None)
+        if shown is not None and body.get("user") == shown["account"] and key in shown["given"]:
+            shown["used"] += [body] if body not in shown["used"] else []
+            return shown["given"][key]
+        memo = getattr(self._tl, "memo", None)
+        try:
+            return memo[key].result()[0] if memo is not None and key in memo else None
+        except Exception:                                   # noqa: BLE001 — a read failed: none, never a figure
+            return None
+
     def _forget(self) -> None:
         """Every read the request kept forgotten: what follows is read anew."""
         memo = getattr(self._tl, "memo", None)
