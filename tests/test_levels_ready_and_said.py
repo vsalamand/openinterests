@@ -621,3 +621,41 @@ def test_leaving_never_touches_a_trade_under_way(tmp_path, sdk_types):
     assert live is not None and s.desk.leave("AVAX") == {"ok": False}
     assert manual.live(s.root, "AVAX", s.desk.service._approval_dir) is not None
     assert s.desk.leave(None) == {"ok": False}
+
+
+def test_a_builders_market_is_traded_here_when_its_dex_lists_it(tmp_path, sdk_types):
+    """Scene S-A rehearsal, 2026-11-19 (lot H3): `scpe:SHAU`'s ticket said « Not traded on Testnet » — the listing read
+    Hyperliquid's own dex only, where no `dex:COIN` ever is. A builder's market is traded here when ITS dex's listing
+    names it; another name on that dex is not; that dex unread is unknown, never « not traded »."""
+    s = scene(tmp_path)
+    real = s.desk.service._testnet_info
+    asked = []
+
+    def info(body):
+        if body.get("type") == "meta" and body.get("dex"):
+            asked.append(body["dex"])
+            if body["dex"] == "gone":
+                raise OSError("unread")
+            return {"universe": [{"name": f"{body['dex']}:SHAU"}, {"name": f"{body['dex']}:OLD", "isDelisted": True}]}
+        return real(body)
+    s.desk.service._testnet_info = info
+    live = s.desk._traded_here()
+    assert "scpe:SHAU" in live and "AVAX" in live
+    assert "scpe:NOPE" not in live and "scpe:OLD" not in live
+    assert "gone:SHAU" in live                                  # unread: unknown, never « not traded »
+    assert asked.count("scpe") == 1                             # one read per dex, kept
+
+
+def test_a_builders_market_has_its_dexs_maximum_leverage(tmp_path, sdk_types):
+    """Scene S-A rehearsal, 2026-11-19 (lot H3): `scpe:SHAU`'s ticket said « no leverage keeps the liquidation beyond
+    the stop » — its maximum leverage read in Hyperliquid's own listing, where it is not, so 0. Read on its dex: 3×."""
+    s = scene(tmp_path)
+    real = s.desk.service._testnet_info
+
+    def info(body):
+        if body.get("type") == "meta" and body.get("dex") == "scpe":
+            return {"universe": [{"name": "scpe:SHAU", "szDecimals": 4, "maxLeverage": 3}]}
+        return real(body)
+    s.desk.service._testnet_info = info
+    assert s.desk._max_leverage("scpe:SHAU") == 3
+    assert s.desk._max_leverage("AVAX") == s.desk._max_leverage("AVAX") > 0

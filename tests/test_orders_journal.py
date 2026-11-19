@@ -254,14 +254,51 @@ def test_one_accounts_journal_is_never_read_nor_written_for_another(tmp_path):
     assert {b["user"] for b in hl.asked} == {A, B}
 
 
-def test_hip3_fills_are_recorded_and_their_net_left_to_lot_h3(tmp_path):
+def test_a_hip3_trade_is_reconciled_with_its_own_funding(tmp_path):
+    """LOT H3: a builder's market's funding is in the account's `userFunding`, named `dex:COIN` (read on Mainnet
+    2026-11-19: `xyz:XYZ100`, `xyz:NVDA` rows beside `BTC`'s) — its trade reconciled as any, its funding its market's only:
+    another dex's market of the same name (`abc:XYZ100`) and Hyperliquid's own never counted."""
     hl = Hyperliquid()
     round_trip(hl, A, enter(tmp_path, A, "xyz:XYZ100"), coin="xyz:XYZ100")
     hl.fills[A].append(fill("xyz:TSLA", "B", "300", "1", "0.0", OPEN_MS, 77, "0.1"))   # not ours: never attributed
+    hl.funding[A] += [funding("abc:XYZ100", "-3", OPEN_MS + 3_000), funding("XYZ100", "-4", OPEN_MS + 4_000)]
     got = J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)[f"xyz:XYZ100@{AT}"]
-    assert got["status"] == J.TO_RECONCILE and got["missing"] == "hip3_funding"
-    assert got["fees_usd"] == "0.0112" and got["pnl_usd"] == "-0.02" and "net_usd" not in got
+    assert {k: got[k] for k in ("status", "fees_usd", "funding_usd", "pnl_usd", "net_usd", "r_net")} == {
+        "status": "reconciled", "fees_usd": "0.0112", "funding_usd": "-0.01", "pnl_usd": "-0.02", "net_usd": "-0.03",
+        "r_net": "-0.12"} and "missing" not in got
     assert 77 not in got["tids"]
+
+
+#: THE S-A REHEARSAL'S scpe:SHAU TRADE (Testnet, 2026-11-19, 08:51:25 → 08:52:43 UTC), as `userFills` states it
+SHAU_AT, SHAU_OPEN, SHAU_CLOSE = 1795078281113, 1795078285233, 1795078363274
+
+
+def test_a_hip3_close_read_after_its_open_closes_its_trade_on_the_next_minute_s_read(tmp_path):
+    """Scene S-A rehearsal, 2026-11-19: `scpe:SHAU@1795078281113` stayed `open`, its tids the opening fill only, though
+    `userFills` held its « Close Long » 0.0156 — the journal reads the account's fills once a minute by the clock it is
+    given, from where it stopped (`account_history.account_fills`), and the local scene's clock stood still (the
+    scene's instant, `scripts/wallet/serve_local.py`): never read again. On the real shapes: the open read, then the
+    close, read the next minute — reconciled, no funding hour within (`no_funding_hour`)."""
+    hl = Hyperliquid()
+    st = ST.State(tmp_path, A, NET)
+    seq = S.entry({"coin": "scpe:SHAU", "long": True, "qty": "0.0156", "limit": "803", "stop": "778", "target": "850",
+                   "leverage": 10}, SHAU_AT)
+    assert st.begin(seq)
+    assert st.put(None, was=seq, opened=("scpe:SHAU", {"stop": "778", "target": "850", "at": SHAU_AT, "long": True,
+                                                       "risk": "0.40"}))
+    hl.fills[A] = [fill("scpe:SHAU", "B", "801.92", "0.0156", "0.0", SHAU_OPEN, 816857659170137, "0.001125",
+                        seq["cloids"]["entry"])]
+    key, t = f"scpe:SHAU@{SHAU_AT}", SHAU_OPEN + 2_000
+    assert J.reconcile(tmp_path, A, NET, now_ms=t, read=hl)[key]["status"] == J.OPEN
+    hl.fills[A].append(fill("scpe:SHAU", "A", "801.55", "0.0156", "0.0156", SHAU_CLOSE, 328206135628923, "0.001125",
+                            "0x832280256d206c11d79645722eff9ede"))
+    #: THE SAME INSTANT AGAIN (a clock standing still): the minute's read not due — the close unread, still open
+    assert J.reconcile(tmp_path, A, NET, now_ms=t, read=hl)[key]["status"] == J.OPEN
+    got = J.reconcile(tmp_path, A, NET, now_ms=SHAU_CLOSE + 60_000, read=hl)[key]
+    #: BY HAND: gross 0.0156 × (801.55 − 801.92) = −0.005772, fees 0.00225 → 0.0022 (half to even), net of fees −0.008022 → −0.01; funding 0
+    assert {k: got.get(k) for k in ("status", "tids", "fees_usd", "funding_usd", "pnl_usd", "exit_ms")} == {
+        "status": J.RECONCILED, "tids": [328206135628923, 816857659170137], "fees_usd": "0.0022", "funding_usd": "0.00",
+        "pnl_usd": "-0.01", "exit_ms": SHAU_CLOSE}
 
 
 def test_the_journal_never_writes_to_hyperliquid():

@@ -47,7 +47,7 @@ import secrets
 import threading
 import time
 import uuid
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -470,6 +470,30 @@ def _sent_at_once(proposition) -> bool:
     return bool(proposition and proposition.get("send_after") and proposition.get("tif") == "Ioc")
 
 
+class _Listing(frozenset):
+    """THE MARKETS THE ORDER'S NETWORK TRADES, A BUILDER'S DEX INCLUDED (lot H3; scene S-A rehearsal, 2026-11-19: every
+    `dex:COIN` read « Not traded on Testnet », Hyperliquid's own listing naming none): a `dex:COIN` is in it when ITS
+    dex's listing names it, read once per dex and kept; that dex unread is unknown, never « not traded »."""
+
+    def __new__(cls, names, info):
+        self = super().__new__(cls, names)
+        self._info, self._dexes = info, {}
+        return self
+
+    def __contains__(self, coin) -> bool:
+        if not isinstance(coin, str) or ":" not in coin:
+            return frozenset.__contains__(self, coin)
+        dex = coin.partition(":")[0]
+        if dex not in self._dexes:
+            try:
+                uni = self._info({"type": "meta", "dex": dex})["universe"]
+                self._dexes[dex] = frozenset(a["name"] for a in uni if not a.get("isDelisted"))
+            except Exception:                               # noqa: BLE001 — unread: unknown, never « not traded »
+                self._dexes[dex] = None
+        names = self._dexes[dex]
+        return names is None or coin in names
+
+
 class Desk:
     """The web's view of a plan's decision and its three presses, over the
     approval service (`service`): its responder, registries, prices."""
@@ -848,7 +872,7 @@ class Desk:
             uni = self.service._testnet_info({"type": "meta"})["universe"]
         except Exception:                                   # noqa: BLE001 — unread: unknown, never « not traded »
             return None
-        return frozenset(a["name"] for a in uni if not a.get("isDelisted"))
+        return _Listing((a["name"] for a in uni if not a.get("isDelisted")), self.service._testnet_info)
 
     def _circuit(self, coin):
         """What an order on `coin` is written with now — the trader's account, the contract's size decimals — or why
@@ -865,7 +889,7 @@ class Desk:
             return f"{_pre()}orders are not authorized"
         try:
             #: A BETA ACCOUNT'S, THE MARKETS ITS TRADING KEEPS (`Trading.universe`, an hour; 251 ms a read on Testnet)
-            universe = self.trading.universe(coin) if self._signed() else s._testnet_info({"type": "meta"})["universe"]
+            universe = self._universe_of(coin)
             sizes = {a["name"]: int(a["szDecimals"]) for a in universe}
         except Exception:                                   # noqa: BLE001
             return f"{_where()} could not be read"
@@ -1149,13 +1173,16 @@ class Desk:
         — found flat, its stop triggered is said (Codex's review of 7c09d8e8). The trader's: today's view."""
         if not self._signed():
             return self.asset_view(coin, **kept)
-        from openinterests.orders.relay import Wanted
+        from openinterests.orders.relay import Unseen, Wanted
         account = self._account()
         with self.trading.shown(account, reads) as got:
             got["held"] = held
             try:
                 out = self.asset_view(coin, **kept)
-                out["nostop"] = self.trading.unprotected(account) if self.trading.enabled(account) else []
+                #: THE ACCOUNT'S DEXES NOT ALL READ (`Unseen`; Codex adversarial re-pass on 9608f53a): the view drawn,
+                #: its position's gestures with it — the banner as it was
+                with suppress(Unseen):
+                    out["nostop"] = self.trading.unprotected(account) if self.trading.enabled(account) else []
             except Wanted:
                 out = {}
         return self.trading.said(got, out)
@@ -1169,7 +1196,7 @@ class Desk:
         if not self._signed():
             return self.service.quote_inputs(coin, plan, self.service._read_testnet, free=None)
         universe = self.trading.universe(coin)
-        free = self.trading.free(self._account())
+        free = self.trading.free(self._account(), coin)       # on its dex (lot H3)
 
         def read(body):
             if body == {"type": "metaAndAssetCtxs"}:
@@ -1185,13 +1212,15 @@ class Desk:
         #: ITS POSITION AND ORDERS READ AT ONCE, EACH ONCE FOR THE WHOLE VIEW (L3 + L4 scene, 2026-11-18: read three
         #: times, one after another — the block's, the position's, the pause's)
         #: AFTER A GESTURE, ITS LAST READ-BACK (`Trading.reading`): the position and orders its relay read after its send
+        #: WITH THE PAUSE'S FIRST READS (lot H3, `Trading.pause_reads`): a view's browser asked them in its first round
         with self.trading.reading(account):
-            self.trading._read([margin.state_query(account, coin), {"type": "frontendOpenOrders", "user": account}])()
+            self.trading._read([margin.state_query(account, coin), margin.orders_query(account, coin)] + (
+                self.trading.pause_reads(account) if self.trading.enabled(account) else []))()
             return self._signed_asset_read(coin, account)
 
     def _signed_asset_read(self, coin, account) -> dict:
-        from . import asset_page
-        book = [o for o in self.trading._info({"type": "frontendOpenOrders", "user": account}) if o.get("coin") == coin]
+        from . import asset_page, margin
+        book =[o for o in self.trading._info(margin.orders_query(account, coin)) if o.get("coin") == coin]
         #: ITS LIMIT RESTING (lot L3), by the cloid its entry recorded: the order on the book (08), or the rest of a part
         #: filled (09)
         rec = self.trading.opened(account, coin) or {}
@@ -1227,9 +1256,18 @@ class Desk:
             out.update({"said": said} if said else {})
         if not out.get("not_traded") and not self.trading.enabled(account):
             out["why"] = asset_page.ENABLE
-        elif not out.get("not_traded") and self.trading.paused(account):
+        elif not out.get("not_traded") and self._paused_or_unseen(account):
             out["why"] = asset_page.PAUSED                  # UX-B1 10: a position without a stop, on any market
         return out
+
+    def _paused_or_unseen(self, account) -> bool:
+        """THE TICKET'S PAUSE: a position without a stop on any market — or the account's dexes not all read (`Unseen`,
+        Codex adversarial re-pass on 9608f53a): paused as its press would be refused, never a view refused."""
+        from openinterests.orders.relay import Unseen
+        try:
+            return bool(self.trading.paused(account))
+        except Unseen:
+            return True
 
     def _signed_net(self, account, coin, hl, opened, pos) -> dict:
         """A SIGNED POSITION'S FEES AND FUNDING SO FAR (scene S-A rehearsal, 2026-11-19: « unknown » on an open position;
@@ -1243,11 +1281,14 @@ class Desk:
         if not cloid or not opened.get("at"):
             return {}
         #: A FIGURE FOR DISPLAY ONLY NEVER MAKES THE VIEW WAIT (Codex adversarial review of 3273ce2b and its re-pass): the
-        #: fills the request already holds — given by its browser, or read and answered in it —, never a read of its own
+        #: fills the request already holds — given by its browser, or read and answered in it —, never a read of its own;
+        #: LOT H3: THE PAUSE'S FILLS OF THE LAST HOURS, read with the view's first reads (`Trading.pause_reads`).
         #: ITS LIMIT, ACCEPTED (Codex re-pass on d87fc19e, proportionate review: a figure for display): the page reads the
         #: fills and the position together, not at one instant — a reduce and re-add of the same size between the two
         #: snapshots leaves their fee unseen until the next read, five seconds on
         rows = self.trading.held(_fills_since(account, opened))
+        if rows is None and self.trading.enabled(account):
+            rows = self.trading.held(self.trading.pause_reads(account)[0])
         #: A PAGE AT HYPERLIQUID'S CAP MAY MISS A FILL OF THE POSITION (Codex adversarial review of 3273ce2b): unknown
         if not isinstance(rows, list) or len(rows) >= account_history.FILLS_CAP:
             return {}
@@ -2178,7 +2219,7 @@ class Desk:
         if not state.get("open"):
             return f"{_pre()}orders are not authorized"
         try:
-            sizes = {a["name"]: int(a["szDecimals"]) for a in s._testnet_info({"type": "meta"})["universe"]}
+            sizes = {a["name"]: int(a["szDecimals"]) for a in self._universe_of(f["instrument"])}
         except Exception:                                   # noqa: BLE001
             return f"{_where()} could not be read"
         if f["instrument"] not in sizes:
@@ -2477,9 +2518,19 @@ class Desk:
         except (OSError, ValueError, KeyError):
             return {}
 
+    def _universe_of(self, coin) -> list:
+        """THE MARKETS OF `coin`'S DEX ON THE ORDER'S NETWORK (lot H3; scene S-A rehearsal, 2026-11-19: a builder's market
+        read in Hyperliquid's own listing had no size decimals and no maximum leverage, « no leverage keeps the
+        liquidation beyond the stop »): a beta account's as its trading keeps them (`Trading.universe`, an hour), else
+        that dex's `meta`. A read that fails raises."""
+        if self._signed():
+            return self.trading.universe(coin)
+        dex = coin.partition(":")[0] if isinstance(coin, str) and ":" in coin else ""
+        return self.service._testnet_info({"type": "meta", **({"dex": dex} if dex else {})})["universe"]
+
     def _max_leverage(self, coin) -> int:
         try:
-            meta = self.service._testnet_info({"type": "meta"})["universe"]
+            meta = self._universe_of(coin)
         except Exception:                                   # noqa: BLE001 — unread: no leverage, no limit
             return 0
         return next((int(a.get("maxLeverage") or 0) for a in meta if a["name"] == coin), 0)
@@ -3043,7 +3094,7 @@ class Desk:
             return {"state": "pending", "say": "", "answered": False}
         coin, short = f["instrument"], tn.is_short(f)
         try:
-            szd = {a["name"]: int(a["szDecimals"]) for a in self.service._testnet_info({"type": "meta"})["universe"]}[coin]
+            szd = {a["name"]: int(a["szDecimals"]) for a in self._universe_of(coin)}[coin]
             orders = self.service._display_read({"type": "frontendOpenOrders", "user": self._account()})
         except Exception:                                   # noqa: BLE001 — not read is never done
             return {"state": "pending", "say": "", "answered": True}
@@ -3109,7 +3160,7 @@ class Desk:
             and l.get("intention_id") == o["prop"]["intention_id"] and l.get("leverage")), None)
         try:
             top = {a["name"]: int(a.get("maxLeverage") or 0)
-                   for a in self.service._testnet_info({"type": "meta"})["universe"]}[o["coin"]]
+                   for a in self._universe_of(o["coin"])}[o["coin"]]
         except Exception:                                   # noqa: BLE001 — unread: nothing asked
             return "The contract's maximum leverage is not read."
         allowed = mg.leverage(float(limit), stop, top, short=o["short"])
@@ -3194,7 +3245,7 @@ class Desk:
             return {"state": "pending", "say": "", "answered": any(l["event"] == "entry_modify_sent" for l in lines)}
         coin, short = f["instrument"], f.get("direction") == "short"
         try:
-            szd = {a["name"]: int(a["szDecimals"]) for a in self.service._testnet_info({"type": "meta"})["universe"]}[coin]
+            szd = {a["name"]: int(a["szDecimals"]) for a in self._universe_of(coin)}[coin]
             orders = self.service._display_read({"type": "frontendOpenOrders", "user": self._account()})
         except Exception:                                   # noqa: BLE001 — not read is never done
             return {"state": "pending", "say": "", "answered": True}
