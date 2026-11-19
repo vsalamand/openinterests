@@ -543,6 +543,26 @@ def test_a_send_hyperliquid_refuses_logs_its_answer_never_a_key_or_a_signature(t
     assert not any(KEY_A in x or "e5" * 8 in x for x in lines), lines
 
 
+def test_a_log_that_fails_never_replaces_hyperliquid_s_answer(t):
+    """Codex adversarial re-pass on 2fb8fe58: the action is sent — a handler that raises leaves its answer as it came."""
+    import logging
+
+    class Broken(logging.Handler):
+        def emit(self, record):
+            raise RuntimeError("log down")
+
+    log, broken = logging.getLogger("openinterests.orders.relay"), Broken()
+    t.hl_.exchange = lambda payload: {"status": "err", "response": "refused"}
+    log.addHandler(broken)
+    level = log.level
+    log.setLevel(logging.INFO)
+    try:
+        assert t._exchange({"action": {"type": "order"}}, A) == {"status": "err", "response": "refused"}
+    finally:
+        log.removeHandler(broken)
+        log.setLevel(level)
+
+
 def test_an_approval_hyperliquid_refuses_logs_its_answer(t, caplog):
     import logging
     t.hl_.refuse = True

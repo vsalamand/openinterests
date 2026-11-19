@@ -441,12 +441,14 @@ class Trading:
         kind = str((payload.get("action") or {}).get("type"))
         with self._phase("exchange", kind):
             answer = self.hl.exchange(payload)
+        #: A DIAGNOSTIC NEVER REPLACES THE ANSWER (Codex adversarial reviews of 91761438 and 2fb8fe58): the action is
+        #: sent — neither reading the refusal nor writing it to the log may raise past here
         try:
             said = refusal_said(answer)
-        except Exception as exc:                        # noqa: BLE001 — a diagnostic never interrupts a send's outcome
-            said = f"unreadable answer ({type(exc).__name__})"
-        if said:
-            _log.info("orders %s exchange %s refused by Hyperliquid: %s", account[:10], kind, said)
+            if said:
+                _log.info("orders %s exchange %s refused by Hyperliquid: %s", account[:10], kind, said)
+        except Exception:                               # noqa: BLE001
+            pass
         return answer
 
     def _ms(self) -> int:
