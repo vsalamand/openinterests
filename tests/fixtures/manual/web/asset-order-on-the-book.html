@@ -166,8 +166,50 @@ document.addEventListener("click",function(e){var u=e.target.closest&&e.target.c
 //: THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a chip fills the amount; above the max loss Confirm says « Max $x »,
 //: greyed; Confirm keeps it for this trade — the Profile's amount clears it. Caught before the sheet closes
 function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=(window.oiNum||Number)(i.value),m=i.dataset.max?+i.dataset.max:Infinity;
-  ok.disabled=!(v>0)||v>m;ok.textContent=v>m?"Max $"+(m%1===0?m.toLocaleString("en-US"):m.toFixed(2)):"Confirm";}
-document.addEventListener("input",function(e){if(e.target&&e.target.id==="oirk")rk(e.target);});
+  ok.disabled=!(v>0)||v>m;ok.textContent=v>m?mx(m):"Confirm";
+  //: SIZE AND RISK LINKED (Vincent, 2026-11-19): the size this amount gives, as the quote sizes it — the risk over the
+  //: distance to the stop, rounded down, at most the trading capital's value
+  var row=document.querySelector(".cpop .rkd b"),r=dz(i.value),d=dz(i.dataset.dist),k=+i.dataset.szd;if(!row||!d)return;
+  if(!r||!(v>0)){row.textContent="—";return;}var u=r[0]*p10(d[1]+k)/(d[0]*p10(r[1])),c=capq(i);if(c!==null&&u>c)u=c;
+  var px=dz(i.dataset.px);row.textContent=ds(u,k)+" "+i.dataset.coin+" · $"+Math.round(Number(ds(u*px[0],k+px[1]))).toLocaleString("en-US");}
+function mx(m){return "Max $"+(m%1===0?m.toLocaleString("en-US"):m.toFixed(2));}
+//: A DECIMAL TYPED, EXACT (`[digits, scale]`, BigInt): a size or a risk computed as the server does, never a float's
+function dz(t){var p=window.oiPlain?window.oiPlain(t):String(t==null?"":t);if(p==null)return null;
+  var m=/^(\d*)(?:\.(\d*))?$/.exec(String(p).trim());if(!m||!(m[1]||m[2]))return null;var f=m[2]||"";
+  return [BigInt((m[1]||"0")+f),f.length];}
+function p10(k){return BigInt(10)**BigInt(k);}
+function ds(n,k){var t=n.toString();while(t.length<=k)t="0"+t;return k?(t.slice(0,-k)+"."+t.slice(-k)).replace(/\.?0+$/,""):t;}
+//: THE LARGEST SIZE THE TRADING CAPITAL ALLOWS AT THE PRICE (R6 §2.2), in the asset's steps; none set, no bound
+function capq(i){var c=dz(i.dataset.cap),px=dz(i.dataset.px),k=+i.dataset.szd;return c&&px?c[0]*p10(px[1]+k)/(px[0]*p10(c[1])):null;}
+//: THE SIZE SHEET (Vincent, 2026-11-19): the size typed — USDC at the quote's limit, or the coin —, rounded down to the
+//: asset's step; the risk it gives, its size × the distance to the stop, said under it; above the max loss, or a value
+//: above the trading capital, Confirm says « Max $x », greyed, as the Risk sheet's; Confirm keeps the size for this trade.
+//: A UNIT SWITCHED NEVER CHANGES THE SIZE (Codex framing): the size kept with the value shown, until it is edited
+function szq(i){var k=+i.dataset.szd;if(i.dataset.q&&i.value===i.dataset.qv){var q=dz(i.dataset.q);return q[0]*p10(k-q[1]);}
+  var a=dz(i.value);if(!a)return null;if(i.dataset.u==="coin")
+  return a[1]>k?a[0]/p10(a[1]-k):a[0]*p10(k-a[1]);var px=dz(i.dataset.px);return a[0]*p10(px[1]+k)/(px[0]*p10(a[1]));}
+function szr(i){var u=szq(i),d=dz(i.dataset.dist);return u===null||!d?null:[u*d[0],+i.dataset.szd+d[1]];}
+function sz(i){var ok=document.querySelector(".cpop .szok"),row=document.querySelector(".cpop .rkd b");if(!ok)return;
+  var r=szr(i),x=dz(i.dataset.max),u=szq(i),c=capq(i);
+  var over=!!(r&&x&&r[0]*p10(x[1])>x[0]*p10(r[1])),big=!over&&u!==null&&c!==null&&u>c;
+  ok.disabled=!(r&&r[0]>BigInt(0))||over||big;
+  ok.textContent=over?mx(+i.dataset.max):big?mx(+i.dataset.cap):"Confirm";
+  if(row)row.textContent=r?usd(r):"—";}
+//: TO THE CENT AS THE QUOTE SAYS ITS RISK (`Decimal.quantize`, half to even): never a cent apart from the ticket's line
+function usd(r){var n=r[0],k=r[1];if(k>2){var d=p10(k-2),q=n/d,m=n%d;if(m*BigInt(2)>d||(m*BigInt(2)===d&&q%BigInt(2)===BigInt(1)))q+=BigInt(1);n=q;}
+  else n=n*p10(2-k);var t=ds(n,0);while(t.length<3)t="0"+t;
+  return "$"+(+t.slice(0,-2)).toLocaleString("en-US")+"."+t.slice(-2);}
+document.addEventListener("input",function(e){if(e.target&&e.target.id==="oirk")rk(e.target);
+  if(e.target&&e.target.id==="oisz")sz(e.target);});
+document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest(".cpop .szu");
+  if(b){var i=document.getElementById("oisz"),u=szq(i),k=+i.dataset.szd;
+    if(i.dataset.u==="usd"){i.dataset.u="coin";b.textContent=b.dataset.coin;if(u!==null)i.value=ds(u,k);}
+    else{i.dataset.u="usd";b.textContent="USDC";var px=dz(i.dataset.px);
+      if(u!==null){var v=[u*px[0],k+px[1]];i.value=usd(v).slice(1).replace(/,/g,"").replace(/\.00$/,"");}}
+    if(u!==null){i.dataset.q=ds(u,k);i.dataset.qv=i.value;}
+    sz(i);e.preventDefault();e.stopPropagation();return;}
+  if(e.target.closest(".cpop .szok:not([disabled])")){var t=document.getElementById("oisz"),q=szq(t);
+    if(q!==null&&!(t.dataset.u==="usd"&&t.value.trim()===t.dataset.v0))post({size:ds(q,+t.dataset.szd)});}},true);
 document.addEventListener("click",function(e){if(!e.target.closest)return;var c=e.target.closest(".cpop [data-rk]");
   if(c){var i=document.getElementById("oirk");i.value=c.dataset.rk.replace(/[$,]/g,"");rk(i);e.preventDefault();
     e.stopPropagation();return;}
