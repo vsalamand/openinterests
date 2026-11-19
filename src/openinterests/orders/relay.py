@@ -180,6 +180,17 @@ class _Timed:
         return timed
 
 
+def opened_record(was: dict) -> dict:
+    """WHAT AN ENTRY PLACED KEEPS WHILE ITS POSITION LIVES (`state.opened`), from its sequence `was`: its stop, Target,
+    instant and side; a limit's orders, size, price and leverage (lot L3); the risk confirmed (lot L4); its stop's cloid,
+    what a stop triggered is read by (lot L5) — AND ITS ENTRY'S CLOID, what names its first fill (scene S-A, 2026-11-19: a
+    Market's record kept none, only its journal line did, and an open position's fees so far stayed « unknown »)."""
+    return {k: was[k] for k in ("stop", "target", "at", "long") + (
+        ("gtc", "cloids", "qty", "limit", "leverage") if was.get("gtc") else ())} | {
+        "risk": was.get("risk") or f"{D(was['qty']) * abs(D(was['limit']) - D(was['stop'])):f}",
+        "stop_cloid": was["cloids"]["stop"], "cloid": was["cloids"]["entry"]}
+
+
 class Trading:
     def __init__(self, root, *, net: str, signer: str, hl, clock=time.time, desk=None, cap_usd=None):
         if net != "testnet":
@@ -626,9 +637,7 @@ class Trading:
             #: THE RISK CONFIRMED, KEPT (lot L4): the ticket's, else what the order sent risks to its stop — what « Move
             #: stop » and « Modify order » are bounded by, never the risk left after a change
             #: ITS STOP'S CLOID, WHAT A STOP TRIGGERED IS READ BY (lot L5, UX-B1 20)
-            opened = (was["coin"], {k: was[k] for k in ("stop", "target", "at", "long") + (
-                ("gtc", "cloids", "qty", "limit", "leverage") if was.get("gtc") else ())} | {"risk": was.get("risk") or
-                      f"{D(was['qty']) * abs(D(was['limit']) - D(was['stop'])):f}", "stop_cloid": was["cloids"]["stop"]})
+            opened = (was["coin"], opened_record(was))
         elif seq is None and (say == S.CLOSED or say == S.CANCELLED and (was.get("flat") or was["step"] == S.REST)):
             opened = (was["coin"], None)
         elif seq is None and say == S.STOP_SET and own.opened(was["coin"]):
