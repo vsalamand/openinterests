@@ -1258,6 +1258,11 @@ class Desk:
             out["why"] = asset_page.ENABLE
         elif not out.get("not_traded") and self._paused_or_unseen(account):
             out["why"] = asset_page.PAUSED                  # UX-B1 10: a position without a stop, on any market
+        elif not out.get("not_traded") and not out.get("why"):
+            #: A LEVEL NOT SET IS NAMED BY THE BUTTON (manual-trade mandate §1.3, « motif court »; live on Testnet,
+            #: 2026-11-19: a Limit without its Target, « Place order » greyed with no word) — the first row missing, in
+            #: the ticket's order. Signed only: the trader's validated references keep their greyed « Place order »
+            out["why"] = asset_page.missing_level(out.get("draft") or {})
         return out
 
     def _paused_or_unseen(self, account) -> bool:

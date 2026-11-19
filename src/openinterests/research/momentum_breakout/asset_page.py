@@ -156,6 +156,9 @@ PLACING, CLOSING = "Placing order…", "Closing…"
 PAUSED, NO_STOP = "New orders paused", "A position has no stop"
 #: A READ THAT FAILED, IN ITS OWN WORDS (`Desk._circuit`, « Testnet could not be read »): said by the button
 UNREAD = "could not be read"
+#: A LEVEL NOT SET, SAID BY THE BUTTON (manual-trade mandate §1.3: « désactivé sans stop ou sans Target, motif court »;
+#: live on Testnet, 2026-11-19: a Limit without its Target, « Place order » greyed with no word) — the first row missing
+SET_ENTRY, SET_STOP, SET_TARGET = "Set an entry", "Set a stop", "Set a target"
 #: A SIGNED LIMIT'S ONE UNCOVERED CASE SAID (mandate amendment 3.2 point 3; UX-B1 05), behind the ⓘ of its Order line
 LIMIT_TIP = "A rest filled after the stop closed the position has no stop"
 #: ITS STOP WHILE A LIMIT FILLS IN PART (§6.3; UX-B1 09)
@@ -442,11 +445,18 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
 
 # -- the trade panel, a preparation ----------------------------------------------------------------------------------
 
+def missing_level(d: dict) -> "str | None":
+    """THE FIRST LEVEL A PREPARATION LACKS, IN THE TICKET'S ORDER (`SET_ENTRY`, `SET_STOP`, `SET_TARGET`): a Limit's
+    entry, the stop, the Target — the Target stays mandatory; None, every one set."""
+    return next((w for k, w in (("entry", SET_ENTRY), ("stop", SET_STOP), ("target", SET_TARGET))
+                 if not d.get(k) and (k != "entry" or d.get("kind") == "limit")), None)
+
+
 def blocked(why) -> "tuple | None":
     """WHAT BLOCKS THE ORDER, SAID BY ITS BUTTON (Portfolio mandate rev. 3 §1.6), `(label, href or None)`: no risk yet
     (its Risk line says « Set › »); a leverage chosen whose liquidation comes before the stop; the free margin short;
     new orders paused; a forced risk above the max loss; the size the rule gives under Hyperliquid's minimum, or rounding
-    to zero; a read that failed (scene S-A, 2026-11-19: no quote and « Place order » greyed without a word). A
+    to zero; a level not set — a Limit's entry, the stop, the Target —; a read that failed (scene S-A, 2026-11-19: no quote and « Place order » greyed without a word). A
     profile not complete or a volatility not read never blocks it (Vincent, 2026-11-10). Any other refusal keeps its
     sentence (None)."""
     from . import margin as mg, profile, testnet as tn
@@ -457,6 +467,8 @@ def blocked(why) -> "tuple | None":
         return "Size rounds to zero", None
     if w.endswith(UNREAD):
         return w[:1].upper() + w[1:], None
+    if w in (SET_ENTRY, SET_STOP, SET_TARGET):
+        return w, None
     if w == profile.NO_RISK:
         return PLACE, None
     if w.startswith(mg.LIQUIDATION_FIRST):
