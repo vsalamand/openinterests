@@ -245,6 +245,10 @@ def _seconds(text) -> int:
     return parse_utc(text)
 
 
+#: WHAT A FILL MUST NAME FOR A POSITION'S FEES SO FAR (`DeskWeb._signed_net`, `journal._segment`'s chaining)
+_FILL_KEYS = ("tid", "time", "coin", "sz", "side", "startPosition", "fee")
+
+
 def _fills_since(account, opened) -> dict:
     """THE ACCOUNT'S FILLS SINCE ITS RECORD'S PRESS (`orders.state`): one body for the view's reads — its stop triggered,
     its fees so far —, the same across a page's rounds (`Trading.shown`)."""
@@ -1020,11 +1024,16 @@ class Desk:
         if fig.get("qty"):
             #: THE BLOCK SHOWS ITS QUOTE (manual trade mandate §0septies.2, §0octies): the trader's own rule at the book
             #: read for the page — what one press sends, as it is, or nothing
+            from . import testnet as tn
             q, refused = self._draft_quote(coin, rec, d)
-            if refused:
+            if q is None:
                 #: THE RULE REFUSES THE ORDER SHOWN — the free margin short (« Insufficient margin »), the book past
-                #: the limit —: its button says it, never a size to press without its reason
-                fig = dict(fig, why=refused)
+                #: the limit, a read that failed —: its button says it, never a size to press without its reason
+                fig = dict(fig, why=refused or f"{_where()} could not be read")
+                if tn.unsized(refused):
+                    #: NO SIZE THE ORDER WOULD SEND (scene S-A, 2026-11-19): the size at the quote's limit under
+                    #: Hyperliquid's minimum — the Size line « — », as when the page's price gives none
+                    fig = {k: v for k, v in fig.items() if k not in ("qty", "value", "risk", "after")}
             if q is not None:
                 lim, est, qty = Decimal(q["limit_px"]), Decimal(q["book"]), Decimal(q["qty"])
                 at = lim if d.get("kind") == "limit" else est
@@ -1067,17 +1076,20 @@ class Desk:
         from . import profile, quotes
         root = Path(self.service._momentum)
         now_ms = int(self.clock() * 1000)
+        #: NO REASON DROPPED (scene S-A, 2026-11-19: the sheet's « under Hyperliquid's minimum » was, and « Place
+        #: order » stood greyed with no word): every way to no quote says why — a read that failed, in its own words
+        unread = f"{_where()} could not be read"
         account = self._account()
         if not account:
-            return None, ""
+            return None, unread
         try:
             circuit = self._circuit(coin)
             if isinstance(circuit, str):
-                return None, ""
-            fiche, _why = rt.prepared_sheet(rec, 0, now_ms // 1000, account=account, sz_decimals=circuit["szd"],
-                                            root=root)
+                return None, circuit
+            fiche, why = rt.prepared_sheet(rec, 0, now_ms // 1000, account=account, sz_decimals=circuit["szd"],
+                                           root=root)
             if fiche is None:
-                return None, ""
+                return None, why or unread
             #: AS THE SEND READS IT (`trader.plan_of`): a manual trade is sized without a trading capital (R6 §2.2)
             cap = profile.allocated(root)
             signed = self._signed()
@@ -1089,17 +1101,17 @@ class Desk:
                 plan["reference_capital_usd"] = cap["amount"]
             plan = profile.attach(root, plan)
             if plan.get("risk_unset"):
-                return None, ""
+                return None, plan["risk_unset"]
             got = self._quote_inputs(coin, plan)
             if isinstance(got, str):
-                return None, ""
+                return None, got or unread
             book, szd, top, free = got
             q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=fiche["limit_px"], free=free,
                                    max_leverage=top, sealed_qty=fiche.get("quantity"), prepared=fiche.get("tif"))
         except Exception:                                   # noqa: BLE001 — no quote, nothing kept, nothing sent
-            return None, ""
+            return None, unread
         if q is None:
-            return None, why
+            return None, why or unread
         q = dict(q, id=uuid.uuid4().hex)
         if signed:
             plans = self._per_account("plans")
@@ -1280,7 +1292,13 @@ class Desk:
         #: A PAGE AT HYPERLIQUID'S CAP MAY MISS A FILL OF THE POSITION (Codex adversarial review of 3273ce2b): unknown
         if not isinstance(rows, list) or len(rows) >= account_history.FILLS_CAP:
             return {}
-        rows = sorted({x["tid"]: x for x in rows if x.get("coin") == coin}.values(), key=lambda x: int(x["time"]))
+        #: A FILL WITHOUT WHAT ITS FEE IS CHAINED BY (`journal._segment`): « unknown » — a figure for display never
+        #: breaks the view it is drawn in (journey of a stop triggered in part, 2026-11-19: its fill named no `tid`, the
+        #: asset's view answered 500 and the page never drew « Stop triggered »)
+        rows = [x for x in rows if isinstance(x, dict) and x.get("coin") == coin]
+        if any(any(x.get(k) is None for k in _FILL_KEYS) for x in rows):
+            return {}
+        rows = sorted({x["tid"]: x for x in rows}.values(), key=lambda x: int(x["time"]))
         xs, flat = journal._segment({"coin": coin, "long": hl["size"] > 0, "at": opened["at"], "cloid": cloid}, rows, set())
         if not xs or flat is not False or sum((Decimal(str(x["sz"])) * (1 if x["side"] == "B" else -1) for x in xs),
                                               Decimal(0)) != hl["size"]:
