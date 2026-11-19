@@ -140,6 +140,22 @@ def test_the_size_typed_is_kept_through_approve_and_every_later_quote(tmp_path, 
     assert tn.size_at(big, D("10.11"), 2) == (None, "Max $10,000")
     assert tn.size_at(dict(big, forced_qty="980"), D("10.11"), 2) == (D("980.00"), "")
 
+
+@pytest.mark.parametrize("chosen, kept", [({"size": "25"}, {"size": "25"}), ({"risk": "7.5", "lev": "3"},
+                                                                             {"risk": "7.5", "lev": 3})])
+def test_cancel_before_confirm_gives_back_what_was_chosen_for_this_trade(tmp_path, sdk_types, chosen, kept):
+    """Codex adversarial re-pass (2026-11-19): a preparation given back (Cancel before Confirm, an Approve refused) lost
+    its typed size — 25 AVAX came back as the Profile's 250 —, its forced risk and its leverage with it."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", **chosen})
+    qty = D(s.desk.asset("AVAX")["figures"]["quote"]["qty"])
+    assert s.desk.approve_asset("AVAX")["ok"]
+    assert s.desk.cancel_asset("AVAX")["ok"]
+    d = manual.draft(s.root, "AVAX")
+    assert {k: d.get(k) for k in kept} == kept
+    assert D(s.desk.asset("AVAX")["figures"]["quote"]["qty"]) == qty
+
+
 def _open(p, which):
     p.click(f'[data-sheet="{which}"]')
     p.wait_for_selector(".cpop .rkgo")

@@ -2198,6 +2198,14 @@ class Desk:
                  "target": m["target"]["price"]}
         for k, o in (m.get("assisted") or {}).items():
             given.update({f"{k}_from": o.get("words") or o["name"], f"{k}_opt": o})
+        #: AND WHAT WAS CHOSEN FOR THIS TRADE (Codex adversarial, 2026-11-19: a typed size given back as the Profile's):
+        #: its size typed, else its risk forced, and its leverage
+        if m.get("forced_qty"):
+            given["size"] = m["forced_qty"]
+        elif m.get("forced_risk_usd"):
+            given["risk"] = m["forced_risk_usd"]
+        if m.get("forced_leverage"):
+            given["lev"] = m["forced_leverage"]
         #: given back to the page that cancelled it: a visit's end resets it as any page's preparation
         manual.save_draft(root, m["instrument"], dict(given, page=True), now_ms=int(self.clock() * 1000))
 
