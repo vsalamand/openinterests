@@ -933,7 +933,7 @@ class Desk:
         #: THE RISK SHEET'S TWO AMOUNTS (Portfolio mandate rev. 3 §1.6): the Profile's — the risk of the size it gives
         #: unforced — and the max loss, the most a forced risk can be; a forced risk said so
         unforced = profile.attach(self.service._momentum, recs.as_plan({k: v for k, v in m.items()
-                                                                         if k != "forced_risk_usd"}))
+                                                                         if k not in ("forced_risk_usd", "forced_qty")}))
         auto, _no = tn.size_at(unforced, price, szd)
         b = unforced.get("risk_budget") or {}
         out.update({"risk_max": profile.money(Decimal(b["max_usd"])) if b.get("max_usd") else None,
@@ -1031,9 +1031,10 @@ class Desk:
             #: ITS RISK AND ITS LEVERAGE CHOSEN FOR THIS TRADE (R6 §2.2), as Approve will write them
             if d.get("risk"):
                 rec["forced_risk_usd"] = d["risk"]
-            #: A SIZE TYPED (Vincent, 2026-11-19): its risk forced, the size × the distance to the stop — at the quote's
-            #: limit below, once it is known
+            #: A SIZE TYPED (Vincent, 2026-11-19): the size itself, its risk forced at each quote's limit
+            #: (`testnet.size_at`) — the risk at this price the budget it is read with
             if d.get("size"):
+                rec["forced_qty"] = d["size"]
                 rec["forced_risk_usd"] = _risk_of(d["size"], price, d["stop"])
             if d.get("lev"):
                 rec["forced_leverage"] = int(d["lev"])
@@ -1049,29 +1050,11 @@ class Desk:
             fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **self._leverages(rec, price, stop, short)}
             return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
-        if d.get("size") and fig.get("cap") and Decimal(d["size"]) * price > Decimal(str(fig["cap"])):
-            #: A SIZE TYPED WORTH MORE THAN THE TRADING CAPITAL (R6 §2.2): its button says the bound, never a smaller
-            #: size in silence
-            from . import profile
-            fig = {k: v for k, v in fig.items() if k not in ("qty", "value", "risk", "after")}
-            return dict(out, figures=fig, why=f"Max {profile.money(Decimal(str(fig['cap'])))}")
         if fig.get("qty"):
             #: THE BLOCK SHOWS ITS QUOTE (manual trade mandate §0septies.2, §0octies): the trader's own rule at the book
             #: read for the page — what one press sends, as it is, or nothing
             from . import testnet as tn
             q, refused = self._draft_quote(coin, rec, d)
-            if d.get("size") and q is not None and Decimal(q["qty"]) != Decimal(d["size"]):
-                #: THE SIZE TYPED AT THE QUOTE'S OWN LIMIT (Codex framing, 2026-11-19: a risk kept while the price moves
-                #: is another size): its risk again at that limit, the quote again on the same reads — the size typed,
-                #: or the rule's bound said by the button
-                rec["forced_risk_usd"] = _risk_of(d["size"], q["limit_px"], d["stop"])
-                fig = self._manual_figures(rec, price, circuit["szd"])
-                q, refused = self._draft_quote(coin, rec, d) if fig.get("qty") else (None, fig.get("why"))
-                if q is not None and Decimal(q["qty"]) < Decimal(d["size"]):
-                    #: UNDER THE SIZE TYPED, THE TRADING CAPITAL'S VALUE CAP (R6 §2.2): never a smaller size in silence
-                    from . import profile
-                    cap = (profile.allocated(root) or {}).get("amount")
-                    q, refused = None, (f"Max {profile.money(Decimal(str(cap)))}" if cap else refused or "")
             if d.get("size"):
                 fig = dict(fig, forced_usd=rec["forced_risk_usd"])
             if q is None:
@@ -2146,8 +2129,8 @@ class Desk:
                                   approval_dir=self.service._approval_dir, assisted_prices=options or None,
                                   #: a page's preparation, or one older than revisions — as the draft's reset reads it
                                   page=d.get("page") is True or not d.get("rev"),
-                                  #: A SIZE TYPED, ITS RISK AT THE QUOTE SHOWN (Vincent, 2026-11-19)
-                                  risk_usd=d.get("risk") or fig.get("forced_usd"),
+                                  #: A SIZE TYPED, KEPT THROUGH EVERY QUOTE, its risk at the price shown (Vincent, 2026-11-19)
+                                  risk_usd=d.get("risk") or fig.get("forced_usd"), size=d.get("size"),
                                   leverage=d.get("lev"), origin=d.get("origin"))
             except manual.Refused as exc:
                 return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": st}

@@ -194,6 +194,8 @@ def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     if not budget:
         return None, plan.get("risk_unset") or "Allocated capital not set"
     risk = D(str(budget["usd"]))
+    if plan.get("forced_qty"):
+        return _forced_size(plan, budget, limit, stop, sz_decimals)
     #: THE POSITION'S VALUE IS CAPPED AT THE ALLOCATED CAPITAL (Vincent, 2026-10-13; swing product mandate §0bis
     #: point 4): read with the risk, at the same moment — no longer the reference capital, never a fallback
     sizes = [risk / abs(limit - stop)]
@@ -212,6 +214,26 @@ def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     if not budget.get("forced") and budget.get("daily_target_usd") and vol is not None and D(str(vol)) > 0:
         sizes.append(D(str(budget["daily_target_usd"])) / (limit * D(str(vol))))
     size = min(floor_size(x, sz_decimals) for x in sizes)
+    if size <= 0:
+        return None, f"the size at ${risk:,.2f} risk {ROUNDS_TO_ZERO}"
+    if size * limit < MIN_NOTIONAL_USD:
+        return None, f"the size at ${risk:,.2f} risk is {UNDER_MINIMUM}"
+    return size, ""
+
+
+def _forced_size(plan: dict, budget: dict, limit: D, stop: D, sz_decimals: int) -> "tuple[D | None, str]":
+    """A SIZE TYPED FOR THIS TRADE (Vincent, 2026-11-19: « Il faudrait pouvoir définir la size »), at every quote: its risk
+    forced to the size × the distance from this limit to the stop (R6 §2.2) — at most the max loss per trade when set
+    (§2.1), its value at most the trading capital —, refused above either, never a smaller size in silence; the size
+    itself, on the contract's step."""
+    from .profile import money
+    size = floor_size(D(str(plan["forced_qty"])), sz_decimals)
+    risk = size * abs(limit - stop)
+    if budget.get("max_usd") is not None and risk > D(str(budget["max_usd"])):
+        return None, f"Max {money(budget['max_usd'])}"
+    capital = allocated(plan)
+    if capital is not None and size * limit > capital:
+        return None, f"Max {money(capital)}"
     if size <= 0:
         return None, f"the size at ${risk:,.2f} risk {ROUNDS_TO_ZERO}"
     if size * limit < MIN_NOTIONAL_USD:

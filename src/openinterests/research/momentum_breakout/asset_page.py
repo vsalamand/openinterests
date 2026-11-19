@@ -474,14 +474,20 @@ def risk_sheet(fig: dict, d: dict, coin: "str | None" = None) -> str:
     """THE RISK SHEET (§1.6): a dollar amount for this trade, the Profile's and the max loss in one gesture each; above
     the max, Confirm says « Max $x », greyed. The Profile is unchanged."""
     shown = (d.get("risk") and f"{D(str(d['risk'])):f}") or (fig.get("risk_auto") or "").lstrip("$").replace(",", "")
+    q = fig.get("quote") or {}
+    if d.get("size") and q.get("qty") and q.get("limit_px"):
+        #: A SIZE TYPED: ITS RISK AT THE QUOTE, EXACT (Codex adversarial, 2026-11-19: never the Profile's beside it, and a
+        #: Confirm unchanged keeps the size)
+        shown = format((D(str(q["qty"])) * abs(D(str(q["limit_px"])) - D(str(q["stop"])))).normalize(), "f")
     chips = "".join(f'<button type="button" class="rkc" data-rk="{h(v)}">{h(v)}</button>'
                     for v in (fig.get("risk_auto"), fig.get("risk_max")) if v)
     mx = (fig.get("risk_max") or "").lstrip("$").replace(",", "")
     #: SIZE AND RISK LINKED (Vincent, 2026-11-19): the size its amount gives, said on one row as it is typed
     at = _size_inputs(fig, coin)
     size = (f'<div class="srow rkd"><span>Size</span><b>{h(_size_text(fig, coin))}</b></div>' if at else "")
-    return (f'<div class="rkf"><input id="oirk" inputmode="decimal" value="{h(shown)}" data-max="{h(mx)}" '
-            f'data-auto="{h((fig.get("risk_auto") or "").lstrip("$").replace(",", ""))}"{at}><span>$</span></div>'
+    return (f'<div class="rkf"><input id="oirk" inputmode="decimal" value="{h(shown)}" data-v0="{h(shown)}" '
+            f'data-max="{h(mx)}" data-auto="{h((fig.get("risk_auto") or "").lstrip("$").replace(",", ""))}"{at}>'
+            f'<span>$</span></div>'
             f'<div class="rkcs">{chips}</div>{size}<div class="rkgo"><button type="button" class="rkx" data-close>Cancel</button>'
             f'<button type="button" class="rkok go" data-close{"" if shown else " disabled"}>Confirm</button></div>')
 
@@ -521,7 +527,10 @@ def size_sheet(fig: dict, coin: str) -> str:
         value = (D(str(q["qty"])) * D(str(q["limit_px"]))).quantize(D("0.01"))
         shown = format(value.normalize(), "f") if value == value.to_integral() else format(value, "f")
         risk = f'${(D(str(q["qty"])) * abs(D(str(q["limit_px"])) - D(str(q["stop"])))).quantize(D("0.01")):,}'
-    return (f'<div class="rkf"><input id="oisz" inputmode="decimal" value="{h(shown)}" data-v0="{h(shown)}" '
+    #: THE SIZE QUOTED, EXACT, KEPT WITH THE VALUE SHOWN until it is edited (Codex adversarial: a value rounded to the cent
+    #: read back as another size at the first unit switch)
+    kept = f' data-q="{h(format(D(str(q["qty"])).normalize(), "f"))}" data-qv="{h(shown)}"' if shown else ""
+    return (f'<div class="rkf"><input id="oisz" inputmode="decimal" value="{h(shown)}" data-v0="{h(shown)}"{kept} '
             f'data-max="{h(mx)}" data-u="usd"{_size_inputs(fig, coin)}>'
             f'<button type="button" class="szu" data-coin="{h(ui.short(coin))}">USDC</button></div>'
             f'<div class="srow rkd"><span>Risk</span><b>{risk}</b></div>'
@@ -1742,7 +1751,8 @@ document.addEventListener("click",function(e){if(!e.target.closest)return;var c=
   if(c){var i=document.getElementById("oirk");i.value=c.dataset.rk.replace(/[$,]/g,"");rk(i);e.preventDefault();
     e.stopPropagation();return;}
   if(e.target.closest(".cpop .rkok:not([disabled])")){var t=document.getElementById("oirk"),v=t.value.trim();
-    post({risk:((window.oiNum||Number)(v)===+t.dataset.auto)?"":v});}
+    //: UNCHANGED, NOTHING CHANGES (Codex adversarial, 2026-11-19: a size typed, then Risk opened and confirmed as it was)
+    if(v!==t.dataset.v0)post({risk:((window.oiNum||Number)(v)===+t.dataset.auto)?"":v});}
   //: THE LEVERAGE SHEET: Confirm keeps it for this trade — the margin rule's clears it
   if(e.target.closest(".cpop .lvok:not([disabled])")){var f=document.getElementById("oilv"),n=+f.value;
     post({lev:(String(n)===f.dataset.auto)?"":String(n)});}},true);

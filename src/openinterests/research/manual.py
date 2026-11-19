@@ -148,7 +148,7 @@ def _text(x: D) -> str:
 
 def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms: int,
            approval_dir=None, assisted_prices=None, page: bool = False, risk_usd=None, leverage=None,
-           origin=None) -> dict:
+           origin=None, size=None) -> dict:
     """THE RECORD OF A MANUAL TRADE, written once (`build`), one under way per market — with its assisted prices'
     options, recomputed until Confirm (§1.3). Refused, nothing written."""
     m = build(coin=coin, direction=direction, entry=entry, stop=stop, target=target, now_ms=now_ms)
@@ -156,6 +156,9 @@ def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms
     #: (`profile.attach`); none: the Profile's
     if risk_usd is not None:
         m["forced_risk_usd"] = _text(_price(risk_usd, "risk"))
+    #: ITS SIZE TYPED FOR THIS TRADE (Vincent, 2026-11-19): kept through every quote until Confirm, its risk with it
+    if size is not None:
+        m["forced_qty"] = _text(_price(size, "size"))
     #: ITS LEVERAGE CHOSEN FOR THIS TRADE (Vincent, 2026-11-10): at most the margin rule's (`margin.choose`)
     if leverage is not None:
         m["forced_leverage"] = _leverage(leverage)
