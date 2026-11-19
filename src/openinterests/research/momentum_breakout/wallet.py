@@ -16,8 +16,9 @@ every page of a session (the wallet is listened to). Its head is the wagmi libra
   (no account, the site's permission kept) stays masked and inert until the same address comes back, without a new
   signature — when the wallet says it is locked: MetaMask's lock is invisible to the site (trial of 2026-11-17: its
   account still returned, no event), the page stays as it is and any signature asks the wallet's password.
-- **Sign out**, the account menu's row and Settings': the same ordered close. **« Disable trading »**, Settings' row
-  (trading plan, lot L6): the agent replaced by the main wallet, this browser's key erased, then that close.
+- **Sign out**, the account menu's row and Settings': the same ordered close, then Markets — never the page again, an
+  account's page opening Connect by itself for a visitor (scene S-A, 2026-11-19). **« Disable trading »**, Settings'
+  row (trading plan, lot L6): the agent replaced by the main wallet, this browser's key erased, then that close.
 - **The session in the browser** (lot L3): told by another tab that a session opened or closed (`BroadcastChannel`), or
   restored from the browser's cache, a page is masked and asks the session — another account's, or none: reloaded.
   Only the page on top listens; a frame of ours is masked with it. At a page's start, the wallet's chain is compared
@@ -122,19 +123,21 @@ function pick(c,id,b){if(BUSY)return;BUSY=true;[].forEach.call(M.querySelectorAl
     settle(b,k!==4001);});}
 
 // -- the session: the watch, the ordered close -----------------------------------------------------------------------
-var SHOWN=null,NOW=null,P=null,ENDING=false,FAILED=false,LK=false,PR=null,PW=new Promise(function(r){PR=r;});
+var SHOWN=null,NOW=null,P=null,ENDING=false,FAILED=false,LK=false,PR=null,PW=new Promise(function(r){PR=r;}),TO=null;
 function mask(){H.classList.add("oi-closed");[].forEach.call(document.querySelectorAll(".page"),function(p){p.setAttribute("inert","");});}
 function unmask(){H.classList.remove("oi-closed");[].forEach.call(document.querySelectorAll(".page"),function(p){p.removeAttribute("inert");});}
 //: CLOSE, IN ORDER (plan A5 §5, B1, B2): masked first; the session asked — another tab may have opened the wallet's own
 //: already: then only reloaded —; else signed out with the address shown, its answer awaited under the mask; a failure
-//: stays masked, never reloads (a reload would show the account still open), tried again on the next event
+//: stays masked, never reloads (a reload would show the account still open), tried again on the next event. Closed by
+//: « Sign out » or « Disable trading » (`TO`): Markets, never the page again (scene S-A, Vincent 2026-11-19: an
+//: account's page loaded again for a visitor opened the Connect window by itself)
 function end(){if(ENDING)return;ENDING=true;FAILED=false;mask();
   fetch("/api/account/me",{cache:"no-store",credentials:"same-origin"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
   .then(function(me){if(me.address&&NOW&&me.address===NOW&&me.address!==SHOWN){location.replace(location.href);return "done";}
     return post("/api/account/signout",{address:SHOWN});})
   .then(function(r){if(r==="done")return;if(r.status===204||r.status===409){
       if(r.status===204&&window.oiGen)window.oiGen("v");if(CH)CH.postMessage("closed");
-      location.replace(location.href);return;}throw r.status;})
+      location.replace(TO||location.href);return;}throw r.status;})
   .catch(function(e){ENDING=false;FAILED=true;if(window.console)console.info("oi-wallet: session not closed yet",e);});}
 function seen(accts){var a=accts&&accts[0]?String(accts[0]).toLowerCase():null;
   if(!a)return locked();NOW=a;LK=false;if(a===SHOWN){if(!ENDING&&!FAILED)unmask();return;}end();}
@@ -169,7 +172,8 @@ function watch(address){if(SHOWN||window!==window.top)return;SHOWN=String(addres
           if(window.console)console.info("oi-wallet: another chain than the session's",r[1]);return end();}seen(r[0]);});})
     .catch(function(){end();});},1000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&FAILED)end();});}
-function signOut(a){if(!SHOWN){a=a||H.getAttribute("data-account");if(!a)return;SHOWN=String(a).toLowerCase();}NOW=null;end();}
+function signOut(a){if(!SHOWN){a=a||H.getAttribute("data-account");if(!a)return;SHOWN=String(a).toLowerCase();}NOW=null;
+  TO="/markets/";end();}
 
 // -- trading (trading plan, lots L1, L2): the signer, « Enable trading » (sheet 03), the signed gestures -------------
 //: THE SIGNER, an invisible frame of its own origin (`orders/signer`): asked by message, answered to this origin only
