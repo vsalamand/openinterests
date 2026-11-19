@@ -6801,8 +6801,11 @@ ORDER_PATH_MUTATIONS = [
         return {"open": True}"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "Testnet switch P2: another account than the trader's is sent the minute's Portfolio",
-     "old": """            if self._account_page_refused(by_session(self._site_file())):""",
-     "new": """            if self._account_page_refused(by_session(self._site_file())) and False:"""},
+     "old": """        if status == 204:
+            return False
+        if status == 403 and own is not None:""", "new": """        if status == 204 or own is not None:
+            return False
+        if status == 403 and own is not None:"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a page of Strategies is asked of the editor without the request's session",
      "old": """                      headers={**self._relayed(("Cookie",)), MODE_HEADER: _mode()})
