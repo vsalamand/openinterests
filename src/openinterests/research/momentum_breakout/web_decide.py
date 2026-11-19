@@ -245,6 +245,10 @@ def _seconds(text) -> int:
     return parse_utc(text)
 
 
+#: WHAT A FILL MUST NAME FOR A POSITION'S FEES SO FAR (`DeskWeb._signed_net`, `journal._segment`'s chaining)
+_FILL_KEYS = ("tid", "time", "coin", "sz", "side", "startPosition", "fee")
+
+
 def _fills_since(account, opened) -> dict:
     """THE ACCOUNT'S FILLS SINCE ITS RECORD'S PRESS (`orders.state`): one body for the view's reads — its stop triggered,
     its fees so far —, the same across a page's rounds (`Trading.shown`)."""
@@ -1247,7 +1251,13 @@ class Desk:
         #: A PAGE AT HYPERLIQUID'S CAP MAY MISS A FILL OF THE POSITION (Codex adversarial review of 3273ce2b): unknown
         if not isinstance(rows, list) or len(rows) >= account_history.FILLS_CAP:
             return {}
-        rows = sorted({x["tid"]: x for x in rows if x.get("coin") == coin}.values(), key=lambda x: int(x["time"]))
+        #: A FILL WITHOUT WHAT ITS FEE IS CHAINED BY (`journal._segment`): « unknown » — a figure for display never
+        #: breaks the view it is drawn in (journey of a stop triggered in part, 2026-11-19: its fill named no `tid`, the
+        #: asset's view answered 500 and the page never drew « Stop triggered »)
+        rows = [x for x in rows if isinstance(x, dict) and x.get("coin") == coin]
+        if any(any(x.get(k) is None for k in _FILL_KEYS) for x in rows):
+            return {}
+        rows = sorted({x["tid"]: x for x in rows}.values(), key=lambda x: int(x["time"]))
         xs, flat = journal._segment({"coin": coin, "long": hl["size"] > 0, "at": opened["at"], "cloid": cloid}, rows, set())
         if not xs or flat is not False or sum((Decimal(str(x["sz"])) * (1 if x["side"] == "B" else -1) for x in xs),
                                               Decimal(0)) != hl["size"]:
