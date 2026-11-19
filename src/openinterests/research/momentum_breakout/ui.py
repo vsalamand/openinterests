@@ -1184,6 +1184,8 @@ var DONE=["Order placed","Closed","Cancelled","Stop set","Stop updated","Target 
 function say(t,w){if(!t){if(w)w.drop();return;}var ok=DONE.indexOf(t)>=0;
   if(w)w.end(ok,t);else if(window.oiUI&&window.oiUI.toast)window.oiUI.toast(ok,t,"");}
 var BUSY={enter:"Placing order…",close:"Closing…",cancel:"Cancelling…",stop:"Setting stop…"};
+//: VINCENT'S WORDS (2026-11-19), the desk's `web_decide.NEW_PRICE`
+var AGAIN="New price - confirm again";
 //: THIS BROWSER'S KEY (trading plan rev. 2 §3: « a second browser enabling trading replaces the first browser's agent »;
 //: mandate §5): the server records the account enabled, yet the key lives in ONE browser's signer. Asked when the ticket
 //: is drawn — again at a redraw past 15 s, at the page's return —, and at every gesture before anything is prepared
@@ -1237,6 +1239,9 @@ function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),
         if(window.console)console.info("oi-timing "+gesture+": steps "+ms(t0,t1)+" ms · view "+ms(t1,t2)+" ms · press to end "+
           ms(t0,t2)+" ms");back();
         if(t&&t.enable){if(W)W.drop();return toEnable(P.dataset.coin);}
+        //: A NEW PRICE AT THE PRESS (Vincent, 2026-11-19): nothing sent — the block drawn says it, its new figures and
+        //: their one press (`Desk.entry_press`); no toast besides
+        if(t&&t.no===AGAIN){if(W)W.drop();return;}
         say(t&&t.no?t.no:t||(gesture==="enter"?"Order placed":""),W);if(window.oiNoStop)window.oiNoStop();});},
     function(){if(W)W.drop();back();if(S)S.end();});
   function back(){P.removeAttribute("aria-busy");
@@ -1249,6 +1254,15 @@ function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W
   if(t)W.querySelector(".wzc").appendChild(t.content.cloneNode(true));document.body.appendChild(W);
   W.querySelector(".scrim").onclick=W.querySelector(".x").onclick=W.querySelector(".no").onclick=function(){W.remove();};
   W.querySelector(".cl").onclick=function(){W.remove();run(shown(g),"close");};}
+//: « CANCEL » OF A NEW PRICE (Vincent, 2026-11-19; the trader's block's own « Cancel »): nothing sent to Hyperliquid —
+//: the preparation saved as it stands, which forgets the new price (`Desk.prepare`), the ticket drawn back in place; the
+//: button pressed carries the wait, no read drawn meanwhile (`oiSigned`)
+function untie(g){var P=document.getElementById("oiprep"),S=window.oiSigned;
+  g.disabled=true;g.setAttribute("aria-busy","true");P.setAttribute("aria-busy","true");if(S)S.start();
+  function end(){P.removeAttribute("aria-busy");if(g.isConnected){g.disabled=false;g.removeAttribute("aria-busy");}
+    return S?S.end():null;}
+  fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:P.dataset.coin,changes:{base:P.dataset.rev||"0",page:true}})}).then(end,end);}
 //: THE BUTTON SHOWN, NEVER ONE DRAWN OVER (scene S-A rehearsal, 2026-11-19: Confirm pressed, the block's « Close position »
 //: unchanged): a position followed every five seconds (lot L5) is drawn again while its sheet is open, the button pressed
 //: replaced by its like — the wait goes on the one the block shows now, if any
@@ -1284,9 +1298,10 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
   W.querySelector(".wzf").replaceChildren(no,go);},true);
 document.addEventListener("click",function(e){var g=e.target.closest&&e.target.closest("#oiprep[data-signed] [data-go],"+
   "#oiprep[data-signed] [data-wz]"),go=g&&(g.dataset.go||g.dataset.wz);
-  if(!g||["enable","place","close","cancel-order","cancel-rest"].indexOf(go)<0)return;e.stopPropagation();e.preventDefault();
+  if(!g||["enable","place","close","cancel-order","cancel-rest","cancel"].indexOf(go)<0)return;e.stopPropagation();e.preventDefault();
   if(g.disabled||g.hasAttribute("aria-busy")||go!=="enable"&&busy())return;
   if(go==="enable")return window.oiWalletLoad(function(){window.oiWallet.enable(g.closest("#oiprep").dataset.coin,enabled);});
+  if(go==="cancel")return untie(g);
   //: « CANCEL ORDER », « CANCEL THE REST » (lot L3, §6.4): one gesture, the server's sequence decides by what is filled
   if(go==="close")return review(g);run(g,go==="place"?"enter":go.indexOf("cancel")===0?"cancel":go);},true);})();
 """

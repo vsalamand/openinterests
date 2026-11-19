@@ -764,18 +764,24 @@ def _confirm_block(state: dict, m: dict, q: dict) -> str:
     for k in ("RR", "Risk", "Size", "Leverage"):
         rows += _chg_hr(k, now[k], was.get(k))
     why = state.get("refusal")
-    go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
-          + f'<div class="row2"><button type="button" class="go" data-go="confirm" data-quote="{h(q["id"])}"'
+    #: SIGNED, THE NEW PRICE OF ITS PRESS (Vincent, 2026-11-19: « New price - confirm again », his words where the
+    #: trader's block says « New figures — confirm again. »): its press the account's own sequence (`ui.SIGNED_JS`)
+    signed = bool(state.get("signed"))
+    said = why or (state.get("again") if signed else None)
+    go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(said)}</div>' if said else "")
+          + f'<div class="row2"><button type="button" class="go" data-go="{"place" if signed else "confirm"}" '
+          f'data-quote="{h(q["id"])}"'
           + (" disabled" if why else "") + f">{PLACE}</button></div>"
           + '<button type="button" class="pcancel" data-go="cancel">Cancel</button></div></div>')
     limit = m.get("kind") == "limit"
+    mark = ' data-signed="1"' if signed else ""
     mk, lk = ("Market sell", "Limit sell") if short else ("Market buy", "Limit buy")
     side = (f'<div class="lsx"><button type="button" class="{"" if short else "l"}" disabled>Long</button>'
             f'<button type="button" class="{"s" if short else ""}" disabled>Short</button></div>'
             f'<div class="side{" sh" if short else ""}"><button type="button" aria-pressed="{"false" if limit else "true"}" '
             f'disabled>{mk}</button><button type="button" aria-pressed="{"true" if limit else "false"}" disabled>{lk}</button></div>')
     return (f'<div class="tb prep conf{" sh" if short else ""}" id="oiprep" data-coin="{h(coin)}" data-plan="{h(state["plan_id"])}"'
-            f'{_visit_reset(state)}>'
+            f'{_visit_reset(state)}{mark}>'
             f'{side}{rows}{go}</div>')
 
 
