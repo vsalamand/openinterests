@@ -34,6 +34,10 @@ def hyperliquid(main=None, xyz=None):
         d = (main if not body.get("dex") else xyz)
         if d is None:
             raise OSError("Testnet unreachable")
+        if body["type"] == "userAbstraction":         # the trader's account, standard: « disabled » as read
+            return "disabled"
+        if body["type"] == "spotClearinghouseState":
+            return {"balances": []}
         if body["type"] == "clearinghouseState":
             return {"withdrawable": d["usable"], "assetPositions": [
                 {"position": {"coin": c, "szi": sz, "entryPx": px}} for c, (sz, px) in d["positions"].items()]}

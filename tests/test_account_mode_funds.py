@@ -1,0 +1,186 @@
+"""AN ACCOUNT'S FREE MARGIN AND BALANCES, AS ITS MODE STATES THEM (beta Mainnet mandate §8: « Solde », « Marge libre »).
+
+Hyperliquid, account abstraction modes: « For API users, unified account and portfolio margin show all balances and holds
+in the spot clearinghouse state. Individual perp dex user states are not meaningful. » A unified account's perps
+`clearinghouseState` reads `withdrawable` 0.0 whatever its USDC: read as a standard one, its free margin is $0 —
+Portfolio's « free to trade » and Risk's « Free on Hyperliquid perps » said $0.00 on D1 and D2 (29.48 and 29.91 USDC).
+
+The shapes below are REAL public Testnet answers of 2026-11-19 ~06:05 UTC (`/info`, read only), the addresses left
+out: a unified account flat (D2), a unified account holding two cross positions (a public account found by
+`recentTrades`), and a standard account (« disabled ») holding an isolated position. Read over two minutes, the unified
+account's spot USDC `total` moved with its positions' unrealized P&L to the cent, and `portfolio`'s last
+`accountValueHistory` point equalled it: on a unified account, the spot USDC total IS the account's USDC value."""
+from __future__ import annotations
+
+import json
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.research.momentum_breakout import account_files as af, margin, portfolio_page as pf, profile_page, trades
+
+pytestmark = pytest.mark.real_account
+NOW = 1_795_068_316_000
+ADDRESS = "0x" + "d2" * 20
+
+_EMPTY = {"accountValue": "0.0", "totalNtlPos": "0.0", "totalRawUsd": "0.0", "totalMarginUsed": "0.0"}
+#: D2, UNIFIED, FLAT: its 29.475877 USDC in spot alone; its perps state all zeros
+UNIFIED_FLAT = {
+    "userAbstraction": "unifiedAccount",
+    "clearinghouseState": {"marginSummary": _EMPTY, "crossMarginSummary": _EMPTY, "crossMaintenanceMarginUsed": "0.0",
+                           "withdrawable": "0.0", "assetPositions": [], "time": 1795068315389},
+    "spotClearinghouseState": {"balances": [{"coin": "USDC", "token": 0, "total": "29.475877", "hold": "0.0",
+                                             "entryNtl": "0.0"}],
+                               "tokenToAvailableAfterMaintenance": [[0, "29.475877"]]}}
+_UP = {"accountValue": "243.411471", "totalNtlPos": "361.97816", "totalRawUsd": "105.822771",
+       "totalMarginUsed": "180.98908"}
+#: A UNIFIED ACCOUNT HOLDING BTC LONG AND ETH SHORT, CROSS: its perps state says $243.41 and `withdrawable` 0.0; its spot USDC
+#: 978.805157 — `portfolio`'s account value to the cent — of which 973.438971 available after maintenance
+UNIFIED_HELD = {
+    "userAbstraction": "unifiedAccount",
+    "clearinghouseState": {"marginSummary": _UP, "crossMarginSummary": _UP, "crossMaintenanceMarginUsed": "5.366186",
+                           "withdrawable": "0.0", "time": 1795068367653, "assetPositions": [
+                               {"type": "oneWay", "position": {
+                                   "coin": "BTC", "szi": "0.00403", "leverage": {"type": "cross", "value": 2},
+                                   "entryPx": "62009.0", "positionValue": "249.78343", "unrealizedPnl": "-0.11284",
+                                   "returnOnEquity": "-0.0009030947", "liquidationPx": None, "marginUsed": "124.891715",
+                                   "maxLeverage": 40, "cumFunding": {"allTime": "-0.942008", "sinceOpen": "-0.208313",
+                                                                     "sinceChange": "-0.208313"}}},
+                               {"type": "oneWay", "position": {
+                                   "coin": "ETH", "szi": "-0.0629", "leverage": {"type": "cross", "value": 2},
+                                   "entryPx": "1784.3", "positionValue": "112.19473", "unrealizedPnl": "0.03774",
+                                   "returnOnEquity": "0.0006725326", "liquidationPx": "16956.2267371177",
+                                   "marginUsed": "56.097365", "maxLeverage": 25,
+                                   "cumFunding": {"allTime": "1.516887", "sinceOpen": "0.0", "sinceChange": "0.0"}}}]},
+    "spotClearinghouseState": {"balances": [{"coin": "USDC", "token": 0, "total": "978.805157", "hold": "299.299767",
+                                             "entryNtl": "0.0"}],
+                               "tokenToAvailableAfterMaintenance": [[0, "973.438971"]]}}
+#: A STANDARD ACCOUNT (« disabled ») HOLDING BTC, ISOLATED: its perps state its own, `withdrawable` 54.388149; its spot
+#: USDC apart (837.0), no `tokenToAvailableAfterMaintenance`
+STANDARD_HELD = {
+    "userAbstraction": "disabled",
+    "clearinghouseState": {
+        "marginSummary": {"accountValue": "59.153339", "totalNtlPos": "37.78096", "totalRawUsd": "21.372379",
+                          "totalMarginUsed": "4.76519"},
+        "crossMarginSummary": {"accountValue": "54.388149", "totalNtlPos": "0.0", "totalRawUsd": "54.388149",
+                               "totalMarginUsed": "0.0"},
+        "crossMaintenanceMarginUsed": "0.0", "withdrawable": "54.388149", "time": 1795068318267, "assetPositions": [
+            {"type": "oneWay", "position": {
+                "coin": "BTC", "szi": "0.00061", "leverage": {"type": "isolated", "value": 4, "rawUsd": "-33.01577"},
+                "entryPx": "73790.5", "positionValue": "37.78096", "unrealizedPnl": "-7.23128",
+                "returnOnEquity": "-0.6426056557", "liquidationPx": "54809.3297364598", "marginUsed": "4.76519",
+                "maxLeverage": 40, "cumFunding": {"allTime": "-2.652434", "sinceOpen": "-0.758378",
+                                                  "sinceChange": "-0.758378"}}}]},
+    "spotClearinghouseState": {"balances": [{"coin": "USDC", "token": 0, "total": "837.0", "hold": "0.0",
+                                             "entryNtl": "0.0"}]}}
+#: THE MODES NOT SERVED, AND ANSWERS THAT ARE NO MODE (the switch preflight's `check_mode`, PR #1426)
+REFUSED = ["portfolioMargin", "dexAbstraction", None, "", "unknownMode", 0, {"mode": "default"}]
+
+
+def _free(doc):
+    return margin.free_margin(doc["userAbstraction"], doc["spotClearinghouseState"], doc["clearinghouseState"])
+
+
+@pytest.mark.parametrize("doc,free", [(UNIFIED_FLAT, "29.475877"), (UNIFIED_HELD, "973.438971"),
+                                      (STANDARD_HELD, "54.388149")])
+def test_the_free_margin_is_the_one_the_account_s_mode_states(doc, free):
+    assert _free(doc) == D(free)
+
+
+def test_an_account_never_choosing_a_mode_reads_as_standard():
+    assert _free({**STANDARD_HELD, "userAbstraction": "default"}) == D("54.388149")
+
+
+@pytest.mark.parametrize("mode", REFUSED)
+def test_a_mode_not_served_is_refused_never_read_as_standard(mode):
+    with pytest.raises(ValueError):
+        _free({**STANDARD_HELD, "userAbstraction": mode})
+
+
+def test_a_unified_account_s_balance_unread_is_unknown_never_zero():
+    with pytest.raises((KeyError, TypeError)):
+        margin.free_margin("unifiedAccount", {"balances": []}, UNIFIED_FLAT["clearinghouseState"])
+    with pytest.raises((KeyError, TypeError)):
+        margin.free_margin("unifiedAccount", None, UNIFIED_FLAT["clearinghouseState"])
+
+
+class Exchange:
+    """The account's public `info`, as recorded: its mode, its spot state, its perps state on the main DEX; an empty
+    builder's DEX; `down` the reads that fail."""
+
+    def __init__(self, doc, down=()):
+        self.doc, self.down, self.asked = doc, set(down), []
+
+    def __call__(self, body, **_kw):
+        t = body["type"]
+        self.asked.append(t)
+        if t in self.down:
+            raise OSError("down")
+        if t == "frontendOpenOrders":
+            return []
+        if t == "clearinghouseState" and body.get("dex"):
+            return {**UNIFIED_FLAT["clearinghouseState"], "withdrawable": "0.0"}
+        return self.doc[t]
+
+
+def _book(root, doc, down=()):
+    with af.serving(ADDRESS):
+        return trades.book(root, ADDRESS, now_ms=NOW, post=Exchange(doc, down), funds=True)
+
+
+@pytest.mark.parametrize("doc,free", [(UNIFIED_FLAT, "29.475877"), (UNIFIED_HELD, "973.438971"),
+                                      (STANDARD_HELD, "54.388149")])
+def test_the_book_s_free_margin_is_its_mode_s(tmp_path, doc, free):
+    b = _book(tmp_path, doc)
+    assert b["mode"] == doc["userAbstraction"] and b["dexes"][""]["usable"] == D(free)
+    assert set(b["positions"]) == {r["position"]["coin"] for r in doc["clearinghouseState"]["assetPositions"]}
+
+
+@pytest.mark.parametrize("mode", REFUSED)
+def test_the_book_of_a_mode_not_served_says_no_free_margin(tmp_path, mode):
+    b = _book(tmp_path, {**STANDARD_HELD, "userAbstraction": mode})
+    assert b["mode"] is None and all(x["usable"] is None for x in b["dexes"].values())
+    assert "BTC" in b["positions"]                                  # its positions still said
+
+
+@pytest.mark.parametrize("down", ["userAbstraction", "spotClearinghouseState"])
+def test_the_book_s_mode_or_balance_unread_is_no_free_margin_and_nothing_kept(tmp_path, down):
+    b = _book(tmp_path, UNIFIED_HELD, down={down})
+    assert b["dexes"][""]["usable"] is None and b["dexes"][""]["positions"]
+    with af.serving(ADDRESS):
+        kept = af.mine(tmp_path) / trades.MARGIN_FILE
+    assert not kept.exists() or "usable" not in (json.loads(kept.read_text()).get("") or {})
+
+
+def _spot(doc):
+    return {"balances": doc["spotClearinghouseState"]["balances"], "at_ms": NOW}
+
+
+def test_a_unified_account_s_balances_are_its_one_usdc_balance_and_its_free(tmp_path):
+    rows = pf.balances(_book(tmp_path, UNIFIED_HELD), _spot(UNIFIED_HELD))
+    assert rows == [("Spot USDC", D("978.805157"), D("973.438971"))]
+    assert pf.free_to_trade(rows) == D("973.438971")
+    flat = pf.balances(_book(tmp_path, UNIFIED_FLAT), _spot(UNIFIED_FLAT))
+    assert pf.free_to_trade(flat) == D("29.475877")
+    assert "$29.48 free to trade" in pf.balances_row(flat)
+
+
+def test_a_standard_account_s_balances_are_each_dex_and_its_spot(tmp_path):
+    rows = pf.balances(_book(tmp_path, STANDARD_HELD), _spot(STANDARD_HELD))
+    assert rows == [("Hyperliquid perps", D("59.153339"), D("54.388149")), ("XYZ perps", D("0.0"), D("0.0")),
+                    ("Spot USDC", D("837.0"), None)]
+    assert pf.free_to_trade(rows) == D("54.388149")
+
+
+def test_a_unified_account_s_balance_unread_is_never_a_free_figure(tmp_path):
+    rows = pf.balances(_book(tmp_path, UNIFIED_HELD, down={"spotClearinghouseState"}), _spot(UNIFIED_HELD))
+    assert pf.free_to_trade(rows) is None
+    assert pf.balances(_book(tmp_path, UNIFIED_HELD), None)[-1] == ("Spot USDC", None, None)
+
+
+@pytest.mark.parametrize("doc,free", [(UNIFIED_FLAT, "29.475877"), (STANDARD_HELD, "54.388149")])
+def test_risk_s_free_margin_is_the_book_s_its_mode_s(tmp_path, doc, free):
+    """Risk's « Free on Hyperliquid perps » reads what Portfolio's book last kept (`profile_page.free_margin`)."""
+    with af.serving(ADDRESS):
+        _book(tmp_path, doc)
+        assert profile_page.free_margin(tmp_path, now_ms=NOW) == D(free)

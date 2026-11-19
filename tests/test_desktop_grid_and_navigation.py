@@ -28,6 +28,10 @@ def _post(xyz_fails=False):
                     raise OSError("unread")
                 return {"marginSummary": {"accountValue": "0.0"}, "withdrawable": "0.0", "assetPositions": []}
             return {"marginSummary": {"accountValue": "61.15"}, "withdrawable": "54.39", "assetPositions": []}
+        if body["type"] == "userAbstraction":           # a standard account, as Vincent's reads « disabled »
+            return "disabled"
+        if body["type"] == "spotClearinghouseState":
+            return {"balances": [{"coin": "USDC", "token": 0, "total": "899.0", "hold": "0.0", "entryNtl": "0.0"}]}
         return []
     return post
 
@@ -43,7 +47,7 @@ def _value_doc(value):
 # -- Balances ------------------------------------------------------------------------------------------------------
 
 def test_the_book_keeps_each_dex_s_value_from_the_same_read():
-    book = trades.book(None, ADDR, now_ms=NOW, post=_post())
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True)
     assert book["dexes"][""]["value"] == D("61.15") and book["dexes"][""]["usable"] == D("54.39")
     assert book["dexes"]["xyz"]["value"] == D("0.0")
 
@@ -51,7 +55,7 @@ def test_the_book_keeps_each_dex_s_value_from_the_same_read():
 def test_balances_per_platform_and_their_sum_is_portfolio_s_value(monkeypatch):
     """The Balances card decomposes the value Portfolio shows: perps + XYZ + spot USDC = the account's value (the
     figures read on 2026-11-13, framing 61)."""
-    book = trades.book(None, ADDR, now_ms=NOW, post=_post())
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True)
     _given(monkeypatch, SPOT=SPOT)
     _given(monkeypatch, HEAD=pf.head(_value_doc("960.15"), {"open": True}, now_ms=NOW))
     html = pf.frame("Portfolio", "<div class=\"posx\">positions</div>", book=book)
@@ -65,7 +69,7 @@ def test_balances_per_platform_and_their_sum_is_portfolio_s_value(monkeypatch):
 
 
 def test_a_phone_s_balances_one_row_under_the_positions_its_platforms_in_a_sheet(monkeypatch):
-    book = trades.book(None, ADDR, now_ms=NOW, post=_post())
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True)
     _given(monkeypatch, SPOT=SPOT)
     html = pf.frame("Portfolio", '<div class="posx">positions</div>', book=book)
     row = '<button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span><b>$54.39 free to trade</b>'
@@ -74,7 +78,7 @@ def test_a_phone_s_balances_one_row_under_the_positions_its_platforms_in_a_sheet
 
 
 def test_a_platform_not_read_is_unknown_never_zero_and_no_free_total_is_guessed(monkeypatch):
-    book = trades.book(None, ADDR, now_ms=NOW, post=_post(xyz_fails=True))
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post(xyz_fails=True), funds=True)
     rows = pf.balances(book, None)
     assert rows == [("Hyperliquid perps", D("61.15"), D("54.39")), ("XYZ perps", None, None), ("Spot USDC", None, None)]
     assert pf.free_to_trade(rows) is None
@@ -326,7 +330,7 @@ def test_one_grid_on_a_desktop_and_a_phone_s_positions_before_the_balances(monke
     right card on the bar's right edge; a phone shows the positions, then the Balances row."""
     from playwright.sync_api import sync_playwright
     from tests.test_portfolio_components import _page
-    book = trades.book(None, ADDR, now_ms=NOW, post=_post())
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True)
     _given(monkeypatch, SPOT=SPOT)
     _given(monkeypatch, HEAD=pf.head(_value_doc("960.15"), {"open": True}, now_ms=NOW))
     body = ('<div class="posx"><div class="posh"><b>Positions</b></div><div class="lh d"><span>Asset</span></div>'
@@ -379,7 +383,7 @@ def test_the_margin_refusal_names_its_platform_the_rule_unchanged():
     assert mg.status_words(why, "SUI") == "free margin on Hyperliquid perps $5.37, $19.24 needed"
     assert mg.short_line(why) == "Free margin $5.37 · $19.24 needed at 3×"            # no market, no platform guessed
     #: Portfolio's Balances name the platforms with the same words
-    assert [r[0] for r in pf.balances(trades.book(None, ADDR, now_ms=NOW, post=_post()), SPOT)] == [
+    assert [r[0] for r in pf.balances(trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True), SPOT)] == [
         mg.platform(""), mg.platform("xyz:HOOD"), "Spot USDC"]
 
 
@@ -511,7 +515,7 @@ def test_risk_on_a_phone_keeps_the_validated_mockup_the_desktop_says_free_margin
 
 
 def test_other_spot_tokens_are_said_not_read_never_left_out_and_the_reads_instant():
-    book = trades.book(None, ADDR, now_ms=NOW, post=_post())
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True)
     spot = {"balances": [{"coin": "USDC", "total": "899.0"}, {"coin": "HYPE", "total": "2.5"},
                          {"coin": "PURR", "total": "40"}, {"coin": "JEFF", "total": "0.0"}], "at_ms": NOW}
     rows = pf.balances(book, spot)

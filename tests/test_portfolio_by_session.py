@@ -29,8 +29,9 @@ NETS = {"i-7": {"coin": "AVAX", "exit_ms": str(CLOSE_MS), "number": "7", "origin
 class Exchange:
     """Hyperliquid's `info`, for one account: its portfolio, fills, funding, spot, positions and orders."""
 
-    def __init__(self, *, position=D(0), orders=(), down=()):
+    def __init__(self, *, position=D(0), orders=(), down=(), mode="disabled", spot=None, withdrawable="90"):
         self.position, self.orders, self.down, self.asked = position, list(orders), set(down), []
+        self.mode, self.spot, self.withdrawable = mode, spot or {"balances": []}, withdrawable
 
     def info(self, body):
         t = body["type"]
@@ -45,10 +46,12 @@ class Exchange:
             return list(FILLS) if t == "userFills" else []
         if t == "userFunding":
             return []
+        if t == "userAbstraction":
+            return self.mode
         if t == "spotClearinghouseState":
-            return {"balances": []}
+            return self.spot
         if t == "clearinghouseState":
-            return {"withdrawable": "90", "marginSummary": {"accountValue": "105"}, "assetPositions": [
+            return {"withdrawable": self.withdrawable, "marginSummary": {"accountValue": "105"}, "assetPositions": [
                 {"position": {"coin": "AVAX", "szi": str(self.position), "entryPx": "10", "positionValue": "10",
                               "unrealizedPnl": "0", "marginUsed": "1", "returnOnEquity": "0", "liquidationPx": None,
                               "leverage": {"type": "isolated", "value": 5}}}] if self.position else []}
@@ -202,3 +205,17 @@ def test_orders_unread_are_never_no_open_order(root, recorded):
     status, text = _page(root, "portfolio", B, Trading(Exchange(down={"frontendOpenOrders"})))
     assert status == 200 and "No open order" not in text and "pending order" not in text
     assert 'data-ptab="ord"><div class="row hold">' in text
+
+
+#: D2'S SPOT STATE AS READ ON 2026-11-19 (`test_account_mode_funds`): unified, its 29.475877 USDC its one balance
+D2_SPOT = {"balances": [{"coin": "USDC", "token": 0, "total": "29.475877", "hold": "0.0", "entryNtl": "0.0"}],
+           "tokenToAvailableAfterMaintenance": [[0, "29.475877"]]}
+
+
+@pytest.mark.parametrize("mode,spot,withdrawable,free", [("unifiedAccount", D2_SPOT, "0.0", "$29.48 free to trade"),
+                                                         ("disabled", None, "90", "<small> · $90.00 free</small>")])
+def test_a_session_s_free_to_trade_is_the_one_its_mode_states(root, mode, spot, withdrawable, free):
+    """Beta Mainnet mandate §8 (« Marge libre »): a unified account's perps state reads `withdrawable` 0.0 whatever its
+    USDC — its Portfolio said « $0.00 free to trade » on D1 and D2 —; its free margin is its one USDC balance's."""
+    status, text = _page(root, "portfolio", B, Trading(Exchange(mode=mode, spot=spot, withdrawable=withdrawable)))
+    assert status == 200 and free in text and "$0.00 free" not in text

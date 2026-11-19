@@ -188,8 +188,10 @@ def _dex(coin: str) -> str:
     return coin.split(":")[0] if ":" in coin else ""
 
 
-def book(root, address, *, coins=(), dexes=(), now_ms: int, post=None) -> "dict | None":
-    """THE BOOK AS HYPERLIQUID STATES IT (§1): per DEX, its usable margin (`withdrawable`), its positions (signed size,
+def book(root, address, *, coins=(), dexes=(), now_ms: int, post=None, funds=False) -> "dict | None":
+    """THE BOOK AS HYPERLIQUID STATES IT (§1): with `funds` (Portfolio's Balances, Risk's free margin), the account's
+    mode (`mode`, None unread or not served) and per DEX its usable margin as that mode states it (`margin.free_margin`:
+    unified, the one USDC balance's available; standard, the DEX's `withdrawable`) — without, None; its positions (signed size,
     entry) and the stops that REST there — reduce-only triggers, read, never the plan's. A DEX whose read fails is
     `read: False`, with the last usable margin read and its instant (`web-margin.json`) — never $0, never a guess.
     None without an address. `dexes`: builders' dexes read besides (a signed account's, lot H3: `state.State.dexes`)."""
@@ -217,6 +219,9 @@ def book(root, address, *, coins=(), dexes=(), now_ms: int, post=None) -> "dict 
             return None, exc
     asked = {(d, t): {"type": t, "user": address, **({"dex": d} if d else {})}
              for d in dexes for t in ("clearinghouseState", "frontendOpenOrders")}
+    #: AND THE ACCOUNT'S MODE AND SPOT STATE (beta Mainnet mandate §8): what each DEX's free margin is (`margin.free_margin`)
+    asked.update({(None, t): {"type": t, "user": address} for t in ("userAbstraction", "spotClearinghouseState")
+                  if funds})
     import contextvars
     with ThreadPoolExecutor(max_workers=len(asked)) as pool:
         #: EACH READ IN ITS CALLER'S CONTEXT (2026-11-03): a press's shared reads reach the pool's threads too
@@ -224,12 +229,15 @@ def book(root, address, *, coins=(), dexes=(), now_ms: int, post=None) -> "dict 
         got = dict(zip(asked, (f.result() for f in futures)))
     #: AND THE ENTRIES RESTING (Testnet switch, lot P2): a signed account's limit, by its cloid (`portfolio_page.signed_book`)
     out["tps"], out["entries"] = {}, []
+    from . import margin as mg
+    (mode, e3), (spot, e4) = (got.get((None, t), (None, LookupError(t)))
+                              for t in ("userAbstraction", "spotClearinghouseState"))
+    out["mode"] = mode = mode if e3 is None and isinstance(mode, str) and mode in mg.SERVED_MODES else None
     for d in dexes:
         try:
             (state, e1), (orders, e2) = got[(d, "clearinghouseState")], got[(d, "frontendOpenOrders")]
             if e1:
                 raise e1
-            usable = D(str(state["withdrawable"]))
             rows = [r["position"] for r in state.get("assetPositions") or ()]
         except Exception:                               # noqa: BLE001 — unread: said, never zero
             k = kept.get(d) or {}
@@ -244,8 +252,15 @@ def book(root, address, *, coins=(), dexes=(), now_ms: int, post=None) -> "dict 
             value = D(str(state["marginSummary"]["accountValue"]))
         except (KeyError, TypeError, ArithmeticError):
             value = None
+        #: ITS FREE MARGIN AS THE ACCOUNT'S MODE STATES IT (`margin.free_margin`): the mode unread or not served, or its
+        #: balance unread — None, never zero, never read as standard (beta Mainnet mandate §8)
+        try:
+            usable = mg.free_margin(mode, None if e4 else spot, state)
+        except Exception:                               # noqa: BLE001
+            usable = None
         out["dexes"][d] = {"read": e2 is None, "positions": True, "usable": usable, "at_ms": now_ms, "value": value}
-        kept[d] = {"usable": str(usable), "at_ms": now_ms}
+        if usable is not None:
+            kept[d] = {"usable": str(usable), "at_ms": now_ms}
         for p in rows:
             lev = p.get("leverage") or {}
             #: ITS VALUE, P&L AND MARGIN AS HYPERLIQUID STATES THEM, None unread
@@ -997,8 +1012,8 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     held = [f["instrument"] for f in positions if ui.is_open(f)]
     #: THE BOOK DATED WHEN IT IS READ (served a154ef66: dated by the market's capture, minutes old, Risk said its
     #: free margin « — » and Balances « Updated » beside a read of the same minute): the render's own instant
-    b = book(root, address, coins=held, now_ms=read_ms or (capture or {}).get("t_ms") or ms_now(), post=read_book) \
-        if address and read_book is not None else held_book
+    b = book(root, address, coins=held, now_ms=read_ms or (capture or {}).get("t_ms") or ms_now(), post=read_book,
+             funds=True) if address and read_book is not None else held_book
     from . import portfolio_page as pf
     #: THE APP'S CLOSED TRADES, their market, close and number: a trade of the Trade journal that is one opens its
     #: History on the asset's page (Portfolio mandate rev. 3 §1.4)
