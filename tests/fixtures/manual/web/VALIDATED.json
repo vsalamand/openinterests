@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "b623ae820a91bf4e682eabc5c1f033ce55f253896851cf1b70d2ef5c8b3f91ad",
-  "asset-empty": "b623ae820a91bf4e682eabc5c1f033ce55f253896851cf1b70d2ef5c8b3f91ad",
-  "asset-history": "fc84106b3ae2cb1030c9ac798302ec657f5c80124d18f9cd8e1953964788eee5",
-  "asset-order-on-the-book": "b03f1b5e4bdbb09bb46f79ed7950af474896479667a0459f580291b73061b3ef",
-  "asset-position": "8096994924d2c4b6385fb9d4ea9941a36c988d299aefee2c45c97dc98bad4675",
-  "asset-prepared": "b623ae820a91bf4e682eabc5c1f033ce55f253896851cf1b70d2ef5c8b3f91ad"
+  "asset-confirm": "5b4fae8d35c5083572103a2c2fc0737e89e0f7e00af61e49798d113c857c928f",
+  "asset-empty": "5b4fae8d35c5083572103a2c2fc0737e89e0f7e00af61e49798d113c857c928f",
+  "asset-history": "543ed069c14ea5591ec4bc2f8e2e5465f82cc7f27a7a773dd0228f0c24f106b5",
+  "asset-order-on-the-book": "a0052270063b9bf46e092639105cf4e48f661519790c2e99f778739af9740144",
+  "asset-position": "6bc8dadf261f041d6ce849cd1481b95ae58f57ef029fe934c7964a6ce11ea07e",
+  "asset-prepared": "5b4fae8d35c5083572103a2c2fc0737e89e0f7e00af61e49798d113c857c928f"
  },
  "validated": {
   "by": "Vincent",
@@ -538,6 +538,22 @@
   ],
   "from": "scene S-A 2026-11-19, MOTS-DE-VINCENT.md — PR #1421 (L5): the asset page's references (its reads by the browser, the title's word after a gesture) and Set my risk's daily swing to the cent",
   "head": "b760d20f",
+  "status": "validated by Vincent, 2026-11-19"
+ },
+ "size-editable-2026-11-19": {
+  "at": "2026-11-19",
+  "by": "Vincent",
+  "words": "« pas la peine de voir les écrans pour les corrections et la size modifiable »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "chat 2026-11-19 ≈ 16:00 — editable Size line (reviews repo 57-beta-mainnet-cadrage/size-editable): asset-prepared's Size line a ⌄ menu, its sheet and the Risk sheet's size row; the five other asset pages' script and style only, pixel-identical",
+  "head": "45fa9036",
   "status": "validated by Vincent, 2026-11-19"
  }
 }

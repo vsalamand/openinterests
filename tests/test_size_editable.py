@@ -1,0 +1,227 @@
+"""THE SIZE LINE, EDITABLE (Vincent, 2026-11-19, after a live trade: « ce n'est pas facile de définir le bon Risk pour
+arriver à un montant précis de size. Il faudrait pouvoir définir la size » — « ok go »): Size ▾ opens the Risk sheet's
+component — a size typed in USDC or in the coin, the risk it gives (size × the distance to the stop at the quote's
+limit) said under it —; Confirm keeps that risk for this trade, a risk forced (capital contract R6 §2.2), so the size
+shown and sent is the size typed, and the loss at the stop stays within the Profile's max loss; above it, Confirm says
+« Max $x », as the Risk sheet's. Size and Risk stay linked: the Risk sheet says the size its amount gives."""
+from __future__ import annotations
+
+import re
+from decimal import ROUND_DOWN, Decimal as D
+
+import pytest
+
+from openinterests.research import manual
+from openinterests.research.momentum_breakout import profile
+from tests.test_asset_page import Served, browser, scene, text  # noqa: F401 — the browser fixture
+from tests.test_portfolio_trade_block import prepared
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.account_scene import mine
+
+
+def sheet(page: str, ident: str) -> str:
+    return re.search(rf'<template id="{ident}" data-title="[^"]+">(.*?)</template>', page, re.S).group(1)
+
+
+def attrs(html: str, ident: str) -> dict:
+    tag = re.search(rf'<input id="{ident}"[^>]*>', html).group(0)
+    return dict(re.findall(r'data-([a-z0-9]+)="([^"]*)"', tag))
+
+
+def size_for(typed: str, unit: str, a: dict) -> str:
+    """THE PAGE'S ARITHMETIC (`SIZE_JS`), exact: the size typed — in the coin, or USDC at the quote's limit —, rounded
+    down to the asset's step: what Confirm sends."""
+    step = D(1).scaleb(-int(a["szd"]))
+    return format((D(typed) if unit == "coin" else D(typed) / D(a["px"])).quantize(step, ROUND_DOWN).normalize(), "f")
+
+
+def test_the_size_line_opens_its_sheet_in_usdc_with_the_risk_it_gives(tmp_path, monkeypatch, sdk_types):
+    s = prepared(tmp_path, monkeypatch)
+    page = s.desk.asset_page("avax", "0")
+    assert re.search(r'<div class="hr ef"><span>Size</span><b class=""><button type="button" class="eb" '
+                     r'data-sheet="oisize" aria-expanded="false">82\.1 AVAX · \$837<i>', page)
+    body = sheet(page, "oisize")
+    a = attrs(body, "oisz")
+    #: THE QUOTE'S LIMIT AND ITS DISTANCE TO THE STOP, the asset's step, the max loss, the trading capital
+    assert (a["px"], a["dist"], a["szd"], a["max"], a["u"], a["cap"]) == ("10.2", "0.2", "2", "100", "usd", "10000")
+    assert 'value="837.42"' in body and '<button type="button" class="szu" data-coin="AVAX">USDC</button>' in body
+    assert '<div class="srow rkd"><span>Risk</span><b>$16.42</b></div>' in body
+    assert '<button type="button" class="szok go" data-close>Confirm</button>' in body
+    #: AND THE RISK SHEET SAYS THE SIZE ITS AMOUNT GIVES, on the same row
+    assert '<div class="srow rkd"><span>Size</span><b>82.1 AVAX · $837</b></div>' in sheet(page, "oirisk")
+    assert attrs(sheet(page, "oirisk"), "oirk")["dist"] == "0.2"
+
+
+@pytest.mark.parametrize("typed, unit, shown", [("255", "usd", "25 AVAX · $255"), ("37.379", "coin", "37.37 AVAX"),
+                                                ("82.1", "coin", "82.1 AVAX · $837"), ("400", "coin", "400 AVAX")])
+def test_a_size_typed_is_the_size_shown_and_quoted(tmp_path, monkeypatch, sdk_types, typed, unit, shown):
+    s = prepared(tmp_path, monkeypatch)
+    a = attrs(sheet(s.desk.asset_page("avax", "0"), "oisize"), "oisz")
+    s.desk.prepare("AVAX", {"size": size_for(typed, unit, a)})
+    st = s.desk.asset("AVAX")
+    qty = D(shown.split(" ")[0])
+    #: THE QUOTE ONE PRESS SENDS CARRIES IT, never one step under (`size_at` rounds the risk's size down)
+    assert D(st["figures"]["quote"]["qty"]) == qty == D(st["figures"]["qty"]) and not st.get("why")
+    assert shown in s.desk.asset_page("avax", "0")
+    #: THE LAST OF SIZE AND RISK TYPED HOLDS
+    assert manual.draft(s.root, "AVAX").get("risk") is None
+    s.desk.prepare("AVAX", {"risk": "10"})
+    assert manual.draft(s.root, "AVAX").get("size") is None and "50 AVAX" in s.desk.asset_page("avax", "0")
+
+
+def test_a_market_s_size_typed_stays_as_the_book_moves(tmp_path, monkeypatch, sdk_types):
+    """Codex framing (2026-11-19): a risk kept while the price moves is another size — 20 USDC at 10.52 is 1.9 AVAX, the
+    same risk near the stop five times more. The size typed is kept; its risk follows the quote."""
+    s = prepared(tmp_path, monkeypatch)
+    s.desk.prepare("AVAX", {"kind": "market"})
+    a = attrs(sheet(s.desk.asset_page("avax", "0"), "oisize"), "oisz")
+    q = s.desk.asset("AVAX")["figures"]["quote"]
+    #: A MARKET'S SHEET COMPUTES AT ITS QUOTE'S LIMIT, the price its size is sent at
+    assert a["px"] == q["limit_px"] and D(a["dist"]) == abs(D(q["limit_px"]) - D(q["stop"]))
+    s.desk.prepare("AVAX", {"size": size_for("200", "usd", a)})
+    q = s.desk.asset("AVAX")["figures"]["quote"]
+    assert D(q["qty"]) == (D(200) / D(a["px"])).quantize(D("0.01"), ROUND_DOWN) and D(q["qty"]) * D(q["limit_px"]) <= 200
+    for mark in ("10.1", "11.3", "10.03"):
+        s.tn.book.marks["AVAX"] = D(mark)
+        st = s.desk.asset("AVAX")
+        moved = st["figures"]["quote"]
+        assert D(moved["qty"]) == D(q["qty"]) and moved["limit_px"] != q["limit_px"], mark
+        assert D(moved["risk_usd"]) == (D(moved["qty"]) * abs(D(moved["limit_px"]) - D("10"))).quantize(D("0.01"))
+
+
+def test_a_size_whose_risk_is_above_the_max_loss_is_refused_by_its_button(tmp_path, monkeypatch, sdk_types):
+    s = prepared(tmp_path, monkeypatch)
+    s.desk.prepare("AVAX", {"size": "600"})                                     # 600 × 0.2 = $120 > $100
+    page = s.desk.asset_page("avax", "0")
+    assert '<button type="button" class="go" disabled>Max $100</button>' in page
+    #: THE SIZE STAYS REACHABLE TO CORRECT IT, as Risk
+    assert 'data-sheet="oisize">Set<i>' in page and 'data-sheet="oirisk"' in page
+
+
+def test_a_size_above_the_trading_capital_is_refused_never_shrunk_in_silence(tmp_path, monkeypatch, sdk_types):
+    s = prepared(tmp_path, monkeypatch)
+    profile.write_risk(s.root, "pct", "5", at_ms=1)                              # max loss $500: the capital binds first
+    s.desk.prepare("AVAX", {"size": "1000"})                                    # $10,200 > $10,000
+    st = s.desk.asset("AVAX")
+    assert st["why"] == "Max $10,000" and not (st["figures"] or {}).get("quote")
+    assert '<button type="button" class="go" disabled>Max $10,000</button>' in s.desk.asset_page("avax", "0")
+
+
+def test_without_a_risk_set_a_size_typed_sizes_the_order(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    (mine(s.root) / "profile.json").unlink()                                    # no Profile: no max loss, no capital
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    page = s.desk.asset_page("avax", "0")
+    assert 'data-sheet="oisize">Set<i>' in page and 'data-sheet="oirisk">Set<i>' in page
+    assert attrs(sheet(page, "oisize"), "oisz")["px"] == "10.2" and "data-cap" not in sheet(page, "oisize")
+    s.desk.prepare("AVAX", {"size": "5"})
+    st = s.desk.asset("AVAX")
+    assert st["figures"]["quote"]["qty"] in ("5", "5.00") and "5 AVAX · $51" in s.desk.asset_page("avax", "0")
+
+
+def test_the_size_typed_is_kept_through_approve_and_every_later_quote(tmp_path, monkeypatch, sdk_types):
+    """Codex adversarial (2026-11-19): Approve kept only the risk, and the confirmation's requote divided it by a new
+    distance (25 AVAX became 21.52). The record keeps the size; every quote sizes it, its risk at that limit."""
+    from openinterests.research import recommendations as recs
+    from openinterests.research.momentum_breakout import testnet as tn
+    s = scene(tmp_path)                                                        # max loss $50, capital $10,000
+    s.desk.prepare("AVAX", {"kind": "market", "stop": "10", "target": "12", "size": "25"})
+    assert D(s.desk.asset("AVAX")["figures"]["quote"]["qty"]) == 25
+    assert s.desk.approve_asset("AVAX")["ok"]
+    m = manual.live(s.root, "AVAX", s.desk.service._approval_dir)
+    assert m["forced_qty"] == "25" and recs.as_plan(m)["forced_qty"] == "25"
+    plan = profile.attach(s.root, recs.as_plan(m))
+    for limit in ("10.3", "10.605", "11.9"):
+        assert tn.size_at(plan, D(limit), 2) == (D("25.00"), ""), limit
+    #: ITS RISK AT A LIMIT FAR FROM THE STOP ABOVE THE MAX LOSS: refused, never a smaller size
+    assert tn.size_at(plan, D("12.1"), 2) == (None, "Max $50")
+    #: ITS VALUE ABOVE THE TRADING CAPITAL: refused
+    big = dict(plan, forced_qty="990", risk_budget=dict(plan["risk_budget"], max_usd=None))
+    assert tn.size_at(big, D("10.11"), 2) == (None, "Max $10,000")
+    assert tn.size_at(dict(big, forced_qty="980"), D("10.11"), 2) == (D("980.00"), "")
+    #: UNDER HYPERLIQUID'S MINIMUM VALUE: refused, as any size
+    assert tn.size_at(dict(plan, forced_qty="0.9"), D("10.3"), 2) == (None, f"the size at $0.27 risk is {tn.UNDER_MINIMUM}")
+
+
+@pytest.mark.parametrize("chosen, kept", [({"size": "25"}, {"size": "25"}), ({"risk": "7.5", "lev": "3"},
+                                                                             {"risk": "7.5", "lev": 3})])
+def test_cancel_before_confirm_gives_back_what_was_chosen_for_this_trade(tmp_path, sdk_types, chosen, kept):
+    """Codex adversarial re-pass (2026-11-19): a preparation given back (Cancel before Confirm, an Approve refused) lost
+    its typed size — 25 AVAX came back as the Profile's 250 —, its forced risk and its leverage with it."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", **chosen})
+    qty = D(s.desk.asset("AVAX")["figures"]["quote"]["qty"])
+    assert s.desk.approve_asset("AVAX")["ok"]
+    assert s.desk.cancel_asset("AVAX")["ok"]
+    d = manual.draft(s.root, "AVAX")
+    assert {k: d.get(k) for k in kept} == kept
+    assert D(s.desk.asset("AVAX")["figures"]["quote"]["qty"]) == qty
+
+
+def _open(p, which):
+    p.click(f'[data-sheet="{which}"]')
+    p.wait_for_selector(".cpop .rkgo")
+
+
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [400, 1280])
+def test_size_typed_risk_follows_and_risk_typed_size_follows(tmp_path, monkeypatch, sdk_types, browser, width):
+    s = prepared(tmp_path, monkeypatch)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": width, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.wait_for_selector('[data-sheet="oisize"]')
+    #: $255 TYPED: the risk it gives said as it is typed; Confirm, the ticket's Size and Risk follow
+    _open(p, "oisize")
+    p.fill("#oisz", "255")
+    assert p.inner_text(".cpop .rkd b") == "$5.00" and p.is_enabled(".cpop .szok")
+    #: TO THE CENT AS THE QUOTE ROUNDS IT, half to even (at a distance of 0.5): 0.25 AVAX → $0.125 → $0.12; 2.51 AVAX →
+    #: $1.255 → $1.26; 2,574.50 AVAX → $1,287.25
+    p.evaluate("() => { const i = document.getElementById('oisz'); i.dataset.dist = '0.5'; }")
+    for typed, said in (("2.62", "$0.12"), ("25.61", "$1.26"), ("26260", "$1,287.25")):
+        p.fill("#oisz", typed)
+        assert p.inner_text(".cpop .rkd b") == said, typed
+    p.evaluate("() => { const i = document.getElementById('oisz'); i.dataset.dist = '0.2'; i.dataset.max = '1000'; }")
+    #: A VALUE ABOVE THE TRADING CAPITAL ($10,000), the max loss not reached: Confirm names the capital's bound
+    p.fill("#oisz", "10300")
+    assert p.inner_text(".cpop .szok") == "Max $10,000" and not p.is_enabled(".cpop .szok")
+    p.evaluate("() => { document.getElementById('oisz').dataset.max = '100'; }")
+    p.fill("#oisz", "255")
+    box = p.locator(".cpop .szok").bounding_box()
+    #: IN THE COIN: the value converted, the unit said; above the max loss, Confirm says it — never a line added
+    p.click(".cpop .szu")
+    assert p.input_value("#oisz") == "25" and p.inner_text(".cpop .szu") == "AVAX"
+    p.fill("#oisz", "600")
+    assert p.inner_text(".cpop .rkd b") == "$120.00" and p.inner_text(".cpop .szok") == "Max $100"
+    assert not p.is_enabled(".cpop .szok") and p.locator(".cpop .szok").bounding_box() == box
+    #: A UNIT SWITCHED NEVER CHANGES THE SIZE: 37.37 AVAX → $381.17 → 37.37 AVAX
+    p.fill("#oisz", "37.37")
+    p.click(".cpop .szu")
+    assert p.input_value("#oisz") == "381.17"
+    p.click(".cpop .szu")
+    assert p.input_value("#oisz") == "37.37" and p.inner_text(".cpop .rkd b") == "$7.47"
+    p.fill("#oisz", "255")
+    p.click(".cpop .szok")
+    p.wait_for_function("() => /255 AVAX/.test(document.getElementById('oiprep').textContent)")
+    assert "Risk $51.00" in text(p.inner_html("#oiprep"))
+    assert manual.draft(s.root, "AVAX")["size"] == "255"
+    #: RISK OPENED AFTER A SIZE TYPED: its amount the size's risk, exact; Confirm unchanged keeps the size
+    _open(p, "oirisk")
+    assert p.input_value("#oirk") == "51" and p.inner_text(".cpop .rkd b") == "255 AVAX · $2,601"
+    p.click(".cpop .rkok")
+    p.wait_for_timeout(300)
+    assert manual.draft(s.root, "AVAX")["size"] == "255"
+    #: SIZE REOPENED: the first unit switch says the size quoted, exactly
+    _open(p, "oisize")
+    p.click(".cpop .szu")
+    assert p.input_value("#oisz") == "255"
+    p.click(".cpop .rkx")
+    #: RISK TYPED: its sheet says the size it gives; Confirm, Size follows
+    _open(p, "oirisk")
+    p.fill("#oirk", "10")
+    assert p.inner_text(".cpop .rkd b") == "50 AVAX · $510"
+    p.click(".cpop .rkok")
+    p.wait_for_function("() => /50 AVAX · \\$510/.test(document.getElementById('oiprep').textContent)")
+    assert p.is_enabled('[data-go="place"]')
+    srv.server.shutdown()
