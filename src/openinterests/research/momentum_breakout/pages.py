@@ -963,19 +963,7 @@ def _with_trader_account(render):
     return wrapped
 
 
-# -- Portfolio and its Trade journal, one renderer for the minute's account and a session's (Testnet switch, lot P2) -
-def portfolio_pages(positions, *, marks, capture, book, orders, anomalies, numbers) -> dict:
-    """PORTFOLIO AND ITS TRADE JOURNAL, within a `portfolio_page.scope`: the minute's render of the trader's
-    (`trades.pages`) and the desk's of a session's account (`account_page`) — one renderer, never two (Portfolio mandate
-    rev. 3 §1.1, §1.4)."""
-    from . import portfolio_page as pf, trades, ui
-    return {pf.file_of("Portfolio"): ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", trades.positions_body(
-                positions, marks=marks, capture=capture, book=book, orders=orders, now_ms=(capture or {}).get("t_ms"),
-                anomalies=anomalies, more=pf.history_tabs(numbers)), numbers, book=book)),
-            pf.file_of("Trade journal"): ui.shell("Trade journal", "Portfolio", pf.frame(
-                "Trade journal", pf.journal_body(pf.TRADES, numbers)))}
-
-
+# -- Portfolio and its Trade journal for a session's account, the minute's renderer (Testnet switch, lot P2) -----
 NOT_FOUND = "<!doctype html><title>Not found</title><p>Not found."
 
 
@@ -1021,13 +1009,12 @@ def account_page(root, which: str, *, address, now_ms: int, trading=None, trade:
         numbers = pf.kept_numbers(root) + numbers
     with ui.account(address, lambda: profile.risk_steps(root)), \
             pf.scope(root, address, now_ms=now_ms, read=read, state=pf.entries_state(trading, address)):
-        if which == "journal":
-            return 200, portfolio_pages((), marks={}, capture=None, book=None, orders=(), anomalies={},
-                                        numbers=numbers)[pf.file_of("Trade journal")]
-        book = trades.book(root, address, now_ms=now_ms, post=read)
-        held, orders = pf.signed_book(root, address, net, book)
-        return 200, portfolio_pages(held, marks={}, capture=None, book=book, orders=orders, anomalies={},
-                                    numbers=numbers)[pf.file_of("Portfolio")]
+        book = trades.book(root, address, now_ms=now_ms, post=read) if which == "portfolio" else None
+        held, orders = pf.signed_book(root, address, net, book) if book is not None else ([], ())
+        #: THE MINUTE'S RENDERER, NOTHING OF THE TRADER'S FILES (no root): this account's book and records given
+        files = trades.pages([], root=None, capture=None, marks={}, account=None, address=address, positions=held,
+                             journal=[], orders=orders, held_book=book, numbers_of=numbers, read_ms=now_ms)
+        return 200, files[pf.file_of("Portfolio" if which == "portfolio" else "Trade journal")]
 
 
 def _markets_facts(root) -> dict:

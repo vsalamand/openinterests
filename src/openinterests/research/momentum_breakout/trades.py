@@ -546,6 +546,10 @@ def orders_section(orders, marks=None) -> str:
         return ""
     rows = []
     for o in orders:
+        if o["state"] is None:
+            #: AN ORDER NOT READ (a session's account, Testnet switch lot P2): loading, as an unread DEX's positions
+            rows.append(f'<div class="row hold">{ui.skeleton("div", cls="sub blk")}</div>')
+            continue
         f = o["fiche"]
         coin, w = f["instrument"], f.get("wait") or {}
         side = "sell" if ui.is_short(f) else "buy"
@@ -936,13 +940,14 @@ def _anomalies(root) -> dict:
 
 def pages(fiches, *, root, capture, marks, account, address, read=None, positions=None,
           journal=None, tops=None, read_funding=None, read_book=None, orders=(), keep_nets: bool = True,
-          read_ms=None) -> dict:
+          read_ms=None, held_book=None, numbers_of=()) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
     trades of `positions` — every plan and recommendation (2026-10-13) —, `fiches` by default; the Journal
     and Performance every trade of `journal` — the recommendations ended included (2026-10-13) —, `fiches`
-    by default."""
+    by default. A SESSION'S ACCOUNT (Testnet switch, lot P2: `pages.account_page`), no root: its book read
+    (`held_book`) and its trades' records (`numbers_of`) given — one renderer for the trader's and any account's."""
     from . import testnet, trader
     positions = fiches if positions is None else positions
     listed = fiches if journal is None else journal
@@ -970,14 +975,14 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     #: THE BOOK DATED WHEN IT IS READ (served a154ef66: dated by the market's capture, minutes old, Risk said its
     #: free margin « — » and Balances « Updated » beside a read of the same minute): the render's own instant
     b = book(root, address, coins=held, now_ms=read_ms or (capture or {}).get("t_ms") or ms_now(), post=read_book) \
-        if address and read_book is not None else None
+        if address and read_book is not None else held_book
     from . import portfolio_page as pf
     #: THE APP'S CLOSED TRADES, their market, close and number: a trade of the Trade journal that is one opens its
     #: History on the asset's page (Portfolio mandate rev. 3 §1.4)
     #: AND ITS ORIGIN, a strategy's or an idea's name (Trade Ideas mandate §7: « le Journal dit l'origine »; review of the
     #: journeys, 2026-11-12) — a free manual trade none
     #: AND ITS INITIAL RISK, ITS R'S DENOMINATOR (D2, Vincent, 2026-11-13): the risk its record keeps (`net_of`), else none
-    numbers = []
+    numbers = list(numbers_of)
     for _at, v, *_ in closed_trades(listed, summary=summary, closes=closes):
         if (v.get("approval") or {}).get("number") is None:
             continue
@@ -994,10 +999,11 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     if root and keep_nets:
         _write_nets(root, nets)
     #: PORTFOLIO AND ITS TRADE JOURNAL (Portfolio mandate rev. 3 §1.1, §1.4): the former pages send on to them
-    #: ONE RENDERER, THE SESSION'S ACCOUNT'S TOO (Testnet switch, lot P2: `pages.account_page`)
-    from .pages import portfolio_pages
-    files = {**portfolio_pages(positions, marks=marks, capture=capture, book=b, orders=orders, anomalies=_anomalies(root),
-                              numbers=numbers),
+    files = {pf.file_of("Portfolio"): ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", positions_body(
+                 positions, marks=marks, capture=capture, book=b, orders=orders, now_ms=(capture or {}).get("t_ms"),
+                 anomalies=_anomalies(root), more=pf.history_tabs(numbers)), numbers, book=b)),
+             pf.file_of("Trade journal"): ui.shell("Trade journal", "Portfolio", pf.frame(
+                 "Trade journal", pf.journal_body(pf.TRADES, numbers))),
              **{k: pf.former(k) for k in ("positions.html", "journal.html", "performance.html")}}
     #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
     for f in (v for plan in fiches for v in market.trade_views(plan)):

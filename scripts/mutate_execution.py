@@ -6795,6 +6795,9 @@ ORDER_PATH_MUTATIONS = [
      "what": "Testnet switch P2: a session's Portfolio says new orders as the trader's state says them",
      "old": """    if state is not TRADER_STATE:""", "new": """    if False:"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/portfolio_page.py",
+     "what": "Testnet switch P2: a signed account's limit whose orders are unread is said no open order",
+     "old": """        if rest is None and rec.get("gtc") and not dex.get("read"):""", "new": """        if False:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/portfolio_page.py",
      "what": "Testnet switch P2: an unread entries' pause is said open",
      "old": """    except Exception:                                   # noqa: BLE001 — unread is never « not paused »
         return None""", "new": """    except Exception:                                   # noqa: BLE001 — unread is never « not paused »

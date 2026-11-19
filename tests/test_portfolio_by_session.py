@@ -156,16 +156,14 @@ def test_another_page_is_not_found(root, which):
     assert _page(root, which, B, Trading(Exchange()))[0] == 404
 
 
-def test_the_minute_s_portfolio_and_journal_are_the_one_renderer_s(root, monkeypatch):
-    """`trades.pages` builds Portfolio and its Journal by `pages.portfolio_pages` — the trader's bytes the session's
-    renderer's."""
+def test_a_session_s_portfolio_is_the_minute_s_renderer_with_nothing_of_the_trader_s_files(root, monkeypatch):
+    """One renderer (`trades.pages`), the trader's files never read for another account: no root given it."""
     seen = []
-    real = pages.portfolio_pages
-    monkeypatch.setattr(pages, "portfolio_pages", lambda *a, **k: seen.append(k) or real(*a, **k))
-    with af.account(A):
-        files = trades.pages([], root=None, capture=None, marks={}, account=None, address=None)
-        again = real([], **seen[0])
-    assert len(seen) == 1 and all(files[k] == again[k] for k in (pf.file_of("Portfolio"), pf.file_of("Trade journal")))
+    real = trades.pages
+    monkeypatch.setattr(trades, "pages", lambda *a, **k: seen.append(k) or real(*a, **k))
+    for which in ("portfolio", "journal"):
+        assert _page(root, which, B, Trading(Exchange()))[0] == 200
+    assert len(seen) == 2 and all(k["root"] is None and k["address"] == B for k in seen)
 
 
 @pytest.mark.parametrize("ident,owner_gets", [("7", 200), ("7-avax", 200), ("7-eth", 404), ("8", 404), ("x", 404),
@@ -188,3 +186,16 @@ def test_the_asset_s_history_names_the_trader_s_record_for_the_history_owner_alo
     with af.serving(B):
         trips, numbers = asset_page.closed_of(root, "AVAX", "testnet")
         assert trips and numbers == []
+
+
+def test_a_limit_whose_orders_are_unread_is_never_no_open_order(root):
+    """Codex adversarial review of f647c6a1: the positions read, the orders' read failed — a live limit recorded is
+    loading, never « No open order » (« No position » is read: flat)."""
+    st = state.State(root, B, "testnet")
+    seq = {"kind": "entry", "coin": "AVAX", "cloids": {"entry": "0xc9"}}
+    assert st.put(seq, was=None)
+    assert st.put(None, was=seq, opened=("AVAX", {"stop": "8", "target": "15", "at": NOW - 1000, "long": True,
+                                                    "gtc": True, "cloids": {"entry": "0xc9"}, "qty": "2",
+                                                    "limit": "10", "leverage": 5, "risk": "4"}))
+    status, text = _page(root, "portfolio", B, Trading(Exchange(down={"frontendOpenOrders"})))
+    assert status == 200 and "No open order" not in text and "1 pending order" in text
