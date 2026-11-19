@@ -233,6 +233,19 @@ def _sig(html: str, ident: str) -> str:
     return _html.unescape(got.group(1)) if got else ""
 #: A PRESS ON FIGURES NOT SHOWN — or no longer — sends nothing; the new ones are shown (the service's own words)
 NEW_FIGURES = "New figures — confirm again."
+#: A SIGNED « PLACE ORDER » RE-QUOTED AT ITS PRESS, its figures no longer sendable as shown: nothing sent, the new ones
+#: shown for one press (Vincent, 2026-11-19 — his words, exactly; `Desk.entry_press`)
+NEW_PRICE = "New price - confirm again"
+#: AN ORDER'S FIGURES, those a press sends: its limit, its size, its risk, its leverage
+ORDER_FIGURES = ("limit_px", "qty", "risk_usd", "leverage")
+
+
+def same_order(a: dict, b: dict) -> bool:
+    """Two quotes of the same order: one side, and the same limit, size, risk and leverage (`ORDER_FIGURES`)."""
+    try:
+        return a.get("side") == b.get("side") and all(D(str(a[k])) == D(str(b[k])) for k in ORDER_FIGURES)
+    except (KeyError, TypeError, ArithmeticError):
+        return False
 #: What the page says of a close, at each step the trader reports.
 CLOSING = "Closing…"
 UNKNOWN = "Outcome unknown — protection kept; nothing new until Testnet confirms"
@@ -1249,6 +1262,11 @@ class Desk:
                               "target": px(target), "rr": asset_page._rr_text(lim, stop, target)},
                     "risk": asset_page._usd(qty * abs(lim - stop)),
                     "size": f"{qty.normalize():f} {ui_short(coin)} · ${(qty * lim).quantize(Decimal(1)):,}"}
+        #: A NEW PRICE AT THE PRESS (Vincent, 2026-11-19: « New price - confirm again »): its block until pressed or
+        #: cancelled — while the account trades here, its entries not paused
+        again = self._requoted(coin)
+        if again is not None and self.trading.enabled(account) and not self._paused_or_unseen(account):
+            return again
         out = dict(self._preparation(coin), signed=True)
         #: FLAT AFTER A POSITION THE PAGE FOLLOWED: its stop triggered, all sold, said once (UX-B1 20)
         if (getattr(self.trading._tl, "shown", None) or {}).get("held"):
@@ -1417,10 +1435,16 @@ class Desk:
         figures (`entry_plan`), its idea alive (`idea_dead`), the order still sendable as it is on the book read now —
         never opened past its stop (`quotes.sendable`, on the quote's frozen volatility) under the Profile AS IT IS NOW
         (Codex adversarial review of 4a3b40a6: a capital or a max risk lowered since is applied). "" or why not."""
+        return self._entry_check(coin, quote_id)[0]
+
+    def _entry_check(self, coin, quote_id) -> "tuple[str, bool]":
+        """`entry_still`'s checks: `(why, again)` — `again` when a quote of now may be shown instead (`entry_press`):
+        the figures no longer the ticket's or no longer sendable as they are; never an idea ended, a market not traded
+        or a read failed."""
         from . import candles as cd, idea_dead, network, profile, quotes
         plan, why = self.entry_plan(coin, quote_id)
         if plan is None:
-            return why
+            return why, why == NEW_FIGURES
         (q, _key, _at), (rec, sealed) = self._per_account("shown")[coin][quote_id], self._per_account("plans")[quote_id]
         root = self.service._momentum
         cap, rec = profile.allocated(root), dict(rec)
@@ -1428,22 +1452,85 @@ class Desk:
             rec["reference_capital_usd"] = cap["amount"]
         rec = profile.attach(root, rec)
         if rec.get("risk_unset"):
-            return NEW_FIGURES
+            return NEW_FIGURES, True
         #: THE IDEA CHECKED BEFORE THE BOOK IS READ (Codex adversarial review of ed181fac: read beside it, a slow idea
         #: check approved an entry on a book read before it, the market past the stop meanwhile)
         dead = idea_dead.why(root, rec, coin, clock=lambda: int(self.clock() * 1000),
                              mainnet=lambda body, timeout: network.reader(network.MAINNET, timeout=timeout)(body),
                              count=lambda w: cd.pacer_for(root, "confirm").count(w))
         if dead:
-            return dead if dead == idea_dead.UNREAD else f"Not placed — {dead}"
+            return (dead if dead == idea_dead.UNREAD else f"Not placed — {dead}"), False
         with self.service._verrou:
             got = self._quote_inputs(coin, rec)
         if isinstance(got, str):
-            return got
+            return got, False
         book, szd, top, free = got
         why = quotes.sendable(q, quotes.frozen(rec, q), book=book, sz_decimals=szd, free=free, max_leverage=top,
                               sealed_qty=sealed)
-        return why[:1].upper() + why[1:]
+        return why[:1].upper() + why[1:], bool(why)
+
+    def entry_press(self, coin, quote_id) -> tuple:
+        """« PLACE ORDER » PRESSED, SIGNED, BEFORE ANY STEP IS PREPARED (Vincent, 2026-11-19: « New price - confirm
+        again » — the press used to place the leverage and the protections, then the entry's check refused the ask
+        above the limit and removed them). The figures the ticket showed judged AS THE TRADER'S CONFIRM JUDGES THEM
+        (`Service.coter`; `entry_still`, the book read now): sendable as they are, their quote is sent, as today. Else
+        the ticket quoted again on the book read now (`_preparation`, its own rule and refusals): the same order's
+        figures (`same_order` — the one shown only timed out), that quote of now is sent, its checks replayed first;
+        other figures, NOTHING IS SENT — they are what the block shows (`_requoted`), the former struck, for ONE press,
+        which judges them again: one quote a press, never a loop. `(quote id to send, "")` or `(None, why)`. The relay
+        replays every check at the entry's own step (`entry_still`, defence in depth)."""
+        from openinterests.research import manual
+        kept = self._per_account("requoted")
+        why, again = self._entry_check(coin, quote_id)
+        if not why:
+            kept.pop(coin, None)
+            return quote_id, ""
+        if not again:
+            return None, why
+        with self.service._verrou:
+            d = manual.draft(Path(self.service._momentum), coin) or {}
+            #: THE FIGURES THE BLOCK SHOWED, read before the new quote prunes those timed out: its preparation's only
+            got = (self._per_account("shown").get(coin) or {}).get(quote_id) if isinstance(quote_id, str) else None
+            was = got[0] if got is not None and got[1] == self._draft_key(d) else None
+            st = self._preparation(coin)
+            fresh = (st.get("figures") or {}).get("quote")
+            if fresh is None or st.get("why"):
+                kept.pop(coin, None)
+                return None, st.get("why") or why
+            if was is None or not same_order(was, fresh):
+                kept[coin] = {"id": fresh["id"], "was": was}
+                return None, NEW_PRICE
+        why, _again = self._entry_check(coin, fresh["id"])
+        if why:
+            return None, why
+        kept.pop(coin, None)
+        return fresh["id"], ""
+
+    def _requoted(self, coin) -> "dict | None":
+        """THE NEW PRICE A PRESS SHOWED (`entry_press`), as the trader's Confirm shows new figures (§0septies.2,
+        `asset_page._confirm_block`): the quote of the press in full, the one the block showed before, Vincent's words —
+        while that quote may be sent (its preparation unchanged, within its time); else forgotten, the ticket back."""
+        from openinterests.research import manual
+        memo = self._per_account("requoted").get(coin)
+        if memo is None:
+            return None
+        root = Path(self.service._momentum)
+        d = manual.draft(root, coin) or {}
+        got = (self._per_account("shown").get(coin) or {}).get(memo["id"])
+        if (got is None or got[1] != self._draft_key(d) or int(self.clock() * 1000) - got[2] > self.SHOWN_KEPT_MS
+                or not (d.get("stop") and d.get("target"))):
+            self._per_account("requoted").pop(coin, None)
+            return None
+        limit = d.get("kind") == "limit"
+        now = self.service._prix_testnet(coin)
+        return {"coin": coin, "panel": "confirming", "signed": True, "plan_id": "", "draft": d,
+                "rev": manual.revision(root, coin),
+                #: A VISIT'S END RESETS IT AS IT RESETS THE TICKET (`asset_page.prepare_panel`)
+                "visit_reset": bool(d.get("at_ms") and (d.get("page") or not d.get("rev"))),
+                "now": None if now is None else str(now[0]),
+                "trade": {"direction": d.get("direction"), "kind": d.get("kind"), "limit": d.get("entry") if limit else None,
+                          "stop": d["stop"], "target": d["target"]},
+                "quote_full": got[0], "was": memo.get("was"), "again": NEW_PRICE}
 
     def listed(self, coin: str) -> bool:
         """`coin` is a market of the latest capture."""
@@ -2113,6 +2200,10 @@ class Desk:
         under way is not prepared again; a price refused is said, nothing written."""
         from openinterests.research import manual
         root = Path(self.service._momentum)
+        #: ANY CHANGE OF THE PREPARATION — the signed « Cancel » of a new price its own (`ui.SIGNED_JS`) — forgets the new
+        #: price a press showed (`entry_press`): the ticket back
+        if isinstance(coin, str):
+            self._per_account("requoted").pop(coin, None)
         if not isinstance(coin, str) or not coin or self._manual_live(coin) is not None:
             return {"ok": False, "say": "Nothing to prepare.", "state": self.asset(coin) if coin else {}}
         try:

@@ -821,7 +821,8 @@ class Trading:
     def _begin(self, account, coin, gesture, quote, own, now, gid) -> "tuple[dict | None, str]":
         """A GESTURE'S SEQUENCE BEGUN, the account's only one: a close of the position read now; an entry of the figures
         the ticket showed, on a market without a position nor an order (one trade per market, mandate §6.2), none while the
-        account's entries are paused (§6.6); « Cancel » of the limit resting; « Set stop » on a position without one."""
+        account's entries are paused (§6.6), still sendable as they are on the book read at the press — else none, the
+        new figures shown (`desk.entry_press`); « Cancel » of the limit resting; « Set stop » on a position without one."""
         from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
         with self._tagged("facts"):
             f = self._facts(account, coin)
@@ -844,19 +845,27 @@ class Trading:
             if seq is None:
                 return None, why
         else:
-            with self._phase("desk.entry_plan"):
-                plan, why = self.desk.entry_plan(coin, quote.get("quote")) if self.desk is not None else (
-                    None, "Not available")
-            if plan is None:
-                return None, why
+            if self.desk is None:
+                return None, "Not available"
             if f["collateral"] != 0:
                 return None, NOT_USDC
             if f["position"] or f["listed"]:
                 return None, f"{ONE_PER_MARKET} · {'a position is open' if f['position'] else 'an order is live'} on {coin}"
-            if self.cap_usd is not None and D(plan["qty"]) * D(plan["limit"]) > D(str(self.cap_usd)):
-                return None, f"Above ${self.cap_usd} an order"
             if self.paused(account):
                 return None, PAUSED
+            #: RE-QUOTED AT THE PRESS, BEFORE ANY STEP (Vincent, 2026-11-19: « New price - confirm again »): the figures
+            #: the ticket showed judged on the book read now — sendable, sent; else nothing prepared, nothing sent, the
+            #: new figures shown for one press (`desk.entry_press`). The quote it names is the one the entry sends
+            with self._phase("desk.entry_press"):
+                ident, why = self.desk.entry_press(coin, quote.get("quote"))
+            if ident is None:
+                return None, why
+            with self._phase("desk.entry_plan"):
+                plan, why = self.desk.entry_plan(coin, ident)
+            if plan is None:
+                return None, why
+            if self.cap_usd is not None and D(plan["qty"]) * D(plan["limit"]) > D(str(self.cap_usd)):
+                return None, f"Above ${self.cap_usd} an order"
             seq = S.entry(dict(plan, coin=coin), now)
         seq = dict(seq, gid=gid)
         return (seq, "") if own.begin(seq, now) else (None, ONE_AT_A_TIME)

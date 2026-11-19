@@ -27,6 +27,11 @@ class Desk:
     def entry_plan(self, coin, quote):
         return (dict(PLAN), "") if quote == "q1" else (None, "New figures — confirm again.")
 
+    def entry_press(self, coin, quote):
+        """At the press, before any step (`Desk.entry_press`): the figures shown judged — here, as they are."""
+        self.pressed = getattr(self, "pressed", []) + [(coin, quote)]
+        return quote, ""
+
     def entry_still(self, coin, quote):
         self.asked.append((coin, quote))
         return self.why
