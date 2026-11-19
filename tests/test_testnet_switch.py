@@ -444,6 +444,28 @@ def test_rollback_keeps_an_operator_file_it_did_not_write_and_a_trader_without_i
     assert "checkpoint" in done.stdout
 
 
+def test_rollback_never_starts_the_trader_on_a_position_placed_by_signature(box):
+    """A position or an order Vincent placed while switched is not the trader's: a trader started on it would judge it by
+    its rules. The rollback leaves it stopped and disabled, said; `trader`, once the account is flat, puts it back."""
+    assert box.run("apply").returncode == 0
+    done = box.run("rollback", FAKE_FLAT="1")
+    assert done.returncode == 0 and "the trader stays stopped" in done.stdout
+    assert box.unit("openinterests-momentum-trader.service", "is-active") == "inactive"
+    assert box.unit("openinterests-momentum-trader.service", "is-enabled") == "disabled"
+    assert box.unit("openinterests-momentum-watch.timer", "is-active") == "active"
+    assert box.run("trader", FAKE_FLAT="1").returncode == 1
+    assert box.unit("openinterests-momentum-trader.service", "is-active") == "inactive"
+    assert box.run("trader").returncode == 0
+    assert box.unit("openinterests-momentum-trader.service", "is-active") == "active"
+
+
+def test_trader_is_refused_while_switched(box):
+    assert box.run("apply").returncode == 0
+    done = box.run("trader")
+    assert done.returncode == 1 and "switched" in done.stderr
+    assert box.unit("openinterests-momentum-trader.service", "is-active") == "inactive"
+
+
 # -- the deploy after the switch ----------------------------------------------------------------------------------------
 
 def test_the_testnet_deploy_restarts_no_trader_once_switched():

@@ -7,7 +7,8 @@
 #     bash deploy/switch-to-session.sh preflight   # a backup, then every precondition read (switch_preflight.py)
 #     bash deploy/switch-to-session.sh apply       # the switch: preflight, trader stopped, settings installed, restarts
 #     bash deploy/switch-to-session.sh check       # the served state, read (after apply or rollback)
-#     bash deploy/switch-to-session.sh rollback    # every unit as before, the trader as it was
+#     bash deploy/switch-to-session.sh rollback    # every unit as before, the trader as it was on a flat account
+#     bash deploy/switch-to-session.sh trader      # after a rollback on an account not flat: the trader, once it is
 #
 # THE SWITCH IS ONE FILE: /etc/openinterests/session.env (deploy/session/session.env, settings only, no secret), read
 # through a drop-in (oi-session.conf) by the decisions service, the strategy editor and the dashboard, and by the signer's
@@ -55,11 +56,19 @@ preflight() {
   "$PY" "$OI_HOME/scripts/machine/switch_preflight.py" --backup "$BACKUP" --root "$MOMENTUM" --deploy "$OI_HOME/deploy"
 }
 
-#: THE TRADER AND ITS WATCH, PUT BACK AS `before.txt` SAYS (an apply that stops short, or the rollback)
+#: THE TRADER AND ITS WATCH, PUT BACK AS `before.txt` SAYS — after an apply that stopped short (`abort`: the trade the
+#: trader may have just opened is its own, it takes it back), or at the rollback (`rollback`): ONLY ON A FLAT ACCOUNT —
+#: a position or an order placed by signature while switched is not the trader's, and a trader started on it would judge
+#: it by its rules (a rule deployed judges the positions before it, 2026-10-13); it then stays stopped, said
 was() { grep -qx "$1" "$BEFORE"; }
 restore_trader() {
   if was "watch_timer_enabled=enabled"; then "$SYSTEMCTL" enable --quiet "$WATCH.timer"; fi
   if was "watch_timer_active=active"; then "$SYSTEMCTL" start "$WATCH.timer"; fi
+  if [ "$1" = rollback ] && { was "trader_enabled=enabled" || was "trader_active=active"; } \
+     && ! "$PY" "$OI_HOME/scripts/machine/switch_preflight.py" --only flat --root "$MOMENTUM" --deploy "$OI_HOME/deploy"; then
+    say "the account holds a position or an order placed by signature: the trader stays stopped and disabled; close them, then \`$0 trader\`"
+    return 3
+  fi
   if was "trader_enabled=enabled"; then "$SYSTEMCTL" enable --quiet "$TRADER.service"; fi
   if was "trader_active=active"; then
     if [ -f "$TRADER_KEY_FILE" ]; then
@@ -130,7 +139,8 @@ case "${1:-}" in
     "$SYSTEMCTL" disable --quiet --now "$WATCH.timer" || true
     "$SYSTEMCTL" disable --quiet --now "$TRADER.service" || true
     if ! "$PY" "$OI_HOME/scripts/machine/switch_preflight.py" --only flat --root "$MOMENTUM" --deploy "$OI_HOME/deploy"; then
-      restore_trader
+      restore_trader abort
+      mv "$BEFORE" "$BEFORE.aborted-$(date -u +%Y%m%dT%H%M%SZ)"
       refuse "the account is no longer flat after the trader stopped; the trader is as it was, nothing installed"
     fi
     if was "operator=written"; then
@@ -172,13 +182,20 @@ case "${1:-}" in
     if was "operator=written"; then rm -f "$MOMENTUM/operator.json"; fi
     "$SYSTEMCTL" daemon-reload
     for u in "${SESSION_UNITS[@]}"; do "$SYSTEMCTL" restart "$u.service"; done
-    restore_trader
+    restore_trader rollback || true
     mv "$BEFORE" "$BEFORE.rolled-back-$(date -u +%Y%m%dT%H%M%SZ)"
     sleep "${OI_SWITCH_SETTLE_S:-20}"
-    if check_single; then say "rolled back: « single » mode, the trader as it was"; else refuse "rolled back, but a check fails above"; fi
+    if check_single; then say "rolled back: « single » mode"; else refuse "rolled back, but a check fails above"; fi
+    ;;
+  trader)
+    #: AFTER A ROLLBACK THAT LEFT THE TRADER STOPPED (the account was not flat): once it is, the trader as it was
+    ! switched || refuse "switched: no trader while $ETC/session.env exists"
+    BEFORE=$(ls -1 "$SWITCH_DIR"/before.txt.rolled-back-* 2>/dev/null | tail -n 1)
+    [ -n "$BEFORE" ] || refuse "no rollback recorded in $SWITCH_DIR"
+    restore_trader rollback || refuse "not flat yet: the trader stays stopped"
     ;;
   *)
-    echo "usage: switch-to-session.sh prepare|preflight|apply|check|rollback" >&2
+    echo "usage: switch-to-session.sh prepare|preflight|apply|check|rollback|trader" >&2
     exit 2
     ;;
 esac
