@@ -45,11 +45,15 @@ class Builder(Hyperliquid):
     def __init__(self):
         super().__init__()
         self.leverage, self.reads, self.wrong, self.collateral = {"type": "isolated", "value": 3}, [], [], 0
-        self.main, self.elsewhere, self.mode = "0.0", None, "default"
+        self.main, self.elsewhere, self.mode, self.latest, self.funded = "0.0", None, "default", [], []
 
     def info(self, body):
         self.reads.append(body)
         t, dex = body["type"], body.get("dex", "")
+        if t == "userFillsByTime":                              # the fills since, every dex's
+            return [x for x in [*self.latest, *getattr(self, "fills", ())] if x["time"] >= body["startTime"]]
+        if t == "userFunding":
+            return [x for x in self.funded if x["time"] >= body["startTime"]]
         if t == "perpDexs":
             return DEXES
         if t == "meta":
@@ -58,7 +62,8 @@ class Builder(Hyperliquid):
                 {"name": COIN, "szDecimals": 2, "maxLeverage": 3, "onlyIsolated": True, "marginMode": "strictIsolated"}]}
         if t == "clearinghouseState" and dex != DEX:
             return {"withdrawable": self.main, "marginSummary": {"accountValue": "0.0"}, "assetPositions": [
-                {"type": "oneWay", "position": dict(self.elsewhere)}] if self.elsewhere and not dex else []}
+                {"type": "oneWay", "position": dict(self.elsewhere)}]
+                if self.elsewhere and RL.dex_of(self.elsewhere["coin"]) == dex else []}
         if t == "frontendOpenOrders" and dex != DEX:
             return []
         got = super().info(body)
@@ -92,7 +97,7 @@ def go(t, gesture, **body):
     x = pending.pop(body["gid"], None)
     if x is None:
         status, x, _ = call(t, RL.PREPARE_PATH, body)
-        if status != 200 or x.get("done") or x.get("wait"):
+        if status != 200 or x.get("done") or "wait" in x:
             return status, x
     status, got, _h = fetch(t, x["id"])
     if status != 200:
@@ -109,7 +114,7 @@ def play(t, gesture, **body):
         status, r = go(t, gesture, **body)
         if status != 200 or r.get("done"):
             return status, r
-        t.clock_.t += r.get("wait", 0) / 1000
+        t.clock_.t += max(r.get("wait", 0), 1) / 1000
     raise AssertionError("no end")
 
 
@@ -213,7 +218,7 @@ def test_the_pause_reads_every_dex_the_account_trades_here_and_hyperliquid_s_own
     assert s.unprotected(A) == [COIN]
     assert {(b["type"], b.get("dex")) for b in s.hl_.reads} == {
         ("clearinghouseState", None), ("frontendOpenOrders", None), ("clearinghouseState", DEX),
-        ("frontendOpenOrders", DEX)}
+        ("frontendOpenOrders", DEX), ("userFillsByTime", None), ("userFunding", None)}
     #: A POSITION ON HYPERLIQUID'S OWN WITHOUT A STOP: named beside it
     s.hl_.elsewhere = {"coin": "AVAX", "szi": "1", "entryPx": "10"}
     assert s.unprotected(A) == ["AVAX", COIN]
@@ -256,3 +261,50 @@ def test_one_name_one_dex():
     for bad in ("a:b:SHAU", ":SHAU", "SHAU:", ":", "", None, 7):
         with pytest.raises(ValueError):
             RL.dex_of(bad)
+
+
+def _now_ms(s) -> int:
+    return int(s.clock_.t * 1000)
+
+
+@pytest.mark.parametrize("seen", ("its opening fill", "its hourly funding"))
+def test_a_builder_s_position_opened_elsewhere_pauses_new_entries_on_every_market(s, seen):
+    """Codex adversarial review of c10fa18a: no read names every dex, and nothing of it here — a position opened in
+    Hyperliquid's app is found by the account's latest fills (its opening) or its funding of the last hours (paid every
+    hour while it lives), and pauses new entries on every market, at the press as before the entry leaves."""
+    s.hl_.position, s.hl_.entry = D("1"), D("10.5")                # on scpe, without a stop, nothing of it here
+    at = _now_ms(s) - (60_000 if seen == "its opening fill" else 3_000_000)
+    if seen == "its opening fill":
+        s.hl_.latest = [{"coin": COIN, "time": at, "side": "B", "sz": "1", "px": "10.5"}]
+    else:
+        s.hl_.funded = [{"time": at, "delta": {"type": "funding", "coin": COIN, "usdc": "-0.01", "szi": "1"}}]
+    assert s.unprotected(A) == [COIN]
+    assert play(s, "enter", coin="AVAX") == (409, {"say": RL.PAUSED}) and s.hl_.sent == []
+
+
+def test_a_builder_s_position_opened_while_an_entry_goes_is_seen_before_it_leaves(s):
+    entry_still = s.desk.entry_still
+
+    def opened_elsewhere(coin, quote):
+        #: ANOTHER BUILDER'S POSITION WITHOUT A STOP, OPENED IN HYPERLIQUID'S APP WHILE THE DESK REPLAYS ITS CHECKS
+        s.hl_.elsewhere = {"coin": "test:ABC", "szi": "1", "entryPx": "1"}
+        s.hl_.latest = [{"coin": "test:ABC", "time": _now_ms(s), "side": "B", "sz": "1", "px": "1"}]
+        return entry_still(coin, quote)
+    s.desk.entry_still = opened_elsewhere
+    assert play(s, "enter")[1]["say"] == RL.PAUSED
+    assert kinds(s) == ["order/positionTpsl", "cancel", "cancel"] and s.hl_.position == 0 and s.hl_.wrong == []
+
+
+@pytest.mark.parametrize("cut", ("fills", "funding"))
+def test_a_discovery_cut_short_is_never_not_paused(s, cut):
+    """Hyperliquid's latest fills are 2000 at most, its funding 500 a page: a read full to its cap that does not reach
+    back over the hours read may miss a dex — unread, never « not paused »: entries refused, nothing sent."""
+    t = _now_ms(s)
+    if cut == "fills":
+        s.hl_.latest = [{"coin": "AVAX", "time": t - i, "side": "B", "sz": "1", "px": "10"} for i in range(2000)]
+    else:
+        s.hl_.funded = [{"time": t - 1000 - i, "delta": {"type": "funding", "coin": "AVAX", "usdc": "0", "szi": "1"}}
+                        for i in range(500)]
+    with pytest.raises(OSError):
+        s.unprotected(A)
+    assert play(s, "enter", coin="AVAX")[0] == 502 and s.hl_.sent == []

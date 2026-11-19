@@ -1173,8 +1173,10 @@ class Desk:
         #: ITS POSITION AND ORDERS READ AT ONCE, EACH ONCE FOR THE WHOLE VIEW (L3 + L4 scene, 2026-11-18: read three
         #: times, one after another — the block's, the position's, the pause's)
         #: AFTER A GESTURE, ITS LAST READ-BACK (`Trading.reading`): the position and orders its relay read after its send
+        #: WITH THE PAUSE'S FIRST READS (lot H3, `Trading.pause_reads`): a view's browser asked them in its first round
         with self.trading.reading(account):
-            self.trading._read([margin.state_query(account, coin), margin.orders_query(account, coin)])()
+            self.trading._read([margin.state_query(account, coin), margin.orders_query(account, coin)] + (
+                self.trading.pause_reads(account) if self.trading.enabled(account) else []))()
             return self._signed_asset_read(coin, account)
 
     def _signed_asset_read(self, coin, account) -> dict:

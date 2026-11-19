@@ -57,8 +57,8 @@ GETS = (AGENT_PATH, PREPARED_PATH, NOSTOP_PATH)
 POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH, NOSTOP_PATH)
 #: WHAT A SESSION'S PAGE READS OF ITS OWN ACCOUNT AT HYPERLIQUID FOR ITS VIEW (lot L5; mandate §4.3), at most this many
 SHOWN = ("clearinghouseState", "frontendOpenOrders", "userAbstraction", "spotClearinghouseState", "orderStatus",
-         "userFillsByTime")
-MAX_SHOWN = 16
+         "userFillsByTime", "userFunding")
+MAX_SHOWN = 24
 _ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 #: A PREPARED ACTION'S LIFE AND ITS `expiresAfter`: 25 s from its preparation — under the signer's 30 s, five seconds
 #: left for a browser's clock behind ours
@@ -80,6 +80,10 @@ ONE_AT_A_TIME = "One order at a time"
 HIP3_FIRST, HIP3_STEP = 110_000, 10_000
 #: A DEX MAY TAKE ANY QUOTE TOKEN AS COLLATERAL (HIP-3): the ticket's risk and margin are in dollars — USDC's only
 NOT_USDC = "Not traded here: its collateral is not USDC"
+#: A BUILDER'S POSITION OPENED ELSEWHERE (Codex adversarial review of c10fa18a; no read names every dex): its dex found by
+#: the account's fills since the hour three hours back — its opening — or its funding since then, paid every hour while
+#: it lives. A read full to Hyperliquid's cap (2000 fills, 500 funding rows) may miss one: unread, never « not paused »
+SEEN_MS, HOUR_MS, FILLS_CAP, FUNDING_CAP = 3 * 3_600_000, 3_600_000, 2000, 500
 _log = logging.getLogger(__name__)
 #: HYPERLIQUID'S READS OF ONE STEP, SENT TOGETHER (measured 2026-11-18: ≈ 260 ms a read from Europe, four in a row a step)
 _READS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="hl-read")
@@ -107,6 +111,12 @@ def dex_of(coin) -> str:
 def _on(dex: str) -> dict:
     """A read of the account on `dex`: Hyperliquid's own unnamed (its body unchanged), a builder's named."""
     return {"dex": dex} if dex else {}
+
+
+def _books(account: str, dexes) -> list:
+    """The account's state and orders on each of `dexes`."""
+    return [{"type": kind, "user": account, **_on(d)} for d in dexes for kind in ("clearinghouseState",
+                                                                                   "frontendOpenOrders")]
 
 
 def network(environ=None) -> "str | None":
@@ -733,13 +743,28 @@ class Trading:
         with self._tagged("pause"):
             return PAUSED if self.unprotected(account) else ""
 
+    def pause_reads(self, account: str) -> list:
+        """WHAT THE PAUSE READS FIRST (`unprotected`): the account's fills and funding since the hour `SEEN_MS` back — the
+        hour, not the instant: the same bodies across a view's rounds (`shown`), asked with its first ones —, then its
+        state and orders on Hyperliquid's own dex and each builder's it trades here."""
+        since = self._ms() // HOUR_MS * HOUR_MS - SEEN_MS
+        return [{"type": "userFillsByTime", "user": account, "startTime": since},
+                {"type": "userFunding", "user": account, "startTime": since}] + _books(
+            account, ["", *self._state(account).dexes()])
+
     def unprotected(self, account: str) -> list:
         """THE MARKETS WHOSE POSITION NO ACTIVE STOP PROTECTS (`paused`'s rule; `protections`, §6.5 — the view's own),
         read now — the reads of a step's facts, made once in a request (`reading`). A read that fails raises."""
-        #: ON HYPERLIQUID'S OWN DEX AND EACH BUILDER'S THE ACCOUNT TRADES HERE (lot H3): no read names every dex
-        dexes = [""] + self._state(account).dexes()
-        got = self._read([{"type": kind, "user": account, **_on(d)} for d in dexes
-                          for kind in ("clearinghouseState", "frontendOpenOrders")])()
+        #: ON HYPERLIQUID'S OWN DEX, EACH BUILDER'S THE ACCOUNT TRADES HERE (lot H3) AND EACH ITS LATEST FILLS OR FUNDING
+        #: NAME (`SEEN_MS`) — read together, a dex found only by them read after
+        got = self._read(self.pause_reads(account))()
+        fills, funding, got = got[0], got[1], got[2:]
+        if len(fills) >= FILLS_CAP or len(funding) >= FUNDING_CAP:
+            raise OSError("the account's dexes not all read")
+        coins = {x.get("coin") for x in fills} | {(x.get("delta") or {}).get("coin") for x in funding}
+        found = sorted({c.split(":")[0] for c in coins if isinstance(c, str) and ":" in c}
+                       - {"", *self._state(account).dexes()})
+        got += self._read(_books(account, found))() if found else []
         held, book = {}, []
         for account_state, orders in zip(got[::2], got[1::2]):
             held.update((r["position"]["coin"], D(str(r["position"]["szi"])))
