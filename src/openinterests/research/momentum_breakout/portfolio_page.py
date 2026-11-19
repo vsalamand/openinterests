@@ -644,12 +644,12 @@ def signed_numbers(signed: dict) -> list:
 def signed_book(root, address, net, book) -> tuple:
     """`(positions, orders)` OF A SIGNED ACCOUNT for `trades.positions_body`: each entry our relay placed and still keeps
     (`orders.state`) — its position as Hyperliquid holds it, the app's, never « Not managed »; its limit resting (the
-    book's `entries`, by the cloid its entry recorded), « Resting », or « Partly filled » beside its position. A DEX the
-    book did not read: its position loading, never none."""
+    book's `entries`, by the cloid its entry recorded), « Resting », or « Partly filled » beside its position; then every
+    other order resting there, « Not managed ». A DEX the book did not read: its position loading, never none."""
     from openinterests.orders import state
     from . import prepared
     entries, live = state.State(root, address, net).journaled()
-    held, orders = [], []
+    held, orders, ours = [], [], set()
     for rec in sorted((entries[k] for k in live), key=lambda r: int(r["at"])):
         coin = rec["coin"]
         dex = ((book or {}).get("dexes") or {}).get(coin.split(":")[0] if ":" in coin else "", {})
@@ -663,9 +663,15 @@ def signed_book(root, address, net, book) -> tuple:
         rest = next((o for o in (book or {}).get("entries") or () if rec.get("gtc")
                      and o.get("cloid") == (rec.get("cloids") or {}).get("entry")), None)
         if rest is not None:
+            ours.add(id(rest))
             qty = D(str(rec["qty"]))
             orders.append({"fiche": f, "qty": qty, "filled": qty - D(str(rest["sz"])), "px": D(str(rest["limitPx"])),
                            "state": prepared.PARTLY if pos is not None and pos["size"] else prepared.RESTING})
+    #: EVERY OTHER ORDER HYPERLIQUID STATES FOR THE ACCOUNT (Vincent, 2026-11-19: « y compris ceux passés sur
+    #: Hyperliquid »): « Not managed », oldest first — a protection (reduce-only) stays its position's Stop · Target
+    orders += [{"elsewhere": o, "state": prepared.RESTING}
+               for o in sorted((book or {}).get("entries") or (), key=lambda o: int(o.get("timestamp") or 0))
+               if id(o) not in ours]
     if book is not None and any(not d.get("read") for d in book["dexes"].values()):
         #: AN ORDERS' READ FAILED (Codex adversarial reviews of f647c6a1 and 7ae23e3c): the account's orders unknown,
         #: with a record of ours or without — loading, never « No open order »

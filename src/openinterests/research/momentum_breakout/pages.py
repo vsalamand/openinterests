@@ -1009,7 +1009,10 @@ def account_page(root, which: str, *, address, now_ms: int, trading=None, trade:
         numbers = pf.kept_numbers(root) + numbers
     with ui.account(address, lambda: profile.risk_steps(root)), \
             pf.scope(root, address, now_ms=now_ms, read=read, state=pf.entries_state(trading, address)):
-        book = trades.book(root, address, now_ms=now_ms, post=read) if which == "portfolio" else None
+        #: ON EACH BUILDER'S DEX THE ACCOUNT TRADES HERE TOO (lot H3): its positions and orders there read, never loading
+        from openinterests.orders import state
+        book = trades.book(root, address, dexes=state.State(root, address, net).dexes(), now_ms=now_ms,
+                           post=read) if which == "portfolio" else None
         held, orders = pf.signed_book(root, address, net, book) if book is not None else ([], ())
         #: THE MINUTE'S RENDERER, NOTHING OF THE TRADER'S FILES (no root): this account's book and records given
         files = trades.pages([], root=None, capture=None, marks={}, account=None, address=address, positions=held,
