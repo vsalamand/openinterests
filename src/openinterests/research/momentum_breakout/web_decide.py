@@ -920,7 +920,9 @@ class Desk:
         plan = profile.attach(self.service._momentum, recs.as_plan(m))
         short, stop = m["direction"] == "short", Decimal(m["stop"])
         #: NO RISK YET — none typed, no max loss set (R6 §2.2): its Risk line says « Set › »
-        out = {"rr": str(ui.rr_now(plan, price) or "—"), "no_risk": plan.get("risk_unset") == profile.NO_RISK}
+        #: ITS SIZE DECIMALS, for the Size sheet to round a size typed as the quote does (Vincent, 2026-11-19)
+        out = {"rr": str(ui.rr_now(plan, price) or "—"), "no_risk": plan.get("risk_unset") == profile.NO_RISK,
+               "szd": szd}
         #: THE RISK SHEET'S TWO AMOUNTS (Portfolio mandate rev. 3 §1.6): the Profile's — the risk of the size it gives
         #: unforced — and the max loss, the most a forced risk can be; a forced risk said so
         unforced = profile.attach(self.service._momentum, recs.as_plan({k: v for k, v in m.items()
