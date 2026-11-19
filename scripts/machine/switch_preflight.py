@@ -126,8 +126,8 @@ def check_flat(address: str, info) -> str:
 
 #: THE ACCOUNT MODES SERVED, AS `userAbstraction` NAMES THEM: those `orders/relay.py` `free()` reads its free margin in
 #: (unified: the spot USDC; standard: the perps `withdrawable`). Any other — portfolio margin, DEX abstraction, a value
-#: unknown — is refused: an unknown mode is never accepted.
-SERVED_MODES = {"unifiedAccount": "unified", "disabled": "standard", "default": "standard"}
+#: unknown — is refused: an unknown mode is never accepted. The relay's own list (`margin.SERVED_MODES`), never a copy.
+from openinterests.research.momentum_breakout.margin import SERVED_MODES  # noqa: E402
 
 
 def check_mode(address: str, info) -> str:

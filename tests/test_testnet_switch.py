@@ -86,6 +86,16 @@ def test_the_tunnel_carries_the_signer_s_port_and_every_session_unit_reads_one_f
     assert json.loads((SESSION / "operator.json").read_text()) == {"address": ADDRESS}
 
 
+def test_the_pages_that_sign_frame_the_signer_the_switch_serves():
+    """Lot L6's enforced policy (`momentum_breakout.policy.strict`) frames the origin the desk reads (`signer.origin`),
+    never a port written in the code: under the switch's settings, the tunnel's 8791 — the port the signer serves."""
+    from openinterests.orders import signer
+    from openinterests.research.momentum_breakout import policy
+    origin = signer.origin(P.read_settings(SESSION / "session.env"))
+    assert origin == "http://localhost:8791"
+    assert policy.strict("", origin).endswith("frame-src 'self' http://localhost:8791")
+
+
 def test_the_settings_file_holds_no_secret():
     text = (SESSION / "session.env").read_text()
     keys = set(P.read_settings(SESSION / "session.env"))
