@@ -92,6 +92,8 @@ def pill(side: "str | None") -> str:
 def side_of(word: "str | None", state: dict) -> "str | None":
     """THE HEADER'S WORD (§0septies.4; Vincent, 2026-11-10): an order without a position « Pending », as Markets says it;
     what Markets says of the market (`word`), else the asset's own trade's side."""
+    #: A SIGNED ACCOUNT'S BLOCK READ NOW SAYS IT ALONE (scene S-A rehearsal, 2026-11-19): never Markets' word of a minute ago
+    word = None if state.get("signed") else word
     return (ui.PENDING if word == ui.PENDING or (state.get("panel") == "prepared" and not state.get("is_strategy"))
             else word if word in ("Long", "Short")
             else _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
@@ -1535,6 +1537,9 @@ function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
 //: its History is not drawn over the marked one; the view, asked with the address (`kept`), draws it at once
 var OPENED=(function(){var u=new URLSearchParams(location.search);return u.get("closed")||u.get("trade");})();
 function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
+  //: THE TITLE'S WORD WITH THE BLOCK IT SAYS (scene S-A rehearsal, 2026-11-19: « Pending » left beside the name after
+  //: « Cancel order », « Long » after « Close position »): each view drawn draws it — none when it says none
+  if(j.pill!==undefined)pill(j.pill);
   var again=false;
   Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
     var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
@@ -2156,6 +2161,8 @@ var PANED=!document.querySelector("aside.lp[data-pane]")||!!window.oiPaneIn;
 window.oiPaneDone=function(){PANED=true;done();};
 function done(){if(!H0.hasAttribute("data-oi-view")&&PANED&&IDEAS&&H0.getAttribute("data-oi-part")==="wait")H0.removeAttribute("data-oi-part");}
 function frag(html){var t=document.createElement("template");t.innerHTML=html||"";return t.content;}
+function pill(html){var n=document.querySelector(".dh .name");if(!n)return;var o=n.querySelector(".pill");if(o)o.remove();
+  if(html)n.appendChild(frag(html));}
 //: THE IDEAS IN, AFTER THE TICKET (finding 1): their blur falls
 function ideasIn(){IDEAS=true;[].forEach.call(document.querySelectorAll(".oi-ideas"),function(e){e.classList.remove("oi-ideas");
   e.removeAttribute("aria-busy");e.removeAttribute("inert");});done();}
@@ -2165,7 +2172,6 @@ function unblur(){[].forEach.call(document.querySelectorAll(".oi-view"),function
 //: THE CHIP IN PLACE, ITS MENU WITH IT: a session's page listens to its wallet (`ui.LIVE_JS`, Codex on #1390, finding 1)
 function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWith(frag(j.chip));
   if(window.oiWatchMenu)window.oiWatchMenu();
-  var n=document.querySelector(".dh .name");if(n&&j.pill){var o=n.querySelector(".pill");if(o)o.remove();n.appendChild(frag(j.pill));}
   var g=document.querySelector(".dchart .sigl");if(g)g.remove();var dh=document.querySelector(".dchart .dh");
   if(dh&&j.signal)dh.after(frag(j.signal));
   var dg=document.querySelector(".dgrid");if(dg)dg.classList.toggle("hfirst",j.active==="History");

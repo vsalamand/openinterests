@@ -240,6 +240,45 @@ def test_close_position_says_closing_on_the_block_s_button_after_a_read_drawn_wh
     _toasted(p, "Closed")
 
 
+#: THE TITLE'S WORD BESIDE « AVAX-USD » (asset_page.pill): « Pending », « Long », « Short », or none
+PILL = "(() => { const x = document.querySelector('.dh .name .pill'); return x ? x.textContent : ''; })()"
+
+
+def _pill(p, word, timeout=20000):
+    p.wait_for_function(f"{PILL} === {json.dumps(word)}", timeout=timeout)
+
+
+def test_the_title_s_word_follows_the_block_in_place_pending_long_and_none(stack, browser):
+    """Scene S-A rehearsal, 2026-11-19: « PENDING » beside « AVAX-USD » stayed after « Cancel order » succeeded, « LONG »
+    after « Close position » — the title drawn at the page's load only. Each view drawn in place draws its word too:
+    « Pending » with the order on the book, none once cancelled, « Long » with the position, none once closed."""
+    p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    assert p.evaluate(PILL) == ""
+    p.evaluate("window.__same = 1")
+    p.click(GO)
+    _head(p, "Long · order on the book")
+    _pill(p, "Pending")
+    p.click('#oiprep [data-go="cancel-order"]')
+    p.wait_for_function(PLACE + "()", timeout=30000)
+    _pill(p, "")
+    from openinterests.research import manual
+    from openinterests.research.momentum_breakout import account_files as af
+    from tests.test_orders_enable_journey import B
+    with af.account(B):
+        manual.save_draft(stack.root, "AVAX", {"kind": "market", "stop": "10", "target": "12"}, now_ms=int(time.time() * 1000))
+    p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long")
+    _pill(p, "Long")
+    p.click('#oiprep [data-go="close"]')
+    p.click(".wz .cl")
+    _toasted(p, "Closed")
+    _pill(p, "")
+    assert p.evaluate("window.__same") == 1                                                  # in place, never reloaded
+
+
 def test_a_position_without_a_stop_is_said_on_every_page_its_set_stop_leading_to_it(stack, browser):
     """UX-B1 10c: « AVAX position has no stop » under the top bar of every page while it lasts, « Set stop » leading to
     the position's page, its stop's window open; on that page the banner without its button (« Set stop › » is on

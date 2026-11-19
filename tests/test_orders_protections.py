@@ -181,3 +181,13 @@ def test_an_entry_s_record_keeps_its_stop_s_cloid_and_set_stop_the_new_one(t):  
     assert run(t, "stop", price="9.5") == (200, {"done": True, "say": "Stop set"})
     (stop,) = [o["c"] for o in t.hl_.resting.values() if o.get("tpsl") == "sl"]
     assert ST.State(t.root, A, "testnet").opened("AVAX")["stop_cloid"] == stop
+
+
+def test_a_signed_block_s_title_word_is_its_own_never_markets_word_of_a_minute_ago():
+    """Scene S-A rehearsal, 2026-11-19: the title's word of a signed account's block is the block's, read now — Markets'
+    word written a minute ago (« Pending » for an order since cancelled) never overrides it."""
+    from openinterests.research.momentum_breakout import asset_page, ui
+    assert asset_page.side_of(ui.PENDING, {"signed": True, "panel": "prepare"}) is None
+    assert asset_page.side_of(ui.PENDING, {"signed": True, "panel": "prepared", "on_book": True}) == ui.PENDING
+    assert asset_page.side_of("Long", {"signed": True, "panel": "prepare"}) is None
+    assert asset_page.side_of(ui.PENDING, {"panel": "prepare"}) == ui.PENDING              # the trader's: today's
