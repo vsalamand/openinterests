@@ -236,6 +236,21 @@ def test_its_free_margin_is_its_dex_s_or_the_unified_balance(s, unified):
     assert s.free(A) == D("70.0" if unified else "900.0")
 
 
+@pytest.mark.parametrize("mode", ("portfolioMargin", "dexAbstraction", None, "", "unknownMode"))
+def test_a_mode_not_served_is_refused_on_a_builder_s_dex_too(s, mode):
+    """The account's mode decides on every dex (`margin.free_margin`, #1429 rebased on H3): a mode not served is refused
+    on a builder's as on Hyperliquid's own — never its dex's `withdrawable` read as a standard account's, never 0."""
+    s.hl_.withdrawable, s.hl_.main, s.hl_.mode, s.hl_.spot = "40.0", "900.0", mode, "70.0"
+    for coin in (COIN, ""):
+        with pytest.raises(ValueError):
+            s.free(A, coin)
+
+
+def test_a_standard_account_reads_its_builder_s_dex_own_balance(s):
+    s.hl_.withdrawable, s.hl_.main, s.hl_.mode, s.hl_.spot = "40.0", "900.0", "disabled", "70.0"
+    assert (s.free(A, COIN), s.free(A)) == (D("40.0"), D("900.0"))
+
+
 def test_a_dex_whose_collateral_is_not_usdc_is_not_entered_its_exits_stay(s):
     """A dex may take any quote token as collateral (HIP-3); the ticket's risk and margin are in dollars: no entry, its free
     margin never computed in another token — Close and the gestures of a position stay."""

@@ -314,3 +314,12 @@ def test_the_free_margin_is_read_as_the_account_s_mode_states_it(s, unified):
     s.hl_.mode = "portfolioMargin"
     with pytest.raises(ValueError):
         s.free(A)
+
+
+@pytest.mark.parametrize("mode", ["dexAbstraction", "unknownMode", None, "", 0])
+def test_a_mode_not_served_is_refused_never_read_as_standard(s, mode):
+    """Beta Mainnet mandate §8: « DEX abstraction », discontinued, and any answer that is no mode served, refused as
+    portfolio margin is (the switch preflight's `check_mode`, PR #1426) — its perps `withdrawable` never taken."""
+    s.hl_.mode, s.hl_.withdrawable = mode, "12.5"
+    with pytest.raises(ValueError):
+        s.free(A)
