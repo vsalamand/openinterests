@@ -138,6 +138,17 @@ case "${1:-}" in
     #: opened between the preflight and this stop puts everything back
     "$SYSTEMCTL" disable --quiet --now "$WATCH.timer" || true
     "$SYSTEMCTL" disable --quiet --now "$TRADER.service" || true
+    #: A STOP THAT FAILED LEAVES A PROCESS ABLE TO SEND AN ORDER once the desk opens the signed path (Codex review of
+    #: a10e4ef7): both read stopped — inactive or failed, nothing else — or nothing is installed
+    for u in "$WATCH.timer" "$TRADER.service"; do
+      st=$("$SYSTEMCTL" is-active "$u" || true)
+      case "$st" in
+        inactive|failed) ;;
+        *) restore_trader abort
+           mv "$BEFORE" "$BEFORE.aborted-$(date -u +%Y%m%dT%H%M%SZ)"
+           refuse "$u did not stop (reads ${st:-nothing}); the trader is as it was, nothing installed" ;;
+      esac
+    done
     if ! "$PY" "$OI_HOME/scripts/machine/switch_preflight.py" --only flat --root "$MOMENTUM" --deploy "$OI_HOME/deploy"; then
       restore_trader abort
       mv "$BEFORE" "$BEFORE.aborted-$(date -u +%Y%m%dT%H%M%SZ)"

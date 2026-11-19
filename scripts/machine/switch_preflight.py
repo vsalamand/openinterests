@@ -100,14 +100,23 @@ def check_operator(address: str, root: Path) -> str:
     return f"{address}, the trader's account; {there.name} to be written"
 
 
+def _listed(got, what: str) -> list:
+    """A list as Hyperliquid answers it — anything else unread: UNKNOWN IS NEVER FLAT (Codex review of a10e4ef7)."""
+    if not isinstance(got, list):
+        raise Refused(f"{what} unread ({type(got).__name__}): the account is not known to be flat")
+    return got
+
+
 def check_flat(address: str, info) -> str:
-    dexes = [""] + [d["name"] for d in info({"type": "perpDexs"}) or () if isinstance(d, dict) and d.get("name")]
+    dexes = [""] + [d["name"] for d in _listed(info({"type": "perpDexs"}), "perpDexs")
+                    if isinstance(d, dict) and d.get("name")]
     held, resting = [], []
     for dex in dexes:
         state = info({"type": "clearinghouseState", "user": address, "dex": dex})
-        held += [p["position"]["coin"] for p in state.get("assetPositions") or ()
-                 if float(p["position"]["szi"]) != 0]
-        resting += [o.get("coin") for o in info({"type": "frontendOpenOrders", "user": address, "dex": dex}) or ()]
+        rows = _listed(state.get("assetPositions") if isinstance(state, dict) else None, f"clearinghouseState {dex!r}")
+        held += [p["position"]["coin"] for p in rows if float(p["position"]["szi"]) != 0]
+        resting += [o.get("coin") for o in _listed(info({"type": "frontendOpenOrders", "user": address, "dex": dex}),
+                                                   f"frontendOpenOrders {dex!r}")]
     if held or resting:
         raise Refused(f"positions {sorted(held)}, open orders {sorted(set(resting))} — close them first")
     return f"no position, no open order on {len(dexes)} perp dex(es)"
@@ -123,7 +132,7 @@ def check_unified(address: str, info) -> str:
 
 def check_agent(address: str, info, now_ms: int) -> str:
     from openinterests.account import agent as A
-    alive = [a for a in info({"type": "extraAgents", "user": address}) or ()
+    alive = [a for a in _listed(info({"type": "extraAgents", "user": address}), "extraAgents")
              if isinstance(a, dict) and (not isinstance(a.get("validUntil"), int) or a["validUntil"] > now_ms)]
     names = [str(a.get("name") or "").split(" valid_until ", 1)[0] for a in alive]
     if A.NAME in names:

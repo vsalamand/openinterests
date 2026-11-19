@@ -179,6 +179,27 @@ def test_flat_reads_every_perp_dex_and_refuses_a_hip3_position_or_any_order():
     assert P.check_flat(ADDRESS, Info(positions={"": [("BTC", "0.0")]}))
 
 
+@pytest.mark.parametrize("answer", [
+    {"perpDexs": None}, {"perpDexs": {"name": "xyz"}},
+    {"clearinghouseState": {}}, {"clearinghouseState": None}, {"clearinghouseState": {"assetPositions": None}},
+    {"frontendOpenOrders": None}, {"frontendOpenOrders": {}},
+])
+def test_an_incomplete_answer_is_never_read_flat(answer):
+    """Codex review of a10e4ef7: UNKNOWN is never FLAT — a missing field or another shape is refused, never « nothing »."""
+    info = Info()
+
+    def partial(body):
+        return answer[body["type"]] if body["type"] in answer else info(body)
+    with pytest.raises(P.Refused):
+        P.check_flat(ADDRESS, partial)
+
+
+@pytest.mark.parametrize("agents", [None, {}, "x"])
+def test_an_unread_agent_list_is_refused(agents):
+    with pytest.raises(P.Refused):
+        P.check_agent(ADDRESS, Info(agents=agents), NOW_MS)
+
+
 def test_unified_only():
     assert P.check_unified(ADDRESS, Info()) == "unifiedAccount"
     for mode in ("disabled", "default", "portfolioMargin", None):
@@ -292,7 +313,10 @@ if verb in ("is-enabled", "is-active"):
 for u in units:
     if verb == "disable": put(u, "is-enabled", "disabled")
     if verb == "enable": put(u, "is-enabled", "enabled")
-    if verb in ("stop",) or (verb == "disable" and "--now" in args): put(u, "is-active", "inactive")
+    if (verb in ("stop",) or (verb == "disable" and "--now" in args)) and u != os.environ.get("FAKE_STUCK"):
+        put(u, "is-active", "inactive")
+    if u == os.environ.get("FAKE_STUCK") and verb in ("stop", "disable"):
+        sys.exit(1)
     if verb in ("start", "restart") or (verb == "enable" and "--now" in args): put(u, "is-active", "active")
 '''
 
@@ -417,6 +441,16 @@ def test_a_position_opened_before_the_trader_stopped_puts_it_back(box):
     assert _installed(box) == [] and not (box.path / "var-lib/momentum-breakout/operator.json").exists()
     assert box.unit("openinterests-momentum-trader.service", "is-active") == "active"
     assert box.unit("openinterests-momentum-watch.timer", "is-enabled") == "enabled"
+
+
+@pytest.mark.parametrize("stuck", ["openinterests-momentum-trader.service", "openinterests-momentum-watch.timer"])
+def test_a_trader_that_does_not_stop_stops_the_switch(box, stuck):
+    """Codex review of a10e4ef7: a stop that fails leaves a process able to send an order once the desk opens the
+    signed path — the switch is refused before anything is installed, the trader as it was."""
+    done = box.run("apply", FAKE_STUCK=stuck)
+    assert done.returncode == 1 and "did not stop" in done.stderr
+    assert _installed(box) == [] and not (box.path / "var-lib/momentum-breakout/operator.json").exists()
+    assert box.unit("openinterests-momentum-trader.service", "is-enabled") == "enabled"
 
 
 def test_rollback_puts_every_unit_and_the_trader_back(box):
