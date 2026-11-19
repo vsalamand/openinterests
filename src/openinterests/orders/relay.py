@@ -179,6 +179,9 @@ class Trading:
         #: an entry's value (`scripts/wallet/serve_local.py`: Vincent's GO, $20 an order), none in the product
         self.desk, self.cap_usd, self._meta = desk, cap_usd, None
         self._preps, self._approvals, self._lock, self._kept = {}, {}, threading.Lock(), {}
+        #: ONE APPROVAL AT A TIME, sent, read back and recorded (Codex adversarial review of 2d64fcdc: a « Renew » of
+        #: another session landing inside a « Disable trading » left its new agent approved and unrecorded)
+        self._approving = threading.Lock()
         #: EACH SESSION'S AGENT AS ITS SIGNER REGISTERED IT (`REGISTER_PATH`), until its approval asks it, five minutes
         self._registered = {}
         #: A REQUEST'S READS, KEPT FOR THAT REQUEST ONLY (`reading`) and forgotten at each send
@@ -423,6 +426,10 @@ class Trading:
     def _approve(self, a, key, account, body, own) -> tuple:
         if a is None or a["key"] != key or a["end"] <= self._ms():
             return 409, {"say": "Refused."}, []
+        with self._approving:
+            return self._approved(a, account, body, own)
+
+    def _approved(self, a, account, body, own) -> tuple:
         sig = A.split(body.get("signature"))
         if self._recover_typed(a["typed"], sig) != account:
             return 401, {"say": "Not signed by this account."}, []

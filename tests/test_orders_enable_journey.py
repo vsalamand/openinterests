@@ -518,6 +518,8 @@ def test_the_pages_that_sign_run_under_their_policy_and_disable_trading_ends_all
                 "Sign out", "Withdraw on Hyperliquid ↗"):
         assert row in text
     assert p.evaluate("window.__csp") == [] and said == []
+    if os.environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{os.environ['OI_SHOTS']}/12-settings-1280.png")
     stack.hl.sent.clear()
     p.click("[data-oi-disable]")
     p.wait_for_selector("[data-oi-connect]", timeout=15000)

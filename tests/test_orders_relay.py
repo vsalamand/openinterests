@@ -472,6 +472,39 @@ def test_disable_trading_replaces_the_agent_by_an_address_no_key_exists_for(t):
     assert call(t, RL.DISABLE_PATH, {})[1]["typed"]["message"]["agentAddress"] != burner
 
 
+def test_a_renewal_of_another_session_waits_for_disable_trading_to_end(t):
+    """Codex adversarial review of 2d64fcdc: A's second browser renews while A's first disables — the renewal is sent
+    only once the disable has been read back and recorded: the agent recorded is the renewed one, listed."""
+    import threading
+    enable(t)
+    off = call(t, RL.DISABLE_PATH, {})[1]
+    t.typed_signed[(repr(off["typed"]), "0xb")] = A
+    register(t, who="A2", agent="0x" + "d4" * 20)
+    on = call(t, RL.APPROVAL_PATH, {}, who="A2")[1]
+    t.typed_signed[(repr(on["typed"]), "0xc")] = A
+    inside, go, exchange, order = threading.Event(), threading.Event(), t.hl_.exchange, []
+
+    def held(payload):
+        order.append(payload["action"]["agentAddress"])
+        if len(order) == 1:
+            inside.set()
+            go.wait(5)
+        return exchange(payload)
+    t.hl_.exchange = held
+    first = threading.Thread(target=call, args=(t, RL.APPROVE_PATH, {"id": off["id"], "signature": _sig(11)}))
+    first.start()
+    inside.wait(5)
+    second = threading.Thread(target=call, args=(t, RL.APPROVE_PATH, {"id": on["id"], "signature": _sig(12)}),
+                              kwargs={"who": "A2"})
+    second.start()
+    second.join(0.3)
+    assert second.is_alive() and len(order) == 1                 # the renewal waits for the disable to end
+    go.set()
+    first.join(5)
+    second.join(5)
+    assert ST.State(t.root, A, "testnet").agent()["address"] == "0x" + "d4" * 20 == t.hl_.agents[0]["address"]
+
+
 @pytest.mark.parametrize("case", ("refused", "lost unlisted", "another session"))
 def test_disable_trading_not_applied_keeps_the_agent_as_it_is(t, case):
     enable(t)
