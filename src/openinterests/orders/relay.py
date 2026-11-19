@@ -58,7 +58,7 @@ POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH, N
 #: WHAT A SESSION'S PAGE READS OF ITS OWN ACCOUNT AT HYPERLIQUID FOR ITS VIEW (lot L5; mandate §4.3), at most this many
 SHOWN = ("clearinghouseState", "frontendOpenOrders", "userAbstraction", "spotClearinghouseState", "orderStatus",
          "userFillsByTime", "userFunding")
-MAX_SHOWN = 24
+MAX_SHOWN = 48
 _ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 #: A PREPARED ACTION'S LIFE AND ITS `expiresAfter`: 25 s from its preparation — under the signer's 30 s, five seconds
 #: left for a browser's clock behind ours
@@ -84,6 +84,9 @@ NOT_USDC = "Not traded here: its collateral is not USDC"
 #: the account's fills since the hour three hours back — its opening — or its funding since then, paid every hour while
 #: it lives. A read full to Hyperliquid's cap (2000 fills, 500 funding rows) may miss one: unread, never « not paused »
 SEEN_MS, HOUR_MS, FILLS_CAP, FUNDING_CAP = 3 * 3_600_000, 3_600_000, 2000, 500
+#: THE BUILDERS' DEXES THE PAUSE READS AT MOST (Codex adversarial re-pass on 9608f53a): two bodies each, within what a
+#: view's browser may give (MAX_SHOWN) beside its asset's own; more, `Unseen`
+DEXES_READ = 16
 _log = logging.getLogger(__name__)
 #: HYPERLIQUID'S READS OF ONE STEP, SENT TOGETHER (measured 2026-11-18: ≈ 260 ms a read from Europe, four in a row a step)
 _READS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="hl-read")
@@ -163,6 +166,11 @@ _stop = P.is_stop
 def _tp(o: dict) -> bool:
     """A TAKE-PROFIT RESTING: a reduce-only trigger of the « Take Profit » kind — the position's, or attached to a limit."""
     return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType", "")).startswith("Take Profit"))
+
+
+class Unseen(OSError):
+    """THE ACCOUNT'S DEXES NOT ALL READ (`unprotected`): a discovery cut short by Hyperliquid's caps, or more dexes than
+    DEXES_READ — its new entries refused as on any read failed; a view still draws its position and gestures."""
 
 
 class Wanted(LookupError):
@@ -750,7 +758,7 @@ class Trading:
         since = self._ms() // HOUR_MS * HOUR_MS - SEEN_MS
         return [{"type": "userFillsByTime", "user": account, "startTime": since},
                 {"type": "userFunding", "user": account, "startTime": since}] + _books(
-            account, ["", *self._state(account).dexes()])
+            account, ["", *self._state(account).dexes()[:DEXES_READ]])
 
     def unprotected(self, account: str) -> list:
         """THE MARKETS WHOSE POSITION NO ACTIVE STOP PROTECTS (`paused`'s rule; `protections`, §6.5 — the view's own),
@@ -760,10 +768,12 @@ class Trading:
         got = self._read(self.pause_reads(account))()
         fills, funding, got = got[0], got[1], got[2:]
         if len(fills) >= FILLS_CAP or len(funding) >= FUNDING_CAP:
-            raise OSError("the account's dexes not all read")
+            raise Unseen("the account's fills or funding cut short")
         coins = {x.get("coin") for x in fills} | {(x.get("delta") or {}).get("coin") for x in funding}
         found = sorted({c.split(":")[0] for c in coins if isinstance(c, str) and ":" in c}
                        - {"", *self._state(account).dexes()})
+        if len(self._state(account).dexes()) + len(found) > DEXES_READ:
+            raise Unseen(f"more than {DEXES_READ} dexes")
         got += self._read(_books(account, found))() if found else []
         held, book = {}, []
         for account_state, orders in zip(got[::2], got[1::2]):

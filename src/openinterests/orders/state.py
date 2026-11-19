@@ -160,12 +160,13 @@ class State:
             self._save(doc)
 
     def dexes(self) -> list:
-        """THE BUILDERS' DEXES THIS ACCOUNT TRADES HERE (lot H3): those of its sequence, of what its entries opened, of its
-        entries journaled — where the pause of its new entries reads its positions, no read naming every dex."""
+        """THE BUILDERS' DEXES THIS ACCOUNT TRADES HERE NOW (lot H3): those of its sequence and of what its entries opened
+        and keep — where the pause of its new entries reads its positions, no read naming every dex; a position anywhere
+        else is found by its fills or its funding (`relay.Trading.unprotected`). Never its history: it only grows
+        (Codex adversarial re-pass on 9608f53a)."""
         with _LOCK:
             doc = self._load()
-        coins = set(doc.get("opened") or ()) | {(doc.get("sequence") or {}).get("coin")} | {
-            r.get("coin") for r in (doc.get("journal") or {}).values() if isinstance(r, dict)}
+        coins = set(doc.get("opened") or ()) | {(doc.get("sequence") or {}).get("coin")}
         return sorted({c.split(":")[0] for c in coins if isinstance(c, str) and ":" in c})
 
     def journaled(self) -> tuple:

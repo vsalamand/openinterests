@@ -198,8 +198,9 @@ def test_a_limit_on_the_book_modified_then_cancelled_and_set_stop_on_its_id(s):
     assert play(s, "modify", key="entry", price="10.25")[1]["say"] == "Order updated"
     assert play(s, "cancel") == (200, {"done": True, "say": "Cancelled"})
     assert s.hl_.resting == {} and s.hl_.position == 0
-    #: A POSITION WITHOUT A STOP ON ITS DEX: new entries paused on every market; « Set stop » on its id
+    #: A POSITION WITHOUT A STOP ON ITS DEX, OPENED SINCE (its fill): new entries paused on every market; « Set stop »
     s.hl_.position, s.hl_.entry = D("1"), D("10.5")
+    s.hl_.latest = [{"coin": COIN, "time": _now_ms(s), "side": "B", "sz": "1", "px": "10.5"}]
     s.desk = Desk()
     assert s.unprotected(A) == [COIN]
     assert play(s, "enter", coin="AVAX")[1]["say"] == RL.PAUSED
@@ -305,6 +306,22 @@ def test_a_discovery_cut_short_is_never_not_paused(s, cut):
     else:
         s.hl_.funded = [{"time": t - 1000 - i, "delta": {"type": "funding", "coin": "AVAX", "usdc": "0", "szi": "1"}}
                         for i in range(500)]
-    with pytest.raises(OSError):
+    with pytest.raises(RL.Unseen):
+        s.unprotected(A)
+    assert play(s, "enter", coin="AVAX")[0] == 502 and s.hl_.sent == []
+
+
+def test_the_dexes_read_stay_within_what_a_view_s_browser_may_give(s):
+    """Codex adversarial re-pass on 9608f53a: the pause reads two bodies a dex, a view's browser gives at most MAX_SHOWN —
+    DEXES_READ builder dexes at most, read whole; one more, the account's dexes are not all read (`Unseen`): its new
+    entries refused, never a view refused."""
+    t, names = _now_ms(s), [f"d{i}" for i in range(RL.DEXES_READ)]
+    s.hl_.latest = [{"coin": f"{d}:X", "time": t, "side": "B", "sz": "1", "px": "1"} for d in names]
+    bodies = s.pause_reads(A) + RL._books(A, names)
+    assert len(bodies) + 8 <= RL.MAX_SHOWN                         # with an asset's own reads
+    with s.shown(A, [[b, s.hl_.info(b)] for b in bodies]) as got:
+        assert s.unprotected(A) == [] and got["wanted"] == []
+    s.hl_.latest.append({"coin": "d99:X", "time": t, "side": "B", "sz": "1", "px": "1"})
+    with pytest.raises(RL.Unseen):
         s.unprotected(A)
     assert play(s, "enter", coin="AVAX")[0] == 502 and s.hl_.sent == []

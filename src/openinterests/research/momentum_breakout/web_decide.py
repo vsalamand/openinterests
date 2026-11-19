@@ -47,7 +47,7 @@ import secrets
 import threading
 import time
 import uuid
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -1137,13 +1137,16 @@ class Desk:
         — found flat, its stop triggered is said (Codex's review of 7c09d8e8). The trader's: today's view."""
         if not self._signed():
             return self.asset_view(coin, **kept)
-        from openinterests.orders.relay import Wanted
+        from openinterests.orders.relay import Unseen, Wanted
         account = self._account()
         with self.trading.shown(account, reads) as got:
             got["held"] = held
             try:
                 out = self.asset_view(coin, **kept)
-                out["nostop"] = self.trading.unprotected(account) if self.trading.enabled(account) else []
+                #: THE ACCOUNT'S DEXES NOT ALL READ (`Unseen`; Codex adversarial re-pass on 9608f53a): the view drawn,
+                #: its position's gestures with it — the banner as it was
+                with suppress(Unseen):
+                    out["nostop"] = self.trading.unprotected(account) if self.trading.enabled(account) else []
             except Wanted:
                 out = {}
         return self.trading.said(got, out)
@@ -1217,9 +1220,18 @@ class Desk:
             out.update({"said": said} if said else {})
         if not out.get("not_traded") and not self.trading.enabled(account):
             out["why"] = asset_page.ENABLE
-        elif not out.get("not_traded") and self.trading.paused(account):
+        elif not out.get("not_traded") and self._paused_or_unseen(account):
             out["why"] = asset_page.PAUSED                  # UX-B1 10: a position without a stop, on any market
         return out
+
+    def _paused_or_unseen(self, account) -> bool:
+        """THE TICKET'S PAUSE: a position without a stop on any market — or the account's dexes not all read (`Unseen`,
+        Codex adversarial re-pass on 9608f53a): paused as its press would be refused, never a view refused."""
+        from openinterests.orders.relay import Unseen
+        try:
+            return bool(self.trading.paused(account))
+        except Unseen:
+            return True
 
     def _signed_net(self, account, coin, hl, opened, pos) -> dict:
         """A SIGNED POSITION'S FEES AND FUNDING SO FAR (scene S-A rehearsal, 2026-11-19: « unknown » on an open position;

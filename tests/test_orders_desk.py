@@ -360,3 +360,13 @@ def test_a_builder_s_market_its_ticket_on_its_dex_s_margin_and_cap_its_position_
     assert 'data-go="close">Close position</button>' in v["panel"] and 'data-menu="stop"' in v["panel"]
     assert {"type": "frontendOpenOrders", "user": B, "dex": DEX} in s.hl.reads
     assert "New orders paused" not in v["panel"]
+    #: THE ACCOUNT'S DEXES NOT ALL READ (2000 fills in the hours read; Codex adversarial re-pass on 9608f53a): its position
+    #: and its gestures still drawn, as its browser reads it; flat, its new entries paused — never a view refused
+    from tests.test_orders_protections import _browser
+    now, s.info_ = int(s.desk.clock() * 1000), s.hl.info
+    s.hl.latest = [{"coin": "AVAX", "time": now - i, "side": "B", "sz": "1", "px": "10"} for i in range(2000)]
+    v = _browser(s, s.desk.shown_view, COIN)[0]
+    assert 'data-go="close">Close position</button>' in v["panel"] and "nostop" not in v
+    s.hl.position, s.hl.resting = D(0), {}
+    assert '<button type="button" class="go" disabled>New orders paused</button>' in _as_b(
+        s, s.desk.asset_view, COIN)["panel"]
