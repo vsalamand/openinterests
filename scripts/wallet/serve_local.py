@@ -140,8 +140,20 @@ def proposed_prices(root, port: int) -> int:
     from http.server import ThreadingHTTPServer
     from openinterests.orders import relay
     from openinterests.research.strategies import editor as ed, manual_assist
-    api = ed.handler(ed.Editor(Path(root)), assisted=manual_assist.assisted(Path(root), post=relay.Hyperliquid("testnet").info))
-    server = ThreadingHTTPServer(("127.0.0.1", port), api)
+    editor = ed.handler(ed.Editor(Path(root)), assisted=manual_assist.assisted(Path(root),
+                                                                           post=relay.Hyperliquid("testnet").info))
+
+    class Assisted(editor):
+        """THAT ROUTE ALONE (Codex code review of f4a1bb54): every other answered as without an editor — 502, the
+        dashboard then serving the scene's own Strategies pages, rendered at start (`prepare`)."""
+        def do_GET(self):
+            self._send(502, {"say": "The strategy editor is not running."})
+
+        def do_POST(self):
+            if self.path.split("?")[0] != "/api/strategies/assisted":
+                return self.do_GET()
+            return super().do_POST()
+    server = ThreadingHTTPServer(("127.0.0.1", port), Assisted)
     threading.Thread(target=server.serve_forever, name="proposed-prices", daemon=True).start()
     return port
 

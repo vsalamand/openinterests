@@ -465,3 +465,25 @@ def test_the_trading_scene_runs_on_this_mac_s_clock_and_a_restart_keeps_each_acc
     for name in ("profile.json", "trading.json", "journal.json"):
         (acct / name).write_text("{}")
     assert {p.name for p in sl.keep(tmp_path / "data") if p.parent == acct} == {"profile.json", "trading.json"}
+
+
+def test_the_trading_scene_serves_the_proposed_prices_route_alone(tmp_path, monkeypatch):
+    """Scene S-A rehearsal, 2026-11-19: Stop and Target windows said « Not read » (no editor behind `/api/strategies/`).
+    The scene serves the editor's proposed prices route — and that route alone (Codex code review of f4a1bb54): every
+    other answered as without an editor, the dashboard then serving the scene's own Strategies pages."""
+    import http.client
+    import json as _json
+    monkeypatch.setenv("OI_ACCOUNT_MODE", "session")
+    monkeypatch.setenv("OI_SESSION_STORE", str(tmp_path / "account-sessions.json"))
+    sl = _serve_local()
+    desk = sl.trading_desk(tmp_path / "data")
+    port = sl.proposed_prices(desk.service._momentum, _free())
+
+    def ask(method, path):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request(method, path, body=_json.dumps({"coin": "AVAX", "unit": "4h"}) if method == "POST" else None,
+                  headers={"Content-Type": "application/json", "X-OI-Decide": "1"})
+        return c.getresponse().status
+    assert ask("POST", "/api/strategies/assisted") == 401                 # reached: the route asks its session
+    assert ask("GET", "/api/strategies/page?path=watchlist/library/") == 502
+    assert ask("POST", "/api/strategies/counts") == 502
