@@ -522,7 +522,12 @@ def test_the_pages_that_sign_run_under_their_policy_and_disable_trading_ends_all
         p.screenshot(path=f"{os.environ['OI_SHOTS']}/12-settings-1280.png")
     stack.hl.sent.clear()
     p.click("[data-oi-disable]")
+    #: ON MARKETS, NEVER SETTINGS AGAIN (scene S-A, Vincent 2026-11-19: « ça ouvre automatiquement la fenêtre de
+    #: connexion » — Settings is an account's page: a visitor's opens Connect by itself)
+    p.wait_for_url(stack.origin + "/markets/", timeout=15000)
     p.wait_for_selector("[data-oi-connect]", timeout=15000)
+    p.wait_for_timeout(1500)
+    assert not p.query_selector(".oiconn")
     assert _me(p) is None and ST.State(stack.root, B, "testnet").agent() is None
     [approve] = [x["action"] for x in stack.hl.sent]
     assert approve["type"] == "approveAgent" and approve["agentAddress"] != agent["address"]
