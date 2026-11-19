@@ -240,8 +240,12 @@ def book(root, address, *, coins=(), dexes=(), now_ms: int, post=None, funds=Fal
                 raise e1
             rows = [r["position"] for r in state.get("assetPositions") or ()]
         except Exception:                               # noqa: BLE001 — unread: said, never zero
-            if funds and mode is None:                  # nor a last figure the mode read now does not state (Codex
-                kept.pop(d, None)                       # adversarial re-pass on 2acea961)
+            #: NOR A LAST FIGURE THE MODE READ NOW DOES NOT STATE (Codex adversarial re-pass on 2acea961): the mode
+            #: unread or not served, or another than the one the figure was kept under — a unified account's spot USDC
+            #: never said as a standard one's perps margin, nor the reverse; a figure naming no mode, unknown (Codex
+            #: adversarial review of deea6ecd)
+            if funds and (mode is None or (kept.get(d) or {}).get("mode") != mg.SERVED_MODES[mode]):
+                kept.pop(d, None)
             k = kept.get(d) or {}
             out["dexes"][d] = {"read": False, "positions": False, "at_ms": k.get("at_ms"),
                                "usable": D(k["usable"]) if k.get("usable") is not None else None}
@@ -264,7 +268,7 @@ def book(root, address, *, coins=(), dexes=(), now_ms: int, post=None, funds=Fal
         #: AND WHAT WAS KEPT GONE when it is not (Codex adversarial review of e3ef38d0): Risk never says a free margin the
         #: account's mode no longer states
         if usable is not None:
-            kept[d] = {"usable": str(usable), "at_ms": now_ms}
+            kept[d] = {"usable": str(usable), "at_ms": now_ms, "mode": mg.SERVED_MODES[mode]}
         else:
             kept.pop(d, None)
         for p in rows:

@@ -273,3 +273,30 @@ def test_a_mode_not_served_is_refused_on_every_dex(tmp_path, mode):
     rows = pf.balances(b, _spot(STANDARD_HELD))
     assert all(r[1] is None and r[2] is None for r in rows if r[0].endswith(" perps"))
     assert pf.free_to_trade(rows) is None
+
+
+@pytest.mark.parametrize("before,then", [(UNIFIED_HELD, "disabled"), (STANDARD_HELD, "unifiedAccount"),
+                                         (STANDARD_HELD, "default")])
+def test_a_perps_read_failing_never_carries_a_free_margin_across_modes(tmp_path, before, then):
+    """Codex adversarial review of deea6ecd: the last figure kept under one served mode came back, the perps read
+    failing, under another — a unified account's spot USDC said as a standard one's perps margin, or the reverse. The
+    figure kept names its mode; a mode other than the one read now drops it (an entry naming none too)."""
+    _book(tmp_path, before)
+    with af.serving(ADDRESS):
+        assert profile_page.free_margin(tmp_path, now_ms=NOW) is not None
+    b = _book(tmp_path, {**before, "userAbstraction": then}, down=("clearinghouseState",))
+    same = {"disabled": "standard", "default": "standard"}.get(then) == {"disabled": "standard"}.get(
+        before["userAbstraction"])
+    assert (b["dexes"][""]["usable"] is not None) is same
+    with af.serving(ADDRESS):
+        assert (profile_page.free_margin(tmp_path, now_ms=NOW) is not None) is same
+
+
+def test_a_figure_kept_without_its_mode_is_never_said(tmp_path):
+    """An entry written before the figure named its mode: unknown which mode it was, never brought back."""
+    with af.serving(ADDRESS):
+        kept = af.mine(tmp_path) / trades.MARGIN_FILE
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps({"": {"usable": "900", "at_ms": NOW}}))
+    b = _book(tmp_path, STANDARD_HELD, down=("clearinghouseState",))
+    assert b["dexes"][""]["usable"] is None
