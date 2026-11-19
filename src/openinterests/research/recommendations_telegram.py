@@ -631,7 +631,13 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     from openinterests.research.momentum_breakout import profile
     #: THE ORDER'S RISK, READ FROM THE PROFILE (Vincent, 2026-10-12): none set, no order proposed
     plan = profile.attach(root, recs.as_plan(r)) if root is not None else recs.as_plan(r)
-    size, why = tn.size_for(plan, sz_decimals)
+    #: A MANUAL TRADE IS SIZED AT ITS SEND, AT THE LIMIT THE QUOTE SENDS (the size rule, `quotes.quote`): its sheet asks
+    #: the size at the price it was prepared at, as its sealed quantity is (`quantity_cap`) — never at the worst entry
+    #: its 1 % cap allows, which refused an order whose quote was above Hyperliquid's minimum (scene S-A, 2026-11-19);
+    #: the quote, at its own limit, refuses what the rule refuses there. A manual limit is sized at its limit, as before
+    market = r.get("origin") == recs.MANUAL and not r.get("order")
+    size, why = (tn.size_at(plan, plan["execution"]["suggested"]["entry_price"], sz_decimals) if market
+                 else tn.size_for(plan, sz_decimals))
     if size is None:
         return None, why
     limit, cap = tn.max_price(plan, sz_decimals), tn.quantity_cap(plan, sz_decimals)
