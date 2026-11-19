@@ -1437,7 +1437,7 @@ class Desk:
         entry sent on it, when, its type, its entry, stop and Target, its size, and where it stands: Open, Cancelling,
         Cancelled or Filled, a part filled said with it."""
         if self._signed():
-            return []                                   # the trader's registers: never a beta account's (lot L3: its own)
+            return self._signed_orders(coin)            # the trader's registers: never a beta account's
         from openinterests.research import recommendations_telegram as rt
         from ..machine.l4 import registry
         from . import testnet as tn, trader, ui
@@ -1492,6 +1492,32 @@ class Desk:
                             "stop": ui.price_text(Decimal(str(stop))) if stop is not None else "—",
                             "target": ui.price_text(Decimal(str(target))) if target is not None else "—",
                             "size": f"{size.normalize():f} {ui.short(coin)}", "status": st_, "who": who})
+        return sorted(out, key=lambda r: -r["at_ms"])
+
+    def _signed_orders(self, coin) -> list:
+        """A BETA ACCOUNT'S ORDERS OPEN ON THE ASSET (Vincent, 2026-11-19: « tous les ordres ouverts du compte, y compris
+        ceux passés sur Hyperliquid »), as Hyperliquid states them on its dex — the view's own read (`_signed_asset`):
+        each order, its own limit's stop and Target the record's; one the app did not place « Not managed », no gesture
+        of ours on it. A protection (reduce-only) is its position's, never listed here. Newest first."""
+        from . import margin, ui
+        account = self._account()
+        rec = self.trading.opened(account, coin) or {}
+        mine = (rec.get("cloids") or {}).get("entry") if rec.get("gtc") else None
+        px = lambda x: ui.price_text(Decimal(str(x)))                                     # noqa: E731
+        out = []
+        for o in self.trading._info(margin.orders_query(account, coin)):
+            if o.get("coin") != coin or o.get("reduceOnly"):
+                continue
+            ours = mine is not None and o.get("cloid") == mine
+            size, left = Decimal(str(o.get("origSz") or o["sz"])), Decimal(str(o["sz"]))
+            part = f" · {(size - left).normalize():f} filled" if left < size else ""
+            out.append({"at_ms": int(o.get("timestamp") or 0), "open": True,
+                        "type": f"{o.get('orderType') or 'Limit'} {'buy' if o.get('side') == 'B' else 'sell'}".capitalize(),
+                        "entry": px(o["triggerPx"] if o.get("isTrigger") else o["limitPx"]),
+                        "stop": px(rec["stop"]) if ours and rec.get("stop") else "—",
+                        "target": px(rec["target"]) if ours and rec.get("target") else "—",
+                        "size": f"{size.normalize():f} {ui.short(coin)}",
+                        "status": "Open" + part + ("" if ours else " · Not managed"), "who": ""})
         return sorted(out, key=lambda r: -r["at_ms"])
 
     def _record_target(self, plan_id) -> "str | None":
