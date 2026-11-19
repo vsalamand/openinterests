@@ -140,3 +140,33 @@ def pytest_collection_modifyitems(config, items):
         if (func is not None and _drives_playwright(cache, func)) or any(
                 _drives_playwright(cache, d.func) for ds in defs.values() for d in ds):
             item.add_marker(pytest.mark.browser)
+
+
+#: A WAITED-FOR EXPRESSION AS PLAYWRIGHT POLLS IT: a bare one by `eval` at each poll — which the pages that sign refuse,
+#: their content policy enforced (trading plan, lot L6) —, a function evaluated once. Bare ones are waited for as an arrow
+#: function; anything that may already be one is left as written (wrapped, it would be truthy at once)
+_FUNCTION_LIKE = r"\s*\(*\s*(async\s+)?(function\b|\([^()]*\)\s*=>|[\w$]+\s*=>)"
+
+
+def _waits_without_eval():
+    import re
+    try:
+        from playwright.sync_api import Frame, Page
+    except ImportError:
+        return
+
+    def wrap(wait):
+        def wait_for_function(self, expression, *args, **kwargs):
+            if isinstance(expression, str) and not re.match(_FUNCTION_LIKE, expression):
+                expression = f"() => ({expression})"
+            elif isinstance(expression, str) and not args and "arg" not in kwargs:
+                #: A FUNCTION CALLED WITHIN AN EXPRESSION (`PLACE + "() && …"`, scene S-A's integration of L5 and L6):
+                #: function-like at its start, an expression whole — waited for as one, a function called once
+                expression = f"() => {{ const v = ({expression}); return typeof v === 'function' ? v() : v; }}"
+            return wait(self, expression, *args, **kwargs)
+        return wait_for_function
+    for cls in (Frame, Page):
+        cls.wait_for_function = wrap(cls.wait_for_function)
+
+
+_waits_without_eval()

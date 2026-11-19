@@ -46,7 +46,10 @@ DESK = {
     (GET, W.asset_page_facts_path()): R.MARKET, (GET, AR.ME_PATH): R.MARKET,
     #: SIGNED TRADING (trading plan, lot L1): the agent the account's own; a prepared action the signer's (no cookie)
     (GET, RL.AGENT_PATH): R.OWN, (GET, RL.PREPARED_PATH): R.MARKET, (GET, RL.NOSTOP_PATH): R.OWN,
-    **{(POST, p): R.OWN for p in (RL.APPROVAL_PATH, RL.APPROVE_PATH, RL.PREPARE_PATH, RL.RELAY_PATH, RL.REGISTER_PATH)},
+    **{(POST, p): R.OWN for p in (RL.APPROVAL_PATH, RL.APPROVE_PATH, RL.PREPARE_PATH, RL.RELAY_PATH, RL.REGISTER_PATH,
+                                  RL.DISABLE_PATH)},
+    #: THE VIEW AND THE BANNER ASKED AGAIN WITH THE READS THE ACCOUNT'S BROWSER MADE (trading plan, lot L5)
+    (POST, W.ASSET_VIEW_PATH): R.OWN, (POST, RL.NOSTOP_PATH): R.OWN,
     **{(POST, p): R.MARKET for p in (AR.CHALLENGE_PATH, AR.VERIFY_PATH, AR.SIGNOUT_PATH)},
     **{(POST, p): R.OWN for p in (W.ALLOCATED_PATH, W.RISK_PATH, W.DRAWDOWN_PATH, W.NOTIFICATIONS_PATH,
                                   W.COLUMNS_PATH, W.SCOPE_PATH)},
@@ -64,8 +67,10 @@ DESK = {
 EDITOR = {
     (GET, "/api/strategies/page"): R.MARKET, (GET, "/api/strategies"): R.OWN,
     **{(GET, "/api/strategies/<id>" + v): R.TRADER for v in ("", "/draft", "/preview", "/scan", "/observed")},
-    **{(POST, "/api/strategies/" + p): R.TRADER for p in ("new", "preview", "levels", "assisted")},
-    **{(POST, "/api/strategies/" + p): R.OWN for p in ("ideas-preview", "counts")},
+    **{(POST, "/api/strategies/" + p): R.TRADER for p in ("new", "preview", "levels")},
+    #: A MANUAL TRADE'S PROPOSED PRICES, ANY SIGNED-IN ACCOUNT'S (scene S-A rehearsal, 2026-11-19: a beta account's Stop and
+    #: Target windows said « Not read », the route the trader's alone — UX-B1's inventory: the price windows « same »)
+    **{(POST, "/api/strategies/" + p): R.OWN for p in ("ideas-preview", "counts", "assisted")},
     **{(POST, "/api/strategies/<id>/" + v): R.OWN for v in (
         "follow", "unfollow", "simple", "observe", "unobserve", "archive", "restore", "delete")},
     **{(POST, "/api/strategies/<id>/" + v): R.TRADER for v in (
@@ -1085,6 +1090,36 @@ def test_b_s_settings_asked_of_the_desk_gives_nothing_of_a_and_writes_nothing(de
     assert 'href="profile/notifications/"' not in text
     assert _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings")[0] == 401
     assert _tree(s.base, but=but) == before
+
+
+def test_settings_says_a_session_s_trading_and_its_three_gestures_under_the_enforced_policy(desk_scene):
+    """UX-B1 MOCKUP 12 (trading plan, lot L6): B, trading by its browser's signature, reads its agent's end with
+    « Renew », « Disable trading », « Revoke on Hyperliquid ↗ », its session with « Sign out », « Withdraw on Hyperliquid
+    ↗ »; its agent ended, only what lasts in every state. A, the trader's account, nothing of an agent. The pages that
+    sign — Settings, the asset's — are served with their policy enforced; Risk is not."""
+    s, t = desk_scene, desk_scene.tn.sc.service.web.trading
+    until = t._ms() + 86_400_000 * 40
+    t._state(B).set_agent({"address": "0x" + "c3" * 20, "valid_until": until})
+    status, text, r = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"], full=True)
+    rows = [x for x in ("Trading · Enabled until ", "data-oi-renew>Renew<", "data-oi-disable><span>Disable trading",
+                        'href="https://app.hyperliquid-testnet.xyz/API"', "Revoke on Hyperliquid ↗",
+                        "This browser · Signed in", f'data-oi-signout data-account="{B}">Sign out<',
+                        'href="https://app.hyperliquid-testnet.xyz/portfolio"', "Withdraw on Hyperliquid ↗") if x in text]
+    assert status == 200 and len(rows) == 9 and text.index("Revoke") < text.index("This browser"), rows
+    assert "script-src 'self' 'unsafe-hashes' 'sha256-" in r.getheader("Content-Security-Policy")
+    assert "frame-src 'self' http://localhost:8785" in r.getheader("Content-Security-Policy")
+    t._state(B).set_agent({"address": "0x" + "c3" * 20, "valid_until": t._ms() - 1})
+    text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"])[1]
+    assert "Enabled until" not in text and "Disable trading" not in text and "Revoke on Hyperliquid ↗" in text
+    text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["A"])[1]
+    assert "Revoke" not in text and "Enabled until" not in text and "Withdraw on Hyperliquid ↗" in text
+    risk = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=risk", cookie=s.cookies["B"], full=True)[2]
+    assert risk.getheader("Content-Security-Policy") is None
+    from openinterests.market import capture
+    capture.append(s.tn.sc.root, {"t_ms": s.tn.sc.t * 1000 - 60_000,
+                                  "ctx": {"COINA": ["1000", "3.45", "3.45", "0.00001", "100000"]}})
+    status, page, r = _call(s.port, GET, f"{W.ASSET_PAGE_PATH}?slug=coina", cookie=s.cookies["B"], full=True)
+    assert status == 200 and "'sha256-" in r.getheader("Content-Security-Policy")
 
 
 def test_a_route_the_table_does_not_name_is_not_found(desk_scene, monkeypatch):

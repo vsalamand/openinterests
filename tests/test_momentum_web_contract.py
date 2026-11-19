@@ -195,7 +195,7 @@ def states(root) -> dict:
 
 #: PORTFOLIO › RISK, SET MY RISK, SETTINGS (Portfolio mandate rev. 3 §1.5, §1.8; validated on the real screens by
 #: Vincent, 2026-11-10): the v9's scene — capital $10,000, drawdown 20 %, max loss 1 % —, the account at $964.96
-PORTFOLIO_STATES = ("portfolio-risk", "portfolio-risk-set", "portfolio-settings")
+PORTFOLIO_STATES = ("portfolio-risk", "portfolio-risk-set", "portfolio-settings", "portfolio-settings-session")
 
 
 def portfolio_states(base) -> dict:
@@ -208,8 +208,12 @@ def portfolio_states(base) -> dict:
         profile.write_risk(r, "pct", "1", at_ms=NOW)
         files = profile_page.render(r, address="0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", strategy_dexes=(),
                                     now_ms=NOW)
+        #: A SESSION'S SETTINGS, TRADING BY ITS BROWSER'S SIGNATURE (UX-B1 mockup 12; trading plan, lot L6): a candidate
+        session = profile_page.settings_page(address="0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", notifications=False, session={
+            "net": "testnet", "now_ms": NOW, "revoke": "https://app.hyperliquid-testnet.xyz/API",
+            "agent": {"address": "0x" + "c3" * 20, "valid_until": 1810382400000}})
     return {"portfolio-risk": files["portfolio/risk/index.html"], "portfolio-risk-set": files["portfolio/risk/set/index.html"],
-            "portfolio-settings": files["portfolio/settings/index.html"]}
+            "portfolio-settings": files["portfolio/settings/index.html"], "portfolio-settings-session": session}
 
 
 def _pinned(text: str) -> str:

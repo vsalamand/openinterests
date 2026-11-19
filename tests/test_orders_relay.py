@@ -77,6 +77,10 @@ class Hyperliquid:
                                          "orderType": "Stop Market" if o["tpsl"] == "sl" else "Take Profit Market",
                                          "sz": o.get("sz", "0.0"), "triggerPx": o["px"]})}
                     for oid, o in sorted(self.resting.items())]
+        if t == "orderStatus":                                  # lot L5: an order by its cloid, and the account's fills
+            return getattr(self, "status", {}).get(body["oid"], {"status": "unknownOid"})
+        if t == "userFillsByTime":
+            return list(getattr(self, "fills", ()))
         return list(self.agents)
 
     def exchange(self, payload):
@@ -447,3 +451,73 @@ def test_a_wallet_signature_has_one_canonical_form():
                 None):
         with pytest.raises(ValueError):
             AG.split(bad)
+
+
+def disable(t, *, who="A", by=A, n=11, body=None):
+    status, out, _ = call(t, RL.DISABLE_PATH, body or {}, who=who)
+    assert status == 200, out
+    t.typed_signed[(repr(out["typed"]), hex(n))] = by
+    return out, call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(n)}, who=who)
+
+
+def test_disable_trading_replaces_the_agent_by_an_address_no_key_exists_for(t):
+    """« DISABLE TRADING » (lot L6; mandate §5, the only effective stop): the main wallet approves, under the agent's name,
+    an address our server made — never one the page sends, never twice the same —; accepted, the agent is forgotten: no
+    action is prepared, none prepared before is given to sign."""
+    enable(t)
+    before = prepared(t)["id"]
+    out, (status, got, _) = disable(t, body={"agent": KEY_A})
+    burner = out["typed"]["message"]["agentAddress"]
+    assert len(burner) == 42 and int(burner, 16) and burner != KEY_A
+    assert out["typed"]["message"]["agentName"].startswith("openinterests valid_until ")
+    assert (status, got) == (200, {"agent": None}) and ST.State(t.root, A, "testnet").agent() is None
+    assert t.hl_.sent[-1]["action"]["agentAddress"] == burner and [a["address"] for a in t.hl_.agents] == [burner]
+    assert call(t, RL.PREPARE_PATH, {"coin": "AVAX"})[0] == 409 and fetch(t, before)[0] == 409
+    assert call(t, RL.DISABLE_PATH, {})[1]["typed"]["message"]["agentAddress"] != burner
+
+
+def test_a_renewal_of_another_session_waits_for_disable_trading_to_end(t):
+    """Codex adversarial review of 2d64fcdc: A's second browser renews while A's first disables — the renewal is sent
+    only once the disable has been read back and recorded: the agent recorded is the renewed one, listed."""
+    import threading
+    enable(t)
+    off = call(t, RL.DISABLE_PATH, {})[1]
+    t.typed_signed[(repr(off["typed"]), "0xb")] = A
+    register(t, who="A2", agent="0x" + "d4" * 20)
+    on = call(t, RL.APPROVAL_PATH, {}, who="A2")[1]
+    t.typed_signed[(repr(on["typed"]), "0xc")] = A
+    inside, go, exchange, order = threading.Event(), threading.Event(), t.hl_.exchange, []
+
+    def held(payload):
+        order.append(payload["action"]["agentAddress"])
+        if len(order) == 1:
+            inside.set()
+            go.wait(5)
+        return exchange(payload)
+    t.hl_.exchange = held
+    first = threading.Thread(target=call, args=(t, RL.APPROVE_PATH, {"id": off["id"], "signature": _sig(11)}))
+    first.start()
+    inside.wait(5)
+    second = threading.Thread(target=call, args=(t, RL.APPROVE_PATH, {"id": on["id"], "signature": _sig(12)}),
+                              kwargs={"who": "A2"})
+    second.start()
+    second.join(0.3)
+    assert second.is_alive() and len(order) == 1                 # the renewal waits for the disable to end
+    go.set()
+    first.join(5)
+    second.join(5)
+    assert ST.State(t.root, A, "testnet").agent()["address"] == "0x" + "d4" * 20 == t.hl_.agents[0]["address"]
+
+
+@pytest.mark.parametrize("case", ("refused", "lost unlisted", "another session"))
+def test_disable_trading_not_applied_keeps_the_agent_as_it_is(t, case):
+    enable(t)
+    if case == "another session":                               # A's second browser never approves A's first's
+        out = call(t, RL.DISABLE_PATH, {})[1]
+        t.typed_signed[(repr(out["typed"]), "0xb")] = A
+        status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(11)}, who="A2")[0]
+    else:
+        t.hl_.refuse = case == "refused"
+        t.hl_.down = case == "lost unlisted"
+        status = disable(t)[1][0]
+    assert status in (409, 502) and ST.State(t.root, A, "testnet").agent()["address"] == KEY_A

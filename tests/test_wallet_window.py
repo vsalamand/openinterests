@@ -245,15 +245,22 @@ def _on_set_my_risk(p):
 
 
 @pytest.mark.render
+@pytest.mark.journey
 @pytest.mark.real_account
-def test_on_a_personal_page_sign_out_closes_the_session(stack, browser):
-    """Codex on ba47eab3: the menu drawn by the server named no address — « Sign out » did nothing there."""
+def test_on_a_personal_page_sign_out_closes_the_session_and_goes_to_markets(stack, browser):
+    """Codex on ba47eab3: the menu drawn by the server named no address — « Sign out » did nothing there. Scene S-A
+    (Vincent, 2026-11-19, « ok pour tout »): signed out, the page goes to Markets — an account's page loaded again for a
+    visitor opened the Connect window by itself."""
     p = _open(browser, stack, {"accounts": [A]})
     _on_set_my_risk(p)
     p.click(".top .achip")
     p.wait_for_selector(".cpop [data-oi-signout]")
     p.click(".cpop [data-oi-signout]")
+    p.wait_for_url(stack.origin + "/markets/", timeout=10000)
+    p.wait_for_selector("[data-oi-connect]", timeout=10000)
     p.wait_for_function("() => !document.documentElement.classList.contains('oi-closed')", timeout=10000)
+    p.wait_for_timeout(1500)
+    assert not p.query_selector(".oiconn")
     assert _me(p) is None
 
 
@@ -446,3 +453,44 @@ def test_a_tab_of_a_loaded_again_under_b_reads_none_of_a_s_keys_and_a_visitor_s_
     p.reload()
     _signed_in(p, B)
     assert p.evaluate(keys) == [None, None]
+
+
+def test_the_trading_scene_runs_on_this_mac_s_clock_and_a_restart_keeps_each_account_s_profile(tmp_path):
+    """Scene S-A rehearsal, 2026-11-19: the trading scene's clock stood at the scene's instant — the account's fills,
+    read once a minute by that clock, were never read again (a HIP-3 close never journaled), the journal's funding never
+    read past an exit of today —; and a restart lost the account's risk. Its clock is the Mac's, and moves; a restart
+    keeps each account's Profile with its sessions and trading state."""
+    import time as _time
+    sl = _serve_local()
+    desk = sl.trading_desk(tmp_path / "data")
+    first = desk.clock()
+    assert abs(first - _time.time()) < 2
+    _time.sleep(1.2)
+    assert desk.clock() > first
+    acct = tmp_path / "data" / "asset" / "momentum" / "testnet" / "accounts" / ("0x" + "d4" * 20)
+    acct.mkdir(parents=True)
+    for name in ("profile.json", "trading.json", "journal.json"):
+        (acct / name).write_text("{}")
+    assert {p.name for p in sl.keep(tmp_path / "data") if p.parent == acct} == {"profile.json", "trading.json"}
+
+
+def test_the_trading_scene_serves_the_proposed_prices_route_alone(tmp_path, monkeypatch):
+    """Scene S-A rehearsal, 2026-11-19: Stop and Target windows said « Not read » (no editor behind `/api/strategies/`).
+    The scene serves the editor's proposed prices route — and that route alone (Codex code review of f4a1bb54): every
+    other answered as without an editor, the dashboard then serving the scene's own Strategies pages."""
+    import http.client
+    import json as _json
+    monkeypatch.setenv("OI_ACCOUNT_MODE", "session")
+    monkeypatch.setenv("OI_SESSION_STORE", str(tmp_path / "account-sessions.json"))
+    sl = _serve_local()
+    desk = sl.trading_desk(tmp_path / "data")
+    port = sl.proposed_prices(desk.service._momentum, _free())
+
+    def ask(method, path):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request(method, path, body=_json.dumps({"coin": "AVAX", "unit": "4h"}) if method == "POST" else None,
+                  headers={"Content-Type": "application/json", "X-OI-Decide": "1"})
+        return c.getresponse().status
+    assert ask("POST", "/api/strategies/assisted") == 401                 # reached: the route asks its session
+    assert ask("GET", "/api/strategies/page?path=watchlist/library/") == 502
+    assert ask("POST", "/api/strategies/counts") == 502

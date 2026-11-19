@@ -139,6 +139,51 @@ def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path,
     assert trader["panes"]["Orders"] and beta["panes"]["Orders"] == ""           # the trader's orders never B's
 
 
+def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_path, monkeypatch, sdk_types):
+    """Scene S-A rehearsal, 2026-11-19: an open position's « Fees · Funding » said « unknown » — mockup UX-B1 07 waits for
+    the figures and shows them. Read: its fees the fills of the position since it opened (its entry's, by the cloid its
+    record keeps — the account's fills its page reads beside the pause, `Trading.pause_reads`), its funding Hyperliquid's
+    `cumFunding.sinceOpen`; a fill of an earlier trade on the market never counted. Not read: « unknown », as before."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    s.hl.position, s.hl.entry, s.hl.mid = D("2"), D("10.2"), D("10.5")
+    s.hl.resting = {1: {"c": "0x" + "a1" * 16, "tpsl": "sl", "px": "10", "b": False}}
+    #: ITS RECORD AS A MARKET ENTRY PLACED WRITES IT (`relay.opened_record`; scene S-A, 2026-11-19: a record written by
+    #: hand here named a cloid the real one never kept, and the live page stayed « unknown »)
+    from openinterests.orders import sequences as SQ
+    at = s.desk.trading._ms() - 60_000
+    record = RL.opened_record(SQ.entry({"coin": "AVAX", "long": True, "qty": "2", "limit": "10.6", "stop": "10",
+                                        "target": "12", "leverage": 3, "quote": "q"}, at))
+    cloid = record["cloid"]
+    ST.State(s.root, B, "testnet").set_opened("AVAX", record)
+    fill = lambda side, sz, start, t, tid, fee, c=None: {                                     # noqa: E731
+        "coin": "AVAX", "px": "10.2", "sz": sz, "side": side, "time": t, "startPosition": start, "oid": tid, "fee": fee,
+        "tid": tid, "cloid": c, "feeToken": "USDC", "crossed": True, "hash": "0x" + "0" * 64}
+    from openinterests.research.momentum_breakout import margin
+    pause = s.desk.trading.pause_reads(B)
+
+    def fees(given_fills):
+        """The view as its browser gives its reads (lot H3: its position, its orders and the pause's)."""
+        bodies = [margin.state_query(B, "AVAX"), margin.orders_query(B, "AVAX")] + pause
+        reads = [[b, given_fills if b["type"] == "userFillsByTime" else s.hl.info(b)] for b in bodies]
+        v = _as_b(s, s.desk.shown_view, "AVAX", reads=reads)
+        assert "reads" not in v                         # never a read asked for this figure alone (Codex, 3273ce2b)
+        return rows(v["panel"].split("<template")[0])["Fees · Funding"]
+    entry = fill("B", "2", "0.0", at + 1_000, 3, "0.0092", cloid)
+    assert fees([fill("B", "1", "0.0", at - 600_000, 1, "0.40"), fill("A", "1", "1", at - 500_000, 2, "0.40"),
+                 entry]) == "−$0.01 · $0.00"
+    assert fees([dict(entry, cloid="0x" + "99" * 16)]) == "unknown"                          # not its entry's
+    assert fees([]) == "unknown"                                                             # not among them
+    #: CODEX ADVERSARIAL REVIEW OF 3273ce2b: A PAGE AT HYPERLIQUID'S CAP may miss a fill of the position — unknown
+    assert fees([entry] + [dict(fill("B", "1", "0.0", at + 2_000 + n, 10 + n, "0.1"), coin="BTC")
+                           for n in range(1999)]) == "unknown"
+    #: A VIEW THE SERVER READS ITSELF (Codex re-pass on d87fc19e): the pause's fills it reads anyway, no read of its own
+    s.hl.fills, asked, info = [entry], [], s.hl.info
+    s.hl.info = lambda body: (asked.append(body["type"]), info(body))[1]
+    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "−$0.01 · $0.00"
+    assert asked.count("userFillsByTime") == 1
+
+
 def test_an_entry_interrupted_with_its_protections_resting_says_so_and_continue_removes_them(tmp_path, monkeypatch,
                                                                                                sdk_types):
     """Codex adversarial review of 112eec14 (UX-B1, 11): « Cancel not finished », « Continue »."""
@@ -283,3 +328,50 @@ def test_an_entry_s_book_is_read_after_its_balance_never_before_it(tmp_path, mon
         return info(body)
     s.hl.info = slow_balance
     assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
+
+
+def test_a_builder_s_market_its_ticket_on_its_dex_s_margin_and_cap_its_position_read_on_its_dex(tmp_path, monkeypatch,
+                                                                                                  sdk_types):
+    """LOT H3: a HIP-3 market (`dex:COIN`) on a beta account's page, as Hyperliquid's own — its ticket sized on ITS DEX'S
+    free margin and capped by its dex's leverage (3× on `scpe:SHAU`), never the main dex's; its position and orders read
+    on its dex, its gestures today's."""
+    from openinterests.market import capture
+    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from tests.manual_scene import Manual
+    from tests.test_orders_hip3 import COIN, DEX, Builder
+    s = Manual(tmp_path, mark="10.5", coin=COIN)
+    s.tn.book.max_leverage[COIN] = 3                        # its dex's cap, as Testnet's
+    capture.append(s.root, {"t_ms": s.now_ms() - 60_000, "ctx": {COIN: ["2000000", "10.5", "10.5", "-0.00001", "5e7"]},
+                            "prev_day": {COIN: "10"}})
+    s.desk = Desk(s.tn.sc.service, Sessions(s.root / "sessions.json", clock=lambda: s.tn.sc.t))
+    _signed_in(s, monkeypatch)
+    s.hl = s.desk.trading.hl = Builder()
+    s.hl.withdrawable, s.hl.main = "1000.0", "0.0"
+    _enabled(s)
+    _as_b(s, s.desk.prepare, COIN, {"kind": "market", "stop": "10", "target": "12"})
+    v = _as_b(s, s.desk.asset_view, COIN)
+    q = v["state"]["figures"]["quote"]
+    assert f'data-go="place" data-quote="{q["id"]}">Place order</button>' in v["panel"] and q["leverage"] <= 3
+    assert {"type": "clearinghouseState", "user": B, "dex": DEX} in s.hl.reads
+    plan, why = _as_b(s, s.desk.entry_plan, COIN, q["id"])
+    assert why == "" and plan["leverage"] == q["leverage"] and _as_b(s, s.desk.entry_still, COIN, q["id"]) == ""
+    #: ITS DEX'S BALANCE SHORT, THE MAIN ONE'S FULL: insufficient — never the main dex's margin
+    s.hl.withdrawable, s.hl.main = "1.0", "1000.0"
+    assert "Insufficient margin" in _as_b(s, s.desk.asset_view, COIN)["panel"]
+    #: A POSITION ON ITS DEX, ITS STOP RESTING THERE: drawn with today's gestures, protected
+    s.hl.position, s.hl.entry = D("2"), D("10.5")
+    s.hl.resting = {1: {"c": "0x" + "a1" * 16, "tpsl": "sl", "px": "10", "b": False}}
+    v = _as_b(s, s.desk.asset_view, COIN)
+    assert 'data-go="close">Close position</button>' in v["panel"] and 'data-menu="stop"' in v["panel"]
+    assert {"type": "frontendOpenOrders", "user": B, "dex": DEX} in s.hl.reads
+    assert "New orders paused" not in v["panel"]
+    #: THE ACCOUNT'S DEXES NOT ALL READ (2000 fills in the hours read; Codex adversarial re-pass on 9608f53a): its position
+    #: and its gestures still drawn, as its browser reads it; flat, its new entries paused — never a view refused
+    from tests.test_orders_protections import _browser
+    now, s.info_ = int(s.desk.clock() * 1000), s.hl.info
+    s.hl.latest = [{"coin": "AVAX", "time": now - i, "side": "B", "sz": "1", "px": "10"} for i in range(2000)]
+    v = _browser(s, s.desk.shown_view, COIN)[0]
+    assert 'data-go="close">Close position</button>' in v["panel"] and "nostop" not in v
+    s.hl.position, s.hl.resting = D(0), {}
+    assert '<button type="button" class="go" disabled>New orders paused</button>' in _as_b(
+        s, s.desk.asset_view, COIN)["panel"]

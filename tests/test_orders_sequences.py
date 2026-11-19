@@ -98,6 +98,9 @@ def test_place_order_is_the_leverage_then_the_position_s_stop_and_target_then_th
     assert s.hl_.position == D("1.5") and len(s.hl_.resting) == 2 and s.hl_.leverage["type"] == "isolated"
     assert own(s).sequence() is None and own(s).opened("AVAX")["stop"] == "10"
     assert s.desk.asked == [("AVAX", "q1")] * 2                 # replayed before it is given, again at its relay
+    #: ITS RECORD NAMES ITS ENTRY'S CLOID, what names its first fill (scene S-A, 2026-11-19: a Market's record kept none —
+    #: only its journal line did —, and an open position's « Fees · Funding » stayed « unknown », its fills unmatched)
+    assert own(s).opened("AVAX")["cloid"] == o["c"]
 
 
 def test_a_partial_fill_is_a_position_its_protections_whole(s):
@@ -309,5 +312,14 @@ def test_the_free_margin_is_read_as_the_account_s_mode_states_it(s, unified):
     s.hl_.mode, s.hl_.withdrawable, s.hl_.spot = ("unifiedAccount", "0.0", "29.501094") if unified else ("default", "12.5", "0")
     assert s.free(A) == D("29.501094" if unified else "12.5")
     s.hl_.mode = "portfolioMargin"
+    with pytest.raises(ValueError):
+        s.free(A)
+
+
+@pytest.mark.parametrize("mode", ["dexAbstraction", "unknownMode", None, "", 0])
+def test_a_mode_not_served_is_refused_never_read_as_standard(s, mode):
+    """Beta Mainnet mandate §8: « DEX abstraction », discontinued, and any answer that is no mode served, refused as
+    portfolio margin is (the switch preflight's `check_mode`, PR #1426) — its perps `withdrawable` never taken."""
+    s.hl_.mode, s.hl_.withdrawable = mode, "12.5"
     with pytest.raises(ValueError):
         s.free(A)

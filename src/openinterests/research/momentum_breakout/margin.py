@@ -193,6 +193,43 @@ def state_query(user: str, coin: str) -> dict:
     return {"type": "clearinghouseState", "user": user, **({"dex": dex} if dex else {})}
 
 
+def orders_query(user: str, coin: str) -> dict:
+    """ITS ORDERS ON THE ORDER'S DEX (lot H3): `frontendOpenOrders` lists one dex's — a builder's market's are there only."""
+    dex = dex_of(coin)
+    return {"type": "frontendOpenOrders", "user": user, **({"dex": dex} if dex else {})}
+
+
+#: THE ACCOUNT MODES SERVED, AS `userAbstraction` NAMES THEM (beta Mainnet mandate §8; the switch preflight's
+#: `check_mode`, PR #1426): unified, and standard — chosen (« disabled ») or never chosen (« default », which behaves as
+#: standard). Portfolio margin, the discontinued « DEX abstraction » and any other answer are refused: unknown is never
+#: accepted, never read as standard.
+UNIFIED = "unifiedAccount"
+SERVED_MODES = {UNIFIED: "unified", "disabled": "standard", "default": "standard"}
+
+
+def mode_query(user: str) -> dict:
+    return {"type": "userAbstraction", "user": user}
+
+
+def served_mode(mode) -> str:
+    """The mode as read, when it is served; else raises (`ValueError`), naming it."""
+    if not isinstance(mode, str) or mode not in SERVED_MODES:
+        raise ValueError(f"account mode {mode!r} is not served")
+    return mode
+
+
+def free_margin(mode, spot, perps) -> Decimal:
+    """THE ACCOUNT'S FREE MARGIN, AS ITS MODE STATES IT (beta Mainnet mandate §8, its « Marge libre » row) — the one
+    reader of every account but the trader's. Unified: one USDC balance backs every perps dex and spot, and Hyperliquid
+    states it in the spot clearinghouse state only (« Individual perp dex user states are not meaningful », account
+    abstraction modes) — its USDC available after maintenance (`spot`, `spotClearinghouseState`). Standard: the perps
+    dex's own `withdrawable` (`perps`, its `clearinghouseState`). Any other mode, or a field missing, raises — never a
+    zero for what is not read."""
+    if served_mode(mode) == UNIFIED:
+        return D(str(dict((int(t), v) for t, v in spot["tokenToAvailableAfterMaintenance"]).get(0, "0")))
+    return D(str(perps["withdrawable"]))
+
+
 def position_fault(position: dict, *, stop, short: bool = False) -> "str | None":
     """AFTER THE FILL, on a position as `clearinghouseState` states it: why it must be closed (cross
     margin, or the liquidation Hyperliquid reports at or inside the stop), or None when it holds.

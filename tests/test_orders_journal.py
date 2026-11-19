@@ -167,19 +167,57 @@ def test_fills_in_one_millisecond_never_merge_two_trades_and_an_unserved_history
 def test_to_reconcile_while_an_event_is_missing_never_a_figure(tmp_path):
     hl = Hyperliquid()
     round_trip(hl, A, enter(tmp_path, A))
+    #: HELD ACROSS AN HOUR OF FUNDING (`J.no_funding_hour`): its close an hour on, the funding of that hour paid
+    held = CLOSE_MS + 3_000_000                              # before the row of the hour after (`LATER`)
+    hl.fills[A][1]["time"] = held
     close(tmp_path, A)
     #: EVERY READ DOWN, ITS RECORD GONE: unknown — never « not filled », never flat
     hl.down = True
-    assert J.reconcile(tmp_path, A, NET, now_ms=CLOSE_MS + 1_000, read=hl)[f"AVAX@{AT}"]["status"] == J.UNFILLED
+    assert J.reconcile(tmp_path, A, NET, now_ms=held + 1_000, read=hl)[f"AVAX@{AT}"]["status"] == J.UNFILLED
     hl.down, hl.funding_down = False, True
-    got = J.reconcile(tmp_path, A, NET, now_ms=CLOSE_MS + 61_000, read=hl)[f"AVAX@{AT}"]
+    got = J.reconcile(tmp_path, A, NET, now_ms=held + 61_000, read=hl)[f"AVAX@{AT}"]
     assert got["status"] == J.TO_RECONCILE and got["missing"] == "funding" and "net_usd" not in got
     assert got["fees_usd"] == "0.0112"                       # the fills' own figures known
     hl.funding_down = False
     #: AN EXIT TOO RECENT FOR ITS FUNDING TO BE READ PAST IT: still to reconcile
-    got = J.reconcile(tmp_path, A, NET, now_ms=CLOSE_MS + 122_000, read=hl)[f"AVAX@{AT}"]
+    got = J.reconcile(tmp_path, A, NET, now_ms=held + 122_000, read=hl)[f"AVAX@{AT}"]
     assert got["status"] == J.TO_RECONCILE and "net_usd" not in got
-    assert J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)[f"AVAX@{AT}"]["net_usd"] == "-0.03"
+    assert J.reconcile(tmp_path, A, NET, now_ms=held + 3_600_000, read=hl)[f"AVAX@{AT}"]["net_usd"] == "-0.03"
+
+
+#: THE S-A REHEARSAL'S AVAX TRADE (Testnet, 2026-11-19, 08:36 → 08:44 UTC), as `userFills` states it
+S_A_AT, S_A_OPEN, S_A_CLOSE = 1795077361562, 1795077365813, 1795077843043
+
+
+def test_a_trade_held_between_two_funding_hours_is_reconciled_at_once_its_funding_zero(tmp_path):
+    """Scene S-A rehearsal, 2026-11-19: an AVAX trade of 08:36 → 08:44 UTC stayed « to reconcile », `missing: funding`,
+    its R « — » in the Journal. Hyperliquid pays funding on the hour (its rows stamped tens of ms after it): no hour in
+    the holding, its funding is zero, known — reconciled as soon as its close is read, the funding's read down or not
+    yet past its exit."""
+    hl = Hyperliquid()
+    st = ST.State(tmp_path, A, NET)
+    seq = S.entry({"coin": "AVAX", "long": True, "qty": "1.78", "limit": "7.11", "stop": "6.88", "target": "7.52",
+                   "leverage": 10}, S_A_AT)
+    assert st.begin(seq)
+    assert st.put(None, was=seq, opened=("AVAX", {"stop": "6.88", "target": "7.52", "at": S_A_AT, "long": True,
+                                                  "risk": "0.40"}))
+    hl.fills[A] = [fill("AVAX", "B", "7.0936", "1.78", "0.0", S_A_OPEN, 937157113127292, "0.005681",
+                        seq["cloids"]["entry"]),
+                   fill("AVAX", "A", "7.0864", "1.78", "1.78", S_A_CLOSE, 228734976896991, "0.005676",
+                        "0x9eb21d79c6b2f061fa79f670313e5be2")]
+    hl.funding_down = True
+    got = J.reconcile(tmp_path, A, NET, now_ms=S_A_CLOSE + 10_000, read=hl)[f"AVAX@{S_A_AT}"]
+    #: BY HAND: gross 1.78 × (7.0864 − 7.0936) = −0.012816, fees 0.011357 → −0.024173 → −0.02; funding 0; net −0.02;
+    #: risk 1.78 × (7.0936 − 6.88) = 0.380208 → 0.38; R −0.02 / 0.380208 = −0.053 → −0.05
+    assert {k: got.get(k) for k in ("status", "missing", "fees_usd", "funding_usd", "pnl_usd", "net_usd", "risk_usd",
+                                    "r_net")} == {"status": J.RECONCILED, "missing": None, "fees_usd": "0.0114",
+                                                  "funding_usd": "0.00", "pnl_usd": "-0.02", "net_usd": "-0.02",
+                                                  "risk_usd": "0.38", "r_net": "-0.05"}
+    #: AN HOUR WITHIN, OR A MINUTE OF ONE ON EITHER SIDE: funding paid or may be — its read awaited
+    assert not J.no_funding_hour(S_A_OPEN, S_A_OPEN // 3_600_000 * 3_600_000 + 3_600_000)
+    assert not J.no_funding_hour(S_A_OPEN // 3_600_000 * 3_600_000 + 30_000, S_A_CLOSE)
+    assert not J.no_funding_hour(S_A_OPEN, S_A_OPEN // 3_600_000 * 3_600_000 + 3_600_000 - 30_000)
+    assert J.no_funding_hour(S_A_OPEN, S_A_CLOSE)
 
 
 def test_idempotent_each_fill_once_by_its_trade_id(tmp_path):
@@ -216,14 +254,51 @@ def test_one_accounts_journal_is_never_read_nor_written_for_another(tmp_path):
     assert {b["user"] for b in hl.asked} == {A, B}
 
 
-def test_hip3_fills_are_recorded_and_their_net_left_to_lot_h3(tmp_path):
+def test_a_hip3_trade_is_reconciled_with_its_own_funding(tmp_path):
+    """LOT H3: a builder's market's funding is in the account's `userFunding`, named `dex:COIN` (read on Mainnet
+    2026-11-19: `xyz:XYZ100`, `xyz:NVDA` rows beside `BTC`'s) — its trade reconciled as any, its funding its market's only:
+    another dex's market of the same name (`abc:XYZ100`) and Hyperliquid's own never counted."""
     hl = Hyperliquid()
     round_trip(hl, A, enter(tmp_path, A, "xyz:XYZ100"), coin="xyz:XYZ100")
     hl.fills[A].append(fill("xyz:TSLA", "B", "300", "1", "0.0", OPEN_MS, 77, "0.1"))   # not ours: never attributed
+    hl.funding[A] += [funding("abc:XYZ100", "-3", OPEN_MS + 3_000), funding("XYZ100", "-4", OPEN_MS + 4_000)]
     got = J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)[f"xyz:XYZ100@{AT}"]
-    assert got["status"] == J.TO_RECONCILE and got["missing"] == "hip3_funding"
-    assert got["fees_usd"] == "0.0112" and got["pnl_usd"] == "-0.02" and "net_usd" not in got
+    assert {k: got[k] for k in ("status", "fees_usd", "funding_usd", "pnl_usd", "net_usd", "r_net")} == {
+        "status": "reconciled", "fees_usd": "0.0112", "funding_usd": "-0.01", "pnl_usd": "-0.02", "net_usd": "-0.03",
+        "r_net": "-0.12"} and "missing" not in got
     assert 77 not in got["tids"]
+
+
+#: THE S-A REHEARSAL'S scpe:SHAU TRADE (Testnet, 2026-11-19, 08:51:25 → 08:52:43 UTC), as `userFills` states it
+SHAU_AT, SHAU_OPEN, SHAU_CLOSE = 1795078281113, 1795078285233, 1795078363274
+
+
+def test_a_hip3_close_read_after_its_open_closes_its_trade_on_the_next_minute_s_read(tmp_path):
+    """Scene S-A rehearsal, 2026-11-19: `scpe:SHAU@1795078281113` stayed `open`, its tids the opening fill only, though
+    `userFills` held its « Close Long » 0.0156 — the journal reads the account's fills once a minute by the clock it is
+    given, from where it stopped (`account_history.account_fills`), and the local scene's clock stood still (the
+    scene's instant, `scripts/wallet/serve_local.py`): never read again. On the real shapes: the open read, then the
+    close, read the next minute — reconciled, no funding hour within (`no_funding_hour`)."""
+    hl = Hyperliquid()
+    st = ST.State(tmp_path, A, NET)
+    seq = S.entry({"coin": "scpe:SHAU", "long": True, "qty": "0.0156", "limit": "803", "stop": "778", "target": "850",
+                   "leverage": 10}, SHAU_AT)
+    assert st.begin(seq)
+    assert st.put(None, was=seq, opened=("scpe:SHAU", {"stop": "778", "target": "850", "at": SHAU_AT, "long": True,
+                                                       "risk": "0.40"}))
+    hl.fills[A] = [fill("scpe:SHAU", "B", "801.92", "0.0156", "0.0", SHAU_OPEN, 816857659170137, "0.001125",
+                        seq["cloids"]["entry"])]
+    key, t = f"scpe:SHAU@{SHAU_AT}", SHAU_OPEN + 2_000
+    assert J.reconcile(tmp_path, A, NET, now_ms=t, read=hl)[key]["status"] == J.OPEN
+    hl.fills[A].append(fill("scpe:SHAU", "A", "801.55", "0.0156", "0.0156", SHAU_CLOSE, 328206135628923, "0.001125",
+                            "0x832280256d206c11d79645722eff9ede"))
+    #: THE SAME INSTANT AGAIN (a clock standing still): the minute's read not due — the close unread, still open
+    assert J.reconcile(tmp_path, A, NET, now_ms=t, read=hl)[key]["status"] == J.OPEN
+    got = J.reconcile(tmp_path, A, NET, now_ms=SHAU_CLOSE + 60_000, read=hl)[key]
+    #: BY HAND: gross 0.0156 × (801.55 − 801.92) = −0.005772, fees 0.00225 → 0.0022 (half to even), net of fees −0.008022 → −0.01; funding 0
+    assert {k: got.get(k) for k in ("status", "tids", "fees_usd", "funding_usd", "pnl_usd", "exit_ms")} == {
+        "status": J.RECONCILED, "tids": [328206135628923, 816857659170137], "fees_usd": "0.0022", "funding_usd": "0.00",
+        "pnl_usd": "-0.01", "exit_ms": SHAU_CLOSE}
 
 
 def test_the_journal_never_writes_to_hyperliquid():

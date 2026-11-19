@@ -828,14 +828,23 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
 function focus(net){var P=document.getElementById("oiprep"),c=P&&P.dataset.coin;
   return c&&document.querySelector('[data-net="'+net+'"][data-coin="'+c+'"]')?[c]:[];}
 function got(net,mids){Object.keys(mids).forEach(function(c){delete seedAt[net][c];});upd(net,mids);held(net,mids);document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:mids}}));}
-function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
-  ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));
+//: A BUILDER'S MARKET'S PRICE FROM ITS OWN DEX (lot H3; scene S-A rehearsal, 2026-11-19: Portfolio's « Entry → Mark »
+//: « — » for a `scpe:` position): Hyperliquid's `allMids` is per dex — Hyperliquid's own, then each builder's dex a row
+//: of the page names (`{type:"allMids",dex:"scpe"}`), asked once each, a part drawn later asking its own; one dex's
+//: frame never takes another's prices away
+var WSO={},DX={main:{},test:{}};
+function dexes(net){var o={};[].forEach.call(document.querySelectorAll('[data-net="'+net+'"][data-coin*=":"]'),function(e){
+  o[e.dataset.coin.split(":")[0]]=1;});return Object.keys(o);}
+function subDex(net){var ws=WSO[net];if(!ws||!ws.oiOpen)return;dexes(net).forEach(function(x){if(DX[net][x])return;DX[net][x]=1;
+  ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids",dex:x}}));});}
+function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}WSO[net]=ws;DX[net]={};
+  ws.onopen=function(){ws.oiOpen=true;ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));subDex(net);
     focus(net).forEach(function(c){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"activeAssetCtx",coin:c}}));});};
   ws.onmessage=function(m){try{var d=JSON.parse(m.data);
-    if(d.channel==="allMids"){var x=d.data.mids,t=Date.now();
-      Object.keys(tickAt[net]).forEach(function(c){if(t-tickAt[net][c]<4000&&last[net]&&last[net][c]!==undefined){
-        if(x===d.data.mids)x=Object.assign({},x);x[c]=last[net][c];}});
-      last[net]=x;got(net,x);}
+    if(d.channel==="allMids"){var x=Object.assign({},d.data.mids),t=Date.now();
+      Object.keys(tickAt[net]).forEach(function(c){if(x[c]!==undefined&&t-tickAt[net][c]<4000&&last[net]&&last[net][c]!==undefined)
+        x[c]=last[net][c];});
+      last[net]=Object.assign({},last[net]||{},x);got(net,x);}
     else if(d.channel==="activeAssetCtx"&&d.data&&d.data.ctx&&d.data.ctx.midPx!=null){var one={};one[d.data.coin]=d.data.ctx.midPx;
       tickAt[net][d.data.coin]=Date.now();last[net]=Object.assign({},last[net]||{},one);got(net,one);}}catch(e){}};
   ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
@@ -856,7 +865,8 @@ var ON={},WS={main:"wss://api.hyperliquid.xyz/ws",test:"wss://api.hyperliquid-te
 //: 14 s a second later): those then on the page and not yet timed, each failed only if still waiting
 function timed(){var mine=[].filter.call(document.querySelectorAll("[data-px].oi-sk"),function(e){if(e.oiTimed)return false;e.oiTimed=1;return true;});
   if(mine.length)setTimeout(function(){mine.forEach(function(e){if(e.isConnected&&e.classList.contains("oi-sk"))oiSk.fail(e);});},15000);}
-function live(){["main","test"].forEach(function(n){if(!ON[n]&&document.querySelector('[data-net="'+n+'"]')){ON[n]=1;stream(n,WS[n]);}});timed();}
+function live(){["main","test"].forEach(function(n){if(!ON[n]&&document.querySelector('[data-net="'+n+'"]')){ON[n]=1;stream(n,WS[n]);}
+  subDex(n);});timed();}
 //: AND EVERY SKELETON A REDRAW BRINGS (Codex's review: a column sorted or scrolled drew new ones no timer held), once
 var LATE=false;if(window.MutationObserver)new MutationObserver(function(){if(LATE)return;LATE=true;
   requestAnimationFrame(function(){LATE=false;timed();});}).observe(document.body,{childList:true,subtree:true});
@@ -1007,9 +1017,27 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
 //: the position's page on its stop's window — none on that page, where « Set stop › » is on screen (UX-B1 10). Read for
 //: an account trading here (`orders.relay`, its positions read now) — by a page of a session's part, an asset's page
 //: of a signed account, after each signed gesture; unread, what is shown stays. The ticket keeps its paused button
+//: A SIGNED ACCOUNT READ BY ITS OWN BROWSER (trading plan, lot L5; mandate §4.3): a view of it — an asset's, this banner
+//: — is asked as before; when the desk names the reads of the account it lacks (`reads`), the page makes them at
+//: Hyperliquid (`info`) and asks again with them — the server never reads the account for a display. The reads the
+//: last answer used are made first the next time; any other answer handed back as it came
+(function(){var USED={},INFO=null;
+function hl(bodies){return Promise.all(bodies.map(function(b){return fetch(INFO,{method:"POST",
+  headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+  .then(function(a){return [b,a];});}));}
+window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0;
+  function ask(){return fetch(url,got.length?{method:"POST",cache:"no-store",body:JSON.stringify({reads:got}),
+      headers:{"Content-Type":"application/json","X-OI-Decide":"1"}}:init).then(function(r){
+    if(!r.ok||!/json/.test(r.headers.get("Content-Type")||""))return r;
+    return r.clone().json().then(function(j){if(j&&j.used)USED[path]=j.used;if(!j||!j.reads)return r;
+      if(++n>3)throw "reads";INFO=j.info;return hl(j.reads).then(function(x){got=got.concat(x);return ask();});});});}
+  return (USED[path]&&INFO?hl(USED[path]).then(function(x){got=x;},function(){}):Promise.resolve()).then(ask);};})();
 (function(){var NS=0;
-window.oiNoStop=function(){var n=++NS;fetch("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
-  .then(function(j){if(n!==NS||!j)return;var b=document.querySelector(".oiban"),c=(j.coins||[])[0];
+window.oiNoStop=function(){var n=++NS;window.oiOwnRead("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
+  .then(function(j){if(n===NS&&j&&j.coins)draw(j.coins);}).catch(function(){});};
+//: THE SAME POSITIONS AS A SIGNED ASSET'S VIEW READ THEM (`Desk.shown_view`), drawn at once — an older answer outnumbered
+window.oiNoStopDraw=function(coins){++NS;draw(coins);};
+function draw(coins){var b=document.querySelector(".oiban"),c=coins[0];
     if(!c){if(b)b.remove();return;}
     var top=document.querySelector(".wrap > .top");if(!top)return;
     if(!b){b=document.createElement("div");b.className="oiban";b.setAttribute("role","status");top.after(b);}
@@ -1017,7 +1045,7 @@ window.oiNoStop=function(){var n=++NS;fetch("/api/orders/nostop",{cache:"no-stor
       here=[].some.call(document.querySelectorAll("#oiprep[data-coin]"),function(x){return x.dataset.coin===c;}),
       i=document.createElement("i"),t=document.createElement("span");t.textContent=name+" position has no stop";
     var kids=[i,t];if(!here){var a=document.createElement("a");a.href="/asset/"+s+"/#stop";a.textContent="Set stop";kids.push(a);}
-    b.replaceChildren.apply(b,kids);}).catch(function(){});};})();
+    b.replaceChildren.apply(b,kids);}})();
 //: THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 2): Markets, Search, Ideas and Library are the same bytes for
 //: everybody (`<html data-oi-part="wait">`), drawn blurred at the product's setting; the account's part comes by its own
 //: request (`/api/account/part`) and is put in its place — the chip, Markets' setting and words, Ideas' follows, taken
@@ -1124,9 +1152,13 @@ window.oiWalletLoad=function(cb,ko){if(window.oiWallet)return cb();Q.push([cb,ko
   S.onerror=function(){S.remove();S=null;var q=Q;Q=[];q.forEach(function(f){if(f[1])f[1]();});
     if(window.oiUI)window.oiUI.toast(false,"Not signed in","");};
   document.head.appendChild(S);};
-document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-oi-connect],[data-oi-signout]");
+//: SETTINGS' « RENEW » (« Enable trading » again, its sheet; the page read again once enabled) AND « DISABLE TRADING »
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(
+  "[data-oi-connect],[data-oi-signout],[data-oi-renew],[data-oi-disable]");
   if(!b)return;e.preventDefault();
   if(b.hasAttribute("data-oi-connect"))window.oiWalletLoad(function(){window.oiWallet.open();});
+  else if(b.hasAttribute("data-oi-renew"))window.oiWalletLoad(function(){window.oiWallet.enable(null,function(){location.reload();});});
+  else if(b.hasAttribute("data-oi-disable"))window.oiWalletLoad(function(){window.oiWallet.disable();});
   else window.oiWalletLoad(function(){window.oiWallet.signOut(b.getAttribute("data-account"));});});
 //: A PAGE OF A SESSION, ITS MENU DRAWN BY THE SERVER (« Sign out » in it): its wallet listened to as well — a personal
 //: page's at its load, an asset's once its account's view put the chip in place (`asset_page.SCRIPT`)
@@ -1192,8 +1224,10 @@ function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),
   var W=window.oiUI&&window.oiUI.waiting?window.oiUI.waiting("Sending to Hyperliquid…"):null;
   //: THE GESTURE TIMED IN THE CONSOLE (the Testnet rehearsal of 2026-11-18): its steps, then the view read and drawn
   var t0=performance.now(),t1=0,ms=function(a,b){return Math.round(b-a);};
-  //: NO READ DRAWN FROM ITS FIRST STEP ON — the wallet's module loaded: unloaded, nothing runs and nothing is held
-  window.oiWalletLoad(function(){if(S)S.start();window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price,extra)
+  //: NO READ DRAWN FROM THE PRESS ON (lot L5: a position followed every five seconds, a read answered while the wallet's
+  //: module loads drew the block over the button's wait); unloaded, nothing runs and the reads are drawn again
+  if(S)S.start();
+  window.oiWalletLoad(function(){window.oiWallet.run(P.dataset.coin,gesture,g.dataset.quote||null,price,extra)
     //: ITS FAILURE IN THE PRODUCT'S WORDS (the server's `say`), never a developer's text; no usable key: « Enable trading »
     .then(function(t){return t;},function(e){return e&&e.enable?{enable:true}:{no:e&&e.say||"Not done"};}).then(function(t){
       t1=performance.now();
@@ -1204,7 +1238,7 @@ function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),
           ms(t0,t2)+" ms");back();
         if(t&&t.enable){if(W)W.drop();return toEnable(P.dataset.coin);}
         say(t&&t.no?t.no:t||(gesture==="enter"?"Order placed":""),W);if(window.oiNoStop)window.oiNoStop();});},
-    function(){if(W)W.drop();back();});
+    function(){if(W)W.drop();back();if(S)S.end();});
   function back(){P.removeAttribute("aria-busy");
     if(g.isConnected){g.classList.remove("oiwait");if(!row)g.innerHTML=word;g.disabled=false;g.removeAttribute("aria-busy");}}}
 //: CLOSE, ITS REVIEW FIRST, as today's (its rows the server's, `data-oi-close`)
@@ -1214,7 +1248,12 @@ function review(g){var t=g.parentNode.querySelector("template[data-oi-close]"),W
     '</button><button type="button" class="cl">Confirm</button></div></div>';
   if(t)W.querySelector(".wzc").appendChild(t.content.cloneNode(true));document.body.appendChild(W);
   W.querySelector(".scrim").onclick=W.querySelector(".x").onclick=W.querySelector(".no").onclick=function(){W.remove();};
-  W.querySelector(".cl").onclick=function(){W.remove();run(g,"close");};}
+  W.querySelector(".cl").onclick=function(){W.remove();run(shown(g),"close");};}
+//: THE BUTTON SHOWN, NEVER ONE DRAWN OVER (scene S-A rehearsal, 2026-11-19: Confirm pressed, the block's « Close position »
+//: unchanged): a position followed every five seconds (lot L5) is drawn again while its sheet is open, the button pressed
+//: replaced by its like — the wait goes on the one the block shows now, if any
+function shown(g){if(g.isConnected)return g;var k=g.dataset.go?'[data-go="'+g.dataset.go+'"]':g.dataset.wz?'[data-wz="'+g.dataset.wz+'"]':null;
+  return k&&document.querySelector("#oiprep[data-signed] "+k)||g;}
 //: THE PRICE CONFIRMED IN A WINDOW (`asset_page`, its `.pm`) of a trade signed here — caught before the window's own
 //: Confirm, which is the trader's. « SET STOP » (lot L3; UX-B1 10) on a position without one, its row's button carrying
 //: the wait; « MOVE STOP », « MOVE TARGET » on a position, « MODIFY ORDER » on the order on the book (lot L4): the
@@ -1348,22 +1387,24 @@ def seeded(now_px, coin: str, *, tag: str = "span", cls: str = "") -> str:
             f'{h(price_text(Decimal(mid)))}</{tag}>')
 
 
+#: WITHDRAWN AT ITS DEADLINE BY THE PAGE ITSELF (Codex's adversarial review of 9a3fcfd1: only `oi.js`, loaded last,
+#: withdrew it — late or failed, the price stayed): this script, at the page's top, withdraws every price of this read
+#: still unconfirmed 15 s after it — timed from the page's first byte, checked every second, prices parsed later too
+SEED_GUARD = ('(function(N){var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],'
+              'end=(n&&n.responseStart>0?n.responseStart:performance.now())+15000-(N.now-N.at);'
+              'setInterval(function(){if(performance.now()<end)return;'
+              '[].forEach.call(document.querySelectorAll("[data-px][data-seed]"),function(e){'
+              'if(+e.getAttribute("data-at")<=N.at){e.removeAttribute("data-seed");e.removeAttribute("data-at");'
+              'e.classList.add("abs");e.textContent="\\u2014";}});},1000);})(window.oiNow);')
+
+
 def seed_script(now_px, net: str, now_ms: int) -> str:
     """THE SAME READ FOR THE PAGE'S OTHER PRICES OF ITS NETWORK (its rows): `window.oiNow`, read by `LIVE_JS` — the
     network, the read's time, the desk's time now (the browser's clock against the desk's), the mids."""
     if not now_px:
         return ""
     doc = json.dumps({"net": net, "at": int(now_px[1]), "now": int(now_ms), "mids": now_px[0]}, separators=(",", ":"))
-    #: WITHDRAWN AT ITS DEADLINE BY THE PAGE ITSELF (Codex's adversarial review of 9a3fcfd1: only `oi.js`, loaded last,
-    #: withdrew it — late or failed, the price stayed): this script, at the page's top, withdraws every price of this read
-    #: still unconfirmed 15 s after it — timed from the page's first byte, checked every second, prices parsed later too
-    guard = ('(function(N){var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],'
-             'end=(n&&n.responseStart>0?n.responseStart:performance.now())+15000-(N.now-N.at);'
-             'setInterval(function(){if(performance.now()<end)return;'
-             '[].forEach.call(document.querySelectorAll("[data-px][data-seed]"),function(e){'
-             'if(+e.getAttribute("data-at")<=N.at){e.removeAttribute("data-seed");e.removeAttribute("data-at");'
-             'e.classList.add("abs");e.textContent="\\u2014";}});},1000);})(window.oiNow);')
-    return "<script>window.oiNow=" + doc.replace("</", "<\\/") + ";" + guard + "</script>"
+    return "<script>window.oiNow=" + doc.replace("</", "<\\/") + ";" + SEED_GUARD + "</script>"
 
 
 def seed_now(page: str, now_ms: int) -> str:

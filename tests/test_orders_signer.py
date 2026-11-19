@@ -154,7 +154,7 @@ def test_b_the_key_never_leaves_the_signer(scene):
     for read in ("localStorage.length", "document.title", "location.href"):
         assert "SecurityError" in p.evaluate(f"() => {{ try {{ return String(document.getElementById('signer')"
                                              f".contentWindow.{read}); }} catch (e) {{ return e.name; }} }}")
-    for t in ("export", "getKey", "dump", "importKey", "erase", "", None):
+    for t in ("export", "getKey", "dump", "importKey", "", None):
         assert p.evaluate("m => callSigner(m)", {"type": t, "account": A})["error"] == "unknown message type"
     #: AN ADDRESS ASKED NEVER MAKES A KEY (trading plan rev. 2 §3): only « renew », at « Enable trading », does — a new
     #: one each time, the former replaced (Hyperliquid: an agent's address is never approved again once replaced)
@@ -166,6 +166,11 @@ def test_b_the_key_never_leaves_the_signer(scene):
     again = p.evaluate("m => callSigner(m)", {"type": "renew", "account": e5})["result"]
     assert again and again != made and again == p.evaluate("m => callSigner(m)", {"type": "address", "account": e5})["result"]
     assert p.evaluate("m => callSigner(m)", {"type": "renew", "account": "bad"})["error"] == "bad account"
+    #: « DISABLE TRADING » (lot L6): « erase » forgets the account's key — returns nothing of it —, no other account's
+    erased = p.evaluate("m => callSigner(m)", {"type": "erase", "account": e5})
+    assert erased["ok"] is True and "result" not in erased
+    assert p.evaluate("m => callSigner(m)", {"type": "address", "account": e5})["result"] is None
+    assert p.evaluate("m => callSigner(m)", {"type": "address", "account": A})["result"]
     assert p.evaluate("u => fetch(u + '/signer.js').then(() => 'read', e => e.name)", s.sig) == "TypeError"
     assert V["key"][2:] not in json.dumps(p.evaluate("window.replies"))
 
