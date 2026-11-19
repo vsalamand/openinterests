@@ -2446,7 +2446,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .cpop .rkf{display:flex;align-items:center;gap:8px;padding:12px 14px;border:1px solid var(--oi-line2);border-radius:12px;margin:4px 0 10px}
 .cpop .rkf input{flex:1;min-width:0;border:0;background:none;color:var(--oi-text);font-size:var(--oi-fs-xl);font-weight:600;font-family:inherit;outline:0;padding:0;min-height:0}
 .cpop .rkf span{color:var(--oi-sub)}.cpop .rkcs{display:flex;gap:8px;margin-bottom:14px}
-.cpop .szu{flex:none;padding:5px 10px;border-radius:999px;border:1px solid #2E2E34;background:none;color:var(--oi-soft);
+.cpop .szu{flex:none;padding:5px 10px;border-radius:999px;border:1px solid var(--oi-line2);background:none;color:var(--oi-soft);
  font:inherit;font-size:var(--oi-fs-sm);font-weight:600;cursor:pointer}
 .cpop .srow.rkd{min-height:36px;margin:-4px 0 10px;padding:0 2px;border-bottom:0;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .cpop .srow.rkd b{color:var(--oi-text)}

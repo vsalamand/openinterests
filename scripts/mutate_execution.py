@@ -7089,6 +7089,13 @@ ORDER_PATH_MUTATIONS = [
         return None, plan.get("risk_unset") or "Allocated capital not set\"""",
      "new": """    if not budget:
         budget = {"usd": "5", "allocated_usd": "500\"}"""},
+    # -- a size typed for one trade (Vincent, 2026-11-19), its risk forced at each quote ------------------------------
+    {"property": "M2-taille", "file": TN, "what": "a size typed whose risk is above the max loss is sent",
+     "old": """    if budget.get("max_usd") is not None and risk > D(str(budget["max_usd"])):""", "new": """    if False:"""},
+    {"property": "M2-taille", "file": TN, "what": "a size typed worth more than the trading capital is sent",
+     "old": """    if capital is not None and size * limit > capital:""", "new": """    if False:"""},
+    {"property": "M2-taille", "file": TN, "what": "a size typed under Hyperliquid's minimum value is sent",
+     "old": """    if limit * size < MIN_NOTIONAL_USD:""", "new": """    if False:"""},
     {"property": "M2-taille", "file": TN, "what": "the risk divides by a signed distance (a short sizes wrong)",
      "old": """    sizes = [risk / abs(limit - stop)]""",
      "new": """    sizes = [risk / (limit - stop)]"""},

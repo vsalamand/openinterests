@@ -139,6 +139,8 @@ def test_the_size_typed_is_kept_through_approve_and_every_later_quote(tmp_path, 
     big = dict(plan, forced_qty="990", risk_budget=dict(plan["risk_budget"], max_usd=None))
     assert tn.size_at(big, D("10.11"), 2) == (None, "Max $10,000")
     assert tn.size_at(dict(big, forced_qty="980"), D("10.11"), 2) == (D("980.00"), "")
+    #: UNDER HYPERLIQUID'S MINIMUM VALUE: refused, as any size
+    assert tn.size_at(dict(plan, forced_qty="0.9"), D("10.3"), 2) == (None, f"the size at $0.27 risk is {tn.UNDER_MINIMUM}")
 
 
 @pytest.mark.parametrize("chosen, kept", [({"size": "25"}, {"size": "25"}), ({"risk": "7.5", "lev": "3"},

@@ -236,7 +236,7 @@ def _forced_size(plan: dict, budget: dict, limit: D, stop: D, sz_decimals: int) 
         return None, f"Max {money(capital)}"
     if size <= 0:
         return None, f"the size at ${risk:,.2f} risk {ROUNDS_TO_ZERO}"
-    if size * limit < MIN_NOTIONAL_USD:
+    if limit * size < MIN_NOTIONAL_USD:
         return None, f"the size at ${risk:,.2f} risk is {UNDER_MINIMUM}"
     return size, ""
 
