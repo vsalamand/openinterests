@@ -184,3 +184,27 @@ def test_risk_s_free_margin_is_the_book_s_its_mode_s(tmp_path, doc, free):
     with af.serving(ADDRESS):
         _book(tmp_path, doc)
         assert profile_page.free_margin(tmp_path, now_ms=NOW) == D(free)
+
+
+@pytest.mark.parametrize("then,down", [("portfolioMargin", ()), ("unifiedAccount", ("spotClearinghouseState",)),
+                                       ("disabled", ("userAbstraction",))])
+def test_a_free_margin_once_read_is_gone_when_the_mode_no_longer_states_it(tmp_path, then, down):
+    """Codex adversarial review of e3ef38d0: after a good read, a mode refused or unread, or a unified balance unread,
+    left the last free margin kept — Risk said $54.39 for three minutes."""
+    _book(tmp_path, STANDARD_HELD)
+    with af.serving(ADDRESS):
+        assert profile_page.free_margin(tmp_path, now_ms=NOW) == D("54.388149")
+    _book(tmp_path, {**STANDARD_HELD, "userAbstraction": then}, down=down)
+    with af.serving(ADDRESS):
+        assert profile_page.free_margin(tmp_path, now_ms=NOW) is None
+
+
+@pytest.mark.parametrize("doc,down", [({**STANDARD_HELD, "userAbstraction": "portfolioMargin"}, ()),
+                                      ({**STANDARD_HELD, "userAbstraction": "dexAbstraction"}, ()),
+                                      (UNIFIED_HELD, ("userAbstraction",))])
+def test_balances_of_a_mode_unread_or_not_served_never_read_its_perps_state_as_standard(tmp_path, doc, down):
+    """Codex adversarial review of e3ef38d0: a mode refused, or a unified account's mode unread, showed its perps state
+    as a standard account's (« Hyperliquid perps $243.41 » beside its USDC)."""
+    rows = pf.balances(_book(tmp_path, doc, down=down), _spot(doc))
+    assert [r for r in rows if r[0].endswith(" perps")] == [("Hyperliquid perps", None, None), ("XYZ perps", None, None)]
+    assert pf.free_to_trade(rows) is None

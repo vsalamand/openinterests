@@ -259,8 +259,12 @@ def book(root, address, *, coins=(), dexes=(), now_ms: int, post=None, funds=Fal
         except Exception:                               # noqa: BLE001
             usable = None
         out["dexes"][d] = {"read": e2 is None, "positions": True, "usable": usable, "at_ms": now_ms, "value": value}
+        #: AND WHAT WAS KEPT GONE when it is not (Codex adversarial review of e3ef38d0): Risk never says a free margin the
+        #: account's mode no longer states
         if usable is not None:
             kept[d] = {"usable": str(usable), "at_ms": now_ms}
+        else:
+            kept.pop(d, None)
         for p in rows:
             lev = p.get("leverage") or {}
             #: ITS VALUE, P&L AND MARGIN AS HYPERLIQUID STATES THEM, None unread

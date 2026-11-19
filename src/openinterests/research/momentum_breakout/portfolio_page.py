@@ -433,9 +433,12 @@ def balances(book, spot) -> "list | None":
     #: perps dexes' states « are not meaningful »): no perps line, its free margin said on its USDC — the book's, one
     #: figure for every DEX (`margin.free_margin`)
     unified = book.get("mode") == margin.UNIFIED
+    #: A MODE UNREAD OR NOT SERVED (Codex adversarial review of e3ef38d0): its perps lines « — », never its perps state
+    #: read as a standard account's
+    known = book.get("mode") in margin.SERVED_MODES
     for d in sorted(book.get("dexes") or {}, key=lambda d: (d != "", d != "xyz", d)):
         x = book["dexes"][d]
-        read = x.get("positions") and x.get("value") is not None
+        read = known and x.get("positions") and x.get("value") is not None
         if not unified:
             out.append((margin.platform(f"{d}:" if d else ""), x["value"] if read else None,
                         x.get("usable") if read else None))
