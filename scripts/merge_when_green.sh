@@ -14,6 +14,38 @@ head_of() { gh pr view "$PR" --json headRefOid -q .headRefOid; }
 branch=$(gh pr view "$PR" --json headRefName -q .headRefName)
 base=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
 
+# ONE MERGE WINDOW AT A TIME (Vincent, 2026-11-19: « il faut faire quelque chose pour éviter ces dérives […] C'est
+# important »): parallel merges kept moving main under each other, so each small fix paid two or three CI runs (#1432:
+# 1 h 45 for 15 min of code). The window is a directory on this Mac, held by a live process; a dead holder's is taken.
+LOCK="${OI_MERGE_LOCK:-${XDG_CACHE_HOME:-$HOME/.cache}/openinterests/merge.lock}"
+WAIT="${OI_MERGE_LOCK_WAIT:-5400}"
+mkdir -p "$(dirname "$LOCK")"
+waited=0
+until mkdir "$LOCK" 2>/dev/null; do
+  read -r pid pr < "$LOCK/holder" 2>/dev/null || { pid=""; pr="?"; }
+  if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+    rm -rf "$LOCK"; echo "merge window: PR #$pr's holder is gone — taken"; continue
+  fi
+  if [ "$waited" -ge "$WAIT" ]; then echo "PR #$PR: merge window held by PR #$pr — not merged"; exit 1; fi
+  [ "$waited" = 0 ] && echo "PR #$PR: waiting — merge window held by PR #$pr"
+  sleep 30; waited=$((waited + 30))
+done
+echo "$$ $PR" > "$LOCK/holder"
+trap 'rm -rf "$LOCK"' EXIT
+
+# THE LEAD TIME OF EACH MERGE, SAID (same decision): opened → merged, the tests runs it took; a small change past 45
+# minutes or three runs is flagged « DRIFT », never hidden.
+said() {
+  read -r opened merged added removed < <(gh pr view "$PR" --json createdAt,mergedAt,additions,deletions \
+      -q '"\(.createdAt) \(.mergedAt) \(.additions) \(.deletions)"')
+  runs=$(gh run list --branch "$branch" --workflow tests.yml --limit 50 --json databaseId -q length)
+  mins=$(python3 -c "import sys,datetime as d;f=lambda s:d.datetime.fromisoformat(s.replace('Z','+00:00'));print(int((f(sys.argv[2])-f(sys.argv[1])).total_seconds()//60))" "$opened" "$merged" 2>/dev/null)
+  echo "PR #$PR: lead ${mins:-?} min from opened to merged, ${runs:-?} tests run(s), +$added/-$removed"
+  if [ -n "$mins" ] && [ $((added + removed)) -lt 300 ] && { [ "$mins" -gt 45 ] || [ "${runs:-0}" -gt 2 ]; }; then
+    echo "DRIFT: PR #$PR took $mins min and $runs tests runs for +$added/-$removed — say its cause in the next report"
+  fi
+}
+
 for round in $(seq 1 "$ROUNDS"); do
   state=$(gh pr view "$PR" --json state -q .state)
   [ "$state" = MERGED ] && { echo "PR #$PR: merged"; exit 0; }
@@ -52,7 +84,7 @@ for round in $(seq 1 "$ROUNDS"); do
     checks=$(gh pr checks "$PR" 2>/dev/null)
     grep -qE "^journeys\s+pass" <<<"$checks" || { echo "PR #$PR: journeys failed twice on ${head:0:8} — not merged"; echo "$checks"; exit 1; }
   fi
-  if gh pr merge "$PR" --merge >/dev/null 2>&1; then echo "PR #$PR: merged at ${head:0:8}"; exit 0; fi
+  if gh pr merge "$PR" --merge >/dev/null 2>&1; then echo "PR #$PR: merged at ${head:0:8}"; said; exit 0; fi
   echo "round $round: merge refused ($(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)) — again"
 done
 echo "PR #$PR: not merged after $ROUNDS rounds"; exit 1

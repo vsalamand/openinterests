@@ -38,7 +38,8 @@ def _run(tmp_path, refuse=False):
     head, log = tmp_path / "head", tmp_path / "log"
     head.write_text("aaaa\n")
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log),
-               REFUSE="1" if refuse else "")
+               REFUSE="1" if refuse else "", OI_MERGE_LOCK=str(tmp_path / "merge.lock"), RUNS="1",
+               CREATED="2026-11-19T14:00:00Z", MERGED="2026-11-19T14:10:00Z")
     done = subprocess.run(["bash", str(SCRIPT), "7", "3"], env=env, capture_output=True, text=True, timeout=60)
     return done, log.read_text().splitlines()
 
@@ -56,3 +57,56 @@ def test_a_refused_update_stops_before_any_judgement_or_merge(tmp_path):
     assert done.returncode == 1
     assert "update was refused" in done.stdout
     assert not any(c.startswith(("pr merge", "run rerun", "pr checks")) for c in calls)
+
+
+def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:00Z", merged="2026-11-19T14:20:00Z"):
+    """The same stub GitHub, with a merge window and the lead-time read (Vincent, 2026-11-19: « il faut faire quelque
+    chose pour éviter ces dérives […] C'est important »)."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    stub = STUB.replace('  run\\ list*) echo "$(cat "$HEAD")" ;;',
+                        '  *"-q length"*) echo "$RUNS" ;;\n  run\\ list*) echo "$(cat "$HEAD")" ;;\n'
+                        '  *createdAt*) printf \'%s %s 40 10\\n\' "$CREATED" "$MERGED" ;;')
+    (bin_ / "gh").write_text(stub)
+    (bin_ / "gh").chmod(0o755)
+    (bin_ / "sleep").write_text("#!/bin/sh\nexit 0\n")
+    (bin_ / "sleep").chmod(0o755)
+    head, log, lock = tmp_path / "head", tmp_path / "log", tmp_path / "merge.lock"
+    head.write_text("bbbb\n")
+    if holder_pid is not None:
+        lock.mkdir()
+        (lock / "holder").write_text(f"{holder_pid} 99\n")
+    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log), REFUSE="",
+               OI_MERGE_LOCK=str(lock), OI_MERGE_LOCK_WAIT="3", RUNS=runs, CREATED=created, MERGED=merged)
+    done = subprocess.run(["bash", str(SCRIPT), "7", "3"], env=env, capture_output=True, text=True, timeout=60)
+    return done, log.read_text().splitlines() if log.exists() else [], lock
+
+
+def test_one_merge_window_a_live_holder_keeps_another_merge_waiting(tmp_path):
+    holder = subprocess.Popen(["/bin/sleep", "30"])
+    try:
+        done, calls, lock = _run_lock(tmp_path, holder_pid=holder.pid)
+    finally:
+        holder.kill()
+    assert done.returncode == 1
+    assert "merge window held by PR #99" in done.stdout
+    assert not any(c.startswith("pr merge") for c in calls)
+    assert lock.exists()                                        # the holder's window is never taken from it
+
+
+def test_a_window_left_by_a_dead_holder_is_taken_and_freed_after_the_merge(tmp_path):
+    done, calls, lock = _run_lock(tmp_path, holder_pid=999999)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "pr merge 7 --merge" in calls
+    assert not lock.exists()
+
+
+def test_each_merge_says_its_lead_time_and_ci_runs(tmp_path):
+    done, _calls, _lock = _run_lock(tmp_path)
+    assert "PR #7: lead 20 min from opened to merged, 1 tests run(s), +40/-10" in done.stdout
+    assert "DRIFT" not in done.stdout
+
+
+def test_a_small_fix_past_45_minutes_or_3_ci_runs_is_flagged(tmp_path):
+    done, _calls, _lock = _run_lock(tmp_path, runs="3", merged="2026-11-19T15:45:00Z")
+    assert "DRIFT: PR #7 took 105 min and 3 tests runs for +40/-10" in done.stdout

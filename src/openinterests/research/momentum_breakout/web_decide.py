@@ -1295,6 +1295,11 @@ class Desk:
             out["why"] = asset_page.ENABLE
         elif not out.get("not_traded") and self._paused_or_unseen(account):
             out["why"] = asset_page.PAUSED                  # UX-B1 10: a position without a stop, on any market
+        elif not out.get("not_traded") and not out.get("why"):
+            #: A LEVEL NOT SET IS NAMED BY THE BUTTON (manual-trade mandate §1.3, « motif court »; live on Testnet,
+            #: 2026-11-19: a Limit without its Target, « Place order » greyed with no word) — the first row missing, in
+            #: the ticket's order. Signed only: the trader's validated references keep their greyed « Place order »
+            out["why"] = asset_page.missing_level(out.get("draft") or {})
         return out
 
     def _paused_or_unseen(self, account) -> bool:
@@ -2209,6 +2214,16 @@ class Desk:
         #: given back to the page that cancelled it: a visit's end resets it as any page's preparation
         manual.save_draft(root, m["instrument"], dict(given, page=True), now_ms=int(self.clock() * 1000))
 
+    def _manual_live(self, coin) -> "dict | None":
+        """THE ASSET'S MANUAL TRADE UNDER WAY (`manual.live`), the trader's path's alone. A SIGNED ACCOUNT HAS NONE
+        (Testnet switch, live 2026-11-19: the operator's folder holds the trader's records, one left « under way » by
+        the trader stopped before writing its end, and BTC said « Nothing to prepare. »): its trades are its relay's and
+        Hyperliquid's, never a manual record — none read as its own."""
+        if self._signed():
+            return None
+        from openinterests.research import manual
+        return manual.live(Path(self.service._momentum), coin, self.service._approval_dir)
+
     def prepare(self, coin, changes) -> dict:
         """THE PREPARATION KEPT AS THE PAGE LEAVES IT (`manual.save_draft`), then the asset's state; a manual trade
         under way is not prepared again; a price refused is said, nothing written."""
@@ -2218,7 +2233,7 @@ class Desk:
         #: price a press showed (`entry_press`): the ticket back
         if isinstance(coin, str):
             self._per_account("requoted").pop(coin, None)
-        if not isinstance(coin, str) or not coin or manual.live(root, coin, self.service._approval_dir) is not None:
+        if not isinstance(coin, str) or not coin or self._manual_live(coin) is not None:
             return {"ok": False, "say": "Nothing to prepare.", "state": self.asset(coin) if coin else {}}
         try:
             manual.save_draft(root, coin, changes if isinstance(changes, dict) else {}, now_ms=int(self.clock() * 1000))
@@ -2233,7 +2248,7 @@ class Desk:
         root = Path(self.service._momentum)
         if not isinstance(coin, str) or not coin:
             return {"ok": False}
-        m = manual.live(root, coin, self.service._approval_dir)
+        m = self._manual_live(coin)
         if m is not None:
             #: A TRADE WRITTEN AT « REVIEW ORDER » AND NOT CONFIRMED IS THE PREPARATION (2026-11-09, SOL: kept six days,
             #: its stop passed): withdrawn as Cancel withdraws it — only the one this visit's page saw (its revision),
