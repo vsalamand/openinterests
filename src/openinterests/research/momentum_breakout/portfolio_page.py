@@ -496,7 +496,7 @@ def balances_list(rows, at_ms=None, now_ms=None) -> str:
         if value is None:
             fig = "<b>—</b>"
         else:
-            more = (f'<small> · {ui.h(_usd(free))} free</small>' if free is not None and value and free != value else "")
+            more = (f'<small> · {ui.h(_usd(free))} available</small>' if free is not None and value and free != value else "")
             fig = f'<b>{ui.h(_usd(value))}{more}</b>'
         out += f'<div class="srow bal"><span>{ui.h(label)}</span>{fig}</div>'
     return f'<div class="bals">{out}</div>'

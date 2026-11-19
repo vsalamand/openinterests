@@ -122,19 +122,20 @@ def test_the_quote_carries_the_isolated_leverage_of_the_margin_rule(tmp_path):
     from tests.test_momentum_profile import _plan, _set
     _set(tmp_path, "400", ("usd", "5"))
     plan = dict(_plan(tmp_path), entry_window={"max_price": "101"})
-    #: 0.76 at 100.2 = $76.15, stop 95: 10× puts the liquidation at 94.93, under the stop — 10× ($7.62 of margin)
+    #: 0.76 at 100.2 = $76.15, stop 95: 10× puts the liquidation at 95.04 (its fee spent, 2026-11-19), above the stop —
+    #: 9× (93.87, $8.46 of margin)
     q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="50", max_leverage=10)
-    assert why == "" and (q["qty"], q["leverage"], q["margin"]) == ("0.76", 10, "isolated")
+    assert why == "" and (q["qty"], q["leverage"], q["margin"]) == ("0.76", 9, "isolated")
     assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="50", max_leverage=10) == ""
     #: more free margin never changes it; a contract allowing 5× does
     assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="5000", max_leverage=10) == ""
     assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="50", max_leverage=5) == \
-        "the leverage is now 5× isolated, not 10×"
+        "the leverage is now 5× isolated, not 9×"
     assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="7", max_leverage=10) == (
-        "the free margin $7.00 does not cover the $76.15 position even at 10× isolated, 2% kept")
+        "the $7.00 available to trade does not cover the $76.15 position even at 9× isolated, 2% kept")
     #: none fits: no quote
     q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="5", max_leverage=10)
-    assert q is None and why == ("the free margin $5.00 does not cover the $76.15 position even at 10× "
+    assert q is None and why == ("the $5.00 available to trade does not cover the $76.15 position even at 9× "
                                  "isolated, 2% kept")
 
 

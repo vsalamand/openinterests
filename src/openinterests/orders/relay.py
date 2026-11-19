@@ -112,6 +112,34 @@ def dex_of(coin) -> str:
     return dex if colon else ""
 
 
+#: A HEX STRING LONGER THAN AN ADDRESS'S FIRST TEN CHARACTERS — an address, a hash, a signature's part — in Hyperliquid's
+#: own words, before they reach the log: cut to its first ten
+_HEX = re.compile(r"0x[0-9a-fA-F]{9,}")
+
+
+def refusal_said(answer) -> "str | None":
+    """HYPERLIQUID'S OWN WORDS FOR A SEND IT REFUSED (Vincent's standard account, 2026-11-19: a leverage answered
+    « Refused by Hyperliquid. », its reason nowhere): « status: message » — the whole action's error (`err`), else each
+    order's or cancel's error (`ok`, its statuses) —, a long hex cut to its first ten characters; None when nothing is
+    refused. Never a key or a signature: only the answer is read, never the payload."""
+    if not isinstance(answer, dict) or not isinstance(answer.get("status"), str):
+        said = f"unreadable answer: {answer!r}"
+    elif answer["status"] != "ok":
+        said = f"{answer['status']}: {answer.get('response')}"
+    else:
+        #: A MALFORMED ANSWER NEVER RAISES (Codex adversarial review of 91761438): the action is already sent
+        response = answer.get("response")
+        data = response.get("data", {}) if isinstance(response, dict) else None
+        statuses = data.get("statuses", []) if isinstance(data, dict) else None
+        if not isinstance(statuses, list):
+            return "ok: unreadable statuses"
+        errors = [str(x["error"]) for x in statuses if isinstance(x, dict) and "error" in x]
+        if not errors:
+            return None
+        said = "ok: " + "; ".join(errors)
+    return _HEX.sub(lambda m: m.group(0)[:10] + "…", said)[:400]
+
+
 def _on(dex: str) -> dict:
     """A read of the account on `dex`: Hyperliquid's own unnamed (its body unchanged), a builder's named."""
     return {"dex": dex} if dex else {}
@@ -410,8 +438,18 @@ class Trading:
         account's last read-back no longer what a view draws (`reading`)."""
         self._forget()
         self._kept.pop(account, None)
-        with self._phase("exchange", str((payload.get("action") or {}).get("type"))):
-            return self.hl.exchange(payload)
+        kind = str((payload.get("action") or {}).get("type"))
+        with self._phase("exchange", kind):
+            answer = self.hl.exchange(payload)
+        #: A DIAGNOSTIC NEVER REPLACES THE ANSWER (Codex adversarial reviews of 91761438 and 2fb8fe58): the action is
+        #: sent — neither reading the refusal nor writing it to the log may raise past here
+        try:
+            said = refusal_said(answer)
+            if said:
+                _log.info("orders %s exchange %s refused by Hyperliquid: %s", account[:10], kind, said)
+        except Exception:                               # noqa: BLE001
+            pass
+        return answer
 
     def _ms(self) -> int:
         return int(self.clock() * 1000)
