@@ -14,18 +14,32 @@ fee and the price moving before the fill — else no trade; the leverage never r
 THE FILLED POSITION is held to the same criterion: isolated, and the liquidation Hyperliquid reports
 strictly beyond the stop. A position without it is closed.
 
-THE ESTIMATE is Hyperliquid's published isolated liquidation formula (docs, « Liquidations »),
-without funding or fees:
+THE ESTIMATE is Hyperliquid's published isolated liquidation formula (docs, « Liquidations »):
 
     liq = price − side × margin_available / size / (1 − l × side)
 
 side 1 for a long, −1 for a short; `margin_available` the isolated margin less the maintenance
 margin; `l = 1 / maintenance leverage`, the maintenance margin being half the initial margin at the
-contract's max leverage: `l = 1 / (2 × max_leverage)`. With the initial margin `price × size / L`
-and the maintenance margin `price × size × l`, `margin_available / size = price × (1/L − l)`:
+contract's max leverage: `l = 1 / (2 × max_leverage)`. THE ISOLATED MARGIN IS THE INITIAL MARGIN LESS
+THE ENTRY'S FEE (Vincent's standard account, 2026-11-19: ETH 0.0101 at 1795.93, 19×, maximum 25×, its
+`rawUsd` −17.192421 — Hyperliquid's `liquidationPx` 1736.959, the estimate without the fee 1736.10,
+0.05 % optimistic for a long): `price × size × (1/L − SPENT)`, so that
+`margin_available / size = price × (1/L − SPENT − l)`:
 
-    a long:  liq = price × (1 − 1/L) / (1 − l)      (0 at 1×: no liquidation above zero)
-    a short: liq = price × (1 + 1/L) / (1 + l)
+    a long:  liq = price × (1 − 1/L + SPENT) / (1 − l)
+    a short: liq = price × (1 + 1/L − SPENT) / (1 + l)
+
+`SPENT`, 0.1 % of the position's value, is the entry's fee at its highest — Hyperliquid's taker,
+0.045 % on its own markets, 0.09 % on a builder's at fee scale 1 — and, beyond it, A SAFETY MARGIN:
+0.055 % of the value on Hyperliquid's own markets (≈ 0.056 % of the price at 19× on ETH: 1737.96 for
+1736.96), for what the estimate cannot know at the order — the funding paid while the position is
+held, the margin taken at a price a little off the fill's (the real case: 0.00004 USD of 0.0082 left
+unexplained). A long's estimate is never under Hyperliquid's, a short's never above it.
+
+MARGIN TIERS (docs, « Margin tiers ») are not read: the maintenance used is the first tier's, exact
+for a position whose value at its liquidation is under the first tier's bound — $3 000 000 at least on
+Mainnet, $10 000 to $20 000 on Testnet (BTC, ETH). Above it, the filled position's own liquidation
+(`position_fault`) still closes a position whose liquidation is not beyond the stop.
 
 Pure: the trader passes what it read and its two Testnet verbs (`isolate`).
 """
@@ -38,6 +52,9 @@ D = Decimal
 #: The share of the free margin an entry may use — 2 % is kept for the entry's fee and the move
 #: before the fill.
 HEADROOM = D("0.98")
+#: WHAT THE ISOLATED MARGIN LOSES BEFORE ANY MOVE, as a share of the position's value (2026-11-19): the entry's fee
+#: Hyperliquid takes from it, at its highest (a builder's market's taker, 0.09 %), and a safety margin (module's text)
+SPENT = D("0.001")
 ISOLATED = "isolated"
 #: A LEVERAGE CHOSEN WHOSE LIQUIDATION COMES BEFORE THE STOP: the block's button says it (Portfolio mandate §1.6)
 LIQUIDATION_FIRST = "Liquidation before stop"
@@ -79,13 +96,15 @@ def choose(*, notional, limit, stop, short: bool, free, max_leverage, at_most=No
                       f"{_px(at_1x)}, at or {'under' if short else 'above'} it")
     if notional <= 0 or free <= 0 or notional / lev > free * HEADROOM:
         #: THE FREE MARGIN NEVER ROUNDED UP (grouped validation, 2026-10-15): the figures read from this sentence
-        #: (`figures`) refuse as the rule refused
-        return None, (f"the free margin ${free.quantize(D('0.01'), rounding=ROUND_FLOOR):f} does not cover the "
+        #: (`figures`) refuse as the rule refused. « AVAILABLE » ITS ONE NAME (Vincent, 2026-11-19, « ok go »)
+        return None, (f"the ${free.quantize(D('0.01'), rounding=ROUND_FLOOR):f} available to trade does not cover the "
                       f"${notional:.2f} position even at {lev}× isolated, 2% kept")
     return lev, ""
 
 
-_SHORT = re.compile(r"the free margin \$([\d.]+) does not cover the \$([\d.]+) position even at (\d+)× isolated")
+#: the sentence, and the one of before 2026-11-19 a record may keep (« the free margin $X does not cover … »)
+_SHORT = re.compile(r"the (?:free margin \$([\d.]+)|\$([\d.]+) available to trade) does not cover the \$([\d.]+) "
+                    r"position even at (\d+)× isolated")
 
 
 def figures(why) -> "tuple | None":
@@ -97,12 +116,12 @@ def figures(why) -> "tuple | None":
     m = _SHORT.search(why or "")
     if m is None:
         return None
-    free, notional, lev = D(m.group(1)), D(m.group(2)), int(m.group(3))
+    free, notional, lev = D(m.group(1) or m.group(2)), D(m.group(3)), int(m.group(4))
     return free, ((notional + D("0.005")) / lev / HEADROOM).quantize(D("0.01"), rounding=ROUND_CEILING), lev
 
 
-#: THE PLATFORM A MARGIN IS ON (framing 61, « Où est l'argent »: the refusal names it), Portfolio's Balances alike: a
-#: perp DEX by its name — Hyperliquid's main one, the builder's xyz, any other its own
+#: THE PLATFORM A MARGIN IS ON (framing 61, « Où est l'argent »), as Portfolio's Balances name it: a perp DEX by its
+#: name — Hyperliquid's main one, the builder's xyz, any other its own
 PLATFORMS = {"": "Hyperliquid perps", "xyz": "XYZ perps"}
 
 
@@ -112,33 +131,29 @@ def platform(coin: "str | None") -> str:
     return PLATFORMS.get(dex) or f"{dex.upper()} perps"
 
 
-def _on(coin) -> str:
-    return f" on {platform(coin)}" if coin else ""
-
-
-def short_line(why, coin: "str | None" = None) -> "str | None":
+def short_line(why) -> "str | None":
     """THE MARGIN REFUSAL IN ONE SHORT LINE (Vincent, 2026-10-13, the trade page beside Approve), from `choose`'s
-    own sentence and figures: « Free margin on Hyperliquid perps $5.37 · $19.24 needed at 3× » — its platform, the
-    order's market's DEX (framing 61), when the market is given; the margin needed is `figures`', the 2 % kept
-    included; None for any other reason. Wording only: the rule and its sentence (`choose`, `_SHORT`) unchanged."""
+    own sentence and figures: « Available to trade $5.37 · $19.24 needed at 3× » — Risk's and Portfolio's name for the
+    amount (Vincent, 2026-11-19, « ok go »: « available » everywhere); the margin needed is `figures`', the 2 % kept
+    included; None for any other reason. Wording only: the rule unchanged."""
     got = figures(why)
-    return None if got is None else f"Free margin{_on(coin)} ${got[0]:,.2f} · ${got[1]:,.2f} needed at {got[2]}×"
+    return None if got is None else f"Available to trade ${got[0]:,.2f} · ${got[1]:,.2f} needed at {got[2]}×"
 
 
-def status_words(why, coin: "str | None" = None) -> "str | None":
-    """The same refusal in the decision header's words (v6, Vincent 2026-10-13): « free margin on Hyperliquid perps
-    $5.37, $39.64 needed » (`figures`' margin needed); None for any other reason."""
+def status_words(why) -> "str | None":
+    """The same refusal in the decision header's words (v6, Vincent 2026-10-13): « available to trade $5.37, $39.64
+    needed » (`figures`' margin needed); None for any other reason."""
     got = figures(why)
-    return None if got is None else f"free margin{_on(coin)} ${got[0]:,.2f}, ${got[1]:,.2f} needed"
+    return None if got is None else f"available to trade ${got[0]:,.2f}, ${got[1]:,.2f} needed"
 
 
 def liquidation(entry, lev: int, max_leverage: int, *, short: bool = False) -> Decimal:
-    """The estimated liquidation price of an isolated position opened at `entry`."""
+    """The estimated liquidation price of an isolated position opened at `entry`, its margin less `SPENT`."""
     l = D(1) / (2 * D(int(max_leverage)))
     entry, inv = D(str(entry)), D(1) / D(int(lev))
     if short:
-        return entry * (1 + inv) / (1 + l)
-    return max(D(0), entry * (1 - inv) / (1 - l))
+        return entry * (1 + inv - SPENT) / (1 + l)
+    return max(D(0), entry * (1 - inv + SPENT) / (1 - l))
 
 
 def not_beyond(stop, liq, *, short: bool = False) -> "str | None":

@@ -60,7 +60,7 @@ def test_balances_per_platform_and_their_sum_is_portfolio_s_value(monkeypatch):
     _given(monkeypatch, HEAD=pf.head(_value_doc("960.15"), {"open": True}, now_ms=NOW))
     html = pf.frame("Portfolio", "<div class=\"posx\">positions</div>", book=book)
     card = re.search(r'<section class="pcard2 pbals">(.*?)</section>', html).group(1)
-    lines = re.findall(r'<div class="srow bal"><span>([^<]+)</span><b>(\$[\d,.]+)(?:<small> · (\$[\d,.]+) free</small>)?</b>',
+    lines = re.findall(r'<div class="srow bal"><span>([^<]+)</span><b>(\$[\d,.]+)(?:<small> · (\$[\d,.]+) available</small>)?</b>',
                        card)
     assert lines == [("Hyperliquid perps", "$61.15", "$54.39"), ("XYZ perps", "$0.00", ""), ("Spot USDC", "$899.00", "")]
     total = sum(D(v[1:].replace(",", "")) for _l, v, _f in lines)
@@ -374,14 +374,17 @@ def test_a_trade_without_a_strategy_says_nothing_in_its_strategy_cell(tmp_path, 
     assert ">Manual<" not in s.desk.asset_page("avax", "0") and "Manual" not in json.dumps(rows)
 
 
-def test_the_margin_refusal_names_its_platform_the_rule_unchanged():
+def test_the_margin_refusal_says_available_to_trade_the_rule_unchanged():
+    """Vincent, 2026-11-19 (« ok go »): « available » everywhere for the free amount — the refusal says « Available to
+    trade », Risk's and Portfolio's name; no platform: only Hyperliquid's own markets are traded."""
     from openinterests.research.momentum_breakout import margin as mg
     _lev, why = mg.choose(notional="56.55", limit="0.16493", stop="0.17951", short=True, free="5.37", max_leverage=3)
     assert mg.figures(why) == (D("5.37"), D("19.24"), 3)                          # the sentence and its parser as before
-    assert mg.short_line(why, "SUI") == "Free margin on Hyperliquid perps $5.37 · $19.24 needed at 3×"
-    assert mg.short_line(why, "xyz:HOOD") == "Free margin on XYZ perps $5.37 · $19.24 needed at 3×"
-    assert mg.status_words(why, "SUI") == "free margin on Hyperliquid perps $5.37, $19.24 needed"
-    assert mg.short_line(why) == "Free margin $5.37 · $19.24 needed at 3×"            # no market, no platform guessed
+    assert mg.short_line(why) == "Available to trade $5.37 · $19.24 needed at 3×"
+    assert mg.status_words(why) == "available to trade $5.37, $19.24 needed"
+    #: a sentence of before, in a record kept, read as before
+    old = "the free margin $5.37 does not cover the $56.55 position even at 3× isolated, 2% kept"
+    assert mg.figures(old) == mg.figures(why) and mg.short_line(old) == mg.short_line(why)
     #: Portfolio's Balances name the platforms with the same words
     assert [r[0] for r in pf.balances(trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True), SPOT)] == [
         mg.platform(""), mg.platform("xyz:HOOD"), "Spot USDC"]
@@ -395,7 +398,7 @@ def test_the_ticket_s_insufficient_margin_says_its_platform_behind_its_i(tmp_pat
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "risk": "300"})
     page = s.desk.asset_page("avax", "0")
     assert re.search(r'<button type="button" class="go" disabled>Insufficient margin</button><button type="button" '
-                     r'class="oii" aria-label="More" data-tip="Free margin on Hyperliquid perps \$[\d,.]+ · \$[\d,.]+ '
+                     r'class="oii" aria-label="More" data-tip="Available to trade \$[\d,.]+ · \$[\d,.]+ '
                      r'needed at \d+×">', page)
 
 
@@ -413,9 +416,9 @@ def _short_ticket(tmp_path):
 def test_the_margin_line_writes_its_amounts_as_the_product_does(tmp_path, sdk_types):
     from openinterests.research.momentum_breakout import margin as mg
     _lev, why = mg.choose(notional="15300", limit="10.2", stop="10", short=False, free="1000", max_leverage=10)
-    assert mg.short_line(why, "AVAX") == "Free margin on Hyperliquid perps $1,000.00 · $1,561.23 needed at 10×"
-    assert mg.status_words(why, "AVAX") == "free margin on Hyperliquid perps $1,000.00, $1,561.23 needed"
-    assert re.search(r'data-tip="Free margin on Hyperliquid perps \$1,\d{3}\.\d\d · \$1,\d{3}\.\d\d needed', _short_ticket(tmp_path))
+    assert mg.short_line(why) == "Available to trade $1,000.00 · $1,561.23 needed at 10×"
+    assert mg.status_words(why) == "available to trade $1,000.00, $1,561.23 needed"
+    assert re.search(r'data-tip="Available to trade \$1,\d{3}\.\d\d · \$1,\d{3}\.\d\d needed', _short_ticket(tmp_path))
 
 
 @pytest.mark.render
@@ -437,7 +440,7 @@ def test_the_ticket_s_margin_i_opens_its_tip_and_leaves_the_button_its_width(wid
         assert gb["width"] >= rb["width"] - ib["width"] - 12                     # the button keeps the row
         i.click()
         tip = p.locator(".oitip")
-        assert tip.count() == 1 and re.match(r"Free margin on Hyperliquid perps \$1,\d{3}\.\d\d · \$", tip.inner_text())
+        assert tip.count() == 1 and re.match(r"Available to trade \$1,\d{3}\.\d\d · \$", tip.inner_text())
         b.close()
 
 

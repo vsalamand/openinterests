@@ -115,6 +115,8 @@ def test_a_strategy_s_trade_is_sized_by_the_daily_move_too(root, monkeypatch):
 @pytest.mark.parametrize("why, said", [
     (profile.NO_RISK, ("Place order", None)),
     ("the free margin $671 does not cover the $1674.00 position even at 1× isolated, 2% kept", ("Insufficient margin", None)),
+    ("the $671 available to trade does not cover the $1674.00 position even at 1× isolated, 2% kept",
+     ("Insufficient margin", None)),
     ("Testnet orders are off", ("New orders paused", None)),
     ("Max $100", ("Max $100", None)),
     ("the stop 97,000 is not under the entry 96,000", None)])
