@@ -181,6 +181,9 @@ STATE_PATH = "/api/state"
 #: WHETHER THE MINUTE'S PAGES OF AN ACCOUNT ARE THIS REQUEST'S (plan A2, lot L3): the dashboard asks it before serving
 #: Portfolio, the Journal, a trade's page — rendered for the trader's account — in « session » mode
 PAGES_PATH = "/api/account/pages"
+#: PORTFOLIO AND ITS TRADE JOURNAL RENDERED NOW FOR THE REQUEST'S ACCOUNT, AND A TRADE PAGE'S ADDRESS (Testnet switch, lot
+#: P2; amendment 3.3 point 5): what the dashboard asks for any other account than the trader's (`portfolio_page`)
+ACCOUNT_PAGE_PATH = "/api/page/account"
 #: THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 1): its chip, its risk steps, Markets' setting and words, its ideas
 #: taken, its follows, its own strategies — one request, the files the minute's render reads, no network read
 PART_PATH = "/api/account/part"
@@ -199,6 +202,8 @@ def _routes() -> dict:
            **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PANE_PATH, PART_PATH), OWN),
            #: THE PRICES KEPT WARM ARE THE MARKET'S, FOR ANYONE (plan A3, lot 3; review of the plan, blocker 2)
            asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET,
+           #: PORTFOLIO, ITS JOURNAL, A TRADE PAGE'S ADDRESS: each account's own (Testnet switch, lot P2)
+           ACCOUNT_PAGE_PATH: OWN,
            #: SIGNED TRADING (trading plan, lot L1): the account's agent its own; a prepared action the signer's, whose
            #: origin sends no cookie — given only while the session that asked for it is live (`orders.relay`)
            AGENT_PATH: OWN, NOSTOP_PATH: OWN, PREPARED_PATH: MARKET}
@@ -1373,10 +1378,8 @@ class Desk:
             return None
 
     def _closed(self, coin) -> tuple:
-        """AN ASSET'S CLOSED TRADES, the Journal's (D2): read by the renderer (`asset_page.closed_of`), never here. A beta
-        account's: none yet — its journal is reconciled by lot L8."""
-        if self._signed():
-            return [], []
+        """AN ASSET'S CLOSED TRADES, the Journal's (D2): read by the renderer (`asset_page.closed_of`), never here — a
+        beta account's its own, its Journal's (Testnet switch, lot P2: every Journal line opens its trade here)."""
         from . import asset_page, network
         return asset_page.closed_of(Path(self.service._momentum), coin, network.current())
 
@@ -3405,7 +3408,7 @@ def _handler(desk: Desk):
                 refused = 403
             if refused is not None:
                 say = "Not signed in." if refused == 401 else "Not available for this account."
-                if path in (ASSET_PAGE_PATH, RISK_PAGE_PATH):
+                if path in (ASSET_PAGE_PATH, RISK_PAGE_PATH, ACCOUNT_PAGE_PATH):
                     #: FOR WANT OF A SESSION, THE PAGE'S FRAME AND THE CONNECT WINDOW (plan A5, lot L4; mockup 22)
                     from openinterests.account.routes import refused_page
                     from . import ui
@@ -3536,6 +3539,17 @@ def _handler(desk: Desk):
                     log.exception("web risk page %s", url.query)
                     return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
                 return self._html(200, text)
+            if url.path == ACCOUNT_PAGE_PATH:
+                from . import pages
+                q = parse_qs(url.query)
+                try:
+                    return self._html(*pages.account_page(
+                        Path(desk.service._momentum), (q.get("which") or [""])[0], trade=(q.get("trade") or [""])[0],
+                        address=account_files.asking(desk.service._momentum), now_ms=int(desk.clock() * 1000),
+                        trading=desk.trading))
+                except Exception as exc:                    # noqa: BLE001
+                    log.exception("web account page %s", url.query)
+                    return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
             if url.path == PART_PATH:
                 from . import pages
                 try:

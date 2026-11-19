@@ -1193,20 +1193,14 @@ def closed_of(root, coin: str, net: str) -> tuple:
     account's closed round trips of `coin` from the fills Portfolio keeps (`account_history.kept_fills`,
     `history_figures.round_trips`), and the app's records they match, each `(coin, last exit fill ms, number, origin, initial
     risk)` as the minute's render wrote them (`trades.NETS_FILE`). Unread: no trip, never a guess."""
-    from pathlib import Path
-    from . import account_history, history_figures
-    from .trades import NETS_FILE
+    from . import account_files, account_history, history_figures, portfolio_page as pf
     rows = account_history.kept_fills(root, net)
     trips = [t for t in history_figures.round_trips(rows or ()) if t["coin"] == coin]
-    try:
-        nets = _json.loads((Path(root) / NETS_FILE).read_text())
-    except (OSError, ValueError):
-        nets = {}
-    numbers = [(n["coin"], int(n["exit_ms"]), int(n["number"]), n.get("origin"),
-                D(n["risk_usd"]) if n.get("risk_usd") is not None else None)
-               for n in nets.values()
-               if n.get("coin") == coin and n.get("exit_ms") is not None and n.get("number") is not None]
-    return trips, numbers
+    #: THE TRADER'S RECORDS FOR THE HISTORY OWNER'S ACCOUNT ALONE, AND THE ACCOUNT'S SIGNED TRADES (Testnet switch, lot
+    #: P2): its Journal's numbers, never another account's
+    who = account_files.asking(root)
+    return trips, ((pf.kept_numbers(root, coin) if who and who.lower() == pf.history_owner(root) else [])
+                   + [n for n in pf.signed_numbers(pf.signed_trades(root, who, net)) if n[0] == coin])
 
 
 def chosen_of(trips, numbers, coin: str, *, trade, closed) -> "int | None":

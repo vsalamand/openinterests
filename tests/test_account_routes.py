@@ -41,6 +41,7 @@ DESK = {
     (GET, W.ASSET_PAGE_PATH): R.MARKET, (GET, W.ASSET_VIEW_PATH): R.OWN, (GET, W.ASSET_PATH): R.TRADER,
     (GET, W.STATE_PATH): R.TRADER, (GET, W.PAGES_PATH): R.TRADER,
     (GET, W.RISK_PAGE_PATH): R.OWN, (GET, W.STEPS_PATH): R.OWN, (GET, W.WARM_PATH): R.MARKET,
+    (GET, W.ACCOUNT_PAGE_PATH): R.OWN,
     (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.OWN, (GET, W.PART_PATH): R.OWN,
     (GET, W.asset_page_facts_path()): R.MARKET, (GET, AR.ME_PATH): R.MARKET,
     #: SIGNED TRADING (trading plan, lot L1): the agent the account's own; a prepared action the signer's (no cookie)
@@ -71,18 +72,21 @@ EDITOR = {
         "edit", "save", "discard", "activate", "deactivate", "apply", "scan", "rename")},
 }
 #: THE STATIC PAGES THE DASHBOARD SERVES, every one rendered by the minute for the trader's account — its chip and its
-#: menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63): Portfolio, its
-#: Journal, the trade pages and their former addresses, a strategy's Builder, its page and its copy — Markets, Search,
-#: Ideas and the library everybody's since A3 renders them for nobody (plan A3, lot 2: `COMMON`); Risk and Settings
-#: each account's, rendered by the desk for the request's (`NOW`); Notifications the trader's until the switch's lot B
-STATIC = ("/portfolio/", "/portfolio/journal/", "/profile/notifications/", "/trade/12/", "/trade/12/orders/9/",
-          "/trade-p1.html", "/order-9.html", "/fiche-p1.html", "/rec-p1.html", "/plan-p1.html",
+#: menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63): the trade pages'
+#: former addresses, a strategy's Builder, its page and its copy — Markets, Search, Ideas and the library everybody's
+#: since A3 renders them for nobody (plan A3, lot 2: `COMMON`); Risk and Settings each account's, rendered by the desk
+#: for the request's (`NOW`); Portfolio, its Journal and the trade pages the trader's minute's file for the trader's
+#: session, every other account's own (`BY_SESSION`); Notifications the trader's until the switch's lot B
+STATIC = ("/profile/notifications/", "/trade-p1.html", "/order-9.html", "/fiche-p1.html", "/rec-p1.html", "/plan-p1.html",
           "/watchlist/momentum-breakout-swing/simple/",
           "/watchlist/new/", "/watchlist/momentum-breakout-swing/",
           "/watchlist/momentum-breakout-swing/duplicate/")
 #: THE ACCOUNT'S PAGES THE DESK RENDERS NOW FOR THE REQUEST'S ACCOUNT, their minute's file a fallback in « single » mode
 #: only: Risk, Set my risk; Settings (beta Mainnet mandate, amendment 3.3 point 5)
 NOW = ("/portfolio/risk/", "/portfolio/risk/set/", "/portfolio/settings/")
+#: PORTFOLIO, ITS JOURNAL AND THE TRADE PAGES (Testnet switch, lot P2; amendment 3.3 point 5): the trader's session the
+#: minute's file, as before, byte for byte; any other account's its own, rendered now by the desk — a trade page none
+BY_SESSION = ("/portfolio/", "/portfolio/journal/", "/trade/12/", "/trade/12/orders/9/")
 
 
 # -- the table, read from the code ------------------------------------------------------------------------------------
@@ -773,7 +777,7 @@ def dashboard(tmp_path, desk_scene):
     import functools
     D = _dashboard_module()
     site = tmp_path / "site"
-    for p in STATIC + NOW + ("/scan-1.html", "/charts/p1-pre.png") + PUBLIC:
+    for p in STATIC + NOW + BY_SESSION + ("/scan-1.html", "/charts/p1-pre.png") + PUBLIC:
         f = site / p.lstrip("/") / ("index.html" if p.endswith("/") else "")
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(f"<!doctype html><p>{A} page of A")
@@ -858,9 +862,11 @@ COMMON = ("/markets/", "/search.html", "/watchlist/", "/watchlist/library/")
 
 @pytest.mark.parametrize("path", BYPASSES)
 def test_an_account_page_asked_in_another_form_is_refused_without_its_session(dashboard, path):
-    for who, code in (("B", 403), (None, 401)):
-        status, text = _page(dashboard.port, path, dashboard.cookies[who])
-        assert status == code and A not in text, (who, path, status, text[:200])
+    """Without a session, refused; with B's, never A's file — refused, or B's own page (`BY_SESSION`), or none."""
+    status, text = _page(dashboard.port, path)
+    assert status == 401 and A not in text, (path, status, text[:200])
+    status, text = _page(dashboard.port, path, dashboard.cookies["B"])
+    assert status in (403, 200, 404, 503) and A not in text and "page of A" not in text, (path, status, text[:200])
 
 
 def test_a_public_name_linked_to_an_account_page_is_judged_as_that_page(dashboard, tmp_path):
@@ -870,7 +876,8 @@ def test_a_public_name_linked_to_an_account_page_is_judged_as_that_page(dashboar
     site = tmp_path / "site"
     outside = tmp_path / "outside.html"
     outside.write_text(f"<p>{A}")
-    for name, target in (("oi.css", site / "portfolio" / "index.html"), ("search.json", outside)):
+    #: (a page the trader's alone: Portfolio is every account's own since the Testnet switch's lot P2)
+    for name, target in (("oi.css", site / "profile" / "notifications" / "index.html"), ("search.json", outside)):
         (site / name).unlink()
         os.symlink(target, site / name)
         for who, code in (("B", 403), (None, 401)):
@@ -990,6 +997,43 @@ def test_an_account_page_rendered_now_has_no_static_fallback_without_the_desk_in
         status, text = _page(dashboard.port, path, dashboard.cookies[who])
         assert status in (502, 503) and A not in text
     assert _page(dashboard.port, "/portfolio/", dashboard.cookies["A"])[0] == 503
+
+
+@pytest.mark.parametrize("path", BY_SESSION + ("//portfolio/", "/%70ortfolio/", "/PORTFOLIO/", "/Portfolio/Journal/",
+                                               "/portfolio/./journal/", "//trade/12/", "/trade/99/", "/trade/12-eth/"))
+def test_portfolio_its_journal_and_a_trade_page_are_each_account_s_own(dashboard, path):
+    """TESTNET SWITCH, LOT P2 (amendment 3.3 point 5): B, signed in, gets its own Portfolio and Journal, rendered now —
+    its chip, nothing of A —, and no trade page of A's, there or not (the same answer); A, the trader's session, the
+    minute's file as before; nobody, the Connect window."""
+    status, text = _page(dashboard.port, path, dashboard.cookies["B"])
+    assert "page of A" not in text and not [m for m in _marks_of_a() if m in text], (status, text[:300])
+    if "trade" in path:
+        assert (status, text) == _page(dashboard.port, "/trade/99/", dashboard.cookies["B"]) and status == 404
+    else:
+        assert status == 200 and profile.short_address(B) in text, (status, text[:300])
+    assert _page(dashboard.port, path)[0] == 401
+    if path in BY_SESSION:
+        assert _page(dashboard.port, path, dashboard.cookies["A"]) == (200, f"<!doctype html><p>{A} page of A")
+
+
+@pytest.mark.parametrize("path", BY_SESSION)
+def test_another_account_s_page_by_session_is_never_the_minute_s_file_without_the_desk(dashboard, path):
+    dashboard.handler.api_port = 1                          # the desk down
+    for who in ("A", "B", None):
+        status, text = _page(dashboard.port, path, dashboard.cookies[who])
+        assert status == 503 and A not in text, (who, status)
+
+
+@pytest.mark.parametrize("which", ("portfolio", "journal"))
+def test_b_s_portfolio_asked_of_the_desk_gives_nothing_of_a_and_writes_only_b_s(desk_scene, which):
+    s = desk_scene
+    from openinterests.research.momentum_breakout import network
+    but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads" / network.current())
+    before = _tree(s.base, but=but)
+    status, text = _call(s.port, GET, f"{W.ACCOUNT_PAGE_PATH}?which={which}", cookie=s.cookies["B"])
+    assert status == 200 and not [m for m in _marks_of_a() + (s.pid,) if m in text], text[:400]
+    assert _tree(s.base, but=but) == before
+    assert _call(s.port, GET, f"{W.ACCOUNT_PAGE_PATH}?which={which}")[0] == 401
 
 
 #: OTHER SPELLINGS OF THEM: escaped letters, doubled slashes, dotted segments, the letters' case

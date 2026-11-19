@@ -222,7 +222,8 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
         #: EACH READ IN ITS CALLER'S CONTEXT (2026-11-03): a press's shared reads reach the pool's threads too
         futures = [pool.submit(contextvars.copy_context().run, ask, body) for body in asked.values()]
         got = dict(zip(asked, (f.result() for f in futures)))
-    out["tps"] = {}
+    #: AND THE ENTRIES RESTING (Testnet switch, lot P2): a signed account's limit, by its cloid (`portfolio_page.signed_book`)
+    out["tps"], out["entries"] = {}, []
     for d in dexes:
         try:
             (state, e1), (orders, e2) = got[(d, "clearinghouseState")], got[(d, "frontendOpenOrders")]
@@ -262,6 +263,8 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
             elif o.get("reduceOnly") and not o.get("isTrigger") and o.get("limitPx") is not None:
                 #: A REDUCE-ONLY LIMIT RESTING: the app's Target sale (`trader`, take_profit) — a TP as posed
                 out["tps"].setdefault(o["coin"], []).append({"px": D(str(o["limitPx"])), "sz": D(str(o["sz"]))})
+            elif not o.get("reduceOnly"):
+                out["entries"].append(o)
     if path:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -543,6 +546,8 @@ def orders_section(orders, marks=None) -> str:
         return ""
     rows = []
     for o in orders:
+        if o["state"] is None:
+            continue
         f = o["fiche"]
         coin, w = f["instrument"], f.get("wait") or {}
         side = "sell" if ui.is_short(f) else "buy"
@@ -564,9 +569,12 @@ def orders_section(orders, marks=None) -> str:
                          value=f'<div class="px">{_usd(left * o["px"])}</div>', fig=f'<div class="fig osz">{h(state)}</div>',
                          cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"',
                          by=h(f"{_qty(left)} {ui.short(coin)}")))
-    n = len(orders)
+    #: THE ORDERS NOT READ (a session's account, Testnet switch lot P2): loading, uncounted — as an unread DEX's positions
+    unread = "".join(f'<div class="row hold">{ui.skeleton("div", cls="sub blk")}</div>'
+                     for o in orders if o["state"] is None)
+    n = len(rows)
     return (f'<div class="plh"><span>{n} pending order{"s" if n != 1 else ""}</span></div>' + ORDER_COLUMNS
-            + "".join(rows))
+            + "".join(rows) if rows else "") + unread
 
 
 def outside_section(held, book, marks) -> str:
@@ -598,7 +606,8 @@ def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None,
     n_pos = sum(1 for f in held) + sum(1 for c, x in ((book or {}).get("positions") or {}).items()
                                        if x["size"] and c not in {f["instrument"] for f in held})
     #: `more`, a desktop's other tabs `(key, label, html)` — Trade history and Funding (the mockups, § 5 and § 6)
-    tabs = ui.tabs("ptab", (("pos", "Positions", n_pos), ("ord", "Open orders", len(orders)))
+    tabs = ui.tabs("ptab", (("pos", "Positions", n_pos),
+                            ("ord", "Open orders", sum(1 for o in orders if o["state"] is not None)))
                    + tuple((k, label, 0) for k, label, _x in more))
     none = '<div class="empty dt">No position</div>' if not (mine or outside) else ""
     return (f'<div class="posx"><div class="posh"><b>Positions</b></div>{tabs}'
@@ -933,13 +942,14 @@ def _anomalies(root) -> dict:
 
 def pages(fiches, *, root, capture, marks, account, address, read=None, positions=None,
           journal=None, tops=None, read_funding=None, read_book=None, orders=(), keep_nets: bool = True,
-          read_ms=None) -> dict:
+          read_ms=None, held_book=None, numbers_of=()) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
     trades of `positions` — every plan and recommendation (2026-10-13) —, `fiches` by default; the Journal
     and Performance every trade of `journal` — the recommendations ended included (2026-10-13) —, `fiches`
-    by default."""
+    by default. A SESSION'S ACCOUNT (Testnet switch, lot P2: `pages.account_page`), no root: its book read
+    (`held_book`) and its trades' records (`numbers_of`) given — one renderer for the trader's and any account's."""
     from . import testnet, trader
     positions = fiches if positions is None else positions
     listed = fiches if journal is None else journal
@@ -967,14 +977,14 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     #: THE BOOK DATED WHEN IT IS READ (served a154ef66: dated by the market's capture, minutes old, Risk said its
     #: free margin « — » and Balances « Updated » beside a read of the same minute): the render's own instant
     b = book(root, address, coins=held, now_ms=read_ms or (capture or {}).get("t_ms") or ms_now(), post=read_book) \
-        if address and read_book is not None else None
+        if address and read_book is not None else held_book
     from . import portfolio_page as pf
     #: THE APP'S CLOSED TRADES, their market, close and number: a trade of the Trade journal that is one opens its
     #: History on the asset's page (Portfolio mandate rev. 3 §1.4)
     #: AND ITS ORIGIN, a strategy's or an idea's name (Trade Ideas mandate §7: « le Journal dit l'origine »; review of the
     #: journeys, 2026-11-12) — a free manual trade none
     #: AND ITS INITIAL RISK, ITS R'S DENOMINATOR (D2, Vincent, 2026-11-13): the risk its record keeps (`net_of`), else none
-    numbers = []
+    numbers = list(numbers_of)
     for _at, v, *_ in closed_trades(listed, summary=summary, closes=closes):
         if (v.get("approval") or {}).get("number") is None:
             continue
