@@ -1,16 +1,20 @@
 """THE SIGN-IN ROUTES — plan A5 (wallet connection), lot L1, §4; beta Mainnet mandate (rev. 3) §4.2, §5, §9.1.
 
-Four routes of the decisions service, of kind MARKET (`web_decide.ROUTES`), served in « session » mode only — in
+Five routes of the decisions service, of kind MARKET (`web_decide.ROUTES`), served in « session » mode only — in
 « single » mode (Vincent's Testnet) each answers 409, no session existing there:
 
     GET  /api/account/me         {"address": the session's | null, "chainId": the chain it was signed on | null}
     POST /api/account/challenge  {address, chainId} -> {"message"}: the EIP-4361 text; the address proves nothing
     POST /api/account/verify     {message, signature} -> {"address"} and the session cookie, for the RECOVERED signer;
                                  the session the request presented is closed first (no fixation); 401 for any refusal
-    POST /api/account/signout    {address}: the address the page showed — the session closes only if it is that
-                                 address's; another one (reopened by another tab) stays: 409 {"address": its}
+    POST /api/account/signout    {address[, close]}: the address the page showed — the session is PAUSED only if it
+                                 is that address's (Vincent, 2026-11-19), closed with `close` (« Disable trading »);
+                                 another live one (reopened by another tab) stays: 409 {"address": its}
+    POST /api/account/resume     {address, chainId}: the wallet connected again — the session the cookie names given
+                                 back without a signature, only if bound to that address and chain; 401 otherwise, and
+                                 the page signs in (`sessions.SessionStore.resume`)
 
-The three POSTs come from our own pages only: `Origin` is exactly OI_PUBLIC_ORIGIN, `Sec-Fetch-Site` same-origin when
+The four POSTs come from our own pages only: `Origin` is exactly OI_PUBLIC_ORIGIN, `Sec-Fetch-Site` same-origin when
 sent (403 otherwise), on top of the `X-OI-Decide` header every POST needs. OI_PUBLIC_ORIGIN is the host's one setting
 (§9.1): the domain and URI the wallet signs, the origin compared."""
 from __future__ import annotations
@@ -28,7 +32,8 @@ ORIGIN_ENV = "OI_PUBLIC_ORIGIN"
 CHAINS = (1, 42161, 999, 8453)
 ME_PATH = "/api/account/me"
 CHALLENGE_PATH, VERIFY_PATH, SIGNOUT_PATH = "/api/account/challenge", "/api/account/verify", "/api/account/signout"
-POSTS = (CHALLENGE_PATH, VERIFY_PATH, SIGNOUT_PATH)
+RESUME_PATH = "/api/account/resume"
+POSTS = (CHALLENGE_PATH, VERIFY_PATH, SIGNOUT_PATH, RESUME_PATH)
 #: SCHEME, HOST, OPTIONAL PORT — nothing else: an origin as a browser writes it in `Origin`
 _ORIGIN = re.compile(r"https?://[a-z0-9.-]+(?::[0-9]{1,5})?")
 
@@ -63,7 +68,7 @@ def _ours(headers, origin: str) -> bool:
 
 
 def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore) -> tuple:
-    """(status, JSON body or None, extra headers) for one of the four routes."""
+    """(status, JSON body or None, extra headers) for one of the five routes."""
     if request.mode() != request.SESSION or signin is None:
         return 409, {"say": "Not in session mode."}, []
     cookie = "; ".join(headers.get_all("Cookie") or ())
@@ -90,15 +95,28 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore)
                 log.info("sign-in refused: %s", refused.reason)
                 return 401, {"say": "Not signed in."}, []
             return 200, {"address": address}, [("Set-Cookie", sessions.set_cookie(token))]
+        if path == RESUME_PATH:
+            #: RESUMED WITHOUT A SIGNATURE (Vincent, 2026-11-19): the session THIS cookie names, only to the address and
+            #: on the chain it is bound to — the address posted is a condition, never an identity; nothing else opened.
+            #: No cookie set: the token is the one the browser holds already
+            shown, chain = sessions.address_of(body.get("address")), body.get("chainId")
+            if len(tokens) > 1 or not isinstance(chain, int) or isinstance(chain, bool):
+                raise ValueError("two session cookies, or no chain")
+            who = store.resume(tokens[0], shown, chain_id=chain) if tokens else None
+            if who is None:
+                return 401, {"say": "Not signed in."}, []
+            return 200, {"address": who}, []
         #: SIGN-OUT, CONDITIONAL (plan A5 §4.1, B1): the address posted identifies no one — it is compared with the
-        #: session's, so a tab left on A never closes the session of B another tab has just opened. 204 only when the
-        #: session presented is closed, or none was; two session cookies say nothing (400), an unreadable store neither
-        #: (503) — security review of 727099f6. The cookie is left as it is: a closed token is nobody, and an answer
-        #: arriving after another tab's verify never deletes the newer session's (Codex adversarial review of 727099f6)
-        shown = sessions.address_of(body.get("address"))
-        if len(tokens) > 1:
+        #: session's, so a tab left on A never pauses the session of B another tab has just opened. PAUSED, NOT CLOSED
+        #: (Vincent, 2026-11-19), closed with `close` (« Disable trading »). 204 only when the session presented is
+        #: paused or closed, or none was; two session cookies say nothing (400), an unreadable store neither
+        #: (503) — security review of 727099f6. The cookie is left as it is: a paused or closed token is nobody, and an
+        #: answer arriving after another tab's verify never deletes the newer session's (Codex adversarial review of
+        #: 727099f6)
+        shown, close = sessions.address_of(body.get("address")), body.get("close", False)
+        if len(tokens) > 1 or not isinstance(close, bool):
             raise ValueError("two session cookies")
-        owner = store.close_if(tokens[0], shown) if tokens else None
+        owner = store.sign_out(tokens[0], shown, close=close) if tokens else None
         if owner is not None and owner != shown:
             return 409, {"address": owner}, []
         return 204, None, []

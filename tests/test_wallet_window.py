@@ -455,6 +455,110 @@ def test_a_tab_of_a_loaded_again_under_b_reads_none_of_a_s_keys_and_a_visitor_s_
     assert p.evaluate(keys) == [None, None]
 
 
+# -- paused, not closed (Vincent, 2026-11-19): « un sign out sur Hyperliquid ne conduit pas à une nouvelle signature lors
+# -- de la reconnexion suivante. Il faut le même comportement. » ------------------------------------------------------
+
+def _signatures(stack) -> list:
+    """Every sign-in signature the fake wallet gives, by address, in order."""
+    got, real = [], stack.table.sign
+
+    def sign(text, address):
+        got.append(address.lower())
+        return real(text, address)
+    stack.table.sign = sign
+    return got
+
+
+def _signed_out_by_the_menu(p, stack):
+    p.click(".top .achip")
+    p.wait_for_selector(".cpop [data-oi-signout]")
+    p.click(".cpop [data-oi-signout]")
+    p.wait_for_url(stack.origin + "/markets/", timeout=10000)
+    p.wait_for_selector("[data-oi-connect]", timeout=10000)
+    p.wait_for_function("() => !document.documentElement.classList.contains('oi-closed')", timeout=10000)
+    assert _me(p) is None
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.real_account
+def test_signed_out_then_connected_again_the_same_address_signs_nothing_another_address_signs(stack, browser):
+    signed = _signatures(stack)
+    p = _open(browser, stack, {"accounts": [A]})
+    _on_set_my_risk(p)
+    assert signed == [A.lower()]
+    #: « Sign out »: paused — every page answers as signed out, a personal page's route refused
+    _signed_out_by_the_menu(p, stack)
+    assert p.evaluate("fetch('/api/page/risk?which=risk',{cache:'no-store'}).then(r => r.status)") == 401
+    #: the same address connected again: back, no signature — its personal pages too
+    _connect(p)
+    _signed_in(p, A)
+    assert signed == [A.lower()]
+    p.goto(stack.origin + "/portfolio/risk/set/")
+    _chip_of(p, A)
+    #: the wallet's disconnect: paused the same way, resumed the same way
+    p.goto(stack.origin + "/markets/")
+    _watched(p)
+    p.evaluate("() => window.__fw.emit('disconnect', {code: 4900})")
+    p.wait_for_selector("[data-oi-connect]", timeout=10000)
+    assert _me(p) is None
+    _connect(p)
+    _signed_in(p, A)
+    assert signed == [A.lower()]
+    #: another address: its own signature
+    _signed_out_by_the_menu(p, stack)
+    p.evaluate("B => window.__fw.set({accounts: [B]})", B)
+    _connect(p)
+    _signed_in(p, B)
+    assert signed == [A.lower(), B.lower()]
+    #: and A back: B's sign-in replaced A's paused session in this browser — A signs again
+    _signed_out_by_the_menu(p, stack)
+    p.evaluate("A => window.__fw.set({accounts: [A]})", A)
+    _connect(p)
+    _signed_in(p, A)
+    assert signed == [A.lower(), B.lower(), A.lower()]
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_a_network_change_still_asks_a_signature_and_disable_trading_s_close_too(stack, browser):
+    """A network change in the wallet keeps today's rule: connected again on the new chain, the wallet signs. Back on the
+    session's own chain, it resumes."""
+    signed = _signatures(stack)
+    p = _signed_in_on_markets(browser, stack)
+    p.evaluate("() => { window.__fw.set({chainId: 8453}); window.__fw.emit('chainChanged', '0x2105'); }")
+    p.wait_for_selector("[data-oi-connect]", timeout=10000)
+    _connect(p)
+    _signed_in(p, A)
+    assert signed == [A.lower(), A.lower()]
+    _watched(p)
+    p.evaluate("() => window.oiWallet.signOut(null, true)")             # « Disable trading »'s close, its last step
+    p.wait_for_selector("[data-oi-connect]", timeout=10000)
+    _connect(p)
+    _signed_in(p, A)
+    assert signed == [A.lower()] * 3
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_disable_trading_s_close_asked_while_a_pause_is_under_way_still_closes(stack, browser):
+    """Codex adversarial review of 72b277e1: a wallet disconnect's pause in flight swallowed « Disable trading »'s hard
+    close — the session stayed resumable without a signature."""
+    signed = _signatures(stack)
+    p = _signed_in_on_markets(browser, stack)
+    p.evaluate("""() => { const F = window.fetch; let first = true;
+      window.fetch = function (u, o) {
+        if (first && String(u).indexOf('/api/account/signout') >= 0) {
+          first = false; return new Promise(r => setTimeout(r, 1500)).then(() => F.call(window, u, o)); }
+        return F.apply(window, arguments); };
+      window.__fw.emit('disconnect', {code: 4900});
+      setTimeout(() => window.oiWallet.signOut(null, true), 300); }""")
+    p.wait_for_selector("[data-oi-connect]", timeout=15000)
+    _connect(p)
+    _signed_in(p, A)
+    assert signed == [A.lower(), A.lower()]
+
+
 def test_the_trading_scene_runs_on_this_mac_s_clock_and_a_restart_keeps_each_account_s_profile(tmp_path):
     """Scene S-A rehearsal, 2026-11-19: the trading scene's clock stood at the scene's instant — the account's fills,
     read once a minute by that clock, were never read again (a HIP-3 close never journaled), the journal's funding never

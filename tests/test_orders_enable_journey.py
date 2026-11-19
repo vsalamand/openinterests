@@ -560,3 +560,32 @@ def test_the_pages_that_sign_run_under_their_policy_and_disable_trading_ends_all
     s = p.context.new_page()
     s.goto(stack.signer + "/")
     assert s.evaluate("Object.keys(localStorage).filter(k => k.indexOf('oi.agent.') === 0)") == []
+
+
+def test_a_wallet_disconnect_during_disable_trading_still_closes_the_session_for_good(stack, browser):
+    """Codex adversarial re-pass of a834d040: a wallet event while « Disable trading » awaited its approval or its key's
+    erasure paused the session and left the page — the close never sent, the session resumable without a signature. The
+    close is armed from the press (Vincent, 2026-11-19: sign-out pauses; « Disable trading » closes)."""
+    signed, real = [], stack.table.sign
+    stack.table.sign = lambda text, address: (signed.append(address.lower()), real(text, address))[1]
+    p = _open(browser, stack, 1280)
+    p.goto(stack.origin + "/asset/avax/")
+    p.click(PRESS)
+    p.click(".oien .eg")
+    p.wait_for_function(NO_STOP_YET, timeout=15000)
+    p.goto(stack.origin + "/portfolio/settings/")
+    p.wait_for_function("() => window.oiWallet !== undefined", timeout=10000)
+    p.wait_for_timeout(1300)                                            # the watch set, after its second
+    p.evaluate("""() => { const F = window.fetch;
+      window.fetch = function (u, o) {
+        if (String(u).indexOf('/api/orders/agent/approve') >= 0) {
+          setTimeout(() => window.__fw.emit('disconnect', {code: 4900}), 200);
+          return new Promise(r => setTimeout(r, 2500)).then(() => F.call(window, u, o)); }
+        return F.apply(window, arguments); }; }""")
+    p.click("[data-oi-disable]")
+    p.wait_for_url(stack.origin + "/markets/", timeout=15000)
+    p.wait_for_selector("[data-oi-connect]", timeout=15000)
+    assert _me(p) is None
+    _connect(p)
+    _signed_in(p, B)
+    assert signed == [B.lower(), B.lower()]                             # closed, not paused: the wallet signed again
