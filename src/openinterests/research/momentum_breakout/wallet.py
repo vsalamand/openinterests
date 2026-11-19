@@ -147,16 +147,17 @@ function unmask(){H.classList.remove("oi-closed");[].forEach.call(document.query
 //: « Sign out » or « Disable trading » (`TO`): Markets, never the page again (scene S-A, Vincent 2026-11-19: an
 //: account's page loaded again for a visitor opened the Connect window by itself)
 function out(hard){return post("/api/account/signout",hard?{address:SHOWN,close:true}:{address:SHOWN});}
-function end(){if(ENDING)return;ENDING=true;FAILED=false;mask();var hard=HARD;
+function end(){if(ENDING)return;ENDING=true;FAILED=false;mask();var sent=false;
+  function send(){sent=HARD;return out(sent);}
+  //: A CLOSE ARMED WHILE A PAUSE WAS UNDER WAY (« Disable trading » pressed, then a wallet's event; Codex adversarial
+  //: reviews of 72b277e1 and a834d040): sent, its answer awaited, before the page is left — judged and left in one tick,
+  //: never a session left resumable after « Disable trading »
+  function leave(r){if(r.status!==204&&r.status!==409)throw r.status;
+    if(r.status===204&&HARD&&!sent)return send().then(leave);
+    if(r.status===204&&window.oiGen)window.oiGen("v");if(CH)CH.postMessage("closed");location.replace(TO||location.href);}
   fetch("/api/account/me",{cache:"no-store",credentials:"same-origin"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
-  .then(function(me){if(me.address&&NOW&&me.address===NOW&&me.address!==SHOWN){location.replace(location.href);return "done";}
-    return out(hard);})
-  //: A CLOSE ASKED WHILE A PAUSE WAS UNDER WAY (« Disable trading » after a wallet's disconnect; Codex adversarial review
-  //: of 72b277e1): sent before the page is left — never a session left resumable after « Disable trading »
-  .then(function(r){return r!=="done"&&r.status===204&&HARD&&!hard?out(true):r;})
-  .then(function(r){if(r==="done")return;if(r.status===204||r.status===409){
-      if(r.status===204&&window.oiGen)window.oiGen("v");if(CH)CH.postMessage("closed");
-      location.replace(TO||location.href);return;}throw r.status;})
+  .then(function(me){if(me.address&&NOW&&me.address===NOW&&me.address!==SHOWN){location.replace(location.href);return;}
+    return send().then(leave);})
   .catch(function(e){ENDING=false;FAILED=true;if(window.console)console.info("oi-wallet: session not closed yet",e);});}
 function seen(accts){var a=accts&&accts[0]?String(accts[0]).toLowerCase():null;
   if(!a)return locked();NOW=a;LK=false;if(a===SHOWN){if(!ENDING&&!FAILED)unmask();return;}end();}
@@ -243,12 +244,16 @@ function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document
 //: « DISABLE TRADING » (lot L6; mandate §5, three gestures never confused): the main wallet approves, under the agent's
 //: name, an address our server made and no key exists for — the agent replaced, read back at Hyperliquid —; then this
 //: browser's key erased, then the session closed — never paused: the next connection signs. Refused in the wallet:
-//: nothing; failed: « Trading not disabled », nothing erased, the session kept
+//: nothing; failed: « Trading not disabled », nothing erased, the session kept. THE CLOSE ARMED FROM THE PRESS (Codex
+//: adversarial review of a834d040): a wallet's event while the approval or the erasure is awaited closes — never pauses
+//: — and leads to Markets; disarmed if « Disable trading » fails with no close under way
 var DB=false;
-function disable(){if(DB)return;DB=true;agent().then(function(){return post("/api/orders/agent/disable",{});}).then(json)
+function disable(){if(DB)return;DB=true;HARD=true;TO="/markets/";
+  agent().then(function(){return post("/api/orders/agent/disable",{});}).then(json)
   .then(approve).then(function(){return ask({type:"erase",account:J.account}).catch(function(){});})
   .then(function(){signOut(J.account,true);})
-  .catch(function(e){DB=false;if(window.console)console.info("oi-wallet: trading not disabled",e&&e.message);
+  .catch(function(e){DB=false;if(!ENDING){HARD=false;TO=null;}
+    if(window.console)console.info("oi-wallet: trading not disabled",e&&e.message);
     if(code(e)!==4001)toast("Trading not disabled");});}
 //: THE FIRST SIGNED ACTION: the market's leverage as Hyperliquid holds it, re-sent unchanged — the new key proved end to
 //: end; refused, changed meanwhile or unanswered: « Signed action not confirmed »
