@@ -375,3 +375,15 @@ def test_a_builder_s_market_its_ticket_on_its_dex_s_margin_and_cap_its_position_
     s.hl.position, s.hl.resting = D(0), {}
     assert '<button type="button" class="go" disabled>New orders paused</button>' in _as_b(
         s, s.desk.asset_view, COIN)["panel"]
+
+
+def test_the_ticket_s_entry_names_the_idea_its_plan_came_from(tmp_path, monkeypatch, sdk_types):
+    """« Use this plan »: the entry keeps its idea, what takes the idea on the signed path (`ideas.taken`)."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    origin = {"idea": "an-idea", "strategy": "s", "name": "n", "version": 1, "close_ms": 1, "sha256": "0" * 64,
+              "parts": [{"role": "setup"}]}
+    _as_b(s, s.desk.prepare, "AVAX", {"kind": "market", "stop": "10", "target": "12", "origin": origin})
+    q = _as_b(s, s.desk.asset_view, "AVAX")["state"]["figures"]["quote"]
+    plan, why = _as_b(s, s.desk.entry_plan, "AVAX", q["id"])
+    assert why == "" and plan["idea"] == "an-idea"

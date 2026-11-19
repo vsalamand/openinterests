@@ -1447,7 +1447,9 @@ class Desk:
         return {**risk, "long": not short, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": int(q["leverage"]),
                 "stop": px(tn.stop_price(d["stop"], szd, short=short)), "quote": quote_id,
                 "target": px(tn.target_price({"target": {"price": d["target"]}, "direction": d["direction"]}, szd)),
-                **({"gtc": True} if gtc else {})}, ""
+                **({"gtc": True} if gtc else {}),
+                #: THE IDEA IT COMES FROM (« Use this plan »), kept with what it opens: what takes the idea (`ideas.taken`)
+                **({"idea": d["origin"]["idea"]} if (d.get("origin") or {}).get("idea") else {})}, ""
 
     def entry_still(self, coin, quote_id) -> str:
         """AN ENTRY'S CHECKS REPLAYED AT ITS RELAY (mandate §6.4), as Confirm replays them (`Service.coter`): the same
@@ -1784,7 +1786,7 @@ class Desk:
         now_ms = int(self.clock() * 1000)
         cap, bases, extra, left = self._left_table(root, now_ms, per=False)
         try:
-            seen = json.loads((mine(root) / MARKET_STATES).read_text())
+            seen = {} if account_files.signs(root) else json.loads((mine(root) / MARKET_STATES).read_text())
         except (OSError, ValueError):
             seen = {}
         states, hrefs = dict(seen.get("words") or {}), dict(seen.get("hrefs") or {})
@@ -1874,7 +1876,7 @@ class Desk:
         now_ms = int(self.clock() * 1000)
         cap, _bases, _extra, (table, per) = self._left_table(root, now_ms)
         try:
-            seen = json.loads((mine(root) / MARKET_STATES).read_text())
+            seen = {} if account_files.signs(root) else json.loads((mine(root) / MARKET_STATES).read_text())
         except (OSError, ValueError):
             seen = {}
         try:
@@ -2323,7 +2325,8 @@ class Desk:
         #: dot, the header's word, the strategy's line, the tab it opens on, Data's period — the account's setting
         from . import columns, ui
         try:
-            word = (json.loads((mine(root) / MARKET_STATES).read_text()).get("words") or {}).get(coin)
+            word = None if account_files.signs(root) else (
+                json.loads((mine(root) / MARKET_STATES).read_text()).get("words") or {}).get(coin)
         except (OSError, ValueError, AttributeError):
             word = None
         chip = ui.account_chip(network.shown())
@@ -2367,7 +2370,8 @@ class Desk:
         if not listing:
             return html, opened, None
         try:
-            states = dict(json.loads((mine(root) / MARKET_STATES).read_text()).get("words") or {})
+            states = {} if account_files.signs(root) else dict(
+                json.loads((mine(root) / MARKET_STATES).read_text()).get("words") or {})
         except (OSError, ValueError):
             states = {}
         return html, opened, idea_list.section(ideas[0], table, strategies=ideas[1], states=states, untraded=ideas[2],

@@ -1182,6 +1182,28 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     return dict(got, **{chart.LIBRARY_FILE: chart.library()})
 
 
+def signed_taken(root) -> set:
+    """THE IDEAS A SIGNED ACCOUNT'S OWN ENTRIES CAME FROM, never a trader's manual record: each entry its relay placed
+    (`orders.state`: what it opened and journaled, its idea carried from the ticket's « Use this plan ») and each one its
+    journal keeps (`orders.journal.trades`, durable — the relay keeps its latest entries only: Codex's review of
+    4addba96). An entry takes its idea — while its order or its position lives, and after —; one its journal judged never
+    filled gives it back, as a trader's order ended without a fill does. Unknown is never « not filled »."""
+    from openinterests.orders import journal, state
+    from . import account_files, network
+    who, net = account_files.named(), network.current()
+    entries, _live = state.State(root, who, net).journaled()
+    try:
+        kept = journal.trades(root, who, net)
+    except (OSError, ValueError):
+        kept = {}
+    out = set()
+    for k in entries.keys() | kept.keys():
+        t = {**entries.get(k, {}), **kept.get(k, {})}
+        if isinstance(t.get("idea"), str) and t["idea"] and t.get("status") != journal.NOT_FILLED:
+            out.add(t["idea"])
+    return out
+
+
 def account_part(root, approval_dir) -> dict:
     """THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 1), for the account the request names: the chip and its menu as
     every page draws them, the risk steps set, Markets' setting with what Markets says of each market and its page, the
@@ -1192,7 +1214,8 @@ def account_part(root, approval_dir) -> dict:
     from . import account_files, columns, idea_list, network, profile, ui
     path = account_files.mine(root) / account_files.MARKET_STATES          # no account named: refused, never « none »
     try:
-        kept = json.loads(path.read_text())
+        #: A SIGNED SESSION'S MARKETS ARE NONE OF THE TRADER'S RENDER (`account_files.signs`), as any beta account's
+        kept = {} if account_files.signs(root) else json.loads(path.read_text())
     except (OSError, ValueError):
         kept = {}
     kept = kept if isinstance(kept, dict) else {}
