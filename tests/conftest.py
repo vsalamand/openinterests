@@ -159,6 +159,10 @@ def _waits_without_eval():
         def wait_for_function(self, expression, *args, **kwargs):
             if isinstance(expression, str) and not re.match(_FUNCTION_LIKE, expression):
                 expression = f"() => ({expression})"
+            elif isinstance(expression, str) and not args and "arg" not in kwargs:
+                #: A FUNCTION CALLED WITHIN AN EXPRESSION (`PLACE + "() && …"`, scene S-A's integration of L5 and L6):
+                #: function-like at its start, an expression whole — waited for as one, a function called once
+                expression = f"() => {{ const v = ({expression}); return typeof v === 'function' ? v() : v; }}"
             return wait(self, expression, *args, **kwargs)
         return wait_for_function
     for cls in (Frame, Page):
