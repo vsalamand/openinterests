@@ -349,6 +349,13 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     #: the Profile's; its cap, the max loss, is the sizing's (`profile.attach`), read when the figures are computed
     if "risk" in changes:
         d["risk"] = None if changes["risk"] in (None, "") else _text(_price(changes["risk"], "risk"))
+        d["size"] = None
+    #: THE SIZE TYPED FOR THIS TRADE (Vincent, 2026-11-19: « Il faudrait pouvoir définir la size »): a positive quantity
+    #: of the coin, or empty for the Profile's; its risk — the size × the distance to the stop at the quote — is the risk
+    #: forced for this trade (R6 §2.2), read when the figures are computed. The last of Size and Risk typed holds
+    if "size" in changes:
+        d["size"] = None if changes["size"] in (None, "") else _text(_price(changes["size"], "size"))
+        d["risk"] = None
     #: THE LEVERAGE CHOSEN FOR THIS TRADE (Vincent, 2026-11-10: « on doit pouvoir changer le leverage »): a whole
     #: leverage, or empty for the margin rule's — never above it (`margin.choose`)
     if "lev" in changes:

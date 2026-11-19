@@ -488,15 +488,19 @@ def risk_sheet(fig: dict, d: dict, coin: "str | None" = None) -> str:
 
 def _size_inputs(fig: dict, coin: "str | None") -> str:
     """WHAT THE PAGE COMPUTES A SIZE OR ITS RISK WITH, exactly as the quote one press sends (`quotes.quote`): its limit
-    (`px`), the distance from it to the stop (`dist`), the asset's size decimals (`szd`), the coin; nothing without a
-    quote."""
+    (`px`) — before any quote, the block's price —, the distance from it to the stop (`dist`), the asset's size decimals
+    (`szd`), the trading capital (`cap`, the value a size is bounded by), the coin; nothing without a price and a stop."""
     q = fig.get("quote") or {}
-    if not (coin and q.get("limit_px") and q.get("stop") and fig.get("szd") is not None):
+    px, stop = (q.get("limit_px"), q.get("stop")) if q.get("limit_px") and q.get("stop") else (fig.get("at"), fig.get("stop"))
+    if not (coin and px and stop and fig.get("szd") is not None):
         return ""
-    px = D(str(q["limit_px"]))
-    dist = abs(px - D(str(q["stop"])))
+    px = D(str(px))
+    dist = abs(px - D(str(stop)))
+    if not dist:
+        return ""
+    cap = f' data-cap="{h(format(D(str(fig["cap"])).normalize(), "f"))}"' if fig.get("cap") else ""
     return (f' data-px="{h(format(px.normalize(), "f"))}" data-dist="{h(format(dist.normalize(), "f"))}"'
-            f' data-szd="{int(fig["szd"])}" data-coin="{h(ui.short(coin))}"')
+            f' data-szd="{int(fig["szd"])}" data-coin="{h(ui.short(coin))}"{cap}')
 
 
 def _size_text(fig: dict, coin: str) -> str:
@@ -507,19 +511,22 @@ def _size_text(fig: dict, coin: str) -> str:
 def size_sheet(fig: dict, coin: str) -> str:
     """THE SIZE SHEET, THE RISK SHEET'S COMPONENT (Vincent, 2026-11-19: « Il faudrait pouvoir définir la size »): a size
     typed in USDC — at the quote's limit — or in the coin (its unit, a tap), rounded down to the asset's step; the risk
-    it gives — the size × the distance to the stop — said under it as it is typed; above the max loss, Confirm says
-    « Max $x », greyed, as the Risk sheet's. Confirm keeps that risk for this trade (R6 §2.2): the Profile unchanged."""
-    q = fig["quote"]
+    it gives — the size × the distance to the stop — said under it as it is typed; above the max loss, or a value above
+    the trading capital, Confirm says « Max $x », greyed, as the Risk sheet's. Confirm keeps that size for this trade,
+    its risk forced at each quote (R6 §2.2): the Profile unchanged. Without a size yet, the field is empty."""
+    q = fig.get("quote") or {}
     mx = (fig.get("risk_max") or "").lstrip("$").replace(",", "")
-    value = (D(str(q["qty"])) * D(str(q["limit_px"]))).quantize(D("0.01"))
-    shown = format(value.normalize(), "f") if value == value.to_integral() else format(value, "f")
-    risk = (D(str(q["qty"])) * abs(D(str(q["limit_px"])) - D(str(q["stop"])))).quantize(D("0.01"))
+    shown, risk = "", "—"
+    if fig.get("qty") and q.get("limit_px"):
+        value = (D(str(q["qty"])) * D(str(q["limit_px"]))).quantize(D("0.01"))
+        shown = format(value.normalize(), "f") if value == value.to_integral() else format(value, "f")
+        risk = f'${(D(str(q["qty"])) * abs(D(str(q["limit_px"])) - D(str(q["stop"])))).quantize(D("0.01")):,}'
     return (f'<div class="rkf"><input id="oisz" inputmode="decimal" value="{h(shown)}" data-v0="{h(shown)}" '
             f'data-max="{h(mx)}" data-u="usd"{_size_inputs(fig, coin)}>'
             f'<button type="button" class="szu" data-coin="{h(ui.short(coin))}">USDC</button></div>'
-            f'<div class="srow rkd"><span>Risk</span><b>${risk:,}</b></div>'
+            f'<div class="srow rkd"><span>Risk</span><b>{risk}</b></div>'
             '<div class="rkgo"><button type="button" class="rkx" data-close>Cancel</button>'
-            '<button type="button" class="szok go" data-close>Confirm</button></div>')
+            f'<button type="button" class="szok go" data-close{"" if shown else " disabled"}>Confirm</button></div>')
 
 
 def lev_sheet(lev: int, auto, top: int) -> str:
@@ -644,10 +651,13 @@ def prepare_panel(state: dict) -> str:
     if fig.get("after"):
         out += _hr("At the stops after", h(fig["after"]))
     size = f'{h(fig["qty"])} {h(ui.short(state["coin"]))} · {est}{h(fig["value"])}' if fig.get("qty") else DASH
-    #: ITS ▾ OPENS THE SIZE SHEET (Vincent, 2026-11-19, « ok go »): a size typed, the risk it gives — on the quote shown
-    if fig.get("qty") and _size_inputs(fig, state["coin"]):
+    #: ITS ▾ OPENS THE SIZE SHEET (Vincent, 2026-11-19, « ok go »): a size typed, the risk it gives — on the quote shown;
+    #: NO SIZE YET — no risk set, under the minimum, above a bound —, « Set › » opens it, the size typed there
+    #: (Codex framing: never Risk to guess to reach Size)
+    if _size_inputs(fig, state["coin"]):
+        sheet = ui.sheet("oisize", "Size", size_sheet(fig, state["coin"]))
         size = (f'<button type="button" class="eb" data-sheet="oisize" aria-expanded="false">{size}<i>{CHEV}</i></button>'
-                + ui.sheet("oisize", "Size", size_sheet(fig, state["coin"])))
+                if fig.get("qty") else '<button type="button" class="set" data-sheet="oisize">Set<i>›</i></button>') + sheet
         out += _hr("Size", size).replace('class="hr"', 'class="hr ef"', 1)
     else:
         out += _hr("Size", size)
@@ -1684,28 +1694,34 @@ document.addEventListener("click",function(e){var u=e.target.closest&&e.target.c
 //: THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a chip fills the amount; above the max loss Confirm says « Max $x »,
 //: greyed; Confirm keeps it for this trade — the Profile's amount clears it. Caught before the sheet closes
 function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=(window.oiNum||Number)(i.value),m=i.dataset.max?+i.dataset.max:Infinity;
-  ok.disabled=!(v>0)||v>m;ok.textContent=v>m?"Max $"+(m%1===0?m.toLocaleString("en-US"):m.toFixed(2)):"Confirm";
-  //: SIZE AND RISK LINKED (Vincent, 2026-11-19): the size this amount gives, as the quote rounds it
-  var row=document.querySelector(".cpop .rkd b"),r=dz(i.value),d=dz(i.dataset.dist);if(!row||!d)return;
-  if(!r||!(v>0)){row.textContent="—";return;}var u=r[0]*p10(d[1]+(+i.dataset.szd))/(d[0]*p10(r[1]));
-  row.textContent=ds(u,+i.dataset.szd)+" "+i.dataset.coin+" · $"+Math.round(Number(ds(u*dz(i.dataset.px)[0],
-    +i.dataset.szd+dz(i.dataset.px)[1]))).toLocaleString("en-US");}
+  ok.disabled=!(v>0)||v>m;ok.textContent=v>m?mx(m):"Confirm";
+  //: SIZE AND RISK LINKED (Vincent, 2026-11-19): the size this amount gives, as the quote sizes it — the risk over the
+  //: distance to the stop, rounded down, at most the trading capital's value
+  var row=document.querySelector(".cpop .rkd b"),r=dz(i.value),d=dz(i.dataset.dist),k=+i.dataset.szd;if(!row||!d)return;
+  if(!r||!(v>0)){row.textContent="—";return;}var u=r[0]*p10(d[1]+k)/(d[0]*p10(r[1])),c=capq(i);if(c!==null&&u>c)u=c;
+  var px=dz(i.dataset.px);row.textContent=ds(u,k)+" "+i.dataset.coin+" · $"+Math.round(Number(ds(u*px[0],k+px[1]))).toLocaleString("en-US");}
+function mx(m){return "Max $"+(m%1===0?m.toLocaleString("en-US"):m.toFixed(2));}
 //: A DECIMAL TYPED, EXACT (`[digits, scale]`, BigInt): a size or a risk computed as the server does, never a float's
 function dz(t){var p=window.oiPlain?window.oiPlain(t):String(t==null?"":t);if(p==null)return null;
   var m=/^(\d*)(?:\.(\d*))?$/.exec(String(p).trim());if(!m||!(m[1]||m[2]))return null;var f=m[2]||"";
   return [BigInt((m[1]||"0")+f),f.length];}
 function p10(k){return BigInt(10)**BigInt(k);}
 function ds(n,k){var t=n.toString();while(t.length<=k)t="0"+t;return k?(t.slice(0,-k)+"."+t.slice(-k)).replace(/\.?0+$/,""):t;}
+//: THE LARGEST SIZE THE TRADING CAPITAL ALLOWS AT THE PRICE (R6 §2.2), in the asset's steps; none set, no bound
+function capq(i){var c=dz(i.dataset.cap),px=dz(i.dataset.px),k=+i.dataset.szd;return c&&px?c[0]*p10(px[1]+k)/(px[0]*p10(c[1])):null;}
 //: THE SIZE SHEET (Vincent, 2026-11-19): the size typed — USDC at the quote's limit, or the coin —, rounded down to the
-//: asset's step; the risk it gives, its size × the distance to the stop, said under it; above the max loss Confirm says
-//: « Max $x », greyed, as the Risk sheet's; Confirm keeps that risk for this trade — the quote then sizes it exactly
-function szq(i){var a=dz(i.value),k=+i.dataset.szd;if(!a)return null;if(i.dataset.u==="coin")
+//: asset's step; the risk it gives, its size × the distance to the stop, said under it; above the max loss, or a value
+//: above the trading capital, Confirm says « Max $x », greyed, as the Risk sheet's; Confirm keeps the size for this trade.
+//: A UNIT SWITCHED NEVER CHANGES THE SIZE (Codex framing): the size kept with the value shown, until it is edited
+function szq(i){var k=+i.dataset.szd;if(i.dataset.q&&i.value===i.dataset.qv){var q=dz(i.dataset.q);return q[0]*p10(k-q[1]);}
+  var a=dz(i.value);if(!a)return null;if(i.dataset.u==="coin")
   return a[1]>k?a[0]/p10(a[1]-k):a[0]*p10(k-a[1]);var px=dz(i.dataset.px);return a[0]*p10(px[1]+k)/(px[0]*p10(a[1]));}
 function szr(i){var u=szq(i),d=dz(i.dataset.dist);return u===null||!d?null:[u*d[0],+i.dataset.szd+d[1]];}
 function sz(i){var ok=document.querySelector(".cpop .szok"),row=document.querySelector(".cpop .rkd b");if(!ok)return;
-  var r=szr(i),mx=dz(i.dataset.max),m=+i.dataset.max;
-  var over=!!(r&&mx&&r[0]*p10(mx[1])>mx[0]*p10(r[1]));ok.disabled=!(r&&r[0]>BigInt(0))||over;
-  ok.textContent=over?"Max $"+(m%1===0?m.toLocaleString("en-US"):m.toFixed(2)):"Confirm";
+  var r=szr(i),x=dz(i.dataset.max),u=szq(i),c=capq(i);
+  var over=!!(r&&x&&r[0]*p10(x[1])>x[0]*p10(r[1])),big=!over&&u!==null&&c!==null&&u>c;
+  ok.disabled=!(r&&r[0]>BigInt(0))||over||big;
+  ok.textContent=over?mx(+i.dataset.max):big?mx(+i.dataset.cap):"Confirm";
   if(row)row.textContent=r?usd(r):"—";}
 //: TO THE CENT AS THE QUOTE SAYS ITS RISK (`Decimal.quantize`, half to even): never a cent apart from the ticket's line
 function usd(r){var n=r[0],k=r[1];if(k>2){var d=p10(k-2),q=n/d,m=n%d;if(m*BigInt(2)>d||(m*BigInt(2)===d&&q%BigInt(2)===BigInt(1)))q+=BigInt(1);n=q;}
@@ -1716,11 +1732,12 @@ document.addEventListener("input",function(e){if(e.target&&e.target.id==="oirk")
 document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest(".cpop .szu");
   if(b){var i=document.getElementById("oisz"),u=szq(i),k=+i.dataset.szd;
     if(i.dataset.u==="usd"){i.dataset.u="coin";b.textContent=b.dataset.coin;if(u!==null)i.value=ds(u,k);}
-    else{i.dataset.u="usd";b.textContent="USDC";var a=dz(i.value),px=dz(i.dataset.px);
-      if(a)i.value=String(Math.round(Number(ds(a[0]*px[0],a[1]+px[1]))*100)/100);}
+    else{i.dataset.u="usd";b.textContent="USDC";var px=dz(i.dataset.px);
+      if(u!==null){var v=[u*px[0],k+px[1]];i.value=usd(v).slice(1).replace(/,/g,"").replace(/\.00$/,"");}}
+    if(u!==null){i.dataset.q=ds(u,k);i.dataset.qv=i.value;}
     sz(i);e.preventDefault();e.stopPropagation();return;}
-  if(e.target.closest(".cpop .szok:not([disabled])")){var t=document.getElementById("oisz"),r=szr(t);
-    if(r&&!(t.dataset.u==="usd"&&t.value.trim()===t.dataset.v0))post({risk:ds(r[0],r[1])});}},true);
+  if(e.target.closest(".cpop .szok:not([disabled])")){var t=document.getElementById("oisz"),q=szq(t);
+    if(q!==null&&!(t.dataset.u==="usd"&&t.value.trim()===t.dataset.v0))post({size:ds(q,+t.dataset.szd)});}},true);
 document.addEventListener("click",function(e){if(!e.target.closest)return;var c=e.target.closest(".cpop [data-rk]");
   if(c){var i=document.getElementById("oirk");i.value=c.dataset.rk.replace(/[$,]/g,"");rk(i);e.preventDefault();
     e.stopPropagation();return;}
