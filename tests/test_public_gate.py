@@ -125,6 +125,8 @@ d, log = os.environ["FAKE_UNITS"], os.environ["FAKE_LOG"]
 args = [a for a in sys.argv[1:] if a != "--quiet"]
 open(log, "a").write("systemctl " + " ".join(args) + "\n")
 verb, units = args[0], [a for a in args[1:] if a != "--now"]
+if verb == "reload" and os.environ.get("FAKE_RELOAD_FAIL"):
+    sys.exit(1)
 if verb == "is-active":
     p = os.path.join(d, units[0])
     v = open(p).read() if os.path.exists(p) else "active"
@@ -132,9 +134,10 @@ if verb == "is-active":
 '''
 
 FAKE_UFW = r'''#!{py}
-import json, os, sys
-p, log = os.environ["FAKE_UFW"], os.environ["FAKE_LOG"]
-s = json.load(open(p)) if os.path.exists(p) else {"active": False, "rules": [], "incoming": "deny"}
+import json, os, re, sys
+p, log, conf = os.environ["FAKE_UFW"], os.environ["FAKE_LOG"], os.environ["OI_UFW_DEFAULTS"]
+s = json.load(open(p)) if os.path.exists(p) else {"active": False, "rules": []}
+POLICY = {"deny": "DROP", "allow": "ACCEPT", "reject": "REJECT"}
 a = [x for x in sys.argv[1:] if x != "--force"]
 open(log, "a").write("ufw " + " ".join(a) + "\n")
 if a[0] == "version":
@@ -147,8 +150,6 @@ if a[:2] == ["show", "added"]:
 if a[0] == "status":
     print("Status: " + ("active" if s["active"] else "inactive"))
     if s["active"]:
-        if a[1:] == ["verbose"]:
-            print(f"Default: {s['incoming']} (incoming), allow (outgoing), disabled (routed)")
         for r in s["rules"]:
             print(f"{r:<27}ALLOW       Anywhere")
     sys.exit(0)
@@ -156,8 +157,10 @@ if a[0] == "allow" and a[1] not in s["rules"]:
     s["rules"].append(a[1])
 if a[0] == "delete" and a[2] in s["rules"]:
     s["rules"].remove(a[2])
-if a[0] == "default" and a[2] == "incoming":
-    s["incoming"] = a[1]
+if a[0] == "default":
+    key = {"incoming": "INPUT", "outgoing": "OUTPUT"}[a[2]]
+    text = re.sub(rf'^DEFAULT_{key}_POLICY=.*$', f'DEFAULT_{key}_POLICY="{POLICY[a[1]]}"', open(conf).read(), flags=re.M)
+    open(conf, "w").write(text)
 if a[0] in ("enable", "disable"):
     s["active"] = a[0] == "enable"
 json.dump(s, open(p, "w"))
@@ -182,7 +185,7 @@ case "$1" in
   ahostsv4) [ -n "$FAKE_DNS4" ] && printf '%s STREAM %s\n' "$FAKE_DNS4" "$2" ;;
   ahostsv6) [ -n "$FAKE_DNS6" ] && printf '%s STREAM %s\n' "$FAKE_DNS6" "$2"
             [ -n "$FAKE_DNS4" ] && printf '::ffff:%s STREAM %s\n' "$FAKE_DNS4" "$2" ;;
-  group) exit 2 ;;
+  group|passwd) exit 2 ;;
 esac
 exit 0
 '''
@@ -208,6 +211,10 @@ app = "{app}" if public else "http://localhost:8787"
 host, _, path = url.split("://", 1)[1].partition("/")
 path = "/" + path
 status, head, body = 404, [], ""
+if host.endswith("openinterests.trade") and not os.path.exists(os.path.join(os.environ["OI_CADDY_ETC"], "oi",
+                                                                           "testnet.caddy")):
+    print("000", end="") if "-w" in a else None
+    sys.exit(7)
 if url.startswith("http://") and host.endswith("openinterests.trade"):
     status, head = 308, ["Location: https://" + host + path]
 elif host == "{app_host}":
@@ -281,6 +288,7 @@ def box(tmp_path):
     (etc / "session.env").write_bytes((SESSION / "session.env").read_bytes())
     caddy.mkdir()
     (caddy / "Caddyfile").write_text("old.sslip.io {\n\tfile_server\n}\n")
+    (tmp_path / "ufw.conf").write_text('IPV6=yes\nDEFAULT_INPUT_POLICY="DROP"\nDEFAULT_OUTPUT_POLICY="ACCEPT"\n')
     units = tmp_path / "units"
     units.mkdir()
     #: NO TRADER, as the switch leaves it
@@ -292,7 +300,8 @@ def box(tmp_path):
            "UFW": str(bins / "ufw"), "GETENT": str(bins / "getent"), "SS": str(bins / "ss"), "IP_CMD": str(bins / "ip"),
            "SSHD": str(bins / "sshd"), "OI_PY": str(bins / "python"), "OI_GATE_SETTLE_S": "0",
            "OI_SWITCH_SETTLE_S": "0", "FAKE_UNITS": str(units), "FAKE_LOG": str(tmp_path / "calls.log"),
-           "FAKE_UFW": str(tmp_path / "ufw.json"), "FAKE_ETC": str(etc), "FAKE_DNS4": HERE_IP}
+           "FAKE_UFW": str(tmp_path / "ufw.json"),
+           "OI_UFW_DEFAULTS": str(tmp_path / "ufw.conf"), "OI_CADDY_LOG": str(tmp_path / "log"), "FAKE_ETC": str(etc), "FAKE_DNS4": HERE_IP}
 
     class Box:
         path, log = tmp_path, tmp_path / "calls.log"
@@ -315,7 +324,11 @@ def box(tmp_path):
         def ufw(self):
             import json
             p = tmp_path / "ufw.json"
-            return json.loads(p.read_text()) if p.exists() else {"active": False, "rules": [], "incoming": "deny"}
+            got = json.loads(p.read_text()) if p.exists() else {"active": False, "rules": []}
+            conf = (tmp_path / "ufw.conf").read_text()
+            for k, key in (("incoming", "INPUT"), ("outgoing", "OUTPUT")):
+                got[k] = re.search(rf'^DEFAULT_{key}_POLICY="(\w+)"', conf, re.M).group(1)
+            return got
     return Box()
 
 
@@ -386,7 +399,9 @@ def test_apply_installs_the_gate_opens_ssh_before_the_firewall_and_restarts(box)
     assert calls.index("ufw allow 443/tcp") < calls.index("ufw enable")
     assert calls.index("systemctl daemon-reload") < calls.index("systemctl restart openinterests-approval.service")
     assert "systemctl reload caddy" in calls
-    assert box.ufw() == {"active": True, "rules": ["22/tcp", "80/tcp", "443/tcp"], "incoming": "deny"}
+    assert box.ufw() == {"active": True, "rules": ["22/tcp", "80/tcp", "443/tcp"], "incoming": "DROP",
+                         "outgoing": "ACCEPT"}
+    assert (box.path / "log" / "openinterests.log").exists()
     assert (box.path / "backups" / "Caddyfile.before").read_text().startswith("old.sslip.io")
     #: twice: refused
     again = box.run("apply")
@@ -448,19 +463,35 @@ def test_rollback_puts_the_tunnel_s_origins_the_caddyfile_and_the_firewall_back(
     assert done.returncode == 0, done.stdout + done.stderr
     assert _installed(box) == ["caddy/Caddyfile", "etc/session.env"]
     assert (box.path / "caddy" / "Caddyfile").read_text().startswith("old.sslip.io")
-    assert box.ufw() == {"active": False, "rules": ["22/tcp"], "incoming": "deny"}
+    assert box.ufw() == {"active": False, "rules": ["22/tcp"], "incoming": "DROP", "outgoing": "ACCEPT"}
+    assert "no longer served" in done.stdout
     #: the switch's own check, on the tunnel's origins again
     assert "frame-ancestors http://localhost:8787" in done.stdout
     assert box.run("rollback").returncode == 1
 
 
-def test_rollback_on_a_firewall_already_on_removes_only_what_the_gate_added(box):
+def test_rollback_on_a_firewall_already_on_removes_only_what_the_gate_added_and_restores_both_defaults(box):
+    """Codex review of fce0f6c1: both defaults are put back, whatever ufw's state was."""
     import json
-    (box.path / "ufw.json").write_text(json.dumps({"active": True, "rules": ["22/tcp", "443/tcp"], "incoming": "allow"}))
+    (box.path / "ufw.json").write_text(json.dumps({"active": True, "rules": ["22/tcp", "443/tcp"]}))
+    (box.path / "ufw.conf").write_text('DEFAULT_INPUT_POLICY="ACCEPT"\nDEFAULT_OUTPUT_POLICY="DROP"\n')
     assert box.run("apply").returncode == 0
-    assert box.ufw()["incoming"] == "deny"
+    assert (box.ufw()["incoming"], box.ufw()["outgoing"]) == ("DROP", "ACCEPT")
     assert box.run("rollback").returncode == 0
-    assert box.ufw() == {"active": True, "rules": ["22/tcp", "443/tcp"], "incoming": "allow"}
+    assert box.ufw() == {"active": True, "rules": ["22/tcp", "443/tcp"], "incoming": "ACCEPT", "outgoing": "DROP"}
+
+
+def test_rollback_stops_caddy_when_it_had_no_configuration_and_refuses_a_reload_that_fails(box):
+    """Codex review of fce0f6c1: Caddy is never left serving the gate from memory."""
+    (box.path / "caddy" / "Caddyfile").unlink()
+    assert box.run("apply").returncode == 0
+    done = box.run("rollback")
+    assert done.returncode == 0 and "systemctl stop caddy" in box.calls()
+    assert not (box.path / "caddy" / "Caddyfile").exists()
+    (box.path / "caddy" / "Caddyfile").write_text("old.sslip.io {\n\tfile_server\n}\n")
+    assert box.run("apply").returncode == 0
+    done = box.run("rollback", FAKE_RELOAD_FAIL="1")
+    assert done.returncode == 1 and "did not reload" in done.stderr
 
 
 def test_the_switch_s_rollback_waits_for_the_gate_s_and_its_check_reads_the_public_origin(box):

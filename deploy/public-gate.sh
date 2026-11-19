@@ -25,6 +25,8 @@ ETC="${OI_ETC:-/etc/openinterests}"
 UNITS_DIR="${OI_SYSTEMD:-/etc/systemd/system}"
 CADDY_ETC="${OI_CADDY_ETC:-/etc/caddy}"
 GATE_DIR="${OI_GATE_DIR:-/var/backups/openinterests-gate}"
+CADDY_LOG="${OI_CADDY_LOG:-/var/log/caddy}"
+UFW_DEFAULTS="${OI_UFW_DEFAULTS:-/etc/default/ufw}"
 SYSTEMCTL="${SYSTEMCTL:-systemctl}"
 CURL="${CURL:-curl}"
 CADDY="${CADDY:-caddy}"
@@ -127,7 +129,8 @@ stage_and_validate() {
   local stage
   stage=$(mktemp -d "${TMPDIR:-/tmp}/oi-stage.XXXXXX")
   mkdir -p "$stage/oi"
-  sed "s#/etc/caddy/#$stage/#g" "$PUBLIC/Caddyfile" > "$stage/Caddyfile"
+  #: EVERY PATH STAGED, THE LOG INCLUDED: a validation run as root opens its log (Codex review of fce0f6c1)
+  sed "s#/etc/caddy/#$stage/#g; s#/var/log/caddy/#$stage/#g" "$PUBLIC/Caddyfile" > "$stage/Caddyfile"
   cp "$PUBLIC/testnet.caddy" "$stage/oi/testnet.caddy"
   if ! users_file "$stage/oi-gate.users" throwaway; then no "caddy: cannot hash a password"; rm -rf "$stage"; return; fi
   if "$CADDY" validate --adapter caddyfile --config "$stage/Caddyfile" >/dev/null 2>&1; then
@@ -155,14 +158,36 @@ preconditions() {
   return "$PRE_REFUSED"
 }
 
+#: CADDY'S LOG, CREATED FOR CADDY'S USER BEFORE ANY VALIDATION OR RELOAD (Codex review of fce0f6c1)
+caddy_log() {
+  install -d -m 755 "$CADDY_LOG"
+  touch "$CADDY_LOG/openinterests.log"
+  if "$GETENT" passwd caddy >/dev/null 2>&1; then chown caddy:caddy "$CADDY_LOG" "$CADDY_LOG/openinterests.log"; fi
+}
+#: THE INSTALLED CONFIGURATION VALIDATED AS IT IS — its imports resolved in place —, its log written in a scratch folder
+validate_installed() {
+  local scratch rc=0
+  scratch=$(mktemp -d "${TMPDIR:-/tmp}/oi-validate.XXXXXX")
+  sed "s#/var/log/caddy/#$scratch/#g" "$CADDY_ETC/Caddyfile" > "$CADDY_ETC/.oi-validate.Caddyfile"
+  "$CADDY" validate --adapter caddyfile --config "$CADDY_ETC/.oi-validate.Caddyfile" >/dev/null 2>&1 || rc=1
+  rm -rf "$scratch" "$CADDY_ETC/.oi-validate.Caddyfile"
+  return $rc
+}
+#: UFW'S TWO DEFAULTS, AS ITS CONFIGURATION HOLDS THEM WHETHER IT IS ON OR NOT (Codex review of fce0f6c1)
+ufw_default() {  # ufw_default INPUT|OUTPUT → deny | allow | reject
+  case "$(sed -n "s/^DEFAULT_$1_POLICY=\"\{0,1\}\([A-Z]*\)\"\{0,1\}$/\1/p" "$UFW_DEFAULTS" 2>/dev/null)" in
+    DROP) echo deny ;; ACCEPT) echo allow ;; REJECT) echo reject ;; *) echo "" ;;
+  esac
+}
 ufw_on() { "$UFW" status | grep -q '^Status: active'; }
 ufw_has() { "$UFW" show added 2>/dev/null | grep -qx "ufw allow $1"; }
-ufw_incoming() { "$UFW" status verbose | sed -n 's/^Default: \([a-z]*\) (incoming).*/\1/p'; }
 
-code_of() {  # code_of <auth|anon> <url>
+code_of() {  # code_of <auth|anon> <url> — the status, or 000 when nothing answers (curl prints 000 and fails)
+  local c
   if [ "$1" = auth ]; then
-    printf 'user = "vincent:%s"\n' "$(password)" | "$CURL" -s --max-time 20 -K - -o /dev/null -w '%{http_code}' "$2" || echo 000
-  else "$CURL" -s --max-time 20 -o /dev/null -w '%{http_code}' "$2" || echo 000; fi
+    c=$(printf 'user = "vincent:%s"\n' "$(password)" | "$CURL" -s --max-time 20 -K - -o /dev/null -w '%{http_code}' "$2" || true)
+  else c=$("$CURL" -s --max-time 20 -o /dev/null -w '%{http_code}' "$2" || true); fi
+  echo "${c:-000}"
 }
 heads_of() {  # heads_of <auth|anon> <url>
   if [ "$1" = auth ]; then
@@ -233,7 +258,9 @@ case "${1:-}" in
     #: WHAT A ROLLBACK PUTS BACK: the Caddyfile, the firewall's state, default and the rules the gate adds
     {
       ufw_on && echo "ufw=active" || echo "ufw=inactive"
-      echo "incoming=$(ufw_incoming)"
+      echo "incoming=$(ufw_default INPUT)"
+      echo "outgoing=$(ufw_default OUTPUT)"
+      [ "$("$SYSTEMCTL" is-active caddy || true)" = active ] && echo "caddy=active" || echo "caddy=inactive"
       for r in 80/tcp 443/tcp; do ufw_has "$r" && echo "rule $r=present" || echo "rule $r=absent"; done
       [ -f "$CADDY_ETC/Caddyfile" ] && echo "caddyfile=kept" || echo "caddyfile=none"
     } > "$BEFORE"
@@ -245,12 +272,13 @@ case "${1:-}" in
       else rm -f "$CADDY_ETC/Caddyfile"; fi
     }
     #: CADDY FIRST, VALIDATED IN PLACE: a configuration that does not validate puts the previous one back, nothing else
+    caddy_log
     install -d -m 755 "$CADDY_ETC/oi"
     users_file "$CADDY_ETC/oi-gate.users" || { put_caddy_back; mv "$BEFORE" "$BEFORE.aborted-$(date -u +%Y%m%dT%H%M%SZ)"
                                                refuse "the password could not be hashed; the previous Caddyfile is back"; }
     install -m 644 "$PUBLIC/testnet.caddy" "$CADDY_ETC/oi/testnet.caddy"
     install -m 644 "$PUBLIC/Caddyfile" "$CADDY_ETC/Caddyfile"
-    if ! "$CADDY" validate --adapter caddyfile --config "$CADDY_ETC/Caddyfile" >/dev/null 2>&1; then
+    if ! validate_installed; then
       put_caddy_back
       mv "$BEFORE" "$BEFORE.aborted-$(date -u +%Y%m%dT%H%M%SZ)"
       refuse "the installed configuration does not validate; the previous Caddyfile is back, nothing else installed"
@@ -295,16 +323,24 @@ case "${1:-}" in
     else rm -f "$CADDY_ETC/Caddyfile"; fi
     #: THE FIREWALL AS IT WAS: the gate's rules removed, the SSH rule kept (removing it could close the session)
     for r in 80/tcp 443/tcp; do if was "rule $r=absent"; then "$UFW" delete allow "$r" >/dev/null || true; fi; done
-    if was ufw=inactive; then "$UFW" --force disable >/dev/null
-    else
-      incoming=$(sed -n 's/^incoming=//p' "$BEFORE")
-      [ -z "$incoming" ] || "$UFW" default "$incoming" incoming >/dev/null
-    fi
+    for d in incoming outgoing; do
+      v=$(sed -n "s/^$d=//p" "$BEFORE")
+      [ -z "$v" ] || "$UFW" default "$v" "$d" >/dev/null
+    done
+    if was ufw=inactive; then "$UFW" --force disable >/dev/null; fi
     "$SYSTEMCTL" daemon-reload
     for u in "${UNITS[@]}"; do "$SYSTEMCTL" restart "$u.service"; done
-    "$SYSTEMCTL" reload caddy || true
+    #: CADDY NO LONGER SERVES THE GATE — never left serving it from memory (Codex review of fce0f6c1): stopped if it had
+    #: no configuration or was not running, else its previous configuration reloaded, or the rollback stops here
+    if was caddyfile=none || was caddy=inactive; then "$SYSTEMCTL" stop caddy
+    elif ! "$SYSTEMCTL" reload caddy; then
+      refuse "the previous Caddyfile is back but Caddy did not reload it — it may still serve the gate; \`systemctl restart caddy\`"
+    fi
     mv "$BEFORE" "$BEFORE.rolled-back-$(date -u +%Y%m%dT%H%M%SZ)"
     sleep "${OI_GATE_SETTLE_S:-30}"
+    code=$(code_of anon "$APP/markets/")
+    echo "  $APP/markets/ ${code} (000: no longer served)"
+    [ "$code" = 000 ] || refuse "rolled back, but $APP still answers $code"
     #: THE SWITCH'S OWN CHECK: session mode on the tunnel's origins again
     if bash "$OI_HOME/deploy/switch-to-session.sh" check; then say "rolled back: the tunnel's origins, the previous Caddyfile"
     else refuse "rolled back, but a check fails above"; fi
