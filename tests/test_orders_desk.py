@@ -139,6 +139,51 @@ def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path,
     assert trader["panes"]["Orders"] and beta["panes"]["Orders"] == ""           # the trader's orders never B's
 
 
+def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_path, monkeypatch, sdk_types):
+    """Scene S-A rehearsal, 2026-11-19: an open position's « Fees · Funding » said « unknown » — mockup UX-B1 07 waits for
+    the figures and shows them. Read: its fees the fills of the position since it opened (its entry's, by the cloid its
+    record keeps — the account's fills its page reads beside the pause, `Trading.pause_reads`), its funding Hyperliquid's
+    `cumFunding.sinceOpen`; a fill of an earlier trade on the market never counted. Not read: « unknown », as before."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    s.hl.position, s.hl.entry, s.hl.mid = D("2"), D("10.2"), D("10.5")
+    s.hl.resting = {1: {"c": "0x" + "a1" * 16, "tpsl": "sl", "px": "10", "b": False}}
+    #: ITS RECORD AS A MARKET ENTRY PLACED WRITES IT (`relay.opened_record`; scene S-A, 2026-11-19: a record written by
+    #: hand here named a cloid the real one never kept, and the live page stayed « unknown »)
+    from openinterests.orders import sequences as SQ
+    at = s.desk.trading._ms() - 60_000
+    record = RL.opened_record(SQ.entry({"coin": "AVAX", "long": True, "qty": "2", "limit": "10.6", "stop": "10",
+                                        "target": "12", "leverage": 3, "quote": "q"}, at))
+    cloid = record["cloid"]
+    ST.State(s.root, B, "testnet").set_opened("AVAX", record)
+    fill = lambda side, sz, start, t, tid, fee, c=None: {                                     # noqa: E731
+        "coin": "AVAX", "px": "10.2", "sz": sz, "side": side, "time": t, "startPosition": start, "oid": tid, "fee": fee,
+        "tid": tid, "cloid": c, "feeToken": "USDC", "crossed": True, "hash": "0x" + "0" * 64}
+    from openinterests.research.momentum_breakout import margin
+    state, orders = margin.state_query(B, "AVAX"), {"type": "frontendOpenOrders", "user": B}
+    fills = {"type": "userFillsByTime", "user": B, "startTime": at}
+
+    def fees(given_fills=None):
+        reads = [[b, s.hl.info(b)] for b in (state, orders)] + ([[fills, given_fills]] if given_fills is not None else [])
+        v = _as_b(s, s.desk.shown_view, "AVAX", reads=reads)
+        assert "reads" not in v                         # never a read asked for this figure alone (Codex, 3273ce2b)
+        return rows(v["panel"].split("<template")[0])["Fees · Funding"]
+    entry = fill("B", "2", "0.0", at + 1_000, 3, "0.0092", cloid)
+    assert fees([fill("B", "1", "0.0", at - 600_000, 1, "0.40"), fill("A", "1", "1", at - 500_000, 2, "0.40"),
+                 entry]) == "−$0.01 · $0.00"
+    assert fees([dict(entry, cloid="0x" + "99" * 16)]) == "unknown"                          # not its entry's
+    #: CODEX ADVERSARIAL REVIEW OF 3273ce2b: A PAGE AT HYPERLIQUID'S CAP may miss a fill of the position — unknown
+    assert fees([entry] + [dict(fill("B", "1", "0.0", at + 2_000 + n, 10 + n, "0.1"), coin="BTC")
+                           for n in range(1999)]) == "unknown"
+    #: THE VIEW NEVER WAITS ON THAT READ: the fills not given, drawn from its position and orders, the fees unknown;
+    #: nor does a view the server reads itself (Codex re-pass on d87fc19e): only what the request already holds
+    assert fees() == "unknown"
+    s.hl.fills, asked, info = [entry], [], s.hl.info
+    s.hl.info = lambda body: (asked.append(body["type"]), info(body))[1]
+    assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "unknown"
+    assert "clearinghouseState" in asked and "userFillsByTime" not in asked
+
+
 def test_an_entry_interrupted_with_its_protections_resting_says_so_and_continue_removes_them(tmp_path, monkeypatch,
                                                                                                sdk_types):
     """Codex adversarial review of 112eec14 (UX-B1, 11): « Cancel not finished », « Continue »."""

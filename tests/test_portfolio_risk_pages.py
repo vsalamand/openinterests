@@ -7,7 +7,10 @@ from __future__ import annotations
 import re
 from decimal import Decimal as D
 
+import pytest
+
 from openinterests.research.momentum_breakout import profile, profile_page, web_decide
+from tests.test_asset_page import browser  # noqa: F401 — the fixture
 
 T = 1_794_300_000_000
 
@@ -78,3 +81,23 @@ def test_the_desk_writes_the_drawdown_and_refuses_what_is_not_a_percentage(tmp_p
     code, body = web_decide.Desk.set_drawdown(d, "20")
     assert code == 200 and body["max_drawdown_pct"] == "20" and profile.read_max_drawdown(tmp_path) == D("20")
     assert web_decide.Desk.set_drawdown(d, "120")[0] == 400 and profile.read_max_drawdown(tmp_path) == D("20")
+
+
+@pytest.mark.render
+def test_set_my_risk_says_the_daily_swing_as_risk_does_to_the_cent(tmp_path, browser):
+    """Scene S-A rehearsal, 2026-11-19: 20 % of $25 said « $0 daily swing per trade » on Set my risk's step 2, « $0.10
+    daily swing » on Risk — one figure, one rounding: Risk's, to the cent, its decimals only when it has some."""
+    profile.write_profile(tmp_path, "25", at_ms=T)
+    profile.write_max_drawdown(tmp_path, "20", at_ms=T)
+    page = _render(tmp_path)["portfolio/risk/set/index.html"]
+    p = browser.new_page()
+    p.route(re.compile(r"^(?!about:).*"), lambda r: r.abort())
+    p.set_content(page)
+    p.evaluate("document.querySelectorAll('[data-q]').forEach(s => { s.hidden = false; })")
+    shown = lambda: p.inner_text("[data-dt]")                                             # noqa: E731
+    assert shown() == profile_page._set_usd(profile.daily_target(D(25), D(20))) == "$0.10"
+    for capital, dd in (("10000", "20"), ("10000", "30"), ("5000", "10")):
+        p.fill('input[name="capital"]', capital)
+        p.fill('input[name="drawdown"]', dd)
+        assert shown() == profile_page._set_usd(profile.daily_target(D(capital), D(dd)))
+    p.close()

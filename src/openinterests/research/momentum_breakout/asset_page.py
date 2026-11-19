@@ -92,6 +92,8 @@ def pill(side: "str | None") -> str:
 def side_of(word: "str | None", state: dict) -> "str | None":
     """THE HEADER'S WORD (§0septies.4; Vincent, 2026-11-10): an order without a position « Pending », as Markets says it;
     what Markets says of the market (`word`), else the asset's own trade's side."""
+    #: A SIGNED ACCOUNT'S BLOCK READ NOW SAYS IT ALONE (scene S-A rehearsal, 2026-11-19): never Markets' word of a minute ago
+    word = None if state.get("signed") else word
     return (ui.PENDING if word == ui.PENDING or (state.get("panel") == "prepared" and not state.get("is_strategy"))
             else word if word in ("Long", "Short")
             else _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
@@ -152,6 +154,8 @@ ENABLE = "Enable trading"
 PLACING, CLOSING = "Placing order…", "Closing…"
 #: ITS NEW ENTRIES PAUSED, ON EVERY MARKET'S TICKET (mandate §6.6; UX-B1 10), WHY BEHIND ITS ⓘ (`orders.relay.PAUSED`)
 PAUSED, NO_STOP = "New orders paused", "A position has no stop"
+#: A READ THAT FAILED, IN ITS OWN WORDS (`Desk._circuit`, « Testnet could not be read »): said by the button
+UNREAD = "could not be read"
 #: A SIGNED LIMIT'S ONE UNCOVERED CASE SAID (mandate amendment 3.2 point 3; UX-B1 05), behind the ⓘ of its Order line
 LIMIT_TIP = "A rest filled after the stop closed the position has no stop"
 #: ITS STOP WHILE A LIMIT FILLS IN PART (§6.3; UX-B1 09)
@@ -441,11 +445,18 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
 def blocked(why) -> "tuple | None":
     """WHAT BLOCKS THE ORDER, SAID BY ITS BUTTON (Portfolio mandate rev. 3 §1.6), `(label, href or None)`: no risk yet
     (its Risk line says « Set › »); a leverage chosen whose liquidation comes before the stop; the free margin short;
-    new orders paused; a forced risk above the max loss. A
+    new orders paused; a forced risk above the max loss; the size the rule gives under Hyperliquid's minimum, or rounding
+    to zero; a read that failed (scene S-A, 2026-11-19: no quote and « Place order » greyed without a word). A
     profile not complete or a volatility not read never blocks it (Vincent, 2026-11-10). Any other refusal keeps its
     sentence (None)."""
-    from . import margin as mg, profile
+    from . import margin as mg, profile, testnet as tn
     w = str(why or "")
+    if w.endswith(tn.UNDER_MINIMUM):
+        return f"Under Hyperliquid's ${tn.MIN_NOTIONAL_USD:,.0f} minimum", None
+    if w.endswith(tn.ROUNDS_TO_ZERO):
+        return "Size rounds to zero", None
+    if w.endswith(UNREAD):
+        return w[:1].upper() + w[1:], None
     if w == profile.NO_RISK:
         return PLACE, None
     if w.startswith(mg.LIQUIDATION_FIRST):
@@ -1535,6 +1546,9 @@ function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
 //: its History is not drawn over the marked one; the view, asked with the address (`kept`), draws it at once
 var OPENED=(function(){var u=new URLSearchParams(location.search);return u.get("closed")||u.get("trade");})();
 function apply(j,viewed){if(j.ideas){ideas(j.ideas);ideasIn();}if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
+  //: THE TITLE'S WORD WITH THE BLOCK IT SAYS (scene S-A rehearsal, 2026-11-19: « Pending » left beside the name after
+  //: « Cancel order », « Long » after « Close position »): each view drawn draws it — none when it says none
+  if(j.pill!==undefined)pill(j.pill);
   var again=false;
   Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
     var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
@@ -1565,21 +1579,35 @@ window.oiSigned={start:function(){SIGNING=true;++gen;},
   end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;view();});}};
 function drawn(){if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
 function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
+  //: ITS ACCOUNT'S READS NEED THE PAGE'S SCRIPT (`oi.js`, after this one): the first view waits for it
+  if(!window.oiOwnRead&&document.readyState==="loading")return new Promise(function(ok){
+    document.addEventListener("DOMContentLoaded",function(){view().then(ok,ok);},{once:true});});
   //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
   //: THE TICKET FIRST (independent review of be330711, finding 1): a view before the page is filled asks no ideas
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
     +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+(!FILLED?"":"&ideas=1"
     +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")+(document.getElementById("oilist")?"&list=1":""));
-  var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
+  var my=++gen;return (window.oiOwnRead||fetch)("/api/asset/view?coin="+encodeURIComponent(coin)+k+(HELD?"&held=1":""),
+    {cache:"no-store"})
   .then(function(r){
     //: NO ACCOUNT, OR ANOTHER THAN THE TRADER'S (plan A3, lot 3: a 403 read as a 401): a visitor's page
     if(r.status===401||r.status===403)return visitor(r.status);
     if(NOBODY)return location.reload();
     if(!r.ok)throw r.status;
-    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);drawn();
+    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);live(j);drawn();
       if(one){filled();view();}}});})
   .catch(function(){if(!FILLED||!IDEAS)again();else if(DRAWN&&my===gen)setTimeout(view,2000);});}
 function after(){if(later){later=false;view();}}
+//: A SIGNED POSITION OR ORDER FOLLOWED EVERY FEW SECONDS, ITS ACCOUNT READ BY THIS BROWSER (trading plan, lot L5; §4.3,
+//: `ui.LIVE_JS`): the banner drawn from the same reads; its stop triggered said once (UX-B1 20)
+//: ONE AT A TIME (Codex's review of 7c09d8e8: a read slower than five seconds outnumbered by the next, none ever drawn);
+//: A POSITION IT FOLLOWED WITH ITS STOP ACTIVE (`HELD`): the next view asks whether that stop triggered, once
+var LIVE=false,HELD=false,SAID={},POLL=false;
+function live(j){var s=j.state||{};LIVE=!!(s.signed&&(s.panel==="filled"||s.on_book));HELD=!!(s.signed&&s.panel==="filled"&&s.guarded);
+  if(j.nostop&&window.oiNoStopDraw)window.oiNoStopDraw(j.nostop);
+  if(s.said&&!SAID[s.said.id]){SAID[s.said.id]=1;toast(false,s.said.title,s.said.line);}}
+setInterval(function(){if(!LIVE||POLL||document.visibilityState!=="visible")return;POLL=true;
+  function end(){POLL=false;}view().then(end,end);},5000);
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
 //: A REFUSAL SAID WHERE THE TRADER LOOKS (independent review of 1616b18b): the sheet still open that sent the last
@@ -2142,6 +2170,8 @@ var PANED=!document.querySelector("aside.lp[data-pane]")||!!window.oiPaneIn;
 window.oiPaneDone=function(){PANED=true;done();};
 function done(){if(!H0.hasAttribute("data-oi-view")&&PANED&&IDEAS&&H0.getAttribute("data-oi-part")==="wait")H0.removeAttribute("data-oi-part");}
 function frag(html){var t=document.createElement("template");t.innerHTML=html||"";return t.content;}
+function pill(html){var n=document.querySelector(".dh .name");if(!n)return;var o=n.querySelector(".pill");if(o)o.remove();
+  if(html)n.appendChild(frag(html));}
 //: THE IDEAS IN, AFTER THE TICKET (finding 1): their blur falls
 function ideasIn(){IDEAS=true;[].forEach.call(document.querySelectorAll(".oi-ideas"),function(e){e.classList.remove("oi-ideas");
   e.removeAttribute("aria-busy");e.removeAttribute("inert");});done();}
@@ -2151,7 +2181,6 @@ function unblur(){[].forEach.call(document.querySelectorAll(".oi-view"),function
 //: THE CHIP IN PLACE, ITS MENU WITH IT: a session's page listens to its wallet (`ui.LIVE_JS`, Codex on #1390, finding 1)
 function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWith(frag(j.chip));
   if(window.oiWatchMenu)window.oiWatchMenu();
-  var n=document.querySelector(".dh .name");if(n&&j.pill){var o=n.querySelector(".pill");if(o)o.remove();n.appendChild(frag(j.pill));}
   var g=document.querySelector(".dchart .sigl");if(g)g.remove();var dh=document.querySelector(".dchart .dh");
   if(dh&&j.signal)dh.after(frag(j.signal));
   var dg=document.querySelector(".dgrid");if(dg)dg.classList.toggle("hfirst",j.active==="History");

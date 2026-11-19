@@ -6,7 +6,8 @@ account's own fills and funding at Hyperliquid — `account_history.account_fill
 reads, kept once each by trade id and read on from where they stopped: the account's durable cursor — give each trade
 its fills, from its entry's (its order's cloid; a record without one, the first fill from flat on its side after its
 press) until the position is flat again. Its net is `testnet.net_result`'s; while an event is missing — its funding not
-read past its exit — it is « to reconcile », never a figure. Run at each visit (`reconcile`, the session's Portfolio
+read past its exit, when an hour of funding lies within its holding (`no_funding_hour`) — it is « to reconcile », never a
+figure. Run at each visit (`reconcile`, the session's Portfolio
 and Journal, lot P2 — rendered by the decisions service, `/api/account/pages`) and every hour in that same process
 (`hourly`), page closed. It writes its own `journal.json` and the history files `account_history` keeps — one account's,
 under its own folder, whatever account the thread names —; the relay's `trading.json` it only reads. HIP-3 markets (`dex:COIN`): their fills and fees recorded like any,
@@ -32,6 +33,8 @@ UNFILLED, NOT_FILLED, OPEN, TO_RECONCILE, RECONCILED = "unfilled", "not_filled",
 FINAL = (NOT_FILLED, RECONCILED)
 #: AN EXIT'S FUNDING SAID ONLY ONCE READ THIS LONG AFTER IT (`account_history.funding` reads it once a minute)
 SETTLE_MS = 300_000
+#: FUNDING IS PAID ON THE HOUR (`no_funding_hour`); a minute's margin on each side of a holding
+HOUR_MS, FUNDING_MARGIN_MS = 3_600_000, 60_000
 #: A FILL STAMPED BY HYPERLIQUID A LITTLE BEFORE OUR CLOCK'S PRESS
 SKEW_MS = 5_000
 EVERY_S = 3_600
@@ -83,6 +86,14 @@ def _segment(t: dict, rows: list, taken: set) -> tuple:
     return out, False
 
 
+def no_funding_hour(entry_ms: int, exit_ms: int) -> bool:
+    """NO FUNDING PAID WITHIN THE HOLDING (scene S-A rehearsal, 2026-11-19: an AVAX trade of 08:36 → 08:44 UTC left « to
+    reconcile », its R « — »): Hyperliquid pays funding on the hour — its `userFunding` rows stamped there, tens of ms
+    after it (read on Mainnet 2026-11-19) —; a position opened and flat again between two hours, `FUNDING_MARGIN_MS` kept
+    on each side, paid none: its funding known, zero, at once — never waiting for a read past its exit."""
+    return (int(entry_ms) - FUNDING_MARGIN_MS) // HOUR_MS == (int(exit_ms) + FUNDING_MARGIN_MS) // HOUR_MS
+
+
 def _judge(t: dict, xs: list, flat: bool, *, live: bool, fresh: bool, funding, complete_ms, now_ms: int) -> dict:
     if not xs:
         #: « NOT FILLED » ONLY ON FILLS READ AFTER ITS RECORD LEFT, REACHING BACK TO ITS PRESS (Codex adversarial review
@@ -95,9 +106,10 @@ def _judge(t: dict, xs: list, flat: bool, *, live: bool, fresh: bool, funding, c
     exit_ms = max(int(x["time"]) for x in xs)
     if flat is not True:
         return dict(out, exit_ms=exit_ms, status=TO_RECONCILE, missing=flat)
+    quiet = no_funding_hour(min(int(x["time"]) for x in xs), exit_ms)
     missing = ("hip3_funding" if ":" in t["coin"] else "history" if complete_ms and complete_ms > int(t["at"])
-               else "funding" if funding is None or exit_ms > now_ms - SETTLE_MS else None)
-    res = testnet.net_result(xs, None if missing else funding, coin=t["coin"], stop=t["stop"], short=not t["long"])
+               else "funding" if not quiet and (funding is None or exit_ms > now_ms - SETTLE_MS) else None)
+    res = testnet.net_result(xs, None if missing else funding or [], coin=t["coin"], stop=t["stop"], short=not t["long"])
     out.update({k: str(v) for k, v in res.items() if v is not None}, exit_ms=exit_ms)
     return dict(out, status=TO_RECONCILE, missing=missing) if missing else dict(out, status=RECONCILED)
 
