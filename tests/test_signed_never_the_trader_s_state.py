@@ -64,6 +64,16 @@ def test_a_signed_session_s_ideas_are_taken_by_its_own_entries_never_the_trader_
         #: ITS POSITION CLOSED: still taken, as a trader's filled trade is
         own.set_opened(COIN, None)
         assert ideas.taken(root, approval) == {SIGNED}
+        #: OUT OF THE RELAY'S LATEST ENTRIES, STILL IN ITS DURABLE JOURNAL (Codex's review of 4addba96): still taken
+        from openinterests.orders import journal
+        doc = json.loads(own.path.read_text())
+        key, rec = next(iter(doc.pop("journal").items()))
+        own.path.write_text(json.dumps(doc))
+        journal._save(root, A, "testnet", {key: dict(rec, status=journal.RECONCILED)})
+        assert ideas.taken(root, approval) == {SIGNED}
+        #: ITS JOURNAL JUDGED IT NEVER FILLED: the idea given back, as a trader's order ended without a fill
+        journal._save(root, A, "testnet", {key: dict(rec, status=journal.NOT_FILLED)})
+        assert ideas.taken(root, approval) == set()
 
 
 def test_a_signed_session_reads_no_word_of_the_trader_s_render(desk_scene, signed):

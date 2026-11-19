@@ -1183,14 +1183,25 @@ def common_pages(root, *, rendered_ms: int) -> dict:
 
 
 def signed_taken(root) -> set:
-    """THE IDEAS A SIGNED ACCOUNT'S OWN ENTRIES CAME FROM (`orders.state`: what each entry opened and journaled, its idea
-    carried from the ticket's « Use this plan »), never a trader's manual record. An entry placed takes its idea — while
-    its order or its position lives, and after: whether a limit ended filled is not in its record, and unknown is never
-    « not filled »."""
-    from openinterests.orders import state
+    """THE IDEAS A SIGNED ACCOUNT'S OWN ENTRIES CAME FROM, never a trader's manual record: each entry its relay placed
+    (`orders.state`: what it opened and journaled, its idea carried from the ticket's « Use this plan ») and each one its
+    journal keeps (`orders.journal.trades`, durable — the relay keeps its latest entries only: Codex's review of
+    4addba96). An entry takes its idea — while its order or its position lives, and after —; one its journal judged never
+    filled gives it back, as a trader's order ended without a fill does. Unknown is never « not filled »."""
+    from openinterests.orders import journal, state
     from . import account_files, network
-    entries, _live = state.State(root, account_files.named(), network.current()).journaled()
-    return {r["idea"] for r in entries.values() if isinstance(r.get("idea"), str) and r["idea"]}
+    who, net = account_files.named(), network.current()
+    entries, _live = state.State(root, who, net).journaled()
+    try:
+        kept = journal.trades(root, who, net)
+    except (OSError, ValueError):
+        kept = {}
+    out = set()
+    for k in entries.keys() | kept.keys():
+        t = {**entries.get(k, {}), **kept.get(k, {})}
+        if isinstance(t.get("idea"), str) and t["idea"] and t.get("status") != journal.NOT_FILLED:
+            out.add(t["idea"])
+    return out
 
 
 def account_part(root, approval_dir) -> dict:
