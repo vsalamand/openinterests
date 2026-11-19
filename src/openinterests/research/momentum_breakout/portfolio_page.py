@@ -503,10 +503,10 @@ def balances_list(rows, at_ms=None, now_ms=None) -> str:
 
 
 def balances_row(rows) -> str:
-    """A PHONE'S ONE ROW UNDER THE POSITIONS: « Balances · $54.39 free to trade › », the platforms in its sheet."""
+    """A PHONE'S ONE ROW UNDER THE POSITIONS: « Balances · $54.39 available to trade › » (Risk's name, scene S-A 2026-11-19), the platforms in its sheet."""
     free = free_to_trade(rows)
     fig = (ui.skeleton("b") if rows is None else "<b>—</b>" if free is None
-           else f"<b>{ui.h(_usd(free))} free to trade</b>")
+           else f"<b>{ui.h(_usd(free))} available to trade</b>")
     return (f'<button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span>{fig}'
             f'<i aria-hidden="true">›</i></button>')
 
