@@ -66,8 +66,10 @@ DESK = {
 EDITOR = {
     (GET, "/api/strategies/page"): R.MARKET, (GET, "/api/strategies"): R.OWN,
     **{(GET, "/api/strategies/<id>" + v): R.TRADER for v in ("", "/draft", "/preview", "/scan", "/observed")},
-    **{(POST, "/api/strategies/" + p): R.TRADER for p in ("new", "preview", "levels", "assisted")},
-    **{(POST, "/api/strategies/" + p): R.OWN for p in ("ideas-preview", "counts")},
+    **{(POST, "/api/strategies/" + p): R.TRADER for p in ("new", "preview", "levels")},
+    #: A MANUAL TRADE'S PROPOSED PRICES, ANY SIGNED-IN ACCOUNT'S (scene S-A rehearsal, 2026-11-19: a beta account's Stop and
+    #: Target windows said « Not read », the route the trader's alone — UX-B1's inventory: the price windows « same »)
+    **{(POST, "/api/strategies/" + p): R.OWN for p in ("ideas-preview", "counts", "assisted")},
     **{(POST, "/api/strategies/<id>/" + v): R.OWN for v in (
         "follow", "unfollow", "simple", "observe", "unobserve", "archive", "restore", "delete")},
     **{(POST, "/api/strategies/<id>/" + v): R.TRADER for v in (
