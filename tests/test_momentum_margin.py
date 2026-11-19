@@ -16,30 +16,47 @@ from openinterests.research.momentum_breakout import margin as mg
 D = Decimal
 
 
-def published(price, lev, max_lev, side):
+def published(price, lev, max_lev, side, spent=mg.SPENT):
     """Hyperliquid's published isolated liquidation (docs, « Liquidations »), written out apart:
     `price − side × margin_available / size / (1 − l × side)`, `margin_available` the isolated
     margin less the maintenance margin, `l = 1 / maintenance leverage`, the maintenance margin half
-    the initial margin at the contract's max leverage. Per unit of size."""
+    the initial margin at the contract's max leverage. THE ISOLATED MARGIN IS THE INITIAL MARGIN LESS
+    THE ENTRY'S FEE (ETH, Vincent's standard account, 2026-11-19: its `rawUsd`), `spent` a share of the
+    position's value. Per unit of size."""
     price = D(str(price))
     l = D(1) / (2 * D(max_lev))
-    available = price / D(lev) - price * l
+    available = price / D(lev) - price * D(str(spent)) - price * l
     return price - side * available / (1 - l * side)
+
+
+def hyperliquid(raw_usd, size, max_lev, *, short=False):
+    """THE LIQUIDATION HYPERLIQUID REPORTS, from the position's own fields (`clearinghouseState`): the price where
+    its value, `rawUsd + szi × price`, falls to the maintenance margin, `|szi| × price × l`."""
+    raw, szi, l = D(str(raw_usd)), D(str(size)) * (-1 if short else 1), D(1) / (2 * D(max_lev))
+    return -raw / (szi - abs(szi) * l)
+
+
+def opened(entry, size, lev, *, fee, short=False):
+    """A position's `rawUsd` as Hyperliquid opens it in isolated margin: its initial margin, less the entry's fee,
+    beside the value bought (a long) or sold (a short)."""
+    value = D(str(entry)) * D(str(size))
+    margin = value / D(lev) - value * D(str(fee))
+    return value + margin if short else margin - value
 
 
 # -- the leverage (Vincent, 2026-10-13) -------------------------------------------------------------
 
 @pytest.mark.parametrize("limit,stop,top,short,want", [
-    ("100", "95", 40, False, 16),            # the contract's 40×, never one of ours: 16× the highest under 95
+    ("100", "95", 40, False, 15),            # the contract's 40×, never one of ours: 16× at 95.04, its fee spent
     ("100", "95", 5, False, 5),              # the contract's 5× maximum: liquidation 88.89
     ("100", "92", 10, False, 7),             # 8× puts it at 92.11, inside the stop: stepped down to 7× (90.23)
     ("3.4569", "3.18", 10, False, 7),        # the Momentum example: 8× at 3.18399, inside; 7× at 3.11901
-    ("95", "80", 10, False, 4),              # 5× puts it exactly AT the stop (80): not beyond — 4× (75)
-    ("95", "80.01", 10, False, 5),
+    ("95", "80.1", 10, False, 4),            # 5× puts it exactly AT the stop (80.1): not beyond — 4× (75.1)
+    ("95", "80.11", 10, False, 5),
     ("100", "105", 10, True, 9),             # a short: 10× at 104.76, under its stop; 9× at 105.82
-    ("100", "103", 40, True, 23),            # the contract's 40×, never one of ours: 23×, the highest above 103
-    ("105", "120", 10, True, 4),             # 5× exactly at the stop (120): 4× (125)
-    ("105", "119.99", 10, True, 5),
+    ("100", "103", 40, True, 22),            # the contract's 40×, never one of ours: 23× at 102.95, its fee spent
+    ("105", "119.9", 10, True, 4),           # 5× exactly at the stop (119.9): 4× (124.9)
+    ("105", "119.89", 10, True, 5),
     ("3.4431", "3.70", 10, True, 7),         # the short example: 8× at 3.689, under its stop; 7× at 3.7476
     ("100", "195", 10, True, None),          # even 1× (190.48) is under the stop: no leverage
     ("100", "95", 0, False, None),           # the contract's maximum unread
@@ -71,7 +88,7 @@ def test_beyond_the_stop_is_strict_and_on_the_losing_side():
 def test_no_leverage_beyond_the_stop_is_no_trade_and_said():
     lev, why = mg.choose(notional="100", limit="100", stop="195", short=True, free="1000", max_leverage=10)
     assert lev is None and why == ("no leverage puts the liquidation beyond the stop 195: at 1× isolated it is "
-                                   "190.476, at or under it")
+                                   "190.381, at or under it")
 
 
 def test_the_margin_at_the_chosen_leverage_two_percent_kept():
@@ -79,7 +96,7 @@ def test_the_margin_at_the_chosen_leverage_two_percent_kept():
     assert mg.HEADROOM == D("0.98")
     kw = dict(notional="700", limit="3.4569", stop="3.18", short=False, max_leverage=10)
     assert mg.choose(free="102.05", **kw) == (7, "")
-    assert mg.choose(free="102.04", **kw) == (None, "the free margin $102.04 does not cover the $700.00 "
+    assert mg.choose(free="102.04", **kw) == (None, "the $102.04 available to trade does not cover the $700.00 "
                                                     "position even at 7× isolated, 2% kept")
     assert mg.choose(free="0", **kw)[0] is None and mg.choose(free="-5", **kw)[0] is None
     #: the leverage never rises to fit the margin: 7× is the rule's, whatever the free margin
@@ -100,14 +117,78 @@ def test_the_estimate_is_hyperliquid_s_published_formula_for_a_long_and_a_short(
 
 
 def test_the_estimate_by_hand():
-    #: l = 1 / (2 × 10) = 0.05. A long: 100 × (1 − 1/5) / 0.95 = 84.21; a short: 100 × (1 + 1/5) / 1.05
-    assert mg.liquidation(100, 5, 10) == D(100) * D("0.8") / D("0.95")
-    assert mg.liquidation(100, 5, 10, short=True) == D(100) * D("1.2") / D("1.05")
-    #: at 1× a long has no liquidation above zero; a short is liquidated near twice its entry
-    assert mg.liquidation(100, 1, 10) == 0
-    assert mg.liquidation(100, 1, 10, short=True) == D(200) / D("1.05")
+    #: l = 1 / (2 × 10) = 0.05, 0.1 % of the value spent. A long: 100 × (1 − 1/5 + 0.001) / 0.95 = 84.32; a short:
+    #: 100 × (1 + 1/5 − 0.001) / 1.05
+    assert mg.SPENT == D("0.001")
+    assert mg.liquidation(100, 5, 10) == D(100) * D("0.801") / D("0.95")
+    assert mg.liquidation(100, 5, 10, short=True) == D(100) * D("1.199") / D("1.05")
+    #: at 1× a long is liquidated just above zero (its fee spent); a short near twice its entry
+    assert mg.liquidation(100, 1, 10) == D("0.1") / D("0.95")
+    assert mg.liquidation(100, 1, 10, short=True) == D("199.9") / D("1.05")
     #: a short's liquidation is ABOVE its entry, a long's UNDER
     assert mg.liquidation(100, 10, 10, short=True) > 100 > mg.liquidation(100, 10, 10)
+
+
+# -- the estimate against Hyperliquid's own figure (Vincent's standard account, 2026-11-19) ------------------------
+
+def test_hyperliquid_s_figure_is_reproduced_from_the_position_s_own_fields():
+    """ETH 0.0101 at 1795.93, 19× isolated, maximum 25×: Hyperliquid reported `liquidationPx` 1736.959 where the
+    estimate without the fee said 1736.10 — 0.05 % optimistic for a long. Its `rawUsd` −17.192421 is the value bought
+    less the isolated margin, and that margin is the initial one (value / 19) LESS THE ENTRY'S FEE: 0.045 % taker."""
+    assert abs(hyperliquid("-17.192421", "0.0101", 25) - D("1736.959")) < D("0.001")
+    assert abs(D(opened("1795.93", "0.0101", 19, fee="0.00045")) - D("-17.192421")) < D("0.00005")
+    #: the published formula, its margin less the taker fee, within half a cent of Hyperliquid's figure
+    assert abs(published("1795.93", 19, 25, 1, spent="0.00045") - D("1736.959")) < D("0.005")
+
+
+def test_the_estimate_is_never_optimistic_against_hyperliquid_s_figure():
+    """The real case: the estimate is at or above Hyperliquid's for a long, by at most 0.06 % of the price."""
+    got, real = mg.liquidation("1795.93", 19, 25), D("1736.959")
+    assert real <= got <= real * D("1.0006")
+    #: the stop between the estimate without the fee (1736.10) and Hyperliquid's: 19× was chosen, its liquidation
+    #: not beyond the stop — now 18×
+    assert mg.leverage("1795.93", "1736.5", 25) == 18
+    assert not mg.beyond("1736.5", real)
+
+
+@pytest.mark.parametrize("fee", ["0", "0.00015", "0.00045", "0.0009"])      # none, maker, taker, a HIP-3 taker at ×2
+@pytest.mark.parametrize("lev", [1, 2, 3, 5, 10, 19, 25, 40])
+@pytest.mark.parametrize("entry,size,max_lev", [("1795.93", "0.0101", 25), ("91234.5", "0.0003", 40),
+                                               ("3.4569", "389", 10)])
+def test_the_estimate_is_at_or_beyond_hyperliquid_s_for_a_long_and_a_short(entry, size, max_lev, lev, fee):
+    """A long's estimate never under Hyperliquid's liquidation, a short's never above it, whatever the entry's fee up
+    to a HIP-3 market's taker at twice the main one's: the stop judged against it is never the optimistic side."""
+    if lev > max_lev:
+        return
+    long_ = hyperliquid(opened(entry, size, lev, fee=fee), size, max_lev)
+    short = hyperliquid(opened(entry, size, lev, fee=fee, short=True), size, max_lev, short=True)
+    assert mg.liquidation(entry, lev, max_lev) >= max(D(0), long_)
+    assert mg.liquidation(entry, lev, max_lev, short=True) <= short
+    #: and the margin kept small: within 0.11 % of the price (the whole 0.1 % kept, at most, over 1 − l)
+    assert mg.liquidation(entry, lev, max_lev) - max(D(0), long_) <= D(entry) * D("0.0011")
+    assert short - mg.liquidation(entry, lev, max_lev, short=True) <= D(entry) * D("0.0011")
+
+
+def test_under_the_first_margin_tier_its_maintenance_is_the_one_used():
+    """MARGIN TIERS (docs, « Margin tiers »): `maintenance_margin = value × rate − deduction`, the tier the one of the
+    value at the liquidation price. Testnet's ETH (table « tiered 25x »: 25× to $20 000, then 10×, then 5×): a
+    $19 000 position is in the first tier, whose rate is half the initial margin at 25× — the one the estimate uses."""
+    tiers = [(D(0), 25), (D(20000), 10), (D(50000), 5)]
+
+    def maintenance(value):
+        rate, deduction, prev = D(0), D(0), None
+        for low, top in tiers:
+            if value < low:
+                break
+            r = D(1) / (2 * top)
+            deduction += low * (r - prev) if prev is not None else 0
+            rate, prev = r, r
+        return value * rate - deduction
+
+    entry, size, lev = D("1795.93"), D("10.5"), 10                # $18 857
+    raw = opened(entry, size, lev, fee=mg.SPENT)
+    liq = mg.liquidation(entry, lev, 25)
+    assert entry * size < 20000 and abs(raw + size * liq - maintenance(size * liq)) < D("1e-9")
 
 
 # -- before the order: set, then read back --------------------------------------------------------
@@ -191,7 +272,7 @@ def test_no_fit_is_no_trade_and_nothing_is_set():
     ex = Exchange()
     got, why = isolate(ex, free=D("100"))           # 1247.94 / 7 = $178.28 of margin, $98 may be used
     assert got is None and ex.calls == []
-    assert why == ("the free margin $100.00 does not cover the $1247.94 position even at 7× isolated, "
+    assert why == ("the $100.00 available to trade does not cover the $1247.94 position even at 7× isolated, "
                    "2% kept")
 
 
@@ -199,7 +280,7 @@ def test_no_leverage_beyond_the_stop_is_no_trade_before_anything_is_set():
     ex = Exchange()
     got, why = isolate(ex, notional=D("1339.3659"), limit=D("3.4431"), stop=D("7"), short=True)
     assert got is None and ex.calls == []
-    assert why == ("no leverage puts the liquidation beyond the stop 7: at 1× isolated it is 6.55829, "
+    assert why == ("no leverage puts the liquidation beyond the stop 7: at 1× isolated it is 6.55501, "
                    "at or under it")
 
 
