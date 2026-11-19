@@ -539,6 +539,26 @@ def test_a_network_change_still_asks_a_signature_and_disable_trading_s_close_too
     assert signed == [A.lower()] * 3
 
 
+@pytest.mark.render
+@pytest.mark.real_account
+def test_disable_trading_s_close_asked_while_a_pause_is_under_way_still_closes(stack, browser):
+    """Codex adversarial review of 72b277e1: a wallet disconnect's pause in flight swallowed « Disable trading »'s hard
+    close — the session stayed resumable without a signature."""
+    signed = _signatures(stack)
+    p = _signed_in_on_markets(browser, stack)
+    p.evaluate("""() => { const F = window.fetch; let first = true;
+      window.fetch = function (u, o) {
+        if (first && String(u).indexOf('/api/account/signout') >= 0) {
+          first = false; return new Promise(r => setTimeout(r, 1500)).then(() => F.call(window, u, o)); }
+        return F.apply(window, arguments); };
+      window.__fw.emit('disconnect', {code: 4900});
+      setTimeout(() => window.oiWallet.signOut(null, true), 300); }""")
+    p.wait_for_selector("[data-oi-connect]", timeout=15000)
+    _connect(p)
+    _signed_in(p, A)
+    assert signed == [A.lower(), A.lower()]
+
+
 def test_the_trading_scene_runs_on_this_mac_s_clock_and_a_restart_keeps_each_account_s_profile(tmp_path):
     """Scene S-A rehearsal, 2026-11-19: the trading scene's clock stood at the scene's instant — the account's fills,
     read once a minute by that clock, were never read again (a HIP-3 close never journaled), the journal's funding never

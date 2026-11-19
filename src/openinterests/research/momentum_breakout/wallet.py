@@ -146,10 +146,14 @@ function unmask(){H.classList.remove("oi-closed");[].forEach.call(document.query
 //: under the mask; a failure stays masked, never reloads (a reload would show the account still open), tried again on the next event. Closed by
 //: « Sign out » or « Disable trading » (`TO`): Markets, never the page again (scene S-A, Vincent 2026-11-19: an
 //: account's page loaded again for a visitor opened the Connect window by itself)
-function end(){if(ENDING)return;ENDING=true;FAILED=false;mask();
+function out(hard){return post("/api/account/signout",hard?{address:SHOWN,close:true}:{address:SHOWN});}
+function end(){if(ENDING)return;ENDING=true;FAILED=false;mask();var hard=HARD;
   fetch("/api/account/me",{cache:"no-store",credentials:"same-origin"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
   .then(function(me){if(me.address&&NOW&&me.address===NOW&&me.address!==SHOWN){location.replace(location.href);return "done";}
-    return post("/api/account/signout",HARD?{address:SHOWN,close:true}:{address:SHOWN});})
+    return out(hard);})
+  //: A CLOSE ASKED WHILE A PAUSE WAS UNDER WAY (« Disable trading » after a wallet's disconnect; Codex adversarial review
+  //: of 72b277e1): sent before the page is left — never a session left resumable after « Disable trading »
+  .then(function(r){return r!=="done"&&r.status===204&&HARD&&!hard?out(true):r;})
   .then(function(r){if(r==="done")return;if(r.status===204||r.status===409){
       if(r.status===204&&window.oiGen)window.oiGen("v");if(CH)CH.postMessage("closed");
       location.replace(TO||location.href);return;}throw r.status;})
