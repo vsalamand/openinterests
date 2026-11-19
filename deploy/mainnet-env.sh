@@ -297,10 +297,16 @@ case "$VERB" in
   rollback)
     applied || refuse "no $BEFORE: Mainnet was not applied by this script"
     for u in "${STARTED[@]}" signer.service; do "$SYSTEMCTL" disable --quiet --now "$(unit "$u")" || true; done
-    for u in "${STARTED[@]}"; do
-      [ "$("$SYSTEMCTL" is-active "$(unit "$u")" || true)" != active ] || refuse "$(unit "$u") did not stop"
+    #: THE RUNS THE TRIGGERS ALREADY STARTED (a render, a scan, a facts pass of up to 54 min): stopping a timer or a path
+    #: does not stop them (Codex review of 40bbec66) — each rendered service stopped, then every unit read stopped,
+    #: before anything is removed
+    rendered="$SRV/releases/$(sed -n 's/^sha=//p' "$BEFORE")/.mainnet-units"
+    for f in "$rendered"/*.service; do "$SYSTEMCTL" stop "$(basename "$f")" || true; done
+    for f in "$rendered"/*.service "$rendered"/*.timer "$rendered"/*.path; do
+      [ "$("$SYSTEMCTL" is-active "$(basename "$f")" || true)" != active ] \
+        || refuse "$(basename "$f") did not stop — nothing removed; stop it, then rollback again"
     done
-    for f in "$SRV/releases/$(sed -n 's/^sha=//p' "$BEFORE")/.mainnet-units"/*; do rm -f "$UNITS_DIR/$(basename "$f")"; done
+    for f in "$rendered"/*; do rm -f "$UNITS_DIR/$(basename "$f")"; done
     sed -n 's/^isolated=//p' "$BEFORE" | while read -r f; do rm -f "$UNITS_DIR/$f.d/zz-oi-not-mainnet.conf"; done
     rm -f "$CADDY_ETC/oi/mainnet.caddy"
     "$SYSTEMCTL" reload caddy || refuse "mainnet.caddy removed but Caddy did not reload — \`systemctl restart caddy\`"
