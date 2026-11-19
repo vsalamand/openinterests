@@ -254,13 +254,18 @@ def test_one_accounts_journal_is_never_read_nor_written_for_another(tmp_path):
     assert {b["user"] for b in hl.asked} == {A, B}
 
 
-def test_hip3_fills_are_recorded_and_their_net_left_to_lot_h3(tmp_path):
+def test_a_hip3_trade_is_reconciled_with_its_own_funding(tmp_path):
+    """LOT H3: a builder's market's funding is in the account's `userFunding`, named `dex:COIN` (read on Mainnet
+    2026-11-19: `xyz:XYZ100`, `xyz:NVDA` rows beside `BTC`'s) — its trade reconciled as any, its funding its market's only:
+    another dex's market of the same name (`abc:XYZ100`) and Hyperliquid's own never counted."""
     hl = Hyperliquid()
     round_trip(hl, A, enter(tmp_path, A, "xyz:XYZ100"), coin="xyz:XYZ100")
     hl.fills[A].append(fill("xyz:TSLA", "B", "300", "1", "0.0", OPEN_MS, 77, "0.1"))   # not ours: never attributed
+    hl.funding[A] += [funding("abc:XYZ100", "-3", OPEN_MS + 3_000), funding("XYZ100", "-4", OPEN_MS + 4_000)]
     got = J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)[f"xyz:XYZ100@{AT}"]
-    assert got["status"] == J.TO_RECONCILE and got["missing"] == "hip3_funding"
-    assert got["fees_usd"] == "0.0112" and got["pnl_usd"] == "-0.02" and "net_usd" not in got
+    assert {k: got[k] for k in ("status", "fees_usd", "funding_usd", "pnl_usd", "net_usd", "r_net")} == {
+        "status": "reconciled", "fees_usd": "0.0112", "funding_usd": "-0.01", "pnl_usd": "-0.02", "net_usd": "-0.03",
+        "r_net": "-0.12"} and "missing" not in got
     assert 77 not in got["tids"]
 
 

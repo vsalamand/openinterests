@@ -323,3 +323,40 @@ def test_an_entry_s_book_is_read_after_its_balance_never_before_it(tmp_path, mon
         return info(body)
     s.hl.info = slow_balance
     assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
+
+
+def test_a_builder_s_market_its_ticket_on_its_dex_s_margin_and_cap_its_position_read_on_its_dex(tmp_path, monkeypatch,
+                                                                                                  sdk_types):
+    """LOT H3: a HIP-3 market (`dex:COIN`) on a beta account's page, as Hyperliquid's own — its ticket sized on ITS DEX'S
+    free margin and capped by its dex's leverage (3× on `scpe:SHAU`), never the main dex's; its position and orders read
+    on its dex, its gestures today's."""
+    from openinterests.market import capture
+    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from tests.manual_scene import Manual
+    from tests.test_orders_hip3 import COIN, DEX, Builder
+    s = Manual(tmp_path, mark="10.5", coin=COIN)
+    s.tn.book.max_leverage[COIN] = 3                        # its dex's cap, as Testnet's
+    capture.append(s.root, {"t_ms": s.now_ms() - 60_000, "ctx": {COIN: ["2000000", "10.5", "10.5", "-0.00001", "5e7"]},
+                            "prev_day": {COIN: "10"}})
+    s.desk = Desk(s.tn.sc.service, Sessions(s.root / "sessions.json", clock=lambda: s.tn.sc.t))
+    _signed_in(s, monkeypatch)
+    s.hl = s.desk.trading.hl = Builder()
+    s.hl.withdrawable, s.hl.main = "1000.0", "0.0"
+    _enabled(s)
+    _as_b(s, s.desk.prepare, COIN, {"kind": "market", "stop": "10", "target": "12"})
+    v = _as_b(s, s.desk.asset_view, COIN)
+    q = v["state"]["figures"]["quote"]
+    assert f'data-go="place" data-quote="{q["id"]}">Place order</button>' in v["panel"] and q["leverage"] <= 3
+    assert {"type": "clearinghouseState", "user": B, "dex": DEX} in s.hl.reads
+    plan, why = _as_b(s, s.desk.entry_plan, COIN, q["id"])
+    assert why == "" and plan["leverage"] == q["leverage"] and _as_b(s, s.desk.entry_still, COIN, q["id"]) == ""
+    #: ITS DEX'S BALANCE SHORT, THE MAIN ONE'S FULL: insufficient — never the main dex's margin
+    s.hl.withdrawable, s.hl.main = "1.0", "1000.0"
+    assert "Insufficient margin" in _as_b(s, s.desk.asset_view, COIN)["panel"]
+    #: A POSITION ON ITS DEX, ITS STOP RESTING THERE: drawn with today's gestures, protected
+    s.hl.position, s.hl.entry = D("2"), D("10.5")
+    s.hl.resting = {1: {"c": "0x" + "a1" * 16, "tpsl": "sl", "px": "10", "b": False}}
+    v = _as_b(s, s.desk.asset_view, COIN)
+    assert 'data-go="close">Close position</button>' in v["panel"] and 'data-menu="stop"' in v["panel"]
+    assert {"type": "frontendOpenOrders", "user": B, "dex": DEX} in s.hl.reads
+    assert "New orders paused" not in v["panel"]

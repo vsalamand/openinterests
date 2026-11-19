@@ -10,8 +10,9 @@ read past its exit, when an hour of funding lies within its holding (`no_funding
 figure. Run at each visit (`reconcile`, the session's Portfolio
 and Journal, lot P2 — rendered by the decisions service, `/api/account/pages`) and every hour in that same process
 (`hourly`), page closed. It writes its own `journal.json` and the history files `account_history` keeps — one account's,
-under its own folder, whatever account the thread names —; the relay's `trading.json` it only reads. HIP-3 markets (`dex:COIN`): their fills and fees recorded like any,
-their net left « to reconcile » (`hip3_funding`): the funding of a builder's DEX is lot H3's."""
+under its own folder, whatever account the thread names —; the relay's `trading.json` it only reads. HIP-3 markets (`dex:COIN`, lot H3) reconciled as any: their fills and their
+funding are in the account's own reads, named by their dex (`userFunding`, read on Mainnet 2026-11-19: `xyz:XYZ100`
+rows beside `BTC`'s); the relay enters none whose collateral is not USDC (`relay.NOT_USDC`)."""
 from __future__ import annotations
 
 import json
@@ -107,7 +108,7 @@ def _judge(t: dict, xs: list, flat: bool, *, live: bool, fresh: bool, funding, c
     if flat is not True:
         return dict(out, exit_ms=exit_ms, status=TO_RECONCILE, missing=flat)
     quiet = no_funding_hour(min(int(x["time"]) for x in xs), exit_ms)
-    missing = ("hip3_funding" if ":" in t["coin"] else "history" if complete_ms and complete_ms > int(t["at"])
+    missing = ("history" if complete_ms and complete_ms > int(t["at"])
                else "funding" if not quiet and (funding is None or exit_ms > now_ms - SETTLE_MS) else None)
     res = testnet.net_result(xs, None if missing else funding or [], coin=t["coin"], stop=t["stop"], short=not t["long"])
     out.update({k: str(v) for k, v in res.items() if v is not None}, exit_ms=exit_ms)

@@ -193,6 +193,12 @@ def state_query(user: str, coin: str) -> dict:
     return {"type": "clearinghouseState", "user": user, **({"dex": dex} if dex else {})}
 
 
+def orders_query(user: str, coin: str) -> dict:
+    """ITS ORDERS ON THE ORDER'S DEX (lot H3): `frontendOpenOrders` lists one dex's — a builder's market's are there only."""
+    dex = dex_of(coin)
+    return {"type": "frontendOpenOrders", "user": user, **({"dex": dex} if dex else {})}
+
+
 def position_fault(position: dict, *, stop, short: bool = False) -> "str | None":
     """AFTER THE FILL, on a position as `clearinghouseState` states it: why it must be closed (cross
     margin, or the liquidation Hyperliquid reports at or inside the stop), or None when it holds.

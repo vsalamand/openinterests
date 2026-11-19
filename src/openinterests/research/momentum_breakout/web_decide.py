@@ -1157,7 +1157,7 @@ class Desk:
         if not self._signed():
             return self.service.quote_inputs(coin, plan, self.service._read_testnet, free=None)
         universe = self.trading.universe(coin)
-        free = self.trading.free(self._account())
+        free = self.trading.free(self._account(), coin)       # on its dex (lot H3)
 
         def read(body):
             if body == {"type": "metaAndAssetCtxs"}:
@@ -1174,12 +1174,12 @@ class Desk:
         #: times, one after another — the block's, the position's, the pause's)
         #: AFTER A GESTURE, ITS LAST READ-BACK (`Trading.reading`): the position and orders its relay read after its send
         with self.trading.reading(account):
-            self.trading._read([margin.state_query(account, coin), {"type": "frontendOpenOrders", "user": account}])()
+            self.trading._read([margin.state_query(account, coin), margin.orders_query(account, coin)])()
             return self._signed_asset_read(coin, account)
 
     def _signed_asset_read(self, coin, account) -> dict:
-        from . import asset_page
-        book = [o for o in self.trading._info({"type": "frontendOpenOrders", "user": account}) if o.get("coin") == coin]
+        from . import asset_page, margin
+        book =[o for o in self.trading._info(margin.orders_query(account, coin)) if o.get("coin") == coin]
         #: ITS LIMIT RESTING (lot L3), by the cloid its entry recorded: the order on the book (08), or the rest of a part
         #: filled (09)
         rec = self.trading.opened(account, coin) or {}

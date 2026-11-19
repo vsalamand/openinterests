@@ -80,13 +80,25 @@ def prepare(data: Path, origin: str) -> Path:
     return site
 
 
-def trading_desk(data: Path):
-    """THE DESK OF THE TRADING SCENE: the asset page's test scene, AVAX at 10.5, its trader a double."""
+def trading_desk(data: Path, coin: "str | None" = None):
+    """THE DESK OF THE TRADING SCENE: the asset page's test scene, AVAX at 10.5, its trader a double. `coin` (lot H3, a
+    builder's market only Testnet lists, `scpe:SHAU`): added to the scene's markets as Testnet states it now — its page
+    served beside AVAX's (Markets' capture is Mainnet's: no HIP-3 market of both networks has a book on Testnet)."""
+    from openinterests.market import capture
+    from openinterests.orders import relay
     from openinterests.research.momentum_breakout import account_files
     from tests.momentum_testnet_double import ACCOUNT
     from tests.test_asset_page import scene
     with account_files.account(ACCOUNT):
-        return scene(data / "asset").desk
+        s = scene(data / "asset")
+    if coin:
+        meta, ctxs = relay.Hyperliquid("testnet").info({"type": "metaAndAssetCtxs", "dex": relay.dex_of(coin)})
+        c = next(c for m, c in zip(meta["universe"], ctxs) if m["name"] == coin)
+        cap = capture.latest(s.root, now_ms=s.now_ms())
+        capture.append(s.root, dict(cap, t_ms=cap["t_ms"] + 1, ctx=dict(cap["ctx"], **{coin: [str(c[k]) for k in
+                                                                                           capture.FIELDS]}),
+                                    prev_day=dict(cap.get("prev_day") or {}, **{coin: str(c["prevDayPx"])})))
+    return s.desk
 
 
 def desk(data: Path):
@@ -108,6 +120,7 @@ def main(argv=None) -> int:
     a.add_argument("--data", default=str(Path.home() / ".cache/openinterests/wallet-session"))
     a.add_argument("--trading", action="store_true", help="the trading scene, Testnet (lot L1)")
     a.add_argument("--signer", type=int, default=8785)
+    a.add_argument("--coin", help="a builder's market added to the trading scene, e.g. scpe:SHAU (lot H3)")
     o = a.parse_args(argv)
     refuse_machine()
     origin = f"http://localhost:{o.port}"
@@ -130,7 +143,7 @@ def main(argv=None) -> int:
     if o.trading:
         from openinterests.orders import signer
         signer.serve(o.signer, origin)
-    d = trading_desk(data) if o.trading else desk(data)
+    d = trading_desk(data, o.coin) if o.trading else desk(data)
     if o.trading:
         from openinterests.orders import relay
         #: LOT L2 ORDERS ON TESTNET FOR REAL: the ticket's price, book and margin read there, never the scene's (AVAX at

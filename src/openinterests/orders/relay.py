@@ -71,6 +71,12 @@ META_MS = 3_600_000
 #: each gesture) — this long at most, never across another send of the account (`reading`)
 KEPT_MS = 3_000
 ONE_AT_A_TIME = "One order at a time"
+#: A BUILDER'S MARKET (HIP-3, `dex:COIN`; lot H3): its id 110000 + 10000 × its dex's rank among the builders' dexes
+#: (`perpDexs`, Hyperliquid's own first and unnamed) + its index in its dex's own `meta` — official SDK 0.24.0,
+#: `Info.__init__`
+HIP3_FIRST, HIP3_STEP = 110_000, 10_000
+#: A DEX MAY TAKE ANY QUOTE TOKEN AS COLLATERAL (HIP-3): the ticket's risk and margin are in dollars — USDC's only
+NOT_USDC = "Not traded here: its collateral is not USDC"
 _log = logging.getLogger(__name__)
 #: HYPERLIQUID'S READS OF ONE STEP, SENT TOGETHER (measured 2026-11-18: ≈ 260 ms a read from Europe, four in a row a step)
 _READS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="hl-read")
@@ -82,6 +88,22 @@ KINDS = {"enter": "entry", "move_stop": "modify", "move_target": "modify"}
 REVOKE = {"testnet": "https://app.hyperliquid-testnet.xyz/API", "mainnet": "https://app.hyperliquid.xyz/API"}
 _N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 _GID = re.compile(r"[0-9a-f]{16,64}")
+
+
+def dex_of(coin) -> str:
+    """THE DEX A MARKET'S NAME GIVES (lot H3): "" Hyperliquid's own (« AVAX »), its builder's for « xyz:TSLA » — one
+    name, one dex; anything else ValueError."""
+    if not isinstance(coin, str) or not coin or coin.count(":") > 1:
+        raise ValueError("coin")
+    dex, colon, name = coin.partition(":")
+    if colon and not (dex and name):
+        raise ValueError("coin")
+    return dex if colon else ""
+
+
+def _on(dex: str) -> dict:
+    """A read of the account on `dex`: Hyperliquid's own unnamed (its body unchanged), a builder's named."""
+    return {"dex": dex} if dex else {}
 
 
 def network(environ=None) -> "str | None":
@@ -187,7 +209,7 @@ class Trading:
         self.root, self.net, self.signer, self.hl, self.clock = root, net, signer, hl, clock
         #: THE DESK, whose ticket's figures an entry sends (`entry_plan`, `entry_still`); `cap_usd`, a scene's bound on
         #: an entry's value (`scripts/wallet/serve_local.py`: Vincent's GO, $20 an order), none in the product
-        self.desk, self.cap_usd, self._meta = desk, cap_usd, None
+        self.desk, self.cap_usd, self._meta = desk, cap_usd, {}
         self._preps, self._approvals, self._lock, self._kept = {}, {}, threading.Lock(), {}
         #: EACH SESSION'S AGENT AS ITS SIGNER REGISTERED IT (`REGISTER_PATH`), until its approval asks it, five minutes
         self._registered = {}
@@ -522,10 +544,11 @@ class Trading:
 
     def _leverage(self, account: str, coin: str) -> "tuple[int, int, bool]":
         """(the market's index, its leverage, cross) as Hyperliquid holds them for the account."""
-        universe = self.universe(coin)
-        asset = next(i for i, m in enumerate(universe) if m.get("name") == coin)
+        got = self._market(self._markets(coin), coin)
+        if got is None:
+            raise StopIteration(coin)
         held = self._info({"type": "activeAssetData", "user": account, "coin": coin})["leverage"]
-        return asset, int(held["value"]), held["type"] == "cross"
+        return got[0], int(held["value"]), held["type"] == "cross"
 
     def _prepare(self, key, account, body, own) -> tuple:
         mine = own.agent()
@@ -533,8 +556,7 @@ class Trading:
             #: THE PAGE OFFERS « ENABLE TRADING » (trading plan rev. 2 §3), its sheet, never these words in a toast
             return 409, {"say": "Enable trading.", "enable": True}, []
         coin, gesture = body.get("coin"), body.get("gesture")
-        if not isinstance(coin, str) or not coin or ":" in coin:
-            raise ValueError("coin")
+        dex_of(coin)                                    # a builder's market (lot H3) as Hyperliquid's own; else refused
         if gesture is not None:
             #: ONE PRESS, ONE GESTURE (Codex adversarial review of ff427170): its id, the page's, asked again after an
             #: answer lost, is told how it ended — never begun again
@@ -558,21 +580,53 @@ class Trading:
 
     # -- the sequences of « Place order » and « Close » (lot L2) -------------------------------------------------------
 
-    def _known(self, coin: str) -> "list | None":
-        """Hyperliquid's markets as kept (META_MS), when they name `coin` — else None: to be read."""
-        kept = self._meta
+    def _known(self, coin: str) -> "tuple | None":
+        """The markets of `coin`'s dex as kept (META_MS, `_learn`), when they name it — else None: to be read."""
+        kept = self._meta.get(dex_of(coin))
         if kept and self._ms() - kept[0] <= META_MS and any(m.get("name") == coin for m in kept[1]):
-            return kept[1]
+            return kept
         return None
 
-    def _learn(self, meta: dict) -> list:
-        self._meta = (self._ms(), meta["universe"])
-        return self._meta[1]
+    @staticmethod
+    def _meta_bodies(coin: str) -> list:
+        """What numbers `coin`'s dex: Hyperliquid's own `meta`; a builder's, its own and the builders' order (lot H3)."""
+        dex = dex_of(coin)
+        return [{"type": "meta"}] if not dex else [{"type": "meta", "dex": dex}, {"type": "perpDexs"}]
+
+    def _learn(self, coin: str, got: list) -> tuple:
+        """THE MARKETS OF `coin`'S DEX, as read (`_meta_bodies`), kept: `(when, universe, offset, collateral)` — every
+        market its own dex's, at most HIP3_STEP of them; a builder's offset from its ONE rank among `perpDexs`,
+        Hyperliquid's own first (lot H3) — else ValueError: a market is never numbered on another dex's count."""
+        dex, meta = dex_of(coin), got[0]
+        universe = meta["universe"]
+        if not isinstance(universe, list) or len(universe) > HIP3_STEP or any(
+                dex_of(m.get("name")) != dex for m in universe):
+            raise ValueError(f"{dex or 'the first dex'}: markets not its own")
+        offset = 0
+        if dex:
+            dexes = got[1]
+            if not isinstance(dexes, list) or not dexes or dexes[0] is not None:
+                raise ValueError("perpDexs: Hyperliquid's own dex not first")
+            rank = [i for i, d in enumerate(dexes) if i and isinstance(d, dict) and d.get("name") == dex]
+            if len(rank) != 1:
+                raise ValueError(f"{dex}: not one builder's dex")
+            offset = HIP3_FIRST + HIP3_STEP * (rank[0] - 1)
+        self._meta[dex] = kept = (self._ms(), universe, offset, int(meta.get("collateralToken") or 0))
+        return kept
+
+    def _markets(self, coin: str) -> tuple:
+        return self._known(coin) or self._learn(coin, self._read(self._meta_bodies(coin))())
+
+    @staticmethod
+    def _market(kept: tuple, coin: str) -> "tuple | None":
+        """`(its id, its listing, its dex's collateral)` in its dex's markets as kept, or None: not listed."""
+        i = next((i for i, m in enumerate(kept[1]) if m.get("name") == coin), None)
+        return None if i is None else (kept[2] + i, kept[1][i], kept[3])
 
     def universe(self, coin: str) -> list:
-        """HYPERLIQUID'S MARKETS, `meta`'s universe, as kept — read again when they do not name `coin` or are an hour
-        old (a market listed since, its size decimals or its maximum leverage changed)."""
-        return self._known(coin) or self._learn(self._info({"type": "meta"}))
+        """THE MARKETS OF `coin`'S DEX, its `meta`'s universe, as kept — read again when they do not name `coin` or are
+        an hour old (a market listed since, its size decimals or its maximum leverage changed)."""
+        return self._markets(coin)[1]
 
     def _facts(self, account: str, coin: str, *, later: bool = False):
         """WHAT HYPERLIQUID HOLDS FOR THE ACCOUNT ON THE MARKET, read now (`orders.sequences`, its `facts`) — its reads
@@ -581,19 +635,20 @@ class Trading:
         `allMids`, every market's, 650–870 ms where each other read costs ≈ 255): its best bid and best ask halved,
         `allMids`' own definition (`Service.display_mids`) — a side empty, no mid. `later`: sent now, a callable returns
         the facts once read (an entry's relay reads them while the desk replays its checks)."""
-        known = self._known(coin)
-        answers = self._read([{"type": "clearinghouseState", "user": account},
-                              {"type": "frontendOpenOrders", "user": account},
+        #: A BUILDER'S MARKET (lot H3): the account's state and orders read ON ITS DEX — its position and orders are
+        #: there only —, its markets numbered on its dex's rank
+        known, on = self._known(coin), _on(dex_of(coin))
+        answers = self._read([{"type": "clearinghouseState", "user": account, **on},
+                              {"type": "frontendOpenOrders", "user": account, **on},
                               {"type": "activeAssetData", "user": account, "coin": coin},
-                              {"type": "l2Book", "coin": coin}] + ([] if known else [{"type": "meta"}]))
+                              {"type": "l2Book", "coin": coin}] + ([] if known else self._meta_bodies(coin)))
 
         def build() -> dict:
             got = answers()
-            universe = known or self._learn(got[4])
-            asset = next((i for i, m in enumerate(universe) if m.get("name") == coin), None)
-            if asset is None:
+            market = self._market(known or self._learn(coin, got[4:]), coin)
+            if market is None:
                 raise ValueError(f"{coin} not traded")
-            return self._facts_of(universe[asset], asset, coin, *got[:4])
+            return dict(self._facts_of(market[1], market[0], coin, *got[:4]), collateral=market[2])
         return build if later else build()
 
     @staticmethod
@@ -678,19 +733,30 @@ class Trading:
     def unprotected(self, account: str) -> list:
         """THE MARKETS WHOSE POSITION NO ACTIVE STOP PROTECTS (`paused`'s rule; `protections`, §6.5 — the view's own),
         read now — the reads of a step's facts, made once in a request (`reading`). A read that fails raises."""
-        account_state, book = self._read([{"type": "clearinghouseState", "user": account},
-                                          {"type": "frontendOpenOrders", "user": account}])()
-        held = {r["position"]["coin"]: D(str(r["position"]["szi"])) for r in account_state.get("assetPositions") or ()}
+        #: ON HYPERLIQUID'S OWN DEX AND EACH BUILDER'S THE ACCOUNT TRADES HERE (lot H3): no read names every dex
+        dexes = [""] + self._state(account).dexes()
+        got = self._read([{"type": kind, "user": account, **_on(d)} for d in dexes
+                          for kind in ("clearinghouseState", "frontendOpenOrders")])()
+        held, book = {}, []
+        for account_state, orders in zip(got[::2], got[1::2]):
+            held.update((r["position"]["coin"], D(str(r["position"]["szi"])))
+                        for r in account_state.get("assetPositions") or ())
+            book += orders
         return sorted(c for c, q in held.items() if q and not P.stops(c, q, book))
 
-    def free(self, account: str) -> D:
+    def free(self, account: str, coin: str = "") -> D:
         """THE ACCOUNT'S FREE MARGIN, AS ITS MODE STATES IT (mandate §8, its « Marge libre » row; lot L7 the rest): a
-        unified account's USDC available in its spot balance, else its perps `withdrawable`; portfolio margin refused."""
+        unified account's USDC available in its spot balance, else its perps `withdrawable` — ON `coin`'S DEX (lot H3:
+        « separate DEX balances » outside the unified mode, Hyperliquid's docs); portfolio margin refused, a dex whose
+        collateral is not USDC too (`NOT_USDC`)."""
+        dex = dex_of(coin) if coin else ""
+        if dex and self._markets(coin)[3] != 0:
+            raise ValueError(NOT_USDC)
         #: ITS THREE READS SENT TOGETHER (the Testnet rehearsal of 2026-11-18: the mode, then the balance it names, ≈ 510
         #: ms in each entry's relay), the mode deciding which counts
         mode, spot, perps = self._read([{"type": "userAbstraction", "user": account},
                                         {"type": "spotClearinghouseState", "user": account},
-                                        {"type": "clearinghouseState", "user": account}])()
+                                        {"type": "clearinghouseState", "user": account, **_on(dex)}])()
         if mode == "portfolioMargin":
             raise ValueError("portfolio margin is not served")
         if mode == "unifiedAccount":
@@ -728,6 +794,8 @@ class Trading:
                     None, "Not available")
             if plan is None:
                 return None, why
+            if f["collateral"] != 0:
+                return None, NOT_USDC
             if f["position"] or f["listed"]:
                 return None, f"{ONE_PER_MARKET} · {'a position is open' if f['position'] else 'an order is live'} on {coin}"
             if self.cap_usd is not None and D(plan["qty"]) * D(plan["limit"]) > D(str(self.cap_usd)):
@@ -1043,14 +1111,16 @@ class Trading:
             return 200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, []
         with self._tagged("readback"):
             f = self._facts(account, p["coin"])
-        self._keep_read_back(account)
+        self._keep_read_back(account, p["coin"])
         new, say = S.after(sent, got, f)
         return self._then(key, account, mine, self._put(own, new, sent, say, f), f, own)
 
-    def _keep_read_back(self, account: str) -> None:
-        """The account's position and orders as this relay read them back, for the view asked after it (`reading`)."""
-        memo = getattr(self._tl, "memo", None) or {}
-        bodies = ({"type": "clearinghouseState", "user": account}, {"type": "frontendOpenOrders", "user": account})
+    def _keep_read_back(self, account: str, coin: str) -> None:
+        """The account's position and orders as this relay read them back — on the market's dex —, for the view asked
+        after it (`reading`)."""
+        memo, on = getattr(self._tl, "memo", None) or {}, _on(dex_of(coin))
+        bodies = ({"type": "clearinghouseState", "user": account, **on},
+                  {"type": "frontendOpenOrders", "user": account, **on})
         got = {k: memo[k] for k in (json.dumps(b, sort_keys=True) for b in bodies) if k in memo}
         if len(got) == len(bodies):
             self._kept[account] = (self._ms(), got)
