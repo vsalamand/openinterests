@@ -32,6 +32,7 @@ from openinterests.research.strategies import edit_page, momentum, store, words
 from tests.test_strategies_builder_v4 import page  # noqa: F401 — the Builder in a browser
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from tests.profile_scene import allocated_at as _allocated_at
+from tests.test_momentum_margin import WITHIN
 
 T = "2026-10-16T10:00:00.000Z"
 
@@ -247,7 +248,7 @@ def test_the_quote_is_refused_at_its_exact_limit_and_a_confirmed_one_is_not_send
     from tests.profile_scene import set_profile
     from openinterests.research.momentum_breakout import profile
     set_profile(tmp_path, "10000")
-    kw = dict(book="3.45", sz_decimals=0, free="100000", max_leverage=10)
+    kw = dict(book="3.45", sz_decimals=0, free="100000", bounds=WITHIN, max_leverage=10)
     q, why = quotes.quote(profile.attach(tmp_path, view(None)), limit_px="3.5333", **kw)
     assert why == "" and q["limit_px"] == "3.4569"
     #: 0.6 at the price now (0.6296), 0.589 at the limit the order is sent at: refused, never another limit

@@ -79,6 +79,10 @@ class Book:
         self.agents = {AGENT: ACCOUNT}
         #: THE MARGIN: {coin: max leverage} (10× for a coin added later), {coin: (mode, leverage)} as set, the free margin
         self.max_leverage = {c: 10 for c in coins}
+        #: ITS MARGIN TABLES, AS `meta` PUBLISHES THEM (`margin.market_bounds`): {coin: table id} — by default its maximum
+        #: leverage, one tier (an id under 50, Hyperliquid's docs) —, and the tables of an id from 50 (`[[id, {...}]]`)
+        self.table_id: dict = {}
+        self.margin_tables: list = []
         self.leverage: dict = {}
         self.withdrawable = D("1000")
         #: THE FREE MARGIN OF A BUILDER'S DEX (swing mandate, lot 1a): `clearinghouseState` with `dex` states that
@@ -283,18 +287,19 @@ class Book:
 
     # -- the public reads ------------------------------------------------------------------
 
+    def _listing(self, c) -> dict:
+        top = self.max_leverage.get(c, 10)
+        return {"name": c, "szDecimals": self.szd[c], "maxLeverage": top, "marginTableId": self.table_id.get(c, top)}
+
     def http(self, body):
         kind = body["type"]
         if kind == "allMids":                       # the reference mid a market exit starts from (M1)
             return {c: str(m) for c, m in self.marks.items()}
         if kind == "meta":
-            return {"universe": [{"name": c, "szDecimals": self.szd[c],
-                                  "maxLeverage": self.max_leverage.get(c, 10)}
-                                 for c in sorted(self.marks)]}
+            return {"universe": [self._listing(c) for c in sorted(self.marks)], "marginTables": list(self.margin_tables)}
         if kind == "metaAndAssetCtxs":
             names = sorted(self.marks)
-            return [{"universe": [{"name": c, "szDecimals": self.szd[c],
-                                   "maxLeverage": self.max_leverage.get(c, 10)} for c in names]},
+            return [{"universe": [self._listing(c) for c in names], "marginTables": list(self.margin_tables)},
                     [{"markPx": str(self.marks[c]),
                       "midPx": (lambda m: None if m is None else str(m))(self.mid_px.get(c, self.marks[c]))}
                      for c in names]]

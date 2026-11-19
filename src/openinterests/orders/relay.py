@@ -674,9 +674,11 @@ class Trading:
         return [{"type": "meta"}] if not dex else [{"type": "meta", "dex": dex}, {"type": "perpDexs"}]
 
     def _learn(self, coin: str, got: list) -> tuple:
-        """THE MARKETS OF `coin`'S DEX, as read (`_meta_bodies`), kept: `(when, universe, offset, collateral)` — every
-        market its own dex's, at most HIP3_STEP of them; a builder's offset from its ONE rank among `perpDexs`,
-        Hyperliquid's own first (lot H3) — else ValueError: a market is never numbered on another dex's count."""
+        """THE MARKETS OF `coin`'S DEX, as read (`_meta_bodies`), kept: `(when, universe, offset, collateral, margin
+        tables)` — the tables its `meta` publishes beside its markets, each market's first tier there
+        (`margin.market_bounds`) —, every market its own dex's, at most HIP3_STEP of them; a builder's offset from its
+        ONE rank among `perpDexs`, Hyperliquid's own first (lot H3) — else ValueError: a market is never numbered on
+        another dex's count."""
         dex, meta = dex_of(coin), got[0]
         universe = meta["universe"]
         if not isinstance(universe, list) or len(universe) > HIP3_STEP or any(
@@ -691,7 +693,9 @@ class Trading:
             if len(rank) != 1:
                 raise ValueError(f"{dex}: not one builder's dex")
             offset = HIP3_FIRST + HIP3_STEP * (rank[0] - 1)
-        self._meta[dex] = kept = (self._ms(), universe, offset, int(meta.get("collateralToken") or 0))
+        tables = meta.get("marginTables")
+        self._meta[dex] = kept = (self._ms(), universe, offset, int(meta.get("collateralToken") or 0),
+                                  tables if isinstance(tables, list) else None)
         return kept
 
     def _markets(self, coin: str) -> tuple:
@@ -702,6 +706,12 @@ class Trading:
         """`(its id, its listing, its dex's collateral)` in its dex's markets as kept, or None: not listed."""
         i = next((i for i, m in enumerate(kept[1]) if m.get("name") == coin), None)
         return None if i is None else (kept[2] + i, kept[1][i], kept[3])
+
+    def meta(self, coin: str) -> dict:
+        """`coin`'S DEX'S `meta` AS KEPT (`universe`): its markets and its margin tables — what a quote reads its market's
+        size decimals, maximum leverage and two bounds from (`margin.market_bounds`)."""
+        kept = self._markets(coin)
+        return {"universe": kept[1], "marginTables": kept[4]}
 
     def universe(self, coin: str) -> list:
         """THE MARKETS OF `coin`'S DEX, its `meta`'s universe, as kept — read again when they do not name `coin` or are
@@ -724,11 +734,15 @@ class Trading:
                               {"type": "l2Book", "coin": coin}] + ([] if known else self._meta_bodies(coin)))
 
         def build() -> dict:
+            from openinterests.research.momentum_breakout import margin
             got = answers()
-            market = self._market(known or self._learn(coin, got[4:]), coin)
+            kept = known or self._learn(coin, got[4:])
+            market = self._market(kept, coin)
             if market is None:
                 raise ValueError(f"{coin} not traded")
-            return dict(self._facts_of(market[1], market[0], coin, *got[:4]), collateral=market[2])
+            #: THE MARKET'S TWO BOUNDS (`margin.market_bounds`, Vincent 2026-11-19): what « Modify order » sizes within
+            return dict(self._facts_of(market[1], market[0], coin, *got[:4]), collateral=market[2],
+                        bounds=margin.market_bounds({"universe": kept[1], "marginTables": kept[4]}, coin))
         return build if later else build()
 
     @staticmethod
@@ -1008,6 +1022,11 @@ class Trading:
             return None, S.MIN_TEN
         if self.cap_usd is not None and max(sizes) * entry > D(str(self.cap_usd)):
             return None, f"Above ${self.cap_usd} an order"
+        #: A NEW SIZE WITHIN THE ESTIMATE'S TWO BOUNDS (Vincent, 2026-11-19, « ok go pour le refus »): the market's taker
+        #: and its first margin tier, at the largest size the change passes through — read from its `meta`, else refused
+        why = margin.bounds_refusal(qty=max(sizes), limit=entry, stop=new_stop, bounds=f.get("bounds"))
+        if why:
+            return None, why
         if allowed is None or lev > allowed:
             return None, f"Beyond the liquidation at the order's {lev}× leverage — cancel the order and place a new one."
         if self.paused(account):

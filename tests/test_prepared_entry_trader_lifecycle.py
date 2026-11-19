@@ -12,6 +12,7 @@ import pytest
 
 from tests.test_momentum_testnet_trader import TN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
+from tests.test_momentum_margin import WITHIN
 
 
 def test_at_the_exit_the_entry_remainder_still_resting_is_cancelled(tmp_path, sdk_types):
@@ -139,14 +140,14 @@ def test_a_prepared_quote_is_the_sealed_price_and_size_exactly_or_none(tmp_path,
     s = _prepared(tmp_path, monkeypatch)
     p = s.proposal()
     plan = s.tn.trader._plan_of(p, at_send=True)
-    kw = dict(book=D("3.45"), sz_decimals=0, limit_px=p["limit_px"], free=D("1000"), max_leverage=10, prepared=True)
+    kw = dict(book=D("3.45"), sz_decimals=0, limit_px=p["limit_px"], free=D("1000"), bounds=WITHIN, max_leverage=10, prepared=True)
     q, why = quotes.quote(plan, sealed_qty=p["quantity"], **kw)
     assert why == "" and (D(q["limit_px"]), D(q["qty"]), q["tif"]) == (D("3.3"), D(str(p["quantity"])), "Gtc")
     assert tn.size_at(plan, 3.3, 0)[0] == D(str(p["quantity"]))
     q, why = quotes.quote(plan, sealed_qty=p["quantity"] + 1, **kw)
     assert q is None and "sealed" in why
     assert quotes.sendable(dict(q or {}, limit_px="3.3", qty=str(p["quantity"] + 1), tif="Gtc", leverage=None),
-                           plan, book=D("3.45"), sz_decimals=0, free=D("1000"), max_leverage=10,
+                           plan, book=D("3.45"), sz_decimals=0, free=D("1000"), bounds=WITHIN, max_leverage=10,
                            sealed_qty=p["quantity"]) != ""
 
 

@@ -46,7 +46,8 @@ class Hyperliquid:
             raise OSError("down")
         t = body["type"]
         if t == "meta":
-            return {"universe": [{"name": "BTC", "szDecimals": 5}, {"name": "AVAX", "szDecimals": 2, "maxLeverage": 10}]}
+            return {"universe": [{"name": "BTC", "szDecimals": 5},
+                                 {"name": "AVAX", "szDecimals": 2, "maxLeverage": 10, "marginTableId": 10}]}
         if t == "activeAssetData":
             return {"coin": body["coin"], "leverage": dict(self.leverage)}
         if t == "allMids":

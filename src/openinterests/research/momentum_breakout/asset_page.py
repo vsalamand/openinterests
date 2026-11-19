@@ -456,7 +456,9 @@ def blocked(why) -> "tuple | None":
     """WHAT BLOCKS THE ORDER, SAID BY ITS BUTTON (Portfolio mandate rev. 3 §1.6), `(label, href or None)`: no risk yet
     (its Risk line says « Set › »); a leverage chosen whose liquidation comes before the stop; the free margin short;
     new orders paused; a forced risk above the max loss; the size the rule gives under Hyperliquid's minimum, or rounding
-    to zero; a level not set — a Limit's entry, the stop, the Target —; a read that failed (scene S-A, 2026-11-19: no quote and « Place order » greyed without a word). A
+    to zero; a level not set — a Limit's entry, the stop, the Target —; a read that failed (scene S-A, 2026-11-19: no
+    quote and « Place order » greyed without a word); a market whose taker or first margin tier the liquidation
+    estimate does not cover (`margin.bounds_refusal`). A
     profile not complete or a volatility not read never blocks it (Vincent, 2026-11-10). Any other refusal keeps its
     sentence (None)."""
     from . import margin as mg, profile, testnet as tn
@@ -473,6 +475,10 @@ def blocked(why) -> "tuple | None":
         return PLACE, None
     if w.startswith(mg.LIQUIDATION_FIRST):
         return mg.LIQUIDATION_FIRST, None
+    #: THE ESTIMATE'S TWO BOUNDS (Vincent, 2026-11-19, « ok go pour le refus »): the label alone, its figures not said
+    for label in (mg.ABOVE_TIER, mg.FEES_ABOVE):
+        if w.startswith(label):
+            return label, None
     if mg.figures(w) is not None or "free margin" in w:
         return "Insufficient margin", None
     if w == PAUSED or w.endswith(("orders are off", "orders are not authorized")):

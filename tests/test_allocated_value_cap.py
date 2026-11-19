@@ -17,6 +17,7 @@ from openinterests.research.momentum_breakout import testnet as tn
 from openinterests.research.paper.model import fmt_usd
 from tests.momentum_v3_example import v3_fiche
 from tests.profile_scene import set_profile
+from tests.test_momentum_margin import WITHIN
 
 #: the plans below keep the old $500 reference: every figure here would differ if it still capped the value
 REFERENCE = "500"
@@ -91,16 +92,16 @@ def test_an_allocation_changed_between_approve_and_confirm_is_a_new_quote(tmp_pa
     set_profile(tmp_path, "300")
     plan = _plan(tmp_path, short=short, stop=stop, max_price="99" if short else "101")
     q, why = quotes.quote(plan, book=book, sz_decimals=2, limit_px="99" if short else "101", free="100000",
-                          max_leverage=10)
+                          bounds=WITHIN, max_leverage=10)
     assert why == "" and D(q["qty"]) == tn.floor_size(D("300") / D(q["limit_px"]), 2)
     assert q["base"] == "300"
     set_profile(tmp_path, "200")
     moved = quotes.sendable(q, _plan(tmp_path, short=short, stop=stop), book=book, sz_decimals=2, free="100000",
-                            max_leverage=10)
+                            bounds=WITHIN, max_leverage=10)
     assert moved.startswith("the size at the limit is now")
     set_profile(tmp_path, "300")
     assert quotes.sendable(q, _plan(tmp_path, short=short, stop=stop), book=book, sz_decimals=2, free="100000",
-                           max_leverage=10) == ""
+                           bounds=WITHIN, max_leverage=10) == ""
 
 
 def test_a_quote_above_the_sealed_quantity_is_refused(tmp_path):
@@ -111,7 +112,7 @@ def test_a_quote_above_the_sealed_quantity_is_refused(tmp_path):
     sealed = tn.quantity_cap(plan, 2)
     set_profile(tmp_path, "10000")
     plan = _plan(tmp_path, stop="99", max_price="101")
-    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="100000", max_leverage=10,
+    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="100000", bounds=WITHIN, max_leverage=10,
                           sealed_qty=sealed)
     size, _ = tn.size_at(plan, tn.entry_limit(D("100"), 2, "101"), 2)
     assert q is None and why == (f"the size {size} is above the {sealed} sealed when this order was proposed: "
@@ -150,9 +151,9 @@ def test_a_confirmed_quote_above_the_sealed_quantity_is_not_sendable(tmp_path):
     """At Confirm and at the send: a quote over the sealed quantity is never sent as it is."""
     set_profile(tmp_path, "10000")
     plan = _plan(tmp_path, stop="99", max_price="101")
-    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="100000", max_leverage=10)
+    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="100000", bounds=WITHIN, max_leverage=10)
     assert why == ""
-    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="100000", max_leverage=10,
+    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="100000", bounds=WITHIN, max_leverage=10,
                            sealed_qty=D(q["qty"])) == ""
-    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="100000", max_leverage=10,
+    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="100000", bounds=WITHIN, max_leverage=10,
                            sealed_qty=D("3.03")).startswith(f"the size {q['qty']} is above the 3.03 sealed")

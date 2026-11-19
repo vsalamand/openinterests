@@ -21,7 +21,15 @@ from tests.test_orders_sequences import Desk, kinds
 COIN, DEX, ASSET = "scpe:SHAU", "scpe", 120_001
 #: TESTNET'S OWN SHAPE (`perpDexs`, read 2026-11-19): Hyperliquid's dex first, unnamed; then the builders', in their order
 DEXES = [None, {"name": "test", "fullName": "test dex"}, {"name": DEX, "fullName": "scope"}]
-MAIN = {"universe": [{"name": "BTC", "szDecimals": 5}, {"name": "AVAX", "szDecimals": 2, "maxLeverage": 10}]}
+MAIN = {"universe": [{"name": "BTC", "szDecimals": 5},
+                     {"name": "AVAX", "szDecimals": 2, "maxLeverage": 10, "marginTableId": 10}]}
+#: TESTNET'S SCPE AS ITS `meta` STATES IT (read 2026-11-19): fee scale 1 in growth mode, three tiers from $300k / $400k
+SCPE_TABLES = [[55, {"description": "SHAU gold 3x tiered v2", "marginTiers": [
+                   {"lowerBound": "0.0", "maxLeverage": 3}, {"lowerBound": "300000.0", "maxLeverage": 2},
+                   {"lowerBound": "600000.0", "maxLeverage": 1}]}],
+               [56, {"description": "SHCU copper 5x tiered v2", "marginTiers": [
+                   {"lowerBound": "0.0", "maxLeverage": 5}, {"lowerBound": "400000.0", "maxLeverage": 3},
+                   {"lowerBound": "1000000.0", "maxLeverage": 1}]}]]
 
 
 def _ids(a: dict) -> list:
@@ -46,6 +54,7 @@ class Builder(Hyperliquid):
         super().__init__()
         self.leverage, self.reads, self.wrong, self.collateral = {"type": "isolated", "value": 3}, [], [], 0
         self.main, self.elsewhere, self.mode, self.latest, self.funded = "0.0", None, "default", [], []
+        self.fee_scale = "1.0"                                  # its `deployerFeeScale`, as Testnet's scpe publishes it
 
     def info(self, body):
         self.reads.append(body)
@@ -57,9 +66,12 @@ class Builder(Hyperliquid):
         if t == "perpDexs":
             return DEXES
         if t == "meta":
-            return dict(MAIN) if not dex else {"collateralToken": self.collateral, "universe": [
-                {"name": "scpe:SHCU", "szDecimals": 5, "maxLeverage": 5, "onlyIsolated": True},
-                {"name": COIN, "szDecimals": 2, "maxLeverage": 3, "onlyIsolated": True, "marginMode": "strictIsolated"}]}
+            return dict(MAIN) if not dex else {"collateralToken": self.collateral, "marginTables": SCPE_TABLES,
+                                               "universe": [
+                {"name": "scpe:SHCU", "szDecimals": 5, "maxLeverage": 5, "marginTableId": 56, "onlyIsolated": True,
+                 "growthMode": "enabled", "deployerFeeScale": self.fee_scale},
+                {"name": COIN, "szDecimals": 2, "maxLeverage": 3, "marginTableId": 55, "onlyIsolated": True,
+                 "marginMode": "strictIsolated", "growthMode": "enabled", "deployerFeeScale": self.fee_scale}]}
         if t == "clearinghouseState" and dex != DEX:
             return {"withdrawable": self.main, "marginSummary": {"accountValue": "0.0"}, "assetPositions": [
                 {"type": "oneWay", "position": dict(self.elsewhere)}]

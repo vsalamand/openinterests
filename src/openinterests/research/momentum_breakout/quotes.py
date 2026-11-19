@@ -56,13 +56,13 @@ FILE = "quotes.jsonl"
 SHOWN, CONFIRMED = "shown", "confirmed"
 
 
-def _leverage(qty, limit, plan, free, max_leverage) -> "tuple[int | None, str]":
-    """The isolated leverage of an order of `qty` at `limit` on `free` (`margin.choose`: the highest whose
-    estimated liquidation lies beyond the plan's stop, at most the leverage chosen for the trade, then the margin it
-    needs), or (None, why)."""
+def _leverage(qty, limit, plan, free, max_leverage, bounds) -> "tuple[int | None, str]":
+    """The isolated leverage of an order of `qty` at `limit` on `free` (`margin.choose`: the market's `bounds` first —
+    its taker, its first margin tier —, then the highest leverage whose estimated liquidation lies beyond the plan's
+    stop, at most the leverage chosen for the trade, then the margin it needs), or (None, why)."""
     return mg.choose(notional=D(str(qty)) * D(str(limit)), limit=limit, stop=plan["initial_stop"],
                      short=tn.is_short(plan), free=free, max_leverage=max_leverage,
-                     at_most=plan.get("forced_leverage"))
+                     at_most=plan.get("forced_leverage"), bounds=bounds)
 
 
 def _above_sealed(size, sealed_qty, *, capital: bool = True) -> str:
@@ -85,12 +85,12 @@ def _not_sealed(size, sealed_qty) -> str:
 
 
 def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
-          sealed_qty=None, prepared=None) -> "tuple[dict | None, str]":
+          sealed_qty=None, prepared=None, bounds=None) -> "tuple[dict | None, str]":
     """`(quote, "")` at the book price read now (the ask for a long, the bid for a short), or
     `(None, why)` — the trader's rule exactly: limit 0.2 % beyond the book, never beyond the plan's
     limit, its RR not under the strategy's minimum at entry; the size at that limit, within the sealed
-    fiche's quantity `sealed_qty`; the isolated leverage by the margin rule on the free margin `free`
-    (`margin.choose`)."""
+    fiche's quantity `sealed_qty`; the isolated leverage by the margin rule on the free margin `free`, within the
+    market's `bounds` (`margin.choose`, `margin.market_bounds`: not given, refused)."""
     short = tn.is_short(plan)
     if prepared:
         #: A PREPARED LIMIT (Mainnet readiness plan, M3): its price is the sealed one, exactly — never the book's —
@@ -119,7 +119,7 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
            else _above_sealed(size, sealed_qty, capital=tn.allocated(plan) is not None))
     if why:
         return None, why
-    lev, why = _leverage(size, limit, plan, free, max_leverage)
+    lev, why = _leverage(size, limit, plan, free, max_leverage, bounds)
     if lev is None:
         return None, why
     stop = D(str(plan["initial_stop"]))
@@ -151,13 +151,15 @@ def frozen(plan: dict, q: "dict | None") -> dict:
     return dict(plan, vol_1d=q["vol_1d"])
 
 
-def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage, sealed_qty=None) -> str:
+def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage, sealed_qty=None,
+             bounds=None) -> str:
     """"" when the quote can be sent AS IT IS now, else why not: the RR at its limit is under the strategy's minimum
     at entry, or the book has moved past its limit
     (an IOC there would not fill), or the size the rule gives at its limit is not its size (the
     profile's allocated capital — the value cap — or max risk, read with `plan`, or the stop changed), or it is
     above the sealed fiche's quantity `sealed_qty`, or the isolated
-    leverage the margin rule gives now (on the free margin `free`) is not its leverage."""
+    leverage the margin rule gives now (on the free margin `free`) is not its leverage, or the market's `bounds` refuse
+    it (`margin.choose`: not given, refused)."""
     #: THE STRATEGY'S MINIMUM RR AT ENTRY AT ITS EXACT LIMIT (Vincent, 2026-10-16): never sent, never modified
     why = entry_rr.rr_refusal(plan, q["limit_px"])
     if why:
@@ -188,7 +190,7 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage,
            else _above_sealed(q["qty"], sealed_qty, capital=tn.allocated(plan) is not None))
     if why:
         return why
-    lev, why = _leverage(q["qty"], q["limit_px"], plan, free, max_leverage)
+    lev, why = _leverage(q["qty"], q["limit_px"], plan, free, max_leverage, bounds)
     if lev is None:
         return why
     if lev != q.get("leverage"):

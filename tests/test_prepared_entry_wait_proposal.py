@@ -18,6 +18,7 @@ from openinterests.research.momentum_breakout import profile, quotes, testnet as
 from tests.profile_scene import set_profile
 from tests.test_strategies_arming import CONF, b_doc
 from tests.test_strategies_hourly_engine import pass_at, put_in_service, root  # noqa: F401 - fixture
+from tests.test_momentum_margin import WITHIN
 
 ACCOUNT = "0x" + "c2" * 20
 
@@ -65,9 +66,9 @@ def test_a_wait_s_quote_is_its_sealed_figures_no_book_bound_tagged_with_its_tif(
     line = _propose(root, approval, w)
     plan = profile.attach(root, recs.as_plan(w))
     q, why = quotes.quote(plan, book=D("99"), sz_decimals=2, limit_px=line["limit_px"], free=D("1000"),
-                          max_leverage=10, sealed_qty=line["quantity"], prepared=tif)
+                          bounds=WITHIN, max_leverage=10, sealed_qty=line["quantity"], prepared=tif)
     assert why == "" and q["tif"] == tif and D(q["limit_px"]) == D(str(line["limit_px"]))
-    assert quotes.sendable(q, plan, book=D("99"), sz_decimals=2, free=D("1000"), max_leverage=10,
+    assert quotes.sendable(q, plan, book=D("99"), sz_decimals=2, free=D("1000"), bounds=WITHIN, max_leverage=10,
                            sealed_qty=line["quantity"]) == ""                         # far book: no bound
 
 

@@ -1118,9 +1118,10 @@ class Desk:
             got = self._quote_inputs(coin, plan)
             if isinstance(got, str):
                 return None, got or unread
-            book, szd, top, free = got
+            book, szd, top, free, bounds = got
             q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=fiche["limit_px"], free=free,
-                                   max_leverage=top, sealed_qty=fiche.get("quantity"), prepared=fiche.get("tif"))
+                                   max_leverage=top, sealed_qty=fiche.get("quantity"), prepared=fiche.get("tif"),
+                                   bounds=bounds)
         except Exception:                                   # noqa: BLE001 — no quote, nothing kept, nothing sent
             return None, unread
         if q is None:
@@ -1208,12 +1209,13 @@ class Desk:
         book read before the market crossed its stop)."""
         if not self._signed():
             return self.service.quote_inputs(coin, plan, self.service._read_testnet, free=None)
-        universe = self.trading.universe(coin)
+        #: ITS DEX'S `meta` AS KEPT (`Trading.meta`): its markets and their margin tables (`margin.market_bounds`)
+        meta = self.trading.meta(coin)
         free = self.trading.free(self._account(), coin)       # on its dex (lot H3)
 
         def read(body):
             if body == {"type": "metaAndAssetCtxs"}:
-                return {"universe": universe}, None
+                return meta, None
             return self.service._read_testnet(body)
         return self.service.quote_inputs(coin, plan, read, free=free)
 
@@ -1464,9 +1466,9 @@ class Desk:
             got = self._quote_inputs(coin, rec)
         if isinstance(got, str):
             return got, False
-        book, szd, top, free = got
+        book, szd, top, free, bounds = got
         why = quotes.sendable(q, quotes.frozen(rec, q), book=book, sz_decimals=szd, free=free, max_leverage=top,
-                              sealed_qty=sealed)
+                              sealed_qty=sealed, bounds=bounds)
         return why[:1].upper() + why[1:], bool(why)
 
     def entry_press(self, coin, quote_id) -> tuple:
@@ -2669,10 +2671,15 @@ class Desk:
         read in Hyperliquid's own listing had no size decimals and no maximum leverage, « no leverage keeps the
         liquidation beyond the stop »): a beta account's as its trading keeps them (`Trading.universe`, an hour), else
         that dex's `meta`. A read that fails raises."""
+        return self._meta_of(coin)["universe"]
+
+    def _meta_of(self, coin) -> dict:
+        """`coin`'S DEX'S `meta` ON THE ORDER'S NETWORK (`_universe_of`): its markets and their margin tables — a beta
+        account's as its trading keeps them (`Trading.meta`). A read that fails raises."""
         if self._signed():
-            return self.trading.universe(coin)
+            return self.trading.meta(coin)
         dex = coin.partition(":")[0] if isinstance(coin, str) and ":" in coin else ""
-        return self.service._testnet_info({"type": "meta", **({"dex": dex} if dex else {})})["universe"]
+        return self.service._testnet_info({"type": "meta", **({"dex": dex} if dex else {})})
 
     def _max_leverage(self, coin) -> int:
         try:
@@ -3314,6 +3321,16 @@ class Desk:
             return f"Beyond the liquidation at the order's {held}× leverage — cancel the order and place a new one."
         return None
 
+    def _beyond_bounds(self, o, qty, limit, stop) -> "str | None":
+        """THE ORDER AT ITS NEW SIZE WITHIN THE ESTIMATE'S TWO BOUNDS (Vincent, 2026-11-19, « ok go pour le refus »): the
+        market's taker and its first margin tier, read in its dex's `meta` (`margin.market_bounds`) — unread, refused."""
+        from . import margin as mg
+        try:
+            bounds = mg.market_bounds(self._meta_of(o["coin"]), o["coin"])
+        except Exception:                                   # noqa: BLE001 — unread: refused, never within
+            bounds = None
+        return mg.bounds_refusal(qty=qty, limit=limit, stop=stop, bounds=bounds) or None
+
     def modify_preview(self, plan_id, key, value) -> dict:
         """THE ORDER AT A NEW PRICE, BEFORE CONFIRM (§0decies, M1–M2): the size the Profile gives there — the trader's
         own sizing, at the send —, its value, the RR; or why not."""
@@ -3333,7 +3350,7 @@ class Desk:
                 return {"ok": False, "say": (why or "No size at this price.")[:1].upper() + (why or "No size at this price.")[1:]}
             qty = Decimal(str(size))
         if key != "target":
-            why = self._beyond_liquidation(o, limit, stop)
+            why = self._beyond_liquidation(o, limit, stop) or self._beyond_bounds(o, qty, limit, stop)
             if why:
                 return {"ok": False, "say": why}
         rr = ui.rr_now(dict(o["plan"], initial_stop=str(stop), target=dict(o["plan"]["target"], price=str(target))), limit)
