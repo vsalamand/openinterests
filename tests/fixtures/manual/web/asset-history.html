@@ -214,7 +214,8 @@ document.addEventListener("click",function(e){if(!e.target.closest)return;var c=
   if(c){var i=document.getElementById("oirk");i.value=c.dataset.rk.replace(/[$,]/g,"");rk(i);e.preventDefault();
     e.stopPropagation();return;}
   if(e.target.closest(".cpop .rkok:not([disabled])")){var t=document.getElementById("oirk"),v=t.value.trim();
-    post({risk:((window.oiNum||Number)(v)===+t.dataset.auto)?"":v});}
+    //: UNCHANGED, NOTHING CHANGES (Codex adversarial, 2026-11-19: a size typed, then Risk opened and confirmed as it was)
+    if(v!==t.dataset.v0)post({risk:((window.oiNum||Number)(v)===+t.dataset.auto)?"":v});}
   //: THE LEVERAGE SHEET: Confirm keeps it for this trade — the margin rule's clears it
   if(e.target.closest(".cpop .lvok:not([disabled])")){var f=document.getElementById("oilv"),n=+f.value;
     post({lev:(String(n)===f.dataset.auto)?"":String(n)});}},true);
