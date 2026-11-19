@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import profile
+from openinterests.account import profile
 from openinterests.orders import quotes
 from openinterests.research.momentum_breakout import trader as T
 from tests.momentum_testnet_double import NO_MATCH, _error

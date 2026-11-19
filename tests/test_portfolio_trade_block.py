@@ -7,7 +7,8 @@ import json
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import profile, trader
+from openinterests.account import profile
+from openinterests.research.momentum_breakout import trader
 from tests.test_asset_page import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401
 from tests.account_scene import mine

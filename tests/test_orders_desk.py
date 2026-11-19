@@ -12,7 +12,7 @@ import pytest
 
 from openinterests.orders import relay as RL
 from openinterests.orders import state as ST
-from openinterests.research.momentum_breakout import account_files as af
+from openinterests.account import files as af
 from openinterests.research.momentum_breakout import asset_page
 from openinterests.research.momentum_breakout.web_decide import NEW_FIGURES
 from tests.profile_scene import set_profile
@@ -90,7 +90,7 @@ def test_the_entry_is_the_ticket_s_figures_and_its_checks_are_replayed_at_the_re
         assert s.desk.entry_still("AVAX", q["id"]).startswith("Not placed — the idea ended")
         s.desk._per_account("plans")[q["id"]] = (rec, sealed)
     with af.account(B):                                       # its Profile's max risk lowered since (Codex, 4a3b40a6)
-        from openinterests.research.momentum_breakout import profile
+        from openinterests.account import profile
         profile.write_risk(s.root, "usd", "10", at_ms=2)
     assert "size" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
     with af.account(B):

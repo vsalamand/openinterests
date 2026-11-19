@@ -630,7 +630,7 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     from openinterests.research.paper.model import fmt_usd
     if r["direction"] not in DIRECTIONS:
         return None, f"{r['direction']} orders are not delivered yet"
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     #: THE ORDER'S RISK, READ FROM THE PROFILE (Vincent, 2026-10-12): none set, no order proposed
     plan = profile.attach(root, recs.as_plan(r)) if root is not None else recs.as_plan(r)
     #: A MANUAL TRADE IS SIZED AT ITS SEND, AT THE LIMIT THE QUOTE SENDS (the size rule, `quotes.quote`): its sheet asks
@@ -700,7 +700,7 @@ def waiting_proposal(w: dict, number: int, now_s: int, *, account: str, sz_decim
     the size at it; both with `send_after` naming the configuration and the entry's unit. `(sheet, "")` or
     `(None, why)`. Valid until the wait ends."""
     from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     from openinterests.research.momentum_breakout import testnet as tn
     from openinterests.orders import sizing
     base, why = testnet_proposal({k: v for k, v in w.items() if k != "order"}, number, now_s, account=account,

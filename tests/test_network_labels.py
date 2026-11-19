@@ -61,7 +61,7 @@ def test_the_drift_alert_is_testnet_s_own_rule(net, read, monkeypatch):
     ("mainnet", "real capital — a gap past the stop is not bounded", "on Hyperliquid")])
 def test_a_recommendation_s_sealed_order_names_its_network_and_a_true_residual(net, residual, where, monkeypatch,
                                                                              tmp_path):
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     monkeypatch.setenv("OI_NETWORK", net)
     profile.write_profile(tmp_path, "400", at_ms=1791000000000)
     profile.write_risk(tmp_path, "pct", "1", at_ms=1791000000000)

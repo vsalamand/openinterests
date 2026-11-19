@@ -5769,7 +5769,9 @@ MB = "src/openinterests/research/momentum_breakout"
 #: THE ORDERS' OWN MODULES (code organisation, step 4: docs/machine/ORG-STEP-4.md): the sizes and prices split out of
 #: `testnet.py`, the quotes, the gestures' checks, the RR at entry
 ORD = "src/openinterests/orders"
-TN, PF, QT, TR = f"{MB}/testnet.py", f"{MB}/profile.py", f"{ORD}/quotes.py", f"{MB}/trader.py"
+#: THE ACCOUNT'S OWN DATA (step 4, O4b): its Profile
+ACC = "src/openinterests/account"
+TN, PF, QT, TR = f"{MB}/testnet.py", f"{ACC}/profile.py", f"{ORD}/quotes.py", f"{MB}/trader.py"
 MV, NET, GOF, RR = f"{ORD}/moves.py", f"{MB}/network.py", f"{MB}/campaign.py", f"{ORD}/entry_rr.py"
 SZ = f"{ORD}/sizing.py"
 XR = "src/openinterests/research/exit_rules.py"
@@ -6438,7 +6440,7 @@ ORDER_PATH_MUTATIONS = [
      "what": "a background job started by a request runs without its account",
      "old": """        threading.Thread(target=contextvars.copy_context().run, args=(job,), daemon=True).start()""",
      "new": """        threading.Thread(target=job, daemon=True).start()"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "a render's account outlives the render",
      "old": """        _ACCOUNT.reset(token)""", "new": """        pass"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/portfolio_page.py",
@@ -6453,10 +6455,10 @@ ORDER_PATH_MUTATIONS = [
     finally:
         pass"""},
     # -- plan A2, lot L2: the account's files under its address; the move and its refusals -------------------------
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/profile.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/profile.py",
      "what": "the Profile that sizes an order is read at the bare root, one for every account",
      "old": """    return mine(root) / PROFILE""", "new": """    return Path(root) / PROFILE"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/profile.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/profile.py",
      "what": "the Profile's lock is one file at the bare root",
      "old": """    path = mine(root) / LOCK""", "new": """    path = Path(root) / LOCK"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/trader.py",
@@ -6469,14 +6471,14 @@ ORDER_PATH_MUTATIONS = [
     {"property": "TN-permanent", "file": "src/openinterests/research/recommendations.py",
      "what": "the manual trades are kept at the bare root",
      "old": """    return mine(root) / DIR / MANUAL""", "new": """    return Path(root) / DIR / MANUAL"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "one address written in two cases is two accounts",
      "old": """ACCOUNTS / str(address).lower()""", "new": """ACCOUNTS / str(address)"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "the account named is ignored for its files",
      "old": """    return account_root(root, named() or _unnamed(root, net), net)""",
      "new": """    return account_root(root, _unnamed(root, net), net)"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "a process starts while the bare layout holds data: both layouts, or the move forgotten",
      "old": """    if left:
         raise BareLayout""", "new": """    if False:
@@ -6531,10 +6533,10 @@ ORDER_PATH_MUTATIONS = [
     {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
      "what": "a finished move leaves its manifest: every start refused for good",
      "old": """    p.unlink()""", "new": """    pass"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "a process starts on half a move",
      "old": """    if pending(root).is_file():""", "new": """    if False:"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "a job run on another thread loses the account it was submitted for",
      "old": """    return lambda *a, **kw: ctx.copy().run(fn, *a, **kw)""", "new": """    return fn"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/chart.py",
@@ -6574,20 +6576,20 @@ ORDER_PATH_MUTATIONS = [
      "what": "the notifier names the trader's account, the operator's file unread",
      "old": """    with account_files.acting(environ["OI_MOMENTUM_DIR"], operator):""",
      "new": """    with account_files.acting(environ["OI_MOMENTUM_DIR"]):"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "in session mode, the trader's account is taken for the operator's",
      "old": """        return configured(root, net) if request.mode() == request.SINGLE else None""",
      "new": """        return configured(root, net)"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "an operator's file that names no address is read as no operator",
      "old": """    if not isinstance(address, str) or not _ADDRESS.fullmatch(address):
         raise ValueError""", "new": """    if not isinstance(address, str) or not _ADDRESS.fullmatch(address):
         return None
         raise ValueError"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "an operator's file there but unread fails the notifier every minute",
      "old": """    except (OSError, UnicodeDecodeError) as exc:""", "new": """    except ZeroDivisionError as exc:"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "an operator's address of the wrong length is taken",
      "old": """_ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")""", "new": """_ADDRESS = re.compile(r"0x[0-9a-fA-F]+")"""},
     # -- plan A2, lot L3: every route answers only for its request's account (`tests/test_account_routes.py`) -------
@@ -6635,7 +6637,7 @@ ORDER_PATH_MUTATIONS = [
      "old": """                if request.mode() != request.SESSION:
                     return self._send(409""", "new": """                if False:
                     return self._send(409"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "L3: a request naming no account is answered for the trader's",
      "old": """    if _SERVING.get():
         return named()""", "new": """    if False:
@@ -7002,7 +7004,7 @@ ORDER_PATH_MUTATIONS = [
      "new": """        if False:
             return parse_utc(self._now()) * 1000, self._read_testnet(body)"""},
     # -- plan A3, lot 2: the common pages, rendered for nobody (`tests/test_common_pages.py`) -----------------------
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+    {"property": "TN-permanent", "file": "src/openinterests/account/files.py",
      "what": "A3-2: the common pages' pass is somebody's: the configured account's files read for everybody",
      "old": """    return _COMMON.get() or request.mode() == request.SESSION""", "new": """    return False"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",

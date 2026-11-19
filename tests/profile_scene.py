@@ -3,7 +3,7 @@ risk). A scene sets the allocated capital to the reference capital it sizes on, 
 (100 % of it): the strategy's own share decides, as before the profile — the figures the scenes pinned stay."""
 from __future__ import annotations
 
-from openinterests.research.momentum_breakout import profile
+from openinterests.account import profile
 
 #: 2026-09-01T08:00:00Z, the scenes' own date for the capital
 AT_MS = 1788249600000

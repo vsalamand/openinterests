@@ -143,7 +143,7 @@ def _decided(f) -> str:
 
 def held(fiche) -> Decimal:
     """The declared trade's size still held, after its declared sales."""
-    from openinterests.research.momentum_breakout import risk
+    from openinterests.account import risk
     return risk.held(fiche)
 
 
@@ -309,7 +309,7 @@ class MomentumSection:
         #: THE COUNTER IS MAINNET RISK: a Testnet fill changes nothing in it.
         if fiche.get("entry_window") is None or values["venue"] != record.PRICE_VENUE:
             return ""
-        from openinterests.research.momentum_breakout import risk
+        from openinterests.account import risk
         x = risk.with_fill(self.store.all(), fiche, values["risk_taken_usd"])
         if not x["over"]:
             return ""

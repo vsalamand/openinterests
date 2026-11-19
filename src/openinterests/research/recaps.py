@@ -52,7 +52,7 @@ def clean(doc: dict) -> dict:
 
 def read(root) -> dict:
     """The preference saved, else the default — an unreadable one is the default (today's behaviour)."""
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     doc = profile._doc(root).get("notifications")
     try:
         return dict(clean(doc), set_at_ms=int(doc.get("set_at_ms") or 0)) if isinstance(doc, dict) else dict(DEFAULT)
@@ -63,7 +63,7 @@ def read(root) -> dict:
 def write(root, doc: dict, *, at_ms: int) -> dict:
     """The preference saved; a former « In recaps » list already stored is kept as written (never erased, never read),
     none written anew."""
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     n = dict(clean(doc), set_at_ms=int(at_ms))
     with profile.locked(root):                              # under `profile.json`'s one lock, every other key kept
         was = profile._doc(root)
@@ -111,7 +111,7 @@ def done(root) -> dict:
 
 def mark(root, keys, *, at_ms: int, slot_ms: int, sent: bool) -> None:
     """The slots `keys` done — the first one sent or found empty, the others skipped by it: never sent again."""
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     got = done(root)
     got.update({k: {"at_ms": at_ms, "slot_ms": slot_ms, "sent": sent and i == 0} for i, k in enumerate(keys)})
     cut = at_ms - KEEP_DAYS * 24 * HOUR

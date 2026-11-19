@@ -69,7 +69,7 @@ def _the_scenes_markets_are_quiet(request, monkeypatch):
     if request.node.get_closest_marker("real_volatility"):
         return
     from decimal import Decimal
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     monkeypatch.setattr(profile, "_volatility", lambda root, coin, now_ms: Decimal("0.000001"))
 
 
@@ -86,7 +86,7 @@ def _the_scenes_have_an_account(request, monkeypatch):
     removes the seam (`@pytest.mark.real_account`)."""
     if request.node.get_closest_marker("real_account"):
         return
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     monkeypatch.setattr(account_files, "_unnamed",
                         lambda root, net: account_files.configured(root, net) or SCENE_ACCOUNT)
 

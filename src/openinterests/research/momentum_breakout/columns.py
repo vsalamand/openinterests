@@ -623,7 +623,7 @@ def view_phone(config: dict) -> int:
 
 
 def _kept(root) -> "dict | None":
-    from . import profile
+    from openinterests.account import profile
     try:
         m = (profile._doc(root) or {}).get("markets")
     except (ValueError, TypeError, AttributeError, OSError):
@@ -669,7 +669,7 @@ def _write(root, change, *, version_key: str, base) -> dict:
     """ONE SAVE AT A TIME (verification-contradictoire): the desk serves requests in threads — two saves reading the
     same version at once would both pass the check, the second erasing the first; `profile.json`'s one lock
     (Portfolio mandate §1.5), the capital's, the risk's and Notifications' writes held off too."""
-    from . import profile
+    from openinterests.account import profile
     with profile.locked(root):
         return _write_locked(root, change, version_key=version_key, base=base)
 
@@ -679,7 +679,7 @@ def _write_locked(root, change, *, version_key: str, base) -> dict:
     on (`base`) is not the one kept — another page or device changed it since (independent review of v1); a kept block
     that no longer reads is set aside (`markets_unreadable`), never overwritten silently."""
     from pathlib import Path
-    from . import profile
+    from openinterests.account import profile
     whole = profile._doc(root) or {}
     m = whole.get("markets") if isinstance(whole.get("markets"), dict) else None
     kept = (m or {}).get(version_key)
@@ -769,7 +769,7 @@ def save_view(root, view) -> dict:
     if view not in VIEW_IDS:
         raise ValueError("unknown view")
     from pathlib import Path
-    from . import profile
+    from openinterests.account import profile
     with profile.locked(root):
         whole = profile._doc(root) or {}
         m = whole.get("markets") if isinstance(whole.get("markets"), dict) else {}

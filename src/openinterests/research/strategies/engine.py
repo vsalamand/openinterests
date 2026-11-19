@@ -141,7 +141,7 @@ def _capital(root, d: dict):
     reference capital is retired — Mainnet readiness plan, M1b)."""
     if d["risk"]["capital_base"] != "reference":
         return None, "the account value is not read for Mainnet recommendations yet"
-    from ..momentum_breakout import profile
+    from openinterests.account import profile
     cap = profile.allocated(root)
     if not cap:
         return None, profile.NOT_ALLOCATED

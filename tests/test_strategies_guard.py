@@ -15,8 +15,10 @@ FROM_STRATEGIES = [MARKET / f for f in ("daily_cache.py", "markets_facts.py", "m
 #: THE ORDERS' MODULES (step 4, docs/machine/ORG-STEP-4.md): the sizes and prices, the quotes, the gestures, the RR at
 #: entry, the prepared entries' states moved out of `momentum_breakout/`, and the signed trading's own
 ORDERS = sorted((SRC.parent / "orders").rglob("*.py"))
+#: and the account's (O4b): its Profile, its risk, its files and its history, moved out of `momentum_breakout/`
+ACCOUNT = sorted((SRC.parent / "account").glob("*.py"))
 GUARDED = [*sorted((SRC / "momentum_breakout").glob("*.py")), *sorted((SRC / "machine").rglob("*.py")),
-           *FROM_MOMENTUM, *ORDERS]
+           *FROM_MOMENTUM, *ORDERS, *ACCOUNT]
 
 
 def _imports(path: Path) -> set:

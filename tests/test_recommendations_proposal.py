@@ -100,7 +100,7 @@ def test_one_number_source_for_every_strategy(tmp_path):
 
 
 def test_the_strategy_s_own_risk_sizes_the_order_momentum_s_unchanged(tmp_path):
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     set_profile(tmp_path, "500")
     attach = lambda p: profile.attach(tmp_path, p)                     # noqa: E731 — the risk read with the plan
     plan = attach(recs.as_plan(SOL))

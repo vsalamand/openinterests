@@ -1504,7 +1504,7 @@ def redirect(href: str) -> str:
 #: swapped by `account()` let one request render another's account; a context variable is each thread's own, and a
 #: job a request starts carries it (`web_decide.Desk._background`). Unset, a page names no account — a visitor's page.
 #: The same account names the files a page reads (`account_files`, lot L2).
-from .account_files import _ACCOUNT, account  # noqa: E402,F401 — `ui.account(address, risk_steps)`, as before
+from openinterests.account.files import _ACCOUNT, account  # noqa: E402,F401 — `ui.account(address, risk_steps)`, as before
 DOT = '<i class="odot" aria-label="To set"></i>'
 
 
@@ -1530,7 +1530,7 @@ def account_chip(network: "str | None") -> str:
     address = _ACCOUNT.get()[0]
     if not address:
         return ""
-    from .profile import short_address
+    from openinterests.account.profile import short_address
     dot = DOT if risk_incomplete() else ""
     return (f'<button type="button" class="achip" data-sheet="oiacct" aria-haspopup="dialog" aria-label="Account">'
             f'{h(short_address(address))}{dot}{ICON_DOWN}</button>' + account_menu(network))
@@ -1540,7 +1540,7 @@ def account_menu(network: "str | None") -> str:
     """THE ACCOUNT MENU (N3): the address — its short form shown, Copy copies it whole — and the network, which left the
     top bar (Vincent, 2026-11-13); on Mainnet (`network` None) no network named — never « Mainnet » in a journey
     (Vincent, 2026-10-19). A panel under the chip on a desktop, a bottom sheet on a phone (`sheet`)."""
-    from .profile import short_address
+    from openinterests.account.profile import short_address
     address = _ACCOUNT.get()[0]
     rows = (f'<div class="srow aaddr"><span><small>Address</small><b>{h(short_address(address))}</b></span>'
             f'<button type="button" class="acopy" data-copy="{h(address)}">{ICON_COPY}Copy</button></div>')

@@ -370,7 +370,7 @@ class Service:
         plan_id = mb_intention.plan_id_of(proposition)
         if plan_id is None:
             return None
-        from ...momentum_breakout import risk as mb_risk
+        from openinterests.account import risk as mb_risk
         store = mb_record.Store(self._momentum)
         try:
             fiche = store.load(plan_id)
@@ -397,7 +397,7 @@ class Service:
 
     def _with_budget(self, plan):
         """A card states the risk its order would take, from the profile read now (Vincent, 2026-10-12)."""
-        from ...momentum_breakout import profile
+        from openinterests.account import profile
         return profile.attach(self._momentum, plan)
 
     def _display_read(self, body):
@@ -885,7 +885,7 @@ class Service:
         reprise SOUS LE COMPTE CONFIGURÉ — avant tout tour Telegram, elle réécrit les cartes ouvertes avec le plan et le
         risque de leur compte."""
         from openinterests.account import request
-        from ...momentum_breakout import account_files
+        from openinterests.account import files as account_files
         account_files.refuse_bare_layout(self._momentum)
         if request.no_trader():
             #: SANS NÉGOCIANT (bascule Testnet, lot B ; revue adverse Codex de 1be88f76) : ses cartes ne sont ni
@@ -904,7 +904,7 @@ class Service:
         """
         for s in signaux:
             signal.signal(s, self.demander_l_arret)
-        from ...momentum_breakout import account_files
+        from openinterests.account import files as account_files
         try:
             self.demarrer()
             log.info("service prêt — lecture des appuis")

@@ -84,7 +84,7 @@ class Scene:
         self.held = []
 
     def render(self):
-        from openinterests.research.momentum_breakout import account_files
+        from openinterests.account import files as account_files
         cap = capture.latest(self.root, now_ms=self.now)
         with account_files.common():
             self.files = {**ui.pages([], capture=cap, now_ms=self.now, held={}, config=columns.default(), common=True),

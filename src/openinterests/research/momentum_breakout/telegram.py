@@ -100,7 +100,7 @@ def held(seconds: int) -> str:
 # -- the view: what a card needs, from a plan fiche or from an L4 proposal ------
 
 def _share_of(fiche: dict) -> str:
-    from .profile import share_text
+    from openinterests.account.profile import share_text
     return share_text(fiche, fiche["risk_ref_usd"])
 
 

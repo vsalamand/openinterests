@@ -11,7 +11,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import account_history, portfolio_page as pf, profile, profile_page, trades, ui
+from openinterests.account import history as account_history, profile
+from openinterests.research.momentum_breakout import portfolio_page as pf, profile_page, trades, ui
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from tests.portfolio_figures import given as _given
 from tests.account_scene import mine

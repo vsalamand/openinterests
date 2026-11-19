@@ -15,7 +15,7 @@ import pytest
 
 from openinterests.account import request as R
 from openinterests.research import activations, ideas
-from openinterests.research.momentum_breakout import account_files as af
+from openinterests.account import files as af
 from openinterests.research.strategies import library, momentum, starting, store
 from tests.momentum_register import in_service
 

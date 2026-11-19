@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 
 from . import columns, ui
-from .account_files import mine
+from openinterests.account.files import mine
 
 h = ui.h
 H4 = 4 * 3_600_000
@@ -55,7 +55,7 @@ def owner_asks(root) -> bool:
     configured account's, as today; in « session » mode, only the account `operator.json` names. Nobody asking — a
     visitor, the common pages' pass (plan A3, lot 2) — is no one's, in « single » mode too."""
     from openinterests.account import request
-    from . import account_files
+    from openinterests.account import files as account_files
     if account_files.nobody():
         return False
     if request.mode() == request.SINGLE:
@@ -74,7 +74,7 @@ def owns(root, identity: dict) -> bool:
     got = owner_of(identity)
     if got == USER:
         return owner_asks(root)
-    from . import account_files
+    from openinterests.account import files as account_files
     if account_files.nobody():
         return False
     who = account_files.asking(root)
@@ -86,7 +86,7 @@ def maker(root) -> "str | None":
     when nobody asks — nothing is created then."""
     if owner_asks(root):
         return USER
-    from . import account_files
+    from openinterests.account import files as account_files
     who = None if account_files.nobody() else account_files.asking(root)
     return who.lower() if isinstance(who, str) and who else None
 
@@ -95,7 +95,7 @@ def following(root) -> set:
     """THE STRATEGIES THE ACCOUNT FOLLOWS: its choice once written; before it, for the store's account, those in service
     then — the Playbook's « Active » of before, whose ideas were notified —, so that nothing changes unasked; for any
     other account none (security review of 5fb6f0ce: the register says what the trader put in service)."""
-    from . import account_files
+    from openinterests.account import files as account_files
     if account_files.nobody():                          # nobody asking follows nothing (plan A3, lot 2)
         return set()
     p = mine(root).joinpath(*FOLLOWING_FILE)

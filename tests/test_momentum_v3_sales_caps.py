@@ -7,7 +7,8 @@ from __future__ import annotations
 import copy
 from decimal import ROUND_HALF_EVEN, Decimal as D
 
-from openinterests.research.momentum_breakout import follow as fw, record, risk
+from openinterests.research.momentum_breakout import follow as fw, record
+from openinterests.account import risk
 from openinterests.research.paper.model import utc
 from tests.momentum_v3_example import PID, v3_fiche
 from tests.test_momentum_admin import admin, form

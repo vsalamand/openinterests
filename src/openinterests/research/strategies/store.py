@@ -372,7 +372,7 @@ FOLLOWING = "following.json"
 
 def _following_path(root) -> Path:
     """THE STRATEGIES THE ACCOUNT FOLLOWS, under its address (plan A2, lot L2): the account the request names."""
-    from openinterests.research.momentum_breakout.account_files import mine
+    from openinterests.account.files import mine
     return mine(root) / ROOT_NAME / FOLLOWING
 
 

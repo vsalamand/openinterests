@@ -462,7 +462,7 @@ class Trading:
         from openinterests.account import request
         if request.no_trader():
             return None
-        from openinterests.research.momentum_breakout.account_files import configured
+        from openinterests.account.files import configured
         got = configured(self.root, self.net)
         return got.lower() if isinstance(got, str) else None
 
@@ -1251,7 +1251,7 @@ class Trading:
         if not mine or mine["address"] != p["agent"]:
             return 409, {"say": "Enable trading."}, cors
         if "seq" in p:
-            from openinterests.research.momentum_breakout import account_files
+            from openinterests.account import files as account_files
             #: THE DESK'S CHECKS ARE THE ACCOUNT'S: its quotes and plans kept under it (`Desk._per_account`) — this route
             #: comes from the signer's origin, without the session's cookie
             with self.timed() as clock, self.reading(), account_files.serving(p["account"]):

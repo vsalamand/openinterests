@@ -12,7 +12,7 @@ import pytest
 
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the SDK types the trader signs with
 
-from openinterests.research.momentum_breakout import profile
+from openinterests.account import profile
 from openinterests.orders import quotes
 from openinterests.research.momentum_breakout import testnet as tn
 from openinterests.orders import sizing

@@ -163,7 +163,7 @@ class Path_:
 
     def part(self) -> dict:
         """THE TRADER'S PART OF THE COMMON PAGES (plan A3, lot 2), as the desk answers it."""
-        from openinterests.research.momentum_breakout import account_files
+        from openinterests.account import files as account_files
         with account_files.account(account_files.configured(self.tn.sc.root)):
             return mpages.account_part(self.tn.sc.root, self.tn.sc.approval)
 

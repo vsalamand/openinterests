@@ -147,7 +147,7 @@ def test_a_followed_inactive_strategy_says_no_service_note(root):
 # -- conformity (S2, S3) and the minor ones ------------------------------------------------------------------------------
 
 def test_the_size_is_the_profile_s_max_loss_and_the_builder_s_size_row_unchanged(root):
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     from openinterests.research.strategies import builder_simple
     assert library.size_words(root) == "Your risk settings"
     profile.write_risk(root, "usd", "9.65", at_ms=0)

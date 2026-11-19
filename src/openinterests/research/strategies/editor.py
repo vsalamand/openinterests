@@ -258,7 +258,7 @@ class Editor:
         from . import library
         rows = library.own_rows(self.root)
         #: THE ACCOUNT IT ANSWERS FOR (plan A3, lot 2; Codex on 3611a104): the page never puts it beside another's part
-        from openinterests.research.momentum_breakout import account_files
+        from openinterests.account import files as account_files
         who = account_files.asking(self.root)
         return {"strategies": out, "library": lib, **({"rows": rows} if any(rows.values()) else {}),
                 "account": who.lower() if isinstance(who, str) else None}
@@ -722,7 +722,7 @@ def page(root, path: str) -> "str | None":
     from openinterests.research.momentum_breakout import ui
     from . import playbook
     try:
-        from openinterests.research.momentum_breakout import account_files, profile as mb_profile
+        from openinterests.account import files as account_files, profile as mb_profile
         #: THE REQUEST'S ACCOUNT (plan A2, lot L3), never read in the trader's state
         ctx = ui.account(account_files.asking(root), lambda: mb_profile.risk_steps(root))
     except Exception:                                   # noqa: BLE001 — no chip rather than no page
@@ -749,7 +749,7 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             account, 403 for the store's owner's route asked by another account; and who owns a strategy here: the
             store's owner, the trader's account, alone."""
             from openinterests.account import request
-            from openinterests.research.momentum_breakout import account_files as af
+            from openinterests.account import files as af
             kind = ROUTES.get((method, route_of(method, self.path.split("?")[0])))
             if kind is None:
                 return self._send(404, {"say": "Not found."})

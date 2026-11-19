@@ -12,7 +12,7 @@ from decimal import ROUND_DOWN, Decimal as D
 import pytest
 
 from openinterests.research import manual
-from openinterests.research.momentum_breakout import profile
+from openinterests.account import profile
 from tests.test_asset_page import Served, browser, scene, text  # noqa: F401 — the browser fixture
 from tests.test_portfolio_trade_block import prepared
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import account_files as af, profile
+from openinterests.account import files as af, profile
 from tests.test_account_routes import A, B, GET, L1, SIMPLE, _call, editor_scene  # noqa: F401 — the fixture
 from tests.test_asset_page import browser  # noqa: F401
 

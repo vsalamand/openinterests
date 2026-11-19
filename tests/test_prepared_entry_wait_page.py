@@ -36,7 +36,7 @@ def fiche_of(s):
 
 
 def card(s):
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     from openinterests.research.momentum_breakout import telegram as tg
     f = profile.attach(s.tn.sc.root, fiche_of(s))                                   # as the pages attach it
     o = f["wait"].get("order")
@@ -200,7 +200,7 @@ def test_c_placed_reads_order_resting_then_cancel_reads_cancelled_nothing_filled
 
 
 def test_a_s_card_says_its_exact_limit(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     from openinterests.research.momentum_breakout import telegram as tg
     s = a_wait(tmp_path)
     w = {k: v for k, v in s.w.items() if k not in ("waiting",)}
@@ -618,7 +618,8 @@ def test_a_wait_cancelled_says_its_condition_in_the_past_on_its_page(tmp_path, s
 
 def test_the_chart_draws_the_plan_at_the_price_applied_before_approve(tmp_path, sdk_types):
     import re
-    from openinterests.research.momentum_breakout import market, profile
+    from openinterests.research.momentum_breakout import market
+    from openinterests.account import profile
     s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30"})
     d = desk(s)
     used = d.press(s.w["id"], "entry_use", value="3.25")
@@ -656,7 +657,7 @@ def test_a_trigger_row_only_for_a_wait_none_once_triggered_none_on_the_immediate
     d, st = authorised(s)
     assert st["card"]["trigger"] == "1H close > 6-candle high"                  # Prepared: still awaited
     s.trigger(s.tn.sc.t * 1000 + 1000)
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     from openinterests.research.momentum_breakout import telegram as tg
     f = profile.attach(s.tn.sc.root, fiche_of(s))
     assert trade_view.wait_trigger(f) == ""                                               # its fact is Why's now
@@ -670,7 +671,8 @@ def test_a_trigger_row_only_for_a_wait_none_once_triggered_none_on_the_immediate
 
 def test_b_s_chart_draws_no_target_before_its_fill_as_its_card_says_2r_from_the_fill(tmp_path, sdk_types):
     import re
-    from openinterests.research.momentum_breakout import chart, market, profile
+    from openinterests.research.momentum_breakout import chart, market
+    from openinterests.account import profile
     s = a_wait(tmp_path)
     now = s.tn.sc.t * 1000
     bars = [{"t": now - (60 - i) * 14_400_000, "T": now - (59 - i) * 14_400_000 - 1, "o": "3.3", "h": "3.5", "l": "3.2",

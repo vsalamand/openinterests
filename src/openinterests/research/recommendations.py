@@ -70,7 +70,7 @@ def events_path(root, rec_id: str) -> Path:
     """WHAT THE ACCOUNT DID WITH A RECORD — approved, filled, cancelled, its entry chosen —, kept under its address (plan
     A2, lot L2): a recommendation is proposed to every follower, its events are one account's; a manual trade's are
     beside its record."""
-    from openinterests.research.momentum_breakout.account_files import mine
+    from openinterests.account.files import mine
     return mine(root) / DIR / f"{rec_id}{EVENTS}"
 
 
@@ -181,7 +181,7 @@ MANUAL = "manual"
 
 def manual_dir(root) -> Path:
     """THE ACCOUNT'S MANUAL TRADES AND THEIR DRAFTS, under its address (plan A2, lot L2)."""
-    from openinterests.research.momentum_breakout.account_files import mine
+    from openinterests.account.files import mine
     return mine(root) / DIR / MANUAL
 
 

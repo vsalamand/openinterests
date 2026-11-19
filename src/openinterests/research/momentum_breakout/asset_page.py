@@ -459,7 +459,8 @@ def blocked(why) -> "tuple | None":
     to zero; a level not set — a Limit's entry, the stop, the Target —; a read that failed (scene S-A, 2026-11-19: no quote and « Place order » greyed without a word). A
     profile not complete or a volatility not read never blocks it (Vincent, 2026-11-10). Any other refusal keeps its
     sentence (None)."""
-    from . import margin as mg, profile
+    from openinterests.research.momentum_breakout import margin as mg
+    from openinterests.account import profile
     from openinterests.orders import sizing
     w = str(why or "")
     if w.endswith(sizing.UNDER_MINIMUM):
@@ -1288,7 +1289,8 @@ def closed_of(root, coin: str, net: str) -> tuple:
     account's closed round trips of `coin` from the fills Portfolio keeps (`account_history.kept_fills`,
     `history_figures.round_trips`), and the app's records they match, each `(coin, last exit fill ms, number, origin, initial
     risk)` as the minute's render wrote them (`trades.NETS_FILE`). Unread: no trip, never a guess."""
-    from . import account_files, account_history, history_figures, portfolio_page as pf
+    from openinterests.account import files as account_files, history as account_history
+    from openinterests.research.momentum_breakout import history_figures, portfolio_page as pf
     rows = account_history.kept_fills(root, net)
     trips = [t for t in history_figures.round_trips(rows or ()) if t["coin"] == coin]
     #: THE TRADER'S RECORDS FOR THE HISTORY OWNER'S ACCOUNT ALONE, AND THE ACCOUNT'S SIGNED TRADES (Testnet switch, lot

@@ -20,7 +20,8 @@ from pathlib import Path
 import pytest
 
 from openinterests.research import manual, recommendations as recs
-from openinterests.research.momentum_breakout import account_files as af, account_history, columns, profile, trader
+from openinterests.account import files as af, history as account_history, profile
+from openinterests.research.momentum_breakout import columns, trader
 from openinterests.research.momentum_breakout import trades
 from openinterests.research.strategies import store
 
@@ -97,11 +98,11 @@ def test_every_personal_file_resolves_under_the_account_never_at_the_bare_root(t
 
 
 #: THE DEFINITIONS OF THE PERSONAL FILES' NAMES: no other line of the code names one, so none is joined to a bare root
-DEFINED = {*{("research/momentum_breakout/profile.py", n) for n in ("PROFILE", "LOCK")},
+DEFINED = {*{("account/profile.py", n) for n in ("PROFILE", "LOCK")},
            ("research/strategies/store.py", "FOLLOWING"), ("research/momentum_breakout/idea_list.py", "FOLLOWING_FILE"),
            ("research/recommendations.py", "EVENTS"),
            *{("research/momentum_breakout/trades.py", n) for n in ("FILLS_FILE", "FUNDING_FILE", "MARGIN_FILE")},
-           *{("research/momentum_breakout/account_history.py", n)
+           *{("account/history.py", n)
              for n in ("PORTFOLIO_FILE", "LEDGER_FILE", "FILLS_FILE", "SPOT_FILE")}}
 PERSONAL = re.compile(r"""^["'](profile\.json(\.lock)?|profile-account\.json|following\.json|markets-states\.json|"""
                       r"""web-(fills|funding|margin|portfolio|ledger|account-fills|spot)\.json|\.events\.jsonl)["']$""")
@@ -115,7 +116,7 @@ def test_no_line_of_the_code_builds_a_personal_file_at_the_bare_root():
     src, out = REPO / "src" / "openinterests", []
     for path in sorted([*src.rglob("*.py"), *(REPO / "scripts" / "machine").glob("*.py")]):
         rel = str(path.relative_to(src)) if path.is_relative_to(src) else str(path.relative_to(REPO))
-        if rel.endswith("account_files.py"):
+        if rel == "account/files.py":
             continue
         text = path.read_text(encoding="utf-8")
         out += [f"{rel}:{n}" for n, line in enumerate(text.splitlines(), 1) if BARE.search(line)]

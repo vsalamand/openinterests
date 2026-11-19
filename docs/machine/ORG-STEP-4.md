@@ -42,6 +42,18 @@ imports the sizes it needs from `orders/sizing.py`).
 | `research/momentum_breakout/testnet.py` (the rest), `trader.py`, `intention.py`, `network.py` | The texts of validated messages, the trader, the approval chain's fiche, the circuit's network: step 5 |
 | `research/manual.py` | `CLAUDE.md` §2 names it, and `CLAUDE.md` is outside an autonomous merge |
 
+## O4b — `account/`
+
+| Old path (under `src/openinterests/`) | New path | What it is |
+|---|---|---|
+| `research/momentum_breakout/profile.py` | `account/profile.py` | Profile › Capital and risk, its data: the trading capital, the drawdown, the max loss per trade |
+| `research/momentum_breakout/risk.py` | `account/risk.py` | The risk at approval, pure |
+| `research/momentum_breakout/account_files.py` | `account/files.py` | The account's own files, under its address. Renamed: `account/account_files.py` would say the word twice; the code keeps reading `account_files.…` (`from openinterests.account import files as account_files`) |
+| `research/momentum_breakout/account_history.py` | `account/history.py` | The account's history as Hyperliquid keeps it. Renamed likewise (`… import history as AH`, as before) |
+
+The files they write keep their names and folders (`profile.json`, `web-portfolio.json`, `<root>/<network>/accounts/
+<address>/`): only the modules moved. `scripts/machine/migrate_account_files.py` keeps its name (an operator command).
+
 ## Old import paths: none kept
 
 No unit, script path, data folder or stored file names a moved module, so no re-export shim: every caller is updated in
@@ -69,4 +81,8 @@ names it.
   call are re-anchored on the code as it now reads.
 - `tests/test_rename_imports_step4.py`: the script's forms and `main` holding nothing left to rewrite.
 - The guard that no order path imports the strategies (`tests/test_strategies_guard.py`) now reads all of `orders/`.
+- O4b: `tests/service_modules.json` rewritten — the four account modules found under their new names in every unit that
+  reached them (16 for `account/files.py`, 15 for the others), none left, nothing joins; the mutation constant `PF` names
+  `account/profile.py`, `--check` green; the personal files' guard (`tests/test_account_files.py`) names
+  `account/files.py`; the strategies' and the former links' guards read `account/`.
 - The fast suite, the pinned screens compared to the pixel, the browser journeys of the signed trading path.

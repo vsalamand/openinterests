@@ -111,7 +111,8 @@ def served(root):
         """THE DESK'S ACCOUNT PART (plan A3, lot 2), read now: the library everybody's takes its follows from it."""
         def do_GET(self):
             import json
-            from openinterests.research.momentum_breakout import account_files, pages as mpages
+            from openinterests.account import files as account_files
+            from openinterests.research.momentum_breakout import pages as mpages
             from tests.conftest import SCENE_ACCOUNT
             if not self.path.startswith("/api/account/part"):
                 self.send_response(404)

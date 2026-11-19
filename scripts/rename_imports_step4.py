@@ -2,7 +2,7 @@
 """REWRITE THE IMPORTS OF A BRANCH FOR STEP 4 OF THE CODE ORGANISATION (beta Mainnet mandate, rev. 3, §10.3 step 4;
 the moves and their reasons: `docs/machine/ORG-STEP-4.md`).
 
-Step 4 gives `openinterests.orders` and `openinterests.account` their modules, without changing them: whole modules
+Step 4 gives `openinterests.orders` (O4a) and `openinterests.account` (O4b) their modules, without changing them: whole modules
 moved (`MOVES`), and the sizes and prices split out of `research/momentum_breakout/testnet.py` into
 `openinterests.orders.sizing` (`SPLITS`). The mandate asks each move to hand a renaming script to the branches open
 when it lands: after merging `main`, run this from the branch's root.
@@ -46,6 +46,11 @@ MOVES = {
     f"{MB}.entry_rr": "openinterests.orders.entry_rr",
     f"{MB}.moves": "openinterests.orders.moves",
     f"{MB}.prepared": "openinterests.orders.prepared",
+    #: O4b: the account's own data — its Profile, its risk, its files, its history as Hyperliquid keeps it
+    f"{MB}.profile": "openinterests.account.profile",
+    f"{MB}.risk": "openinterests.account.risk",
+    f"{MB}.account_files": "openinterests.account.files",
+    f"{MB}.account_history": "openinterests.account.history",
 }
 #: OLD MODULE → (NEW MODULE, the names that moved to it): the module stays, with what was not moved.
 SPLITS = {

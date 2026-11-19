@@ -28,7 +28,7 @@ from openinterests.research.machine.prelive import REFUSED_PERMISSION
 from openinterests.research.machine.wiring import _CloidSigner, _SignedTransport
 from openinterests.research.momentum_breakout import campaign, network, notify
 from openinterests.research.momentum_breakout import record as rec
-from openinterests.research.momentum_breakout import risk
+from openinterests.account import risk
 from openinterests.research.momentum_breakout import telegram as tg
 from openinterests.research.momentum_breakout import trader as T
 from openinterests.research.paper.model import utc
@@ -663,7 +663,7 @@ def test_each_reason_to_send_nothing(change, why):
 def test_the_size_at_the_buy_limit_is_the_smallest_the_rule_gives(tmp_path):
     """The plan is executable at any limit when it is at the buy limit:
     100 / (3.5333 − 3.18) → 283; the value cap binds only near the stop."""
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     from tests.profile_scene import set_profile
     set_profile(tmp_path, "10000")
     plan = profile.attach(tmp_path, v3_fiche())

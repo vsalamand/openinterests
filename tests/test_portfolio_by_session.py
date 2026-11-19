@@ -11,7 +11,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.orders import journal, state
-from openinterests.research.momentum_breakout import account_files as af, pages, portfolio_page as pf, trades
+from openinterests.account import files as af
+from openinterests.research.momentum_breakout import pages, portfolio_page as pf, trades
 
 pytestmark = pytest.mark.real_account
 A, B = "0x" + "a1" * 20, "0x" + "b7" * 20
@@ -180,7 +181,8 @@ def test_a_trade_page_is_the_history_owner_s_closed_trade_on_its_asset_and_nobod
 
 
 def test_the_asset_s_history_names_the_trader_s_record_for_the_history_owner_alone(root):
-    from openinterests.research.momentum_breakout import account_history as AH, asset_page
+    from openinterests.account import history as AH
+    from openinterests.research.momentum_breakout import asset_page
     for who in (A, B):
         with af.serving(who):
             AH.account_fills(root, "testnet", who, now_ms=NOW, read=Exchange().info)

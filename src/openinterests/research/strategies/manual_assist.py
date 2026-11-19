@@ -40,7 +40,7 @@ def assisted(root, *, post, clock=time.time, pacer=None):
                     return f"{interval} candles not read ({type(exc).__name__})"
             #: THE THREE SERIES ASKED TOGETHER (2026-11-04: one after the other, 0.38 s each from the VPS)
             from concurrent.futures import ThreadPoolExecutor
-            from openinterests.research.momentum_breakout.account_files import carried
+            from openinterests.account.files import carried
             with ThreadPoolExecutor(max_workers=len(READS)) as pool:            # each read in the request's context
                 series = list(pool.map(carried(lambda r: read(unit if r[0] == "unit" else r[0], r[1])), READS))
             hit = (time.monotonic(), *series, now_ms // UNIT_MS[unit])

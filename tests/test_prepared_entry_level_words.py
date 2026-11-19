@@ -43,7 +43,8 @@ def test_a_wait_s_page_names_its_sealed_level_in_the_chart_never_a_second_price_
     named in the chart, on its unit's chart, as the configuration's B and C — never in the price column."""
     import json
     import re
-    from openinterests.research.momentum_breakout import market, profile
+    from openinterests.research.momentum_breakout import market
+    from openinterests.account import profile
     from tests.test_prepared_entry_wait_page import a_wait, fiche_of
     s = a_wait(tmp_path)
     now = s.tn.sc.t * 1000

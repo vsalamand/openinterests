@@ -31,7 +31,7 @@ def main() -> int:
     from openinterests.market import daily_cache, markets_facts as mf
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     root = Path(os.environ.get("OI_MOMENTUM_DIR", "/var/lib/openinterests/momentum-breakout"))
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     #: ITS SOURCES ARE THE CONFIGURED ACCOUNT'S COLUMNS (plan A2, lot L2), until one fixed set (A3)
     with account_files.acting(root):
         return _pass(root, cd, capture, mf, daily_cache)

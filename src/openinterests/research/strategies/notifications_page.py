@@ -118,7 +118,7 @@ def for_session(root) -> "str | None":
     minute's file, the trader's, as before), only for the operator's account, the one whose Telegram the recaps leave to
     (`profile_page.telegram_s`) — None for any other, a visitor, or with a trader. Its chip and risk dot the account's."""
     from openinterests.account import request
-    from openinterests.research.momentum_breakout import account_files, profile
+    from openinterests.account import files as account_files, profile
     if not request.no_trader():
         return None
     who = account_files.asking(root)

@@ -954,7 +954,8 @@ def _with_trader_account(render):
     @functools.wraps(render)
     def wrapped(root, *a, **kw):
         from openinterests.market import capture
-        from openinterests.research.momentum_breakout import portfolio_page, profile, ui
+        from openinterests.research.momentum_breakout import portfolio_page, ui
+        from openinterests.account import profile
         address = trader_account(root)
         #: PORTFOLIO'S HEAD, read once a render (Portfolio mandate rev. 3 §1.2)
         with ui.account(address, lambda: profile.risk_steps(root)), capture.memo(), \
@@ -990,7 +991,8 @@ def account_page(root, which: str, *, address, now_ms: int, trading=None, trade:
     the trader's records for the history owner's account alone (`portfolio_page.history_owner`), never another's. A
     trade page's address (`which` « trade »): `trade_address`."""
     from openinterests.orders import journal
-    from . import network, portfolio_page as pf, profile, trades, ui
+    from openinterests.research.momentum_breakout import network, portfolio_page as pf, trades, ui
+    from openinterests.account import profile
     if which == "trade":
         return trade_address(root, trade, address=address)
     if which not in ("portfolio", "journal") or not address:
@@ -1146,7 +1148,7 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     """`markets-states.json`: what Markets says of each market and the page its row opens — read by the desk's asset
     page (manual trade process, lot 2); written whole, never half."""
     import os
-    from .account_files import MARKET_STATES, mine
+    from openinterests.account.files import MARKET_STATES, mine
     if root is None:
         return
     p = mine(root) / MARKET_STATES
@@ -1171,7 +1173,8 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     (`account_files.common`: `serving(None)`) whatever the caller names — the product's setting, no position, no chip; the
     account's part put in place by the page (`/api/account/part`)."""
     from openinterests.market import capture
-    from . import account_files, columns, ui
+    from openinterests.account import files as account_files
+    from openinterests.research.momentum_breakout import columns, ui
     from . import chart
     with account_files.common():
         got = ui.pages([], capture=capture.latest(root, now_ms=rendered_ms), now_ms=rendered_ms, held={},
@@ -1189,7 +1192,8 @@ def signed_taken(root) -> set:
     4addba96). An entry takes its idea — while its order or its position lives, and after —; one its journal judged never
     filled gives it back, as a trader's order ended without a fill does. Unknown is never « not filled »."""
     from openinterests.orders import journal, state
-    from . import account_files, network
+    from openinterests.account import files as account_files
+    from openinterests.research.momentum_breakout import network
     who, net = account_files.named(), network.current()
     entries, _live = state.State(root, who, net).journaled()
     try:
@@ -1211,7 +1215,8 @@ def account_part(root, approval_dir) -> dict:
     by the readers the minute's render and the store answer by, from the account's files, never from the network; nothing
     of the strategies package (`tests/test_strategies_guard.py`: the store's files read as files, `idea_list`)."""
     from openinterests.research import ideas
-    from . import account_files, columns, idea_list, network, profile, ui
+    from openinterests.account import files as account_files, profile
+    from openinterests.research.momentum_breakout import columns, idea_list, network, ui
     path = account_files.mine(root) / account_files.MARKET_STATES          # no account named: refused, never « none »
     try:
         #: A SIGNED SESSION'S MARKETS ARE NONE OF THE TRADER'S RENDER (`account_files.signs`), as any beta account's
@@ -1293,7 +1298,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     files.update(common_pages(root, rendered_ms=rendered_ms))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
-    from . import profile
+    from openinterests.account import profile
     #: A PLAN'S BLOCK STATES THE RISK ITS ORDER WOULD TAKE, from the profile read now (Vincent, 2026-10-12)
     #: A RECOMMENDATION'S TOP (2026-10-13): its Signal, alerts and spot values, computed by the caller's `top`
     #: (outside the order path); a failure leaves the page without them, never unrendered
@@ -1447,7 +1452,7 @@ BEFORE_FEES = "before fees, funding and gaps"
 
 def risk_line(f) -> str:
     """The plan's 1R as a share of the allocated capital, read with the plan (Vincent, 2026-10-13)."""
-    from .profile import share_text
+    from openinterests.account.profile import share_text
     return f"{share_text(f, f['risk_ref_usd'])} · 1R {usd(f['risk_ref_usd'])}, {BEFORE_FEES}"
 
 
@@ -1663,7 +1668,7 @@ def _criteria_rows(f) -> str:
 
 def _share(f, root) -> str:
     """The plan's 1R as a share of the allocated capital in the profile under `root` (Vincent, 2026-10-13)."""
-    from . import profile
+    from openinterests.account import profile
     return profile.share_text(profile.attach(root, f) if root is not None else f, f["risk_ref_usd"])
 
 
@@ -1894,7 +1899,7 @@ def fiche_page(f, snap, ctx) -> str:
                                             f'${(_d(x["price"]) - fill) * _d(x["size"]):,.2f} on '
                                             f'that part, from your declared prices, before fees'))
         if ex.get("sales"):
-            from . import risk
+            from openinterests.account import risk
             body.append(kv("Still held", f'{risk.held(f)} {coin}'))
         if f.get("entry_window") is not None and f["status"] == "active":
             body.append(f'<p class="note">{_link(ADMIN_URL + "/momentum/" + f["plan_id"] + "/sell", "Declare a sale ›")}</p>')

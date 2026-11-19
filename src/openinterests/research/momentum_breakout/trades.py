@@ -22,7 +22,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import chart, market, ui
-from .account_files import mine
+from openinterests.account.files import mine
 from .record import ms
 
 D = Decimal

@@ -84,7 +84,7 @@ def unit_setting(unit: Path, pattern: str) -> "str | None":
 
 
 def check_operator(address: str, root: Path) -> str:
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     if not _ADDRESS.fullmatch(address):
         raise Refused(f"{address!r} is not an address in lower case")
     trader = (account_files.configured(root, NET) or "").lower()

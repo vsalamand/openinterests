@@ -23,7 +23,8 @@ the strategy's fingerprint to each fiche. Nothing here reads a file or the netwo
 """
 from __future__ import annotations
 
-from openinterests.research.momentum_breakout import pivot4h, plans, risk, scan, targets
+from openinterests.research.momentum_breakout import pivot4h, plans, scan, targets
+from openinterests.account import risk
 
 from . import document as doc
 

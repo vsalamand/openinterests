@@ -8,7 +8,8 @@ import json
 
 import pytest
 
-from openinterests.research.momentum_breakout import account_history as ah, network
+from openinterests.account import history as ah
+from openinterests.research.momentum_breakout import network
 from tests.account_scene import mine
 
 PERIOD = {"accountValueHistory": [[1, "10.0"]], "pnlHistory": [[1, "0.0"]], "vlm": "0.0"}

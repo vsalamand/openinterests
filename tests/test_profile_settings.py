@@ -15,7 +15,8 @@ import pytest
 from openinterests.research import recaps
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import columns, profile
+from openinterests.research.momentum_breakout import columns
+from openinterests.account import profile
 from tests.account_scene import mine
 from tests.conftest import SCENE_ACCOUNT
 
@@ -133,13 +134,13 @@ def test_the_lock_holds_off_another_process(tmp_path):
     """The web desk and another process: a write waits while another process holds the lock."""
     held = tmp_path / "held"
     code = ("import sys, time, pathlib\n"
-            "from openinterests.research.momentum_breakout import account_files, profile\n"
+            "from openinterests.account import files as account_files, profile\n"
             "with account_files.account(sys.argv[3]), profile.locked(sys.argv[1]):\n"
             "    pathlib.Path(sys.argv[2]).write_text('1')\n"
             "    time.sleep(0.8)\n")
     import os
     from pathlib import Path
-    src = str(Path(profile.__file__).resolve().parents[3])
+    src = str(Path(profile.__file__).resolve().parents[2])                 # src/, above openinterests/account/
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [src, os.environ.get("PYTHONPATH")])))
     other = subprocess.Popen([sys.executable, "-c", code, str(tmp_path), str(held), SCENE_ACCOUNT], env=env)
     try:

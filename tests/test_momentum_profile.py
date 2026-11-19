@@ -12,7 +12,8 @@ import pytest
 
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the SDK types the trader signs with
 
-from openinterests.research.momentum_breakout import profile, record, ui
+from openinterests.account import profile
+from openinterests.research.momentum_breakout import record, ui
 from tests.account_scene import mine
 
 ADDR = "0x2e5000000000000000000000000000000000006ba7"
@@ -93,7 +94,7 @@ def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
     assert "Trading capital — ›" in t and "Max drawdown — ›" in t and "Perps · Hyperliquid" not in t
     assert "Set my risk" in t and "portfolio/risk/set/index.html" in files
     #: THE NETWORK IN THE ACCOUNT'S MENU: Markets everybody's, its chip the account's part (plan A3, lot 2)
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     assert "data-oi-chip" in files["markets/index.html"]
     with account_files.account(ADDR):
         assert '<b class="anet">Testnet</b>' in pages.account_part(tmp_path, None)["chip"]

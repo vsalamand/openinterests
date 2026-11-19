@@ -16,7 +16,8 @@ import pytest
 
 from openinterests.account import request as R
 from openinterests.orders import relay as RL
-from openinterests.research.momentum_breakout import account_files as af, profile, web_decide as W
+from openinterests.account import files as af, profile
+from openinterests.research.momentum_breakout import web_decide as W
 from tests.test_account_routes import (DESK, GET, POST, A, B, _call, _dashboard_module, _desk_body,  # noqa: F401
                                        _desk_path, _page, dashboard, desk_scene, sdk_types)
 from tests.test_orders_relay import A as RA, call, t  # noqa: F401 — the relay's fixture

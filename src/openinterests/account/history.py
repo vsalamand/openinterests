@@ -18,7 +18,7 @@ import json
 import os
 from pathlib import Path
 
-from . import candles as cd, network
+from openinterests.research.momentum_breakout import candles as cd, network
 
 PORTFOLIO_FILE = "web-portfolio.json"
 LEDGER_FILE = "web-ledger.json"
@@ -35,7 +35,7 @@ PERIODS = ("day", "week", "month", "allTime")
 def folder(root, net: str) -> Path:
     """The account's own folder on the network (`account_files`, plan A2, lot L2): its history is never mixed with the
     other network's, nor with another account's."""
-    from .account_files import mine
+    from .files import mine
     return mine(root, net)
 
 
@@ -197,7 +197,7 @@ def kept_fills(root, net: str) -> "list | None":
 def funding(root, net: str, address, *, now_ms: int, read=None, pacer=None) -> "list | None":
     """The funding rows of the account (`userFunding`): `trades.funding`'s pages, kept in the network's folder, read
     on when the last read is a minute old."""
-    from . import trades                                # a renderer: never loaded with the order path (lot L8's journal)
+    from openinterests.research.momentum_breakout import trades  # a renderer: never loaded with the order path (lot L8's journal)
     ask = _asker(net, read, pacer)
     base = folder(root, net) / "portfolio"            # apart from the Journal's pages (`trades.funding`)
     base.mkdir(parents=True, exist_ok=True)

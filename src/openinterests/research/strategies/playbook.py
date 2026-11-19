@@ -129,7 +129,7 @@ def fiche(root, ident) -> str:
     from . import library
     d = _latest(root, ident)
     name = store.name(root, ident)
-    from openinterests.research.momentum_breakout.account_files import nobody
+    from openinterests.account.files import nobody
     #: THE READER'S TRADES, NOBODY'S NONE (plan A6, lot 10): never a personal file asked for a visitor
     trades = 0 if nobody() else sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident)
     #: ITS TRADES, ONLY THEIRS (review of the journeys, 2026-11-12): the Journal filtered by its name; none, nothing to open
@@ -181,7 +181,7 @@ def _css() -> tuple:
 def addresses(root) -> list:
     """Every address `page_at` answers: Ideas, the library (Strategies › Ideas mandate §2), the new strategy's Builder,
     each simple strategy's page, its owner's Builder and its copy's."""
-    from openinterests.research.momentum_breakout.account_files import nobody
+    from openinterests.account.files import nobody
     #: A PAGE OF ANOTHER'S STRATEGY, THE EXPLICIT LIST (plan A6, lot 10): a saved one's page, not archived — an archived
     #: one, its Builder, are its owner's alone; a visitor makes nothing, neither new nor copy
     visitor = nobody()
@@ -231,7 +231,7 @@ def profile_page(root, address: str) -> "str | None":
     """AN ADDRESS'S PUBLIC PROFILE, EVERYBODY'S BYTES (plan A6, lot 10; UX-B1 mockup 13): rendered for nobody, whoever
     asks — its reader's follows come with its own part. An address that saved nothing is an empty profile; anything
     that is no address, None — answered as a strategy that never was (`missing`)."""
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     from . import ideas_page, library
     who = library.address_of(address)
     if who is None:
@@ -278,7 +278,7 @@ def files(root, *, only: "str | None" = None, now_ms: "int | None" = None) -> di
     """Ideas, the library, each simple strategy's page, its owner's Builder and its copy's, and the new strategy's
     Builder — the minute's render; `only`, one of them, the editor's at once (`page_at`)."""
     import time
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     from . import ideas_page, library
     LIST_CSS, BUILDER_CSS = _css()
     out = {}

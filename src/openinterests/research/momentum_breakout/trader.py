@@ -2339,7 +2339,7 @@ def plan_of(root, store, prop, now_ms: int, *, at_send: bool = False) -> dict:
     plan = _plan_of(root, store, prop, now_ms, at_send=at_send)
     if not at_send:
         return plan
-    from . import profile
+    from openinterests.account import profile
     plan = profile.attach(root, plan)
     if plan.get("risk_unset"):
         raise BaseUnread(plan["risk_unset"])
@@ -2361,7 +2361,7 @@ def _plan_of(root, store, prop, now_ms: int, *, at_send: bool) -> dict:
     plan = recs.as_plan(r, now_ms, events, attempt=prop["intention_id"])
     if at_send:
         #: THE PROFILE'S ALLOCATED CAPITAL, the one capital (Vincent, 2026-10-19; Mainnet readiness plan, M1b)
-        from . import profile
+        from openinterests.account import profile
         cap = profile.allocated(root)
         if not cap:
             #: A MANUAL TRADE IS SIZED WITHOUT ONE (R6 §2.2, Vincent 2026-11-10): no value cap, no base read
