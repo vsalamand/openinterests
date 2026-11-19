@@ -1706,7 +1706,11 @@ function sz(i){var ok=document.querySelector(".cpop .szok"),row=document.querySe
   var r=szr(i),mx=dz(i.dataset.max),m=+i.dataset.max;
   var over=!!(r&&mx&&r[0]*p10(mx[1])>mx[0]*p10(r[1]));ok.disabled=!(r&&r[0]>BigInt(0))||over;
   ok.textContent=over?"Max $"+(m%1===0?m.toLocaleString("en-US"):m.toFixed(2)):"Confirm";
-  if(row)row.textContent=r?"$"+Number(ds(r[0],r[1])).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";}
+  if(row)row.textContent=r?usd(r):"—";}
+//: TO THE CENT AS THE QUOTE SAYS ITS RISK (`Decimal.quantize`, half to even): never a cent apart from the ticket's line
+function usd(r){var n=r[0],k=r[1];if(k>2){var d=p10(k-2),q=n/d,m=n%d;if(m*BigInt(2)>d||(m*BigInt(2)===d&&q%BigInt(2)===BigInt(1)))q+=BigInt(1);n=q;}
+  else n=n*p10(2-k);var t=ds(n,0);while(t.length<3)t="0"+t;
+  return "$"+(+t.slice(0,-2)).toLocaleString("en-US")+"."+t.slice(-2);}
 document.addEventListener("input",function(e){if(e.target&&e.target.id==="oirk")rk(e.target);
   if(e.target&&e.target.id==="oisz")sz(e.target);});
 document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest(".cpop .szu");

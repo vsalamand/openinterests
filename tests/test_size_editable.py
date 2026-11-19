@@ -104,6 +104,14 @@ def test_size_typed_risk_follows_and_risk_typed_size_follows(tmp_path, monkeypat
     _open(p, "oisize")
     p.fill("#oisz", "255")
     assert p.inner_text(".cpop .rkd b") == "$5.00" and p.is_enabled(".cpop .szok")
+    #: TO THE CENT AS THE QUOTE ROUNDS IT, half to even (at a distance of 0.5): 0.25 AVAX → $0.125 → $0.12; 2.51 AVAX →
+    #: $1.255 → $1.26; 2,574.50 AVAX → $1,287.25
+    p.evaluate("() => { const i = document.getElementById('oisz'); i.dataset.dist = '0.5'; }")
+    for typed, said in (("2.62", "$0.12"), ("25.61", "$1.26"), ("26260", "$1,287.25")):
+        p.fill("#oisz", typed)
+        assert p.inner_text(".cpop .rkd b") == said, typed
+    p.evaluate("() => { const i = document.getElementById('oisz'); i.dataset.dist = '0.2'; }")
+    p.fill("#oisz", "255")
     box = p.locator(".cpop .szok").bounding_box()
     #: IN THE COIN: the value converted, the unit said; above the max loss, Confirm says it — never a line added
     p.click(".cpop .szu")
