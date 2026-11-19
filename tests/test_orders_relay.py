@@ -77,6 +77,10 @@ class Hyperliquid:
                                          "orderType": "Stop Market" if o["tpsl"] == "sl" else "Take Profit Market",
                                          "sz": o.get("sz", "0.0"), "triggerPx": o["px"]})}
                     for oid, o in sorted(self.resting.items())]
+        if t == "orderStatus":                                  # lot L5: an order by its cloid, and the account's fills
+            return getattr(self, "status", {}).get(body["oid"], {"status": "unknownOid"})
+        if t == "userFillsByTime":
+            return list(getattr(self, "fills", ()))
         return list(self.agents)
 
     def exchange(self, payload):

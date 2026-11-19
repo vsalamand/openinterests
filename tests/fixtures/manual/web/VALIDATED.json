@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "b2f881b680ca01db02e694c6410bb363fe1727d194a0971042add1ae073695c2",
-  "asset-empty": "b2f881b680ca01db02e694c6410bb363fe1727d194a0971042add1ae073695c2",
-  "asset-history": "18e4864294065740dabfcbffa5e7735684449ca885985009d5dcf25273735df6",
-  "asset-order-on-the-book": "0793641f9e4ac312bce3e6e65cd47ea3bc6cdd4c3be0174436010e7243b04b3b",
-  "asset-position": "2e6cc1cd0c2f37aa64273e73ede531d88cd9451bdd134fc8e429386919646d1a",
-  "asset-prepared": "b2f881b680ca01db02e694c6410bb363fe1727d194a0971042add1ae073695c2"
+  "asset-confirm": "b623ae820a91bf4e682eabc5c1f033ce55f253896851cf1b70d2ef5c8b3f91ad",
+  "asset-empty": "b623ae820a91bf4e682eabc5c1f033ce55f253896851cf1b70d2ef5c8b3f91ad",
+  "asset-history": "fc84106b3ae2cb1030c9ac798302ec657f5c80124d18f9cd8e1953964788eee5",
+  "asset-order-on-the-book": "b03f1b5e4bdbb09bb46f79ed7950af474896479667a0459f580291b73061b3ef",
+  "asset-position": "8096994924d2c4b6385fb9d4ea9941a36c988d299aefee2c45c97dc98bad4675",
+  "asset-prepared": "b623ae820a91bf4e682eabc5c1f033ce55f253896851cf1b70d2ef5c8b3f91ad"
  },
  "validated": {
   "by": "Vincent",
@@ -523,5 +523,21 @@
   "from": "PR #1414, /index.html → /markets/",
   "head": "79c605ce",
   "status": "validated by Vincent, 2026-11-18"
+ },
+ "scene-s-a-l5-2026-11-19": {
+  "at": "2026-11-19",
+  "by": "Vincent",
+  "words": "« ok pour tout »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "scene S-A 2026-11-19, MOTS-DE-VINCENT.md — PR #1421 (L5): the asset page's references (its reads by the browser, the title's word after a gesture) and Set my risk's daily swing to the cent",
+  "head": "b760d20f",
+  "status": "validated by Vincent, 2026-11-19"
  }
 }

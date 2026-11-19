@@ -681,9 +681,11 @@ POST_PATHS = ("new", "preview", "ideas-preview", "levels", "assisted", "counts")
 #: THE OPENING (plan A6, lot 9): what any signed-in account does with simple strategies — follow and unfollow anyone's
 #: public one; make one, new or a copy, and save it — its name with it —, switch it on and off, archive, restore, delete
 #: its own (each judged strategy by strategy, `store.owns`); the Builder's Check and its counts. The composed strategies'
-#: routes, in pause, stay the trader's — `rename` among them, the former Builder's (a simple one is renamed at its Save)
+#: routes, in pause, stay the trader's — `rename` among them, the former Builder's (a simple one is renamed at its Save).
+#: A MANUAL TRADE'S PROPOSED PRICES (`manual_assist`, read only) any account's too (scene S-A rehearsal, 2026-11-19: a beta
+#: account's Stop and Target windows said « Not read »; UX-B1's inventory: the price windows « same »)
 OPEN_VERBS = ("follow", "unfollow", "simple", "observe", "unobserve", "archive", "restore", "delete")
-OPEN_PATHS = ("ideas-preview", "counts")
+OPEN_PATHS = ("ideas-preview", "counts", "assisted")
 
 
 def _routes() -> dict:

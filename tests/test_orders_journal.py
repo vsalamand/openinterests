@@ -167,19 +167,57 @@ def test_fills_in_one_millisecond_never_merge_two_trades_and_an_unserved_history
 def test_to_reconcile_while_an_event_is_missing_never_a_figure(tmp_path):
     hl = Hyperliquid()
     round_trip(hl, A, enter(tmp_path, A))
+    #: HELD ACROSS AN HOUR OF FUNDING (`J.no_funding_hour`): its close an hour on, the funding of that hour paid
+    held = CLOSE_MS + 3_000_000                              # before the row of the hour after (`LATER`)
+    hl.fills[A][1]["time"] = held
     close(tmp_path, A)
     #: EVERY READ DOWN, ITS RECORD GONE: unknown — never « not filled », never flat
     hl.down = True
-    assert J.reconcile(tmp_path, A, NET, now_ms=CLOSE_MS + 1_000, read=hl)[f"AVAX@{AT}"]["status"] == J.UNFILLED
+    assert J.reconcile(tmp_path, A, NET, now_ms=held + 1_000, read=hl)[f"AVAX@{AT}"]["status"] == J.UNFILLED
     hl.down, hl.funding_down = False, True
-    got = J.reconcile(tmp_path, A, NET, now_ms=CLOSE_MS + 61_000, read=hl)[f"AVAX@{AT}"]
+    got = J.reconcile(tmp_path, A, NET, now_ms=held + 61_000, read=hl)[f"AVAX@{AT}"]
     assert got["status"] == J.TO_RECONCILE and got["missing"] == "funding" and "net_usd" not in got
     assert got["fees_usd"] == "0.0112"                       # the fills' own figures known
     hl.funding_down = False
     #: AN EXIT TOO RECENT FOR ITS FUNDING TO BE READ PAST IT: still to reconcile
-    got = J.reconcile(tmp_path, A, NET, now_ms=CLOSE_MS + 122_000, read=hl)[f"AVAX@{AT}"]
+    got = J.reconcile(tmp_path, A, NET, now_ms=held + 122_000, read=hl)[f"AVAX@{AT}"]
     assert got["status"] == J.TO_RECONCILE and "net_usd" not in got
-    assert J.reconcile(tmp_path, A, NET, now_ms=LATER, read=hl)[f"AVAX@{AT}"]["net_usd"] == "-0.03"
+    assert J.reconcile(tmp_path, A, NET, now_ms=held + 3_600_000, read=hl)[f"AVAX@{AT}"]["net_usd"] == "-0.03"
+
+
+#: THE S-A REHEARSAL'S AVAX TRADE (Testnet, 2026-11-19, 08:36 → 08:44 UTC), as `userFills` states it
+S_A_AT, S_A_OPEN, S_A_CLOSE = 1795077361562, 1795077365813, 1795077843043
+
+
+def test_a_trade_held_between_two_funding_hours_is_reconciled_at_once_its_funding_zero(tmp_path):
+    """Scene S-A rehearsal, 2026-11-19: an AVAX trade of 08:36 → 08:44 UTC stayed « to reconcile », `missing: funding`,
+    its R « — » in the Journal. Hyperliquid pays funding on the hour (its rows stamped tens of ms after it): no hour in
+    the holding, its funding is zero, known — reconciled as soon as its close is read, the funding's read down or not
+    yet past its exit."""
+    hl = Hyperliquid()
+    st = ST.State(tmp_path, A, NET)
+    seq = S.entry({"coin": "AVAX", "long": True, "qty": "1.78", "limit": "7.11", "stop": "6.88", "target": "7.52",
+                   "leverage": 10}, S_A_AT)
+    assert st.begin(seq)
+    assert st.put(None, was=seq, opened=("AVAX", {"stop": "6.88", "target": "7.52", "at": S_A_AT, "long": True,
+                                                  "risk": "0.40"}))
+    hl.fills[A] = [fill("AVAX", "B", "7.0936", "1.78", "0.0", S_A_OPEN, 937157113127292, "0.005681",
+                        seq["cloids"]["entry"]),
+                   fill("AVAX", "A", "7.0864", "1.78", "1.78", S_A_CLOSE, 228734976896991, "0.005676",
+                        "0x9eb21d79c6b2f061fa79f670313e5be2")]
+    hl.funding_down = True
+    got = J.reconcile(tmp_path, A, NET, now_ms=S_A_CLOSE + 10_000, read=hl)[f"AVAX@{S_A_AT}"]
+    #: BY HAND: gross 1.78 × (7.0864 − 7.0936) = −0.012816, fees 0.011357 → −0.024173 → −0.02; funding 0; net −0.02;
+    #: risk 1.78 × (7.0936 − 6.88) = 0.380208 → 0.38; R −0.02 / 0.380208 = −0.053 → −0.05
+    assert {k: got.get(k) for k in ("status", "missing", "fees_usd", "funding_usd", "pnl_usd", "net_usd", "risk_usd",
+                                    "r_net")} == {"status": J.RECONCILED, "missing": None, "fees_usd": "0.0114",
+                                                  "funding_usd": "0.00", "pnl_usd": "-0.02", "net_usd": "-0.02",
+                                                  "risk_usd": "0.38", "r_net": "-0.05"}
+    #: AN HOUR WITHIN, OR A MINUTE OF ONE ON EITHER SIDE: funding paid or may be — its read awaited
+    assert not J.no_funding_hour(S_A_OPEN, S_A_OPEN // 3_600_000 * 3_600_000 + 3_600_000)
+    assert not J.no_funding_hour(S_A_OPEN // 3_600_000 * 3_600_000 + 30_000, S_A_CLOSE)
+    assert not J.no_funding_hour(S_A_OPEN, S_A_OPEN // 3_600_000 * 3_600_000 + 3_600_000 - 30_000)
+    assert J.no_funding_hour(S_A_OPEN, S_A_CLOSE)
 
 
 def test_idempotent_each_fill_once_by_its_trade_id(tmp_path):

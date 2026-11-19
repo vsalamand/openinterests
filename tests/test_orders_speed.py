@@ -31,7 +31,7 @@ def s(t):  # noqa: F811
     def counted(body):
         reads.append(body["type"])
         return info(body)
-    t.hl_.info, t.reads_ = counted, reads
+    t.hl_.info, t.reads_, t.info_ = counted, reads, info
     return t
 
 
@@ -172,13 +172,25 @@ def test_one_gesture_at_a_time_holds_with_the_reads_sent_together(s):
 
 
 def test_the_positions_without_a_stop_are_named(s):
-    """« AVAX position has no stop » (UX-B1 10c): the markets whose position no stop protects, read now."""
+    """« AVAX position has no stop » (UX-B1 10c): the markets whose position no stop protects, read now — by the page
+    (lot L5): the route names the reads, the page makes them at Hyperliquid and asks again with them; none made here."""
     s.desk = Desk()
-    assert call(s, RL.NOSTOP_PATH, method="GET")[:2] == (200, {"coins": []})
+
+    def banner():
+        status, got, _h = call(s, RL.NOSTOP_PATH, method="GET")
+        assert status == 200 and got["info"] == "https://api.hyperliquid-testnet.xyz/info" and s.reads_ == []
+        reads = [[b, s.info_(b)] for b in got["reads"]]
+        status, got, _h = call(s, RL.NOSTOP_PATH, {"reads": reads})
+        assert s.reads_ == [] and got["used"] == [b for b, _ in reads]
+        return status, {"coins": got["coins"]}
+    s.reads_.clear()
+    assert banner() == (200, {"coins": []})
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")
-    assert call(s, RL.NOSTOP_PATH, method="GET")[:2] == (200, {"coins": ["AVAX"]})
+    assert banner() == (200, {"coins": ["AVAX"]})
     assert call(s, RL.NOSTOP_PATH, method="GET", who="B")[:2] == (200, {"coins": []})   # no trading: nothing read
     assert call(s, RL.NOSTOP_PATH, method="GET", who="nobody")[0] == 401
+    from tests.test_orders_relay import B
+    assert call(s, RL.NOSTOP_PATH, {"reads": [[{"type": "clearinghouseState", "user": B}, {}]]})[0] == 400
 
 
 #: ONE LINE A STEP, ITS PHASES TIMED (the Testnet rehearsal of 2026-11-18: 10.7 s a limit placed, the scene's double

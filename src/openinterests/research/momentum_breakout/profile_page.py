@@ -352,7 +352,9 @@ function usd(x,d){return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,m
 //: its share of the account
 function hint(){var c=cap(),dd=+val("drawdown"),l=+val("loss"),dt=R.querySelector("[data-dt]"),
   ml=R.querySelector("[data-ml]"),sh=R.querySelector("[data-share]");
-  if(dt)dt.textContent=c&&dd?usd(Math.round(c*dd/100/2.5/Math.sqrt(365)),0):"—";
+  //: TO THE CENT, AS RISK SAYS IT (`_set_usd`; scene S-A rehearsal, 2026-11-19: « $0 » here, « $0.10 » on Risk)
+  var t=Math.round(c*dd/100/2.5/Math.sqrt(365)*100)/100;
+  if(dt)dt.textContent=c&&dd?usd(t,t%1?2:0):"—";
   if(ml)ml.textContent=c&&l?usd(c*l/100,c*l%100?2:0):"—";
   if(sh)sh.textContent=c&&l&&acct?" · "+(c*l/acct).toFixed(1)+"% of account":"";}
 R.addEventListener("input",hint);

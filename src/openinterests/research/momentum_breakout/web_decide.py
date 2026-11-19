@@ -55,6 +55,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from openinterests.account.routes import ME_PATH, POSTS as ACCOUNT_POSTS
 from openinterests.orders.relay import AGENT_PATH, GETS as ORDER_GETS, NOSTOP_PATH, POSTS as ORDER_POSTS, PREPARED_PATH
+from openinterests.orders.relay import NotShown
 from openinterests.orders.relay import REGISTER_PATH as ORDER_REGISTER_PATH
 from openinterests.research.momentum_breakout import account_files
 from openinterests.research.momentum_breakout.account_files import mine
@@ -212,7 +213,8 @@ def _routes() -> dict:
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH,
                              *("/api/" + p for p in PRESSES)), TRADER), **dict.fromkeys(ACCOUNT_POSTS, MARKET),
-            **dict.fromkeys(ORDER_POSTS + (LEAVE_PATH, PREPARE_PATH), OWN)}
+            #: AN ASSET'S VIEW ASKED AGAIN WITH THE READS ITS BROWSER MADE OF ITS ACCOUNT (trading plan, lot L5)
+            **dict.fromkeys(ORDER_POSTS + (LEAVE_PATH, PREPARE_PATH, ASSET_VIEW_PATH), OWN)}
     return {**{("GET", p): k for p, k in get.items()}, **{("POST", p): k for p, k in post.items()}}
 
 
@@ -241,6 +243,16 @@ DIVERGENCE = D("0.01")
 def _seconds(text) -> int:
     from ..paper.model import parse_utc
     return parse_utc(text)
+
+
+#: WHAT A FILL MUST NAME FOR A POSITION'S FEES SO FAR (`DeskWeb._signed_net`, `journal._segment`'s chaining)
+_FILL_KEYS = ("tid", "time", "coin", "sz", "side", "startPosition", "fee")
+
+
+def _fills_since(account, opened) -> dict:
+    """THE ACCOUNT'S FILLS SINCE ITS RECORD'S PRESS (`orders.state`): one body for the view's reads — its stop triggered,
+    its fees so far —, the same across a page's rounds (`Trading.shown`)."""
+    return {"type": "userFillsByTime", "user": account, "startTime": int(opened.get("at") or 0)}
 
 
 def press_lock():
@@ -1130,6 +1142,24 @@ class Desk:
         return (self.trading is not None and request.mode() == request.SESSION
                 and not request.is_trader(self._account(), self.service._momentum))
 
+    def shown_view(self, coin, *, reads=None, held=False, **kept) -> dict:
+        """AN ASSET'S VIEW AS ITS PAGE ASKS IT (lot L5; mandate §4.3): a beta account's drawn by today's code from what its
+        browser read of its account at Hyperliquid (`Trading.shown`: the reads it lacks named to the page, never made
+        here), with its positions no stop protects (the banner, `ui.LIVE_JS`). `held`: the page was following a position
+        — found flat, its stop triggered is said (Codex's review of 7c09d8e8). The trader's: today's view."""
+        if not self._signed():
+            return self.asset_view(coin, **kept)
+        from openinterests.orders.relay import Wanted
+        account = self._account()
+        with self.trading.shown(account, reads) as got:
+            got["held"] = held
+            try:
+                out = self.asset_view(coin, **kept)
+                out["nostop"] = self.trading.unprotected(account) if self.trading.enabled(account) else []
+            except Wanted:
+                out = {}
+        return self.trading.said(got, out)
+
     def _quote_inputs(self, coin, plan):
         """A QUOTE'S INPUTS (`Service.quote_inputs`); a beta account's free margin its own, as its mode states it (its
         reads sent together, `Trading.free`), its market's size decimals and maximum leverage Hyperliquid's markets as
@@ -1191,28 +1221,75 @@ class Desk:
                     "risk": asset_page._usd(qty * abs(lim - stop)),
                     "size": f"{qty.normalize():f} {ui_short(coin)} · ${(qty * lim).quantize(Decimal(1)):,}"}
         out = dict(self._preparation(coin), signed=True)
+        #: FLAT AFTER A POSITION THE PAGE FOLLOWED: its stop triggered, all sold, said once (UX-B1 20)
+        if (getattr(self.trading._tl, "shown", None) or {}).get("held"):
+            said = self._triggered(account, coin, book, rec)
+            out.update({"said": said} if said else {})
         if not out.get("not_traded") and not self.trading.enabled(account):
             out["why"] = asset_page.ENABLE
         elif not out.get("not_traded") and self.trading.paused(account):
             out["why"] = asset_page.PAUSED                  # UX-B1 10: a position without a stop, on any market
         return out
 
+    def _signed_net(self, account, coin, hl, opened, pos) -> dict:
+        """A SIGNED POSITION'S FEES AND FUNDING SO FAR (scene S-A rehearsal, 2026-11-19: « unknown » on an open position;
+        mockup UX-B1 07 shows them): its fees the fills since it opened — from its entry's, by the cloid its record keeps,
+        until now (`orders.journal`'s own chaining) —, the account's fills since its press (`_fills_since`, the read
+        « Stop triggered » makes too) as the request already holds them, never read for this figure alone; its funding Hyperliquid's `cumFunding.sinceOpen` (`testnet.provisional`).
+        Its opening not among them, or no record of ours: {} — « unknown », never a figure made up."""
+        from openinterests.orders import journal
+        from . import account_history, market, testnet
+        cloid = opened.get("cloid") or (opened.get("cloids") or {}).get("entry")
+        if not cloid or not opened.get("at"):
+            return {}
+        #: A FIGURE FOR DISPLAY ONLY NEVER MAKES THE VIEW WAIT (Codex adversarial review of 3273ce2b and its re-pass): the
+        #: fills the request already holds — given by its browser, or read and answered in it —, never a read of its own
+        #: ITS LIMIT, ACCEPTED (Codex re-pass on d87fc19e, proportionate review: a figure for display): the page reads the
+        #: fills and the position together, not at one instant — a reduce and re-add of the same size between the two
+        #: snapshots leaves their fee unseen until the next read, five seconds on
+        rows = self.trading.held(_fills_since(account, opened))
+        #: A PAGE AT HYPERLIQUID'S CAP MAY MISS A FILL OF THE POSITION (Codex adversarial review of 3273ce2b): unknown
+        if not isinstance(rows, list) or len(rows) >= account_history.FILLS_CAP:
+            return {}
+        #: A FILL WITHOUT WHAT ITS FEE IS CHAINED BY (`journal._segment`): « unknown » — a figure for display never
+        #: breaks the view it is drawn in (journey of a stop triggered in part, 2026-11-19: its fill named no `tid`, the
+        #: asset's view answered 500 and the page never drew « Stop triggered »)
+        rows = [x for x in rows if isinstance(x, dict) and x.get("coin") == coin]
+        if any(any(x.get(k) is None for k in _FILL_KEYS) for x in rows):
+            return {}
+        rows = sorted({x["tid"]: x for x in rows}.values(), key=lambda x: int(x["time"]))
+        xs, flat = journal._segment({"coin": coin, "long": hl["size"] > 0, "at": opened["at"], "cloid": cloid}, rows, set())
+        if not xs or flat is not False or sum((Decimal(str(x["sz"])) * (1 if x["side"] == "B" else -1) for x in xs),
+                                              Decimal(0)) != hl["size"]:
+            return {}
+        fees = sum((Decimal(str(x["fee"])) for x in xs), Decimal(0))
+        got = testnet.provisional(unrealized=hl.get("pnl"), since_open=hl.get("since_open"), entry_fees=fees,
+                                  risk=pos["risk"])
+        return dict(got, fees_usd=market._q(fees))
+
     def _signed_position(self, coin, book, resting=None) -> "dict | None":
         """A BETA ACCOUNT'S POSITION ON THE ASSET, read now at Hyperliquid — size, entry, P&L, leverage, liquidation, and
         its stop and Target as they rest (the position's TP/SL, its whole size) —, drawn by today's renderers
         (`_held_view`; mockup 07, « no change »). Its initial stop the entry's (`orders.state`), else the stop resting.
-        Fees and funding « unknown » until its journal is reconciled (lot L8). None flat."""
+        Its fees and funding so far read (`_signed_net`). None flat."""
         from . import margin, market, web
         account, read = self._account(), self.trading._info
         hl = market.parse_account(read(margin.state_query(account, coin)))["positions"].get(coin)
         if not hl or not hl["size"]:
             return None
+        from openinterests.orders import protections as P
         size, short = abs(hl["size"]), hl["size"] < 0
-        rest = [o for o in book if o.get("reduceOnly") and o.get("isTrigger")]
-        stops = [o for o in rest if str(o.get("orderType", "")).startswith("Stop")]
-        tps = [o for o in rest if str(o.get("orderType", "")).startswith("Take Profit")]
+        #: ITS STOPS AS HYPERLIQUID MARKS THEM (lot L5, §6.5): only an active one protects — one attached to a limit not
+        #: yet filled waits, and the position is « Not protected »
+        stops = P.stops(coin, hl["size"], book)
+        tps = [o for o in book if o.get("reduceOnly") and o.get("isTrigger")
+               and str(o.get("orderType", "")).startswith("Take Profit")]
         from datetime import datetime, timezone
         opened = self.trading.opened(account, coin) or {}
+        #: SAID TO A PAGE THAT WAS FOLLOWING IT PROTECTED (`held`; Codex adversarial review of 5a90aa3c: never again on a
+        #: later visit — the lasting state is « Set stop › » and the banner)
+        held_ = (getattr(self.trading._tl, "shown", None) or {}).get("held")
+        said = None if stops or not held_ else self._triggered(account, coin, book, opened)
         at_ms = opened.get("at") or int(self.clock() * 1000)
         #: OPENED ELSEWHERE, NO STOP RESTING: no R, no stop shown — never one made up (the computation's stop is its
         #: liquidation, or half or twice its entry, and nothing of it is shown)
@@ -1231,7 +1308,7 @@ class Desk:
                   + [{"intent": "take_profit", "open": True} for o in tps])
         got = self.service._prix_testnet(coin)
         pos = web.position(fiche, None if got is None else Decimal(str(got[0])))
-        held = self._held_view(fiche, pos, hl, orders, {})
+        held = self._held_view(fiche, pos, hl, orders, self._signed_net(account, coin, hl, opened, pos))
         if not tps:
             held["block"]["target"] = None
         if unknown:
@@ -1241,10 +1318,27 @@ class Desk:
             held["rows"][0][1] = re.sub(r"<span data-r>.*?</span>", "<span data-r></span>", held["rows"][0][1])
         facts = {"qty": hl["size"], "coin": coin, "short": short, "mark": pos["mark"], "entry": hl["entry"]}
         from ..machine.hl_transport import SLIPPAGE
-        return {"coin": coin, "panel": "filled", "signed": True, "plan_id": "", "held": held,
+        return {"coin": coin, "panel": "filled", "signed": True, "plan_id": "", "held": held, "guarded": bool(stops),
+                **({"said": said} if said else {}),
                 "trade": {"direction": fiche["direction"]}, "cancel": "Cancel" if resting is not None else None,
                 "close_rows": [["Close", f"{size.normalize():f} {ui_short(coin)} · {'Short' if short else 'Long'} · "
                                 f"limit {Decimal(str(SLIPPAGE)) * 100:.0f}% from mid", ""]] + close_estimates(facts, Decimal(1))}
+
+    def _triggered(self, account, coin, book, opened) -> "dict | None":
+        """ITS STOP TRIGGERED, ONCE NO STOP PROTECTS IT (UX-B1 20; §6.5): the stop its entry or « Set stop » placed, by
+        the cloid its record keeps, no longer listed — read by that cloid; stated triggered or filled by Hyperliquid, what
+        its own fills sold since the entry: « Stop triggered · 1.7 of 2.5 AVAX sold ». Never deduced from its absence."""
+        from openinterests.orders import protections as P
+        cl = opened.get("stop_cloid")
+        if not cl or any(o.get("cloid") == cl for o in book):
+            return None
+        status = self.trading._info({"type": "orderStatus", "user": account, "oid": cl})
+        if P.exited(status, ()) is None:
+            return None
+        fills = self.trading._info(_fills_since(account, opened))
+        sold, of, oid = P.exited(status, fills)
+        n = lambda x: f"{x.normalize():f}"                                                  # noqa: E731
+        return {"id": str(oid), "title": "Stop triggered", "line": f"{n(sold)} of {n(of)} {ui_short(coin)} sold"}
 
     def entry_plan(self, coin, quote_id) -> tuple:
         """THE FIGURES THE TICKET SHOWED, AS AN ENTRY'S (`orders.relay`): the quote it named — this account's, of its
@@ -3449,7 +3543,8 @@ def _handler(desk: Desk):
 
         def _body(self) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
-            if n <= 0 or n > 4096:
+            #: A VIEW'S OR THE BANNER'S READS OF THE ACCOUNT, AS ITS BROWSER GOT THEM (lot L5): its orders, its fills
+            if n <= 0 or n > (1 << 20 if urlparse(self.path).path in (ASSET_VIEW_PATH, NOSTOP_PATH) else 4096):
                 return {}
             try:
                 got = json.loads(self.rfile.read(n))
@@ -3594,38 +3689,7 @@ def _handler(desk: Desk):
                     log.exception("web asset pane %s", url.query)
                     return self._send(500, {"html": None})
             if url.path == ASSET_VIEW_PATH:
-                q = parse_qs(url.query)
-                coin = (q.get("coin") or [""])[0]
-                try:
-                    #: ITS PHASES TIMED, ONE LINE (the Testnet rehearsal of 2026-11-18: 0.8–1.3 s after each gesture's
-                    #: end): the display's priming, the wait for the press lock, the view, a signed account's reads
-                    from openinterests.orders.relay import Clock
-                    trading = getattr(desk, "trading", None)
-                    with trading.timed() if trading is not None else nullcontext(Clock()) as clock, laps() as lap:
-                        start = time.perf_counter()
-                        desk.prime_display(coin)
-                        clock.add("prime", start)
-                        start = time.perf_counter()
-                        with desk.service._verrou:
-                            clock.add("lock", start)
-                            #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS
-                            #: itself): `profile=1` writes this request's costliest functions to the service's journal
-                            kept = {"closed": (q.get("closed") or [None])[0], "trade": (q.get("trade") or [None])[0]}
-                            #: THE PAGE'S IDEAS, asked with its idea (Strategies › Ideas mandate §5.2)
-                            if "ideas" in q:
-                                kept.update(idea=(q.get("idea") or [None])[0] or None, ideas=True, listing="list" in q)
-                            if (q.get("profile") or [""])[0] == "1":
-                                return self._send(200, _profiled(f"asset view {coin}",
-                                                                 lambda: desk.asset_view(coin, **kept)))
-                            start = time.perf_counter()
-                            out = desk.asset_view(coin, **kept)
-                            clock.add("view", start)
-                    log.info("asset view timing %s %s | laps %s", coin, clock.line(),
-                             " ".join(f"{k}={v:.0f}" for k, v in lap.items()))
-                    return self._send(200, out)
-                except Exception as exc:                    # noqa: BLE001
-                    log.exception("web asset view %s", coin)
-                    return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
+                return self._view(url)
             if url.path == ASSET_PATH:
                 coin = (parse_qs(url.query).get("coin") or [""])[0]
                 try:
@@ -3645,13 +3709,51 @@ def _handler(desk: Desk):
                 return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
             return self._send(200, state)
 
+        def _view(self, url, reads=None):
+            """AN ASSET'S VIEW (`Desk.shown_view`): a beta account's drawn from the reads its page gives (POST, lot L5) —
+            a read not its session's refused (400)."""
+            q = parse_qs(url.query)
+            coin = (q.get("coin") or [""])[0]
+            try:
+                #: ITS PHASES TIMED, ONE LINE (the Testnet rehearsal of 2026-11-18: 0.8–1.3 s after each gesture's
+                #: end): the display's priming, the wait for the press lock, the view, a signed account's reads
+                from openinterests.orders.relay import Clock
+                trading = getattr(desk, "trading", None)
+                with trading.timed() if trading is not None else nullcontext(Clock()) as clock, laps() as lap:
+                    start = time.perf_counter()
+                    desk.prime_display(coin)
+                    clock.add("prime", start)
+                    start = time.perf_counter()
+                    with desk.service._verrou:
+                        clock.add("lock", start)
+                        #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS
+                        #: itself): `profile=1` writes this request's costliest functions to the service's journal
+                        kept = {"closed": (q.get("closed") or [None])[0], "trade": (q.get("trade") or [None])[0]}
+                        #: THE PAGE'S IDEAS, asked with its idea (Strategies › Ideas mandate §5.2)
+                        if "ideas" in q:
+                            kept.update(idea=(q.get("idea") or [None])[0] or None, ideas=True, listing="list" in q)
+                        if (q.get("profile") or [""])[0] == "1":
+                            return self._send(200, _profiled(f"asset view {coin}",
+                                                             lambda: desk.shown_view(coin, reads=reads, **kept)))
+                        start = time.perf_counter()
+                        out = desk.shown_view(coin, reads=reads, held="held" in q, **kept)
+                        clock.add("view", start)
+                log.info("asset view timing %s %s | laps %s", coin, clock.line(),
+                         " ".join(f"{k}={v:.0f}" for k, v in lap.items()))
+                return self._send(200, out)
+            except NotShown:
+                return self._send(400, {"say": "Refused."})
+            except Exception as exc:                    # noqa: BLE001
+                log.exception("web asset view %s", coin)
+                return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
+
         def _pressed(self):
             #: ONE PRESS, ITS READS SHARED (Vincent's phone, 2026-11-03: Review order made 24 Testnet reads): each
             #: answer read afresh once while the press lasts
             import contextlib
             #: A PLAN CHANGE IS A DISPLAY (2026-11-04: 0.36–0.76 s, Testnet read afresh under the press lock): it keeps the
             #: draft and shows the block — nothing sent; the press verifies the figures again (§0septies.2)
-            if urlparse(self.path).path in (PREPARE_PATH, *ACCOUNT_POSTS):
+            if urlparse(self.path).path in (PREPARE_PATH, ASSET_VIEW_PATH, *ACCOUNT_POSTS):
                 return self._post()
             scope = getattr(desk.service, "press_reads", None)
             with (scope() if scope else contextlib.nullcontext()):
@@ -3670,6 +3772,8 @@ def _handler(desk: Desk):
                 return self._account(url.path, body)
             if url.path in ORDER_POSTS:
                 return self._orders("POST", url, body)
+            if url.path == ASSET_VIEW_PATH:
+                return self._view(url, body.get("reads"))
             if url.path == ALLOCATED_PATH:
                 return self._send(*desk.set_allocated(body.get("amount")))
             if url.path == RISK_PATH:

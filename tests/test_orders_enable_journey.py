@@ -70,10 +70,27 @@ def stack(tmp_path, monkeypatch):
         typed[(json.dumps(json.loads(text), sort_keys=True), hex(int(r, 16)))] = address.lower()
         return r + "1" * 64 + "1b"
     yield types.SimpleNamespace(origin=origin, signer=signer, hl=hl, table=desk.signin, sign_typed=sign_typed,
-                                root=desk.service._momentum)
+                                root=desk.service._momentum, browser_reads=[])
     dash.terminate()
     for s in servers:
         s.shutdown()
+
+
+#: HYPERLIQUID'S READS MADE BY THE PAGE ITSELF (lot L5; mandate §4.3): answered by the same double, from another site
+INFO = "https://api.hyperliquid-testnet.xyz/info"
+
+
+def _hl(stack, route):
+    cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type"}
+    if route.request.method == "OPTIONS":
+        return route.fulfill(status=204, headers=cors)
+    body = json.loads(route.request.post_data)
+    stack.browser_reads.append(body)
+    try:
+        got = type(stack.hl).info(stack.hl, body)
+    except OSError:
+        return route.fulfill(status=502, headers=cors)
+    route.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps(got, default=str))
 
 
 def _open(browser, stack, width):
@@ -82,6 +99,7 @@ def _open(browser, stack, width):
                       % json.dumps(json.dumps({"accounts": [B], "chainId": 42161})))
     ours = "|".join(re.escape(o) for o in (stack.origin, stack.signer))
     c.route(re.compile(rf"^(?!(?:{ours})/).*"), lambda r: r.abort())
+    c.route(INFO, lambda r: _hl(stack, r))
     c.expose_function("oiFakeSign", lambda text, addr: stack.table.sign(text, addr))
     c.expose_function("oiFakeSignTyped", stack.sign_typed)
     c.add_init_script(FAKE_WALLET_JS)

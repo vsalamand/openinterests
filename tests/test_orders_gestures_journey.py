@@ -219,6 +219,66 @@ def test_close_position_keeps_closing_on_its_button_whatever_read_lands_meanwhil
     assert all(s.get("busy") for s in seen[:toast] if s.get("head") == "Long"), seen
 
 
+def test_close_position_says_closing_on_the_block_s_button_after_a_read_drawn_while_its_sheet_was_open(stack, browser):
+    """C6 again (scene S-A rehearsal, 2026-11-19: Confirm pressed, « Sending to Hyperliquid… » toasted, the block's « Close
+    position » unchanged): a position followed every five seconds (lot L5) is drawn again while the Close sheet is open —
+    the button the sheet was opened from replaced by an identical one. Its Confirm puts the wait on the button shown."""
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long")
+    exchange = stack.hl.exchange
+    stack.hl.exchange = lambda pl: (time.sleep(3), exchange(pl))[1]
+    p.click('#oiprep [data-go="close"]')
+    p.wait_for_selector(".wz .cl")
+    p.evaluate("window.__old = document.querySelector('#oiprep [data-go=\"close\"]')")
+    p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")     # the five seconds' read
+    p.wait_for_function("!window.__old.isConnected", timeout=10000)                               # drawn under the sheet
+    p.click(".wz .cl")
+    p.wait_for_function("(() => { const b = document.querySelector('#oiprep [data-go=\"close\"]'); return b && "
+                        "b.getAttribute('aria-busy') === 'true' && b.textContent === 'Closing…'; })()", timeout=5000)
+    _toasted(p, "Closed")
+
+
+#: THE TITLE'S WORD BESIDE « AVAX-USD » (asset_page.pill): « Pending », « Long », « Short », or none
+PILL = "(() => { const x = document.querySelector('.dh .name .pill'); return x ? x.textContent : ''; })()"
+
+
+def _pill(p, word, timeout=20000):
+    p.wait_for_function(f"{PILL} === {json.dumps(word)}", timeout=timeout)
+
+
+def test_the_title_s_word_follows_the_block_in_place_pending_long_and_none(stack, browser):
+    """Scene S-A rehearsal, 2026-11-19: « PENDING » beside « AVAX-USD » stayed after « Cancel order » succeeded, « LONG »
+    after « Close position » — the title drawn at the page's load only. Each view drawn in place draws its word too:
+    « Pending » with the order on the book, none once cancelled, « Long » with the position, none once closed."""
+    p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    assert p.evaluate(PILL) == ""
+    p.evaluate("window.__same = 1")
+    p.click(GO)
+    _head(p, "Long · order on the book")
+    _pill(p, "Pending")
+    p.click('#oiprep [data-go="cancel-order"]')
+    p.wait_for_function(PLACE + "()", timeout=30000)
+    _pill(p, "")
+    from openinterests.research import manual
+    from openinterests.research.momentum_breakout import account_files as af
+    from tests.test_orders_enable_journey import B
+    with af.account(B):
+        manual.save_draft(stack.root, "AVAX", {"kind": "market", "stop": "10", "target": "12"}, now_ms=int(time.time() * 1000))
+    p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long")
+    _pill(p, "Long")
+    p.click('#oiprep [data-go="close"]')
+    p.click(".wz .cl")
+    _toasted(p, "Closed")
+    _pill(p, "")
+    assert p.evaluate("window.__same") == 1                                                  # in place, never reloaded
+
+
 def test_a_position_without_a_stop_is_said_on_every_page_its_set_stop_leading_to_it(stack, browser):
     """UX-B1 10c: « AVAX position has no stop » under the top bar of every page while it lasts, « Set stop » leading to
     the position's page, its stop's window open; on that page the banner without its button (« Set stop › » is on
@@ -308,3 +368,40 @@ def test_one_toast_carries_the_wait_at_once_then_turns_into_the_outcome(stack, b
         assert {x["n"] for x in seen} == {seen[0]["n"]}, seen                           # never a second toast
         assert seen[-1]["text"] == said and not seen[-1]["wait"] and not seen[-1]["no"]
         p.wait_for_function("!document.querySelector('#oiprep [aria-busy=true]')", timeout=10000)
+
+
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_stop_triggered_in_part_is_said_once_its_account_read_by_the_page_a_late_answer_never_drawn(stack, browser,
+                                                                                                     width):
+    """Lot L5 (UX-B1 20; mandate §4.3, §6.5): a position held, the page follows it every few seconds, its account read by
+    the page at Hyperliquid — the server reads none of it outside a gesture. Its stop triggered and sold a part: one toast
+    « Stop triggered · 1.2 of 2 AVAX sold », the rest « Set stop › », the banner without its button; a view asked before,
+    answered after, never drawn over it."""
+    p = _trading(stack, browser, width, {"kind": "market", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long")
+    p.wait_for_timeout(1000)
+    server, b = [], "0x" + "b7" * 20
+    stack.hl.info = lambda body: (server.append(body), type(stack.hl).info(stack.hl, body))[1]
+    p.evaluate("window.__t = []; new MutationObserver(m => m.forEach(r => r.addedNodes.forEach(n => {"
+               " if (n.classList && n.classList.contains('oitoast')) window.__t.push(n.innerText); })))"
+               ".observe(document.body, {childList: true})")
+    old = Held(p, "**/api/asset/view*")                         # the next refresh, its reads made before the trigger
+    old.wait(p)
+    (cl,) = [o["c"] for o in stack.hl.resting.values() if o.get("tpsl") == "sl"]
+    stack.hl.status = {cl: {"status": "order", "order": {"status": "filled", "order": {"oid": 501, "cloid": cl,
+                                                                                         "origSz": "2", "sz": "0.0"}}}}
+    stack.hl.fills, stack.hl.resting, stack.hl.position = [{"coin": "AVAX", "oid": 501, "sz": "1.2"}], {}, D("0.8")
+    _toasted(p, "Stop triggered")
+    assert "1.2 of 2 AVAX sold" in p.inner_text(".oitoast.no")
+    p.wait_for_function("document.querySelector('#oiprep [data-row=stop]').innerText.indexOf('Set stop') >= 0")
+    p.wait_for_selector(".oiban", timeout=10000)
+    assert p.inner_text(".oiban span") == "AVAX position has no stop" and not p.query_selector(".oiban a")
+    if __import__("os").environ.get("OI_SHOTS"):
+        p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/20-stop-triggered-{width}.png", full_page=width < 900)
+    old.release(0)                                             # the stop still active in its reads: never drawn
+    p.wait_for_timeout(6000)                                   # and one refresh more: said once
+    assert "Set stop" in p.inner_text("#oiprep [data-row=stop]")
+    assert p.evaluate("window.__t.filter(t => t.indexOf('Stop triggered') >= 0).length") == 1
+    assert [x for x in server if b in json.dumps(x)] == [] and any(b in json.dumps(x) for x in stack.browser_reads)
