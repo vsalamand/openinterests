@@ -48,6 +48,32 @@ def test_an_entry_whose_checks_end_past_its_expiry_is_never_posted(s):
     assert s.hl_.position == 0 and s.hl_.resting == {}
 
 
+def test_the_reads_of_many_accounts_gestures_never_queue_behind_one_another(tmp_path):
+    """THE SAME RUN, HYPERLIQUID SLOW (four seconds an answer): every gesture's reads went through one pool of eight
+    threads for the whole service — ten closes' forty reads waited their turn, each step past its 25 s, all ten « Not
+    closed »; in the burst, the closes queued behind the entries' and the views' reads (p50 20 s). Ten requests' four
+    reads each are read together."""
+    import threading
+    import time
+
+    class Slow:
+        def info(self, body):
+            time.sleep(0.4)
+            return {}
+    t = RL.Trading(tmp_path, net="testnet", signer="http://localhost:8785", hl=Slow())
+
+    def gesture(i):
+        with t.reading():
+            t._read([{"type": "clearinghouseState", "user": f"0x{i:040x}", "n": k} for k in range(4)])()
+    threads = [threading.Thread(target=gesture, args=(i,)) for i in range(10)]
+    t0 = time.perf_counter()
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert time.perf_counter() - t0 < 1.2                   # eight threads: 40 reads × 0.4 s / 8 = 2 s
+
+
 def test_a_close_whose_relay_cannot_read_hyperliquid_stays_unknown(s):
     """Only an entry's reason is kept: a close's relay unread stays « Unavailable », unknown — never said done."""
     from decimal import Decimal as D

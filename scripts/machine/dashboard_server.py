@@ -486,9 +486,14 @@ def main(argv=None) -> int:
     _mode()                                             # an unknown account mode: no start
     Handler.api_port = args.api
     Handler.strategies_port = args.strategies
-    ThreadingHTTPServer(("127.0.0.1", args.port),
-                        functools.partial(Handler, directory=args.directory)).serve_forever()
+    Server(("127.0.0.1", args.port), functools.partial(Handler, directory=args.directory)).serve_forever()
     return 0
+
+
+class Server(ThreadingHTTPServer):
+    """A BURST OF CONNECTIONS QUEUED, NEVER REFUSED (the simulated load, 2026-11-20: `socketserver`'s backlog of five
+    refused pages pressing together — on Linux, retried one second later, then three)."""
+    request_queue_size = 128
 
 
 if __name__ == "__main__":

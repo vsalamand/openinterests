@@ -90,7 +90,11 @@ SEEN_MS, HOUR_MS, FILLS_CAP, FUNDING_CAP = 3 * 3_600_000, 3_600_000, 2000, 500
 DEXES_READ = 16
 _log = logging.getLogger(__name__)
 #: HYPERLIQUID'S READS OF ONE STEP, SENT TOGETHER (measured 2026-11-18: ≈ 260 ms a read from Europe, four in a row a step)
-_READS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="hl-read")
+#: ONE POOL FOR EVERY ACCOUNT'S GESTURES, WIDE ENOUGH THAT ONE'S READS NEVER WAIT FOR ANOTHER'S (the simulated load,
+#: 2026-11-20: eight threads — Hyperliquid answering in four seconds, ten closes' forty reads queued past their actions'
+#: 25 s, all « Not closed »; in a burst of entries, closes queued behind their reads). Waiting threads: no CPU; the
+#: weight of what is read is Hyperliquid's minute, not this pool's (`scripts/load/charge.py`)
+_READS = ThreadPoolExecutor(max_workers=64, thread_name_prefix="hl-read")
 #: THE ACCOUNT'S NEW ENTRIES PAUSED (mandate §6.6; UX-B1, 10): a position held without a stop resting
 PAUSED = "New orders paused"
 GESTURES = ("enter", "close", "cancel", "stop", "move_stop", "move_target", "reduce", "modify")

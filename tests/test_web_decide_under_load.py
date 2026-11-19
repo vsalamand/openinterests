@@ -29,6 +29,35 @@ def test_the_web_desk_queues_a_burst_of_connections(desk_scene):
         server.shutdown()
 
 
+def _script(name):
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).parents[1] / "scripts" / "machine" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_public_door_queues_a_burst_of_connections(tmp_path, monkeypatch):
+    """The dashboard's server — every page's request goes through it to the desk — the same: 128, never five."""
+    mod = _script("dashboard_server")
+    served = []
+    monkeypatch.setattr(mod.Server, "serve_forever", lambda self: served.append(self))
+    assert mod.main(["--directory", str(tmp_path), "--port", "0"]) == 0
+    assert served[0].request_queue_size >= 128
+    served[0].server_close()
+
+
+def test_the_strategy_editor_queues_a_burst_of_builder_checks():
+    """The run's twenty Builder « Check » sent together: nine connections reset by the editor's backlog of five."""
+    mod = _script("strategy_editor")
+    server = mod.serve(0, None)
+    try:
+        assert server.request_queue_size >= 128
+    finally:
+        server.server_close()
+
+
 def test_a_preparation_whose_read_fails_is_answered(desk_scene, monkeypatch):
     s = desk_scene
     monkeypatch.setenv(R.MODE_ENV, R.SESSION)

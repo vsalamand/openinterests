@@ -225,8 +225,18 @@ def main(argv=None) -> int:
                      #: ideas its rules in service produced at the last close — for any account, what it may read (A6, lot 9)
                      ideas_preview=checker(root))
     log.info("strategy editor on 127.0.0.1:%s", args.port)
-    ThreadingHTTPServer(("127.0.0.1", args.port), api).serve_forever()
+    serve(args.port, api).serve_forever()
     return 0
+
+
+class Server(ThreadingHTTPServer):
+    """A BURST OF CONNECTIONS QUEUED, NEVER REFUSED (the simulated load, 2026-11-20: twenty Builder « Check » sent
+    together, nine connections reset by `socketserver`'s backlog of five)."""
+    request_queue_size = 128
+
+
+def serve(port: int, api) -> Server:
+    return Server(("127.0.0.1", port), api)
 
 
 if __name__ == "__main__":
