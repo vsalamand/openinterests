@@ -753,6 +753,12 @@ class Service:
                  if isinstance(mise_a_jour, dict) else None)
         if not isinstance(appui, dict):
             return None
+        from openinterests.account import request
+        if request.no_trader():
+            #: SANS NÉGOCIANT (bascule Testnet, lot B) : l'appui sur une carte du négociant arrêté n'écrit rien
+            log.info("appui %s : aucun négociant, rien d'écrit", appui.get("id"))
+            self._repondre_au_mieux(appui.get("id"), "Not recorded.")
+            return None
         depart = time.monotonic()
         try:
             with self._verrou:
@@ -874,8 +880,14 @@ class Service:
         """LE DÉMARRAGE (plan A2, lot L2) : aucun départ sur des fichiers personnels laissés à la racine nue, puis la
         reprise SOUS LE COMPTE CONFIGURÉ — avant tout tour Telegram, elle réécrit les cartes ouvertes avec le plan et le
         risque de leur compte."""
+        from openinterests.account import request
         from ...momentum_breakout import account_files
         account_files.refuse_bare_layout(self._momentum)
+        if request.no_trader():
+            #: SANS NÉGOCIANT (bascule Testnet, lot B ; revue adverse Codex de 1be88f76) : ses cartes ne sont ni
+            #: republiées ni réarmées — un appui n'y écrirait qu'une approbation que personne n'exécute
+            log.info("reprise : aucun négociant, aucune carte reprise")
+            return {"publiées": [], "expirées": [], "affichées": [], "réarmées": [], "échecs": []}
         with account_files.account(account_files.configured(self._momentum)):
             return self.reprendre()
 

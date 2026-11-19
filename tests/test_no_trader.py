@@ -198,3 +198,52 @@ def test_the_dashboard_and_the_switch_name_the_seam_s_variable():
     assert R.NO_TRADER_ENV == "OI_NO_TRADER"
     D = _dashboard_module()
     assert D.NOTIFICATIONS_FILE == "profile/notifications/index.html"
+
+
+# -- the approval service's Telegram: no card of the stopped trader resumed, no press of one recorded ------------------
+
+def _telegram_scene(tmp_path):
+    from openinterests.research.machine.l4 import approval_click as AC
+    from tests.test_l4_service import Scene
+    scene = Scene(tmp_path)
+    proposee = scene.proposer()
+    scene.double.lots = [[scene.appui(AC.APPROUVER, proposee)], [scene.appui(AC.CONFIRMER, proposee)]]
+    return scene, proposee
+
+
+def _service(scene, tmp_path):
+    service = scene.demarrer()
+    service._momentum = tmp_path / "momentum"
+    return service
+
+
+def test_on_a_trader_s_card_pressed_in_telegram_answers_and_writes_nothing_off_it_decides(tmp_path, monkeypatch):
+    """Codex adversarial review of 1be88f76: the approval service still answered the former trader's cards — an approval
+    written for a stopped trader, executed by nobody, or by the trader if the switch were rolled back."""
+    monkeypatch.setenv(R.MODE_ENV, R.SESSION)
+    monkeypatch.setenv(R.NO_TRADER_ENV, "1")
+    scene, _proposee = _telegram_scene(tmp_path / "on")
+    service = _service(scene, tmp_path / "on")
+    assert service.tour() == 1 and service.tour() == 1
+    assert scene.decisions() == [] and scene.double.appels.count("answer_callback_query") == 2
+    service.fermer()
+    monkeypatch.delenv(R.NO_TRADER_ENV)
+    scene, _proposee = _telegram_scene(tmp_path / "off")
+    service = _service(scene, tmp_path / "off")
+    service.reprendre()
+    assert service.tour() == 1 and service.tour() == 1
+    assert scene.decisions() == ["approuvée", "publiée"]
+    service.fermer()
+
+
+def test_on_the_start_resumes_no_card_of_the_trader_off_it_does(tmp_path, monkeypatch):
+    monkeypatch.setenv(R.MODE_ENV, R.SESSION)
+    monkeypatch.setenv(R.NO_TRADER_ENV, "1")
+    scene, proposee = _telegram_scene(tmp_path)
+    service = _service(scene, tmp_path)
+    assert service.demarrer() == {"publiées": [], "expirées": [], "affichées": [], "réarmées": [], "échecs": []}
+    service.fermer()
+    monkeypatch.delenv(R.NO_TRADER_ENV)
+    service = _service(scene, tmp_path)
+    assert service.demarrer()["réarmées"] == [proposee["intention_id"]]
+    service.fermer()
