@@ -20,7 +20,10 @@ The account's one sequence is written before each step is signable (`orders.stat
 it signed, relays it, until the sequence ends. L3 adds the limit (its stop alone, then the `Gtc` order and its attached
 Target), « Cancel », « Set stop », and the pause of new entries while a position has no stop (`paused`), checked at the
 press and again at the entry's relay. L4 adds the management gestures (`_manage`): « Move stop », « Move target »,
-« Reduce » on a position, « Modify order » on the limit at the book — each checked here on what Hyperliquid holds now."""
+« Reduce » on a position, « Modify order » on the limit at the book — each checked here on what Hyperliquid holds now.
+H3 serves a builder's market (HIP-3, `dex:COIN`) by the same steps and checks: its id numbered as the official SDK
+numbers it (`_learn`), the account's state, orders and free margin read on its dex, the pause read on every dex the
+account trades here; a dex whose collateral is not USDC is not entered."""
 from __future__ import annotations
 
 import contextlib
