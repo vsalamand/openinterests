@@ -15,7 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import portfolio_page as pf, profile, ui
+from openinterests.research.momentum_breakout import portfolio_page as pf, ui
+from openinterests.account import profile
 from tests.portfolio_figures import given as _given
 
 ROOT = Path(__file__).parents[1]
@@ -113,7 +114,8 @@ OPERATOR = "0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7"
 
 
 def _operator_s_root(tmp_path, operator_file=None):
-    from openinterests.research.momentum_breakout import account_files as af, trader
+    from openinterests.account import files as af
+    from openinterests.research.momentum_breakout import trader
     state = trader.paths(tmp_path)["state"]
     state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text(json.dumps({"account": OPERATOR}))
@@ -126,7 +128,8 @@ def _operator_s_root(tmp_path, operator_file=None):
 
 def test_the_operator_s_settings_rendered_now_is_the_minute_s_byte_for_byte(tmp_path):
     """No screen changes for Vincent's account: the desk's Settings is the minute's render's, the same bytes."""
-    from openinterests.research.momentum_breakout import account_files as af, profile_page
+    from openinterests.account import files as af
+    from openinterests.research.momentum_breakout import profile_page
     root = _operator_s_root(tmp_path)
     with af.account(OPERATOR):
         now = profile_page.now(root, "settings", address=OPERATOR, now_ms=T)
@@ -140,7 +143,8 @@ def test_the_operator_s_settings_rendered_now_is_the_minute_s_byte_for_byte(tmp_
 def test_the_notifications_row_is_no_one_s_but_the_operator_s(tmp_path, operator_file):
     """`operator.json` naming another account, or none it can read: Settings without its « Notifications › » row —
     never the configured account taken for the operator."""
-    from openinterests.research.momentum_breakout import account_files as af, profile_page
+    from openinterests.account import files as af
+    from openinterests.research.momentum_breakout import profile_page
     root = _operator_s_root(tmp_path, operator_file)
     with af.account(OPERATOR):
         page = profile_page.now(root, "settings", address=OPERATOR, now_ms=T)

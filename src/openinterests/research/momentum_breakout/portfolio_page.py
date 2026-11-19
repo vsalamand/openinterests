@@ -168,7 +168,8 @@ TRADER_STATE = object()
 def reads(root, address, *, now_ms: int, read=None, state=TRADER_STATE) -> dict:
     """The account's reads for Portfolio (`account_history`, each at most once a minute) and the trader's state — or
     `state`, the account's own; any failure None — an unknown, never a figure, never an authorisation."""
-    from . import account_history, network, trader
+    from openinterests.account import history as account_history
+    from openinterests.research.momentum_breakout import network, trader
     net, out = network.current(), {}
     for key, fn in () if not address else (("portfolio", account_history.portfolio), ("fills", account_history.account_fills),
                     ("funding", account_history.funding), ("spot", account_history.spot)):

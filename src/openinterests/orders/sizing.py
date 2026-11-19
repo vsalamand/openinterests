@@ -159,7 +159,7 @@ def _forced_size(plan: dict, budget: dict, limit: D, stop: D, sz_decimals: int) 
     forced to the size × the distance from this limit to the stop (R6 §2.2) — at most the max loss per trade when set
     (§2.1), its value at most the trading capital —, refused above either, never a smaller size in silence; the size
     itself, on the contract's step."""
-    from openinterests.research.momentum_breakout.profile import money
+    from openinterests.account.profile import money
     size = floor_size(D(str(plan["forced_qty"])), sz_decimals)
     risk = size * abs(limit - stop)
     if budget.get("max_usd") is not None and risk > D(str(budget["max_usd"])):

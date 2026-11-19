@@ -17,7 +17,7 @@ from email.message import Message
 
 from openinterests.account import sessions as SS
 from openinterests.orders import relay as RL
-from openinterests.research.momentum_breakout import account_files as af
+from openinterests.account import files as af
 from openinterests.research.momentum_breakout import web_decide
 from tests.test_asset_page import scene
 from tests.test_orders_desk import B, _as_b, _enabled, _signed_in, rows

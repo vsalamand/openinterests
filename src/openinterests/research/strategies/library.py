@@ -42,7 +42,8 @@ def published(root, *, archived: bool = False) -> list:
 def published_by(root, address) -> list:
     """THE SAVED STRATEGIES OF ONE ADDRESS (plan A6, lot 10; the public profile, mandate §1 bis point 2, kept by Vincent
     on 2026-11-17): `published`'s, of that owner — the operator's `"user"` ones for the operator's address."""
-    from openinterests.research.momentum_breakout import account_files, idea_list
+    from openinterests.account import files as account_files
+    from openinterests.research.momentum_breakout import idea_list
     who = str(address or "").lower()
     try:
         operator = account_files.operator(root)
@@ -95,7 +96,7 @@ def by_link(root, ident) -> str:
     « by 0x12ab…9f3c », leading to that address's public profile — none for the operator's catalogue, none for the
     reader's own (a common page cannot know whose: « by » hidden until the reader's part says which rows are its own,
     or the editor says a visitor — `JS`, `CSS`; Codex adversarial review of e4d02942: never shown on a failed part)."""
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     who = store.owner(root, ident)
     if who == store.USER or store.owns(root, ident) or address_of(who) is None:
         return ""
@@ -156,7 +157,7 @@ def page(root, now_ms: "int | None" = None) -> str:
     """THE LIBRARY (S1; mandate §2, §4) at `/watchlist/library/`: « Watchlist », « Ideas · Library » beside it,
     « New strategy », the toggles « Followed n », « Mine », « Archived » — off at first, the address's (`?followed=1`,
     `?mine=1`, `?archived=1`) applied by the page; the list — both written, « Archived » shows the second."""
-    from openinterests.research.momentum_breakout.account_files import nobody
+    from openinterests.account.files import nobody
     on, lib = store.following(root), published(root)
     #: NOBODY'S PAGE (plan A3, lot 2): its toggles and tables blurred and inert until the account's part is in place
     wait = ' oi-part" inert="' if nobody() else ""
@@ -187,8 +188,8 @@ def profile(root, address: str) -> str:
     — no value of its owner's account, neither trades, size nor follow state —, the reader's follows put in place by the
     reader's own part (plan A3), « Connect to follow » for a visitor (`JS`). An address that saved nothing reads
     « No strategy », as one that never was."""
-    from openinterests.research.momentum_breakout import profile as mb_profile
-    from openinterests.research.momentum_breakout.account_files import nobody
+    from openinterests.account import profile as mb_profile
+    from openinterests.account.files import nobody
     wait = ' oi-part" inert="' if nobody() else ""
     items = published_by(root, address)
     rows = "".join(row(root, s, d, False, by=False) for s, d in items)
@@ -202,7 +203,7 @@ def profile(root, address: str) -> str:
 def size_words(root) -> str:
     """THE SIZE AN IDEA'S TRADE TAKES TODAY (mockup S2, « Profile · $9.65 »): the Profile's max loss per trade, in
     dollars — the only size rule built (`profile.manual_budget`'s cap); unset, « Your risk settings »."""
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     r, p = profile.read_risk(root), profile.read_profile(root)
     if r is None or (r["mode"] != "usd" and p is None):
         return "Your risk settings"

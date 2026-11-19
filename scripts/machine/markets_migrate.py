@@ -19,7 +19,7 @@ def main(argv=None) -> int:
     from openinterests.research.momentum_breakout import columns
     argv = sys.argv[1:] if argv is None else argv
     root = Path(os.environ.get("OI_MOMENTUM_DIR", "/var/lib/openinterests/momentum-breakout"))
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     with account_files.acting(root):                   # the trader's account's columns (plan A2, lot L2)
         kept = columns.load(root)
         new, said = columns.migrate(kept)

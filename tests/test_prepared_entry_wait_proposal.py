@@ -14,7 +14,7 @@ import pytest
 from openinterests.research import recommendations as recs
 from openinterests.research import recommendations_telegram as rt
 from openinterests.research.machine.l4 import registry
-from openinterests.research.momentum_breakout import profile
+from openinterests.account import profile
 from openinterests.orders import quotes
 from openinterests.orders import sizing
 from tests.profile_scene import set_profile

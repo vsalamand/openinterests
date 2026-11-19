@@ -70,7 +70,7 @@ def test_a_ui_only_change_leaves_the_digest_unchanged(tmp_path, path):
     #: the recommendations' notifier's module, which seals the proposal a Confirm authorizes (in place of the
     #: detection's, off the order path since its units were retired — timeframe mandate §5, lot 6)
     "src/openinterests/research/recommendations_telegram.py",
-    "src/openinterests/research/momentum_breakout/risk.py",
+    "src/openinterests/account/risk.py",
     "scripts/machine/momentum_trader.py",
     "scripts/machine/approval.py",
 ], ids=lambda p: p.rsplit("/", 1)[-1])
@@ -245,7 +245,7 @@ def test_the_renderers_are_the_registry_s_page_modules_that_no_order_module_load
 
 SENDERS = ("research/momentum_breakout/trader.py", "research/momentum_breakout/testnet.py",
            "research/momentum_breakout/campaign.py", "research/momentum_breakout/intention.py",
-           "research/momentum_breakout/risk.py", "research/momentum_breakout/margin.py",
+           "account/risk.py", "research/momentum_breakout/margin.py",
            "orders/quotes.py", "research/machine/execution.py",
            "research/machine/hl_transport.py", "research/machine/wiring.py", "research/machine/prelive.py",
            "research/machine/l4/approved_order.py")

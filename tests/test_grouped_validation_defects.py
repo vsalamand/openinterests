@@ -183,7 +183,7 @@ def test_a_margin_refusal_never_shows_the_free_margin_covering_the_need(free, no
 def _plan(tmp_path, coin):
     """The recommendation in the plan shape the card and the page read, with the profile production had (allocated
     $500, 1 % at risk — the grouped validation's)."""
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     from tests.profile_scene import set_profile
     set_profile(tmp_path, "500", ("pct", "1"))
     r = record(coin)

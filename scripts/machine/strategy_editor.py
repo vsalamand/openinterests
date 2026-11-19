@@ -140,7 +140,7 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
             if m is not None and base is None:
                 raise ed.Refused(f"{ident} has no version {m}")
         #: THE PROFILE'S ALLOCATED CAPITAL, the one capital (Mainnet readiness plan, M1b)
-        from openinterests.research.momentum_breakout import profile
+        from openinterests.account import profile
         cap = profile.allocated(root)
         plans = doc["result"]["kind"].startswith("plan:")
         capital = {"reference": None if cap is None else {"amount": cap["amount"], "at": cap["set_at"]},
@@ -213,7 +213,7 @@ def main(argv=None) -> int:
     a.add_argument("--port", type=int, default=8790)
     args = a.parse_args(argv)
     root = Path(os.environ["OI_MOMENTUM_DIR"])
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     account_files.refuse_bare_layout(root)             # personal files left at the bare root: no start (A2, L2)
     #: THE STORE IS NEVER SEEDED IN SERVICE (timeframe mandate §5, lot 6): Momentum's v1–v6 are in it already
     log.info("strategy store at %s", root / store.ROOT_NAME)

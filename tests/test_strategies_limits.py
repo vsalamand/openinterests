@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import plans, risk, scan, testnet
+from openinterests.research.momentum_breakout import plans, scan, testnet
+from openinterests.account import risk
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import limits, momentum
 

@@ -34,7 +34,7 @@ from openinterests.research.machine.execution import (ExecutionRefusal,  # noqa:
                                                       Executor, Journal)
 from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
 from openinterests.research.machine.wiring import Wiring  # noqa: E402
-from openinterests.research.momentum_breakout import account_files  # noqa: E402
+from openinterests.account import files as account_files  # noqa: E402
 from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
 from openinterests.research.momentum_breakout import network  # noqa: E402
 from openinterests.research.momentum_breakout import telegram as tg  # noqa: E402

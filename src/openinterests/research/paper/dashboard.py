@@ -805,7 +805,7 @@ def render(snap, ctx) -> dict:
         fichiers[f"trade-{s['n']}.html"] = page_trade(s, snap, ctx)
     if ctx.get("momentum"):
         from ..momentum_breakout import pages as mb
-        from ..momentum_breakout import profile
+        from openinterests.account import profile
         root = (ctx.get("momentum_live") or {}).get("root")
         for f in ctx["momentum"]:
             #: the plan read with the profile: its risk said as a share of the allocated capital (2026-10-13)

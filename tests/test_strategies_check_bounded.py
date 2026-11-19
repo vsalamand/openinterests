@@ -45,7 +45,7 @@ def test_a_check_never_reads_a_strategy_its_account_may_not(tmp_path, monkeypatc
     strategy lent its production, an id that does not exist none. An id the account may not read is no id."""
     import json
     from openinterests.account import request as R
-    from openinterests.research.momentum_breakout import account_files as af
+    from openinterests.account import files as af
     from openinterests.research.strategies import starting, store
     from tests.test_account_routes import SIMPLE
     se = _editor()

@@ -88,7 +88,8 @@ def test_positions_lists_a_recommendation_s_position_on_the_page_rendered_every_
     assert re.findall(r'data-coin="([^"]+)" data-kind="held"', files["portfolio/index.html"]) == ["COINB"]
     #: and Markets says it on its market's row (arbitrages G, L): the account's part's words, the page everybody's — its
     #: rows open their asset's page, its trade followed there (plan A3, lot 2)
-    from openinterests.research.momentum_breakout import account_files, pages
+    from openinterests.account import files as account_files
+    from openinterests.research.momentum_breakout import pages
     with account_files.account(account_files.configured(s.tn.sc.root)):
         assert pages.account_part(s.tn.sc.root, s.tn.sc.approval)["markets"]["states"].get("COINB") == "Long"
     assert '"COINB":{' in files["markets/index.html"]

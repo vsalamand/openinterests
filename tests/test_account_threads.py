@@ -14,7 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from openinterests.research.machine.l4 import registry
-from openinterests.research.momentum_breakout import account_files as af, chart, trades, web_decide as W
+from openinterests.account import files as af
+from openinterests.research.momentum_breakout import chart, trades, web_decide as W
 from tests.conftest import SCENE_ACCOUNT
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -166,7 +167,7 @@ def test_an_unnamed_account_is_never_taken_for_a_missing_window(tmp_path, caplog
     """A card's window read with no account named is a bug, never « no window »: it is raised, and said in the
     journal wherever a reader would have swallowed it."""
     from openinterests.research.machine.l4.reponse import Repondeur
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
 
     def window(_proposition):
         raise af.NoAccount("no account named")

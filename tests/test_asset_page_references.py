@@ -13,7 +13,7 @@ import json
 import re
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import account_files as af
+from openinterests.account import files as af
 from tests.test_asset_page import _confirmed, kept_closed, scene
 from tests.test_parcours_common import pinned
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

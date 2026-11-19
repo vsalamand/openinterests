@@ -534,7 +534,7 @@ def test_an_undated_base_or_one_dated_ahead_gives_no_order(tmp_path, sdk_types, 
 def test_a_max_risk_set_after_the_capital_never_re_dates_it(tmp_path, sdk_types):
     """PORTFOLIO MANDATE §1.5: each setting its own date — a max risk saved (here dated ahead) leaves the capital's
     date, the one the send checks, as it was: the order leaves."""
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     s = RecTN(tmp_path)
     s.confirm()
     profile.write_risk(s.tn.sc.root, "pct", "100", at_ms=4070908800000)        # 2099

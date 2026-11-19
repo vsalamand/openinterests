@@ -2,7 +2,7 @@
 root — the scene's account (`tests/conftest.py`) unless a request, a render or a process names another."""
 from __future__ import annotations
 
-from openinterests.research.momentum_breakout import account_files
+from openinterests.account import files as account_files
 
 
 def mine(root, net=None):

@@ -9,7 +9,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import profile, profile_page, web_decide
+from openinterests.account import profile
+from openinterests.research.momentum_breakout import profile_page, web_decide
 from tests.test_asset_page import browser  # noqa: F401 — the fixture
 
 T = 1_794_300_000_000

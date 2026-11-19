@@ -13,7 +13,8 @@ from __future__ import annotations
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import margin as mg, profile
+from openinterests.research.momentum_breakout import margin as mg
+from openinterests.account import profile
 from openinterests.orders import quotes
 from openinterests.orders import sizing
 from tests.test_asset_page import scene

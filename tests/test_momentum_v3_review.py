@@ -7,8 +7,8 @@ from __future__ import annotations
 import copy
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import (plans, record, risk, targets,
-                                                      telegram as tg)
+from openinterests.research.momentum_breakout import plans, record, targets, telegram as tg
+from openinterests.account import risk
 from tests.momentum_v3_example import v3_fiche
 from tests.test_momentum_targets import DECISION, STRUCTURE, history
 

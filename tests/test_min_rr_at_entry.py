@@ -246,7 +246,7 @@ def test_testnet_s_refusal_and_the_send_check_say_it():
 
 def test_the_quote_is_refused_at_its_exact_limit_and_a_confirmed_one_is_not_sendable(tmp_path):
     from tests.profile_scene import set_profile
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     set_profile(tmp_path, "10000")
     kw = dict(book="3.45", sz_decimals=0, free="100000", max_leverage=10)
     q, why = quotes.quote(profile.attach(tmp_path, view(None)), limit_px="3.5333", **kw)

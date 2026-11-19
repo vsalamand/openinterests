@@ -72,7 +72,7 @@ def trader(root) -> "str | None":
     """The account whose trader and strategies this service holds, lower-cased — none without a trader (`no_trader`)."""
     if no_trader():
         return None
-    from openinterests.research.momentum_breakout.account_files import configured
+    from .files import configured
     got = configured(root)
     return got.lower() if isinstance(got, str) and got else None
 
@@ -89,7 +89,7 @@ def ask(headers, root, kind: str) -> "tuple[str | None, int | None]":
     request was forwarded in another mode than this service's, or comes from a page drawn for another account."""
     if kind not in (MARKET, OWN, TRADER):
         raise ValueError(f"no such kind of route: {kind!r}")
-    from openinterests.research.momentum_breakout.account_files import configured
+    from .files import configured
     said = headers.get(MODE_HEADER) if hasattr(headers, "get") else None
     if said is not None and said != mode():
         return None, 409

@@ -22,7 +22,7 @@ def test_one_rule_for_a_typed_number(typed_, read):
 
 def test_the_ticket_reads_a_decimal_comma_in_its_prices_and_its_risk(tmp_path):
     from openinterests.research import manual
-    from openinterests.research.momentum_breakout import account_files as af
+    from openinterests.account import files as af
     assert manual.read_price("6,94") == D("6.94") and manual.read_price("$76,541") == D("76541")
     assert manual.read_price("6,940") is None and manual.read_price("76,541") is None
     with af.account("0x" + "b7" * 20):
@@ -31,7 +31,8 @@ def test_the_ticket_reads_a_decimal_comma_in_its_prices_and_its_risk(tmp_path):
 
 
 def test_the_profile_and_markets_read_a_decimal_comma_and_refuse_a_guess(tmp_path):
-    from openinterests.research.momentum_breakout import account_files as af, columns, profile
+    from openinterests.account import files as af, profile
+    from openinterests.research.momentum_breakout import columns
     with af.account("0x" + "b7" * 20):
         assert profile.write_risk(tmp_path, "usd", "0,40", at_ms=1)["risk"]["value"] == "0.40"   # never $40
         assert profile.write_max_drawdown(tmp_path, "12,5", at_ms=1)["max_drawdown_pct"] == "12.5"

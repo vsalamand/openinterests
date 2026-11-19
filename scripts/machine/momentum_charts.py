@@ -33,7 +33,7 @@ def main(environ=None, *, clock=time.time, render=None) -> int:
     except PilotRefusal as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     #: A CARD'S PICTURE READS ITS TRADE'S EVENTS, THE TRADER'S ACCOUNT'S (plan A2, lot L2)
     with account_files.acting(environ["OI_MOMENTUM_DIR"]):
         out = chart.refresh_pictures(environ["OI_MOMENTUM_DIR"], now_ms=int(clock() * 1000), clock=clock,

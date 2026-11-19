@@ -40,7 +40,7 @@ def reason(idea: dict) -> str:
 
 def _states(root) -> dict:
     """What Markets says each market holds (« Long », « Short », « Pending »), as the minute's render wrote it."""
-    from openinterests.research.momentum_breakout.account_files import MARKET_STATES, mine, nobody, signs
+    from openinterests.account.files import MARKET_STATES, mine, nobody, signs
     if nobody():                                        # nobody's page: none (plan A3, lot 2)
         return {}
     if signs(root):                                     # a signed session's: none of the trader's render
@@ -171,7 +171,7 @@ def page(root, *, now_ms: int) -> str:
     not trade —; in their place « You follow no strategy » with none followed, « No ideas match » and
     « Clear filters » when the filters leave nothing (§3.6); « Browse Library » when no idea is live. Written
     unfiltered: the script applies the filters at once."""
-    from openinterests.research.momentum_breakout.account_files import nobody
+    from openinterests.account.files import nobody
     got = read(root, now_ms)
     #: NOBODY'S PAGE (plan A3, lot 2): its columns blurred and inert until the account's part is in place
     wait = ' class="oi-part" aria-busy="true" inert' if nobody() else ""

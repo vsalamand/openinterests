@@ -280,7 +280,7 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
     each signed in this browser, no wallet signature —, the position shown with its stop and Target as they rest; then
     « Close position », its review, its reduce-only close until flat; the ticket back."""
     from openinterests.research import manual
-    from openinterests.research.momentum_breakout import account_files as af
+    from openinterests.account import files as af
     from tests.profile_scene import set_profile
     with af.account(B):
         set_profile(stack.root, "10000", risk=("usd", "1"))
@@ -339,7 +339,7 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
 def _trading(stack, browser, width, draft):
     """Lot L3's journeys: the account's risk and its draft, the page opened, trading enabled (its first action done)."""
     from openinterests.research import manual
-    from openinterests.research.momentum_breakout import account_files as af
+    from openinterests.account import files as af
     from tests.profile_scene import set_profile
     with af.account(B):
         set_profile(stack.root, "10000", risk=("usd", "1"))

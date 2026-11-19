@@ -12,7 +12,8 @@ from openinterests.research import manual
 from openinterests.research import recommendations as recs
 from openinterests.research import recommendations_telegram as rt
 from openinterests.research.machine.l4.approved_order import millisecondes
-from openinterests.research.momentum_breakout import profile, trader
+from openinterests.account import profile
+from openinterests.research.momentum_breakout import trader
 from tests.profile_scene import set_profile
 from tests.account_scene import mine
 

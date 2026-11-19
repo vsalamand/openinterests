@@ -1227,7 +1227,7 @@ class CardDrawer:
         """`then(why)` runs under the lock once the drawing ended — `why` None, or why it failed —, both IN THE
         CONTEXT IT WAS DEFERRED FROM: the account whose card it is (plan A2, lot L2), never the worker's none."""
         import threading
-        from .account_files import carried
+        from openinterests.account.files import carried
         if self._thread is None:
             self._thread = threading.Thread(target=self._run, name="card-drawer", daemon=True)
             self._thread.start()

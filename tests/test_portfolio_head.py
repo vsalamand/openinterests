@@ -83,7 +83,8 @@ def test_money_reads_as_hyperliquid_s():
 
 
 def test_the_live_render_s_portfolio_carries_the_head(tmp_path, monkeypatch):
-    from openinterests.research.momentum_breakout import account_history, pages
+    from openinterests.account import history as account_history
+    from openinterests.research.momentum_breakout import pages
     monkeypatch.setattr(account_history, "portfolio", lambda *a, **k: _portfolio())
     monkeypatch.setattr(pages, "trader_account", lambda root: "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7")
     files = pages.render_live(tmp_path, [], rendered_ms=NOW)

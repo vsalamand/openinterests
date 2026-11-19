@@ -186,7 +186,7 @@ class Served:
                 if m:
                     q = dict(x.split("=") for x in u.query.split("&") if x)
                     #: AS THE DESK'S ROUTE SERVES IT (plan A3, lot 3): for nobody, its account's part the view's
-                    from openinterests.research.momentum_breakout import account_files as _af
+                    from openinterests.account import files as _af
                     with _af.common():
                         page = desk.asset_page(m.group(1), q.get("from"), q.get("trade"), q.get("idea"), q.get("closed"))
                     return self._send(200, page, "text/html")
@@ -199,7 +199,8 @@ class Served:
                 if u.path == "/api/markets/facts":
                     return self._send(200, desk.markets_facts())
                 if u.path == "/api/account/part":                   # a common page's account part, as the desk's route
-                    from openinterests.research.momentum_breakout import account_files as _af, pages as _pg
+                    from openinterests.account import files as _af
+                    from openinterests.research.momentum_breakout import pages as _pg
                     from tests.conftest import SCENE_ACCOUNT
                     with _af.account(_af.configured(s.root) or SCENE_ACCOUNT):
                         return self._send(200, _pg.account_part(s.root, getattr(desk.service, "_approval_dir", None)))
@@ -879,7 +880,8 @@ def kept_closed(s, *, risk="250", net_usd=None, r_net=None) -> int:
     """THE SCENE'S CLOSED TRADE AS PORTFOLIO KEEPS IT (D2, 2026-11-13): the account's fills — 250 AVAX bought at
     10.2, sold at 11.99 — and the minute's render's match of the app's record; its close instant."""
     from openinterests.research.machine.l4 import registry
-    from openinterests.research.momentum_breakout import account_history, network, trader, trades
+    from openinterests.account import history as account_history
+    from openinterests.research.momentum_breakout import network, trader, trades
     line = next(l for l in registry.read(trader.paths(s.root)["trades"])["lines"] if l.get("event") == "closed")
     at = int(line["at_ms"])
     folder = account_history.folder(s.root, network.current())

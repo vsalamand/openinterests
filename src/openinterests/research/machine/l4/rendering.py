@@ -302,7 +302,7 @@ def texte_initial(proposee, *, maintenant=None, prix=None, fenetre=None) -> str:
         vue = _vue(proposee)
         if fenetre is not None:
             #: the plan read with the profile: its 1R as a share of the allocated capital (2026-10-13)
-            from ...momentum_breakout.profile import share_text
+            from openinterests.account.profile import share_text
             vue = {**vue, "share": share_text(fenetre, vue["risk_ref_usd"])}
         return _borne(momentum.card_view(vue, momentum.number_of(proposee), price=prix))
     if _papier(proposee):

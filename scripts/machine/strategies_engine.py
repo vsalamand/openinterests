@@ -44,7 +44,7 @@ def main(argv=None, environ=None, **seams) -> int:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     root = environ["OI_MOMENTUM_DIR"]
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     #: THE ENGINE SIZES ON THE TRADER'S ACCOUNT'S PROFILE, ITS EVENTS WITH IT (plan A2, lot L2)
     with account_files.acting(root):
         return _main(root, argv, environ, clock, seams)

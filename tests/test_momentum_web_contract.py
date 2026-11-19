@@ -199,7 +199,8 @@ PORTFOLIO_STATES = ("portfolio-risk", "portfolio-risk-set", "portfolio-settings"
 
 
 def portfolio_states(base) -> dict:
-    from openinterests.research.momentum_breakout import portfolio_page, profile, profile_page
+    from openinterests.research.momentum_breakout import portfolio_page, profile_page
+    from openinterests.account import profile
     r = base / "portfolio"
     r.mkdir(exist_ok=True)
     with portfolio_page.given(VALUE=D("964.96")), ui.account("0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", 3):

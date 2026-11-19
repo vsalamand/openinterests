@@ -349,7 +349,8 @@ def test_a_hip3_trade_is_collected_kept_rebuilt_and_opened_like_any_other(tmp_pa
     (« xyz:NVDA »); here, such fills kept as Portfolio keeps them: the Journal's line names xyz:GOLD and opens its page,
     whose History shows the same trade — prefix, figures and R from the app's record."""
     import json
-    from openinterests.research.momentum_breakout import account_history, history_figures as hf, network
+    from openinterests.account import history as account_history
+    from openinterests.research.momentum_breakout import history_figures as hf, network
     from openinterests.market import capture
     from tests.test_asset_page import scene
     s = scene(tmp_path)

@@ -57,8 +57,8 @@ from openinterests.account.routes import ME_PATH, POSTS as ACCOUNT_POSTS
 from openinterests.orders.relay import AGENT_PATH, GETS as ORDER_GETS, NOSTOP_PATH, POSTS as ORDER_POSTS, PREPARED_PATH
 from openinterests.orders.relay import NotShown
 from openinterests.orders.relay import REGISTER_PATH as ORDER_REGISTER_PATH
-from openinterests.research.momentum_breakout import account_files
-from openinterests.research.momentum_breakout.account_files import mine
+from openinterests.account import files as account_files
+from openinterests.account.files import mine
 
 
 def _said() -> str:
@@ -927,7 +927,8 @@ class Desk:
         """THE PREPARATION'S FIGURES, its record's (`manual.build`) at `price`: RR, Risk — the effective risk, size ×
         |entry − stop| (§1.2) —, At the stops after, Size, Leverage; or why there is no size."""
         from openinterests.research import recommendations as recs
-        from . import margin as mg, profile, testnet as tn, ui
+        from openinterests.research.momentum_breakout import margin as mg, testnet as tn, ui
+        from openinterests.account import profile
         from openinterests.orders import sizing
         plan = profile.attach(self.service._momentum, recs.as_plan(m))
         short, stop = m["direction"] == "short", Decimal(m["stop"])
@@ -1112,7 +1113,7 @@ class Desk:
         among them, said by the block's button —, nothing kept."""
         import uuid
         from openinterests.research import recommendations as recs, recommendations_telegram as rt
-        from openinterests.research.momentum_breakout import profile
+        from openinterests.account import profile
         from openinterests.orders import quotes
         root = Path(self.service._momentum)
         now_ms = int(self.clock() * 1000)
@@ -1326,7 +1327,8 @@ class Desk:
         « Stop triggered » makes too) as the request already holds them, never read for this figure alone; its funding Hyperliquid's `cumFunding.sinceOpen` (`testnet.provisional`).
         Its opening not among them, or no record of ours: {} — « unknown », never a figure made up."""
         from openinterests.orders import journal
-        from . import account_history, market, testnet
+        from openinterests.account import history as account_history
+        from openinterests.research.momentum_breakout import market, testnet
         from openinterests.orders import sizing
         cloid = opened.get("cloid") or (opened.get("cloids") or {}).get("entry")
         if not cloid or not opened.get("at"):
@@ -1472,7 +1474,8 @@ class Desk:
         """`entry_still`'s checks: `(why, again)` — `again` when a quote of now may be shown instead (`entry_press`):
         the figures no longer the ticket's or no longer sendable as they are; never an idea ended, a market not traded
         or a read failed."""
-        from openinterests.research.momentum_breakout import candles as cd, idea_dead, network, profile
+        from openinterests.research.momentum_breakout import candles as cd, idea_dead, network
+        from openinterests.account import profile
         from openinterests.orders import quotes
         plan, why = self.entry_plan(coin, quote_id)
         if plan is None:
@@ -1776,7 +1779,8 @@ class Desk:
         minute's render says of each market, the asset's state; None for an address that names no market. FOR NOBODY
         (plan A3, lot 3; `account_files.nobody`, the route's own pass): the market's alone — the same bytes for every
         account and a visitor —, its account's part read by the page (`/api/asset/view`, `/api/asset/pane`)."""
-        from . import account_files, profile, ui
+        from openinterests.account import files as account_files, profile
+        from openinterests.research.momentum_breakout import ui
         root = Path(self.service._momentum)
         coin = self.coin_of(slug)
         if coin is None:
@@ -2287,7 +2291,8 @@ class Desk:
         """The view below, drawn as the account's page draws itself (plan A3, lot 3: the page for nobody takes its ticket,
         tabs and ideas from it at its opening): within the account and its risk steps — the ticket's « Set my risk »,
         the chip's dot — as `asset_page`."""
-        from . import profile, ui
+        from openinterests.account import profile
+        from openinterests.research.momentum_breakout import ui
         with ui.account(self._account(), profile.risk_steps(Path(self.service._momentum))):
             return self._asset_view(coin, closed=closed, trade=trade, idea=idea, ideas=ideas, listing=listing)
 
@@ -2568,7 +2573,7 @@ class Desk:
         """What this trade's price is judged on: its plan with the Profile, the contract's size decimals, the price
         it has now — the one set on its page, else its rule's (C's and A's limit, B's cap); or why not."""
         from openinterests.research import recommendations as recs
-        from . import profile
+        from openinterests.account import profile
         got = self._wait_circuit(f)
         if isinstance(got, str):
             return got[:1].upper() + got[1:] + "."
@@ -2645,7 +2650,8 @@ class Desk:
         from openinterests.research import recommendations as recs
         from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
         from openinterests.orders import entry_rr
-        from openinterests.research.momentum_breakout import margin as mg, profile, testnet as tn, trade_view, ui
+        from openinterests.research.momentum_breakout import margin as mg, testnet as tn, trade_view, ui
+        from openinterests.account import profile
         from openinterests.orders import sizing
         short, stop = raw["direction"] == "short", Decimal(str(raw["stop"]))
         px = representable_price(float(Decimal(str(o["price"]))), side=SELL if short else BUY, sz_decimals=szd,
@@ -3614,7 +3620,7 @@ class Desk:
     def set_allocated(self, amount) -> tuple:
         """PROFILE › CAPITAL AND RISK (capital profile mandate, lot 1): the allocated capital, a positive amount,
         written to `profile.json` and nowhere else — no order, no plan, no size reads it."""
-        from . import profile
+        from openinterests.account import profile
         try:
             doc = profile.write_profile(self.service._momentum, "" if amount is None else amount,
                                         at_ms=int(self.clock() * 1000))
@@ -3625,7 +3631,7 @@ class Desk:
     def set_risk(self, mode, value) -> tuple:
         """THE MAX RISK PER TRADE (Vincent, 2026-10-12): `usd` a positive amount, `pct` within (0, 100] of the
         allocated capital — written to `profile.json`; the next quote reads it."""
-        from . import profile
+        from openinterests.account import profile
         try:
             doc = profile.write_risk(self.service._momentum, str(mode or ""), "" if value is None else value,
                                      at_ms=int(self.clock() * 1000))
@@ -3636,7 +3642,7 @@ class Desk:
     def set_drawdown(self, value) -> tuple:
         """THE TOLERATED DRAWDOWN (Portfolio mandate rev. 3 §1.5): a percentage within (0, 100] of the trading capital,
         written to `profile.json`; the next quote reads it."""
-        from . import profile
+        from openinterests.account import profile
         try:
             doc = profile.write_max_drawdown(self.service._momentum, "" if value is None else value,
                                              at_ms=int(self.clock() * 1000))
@@ -3928,7 +3934,7 @@ def _handler(desk: Desk):
                     log.exception("web account part")
                     return self._send(500, {"say": f"Unreadable ({type(exc).__name__})."})
             if url.path == STEPS_PATH:
-                from . import profile
+                from openinterests.account import profile
                 return self._send(200, {"ok": True, "steps": profile.risk_steps(Path(desk.service._momentum))})
             if url.path == WARM_PATH:
                 #: THE PAGES KEEP THE PRICES WARM WHILE BROWSED: a background read at most every few seconds

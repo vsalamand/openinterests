@@ -62,7 +62,7 @@ def main(environ=None, *, transport=None, clock=None, pictures=None) -> int:
             chat = int(environ["OI_TG_CHAT_AGENT"])
         except ValueError:
             raise PilotRefusal("OI_TG_CHAT_AGENT is not a chat id") from None
-        from openinterests.research.momentum_breakout import account_files
+        from openinterests.account import files as account_files
         try:
             operator = account_files.operator(environ["OI_MOMENTUM_DIR"])
         except ValueError as exc:

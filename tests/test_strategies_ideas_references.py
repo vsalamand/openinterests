@@ -17,14 +17,15 @@ HERE = Path(__file__).parent / "fixtures" / "strategies_ideas" / "web"
 
 def part(root) -> dict:
     """THE SCENE'S ACCOUNT PART (plan A3, lot 2), as the desk answers it — no chip: these references named no account."""
-    from openinterests.research.momentum_breakout import account_files, pages as mpages
+    from openinterests.account import files as account_files
+    from openinterests.research.momentum_breakout import pages as mpages
     from tests.conftest import SCENE_ACCOUNT
     with account_files.account(account_files.configured(root) or SCENE_ACCOUNT):
         return dict(mpages.account_part(root, None), account=None, chip="", steps=None)
 
 
 def states(tmp_path, parts=None) -> dict:
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     from openinterests.research.strategies import playbook
     from tests.conftest import SCENE_ACCOUNT
     day = pages.render(real_day(tmp_path / "day"), now_ms=NOW)

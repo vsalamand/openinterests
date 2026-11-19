@@ -94,7 +94,7 @@ def _named_by_the_run(monkeypatch):
     """The account each step of the run names: the ideas' recap and the recommendations' notifier, both replaced."""
     from openinterests.research import ideas
     from openinterests.research import recommendations_telegram as rt
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     seen = []
     monkeypatch.setattr(ideas, "notify", lambda *a, **kw: seen.append(("ideas", account_files.named())) or [])
 

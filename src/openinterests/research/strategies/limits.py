@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from openinterests.research.momentum_breakout import plans, risk, scan
+from openinterests.research.momentum_breakout import plans, scan
+from openinterests.account import risk
 
 D = Decimal
 #: field → (the limit executed today, how it applies); the exposure caps only alert. NO RISK PER PLAN HERE

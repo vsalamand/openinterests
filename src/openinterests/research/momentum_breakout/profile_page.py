@@ -17,8 +17,8 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from . import ui
-from .account_files import mine
-from .profile import max_usd
+from openinterests.account.files import mine
+from openinterests.account.profile import max_usd
 
 D = Decimal
 HREF = "/portfolio/risk"
@@ -122,7 +122,7 @@ def telegram_s(root, address) -> bool:
     recaps leave, so the only one with a Notifications page. Any other has none (mandate §2, « aucune notification aux
     utilisateurs », decided on 2026-11-16; UX-B1 mockup 12, no such row). `operator.json` unreadable or naming no
     address: nobody's — said in the journal, never the configured account's in its place."""
-    from .account_files import operator
+    from openinterests.account.files import operator
     try:
         return bool(address) and operator(root) == str(address).lower()
     except ValueError:
@@ -137,7 +137,7 @@ def account_settings(root, *, address, session: "dict | None" = None) -> str:
     another account's without the Notifications row. Notifications' own page stays the minute's, the trader's
     (`strategies.notifications_page`: no page of the order path imports the strategies package) until the Testnet
     switch's lot B serves it by session."""
-    from . import profile
+    from openinterests.account import profile
     theirs = telegram_s(root, address)
     with ui.account(address, profile.risk_steps(root)):
         return settings_page(address=address, notifications=theirs, session=session)
@@ -169,7 +169,7 @@ def size_example(root, *, now_ms: int) -> "dict | None":
     trade (`profile.manual_budget`, `sizing.size_at`, one function): the value the max loss at the stop allows, the
     value whose usual daily move is the targeted one (`profile.daily_target`), the trading capital — the position the
     smallest. None without a max loss or a volatility read: no example invented."""
-    from . import profile
+    from openinterests.account import profile
     from openinterests.orders import sizing
     budget, _why = profile.manual_budget(root)
     try:
@@ -218,7 +218,7 @@ def risk_rows(*, alloc, dd, risk, account, free=None, example=None) -> str:
     """A PHONE'S RISK (framing 61, N2): the trading capital, the account's value beside it, the max drawdown and its
     daily move, the max loss per trade — each setting reopening its question; then what a stop hit loses and the BTC
     example's position. « — » for a setting not set or a value not read."""
-    from . import profile
+    from openinterests.account import profile
     target = profile.daily_target(alloc, dd) if alloc is not None and dd is not None else None
     loss = _loss_of(risk, alloc)
 
@@ -246,7 +246,7 @@ def risk_cards(*, alloc, dd, risk, account, free=None, example=None) -> str:
     value and the free margin, « Available to trade » as Portfolio says it, said in amber when the capital is above the account; the max
     drawdown, the targeted daily move of a position, never a limit of the account; the max loss per trade, what a stop
     hit loses — then the size of a trade, the BTC example: the smaller of what each allows."""
-    from . import profile
+    from openinterests.account import profile
     target = profile.daily_target(alloc, dd) if alloc is not None and dd is not None else None
     loss = _loss_of(risk, alloc)
 
@@ -414,7 +414,8 @@ def now(root, which: str, *, address, now_ms: int, session: "dict | None" = None
     account's own (`account_settings`)."""
     if which == "settings":
         return account_settings(root, address=address, session=session)
-    from . import account_history, network, portfolio_page as pf, profile
+    from openinterests.account import history as account_history, profile
+    from openinterests.research.momentum_breakout import network, portfolio_page as pf
     try:
         got = account_history.portfolio(root, network.current(), None, now_ms=now_ms)
         value = pf._points(got["periods"]["week"]["accountValueHistory"])[-1][1] if got and pf._known(got, now_ms) else None
@@ -445,7 +446,8 @@ def free_margin(root, *, now_ms: int) -> "D | None":
 
 def render(root, *, address, strategy_dexes, now_ms: int) -> dict:
     """Risk and Set my risk at their addresses, for the every-minute render; the former address sending on; Settings."""
-    from . import portfolio_page, profile
+    from openinterests.research.momentum_breakout import portfolio_page
+    from openinterests.account import profile
     p = profile.read_profile(root)
     alloc = D(str(p["allocated_usd"])) if p else None
     figures = dict(alloc=alloc, dd=profile.read_max_drawdown(root), risk=profile.read_risk(root),

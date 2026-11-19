@@ -231,7 +231,7 @@ def test_two_saves_at_once_on_the_same_version_one_wins_never_both(tmp_path, mon
     check and the second erases the first. With it, exactly one is kept, the other refused."""
     import threading
     import time as _time
-    from openinterests.research.momentum_breakout import profile
+    from openinterests.account import profile
     columns.save_scope(tmp_path, CRYPTO_BIG, at_ms=1)
     v = columns.load(tmp_path)["scope_v"]
     slow = profile._atomic

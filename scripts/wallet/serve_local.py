@@ -68,7 +68,8 @@ def refuse_machine() -> None:
 def prepare(data: Path, origin: str) -> Path:
     """The scratch folder, emptied, the synthetic day in it and its pages rendered; returns the site's folder."""
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout import account_files, columns, network, ui
+    from openinterests.account import files as account_files
+    from openinterests.research.momentum_breakout import columns, network, ui
     from openinterests.research.strategies import pages as spages
     from tests.test_strategies_ideas_page import NOW, real_day
     if data.exists():
@@ -99,7 +100,7 @@ def trading_desk(data: Path, coin: "str | None" = None):
     served beside AVAX's (Markets' capture is Mainnet's: no HIP-3 market of both networks has a book on Testnet)."""
     from openinterests.market import capture
     from openinterests.orders import relay
-    from openinterests.research.momentum_breakout import account_files
+    from openinterests.account import files as account_files
     from tests.momentum_testnet_double import ACCOUNT
     from tests.test_asset_page import scene
     with account_files.account(ACCOUNT):

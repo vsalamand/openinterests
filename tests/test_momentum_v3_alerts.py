@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import plans, risk, telegram as tg
+from openinterests.research.momentum_breakout import plans, telegram as tg
+from openinterests.account import risk
 from tests.momentum_v3_example import PID, v3_fiche
 from tests.test_momentum_v3_flow import scene
 
