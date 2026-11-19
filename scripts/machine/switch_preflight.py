@@ -13,8 +13,10 @@ The preconditions, each said `ok` or `REFUSED`:
   1. operator   the address deploy/session/operator.json names is the trader's account (its history is his, lot P2), and
                 an operator file already on the VPS names the same one;
   2. flat       no position and no open order on any perp dex of Hyperliquid Testnet (Hyperliquid's own and HIP-3);
-  3. unified    the account in unified mode (`userAbstraction` « unifiedAccount »): standard accounts are excluded at the
-                opening (lot L7 reduced; Vincent, 2026-11-18) — Vincent switches it himself in Hyperliquid's app;
+  3. mode       the account's mode (`userAbstraction`) one the relay's free margin reads: unified (« unifiedAccount »,
+                its spot USDC) or standard (« disabled », « default », its perps `withdrawable`). His existing account is
+                served as it is, never switched (Vincent, 2026-11-19); portfolio margin, DEX abstraction or a mode
+                unread or unknown is refused;
   4. agent      a named agent slot for `openinterests`: ours already listed (an approval under the same name replaces
                 it), or fewer named agents alive than Hyperliquid's limit;
   5. backup     an archive of the state (`state_backup.py archive`), made within the last two hours, that restores;
@@ -122,12 +124,18 @@ def check_flat(address: str, info) -> str:
     return f"no position, no open order on {len(dexes)} perp dex(es)"
 
 
-def check_unified(address: str, info) -> str:
+#: THE ACCOUNT MODES SERVED, AS `userAbstraction` NAMES THEM: those `orders/relay.py` `free()` reads its free margin in
+#: (unified: the spot USDC; standard: the perps `withdrawable`). Any other — portfolio margin, DEX abstraction, a value
+#: unknown — is refused: an unknown mode is never accepted.
+SERVED_MODES = {"unifiedAccount": "unified", "disabled": "standard", "default": "standard"}
+
+
+def check_mode(address: str, info) -> str:
     mode = info({"type": "userAbstraction", "user": address})
-    if mode != "unifiedAccount":
-        raise Refused(f"the account's mode reads {mode!r}: Vincent switches it to unified in Hyperliquid Testnet's app "
-                      "(standard accounts are excluded at the opening)")
-    return "unifiedAccount"
+    if not isinstance(mode, str) or mode not in SERVED_MODES:
+        raise Refused(f"the account's mode reads {mode!r}: only unified or standard is served "
+                      "(portfolio margin, DEX abstraction or an unknown mode is not); nothing changes it automatically")
+    return f"{SERVED_MODES[mode]} ({mode}), served as it is"
 
 
 def check_agent(address: str, info, now_ms: int) -> str:
@@ -201,7 +209,7 @@ def check_settings(settings: dict, network: "str | None", port: "str | None") ->
     return f"session, no trader; app {app}, signer {own} on 127.0.0.1:{port}; trading on {network}"
 
 
-CHECKS = ("operator", "flat", "unified", "agent", "backup", "desk", "settings")
+CHECKS = ("operator", "flat", "mode", "agent", "backup", "desk", "settings")
 
 
 class Refused(Exception):
@@ -245,7 +253,7 @@ def main(argv=None, *, info=public_info, clock=time.time) -> int:
     return run([(name, check) for name, check in [
         ("operator", lambda: check_operator(address, o.root)),
         ("flat", lambda: check_flat(address, info)),
-        ("unified", lambda: check_unified(address, info)),
+        ("mode", lambda: check_mode(address, info)),
         ("agent", lambda: check_agent(address, info, int(clock() * 1000))),
         ("backup", lambda: check_backup(o.backup, clock())),
         ("desk", lambda: check_desk(python)),

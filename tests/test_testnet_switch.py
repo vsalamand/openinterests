@@ -140,7 +140,8 @@ def test_the_signer_refuses_to_start_without_trading_or_on_another_port(monkeypa
 # -- the preflight ------------------------------------------------------------------------------------------------------
 
 class Info:
-    """Hyperliquid Testnet's public `/info`, as the account reads: flat, unified, one named agent of the trader's."""
+    """Hyperliquid Testnet's public `/info`, as the account reads: flat, unified (standard reads as well), one named agent of
+    the trader's."""
 
     def __init__(self, **over):
         self.dexes = over.get("dexes", [None, {"name": "xyz"}])
@@ -200,11 +201,19 @@ def test_an_unread_agent_list_is_refused(agents):
         P.check_agent(ADDRESS, Info(agents=agents), NOW_MS)
 
 
-def test_unified_only():
-    assert P.check_unified(ADDRESS, Info()) == "unifiedAccount"
-    for mode in ("disabled", "default", "portfolioMargin", None):
-        with pytest.raises(P.Refused):
-            P.check_unified(ADDRESS, Info(mode=mode))
+@pytest.mark.parametrize("mode", ["unifiedAccount", "disabled", "default"])
+def test_a_standard_or_unified_account_is_served_as_it_is(mode):
+    """His existing account, standard or unified, is never asked to change mode (Vincent, 2026-11-19): the relay's free
+    margin reads either; only the preflight's read of it, never a switch of it."""
+    info = Info(mode=mode)
+    assert mode in P.check_mode(ADDRESS, info)
+    assert info.asked == [{"type": "userAbstraction", "user": ADDRESS}]
+
+
+@pytest.mark.parametrize("mode", ["portfolioMargin", "dexAbstraction", None, "", "unknownMode", 0, {"mode": "default"}])
+def test_portfolio_margin_dex_abstraction_or_an_unread_mode_is_refused(mode):
+    with pytest.raises(P.Refused):
+        P.check_mode(ADDRESS, Info(mode=mode))
 
 
 def test_a_named_agent_slot():
@@ -282,9 +291,10 @@ def test_the_preflight_holds_only_when_every_precondition_does(tmp_path, monkeyp
     root = tmp_path / "state" / "momentum-breakout"
     argv = ["--backup", str(archive), "--root", str(root)]
     assert P.main(argv, info=Info()) == 0
-    assert P.main(argv, info=Info(mode="disabled")) == 1
+    assert P.main(argv, info=Info(mode="disabled")) == 0
+    assert P.main(argv, info=Info(mode="portfolioMargin")) == 1
     out = capsys.readouterr().out
-    assert "REFUSED  unified" in out and "no switch" in out
+    assert "ok       mode" in out and "REFUSED  mode" in out and "no switch" in out
     #: one check again: a position opened after the preflight
     assert P.main(argv + ["--only", "flat"], info=Info(positions={"": [("BTC", "1")]})) == 1
     assert P.main(argv + ["--only", "flat"], info=Info()) == 0
