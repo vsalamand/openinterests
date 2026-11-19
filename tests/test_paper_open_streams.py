@@ -10,9 +10,9 @@ import tracemalloc
 import pytest
 
 from openinterests.research.machine.l4 import registry
-from openinterests.research.paper import dashboard
+from openinterests.app import dashboard
 from openinterests.research.paper.model import driver_path
-from openinterests.research.paper.pilot import Pilot
+from openinterests.simulation.pilot import Pilot
 from openinterests.simulation import derive as dv
 from tests.paper_scene import ADRESSE, CHAT, JETON, Scene, closes_target
 from tests.test_paper_journeys import approve

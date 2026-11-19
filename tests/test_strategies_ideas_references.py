@@ -8,7 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from openinterests.research.strategies import pages
+from openinterests.app import strategy_pages as pages
 from tests.test_parcours_common import pinned, pinned_part
 from tests.test_strategies_ideas_page import NOW, real_day, scene
 
@@ -18,7 +18,7 @@ HERE = Path(__file__).parent / "fixtures" / "strategies_ideas" / "web"
 def part(root) -> dict:
     """THE SCENE'S ACCOUNT PART (plan A3, lot 2), as the desk answers it — no chip: these references named no account."""
     from openinterests.account import files as account_files
-    from openinterests.research.momentum_breakout import pages as mpages
+    from openinterests.app import pages as mpages
     from tests.conftest import SCENE_ACCOUNT
     with account_files.account(account_files.configured(root) or SCENE_ACCOUNT):
         return dict(mpages.account_part(root, None), account=None, chip="", steps=None)
@@ -26,7 +26,7 @@ def part(root) -> dict:
 
 def states(tmp_path, parts=None) -> dict:
     from openinterests.account import files as account_files
-    from openinterests.research.strategies import playbook
+    from openinterests.app import playbook
     from tests.conftest import SCENE_ACCOUNT
     day = pages.render(real_day(tmp_path / "day"), now_ms=NOW)
     empty = pages.render(scene(tmp_path / "empty", []), now_ms=NOW)

@@ -20,7 +20,7 @@ def test_the_card_s_risk_share_is_of_the_allocated_capital():
 
 
 def test_the_position_block_s_risk_line_is_a_share_of_the_allocated_capital():
-    from openinterests.research.momentum_breakout import web
+    from openinterests.app import web
     from tests.momentum_v3_example import v3_fiche
     f = v3_fiche()
     f["risk_budget"] = {"allocated_usd": "400"}
@@ -32,7 +32,7 @@ def test_the_position_block_s_risk_line_is_a_share_of_the_allocated_capital():
 
 
 def test_the_trade_again_sum_is_a_share_of_the_allocated_capital():
-    from openinterests.research.momentum_breakout import market
+    from openinterests.app import market_page as market
     from tests.momentum_v3_example import v3_fiche
     f = v3_fiche()
     f["risk_budget"] = {"allocated_usd": "400"}

@@ -10,7 +10,8 @@ from decimal import Decimal as D
 
 from openinterests.research import recommendations as recs
 from openinterests.research.machine.l4 import registry
-from openinterests.research.momentum_breakout import pages, trade_view, ui
+from openinterests.app import pages, ui
+from openinterests.research.momentum_breakout import trade_view
 from tests.test_prepared_entry_trigger_send import WaitTN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 
@@ -26,7 +27,7 @@ def a_wait(tmp_path, order=None):
 
 
 def desk(s):
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     return Desk(s.tn.sc.service, Sessions(s.tn.sc.root / "sessions.json", clock=lambda: s.tn.sc.t))
 
 
@@ -215,7 +216,7 @@ def test_a_s_card_says_its_exact_limit(tmp_path, sdk_types):
 
 def positions_of(s, *, book=True):
     from openinterests.orders import prepared
-    from openinterests.research.momentum_breakout import trades
+    from openinterests.app import trades
     root, approval, now = s.tn.sc.root, s.tn.sc.approval, s.tn.sc.t * 1000
     fiches = pages.wait_fiches(root, approval, now)
     orders = prepared.orders(root, approval, fiches)
@@ -225,7 +226,7 @@ def positions_of(s, *, book=True):
 
 
 def test_positions_lists_a_prepared_entry_under_orders_its_risk_if_filled_its_margin(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import trades
+    from openinterests.app import trades
     s = a_wait(tmp_path)
     authorised(s)
     orders, html = positions_of(s)
@@ -245,7 +246,7 @@ def test_a_desktop_s_open_orders_tab_its_value_entry_stop_target_risk_and_state(
     """The mockups validated by Vincent on 2026-11-10 (openinterests-reviews/53, § 4): an order in its own tab, its
     columns Value · Entry · Stop · Target · Risk · State."""
     import re
-    from openinterests.research.momentum_breakout import trades
+    from openinterests.app import trades
     s = a_wait(tmp_path)
     authorised(s)
     orders, html = positions_of(s)
@@ -363,7 +364,7 @@ def test_after_approve_this_trade_s_price_is_decided(tmp_path, sdk_types):
 
 def test_the_page_s_cancel_and_entry_sheet_reach_the_desk_over_http(tmp_path, sdk_types):
     import http.client
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     s = a_wait(tmp_path)
     server = W.serve(desk(s), 0)
 
@@ -424,7 +425,7 @@ def test_a_wait_filled_reads_as_its_position_on_its_page(tmp_path, sdk_types):
 
 def test_a_part_filled_is_listed_a_position_its_rest_a_pending_order(tmp_path, sdk_types):
     from openinterests.orders import prepared
-    from openinterests.research.momentum_breakout import trades
+    from openinterests.app import trades
     s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30", "rests_ms": 48 * 3_600_000})
     d, line = placed_c(s)
     s.tn.book.fill_part(line["cloid"], 4)
@@ -559,7 +560,7 @@ def test_a_prepared_page_or_one_choosing_its_entry_puts_its_trade_first_on_a_pho
 # -- the independent review of 54c1f15a (2026-10-20) ---------------------------------------------------------------------
 
 def test_a_stop_covering_part_of_the_size_shows_no_amount_for_the_whole(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import web
+    from openinterests.app import web
     s, d, line = part_filled(tmp_path)
     f = d._plan(s.w["id"])
     pos = web.position(f, D("3.45"))
@@ -618,7 +619,7 @@ def test_a_wait_cancelled_says_its_condition_in_the_past_on_its_page(tmp_path, s
 
 def test_the_chart_draws_the_plan_at_the_price_applied_before_approve(tmp_path, sdk_types):
     import re
-    from openinterests.research.momentum_breakout import market
+    from openinterests.app import market_page as market
     from openinterests.account import profile
     s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30"})
     d = desk(s)
@@ -634,7 +635,8 @@ def test_the_chart_draws_the_plan_at_the_price_applied_before_approve(tmp_path, 
 
 
 def test_the_page_moves_the_plan_s_line_and_box_on_the_price_applied():
-    from openinterests.research.momentum_breakout import chart, web
+    from openinterests.research.momentum_breakout import chart
+    from openinterests.app import web
     js = web.decide_js("Testnet", prepared=True)
     assert "if (s.plan_entry && window.oiPlanEntry) window.oiPlanEntry(+s.plan_entry);" in js
     assert "oiPlanEntry" not in web.decide_js("Testnet")                                # the immediate path's, untouched
@@ -642,7 +644,7 @@ def test_the_page_moves_the_plan_s_line_and_box_on_the_price_applied():
 
 
 def test_a_cancelled_wait_s_page_says_its_condition_at_once(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import web
+    from openinterests.app import web
     s = a_wait(tmp_path)
     d, _ = authorised(s)
     st = d.press(s.w["id"], "cancel")["state"]
@@ -671,7 +673,8 @@ def test_a_trigger_row_only_for_a_wait_none_once_triggered_none_on_the_immediate
 
 def test_b_s_chart_draws_no_target_before_its_fill_as_its_card_says_2r_from_the_fill(tmp_path, sdk_types):
     import re
-    from openinterests.research.momentum_breakout import chart, market
+    from openinterests.research.momentum_breakout import chart
+    from openinterests.app import market_page as market
     from openinterests.account import profile
     s = a_wait(tmp_path)
     now = s.tn.sc.t * 1000

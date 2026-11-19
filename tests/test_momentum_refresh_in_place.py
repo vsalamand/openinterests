@@ -4,7 +4,7 @@ Markets, Positions, the Journal, Performance and the Profile reloaded the whole 
 scroll lost. Each minute the page now reads its new version in the background and, only when it changed,
 swaps its content in place; a page whose content holds its own script (the Profile's sheets) still reloads,
 only when it changed. Nothing moves when nothing changed."""
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 
 JS = ui.LIVE_JS
 

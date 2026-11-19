@@ -15,7 +15,8 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import asset_page, idea_card, ui
+from openinterests.app import asset_page, ui
+from openinterests.research.momentum_breakout import idea_card
 from tests.test_ideas_use_plan import _idea
 
 

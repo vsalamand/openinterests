@@ -14,7 +14,8 @@ from __future__ import annotations
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import market, trade_view as tv, ui
+from openinterests.app import market_page as market, ui
+from openinterests.research.momentum_breakout import trade_view as tv
 
 NOW = 1791898800000
 BOOKS = [["binance-spot", "ZROUSDT"], ["coinbase", "ZRO-USD"]]
@@ -71,7 +72,7 @@ def test_the_tops_name_each_book_s_venue_and_pair(tmp_path):
 
 
 def test_the_decision_panel_waits_as_a_skeleton_never_a_sentence():
-    from openinterests.research.momentum_breakout import web
+    from openinterests.app import web
     panel = web.decision_panel({"plan_id": "p"})
     assert "Reading the decision" not in panel
     assert panel.startswith('<div class="decide" id="oidecide" data-plan="p"><div class="oi-sk blk btn" aria-busy="true">'
@@ -114,5 +115,5 @@ def test_a_price_the_server_lacks_waits_as_a_skeleton_one_it_has_is_shown():
 
 
 def test_a_closed_trade_s_head_still_has_no_price():
-    from openinterests.research.momentum_breakout import trades
+    from openinterests.app import trades
     assert "data-px" not in trades._head("ZRO", "journal.html")

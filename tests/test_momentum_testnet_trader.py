@@ -727,7 +727,8 @@ def test_the_process_refuses_to_start_without_its_account(tmp_path):
 
 def test_the_plan_page_shows_what_testnet_did_apart_from_the_mainnet_levels(tmp_path,
                                                                           sdk_types):
-    from openinterests.research.momentum_breakout import pages, testnet
+    from openinterests.app import pages
+    from openinterests.research.momentum_breakout import testnet
     tn = opened(tmp_path)
     tn.tick("3.17")
     tn.cycle()

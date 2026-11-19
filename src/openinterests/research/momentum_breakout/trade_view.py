@@ -19,7 +19,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from openinterests.research import exit_rules as xr
 
-from . import ui
+from openinterests.app import ui
 
 
 def _said() -> str:
@@ -157,7 +157,7 @@ def _row(k, v, em="", cls="", attrs="") -> str:
 
 def header(f, status: str) -> str:
     """The decision header: back, the logo, the market and the side's pill, the strategy; the status line."""
-    from .market import BACK, market_name
+    from openinterests.app.market_page import BACK, market_name
     coin = f["instrument"]
     dex = f'<span class="dex">{h(coin.split(":")[0])}</span>' if ":" in coin else ""
     return (f'<a class="backbtn" href="{ui.MARKETS}" aria-label="Back">{BACK}</a><div class="dh"><div class="hrow">'
@@ -189,7 +189,7 @@ def decide_status(f, *, own: "str | None", now_ms: int) -> str:
     its own line in Why (`event`), never mistaken for the time left."""
     close = (f.get("rec_signal") or {}).get("close_ms")
     until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
-    from .pages import wait_state_words
+    from openinterests.app.pages import wait_state_words
     decided = wait_state_words(f)
     if f.get("no_end") and (f.get("wait") or {}).get("watch_only"):
         #: WATCHING (maquette w1): « Watching · Waiting for the 1H close above … », no duration
@@ -301,7 +301,7 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
     """Entry · Stop · Target · RR (live, once) · Risk · Size, and the only button; given `funding`
     (`order_funding.view`), the funding a day before the order, its value alone (swing product mandate, lot 4).
     `net`: the network the page reads its price on (`market._price_now`) — the RR follows that one's stream."""
-    from . import web
+    from openinterests.app import web
     coin, basis, stop, target = f["instrument"], D(str(n["basis"])), D(str(n["stop"])), D(f["target"]["price"])
     short = ui.is_short(f)
     #: THE RR AT THE PRICE SHOWN, live (`ui.LIVE_JS`); « — » once the price has crossed the stop
@@ -504,7 +504,7 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
     DESCRIBES THE DATUM, never the strategy's quality (Vincent, 2026-10-14): the CVD and the book's imbalance green above
     zero, red under it; the OI's 24h change so, its amount neutral; the funding by its sign, green positive, red
     negative (Vincent, 2026-10-14: « négatif = rouge, positif = vert »); amber when stale; zero or unknown neutral."""
-    from .market import money_short, money_signed, pct_signed
+    from openinterests.app.market_page import money_short, money_signed, pct_signed
     fresh = 15 * 60_000
 
     def cell(name, value, stale=False, why="", cls="", raw=False):
@@ -551,7 +551,7 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
 
 
 def chart_block(p) -> str:
-    from .market import chart_html
+    from openinterests.app.market_page import chart_html
     return chart_html(p) if p else ""
 
 
@@ -671,8 +671,8 @@ def exit_row(f, now_ms, opened_ms) -> str:
 def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
     """P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, and Close position. The P&L is Hyperliquid's
     unrealized (D1, 2026-11-13); given `net` (`testnet.provisional`), a Fees · Funding row says both apart."""
-    from . import web
-    from .market import net_tag
+    from openinterests.app import web
+    from openinterests.app.market_page import net_tag
     coin = f["instrument"]
     rows, held = position_figures(f, pos, hl, orders, net=net, now_ms=now_ms, facts=facts)
     return (f'<div class="tb" data-net="{net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{held["entry"]}" '
@@ -711,7 +711,7 @@ def position_figures(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> t
     #: BY THE CENTS SHOWN (Vincent, 2026-11-10: « +$0.00 » in red): $0.00 is no gain, no loss
     cents = None if pnl is None else D(str(pnl)).quantize(D("0.01"))
     tone = "" if not cents else "pos" if cents > 0 else "neg"
-    from .market import money, r_text
+    from openinterests.app.market_page import money, r_text
     rest = lambda on: " · resting ✓" if on else ""                                          # noqa: E731
     value = hl["value"] if hl else abs(size) * entry
     liq = f"liq {price_text(hl['liq'])}" if hl and hl.get("liq") is not None else ""
@@ -825,7 +825,7 @@ def _execution_row(x) -> str:
     them — « since signal », « limit → fill », in R —; a price not recorded reads « — » (a signal before lot 3)."""
     if not x:
         return ""
-    from .trades import r2
+    from openinterests.app.trades import r2
     px = lambda v: "—" if v is None else price_text(D(str(v)))
     m = lambda v: "—" if v is None else r2(v)
     #: TWO LINES, EACH NAME BESIDE ITS PRICE (independent review, 2026-10-18), each measure on its own line
@@ -837,7 +837,7 @@ def closed_page(f, *, top, p, size, entry, exit_, stop, fees, outcome, pnl, r, o
                 capture=None, perps=None, now_ms=None, net=None, execution=None) -> str:
     """Closed · #n · <reason as recorded> · time · held N h; Net · Entry · Exit · Stop · Target · Size; WHY with the
     conditions at detection alone (their values at the close are not recorded)."""
-    from .market import money, r_text
+    from openinterests.app.market_page import money, r_text
     n = (f.get("approval") or {}).get("number")
     reason = outcome[len("closed "):] if outcome.startswith("closed ") else outcome
     status = _sep(f'<b class="no">Closed{f" · #{n}" if n else ""} · {h(reason)}</b>',

@@ -15,7 +15,7 @@ import pytest
 from openinterests.account import request as R
 from openinterests.research import manual, recommendations as recs
 from openinterests.account import files as af
-from openinterests.research.momentum_breakout import web_decide as W
+from openinterests.app import web_decide as W
 from tests.test_account_routes import POST, A, _call, desk_scene, sdk_types  # noqa: F401
 
 pytestmark = pytest.mark.real_account

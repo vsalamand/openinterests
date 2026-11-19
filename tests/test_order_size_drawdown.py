@@ -11,7 +11,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import manual, recommendations as recs
-from openinterests.research.momentum_breakout import asset_page, chart
+from openinterests.app import asset_page
+from openinterests.research.momentum_breakout import chart
 from openinterests.account import profile
 from openinterests.orders import sizing
 

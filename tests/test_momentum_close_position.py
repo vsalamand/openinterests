@@ -15,7 +15,7 @@ from decimal import Decimal as D
 from openinterests.research.machine.execution import UNDETERMINED
 from openinterests.research.machine.l4 import registry
 from openinterests.research.momentum_breakout import trader as T
-from openinterests.research.momentum_breakout import web_decide as W
+from openinterests.app import web_decide as W
 from tests.momentum_v3_example import PID
 import pytest
 
@@ -208,7 +208,7 @@ def test_the_close_needs_the_header_like_every_press(tmp_path, sdk_types):
 def test_once_filled_the_page_is_told_the_fill_at_once(tmp_path, sdk_types):
     """NO DEAD TIME AFTER CONFIRM (Vincent, 2026-10-06): the plan's page, still rendered as
     the plan, says the fill as soon as it is declared — then opens the position's page."""
-    from openinterests.research.momentum_breakout import web
+    from openinterests.app import web
     tn = opened(tmp_path)
     st = desk(tn).state(PID)
     assert st["panel"] == "filled" and st["fill"] == {"price": "3.45", "size": "361"}

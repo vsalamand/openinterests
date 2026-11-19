@@ -124,7 +124,7 @@ def test_a_target_changed_after_its_quote_was_shown_sends_nothing(tmp_path, sdk_
 
 def test_a_quote_kept_past_its_time_sends_nothing(tmp_path, sdk_types, monkeypatch):
     """Two minutes in service; here none, the scene's clock past two minutes ending its Testnet authorisation."""
-    from openinterests.research.momentum_breakout import web_decide
+    from openinterests.app import web_decide
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     q = _shown(s)

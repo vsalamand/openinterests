@@ -9,9 +9,9 @@ the words and figures the server wrote. Nothing is sent.
 """
 from __future__ import annotations
 
-from openinterests.research.momentum_breakout import market, ui
+from openinterests.app import market_page as market, ui
 
-from . import edit_page, pages
+from openinterests.app import edit_page, strategy_pages as pages
 
 CSS = ("<style>.srow{display:flex;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid #1E1E22;cursor:pointer}"
        ".srow .mid{flex:1}.srow .sub,.vrow .rsn,.meta{color:#9A9A96;font-size:13px}.srow.open{background:#141416}"

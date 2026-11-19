@@ -9,7 +9,7 @@ import copy
 import json
 from decimal import Decimal
 
-from openinterests.research.momentum_breakout import trades, ui
+from openinterests.app import trades, ui
 from tests.test_momentum_markets_sides import short_position
 from tests.test_momentum_trades import AAVE
 from tests.account_scene import mine
@@ -174,7 +174,7 @@ def test_the_book_is_dated_when_it_is_read_not_when_the_market_was_captured(tmp_
     """SERVED a154ef66 (2026-11-13 22:06 UTC): the book read at the minute's render was dated by the market's capture
     (22:02) — Risk said the free margin « — » once that capture was 3 minutes old, and Balances said « Updated 23:02 »
     beside a spot read of the same minute. The render dates the book by its own instant."""
-    from openinterests.research.momentum_breakout import portfolio_page, profile_page
+    from openinterests.app import portfolio_page, profile_page
     captured = NOW - 5 * 60_000                                       # the market's capture, five minutes before
     trades.pages([], root=tmp_path, capture={"t_ms": captured}, marks={}, account=None, address=ADDRESS,
                  read_book=hyperliquid(MAIN), read_ms=NOW)
@@ -187,6 +187,5 @@ def test_the_book_is_dated_when_it_is_read_not_when_the_market_was_captured(tmp_
 def test_the_live_render_passes_its_own_instant_to_the_book_s_read():
     """The production render's instant reaches the book's read (`pages.render_live`, `rendered_ms`)."""
     from pathlib import Path
-    text = (Path(__file__).resolve().parents[1] / "src" / "openinterests" / "research" / "momentum_breakout"
-            / "pages.py").read_text()
+    text = (Path(__file__).resolve().parents[1] / "src" / "openinterests" / "app" / "pages.py").read_text()
     assert "read_book=read_book, read_ms=rendered_ms," in text

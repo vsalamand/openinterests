@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
-from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
+from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
 NAMES = ("OI_MOMENTUM_DIR", "OI_APPROVAL_DIR", "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT")
 
@@ -42,7 +42,7 @@ def _pages_now(environ, now_ms):
 
     def render():
         from openinterests.research import recommendations_telegram as rt
-        from openinterests.research.momentum_breakout import pages as mp
+        from openinterests.app import pages as mp
         from openinterests.research.strategies import trade_top, words
         meta, ctxs = rt._testnet_reader()({"type": "metaAndAssetCtxs"})
         marks = {a["name"]: c["markPx"] for a, c in zip(meta["universe"], ctxs) if c.get("markPx")}
@@ -85,7 +85,8 @@ def main(environ=None, *, transport=None, clock=None, pictures=None) -> int:
         #: said and never stops the recommendations' run
         from openinterests.research import ideas
         try:
-            from openinterests.research.momentum_breakout import network, pages
+            from openinterests.research.momentum_breakout import network
+            from openinterests.app import pages
             #: ONLY WHAT THE ORDER'S NETWORK TRADES (independent review, UX-I2): on Testnet its listing; unread, every idea
             traded = pages._testnet_listing(environ["OI_MOMENTUM_DIR"], now_ms) if network.shown() else None
             sent = ideas.notify(environ["OI_MOMENTUM_DIR"], now_ms=now_ms, url=dashboard_url(environ),

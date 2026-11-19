@@ -7,7 +7,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import asset_page, portfolio_page, trades, ui
+from openinterests.app import asset_page, portfolio_page, trades, ui
 from tests.test_markets_columns_browser import browser  # noqa: F401
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -214,7 +214,7 @@ def test_on_a_phone_the_position_is_said_once_by_its_panel(tmp_path, sdk_types, 
 def test_the_minute_s_render_keeps_a_closed_manual_trade_s_record_for_history(tmp_path, sdk_types, monkeypatch):
     """Independent review, finding 7: the render called `trades.pages` twice, the second — the ended recommendations
     alone — rewriting the file the first had written: a manual trade closed lost its number, origin and risk."""
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     from tests.test_asset_page import _confirmed, registry_ident, scene
     s = scene(tmp_path)
     _confirmed(s)
@@ -309,7 +309,7 @@ def test_a_hip3_position_on_its_asset_page_is_read_on_its_own_dex(monkeypatch):
     """Vincent's question on the review (2026-11-13: « les HIP-3 […] est-ce qu'on en a tenu compte ? »): Portfolio reads
     every DEX, the asset page read the main one only — an xyz: position had none of Hyperliquid's figures there, its P&L
     the record's, not D1's. It now asks its own DEX, as the order path does (`margin.state_query`)."""
-    from openinterests.research.momentum_breakout import web_decide
+    from openinterests.app import web_decide
     asked = []
     desk = web_decide.Desk.__new__(web_decide.Desk)
     desk.service = type("S", (), {"_testnet_info": lambda self, body: asked.append(body) or {}})()
@@ -449,7 +449,8 @@ def test_the_builder_being_edited_is_never_reloaded_by_the_minute():
     """Vincent, 2026-11-13: « au bout d'un moment, le builder saute et ça m'efface la fenêtre de sélection des
     conditions » — the minute's refresh reloads a page whose content changed unless it says it is being edited
     (`builder_page.STILL`, read by `ui`'s refresh); the simple Builder did not say it."""
-    from openinterests.research.strategies import builder_page, builder_simple, starting
+    from openinterests.app import builder_page
+    from openinterests.research.strategies import builder_simple, starting
     page = builder_simple.page(None, "x", starting.STARTING[1][2], name="Short build-up · Breakdown")
     assert builder_page.STILL in page
 
@@ -466,7 +467,7 @@ def test_a_strategy_s_actions_stand_at_the_top_of_its_fiche(tmp_path):
     """Vincent, 2026-11-13: « je ne vois même pas le bouton Éditer […] pas de bonnes pratiques de ne pas avoir un accès
     direct aux actions » — Edit and Duplicate under its name, before its parts. Archive comes with Strategies."""
     from openinterests.research import ideas
-    from openinterests.research.strategies import playbook
+    from openinterests.app import playbook
     ideas.install(tmp_path, now_iso="2026-11-12T12:00:00.000Z")
     html = playbook.fiche(tmp_path, "short-build-up-breakdown")
     assert html.index('class="pbact"') < html.index(">Conditions<") and html.index('class="pbh"') < html.index('class="pbact"')

@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from openinterests.research import ideas
-from openinterests.research.strategies import builder_simple, editor, library, picker, playbook, starting, store
+from openinterests.research.strategies import builder_simple, editor, library, picker, starting, store
+from openinterests.app import playbook
 from tests.account_scene import mine
 
 NOW = "2026-11-13T09:00:00.000Z"
@@ -277,8 +278,8 @@ def test_library_to_page_to_builder_then_cancel_writes_nothing(root):
     import threading
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
-    from openinterests.research.strategies import pages
+    from openinterests.app import ui
+    from openinterests.app import strategy_pages as pages
     ident = _copy(root)
     site = root / "site"
     for k, v in {**ui.assets(), **pages.render(root)}.items():

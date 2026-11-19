@@ -238,7 +238,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/web_decide.py::_card_cancelled": {
+  "src/openinterests/app/web_decide.py::_card_cancelled": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux-prepared/VALIDATED.json",
@@ -248,7 +248,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/web_decide.py::_fold_replaced": {
+  "src/openinterests/app/web_decide.py::_fold_replaced": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -258,7 +258,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/web_decide.py::_wait_proposal": {
+  "src/openinterests/app/web_decide.py::_wait_proposal": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux-prepared/VALIDATED.json",
@@ -269,7 +269,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/web_decide.py::send_message": {
+  "src/openinterests/app/web_decide.py::send_message": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -279,7 +279,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/web_decide.py::send_photo": {
+  "src/openinterests/app/web_decide.py::send_photo": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -289,7 +289,7 @@
     }
    ]
   },
-  "src/openinterests/research/paper/pilot.py::_send": {
+  "src/openinterests/simulation/pilot.py::_send": {
    "debt": "the EMA paper pilot's messages (retired 2026-09-30)"
   },
   "src/openinterests/research/recommendations_telegram.py::_refresh": {
@@ -356,7 +356,7 @@
   "rule": "every address the site renders, as a pattern (tests/ux_surfaces.page_pattern), from a full render of the path scene (Momentum and another strategy): a new pattern — a new page, even from a function already registered — fails the CI until Vincent validates it"
  },
  "pages": {
-  "src/openinterests/research/momentum_breakout/market.py::plan_view": {
+  "src/openinterests/app/market_page.py::plan_view": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
@@ -377,7 +377,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/market.py::running_view": {
+  "src/openinterests/app/market_page.py::running_view": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
@@ -388,28 +388,28 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/pages.py::fiche_page": {
+  "src/openinterests/app/pages.py::fiche_page": {
    "debt": "the former plan journal page (v2), redirected since 2026-10-06"
   },
-  "src/openinterests/research/momentum_breakout/pages.py::page_candidate": {
+  "src/openinterests/app/pages.py::page_candidate": {
    "debt": "former Screener candidate page (v2)"
   },
-  "src/openinterests/research/momentum_breakout/pages.py::page_scans": {
+  "src/openinterests/app/pages.py::page_scans": {
    "debt": "former scans index (v2)"
   },
-  "src/openinterests/research/momentum_breakout/pages.py::page_strategy": {
+  "src/openinterests/app/pages.py::page_strategy": {
    "debt": "former strategy page (v2)"
   },
-  "src/openinterests/research/momentum_breakout/pages.py::page_strategy_v3": {
+  "src/openinterests/app/pages.py::page_strategy_v3": {
    "debt": "former strategy page (v3)"
   },
-  "src/openinterests/research/momentum_breakout/pages.py::render": {
+  "src/openinterests/app/pages.py::render": {
    "debt": "the full render's former Screener (overwritten by the frozen one)"
   },
-  "src/openinterests/research/momentum_breakout/pages.py::render_plan": {
+  "src/openinterests/app/pages.py::render_plan": {
    "debt": "former plan page (v2), redirected since 2026-10-06"
   },
-  "src/openinterests/research/momentum_breakout/pages.py::shell": {
+  "src/openinterests/app/pages.py::shell": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
@@ -419,7 +419,7 @@
     }
    ]
   },
-  "src/openinterests/research/strategies/notifications_page.py::page": {
+  "src/openinterests/app/notifications_page.py::page": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
@@ -430,10 +430,10 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/trades.py::ended_page": {
+  "src/openinterests/app/trades.py::ended_page": {
    "debt": "a plan not taken, its page — no pinned reference yet"
   },
-  "src/openinterests/research/momentum_breakout/trades.py::pages": {
+  "src/openinterests/app/trades.py::pages": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
@@ -444,7 +444,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/trades.py::trade_page": {
+  "src/openinterests/app/trades.py::trade_page": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
@@ -454,7 +454,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/ui.py::pages": {
+  "src/openinterests/app/ui.py::pages": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
@@ -473,43 +473,43 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/web.py::pair_page": {
+  "src/openinterests/app/web.py::pair_page": {
    "debt": "the retired /web pairing page"
   },
-  "src/openinterests/research/momentum_breakout/web.py::plan_page": {
+  "src/openinterests/app/web.py::plan_page": {
    "debt": "former plan page with the web decision (2026-10-04), redirected"
   },
-  "src/openinterests/research/paper/dashboard.py::_momentum_home": {
+  "src/openinterests/app/dashboard.py::_momentum_home": {
    "debt": "the paper dashboard's former home"
   },
-  "src/openinterests/research/paper/dashboard.py::page_catalogue": {
+  "src/openinterests/app/dashboard.py::page_catalogue": {
    "debt": "the paper dashboard's catalogue (EMA pilot, retired 2026-09-30)"
   },
-  "src/openinterests/research/paper/dashboard.py::page_home": {
+  "src/openinterests/app/dashboard.py::page_home": {
    "debt": "the paper dashboard's home (EMA pilot, retired)"
   },
-  "src/openinterests/research/paper/dashboard.py::page_journal": {
+  "src/openinterests/app/dashboard.py::page_journal": {
    "debt": "the paper dashboard's journal (EMA pilot, retired)"
   },
-  "src/openinterests/research/paper/dashboard.py::page_performance": {
+  "src/openinterests/app/dashboard.py::page_performance": {
    "debt": "the former Performance page, served only if the every-minute render fails (2026-10-13)"
   },
-  "src/openinterests/research/paper/dashboard.py::page_trade": {
+  "src/openinterests/app/dashboard.py::page_trade": {
    "debt": "the paper dashboard's trade page (EMA pilot, retired)"
   },
-  "src/openinterests/research/strategies/builder_page.py::builder_page": {
+  "src/openinterests/app/builder_page.py::builder_page": {
    "debt": "the Builder — validated on real screens, no pinned reference"
   },
-  "src/openinterests/research/strategies/edit_page.py::edit_page": {
+  "src/openinterests/app/edit_page.py::edit_page": {
    "debt": "the Builder's former edit page"
   },
-  "src/openinterests/research/strategies/pages.py::catalogue": {
+  "src/openinterests/app/strategy_pages.py::catalogue": {
    "debt": "the Strategies list — validated on real screens, no pinned reference"
   },
-  "src/openinterests/research/strategies/preview_page.py::preview_page": {
+  "src/openinterests/app/preview_page.py::preview_page": {
    "debt": "the Builder's preview — validated on real screens, no pinned reference"
   },
-  "src/openinterests/research/momentum_breakout/asset_page.py::page": {
+  "src/openinterests/app/asset_page.py::page": {
    "refs": [
     {
      "manifest": "tests/fixtures/manual/web/VALIDATED.json",
@@ -524,7 +524,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/profile_page.py::risk_page": {
+  "src/openinterests/app/profile_page.py::risk_page": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
@@ -534,7 +534,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/profile_page.py::set_page": {
+  "src/openinterests/app/profile_page.py::set_page": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
@@ -544,7 +544,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/profile_page.py::settings_page": {
+  "src/openinterests/app/profile_page.py::settings_page": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
@@ -554,7 +554,7 @@
     }
    ]
   },
-  "src/openinterests/research/strategies/playbook.py::files": {
+  "src/openinterests/app/playbook.py::files": {
    "refs": [
     {
      "manifest": "tests/fixtures/ideas/web/VALIDATED.json",
@@ -575,7 +575,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/ui.py::connect_page": {
+  "src/openinterests/app/ui.py::connect_page": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
@@ -585,7 +585,7 @@
     }
    ]
   },
-  "src/openinterests/research/strategies/playbook.py::profile_page": {
+  "src/openinterests/app/playbook.py::profile_page": {
    "refs": [
     {
      "manifest": "tests/fixtures/strategies_ideas/web/VALIDATED.json",

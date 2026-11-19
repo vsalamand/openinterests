@@ -10,7 +10,8 @@ import pytest
 
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import momentum, pages, store
+from openinterests.research.strategies import momentum, store
+from openinterests.app import strategy_pages as pages
 
 T = "2026-10-10T08:00:00.000Z"
 

@@ -140,7 +140,7 @@ def test_an_account_s_unreadable_version_never_stops_the_judges_nor_reaches_the_
 def test_an_account_s_active_strategy_gives_ideas_and_they_leave_with_its_archive(root, monkeypatch):
     """Plan A6, lot 4: another account's active strategy is judged for everybody (`summaries`, every page's ideas);
     archived, its ideas leave with it — an ended one too: out of Ideas' « Ended », its card « Idea not found »."""
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     from openinterests.research.strategies import ideas_page
     from tests.test_ideas_judge import C, _doc, _reading, _spot_bid
     with af.serving(B):

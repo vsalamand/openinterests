@@ -85,7 +85,7 @@ def _free() -> int:
 @pytest.mark.parametrize("width", [400, 1280])
 def test_the_watching_page_says_what_it_waits_for_and_offers_dismiss_alone(tmp_path, sdk_types, width):
     import playwright.sync_api as playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     from tests.journey_scene import JourneyScene, serve
     js = JourneyScene(tmp_path)
     rid = js.ids["B"]

@@ -8,7 +8,8 @@ import json
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, market
+from openinterests.research.momentum_breakout import chart
+from openinterests.app import market_page as market
 
 H4 = 14400
 START = 1791345600                                  # 7 Oct 2026 04:00 UTC, a 4h close

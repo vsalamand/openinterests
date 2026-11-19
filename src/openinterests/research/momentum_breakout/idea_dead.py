@@ -15,7 +15,8 @@ import time
 from decimal import Decimal as D
 
 from .. import recommendations as recs
-from . import candles as cd, network, ui
+from openinterests.research.momentum_breakout import candles as cd, network
+from openinterests.app import ui
 
 H, M = cd.INTERVAL_MS["1h"], cd.INTERVAL_MS["1m"]
 DEAD = "idea_dead"

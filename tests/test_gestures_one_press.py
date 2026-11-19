@@ -42,7 +42,7 @@ def _requests(s):
 
 
 def test_a_position_changed_after_the_choice_sends_nothing_then_the_next_press_sends(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import web_decide
+    from openinterests.app import web_decide
     s = scene(tmp_path)
     plan_id, entry = _partly(s)
     assert s.desk.move(plan_id, "move_stop", "10.1")["ok"]          # chosen on 100 AVAX held

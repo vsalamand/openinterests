@@ -78,6 +78,6 @@ def test_without_a_drawdown_set_my_risk_left_of_risk_and_the_page_s_account_chip
 
 
 def test_a_max_loss_set_in_dollars_reopens_as_its_share_of_the_capital(tmp_path):
-    from openinterests.research.momentum_breakout import profile_page
+    from openinterests.app import profile_page
     page = profile_page.set_page(alloc=D("500"), dd=D("20"), risk={"mode": "usd", "value": "5"}, account=None)
     assert '<input name="loss" inputmode="decimal" autocomplete="off" value="1">' in page

@@ -6,7 +6,7 @@ from __future__ import annotations
 import copy
 from decimal import Decimal
 
-from openinterests.research.momentum_breakout import trades
+from openinterests.app import trades
 from tests.test_journal_performance_net import AAVE, OTHER
 
 D = Decimal

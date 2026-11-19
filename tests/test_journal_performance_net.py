@@ -8,7 +8,7 @@ import copy
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import trades
+from openinterests.app import trades
 from tests.test_momentum_journal_performance import AAVE
 
 I1 = AAVE["approval"]["intention_id"]

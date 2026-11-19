@@ -129,7 +129,7 @@ def test_a_trade_approved_without_the_rule_is_held_as_today(tmp_path, monkeypatc
 
 def test_a_user_close_stays_closed_by_you(tmp_path, monkeypatch, sdk_types):
     """The web's Close position, under a rule not yet due, keeps its own reason."""
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     s = scene(tmp_path, monkeypatch, TIME)
     d = Desk(s.tn.sc.service, Sessions(s.tn.sc.root / "sessions.json", clock=lambda: s.tn.sc.t))
     assert d.press(s.r["id"], "close")["ok"] and d.press(s.r["id"], "close_confirm")["ok"]

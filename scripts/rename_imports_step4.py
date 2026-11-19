@@ -69,24 +69,40 @@ base.DATA_MOVES = {}
 base.EXEMPT = EXEMPT
 
 
-def resolves_here(node: ast.ImportFrom, package: str) -> bool:
-    """A relative import that names, from `package`, modules that exist: in a moved file, written since its move (or
-    right from both folders) — kept as written, never read against the folder the file left."""
+def _exists(mod: str) -> bool:
+    """A module or package of the tree as it stands, or a module that moved (by its old name)."""
+    if base.new_name(mod) is not None:
+        return True
+    at = ROOT / "src" / Path(*mod.split("."))
+    return at.with_suffix(".py").is_file() or (at / "__init__.py").is_file()
+
+
+def resolves_from(node: ast.ImportFrom, package: str) -> bool:
+    """A relative import naming, from `package`, what exists there: its module, or each of its names as a module."""
     if not package:
         return False
-    at = ROOT / "src" / Path(*base._resolve(package, node.level, node.module).split("."))
-    if at.with_suffix(".py").is_file():
-        return True
-    return (at / "__init__.py").is_file() and all(
-        (at / f"{a.name}.py").is_file() or (at / a.name / "__init__.py").is_file() for a in node.names)
+    target = base._resolve(package, node.level, node.module)
+    at = ROOT / "src" / Path(*target.split("."))
+    if base.new_name(target) is not None or at.with_suffix(".py").is_file():
+        return True                         # `from .x import name`: x is a module, its names are its own
+    return (at / "__init__.py").is_file() and all(_exists(f"{target}.{a.name}") for a in node.names)
+
+
+def reading_package(node: ast.ImportFrom, package: str, new_package: str) -> str:
+    """The package a moved file's relative import is read against: the folder it left when the import names what is
+    there (written before the move: a branch's code), else its new folder when it names what is there (written since,
+    `from . import sizing`), else the folder it left."""
+    if package == new_package or resolves_from(node, package) or not resolves_from(node, new_package):
+        return package
+    return new_package
 
 
 _step2_rewrite_import = base.rewrite_import
 
 
 def _rewrite_import(node, package: str, new_package: str) -> "list | None":
-    if isinstance(node, ast.ImportFrom) and node.level and package != new_package and resolves_here(node, new_package):
-        return None
+    if isinstance(node, ast.ImportFrom) and node.level and reading_package(node, package, new_package) != package:
+        return None                         # written since the move, right from where the file is: kept
     return _step2_rewrite_import(node, package, new_package)
 
 
@@ -129,7 +145,7 @@ def split_pass(path: Path, src: str) -> str:
         if isinstance(node, ast.ImportFrom):
             if node.level and not package:
                 continue
-            here = new_package if node.level and resolves_here(node, new_package) else package
+            here = reading_package(node, package, new_package) if node.level else package
             target = node.module if node.level == 0 else base._resolve(here, node.level, node.module)
             if target in SPLITS:            # `from …testnet import size_at, cycle`
                 new, moved = SPLITS[target]

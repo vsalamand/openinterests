@@ -33,7 +33,7 @@ def test_the_page_says_it_before_the_press_and_approve_waits(tmp_path, sdk_types
 
 
 def test_an_order_that_cannot_leave_shows_its_reason_beside_a_neutral_disabled_approve():
-    from openinterests.research.momentum_breakout import market, web
+    from openinterests.app import market_page as market, web
     js = web.DECIDE_JS
     assert "esc(s.short || s.say)" in js and 'buttons(["approve", "Review order", true])' in js
     assert ".bact .decide .go:disabled" in market.CSS and "#1F1F23" in market.CSS
@@ -43,7 +43,7 @@ def test_an_order_that_cannot_leave_shows_its_reason_beside_a_neutral_disabled_a
 
 def test_the_decision_header_s_status_words_and_leverage(tmp_path, sdk_types):
     from tests.test_parcours_common import Path_
-    from openinterests.research.momentum_breakout import web
+    from openinterests.app import web
     assert mg.status_words("the $5.37 available to trade does not cover the $194.20 position even at 5× isolated, 2 % kept") \
         == "available to trade $5.37, $39.64 needed"
     s = Path_(tmp_path)

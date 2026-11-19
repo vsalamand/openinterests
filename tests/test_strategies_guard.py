@@ -17,8 +17,15 @@ FROM_STRATEGIES = [MARKET / f for f in ("daily_cache.py", "markets_facts.py", "m
 ORDERS = sorted((SRC.parent / "orders").rglob("*.py"))
 #: and the account's (O4b): its Profile, its risk, its files and its history, moved out of `momentum_breakout/`
 ACCOUNT = sorted((SRC.parent / "account").glob("*.py"))
+#: STEP 3 (docs/machine/ORG-STEP-3.md): the pages moved to `app/` — those from `momentum_breakout/` still guarded as
+#: the order path's; those from `strategies/` still the strategies'
+APP = SRC.parent / "app"
+APP_FROM_MOMENTUM = [APP / f for f in ("asset_page.py", "market_page.py", "pages.py", "portfolio_page.py",
+                                       "profile_page.py", "trades.py", "ui.py", "web.py", "web_decide.py")]
+APP_FROM_STRATEGIES = [APP / f for f in ("builder_page.py", "edit_page.py", "notifications_page.py",
+                                         "strategy_pages.py", "playbook.py", "preview_page.py")]
 GUARDED = [*sorted((SRC / "momentum_breakout").glob("*.py")), *sorted((SRC / "machine").rglob("*.py")),
-           *FROM_MOMENTUM, *ORDERS, *ACCOUNT]
+           *FROM_MOMENTUM, *ORDERS, *ACCOUNT, *APP_FROM_MOMENTUM]
 
 
 def _imports(path: Path) -> set:
@@ -42,7 +49,7 @@ def test_no_order_path_imports_the_strategies_package():
 def test_no_message_path_exists_from_a_strategy():
     """Mandate §7, §8.5: an alert is shown in the preview, never sent — nothing in the
     strategies package or the editor's process imports a message sender."""
-    mine = [*sorted((SRC / "strategies").glob("*.py")), *FROM_STRATEGIES,
+    mine = [*sorted((SRC / "strategies").glob("*.py")), *FROM_STRATEGIES, *APP_FROM_STRATEGIES,
             SRC.parents[2] / "scripts" / "machine" / "strategy_editor.py"]
     assert len(mine) > 15
     senders = {str(p.name): sorted(n for n in _imports(p) if "notify" in n or "telegram" in n.lower() or "smtplib" in n)

@@ -87,7 +87,7 @@ def test_the_target_ends_a_position_whose_strategy_was_deactivated(tmp_path, sdk
 
 
 def test_close_position_from_the_page_closes_it(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     s = opened_then_deactivated(tmp_path)
     s.tn.cycle(dt=11)
     d = Desk(s.tn.sc.service, Sessions(tmp_path / "sessions.json", clock=lambda: s.tn.sc.t))

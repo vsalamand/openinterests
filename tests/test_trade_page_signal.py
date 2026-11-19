@@ -7,7 +7,7 @@ import re
 from decimal import Decimal as D
 
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import market
+from openinterests.app import market_page as market
 from openinterests.research.strategies import trade_top as signal
 from tests.test_recommendations_surfaces import rec
 

@@ -25,7 +25,8 @@ import pytest
 
 from openinterests.research import recommendations as recs
 from openinterests.research import recommendations_telegram as rt
-from openinterests.research.momentum_breakout import chart, margin as mg, telegram as tg, ui
+from openinterests.research.momentum_breakout import chart, margin as mg, telegram as tg
+from openinterests.app import ui
 from openinterests.research.strategies import trade_top
 from tests.conftest import SCENE_ACCOUNT
 
@@ -298,7 +299,8 @@ def test_a_quote_in_progress_puts_all_its_figures_on_the_trade_card(browser, tmp
     (`Desk._quote_view`) — every figure of the card is the quote's, and its risk is |entry − stop| × size."""
     from types import SimpleNamespace
     from openinterests.orders import quotes
-    from openinterests.research.momentum_breakout import trade_view, ui, web_decide
+    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.app import ui, web_decide
     plan, f = _plan(tmp_path, coin)
     q, why = quotes.quote(plan, book=price, sz_decimals=sz, limit_px=plan["entry_window"]["max_price"], free="1000",
                           max_leverage=10)
@@ -334,7 +336,8 @@ def test_a_quote_in_progress_puts_all_its_figures_on_the_trade_card(browser, tmp
 
 
 def test_after_the_fill_the_entry_is_the_executed_price():
-    from openinterests.research.momentum_breakout import trade_view, web
+    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.app import web
     from tests.test_trade_page_signal import io
     for direction, fill in (("short", "0.16"), ("long", "0.16")):
         f = io()

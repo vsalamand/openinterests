@@ -53,7 +53,7 @@ def by_question(conditions) -> list:
 
 def conditions(d: dict) -> list:
     """A version's conditions (its former Context and Setup), enabled, in the questions' order."""
-    from .playbook import CONDITION_ROLES
+    from openinterests.app.playbook import CONDITION_ROLES
     conds = [c for c in d["selection"]["criteria"] if c.get("role") in CONDITION_ROLES and c.get("enabled") is not False]
     return [c for _, cs in by_question(conds) for c in cs]
 

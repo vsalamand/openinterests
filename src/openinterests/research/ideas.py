@@ -85,7 +85,7 @@ def taken(root, approval_dir=None) -> set:
     if account_files.nobody():                          # nobody asking took none (plan A3, lot 2)
         return set()
     if account_files.signs(root):
-        from openinterests.research.momentum_breakout.pages import signed_taken
+        from openinterests.app.pages import signed_taken
         return signed_taken(root)
     out = set()
     for m in manual.read(root):
@@ -102,7 +102,7 @@ def taken(root, approval_dir=None) -> set:
 def summaries(root) -> list:
     """THE ACTIVE SIMPLE STRATEGIES AS THE PAGES NAME THEM (Trade Ideas mandate §4.2): `{"id", "name", "sub"}`, « Short
     · 4H » — read here, so that no page reads a strategy's composition."""
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     out = []
     for d in active(root):
         comp = d["result"]["composition"]
@@ -861,7 +861,7 @@ def message(ideas_, *, header: str, url: "str | None") -> str:
     """ONE RECAP (§5.6, maquettes parcours 0): « New ideas · 4H close 13:00 », a line per idea — its market, its side,
     its thesis — and a link that opens the asset on its card; no Approve, no order. Telegram's HTML."""
     from html import escape
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     lines = [f"<b>{escape(header)}</b>"]
     for i in ideas_:
         link = f"{(url or '').rstrip('/')}/asset/{ui.slug(i['coin'])}/?idea={i['id']}"
@@ -876,7 +876,7 @@ def notify(root, *, now_ms: int, send, url: "str | None", approval_dir=None, tra
     already sent or taken by a trade; marked once its message is sent — a message refused is sent again next run. The ids
     sent."""
     from openinterests.research import recaps
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     prefs = recaps.read(root)
     #: ONLY THE STRATEGIES FOLLOWED (Strategies, lot 4): an unfollowed one keeps its ideas in Markets, unnotified.
     #: FOLLOW IS THE ONE SETTING (Vincent, 2026-11-14: « un seul réglage Follow, qui inclut les récapitulatifs selon

@@ -24,7 +24,7 @@ def test_one_press_sends_the_stop_and_its_status_follows_until_the_exchange_hold
 
 
 def test_a_position_changed_since_it_was_shown_sends_nothing(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import web_decide
+    from openinterests.app import web_decide
     s = scene(tmp_path)
     plan_id, entry = _partly(s)
     s.tn.book.fill_part(entry["cloid"], D("50"), D("10.2"))             # 150 held now, 100 shown

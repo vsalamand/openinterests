@@ -11,12 +11,12 @@ from datetime import datetime, timezone
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import market
+from openinterests.app import market_page as market
 from openinterests.research.momentum_breakout import record as rec
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 
-from . import document as doc
-from . import composition, store, words
+from openinterests.research.strategies import document as doc
+from openinterests.research.strategies import composition, store, words
 
 h = ui.h
 #: ⋯'S RENAME AND ARCHIVE (§1.8): the editor answers; the list read again
@@ -88,7 +88,7 @@ def paused_since(root) -> "str | None":
 def references(fiches) -> dict:
     """{strategy name: (net, count, unknown)} of its plans NOT TAKEN whose reference follow ended (`trades.reference_net`,
     after taker fees and funding): the Journal's « Not taken », the Playbook's since the v9 (§1.8)."""
-    from openinterests.research.momentum_breakout import trades
+    from openinterests.app import trades
     out = {}
     for f in fiches or ():
         if (f.get("execution") or {}).get("declared"):
@@ -199,7 +199,7 @@ def catalogue(root, *, fiches=()) -> str:
               + (f'<div class="sgroup">Drafts · {len(drafts)}</div>' if drafts else "") + '</div><div id="oidrafts">'
               + "".join(drafts) + "</div>")
     pill = f'<div class="ppill pbp"><i></i>Strategies paused since {h(since)}</div>' if since else ""
-    from openinterests.research.momentum_breakout import portfolio_page
+    from openinterests.app import portfolio_page
     #: THE V9'S ORDER (§1.8): the pause, the strategies, the drafts, then « + New strategy »
     return ui.shell("Playbook", "Portfolio", portfolio_page.frame("Playbook", CSS + pill + listed + new + live_js
                                                                    + MORE_JS))
@@ -225,7 +225,8 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the list and each strategy's builder — one page per strategy (Vincent, 2026-10-09)."""
     from . import builder_page, preview_page
     #: THE LIBRARY OF THE FOUR PARTS (Trade Ideas mandate §6): the list, each simple strategy's fiche and Builder
-    from . import library, playbook
+    from openinterests.research.strategies import library
+    from openinterests.app import playbook
     #: PORTFOLIO'S PLAYBOOK IS LIBRARY'S « FOLLOWED » (Strategies › Ideas mandate §4): its former page sends there
     files = {"portfolio/playbook/index.html": ui.redirect(library.FOLLOWED),
              **(playbook.files(root, now_ms=now_ms) if root is not None else {}),

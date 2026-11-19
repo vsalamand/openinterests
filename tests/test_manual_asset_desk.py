@@ -12,7 +12,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 
 
 def desk(s):
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     return Desk(s.tn.sc.service, Sessions(s.root / "sessions.json", clock=lambda: s.tn.sc.t))
 
 

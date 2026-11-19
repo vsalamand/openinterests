@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 
 from openinterests.research import ideas
-from openinterests.research.strategies import editor, playbook, starting, store
+from openinterests.research.strategies import editor, starting, store
+from openinterests.app import playbook
 
 NOW = "2026-11-12T12:00:00.000Z"
 FIELDS = {"direction": "short", "unit": "4h", "context": [{"reading": "Short covering", "window": "24h"}],
@@ -157,7 +158,7 @@ def test_the_builder_of_the_validated_components_adds_a_measure_of_data_and_a_st
     import threading
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     import os
     site = tmp_path / "site"
     site.mkdir()

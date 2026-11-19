@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import threading
 
-from openinterests.research.momentum_breakout import portfolio_page, ui
+from openinterests.app import portfolio_page, ui
 
 A, B = "0x" + "a" * 40, "0x" + "b" * 40
 
@@ -60,7 +60,7 @@ def test_no_account_outside_a_render():
 def test_a_background_job_keeps_the_account_it_was_started_in():
     """`Desk._background` starts a thread: it must carry the account of the request that started it, not none and not
     another request's."""
-    from openinterests.research.momentum_breakout.web_decide import Desk
+    from openinterests.app.web_decide import Desk
     seen, started = {}, threading.Event()
 
     def job():

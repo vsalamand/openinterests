@@ -33,7 +33,7 @@ from openinterests.research.machine.l4.intention import sealed
 from openinterests.research.machine.l4.lifecycle import PROPOSEE
 from openinterests.research.machine.l4.proposal import Proposer, _nonce
 from openinterests.research.momentum_breakout import telegram as tg
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 from openinterests.research.paper.model import intention_id, label, local_time, signal_number, utc
 from openinterests.research.paper.telegram_text import _b, esc
 
@@ -311,7 +311,7 @@ def list_rr(r: dict, price) -> "D | None":
     """THE LIST'S RR AT THE PRICE READ WHEN IT IS SENT (Vincent, 2026-10-15; grouped validation: kPEPE's list read
     2.0, its card 4.2, its page 5.5): the card's and the page's own function (`ui.rr_now`); none read, no RR — never
     one at another price."""
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     #: A LIMIT RESTING FROM CONFIRM (M3, lot P4; independent review, 2026-10-20): its RR at its limit, as Markets says it
     if r.get("order") and not r.get("waiting"):
         return ui.rr_now(recs.as_plan(r), D(str(r["order"]["price"])))
@@ -530,7 +530,7 @@ def _buttons(rows: list) -> list:
 
 def _trade_href(coin: str, number: int) -> str:
     """The trade page's address — Momentum's frozen template, every strategy's (Vincent, 2026-10-11)."""
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     return ui.trade_href(coin, number)
 
 

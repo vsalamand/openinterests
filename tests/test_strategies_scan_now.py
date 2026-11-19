@@ -82,7 +82,7 @@ def test_the_script_refuses_another_argument_and_any_key(root):
 
 def test_the_api_routes_scan_and_the_builder_shows_it():
     assert ed.ROUTE.match("/api/strategies/copy/scan")["verb"] == "scan"
-    from openinterests.research.strategies import builder_page
+    from openinterests.app import builder_page
     page = builder_page.builder_page("copy", "Copy")
     assert 'id="bscan"' in page and "Scanning…" in page
 
@@ -149,7 +149,7 @@ def test_a_record_is_written_whole_or_not_at_all():
 
 
 def test_no_scan_button_where_the_server_refuses_it(root):
-    from openinterests.research.strategies import builder_page
+    from openinterests.app import builder_page
     assert ed.Editor(root).draft(momentum.ID)["scannable"] is False        # inactive in this scene
     copy_of_momentum(root)
     assert ed.Editor(root).draft("copy")["scannable"] is True

@@ -25,13 +25,15 @@ from openinterests.research.machine.l4.intention import sealed
 from openinterests.research.machine.l4.proposal import Proposer
 from openinterests.simulation import derive as dv
 from openinterests.research.paper.model import L4_STRATEGY, driver, utc
-from openinterests.research.paper.pilot import PilotRefusal, refuse_keys
+from openinterests.simulation.pilot import PilotRefusal, refuse_keys
 
 T = 1_790_078_460
 PAPIER = Path(__file__).resolve().parents[1] / "src/openinterests/research/paper"
 #: THE PAPER MODULES MOVED BY THE CODE ORGANISATION'S STEP 2 (`docs/machine/ORG-STEP-2.md`): still the paper
 #: package's, still guarded
-MOVED = [*sorted((PAPIER.parents[1] / "simulation").glob("*.py")), PAPIER.parents[1] / "market" / "hl_info.py"]
+MOVED = [*sorted((PAPIER.parents[1] / "simulation").glob("*.py")), PAPIER.parents[1] / "market" / "hl_info.py",
+         #: and its dashboard, moved to `app/` by step 3 (`docs/machine/ORG-STEP-3.md`); its pilot is `simulation/`'s
+         PAPIER.parents[1] / "app" / "dashboard.py"]
 
 
 class Espion:

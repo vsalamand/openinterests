@@ -8,7 +8,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import asset_page, idea_card
+from openinterests.app import asset_page
+from openinterests.research.momentum_breakout import idea_card
 from openinterests.research.strategies import evaluate as ev
 from openinterests.market import markets_facts as mf
 
@@ -176,7 +177,7 @@ def test_the_hours_kept_longer_grow_by_their_tails_and_their_renewal_keeps_them(
 def test_an_idea_says_its_age_and_its_instants_as_hyperliquid_and_pump_fun():
     """Vincent, UX-I2 (« fais comme sur Hyperliquid et pump.fun »): the close's age « 3h ago » with its exact time on
     hover; « valid until » in the device's time zone — Paris until the browser's script rewrites it."""
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     assert ui.ago(1_762_948_800_000) == '<time data-ago="1762948800000">13:00</time>'
     assert ui.at(1_762_948_800_000, "dhm") == '<time data-at="1762948800000" data-f="dhm">Wed 13:00</time>'
     assert 'rel(t)' in ui.TIME_JS and "toLocaleString" in ui.TIME_JS and ui.TIME_JS in ui.assets()["oi.js"]
@@ -194,7 +195,7 @@ def test_an_idea_says_the_time_it_has_left_on_its_card_and_in_ideas():
     time left, « 18h 25m left », its instant on hover; the card says it the same, « Time left 18h 25m ». Before the
     browser's script, its instant (Paris)."""
     import shutil, subprocess
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     assert ui.left(1_762_948_800_000) == '<time data-left="1762948800000">Wed 13:00</time>'
     assert ui.left(1_762_948_800_000, bare=True) == '<time data-left="1762948800000" data-bare>Wed 13:00</time>'
     html = idea_card.block("xyz:GOLD", [_idea()], ROW, mark="3955.0", chosen=None, use=True)

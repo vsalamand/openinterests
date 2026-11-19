@@ -13,7 +13,8 @@ import pytest
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the SDK types the trader signs with
 
 from openinterests.account import profile
-from openinterests.research.momentum_breakout import record, ui
+from openinterests.research.momentum_breakout import record
+from openinterests.app import ui
 from tests.account_scene import mine
 
 ADDR = "0x2e5000000000000000000000000000000000006ba7"
@@ -68,7 +69,8 @@ def test_every_dashboard_page_names_testnet_in_the_account_menu_its_chip_opens(m
 
 def test_the_account_is_scoped_to_its_render(tmp_path, monkeypatch):
     """The address never leaks from one render into pages rendered later (the pinned references)."""
-    from openinterests.research.momentum_breakout import pages, trader
+    from openinterests.app import pages
+    from openinterests.research.momentum_breakout import trader
     p = trader.paths(tmp_path)["state"]
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"account": ADDR}))
@@ -80,12 +82,13 @@ def test_the_account_is_scoped_to_its_render(tmp_path, monkeypatch):
 
 
 def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
-    from openinterests.research.momentum_breakout import pages, trader
+    from openinterests.app import pages
+    from openinterests.research.momentum_breakout import trader
     record.write_capital(tmp_path, "500", at_ms=NOW)
     p = trader.paths(tmp_path)["state"]
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"account": ADDR}))
-    monkeypatch.setattr("openinterests.research.momentum_breakout.market.account_state", lambda a: None)
+    monkeypatch.setattr("openinterests.app.market_page.account_state", lambda a: None)
     files = pages.render_live(tmp_path, [], rendered_ms=NOW, strategy_dexes={"xyz"})
     #: PORTFOLIO › RISK, THE V9'S (Portfolio mandate rev. 3 §1.5): three lines, the capital read; the balances left
     #: with Usable (the v9) — the account's value is Portfolio's head
@@ -115,7 +118,7 @@ def test_the_dexes_the_active_strategies_can_trade():
 # -- the endpoint -------------------------------------------------------------------------------
 
 def _desk(root):
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     service = types.SimpleNamespace(_momentum=root, _now=lambda: "2026-10-12T14:30:00Z", _verrou=threading.Lock())
     return W.Desk(service, W.Sessions(root / "s.json"))
 
@@ -130,7 +133,7 @@ def _call(port, path, body, *, header=True):
 
 
 def test_the_endpoint_writes_profile_json_only(tmp_path):
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     record.write_capital(tmp_path, "500", at_ms=NOW)
     before = (tmp_path / "capital.json").read_bytes()
     server = W.serve(_desk(tmp_path), 0)
@@ -153,7 +156,7 @@ def test_the_endpoint_writes_profile_json_only(tmp_path):
 
 
 def test_the_risk_endpoint_writes_the_max_risk_only(tmp_path):
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     profile.write_profile(tmp_path, "400", at_ms=NOW)
     server = W.serve(_desk(tmp_path), 0)
     port = server.server_address[1]
@@ -393,7 +396,8 @@ def test_the_strategy_s_share_decides_when_under_the_max(tmp_path, sdk_types):
 
 def test_without_a_profile_a_card_and_a_block_say_what_is_missing_never_a_zero(tmp_path):
     """UNKNOWN is never FLAT: no allocated capital, no size — the card and the trade block say why, no « 0 »."""
-    from openinterests.research.momentum_breakout import market, telegram as tg
+    from openinterests.app import market_page as market
+    from openinterests.research.momentum_breakout import telegram as tg
     from tests.momentum_v3_example import v3_fiche
     f = profile.attach(tmp_path, v3_fiche())
     card = tg.plan_card(f, 1, price=("3.45", NOW))
@@ -406,7 +410,8 @@ def test_without_a_profile_a_card_and_a_block_say_what_is_missing_never_a_zero(t
 
 
 def test_the_trade_block_has_no_risk_line_before_or_at_confirm(tmp_path):
-    from openinterests.research.momentum_breakout import market, telegram as tg
+    from openinterests.app import market_page as market
+    from openinterests.research.momentum_breakout import telegram as tg
     from tests.momentum_v3_example import v3_fiche
     _set(tmp_path, "400", ("usd", "3"))
     f = profile.attach(tmp_path, v3_fiche())
@@ -420,7 +425,7 @@ def test_the_trade_block_has_no_risk_line_before_or_at_confirm(tmp_path):
 
 def test_a_round_size_reads_as_a_number_never_in_exponent_form():
     """Found on the lot-2 screens: a quote of 10 COINA read « 1E+1 COINA » (`Decimal.normalize`)."""
-    from openinterests.research.momentum_breakout import market
+    from openinterests.app import market_page as market
     f = {"instrument": "COINA", "initial_stop": "3.18", "target": {"price": "3.62"}, "reference_capital_usd": "500"}
     rows = market.quote_rows(f, {"limit_px": "3.4569", "qty": "10", "side": "long"})
     assert "10 COINA" in rows and "E+" not in rows
@@ -448,7 +453,8 @@ def test_the_risk_taken_at_the_fill_is_a_share_of_the_allocated_capital(tmp_path
 
 
 def test_a_v2_plan_states_its_risk_on_the_allocated_capital(tmp_path):
-    from openinterests.research.momentum_breakout import pages, telegram as tg
+    from openinterests.app import pages
+    from openinterests.research.momentum_breakout import telegram as tg
     from tests.momentum_v3_example import EXAMPLE
     _set(tmp_path, "400", ("usd", "5"))
     f = profile.attach(tmp_path, dict(EXAMPLE))

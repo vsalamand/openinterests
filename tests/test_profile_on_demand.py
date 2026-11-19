@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 
-from openinterests.research.momentum_breakout import web_decide
+from openinterests.app import web_decide
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 

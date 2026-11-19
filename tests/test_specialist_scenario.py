@@ -19,7 +19,7 @@ from openinterests.research.machine.l4 import service as S
 from openinterests.simulation import derive as dv
 from openinterests.market.hl_info import Market
 from openinterests.research.paper.model import utc
-from openinterests.research.paper.pilot import Pilot
+from openinterests.simulation.pilot import Pilot
 from openinterests.specialists import range_reclaim as RR
 from openinterests.specialists import scenario, store
 from openinterests.specialists.admin import Admin

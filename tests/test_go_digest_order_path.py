@@ -40,14 +40,14 @@ def _touch(path, line="# a screen's fix\n"):
 # -- (a) a screen changed leaves the digest ------------------------------------------------------------------
 
 @pytest.mark.parametrize("path", [
-    "src/openinterests/research/strategies/pages.py",
-    "src/openinterests/research/momentum_breakout/web.py",
-    "src/openinterests/research/momentum_breakout/pages.py",
-    "src/openinterests/research/momentum_breakout/market.py",
-    "src/openinterests/research/paper/dashboard.py",
-    "src/openinterests/research/strategies/builder_page.py",
-    "src/openinterests/research/strategies/edit_page.py",
-    "src/openinterests/research/strategies/preview_page.py",
+    "src/openinterests/app/strategy_pages.py",
+    "src/openinterests/app/web.py",
+    "src/openinterests/app/pages.py",
+    "src/openinterests/app/market_page.py",
+    "src/openinterests/app/dashboard.py",
+    "src/openinterests/app/builder_page.py",
+    "src/openinterests/app/edit_page.py",
+    "src/openinterests/app/preview_page.py",
     "scripts/machine/admin.py",
     "scripts/machine/dashboard_server.py",
 ], ids=lambda p: p.rsplit("/", 1)[-1])
@@ -64,7 +64,7 @@ def test_a_ui_only_change_leaves_the_digest_unchanged(tmp_path, path):
     "src/openinterests/research/momentum_breakout/trader.py",
     "src/openinterests/research/momentum_breakout/testnet.py",
     "src/openinterests/research/machine/execution.py",
-    "src/openinterests/research/momentum_breakout/web_decide.py",
+    "src/openinterests/app/web_decide.py",
     "src/openinterests/research/strategies/template.py",
     "src/openinterests/research/momentum_breakout/targets.py",
     #: the recommendations' notifier's module, which seals the proposal a Confirm authorizes (in place of the

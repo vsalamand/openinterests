@@ -13,8 +13,8 @@ import pytest
 from openinterests.orders import relay as RL
 from openinterests.orders import state as ST
 from openinterests.account import files as af
-from openinterests.research.momentum_breakout import asset_page
-from openinterests.research.momentum_breakout.web_decide import NEW_FIGURES
+from openinterests.app import asset_page
+from openinterests.app.web_decide import NEW_FIGURES
 from tests.profile_scene import set_profile
 from tests.test_asset_page import _confirmed, scene
 from tests.test_orders_relay import Hyperliquid
@@ -336,7 +336,7 @@ def test_a_builder_s_market_its_ticket_on_its_dex_s_margin_and_cap_its_position_
     free margin and capped by its dex's leverage (3× on `scpe:SHAU`), never the main dex's; its position and orders read
     on its dex, its gestures today's."""
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     from tests.manual_scene import Manual
     from tests.test_orders_hip3 import COIN, DEX, Builder
     s = Manual(tmp_path, mark="10.5", coin=COIN)

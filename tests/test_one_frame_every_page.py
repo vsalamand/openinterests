@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.momentum_breakout import portfolio_page as pf, ui
+from openinterests.app import portfolio_page as pf, ui
 
 BOX = """s => { const e = document.querySelector(s); const r = e.getBoundingClientRect(); return [Math.round(r.left),
  Math.round(r.right)]; }"""

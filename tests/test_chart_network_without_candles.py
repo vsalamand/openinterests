@@ -11,7 +11,8 @@ import json
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, market
+from openinterests.research.momentum_breakout import chart
+from openinterests.app import market_page as market
 
 pytestmark = pytest.mark.render
 H4 = 14400

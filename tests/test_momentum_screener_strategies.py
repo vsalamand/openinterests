@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.momentum_breakout import trades, ui
+from openinterests.app import trades, ui
 from tests.test_momentum_web_contract import FICHES
 
 
@@ -30,7 +30,8 @@ def test_the_strategy_s_name_and_the_list_s_states_are_seen_at_both_widths(tmp_p
     """Seen, not only present in the HTML: the strategy's name on every position row, and the states of the
     Strategies list, at a phone's width and a desktop's (Markets lists no plan any more: revision 6, A4)."""
     playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.research.strategies import momentum, pages, store
+    from openinterests.research.strategies import momentum, store
+    from openinterests.app import strategy_pages as pages
     held = ui.shell("Positions", "Positions", trades.positions_body(FICHES, marks={"AAVE": "182.5"}, capture=None))
     store.seed(tmp_path)
     listing = pages.catalogue(tmp_path)                 # the former list (the Playbook left Portfolio, Ideas mandate §4)

@@ -18,7 +18,7 @@ import hashlib
 import re
 from pathlib import Path
 
-from openinterests.research.paper import dashboard
+from openinterests.app import dashboard
 from openinterests.simulation import fixtures
 from openinterests.research.paper.model import (APPROVED, EXPIRED, REJECTED,
                                                 D, driver_path, fmt_r, fmt_usd)

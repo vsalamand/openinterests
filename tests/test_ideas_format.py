@@ -218,7 +218,8 @@ def test_a_stop_in_percent_names_the_trigger_close_it_is_computed_from():
     the entry."""
     from decimal import Decimal as D
     from openinterests.research import ideas
-    from openinterests.research.strategies import builder_simple, playbook
+    from openinterests.research.strategies import builder_simple
+    from openinterests.app import playbook
     p = ideas.plan_of(True, "100", {"l": "98", "h": "100.5"}, max_over="0.01", sz=2, stop={"kind": "share", "share": "0.03"},
                       target={"kind": "r_multiple", "r": "2"})
     assert (D(p["entry"]), D(p["stop"])) == (D("101"), D("97"))

@@ -15,10 +15,11 @@ from pathlib import Path
 import pytest
 
 from openinterests.research import ideas
-from openinterests.research.momentum_breakout import pages as mpages
-from openinterests.research.momentum_breakout import portfolio_page, ui
+from openinterests.app import pages as mpages
+from openinterests.app import portfolio_page, ui
 from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import library, pages, playbook, store
+from openinterests.research.strategies import library, store
+from openinterests.app import strategy_pages as pages, playbook
 from tests.test_strategies_edit_page import _dashboard
 
 NOW = "2026-11-13T09:00:00.000Z"
@@ -91,7 +92,9 @@ def test_no_page_nor_way_back_leads_to_the_playbook_any_more(root):
     #: with the strategies' modules the code organisation's step 2 moved to `market/` (docs/machine/ORG-STEP-2.md)
     moved = [src.parent / "market" / f for f in ("daily_cache.py", "markets_facts.py", "markets_sources.py",
                                                  "binance.py")]
-    for f in list((src / "strategies").glob("*.py")) + [src / "momentum_breakout" / "portfolio_page.py"] + moved:
+    #: and the pages step 3 moved to `app/` (docs/machine/ORG-STEP-3.md), Portfolio's among them
+    moved += sorted((src.parent / "app").glob("*.py"))
+    for f in list((src / "strategies").glob("*.py")) + moved:
         assert not re.search(r'(href=|location\.href = )"/?portfolio/playbook', f.read_text()), f.name
 
 
@@ -112,7 +115,7 @@ def served(root):
         def do_GET(self):
             import json
             from openinterests.account import files as account_files
-            from openinterests.research.momentum_breakout import pages as mpages
+            from openinterests.app import pages as mpages
             from tests.conftest import SCENE_ACCOUNT
             if not self.path.startswith("/api/account/part"):
                 self.send_response(404)

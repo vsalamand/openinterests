@@ -10,10 +10,11 @@ from __future__ import annotations
 import json
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import market, ui
+from openinterests.app import market_page as market, ui
 
-from . import document as doc
-from . import limits, pages, words
+from openinterests.research.strategies import document as doc
+from openinterests.research.strategies import limits, words
+from openinterests.app import strategy_pages as pages
 
 h = ui.h
 #: How a comparison reads, and the unit a value is typed in (the document keeps fractions).

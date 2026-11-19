@@ -19,7 +19,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import follow, pages as mpages, ui, web
+from openinterests.research.momentum_breakout import follow
+from openinterests.app import pages as mpages, ui, web
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 MARKS = {"COINA": D("3.45"), "COINB": D("3.45")}

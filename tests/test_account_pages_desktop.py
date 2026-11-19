@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import portfolio_page, profile_page, ui
-from openinterests.research.strategies import notifications_page
+from openinterests.app import portfolio_page, profile_page, ui
+from openinterests.app import notifications_page
 
 
 def test_risk_and_settings_are_on_the_page_s_width_under_the_tabs():

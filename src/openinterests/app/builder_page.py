@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research.momentum_breakout import chart, market, ui
+from openinterests.research.momentum_breakout import chart
+from openinterests.app import market_page as market, ui
 
-from . import catalogue, edit_page, pages
+from openinterests.research.strategies import catalogue
+from openinterests.app import edit_page, strategy_pages as pages
 
 h = ui.h
 #: THE PAGE OVER THE PLAYBOOK LIST (lot A): only the sheet and its status, the list seen behind
@@ -1619,7 +1621,7 @@ STILL = '<i data-still hidden></i>'
 
 def builder_page(ident: str, name: str) -> str:
     """The builder of strategy `ident` (or, with an empty id, of the one named in the address)."""
-    from . import levels as lv
+    from openinterests.research.strategies import levels as lv
     k = {"id": ident, "cat": catalogue.payload(), "cmp": edit_page.CMP, "names": lv.NAMES, "outputs": OUTPUTS,
          "risk": [list(f) for f in edit_page.RISK]}
     from openinterests.research.momentum_breakout import trade_view

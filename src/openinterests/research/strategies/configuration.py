@@ -20,7 +20,7 @@ from __future__ import annotations
 import copy
 from decimal import Decimal, InvalidOperation
 
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 
 from . import composition as cp
 from .levels import NAMES

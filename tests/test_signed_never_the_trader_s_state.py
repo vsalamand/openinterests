@@ -20,7 +20,7 @@ from openinterests.account import request as R
 from openinterests.orders import relay as RL, sequences as S, state as ST
 from openinterests.research import ideas, manual
 from openinterests.account import files as af
-from openinterests.research.momentum_breakout import pages
+from openinterests.app import pages
 from tests.test_account_routes import A, desk_scene, sdk_types  # noqa: F401
 
 pytestmark = pytest.mark.real_account

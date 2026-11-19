@@ -13,7 +13,7 @@ import re
 import pytest
 
 from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.paper import dashboard
+from openinterests.app import dashboard
 from openinterests.simulation import derive as dv
 from openinterests.research.paper import telegram_text as tt
 from openinterests.research.paper.model import CONFIRM_S, D, driver_path, local_time
@@ -415,7 +415,7 @@ def test_a_second_test_signal_is_accepted_while_a_test_position_is_open(
     séance de validation aussi longtemps que le marché gardait un test
     ouvert. Ce qui la remplace, c'est la visibilité — la fiche dit
     l'exposition et le risque total AVANT la décision."""
-    from openinterests.research.paper import pilot
+    from openinterests.simulation import pilot
     scene = Scene(tmp_path, closes_target(), start_k=205)
     scene.run()
     scene.at(scene.t + 300, inject_side=1)

@@ -13,7 +13,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns, ui
+from openinterests.research.momentum_breakout import columns
+from openinterests.app import ui
 from tests.test_markets_columns import BASES, CAP, FACTS
 
 
@@ -26,7 +27,7 @@ class Scene:
     """The site's Markets rendered from the configuration kept in `root`, served with the desk's endpoint."""
 
     def __init__(self, tmp_path, *, kept=True):
-        from openinterests.research.momentum_breakout.web_decide import Desk
+        from openinterests.app.web_decide import Desk
         self.root, self.site = tmp_path / "root", tmp_path / "site"
         self.root.mkdir()
         self.site.mkdir()

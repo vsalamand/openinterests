@@ -15,7 +15,8 @@ import pytest
 
 from openinterests.research.machine.l4 import registry
 from openinterests.account import files as af
-from openinterests.research.momentum_breakout import chart, trades, web_decide as W
+from openinterests.research.momentum_breakout import chart
+from openinterests.app import trades, web_decide as W
 from tests.conftest import SCENE_ACCOUNT
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -129,7 +130,8 @@ def test_every_thread_pool_and_queue_of_the_services_carries_the_submitter_s_con
     carries the context it was submitted in (`account_files.carried`, or `contextvars.copy_context`)."""
     from pathlib import Path
     src = Path(__file__).resolve().parents[1] / "src" / "openinterests" / "research"
-    out = [f"{p.relative_to(src)}:{n}" for p in sorted(src.rglob("*.py"))
+    #: with the web service and its pages, moved to `app/` by step 3 (docs/machine/ORG-STEP-3.md)
+    out = [f"{p.relative_to(src.parent)}:{n}" for p in sorted([*src.rglob("*.py"), *(src.parent / "app").glob("*.py")])
            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
            if any(k in line for k in ("Thread(target=", ".submit(", "pool.map(", "_jobs.put("))
            and not any(k in line for k in ("carried(", "copy_context", *LOOPS))]

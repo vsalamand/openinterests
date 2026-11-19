@@ -17,7 +17,8 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import asset_page, idea_card
+from openinterests.app import asset_page
+from openinterests.research.momentum_breakout import idea_card
 from tests.test_asset_page import Served, scene
 from tests.test_ideas_asset import ROW, _idea
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

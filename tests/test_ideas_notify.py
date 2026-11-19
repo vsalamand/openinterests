@@ -75,7 +75,7 @@ def test_at_chosen_times_one_recap_at_the_slot_due_only(root, monkeypatch):
 def test_the_notifications_page_lists_no_strategy_follow_is_the_one_setting(root):
     """Was « the notifications page lists the active strategies with side and unit », each with its « In recaps »
     switch: gone (ONE FOLLOW SETTING, Vincent 2026-11-14) — the strategies in the recaps are those followed."""
-    from openinterests.research.strategies import notifications_page
+    from openinterests.app import notifications_page
     page = next(iter(notifications_page.render(root).values()))
     assert "data-strategies" not in page and "In recaps" not in page and "Spot bid · Breakout" not in page
 

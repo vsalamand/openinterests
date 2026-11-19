@@ -32,14 +32,15 @@ def _sha(body: str) -> str:
 
 @functools.lru_cache(maxsize=1)
 def _static() -> frozenset:
-    from . import asset_page, columns, idea_list, markets_filters
+    from openinterests.app import asset_page
+    from openinterests.research.momentum_breakout import columns, idea_list, markets_filters
     return frozenset(_sha(s) for s in (asset_page.SCRIPT, asset_page.PANE_JS, markets_filters.SCRIPT, columns.SCRIPT,
                                        columns.PANE_SCRIPT, idea_list.SCRIPT, HANDLER))
 
 
 def ours(body: str) -> bool:
     """A script carrying the render's data: exactly our words around it, the data a JSON document."""
-    from . import ui
+    from openinterests.app import ui
     for head, tail in (("window.oiNow=", ";" + ui.SEED_GUARD), _CHART):
         if body.startswith(head) and body.endswith(tail) and len(body) > len(head) + len(tail):
             try:

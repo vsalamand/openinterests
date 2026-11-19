@@ -12,8 +12,9 @@ import re
 import pytest
 
 from openinterests.research import ideas, manual
-from openinterests.research.momentum_breakout import asset_page, columns, idea_card, idea_list
-from openinterests.research.momentum_breakout import pages as mpages
+from openinterests.app import asset_page
+from openinterests.research.momentum_breakout import columns, idea_card, idea_list
+from openinterests.app import pages as mpages
 from tests.test_ideas_asset import C, H, _idea
 from tests.test_markets_columns import BASES, CAP, FACTS
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

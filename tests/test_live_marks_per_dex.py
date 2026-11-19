@@ -9,7 +9,7 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 from tests.test_asset_page import browser  # noqa: F401 — the fixture
 from tests.test_price_live_ticks import FAKE_WS
 

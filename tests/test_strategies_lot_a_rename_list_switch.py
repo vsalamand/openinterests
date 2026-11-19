@@ -11,7 +11,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from openinterests.research.strategies import builder_page, editor as ed, pages, store
+from openinterests.app import builder_page, strategy_pages as pages
+from openinterests.research.strategies import editor as ed, store
 from tests.test_strategies_list_sections import NOW, scene
 from tests.test_strategies_rename_and_live_list import saved
 
@@ -75,7 +76,7 @@ def test_the_switch_opens_the_builder_s_own_sheet(tmp_path):
 @pytest.fixture
 def site(tmp_path):
     playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     from tests.test_strategies_edit_page import _dashboard
     root, out = tmp_path / "root", tmp_path / "site"
     scene(root)

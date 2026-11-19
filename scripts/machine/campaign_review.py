@@ -32,8 +32,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.research import activations  # noqa: E402
 from openinterests.research import recommendations as recs  # noqa: E402
-from openinterests.research.momentum_breakout import market, testnet, trader, trades  # noqa: E402
-from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
+from openinterests.app import market_page as market, trades  # noqa: E402
+from openinterests.research.momentum_breakout import testnet, trader  # noqa: E402
+from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 from openinterests.research.strategies import engine  # noqa: E402
 
 PUBLIC = "testnet-public"

@@ -38,7 +38,7 @@ def _serve(files, d, plan):
 def test_the_confirm_buttons_say_no_network(net, tail, tmp_path, sdk_types, monkeypatch):
     monkeypatch.setenv("OI_NETWORK", net)
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     from tests.test_parcours_common import Path_
     s = Path_(tmp_path)
     r = s.recs["other"]

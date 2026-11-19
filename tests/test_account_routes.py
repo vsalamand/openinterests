@@ -26,7 +26,7 @@ from openinterests.account import request as R, routes as AR
 from openinterests.account import sessions as S
 from openinterests.orders import relay as RL
 from openinterests.account import files as af, profile
-from openinterests.research.momentum_breakout import web_decide as W
+from openinterests.app import web_decide as W
 from tests.account_signin_table import TableSignIn
 from tests.momentum_testnet_double import ACCOUNT as A
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -625,7 +625,8 @@ def test_another_s_strategy_page_is_the_explicit_list_and_any_other_address_answ
     """Plan A6, lot 10: the page of another's strategy is served for its saved, not archived ones — Follow and Duplicate,
     none of the owner's acts —; another's archived or never-saved one, a deleted one, and for a visitor `new/` and a
     copy's Builder, answer the same as an address that never was. A visitor's page holds no account value."""
-    from openinterests.research.strategies import editor as ed, library, playbook, starting, store
+    from openinterests.research.strategies import editor as ed, library, starting, store
+    from openinterests.app import playbook
     root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
     with af.serving(A):
         for ident, saved in (("a-pub", True), ("a-arch", True), ("a-gone", True), ("a-unsaved", False)):
@@ -666,7 +667,8 @@ def test_another_s_strategy_says_whose_it_is_by_its_wallet(editor_scene):
     strategy says « by 0xb7b7…b7b7 » on its page, after its trades, and on its Library row, under its state — never the
     operator's catalogue, never the reader's own."""
     import re
-    from openinterests.research.strategies import library, playbook, starting, store
+    from openinterests.research.strategies import library, starting, store
+    from openinterests.app import playbook
     root, short = editor_scene.base, profile.short_address(B.lower())
     with af.serving(B):
         store.create(root, ident="b-pub", name="B pub", rules=starting.simple_rules(SIMPLE), now=L1)
@@ -721,7 +723,8 @@ def test_an_archived_strategy_is_its_owner_s_alone_and_a_copy_the_copier_s(edito
     """Plan A6, lot 5 (amendment 3.3: an archived strategy is its owner's alone; Codex adversarial review of 8ea263f6):
     never in the Library everybody reads nor in another's catalogue; its row given to its owner with its catalogue. A copy
     of another's public strategy is the copier's, its name unique among its own; only the owner archives or deletes."""
-    from openinterests.research.strategies import editor as ed, library, playbook, starting, store
+    from openinterests.research.strategies import editor as ed, library, starting, store
+    from openinterests.app import playbook
     root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
     with af.serving(A):
         store.create(root, ident="a-arch", name="A archived", rules=starting.simple_rules(SIMPLE), now=L1)
@@ -1261,7 +1264,7 @@ def gate_scene(editor_scene):
 
 def _told_b(s, ident) -> list:
     """What B's session is told of `ident` — its part, its catalogue, Follow, Unfollow —, the id itself written `<id>`."""
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     with af.serving(B):
         part = pages.account_part(s.base, s.base / "approval")["strategies"]
     catalogue = _call(s.port, GET, "/api/strategies", cookie=s.cookies["B"])[1]
@@ -1639,7 +1642,7 @@ def test_an_account_page_refused_for_want_of_a_session_asks_for_it_again_by_its_
     """Arrived by a link from another site, the session's cookie (SameSite=Strict) is not sent: the 401 page loads our
     script, which asks /me with the cookie and loads the same address again (plan A5 §5, I6), else opens « Connect » —
     the render's frame (`ui.connect_page`, mockup 22) when the site has it, the desk's own. A 403 does not."""
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     status, text = _page(dashboard.port, "/portfolio/")
     assert status == 401 and "data-oi-arrive" in text and '<script src="oi.js"></script>' in text
     assert "data-oi-arrive" not in _page(dashboard.port, "/portfolio/", dashboard.cookies["B"])[1]

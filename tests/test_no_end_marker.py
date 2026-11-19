@@ -74,7 +74,7 @@ def _rec(js, key="immediate") -> dict:
 
 def test_thirty_days_later_every_comparison_of_the_marker_still_holds_it_open(ejs):
     """Each place that compares `valid_until_ms` with the clock (the review's list), 30 days after its issue."""
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     from openinterests.research.strategies import engine
     root, rid = ejs.sc.root, ejs.ids["immediate"]
     later = (ejs.sc.t + 30 * DAY) * 1000

@@ -262,7 +262,7 @@ class Service:
         self.offset = None
         #: ONE PRESS AT A TIME, from Telegram or the web: the responder keeps
         #: its first presses in memory, and both interfaces press the same card.
-        from ...momentum_breakout import web_decide
+        from openinterests.app import web_decide
         #: THE LOCK AND THE WEB'S THREAD LIVE IN THE WEB ADAPTER, never in L4
         #: (§2quater.6): every entry into the responder takes this lock, so L4
         #: never runs twice at once.
@@ -644,7 +644,7 @@ class Service:
             self._display = True
             try:
                 #: AND EACH REGISTRY READ ONCE WHILE IT IS UNCHANGED (2026-11-04), EACH TRADER'S JOURNAL TOO (2026-11-17)
-                from ...momentum_breakout import market
+                from openinterests.app import market_page as market
                 with registry.shared_reads(), market.shared_lines():
                     yield
             finally:
@@ -909,7 +909,7 @@ class Service:
             self.demarrer()
             log.info("service prêt — lecture des appuis")
             if self._web_port:
-                from ...momentum_breakout import web_decide
+                from openinterests.app import web_decide
                 web_decide.serve(self.web, self._web_port)
             if getattr(self.web, "trading", None):
                 #: SIGNED TRADING SERVED: ITS JOURNAL RECONCILED EVERY HOUR, page closed, read only (lot L8)

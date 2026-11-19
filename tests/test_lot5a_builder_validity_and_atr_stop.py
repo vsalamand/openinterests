@@ -11,8 +11,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import ideas
-from openinterests.research.strategies import (builder_simple, configuration, document as doc, evaluate as ev,
-                                               playbook, starting)
+from openinterests.research.strategies import builder_simple, configuration, document as doc, evaluate as ev, starting
+from openinterests.app import playbook
 
 H, H4, DAY = 3_600_000, 4 * 3_600_000, 86_400_000
 C = 1_762_948_800_000                                  # a 4h close, 12:00 UTC
@@ -143,7 +143,7 @@ def test_the_builder_sets_the_atr_stop_and_says_the_validity(tmp_path):
     import threading
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     site = tmp_path / "site"
     for k, v in {**ui.assets(), **playbook.files(tmp_path)}.items():
         (site / k).parent.mkdir(parents=True, exist_ok=True)

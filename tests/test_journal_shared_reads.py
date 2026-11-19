@@ -7,7 +7,7 @@ from __future__ import annotations
 import collections
 import json
 
-from openinterests.research.momentum_breakout import market
+from openinterests.app import market_page as market
 from tests.test_asset_page import _confirmed, scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 

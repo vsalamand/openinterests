@@ -88,6 +88,10 @@ def test_strategies_and_the_engine_s_script_import_no_detection():
         #: the strategies' modules the code organisation's step 2 moved to `market/` (docs/machine/ORG-STEP-2.md)
         *(ROOT / "src" / "openinterests" / "market" / f for f in ("daily_cache.py", "markets_facts.py",
                                                                  "markets_sources.py", "binance.py")),
+        #: and its pages, moved to `app/` by step 3 (docs/machine/ORG-STEP-3.md)
+        *(ROOT / "src" / "openinterests" / "app" / f for f in ("builder_page.py", "edit_page.py",
+                                                              "notifications_page.py", "strategy_pages.py",
+                                                              "playbook.py", "preview_page.py")),
         ROOT / "scripts" / "machine" / "strategies_engine.py"]
     assert len(files) > 10
     found = []

@@ -16,7 +16,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from openinterests.research.strategies import builder_page, catalogue
+from openinterests.app import builder_page
+from openinterests.research.strategies import catalogue
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import evaluate as ev
 from openinterests.research.strategies import document as doc, preview, store
@@ -118,7 +119,8 @@ def page(tmp_path, request):
     p = site / "watchlist" / ID / "edit" / "index.html"
     p.parent.mkdir(parents=True)
     p.write_text(builder_page.builder_page(ID, "Pullback in a trend"))
-    from openinterests.research.momentum_breakout import chart as mchart, ui
+    from openinterests.research.momentum_breakout import chart as mchart
+    from openinterests.app import ui
     for name, text in ui.assets().items():
         (site / name).write_text(text)
     (site / mchart.LIBRARY_FILE).write_text(mchart.library())
@@ -315,7 +317,8 @@ def test_a_plan_of_then_sent_for_a_version_before_is_read_in_the_draft_s_form(tm
 def test_a_rule_s_name_and_its_unit_are_written_once_for_the_builder():
     """One name per rule and one unit per criterion, from Python (`words.rule_name`, `configuration.unit`): the
     Builder's cards read them — a divergence's unit included (it was blank: its unit is its `timeframe`)."""
-    from openinterests.research.strategies import builder_page, words
+    from openinterests.app import builder_page
+    from openinterests.research.strategies import words
     d = route_b()
     d["selection"]["criteria"].append({"element": "divergence", "comparison": "bullish", "values": [], "role": "context",
                                        "params": {"indicator": "rsi", "pivot": "2", "timeframe": "4h"}})

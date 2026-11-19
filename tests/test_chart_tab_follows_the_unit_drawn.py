@@ -7,7 +7,8 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, market
+from openinterests.research.momentum_breakout import chart
+from openinterests.app import market_page as market
 
 
 @pytest.mark.render
