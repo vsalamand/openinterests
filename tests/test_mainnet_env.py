@@ -177,6 +177,8 @@ for u in names:
     if verb in ("restart", "start") or (verb == "enable" and "--now" in args):
         open(os.path.join(d, u), "w").write("active")
     if verb in ("stop",) or (verb == "disable" and "--now" in args):
+        if u == os.environ.get("FAKE_STUCK"):
+            continue
         open(os.path.join(d, u), "w").write("inactive")
 '''
 
@@ -431,3 +433,17 @@ def test_the_scripts_are_executable():
     for f in (DEPLOY / "mainnet-env.sh", MAINNET / "units.py", ROOT / "scripts" / "machine" / "mainnet_settings_check.py"):
         assert f.stat().st_mode & stat.S_IXUSR
     assert subprocess.run(["bash", "-n", str(DEPLOY / "mainnet-env.sh")]).returncode == 0
+
+
+def test_rollback_stops_the_jobs_their_triggers_started_before_removing_anything(box):
+    """Codex review of 40bbec66: stopping a timer or a path unit does not stop the run it started — a render, a scan, a
+    facts pass (54 min) would keep writing once the units and `current` are gone. Each rendered service is stopped and
+    read stopped first; one that does not stop refuses the rollback with everything still in place."""
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    (box.path / "state" / "openinterests-mainnet-markets-facts.service").write_text("active")
+    stuck = box.run("rollback", FAKE_STUCK="openinterests-mainnet-markets-facts.service")
+    assert stuck.returncode == 1 and "markets-facts.service did not stop" in stuck.stderr
+    assert len(box.mainnet_units()) == 15 and (box.path / "srv" / "current").exists()
+    done = box.run("rollback")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "systemctl stop openinterests-mainnet-markets-facts.service" in box.calls()
