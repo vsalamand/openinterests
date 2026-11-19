@@ -254,6 +254,8 @@ class Trader:
         self._meta_cache = None
         #: {coin: the contract's max leverage on Testnet}, read with the meta (margin.py)
         self._max_leverage = {}
+        #: {coin: its two bounds — its taker, its first margin tier}, read with the meta (`margin.market_bounds`)
+        self._bounds = {}
         self.go = None
         #: THE ORDER PATH'S DIGEST RECORDED AT OPENING under a standing Testnet authorization: a change under the
         #: running trader opens nothing until a restart journals the new code
@@ -412,6 +414,7 @@ class Trader:
             meta, ctxs = self.tx._info({"type": "metaAndAssetCtxs"})
             out = {}
             self._max_leverage = {a["name"]: int(a.get("maxLeverage") or 0) for a in meta["universe"]}
+            self._bounds = {a["name"]: mg.market_bounds(meta, a["name"]) for a in meta["universe"]}
             for asset, ctx in zip(meta["universe"], ctxs):
                 mark = ctx.get("markPx")
                 out[asset["name"]] = (int(asset["szDecimals"]),
@@ -779,7 +782,8 @@ class Trader:
             limit, size = float(entry), min(Decimal(str(prop["quantity"])), Decimal(str(at)))
         else:
             moved = quotes.sendable(q, plan, book=ask, sz_decimals=szd, free=free,
-                                    max_leverage=self._max_leverage.get(coin, 0), sealed_qty=prop.get("quantity"))
+                                    max_leverage=self._max_leverage.get(coin, 0), sealed_qty=prop.get("quantity"),
+                                    bounds=self._bounds.get(coin))
             if moved:
                 return self._no_trade(prop, f"{moved} — confirm again", out)
             limit, size = float(q["limit_px"]), Decimal(q["qty"])
@@ -872,7 +876,7 @@ class Trader:
                                 short=short, free=free, max_leverage=self._max_leverage.get(coin, 0),
                                 set_leverage=self.tx.set_isolated_leverage,
                                 read_leverage=read_leverage, confirmed=confirmed,
-                                at_most=plan.get("forced_leverage"))
+                                at_most=plan.get("forced_leverage"), bounds=self._bounds.get(coin))
         if why:
             return why
         self._note("margin", intention_id=ident, coin=coin, mode=facts["mode"],
@@ -1345,6 +1349,11 @@ class Trader:
                                        limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target),
                                        **vol))
             return self._modify_done(t, r["request_id"], limit, size, stop, target)
+        #: A NEW SIZE WITHIN THE ESTIMATE'S TWO BOUNDS (Vincent, 2026-11-19, « ok go pour le refus »): the market's taker
+        #: and its first margin tier (`margin.bounds_refusal`), read with the meta — else nothing sent
+        why = mg.bounds_refusal(qty=size, limit=limit, stop=stop, bounds=self._bounds.get(prop["coin"]))
+        if why:
+            return refuse(why)
         #: THE ORDER'S LEVERAGE KEEPS THE LIQUIDATION BEYOND THE NEW STOP (consolidated review of lot B, BLOCKER: a stop
         #: under the liquidation closed the position at its fill) — the leverage set at the send, never changed here
         held = next((int(l["leverage"]) for l in reversed(t["log"]) if l["event"] == "margin" and l.get("leverage")),

@@ -28,6 +28,7 @@ from openinterests.research import recommendations_telegram as rt
 from openinterests.research.momentum_breakout import chart, margin as mg, telegram as tg, ui
 from openinterests.research.strategies import trade_top
 from tests.conftest import SCENE_ACCOUNT
+from tests.test_momentum_margin import WITHIN
 
 DATA = json.loads((Path(__file__).parent / "fixtures" / "grouped_validation_2026-10-15.json").read_text())
 NOW = DATA["now_ms"]
@@ -160,7 +161,7 @@ def test_paxg_s_margin_refusal_shows_more_needed_than_free():
     margin, refused because the rule keeps 2 % of the $50.24 free — $49.24 usable. The page said « free margin
     $50.24, $49.67 needed »: a refusal that read as takeable."""
     lev, why = mg.choose(notional=D("0.12") * D("4139.08"), limit="4139.08", stop="4162.4", short=True,
-                         free="50.24", max_leverage=10)
+                         free="50.24", bounds=WITHIN, max_leverage=10)
     assert lev is None and D("496.6896") / 10 > D("50.24") * mg.HEADROOM          # the rule refuses
     free, needed = _money(mg.status_words(why))
     assert free == D("50.24") and needed > free and needed == D("50.69")         # 496.6896 / (10 × 0.98), up
@@ -171,7 +172,7 @@ def test_paxg_s_margin_refusal_shows_more_needed_than_free():
                                                  ("5.375", "56.55", 3), ("100.009", "980.08", 10),
                                                  ("0.995", "9.751", 10)])
 def test_a_margin_refusal_never_shows_the_free_margin_covering_the_need(free, notional, lev):
-    got, why = mg.choose(notional=notional, limit="100", stop="90", short=False, free=free, max_leverage=lev)
+    got, why = mg.choose(notional=notional, limit="100", stop="90", short=False, free=free, bounds=WITHIN, max_leverage=lev)
     if got is not None:
         return
     shown_free, needed = _money(mg.status_words(why))
@@ -258,7 +259,7 @@ def test_the_list_s_rr_is_at_the_price_read_when_it_is_sent(tmp_path):
                    "0.00001", "1"]}, "invalid": [], "markets": 1, "unread": [], "prev_day": {}})
 
     def testnet_info(body):
-        meta = {"universe": [{"name": "PAXG", "szDecimals": 3, "maxLeverage": 10}]}
+        meta = {"universe": [{"name": "PAXG", "szDecimals": 3, "maxLeverage": 10, "marginTableId": 10}]}
         return meta if body["type"] == "meta" else (meta, [{"markPx": str(sent["PAXG"])}])
     double = TelegramDouble(jeton="j", chat=1)
     rt.Notifier(root=tmp_path, approval_dir=tmp_path / "approval", transport=double, jeton="j", chat=1, now_ms=NOW,
@@ -300,7 +301,7 @@ def test_a_quote_in_progress_puts_all_its_figures_on_the_trade_card(browser, tmp
     from openinterests.research.momentum_breakout import quotes, trade_view, ui, web_decide
     plan, f = _plan(tmp_path, coin)
     q, why = quotes.quote(plan, book=price, sz_decimals=sz, limit_px=plan["entry_window"]["max_price"], free="1000",
-                          max_leverage=10)
+                          bounds=WITHIN, max_leverage=10)
     assert q is not None, why
     quotes.record(tmp_path, "x", q, quotes.SHOWN, via="test")
     view = web_decide.Desk._quote_view(SimpleNamespace(service=SimpleNamespace(_approval_dir=tmp_path)), f,

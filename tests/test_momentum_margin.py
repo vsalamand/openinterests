@@ -14,6 +14,8 @@ import pytest
 from openinterests.research.momentum_breakout import margin as mg
 
 D = Decimal
+#: A MARKET WITHIN THE ESTIMATE'S TWO BOUNDS (`margin.market_bounds`): Hyperliquid's own taker, one margin tier
+WITHIN = {"tier": mg.NO_TIER, "taker": mg.BASE_TAKER}
 
 
 def published(price, lev, max_lev, side, spent=mg.SPENT):
@@ -86,7 +88,7 @@ def test_beyond_the_stop_is_strict_and_on_the_losing_side():
 
 
 def test_no_leverage_beyond_the_stop_is_no_trade_and_said():
-    lev, why = mg.choose(notional="100", limit="100", stop="195", short=True, free="1000", max_leverage=10)
+    lev, why = mg.choose(notional="100", limit="100", stop="195", short=True, free="1000", bounds=WITHIN, max_leverage=10)
     assert lev is None and why == ("no leverage puts the liquidation beyond the stop 195: at 1× isolated it is "
                                    "190.381, at or under it")
 
@@ -94,7 +96,7 @@ def test_no_leverage_beyond_the_stop_is_no_trade_and_said():
 def test_the_margin_at_the_chosen_leverage_two_percent_kept():
     #: the Momentum example at 7×: 700 / 7 = $100 of margin; $102.05 free × 0.98 = 100.009 covers it
     assert mg.HEADROOM == D("0.98")
-    kw = dict(notional="700", limit="3.4569", stop="3.18", short=False, max_leverage=10)
+    kw = dict(notional="700", limit="3.4569", stop="3.18", short=False, bounds=WITHIN, max_leverage=10)
     assert mg.choose(free="102.05", **kw) == (7, "")
     assert mg.choose(free="102.04", **kw) == (None, "the $102.04 available to trade does not cover the $700.00 "
                                                     "position even at 7× isolated, 2% kept")
@@ -218,7 +220,7 @@ class Exchange:
 def isolate(ex, **over):
     #: the Momentum example: 361 at 3.4569 = $1 247.94, stop 3.18, $1 000 free, the contract's 10×
     kw = dict(coin="COINA", notional=D("1247.9409"), limit=D("3.4569"), stop=D("3.18"),
-              short=False, free=D("1000"), max_leverage=10, set_leverage=ex.set,
+              short=False, free=D("1000"), bounds=WITHIN, max_leverage=10, set_leverage=ex.set,
               read_leverage=ex.read)
     kw.update(over)
     return mg.isolate(**kw)
@@ -339,3 +341,187 @@ def test_a_filled_position_liquidated_at_or_inside_its_stop_is_a_fault():
 def test_a_short_without_a_reported_liquidation_is_unread_not_safe():
     with pytest.raises(ValueError):
         mg.position_fault(position(liq=None, szi="-389"), stop=D("3.70"), short=True)
+
+
+# -- the estimate's two bounds, refused at the order (Vincent, 2026-11-19, « ok go pour le refus ») ----------------------
+#: `meta` AS HYPERLIQUID PUBLISHES IT, read 2026-11-19 (excerpts): its markets (`universe`) and their margin tables
+TESTNET_MAIN = {"universe": [
+    {"szDecimals": 2, "name": "SOL", "maxLeverage": 10, "marginTableId": 10},
+    {"szDecimals": 5, "name": "BTC", "maxLeverage": 40, "marginTableId": 54},
+    {"szDecimals": 4, "name": "ETH", "maxLeverage": 25, "marginTableId": 53}],
+    "marginTables": [
+        [50, {"description": "", "marginTiers": [{"lowerBound": "0.0", "maxLeverage": 50}]}],
+        [53, {"description": "tiered 25x", "marginTiers": [{"lowerBound": "0.0", "maxLeverage": 25},
+                                                           {"lowerBound": "20000.0", "maxLeverage": 10},
+                                                           {"lowerBound": "50000.0", "maxLeverage": 5}]}],
+        [54, {"description": "tiered 40x", "marginTiers": [{"lowerBound": "0.0", "maxLeverage": 40},
+                                                           {"lowerBound": "10000.0", "maxLeverage": 25},
+                                                           {"lowerBound": "50000.0", "maxLeverage": 10}]}]],
+    "collateralToken": 0}
+MAINNET_MAIN = {"universe": [
+    {"szDecimals": 5, "name": "BTC", "maxLeverage": 40, "marginTableId": 56},
+    {"szDecimals": 1, "name": "ARB", "maxLeverage": 10, "marginTableId": 51}],
+    "marginTables": [
+        [51, {"description": "tiered 10x", "marginTiers": [{"lowerBound": "0.0", "maxLeverage": 10},
+                                                           {"lowerBound": "3000000.0", "maxLeverage": 5}]}],
+        [56, {"description": "tiered 40x", "marginTiers": [{"lowerBound": "0.0", "maxLeverage": 40},
+                                                           {"lowerBound": "150000000.0", "maxLeverage": 20}]}]],
+    "collateralToken": 0}
+MAINNET_XYZ = {"universe": [
+    {"szDecimals": 4, "name": "xyz:XYZ100", "maxLeverage": 30, "marginTableId": 30, "growthMode": "enabled",
+     "lastFeeScaleChangeTime": "2025-11-23T17:37:10.033211662", "deployerFeeScale": "1.0"}],
+    "marginTables": [[50, {"description": "", "marginTiers": [{"lowerBound": "0.0", "maxLeverage": 50}]}]],
+    "collateralToken": 0}
+TESTNET_RAWR = {"universe": [
+    {"szDecimals": 1, "name": "rawr:BIGMENG", "maxLeverage": 20, "marginTableId": 20, "deployerFeeScale": "0.5"},
+    {"szDecimals": 1, "name": "rawr:SMOLMENG", "maxLeverage": 10, "marginTableId": 10, "deployerFeeScale": "1.0"},
+    {"szDecimals": 1, "name": "rawr:MEDMENG", "maxLeverage": 15, "marginTableId": 15, "onlyIsolated": True,
+     "marginMode": "strictIsolated", "deployerFeeScale": "3.0"},
+    {"szDecimals": 1, "name": "rawr:RICHMENG", "maxLeverage": 50, "marginTableId": 50, "onlyIsolated": True,
+     "marginMode": "strictIsolated", "deployerFeeScale": "0.0"}],
+    "marginTables": [[50, {"description": "", "marginTiers": [{"lowerBound": "0.0", "maxLeverage": 50}]}],
+                     [51, {"description": "kucing", "marginTiers": [{"lowerBound": "0.0", "maxLeverage": 50},
+                                                                    {"lowerBound": "1.0", "maxLeverage": 25}]}]],
+    "collateralToken": 0}
+TESTNET_WGTS = {"universe": [{"szDecimals": 3, "name": "wgts:BTC", "maxLeverage": 21, "marginTableId": 21,
+                              "onlyIsolated": True, "marginMode": "noCross", "deployerFeeScale": "2.0"}],
+                "marginTables": [], "collateralToken": 1452}
+TESTNET_PURR = {"universe": [{"szDecimals": 6, "name": "purr:PURR", "maxLeverage": 50, "marginTableId": 50,
+                              "onlyIsolated": True, "marginMode": "strictIsolated", "deployerFeeScale": "1.5"}],
+                "marginTables": [[50, {"description": "", "marginTiers": [{"lowerBound": "0.0", "maxLeverage": 50}]}]],
+                "collateralToken": 1452}
+TESTNET_SCPE = {"universe": [{"szDecimals": 4, "name": "scpe:SHAU", "maxLeverage": 3, "marginTableId": 55,
+                              "onlyIsolated": True, "marginMode": "strictIsolated", "growthMode": "enabled",
+                              "deployerFeeScale": "1.0"}],
+                "marginTables": [[55, {"description": "SHAU gold 3x tiered v2", "marginTiers": [
+                    {"lowerBound": "0.0", "maxLeverage": 3}, {"lowerBound": "300000.0", "maxLeverage": 2},
+                    {"lowerBound": "600000.0", "maxLeverage": 1}]}]], "collateralToken": 0}
+
+
+@pytest.mark.parametrize("meta,coin,tier,taker", [
+    (TESTNET_MAIN, "BTC", "10000", "0.00045"),
+    (TESTNET_MAIN, "ETH", "20000", "0.00045"),
+    (TESTNET_MAIN, "SOL", "Infinity", "0.00045"),          # table 10: one tier (docs: an id under 50)
+    (MAINNET_MAIN, "BTC", "150000000", "0.00045"),
+    (MAINNET_MAIN, "ARB", "3000000", "0.00045"),
+    (MAINNET_XYZ, "xyz:XYZ100", "Infinity", "0.0009"),     # fee scale 1: × 2; growth mode's × 0.1 not counted
+    (TESTNET_RAWR, "rawr:BIGMENG", "Infinity", "0.000675"),  # 0.5: × 1.5
+    (TESTNET_RAWR, "rawr:SMOLMENG", "Infinity", "0.0009"),
+    (TESTNET_RAWR, "rawr:MEDMENG", "Infinity", "0.0027"),   # 3: × 6
+    (TESTNET_RAWR, "rawr:RICHMENG", "Infinity", "0.00045"),  # table 50, one tier; 0: × 1
+    (TESTNET_WGTS, "wgts:BTC", "Infinity", "0.0018"),       # 2: × 4
+    (TESTNET_PURR, "purr:PURR", "Infinity", "0.00135"),     # 1.5: × 3
+    (TESTNET_SCPE, "scpe:SHAU", "300000", "0.0009"),
+])
+def test_a_market_s_bounds_are_read_from_its_own_meta(meta, coin, tier, taker):
+    got = mg.market_bounds(meta, coin)
+    assert got == {"tier": D(tier), "taker": D(taker)}
+
+
+def _with(meta, coin, **listing):
+    return dict(meta, universe=[dict(a, **listing) if a["name"] == coin else a for a in meta["universe"]])
+
+
+@pytest.mark.parametrize("meta,coin,tier,taker", [
+    (None, "BTC", None, None),
+    ({}, "BTC", None, None),
+    (TESTNET_MAIN, "AVAX", None, None),                                        # not listed
+    (dict(TESTNET_MAIN, universe=TESTNET_MAIN["universe"] * 2), "BTC", None, None),   # listed twice
+    (_with(TESTNET_MAIN, "BTC", marginTableId=None), "BTC", None, "0.00045"),
+    (_with(TESTNET_MAIN, "BTC", marginTableId="54"), "BTC", None, "0.00045"),
+    (_with(TESTNET_MAIN, "BTC", marginTableId=57), "BTC", None, "0.00045"),     # a table not published
+    (dict(TESTNET_MAIN, marginTables=None), "BTC", None, "0.00045"),
+    (dict(TESTNET_MAIN, marginTables=[[54, {"marginTiers": [{"lowerBound": "5.0", "maxLeverage": 40}]}]]), "BTC",
+     None, "0.00045"),                                                        # a first tier not from zero
+    (dict(TESTNET_MAIN, marginTables=[[54, {"marginTiers": [{"lowerBound": "0.0", "maxLeverage": 25},
+                                                            {"lowerBound": "10000.0", "maxLeverage": 10}]}]]), "BTC",
+     None, "0.00045"),                                                        # its maintenance above the market's
+    (dict(TESTNET_MAIN, marginTables=[[54, {"marginTiers": "x"}]]), "BTC", None, "0.00045"),
+    (dict(TESTNET_MAIN, marginTables=[[54, {"marginTiers": []}]]), "BTC", None, "0.00045"),
+    (_with(TESTNET_SCPE, "scpe:SHAU", deployerFeeScale=None), "scpe:SHAU", "300000", None),
+    (_with(TESTNET_SCPE, "scpe:SHAU", deployerFeeScale="x"), "scpe:SHAU", "300000", None),
+    (_with(TESTNET_SCPE, "scpe:SHAU", deployerFeeScale="-1"), "scpe:SHAU", "300000", None),
+    (_with(TESTNET_SCPE, "scpe:SHAU", deployerFeeScale="NaN"), "scpe:SHAU", "300000", None),
+    ({"universe": [{"name": "scpe:SHAU", "maxLeverage": 3, "marginTableId": 3}]}, "scpe:SHAU", "Infinity", None),
+])
+def test_a_bound_not_read_is_none_never_a_value(meta, coin, tier, taker):
+    got = mg.market_bounds(meta, coin)
+    assert got == {"tier": None if tier is None else D(tier), "taker": None if taker is None else D(taker)}
+
+
+def test_within_both_bounds_an_entry_is_not_refused():
+    btc = mg.market_bounds(TESTNET_MAIN, "BTC")
+    assert mg.bounds_refusal(qty="0.1", limit="99999", stop="95000", bounds=btc) == ""       # $9 999.90
+    assert mg.bounds_refusal(qty="1", limit="1", stop="0.5", bounds=WITHIN) == ""
+    assert mg.bounds_refusal(qty="1000", limit="100", stop="90",
+                             bounds=mg.market_bounds(MAINNET_XYZ, "xyz:XYZ100")) == ""
+
+
+def test_a_position_at_or_above_its_first_tier_is_refused_said_first_tier():
+    """THE FIRST TIER'S END IS ITS SECOND'S FIRST DOLLAR (docs, « Margin tiers »: 0–10k, then > 10k): a position worth it
+    is refused — strictly under, never at."""
+    btc = mg.market_bounds(TESTNET_MAIN, "BTC")
+    assert mg.bounds_refusal(qty="0.1", limit="100000", stop="95000", bounds=btc) == (
+        "Above this market's first margin tier: the position's $10,000.00 reaches its $10,000")
+    assert mg.bounds_refusal(qty="0.2", limit="100000", stop="95000", bounds=btc).startswith(mg.ABOVE_TIER)
+    eth = mg.market_bounds(TESTNET_MAIN, "ETH")
+    assert mg.bounds_refusal(qty="10", limit="1999.99", stop="1900", bounds=eth) == ""
+    assert mg.bounds_refusal(qty="10", limit="2000", stop="1900", bounds=eth).startswith(mg.ABOVE_TIER)
+
+
+def test_a_short_is_judged_at_its_stop_where_its_value_is_highest():
+    """A SHORT'S VALUE GROWS TOWARD ITS STOP: under the tier at its entry, above it at its stop — refused (the estimate
+    of its liquidation, beyond the stop, takes the first tier's maintenance all the way there)."""
+    btc = mg.market_bounds(TESTNET_MAIN, "BTC")
+    assert mg.bounds_refusal(qty="0.1", limit="95000", stop="101000", bounds=btc).startswith(mg.ABOVE_TIER)
+    assert mg.bounds_refusal(qty="-0.1", limit="95000", stop="101000", bounds=btc).startswith(mg.ABOVE_TIER)
+    assert mg.bounds_refusal(qty="0.1", limit="95000", stop="99999", bounds=btc) == ""
+
+
+@pytest.mark.parametrize("meta,coin,pct", [(TESTNET_RAWR, "rawr:MEDMENG", "0.27"), (TESTNET_WGTS, "wgts:BTC", "0.18"),
+                                           (TESTNET_PURR, "purr:PURR", "0.135")])
+def test_a_market_whose_taker_is_above_0_1_percent_is_refused_whatever_the_size(meta, coin, pct):
+    b = mg.market_bounds(meta, coin)
+    assert mg.bounds_refusal(qty="1", limit="11", stop="10", bounds=b) == (
+        f"Fees above 0.1 % on this market: its taker is {pct} %")
+
+
+def test_a_taker_of_exactly_0_1_percent_is_within_its_bound():
+    assert mg.MAX_TAKER == mg.SPENT == D("0.001")
+    assert mg.bounds_refusal(qty="1", limit="11", stop="10", bounds={"tier": mg.NO_TIER, "taker": D("0.001")}) == ""
+    assert mg.bounds_refusal(qty="1", limit="11", stop="10", bounds={"tier": mg.NO_TIER,
+                                                                     "taker": D("0.0010001")}).startswith(mg.FEES_ABOVE)
+
+
+def test_the_taker_is_judged_before_the_tier():
+    both = {"tier": D("10"), "taker": D("0.0027")}
+    assert mg.bounds_refusal(qty="5", limit="11", stop="10", bounds=both).startswith(mg.FEES_ABOVE)
+
+
+@pytest.mark.parametrize("bounds,why", [
+    (None, mg.FEES_UNREAD), ({}, mg.FEES_UNREAD), ({"tier": mg.NO_TIER, "taker": None}, mg.FEES_UNREAD),
+    ({"tier": None, "taker": mg.BASE_TAKER}, mg.TIERS_UNREAD), ({"taker": mg.BASE_TAKER}, mg.TIERS_UNREAD)])
+def test_a_bound_not_read_refuses_unknown_is_never_within(bounds, why):
+    assert mg.bounds_refusal(qty="0.0001", limit="11", stop="10", bounds=bounds) == why
+    assert why.endswith("could not be read")
+
+
+def test_the_margin_rule_checks_both_bounds_first_and_refuses_without_them():
+    kw = dict(notional="700", limit="3.4569", stop="3.18", short=False, free="1000", max_leverage=10)
+    assert mg.choose(**kw, bounds=WITHIN) == (7, "")
+    assert mg.choose(**kw) == (None, mg.FEES_UNREAD)
+    assert mg.choose(**kw, bounds={"tier": D("700"), "taker": mg.BASE_TAKER}) == (
+        None, "Above this market's first margin tier: the position's $700.00 reaches its $700")
+    assert mg.choose(**kw, bounds={"tier": D("700.01"), "taker": mg.BASE_TAKER}) == (7, "")
+    assert mg.choose(**kw, bounds={"tier": mg.NO_TIER, "taker": D("0.0018")}) == (
+        None, "Fees above 0.1 % on this market: its taker is 0.18 %")
+    #: a leverage chosen for the trade changes nothing: the bounds are judged first
+    assert mg.choose(**kw, at_most=3, bounds={"tier": D("10"), "taker": mg.BASE_TAKER})[1].startswith(mg.ABOVE_TIER)
+
+
+def test_nothing_is_set_beyond_the_bounds():
+    ex = Exchange()
+    got, why = isolate(ex, bounds={"tier": D("1000"), "taker": mg.BASE_TAKER})
+    assert got is None and why.startswith(mg.ABOVE_TIER) and ex.calls == []
+    got, why = isolate(ex, bounds=None)
+    assert got is None and why == mg.FEES_UNREAD and ex.calls == []

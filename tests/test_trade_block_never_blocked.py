@@ -17,6 +17,7 @@ from openinterests.research.momentum_breakout import margin as mg, profile, quot
 from tests.test_asset_page import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from tests.account_scene import mine
+from tests.test_momentum_margin import WITHIN
 
 PILL = '<a class="srk" data-back href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a>'
 
@@ -141,11 +142,11 @@ def test_the_margin_rule_never_takes_a_leverage_whose_liquidation_is_not_beyond_
     #: entry 10, stop 9.5 on a 20× contract: the rule's highest beyond it; one above it asked, refused — never lowered
     top = mg.leverage(D("10"), D("9.5"), 20)
     assert top is not None and top < 20
-    assert mg.choose(notional="100", limit="10", stop="9.5", short=False, free="1000", max_leverage=20) == (top, "")
-    lev, why = mg.choose(notional="100", limit="10", stop="9.5", short=False, free="1000", max_leverage=20,
+    assert mg.choose(notional="100", limit="10", stop="9.5", short=False, free="1000", bounds=WITHIN, max_leverage=20) == (top, "")
+    lev, why = mg.choose(notional="100", limit="10", stop="9.5", short=False, free="1000", bounds=WITHIN, max_leverage=20,
                          at_most=top + 1)
     assert lev is None and why.startswith(mg.LIQUIDATION_FIRST)
-    assert mg.choose(notional="100", limit="10", stop="9.5", short=False, free="1000", max_leverage=20,
+    assert mg.choose(notional="100", limit="10", stop="9.5", short=False, free="1000", bounds=WITHIN, max_leverage=20,
                      at_most=2) == (2, "")
 
 
@@ -163,9 +164,9 @@ def test_without_a_capital_the_sealed_size_is_the_risk_s_at_the_price_prepared(t
     assert tn.size_at(p, D("100000"), 5) == (D("0.3"), "")
     cap = tn.quantity_cap(p, 5)
     assert cap == D("0.3")
-    q, why = quotes.quote(p, book="100000", sz_decimals=5, limit_px="101000", free="1000000", max_leverage=10,
+    q, why = quotes.quote(p, book="100000", sz_decimals=5, limit_px="101000", free="1000000", bounds=WITHIN, max_leverage=10,
                           sealed_qty=cap)
     assert why == "" and D(q["qty"]) <= cap
-    q, why = quotes.quote(p, book="99500", sz_decimals=5, limit_px="101000", free="1000000", max_leverage=10,
+    q, why = quotes.quote(p, book="99500", sz_decimals=5, limit_px="101000", free="1000000", bounds=WITHIN, max_leverage=10,
                           sealed_qty=cap)
     assert q is None and why.endswith("the price moved toward the stop")

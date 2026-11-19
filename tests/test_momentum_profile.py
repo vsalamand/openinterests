@@ -14,6 +14,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the SDK types
 
 from openinterests.research.momentum_breakout import profile, record, ui
 from tests.account_scene import mine
+from tests.test_momentum_margin import WITHIN
 
 ADDR = "0x2e5000000000000000000000000000000000006ba7"
 #: 16:30 Paris on 2026-10-12 (14:30 UTC)
@@ -266,16 +267,16 @@ def test_the_quote_records_the_risk_and_its_source(tmp_path):
     from openinterests.research.momentum_breakout import quotes
     _set(tmp_path, "400", ("usd", "3"))
     plan = dict(_plan(tmp_path), entry_window={"max_price": "101"})
-    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="1000", max_leverage=10)
+    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="1000", bounds=WITHIN, max_leverage=10)
     assert why == "" and q["risk_budget_usd"] == "3.00" and q["risk_source"] == "max" and q["risk_basis"] == "max $3"
     #: the max changes before Confirm: the quote is no longer sendable as it is
     profile.write_risk(tmp_path, "usd", "2", at_ms=NOW)
     profile.write_max_drawdown(tmp_path, "100", at_ms=NOW)
-    assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2, free="1000", max_leverage=10).startswith(
+    assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2, free="1000", bounds=WITHIN, max_leverage=10).startswith(
         "the size at the limit is now")
     profile.write_risk(tmp_path, "usd", "3", at_ms=NOW)
     profile.write_max_drawdown(tmp_path, "100", at_ms=NOW)
-    assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2, free="1000", max_leverage=10) == ""
+    assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2, free="1000", bounds=WITHIN, max_leverage=10) == ""
 
 
 def test_no_order_path_reads_capital_json_for_the_risk_any_more():

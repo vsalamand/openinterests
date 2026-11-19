@@ -448,16 +448,18 @@ class Service:
     def quote_inputs(self, coin, plan, read, *, exclude=None, free=None):
         """WHAT A QUOTE IS COMPUTED FROM, read with `read` (a press's fresh reads, or a display's): the book's price on
         the order's side, the contract's size decimals and maximum leverage, the free margin less what the prepared
-        authorisations hold — `(book, szd, top, free)`, or why not. Raises on a read that fails. `free` given: a beta
-        account's own, read by its signed trading (trading plan, lot L2) — no trader's account, no authorisation."""
+        authorisations hold, the market's two bounds read in the same `meta` (`margin.market_bounds`: its taker, its
+        first margin tier) — `(book, szd, top, free, bounds)`, or why not. Raises on a read that fails. `free` given: a
+        beta account's own, read by its signed trading (trading plan, lot L2) — no trader's account, no authorisation."""
         from ...momentum_breakout import margin as mb_margin, quotes, testnet as tn, trader as mb_trader
         meta, _ctx = read({"type": "metaAndAssetCtxs"})
         asset = next(a for a in meta["universe"] if a["name"] == coin)
         szd, top = int(asset["szDecimals"]), int(asset.get("maxLeverage") or 0)
+        bounds = mb_margin.market_bounds(meta, coin)
         levels = read({"type": "l2Book", "coin": coin})["levels"]
         book = D(str(levels[0][0]["px"] if tn.is_short(plan) else levels[1][0]["px"]))
         if free is not None:
-            return book, szd, top, free
+            return book, szd, top, free, bounds
         #: THE QUOTE'S ISOLATED LEVERAGE (Vincent, 2026-10-13): on the account's free margin, read as the
         #: trader reads it before the order (`trader._free_margin`)
         account = json.loads(mb_trader.paths(self._momentum)["state"].read_text())["account"]
@@ -467,7 +469,7 @@ class Service:
         engaged = quotes.engaged_margin(self._approval_dir, root=self._momentum, exclude=exclude)
         if engaged is None:
             return "the authorisations prepared could not be read"
-        return book, szd, top, free - engaged
+        return book, szd, top, free - engaged, bounds
 
     def coter(self, proposition, phase: str) -> dict:
         """SHOWN = SENT (Vincent, 2026-10-12): a Testnet order's figures by the trader's own rule.
@@ -485,7 +487,7 @@ class Service:
             got = self.quote_inputs(coin, plan, read, exclude=proposition["intention_id"])
             if isinstance(got, str):
                 return {"ok": False, "quote": None, "why": got}
-            book, szd, top, free = got
+            book, szd, top, free, bounds = got
         except mb_trader.BaseUnread as exc:                 # the reference amount, said as the trader says it
             return {"ok": False, "quote": None, "why": str(exc)}
         except Exception as exc:                            # noqa: BLE001 — no figures, no Confirm
@@ -511,14 +513,14 @@ class Service:
                 #: THE SHOWN QUOTE IS JUDGED ON ITS OWN VOLATILITY (R6 §2.2, framing 61 §5.1, S5; Codex adversarial
                 #: review): « lue à la cotation et gelée avec elle » — never one read between Approve and Confirm
                 moved = quotes.sendable(kept, quotes.frozen(plan, kept), book=book, sz_decimals=szd, free=free,
-                                        max_leverage=top, sealed_qty=proposition.get("quantity"))
+                                        max_leverage=top, sealed_qty=proposition.get("quantity"), bounds=bounds)
                 if not moved:
                     return {"ok": True, "quote": quotes.record(self._approval_dir, ident, kept, quotes.CONFIRMED,
                                                                via="press", now_ms=now_ms), "why": ""}
         #: WITHIN THE SEALED FICHE'S QUANTITY (sealed on the allocated capital when proposed, 2026-10-13)
         q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=proposition["limit_px"], free=free,
                               max_leverage=top, sealed_qty=proposition.get("quantity"),
-                              prepared=proposition.get("tif"))
+                              prepared=proposition.get("tif"), bounds=bounds)
         if q is None:
             return {"ok": False, "quote": None, "why": why}
         if phase == "peek":

@@ -58,7 +58,7 @@ class Scene:
         self.n = 0
 
     def info(self, body):
-        meta = {"universe": [{"name": "SOL", "szDecimals": 2, "maxLeverage": 10}]}
+        meta = {"universe": [{"name": "SOL", "szDecimals": 2, "maxLeverage": 10, "marginTableId": 10}]}
         if body["type"] == "l2Book":                                     # the book at the mark, one tick each side
             return {"levels": [[{"px": self.mark}], [{"px": self.mark}]]}
         if body["type"] == "clearinghouseState":                         # the free margin the quote's leverage reads
@@ -155,7 +155,7 @@ def test_a_recommendation_no_order_on_an_open_campaign_says_its_own_reason(tmp_p
         def info(self, body):
             got = Scene.info(self, body)
             if body["type"] in ("meta", "metaAndAssetCtxs"):
-                meta = {"universe": [{"name": "SOL", "szDecimals": 0, "maxLeverage": 10}]}
+                meta = {"universe": [{"name": "SOL", "szDecimals": 0, "maxLeverage": 10, "marginTableId": 10}]}
                 return meta if body["type"] == "meta" else (meta, got[1])
             return got
     wide = rec("SOL", "110.93", "100.00", "132.79", "0.46", "5.00")             # $5 at risk: 0.46 SOL, rounds to 0

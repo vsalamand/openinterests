@@ -10,10 +10,11 @@ from decimal import Decimal as D
 
 from openinterests.research.momentum_breakout import margin as mg
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.test_momentum_margin import WITHIN
 
 
 def test_the_rule_s_refusal_in_one_short_line():
-    _lev, why = mg.choose(notional="56.55", limit="0.16493", stop="0.17951", short=True, free="5.37", max_leverage=3)
+    _lev, why = mg.choose(notional="56.55", limit="0.16493", stop="0.17951", short=True, free="5.37", bounds=WITHIN, max_leverage=3)
     assert why.startswith("the $5.37 available to trade does not cover the $56.55 position even at 3× isolated")
     assert mg.short_line(why) == "Available to trade $5.37 · $19.24 needed at 3×"
     assert mg.short_line("the Testnet ask $1.0 is above the buy limit $0.9") is None

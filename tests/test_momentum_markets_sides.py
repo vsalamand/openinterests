@@ -22,6 +22,7 @@ from openinterests.research.momentum_breakout import market, quotes, trades, ui
 from tests.test_momentum_ui import AAVE, before_the_trade, rows
 from tests.test_recommendations_surfaces import NOW, rec
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.test_momentum_margin import WITHIN
 
 
 def short_plan(coin="AVAX", *, stop="11.5", target="10.5", entry="11.18"):
@@ -124,17 +125,17 @@ def test_the_quote_carries_the_isolated_leverage_of_the_margin_rule(tmp_path):
     plan = dict(_plan(tmp_path), entry_window={"max_price": "101"})
     #: 0.76 at 100.2 = $76.15, stop 95: 10× puts the liquidation at 95.04 (its fee spent, 2026-11-19), above the stop —
     #: 9× (93.87, $8.46 of margin)
-    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="50", max_leverage=10)
+    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="50", bounds=WITHIN, max_leverage=10)
     assert why == "" and (q["qty"], q["leverage"], q["margin"]) == ("0.76", 9, "isolated")
-    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="50", max_leverage=10) == ""
+    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="50", bounds=WITHIN, max_leverage=10) == ""
     #: more free margin never changes it; a contract allowing 5× does
-    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="5000", max_leverage=10) == ""
-    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="50", max_leverage=5) == \
+    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="5000", bounds=WITHIN, max_leverage=10) == ""
+    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="50", bounds=WITHIN, max_leverage=5) == \
         "the leverage is now 5× isolated, not 9×"
-    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="7", max_leverage=10) == (
+    assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="7", bounds=WITHIN, max_leverage=10) == (
         "the $7.00 available to trade does not cover the $76.15 position even at 9× isolated, 2% kept")
     #: none fits: no quote
-    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="5", max_leverage=10)
+    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="5", bounds=WITHIN, max_leverage=10)
     assert q is None and why == ("the $5.00 available to trade does not cover the $76.15 position even at 9× "
                                  "isolated, 2% kept")
 
@@ -144,7 +145,7 @@ def test_a_short_s_quote_steps_its_leverage_down_until_the_liquidation_is_above_
     _set(tmp_path, "400", ("usd", "5"))
     plan = dict(_plan(tmp_path, short=True, stop="105"), entry_window={"max_price": "99"})
     #: sold at 99.8 (0.2 % under the bid 100): 10× puts the liquidation at 104.55, 9× at 105.61 — above 105
-    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="99", free="50", max_leverage=10)
+    q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="99", free="50", bounds=WITHIN, max_leverage=10)
     assert why == "" and (q["side"], q["leverage"]) == ("short", 9)
 
 

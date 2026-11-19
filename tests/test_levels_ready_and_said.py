@@ -654,7 +654,8 @@ def test_a_builders_market_has_its_dexs_maximum_leverage(tmp_path, sdk_types):
 
     def info(body):
         if body.get("type") == "meta" and body.get("dex") == "scpe":
-            return {"universe": [{"name": "scpe:SHAU", "szDecimals": 4, "maxLeverage": 3}]}
+            return {"universe": [{"name": "scpe:SHAU", "szDecimals": 4, "maxLeverage": 3, "marginTableId": 3,
+                                  "deployerFeeScale": "1.0"}]}
         return real(body)
     s.desk.service._testnet_info = info
     assert s.desk._max_leverage("scpe:SHAU") == 3

@@ -35,14 +35,18 @@ THE ENTRY'S FEE (Vincent's standard account, 2026-11-19: ETH 0.0101 at 1795.93, 
 1736.96), for what the estimate cannot know at the order — the funding paid while the position is
 held, the margin taken at a price a little off the fill's (the real case: 0.00004 USD of 0.0082 left
 unexplained). A long's estimate is never under Hyperliquid's, a short's never above it — WITHIN TWO
-BOUNDS, read on 2026-11-19 and not checked here (Codex adversarial review of 91761438):
+BOUNDS (Codex adversarial review of 91761438), CHECKED AT EVERY ORDER THAT SIZES OR SENDS AN ENTRY (Vincent,
+2026-11-19, « ok go pour le refus »: refused, the reason on the order's button — `choose`, `bounds_refusal`):
 
-- THE MARKET'S TAKER AT MOST 0.1 %: every Mainnet market (the highest 0.09 %, xyz at fee scale 1);
-  on Testnet a few builders' dexes publish more (rawr 0.27 %, wgts 0.18 %, purr 0.135 %).
-- THE POSITION UNDER ITS FIRST MARGIN TIER (docs, « Margin tiers », not read: the maintenance used is
-  the first tier's): on Mainnet $500 000 at least (flx), $3 000 000 on Hyperliquid's own; on Testnet
-  $10 000 for BTC, $20 000 for ETH. Above it the maintenance is higher, the estimate optimistic; the
-  trader's filled position (`position_fault`) is still closed when its liquidation is not beyond the stop.
+- THE MARKET'S TAKER AT MOST 0.1 % (`FEES_ABOVE`): every Mainnet market (the highest 0.09 %, xyz at fee
+  scale 1); on Testnet a few builders' dexes publish more (rawr 0.27 %, wgts 0.18 %, purr 0.135 %).
+- THE POSITION UNDER ITS FIRST MARGIN TIER (`ABOVE_TIER`; docs, « Margin tiers »: the maintenance used is
+  the first tier's): on Mainnet $3 000 000 at least on Hyperliquid's own; on Testnet $10 000 for BTC,
+  $20 000 for ETH. Above it the maintenance is higher, the estimate optimistic. The trader's filled
+  position (`position_fault`) is still closed when its liquidation is not beyond the stop.
+
+Both read from the market's own published `meta` (`market_bounds`), as kept with the rest of it; a bound not read
+refuses (`TIERS_UNREAD`, `FEES_UNREAD`): unknown is never « within ».
 
 Pure: the trader passes what it read and its two Testnet verbs (`isolate`).
 """
@@ -61,6 +65,17 @@ SPENT = D("0.001")
 ISOLATED = "isolated"
 #: A LEVERAGE CHOSEN WHOSE LIQUIDATION COMES BEFORE THE STOP: the block's button says it (Portfolio mandate §1.6)
 LIQUIDATION_FIRST = "Liquidation before stop"
+#: THE ESTIMATE'S TWO BOUNDS REFUSED AT THE ORDER, SAID BY ITS BUTTON (Vincent, 2026-11-19, « ok go pour le refus »)
+ABOVE_TIER, FEES_ABOVE = "Above this market's first margin tier", "Fees above 0.1 % on this market"
+TIERS_UNREAD, FEES_UNREAD = "This market's margin tiers could not be read", "This market's fees could not be read"
+#: THE HIGHEST TAKER THE ESTIMATE COVERS: `SPENT` itself — the entry's fee within it, never above
+MAX_TAKER = SPENT
+#: HYPERLIQUID'S TAKER AT ITS BASE TIER (docs, « Fees »), the highest of its tiers: no discount assumed
+BASE_TAKER = D("0.00045")
+#: A MARGIN TABLE UNDER THIS ID IS ONE TIER, ITS MAXIMUM LEVERAGE THE ID (docs, « Margin tiers »: « For IDs less
+#: than 50, there is a single tier with max leverage equal to the ID »): no second tier, no bound
+SINGLE_TIER_IDS = 50
+NO_TIER = D("Infinity")
 
 
 def beyond(stop, liq, *, short: bool = False) -> bool:
@@ -80,13 +95,95 @@ def leverage(limit, stop, max_leverage, *, short: bool = False) -> "int | None":
     return None
 
 
-def choose(*, notional, limit, stop, short: bool, free, max_leverage, at_most=None) -> "tuple[int | None, str]":
+def _listing(meta, coin) -> "dict | None":
+    try:
+        got = [a for a in meta["universe"] if isinstance(a, dict) and a.get("name") == coin]
+    except (TypeError, KeyError):
+        return None
+    return got[0] if len(got) == 1 else None
+
+
+def _first_tier(listing: dict, tables) -> "Decimal | None":
+    """Where the market's first margin tier ends: the second tier's `lowerBound` in its table (`marginTableId` among
+    `meta`'s `marginTables`), `NO_TIER` for a single tier, None when not read — a table not found, a first tier not
+    from zero, or one whose maximum leverage is under the market's (the maintenance the estimate takes is the market's
+    maximum's)."""
+    ident, top = listing.get("marginTableId"), listing.get("maxLeverage")
+    if type(ident) is not int or ident < 0 or type(top) is not int or top < 1:
+        return None
+    if ident < SINGLE_TIER_IDS:
+        return NO_TIER
+    try:
+        found = [t[1] for t in tables if t[0] == ident]
+        if len(found) != 1:
+            return None
+        tiers = sorted(((D(str(x["lowerBound"])), int(x["maxLeverage"])) for x in found[0]["marginTiers"]),
+                       key=lambda x: x[0])
+    except (TypeError, KeyError, IndexError, ValueError, ArithmeticError):
+        return None
+    if not tiers or tiers[0][0] != 0 or tiers[0][1] < top or any(not b.is_finite() for b, _ in tiers):
+        return None
+    return tiers[1][0] if len(tiers) > 1 else NO_TIER
+
+
+def _taker(listing: dict, coin: str) -> "Decimal | None":
+    """THE MARKET'S TAKER AT ITS HIGHEST (docs, « Fees », `feeRates`): Hyperliquid's own `BASE_TAKER`; a builder's
+    (HIP-3) scaled by its published `deployerFeeScale` — × (scale + 1) under 1, × 2 × scale from 1 —, growth mode's ×0.1
+    NOT counted (its deployer may end it), nor any discount. None when a builder's scale is not read."""
+    if ":" not in coin:
+        return BASE_TAKER
+    try:
+        scale = D(str(listing["deployerFeeScale"]))
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return None
+    if not scale.is_finite() or scale < 0:
+        return None
+    return BASE_TAKER * (scale + 1 if scale < 1 else 2 * scale)
+
+
+def market_bounds(meta, coin) -> dict:
+    """THE MARKET'S TWO BOUNDS, FROM ITS DEX'S OWN `meta` (`universe` and `marginTables`, as kept with the rest of it):
+    `{"tier": where its first margin tier ends (`NO_TIER` for one tier), "taker": its taker at its highest}`, each None
+    when not read — a market not listed once, a field missing or not understood."""
+    listing = _listing(meta, coin)
+    if listing is None:
+        return {"tier": None, "taker": None}
+    tables = meta.get("marginTables") if isinstance(meta, dict) else None
+    return {"tier": _first_tier(listing, tables if isinstance(tables, list) else []), "taker": _taker(listing, coin)}
+
+
+def bounds_refusal(*, qty, limit, stop, bounds) -> str:
+    """WHY THE ESTIMATE'S BOUNDS REFUSE AN ENTRY OF `qty` AT `limit` WITH ITS `stop` ON A MARKET OF `bounds`
+    (`market_bounds`), "" within them. The taker first (`FEES_ABOVE`); then the position's value at its entry or at
+    its stop, the higher — a short's grows toward its stop —, strictly under the first tier's end (`ABOVE_TIER`). A
+    bound not read refuses."""
+    taker = (bounds or {}).get("taker")
+    if taker is None:
+        return FEES_UNREAD
+    if D(str(taker)) > MAX_TAKER:
+        return f"{FEES_ABOVE}: its taker is {(D(str(taker)) * 100).normalize():f} %"
+    tier = (bounds or {}).get("tier")
+    if tier is None:
+        return TIERS_UNREAD
+    value = abs(D(str(qty))) * max(D(str(limit)), D(str(stop)))
+    if value >= D(str(tier)):
+        return f"{ABOVE_TIER}: the position's ${value:,.2f} reaches its ${D(str(tier)):,.0f}"
+    return ""
+
+
+def choose(*, notional, limit, stop, short: bool, free, max_leverage, at_most=None,
+           bounds=None) -> "tuple[int | None, str]":
     """`(leverage, "")` by the rule — the leverage, then the margin it needs — or `(None, why)`. `at_most`: THE
     LEVERAGE CHOSEN FOR THE TRADE (Vincent, 2026-11-10: « on doit pouvoir changer le leverage »), up to the contract's
-    maximum; one whose liquidation is not beyond the stop is refused (`LIQUIDATION_FIRST`), never lowered in silence."""
+    maximum; one whose liquidation is not beyond the stop is refused (`LIQUIDATION_FIRST`), never lowered in silence.
+    `bounds`: THE MARKET'S (`market_bounds`), the estimate's two bounds checked first (`bounds_refusal`) — not given,
+    not read: refused."""
     notional, free = D(str(notional)), D(str(free))
     if int(max_leverage or 0) < 1:
         return None, "the contract's maximum leverage is unread"
+    why = bounds_refusal(qty=notional / D(str(limit)), limit=limit, stop=stop, bounds=bounds)
+    if why:
+        return None, why
     lev = leverage(limit, stop, max_leverage, short=short)
     if at_most:
         chosen = max(1, min(int(at_most), int(max_leverage)))
@@ -167,16 +264,17 @@ def not_beyond(stop, liq, *, short: bool = False) -> "str | None":
 
 
 def isolate(*, coin: str, notional, limit, stop, short: bool, free, max_leverage,
-            set_leverage, read_leverage, confirmed=None, at_most=None) -> "tuple[dict | None, str]":
+            set_leverage, read_leverage, confirmed=None, at_most=None, bounds=None) -> "tuple[dict | None, str]":
     """BEFORE THE ORDER: the leverage by the rule (`choose`: the highest whose estimated liquidation at the
     order's limit lies beyond the stop, then the margin it needs), then the setting sent
     (`set_leverage(coin, lev)`, isolated) and READ BACK (`read_leverage(coin) -> (mode, value)`).
     `(facts, "")` when the order may leave, else `(None, why)` — nothing is set when the rules refuse, no
     order without the read-back. `confirmed`: the leverage the confirmed quote showed — another one now is
-    refused, never set (shown = sent, 2026-10-13). `at_most`: the leverage chosen for the trade (`choose`)."""
+    refused, never set (shown = sent, 2026-10-13). `at_most`: the leverage chosen for the trade (`choose`); `bounds`:
+    the market's (`market_bounds`), nothing set beyond them."""
     notional, free = D(str(notional)), D(str(free))
     lev, why = choose(notional=notional, limit=limit, stop=stop, short=short, free=free,
-                      max_leverage=max_leverage, at_most=at_most)
+                      max_leverage=max_leverage, at_most=at_most, bounds=bounds)
     if lev is None:
         return None, why
     if confirmed is not None and lev != int(confirmed):
