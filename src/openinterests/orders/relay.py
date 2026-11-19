@@ -127,8 +127,12 @@ def refusal_said(answer) -> "str | None":
     elif answer["status"] != "ok":
         said = f"{answer['status']}: {answer.get('response')}"
     else:
-        statuses = ((answer.get("response") or {}).get("data") or {}).get("statuses") or [] \
-            if isinstance(answer.get("response"), dict) else []
+        #: A MALFORMED ANSWER NEVER RAISES (Codex adversarial review of 91761438): the action is already sent
+        response = answer.get("response")
+        data = response.get("data", {}) if isinstance(response, dict) else None
+        statuses = data.get("statuses", []) if isinstance(data, dict) else None
+        if not isinstance(statuses, list):
+            return "ok: unreadable statuses"
         errors = [str(x["error"]) for x in statuses if isinstance(x, dict) and "error" in x]
         if not errors:
             return None
@@ -437,7 +441,10 @@ class Trading:
         kind = str((payload.get("action") or {}).get("type"))
         with self._phase("exchange", kind):
             answer = self.hl.exchange(payload)
-        said = refusal_said(answer)
+        try:
+            said = refusal_said(answer)
+        except Exception as exc:                        # noqa: BLE001 — a diagnostic never interrupts a send's outcome
+            said = f"unreadable answer ({type(exc).__name__})"
         if said:
             _log.info("orders %s exchange %s refused by Hyperliquid: %s", account[:10], kind, said)
         return answer

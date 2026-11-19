@@ -564,6 +564,11 @@ def test_an_approval_hyperliquid_refuses_logs_its_answer(t, caplog):
     ({"status": "ok", "response": {"type": "order", "data": {"statuses": [{"filled": {"oid": 2}}]}}}, None),
     ({"status": "ok", "response": {"type": "cancel", "data": {"statuses": ["success"]}}}, None),
     ({"status": "ok", "response": {"type": "default"}}, None),
+    #: Codex adversarial review of 91761438: a malformed answer never raises after the send — said, not inspected
+    ({"status": "ok", "response": {"data": "unreadable"}}, "ok: unreadable statuses"),
+    ({"status": "ok", "response": {"data": {"statuses": 7}}}, "ok: unreadable statuses"),
+    ({"status": "ok", "response": "text"}, "ok: unreadable statuses"),
+    ({"status": 1}, "unreadable answer: {'status': 1}"),
 ])
 def test_hyperliquid_s_refusal_in_its_own_words(answer, said):
     assert RL.refusal_said(answer) == said

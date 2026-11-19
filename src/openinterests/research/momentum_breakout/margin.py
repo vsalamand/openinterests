@@ -34,12 +34,15 @@ THE ENTRY'S FEE (Vincent's standard account, 2026-11-19: ETH 0.0101 at 1795.93, 
 0.055 % of the value on Hyperliquid's own markets (≈ 0.056 % of the price at 19× on ETH: 1737.96 for
 1736.96), for what the estimate cannot know at the order — the funding paid while the position is
 held, the margin taken at a price a little off the fill's (the real case: 0.00004 USD of 0.0082 left
-unexplained). A long's estimate is never under Hyperliquid's, a short's never above it.
+unexplained). A long's estimate is never under Hyperliquid's, a short's never above it — WITHIN TWO
+BOUNDS, read on 2026-11-19 and not checked here (Codex adversarial review of 91761438):
 
-MARGIN TIERS (docs, « Margin tiers ») are not read: the maintenance used is the first tier's, exact
-for a position whose value at its liquidation is under the first tier's bound — $3 000 000 at least on
-Mainnet, $10 000 to $20 000 on Testnet (BTC, ETH). Above it, the filled position's own liquidation
-(`position_fault`) still closes a position whose liquidation is not beyond the stop.
+- THE MARKET'S TAKER AT MOST 0.1 %: every Mainnet market (the highest 0.09 %, xyz at fee scale 1);
+  on Testnet a few builders' dexes publish more (rawr 0.27 %, wgts 0.18 %, purr 0.135 %).
+- THE POSITION UNDER ITS FIRST MARGIN TIER (docs, « Margin tiers », not read: the maintenance used is
+  the first tier's): on Mainnet $500 000 at least (flx), $3 000 000 on Hyperliquid's own; on Testnet
+  $10 000 for BTC, $20 000 for ETH. Above it the maintenance is higher, the estimate optimistic; the
+  trader's filled position (`position_fault`) is still closed when its liquidation is not beyond the stop.
 
 Pure: the trader passes what it read and its two Testnet verbs (`isolate`).
 """
