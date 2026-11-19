@@ -450,12 +450,14 @@ class Service:
         the order's side, the contract's size decimals and maximum leverage, the free margin less what the prepared
         authorisations hold — `(book, szd, top, free)`, or why not. Raises on a read that fails. `free` given: a beta
         account's own, read by its signed trading (trading plan, lot L2) — no trader's account, no authorisation."""
-        from ...momentum_breakout import margin as mb_margin, quotes, testnet as tn, trader as mb_trader
+        from openinterests.research.momentum_breakout import margin as mb_margin, trader as mb_trader
+        from openinterests.orders import quotes
+        from openinterests.orders import sizing
         meta, _ctx = read({"type": "metaAndAssetCtxs"})
         asset = next(a for a in meta["universe"] if a["name"] == coin)
         szd, top = int(asset["szDecimals"]), int(asset.get("maxLeverage") or 0)
         levels = read({"type": "l2Book", "coin": coin})["levels"]
-        book = D(str(levels[0][0]["px"] if tn.is_short(plan) else levels[1][0]["px"]))
+        book = D(str(levels[0][0]["px"] if sizing.is_short(plan) else levels[1][0]["px"]))
         if free is not None:
             return book, szd, top, free
         #: THE QUOTE'S ISOLATED LEVERAGE (Vincent, 2026-10-13): on the account's free margin, read as the
@@ -474,7 +476,9 @@ class Service:
         `phase`: « peek » (the page before Approve: computed, not recorded), « show » (Approve: recorded as
         shown), « confirm » (Confirm: the quote shown is recorded CONFIRMED while it can be sent as it is;
         else a new one is shown and Confirm is asked again). Returns {ok, quote, why}."""
-        from ...momentum_breakout import quotes, record as mb_record, testnet as tn, trader as mb_trader
+        from openinterests.orders import quotes
+        from openinterests.research.momentum_breakout import record as mb_record, trader as mb_trader
+        from openinterests.orders import sizing
         from ...paper.model import parse_utc
         ident, coin = proposition["intention_id"], proposition.get("coin")
         now_ms = parse_utc(self._now()) * 1000

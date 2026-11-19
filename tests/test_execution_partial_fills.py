@@ -71,14 +71,15 @@ def test_a_price_under_a_dollar_keeps_hyperliquid_s_precision():
     (Hyperliquid's rule, `plans.price_step`): the zeros in front were counted as figures — 0.003925 left as 0.00392, and
     a stop « one price step beyond » a level 0.003850 fell back on the level itself."""
     from openinterests.research.machine.l4 import intention as I
-    from openinterests.research.momentum_breakout import plans, testnet as tn
+    from openinterests.research.momentum_breakout import plans
+    from openinterests.orders import sizing
     assert I.representable_price(0.003925, side="sell", sz_decimals=0, ecart=D(0)) == 0.003925
     assert I.representable_price(0.0039251, side="buy", sz_decimals=0, ecart=D(0)) == 0.003925
     assert I.representable_price(0.0039251, side="buy", sz_decimals=1, ecart=D(0)) == 0.00392       # 6 − 1 decimals
     assert I.representable_price(0.12345678, side="sell", sz_decimals=0, ecart=D(0)) == 0.12346
     level = D("0.003850")
     beyond = level - plans.price_step(level, 0)
-    assert tn.stop_price(beyond, 0) == 0.003849 and tn.stop_price(beyond, 0) < float(level)
+    assert sizing.stop_price(beyond, 0) == 0.003849 and sizing.stop_price(beyond, 0) < float(level)
     #: unchanged above a dollar, an integer always admitted
     assert I.representable_price(2500.0, side="buy", sz_decimals=0) == 2512.5
     assert I.representable_price(123456, side="buy", sz_decimals=0) == 124073.0

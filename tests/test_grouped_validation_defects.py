@@ -297,7 +297,8 @@ def test_a_quote_in_progress_puts_all_its_figures_on_the_trade_card(browser, tmp
     recorded Testnet price, recorded as the service records it, read back by the desk's own view
     (`Desk._quote_view`) — every figure of the card is the quote's, and its risk is |entry − stop| × size."""
     from types import SimpleNamespace
-    from openinterests.research.momentum_breakout import quotes, trade_view, ui, web_decide
+    from openinterests.orders import quotes
+    from openinterests.research.momentum_breakout import trade_view, ui, web_decide
     plan, f = _plan(tmp_path, coin)
     q, why = quotes.quote(plan, book=price, sz_decimals=sz, limit_px=plan["entry_window"]["max_price"], free="1000",
                           max_leverage=10)

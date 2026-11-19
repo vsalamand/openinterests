@@ -24,7 +24,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from html import escape
 from zoneinfo import ZoneInfo
 
-from . import chart, entry_rr
+from openinterests.research.momentum_breakout import chart
+from openinterests.orders import entry_rr
 from .record import ms
 
 D = Decimal

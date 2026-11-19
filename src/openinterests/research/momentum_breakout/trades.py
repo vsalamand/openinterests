@@ -367,7 +367,8 @@ def orders_section(orders, now_ms: int) -> str:
     """POSITIONS › ORDERS (M3, lot P4; restitution 35 §3): under the positions, one row per prepared entry authorised
     and not ended — facts only: its state, its size and price, the margin it holds, its one deadline —, each opening
     its trade's page; nothing when there is none."""
-    from . import prepared, trade_view
+    from openinterests.orders import prepared
+    from openinterests.research.momentum_breakout import trade_view
     if not orders:
         return ""
     q = lambda x: f"{x.normalize():f}"                                              # noqa: E731
@@ -566,7 +567,7 @@ def orders_section(orders, marks=None) -> str:
     """« N PENDING ORDER(S) » (§1.3; M3, lot P4): each prepared entry authorised and not ended — its size and « Limit
     $142.00 », its value at that price and its state; on a desktop Size, the limit price and its kind, the price now,
     TP / SL. Nothing without."""
-    from . import prepared
+    from openinterests.orders import prepared
     if not orders:
         return ""
     rows = []

@@ -11,7 +11,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import manual, recommendations as recs
-from openinterests.research.momentum_breakout import asset_page, chart, profile, testnet as tn
+from openinterests.research.momentum_breakout import asset_page, chart, profile
+from openinterests.orders import sizing
 
 T = 1_794_300_000_000
 
@@ -42,29 +43,29 @@ def test_the_targeted_daily_move_is_capital_times_drawdown_over_2_5_over_root_36
 def test_btc_at_2_5_percent_a_day_is_sized_by_the_daily_move(root, monkeypatch):
     p = plan(root, monkeypatch)
     #: max loss 100 / 3 000 = 0.03333 · capital 10 000 / 100 000 = 0.1 · 41.87 / (100 000 × 2.5 %) = 0.016746…
-    assert tn.size_at(p, D("100000"), 5) == (D("0.01674"), "")
+    assert sizing.size_at(p, D("100000"), 5) == (D("0.01674"), "")
     assert p["vol_1d"] == "0.025"
 
 
 def test_meme_at_9_percent_a_day(root, monkeypatch):
     p = plan(root, monkeypatch, coin="MEME", entry="1", stop="0.95", target="1.15", vol="0.09")
-    assert tn.size_at(p, D("1"), 0) == (D("465"), "")                   # 41.87 / (1 × 9 %) = 465.18…
+    assert sizing.size_at(p, D("1"), 0) == (D("465"), "")                   # 41.87 / (1 × 9 %) = 465.18…
 
 
 def test_the_max_loss_bounds_when_the_stop_is_wide(root, monkeypatch):
     p = plan(root, monkeypatch, entry="100000", stop="80000", vol="0.001")
-    assert tn.size_at(p, D("100000"), 5) == (D("0.005"), "")            # 100 / 20 000; the daily move 0.41867
+    assert sizing.size_at(p, D("100000"), 5) == (D("0.005"), "")            # 100 / 20 000; the daily move 0.41867
 
 
 def test_the_capital_bounds_a_quiet_asset_with_a_near_stop(root, monkeypatch):
     p = plan(root, monkeypatch, entry="100000", stop="99990", vol="0.0001")
-    assert tn.size_at(p, D("100000"), 5) == (D("0.1"), "")              # 10 000 / 100 000
+    assert sizing.size_at(p, D("100000"), 5) == (D("0.1"), "")              # 10 000 / 100 000
 
 
 def test_a_risk_forced_for_this_trade_sizes_by_the_stop_and_the_capital_alone(root, monkeypatch):
     p = plan(root, monkeypatch, forced="80")
     assert p["risk_budget"]["forced"] is True and p["risk_budget"]["usd"] == "80.00"
-    assert tn.size_at(p, D("100000"), 5) == (D("0.02666"), "")          # 80 / 3 000, above the daily move's 0.01674
+    assert sizing.size_at(p, D("100000"), 5) == (D("0.02666"), "")          # 80 / 3 000, above the daily move's 0.01674
     assert profile.read_risk(root) == {"mode": "pct", "value": "1"}      # the Profile unchanged
 
 
@@ -72,20 +73,20 @@ def test_a_risk_forced_for_this_trade_sizes_by_the_stop_and_the_capital_alone(ro
 def test_a_forced_risk_above_the_max_loss_or_not_positive_gives_no_figure(root, monkeypatch, forced, why):
     p = plan(root, monkeypatch, forced=forced)
     assert "risk_budget" not in p and p["risk_unset"] == why
-    assert tn.size_at(p, D("100000"), 5) == (None, why)
+    assert sizing.size_at(p, D("100000"), 5) == (None, why)
 
 
 def test_a_forced_risk_at_the_max_loss_is_accepted(root, monkeypatch):
     p = plan(root, monkeypatch, forced="100")
-    assert tn.size_at(p, D("100000"), 5) == (D("0.03333"), "")
+    assert sizing.size_at(p, D("100000"), 5) == (D("0.03333"), "")
 
 
 def test_no_daily_volatility_the_stop_and_the_capital_size_it(root, monkeypatch):
     """Never a guessed volatility: the daily move does not bound the size (Vincent, 2026-11-10)."""
     for vol in (None, "0"):
         p = plan(root, monkeypatch, vol=vol)
-        assert tn.size_at(p, D("100000"), 5) == (D("0.03333"), "")      # 100 / 3 000, under the capital's 0.1
-    assert tn.size_at(plan(root, monkeypatch, vol=None, forced="80"), D("100000"), 5) == (D("0.02666"), "")
+        assert sizing.size_at(p, D("100000"), 5) == (D("0.03333"), "")      # 100 / 3 000, under the capital's 0.1
+    assert sizing.size_at(plan(root, monkeypatch, vol=None, forced="80"), D("100000"), 5) == (D("0.02666"), "")
 
 
 def test_no_drawdown_set_the_stop_and_the_capital_size_it(tmp_path, monkeypatch):
@@ -93,7 +94,7 @@ def test_no_drawdown_set_the_stop_and_the_capital_size_it(tmp_path, monkeypatch)
     profile.write_profile(tmp_path, "10000", at_ms=T)
     profile.write_risk(tmp_path, "pct", "1", at_ms=T)
     p = plan(tmp_path, monkeypatch)
-    assert "daily_target_usd" not in p["risk_budget"] and tn.size_at(p, D("100000"), 5) == (D("0.03333"), "")
+    assert "daily_target_usd" not in p["risk_budget"] and sizing.size_at(p, D("100000"), 5) == (D("0.03333"), "")
 
 
 def test_no_max_loss_a_risk_typed_sizes_it_bound_by_the_capital(tmp_path, monkeypatch):
@@ -101,7 +102,7 @@ def test_no_max_loss_a_risk_typed_sizes_it_bound_by_the_capital(tmp_path, monkey
     assert plan(tmp_path, monkeypatch)["risk_unset"] == profile.NO_RISK
     p = plan(tmp_path, monkeypatch, entry="100000", stop="99990", forced="50")
     assert p["risk_budget"]["max_usd"] is None
-    assert tn.size_at(p, D("100000"), 5) == (D("0.1"), "")              # 50 / 10 = 5, capped at 10 000 / 100 000
+    assert sizing.size_at(p, D("100000"), 5) == (D("0.1"), "")              # 50 / 10 = 5, capped at 10 000 / 100 000
 
 
 def test_a_strategy_s_trade_is_sized_by_the_daily_move_too(root, monkeypatch):
@@ -109,7 +110,7 @@ def test_a_strategy_s_trade_is_sized_by_the_daily_move_too(root, monkeypatch):
     rec_plan = {"instrument": "BTC", "direction": "long", "initial_stop": "97000", "risk_fraction": "0.01",
                 "entry_window": {"max_price": "100000"}}
     p = profile.attach(root, rec_plan, now_ms=T)
-    assert p["risk_budget"]["usd"] == "100.00" and tn.size_at(p, D("100000"), 5) == (D("0.01674"), "")
+    assert p["risk_budget"]["usd"] == "100.00" and sizing.size_at(p, D("100000"), 5) == (D("0.01674"), "")
 
 
 @pytest.mark.parametrize("why, said", [
@@ -150,7 +151,7 @@ def test_a_volatility_or_a_risk_changed_between_the_quote_and_the_send_asks_to_c
     Confirm, read again (`profile.attach`): the asset's daily move changed since, or the risk forced for the trade, its
     size changes and nothing is confirmed as it was. At the send, the volatility is the one frozen with the confirmed
     quote (`quotes.frozen`; tests/test_volatility_frozen_with_the_quote.py)."""
-    from openinterests.research.momentum_breakout import quotes
+    from openinterests.orders import quotes
     p = plan(root, monkeypatch)
     q, why = quotes.quote(p, book="100000", sz_decimals=5, limit_px="100000", free="1000000", max_leverage=10)
     assert why == "" and q["qty"] == "0.01674"

@@ -207,17 +207,19 @@ def test_no_allocated_capital_or_no_max_is_no_figure_never_a_default(tmp_path, a
     plan = profile.attach(tmp_path, {"initial_stop": "90", "reference_capital_usd": "500"})
     assert plan["risk_unset"] == why and "risk_budget" not in plan
     from openinterests.research.momentum_breakout import testnet as tn
-    assert tn.size_at(plan, "100", 2) == (None, why)
+    from openinterests.orders import sizing
+    assert sizing.size_at(plan, "100", 2) == (None, why)
 
 
 def test_a_plan_without_its_strategy_s_fraction_has_no_size_never_a_default(tmp_path):
     """Mainnet readiness plan, M1b: no default 1 %. A recommendation carries its strategy's fraction, a Momentum plan
     fiche Momentum's own rule; a plan with neither has no figure."""
     from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.orders import sizing
     _set(tmp_path, "400", ("usd", "50"))
     assert profile.budget(tmp_path, None) == (None, profile.NO_FRACTION)
     plan = profile.attach(tmp_path, {"initial_stop": "90", "reference_capital_usd": "500"})
-    assert plan["risk_unset"] == profile.NO_FRACTION and tn.size_at(plan, "100", 2) == (None, profile.NO_FRACTION)
+    assert plan["risk_unset"] == profile.NO_FRACTION and sizing.size_at(plan, "100", 2) == (None, profile.NO_FRACTION)
     #: a strategy above 1 % is taken as it is, capped by the Profile's max only (no « the trader applies 1 % »)
     b, _ = profile.budget(tmp_path, "0.03")
     assert (b["usd"], b["source"]) == ("12.00", "strategy")
@@ -239,8 +241,9 @@ def _plan(root, *, short=False, stop="95", capital="500", fraction="0.01"):
 def test_the_size_takes_the_risk_both_sides(tmp_path, short, limit, stop, size):
     from decimal import Decimal as D
     from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.orders import sizing
     _set(tmp_path, "400", ("usd", "5"))
-    got, why = tn.size_at(_plan(tmp_path, short=short, stop=stop), limit, 2)
+    got, why = sizing.size_at(_plan(tmp_path, short=short, stop=stop), limit, 2)
     assert why == "" and got == D(size)
 
 
@@ -248,22 +251,24 @@ def test_the_value_cap_is_the_allocated_capital_not_the_reference(tmp_path):
     """Vincent, 2026-10-13: the position's value is capped at the allocated capital (tests/test_allocated_value_cap.py)."""
     from decimal import Decimal as D
     from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.orders import sizing
     _set(tmp_path, "300", ("usd", "100"))
     #: risk $3 (1 % of $300) over a 1 % stop would be 3 units: at $300 / 100 the cap gives 3 too — the reference
     #: $500 or $50 changes nothing
-    assert tn.size_at(_plan(tmp_path, stop="99"), "100", 2) == (D("3"), "")
-    assert tn.size_at(_plan(tmp_path, stop="99", capital="50"), "100", 2) == (D("3"), "")
+    assert sizing.size_at(_plan(tmp_path, stop="99"), "100", 2) == (D("3"), "")
+    assert sizing.size_at(_plan(tmp_path, stop="99", capital="50"), "100", 2) == (D("3"), "")
 
 
 def test_under_hyperliquid_s_10_dollar_minimum_no_order(tmp_path):
     from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.orders import sizing
     _set(tmp_path, "81.03", ("usd", "5"))
-    size, why = tn.size_at(_plan(tmp_path, stop="90"), "100", 3)        # $0.81 / 10 = 0.081 → $8.10
+    size, why = sizing.size_at(_plan(tmp_path, stop="90"), "100", 3)        # $0.81 / 10 = 0.081 → $8.10
     assert size is None and "$0.81 risk is worth under Hyperliquid's" in why
 
 
 def test_the_quote_records_the_risk_and_its_source(tmp_path):
-    from openinterests.research.momentum_breakout import quotes
+    from openinterests.orders import quotes
     _set(tmp_path, "400", ("usd", "3"))
     plan = dict(_plan(tmp_path), entry_window={"max_price": "101"})
     q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="1000", max_leverage=10)
@@ -281,7 +286,8 @@ def test_the_quote_records_the_risk_and_its_source(tmp_path):
 def test_no_order_path_reads_capital_json_for_the_risk_any_more():
     """The size rule takes its risk and its value cap from the profile, never from `capital.json`."""
     from pathlib import Path
-    src = (Path(profile.__file__).parent / "testnet.py").read_text()
+    from openinterests.orders import sizing
+    src = Path(sizing.__file__).read_text()
     body = src[src.index("def size_at"):src.index("def size_for")]
     assert 'plan.get("risk_budget")' in body and "RISK_FRACTION" not in body and "reference_capital" not in body
 
@@ -289,7 +295,7 @@ def test_no_order_path_reads_capital_json_for_the_risk_any_more():
 # -- the order path, end to end on the Testnet double (shown = sent, both sides) ----------------------------------
 
 def _quotes(tn, event):
-    from openinterests.research.momentum_breakout import quotes
+    from openinterests.orders import quotes
     return [l for l in map(json.loads, (tn.sc.approval / quotes.FILE).read_text().splitlines()) if l["event"] == event]
 
 

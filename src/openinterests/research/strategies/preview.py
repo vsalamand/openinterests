@@ -416,7 +416,7 @@ def at_order(doc: dict, r, a: dict, plan: dict, *, sz: int, capital_usd) -> "dic
     if px is None:
         return "the limit price is not representable on this contract"
     px, stop = D(str(px)), D(plan["initial_stop"])
-    #: THE STOP'S SIDE, as the order's size rule refuses it (`testnet.size_at`): a Long's limit above its stop
+    #: THE STOP'S SIDE, as the order's size rule refuses it (`sizing.size_at`): a Long's limit above its stop
     if (px <= stop) if long_ else (px >= stop):
         side = "at" if px == stop else ("under" if px < stop else "above")
         return f"Limit {px.normalize():f} is {side} the stop {plan['initial_stop']}"           # as the plan writes it

@@ -659,7 +659,7 @@ def signed_book(root, address, net, book) -> tuple:
     book's `entries`, by the cloid its entry recorded), « Resting », or « Partly filled » beside its position; then every
     other order resting there, « Not managed ». A DEX the book did not read: its position loading, never none."""
     from openinterests.orders import state
-    from . import prepared
+    from openinterests.orders import prepared
     entries, live = state.State(root, address, net).journaled()
     held, orders, ours = [], [], set()
     for rec in sorted((entries[k] for k in live), key=lambda r: int(r["at"])):

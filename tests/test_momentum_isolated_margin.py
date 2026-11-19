@@ -19,7 +19,7 @@ import pytest
 
 from openinterests.research.momentum_breakout import campaign
 from openinterests.research.momentum_breakout import margin as mg
-from openinterests.research.momentum_breakout import quotes
+from openinterests.orders import quotes
 from tests.momentum_testnet_double import NO_MATCH, _error
 from tests.test_momentum_testnet_trader import TN, opened
 from tests.test_recommendations_trader import ShortTN

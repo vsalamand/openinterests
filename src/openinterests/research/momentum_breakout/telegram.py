@@ -46,7 +46,7 @@ from openinterests.research.paper.model import (fmt_r, fmt_usd, label, local_tim
                                                 parse_utc, signal_number)
 from openinterests.research.paper.telegram_text import NOT_DURABLE, TERMINE, _b, _tete, esc
 
-from . import entry_rr
+from openinterests.orders import entry_rr
 from . import facts as why
 from . import record as rec
 
@@ -482,7 +482,7 @@ def numbers(fiche: dict, *, price, quantity=None) -> dict:
     limit when there is none or it is above; Confirm sets the real one at
     the ask read then. `quantity`: a size already known."""
     from . import targets
-    from .testnet import size_at
+    from openinterests.orders.sizing import size_at
     w, t = fiche["entry_window"], fiche["target"]
     stop, limit, target = (Decimal(str(x)) for x in (fiche["initial_stop"], w["max_price"],
                                                       t["price"]))

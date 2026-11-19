@@ -454,9 +454,11 @@ def stops_after(desk, f, q) -> str:
     their resting stops really cover — the book as Positions reads it, every DEX (`trades.book`, `trades.covered`) —
     plus this trade from its limit to its stop. None other: nothing (Risk says this trade). One without a stop or
     partly protected: said beside the sum. A DEX unread: « Not read » — never a guess."""
-    from . import moves as mv, testnet as tn, trades
+    from openinterests.orders import moves as mv
+    from openinterests.research.momentum_breakout import testnet as tn, trades
+    from openinterests.orders import sizing
     from .market import money
-    mine = mv.this_trade(short=tn.is_short(f), qty=q["qty"], limit=q["limit_px"], stop=q.get("stop") or f["initial_stop"])
+    mine = mv.this_trade(short=sizing.is_short(f), qty=q["qty"], limit=q["limit_px"], stop=q.get("stop") or f["initial_stop"])
     try:
         b = trades.book(None, desk._account(), coins=(f["instrument"],), now_ms=int(desk.clock() * 1000),
                         post=desk.service._testnet_info)
@@ -509,7 +511,7 @@ class _Listing(frozenset):
 
 def _risk_of(size, at, stop) -> str:
     """THE RISK OF A SIZE TYPED (Vincent, 2026-11-19): the size × the distance from `at` to the stop, exact — sized back
-    by the rule (`testnet.size_at`, the risk ÷ the distance, rounded down), it is that size."""
+    by the rule (`sizing.size_at`, the risk ÷ the distance, rounded down), it is that size."""
     return format((Decimal(str(size)) * abs(Decimal(str(at)) - Decimal(str(stop)))).normalize(), "f")
 
 
@@ -609,7 +611,7 @@ class Desk:
         elif r.get("order"):
             v["limit_order"] = r["order"]                   # A · a limit resting from Confirm (M3, lot P4)
         if last is not None and last.get("tif"):
-            from . import prepared
+            from openinterests.orders import prepared
             #: A PART FILLED IS A POSITION (M3, lot P4): its gestures, its page's position view
             v = prepared.held(root, self.service._approval_dir, v, last)
         return v
@@ -637,6 +639,7 @@ class Desk:
         against Mainnet's (Vincent, 2026-10-04: « affiche clairement pourquoi
         Testnet refuse l'exécution »)."""
         from . import testnet as tn
+        from openinterests.orders import sizing
         s = self.service
         busy = s._testnet_busy(proposition) or s._not_in_service(f)
         if busy:
@@ -674,6 +677,7 @@ class Desk:
     def _testnet_price_refusal(self, f) -> "str | None":
         """Testnet's own price against the plan's levels, said plainly."""
         from . import testnet as tn
+        from openinterests.orders import sizing
         s = self.service
         try:
             got = s._prix_testnet(f["instrument"])
@@ -708,8 +712,9 @@ class Desk:
         return recs.setup_refusal(self._plan(plan_id))
 
     def _state(self, plan_id) -> dict:
-        from . import entry_rr
+        from openinterests.orders import entry_rr
         from . import testnet as tn
+        from openinterests.orders import sizing
         from . import telegram as tg
         from ..machine.l4.rendering import refus_d_entree
         s = self.service
@@ -923,6 +928,7 @@ class Desk:
         |entry − stop| (§1.2) —, At the stops after, Size, Leverage; or why there is no size."""
         from openinterests.research import recommendations as recs
         from . import margin as mg, profile, testnet as tn, ui
+        from openinterests.orders import sizing
         plan = profile.attach(self.service._momentum, recs.as_plan(m))
         short, stop = m["direction"] == "short", Decimal(m["stop"])
         #: NO RISK YET — none typed, no max loss set (R6 §2.2): its Risk line says « Set › »
@@ -934,7 +940,7 @@ class Desk:
         #: unforced — and the max loss, the most a forced risk can be; a forced risk said so
         unforced = profile.attach(self.service._momentum, recs.as_plan({k: v for k, v in m.items()
                                                                          if k not in ("forced_risk_usd", "forced_qty")}))
-        auto, _no = tn.size_at(unforced, price, szd)
+        auto, _no = sizing.size_at(unforced, price, szd)
         b = unforced.get("risk_budget") or {}
         out.update({"risk_max": profile.money(Decimal(b["max_usd"])) if b.get("max_usd") else None,
                     #: THE TRADING CAPITAL, the value a size typed is bounded by (R6 §2.2)
@@ -945,7 +951,7 @@ class Desk:
         #: the margin rule's, or the one chosen for this trade, up to the asset's maximum on Hyperliquid
         out.update(self._leverages(m, price, stop, short))
         lev = out.get("lev")
-        qty, no = tn.size_at(plan, price, szd)
+        qty, no = sizing.size_at(plan, price, szd)
         if qty is None:
             return dict(out, why=no)
         if lev is None or out.get("lev_auto") is None:
@@ -1032,7 +1038,7 @@ class Desk:
             if d.get("risk"):
                 rec["forced_risk_usd"] = d["risk"]
             #: A SIZE TYPED (Vincent, 2026-11-19): the size itself, its risk forced at each quote's limit
-            #: (`testnet.size_at`) — the risk at this price the budget it is read with
+            #: (`sizing.size_at`) — the risk at this price the budget it is read with
             if d.get("size"):
                 rec["forced_qty"] = d["size"]
                 rec["forced_risk_usd"] = _risk_of(d["size"], price, d["stop"])
@@ -1054,6 +1060,7 @@ class Desk:
             #: THE BLOCK SHOWS ITS QUOTE (manual trade mandate §0septies.2, §0octies): the trader's own rule at the book
             #: read for the page — what one press sends, as it is, or nothing
             from . import testnet as tn
+            from openinterests.orders import sizing
             q, refused = self._draft_quote(coin, rec, d)
             if d.get("size"):
                 fig = dict(fig, forced_usd=rec["forced_risk_usd"])
@@ -1061,7 +1068,7 @@ class Desk:
                 #: THE RULE REFUSES THE ORDER SHOWN — the free margin short (« Insufficient margin »), the book past
                 #: the limit, a read that failed —: its button says it, never a size to press without its reason
                 fig = dict(fig, why=refused or f"{_where()} could not be read")
-                if tn.unsized(refused):
+                if sizing.unsized(refused):
                     #: NO SIZE THE ORDER WOULD SEND (scene S-A, 2026-11-19): the size at the quote's limit under
                     #: Hyperliquid's minimum — the Size line « — », as when the page's price gives none
                     fig = {k: v for k, v in fig.items() if k not in ("qty", "value", "risk", "after")}
@@ -1105,7 +1112,8 @@ class Desk:
         among them, said by the block's button —, nothing kept."""
         import uuid
         from openinterests.research import recommendations as recs, recommendations_telegram as rt
-        from . import profile, quotes
+        from openinterests.research.momentum_breakout import profile
+        from openinterests.orders import quotes
         root = Path(self.service._momentum)
         now_ms = int(self.clock() * 1000)
         #: NO REASON DROPPED (scene S-A, 2026-11-19: the sheet's « under Hyperliquid's minimum » was, and « Place
@@ -1164,7 +1172,7 @@ class Desk:
         for the next press. A quote not known — older, another preparation's, the service restarted — sends nothing:
         the block shows its figures again. A trade already live is never sent twice."""
         from openinterests.research import manual
-        from . import quotes
+        from openinterests.orders import quotes
         root = Path(self.service._momentum)
         if not isinstance(coin, str) or not coin:
             return {"ok": False, "say": "Nothing to place.", "state": {}}
@@ -1319,6 +1327,7 @@ class Desk:
         Its opening not among them, or no record of ours: {} — « unknown », never a figure made up."""
         from openinterests.orders import journal
         from . import account_history, market, testnet
+        from openinterests.orders import sizing
         cloid = opened.get("cloid") or (opened.get("cloids") or {}).get("entry")
         if not cloid or not opened.get("at"):
             return {}
@@ -1429,6 +1438,7 @@ class Desk:
         and Target as Hyperliquid takes them. `(plan, "")` or `(None, why)`."""
         from openinterests.research import manual
         from . import testnet as tn
+        from openinterests.orders import sizing
         d = manual.draft(Path(self.service._momentum), coin) or {}
         got = (self._per_account("shown").get(coin) or {}).get(quote_id) if isinstance(quote_id, str) else None
         if (got is None or quote_id not in self._per_account("plans") or got[1] != self._draft_key(d)
@@ -1445,8 +1455,8 @@ class Desk:
         #: THE RISK CONFIRMED (lot L4): what « Move stop » and « Modify order » are bounded by, the Profile's at the quote
         risk = {"risk": str(q["risk_budget_usd"])} if q.get("risk_budget_usd") is not None else {}
         return {**risk, "long": not short, "qty": str(q["qty"]), "limit": str(q["limit_px"]), "leverage": int(q["leverage"]),
-                "stop": px(tn.stop_price(d["stop"], szd, short=short)), "quote": quote_id,
-                "target": px(tn.target_price({"target": {"price": d["target"]}, "direction": d["direction"]}, szd)),
+                "stop": px(sizing.stop_price(d["stop"], szd, short=short)), "quote": quote_id,
+                "target": px(sizing.target_price({"target": {"price": d["target"]}, "direction": d["direction"]}, szd)),
                 **({"gtc": True} if gtc else {}),
                 #: THE IDEA IT COMES FROM (« Use this plan »), kept with what it opens: what takes the idea (`ideas.taken`)
                 **({"idea": d["origin"]["idea"]} if (d.get("origin") or {}).get("idea") else {})}, ""
@@ -1462,7 +1472,8 @@ class Desk:
         """`entry_still`'s checks: `(why, again)` — `again` when a quote of now may be shown instead (`entry_press`):
         the figures no longer the ticket's or no longer sendable as they are; never an idea ended, a market not traded
         or a read failed."""
-        from . import candles as cd, idea_dead, network, profile, quotes
+        from openinterests.research.momentum_breakout import candles as cd, idea_dead, network, profile
+        from openinterests.orders import quotes
         plan, why = self.entry_plan(coin, quote_id)
         if plan is None:
             return why, why == NEW_FIGURES
@@ -1572,6 +1583,7 @@ class Desk:
         from openinterests.research import recommendations_telegram as rt
         from ..machine.l4 import registry
         from . import testnet as tn, trader, ui
+        from openinterests.orders import sizing
         root = Path(self.service._momentum)
         props = {l["intention_id"]: l for l in registry.read(self.service.repondeur._intentions).get("lines", ())
                  if l.get("event") == "proposée" and l.get("coin") == coin}
@@ -1975,7 +1987,8 @@ class Desk:
             if pending:
                 st["pending"] = pending
         if st.get("panel") == "prepared" and proposition is not None:
-            from . import market, quotes, trade_view, trader
+            from openinterests.research.momentum_breakout import market, trade_view, trader
+            from openinterests.orders import quotes
             q = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
             #: AS LAST MODIFIED ON THE BOOK (§0decies): its limit, its size and its stop, the figures the book holds
             mods = [l for l in market.read_lines(trader.paths(Path(self.service._momentum))["trades"])
@@ -2019,7 +2032,7 @@ class Desk:
 
     def _shown_lines(self, ident) -> list:
         """The quotes shown for an intention, in order (`quotes.SHOWN`)."""
-        from . import quotes
+        from openinterests.orders import quotes
         try:
             text = (Path(self.service._approval_dir) / quotes.FILE).read_text(encoding="utf-8")
         except OSError:
@@ -2452,7 +2465,8 @@ class Desk:
         levels planned « at the fill », never shown as protections. One Cancel when it can be. Sending, a part filled
         (a position, `prepared.held`) or a fill declared: their own views."""
         from html import escape
-        from . import prepared, quotes, trade_view
+        from openinterests.orders import prepared, quotes
+        from openinterests.research.momentum_breakout import trade_view
         s = prepared.state(self.service._momentum, self.service._approval_dir, f, proposition)
         if s is None or s["state"] in (prepared.SENDING, prepared.PARTLY):
             return None
@@ -2515,6 +2529,7 @@ class Desk:
         from ..machine.l4.cards import cartes_ouvertes
         from ..paper.model import signal_number
         from . import testnet
+        from openinterests.orders import sizing
         s, r = self.service, self.service.repondeur
         lines = registry.read(Path(r._intentions)).get("lines") or ()
         cards = cartes_ouvertes(registry.read(s._cartes.path))
@@ -2537,6 +2552,7 @@ class Desk:
         from ..machine.l4.cards import cartes_ouvertes
         from ..paper.model import signal_number
         from . import testnet
+        from openinterests.orders import sizing
         s, r = self.service, self.service.repondeur
         mid = cartes_ouvertes(registry.read(s._cartes.path)).get(proposition["intention_id"]) \
             or proposition.get("message_id")
@@ -2567,7 +2583,9 @@ class Desk:
         """THE ENTRY SHEET'S FIGURES (M3, lot P4; restitution 35 `entry-sheet`, the gestures' grammar): Entry old →
         new, the risk and the size it gives, its RR — C's and A's; B's Target is its rule —; the bounds checked, their
         reason said only on a refusal: beyond the stop, within the plan's cap, the strategy's minimum RR."""
-        from . import entry_rr, testnet as tn, trade_view, ui
+        from openinterests.orders import entry_rr
+        from openinterests.research.momentum_breakout import testnet as tn, trade_view, ui
+        from openinterests.orders import sizing
         from .market import money
         x = self._entry_facts(f)
         if isinstance(x, str):
@@ -2582,7 +2600,7 @@ class Desk:
         rule = trade_view.target_words(f)
         if why is None and not rule:
             why = entry_rr.rr_refusal(plan, price)
-        qty, no = tn.size_at(plan, price, x["szd"]) if why is None else (None, None)
+        qty, no = sizing.size_at(plan, price, x["szd"]) if why is None else (None, None)
         why = why or (None if qty is not None else no)
         rows = [["Entry", f"{px(x['now'])} → {px(price)}", ""]]
         if qty is not None:
@@ -2598,10 +2616,11 @@ class Desk:
     def _entry_card(self, f) -> dict:
         """A prepared entry's card at the price it has now — set on its page, else its rule's (M3, lot P4)."""
         from . import testnet as tn, trade_view, ui
+        from openinterests.orders import sizing
         x = self._entry_facts(f)
         if isinstance(x, str):
             return {}
-        qty, _no = tn.size_at(x["plan"], x["now"], x["szd"])
+        qty, _no = sizing.size_at(x["plan"], x["now"], x["szd"])
         if qty is None:
             return {}
         q, stop, rule = Decimal(str(qty)), Decimal(str(f["initial_stop"])), trade_view.target_words(f)
@@ -2625,7 +2644,9 @@ class Desk:
         leverage refused."""
         from openinterests.research import recommendations as recs
         from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
-        from . import entry_rr, margin as mg, profile, testnet as tn, trade_view, ui
+        from openinterests.orders import entry_rr
+        from openinterests.research.momentum_breakout import margin as mg, profile, testnet as tn, trade_view, ui
+        from openinterests.orders import sizing
         short, stop = raw["direction"] == "short", Decimal(str(raw["stop"]))
         px = representable_price(float(Decimal(str(o["price"]))), side=SELL if short else BUY, sz_decimals=szd,
                                  ecart=Decimal(0))
@@ -2652,7 +2673,7 @@ class Desk:
         why = entry_rr.rr_refusal(plan, px)
         if why:
             return dict(out, why=why)
-        qty, no = tn.size_at(plan, px, szd)
+        qty, no = sizing.size_at(plan, px, szd)
         if qty is None:
             return dict(out, why=no)
         lev = mg.leverage(px, stop, max_lev, short=short)
@@ -2819,7 +2840,8 @@ class Desk:
     def _quote_view(self, f, proposition, phase) -> dict:
         """The block's rows from a quote — computed now (« peek »), or the one shown or confirmed — and its side
         tag: the side alone before Approve, with the quote's isolated leverage from Approve on (2026-10-13)."""
-        from . import market, quotes
+        from openinterests.research.momentum_breakout import market
+        from openinterests.orders import quotes
         if phase == "peek":
             got = self.service.coter(proposition, "peek")
             q = got["quote"]
@@ -2884,6 +2906,7 @@ class Desk:
         the trader's journal; None without a position."""
         from openinterests.research import recommendations as recs
         from . import market, testnet, trader, web
+        from openinterests.orders import sizing
         from ..paper.model import signal_number
         root, coin, ident = Path(self.service._momentum), f["instrument"], proposition["intention_id"]
         fiche = f
@@ -2891,7 +2914,7 @@ class Desk:
             r = json.loads(recs.path_of(root, f["plan_id"]).read_text())
             fiche = recs.as_fiche(r, events=recs.events_of(root, r["id"]), attempt=ident, number=signal_number(ident),
                                   now_ms=int(self.clock() * 1000))
-            from . import prepared
+            from openinterests.orders import prepared
             fiche = prepared.held(root, self.service._approval_dir, fiche, proposition)
         got = self.service._prix_testnet(coin)
         mark = None if got is None else Decimal(str(got[0]))
@@ -3079,14 +3102,16 @@ class Desk:
     # -- close position -----------------------------------------------------------------
 
     def _moves_path(self) -> Path:
-        from .moves import REQUESTS
+        from openinterests.orders.moves import REQUESTS
         return Path(self.service.repondeur._intentions).with_name(REQUESTS)
 
     def _move_facts(self, f) -> "dict | None":
         """WHAT A GESTURE'S SHEET READS (lot 4): the position's size, entry and side, the price now (Testnet's), the
         stop and the Target resting, the initial risk and the risk per trade the order used. None without a position."""
         from openinterests.research import recommendations as recs
-        from . import market, quotes, testnet, trader, web
+        from openinterests.research.momentum_breakout import market, testnet, trader, web
+        from openinterests.orders import quotes
+        from openinterests.orders import sizing
         from ..paper.model import signal_number
         proposition = self._proposal(f)
         if proposition is None:
@@ -3097,7 +3122,7 @@ class Desk:
             r = json.loads(recs.path_of(root, f["plan_id"]).read_text())
             fiche = recs.as_fiche(r, events=recs.events_of(root, r["id"]), attempt=ident, number=signal_number(ident),
                                   now_ms=int(self.clock() * 1000))
-            from . import prepared
+            from openinterests.orders import prepared
             fiche = prepared.held(root, self.service._approval_dir, fiche, proposition)
         got = self.service._prix_testnet(coin)
         mark = None if got is None else Decimal(str(got[0]))
@@ -3115,8 +3140,8 @@ class Desk:
         part = fiche.get("partial")
         bound = {} if not part else {
             "bound_qty": Decimal(part["qty"]),
-            "bound_entry": (min if testnet.is_short(fiche) else max)(pos["entry"], Decimal(part["px"]))}
-        return {**bound, "ident": ident, "short": testnet.is_short(fiche), "qty": pos["size"], "entry": pos["entry"],
+            "bound_entry": (min if sizing.is_short(fiche) else max)(pos["entry"], Decimal(part["px"]))}
+        return {**bound, "ident": ident, "short": sizing.is_short(fiche), "qty": pos["size"], "entry": pos["entry"],
                 "mark": mark, "initial_risk": pos["risk"], "budget": q.get("risk_budget_usd"),
                 "coin": fiche["instrument"], "stop": Decimal(str(stops[-1]["trigger"])) if stops else None,
                 "target": Decimal(str(sales[-1].get("limit") or fiche["target"]["price"])) if sales else
@@ -3124,7 +3149,7 @@ class Desk:
 
     def _move_sheet(self, facts, kind, value) -> dict:
         """THE SHEET'S FIGURES (§1, 2bis — « after » kept, the page's words): its rows and, refused, why."""
-        from . import moves as mv
+        from openinterests.orders import moves as mv
         from .market import money
         from .ui import price_text, short as coin_word
         x = facts
@@ -3169,7 +3194,7 @@ class Desk:
         given back for the page to follow (`move_status`). Reduce — and a move from a page without `shown` — keeps its
         sheet: chosen, then Confirm within a minute; Keep sends nothing."""
         from ..machine.l4 import registry
-        from . import moves as mv
+        from openinterests.orders import moves as mv
         f = self._plan(plan_id)
         if f is None or f["execution"]["state"] != "declared" or not (f.get("approval") or {}).get("intention_id"):
             return {"ok": False, "say": "No open position on this plan."}
@@ -3228,7 +3253,7 @@ class Desk:
     def _ask_move(self, plan_id, ident, kind, value, now) -> dict:
         """The request written for the trader, its id given back."""
         from ..machine.l4 import registry
-        from . import moves as mv
+        from openinterests.orders import moves as mv
         if self._moves is None:
             self._moves = registry.Writer(self._moves_path())
         event, key = {"stop": (mv.STOP_MOVE, "stop"), "target": (mv.TARGET_MOVE, "target"),
@@ -3257,6 +3282,7 @@ class Desk:
         reduce-only limit at the new Target —, its price given back; else « pending » (independent review of #1225:
         never the trader's own line, never any sale resting)."""
         from . import market, testnet as tn, trader
+        from openinterests.orders import sizing
         f = self._plan(plan_id)
         if f is None or not request:
             return {"state": "refused", "say": "Nothing to follow."}
@@ -3271,7 +3297,7 @@ class Desk:
             return {"state": "refused", "say": why[:1].upper() + why[1:]}
         if not any(l["event"] in ("level", "target_level") for l in lines):
             return {"state": "pending", "say": "", "answered": False}
-        coin, short = f["instrument"], tn.is_short(f)
+        coin, short = f["instrument"], sizing.is_short(f)
         try:
             szd = {a["name"]: int(a["szDecimals"]) for a in self._universe_of(coin)}[coin]
             orders = self.service._display_read({"type": "frontendOpenOrders", "user": self._account()})
@@ -3279,7 +3305,7 @@ class Desk:
             return {"state": "pending", "say": "", "answered": True}
         mine = [o for o in orders if o.get("coin") == coin and o.get("reduceOnly")]
         if "stop" in ask:
-            px = Decimal(str(tn.stop_price(Decimal(ask["stop"]), szd, short=short)))
+            px = Decimal(str(sizing.stop_price(Decimal(ask["stop"]), szd, short=short)))
             facts = self._move_facts(f)
             stops = [o for o in mine if o.get("isTrigger")]
             covers = sum(Decimal(str(o["sz"])) for o in stops)
@@ -3287,7 +3313,7 @@ class Desk:
             #: trigger first — every reduce-only trigger at the new price, together covering the position
             done = facts is not None and {Decimal(str(o["triggerPx"])) for o in stops} == {px} and covers >= abs(facts["qty"])
         else:
-            px = Decimal(str(tn.target_price(dict(f, target={"price": ask["target"]}), szd)))
+            px = Decimal(str(sizing.target_price(dict(f, target={"price": ask["target"]}), szd)))
             sales = {Decimal(str(o["limitPx"])) for o in mine if not o.get("isTrigger")}
             #: THE NEW SALE ALONE: an old one still resting at another price would sell first
             done = sales == {px}
@@ -3297,8 +3323,10 @@ class Desk:
     def _order_on_book(self, plan_id) -> "dict | str":
         """AN ORDER ON THE BOOK, AS IT STANDS: its proposal, its plan (as modified), its limit and size as the book holds
         them, the contract's size decimals — or why it cannot be modified now."""
-        from . import market, prepared, trader
+        from openinterests.research.momentum_breakout import market, trader
+        from openinterests.orders import prepared
         from . import testnet as tn
+        from openinterests.orders import sizing
         f = self._plan(plan_id)
         proposition = self._proposal(f) if f else None
         s = prepared.state(self.service._momentum, self.service._approval_dir, f, proposition) if proposition else None
@@ -3315,7 +3343,7 @@ class Desk:
         except Exception as exc:                            # noqa: BLE001 — nothing asked on an unread plan
             return f"the plan is not read ({type(exc).__name__})"
         return {"f": f, "prop": proposition, "plan": plan, "limit": s["px"], "qty": s["qty"], "szd": circuit["szd"],
-                "short": tn.is_short(plan), "coin": f["instrument"]}
+                "short": sizing.is_short(plan), "coin": f["instrument"]}
 
     def _modified_prices(self, o, key, value) -> "tuple | str":
         from openinterests.research import manual
@@ -3351,6 +3379,7 @@ class Desk:
         """THE ORDER AT A NEW PRICE, BEFORE CONFIRM (§0decies, M1–M2): the size the Profile gives there — the trader's
         own sizing, at the send —, its value, the RR; or why not."""
         from . import testnet as tn, trade_view, ui
+        from openinterests.orders import sizing
         o = self._order_on_book(plan_id)
         if isinstance(o, str):
             return {"ok": False, "say": o[:1].upper() + o[1:]}
@@ -3361,7 +3390,7 @@ class Desk:
         if key == "target":
             qty = Decimal(str(o["qty"]))
         else:
-            size, why = tn.size_at(dict(o["plan"], initial_stop=str(stop)), float(limit), o["szd"])
+            size, why = sizing.size_at(dict(o["plan"], initial_stop=str(stop)), float(limit), o["szd"])
             if size is None:
                 return {"ok": False, "say": (why or "No size at this price.")[:1].upper() + (why or "No size at this price.")[1:]}
             qty = Decimal(str(size))
@@ -3378,7 +3407,7 @@ class Desk:
         """THE CHANGE ASKED (§0decies, M1): checked as its preview, one at a time; written for the trader, which checks it
         again and sends it; its id given back for the page to follow (`modify_status`)."""
         from ..machine.l4 import registry
-        from . import moves as mv
+        from openinterests.orders import moves as mv
         pre = self.modify_preview(plan_id, key, value)
         if not pre["ok"]:
             return dict(pre, state=self.state(plan_id))
@@ -3397,7 +3426,8 @@ class Desk:
         return {"ok": True, "say": "", "request": request, "state": self.state(plan_id)}
 
     def _modify_unanswered(self, ident, now) -> bool:
-        from . import market, moves as mv, trader
+        from openinterests.research.momentum_breakout import market, trader
+        from openinterests.orders import moves as mv
         asks = [l for l in market.read_lines(self._moves_path()) if l.get("event") == mv.ORDER_MODIFY
                 and l.get("intention_id") == ident and now * 1000 - int(l.get("at_ms") or 0) < 120_000]
         answered = {l.get("request_id") for l in market.read_lines(trader.paths(Path(self.service._momentum))["trades"])
@@ -3410,6 +3440,7 @@ class Desk:
         line for the toast; else « pending » (« answered » once the trader sent it)."""
         from . import market, trader, ui
         from . import testnet as tn
+        from openinterests.orders import sizing
         f = self._plan(plan_id)
         if f is None or not request:
             return {"state": "refused", "say": "Nothing to follow."}
@@ -3430,7 +3461,7 @@ class Desk:
             return {"state": "pending", "say": "", "answered": True}
         mine = [o for o in orders if o.get("coin") == coin]
         limit, qty, stop = Decimal(done["limit_px"]), Decimal(done["quantity"]), Decimal(done["stop"])
-        trigger = Decimal(str(tn.stop_price(stop, szd, short=short)))
+        trigger = Decimal(str(sizing.stop_price(stop, szd, short=short)))
         held = any(not o.get("reduceOnly") and Decimal(str(o["limitPx"])) == limit and Decimal(str(o["sz"])) == qty
                    for o in mine)
         stops = [o for o in mine if o.get("isTrigger")]
@@ -3654,6 +3685,7 @@ class Desk:
         """One press, as on the Telegram card; the page's new state with it. A Confirm names the figures the
         page showed (`quote_at`): others shown since are shown here first (review 2026-10-12)."""
         from . import testnet as tn
+        from openinterests.orders import sizing
         if gesture == AGAIN_GESTURE:
             return self.again(plan_id)
         if gesture == "confirm":

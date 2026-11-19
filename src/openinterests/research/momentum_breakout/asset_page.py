@@ -459,11 +459,12 @@ def blocked(why) -> "tuple | None":
     to zero; a level not set — a Limit's entry, the stop, the Target —; a read that failed (scene S-A, 2026-11-19: no quote and « Place order » greyed without a word). A
     profile not complete or a volatility not read never blocks it (Vincent, 2026-11-10). Any other refusal keeps its
     sentence (None)."""
-    from . import margin as mg, profile, testnet as tn
+    from . import margin as mg, profile
+    from openinterests.orders import sizing
     w = str(why or "")
-    if w.endswith(tn.UNDER_MINIMUM):
-        return f"Under Hyperliquid's ${tn.MIN_NOTIONAL_USD:,.0f} minimum", None
-    if w.endswith(tn.ROUNDS_TO_ZERO):
+    if w.endswith(sizing.UNDER_MINIMUM):
+        return f"Under Hyperliquid's ${sizing.MIN_NOTIONAL_USD:,.0f} minimum", None
+    if w.endswith(sizing.ROUNDS_TO_ZERO):
         return "Size rounds to zero", None
     if w.endswith(UNREAD):
         return w[:1].upper() + w[1:], None

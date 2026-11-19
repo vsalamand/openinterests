@@ -16,7 +16,7 @@ from openinterests.research import recommendations_telegram as rt
 from openinterests.research.machine.execution import client_id
 from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4.approved_order import _ordre_de_la_fiche
-from openinterests.research.momentum_breakout import testnet as tn
+from openinterests.orders import sizing
 from openinterests.research.momentum_breakout import trader
 from tests.l4_telegram_double import TelegramDouble
 from tests.profile_scene import set_profile
@@ -59,7 +59,7 @@ def test_an_open_circuit_gives_a_testnet_order_proposal_the_runner_can_read(tmp_
     order = _ordre_de_la_fiche(p)                                           # fell with string fields
     assert order["limit_px"] <= float(SOL["entry"]["worst_entry"]) and isinstance(p["quantity"], float)
     assert p["cloid"] == client_id("rec:ttttt", "SOL", 1, "open")
-    assert p["limit_px"] == tn.max_price(recs.as_plan(SOL), 2)
+    assert p["limit_px"] == sizing.max_price(recs.as_plan(SOL), 2)
 
 
 @pytest.mark.parametrize("state, r, why", [
@@ -104,13 +104,13 @@ def test_the_strategy_s_own_risk_sizes_the_order_momentum_s_unchanged(tmp_path):
     set_profile(tmp_path, "500")
     attach = lambda p: profile.attach(tmp_path, p)                     # noqa: E731 — the risk read with the plan
     plan = attach(recs.as_plan(SOL))
-    one, _ = tn.size_at(plan, 110.93, 2)
-    half, _ = tn.size_at(attach({**plan, "risk_fraction": "0.005"}), 110.93, 2)
+    one, _ = sizing.size_at(plan, 110.93, 2)
+    half, _ = sizing.size_at(attach({**plan, "risk_fraction": "0.005"}), 110.93, 2)
     bare = {k: v for k, v in plan.items() if k != "risk_fraction"}
     #: a Momentum plan fiche (`scan_at`) takes Momentum's own 1 %; a plan with no fraction at all has no size (M1b)
-    momentum, _ = tn.size_at(attach({**bare, "scan_at": "2026-10-01T00:00:00.000Z"}), 110.93, 2)
+    momentum, _ = sizing.size_at(attach({**bare, "scan_at": "2026-10-01T00:00:00.000Z"}), 110.93, 2)
     assert half == (one / 2).quantize(D("0.01"), rounding="ROUND_DOWN") and momentum == one
-    assert tn.size_at(attach(bare), 110.93, 2) == (None, profile.NO_FRACTION)
+    assert sizing.size_at(attach(bare), 110.93, 2) == (None, profile.NO_FRACTION)
 
 
 def test_the_plan_view_and_its_execution_events(tmp_path):

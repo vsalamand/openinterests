@@ -166,10 +166,11 @@ EXAMPLE = "BTC"
 def size_example(root, *, now_ms: int) -> "dict | None":
     """THE SIZE OF A TRADE, AN EXAMPLE (framing 61, N2; Vincent's objection: Risk read as a limit of the account): BTC,
     its stop one daily range away (its 1D volatility, `profile._volatility`), sized as the order path sizes a manual
-    trade (`profile.manual_budget`, `testnet.size_at`, one function): the value the max loss at the stop allows, the
+    trade (`profile.manual_budget`, `sizing.size_at`, one function): the value the max loss at the stop allows, the
     value whose usual daily move is the targeted one (`profile.daily_target`), the trading capital — the position the
     smallest. None without a max loss or a volatility read: no example invented."""
-    from . import profile, testnet
+    from . import profile
+    from openinterests.orders import sizing
     budget, _why = profile.manual_budget(root)
     try:
         vol = profile._volatility(root, EXAMPLE, now_ms=now_ms)
@@ -179,7 +180,7 @@ def size_example(root, *, now_ms: int) -> "dict | None":
         return None
     vol, price = D(str(vol)), D(100)                    # any price: every value below scales with it
     plan = {"initial_stop": str(price * (1 - vol)), "risk_budget": budget, "vol_1d": format(vol, "f")}
-    size, _why = testnet.size_at(plan, price, 8)
+    size, _why = sizing.size_at(plan, price, 8)
     if size is None:
         return None
     day = D(budget["daily_target_usd"]) / vol if budget.get("daily_target_usd") else None
@@ -277,7 +278,7 @@ def risk_cards(*, alloc, dd, risk, account, free=None, example=None) -> str:
         rows = [("From the max loss per trade", ex["by_loss"])]
         if ex["by_day"] is not None:
             rows.append(("From the daily swing", ex["by_day"]))
-        #: THE CAPITAL BOUNDS IT TOO (`testnet.size_at`): said only when it is the smaller
+        #: THE CAPITAL BOUNDS IT TOO (`sizing.size_at`): said only when it is the smaller
         if ex["capital"] is not None and ex["capital"] < min(x for _k, x in rows):
             rows.append(("From the trading capital", ex["capital"]))
         words = {1: "its size", 2: "the smaller of the two"}.get(len(rows), "the smallest")

@@ -440,10 +440,10 @@ def test_a_short_s_exit_is_written_at_its_buy_back(tmp_path, sdk_types):
 
 
 def test_a_short_s_buy_back_is_never_above_its_target():
-    from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.orders import sizing
     plan = recs.as_plan(a_rec(0, direction="short", stop="3.70", target={"price": "3.103745", "kind": "2 R"},
                               entry={"reference_price": "3.45", "worst_entry": "3.40", "how": ""}))
-    assert tn.target_price(plan, 0) <= 3.103745 and tn.stop_price(3.703745, 0, short=True) <= 3.703745
+    assert sizing.target_price(plan, 0) <= 3.103745 and sizing.stop_price(3.703745, 0, short=True) <= 3.703745
 
 
 def test_a_short_whose_stop_is_refused_and_crossed_is_closed_by_a_buy(tmp_path, sdk_types):
@@ -649,7 +649,7 @@ def test_the_unit_files_themselves_are_in_the_digest():
 # -- SHOWN = SENT (Vincent, 2026-10-12, TIA #70: the block showed 154.1 TIA, the trader sent 146.4) ------------
 
 def _quotes(s, event):
-    from openinterests.research.momentum_breakout import quotes
+    from openinterests.orders import quotes
     p = s.tn.sc.approval / quotes.FILE
     return [json.loads(l) for l in p.read_text().splitlines() if json.loads(l)["event"] == event] if p.exists() else []
 
@@ -704,7 +704,7 @@ def test_a_price_moved_between_confirm_and_the_send_sends_nothing(tmp_path, sdk_
 
 
 def test_without_confirmed_figures_nothing_is_sent(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import quotes
+    from openinterests.orders import quotes
     s = RecTN(tmp_path)
     s.confirm()
     (s.tn.sc.approval / quotes.FILE).unlink()

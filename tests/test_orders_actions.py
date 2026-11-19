@@ -217,18 +217,30 @@ def test_what_the_exchange_would_misread_is_refused_before_any_action(call):
         call()
 
 
+#: THE ORDERS' FIGURES, NO BUILDER (code organisation, step 4: docs/machine/ORG-STEP-4.md): the sizes and prices, the
+#: quotes, the RR at entry, the gestures' checks, a prepared entry's state — moved from `momentum_breakout/`, read by the
+#: trader and the pages as before; importing one wires nothing to the signed trading
+FIGURES = {"sizing", "quotes", "entry_rr", "moves", "prepared"}
+_FIGURES = {f"openinterests.orders.{m}" for m in FIGURES}
+
+
 def _imports_orders(source: str, module: str) -> bool:
-    """Does this module import `openinterests.orders`, in any form (aliased, parenthesized, relative)?"""
+    """Does this module import `openinterests.orders`'s signed trading, in any form (aliased, parenthesized,
+    relative)? The orders' figures alone (`FIGURES`) are not it."""
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
             named = [a.name for a in node.names]
         elif isinstance(node, ast.ImportFrom):
             base = module.split(".")[:len(module.split(".")) - node.level] if node.level else []
             base = ".".join(base + ([node.module] if node.module else []))
-            named = [base] + [f"{base}.{a.name}" for a in node.names]
+            if base == "openinterests.orders":
+                named = [f"{base}.{a.name}" for a in node.names]
+            else:
+                named = [base] + [f"{base}.{a.name}" for a in node.names]
         else:
             continue
-        if any(n == "openinterests.orders" or n.startswith("openinterests.orders.") for n in named):
+        if any((n == "openinterests.orders" or n.startswith("openinterests.orders."))
+               and not any(n == f or n.startswith(f + ".") for f in _FIGURES) for n in named):
             return True
     return False
 
@@ -242,6 +254,11 @@ def test_the_wiring_guard_sees_every_form_of_import():
                            ("from . import orders", "openinterests.__init__")):
         assert _imports_orders(source, module), source
     assert not _imports_orders("from openinterests.research import manual", "x")
+    # the orders' figures are not the signed trading; a builder beside one still is
+    assert not _imports_orders("from openinterests.orders import quotes, sizing", "x")
+    assert not _imports_orders("from openinterests.orders.sizing import size_at", "x")
+    assert _imports_orders("from openinterests.orders import quotes, relay", "x")
+    assert _imports_orders("from . import actions", "openinterests.orders.quotes")
     assert not _imports_orders("from . import orders", "openinterests.research.__init__")
 
 
@@ -261,5 +278,7 @@ def test_the_builders_are_wired_to_the_desk_s_routes_only():
     files = [(p, p.relative_to(root / "src" if top == "src" else root).with_suffix("").parts)
              for top in ("src", "scripts", "deploy") for p in (root / top).rglob("*.py")]
     found = {".".join(m) for p, m in files                   # a package keeps `__init__`: `.` is itself
-             if m[:2] != ("openinterests", "orders") and _imports_orders(p.read_text(encoding="utf-8"), ".".join(m))}
+             #: inside `orders/`, the signed trading's own modules are skipped; the figures never wired to it
+             if (m[:2] != ("openinterests", "orders") or (len(m) == 3 and m[2] in FIGURES))
+             and _imports_orders(p.read_text(encoding="utf-8"), ".".join(m))}
     assert found == WIRED

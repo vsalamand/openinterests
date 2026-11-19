@@ -3,7 +3,7 @@ buy, Risk $0.40, the ticket said « Size 1.59–1.62 AVAX · $11–12 » and « 
 the sheet, sized at the market's worst entry, refused « under Hyperliquid's +$10.00 minimum » and the reason was
 dropped):
 
-- a Market is sized as the order is sent — at the limit the quote sends (the size rule, `testnet.size_at` at the IOC
+- a Market is sized as the order is sent — at the limit the quote sends (the size rule, `sizing.size_at` at the IOC
   limit) —, never refused for the worst entry its cap allows: a quote above the minimum is pressable, its Size line the
   quote's;
 - a size the rule refuses — under Hyperliquid's minimum, rounding to zero — is said by the button, the Size line « — »,
@@ -17,7 +17,7 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import testnet as tn
+from openinterests.orders import sizing
 from tests.test_asset_page import scene, text
 from tests.test_trade_block_never_blocked import _no_profile
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -67,7 +67,7 @@ def test_a_size_under_the_minimum_is_said_by_its_button_never_above_it(tmp_path,
 
 def test_the_minimum_is_said_without_a_sign():
     plan = {"initial_stop": "10", "direction": "long", "risk_budget": {"usd": "0.3", "allocated_usd": None}}
-    size, why = tn.size_at(plan, "10.5", 2)
+    size, why = sizing.size_at(plan, "10.5", 2)
     assert size is None and why == "the size at $0.30 risk is worth under Hyperliquid's $10.00 minimum"
 
 

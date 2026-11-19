@@ -913,9 +913,9 @@ class Trading:
     @staticmethod
     def _set_stop(f, coin, typed_px, now) -> tuple:
         """« SET STOP » (§6.6, UX-B1 10): a position held without a stop, the price typed on the closing side of the mid,
-        rounded as every stop (`testnet.stop_price`)."""
+        rounded as every stop (`sizing.stop_price`)."""
         from openinterests.research import typed
-        from openinterests.research.momentum_breakout.testnet import stop_price
+        from .sizing import stop_price
         if not f["position"]:
             return None, S.NOTHING
         if any(o["sl"] and o["pos"] for o in f["listed"].values()):         # the position's own: « Move stop » (L4)
@@ -939,7 +939,8 @@ class Trading:
         the leverage held — never while new entries are paused."""
         from openinterests.research import typed
         from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
-        from openinterests.research.momentum_breakout import margin, moves, testnet as tn
+        from openinterests.research.momentum_breakout import margin
+        from . import moves, sizing
         from openinterests.research.momentum_breakout.asset_page import AFTER_ENTRY
         from openinterests.research.momentum_breakout.web_decide import NEW_FIGURES
         held, szd = f["position"], f["szd"]
@@ -974,7 +975,7 @@ class Trading:
                     return None, NEW_FIGURES
             except ArithmeticError:
                 raise ValueError("shown") from None
-            size = tn.floor_size(abs(held) * D(part), szd)
+            size = sizing.floor_size(abs(held) * D(part), szd)
             return (S.reduce(coin, abs(held), size, now), "") if size * f["mark"] >= 10 else (None, S.MIN_TEN)
         px = price(long if k == "entry" else not long)
         if px is None:

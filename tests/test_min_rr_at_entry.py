@@ -23,7 +23,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import entry_rr, quotes, ui
+from openinterests.orders import entry_rr, quotes
+from openinterests.research.momentum_breakout import ui
 from openinterests.research.momentum_breakout import telegram as tg
 from openinterests.research.momentum_breakout import testnet as tn
 from openinterests.research.strategies import document as doc

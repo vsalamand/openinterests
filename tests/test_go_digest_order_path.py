@@ -246,7 +246,7 @@ def test_the_renderers_are_the_registry_s_page_modules_that_no_order_module_load
 SENDERS = ("research/momentum_breakout/trader.py", "research/momentum_breakout/testnet.py",
            "research/momentum_breakout/campaign.py", "research/momentum_breakout/intention.py",
            "research/momentum_breakout/risk.py", "research/momentum_breakout/margin.py",
-           "research/momentum_breakout/quotes.py", "research/machine/execution.py",
+           "orders/quotes.py", "research/machine/execution.py",
            "research/machine/hl_transport.py", "research/machine/wiring.py", "research/machine/prelive.py",
            "research/machine/l4/approved_order.py")
 

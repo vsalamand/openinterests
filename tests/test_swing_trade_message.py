@@ -2,7 +2,7 @@
 Target, Telegram's one message of the trade is edited with the new level, never a second message."""
 from __future__ import annotations
 
-from openinterests.research.momentum_breakout import moves as mv
+from openinterests.orders import moves as mv
 from tests.test_momentum_testnet_trader import opened
 from tests.test_swing_target_reduce import ask
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

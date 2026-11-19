@@ -5766,8 +5766,12 @@ def _departures(tree) -> list:"""},
 #: rule, an exit rule read wrong, a send that is not the confirmed quote, the circuit's network lost — and the carried
 #: scenes (`ORDER_PATH_SUITES`) must fall.
 MB = "src/openinterests/research/momentum_breakout"
-TN, PF, QT, TR = f"{MB}/testnet.py", f"{MB}/profile.py", f"{MB}/quotes.py", f"{MB}/trader.py"
-MV, NET, GOF, RR = f"{MB}/moves.py", f"{MB}/network.py", f"{MB}/campaign.py", f"{MB}/entry_rr.py"
+#: THE ORDERS' OWN MODULES (code organisation, step 4: docs/machine/ORG-STEP-4.md): the sizes and prices split out of
+#: `testnet.py`, the quotes, the gestures' checks, the RR at entry
+ORD = "src/openinterests/orders"
+TN, PF, QT, TR = f"{MB}/testnet.py", f"{MB}/profile.py", f"{ORD}/quotes.py", f"{MB}/trader.py"
+MV, NET, GOF, RR = f"{ORD}/moves.py", f"{MB}/network.py", f"{MB}/campaign.py", f"{ORD}/entry_rr.py"
+SZ = f"{ORD}/sizing.py"
 XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
@@ -5875,7 +5879,7 @@ ORDER_PATH_MUTATIONS = [
      "what": 'the page bounds a stop moved during a part on what is held alone',
      "old": '        bound = {} if not part else {',
      "new": '        bound = {} if True else {'},
-    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/prepared.py',
+    {"property": "M3-vie", "file": 'src/openinterests/orders/prepared.py',
      "what": 'a part filled is no position',
      "old": '    if s is None or s["state"] != PARTLY or "avg" not in s:\n        return f',
      "new": '    if True:\n        return f'},
@@ -5911,7 +5915,7 @@ ORDER_PATH_MUTATIONS = [
      "what": 'a send ignores the margin the authorisations engage',
      "old": '            free -= engaged',
      "new": '            free -= 0'},
-    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/quotes.py',
+    {"property": "M3-vie", "file": 'src/openinterests/orders/quotes.py',
      "what": 'a revoked authorisation still engages its margin',
      "old": '            if root is not None and rt.is_recommendation(p) and recs.revoked(root, rt.rec_id_of(p)):\n                continue',
      "new": '            if False:\n                continue'},
@@ -5981,13 +5985,13 @@ ORDER_PATH_MUTATIONS = [
      "new": '    fiche.update({"order": kind, "tif": tif,'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/recommendations_telegram.py',
      "what": "B's size is not capped at the risk at its cap",
-     "old": '    qty, why = tn.size_at(plan, px, sz_decimals)\n    if qty is None:\n        return None, why\n    fiche = dict(base, hash="")',
+     "old": '    qty, why = sizing.size_at(plan, px, sz_decimals)\n    if qty is None:\n        return None, why\n    fiche = dict(base, hash="")',
      "new": '    qty, why = D(str(base["quantity"])), ""\n    if qty is None:\n        return None, why\n    fiche = dict(base, hash="")'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/recommendations_telegram.py',
      "what": "C's limit is not its exact price",
      "old": '        px = representable_price(float(D(str(order["price"]))), side=SELL if short else BUY,\n                                 sz_decimals=sz_decimals, ecart=D(0))\n        if px is None:\n            return None, "the limit price is not representable on this contract"\n        kind, tif, how = "limit"',
      "new": '        px = base["limit_px"]\n        if px is None:\n            return None, "the limit price is not representable on this contract"\n        kind, tif, how = "limit"'},
-    {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/quotes.py',
+    {"property": "M3-envoi", "file": 'src/openinterests/orders/quotes.py',
      "what": "a wait's quote is tagged Gtc whatever its sheet",
      "old": '            **({"tif": prepared if isinstance(prepared, str) else "Gtc"} if prepared else {}),\n',
      "new": '            **({"tif": "Gtc"} if prepared else {}),\n'},
@@ -6095,18 +6099,18 @@ ORDER_PATH_MUTATIONS = [
      "old": '        if t["prop"].get("tif") == "Gtc":\n            return self._entry_resting',
      "new": '        if False:\n            return self._entry_resting'},
     # -- the prepared entry sent at Confirm (M3, lot P2: A) -----------------------------------------------------
-    {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/quotes.py',
+    {"property": "M3-envoi", "file": 'src/openinterests/orders/quotes.py',
      "what": 'a prepared limit is quoted at the book, not at its sealed price',
      "old": '    if prepared:\n        #: A PREPARED LIMIT',
      "new": '    if False:\n        #: A PREPARED LIMIT'},
-    {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/quotes.py',
+    {"property": "M3-envoi", "file": 'src/openinterests/orders/quotes.py',
      "what": 'a resting limit is refused at the send when the book is past it',
      "old": '    if q.get("tif"):\n        pass',
      "new": '    if False:\n        pass'},
-    {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/quotes.py',
+    {"property": "M3-envoi", "file": 'src/openinterests/orders/quotes.py',
      "what": 'a prepared limit is resized under its sealed size',
-     "old": '    why = (_not_sealed(size, sealed_qty) if prepared\n           else _above_sealed(size, sealed_qty, capital=tn.allocated(plan) is not None))',
-     "new": '    why = (_above_sealed(size, sealed_qty, capital=tn.allocated(plan) is not None))'},
+     "old": '    why = (_not_sealed(size, sealed_qty) if prepared\n           else _above_sealed(size, sealed_qty, capital=sizing.allocated(plan) is not None))',
+     "new": '    why = (_above_sealed(size, sealed_qty, capital=sizing.allocated(plan) is not None))'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'a prepared limit is sent without its attached stop',
      "old": '        prepared = prop.get("tif") == "Gtc"',
@@ -6173,17 +6177,17 @@ ORDER_PATH_MUTATIONS = [
      "old": """        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent" and l.get("boundary") not in refused)""",
      "new": """        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent")"""},
     # -- the volatility read at the quotation and frozen with it (R6 §2.2; framing 61 §5.1, S5) ----------------------
-    {"property": "S5", "file": "src/openinterests/research/momentum_breakout/quotes.py",
+    {"property": "S5", "file": "src/openinterests/orders/quotes.py",
      "what": "the quote does not record the volatility it was sized with",
      "old": """            **({"vol_1d": plan["vol_1d"]} if "vol_1d" in plan else {})}, \"\"""",
      "new": """            }, \"\""""},
-    {"property": "S5", "file": "src/openinterests/research/momentum_breakout/quotes.py",
+    {"property": "S5", "file": "src/openinterests/orders/quotes.py",
      "what": "the volatility frozen with the quote is never reused",
      "old": """    if not q or "vol_1d" not in q:
         return plan""",
      "new": """    if True:
         return plan"""},
-    {"property": "S5", "file": "src/openinterests/research/momentum_breakout/quotes.py",
+    {"property": "S5", "file": "src/openinterests/orders/quotes.py",
      "what": "a quote recorded before the rule is read as an unreadable volatility (a guess)",
      "old": """    if not q or "vol_1d" not in q:
         return plan""",
@@ -6203,8 +6207,8 @@ ORDER_PATH_MUTATIONS = [
      "old": """        m = next((l for l in reversed(t["log"]) if l["event"] == "entry_modified"), None)
         if m is not None:
             return m
-        from . import quotes""",
-     "new": """        from . import quotes"""},
+        from openinterests.orders import quotes""",
+     "new": """        from openinterests.orders import quotes"""},
     {"property": "S5", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a change on the book does not keep the volatility it was sized with",
      "old": """                                   **({"vol_1d": sent["vol_1d"]} if "vol_1d" in sent else {})))""",
@@ -7110,36 +7114,36 @@ ORDER_PATH_MUTATIONS = [
      "old": """        self._note("code_running", commit=ident["commit"],""",
      "new": """        (lambda *a, **k: None)("code_running", commit=ident["commit"],"""},
     # -- the size, on the Profile ------------------------------------------------------------------------------
-    {"property": "M2-taille", "file": TN, "what": "the position's value is no longer capped at the allocated capital",
+    {"property": "M2-taille", "file": SZ, "what": "the position's value is no longer capped at the allocated capital",
      "old": """    if capital is not None:
         sizes.append(capital / limit)""",
      "new": """    if False:
         sizes.append(capital / limit)"""},
-    {"property": "M2-taille", "file": TN, "what": "a size under Hyperliquid's minimum value is sent",
+    {"property": "M2-taille", "file": SZ, "what": "a size under Hyperliquid's minimum value is sent",
      "old": """    if size * limit < MIN_NOTIONAL_USD:""", "new": """    if False:"""},
-    {"property": "M2-taille", "file": TN, "what": "no risk read from the Profile sizes on a default figure",
+    {"property": "M2-taille", "file": SZ, "what": "no risk read from the Profile sizes on a default figure",
      "old": """    if not budget:
         return None, plan.get("risk_unset") or "Allocated capital not set\"""",
      "new": """    if not budget:
         budget = {"usd": "5", "allocated_usd": "500\"}"""},
     # -- a size typed for one trade (Vincent, 2026-11-19), its risk forced at each quote ------------------------------
-    {"property": "M2-taille", "file": TN, "what": "a size typed whose risk is above the max loss is sent",
+    {"property": "M2-taille", "file": SZ, "what": "a size typed whose risk is above the max loss is sent",
      "old": """    if budget.get("max_usd") is not None and risk > D(str(budget["max_usd"])):""", "new": """    if False:"""},
-    {"property": "M2-taille", "file": TN, "what": "a size typed worth more than the trading capital is sent",
+    {"property": "M2-taille", "file": SZ, "what": "a size typed worth more than the trading capital is sent",
      "old": """    if capital is not None and size * limit > capital:""", "new": """    if False:"""},
-    {"property": "M2-taille", "file": TN, "what": "a size typed under Hyperliquid's minimum value is sent",
+    {"property": "M2-taille", "file": SZ, "what": "a size typed under Hyperliquid's minimum value is sent",
      "old": """    if limit * size < MIN_NOTIONAL_USD:""", "new": """    if False:"""},
-    {"property": "M2-taille", "file": TN, "what": "the risk divides by a signed distance (a short sizes wrong)",
+    {"property": "M2-taille", "file": SZ, "what": "the risk divides by a signed distance (a short sizes wrong)",
      "old": """    sizes = [risk / abs(limit - stop)]""",
      "new": """    sizes = [risk / (limit - stop)]"""},
     # -- the size on the tolerated drawdown, the risk forced for one trade (Portfolio mandate rev. 3 §1.6) ---------
-    {"property": "M2-taille", "file": TN, "what": "the targeted daily move no longer bounds the size",
+    {"property": "M2-taille", "file": SZ, "what": "the targeted daily move no longer bounds the size",
      "old": """        sizes.append(D(str(budget["daily_target_usd"])) / (limit * D(str(vol))))""",
      "new": """        pass"""},
-    {"property": "M2-taille", "file": TN, "what": "no daily volatility readable sizes on a guess",
+    {"property": "M2-taille", "file": SZ, "what": "no daily volatility readable sizes on a guess",
      "old": """    vol = plan.get("vol_1d")\n""",
      "new": """    vol = plan.get("vol_1d") or "0.01"\n"""},
-    {"property": "M2-taille", "file": TN, "what": "a risk forced for one trade is still bound by the daily move",
+    {"property": "M2-taille", "file": SZ, "what": "a risk forced for one trade is still bound by the daily move",
      "old": """    if not budget.get("forced") and budget.get("daily_target_usd") and vol is not None and D(str(vol)) > 0:""",
      "new": """    if budget.get("daily_target_usd") and vol is not None and D(str(vol)) > 0:"""},
     {"property": "M2-profil", "file": PF, "what": "a risk forced above the max loss per trade is accepted",
@@ -7321,13 +7325,13 @@ def this_trade"""},
      "old": """                             "oid": oid, "candidate": self.candidate, **bound})""",
      "new": """                             "oid": oid, "candidate": self.candidate})"""},
     # -- the second measure (2026-10-19): the decisions the first left unmutated ------------------------------
-    {"property": "M2-protection", "file": TN, "what": "a short's stop is rounded to the side that protects less",
+    {"property": "M2-protection", "file": SZ, "what": "a short's stop is rounded to the side that protects less",
      "old": """    return representable_price(float(level), side=BUY if short else SELL, sz_decimals=sz_decimals,""",
      "new": """    return representable_price(float(level), side=SELL if short else BUY, sz_decimals=sz_decimals,"""},
-    {"property": "M2-protection", "file": TN, "what": "the Target sells half the position",
+    {"property": "M2-protection", "file": SZ, "what": "the Target sells half the position",
      "old": """    share = floor_size(D(filled) * TARGET_SHARE, sz_decimals)""",
      "new": """    share = floor_size(D(filled) * TARGET_SHARE / 2, sz_decimals)"""},
-    {"property": "M2-taille", "file": TN, "what": "a short's sealed quantity cap is taken at its stop",
+    {"property": "M2-taille", "file": SZ, "what": "a short's sealed quantity cap is taken at its stop",
      "old": """    basis = D(plan["entry_window"]["max_price"]) if is_short(plan) else D(plan["initial_stop"])""",
      "new": """    basis = D(plan["initial_stop"])"""},
     {"property": "M2-taille", "file": QT, "what": "a size above the sealed fiche's quantity is quoted",
@@ -7443,13 +7447,13 @@ def this_trade"""},
     {"property": "M-manuel", "file": PF, "what": "a manual trade without a trading capital is capped on a default one",
      "old": '    allocated = D(str(p["allocated_usd"])) if p else None',
      "new": '    allocated = D(str(p["allocated_usd"])) if p else D("10000")'},
-    {"property": "M-manuel", "file": TN, "what": "a manual trade without a trading capital seals no quantity",
+    {"property": "M-manuel", "file": SZ, "what": "a manual trade without a trading capital seals no quantity",
      "old": '        return got if got is not None else D(0)',
      "new": '        return D(10 ** 9)'},
     {"property": "M-manuel", "file": MG, "what": "a leverage chosen whose liquidation comes before the stop is sent",
      "old": '        if lev is None or chosen > lev:',
      "new": '        if lev is None:'},
-    {"property": "M-manuel", "file": 'src/openinterests/research/momentum_breakout/quotes.py',
+    {"property": "M-manuel", "file": 'src/openinterests/orders/quotes.py',
      "what": "the quote ignores the leverage chosen for the trade",
      "old": '                     at_most=plan.get("forced_leverage"))',
      "new": '                     at_most=None)'},

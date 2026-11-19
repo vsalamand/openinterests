@@ -279,7 +279,7 @@ def wait_fiches(root, approval_dir, now_ms: int, label=None) -> list:
 
 def _authorised(root, folder, f, line) -> bool:
     """A wait's proposal approved and nothing sent yet (`prepared.PREPARED`); unread: False."""
-    from . import prepared
+    from openinterests.orders import prepared
     try:
         s = prepared.state(root, folder, f, line)
     except Exception:                                   # noqa: BLE001
@@ -796,7 +796,7 @@ def _order_alive(root, approval_dir, f, line) -> "dict | None":
     (C rests from its placing, past its wait's). The fiche so, or None. Unread: None."""
     if not line or not line.get("tif") or not approval_dir:
         return None
-    from . import prepared
+    from openinterests.orders import prepared
     try:
         s = prepared.state(root, approval_dir, f, line)
     except Exception:                                   # noqa: BLE001
@@ -1322,7 +1322,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     held_waits = [f for f in waits if ui.is_open(f)]
     #: POSITIONS › ORDERS (M3, lot P4): the prepared entries authorised and not ended, read as their pages read them
     import os
-    from . import prepared
+    from openinterests.orders import prepared
     try:
         orders = prepared.orders(root, approval_dir or os.environ.get("OI_APPROVAL_DIR"), recos + waits)
     except Exception:                                   # noqa: BLE001 — Positions never depends on it

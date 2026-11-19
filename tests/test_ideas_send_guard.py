@@ -7,7 +7,7 @@ import pytest
 
 from openinterests.research import manual
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import quotes
+from openinterests.orders import quotes
 
 
 def _plan(direction, entry, stop, target):
