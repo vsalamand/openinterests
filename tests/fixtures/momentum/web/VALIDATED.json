@@ -234,7 +234,7 @@
   "plan-before-the-trade": "fe8dae57bbd54e1cf4fae397ec14e066d9480d57694b6c9894e3cccf9930e082",
   "plan-valid-again": "a4c1e7307857f624eacccb6a3cbcad3b2bb5e62bad803e240cbf6a68f8e52edd",
   "portfolio-risk-set": "7e72ccc087fe63366d0bfa14416fcf44c899b5d2c441abd46d8c80dd0743b27b",
-  "portfolio-risk": "1e09dae05e28d6dbac789d9722a944f4fe8ab066e292c186f988495ec6ea0449",
+  "portfolio-risk": "b34e92ccebff4920a8da60e98efd903ee039343a2d6b7c8a9af3105c04960a79",
   "portfolio-settings": "822ee567d343e740a169d229f14ccef9b7a2332d2ff14b77feba06c691310f96",
   "position-sui": "88d74731cd9af610558d88f0705b9bac84c1d1c4855acdcc986d01a0e0303bbe",
   "positions": "867ef30f419506a224c00212a8eec5e15fe13c4013be3848d97890fc7fca0760",
@@ -828,6 +828,17 @@
    "portfolio-risk-set"
   ],
   "from": "scene S-A 2026-11-19, MOTS-DE-VINCENT.md — PR #1421 (L5): the asset page's references (its reads by the browser, the title's word after a gesture) and Set my risk's daily swing to the cent",
+  "head": "b760d20f",
+  "status": "validated by Vincent, 2026-11-19"
+ },
+ "scene-s-a-funds-2026-11-19": {
+  "at": "2026-11-19",
+  "by": "Vincent",
+  "words": "« ok pour tout »",
+  "pages": [
+   "portfolio-risk"
+  ],
+  "from": "scene S-A 2026-11-19, MOTS-DE-VINCENT.md — PR #1429, (5): « Available to trade » in Risk instead of « Free on Hyperliquid perps », « available to trade » in Portfolio instead of « free to trade »; (4) Balances « Spot USDC » on a unified account",
   "head": "b760d20f",
   "status": "validated by Vincent, 2026-11-19"
  }

@@ -218,7 +218,7 @@ def risk_rows(*, alloc, dd, risk, account, free=None, example=None) -> str:
 
 def risk_cards(*, alloc, dd, risk, account, free=None, example=None) -> str:
     """A DESKTOP'S RISK ON THE PAGE'S WIDTH (framing 61, N2): three cards — the trading capital beside the account's
-    value and the free margin on Hyperliquid perps, said in amber when the capital is above the account; the max
+    value and the free margin, « Available to trade » as Portfolio says it, said in amber when the capital is above the account; the max
     drawdown, the targeted daily move of a position, never a limit of the account; the max loss per trade, what a stop
     hit loses — then the size of a trade, the BTC example: the smaller of what each allows."""
     from . import profile
@@ -231,7 +231,8 @@ def risk_cards(*, alloc, dd, risk, account, free=None, example=None) -> str:
         return (f'<section class="pcard rkc"><div class="rkh"><span>{label}{tip}</span>'
                 f'<a class="rked" href="{_edit(q)}">Edit</a></div><div class="pbig">{big}</div>{lines}</section>')
     cap_rows = [("Account value", "—" if account is None else cents(account), False),
-                ("Free on Hyperliquid perps", "—" if free is None else cents(free), False)]
+                #: ONE NAME FOR THE ACCOUNT'S FREE MARGIN, PORTFOLIO'S AND HYPERLIQUID'S TICKET'S (scene S-A, Vincent 2026-11-19)
+                ("Available to trade", "—" if free is None else cents(free), False)]
     if alloc is not None and account is not None and alloc > account:
         cap_rows.append(("Above the account value", f"+{cents(alloc - account)}", True))
     ex = example

@@ -83,7 +83,8 @@ def test_the_book_reads_its_dexes_at_once(monkeypatch):
     took = time.time() - t
     assert sorted(calls) == ["clearinghouseState"] * 2 + ["frontendOpenOrders"] * 2
     assert took < 0.9, f"read one after the other ({took:.2f}s)"
-    assert b["dexes"][""]["usable"] == D("10") and set(b["positions"]) == {"BTC", "xyz:GOLD"}
+    #: WITHOUT ITS FUNDS READ (the ticket's « at the stops »), no free margin: the account's mode unread, never guessed
+    assert b["dexes"][""]["usable"] is None and set(b["positions"]) == {"BTC", "xyz:GOLD"}
 
 
 def test_a_send_under_way_says_sending(tmp_path, sdk_types, browser):

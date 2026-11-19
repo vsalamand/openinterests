@@ -423,20 +423,29 @@ def side_cards(numbers=(), rows=None, when=None, latest=None) -> str:
 
 def balances(book, spot) -> "list | None":
     """WHERE THE MONEY IS, PER PLATFORM: each perp DEX the book read (`trades.book`, its `clearinghouseState`: its value
-    and its free margin, `withdrawable`), then the spot USDC (`spotClearinghouseState`) — `[(label, value, free)]`, a
+    and its free margin as the account's mode states it), then the spot USDC (`spotClearinghouseState`) — `[(label, value, free)]`, a
     value not read None, never 0; None without a book (no account, no read)."""
     if not book:
         return None
     from . import margin
     out = []
+    #: A UNIFIED ACCOUNT HAS ONE USDC BALANCE (beta Mainnet mandate §8; Hyperliquid's account abstraction modes: its
+    #: perps dexes' states « are not meaningful »): no perps line, its free margin said on its USDC — the book's, one
+    #: figure for every DEX (`margin.free_margin`)
+    unified = book.get("mode") == margin.UNIFIED
+    #: A MODE UNREAD OR NOT SERVED (Codex adversarial review of e3ef38d0): its perps lines « — », never its perps state
+    #: read as a standard account's
+    known = book.get("mode") in margin.SERVED_MODES
     for d in sorted(book.get("dexes") or {}, key=lambda d: (d != "", d != "xyz", d)):
         x = book["dexes"][d]
-        read = x.get("positions") and x.get("value") is not None
-        out.append((margin.platform(f"{d}:" if d else ""), x["value"] if read else None,
-                    x.get("usable") if read else None))
+        read = known and x.get("positions") and x.get("value") is not None
+        if not unified:
+            out.append((margin.platform(f"{d}:" if d else ""), x["value"] if read else None,
+                        x.get("usable") if read else None))
     usdc = None if spot is None else next((D(str(b["total"])) for b in spot.get("balances") or () if b.get("coin") == "USDC"),
                                           D(0))
-    out.append(("Spot USDC", usdc, None))
+    main = (book.get("dexes") or {}).get("") or {}
+    out.append(("Spot USDC", usdc, main.get("usable") if unified and usdc is not None and main.get("positions") else None))
     #: THE OTHER SPOT TOKENS (independent review of lot 3: Portfolio's value counts them): their prices are not read
     #: here — « — », never a figure that would look like their value; no line when the account holds none
     held = [str(b["coin"]) for b in (spot or {}).get("balances") or ()
@@ -467,9 +476,12 @@ def when_words(at_ms: int, now_ms: "int | None" = None) -> str:
 
 
 def free_to_trade(rows) -> "D | None":
-    """The free margin of the perp DEXes, the sum — None while one is not read: never a part shown as the whole."""
+    """The free margin of the perp DEXes, the sum — None while one is not read: never a part shown as the whole. A
+    unified account's, its one USDC balance's (`balances`: no perps line, its free on « Spot USDC »)."""
     perps = [r for r in rows or () if r[0].endswith(" perps")]
-    if not perps or any(r[2] is None for r in perps):
+    if not perps:
+        return next((r[2] for r in rows or () if r[0] == "Spot USDC" and r[2] is not None), None)
+    if any(r[2] is None for r in perps):
         return None
     return sum((r[2] for r in perps), D(0))
 
@@ -491,10 +503,10 @@ def balances_list(rows, at_ms=None, now_ms=None) -> str:
 
 
 def balances_row(rows) -> str:
-    """A PHONE'S ONE ROW UNDER THE POSITIONS: « Balances · $54.39 free to trade › », the platforms in its sheet."""
+    """A PHONE'S ONE ROW UNDER THE POSITIONS: « Balances · $54.39 available to trade › » (Risk's name, scene S-A 2026-11-19), the platforms in its sheet."""
     free = free_to_trade(rows)
     fig = (ui.skeleton("b") if rows is None else "<b>—</b>" if free is None
-           else f"<b>{ui.h(_usd(free))} free to trade</b>")
+           else f"<b>{ui.h(_usd(free))} available to trade</b>")
     return (f'<button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span>{fig}'
             f'<i aria-hidden="true">›</i></button>')
 

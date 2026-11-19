@@ -794,21 +794,19 @@ class Trading:
     def free(self, account: str, coin: str = "") -> D:
         """THE ACCOUNT'S FREE MARGIN, AS ITS MODE STATES IT (mandate §8, its « Marge libre » row; lot L7 the rest): a
         unified account's USDC available in its spot balance, else its perps `withdrawable` — ON `coin`'S DEX (lot H3:
-        « separate DEX balances » outside the unified mode, Hyperliquid's docs); portfolio margin refused, a dex whose
-        collateral is not USDC too (`NOT_USDC`)."""
+        « separate DEX balances » outside the unified mode, Hyperliquid's docs) — `margin.free_margin`, the one reader;
+        portfolio margin, DEX abstraction and any mode not known refused, on every dex, and a dex whose collateral is not
+        USDC too (`NOT_USDC`)."""
+        from openinterests.research.momentum_breakout import margin
         dex = dex_of(coin) if coin else ""
         if dex and self._markets(coin)[3] != 0:
             raise ValueError(NOT_USDC)
         #: ITS THREE READS SENT TOGETHER (the Testnet rehearsal of 2026-11-18: the mode, then the balance it names, ≈ 510
-        #: ms in each entry's relay), the mode deciding which counts
-        mode, spot, perps = self._read([{"type": "userAbstraction", "user": account},
-                                        {"type": "spotClearinghouseState", "user": account},
-                                        {"type": "clearinghouseState", "user": account, **_on(dex)}])()
-        if mode == "portfolioMargin":
-            raise ValueError("portfolio margin is not served")
-        if mode == "unifiedAccount":
-            return D(str(dict((int(t), v) for t, v in spot.get("tokenToAvailableAfterMaintenance") or ()).get(0, "0")))
-        return D(str(perps["withdrawable"]))
+        #: ms in each entry's relay), the mode deciding which counts: unified, the one spot USDC whatever the dex (« perp
+        #: dex user states are not meaningful »); standard, that dex's own `withdrawable`
+        return margin.free_margin(*self._read([margin.mode_query(account),
+                                               {"type": "spotClearinghouseState", "user": account},
+                                               {"type": "clearinghouseState", "user": account, **_on(dex)}])())
 
     def _begin(self, account, coin, gesture, quote, own, now, gid) -> "tuple[dict | None, str]":
         """A GESTURE'S SEQUENCE BEGUN, the account's only one: a close of the position read now; an entry of the figures
