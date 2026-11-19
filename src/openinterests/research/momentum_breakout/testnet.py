@@ -30,7 +30,7 @@ from decimal import ROUND_FLOOR, Decimal
 
 from openinterests.research.machine.l4.intention import (BUY, SELL, representable_price,
                                                          sealed)
-from openinterests.research.paper.model import fmt_usd, label, local_time
+from openinterests.research.paper.model import fmt_cash, fmt_usd, label, local_time
 from openinterests.research.paper.telegram_text import _b, esc
 
 from . import entry_rr
@@ -74,6 +74,15 @@ def venue() -> str:
 #: HYPERLIQUID'S MINIMUM ORDER VALUE (documented, class A): an order worth
 #: less is rejected, so a fiche or a Target sale under it is never built.
 MIN_NOTIONAL_USD = D(10)
+#: THE SIZE RULE'S OWN REFUSALS, IN ITS WORDS (`size_at`, `target_share`): no size the order could send. An amount, never
+#: signed (scene S-A, 2026-11-19: « Hyperliquid's +$10.00 minimum »)
+UNDER_MINIMUM = f"worth under Hyperliquid's {fmt_cash(MIN_NOTIONAL_USD)} minimum"
+ROUNDS_TO_ZERO = "rounds to zero on this contract"
+
+
+def unsized(why) -> bool:
+    """Whether `why` is the size rule's refusal (`size_at`): under Hyperliquid's minimum, or rounding to zero."""
+    return str(why or "").endswith((UNDER_MINIMUM, ROUNDS_TO_ZERO))
 #: THE SHARE SOLD AT THE TARGET, the reference follow's own constant: the whole
 #: position since 2026-10-07 (Vincent: « tout vendre à la Target »).
 TARGET_SHARE = D(1)
@@ -204,10 +213,9 @@ def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
         sizes.append(D(str(budget["daily_target_usd"])) / (limit * D(str(vol))))
     size = min(floor_size(x, sz_decimals) for x in sizes)
     if size <= 0:
-        return None, f"the size at ${risk:,.2f} risk rounds to zero on this contract"
+        return None, f"the size at ${risk:,.2f} risk {ROUNDS_TO_ZERO}"
     if size * limit < MIN_NOTIONAL_USD:
-        return None, (f"the size at ${risk:,.2f} risk is worth under Hyperliquid's "
-                      f"{fmt_usd(MIN_NOTIONAL_USD)} minimum")
+        return None, f"the size at ${risk:,.2f} risk is {UNDER_MINIMUM}"
     return size, ""
 
 
@@ -249,8 +257,7 @@ def target_share(filled: D, fiche: dict, sz_decimals: int) -> "tuple[D | None, s
         return None, "the plan has no Target"
     share = floor_size(D(filled) * TARGET_SHARE, sz_decimals)
     if share <= 0 or share * D(str(price)) < MIN_NOTIONAL_USD:
-        return None, (f"the position is worth under Hyperliquid's "
-                      f"{fmt_usd(MIN_NOTIONAL_USD)} minimum")
+        return None, f"the position is {UNDER_MINIMUM}"
     return share, ""
 
 

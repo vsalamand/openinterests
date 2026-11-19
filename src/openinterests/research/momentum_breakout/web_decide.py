@@ -996,11 +996,16 @@ class Desk:
         if fig.get("qty"):
             #: THE BLOCK SHOWS ITS QUOTE (manual trade mandate §0septies.2, §0octies): the trader's own rule at the book
             #: read for the page — what one press sends, as it is, or nothing
+            from . import testnet as tn
             q, refused = self._draft_quote(coin, rec, d)
-            if refused:
+            if q is None:
                 #: THE RULE REFUSES THE ORDER SHOWN — the free margin short (« Insufficient margin »), the book past
-                #: the limit —: its button says it, never a size to press without its reason
-                fig = dict(fig, why=refused)
+                #: the limit, a read that failed —: its button says it, never a size to press without its reason
+                fig = dict(fig, why=refused or f"{_where()} could not be read")
+                if tn.unsized(refused):
+                    #: NO SIZE THE ORDER WOULD SEND (scene S-A, 2026-11-19): the size at the quote's limit under
+                    #: Hyperliquid's minimum — the Size line « — », as when the page's price gives none
+                    fig = {k: v for k, v in fig.items() if k not in ("qty", "value", "risk", "after")}
             if q is not None:
                 lim, est, qty = Decimal(q["limit_px"]), Decimal(q["book"]), Decimal(q["qty"])
                 at = lim if d.get("kind") == "limit" else est
@@ -1043,17 +1048,20 @@ class Desk:
         from . import profile, quotes
         root = Path(self.service._momentum)
         now_ms = int(self.clock() * 1000)
+        #: NO REASON DROPPED (scene S-A, 2026-11-19: the sheet's « under Hyperliquid's minimum » was, and « Place
+        #: order » stood greyed with no word): every way to no quote says why — a read that failed, in its own words
+        unread = f"{_where()} could not be read"
         account = self._account()
         if not account:
-            return None, ""
+            return None, unread
         try:
             circuit = self._circuit(coin)
             if isinstance(circuit, str):
-                return None, ""
-            fiche, _why = rt.prepared_sheet(rec, 0, now_ms // 1000, account=account, sz_decimals=circuit["szd"],
-                                            root=root)
+                return None, circuit
+            fiche, why = rt.prepared_sheet(rec, 0, now_ms // 1000, account=account, sz_decimals=circuit["szd"],
+                                           root=root)
             if fiche is None:
-                return None, ""
+                return None, why or unread
             #: AS THE SEND READS IT (`trader.plan_of`): a manual trade is sized without a trading capital (R6 §2.2)
             cap = profile.allocated(root)
             signed = self._signed()
@@ -1065,17 +1073,17 @@ class Desk:
                 plan["reference_capital_usd"] = cap["amount"]
             plan = profile.attach(root, plan)
             if plan.get("risk_unset"):
-                return None, ""
+                return None, plan["risk_unset"]
             got = self._quote_inputs(coin, plan)
             if isinstance(got, str):
-                return None, ""
+                return None, got or unread
             book, szd, top, free = got
             q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=fiche["limit_px"], free=free,
                                    max_leverage=top, sealed_qty=fiche.get("quantity"), prepared=fiche.get("tif"))
         except Exception:                                   # noqa: BLE001 — no quote, nothing kept, nothing sent
-            return None, ""
+            return None, unread
         if q is None:
-            return None, why
+            return None, why or unread
         q = dict(q, id=uuid.uuid4().hex)
         if signed:
             plans = self._per_account("plans")
