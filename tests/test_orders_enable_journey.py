@@ -489,8 +489,10 @@ def test_modify_order_by_the_stop_s_window_of_the_order_on_the_book(stack, brows
 
 #: EVERY REFUSAL OF A CONTENT POLICY, IN EVERY FRAME, KEPT FOR THE TEST — but this harness's own: Playwright evaluates its
 #: waits' predicates by `eval` in the page (`UtilityScript.evaluate`, no source file), refused as it should be
+#: A REFUSAL ONLY: Markets, where « Disable trading » ends, keeps the policy in report only (`policy.py`) — what it reports
+#: there is no refusal
 WATCH_CSP = ("window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){"
-             "if(e.blockedURI==='eval'&&!e.sourceFile)return;"
+             "if(e.blockedURI==='eval'&&!e.sourceFile)return;if(e.disposition==='report')return;"
              "window.__csp.push(e.violatedDirective+' '+e.blockedURI+' '+e.sourceFile+':'+e.lineNumber);});")
 
 
@@ -502,7 +504,8 @@ def test_the_pages_that_sign_run_under_their_policy_and_disable_trading_ends_all
     p = _open(browser, stack, 1280)
     p.context.add_init_script(WATCH_CSP)
     said = []
-    p.on("console", lambda m: said.append(m.text) if "Content Security Policy" in m.text else None)
+    p.on("console", lambda m: said.append(m.text)
+         if "Content Security Policy" in m.text and "report-only" not in m.text else None)
     r = p.goto(stack.origin + "/asset/avax/")
     assert "script-src 'self' 'unsafe-hashes'" in r.headers["content-security-policy"]
     p.click(PRESS)
