@@ -281,7 +281,11 @@ def manual_budget(root, forced=None) -> "tuple[dict | None, str]":
         usd = cap
         b = {"source": "max", "basis": f"max {money(cap)}" if r["mode"] == "usd"
              else f"max {pct_text(r['value'])} of {money(allocated)}"}
-    return dict(b, usd=str(usd.quantize(D("0.01"))), max_usd=None if cap is None else str(cap),
+    #: A FORCED RISK KEPT EXACT (Vincent, 2026-11-19, the Size sheet): a size typed is the risk size × distance to the
+    #: stop, sub-cent — rounded to the cent it sized one step or more under the size typed; never above the max (above)
+    cents = usd.quantize(D("0.01"))
+    return dict(b, usd=format(usd, "f") if b.get("forced") and usd != cents else str(cents),
+                max_usd=None if cap is None else str(cap),
                 allocated_usd=None if allocated is None else format(allocated, "f"),
                 **(_targeted(allocated, dd) if allocated is not None and dd is not None else {})), ""
 
