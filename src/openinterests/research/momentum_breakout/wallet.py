@@ -7,18 +7,21 @@ every page of a session (the wallet is listened to). Its head is the wagmi libra
 
 - **Connect** — our dialog (`.psheet`): the wallets the browser announces (EIP-6963), else « Browser wallet » for a lone
   `window.ethereum`, else the three « Install ↗ ». A wallet chosen: connect (its account prompt), the wallet's chain if
-  the sign-in accepts it — else a switch to Ethereum asked —, the server's EIP-4361 message signed (`personal_sign`), the
+  the sign-in accepts it — else a switch to Ethereum asked —; THIS BROWSER'S SESSION PAUSED for that address and chain
+  resumed, no signature (`resume`, Vincent 2026-11-19: « un sign out sur Hyperliquid ne conduit pas à une nouvelle
+  signature lors de la reconnexion suivante ») — else the server's EIP-4361 message signed (`personal_sign`), the
   server verifies and opens the session; the same address is loaded again. Refused (4001): the row comes back, nothing
   said; any other failure: « Not signed in ».
 - **The watch**, on a page of a session: another account, another chain, the wallet's disconnect, the wallet retained
-  gone — the page is masked at once, then the session closed (`signout` with the address the page showed, its answer
+  gone — the page is masked at once, then the session paused (`signout` with the address the page showed, its answer
   awaited under the mask; a failure stays masked, never reloads), then the same address loaded again. A locked wallet
   (no account, the site's permission kept) stays masked and inert until the same address comes back, without a new
   signature — when the wallet says it is locked: MetaMask's lock is invisible to the site (trial of 2026-11-17: its
   account still returned, no event), the page stays as it is and any signature asks the wallet's password.
-- **Sign out**, the account menu's row and Settings': the same ordered close, then Markets — never the page again, an
+- **Sign out**, the account menu's row and Settings': the same ordered pause, then Markets — never the page again, an
   account's page opening Connect by itself for a visitor (scene S-A, 2026-11-19). **« Disable trading »**, Settings'
-  row (trading plan, lot L6): the agent replaced by the main wallet, this browser's key erased, then that close.
+  row (trading plan, lot L6): the agent replaced by the main wallet, this browser's key erased, then the session CLOSED
+  (`close`): the next connection signs.
 - **The session in the browser** (lot L3): told by another tab that a session opened or closed (`BroadcastChannel`), or
   restored from the browser's cache, a page is masked and asks the session — another account's, or none: reloaded.
   Only the page on top listens; a frame of ours is masked with it. At a page's start, the wallet's chain is compared
@@ -68,6 +71,10 @@ function post(path,body){return fetch(path,{method:"POST",cache:"no-store",crede
 function code(e){for(var i=0;e&&i<5;i++,e=e.cause){if(typeof e.code==="number")return e.code;}return null;}
 function keep(id){try{localStorage.setItem(KEY,id);}catch(x){}}
 function kept(){try{return localStorage.getItem(KEY);}catch(x){return null;}}
+//: THE KEYS' MARK (`oi.gen`, `ui.LIVE_JS`) as it stands, and put back as it stood
+function marks(){try{return [localStorage.getItem("oi.gen"),sessionStorage.getItem("oi.gen")];}catch(x){return null;}}
+function unmark(m){if(!m)return;try{[localStorage,sessionStorage].forEach(function(st,i){
+  if(m[i]===null)st.removeItem("oi.gen");else st.setItem("oi.gen",m[i]);});}catch(x){}}
 
 // -- Connect ---------------------------------------------------------------------------------------------------------
 var M=null,BUSY=false,UNW=null;
@@ -108,12 +115,18 @@ function pick(c,id,b){if(BUSY)return;BUSY=true;[].forEach.call(M.querySelectorAl
     if(ACCEPTED.indexOf(chain)>=0)return chain;
     //: NO CHAIN IMPOSED (plan A5 §4.2, I5): the wallet's if accepted, else Ethereum asked
     return c.switchChain({chainId:1}).then(function(){return 1;});})
-  .then(function(chain){return post("/api/account/challenge",{address:addr,chainId:chain});})
-  .then(function(r){if(!r.ok)throw new Error("challenge "+r.status);return r.json();})
-  .then(function(j){var msg=j.message;return W.signMessage(cfg(),{connector:c,account:addr,message:msg}).then(function(sig){
-      //: THE KEYS' MARK TURNED BEFORE THE COOKIE CAN ARRIVE (Codex adversarial review of 1987e26a): a tab closed between
-      //: the two never leaves the new session under the former mark
-      if(window.oiGen)window.oiGen("s");return post("/api/account/verify",{message:msg,signature:sig});});})
+  .then(function(chain){
+    //: THIS BROWSER'S SESSION RESUMED, NO SIGNATURE (Vincent, 2026-11-19): the one its cookie names, if paused for this
+    //: address and chain — the server's to judge. THE KEYS' MARK TURNED BEFORE, as before a verify (Codex adversarial
+    //: review of 1987e26a), and put back when nothing was resumed: the sign-in that follows turns it itself
+    var was=marks();if(window.oiGen)window.oiGen("s");
+    return post("/api/account/resume",{address:addr,chainId:chain}).then(function(r){return r.ok?r:null;},function(){return null;})
+    .then(function(r){if(r)return r;unmark(was);return post("/api/account/challenge",{address:addr,chainId:chain})
+      .then(function(r){if(!r.ok)throw new Error("challenge "+r.status);return r.json();})
+      .then(function(j){var msg=j.message;return W.signMessage(cfg(),{connector:c,account:addr,message:msg}).then(function(sig){
+        //: THE KEYS' MARK TURNED BEFORE THE COOKIE CAN ARRIVE (Codex adversarial review of 1987e26a): a tab closed between
+        //: the two never leaves the new session under the former mark
+        if(window.oiGen)window.oiGen("s");return post("/api/account/verify",{message:msg,signature:sig});});});});})
   .then(function(r){if(!r.ok)throw new Error("verify "+r.status);keep(id);
     if(CH)CH.postMessage("opened");
     H.classList.add("oi-closed");location.replace(location.href);})
@@ -123,18 +136,20 @@ function pick(c,id,b){if(BUSY)return;BUSY=true;[].forEach.call(M.querySelectorAl
     settle(b,k!==4001);});}
 
 // -- the session: the watch, the ordered close -----------------------------------------------------------------------
-var SHOWN=null,NOW=null,P=null,ENDING=false,FAILED=false,LK=false,PR=null,PW=new Promise(function(r){PR=r;}),TO=null;
+var SHOWN=null,NOW=null,P=null,ENDING=false,FAILED=false,LK=false,PR=null,PW=new Promise(function(r){PR=r;}),TO=null,
+  HARD=false;
 function mask(){H.classList.add("oi-closed");[].forEach.call(document.querySelectorAll(".page"),function(p){p.setAttribute("inert","");});}
 function unmask(){H.classList.remove("oi-closed");[].forEach.call(document.querySelectorAll(".page"),function(p){p.removeAttribute("inert");});}
 //: CLOSE, IN ORDER (plan A5 §5, B1, B2): masked first; the session asked — another tab may have opened the wallet's own
-//: already: then only reloaded —; else signed out with the address shown, its answer awaited under the mask; a failure
-//: stays masked, never reloads (a reload would show the account still open), tried again on the next event. Closed by
+//: already: then only reloaded —; else signed out with the address shown — PAUSED (Vincent, 2026-11-19), the wallet
+//: connected again resumes it without a signature; CLOSED after « Disable trading » (`HARD`) —, its answer awaited
+//: under the mask; a failure stays masked, never reloads (a reload would show the account still open), tried again on the next event. Closed by
 //: « Sign out » or « Disable trading » (`TO`): Markets, never the page again (scene S-A, Vincent 2026-11-19: an
 //: account's page loaded again for a visitor opened the Connect window by itself)
 function end(){if(ENDING)return;ENDING=true;FAILED=false;mask();
   fetch("/api/account/me",{cache:"no-store",credentials:"same-origin"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
   .then(function(me){if(me.address&&NOW&&me.address===NOW&&me.address!==SHOWN){location.replace(location.href);return "done";}
-    return post("/api/account/signout",{address:SHOWN});})
+    return post("/api/account/signout",HARD?{address:SHOWN,close:true}:{address:SHOWN});})
   .then(function(r){if(r==="done")return;if(r.status===204||r.status===409){
       if(r.status===204&&window.oiGen)window.oiGen("v");if(CH)CH.postMessage("closed");
       location.replace(TO||location.href);return;}throw r.status;})
@@ -172,8 +187,8 @@ function watch(address){if(SHOWN||window!==window.top)return;SHOWN=String(addres
           if(window.console)console.info("oi-wallet: another chain than the session's",r[1]);return end();}seen(r[0]);});})
     .catch(function(){end();});},1000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&FAILED)end();});}
-function signOut(a){if(!SHOWN){a=a||H.getAttribute("data-account");if(!a)return;SHOWN=String(a).toLowerCase();}NOW=null;
-  TO="/markets/";end();}
+function signOut(a,hard){if(!SHOWN){a=a||H.getAttribute("data-account");if(!a)return;SHOWN=String(a).toLowerCase();}NOW=null;
+  TO="/markets/";if(hard)HARD=true;end();}
 
 // -- trading (trading plan, lots L1, L2): the signer, « Enable trading » (sheet 03), the signed gestures -------------
 //: THE SIGNER, an invisible frame of its own origin (`orders/signer`): asked by message, answered to this origin only
@@ -223,12 +238,12 @@ function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document
     if(code(e)!==4001)toast("Trading not enabled");});}
 //: « DISABLE TRADING » (lot L6; mandate §5, three gestures never confused): the main wallet approves, under the agent's
 //: name, an address our server made and no key exists for — the agent replaced, read back at Hyperliquid —; then this
-//: browser's key erased, then the session closed. Refused in the wallet: nothing; failed: « Trading not disabled »,
-//: nothing erased, the session kept
+//: browser's key erased, then the session closed — never paused: the next connection signs. Refused in the wallet:
+//: nothing; failed: « Trading not disabled », nothing erased, the session kept
 var DB=false;
 function disable(){if(DB)return;DB=true;agent().then(function(){return post("/api/orders/agent/disable",{});}).then(json)
   .then(approve).then(function(){return ask({type:"erase",account:J.account}).catch(function(){});})
-  .then(function(){signOut(J.account);})
+  .then(function(){signOut(J.account,true);})
   .catch(function(e){DB=false;if(window.console)console.info("oi-wallet: trading not disabled",e&&e.message);
     if(code(e)!==4001)toast("Trading not disabled");});}
 //: THE FIRST SIGNED ACTION: the market's leverage as Hyperliquid holds it, re-sent unchanged — the new key proved end to

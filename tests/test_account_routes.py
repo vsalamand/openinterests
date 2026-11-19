@@ -50,7 +50,7 @@ DESK = {
                                   RL.DISABLE_PATH)},
     #: THE VIEW AND THE BANNER ASKED AGAIN WITH THE READS THE ACCOUNT'S BROWSER MADE (trading plan, lot L5)
     (POST, W.ASSET_VIEW_PATH): R.OWN, (POST, RL.NOSTOP_PATH): R.OWN,
-    **{(POST, p): R.MARKET for p in (AR.CHALLENGE_PATH, AR.VERIFY_PATH, AR.SIGNOUT_PATH)},
+    **{(POST, p): R.MARKET for p in (AR.CHALLENGE_PATH, AR.VERIFY_PATH, AR.SIGNOUT_PATH, AR.RESUME_PATH)},
     **{(POST, p): R.OWN for p in (W.ALLOCATED_PATH, W.RISK_PATH, W.DRAWDOWN_PATH, W.NOTIFICATIONS_PATH,
                                   W.COLUMNS_PATH, W.SCOPE_PATH)},
     **{(POST, p): R.TRADER for p in (W.PLACE_ASSET_PATH, W.APPROVE_ASSET_PATH, W.CANCEL_ASSET_PATH,
@@ -222,7 +222,8 @@ def _desk_body(s, path):
         return _signed(s.port, s.tn.sc.service.web.signin, B)
     return {"plan": s.pid, "coin": "COINA", "amount": "777", "mode": "usd", "value": "5", "key": "stop",
             "request": "r", "quote": "q", "changes": {}, "columns": [], "base": "COINA",
-            **({"address": B, "chainId": 42161} if path in AR.POSTS else {})}
+            #: B's session was signed on 421614 (`_sessions`): its resume names that chain
+            **({"address": B, "chainId": 421614 if path == AR.RESUME_PATH else 42161} if path in AR.POSTS else {})}
 
 
 def _signed(port, table, address, *, by=None) -> dict:
@@ -249,11 +250,13 @@ def test_each_desk_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(desk_
     assert _tree(s.base, but=but) == before
     #: no cookie: refused, but the market's — a prepared action the signer's origin's alone, whoever asks
     status, text = _call(s.port, method, url, body=body())
-    assert status == (401 if DESK[route] != R.MARKET else 403 if path == RL.PREPARED_PATH
+    assert status == (401 if DESK[route] != R.MARKET or path == AR.RESUME_PATH else 403 if path == RL.PREPARED_PATH
                       else 204 if path in (AR.SIGNOUT_PATH, W.WARM_PATH) else 200), (status, text)
     assert not [m for m in _marks_of_a() + (s.pid,) if m in text]
     #: A, the trader's account: served
-    assert path == RL.PREPARED_PATH or _call(s.port, method, url, cookie=s.cookies["A"], body=body())[0] not in (401, 403)
+    #: (a resume names the session's own address: A's, with A's cookie)
+    mine = {**body(), "address": A} if path == AR.RESUME_PATH else body()
+    assert path == RL.PREPARED_PATH or _call(s.port, method, url, cookie=s.cookies["A"], body=mine)[0] not in (401, 403)
 
 
 def test_the_order_posts_come_from_our_pages_the_signer_s_registration_alone_from_its_origin(desk_scene):
@@ -1387,6 +1390,67 @@ def test_a_sign_out_never_says_ended_what_it_did_not_end(signin_scene):
     assert _me(s.port, s.cookies["A"]) == A.lower()
 
 
+# -- paused, not closed (Vincent, 2026-11-19): a sign-out pauses this browser's session; the wallet connected again with
+# -- its address resumes it, no signature; another address signs; « Disable trading » closes -------------------------
+
+def _resume(s, cookie, address, chain=421614, **kw):
+    return _call(s.port, POST, AR.RESUME_PATH, cookie=cookie, body={"address": address, "chainId": chain}, full=True, **kw)
+
+
+def test_a_sign_out_pauses_the_session_and_the_same_address_resumes_it_without_a_signature(signin_scene):
+    s = signin_scene
+    assert _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["A"], body={"address": A})[0] == 204
+    assert _me(s.port, s.cookies["A"]) is None
+    #: paused: every account's route answers as signed out
+    assert _call(s.port, GET, W.RISK_PAGE_PATH + "?which=risk", cookie=s.cookies["A"])[0] == 401
+    status, text, r = _resume(s, s.cookies["A"], "0x" + A[2:].upper())
+    assert status == 200 and json.loads(text) == {"address": A.lower()} and r.getheader("Set-Cookie") is None
+    assert _me(s.port, s.cookies["A"]) == A.lower()
+    assert _call(s.port, GET, W.RISK_PAGE_PATH + "?which=risk", cookie=s.cookies["A"])[0] != 401
+
+
+def test_a_paused_session_is_resumed_only_to_its_own_address_and_chain_with_its_cookie(signin_scene):
+    s = signin_scene
+    _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["A"], body={"address": A})
+    for cookie, who, chain in ((s.cookies["A"], B, 421614), (s.cookies["A"], A, 1), (None, A, 421614),
+                               (s.cookies["B"], A, 421614), (S.COOKIE_NAME + "=forged", A, 421614)):
+        status, text, r = _resume(s, cookie, who, chain)
+        assert status == 401 and A.lower() not in text.lower() and r.getheader("Set-Cookie") is None, (who, chain)
+    assert _me(s.port, s.cookies["A"]) is None and _me(s.port, s.cookies["B"]) == B
+    for body in ({"address": "me", "chainId": 421614}, {"address": A, "chainId": "421614"}, {"address": A}):
+        assert _call(s.port, POST, AR.RESUME_PATH, cookie=s.cookies["A"], body=body)[0] in (400, 401)
+    assert _resume(s, f"{s.cookies['A']}; {s.cookies['B']}", A)[0] == 400
+    assert _me(s.port, s.cookies["A"]) is None
+    assert _resume(s, s.cookies["A"], A)[0] == 200
+
+
+def test_another_address_signs_in_and_its_sign_in_closes_the_paused_session(signin_scene):
+    s = signin_scene
+    _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["A"], body={"address": A})
+    status, _, r = _call(s.port, POST, AR.VERIFY_PATH, cookie=s.cookies["A"], body=_signed(s.port, s.table, B), full=True)
+    assert status == 200 and r.getheader("Set-Cookie")
+    assert _resume(s, s.cookies["A"], A)[0] == 401                     # replaced: the next connection of A signs
+
+
+def test_a_paused_session_never_tells_its_address_to_a_sign_out_of_another(signin_scene):
+    """A stale tab's sign-out says 409 with the live session's address — never a paused one's: the address to resume."""
+    s = signin_scene
+    _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["B"], body={"address": B})
+    status, text = _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["B"], body={"address": A})
+    assert status == 204 and B.lower() not in text.lower()
+    assert _resume(s, s.cookies["B"], B)[0] == 200
+
+
+def test_disable_trading_s_sign_out_closes_the_session_for_good(signin_scene):
+    s = signin_scene
+    assert _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["A"], body={"address": A, "close": True})[0] == 204
+    assert _me(s.port, s.cookies["A"]) is None and _resume(s, s.cookies["A"], A)[0] == 401
+    _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["B"], body={"address": B})
+    assert _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["B"], body={"address": B, "close": True})[0] == 204
+    assert _resume(s, s.cookies["B"], B)[0] == 401
+    assert _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["B"], body={"address": B, "close": "yes"})[0] == 400
+
+
 def test_a_session_store_locked_by_another_writer_never_holds_a_request(signin_scene):
     """Codex adversarial review of e89c8cd7: the `seen` refresh waited for the store's lock — a writer holding it stalled
     every desk request before it answered. The refresh is skipped when the lock is taken; the session read answers."""
@@ -1437,7 +1501,7 @@ def test_a_sign_in_post_another_site_starts_is_refused_and_does_nothing(signin_s
     s = signin_scene
     body = _signed(s.port, s.table, B)
     for path, sent in ((AR.CHALLENGE_PATH, {"address": B, "chainId": 1}), (AR.VERIFY_PATH, body),
-                       (AR.SIGNOUT_PATH, {"address": A})):
+                       (AR.SIGNOUT_PATH, {"address": A}), (AR.RESUME_PATH, {"address": A, "chainId": 421614})):
         status, _, r = _call(s.port, POST, path, cookie=s.cookies["A"], body=sent, extra=extra, full=True)
         assert status == 403 and r.getheader("Set-Cookie") is None, (path, status)
     assert _me(s.port, s.cookies["A"]) == A.lower()        # neither closed nor replaced

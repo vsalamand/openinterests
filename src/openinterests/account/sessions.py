@@ -2,10 +2,21 @@
 
 A session opens only after `siwe.SignIn.verify` has recovered the address from a wallet signature, and it is bound to
 that address (EIP-4361: « sessions MUST be bound to the address »). The server never believes an address sent by the
-page: a route learns who asks from `account_of` alone. Signing out, an account change, a wallet disconnect or a network
-change in the wallet close THIS browser's session (`close`, through the sign-out route, plan A5 §4.1: « ferment LA
-session », §4.2) — a session of another device has no reason to end; « sign out everywhere », in Settings, closes every
-session of the address (`close_all`); revoking the trading agent is a wallet signature on Hyperliquid, not done here.
+page: a route learns who asks from `account_of` alone.
+
+PAUSED, NOT CLOSED (Vincent, 2026-11-19, over plan A5 §4.1: « un sign out sur Hyperliquid ne conduit pas à une nouvelle
+signature lors de la reconnexion suivante. Il faut le même comportement »): « Sign out », an account change, a wallet
+disconnect or a network change in the wallet PAUSE this browser's session (`sign_out`, through the sign-out route) —
+while paused it serves no account to any read (`resolve`, `record`, `chain_of`): every page answers as signed out, every
+signed route refuses. The wallet connected again in this browser, with the address and on the chain the session is
+bound to, RESUMES it without a signature (`resume`): the server resumes only the session the cookie names, only to its
+own address — never one the page sends; another address, or another chain, signs in (and that sign-in closes the paused
+session the request presents, `routes`). The trust boundary is this browser, as with Hyperliquid's agent key kept in
+it: the page reports the wallet's address (`eth_accounts`), which the server cannot verify without a signature.
+
+The hard closes stay: « Disable trading » closes this browser's session (`sign_out(close=True)`); « sign out
+everywhere » every session of the address (`close_all`); revoking the trading agent is a wallet signature on
+Hyperliquid, not done here. A session of another device never ends by this browser's sign-out.
 
 The token is opaque (`secrets.token_urlsafe`), handed to the browser once in an HttpOnly cookie; only its SHA-256 is
 written, so a read of the file opens no session. One JSON file, written atomically (temp file + `os.replace`, mode
@@ -24,10 +35,16 @@ from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-#: HOW LONG A SESSION LIVES, ABSOLUTE FROM ITS OPENING — the mandate fixes none; 7 days, then the wallet signs again.
-#: Absolute, not sliding: a stolen cookie dies on a date its use cannot push back.
-SESSION_S = 7 * 86400
-#: `seen` is refreshed at most once a minute: the last-seen date for Settings' sessions, without a write per request.
+#: HOW LONG A SESSION LIVES: 30 DAYS FROM ITS LAST USE (Vincent, 2026-11-19: 30 days, renewed on use, instead of 7 days
+#: fixed) — each use renews it, with `seen`; a paused session is never renewed, and ends 30 days after its last use.
+#: Unused for 30 days, the wallet signs again. A stolen cookie lives as long as it is used: « Sign out everywhere »
+#: (`close_all`) and « Disable trading » end it.
+SESSION_S = 30 * 86400
+#: THE COOKIE OUTLIVES THE SESSION — 400 days, the longest a browser keeps one: the server's expiry, which slides, is the
+#: session's. Never written again after the sign-in: an answer arriving after another tab's sign-in would put back an
+#: older token (Codex adversarial review of 727099f6)
+COOKIE_S = 400 * 86400
+#: `seen` — and the expiry with it — is refreshed at most once a minute: without a write per request.
 SEEN_EVERY_S = 60
 
 #: THE COOKIE THE ROUTES MUST SET. `__Host-` makes the browser itself refuse it without Secure, with a Domain or
@@ -59,8 +76,13 @@ class StoreUnreadable(Exception):
     """The session store exists and cannot be read: nothing may be written over it."""
 
 
+def _serves(record, now: float) -> bool:
+    """WHETHER A SESSION'S RECORD SERVES ITS ACCOUNT NOW: a record, not paused, not expired — every read's one rule."""
+    return isinstance(record, dict) and not record.get("paused") and record.get("expires", 0) > now
+
+
 class SessionStore:
-    """The sessions, on disk: {sha256(token): {address, chain_id, created, seen, expires}}."""
+    """The sessions, on disk: {sha256(token): {address, chain_id, created, seen, expires[, paused]}}."""
 
     def __init__(self, path, *, clock=time.time):
         self.path, self.clock = Path(path), clock
@@ -124,7 +146,8 @@ class SessionStore:
             record = self._load().get(key)
         except StoreUnreadable:
             return None                     # unread is nobody: a page answers as signed out, nothing is written
-        if not isinstance(record, dict):
+        #: A PAUSED SESSION SERVES NO ACCOUNT, and is never renewed (Vincent, 2026-11-19): only `resume` gives it back
+        if not isinstance(record, dict) or record.get("paused"):
             return None
         #: EVERY EXPIRY IS JUDGED AT THE MOMENT OF USE — the clock read after the store, on every path (Codex
         #: adversarial reviews of 6c7b3ba9 and efc0e0eb): a read or a lock that spans the expiry never lets it pass
@@ -142,20 +165,20 @@ class SessionStore:
                 #: THE EXPIRY JUDGED NOW, after the lock: a request that waited for it is judged when it got it, never
                 #: when it asked (Codex adversarial review of 6c7b3ba9)
                 now = self.clock()
-                record = doc.get(key)
-                if not isinstance(record, dict):
+                held = doc.get(key)
+                if not isinstance(held, dict) or held.get("paused"):
                     return None
-                if record.get("expires", 0) <= now:
+                if held.get("expires", 0) <= now:
                     self._save(self._live(doc, now))
                     return None
-                record["seen"] = int(now)
+                #: RENEWED ON USE (Vincent, 2026-11-19): judged live when the lock was taken, never revived after
+                held["seen"], held["expires"] = int(now), int(now) + SESSION_S
                 self._save(doc)
-                #: AND AGAIN AFTER THE WRITE: a write that spans the expiry never lets it pass (Codex review of 82631443)
-                return record["address"] if record.get("expires", 0) > self.clock() else None
+                return held["address"] if _serves(held, self.clock()) else None
         except OSError:
             #: THE REFRESH IS BEST EFFORT (Codex adversarial review of e82c3a9a): a lock taken or denied, a write failed,
             #: never holds nor aborts the request that asked — the session as read, its expiry judged now
-            return record["address"] if record.get("expires", 0) > self.clock() else None
+            return record["address"] if _serves(record, self.clock()) else None
 
     def record(self, key) -> "dict | None":
         """THE LIVE SESSION WHOSE TOKEN'S DIGEST IS `key` — {address, chain_id, …} — or None: unknown, closed, expired,
@@ -164,7 +187,7 @@ class SessionStore:
             got = self._load().get(key) if isinstance(key, str) else None
         except StoreUnreadable:
             return None
-        return got if isinstance(got, dict) and got.get("expires", 0) > self.clock() else None
+        return got if _serves(got, self.clock()) else None
 
     def chain_of(self, token) -> "int | None":
         """The chain a live session was signed on — a page compares its wallet's (plan A5, lot L3) —, or None."""
@@ -172,10 +195,10 @@ class SessionStore:
             record = self._load().get(digest(token)) if isinstance(token, str) and token else None
         except StoreUnreadable:
             return None
-        return record.get("chain_id") if isinstance(record, dict) and record.get("expires", 0) > self.clock() else None
+        return record.get("chain_id") if _serves(record, self.clock()) else None
 
     def close(self, token) -> bool:
-        """Sign out here: this session ends. True if it was open."""
+        """This session ends, paused or not — a sign-in over it (`routes`, no fixation). True if it was there."""
         if not isinstance(token, str) or not token:
             return False
         with self._locked():
@@ -185,10 +208,11 @@ class SessionStore:
                 self._save(self._live(doc, self.clock()))
             return gone is not None
 
-    def close_if(self, token, address) -> "str | None":
-        """SIGN-OUT, CONDITIONAL (plan A5 §4.1, B1), in one lock: the live session of `token` ends only if it is
-        `address`'s. Its address — closed, or another's left open —; None if `token` names no live session;
-        StoreUnreadable when the store cannot say (never read as « no session »)."""
+    def sign_out(self, token, address, *, close: bool = False) -> "str | None":
+        """SIGN-OUT, CONDITIONAL (plan A5 §4.1, B1), in one lock: the session of `token` is PAUSED — or ended, `close` («
+        Disable trading ») — only if it is `address`'s. Its address — paused or closed, or another's live one left as it
+        is —; None if `token` names no session, or a paused one of another address (whose address is never told: it
+        would be the one to resume with); StoreUnreadable when the store cannot say (never read as « no session »)."""
         address = address_of(address)
         if not isinstance(token, str) or not token:
             return None
@@ -197,15 +221,40 @@ class SessionStore:
             record = doc.get(digest(token))
             if not isinstance(record, dict) or record.get("expires", 0) <= self.clock():
                 return None
+            if record.get("paused") and record.get("address") != address:
+                return None
             if record.get("address") == address:
-                del doc[digest(token)]
+                if close:
+                    del doc[digest(token)]
+                else:
+                    record["paused"] = True
                 self._save(self._live(doc, self.clock()))
             return record.get("address")
 
+    def resume(self, token, address, *, chain_id) -> "str | None":
+        """THE SESSION OF `token` GIVEN BACK WITHOUT A SIGNATURE (Vincent, 2026-11-19), in one lock: only if it is
+        `address`'s, signed on `chain_id`, and not expired — paused or still live —; renewed. Its address, or None:
+        no session, another address, another chain (a network change still signs again). Never another session, never
+        an address the session is not bound to: the address said by the page is a condition, never an identity."""
+        address = address_of(address)
+        if not isinstance(token, str) or not token or not isinstance(chain_id, int) or isinstance(chain_id, bool):
+            return None
+        with self._locked():
+            doc = self._load()
+            record = doc.get(digest(token))
+            now = self.clock()
+            if not isinstance(record, dict) or record.get("expires", 0) <= now:
+                return None
+            if record.get("address") != address or record.get("chain_id") != chain_id:
+                return None
+            record.pop("paused", None)
+            record["seen"], record["expires"] = int(now), int(now) + SESSION_S
+            self._save(self._live(doc, now))
+            return record["address"] if _serves(record, self.clock()) else None
+
     def close_all(self, address) -> int:
-        """Every session of `address` ends — « sign out everywhere », in Settings (plan A5 §4.1); an account change, a
-        disconnect or a network change in the wallet closes this browser's only (`close`). Other addresses keep theirs.
-        The number closed."""
+        """Every session of `address` ends, paused ones too — « sign out everywhere » (plan A5 §4.1): the next connection
+        signs. Other addresses keep theirs. The number closed."""
         address = address_of(address)
         with self._locked():
             doc = self._load()
@@ -244,7 +293,7 @@ def account_of(headers_or_cookie, store: SessionStore) -> "str | None":
 
 def set_cookie(token: str) -> str:
     """The Set-Cookie value that hands `token` to the browser, with every attribute of COOKIE_ATTRIBUTES."""
-    return "; ".join([f"{COOKIE_NAME}={token}", *COOKIE_ATTRIBUTES, f"Max-Age={SESSION_S}"])
+    return "; ".join([f"{COOKIE_NAME}={token}", *COOKIE_ATTRIBUTES, f"Max-Age={COOKIE_S}"])
 
 
 def clear_cookie() -> str:

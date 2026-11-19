@@ -6892,27 +6892,52 @@ ORDER_PATH_MUTATIONS = [
          """    return (headers.get_all("Origin") or []) == [origin] and sites""", """    return sites"""),
         ("src/openinterests/account/routes.py", "a sign-in POST the browser says cross-site is served",
          """ == [origin] and sites in ([], ["same-origin"])""", """ == [origin]"""),
+        ("src/openinterests/account/routes.py", "a session resumed from a cookie that names none of its own",
+         """            who = store.resume(tokens[0], shown, chain_id=chain) if tokens else None""",
+         """            who = shown if tokens else None"""),
         ("src/openinterests/account/routes.py", "the session presented at verify stays open (fixation)",
          """            for token in tokens:""", """            for token in ():"""),
-        ("src/openinterests/account/sessions.py", "a stale sign-out closes the session another tab opened (B1)",
+        ("src/openinterests/account/sessions.py", "a stale sign-out pauses the session another tab opened (B1)",
          """            if record.get("address") == address:
-                del doc""", """            if True:
-                del doc"""),
+                if close:""", """            if True:
+                if close:"""),
         ("src/openinterests/account/routes.py", "a stale sign-out answers 204, as if its session had ended (B1)",
          """        if owner is not None and owner != shown:""", """        if False:"""),
-        ("src/openinterests/account/sessions.py", "a sign-out of the session's own address leaves it open",
-         """                del doc[digest(token)]
-                self._save""", """                pass
-                self._save"""),
+        ("src/openinterests/account/sessions.py", "a sign-out of the session's own address leaves it serving its account",
+         """                    record["paused"] = True""", """                    pass"""),
+        ("src/openinterests/account/sessions.py", "« Disable trading »'s close only pauses: resumed without a signature",
+         """                    del doc[digest(token)]
+                else:""", """                    record["paused"] = True
+                else:"""),
+        ("src/openinterests/account/sessions.py", "a paused session serves its account to the pages (2026-11-19)",
+         """        if not isinstance(record, dict) or record.get("paused"):
+            return None
+        #: EVERY EXPIRY""", """        if not isinstance(record, dict):
+            return None
+        #: EVERY EXPIRY"""),
+        ("src/openinterests/account/sessions.py", "a paused session binds a signed action (2026-11-19)",
+         """    return isinstance(record, dict) and not record.get("paused") and""", """    return isinstance(record, dict) and"""),
+        ("src/openinterests/account/sessions.py", "a session resumed to another address than its own (2026-11-19)",
+         """            if record.get("address") != address or record.get("chain_id") != chain_id:""",
+         """            if record.get("chain_id") != chain_id:"""),
+        ("src/openinterests/account/sessions.py", "a paused session's address told to a sign-out of another (2026-11-19)",
+         """            if record.get("paused") and record.get("address") != address:
+                return None
+""", ""),
+        ("src/openinterests/account/sessions.py", "a used session is not renewed: 30 days from its sign-in (2026-11-19)",
+         """                held["seen"], held["expires"] = int(now), int(now) + SESSION_S""",
+         """                held["seen"] = int(now)"""),
         ("src/openinterests/account/routes.py", "two session cookies: the first is signed out, 204 (security review)",
-         """        if len(tokens) > 1:""", """        if False:"""),
+         """        if len(tokens) > 1 or not isinstance(close, bool):""", """        if not isinstance(close, bool):"""),
         ("src/openinterests/account/sessions.py", "an unreadable store is read as no session at sign-out: 204",
          """            doc = self._load()
-            record = doc.get(digest(token))""", """            try:
+            record = doc.get(digest(token))
+            if not isinstance(record, dict) or record.get("expires", 0) <= self.clock():""", """            try:
                 doc = self._load()
             except StoreUnreadable:
                 return None
-            record = doc.get(digest(token))"""),
+            record = doc.get(digest(token))
+            if not isinstance(record, dict) or record.get("expires", 0) <= self.clock():"""),
         ("src/openinterests/account/sessions.py", "a seen refresh waits for a writer's lock: every request held (Codex)",
          """            with self._locked(wait=False):""", """            with self._locked():"""),
         ("src/openinterests/account/sessions.py", "a seen refresh locked out escapes every route's account (Codex)",

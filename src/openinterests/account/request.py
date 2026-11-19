@@ -5,8 +5,8 @@ static account page acts for, and whether its route answers it. Two modes, the s
 
 - `single`, the default: the configured Testnet account — the trader's (`account_files.configured`). Today's behaviour
   for Vincent, no sign-in existing yet in the pages; nothing is refused.
-- `session`: the session cookie of A5, resolved by its store (`sessions.account_of`); no cookie, an unknown, closed or
-  expired session: no account.
+- `session`: the session cookie of A5, resolved by its store (`sessions.account_of`); no cookie, an unknown, closed,
+  paused or expired session: no account.
 
 Never an address the page sends. Every route is of one kind: `MARKET` answers anyone (nothing of an account in it);
 `OWN` a signed-in account, on its own files only; `TRADER` only the account whose trader the service drives and whose
