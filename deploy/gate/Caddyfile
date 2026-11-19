@@ -1,0 +1,61 @@
+# THE PUBLIC GATE (deploy/public-gate.sh; beta Mainnet mandate §9.1, §11.2). Installed as /etc/caddy/Caddyfile by
+# `public-gate.sh apply`; the machine's previous one is kept and put back by `rollback`. Caddy terminates TLS with the
+# Let's Encrypt certificates it obtains and renews itself (HTTP-01 on port 80): the DNS records are « DNS only », no
+# proxy holds a key between the browser and this machine. The sites are the files of /etc/caddy/oi/, one per
+# environment (testnet.caddy here). No site reaches 8788 (the admin), 8789 (the decisions service) or 8790 (the
+# editor): an app's host reaches its dashboard only, which forwards /api/ itself (scripts/machine/dashboard_server.py).
+{
+	# Let's Encrypt only: the domain's CAA record names it, no fallback to another authority
+	cert_issuer acme
+	# HTTP/1.1 and HTTP/2; UDP 443 stays closed
+	servers {
+		protocols h1 h2
+	}
+}
+
+# EVERY HOST: https only (Caddy redirects http itself), HSTS, never indexed during the beta (mandate §9.1), a bounded
+# request body, one access log (Caddy writes Cookie and Authorization redacted)
+(oi_common) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	request_body {
+		max_size 1MB
+	}
+	log {
+		output file /var/log/caddy/openinterests.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}
+
+# AN APP'S HOST, its dashboard on 127.0.0.1:{args[0]}. CLOSED BY PASSWORD until Vincent's GO names it open (mandate
+# §9.1: « pointer le nom n'est pas ouvrir »), with the password of the August gate (OI_WEB_PASSWORD). EXCEPT THE
+# SIGNER'S TWO CALLS (scripts/signer/signer.src.js): a cross-origin fetch carries no password (`credentials: "omit"`
+# for the prepared action), so the gate would refuse them; each is judged by the decisions service — a 128-bit,
+# single-use, thirty-second preparation id; the session's cookie and the signer's Origin — and serves no page.
+(oi_app) {
+	import oi_common
+	@signer_calls path /api/orders/prepared /api/orders/agent/register
+	handle @signer_calls {
+		reverse_proxy 127.0.0.1:{args[0]}
+	}
+	handle {
+		basic_auth {
+			import /etc/caddy/oi-gate.users
+		}
+		reverse_proxy 127.0.0.1:{args[0]}
+	}
+}
+
+# A SIGNER'S HOST, its page on 127.0.0.1:{args[0]}: two committed files, no data, framed by its app only (its own
+# policy, `frame-ancestors`). No password: a framed page cannot ask for one in every browser, and it holds nothing
+(oi_signer) {
+	import oi_common
+	reverse_proxy 127.0.0.1:{args[0]}
+}
+
+import /etc/caddy/oi/*.caddy

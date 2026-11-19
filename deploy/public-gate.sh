@@ -1,0 +1,316 @@
+#!/usr/bin/env bash
+# THE PUBLIC GATE — the Testnet copy on real names in HTTPS, closed by password (beta Mainnet mandate §9.1; §11.2 and
+# lot L10: the signer's trials on real names, in Chrome, Firefox and Safari). On the VPS, as root, from the code deployed
+# by scripts/deploy_testnet.sh, AFTER VINCENT'S RATIFICATION AND HIS TWO DNS RECORDS (PORTE-PUBLIQUE.md):
+#
+#     bash deploy/public-gate.sh prepare    # every precondition read — session mode, the August password, the settings,
+#                                           # the Caddy configuration staged and validated, the DNS — nothing changed
+#     bash deploy/public-gate.sh apply      # Caddy's sites, the two public origins, the firewall, restarts, then check
+#     bash deploy/public-gate.sh check      # the served gate, read from the public names (after apply)
+#     bash deploy/public-gate.sh rollback   # the previous Caddyfile, the tunnel's origins, the firewall as it was
+#
+# WHAT IT SERVES: https://testnet.openinterests.trade (the dashboard, 127.0.0.1:8787) and
+# https://sign-testnet.openinterests.trade (the signer's page, 127.0.0.1:8791), names of deploy/gate/public.env. The
+# admin (8788), the decisions service (8789) and the editor (8790) stay on 127.0.0.1, reached by the SSH tunnel only.
+# THE APP'S HOST IS CLOSED BY THE AUGUST GATE'S PASSWORD (user `vincent`, OI_WEB_PASSWORD of /root/openinterests/.env,
+# sent to Vincent on Telegram on 2026-08-08): read here to write its bcrypt hash for Caddy, and to check — never printed,
+# never on a command line. Nothing here creates a key, a password or a secret; no file of secrets is printed.
+#
+# THE SWITCH STAYS ONE FILE (deploy/switch-to-session.sh): this gate adds a second one, /etc/openinterests/public.env,
+# read after it (zz-oi-public.conf) by the four units that read the switch. Its two origins replace the tunnel's:
+# once applied, the app signs in on its public name only — the tunnel still reaches the admin.
+set -euo pipefail
+OI_HOME="${OI_HOME:-/root/openinterests}"
+ETC="${OI_ETC:-/etc/openinterests}"
+UNITS_DIR="${OI_SYSTEMD:-/etc/systemd/system}"
+CADDY_ETC="${OI_CADDY_ETC:-/etc/caddy}"
+GATE_DIR="${OI_GATE_DIR:-/var/backups/openinterests-gate}"
+SYSTEMCTL="${SYSTEMCTL:-systemctl}"
+CURL="${CURL:-curl}"
+CADDY="${CADDY:-caddy}"
+UFW="${UFW:-ufw}"
+GETENT="${GETENT:-getent}"
+SS="${SS:-ss}"
+IP_CMD="${IP_CMD:-ip}"
+SSHD="${SSHD:-sshd}"
+PY="${OI_PY:-$OI_HOME/.venv/bin/python}"
+SECRETS="$OI_HOME/.env"
+PUBLIC="$OI_HOME/deploy/gate"
+#: THE FOUR UNITS THAT READ THE SWITCH'S SETTINGS, and so the gate's origins
+UNITS=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer)
+#: THE PORTS THAT NEVER LISTEN OUTSIDE 127.0.0.1: dashboard, admin, decisions, editor, signer
+LOCAL_PORTS="8787 8788 8789 8790 8791"
+BEFORE="$GATE_DIR/before.txt"
+
+say() { echo "gate: $*"; }
+refuse() { echo "gate: REFUSED — $*" >&2; exit 1; }
+applied() { [ -f "$ETC/public.env" ]; }
+setting() { grep -m1 "^$1=" "$2" 2>/dev/null | cut -d= -f2- || true; }
+APP=$(setting OI_PUBLIC_ORIGIN "$PUBLIC/public.env")
+SIGNER=$(setting OI_SIGNER_ORIGIN "$PUBLIC/public.env")
+APP_HOST=${APP#https://}
+SIGNER_HOST=${SIGNER#https://}
+
+#: THE AUGUST GATE'S PASSWORD, for Caddy's hash and the check's requests — into a pipe, never an argument or a line out
+password() { grep -m1 '^OI_WEB_PASSWORD=' "$SECRETS" | cut -d= -f2-; }
+hash_of_stdin() {
+  local h
+  h=$("$CADDY" hash-password 2>/dev/null) || return 1
+  case "$h" in '$2a$'*|'$2b$'*) echo "$h" ;; *) return 1 ;; esac
+}
+users_file() {  # users_file <path> [throwaway]: `vincent <bcrypt>`, readable by Caddy only
+  local h
+  #: CADDY READS ONE LINE FROM A PIPE, ITS NEWLINE DROPPED
+  if [ "${2:-}" = throwaway ]; then h=$({ head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; echo; } | hash_of_stdin)
+  else h=$(password | hash_of_stdin); fi
+  [ -n "$h" ] || return 1
+  ( umask 077; printf 'vincent %s\n' "$h" > "$1" )
+  if "$GETENT" group caddy >/dev/null 2>&1; then chgrp caddy "$1" && chmod 640 "$1"; fi
+}
+
+ssh_port() { local p; p=$("$SSHD" -T 2>/dev/null | awk '$1=="port"{print $2; exit}') || true; echo "${p:-22}"; }
+machine_ipv4() {
+  if [ -n "${OI_PUBLIC_IPV4:-}" ]; then echo "$OI_PUBLIC_IPV4"; return; fi
+  "$IP_CMD" -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1
+}
+
+#: EACH PRECONDITION, SAID `ok` OR `REFUSED`; the count of those refused is the status
+PRE_REFUSED=0
+ok() { echo "ok       $*"; }
+no() { echo "REFUSED  $*"; PRE_REFUSED=$((PRE_REFUSED + 1)); }
+
+check_dns() {
+  local here h v4 v6 a
+  here=$(machine_ipv4 | tr '\n' ' ' || true)
+  for h in "$APP_HOST" "$SIGNER_HOST"; do
+    v4=$("$GETENT" ahostsv4 "$h" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ' || true)
+    #: glibc answers an IPv4 mapped (::ffff:a.b.c.d) for a name without AAAA: not an IPv6 record
+    v6=$("$GETENT" ahostsv6 "$h" 2>/dev/null | awk '{print $1}' | grep -v '^::ffff:' | sort -u | tr '\n' ' ' || true)
+    if [ -z "$v4" ]; then no "dns: $h does not resolve (its A record, DNS only, at Cloudflare)"; continue; fi
+    if [ -n "$v6" ]; then no "dns: $h has an AAAA record ($v6): this VPS's IPv6 does not route — remove it"; continue; fi
+    for a in $v4; do
+      case " $here " in
+        *" $a "*) ;;
+        *) no "dns: $h points at $a, not this machine ($here) — proxied (orange cloud)? it must be DNS only"; continue 2 ;;
+      esac
+    done
+    ok "dns: $h → $v4(this machine, no AAAA)"
+  done
+}
+
+check_settings() {
+  local net port
+  net=$(grep -m1 '^Environment=OI_NETWORK=' "$OI_HOME/deploy/openinterests-signer.service" | cut -d= -f3 || true)
+  port=$(sed -n 's/^ExecStart=.*--port \([0-9]*\)$/\1/p' "$OI_HOME/deploy/openinterests-signer.service")
+  #: THE CODE'S OWN CHECKS (switch_preflight.check_settings: one mode, no trader, the signer apart — https on another
+  #: host, M3 —, trading on the units' network, I4), on the switch's settings with the gate's over them
+  local said
+  said=$("$PY" - "$OI_HOME" "$ETC/session.env" "$PUBLIC/public.env" "$net" "$port" 2>/dev/null <<'PY'
+import sys
+from pathlib import Path
+home, session, public, net, port = sys.argv[1:]
+sys.path.insert(0, home + "/scripts/machine")
+import switch_preflight as P
+try:
+    print("ok       settings:", P.check_settings({**P.read_settings(Path(session)), **P.read_settings(Path(public))},
+                                                 net, port))
+except P.Refused as exc:
+    print("REFUSED  settings:", exc)
+    raise SystemExit(1)
+PY
+) && { echo "$said"; return; }
+  case "$said" in REFUSED*) echo "$said" ;; *) echo "REFUSED  settings: the code's check did not run ($PY)" ;; esac
+  PRE_REFUSED=$((PRE_REFUSED + 1))
+}
+
+stage_and_validate() {
+  local stage
+  stage=$(mktemp -d "${TMPDIR:-/tmp}/oi-stage.XXXXXX")
+  mkdir -p "$stage/oi"
+  sed "s#/etc/caddy/#$stage/#g" "$PUBLIC/Caddyfile" > "$stage/Caddyfile"
+  cp "$PUBLIC/testnet.caddy" "$stage/oi/testnet.caddy"
+  if ! users_file "$stage/oi-gate.users" throwaway; then no "caddy: cannot hash a password"; rm -rf "$stage"; return; fi
+  if "$CADDY" validate --adapter caddyfile --config "$stage/Caddyfile" >/dev/null 2>&1; then
+    ok "caddy: $("$CADDY" version | head -n 1); the gate's configuration validates (staged)"
+  else
+    no "caddy: the gate's configuration does not validate on this Caddy (staged in $stage, kept)"; return
+  fi
+  rm -rf "$stage"
+}
+
+preconditions() {
+  PRE_REFUSED=0
+  if [ -f "$ETC/session.env" ]; then ok "switch: session mode ($ETC/session.env)"
+  else no "switch: not in session mode — the gate serves the switched product only (deploy/switch-to-session.sh)"; fi
+  if [ -n "$APP_HOST" ] && [ -n "$SIGNER_HOST" ] && [ "$APP" = "https://$APP_HOST" ]; then
+    ok "names: app $APP, signer $SIGNER"
+  else no "names: $PUBLIC/public.env names no https origins"; fi
+  if "$CADDY" version >/dev/null 2>&1; then :; else no "caddy: not installed"; fi
+  if "$UFW" version >/dev/null 2>&1; then ok "firewall: ufw present"; else no "firewall: ufw not installed"; fi
+  if grep -q '^OI_WEB_PASSWORD=.' "$SECRETS" 2>/dev/null; then ok "password: the August gate's (OI_WEB_PASSWORD, not read out)"
+  else no "password: no OI_WEB_PASSWORD in $SECRETS — the gate's password is a decision of Vincent's, never made here"; fi
+  check_settings
+  stage_and_validate
+  check_dns
+  return "$PRE_REFUSED"
+}
+
+ufw_on() { "$UFW" status | grep -q '^Status: active'; }
+ufw_has() { "$UFW" show added 2>/dev/null | grep -qx "ufw allow $1"; }
+ufw_incoming() { "$UFW" status verbose | sed -n 's/^Default: \([a-z]*\) (incoming).*/\1/p'; }
+
+code_of() {  # code_of <auth|anon> <url>
+  if [ "$1" = auth ]; then
+    printf 'user = "vincent:%s"\n' "$(password)" | "$CURL" -s --max-time 20 -K - -o /dev/null -w '%{http_code}' "$2" || echo 000
+  else "$CURL" -s --max-time 20 -o /dev/null -w '%{http_code}' "$2" || echo 000; fi
+}
+heads_of() {  # heads_of <auth|anon> <url>
+  if [ "$1" = auth ]; then
+    printf 'user = "vincent:%s"\n' "$(password)" | "$CURL" -s --max-time 20 -K - -D - -o /dev/null "$2" | tr -d '\r' || true
+  else "$CURL" -s --max-time 20 -D - -o /dev/null "$2" | tr -d '\r' || true; fi
+}
+body_of() { printf 'user = "vincent:%s"\n' "$(password)" | "$CURL" -s --max-time 20 -K - "$1" || true; }
+
+check_listeners() {
+  local bad=0 addr port
+  while read -r addr; do
+    port=${addr##*:}
+    case " $LOCAL_PORTS " in
+      *" $port "*) case "$addr" in 127.0.0.1:*|'[::1]':*) ;; *) echo "  EXPOSED $addr"; bad=1 ;; esac ;;
+    esac
+  done < <("$SS" -Hltn | awk '{print $4}')
+  [ $bad = 0 ] && echo "  ports $LOCAL_PORTS on 127.0.0.1 only"
+  return $bad
+}
+
+check_public() {
+  local bad=0 st code h
+  for u in caddy "${UNITS[@]}"; do
+    st=$("$SYSTEMCTL" is-active "$u" || true); echo "  $u $st"; [ "$st" = active ] || bad=1
+  done
+  check_listeners || bad=1
+  if ufw_on && ufw_has 80/tcp && ufw_has 443/tcp && ufw_has "$(ssh_port)/tcp"; then
+    echo "  firewall on: ssh, 80, 443"
+  else echo "  firewall NOT as applied"; bad=1; fi
+  #: THE GATE CLOSED: no page without the password, Caddy's own answer
+  code=$(code_of anon "$APP/markets/"); h=$(heads_of anon "$APP/markets/")
+  echo "  $APP/markets/ $code without the password"
+  [ "$code" = 401 ] && grep -qi '^www-authenticate: basic' <<<"$h" || bad=1
+  #: WITH IT, THE APP: Markets for anyone, the sign-in in session mode for nobody yet
+  code=$(code_of auth "$APP/markets/"); echo "  markets/ $code"; [ "$code" = 200 ] || bad=1
+  h=$(body_of "$APP/api/account/me"); echo "  /api/account/me $h"
+  case "$h" in *'"address": null'*) ;; *) bad=1 ;; esac
+  h=$(heads_of auth "$APP/markets/")
+  grep -qi '^strict-transport-security: max-age=' <<<"$h" && grep -qi '^x-robots-tag: noindex' <<<"$h" \
+    && grep -qi "^content-security-policy: frame-ancestors 'self'" <<<"$h" || { echo "  app headers incomplete"; bad=1; }
+  #: THE SIGNER'S CALL PASSES THE GATE: the decisions service's own answer, never Caddy's 401
+  code=$(code_of anon "$APP/api/orders/prepared?id=0"); h=$(heads_of anon "$APP/api/orders/prepared?id=0")
+  echo "  prepared $code without the password"
+  ! grep -qi '^www-authenticate: basic' <<<"$h" && [ "$code" != 000 ] || bad=1
+  #: THE SIGNER, FRAMED BY THE PUBLIC APP ONLY
+  h=$(heads_of anon "$SIGNER/")
+  if grep -qi "^content-security-policy:.*frame-ancestors $APP;" <<<"$h" && grep -qi '^strict-transport-security:' <<<"$h"
+  then echo "  signer framed by $APP"; else echo "  signer: $(grep -i '^content-security-policy:' <<<"$h" || echo no policy)"; bad=1; fi
+  #: HTTP LEADS TO HTTPS
+  code=$(code_of anon "http://$APP_HOST/"); echo "  http://$APP_HOST/ $code"; [ "$code" = 308 ] || bad=1
+  return $bad
+}
+
+case "${1:-}" in
+  prepare)
+    if preconditions; then
+      say "every precondition holds; \`apply\` would: Caddyfile + $CADDY_ETC/oi/testnet.caddy, $ETC/public.env and its"
+      say "drop-in on ${UNITS[*]}; ufw allow $(ssh_port)/tcp, 80/tcp, 443/tcp, deny the rest in; restarts; caddy reload"
+    else
+      say "$PRE_REFUSED refused — no gate"; exit 1
+    fi
+    ;;
+  apply)
+    ! applied || refuse "already applied ($ETC/public.env exists)"
+    preconditions || refuse "a precondition does not hold; nothing changed"
+    install -d -m 700 "$GATE_DIR"
+    SSH_PORT=$(ssh_port)
+    #: WHAT A ROLLBACK PUTS BACK: the Caddyfile, the firewall's state, default and the rules the gate adds
+    {
+      ufw_on && echo "ufw=active" || echo "ufw=inactive"
+      echo "incoming=$(ufw_incoming)"
+      for r in 80/tcp 443/tcp; do ufw_has "$r" && echo "rule $r=present" || echo "rule $r=absent"; done
+      [ -f "$CADDY_ETC/Caddyfile" ] && echo "caddyfile=kept" || echo "caddyfile=none"
+    } > "$BEFORE"
+    [ ! -f "$CADDY_ETC/Caddyfile" ] || cp -p "$CADDY_ETC/Caddyfile" "$GATE_DIR/Caddyfile.before"
+    put_caddy_back() {
+      rm -f "$CADDY_ETC/oi/testnet.caddy" "$CADDY_ETC/oi-gate.users"
+      rmdir "$CADDY_ETC/oi" 2>/dev/null || true
+      if grep -qx caddyfile=kept "$BEFORE"; then install -m 644 "$GATE_DIR/Caddyfile.before" "$CADDY_ETC/Caddyfile"
+      else rm -f "$CADDY_ETC/Caddyfile"; fi
+    }
+    #: CADDY FIRST, VALIDATED IN PLACE: a configuration that does not validate puts the previous one back, nothing else
+    install -d -m 755 "$CADDY_ETC/oi"
+    users_file "$CADDY_ETC/oi-gate.users" || { put_caddy_back; mv "$BEFORE" "$BEFORE.aborted-$(date -u +%Y%m%dT%H%M%SZ)"
+                                               refuse "the password could not be hashed; the previous Caddyfile is back"; }
+    install -m 644 "$PUBLIC/testnet.caddy" "$CADDY_ETC/oi/testnet.caddy"
+    install -m 644 "$PUBLIC/Caddyfile" "$CADDY_ETC/Caddyfile"
+    if ! "$CADDY" validate --adapter caddyfile --config "$CADDY_ETC/Caddyfile" >/dev/null 2>&1; then
+      put_caddy_back
+      mv "$BEFORE" "$BEFORE.aborted-$(date -u +%Y%m%dT%H%M%SZ)"
+      refuse "the installed configuration does not validate; the previous Caddyfile is back, nothing else installed"
+    fi
+    #: THE TWO PUBLIC ORIGINS, READ AFTER THE SWITCH'S
+    install -m 644 "$PUBLIC/public.env" "$ETC/public.env"
+    for u in "${UNITS[@]}"; do
+      install -d -m 755 "$UNITS_DIR/$u.service.d"
+      install -m 644 "$PUBLIC/zz-oi-public.conf" "$UNITS_DIR/$u.service.d/zz-oi-public.conf"
+    done
+    #: THE FIREWALL: SSH FIRST — never a rule that closes this session —, then the web, then on
+    "$UFW" allow "$SSH_PORT/tcp" >/dev/null
+    "$UFW" allow 80/tcp >/dev/null
+    "$UFW" allow 443/tcp >/dev/null
+    "$UFW" default deny incoming >/dev/null
+    "$UFW" default allow outgoing >/dev/null
+    "$UFW" --force enable >/dev/null
+    "$SYSTEMCTL" daemon-reload
+    for u in "${UNITS[@]}"; do "$SYSTEMCTL" restart "$u.service"; done
+    if [ "$("$SYSTEMCTL" is-active caddy || true)" = active ]; then "$SYSTEMCTL" reload caddy
+    else "$SYSTEMCTL" enable --quiet --now caddy; fi
+    #: THE CERTIFICATES: Caddy asks Let's Encrypt at its reload, within seconds once the names point here
+    sleep "${OI_GATE_SETTLE_S:-30}"
+    if check_public; then
+      say "applied: $APP and $SIGNER, closed by password; the tunnel reaches the admin"
+    else
+      refuse "applied, but a check fails above — run \`$0 rollback\` unless it is understood"
+    fi
+    ;;
+  check)
+    if applied; then check_public
+    else say "not applied: the app is read through the tunnel"; check_listeners; fi
+    ;;
+  rollback)
+    [ -f "$BEFORE" ] || refuse "no $BEFORE: this gate was not applied by this script"
+    was() { grep -qx "$1" "$BEFORE"; }
+    rm -f "$ETC/public.env"
+    for u in "${UNITS[@]}"; do rm -f "$UNITS_DIR/$u.service.d/zz-oi-public.conf"; done
+    rm -f "$CADDY_ETC/oi/testnet.caddy" "$CADDY_ETC/oi-gate.users"
+    rmdir "$CADDY_ETC/oi" 2>/dev/null || true
+    if was caddyfile=kept; then install -m 644 "$GATE_DIR/Caddyfile.before" "$CADDY_ETC/Caddyfile"
+    else rm -f "$CADDY_ETC/Caddyfile"; fi
+    #: THE FIREWALL AS IT WAS: the gate's rules removed, the SSH rule kept (removing it could close the session)
+    for r in 80/tcp 443/tcp; do if was "rule $r=absent"; then "$UFW" delete allow "$r" >/dev/null || true; fi; done
+    if was ufw=inactive; then "$UFW" --force disable >/dev/null
+    else
+      incoming=$(sed -n 's/^incoming=//p' "$BEFORE")
+      [ -z "$incoming" ] || "$UFW" default "$incoming" incoming >/dev/null
+    fi
+    "$SYSTEMCTL" daemon-reload
+    for u in "${UNITS[@]}"; do "$SYSTEMCTL" restart "$u.service"; done
+    "$SYSTEMCTL" reload caddy || true
+    mv "$BEFORE" "$BEFORE.rolled-back-$(date -u +%Y%m%dT%H%M%SZ)"
+    sleep "${OI_GATE_SETTLE_S:-30}"
+    #: THE SWITCH'S OWN CHECK: session mode on the tunnel's origins again
+    if bash "$OI_HOME/deploy/switch-to-session.sh" check; then say "rolled back: the tunnel's origins, the previous Caddyfile"
+    else refuse "rolled back, but a check fails above"; fi
+    ;;
+  *)
+    echo "usage: public-gate.sh prepare|apply|check|rollback" >&2
+    exit 2
+    ;;
+esac
