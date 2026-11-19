@@ -49,6 +49,7 @@ def test_the_markets_column_read_apart_runs_its_own_scripts():
     'oiTimeframes(document.getElementById("oichart"),document.getElementById("oitf"),{}),alert(1));',
     'oiTimeframes(document.getElementById("oichart"),document.getElementById("oitf"),alert(1));',
     "window.oiNow={};" + ui.SEED_GUARD + "alert(1)",
+    "window.oiNow={}" + ";alert(1)//".ljust(len(ui.SEED_GUARD) + 1),          # its data JSON, its words around not ours
 ))
 def test_a_script_an_injection_adds_never_runs(body):
     page = PAGES[0].read_text().replace("<body>", f"<body><script>{body}</script>", 1)
