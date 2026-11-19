@@ -72,7 +72,7 @@ def test_a_phone_s_balances_one_row_under_the_positions_its_platforms_in_a_sheet
     book = trades.book(None, ADDR, now_ms=NOW, post=_post(), funds=True)
     _given(monkeypatch, SPOT=SPOT)
     html = pf.frame("Portfolio", '<div class="posx">positions</div>', book=book)
-    row = '<button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span><b>$54.39 free to trade</b>'
+    row = '<button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span><b>$54.39 available to trade</b>'
     assert row in html and html.index('class="posx"') < html.index(row)          # positions first (Vincent)
     assert '<template id="oibals" data-title="Balances"><div class="bals">' in html
 
@@ -162,7 +162,7 @@ def test_the_capital_beside_the_account_amber_only_above_it(tmp_path, monkeypatc
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
     assert ('<span class="pk amb">Above the account value</span><span class="pv amb">+$4.81</span>' in page)
     assert "Account value</span><span class=\"pv\">$960.15" in page
-    assert "Free on Hyperliquid perps</span><span class=\"pv\">$54.39" in page
+    assert "Available to trade</span><span class=\"pv\">$54.39" in page
     _given(monkeypatch, VALUE=D("2000"))
     assert "Above the account value" not in profile_page.render(
         tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
@@ -346,7 +346,7 @@ def test_one_grid_on_a_desktop_and_a_phone_s_positions_before_the_balances(monke
         b.close()
         b, p = _page(pw, 400, files)
         pos, bal = p.locator(".posh").bounding_box(), p.locator(".pbrow").bounding_box()
-        assert pos["y"] < bal["y"] and "$54.39 free to trade" in p.locator(".pbrow").inner_text()
+        assert pos["y"] < bal["y"] and "$54.39 available to trade" in p.locator(".pbrow").inner_text()
         assert not p.locator(".pcards").is_visible()
         b.close()
 
@@ -509,7 +509,7 @@ def test_risk_on_a_phone_keeps_the_validated_mockup_the_desktop_says_free_margin
     _given(monkeypatch, VALUE=D("960.15"))
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
     phone = page.split('<div class="rkp">', 1)[1]
-    assert "Free on Hyperliquid perps" not in phone and "Above the account value" not in phone
+    assert "Available to trade" not in phone and "Above the account value" not in phone
     desk = page.split('<div class="rkd">', 1)[1].split('<div class="rkp">', 1)[0]
     assert "$54.39" in desk and "+$4.81" in desk
 

@@ -162,7 +162,7 @@ def test_a_unified_account_s_balances_are_its_one_usdc_balance_and_its_free(tmp_
     assert pf.free_to_trade(rows) == D("973.438971")
     flat = pf.balances(_book(tmp_path, UNIFIED_FLAT), _spot(UNIFIED_FLAT))
     assert pf.free_to_trade(flat) == D("29.475877")
-    assert "$29.48 free to trade" in pf.balances_row(flat)
+    assert "$29.48 available to trade" in pf.balances_row(flat)
 
 
 def test_a_standard_account_s_balances_are_each_dex_and_its_spot(tmp_path):
@@ -180,10 +180,18 @@ def test_a_unified_account_s_balance_unread_is_never_a_free_figure(tmp_path):
 
 @pytest.mark.parametrize("doc,free", [(UNIFIED_FLAT, "29.475877"), (STANDARD_HELD, "54.388149")])
 def test_risk_s_free_margin_is_the_book_s_its_mode_s(tmp_path, doc, free):
-    """Risk's « Free on Hyperliquid perps » reads what Portfolio's book last kept (`profile_page.free_margin`)."""
+    """Risk's « Available to trade » reads what Portfolio's book last kept (`profile_page.free_margin`) — one name in
+    both modes, Portfolio's (scene S-A, Vincent 2026-11-19: « Available to trade » in Risk instead of « Free on
+    Hyperliquid perps », « available to trade » in Portfolio instead of « free to trade »: « ok pour tout »)."""
     with af.serving(ADDRESS):
         _book(tmp_path, doc)
-        assert profile_page.free_margin(tmp_path, now_ms=NOW) == D(free)
+        got = profile_page.free_margin(tmp_path, now_ms=NOW)
+        assert got == D(free)
+    card = profile_page.risk_cards(alloc=None, dd=None, risk=None, account=None, free=got)
+    assert f'Available to trade</span><span class="pv">{profile_page.cents(got)}' in card
+    rows = pf.balances(_book(tmp_path, doc), _spot(doc))
+    assert f"{pf._usd(got)} available to trade" in pf.balances_row(rows)
+    assert "Free on" not in card and "free to trade" not in pf.balances_row(rows)
 
 
 @pytest.mark.parametrize("then,down", [("portfolioMargin", ()), ("unifiedAccount", ("spotClearinghouseState",)),

@@ -212,7 +212,7 @@ D2_SPOT = {"balances": [{"coin": "USDC", "token": 0, "total": "29.475877", "hold
            "tokenToAvailableAfterMaintenance": [[0, "29.475877"]]}
 
 
-@pytest.mark.parametrize("mode,spot,withdrawable,free", [("unifiedAccount", D2_SPOT, "0.0", "$29.48 free to trade"),
+@pytest.mark.parametrize("mode,spot,withdrawable,free", [("unifiedAccount", D2_SPOT, "0.0", "$29.48 available to trade"),
                                                          ("disabled", None, "90", "<small> · $90.00 free</small>")])
 def test_a_session_s_free_to_trade_is_the_one_its_mode_states(root, mode, spot, withdrawable, free):
     """Beta Mainnet mandate §8 (« Marge libre »): a unified account's perps state reads `withdrawable` 0.0 whatever its
