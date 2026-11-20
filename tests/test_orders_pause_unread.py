@@ -69,3 +69,31 @@ def test_legitimate_empty_fills_and_funding_still_read(t, monkeypatch):
     monkeypatch.setattr(t, "pause_reads", lambda account: bodies)
     monkeypatch.setattr(t, "_read", lambda bodies_: (lambda: [[], [], FLAT, []]))
     assert t.unprotected(A) == []
+
+
+@pytest.mark.parametrize("row", [{}, {"position": {}}, {"position": {"coin": "xyz:GOLD"}},
+                                 {"position": {"coin": "xyz:GOLD", "szi": "NaN"}},
+                                 {"position": {"coin": "xyz:GOLD", "szi": "two"}}])
+def test_a_malformed_position_row_is_unseen_never_a_crash_nor_flat(t, monkeypatch, row):
+    """Codex adversarial review of 2c6c3fec: `[{}]` on another dex escaped as a KeyError — the view and its exits lost."""
+    _answers(t, monkeypatch, [FLAT, {"assetPositions": [row]}])
+    with pytest.raises(RL.Unseen):
+        t.unprotected(A)
+
+
+@pytest.mark.parametrize("flags", [{"isTrigger": "false"}, {"reduceOnly": "false"}, {"isPositionTpsl": "false"},
+                                   {"isTrigger": 1}])
+def test_an_order_s_flag_that_is_not_a_boolean_is_unseen_never_a_stop(t, monkeypatch, flags):
+    """Codex adversarial review of 2c6c3fec: « "false" » flags read as an active position stop — the pause passed."""
+    stop = {"coin": "xyz:GOLD", "orderType": "Stop Market", "isTrigger": True, "reduceOnly": True,
+            "isPositionTpsl": True, **flags}
+    _answers(t, monkeypatch, [FLAT, HELD], orders=[stop])
+    with pytest.raises(RL.Unseen):
+        t.unprotected(A)
+
+
+def test_a_well_formed_stop_of_the_position_still_protects_it(t, monkeypatch):
+    stop = {"coin": "xyz:GOLD", "orderType": "Stop Market", "isTrigger": True, "reduceOnly": True,
+            "isPositionTpsl": True, "triggerPx": "1", "sz": "0", "side": "A", "oid": 1}
+    _answers(t, monkeypatch, [FLAT, HELD], orders=[stop])
+    assert t.unprotected(A) == []
