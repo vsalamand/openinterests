@@ -6839,7 +6839,7 @@ ORDER_PATH_MUTATIONS = [
     # -- plan A3, lot 1: the account's part of a common page, its own request's (`tests/test_account_part.py`) -------
     {"property": "TN-permanent", "file": "src/openinterests/app/web_decide.py",
      "what": "A3-1: the account's part is answered to anyone, a session or none, as the market's",
-     "old": """COLUMNS_PATH, PANE_PATH, PART_PATH), OWN),""", "new": """COLUMNS_PATH, PANE_PATH), OWN), PART_PATH: MARKET,"""},
+     "old": """COLUMNS_PATH, PART_PATH), OWN),""", "new": """COLUMNS_PATH), OWN), PART_PATH: MARKET,"""},
     {"property": "TN-permanent", "file": "src/openinterests/app/web_decide.py",
      "what": "A3-1: the account's part is the trader's for every session",
      "old": """                    return self._send(200, pages.account_part(Path(desk.service._momentum), desk.service._approval_dir))""",
