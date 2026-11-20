@@ -152,10 +152,13 @@ class Budget:
         these written with the most its answer may add (Codex adversarial reviews of d23f1241 and c7993c26: admitted at
         its base weight, or that most only checked, an entry's fills — two at once — passed the line): what each holds,
         given back to `answered` once its answer is counted — never on a failure, its answer perhaps weighed."""
-        held = [MOST.get(b.get("type"), 100 if b.get("type") in PER_20 else 0) if not urgent and _LOW.get() is not None
-                else 0 for b in bodies]
+        #: A PAGE'S TOO, IN THE PAGES' SHARE (Codex adversarial review of b4b69db3: a page's fills, their rows counted
+        #: outside it, passed it and the entries' line)
+        page = not urgent and _LOW.get() is None and _BACK.get()
+        held = [MOST.get(b.get("type"), 100 if b.get("type") in PER_20 else 0)
+                if not urgent and (_LOW.get() is not None or page) else 0 for b in bodies]
         at = self.spend(sum(weight(b) for b in bodies) + sum(held), urgent=urgent)
-        return [(h, at) if h else None for h in held]
+        return [(h, at, "pages" if page else self.who) if h else None for h in held]
 
     def action(self, a: dict, *, urgent: bool = False) -> None:
         """A SIGNED ACTION ABOUT TO BE SENT (1 + one per 40 orders): an entry's admitted at the reserve as its reads are
@@ -177,10 +180,11 @@ class Budget:
                 raise Busy(wait)
             return at
         if not urgent and _BACK.get():
-            wait = self.pages.take(w, self.minute - self.reserve)
+            at = self.clock()
+            wait = self.pages.take(w, self.minute - self.reserve, at=at)
             if wait is not None:
                 raise Yielded(wait)
-            return None
+            return at
         try:
             waited = 0.0
             while urgent and waited < EXIT_WAIT_S:
@@ -205,8 +209,16 @@ class Budget:
             logging.getLogger(__name__).warning("a read not counted", exc_info=True)
 
     def answered(self, body: dict, answer, hold=None) -> None:
-        """What an answer adds, counted now; what its request held for it (`charge`) given back."""
-        self.count(extra(body, answer))
+        """What an answer adds, counted now — a page's in the pages' share —; what its request held for it (`charge`) given
+        back."""
+        if hold and hold[2:] == ("pages",):
+            try:
+                self.pages.take(extra(body, answer), 1 << 62, shared=False)
+            except OSError:
+                import logging
+                logging.getLogger(__name__).warning("a read not counted", exc_info=True)
+        else:
+            self.count(extra(body, answer))
         self.give_back(hold)
 
     def give_back(self, hold) -> None:
@@ -214,7 +226,7 @@ class Budget:
         credit outlived the hold and let entries pass the line): both leave the minute together."""
         if hold:
             try:
-                self.pacer.take(-hold[0], 1 << 62, at=hold[1])
+                (self.pages if hold[2:] == ("pages",) else self.pacer).take(-hold[0], 1 << 62, at=hold[1], shared=False)
             except OSError:
                 import logging
                 logging.getLogger(__name__).warning("a hold not given back", exc_info=True)

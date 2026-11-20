@@ -302,3 +302,48 @@ def test_an_entry_refused_by_hyperliquid_s_minute_is_said_busy_and_the_entries_h
     s.clock_.t += 27
     status, out = run(s, "enter", gid="c" * 32)
     assert out["say"].startswith("Busy — try again in ") and s.hl_.position == 0 and s.hl_.resting == {}
+
+
+def test_a_close_sent_again_after_a_429_is_checked_again_never_sent_on_a_position_changed_meanwhile(s):
+    """Codex adversarial review of b4b69db3: its checks ran before the first send only — a 429, the position opened
+    again elsewhere during the wait, the same close sent again. Checked again before each send: changed, nothing more
+    sent, « Position changed - confirm again »."""
+    holding(s)
+    real, seen = s.hl_.exchange, []
+
+    def full(payload):
+        seen.append(payload)
+        raise B.RateLimited(1)
+    s.hl_.exchange = full
+
+    def wait(dt):
+        s.clock_.t += dt
+        s.hl_.position = D("3")                             # opened again elsewhere, meanwhile
+    s.sleep = wait
+    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
+    assert fetch(s, x["id"])[0] == 200
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert r["wait"] >= 0 and len(seen) == 1                 # never sent again
+    s.hl_.exchange, s.clock_.t = real, s.clock_.t + 27
+    assert call(s, RL.PREPARE_PATH, CLOSE)[:2] == (200, {"done": True, "say": "Position changed - confirm again"})
+    assert s.hl_.position == D("3") and s.hl_.sent == []
+
+
+def test_a_page_s_read_holds_what_its_answer_may_add_in_the_pages_share_never_outside_it(tmp_path):
+    """Codex adversarial review of b4b69db3: a page's fills read at its base weight, the 100 its 2 000 rows added counted
+    outside the pages' share — past it, and past the entries' line. Held in the pages' share before it is sent; what
+    the answer adds counted there; the hold given back there."""
+    import json as _json
+    clock_t = [1_800_000_000.0]
+    b = B.Budget(tmp_path, clock=lambda: clock_t[0], sleep=lambda dt: pytest.fail("waited"))
+    body = {"type": "userFillsByTime", "user": A, "startTime": 0}
+    with B.background():
+        b.pages.take(B.PAGES - 30, 1 << 62)
+        with pytest.raises(B.Yielded):
+            b.charge([body])                                 # 20, and up to 100 its rows may add: past the share
+    b.pages.take(-(B.PAGES - 30), 1 << 62)
+    with B.background():
+        (hold,) = b.charge([body])
+    b.answered(body, [{}] * 2000, hold)                      # 100 added, the hold given back
+    rows = _json.loads((tmp_path / "reads" / "window.json").read_text())
+    assert sum(r[1] for r in rows if r[2] == "pages") == 20 + 100 and sum(r[1] for r in rows if r[2] != "pages") == 0

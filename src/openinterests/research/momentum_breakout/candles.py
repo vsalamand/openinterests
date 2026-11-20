@@ -193,11 +193,12 @@ class SharedPacer(Pacer):
                 fcntl.flock(lock, fcntl.LOCK_UN)
         self.total += w
 
-    def take(self, w: int, ceiling: int, at: "float | None" = None) -> "float | None":
+    def take(self, w: int, ceiling: int, at: "float | None" = None, *, shared: bool = True) -> "float | None":
         """WRITTEN ONLY WITHIN `ceiling` (the gestures' read budget, `orders.budget`): `w` written in the shared minute
         and the ledger when the minute's sum stays within `ceiling` — None —, else nothing written and the seconds until
         enough of the minute has passed for it. Never yields to a priority: a gesture's turn is its budget's. `at`: the
-        instant it is written under (a hold given back under its own, so that both leave the minute together)."""
+        instant it is written under (a hold given back under its own, so that both leave the minute together).
+        `shared` False: written whatever its own share (`share`) — what an answer added, already spent."""
         with open(self.folder / "window.lock", "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             try:
@@ -213,7 +214,7 @@ class SharedPacer(Pacer):
                         return max(at + 60 - now, 0.05)
                 if over > 0:
                     return 60.0
-                wait = self._over_share(spends, w, now)
+                wait = self._over_share(spends, w, now) if shared else None
                 if wait is not None:
                     return wait
                 spends.append([now if at is None else at, w, self.who])

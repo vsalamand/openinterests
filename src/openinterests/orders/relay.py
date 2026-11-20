@@ -219,6 +219,14 @@ def _tp(o: dict) -> bool:
     return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType", "")).startswith("Take Profit"))
 
 
+class _Changed(OSError):
+    """An exit's checks, read again before it is sent again after a 429, refused it (`Trading._sent`)."""
+
+    def __init__(self, why: str):
+        super().__init__(why)
+        self.why = why
+
+
 class Unseen(OSError):
     """THE ACCOUNT'S DEXES NOT ALL READ (`unprotected`): a discovery cut short by Hyperliquid's caps, or more dexes than
     DEXES_READ — its new entries refused as on any read failed; a view still draws its position and gestures."""
@@ -1467,6 +1475,10 @@ class Trading:
                    if a["type"] in ("order", "batchModify") else
                    read_order_answers(answer, len(a["cancels"]), verb=CANCEL) if a["type"] == "cancel" else
                    [] if isinstance(answer, dict) and answer.get("status") in ("ok", "err") else None)
+        except _Changed as changed:
+            #: CHANGED ELSEWHERE WHILE A 429 WAS WAITED OUT: nothing more sent, its reason kept for its expiry (`_step`)
+            own.put(dict(seq, why=changed.why), was=seq)
+            got = None
         except B.RateLimited as busy:
             #: REFUSED BY HYPERLIQUID'S MINUTE (429): nothing done — an entry's said as the budget says it; an exit's tried
             #: again until its life's last second, then decided past its expiry as any send unanswered
@@ -1497,16 +1509,24 @@ class Trading:
 
     def _sent(self, p, sig, account, seq):
         """THE STEP'S ACTION SENT; AN EXIT'S REFUSED BY HYPERLIQUID'S MINUTE (429, nothing done) sent again, a second
-        apart, while its life leaves room — the same signed bytes, its nonce never spent."""
+        apart, while its life leaves room — the same signed bytes, its nonce never spent — ITS CHECKS READ AGAIN BEFORE
+        EACH SEND (Codex adversarial review of b4b69db3: a position opened again elsewhere during the wait): changed,
+        `_Changed`, nothing more sent; unread, the 429 stands — decided past its expiry."""
         while True:
             try:
                 return self._exchange({"action": p["action"], "nonce": p["nonce"], "signature": sig,
                                        "vaultAddress": None, "expiresAfter": p["end"]}, account,
                                       admitted=self._entering(seq))
-            except B.RateLimited:
+            except B.RateLimited as busy:
                 if self._entering(seq) or self._ms() + 2_000 >= p["end"]:
                     raise
                 self.sleep(1.0)
+                try:
+                    why, _become = self._refusal(p, seq)
+                except (OSError, KeyError, TypeError):
+                    raise busy from None
+                if why:
+                    raise _Changed(why) from None
 
     def _landed(self, account: str, step: str, a: dict) -> bool:
         """AN ORDER WHOSE ANSWER WAS LOST, KNOWN BY ITS CLOIDS (`orderStatus`, 2 each; the simulated load, L3: a lost answer
