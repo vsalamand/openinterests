@@ -1237,14 +1237,22 @@ class Trading:
         if seq and seq.get("sent"):
             if now <= seq["until"] + GRACE_MS:
                 return 200, {"wait": seq["until"] + GRACE_MS - now}, []
-            if seq.get("why") in S.CONFIRM_AGAIN:
+            if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] != "stop":
                 #: REFUSED AT ITS RELAY ON WHAT THE PRESS CONFIRMED (`_confirmed`): never sent by us — the gesture ends,
                 #: said; never sent again on what is held now (O2)
                 return self._put(own, None, seq, seq["why"])
             f = self._facts(account, seq["coin"], urgent=True)
             new, say = S.after(seq, None, f)
-            if seq.get("why") and (seq["kind"] == "entry" and seq["step"] in (S.LEVERAGE, S.PROTECT, S.ENTRY)
-                                   or seq["why"].startswith(B.BUSY)):
+            if seq.get("why") in S.CONFIRM_AGAIN:
+                #: « SET STOP » REFUSED AT ITS RELAY, ITS SIGNATURE PERHAPS POSTED BY THE PAGE (Codex adversarial review of
+                #: 08039892): what Hyperliquid holds decides — a stop placed on an account flat since, removed; one placed
+                #: on a position held, kept and said; none placed, the refusal said
+                if new is not None and new["step"] == S.UNPROTECT:
+                    new = dict(new, say=seq["why"])
+                elif new is None and say != S.STOP_SET:
+                    say = seq["why"]
+            elif seq.get("why") and (seq["kind"] == "entry" and seq["step"] in (S.LEVERAGE, S.PROTECT, S.ENTRY)
+                                     or seq["why"].startswith(B.BUSY)):
                 #: AN ENTRY REFUSED AT ITS RELAY, NEVER POSTED BY US (`_relay_step`): not placed, its reason said — never
                 #: « Not filled »; placed after all (its signature posted by the page), what Hyperliquid holds
                 if new is not None and new["step"] == S.UNPROTECT:

@@ -210,3 +210,23 @@ def test_every_gesture_on_a_position_unchanged_is_done(s, body):
     say = {"reduce": "Reduced", "move_target": "Target updated", "stop": "Stop set"}[body["gesture"]]
     assert play(s, body["gesture"], **{k: v for k, v in body.items() if k not in ("gesture", "gid")}) == \
         (200, {"done": True, "say": say})
+
+
+def test_a_set_stop_refused_at_its_relay_but_posted_by_the_page_leaves_no_stop_on_a_flat_account(s):
+    """Codex adversarial review of 08039892: « Set stop » fetched by its signer, the position closed elsewhere before its
+    relay — refused there, « Position changed - confirm again » —, its signature posted to Hyperliquid by the page itself.
+    Its end decided on what Hyperliquid holds, never on the refusal alone: the stop it placed on a flat account removed."""
+    held(s)
+    s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v.get("tpsl") != "sl"}
+    x = call(s, RL.PREPARE_PATH, STOP)[1]
+    status, got, _h = fetch(s, x["id"])
+    assert status == 200
+    s.hl_.position = D("0")                                 # closed elsewhere
+    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0
+    s.hl_.exchange({"action": got["action"], "nonce": got["nonce"], "signature": sign(s, x["id"]),
+                    "vaultAddress": None, "expiresAfter": got["expiresAfter"]})
+    assert resting(s, "sl")                                 # placed by the page, beside the relay
+    s.clock_.t += 27
+    end = play(s, "stop", price="10", gid=GID)
+    assert end[1]["say"] == SQ.POSITION_CHANGED, end
+    assert resting(s, "sl") == []
