@@ -227,6 +227,10 @@ def ready(seq: dict, f: dict) -> tuple:
             seq, say = (dict(seq, step=UNPROTECT, say=CLOSED), None) if leftover(seq, f) else (None, CLOSED)
         elif seq["step"] == UNPROTECT and seq["kind"] == "close" and f["position"] and not _rest(seq, f):
             seq, say = dict(seq, step=CLOSE), None
+        elif seq["step"] == UNPROTECT and seq["kind"] == "stop" and f["position"] and leftover(seq, f):
+            #: THE STOP OF A « SET STOP » PROTECTS A POSITION HELD AGAIN (Codex adversarial review of a332e5bb): its
+            #: removal, decided flat, is never prepared, given nor relayed once one is held — kept, said
+            seq, say = None, STOP_SET
         elif seq["step"] == UNPROTECT and not leftover(seq, f):
             seq, say = None, seq.get("say")
         elif seq["step"] == MODIFY and seq.get("order") and f["position"]:

@@ -230,3 +230,32 @@ def test_a_set_stop_refused_at_its_relay_but_posted_by_the_page_leaves_no_stop_o
     end = play(s, "stop", price="10", gid=GID)
     assert end[1]["say"] == SQ.POSITION_CHANGED, end
     assert resting(s, "sl") == []
+
+
+@pytest.mark.parametrize("when", ("before its removal is prepared", "between its removal's fetch and its relay"))
+def test_a_stop_placed_by_set_stop_is_never_removed_once_it_protects_a_position_held_again(s, when):
+    """Codex adversarial review of a332e5bb: the stop of a « Set stop » found on a flat account is removed — unless a
+    position is held again before that removal is sent: it then protects it, kept and said « Stop set »."""
+    held(s)
+    s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v.get("tpsl") != "sl"}
+    x = call(s, RL.PREPARE_PATH, STOP)[1]
+    status, got, _h = fetch(s, x["id"])
+    assert status == 200
+    s.hl_.position = D("0")
+    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0
+    s.hl_.exchange({"action": got["action"], "nonce": got["nonce"], "signature": sign(s, x["id"]),
+                    "vaultAddress": None, "expiresAfter": got["expiresAfter"]})
+    s.clock_.t += 27
+    if when == "before its removal is prepared":
+        s.hl_.position = D("2")
+    else:
+        y = call(s, RL.PREPARE_PATH, STOP)[1]
+        assert y.get("id"), y                               # its removal prepared, the account flat
+        assert fetch(s, y["id"])[0] == 200
+        s.hl_.position = D("2")
+        call(s, RL.RELAY_PATH, {"id": y["id"], "signature": sign(s, y["id"])})
+        s.clock_.t += 27
+    s.hl_.sent.clear()
+    end = play(s, "stop", price="10", gid=GID)
+    assert end == (200, {"done": True, "say": SQ.STOP_SET}), end
+    assert len(resting(s, "sl")) == 1 and s.hl_.sent == []
