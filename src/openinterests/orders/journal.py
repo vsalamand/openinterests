@@ -10,7 +10,8 @@ read past its exit, when an hour of funding lies within its holding (`no_funding
 figure. Run at each visit (`reconcile`, the session's Portfolio
 and Journal, lot P2 — rendered by the decisions service, `/api/account/pages`) and every hour in that same process
 (`hourly`), page closed. It writes its own `journal.json` and the history files `account_history` keeps — one account's,
-under its own folder, whatever account the thread names —; the relay's `trading.json` it only reads. HIP-3 markets (`dex:COIN`, lot H3) reconciled as any: their fills and their
+under its own folder, whatever account the thread names —; of the relay's `trading.json` it writes one thing only: the
+record of a trade its fills proved flat, retired (`State.retire`, lot L4; Fable's plan of 2026-11-20, B-1). HIP-3 markets (`dex:COIN`, lot H3) reconciled as any: their fills and their
 funding are in the account's own reads, named by their dex (`userFunding`, read on Mainnet 2026-11-19: `xyz:XYZ100`
 rows beside `BTC`'s); the relay enters none whose collateral is not USDC (`relay.NOT_USDC`)."""
 from __future__ import annotations
@@ -123,12 +124,15 @@ def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
     with _GUARD:
         lock = _LOCKS.setdefault(account, threading.Lock())
     with lock, account_files.account(account):
-        entries, live = state.State(root, account, net).journaled()      # the relay's file, read: never written here
+        entries, live = state.State(root, account, net).journaled()      # the relay's file, read (`_retire` aside)
         got = trades(root, account, net)
         for k, rec in entries.items():
             if got.setdefault(k, {"status": UNFILLED})["status"] not in FINAL:
                 got[k].update(rec)
         _save(root, account, net, got)
+        #: AT EACH PASS, BEFORE ANYTHING IS READ: a record the relay wrote again after its retirement (`relay._put` reads,
+        #: then writes) is retired again — its trade already final is never judged again
+        _retire(root, account, net, got, live)
         active = {k: t for k, t in got.items() if t["status"] not in FINAL}
         if not active:
             return got
@@ -148,8 +152,35 @@ def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
             got[k] = {key: v for key, v in got[k].items() if key not in ("missing",)}
             got[k].update(_judge(got[k], xs, f, live=k in live, fresh=fresh, funding=fund,
                                  complete_ms=fills.get("complete_from_ms"), now_ms=now_ms))
+            if _flat_proved(got[k], xs, f):
+                got[k]["flat_proved"] = True
         _save(root, account, net, got)
+        _retire(root, account, net, got, live)
         return got
+
+
+def _flat_proved(t: dict, xs: list, flat) -> bool:
+    """THE TRADE PROVED FLAT BY ITS OWN FILLS (lot L4, B-1): its chain flat again — never « turned », « ambiguous » nor
+    open —, its entry's fill carrying its record's cloid (a record without one, matched by time and side, never), a
+    limit only once wholly filled (its rest may still be on the book: fills never prove it left)."""
+    cloid = t.get("cloid") or (t.get("cloids") or {}).get("entry")
+    if flat is not True or not cloid or not xs or xs[0].get("cloid") != cloid:
+        return False
+    if not t.get("gtc"):
+        return True
+    filled = sum((D(str(x["sz"])) for x in xs if x.get("cloid") == cloid), D(0))
+    return t.get("qty") is not None and filled >= D(str(t["qty"]))
+
+
+def _retire(root, account: str, net: str, got: dict, live: set) -> None:
+    """Each record still kept whose trade its fills proved flat, retired — that very one (`State.retire`)."""
+    st = None
+    for k in sorted(live):
+        t = got.get(k) or {}
+        if t.get("flat_proved") and t.get("coin") is not None and t.get("at") is not None:
+            st = st or state.State(root, account, net)
+            if st.retire(t["coin"], at=t["at"]):
+                _log.info("journal %s: %s retired, its trade proved flat", account[:10], k)
 
 
 def run(root, net: str, *, now_ms: int, read=None) -> dict:
