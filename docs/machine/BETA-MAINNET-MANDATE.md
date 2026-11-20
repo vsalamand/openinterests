@@ -41,6 +41,15 @@ par Hyperliquid restent actives en l'absence de l'utilisateur, sans garantie de 
 la Target, au marché, décidé le 2026-11-17, raccordé aux §2 et §6.3. Le §13 dit ce qui est désormais observé, et ses
 limites. **Aucune acceptation des risques Mainnet.***
 
+*Amendement 3.6 du 2026-11-20, **RATIFIÉ par Vincent le 2026-11-20** à la tête `2b9b2370` (« Je ratifie l'amendement
+3.6 sur 2b9b2370 ») — ce qui doit être observé avant l'ouverture, allégé à sa
+demande (« est-ce qu'on a besoin de tout ça pour mettre en ligne ? », puis « ok rédige l'amendement avec ces
+allègements ») ; le détail est au §1 quinquies. Quatre critères du §11 sont allégés (signature, charge, ordres,
+reprise) et un environnement change à l'ouverture (Testnet) ; chaque allègement devient une ligne du fichier des
+risques. **Restent entiers** : la révision R7 du contrat de capital, la campagne complète de mutations et la revue
+indépendante sur le commit candidat, son propre trade Mainnet, l'acceptation des risques et le GO d'ouverture.
+**Aucune acceptation des risques Mainnet.***
+
 *Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
 l'historique Git de ce fichier), dont elle garde les parcours, les stratégies, l'adresse publique et les portes, et
 dont elle change l'architecture, la signature, les ordres, la capacité et le budget. Sources : l'étude
@@ -90,6 +99,53 @@ aucune clé et ne décide rien en son absence. La bêta sert à valider la deman
 | *(2026-11-16, UX-B1)* « On arrive sur la page market avec les colonnes » — Markets, pas Strategies › Ideas | §0, §3, §9.1, §1 bis |
 | *(2026-11-16, UX-B1)* Les 14 décisions de la première itération : « OK, c'est bon, je valide » ; dont aucun quota visible et l'aide de la limite réduite à une ligne | §1 bis |
 | *(2026-11-16)* « ok pour wagmi » : notre propre fenêtre de connexion, les wallets du navigateur ; WalletConnect et Privy restent hors de la bêta | §2, §5, §1 bis |
+
+## 1 quinquies · Amendement 3.6 (2026-11-20)
+
+Décision de Vincent du 2026-11-20, sur la question « est-ce qu'on a besoin de tout ça pour mettre en ligne ? » et la
+recommandation qui y répondait : « ok rédige l'amendement avec ces allègements ». Chaque point remplace, pour
+l'ouverture, le passage du §11 qu'il nomme ; ce qui n'y est pas repris reste exigé après l'ouverture, avant d'aller
+au-delà de ce que le point prouve. **Chaque allègement est une ligne du fichier des risques**
+(`57-beta-mainnet-cadrage/RISQUES-A-ACCEPTER-MAINNET.md`), à accepter ou non par Vincent avec les autres ; aucun n'est
+accepté par cet amendement.
+
+1. **Signature (§11.2) : Chrome seul à l'ouverture.** Les essais du signataire du produit, sur les vrais noms en
+   HTTPS, sont faits sur Chrome, sur ordinateur — l'appareil de préférence de la bêta. Firefox et Safari ne sont pas
+   bloqués : la navigation, Markets, les pages d'actif et Portfolio y sont servis, mais leur trading signé n'est pas
+   prouvé à l'ouverture. Ce qui peut y manquer : un wallet de navigateur (MetaMask n'existe pas pour Safari sur
+   ordinateur), et la clé d'agent du signataire, dont le stockage est plus cloisonné et peut être effacé par Safari
+   après quelques jours sans visite — une signature qui échoue, ou « Enable trading » à refaire. Aucun capital n'en
+   dépend : chaque action est vérifiée par le serveur, une interruption laisse les protections posées (§6.6). Les
+   essais sur Firefox et Safari suivent l'ouverture.
+2. **Charge (§11.4) : au nombre de comptes de la bêta.** L'essai est fait sur une machine de la taille du VPS (le même
+   passage sur la machine de développement que la campagne de mutations), avec **trente comptes** — le nombre déjà joué
+   sur le banc — au lieu de cent, la passe horaire avec trente comptes et cinq stratégies actives chacun. **Les seuils
+   sont inchangés**, cinq secondes comprises ; leur état, celui de la mesure, sans assouplissement. Au-delà de trente
+   comptes actifs, une nouvelle charge avant d'aller plus loin : le nombre de comptes actifs est relevé par
+   l'exploitation (§9.3).
+3. **Ordres (§11.5) : la campagne d'essais signés réduite à l'essentiel**, sur Testnet, sur le code du produit, dans le
+   GO borné du 2026-11-18 : l'entrée immédiate et ses protections ; une limite, ses protections, son annulation ; les
+   gestes de gestion (déplacer le stop, la Target, réduire, modifier un ordre) ; la clôture ; une interruption par
+   geste, navigateur fermé ; une réponse perdue. Le reste du §11.5 — chaque geste interrompu à chaque étape, le carnet
+   mince, deux déplacements successifs du stop — suit l'ouverture.
+4. **Reprise après incident (§11.7) : le redémarrage, et une sauvegarde prouvée.** Redémarrage du service puis de la
+   machine : réservations, séquences et arrêt des entrées relus, rien de doublé ; une sauvegarde récente constatée,
+   lisible. La restauration chronométrée sur une machine vide et le délai de l'alerte externe suivent l'ouverture. Ce
+   qui reste vrai pendant ce temps : les stops et les Targets acceptés vivent chez Hyperliquid et s'exécutent serveur
+   arrêté (§6.7, §9.3) ; une panne longue de la machine rend la reprise plus lente, sans laisser une position sans ses
+   protections acceptées.
+5. **Testnet arrêté à l'ouverture de Mainnet** (§9.2 ; #1443). La copie Testnet et la bêta lisent Hyperliquid Mainnet
+   depuis la même adresse IP, sous un même plafond de lectures : plutôt que construire un seul budget de lectures
+   partagé entre les deux (#1443), **la copie Testnet publique est arrêtée à l'ouverture**, jusqu'à ce que ce budget
+   partagé existe ou qu'elle ait sa propre adresse. Une livraison est alors prouvée par ses tests, ses parcours et la
+   relecture du produit servi, sans passage sur Testnet. Ce choix touche `deploy/` : ratifié avec son changement.
+
+**Restent entiers** : la révision R7 du contrat de capital (§12) ; la campagne complète de mutations et la revue
+indépendante sur le commit candidat (§11.8, `docs/LIVRAISON.md`) ; les preuves Mainnet du §11.9, dont son propre trade
+par la page publique ; l'acceptation des risques ligne par ligne ; le GO d'ouverture nommant le commit et le nom.
+
+Rien de ce paragraphe n'autorise un essai signé hors du GO borné, un ordre Mainnet, un changement de `deploy/` ni une
+ouverture : ils gardent leur GO distinct.
 
 ## 1 quater · Amendement 3.5 (2026-11-19)
 
