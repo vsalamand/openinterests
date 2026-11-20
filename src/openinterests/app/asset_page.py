@@ -1689,8 +1689,11 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
     if(r.status===503)return r.json().then(function(j){
       //: THE DESK'S OWN « Busy » ONLY (a proxy's 503 is a failure, its tries counted)
       if(!j||typeof j.wait!=="number"||!/^Busy/.test(j.say||""))throw 503;
-      WAIT=Date.now()+1000*Math.min(60,Math.max(1,j.wait));
-      if(!RETRY)RETRY=setTimeout(function(){RETRY=null;WAIT=0;view();},WAIT-Date.now());});
+      //: THE LATEST DEADLINE KEPT, THE TIMER CHECKING IT WHEN IT FIRES (Codex adversarial review of c9176d4f: two
+      //: refusals in flight, the first one's timer cleared the second one's longer wait)
+      WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,j.wait)));
+      if(!RETRY)RETRY=setTimeout(function tick(){var left=WAIT-Date.now();if(left>0){RETRY=setTimeout(tick,left);return;}
+        RETRY=null;WAIT=0;view();},WAIT-Date.now());});
     if(!r.ok)throw r.status;
     return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);live(j);drawn();
       if(one){filled();view();}}});})

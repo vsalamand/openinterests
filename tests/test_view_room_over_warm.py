@@ -60,6 +60,17 @@ def test_every_warm_job_reads_as_a_read_kept_warm_whoever_started_it(desk_scene,
     assert seen == [True] and B._WARM.get() is False
 
 
+def test_a_warm_job_started_outside_a_page_s_route_is_still_a_page_s_read_kept_warm(desk_scene, monkeypatch):
+    """Codex adversarial review of c9176d4f: started from `/api/state` (no pages' scope), its read was uncapped."""
+    svc = desk_scene.tn.sc.service
+    seen = []
+    monkeypatch.setattr(svc, "_testnet_info", lambda body: seen.append((B._BACK.get(), B._WARM.get(), B.entering())) or {})
+    with B.low(True):                                   # even from inside an entry's reads
+        job = svc.warm_job(body={"type": "metaAndAssetCtxs"})
+        job()
+    assert seen == [(True, True, False)]
+
+
 def test_a_view_whose_read_was_yielded_says_how_long_to_wait_never_unreadable(desk_scene, monkeypatch):
     s = desk_scene
     desk = s.tn.sc.service.web
@@ -162,6 +173,45 @@ def test_a_503_that_is_not_the_desk_s_busy_is_a_failure_never_a_wait(tmp_path, s
             p.evaluate("document.getElementById('oiprep').dataset.requote = '1'")
             p.wait_for_timeout(16000)
             assert 1 <= len(asked) <= 8, len(asked)      # its failures' pace (2 s), never a loop
+            b.close()
+    finally:
+        srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_two_refusals_in_flight_the_longer_wait_holds(tmp_path, sdk_types):
+    """Codex adversarial review of c9176d4f: a first refusal's timer (5 s) cleared a second refusal's longer wait (30 s)
+    and asked at 5 s. Two re-quotes in flight — the later answered first « 5 s », then the earlier « 30 s »: nothing asked
+    before the 30 s."""
+    import time
+    from tests.test_asset_page import Served, scene
+    pw_ = pytest.importorskip("playwright.sync_api")
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    try:
+        with pw_.sync_playwright() as pw:
+            b, p, asked = _page_after_fill(pw, srv, {"status": 200})
+            held = []
+            busy = lambda w: {"status": 503, "content_type": "application/json",
+                              "body": json.dumps({"say": f"Busy — try again in {w} s", "wait": w})}
+
+            def view(route):
+                asked.append(time.monotonic())
+                if len(asked) == 1:
+                    return held.append(route)               # the first held in flight
+                route.fulfill(**busy(5))                     # the second refused « 5 s »
+                if held:
+                    held.pop().fulfill(**busy(30))           # then the first « 30 s »
+            p.route(re.compile(r".*/api/asset/view\?.*"), view)
+            p.evaluate("document.getElementById('oiprep').dataset.requote = '1'")
+            for _ in range(250):
+                if len(asked) >= 2:
+                    break
+                p.wait_for_timeout(100)
+            assert len(asked) == 2
+            p.wait_for_timeout(15000)                        # past the 5 s, within the 30 s
+            assert len(asked) == 2, [round(t - asked[0], 1) for t in asked]
             b.close()
     finally:
         srv.server.shutdown()
