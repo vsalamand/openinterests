@@ -171,6 +171,27 @@ def test_the_verdict_judges_each_threshold_on_what_was_seen():
     assert v["leaks"]["ok"] is True and v["service_rss_mb"]["ok"] is True
 
 
+def test_a_scene_not_run_is_not_observed_and_the_service_s_own_peak_judges_its_memory():
+    """Codex's review of 165c3e00: `--quick` (no silent scene) or a silent scene failed certified « unknown never flat »;
+    a peak between two `ps` samples, or under macOS's compressor, left the memory green."""
+    result = {"gesture_rows": [], "leaks": [], "fake": {"audit_counts": {}, "weight": {"vps_max": 0}},
+              "reconcile": {"a": []}, "processes": {"service": {"rss_peak_mb": 120}, "service_self": {"maxrss_mb": 160}},
+              "scenes": {}}
+    v = charge.verdict(result)
+    assert v["flat_on_unknown"] == {"limit": 0, "seen": None, "ok": None}
+    assert v["service_rss_mb"] == {"limit": 150, "seen": 160, "ok": False}
+    result["scenes"]["silent"] = {"error": "StopIteration: "}
+    assert charge.verdict(result)["flat_on_unknown"]["ok"] is None
+
+
+def test_the_fake_queues_a_burst_of_connections(tmp_path):
+    srv = hlsim.server(_ex(tmp_path), None, port=0)
+    try:
+        assert srv.request_queue_size >= 256 and type(srv).request_queue_size >= 256
+    finally:
+        srv.server_close()
+
+
 class _HL:
     """The relay's Hyperliquid, the fake's book in this process."""
 

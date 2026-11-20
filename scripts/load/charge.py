@@ -621,7 +621,15 @@ def verdict(result: dict) -> dict:
         r["outcome"] != "done" or "not " in (r.get("say") or "").lower() or (r.get("say") or "").startswith("Unav"))]
     a = result["fake"]["audit_counts"]
     rec = result["reconcile"]
-    rss = max((v["rss_peak_mb"] for k, v in result["processes"].items() if k == "service"), default=None)
+    #: THE SERVICE'S OWN PEAK (`ru_maxrss`, `serve.py`) beside `ps`'s samples: a peak between two samples, or under
+    #: macOS's compressor, counts (Codex's review of 165c3e00)
+    procs = result["processes"]
+    peaks = [p for p in ((procs.get("service") or {}).get("rss_peak_mb"),
+                         (procs.get("service_self") or {}).get("maxrss_mb")) if p]
+    rss = max(peaks) if peaks else None
+    #: A SCENE NOT RUN, OR FAILED, OBSERVES NOTHING — never a zero (Codex's review of 165c3e00)
+    silent = result["scenes"].get("silent") or {}
+    flat = len(silent["flat_claims"]) if "flat_claims" in silent and "error" not in silent else None
     seen = {
         "close_protect_p95_ms": pct([r["ms"] for r in g], .95),
         "close_protect_refused": len(refused),
@@ -629,7 +637,7 @@ def verdict(result: dict) -> dict:
         "second_entry": a.get("second_entry", 0),
         "nonce_twice": a.get("nonce_twice", 0), "cloid_twice": a.get("cloid_twice", 0),
         "expired_or_unknown_agent": a.get("expired", 0) + a.get("unknown_agent", 0),
-        "flat_on_unknown": len((result["scenes"].get("silent") or {}).get("flat_claims") or []),
+        "flat_on_unknown": flat,
         "state_vs_exchange": sum(len(v) for v in rec.values()),
         "service_rss_mb": rss,
         "vps_weight_per_min": result["fake"]["weight"]["vps_max"],

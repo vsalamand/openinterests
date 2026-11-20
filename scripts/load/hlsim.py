@@ -671,10 +671,12 @@ def server(ex: Exchange, registry: "Path | None", *, port: int) -> ThreadingHTTP
             self._row(dict(row, status=200, ms=round((time.time() - t0) * 1000)))
             return self._send(200, answer)
 
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    srv.daemon_threads = True
-    srv.request_queue_size = 256
-    return srv
+    class Server(ThreadingHTTPServer):
+        #: SET BEFORE `listen` (Codex's review of 165c3e00: set after, the fake kept `socketserver`'s five)
+        request_queue_size = 256
+        daemon_threads = True
+
+    return Server(("127.0.0.1", port), Handler)
 
 
 def main(argv=None) -> int:
