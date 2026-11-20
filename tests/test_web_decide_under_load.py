@@ -90,3 +90,15 @@ def test_a_ticket_past_the_exits_reserve_is_refused_and_said(desk_scene, monkeyp
                                                                                      "changes": {"kind": "market"}})
     got = json.loads(text)
     assert status == 503 and got["ok"] is False and got["say"].startswith("Busy — try again in ") and read == []
+
+
+def test_an_idea_s_prices_read_for_an_entry_are_admitted_at_the_reserve(desk_scene):
+    """Codex adversarial review of bfbf3236: an entry's idea check read its prices past the line (`idea_dead`, counted
+    after admission elsewhere). Counted before they are read: an entry's admitted at the reserve, any other counted."""
+    from openinterests.orders import budget as B
+    from openinterests.research.momentum_breakout import candles as cd
+    desk = desk_scene.tn.sc.service.web
+    cd.pacer_for(desk_scene.base, "markets-facts", clock=desk.trading.clock).take(B.MINUTE - B.RESERVE - 10, 1 << 62)
+    with B.low(), pytest.raises(B.Busy):
+        desk._idea_count(20)
+    desk._idea_count(20)                                    # not an entry's: counted

@@ -1488,7 +1488,7 @@ class Desk:
         """`entry_still`'s checks: `(why, again)` — `again` when a quote of now may be shown instead (`entry_press`):
         the figures no longer the ticket's or no longer sendable as they are; never an idea ended, a market not traded
         or a read failed."""
-        from openinterests.research.momentum_breakout import candles as cd, idea_dead, network
+        from openinterests.research.momentum_breakout import idea_dead, network
         from openinterests.account import profile
         from openinterests.orders import quotes
         plan, why = self.entry_plan(coin, quote_id)
@@ -1506,7 +1506,7 @@ class Desk:
         #: check approved an entry on a book read before it, the market past the stop meanwhile)
         dead = idea_dead.why(root, rec, coin, clock=lambda: int(self.clock() * 1000),
                              mainnet=lambda body, timeout: network.reader(network.MAINNET, timeout=timeout)(body),
-                             count=lambda w: cd.pacer_for(root, "confirm").count(w))
+                             count=self._idea_count)
         if dead:
             return (dead if dead == idea_dead.UNREAD else f"Not placed — {dead}"), False
         with self.service._verrou:
@@ -1517,6 +1517,17 @@ class Desk:
         why = quotes.sendable(q, quotes.frozen(rec, q), book=book, sz_decimals=szd, free=free, max_leverage=top,
                               sealed_qty=sealed)
         return why[:1].upper() + why[1:], bool(why)
+
+    def _idea_count(self, w: int) -> None:
+        """AN IDEA'S PRICES, READ FOR AN ENTRY'S CHECKS, IN THE MACHINE'S MINUTE BEFORE THEY ARE READ (Codex adversarial
+        review of bfbf3236): with signed trading, admitted at the exits' reserve (`orders.budget`) — `Busy`, unread, the
+        entry refused —; else counted, as the trader's confirm counts them."""
+        trading = getattr(self, "trading", None)
+        if trading is not None:
+            trading.budget.spend(w)
+        else:
+            from openinterests.research.momentum_breakout import candles as cd
+            cd.pacer_for(self.service._momentum, "confirm").count(w)
 
     def entry_press(self, coin, quote_id) -> tuple:
         """« PLACE ORDER » PRESSED, SIGNED, BEFORE ANY STEP IS PREPARED (Vincent, 2026-11-19: « New price - confirm
