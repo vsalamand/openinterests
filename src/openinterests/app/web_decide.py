@@ -1524,7 +1524,9 @@ class Desk:
         entry refused —; else counted, as the trader's confirm counts them."""
         trading = getattr(self, "trading", None)
         if trading is not None:
-            trading.budget.spend(w)
+            #: ONE MORE: its candles asked up to an end Hyperliquid includes (Codex adversarial review of d2c8fad2) — never
+            #: admitted under what it costs
+            trading.budget.spend(w + 1)
         else:
             from openinterests.research.momentum_breakout import candles as cd
             cd.pacer_for(self.service._momentum, "confirm").count(w)

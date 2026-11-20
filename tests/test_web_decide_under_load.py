@@ -98,7 +98,7 @@ def test_an_idea_s_prices_read_for_an_entry_are_admitted_at_the_reserve(desk_sce
     from openinterests.orders import budget as B
     from openinterests.research.momentum_breakout import candles as cd
     desk = desk_scene.tn.sc.service.web
-    cd.pacer_for(desk_scene.base, "markets-facts", clock=desk.trading.clock).take(B.MINUTE - B.RESERVE - 10, 1 << 62)
+    cd.pacer_for(desk_scene.base, "markets-facts", clock=desk.trading.clock).take(B.MINUTE - B.RESERVE - 20, 1 << 62)
     with B.low(), pytest.raises(B.Busy):
-        desk._idea_count(20)
+        desk._idea_count(20)                                # its candles' inclusive end: one more than it says
     desk._idea_count(20)                                    # not an entry's: counted
