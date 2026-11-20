@@ -93,11 +93,18 @@ def stop_of(s: dict, long: bool, *, candle, cs, ref, step, r: ev.Reading, f=None
 def target_of(t: dict, long: bool, *, worst, stop, step, r: ev.Reading, f=None) -> "dict | str":
     """THE TARGET OF A COMPOSED PLAN, a multiple of the risk or a key level (one place, as `stop_of`)."""
     if t["kind"] == "r_multiple":
-        return {"price": str(r_target(long, worst, stop, t["r"], step)), "kind": f"{D(t['r']).normalize():f} R"}
-    lvl = _level(r, t, f)
-    if isinstance(lvl, str):
-        return lvl
-    return {"price": str(lvl), "kind": f"{t['period']} {lv.NAMES[t['level']]}"}
+        px = r_target(long, worst, stop, t["r"], step)
+    else:
+        px = _level(r, t, f)
+        if isinstance(px, str):
+            return px
+    #: A TARGET AT OR UNDER ZERO IS NO TARGET (Vincent, 2026-11-20: `io:SNDK` repriced ≈ $810 → ≈ $89 in a day, a
+    #: short's 2 R Target drawn at −$1,260.9): refused with its reason, as a stop at or under zero (`stop_of`)
+    if px <= 0:
+        return f"the Target ({px:f}) is at or under zero"
+    if t["kind"] == "r_multiple":
+        return {"price": str(px), "kind": f"{D(t['r']).normalize():f} R"}
+    return {"price": str(px), "kind": f"{t['period']} {lv.NAMES[t['level']]}"}
 
 
 def statuses(doc: dict, comp: dict, worst, stop, at: str = "the worst allowed entry price") -> dict:

@@ -507,6 +507,10 @@ class _Listing(frozenset):
         if not isinstance(coin, str) or ":" not in coin:
             return frozenset.__contains__(self, coin)
         dex = coin.partition(":")[0]
+        #: A DEX THE NETWORK DOES NOT HAVE (Vincent, 2026-11-20, `io:SNDK` blurred for good): absent from its
+        #: `perpDexs`, not traded here — its `meta` is a 500 on Testnet, never « unknown » for that
+        if dex not in self._dexes and self._absent(dex):
+            self._dexes[dex] = frozenset()
         if dex not in self._dexes:
             try:
                 uni = self._info({"type": "meta", "dex": dex})["universe"]
@@ -515,6 +519,16 @@ class _Listing(frozenset):
                 self._dexes[dex] = None
         names = self._dexes[dex]
         return names is None or coin in names
+
+    def _absent(self, dex: str) -> bool:
+        """`dex` absent from the network's builders' dexes (`perpDexs`, read once and kept); that list unread: not said
+        absent — unknown, never « not traded »."""
+        if not hasattr(self, "_named"):
+            try:
+                self._named = frozenset(d["name"] for d in self._info({"type": "perpDexs"}) if isinstance(d, dict))
+            except Exception:                               # noqa: BLE001 — unread: unknown
+                self._named = None
+        return self._named is not None and dex not in self._named
 
 
 def _risk_of(size, at, stop) -> str:
@@ -1887,7 +1901,10 @@ class Desk:
             candles = chart.load_candles(root, coin)
         #: A PREPARATION'S PLACE, nobody's: the ticket a page opens on, its figures unread
         state = {"coin": coin, "panel": "prepare", "draft": {"coin": coin, "direction": "long", "kind": "market"},
-                 "rev": 0, "now": None, "figures": None, "why": None}
+                 "rev": 0, "now": None, "figures": None, "why": None,
+                 #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1), A VISITOR'S TICKET TOO (served fa90c91c, 2026-11-20:
+                 #: `io:SNDK` offered « Connect to trade » and a Testnet price) — the account's own rule (`_preparation`)
+                 **({"not_traded": True} if coin in off else {})}
         with _lap("render"):
             return asset_page.page(coin, capture=cap, bases=bases, config=columns.default(), origin=o, states={},
                                    history=(), orders=(), trade=None, extra=extra, left=left, hrefs={}, state=state,

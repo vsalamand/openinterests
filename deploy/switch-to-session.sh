@@ -81,7 +81,7 @@ restore_trader() {
 }
 
 check_session() {
-  local bad=0 st code csp me
+  local bad=0 st code csp me app
   for u in "${SESSION_UNITS[@]}" "$SIGNER"; do
     st=$("$SYSTEMCTL" is-active "$u.service" || true); echo "  $u $st"; [ "$st" = active ] || bad=1
   done
@@ -91,10 +91,13 @@ check_session() {
   #: SESSION MODE, ITS SIGN-IN BUILT: the desk answers « who am I » for nobody (409 in « single » mode)
   me=$("$CURL" -s "$APP/api/account/me" || true); echo "  /api/account/me $me"
   case "$me" in *'"address": null'*) ;; *) bad=1 ;; esac
-  #: THE SIGNER'S PAGE, FRAMED BY THE APP'S ORIGIN ONLY
+  #: THE SIGNER'S PAGE, FRAMED BY THE APP'S ORIGIN ONLY — the tunnel's, or the public gate's once applied
+  #: (deploy/public-gate.sh: /etc/openinterests/public.env, read after this switch's file)
+  app=$(grep -h -m1 '^OI_PUBLIC_ORIGIN=' "$ETC/public.env" 2>/dev/null || grep -h -m1 '^OI_PUBLIC_ORIGIN=' "$ETC/session.env")
+  app=${app#OI_PUBLIC_ORIGIN=}
   csp=$("$CURL" -s -D - -o /dev/null "$SIGNER_AT/" | tr -d '\r' | grep -i '^content-security-policy:' || true)
   echo "  signer ${csp:-no policy}"
-  case "$csp" in *"frame-ancestors http://localhost:8787;"*) ;; *) bad=1 ;; esac
+  case "$csp" in *"frame-ancestors $app;"*) ;; *) bad=1 ;; esac
   #: MARKETS FOR ANYONE; AN ACCOUNT'S PAGES ASK FOR THE CONNECTION (401 and the Connect window)
   for p in "markets/:200" "asset/btc/:200" "portfolio/:401" "portfolio/risk/:401" "profile/notifications/:401"; do
     code=$(code_of "$APP/${p%%:*}"); echo "  /${p%%:*} $code"; [ "$code" = "${p##*:}" ] || bad=1
@@ -185,6 +188,8 @@ case "${1:-}" in
     ;;
   rollback)
     [ -f "$BEFORE" ] || refuse "no $BEFORE: this machine was not switched by this script"
+    #: THE PUBLIC GATE SERVES THE SWITCHED PRODUCT ONLY: its own rollback first, or « single » mode would be public
+    [ ! -f "$ETC/public.env" ] || refuse "the public gate is applied: \`bash deploy/public-gate.sh rollback\` first"
     rm -f "$ETC/session.env"
     for u in "${SESSION_UNITS[@]}"; do rm -f "$UNITS_DIR/$u.service.d/oi-session.conf"; done
     for u in "$TRADER" "$WATCH"; do rm -f "$UNITS_DIR/$u.service.d/oi-no-trader.conf"; done
