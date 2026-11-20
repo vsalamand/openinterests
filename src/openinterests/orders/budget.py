@@ -104,23 +104,25 @@ class Budget:
         given back to `answered` (or on its failure) once its answer is counted."""
         held = [MOST.get(b.get("type"), 100 if b.get("type") in PER_20 else 0) if not urgent and _LOW.get() is not None
                 else 0 for b in bodies]
-        self.spend(sum(weight(b) for b in bodies) + sum(held), urgent=urgent)
-        return held
+        at = self.spend(sum(weight(b) for b in bodies) + sum(held), urgent=urgent)
+        return [(h, at) if h else None for h in held]
 
     def action(self, a: dict, *, urgent: bool = False) -> None:
         """A SIGNED ACTION ABOUT TO BE SENT (1 + one per 40 orders): an entry's admitted at the reserve as its reads are
         (Codex adversarial review of f38f1cc0: counted after its checks, an entry's send passed the line)."""
         self.spend(1 + len(a.get("orders") or a.get("cancels") or a.get("modifies") or ()) // 40, urgent=urgent)
 
-    def spend(self, w: int, *, urgent: bool = False) -> None:
+    def spend(self, w: int, *, urgent: bool = False) -> "float | None":
+        """`w` written now; an entry's or a ticket's at the reserve — the instant it is written under returned."""
         if not w:
-            return
+            return None
         room = _LOW.get()
         if not urgent and room is not None:
-            wait = self.pacer.take(w, self.minute - self.reserve - room)
+            at = self.clock()
+            wait = self.pacer.take(w, self.minute - self.reserve - room, at=at)
             if wait is not None:
                 raise Busy(wait)
-            return
+            return at
         try:
             waited = 0.0
             while urgent and waited < EXIT_WAIT_S:
@@ -144,9 +146,20 @@ class Budget:
             import logging
             logging.getLogger(__name__).warning("a read not counted", exc_info=True)
 
-    def answered(self, body: dict, answer, held: int = 0) -> None:
-        """What an answer adds, less what its request held for it (`charge`); a request failed gives back its hold."""
-        self.count(extra(body, answer) - held)
+    def answered(self, body: dict, answer, hold=None) -> None:
+        """What an answer adds, counted now; what its request held for it (`charge`) given back."""
+        self.count(extra(body, answer))
+        self.give_back(hold)
+
+    def give_back(self, hold) -> None:
+        """A HOLD GIVEN BACK UNDER THE INSTANT IT WAS WRITTEN (Codex adversarial review of 95ac611b: given back later, its
+        credit outlived the hold and let entries pass the line): both leave the minute together."""
+        if hold:
+            try:
+                self.pacer.take(-hold[0], 1 << 62, at=hold[1])
+            except OSError:
+                import logging
+                logging.getLogger(__name__).warning("a hold not given back", exc_info=True)
 
     def reader(self, read):
         """`read` (`body → answer`), each request written before it is sent: a page's counted, a ticket's refused at the
@@ -156,7 +169,7 @@ class Budget:
             try:
                 got = read(body)
             except BaseException:
-                self.count(-held)
+                self.give_back(held)
                 raise
             self.answered(body, got, held)
             return got

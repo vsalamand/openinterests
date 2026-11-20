@@ -396,12 +396,12 @@ class Trading:
         if clock is not None:
             clock.step, clock.kind = clock.step if clock.step != "-" else step, clock.kind or kind
 
-    def _info_timed(self, body: dict, held: int = 0) -> tuple:
+    def _info_timed(self, body: dict, held=None) -> tuple:
         start = time.perf_counter()
         try:
             got = self.hl.info(body)
         except BaseException:
-            self.budget.count(-held)                    # what it held for its answer given back (`budget.charge`)
+            self.budget.give_back(held)                 # what it held for its answer given back (`budget.charge`)
             raise
         took = time.perf_counter() - start
         self.budget.answered(body, got, held)
@@ -443,7 +443,7 @@ class Trading:
                 if i in had:
                     took.append(f"{bodies[i]['type']}={'memo' if had[i].done() else 'shared'}")
                 got, dt = (had.get(i) or sent[i]).result() if i in had or i in sent else self._info_timed(bodies[i],
-                                                                                                         held[i])
+                                                                                                         held.get(i))
                 out.append(got)
                 if i not in had:
                     took.append(f"{bodies[i]['type']}={dt * 1000:.0f}")

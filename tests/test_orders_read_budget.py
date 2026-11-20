@@ -254,8 +254,19 @@ def test_an_entry_s_read_is_admitted_with_room_for_the_most_its_answer_adds(s):
     assert window(s) == B.MINUTE - B.RESERVE - 50
     with B.low():
         s.budget.charge([{"type": "clearinghouseState", "user": A}])      # a light read still fits
-    s.budget.answered(fills, [], 100)                                     # an answer short gives its hold back
-    assert window(s) == B.MINUTE - B.RESERVE - 48 - 100
+    assert window(s) == B.MINUTE - B.RESERVE - 48
+
+
+def test_a_hold_given_back_leaves_the_minute_with_its_hold(s):
+    """Codex adversarial review of 95ac611b: a hold given back a second after it was written, as a credit of its own,
+    outlived it by that second — the minute read 800 where 900 had been admitted. Given back under its own instant."""
+    fills = {"type": "userFillsByTime", "user": A, "startTime": 0}
+    with B.low():
+        hold = s.budget.charge([fills])[0]
+    s.clock_.t += 1
+    s.budget.answered(fills, [], hold)
+    s.clock_.t += 59.5                                       # the hold gone from the minute: its credit with it
+    assert window(s) == 0
 
 
 def test_the_weights_are_hyperliquid_s_documented_ones():
