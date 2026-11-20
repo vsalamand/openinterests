@@ -909,6 +909,10 @@ class Trading:
     @staticmethod
     def _listed(listed, coin: str) -> dict:
         #: EACH ORDER'S ROLE, PRICE AND SIZE (lot L4): a trigger's price its trigger, a limit's its limit
+        #: A LIST OF ORDERS EACH NAMING ITS MARKET AND ITS ID, ELSE UNREAD (Codex adversarial review of 29789a01: `{}`,
+        #: `""` or `[{}]` read as « no order resting » retired a live limit's record)
+        if not isinstance(listed, list) or not all(isinstance(o, dict) and o.get("coin") and "oid" in o for o in listed):
+            raise TypeError("frontendOpenOrders malformed")
         return {int(o["oid"]): {"cloid": o.get("cloid"), "pos": bool(o.get("isPositionTpsl")), "sl": _stop(o),
                                 "tp": _tp(o), "sz": str(o.get("sz")),
                                 "px": str(o["triggerPx"] if o.get("isTrigger") else o.get("limitPx"))}

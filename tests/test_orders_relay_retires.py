@@ -217,3 +217,15 @@ def test_the_journal_still_never_retires_a_limit(limit):
     placed(limit)
     rec = own(limit).opened("AVAX")
     assert own(limit).retire("AVAX", at=rec["at"], cloid=rec["cloid"]) is False
+
+
+@pytest.mark.parametrize("answer", [{}, "", [{}]])
+def test_a_malformed_list_of_orders_is_unread_never_no_order(limit, answer):
+    """Codex adversarial review of 29789a01: a limit resting, its orders answered `{}`, `""` or `[{}]` — never « no
+    order resting »: the record kept, the gesture unavailable."""
+    placed(limit)
+    info = limit.hl_.info
+    limit.hl_.info = lambda b: answer if b["type"] == "frontendOpenOrders" else info(b)
+    status, _ = run(limit, "cancel")
+    assert status != 200 and own(limit).opened("AVAX") is not None
+    assert len(limit.hl_.resting) == 3
