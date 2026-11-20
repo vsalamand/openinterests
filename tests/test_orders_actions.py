@@ -267,10 +267,12 @@ def test_the_wiring_guard_sees_every_form_of_import():
 #: service's hourly journal pass (`orders.journal`, read only, its own test of imports); Testnet switch, lot P2: a
 #: session's Portfolio, Journal and asset History reading the account's journal and trading state (`orders.journal`,
 #: `orders.state`, read only — no builder), rendered by the decisions service; Testnet switch, the signer's page on the
-#: VPS (`scripts/machine/signer_server.py`): it serves the two committed files of `orders.signer` — no builder, no key
+#: VPS (`scripts/machine/signer_server.py`): it serves the two committed files of `orders.signer` — no builder, no key;
+#: the simulated load (`scripts/load/serve.py`, mandate §11.3.4): the Mac's Testnet scene behind the bench's guard, its
+#: Hyperliquid the fake on loopback — no key, nothing beyond loopback
 WIRED = {"openinterests.app.web_decide", "scripts.wallet.serve_local",
          "openinterests.research.machine.l4.service", "openinterests.app.pages",
-         "openinterests.app.portfolio_page", "scripts.machine.signer_server"}
+         "openinterests.app.portfolio_page", "scripts.machine.signer_server", "scripts.load.serve"}
 
 
 def test_the_builders_are_wired_to_the_desk_s_routes_only():
