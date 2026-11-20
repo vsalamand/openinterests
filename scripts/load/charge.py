@@ -171,11 +171,23 @@ class Run:
         p.stdout.readline()
         self.procs["fake"] = p
 
+    #: THE SERVICE'S READ BUDGET (`orders.budget`) LIFTED WHILE THE BENCH SETS UP — the accounts onboarded, the positions
+    #: opened —, Hyperliquid's real minute from the moment the fake applies it (`real_budget`)
+    read_minute = 10 ** 9
+
+    def real_budget(self) -> float:
+        """The service started again on its disk with its read budget at Hyperliquid's minute."""
+        self.read_minute = 0
+        self.procs["service"].terminate()
+        self.procs["service"].wait()
+        return self.start_service(keep=True)
+
     def start_service(self, keep=False) -> float:
         t0 = time.perf_counter()
         err = open(self.out / ("service.err" if not keep else f"service-{int(time.time())}.err"), "w")
         p = subprocess.Popen([*self.vps, str(HERE / "serve.py"), "--data", str(self.data), "--api", str(self.api),
-                              "--fake", str(self.fake_port), "--crypto", self.o.crypto] + (["--keep"] if keep else []),
+                              "--fake", str(self.fake_port), "--crypto", self.o.crypto] + (["--keep"] if keep else [])
+                             + (["--read-minute", str(self.read_minute)] if self.read_minute else []),
                              stdout=subprocess.PIPE, stderr=err, text=True)
         line = p.stdout.readline()
         if not line.startswith("ready"):
@@ -706,11 +718,15 @@ def main(argv=None) -> int:
         #: minute — it is measured (`weights`, `onboard`), not capped
         #: `--cap-after open`: the positions opened first, then the cap — the burst's closes and protections meet it
         if o.cap_after == "onboard":
+            if o.ip_budget <= 1200:
+                r.scenes["real_budget_restart_s"] = r.real_budget()
             r._sim("/sim/budget", {"ip_budget": o.ip_budget})
         r.faults(**json.loads(o.faults))
         r.settle()
         r.scene("open", r.open_positions)
         if o.cap_after == "open":
+            if o.ip_budget <= 1200:
+                r.scenes["real_budget_restart_s"] = r.real_budget()
             r._sim("/sim/budget", {"ip_budget": o.ip_budget})
         r.settle()
         r.scene("burst", r.burst)
@@ -720,6 +736,7 @@ def main(argv=None) -> int:
             r.scene("slow", r.slow)
             r.scene("silent", r.silent)
         r.faults(partial_rate=0.0, error_rate=0.0, uncertain_rate=0.0)
+        r.settle()
         r.scene("restart", r.restart)
         if o.disk_mb:
             r.scene("disk", r.disk)

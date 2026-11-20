@@ -64,6 +64,8 @@ def main(argv=None) -> int:
     a.add_argument("--signer", type=int, default=8785)
     a.add_argument("--crypto", default="real", choices=("real", "table"))
     a.add_argument("--keep", action="store_true")
+    a.add_argument("--read-minute", type=int, default=0,
+                   help="the service's read budget's minute (`orders.budget.MINUTE`), lifted while the bench sets up")
     o = a.parse_args(argv)
     data = Path(o.data).resolve()
     data.mkdir(parents=True, exist_ok=True)
@@ -78,6 +80,9 @@ def main(argv=None) -> int:
                         filename=str(data / "service.log"))
     import serve_local as SL
     from openinterests.app import web_decide as W
+    if o.read_minute:
+        from openinterests.orders import budget
+        budget.MINUTE = o.read_minute
     from openinterests.orders import relay
     SL.refuse_machine()
     t0 = time.perf_counter()
