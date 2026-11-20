@@ -93,6 +93,21 @@ dans le GO borné du 2026-11-18 (comptes D1 et D2, 20 $ par ordre, 150 ordres, j
   du chemin des ordres passent plusieurs têtes au fil des revues adverses (#1445 : douze passes Codex) ; les branches
   en retard sur `main` refont leur CI à la fusion ; les PR retenues pour une validation d'écran.
 
+**Ce que ces chiffres changent dès cette semaine** (`docs/LIVRAISON.md`, « DORA » : une dégradation fait corriger le
+processus, jamais affaiblir une protection) :
+- **Une série de revue adverse se pousse une fois** : les corrections de chaque passe Codex sont testées en local et
+  poussées ensemble à la fin de la série, pas après chaque passe (le 2026-11-20, #1445 : quatre têtes poussées en
+  quelques heures, trois CI annulées).
+- **Un écran se valide avant que sa PR s'ouvre** : la page de validation d'abord, la PR ouverte avec les mots de
+  Vincent déjà nommés (#1448 : retenue, puis passée derrière #1447, trois CI pour un changement d'affichage).
+- **Aucune poussée sans le code de sortie des tests lu** : un filtre de sortie a laissé partir une tête rouge le
+  2026-11-20 (règle déjà écrite, appliquée de travers).
+- **Le délai se lit en deux populations** : les PR qui attendent une ratification de Vincent (chemin des ordres,
+  `deploy/`, écrans validés) et les autres. Le 90e percentile de 10,8 h mêle les deux (#1444 : 605 min, en attente de
+  ratification par conception) ; `scripts/dora_week.py` les séparera, pour juger la cible des 4 h sur les changements
+  sans capital seulement.
+- Relu à la DORA suivante : le taux de reprise doit redescendre sous 45 % sans que le délai médian dépasse une heure.
+
 ## 3 · Pourquoi cette étape
 
 Vincent veut ouvrir la bêta sur Mainnet : l'app partagée, chacun signant ses ordres, Hyperliquid les tenant. Objectif
