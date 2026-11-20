@@ -1894,7 +1894,10 @@ class Desk:
             candles = chart.load_candles(root, coin)
         #: A PREPARATION'S PLACE, nobody's: the ticket a page opens on, its figures unread
         state = {"coin": coin, "panel": "prepare", "draft": {"coin": coin, "direction": "long", "kind": "market"},
-                 "rev": 0, "now": None, "figures": None, "why": None}
+                 "rev": 0, "now": None, "figures": None, "why": None,
+                 #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1), A VISITOR'S TICKET TOO (served fa90c91c, 2026-11-20:
+                 #: `io:SNDK` offered « Connect to trade » and a Testnet price) — the account's own rule (`_preparation`)
+                 **({"not_traded": True} if coin in off else {})}
         with _lap("render"):
             return asset_page.page(coin, capture=cap, bases=bases, config=columns.default(), origin=o, states={},
                                    history=(), orders=(), trade=None, extra=extra, left=left, hrefs={}, state=state,
