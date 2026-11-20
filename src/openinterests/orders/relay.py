@@ -898,7 +898,10 @@ class Trading:
         return (D(str(levels[0][0]["px"])) + D(str(levels[1][0]["px"]))) / 2
 
     def _facts_of(self, market: dict, asset: int, coin: str, account_state, book) -> dict:
-        held, mid = account_state.get("assetPositions") or (), self._mid(book)
+        #: ITS POSITIONS NAMED, ELSE UNREAD (Codex adversarial review of 581910da: an answer without them read as flat)
+        held, mid = account_state["assetPositions"], self._mid(book)
+        if not isinstance(held, list):
+            raise TypeError("clearinghouseState without its positions")
         pos = next((r["position"] for r in held if r["position"]["coin"] == coin), None) or {"szi": 0, "entryPx": 0}
         return {"asset": asset, "szd": int(market.get("szDecimals", 0)), "position": D(str(pos["szi"])),
                 "entry": D(str(pos.get("entryPx") or 0)), "top": int(market.get("maxLeverage") or 0), "mark": mid}
@@ -906,6 +909,10 @@ class Trading:
     @staticmethod
     def _listed(listed, coin: str) -> dict:
         #: EACH ORDER'S ROLE, PRICE AND SIZE (lot L4): a trigger's price its trigger, a limit's its limit
+        #: A LIST OF ORDERS EACH NAMING ITS MARKET AND ITS ID, ELSE UNREAD (Codex adversarial review of 29789a01: `{}`,
+        #: `""` or `[{}]` read as « no order resting » retired a live limit's record)
+        if not isinstance(listed, list) or not all(isinstance(o, dict) and o.get("coin") and "oid" in o for o in listed):
+            raise TypeError("frontendOpenOrders malformed")
         return {int(o["oid"]): {"cloid": o.get("cloid"), "pos": bool(o.get("isPositionTpsl")), "sl": _stop(o),
                                 "tp": _tp(o), "sz": str(o.get("sz")),
                                 "px": str(o["triggerPx"] if o.get("isTrigger") else o.get("limitPx"))}
@@ -1062,6 +1069,8 @@ class Trading:
         with self._tagged("facts"):
             f = self._facts(account, coin)
         rec = own.opened(coin) or {}
+        if rec:
+            f = self._retire_if_gone(account, coin, rec, f, own)
         rest = rec if rec.get("gtc") and rec["cloids"]["entry"] in {o["cloid"] for o in f["listed"].values()} else None
         if gesture == "close":
             if not f["position"]:
@@ -1107,6 +1116,25 @@ class Trading:
             seq = S.entry(dict(plan, coin=coin), now)
         seq = dict(seq, gid=gid)
         return (seq, "") if own.begin(seq, now) else (None, ONE_AT_A_TIME)
+
+    def _retire_if_gone(self, account, coin, rec, f, own):
+        """THE RECORD OF A TRADE GONE WHILE ITS USER WAS AWAY, RETIRED AT THE NEXT GESTURE ON ITS MARKET (lot L4; Fable's
+        plan of 2026-11-20, B-2: a limit cancelled elsewhere, filled then stopped page closed — what the journal's fills
+        cannot prove left the book): its position read flat, NO ORDER resting on its market (Codex adversarial review of
+        581910da: a Market's record never named its Target — one trade a market, any order there may be its own), then
+        its position read flat AGAIN, after its orders — a limit filled between the two reads is never taken for gone —,
+        and its orders read again, none (Codex adversarial review of b6fd37be: the gesture's own reads all made before
+        anything is retired). Read here, never from a browser's reads (`shown`); a read failed or malformed raises —
+        UNKNOWN is never FLAT. Returns the facts the gesture is judged on — the latest read, never the flat one read
+        before it. Retired, the record changes nothing the gesture decides: nothing rests, nothing is held."""
+        if f["position"] or getattr(self._tl, "shown", None) is not None or f["listed"]:
+            return f
+        self._forget()                                  # its position read again, after its orders: never the memo's
+        with self._tagged("facts"):
+            again = self._facts(account, coin)
+            if not again["position"] and not again["listed"]:
+                own.retire_as_read(coin, rec)
+        return again
 
     @staticmethod
     def _set_stop(f, coin, typed_px, now) -> tuple:

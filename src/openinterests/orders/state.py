@@ -166,6 +166,20 @@ class State:
             self._save(doc)
             return True
 
+    def retire_as_read(self, coin: str, record: dict) -> bool:
+        """THE RECORD OF A TRADE HYPERLIQUID NO LONGER HOLDS, RETIRED BY THE RELAY (lot L4; Fable's plan of 2026-11-20,
+        B-2: at the next gesture on its market, its position read flat and none of its orders resting, read fresh) — a
+        limit's too, which only such a read proves gone from the book. Only `record` itself, as the relay read it — a
+        record written since, never —, never while a sequence runs on the market. True when retired."""
+        with _LOCK:
+            doc = self._load()
+            kept = doc.get("opened") or {}
+            if not record or kept.get(coin) != record or (doc.get("sequence") or {}).get("coin") == coin:
+                return False
+            kept.pop(coin)
+            self._save(doc)
+            return True
+
     def set_opened(self, coin: str, record: "dict | None") -> None:
         with _LOCK:
             doc = self._load()

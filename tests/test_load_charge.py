@@ -132,6 +132,27 @@ def test_nobody_there_a_limit_fills_then_its_stop_triggers(tmp_path):
         "Open Long", "Close Long"]
 
 
+def test_a_limit_s_attached_target_left_without_a_position_is_cancelled_as_hyperliquid_does(tmp_path):
+    """Hyperliquid's `reduceOnlyCanceled`: a reduce-only order that would no longer reduce a position is cancelled — the
+    limit's attached Target, once its stop closed the position, never left resting (lot L4, B-2 bench, 2026-11-20)."""
+    ex = _ex(tmp_path)
+    _approve(ex)
+    n = int(time.time() * 1000)
+    stop = {"type": "order", "grouping": "positionTpsl", "orders": [
+        {"a": 0, "b": False, "p": "9", "s": "0", "r": True, "t": {"trigger": {"isMarket": True, "triggerPx": "10",
+                                                                             "tpsl": "sl"}}}]}
+    _send(ex, stop, nonce=n)
+    limit = {"type": "order", "grouping": "normalTpsl", "orders": [
+        {"a": 0, "b": True, "p": "10.3", "s": "5", "r": False, "t": {"limit": {"tif": "Gtc"}}, "c": "0x" + "a" * 32},
+        {"a": 0, "b": False, "p": "12", "s": "5", "r": True, "t": {"trigger": {"isMarket": True, "triggerPx": "12",
+                                                                              "tpsl": "tp"}}, "c": "0x" + "b" * 32}]}
+    _send(ex, limit, nonce=n + 1)
+    assert ex.tick("AVAX", "10.29") == 1 and "0x" + "b" * 32 in ex.truth(A)["orders"]      # filled: its Target active
+    assert ex.tick("AVAX", "9.95") == 1 and ex.truth(A) == {"positions": {}, "orders": []}
+    got = ex.info({"type": "orderStatus", "user": A, "oid": "0x" + "b" * 32})[0]
+    assert got["order"]["status"] == "reduceOnlyCanceled"
+
+
 def test_the_table_signatures_of_the_simulated_browser_are_the_fake_s(tmp_path):
     b = clients.Browser(3, api=1, origin="http://localhost:1", signer="http://localhost:2", fake=3, crypto="table",
                         timings=clients.Timings())
