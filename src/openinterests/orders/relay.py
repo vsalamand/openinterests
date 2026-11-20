@@ -348,13 +348,16 @@ class Trading:
             self._tl.memo = outer
 
     @contextlib.contextmanager
-    def shown(self, account: str, reads, *, fill: bool = False):
+    def shown(self, account: str, reads, *, fill: bool = False, kept: "dict | None" = None, once=()):
         """A VIEW OF THE SESSION'S ACCOUNT FROM ITS BROWSER'S READS (lot L5; mandate §4.3: its live state read by its page
         at Hyperliquid, given here for that display only): within, a read naming the account is the one the page gave —
         never made here —; one not given is named (`wanted`) and raises `Wanted`. Each given must be `[body, answer]`, of a
         kind a view reads, naming the session's account exactly — else ValueError, nothing drawn. Kept for its page's
         next display only (`given`), never a gesture's: a gesture reads Hyperliquid itself. `fill`: one not given is read
-        here (a ticket drawn after a change, from what its page last gave, `Desk._answer_view`)."""
+        here (a ticket drawn after a change, from what its page last gave, `Desk._answer_view`). `kept`: reads its page
+        gave lately (`given`), served for the bodies it does not give now — never named among those it used, so that its
+        next view does not make them again (the browser's reads of 2026-11-20: a figure that needs them once a minute,
+        not every 5 s); `once`: the kinds never named among those used, read only when asked (`want`)."""
         if reads is not None and not (isinstance(reads, list) and len(reads) <= MAX_SHOWN):
             raise NotShown("reads")
         given = {}
@@ -364,27 +367,40 @@ class Trading:
                 raise NotShown("read")
             given[json.dumps(pair[0], sort_keys=True)] = pair[1]
         outer = getattr(self._tl, "shown", None)
-        self._tl.shown = got = {"account": account, "given": given, "wanted": [], "used": [], "fill": fill}
+        self._tl.shown = got = {"account": account, "given": given, "wanted": [], "used": [], "fill": fill,
+                                "kept": kept or {}, "once": set(once)}
         try:
             yield got
             if given and not fill:
                 with self._lock:
                     now = self._ms()
-                    for k in [k for k, (at, _g) in self._given.items() if now - at > GIVEN_MS]:
-                        del self._given[k]
-                    self._given[account] = (now, given)
+                    for a in [a for a, rows in self._given.items() if all(now - at > GIVEN_MS for at, _v in rows.values())]:
+                        del self._given[a]
+                    self._given.setdefault(account, {}).update((k, (now, v)) for k, v in given.items())
         finally:
             self._tl.shown = outer
 
-    def given(self, account: str) -> list:
-        """WHAT THE ACCOUNT'S PAGE LAST GAVE OF ITS READS (`shown`), within GIVEN_MS and no send of it since — for a ticket
-        drawn after a change (mandate §4.3: the account's live state its browser's; the weights of 2026-11-20: 232 units
-        of each ticket read by the server), never for a gesture."""
+    def given(self, account: str, kind: "str | None" = None) -> dict:
+        """WHAT THE ACCOUNT'S PAGE LATELY GAVE OF ITS READS (`shown`), each within GIVEN_MS and no send of it since — `kind`
+        alone if named — for a ticket drawn after a change, its banner, a figure read once a minute (mandate §4.3: the
+        account's live state its browser's; the weights of 2026-11-20: 232 units of each ticket read by the server),
+        never for a gesture."""
+        now = self._ms()
         with self._lock:
-            kept = self._given.get(account)
-        if not kept or self._ms() - kept[0] > GIVEN_MS:
-            return []
-        return [[json.loads(k), v] for k, v in kept[1].items()]
+            rows = dict(self._given.get(account) or {})
+        return {k: v for k, (at, v) in rows.items() if now - at <= GIVEN_MS and (kind is None or f'"type": "{kind}"' in k)}
+
+    def stale(self, body: dict) -> bool:
+        """A read of the request's view served from what its page gave lately (`kept`), not given now."""
+        shown, key = getattr(self._tl, "shown", None), json.dumps(body, sort_keys=True)
+        return shown is not None and key not in shown["given"] and key in shown["kept"]
+
+    def want(self, body: dict) -> None:
+        """A read the view needs fresh from its page (`shown`): named to it, `Wanted`."""
+        shown = getattr(self._tl, "shown", None)
+        if shown is not None:
+            shown["wanted"] += [] if body in shown["wanted"] else [body]
+            raise Wanted(body["type"])
 
     def said(self, got: dict, out: dict) -> dict:
         """A view of its browser's reads (`shown`): the reads still to make and where, else `out` and the reads it used —
@@ -462,7 +478,8 @@ class Trading:
         if shown is not None:
             #: A VIEW'S READ OF ITS ACCOUNT: the browser's (`shown`), else named to it — never made here
             ours = [i for i in range(len(keys)) if bodies[i].get("user") == shown["account"]]
-            lost = [bodies[i] for i in ours if i not in had and i not in same and keys[i] not in shown["given"]]
+            lost = [bodies[i] for i in ours if i not in had and i not in same and keys[i] not in shown["given"]
+                    and keys[i] not in shown["kept"]]
             if lost and not shown["fill"]:
                 for b in lost:
                     shown["wanted"] += [] if b in shown["wanted"] else [b]
@@ -470,10 +487,12 @@ class Trading:
             for i in ours:
                 if bodies[i] in lost:
                     continue                            # `fill`: read here
-                shown["used"] += [bodies[i]] if bodies[i] not in shown["used"] else []
+                given = keys[i] in shown["given"]
+                if given and bodies[i]["type"] not in shown["once"]:
+                    shown["used"] += [bodies[i]] if bodies[i] not in shown["used"] else []
                 if i not in had and i not in same:
                     had[i] = Future()
-                    had[i].set_result((shown["given"][keys[i]], 0.0))
+                    had[i].set_result(((shown["given"] if given else shown["kept"])[keys[i]], 0.0))
         miss = [i for i in range(len(keys)) if i not in had and i not in same]
         held = dict(zip(miss, self.budget.charge([bodies[i] for i in miss], urgent=urgent)))
         sent = {i: _READS.submit(self._info_timed, bodies[i], held[i]) for i in miss} if len(miss) > 1 or memo is not None \
@@ -510,8 +529,10 @@ class Trading:
         key = json.dumps(body, sort_keys=True)
         shown = getattr(self._tl, "shown", None)
         if shown is not None and body.get("user") == shown["account"] and key in shown["given"]:
-            shown["used"] += [body] if body not in shown["used"] else []
+            shown["used"] += [body] if body not in shown["used"] and body["type"] not in shown["once"] else []
             return shown["given"][key]
+        if shown is not None and body.get("user") == shown["account"] and key in shown["kept"]:
+            return shown["kept"][key]
         memo = getattr(self._tl, "memo", None)
         try:                                            # answered already, never waited for (Codex re-pass on d87fc19e)
             return memo[key].result()[0] if memo is not None and key in memo and memo[key].done() else None
@@ -647,7 +668,9 @@ class Trading:
             #: by its browser (lot L5, `shown`)
             if not self.enabled(account):
                 return 200, {"coins": []}, []
-            with self.shown(account, body.get("reads")) as got:
+            #: FROM WHAT ITS PAGE LATELY GAVE (`given`; the browser's reads of 2026-11-20: the banner computed twice a
+            #: minute beside the view's own) — only what it did not, asked of it
+            with self.shown(account, body.get("reads"), kept=self.given(account)) as got:
                 try:
                     out = {"coins": self.unprotected(account)}
                 except Wanted:
@@ -1022,7 +1045,9 @@ class Trading:
         if gesture == "close":
             if not f["position"]:
                 return None, "Nothing to close"
-            seq = S.close(coin, now, rest=rest)
+            #: THE POSITION ITS PRESS CONFIRMED, KEPT WITH THE GESTURE (Codex adversarial review of 00fa9b00): every step
+            #: sized on what remains of it, never on another (`_next`)
+            seq = dict(S.close(coin, now, rest=rest), confirmed=[f"{f['position']}", f"{f['entry']}"])
         elif gesture == "cancel":
             if rest is None:
                 return None, "Nothing to cancel"
@@ -1254,6 +1279,8 @@ class Trading:
         new, say = S.ready(seq, f)
         if new is None:
             return self._put(own, None, seq, say, f)
+        if new["step"] == S.CLOSE and not S.remains(new, f):
+            return self._put(own, None, seq, S.POSITION_CHANGED, f)
         made, new = S.action(new, f, expires_after=now + LIFE_MS)
         self._step_named(new["step"], new["kind"])
         ident = secrets.token_hex(16)
@@ -1380,8 +1407,9 @@ class Trading:
         was sized on, side and size (`clearinghouseState`) — flat, "Changed.": the next step decided on that read
         (« Closed », its leftovers removed); another, `POSITION_CHANGED`. A STOP MOVED: the position as confirmed, and
         its stop still resting at the trigger and size confirmed (`orderStatus` by its id) — else `STOP_CHANGED`. ITS
-        ENTRY PRICE TOO (the architecture review of 2026-11-20, §6: the same read): a position closed and opened again the
-        same side and size is seen by it. LIMIT: one opened again at the very same price is not."""
+        ENTRY PRICE TOO (the architecture review of 2026-11-20, §6: the same read): it tells apart a position closed and
+        opened again elsewhere at another price — it never proves the same position: the same side, size and entry price
+        are indistinguishable, and such a one is acted on (a close stays reduce-only)."""
         held, entry = self._position(account, p["coin"])
         if p["step"] == S.CLOSE:
             w = p["action"]["orders"][0]

@@ -197,7 +197,10 @@ def test_the_positions_without_a_stop_are_named(s):
         return status, {"coins": got["coins"]}
     s.reads_.clear()
     assert banner() == (200, {"coins": []})
+    #: AGAIN WITHIN GIVEN_MS: FROM WHAT ITS PAGE GAVE (the browser's reads of 2026-11-20), nothing read by it again
+    assert call(s, RL.NOSTOP_PATH, method="GET")[:2] == (200, {"coins": [], "used": []}) and s.reads_ == []
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")
+    s.clock_.t += RL.GIVEN_MS / 1000 + 1
     assert banner() == (200, {"coins": ["AVAX"]})
     assert call(s, RL.NOSTOP_PATH, method="GET", who="B")[:2] == (200, {"coins": []})   # no trading: nothing read
     assert call(s, RL.NOSTOP_PATH, method="GET", who="nobody")[0] == 401

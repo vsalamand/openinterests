@@ -92,8 +92,9 @@ def test_each_checkpoint_of_a_stop_moved_reads_its_position_and_its_stop_by_its_
 
 
 @pytest.mark.parametrize("when", WHEN)
-def test_a_position_closed_and_opened_again_the_same_side_and_size_is_seen_by_its_entry_price(s, when):
-    """The architecture review of 2026-11-20 (§6): its entry price, in the same read, tells it from the one confirmed."""
+def test_a_position_closed_and_opened_again_at_another_entry_price_is_told_apart(s, when):
+    """The architecture review of 2026-11-20 (§6): its entry price, in the same read, tells it apart from the one
+    confirmed when it differs — a better detection, never a proof of identity (next test)."""
     held(s)
     x = call(s, RL.PREPARE_PATH, CLOSE)[1]
     if when == WHEN[0]:
@@ -109,8 +110,9 @@ def test_a_position_closed_and_opened_again_the_same_side_and_size_is_seen_by_it
 
 
 def test_limit_a_position_opened_again_at_the_very_same_price_side_and_size_is_not_seen(s):
-    """WHAT STAYS UNDETECTABLE: no read tells a position closed and opened again at the same entry price, side and size
-    from the one confirmed — it is closed, reduce-only: never more sold than what is held."""
+    """WHAT STAYS UNDETECTABLE (Vincent, 2026-11-20: never said detected): no read tells a position closed and opened
+    again elsewhere at the same side, size and entry price from the one confirmed — it is closed, reduce-only: never more
+    sold than what is held."""
     held(s)
     x = call(s, RL.PREPARE_PATH, CLOSE)[1]
     assert fetch(s, x["id"])[0] == 200                      # closed and opened again: nothing a read tells apart

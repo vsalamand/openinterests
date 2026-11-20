@@ -250,6 +250,19 @@ def ready(seq: dict, f: dict) -> tuple:
             return None, say
 
 
+def remains(seq: dict, f: dict) -> bool:
+    """A CLOSE'S STEP ACTS ON WHAT REMAINS OF THE POSITION ITS PRESS CONFIRMED (Codex adversarial review of 00fa9b00):
+    the same side, no larger, at the same entry price — never one opened since, larger or on the other side or at another
+    price. Not proved the same: one closed and opened again elsewhere, the same side and entry price, no larger, is not
+    told apart (no read names a position's identity). A close over a limit's rest: what the rest fills is its own — not
+    judged (its record's). A sequence begun before this: not judged."""
+    c = seq.get("confirmed")
+    if not c or seq["cloids"].get("rest"):
+        return True
+    held, was, entry = f["position"], D(c[0]), D(c[1])
+    return bool(held) and (held > 0) == (was > 0) and abs(held) <= abs(was) and f["entry"] == entry
+
+
 def moving_stop(seq: dict) -> bool:
     """« Move stop » (lot L4), begun with what its press confirmed (`relay._manage`: the position, the stop's id, trigger
     and size)."""

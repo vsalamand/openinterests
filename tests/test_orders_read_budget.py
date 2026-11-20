@@ -347,3 +347,34 @@ def test_a_page_s_read_holds_what_its_answer_may_add_in_the_pages_share_never_ou
     b.answered(body, [{}] * 2000, hold)                      # 100 added, the hold given back
     rows = _json.loads((tmp_path / "reads" / "window.json").read_text())
     assert sum(r[1] for r in rows if r[2] == "pages") == 20 + 100 and sum(r[1] for r in rows if r[2] != "pages") == 0
+
+
+@pytest.mark.parametrize("path", ("a 429 waited out", "its signer's fetch"))
+def test_a_close_that_found_the_position_flat_never_closes_another_opened_after(s, path):
+    """Codex adversarial review of 00fa9b00: found flat (« Changed. », decided on what is held next), a position opened
+    again before that was a new close's to size — never confirmed. The position its press confirmed is kept with the
+    gesture: another one — larger, the other side, at another entry price — is never closed by it."""
+    holding(s)
+    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
+    if path == "a 429 waited out":
+        assert fetch(s, x["id"])[0] == 200
+        real = s.hl_.exchange
+
+        def full(payload):
+            raise B.RateLimited(1)
+        s.hl_.exchange = full
+
+        def wait(dt):
+            s.clock_.t += dt
+            s.hl_.position = D(0)                           # closed elsewhere during the wait
+        s.sleep = wait
+        assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] >= 0
+        s.hl_.exchange = real
+        s.hl_.position, s.hl_.entry = D("3"), D("10.8")      # then opened again elsewhere
+        s.clock_.t += 27
+    else:
+        s.hl_.position = D(0)                               # closed elsewhere
+        assert fetch(s, x["id"])[0] == 404
+        s.hl_.position, s.hl_.entry = D("3"), D("10.8")      # then opened again elsewhere
+    assert call(s, RL.PREPARE_PATH, CLOSE)[:2] == (200, {"done": True, "say": "Position changed - confirm again"})
+    assert s.hl_.position == D("3") and s.hl_.sent == []

@@ -156,3 +156,69 @@ def test_a_display_read_past_the_line_keeps_what_was_last_read(tmp_path, monkeyp
     with svc.display_reads():                               # the same read for anything but a page: made
         svc._prix_testnet("AVAX")
     assert asked == ["metaAndAssetCtxs"]
+
+
+def _held_position(s):
+    """A position held, its record as « Place order » writes it, its entry's fill at Hyperliquid."""
+    from decimal import Decimal as D
+    from openinterests.orders import relay as RL, sequences as SQ, state as ST
+    s.hl.position, s.hl.entry, s.hl.mid = D("2"), D("10.2"), D("10.5")
+    s.hl.resting = {1: {"c": "0x" + "a1" * 16, "tpsl": "sl", "px": "10", "b": False}}
+    at = s.desk.trading._ms() - 60_000
+    record = RL.opened_record(SQ.entry({"coin": "AVAX", "long": True, "qty": "2", "limit": "10.6", "stop": "10",
+                                        "target": "12", "leverage": 3, "quote": "q"}, at))
+    ST.State(s.root, ACCOUNT, "testnet").set_opened("AVAX", record)
+    s.hl.fills = [{"coin": "AVAX", "px": "10.2", "sz": "2", "side": "B", "time": at + 1_000, "startPosition": "0.0",
+                   "oid": 3, "fee": "0.0092", "tid": 3, "cloid": record["cloid"], "feeToken": "USDC", "crossed": True,
+                   "hash": "0x" + "0" * 64}]
+
+
+def _page(s):
+    """The page's loop as `ui.oiOwnRead` plays it: the reads its last answer used made first, then those named."""
+    used, n = list(getattr(s, "used_", [])), 0
+    reads = [[b, s.hl.info(b)] for b in used]
+    while True:
+        out = _as_b(s, s.desk.shown_view, "AVAX", reads=reads, held=True)
+        if "reads" not in out:
+            s.used_ = out["used"]
+            return out, [b["type"] for b, _ in reads]
+        n += 1
+        assert n <= 3
+        reads += [[b, s.hl.info(b)] for b in out["reads"]]
+
+
+def test_a_live_position_s_page_reads_its_fills_once_a_minute_not_at_every_view(tmp_path, monkeypatch, sdk_types):
+    """The browser's reads of 2026-11-20 (the architecture review, G4): a live position's view every 5 s read its fills
+    each time (20 units) for its fees so far. Served from what its page gave within GIVEN_MS; read again past it, or once
+    they no longer add up to the position held."""
+    from decimal import Decimal as D
+    from openinterests.orders import relay as RL
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _held_position(s)
+    first, read = _page(s)
+    assert "userFillsByTime" in read and "−$0.01" in first["panel"]
+    again, read = _page(s)
+    assert "userFillsByTime" not in read and again["panel"] == first["panel"]
+    s.hl.position = D("3")                                  # added to: its fills of earlier no longer add up
+    s.hl.fills.append(dict(s.hl.fills[0], sz="1", startPosition="2.0", tid=4, oid=4, time=s.hl.fills[0]["time"] + 1,
+                           cloid=None))
+    _out, read = _page(s)
+    assert "userFillsByTime" in read
+    s.tn.sc.t += RL.GIVEN_MS / 1000 + 1
+    _out, read = _page(s)
+    assert "userFillsByTime" in read                        # past GIVEN_MS: read again
+
+
+def test_the_stops_after_read_orders_only_where_a_position_is_held(tmp_path, monkeypatch, sdk_types):
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _as_b(s, s.desk.prepare, "AVAX", TICKET)
+    _browser(s)
+    asked = []
+    for _ in range(4):
+        out = _as_b(s, s.desk.shown_view, "AVAX", reads=asked)
+        if "reads" not in out:
+            break
+        asked += [[b, s.hl.info(b)] for b in out["reads"]]
+    assert not [b for b, _ in asked if b["type"] == "frontendOpenOrders" and b.get("dex")]   # flat on xyz: never its orders
