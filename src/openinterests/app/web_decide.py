@@ -188,6 +188,9 @@ ACCOUNT_PAGE_PATH = "/api/page/account"
 #: THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 1): its chip, its risk steps, Markets' setting and words, its ideas
 #: taken, its follows, its own strategies — one request, the files the minute's render reads, no network read
 PART_PATH = "/api/account/part"
+#: A PAGE'S ROUTES, THE SERVER'S READS OUTSIDE ANY GESTURE (Vincent's objection to #1445, O1): within the pages' share of
+#: the minute (`orders.budget.background`), never the entries' nor the exits'
+PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, "/api/orders/nostop")
 #: EVERY PRESS ON A PLAN'S PAGE, AT /api/<press>
 PRESSES = (*GESTURES, AGAIN_GESTURE, *CLOSE_GESTURES, *MOVE_GESTURES, CANCEL_GESTURE, DISMISS_GESTURE, *ENTRY_GESTURES)
 
@@ -467,9 +470,23 @@ def stops_after(desk, f, q) -> str:
     from openinterests.orders import sizing
     from openinterests.app.market_page import money
     mine = mv.this_trade(short=sizing.is_short(f), qty=q["qty"], limit=q["limit_px"], stop=q.get("stop") or f["initial_stop"])
+    post = desk.service._testnet_info
+    if getattr(desk, "_signed", lambda: False)():
+        #: A SIGNED ACCOUNT'S BOOK, READ AS ITS VIEW READS IT (mandate §4.3; the weights of 2026-11-20: 44 units of each
+        #: ticket read by the server): by its browser (`Trading.shown`), each body once beside the view's own, here, in
+        #: the request's thread — `trades.book` reads in threads of its own
+        #: ITS ORDERS ONLY WHERE A POSITION IS HELD (the browser's reads of 2026-11-20): a stop protects a position
+        account = desk._account()
+        states = [{"type": "clearinghouseState", "user": account, **({"dex": d} if d else {})}
+                  for d in sorted(set(trades.DEXES) | {trades._dex(f["instrument"])})]
+        got = dict(zip((json.dumps(b, sort_keys=True) for b in states), desk.trading._read(states)()))
+        held = [dict(b, type="frontendOpenOrders") for b in states
+                if any(Decimal(str(r["position"].get("szi") or 0)) for r in got[json.dumps(b, sort_keys=True)].get(
+                    "assetPositions") or ())]
+        got.update(zip((json.dumps(b, sort_keys=True) for b in held), desk.trading._read(held)() if held else []))
+        post = lambda body: got.get(json.dumps(body, sort_keys=True), [])                    # noqa: E731
     try:
-        b = trades.book(None, desk._account(), coins=(f["instrument"],), now_ms=int(desk.clock() * 1000),
-                        post=desk.service._testnet_info)
+        b = trades.book(None, desk._account(), coins=(f["instrument"],), now_ms=int(desk.clock() * 1000), post=post)
     except Exception:                                       # noqa: BLE001 — unread: said
         b = None
     if not b or not all(x["read"] for x in b["dexes"].values()):
@@ -513,7 +530,7 @@ class _Listing(frozenset):
             self._dexes[dex] = frozenset()
         if dex not in self._dexes:
             try:
-                uni = self._info({"type": "meta", "dex": dex})["universe"]
+                uni = self._info({"type": "metaAndAssetCtxs", "dex": dex})[0]["universe"]
                 self._dexes[dex] = frozenset(a["name"] for a in uni if not a.get("isDelisted"))
             except Exception:                               # noqa: BLE001 — unread: unknown, never « not traded »
                 self._dexes[dex] = None
@@ -916,7 +933,7 @@ class Desk:
         if not network.shown():
             return None
         try:
-            uni = self.service._testnet_info({"type": "meta"})["universe"]
+            uni = self.service._testnet_info({"type": "metaAndAssetCtxs"})[0]["universe"]
         except Exception:                                   # noqa: BLE001 — unread: unknown, never « not traded »
             return None
         return _Listing((a["name"] for a in uni if not a.get("isDelisted")), self.service._testnet_info)
@@ -1232,19 +1249,22 @@ class Desk:
         return (self.trading is not None and request.mode() == request.SESSION
                 and not request.is_trader(self._account(), self.service._momentum))
 
-    def shown_view(self, coin, *, reads=None, held=False, **kept) -> dict:
+    def shown_view(self, coin, *, reads=None, held=False, fill=False, kept=None, **asked) -> dict:
         """AN ASSET'S VIEW AS ITS PAGE ASKS IT (lot L5; mandate §4.3): a beta account's drawn by today's code from what its
         browser read of its account at Hyperliquid (`Trading.shown`: the reads it lacks named to the page, never made
         here), with its positions no stop protects (the banner, `ui.LIVE_JS`). `held`: the page was following a position
         — found flat, its stop triggered is said (Codex's review of 7c09d8e8). The trader's: today's view."""
         if not self._signed():
-            return self.asset_view(coin, **kept)
+            return self.asset_view(coin, **asked)
         from openinterests.orders.relay import Unseen, Wanted
         account = self._account()
-        with self.trading.shown(account, reads) as got:
+        #: ITS FILLS AS ITS PAGE LATELY GAVE THEM (the browser's reads of 2026-11-20: 20 units every 5 s for its fees so
+        #: far): read again once they no longer add up to the position (`_signed_net`) or past GIVEN_MS
+        kept = self.trading.given(account, "userFillsByTime") if kept is None else kept
+        with self.trading.shown(account, reads, fill=fill, kept=kept, once=("userFillsByTime",)) as got:
             got["held"] = held
             try:
-                out = self.asset_view(coin, **kept)
+                out = self.asset_view(coin, **asked)
                 #: THE ACCOUNT'S DEXES NOT ALL READ (`Unseen`; Codex adversarial re-pass on 9608f53a): the view drawn,
                 #: its position's gestures with it — the banner as it was
                 with suppress(Unseen):
@@ -1279,9 +1299,12 @@ class Desk:
         #: times, one after another — the block's, the position's, the pause's)
         #: AFTER A GESTURE, ITS LAST READ-BACK (`Trading.reading`): the position and orders its relay read after its send
         #: WITH THE PAUSE'S FIRST READS (lot H3, `Trading.pause_reads`): a view's browser asked them in its first round
+        #: AND ITS FILLS SINCE ITS ENTRY, an open record's (its fees so far, `_signed_net`; read before by the pause)
+        rec = self.trading.opened(account, coin) or {}
         with self.trading.reading(account):
             self.trading._read([margin.state_query(account, coin), margin.orders_query(account, coin)] + (
-                self.trading.pause_reads(account) if self.trading.enabled(account) else []))()
+                self.trading.pause_reads(account) if self.trading.enabled(account) else []) + (
+                [_fills_since(account, rec)] if rec.get("at") else []))()
             return self._signed_asset_read(coin, account)
 
     def _signed_asset_read(self, coin, account) -> dict:
@@ -1362,13 +1385,12 @@ class Desk:
             return {}
         #: A FIGURE FOR DISPLAY ONLY NEVER MAKES THE VIEW WAIT (Codex adversarial review of 3273ce2b and its re-pass): the
         #: fills the request already holds — given by its browser, or read and answered in it —, never a read of its own;
-        #: LOT H3: THE PAUSE'S FILLS OF THE LAST HOURS, read with the view's first reads (`Trading.pause_reads`).
+        #: ITS FILLS SINCE ITS ENTRY, read with the view's first reads (`_signed_asset`), as its page lately gave them.
         #: ITS LIMIT, ACCEPTED (Codex re-pass on d87fc19e, proportionate review: a figure for display): the page reads the
         #: fills and the position together, not at one instant — a reduce and re-add of the same size between the two
         #: snapshots leaves their fee unseen until the next read, five seconds on
-        rows = self.trading.held(_fills_since(account, opened))
-        if rows is None and self.trading.enabled(account):
-            rows = self.trading.held(self.trading.pause_reads(account)[0])
+        body = _fills_since(account, opened)
+        rows = self.trading.held(body)
         #: A PAGE AT HYPERLIQUID'S CAP MAY MISS A FILL OF THE POSITION (Codex adversarial review of 3273ce2b): unknown
         if not isinstance(rows, list) or len(rows) >= account_history.FILLS_CAP:
             return {}
@@ -1382,6 +1404,8 @@ class Desk:
         xs, flat = journal._segment({"coin": coin, "long": hl["size"] > 0, "at": opened["at"], "cloid": cloid}, rows, set())
         if not xs or flat is not False or sum((Decimal(str(x["sz"])) * (1 if x["side"] == "B" else -1) for x in xs),
                                               Decimal(0)) != hl["size"]:
+            if self.trading.stale(body):
+                self.trading.want(body)                 # its page's fills of earlier: not the position's now — asked
             return {}
         fees = sum((Decimal(str(x["fee"])) for x in xs), Decimal(0))
         got = testnet.provisional(unrealized=hl.get("pnl"), since_open=hl.get("since_open"), entry_fees=fees,
@@ -1457,7 +1481,10 @@ class Desk:
         status = self.trading._info({"type": "orderStatus", "user": account, "oid": cl})
         if P.exited(status, ()) is None:
             return None
-        fills = self.trading._info(_fills_since(account, opened))
+        body = _fills_since(account, opened)
+        if self.trading.stale(body):
+            self.trading.want(body)                     # what it sold: its page's fills read now, never earlier ones
+        fills = self.trading._info(body)
         sold, of, oid = P.exited(status, fills)
         n = lambda x: f"{x.normalize():f}"                                                  # noqa: E731
         return {"id": str(oid), "title": "Stop triggered", "line": f"{n(sold)} of {n(of)} {ui_short(coin)} sold"}
@@ -1502,7 +1529,7 @@ class Desk:
         """`entry_still`'s checks: `(why, again)` — `again` when a quote of now may be shown instead (`entry_press`):
         the figures no longer the ticket's or no longer sendable as they are; never an idea ended, a market not traded
         or a read failed."""
-        from openinterests.research.momentum_breakout import candles as cd, idea_dead, network
+        from openinterests.research.momentum_breakout import idea_dead, network
         from openinterests.account import profile
         from openinterests.orders import quotes
         plan, why = self.entry_plan(coin, quote_id)
@@ -1520,7 +1547,7 @@ class Desk:
         #: check approved an entry on a book read before it, the market past the stop meanwhile)
         dead = idea_dead.why(root, rec, coin, clock=lambda: int(self.clock() * 1000),
                              mainnet=lambda body, timeout: network.reader(network.MAINNET, timeout=timeout)(body),
-                             count=lambda w: cd.pacer_for(root, "confirm").count(w))
+                             count=self._idea_count)
         if dead:
             return (dead if dead == idea_dead.UNREAD else f"Not placed — {dead}"), False
         with self.service._verrou:
@@ -1531,6 +1558,19 @@ class Desk:
         why = quotes.sendable(q, quotes.frozen(rec, q), book=book, sz_decimals=szd, free=free, max_leverage=top,
                               sealed_qty=sealed)
         return why[:1].upper() + why[1:], bool(why)
+
+    def _idea_count(self, w: int) -> None:
+        """AN IDEA'S PRICES, READ FOR AN ENTRY'S CHECKS, IN THE MACHINE'S MINUTE BEFORE THEY ARE READ (Codex adversarial
+        review of bfbf3236): with signed trading, admitted at the exits' reserve (`orders.budget`) — `Busy`, unread, the
+        entry refused —; else counted, as the trader's confirm counts them."""
+        trading = getattr(self, "trading", None)
+        if trading is not None:
+            #: ONE MORE: its candles asked up to an end Hyperliquid includes (Codex adversarial review of d2c8fad2) — never
+            #: admitted under what it costs
+            trading.budget.spend(w + 1)
+        else:
+            from openinterests.research.momentum_breakout import candles as cd
+            cd.pacer_for(self.service._momentum, "confirm").count(w)
 
     def entry_press(self, coin, quote_id) -> tuple:
         """« PLACE ORDER » PRESSED, SIGNED, BEFORE ANY STEP IS PREPARED (Vincent, 2026-11-19: « New price - confirm
@@ -1752,7 +1792,9 @@ class Desk:
         """The market, its contracts, the account's positions and its orders on each DEX the book reads
         (`trades.book`): the Testnet reads every page makes."""
         from . import trades
-        bodies = [{"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}, {"type": "meta"}]
+        #: ITS MARKETS' LISTING THE FIRST HALF OF `metaAndAssetCtxs` (`_traded_here`, `_universe_of`): never a `meta` read
+        #: of its own every few seconds (the weights of 2026-11-20: 20 units a warm read)
+        bodies = [{"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}]
         #: AN ACCOUNT'S DISPLAY READS FOR THE TRADER'S ACCOUNT ONLY (plan A3, lot 3; mandate §4.3: the server reads an
         #: account only to check a gesture): another account's, or a visitor's, page reads the market alone — its own
         #: state its browser's (chantier 1)
@@ -2324,7 +2366,12 @@ class Desk:
         return {"ok": True, "rev": manual.revision(root, coin)}
 
     def _answer_view(self, coin) -> dict:
-        return self.asset_view(coin)
+        """THE TICKET DRAWN AFTER A CHANGE (mandate §4.3; the weights of 2026-11-20: 232 units of each ticket read by the
+        server): a signed account's from what its page last gave of its reads (`Trading.given`), those it never gave read
+        here, within the pages' share."""
+        if not self._signed():
+            return self.asset_view(coin)
+        return self.shown_view(coin, fill=True, kept=self.trading.given(self._account()))
 
     def asset_view(self, coin, *, closed=None, trade=None, idea=None, ideas: bool = False, listing: bool = False) -> dict:
         """The view below, drawn as the account's page draws itself (plan A3, lot 3: the page for nobody takes its ticket,
@@ -2332,7 +2379,9 @@ class Desk:
         the chip's dot — as `asset_page`."""
         from openinterests.account import profile
         from openinterests.app import ui
-        with ui.account(self._account(), profile.risk_steps(Path(self.service._momentum))):
+        #: A SIGNED ACCOUNT'S READS ONCE FOR THE WHOLE VIEW, ITS ORDERS' TAB INCLUDED (`reading`)
+        signed = self.trading.reading(self._account()) if self._signed() else nullcontext()
+        with signed, ui.account(self._account(), profile.risk_steps(Path(self.service._momentum))):
             return self._asset_view(coin, closed=closed, trade=trade, idea=idea, ideas=ideas, listing=listing)
 
     def _asset_view(self, coin, *, closed=None, trade=None, idea=None, ideas: bool = False, listing: bool = False) -> dict:
@@ -2777,7 +2826,7 @@ class Desk:
         if self._signed():
             return self.trading.universe(coin)
         dex = coin.partition(":")[0] if isinstance(coin, str) and ":" in coin else ""
-        return self.service._testnet_info({"type": "meta", **({"dex": dex} if dex else {})})["universe"]
+        return self.service._testnet_info({"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})})[0]["universe"]
 
     def _max_leverage(self, coin) -> int:
         try:
@@ -3854,10 +3903,15 @@ def _handler(desk: Desk):
             with self._page():
                 return self._serve("POST", self._pressed)
 
+        @contextmanager
         def _page(self):
-            """A REQUEST'S READS ARE ITS PAGE'S, counted (plan A3, lot 4a); a press's keep their own scope, uncounted."""
+            """A REQUEST'S READS ARE ITS PAGE'S, counted (plan A3, lot 4a); a press's keep their own scope, uncounted. A
+            PAGE'S ROUTE READS WITHIN THE PAGES' SHARE (`orders.budget.background`; O1): its view, its ticket, its prices
+            kept warm — and what it starts in the background, in its context."""
+            from openinterests.orders import budget
             scope = getattr(desk.service, "page_reads", None)
-            return scope("page") if scope else nullcontext()
+            with scope("page") if scope else nullcontext(), budget.background(urlparse(self.path).path in PAGE_ROUTES):
+                yield
 
         def _send(self, code, body):
             data = json.dumps(body).encode()
@@ -4138,12 +4192,17 @@ def _handler(desk: Desk):
                 with desk.service._verrou:
                     return self._send(200, desk.leave(body.get("coin"), body.get("base")))
             if url.path == PREPARE_PATH:
+                from openinterests.orders import budget
+                #: A TICKET'S READS ARE A PAGE'S (`_page`, O1): within their share — not read, the page keeps the ticket
+                #: it shows (the change kept); the press judges it anew
                 desk.prime_display(body.get("coin") if isinstance(body.get("coin"), str) else None)
                 #: A READ FAILED IS ANSWERED, NEVER A CONNECTION CLOSED WITHOUT ONE (the simulated load, 2026-11-20:
                 #: Hyperliquid's 429 escaped this handler) — said as an asset's view says it (`_view`)
                 try:
                     with desk.service._verrou:
                         return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
+                except budget.Yielded:
+                    return self._send(200, {"ok": True})
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web prepare %s", body.get("coin"))
                     return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
@@ -4191,6 +4250,11 @@ def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
         if net:
             desk.trading = relay.Trading(desk.service._momentum, net=net, signer=signer.origin(), hl=relay.Hyperliquid(net),
                                          desk=desk)
+    reader = getattr(desk.service, "_reader", None)
+    if getattr(desk, "trading", None) is not None and reader is not None and not hasattr(reader, "budget"):
+        #: THE DESK'S READS IN THE MACHINE'S ONE READ BUDGET (`orders.budget`): a view's counted, a ticket's refused at its
+        #: reserve
+        desk.service._reader = desk.trading.budget.reader(reader)
     #: A DISPLAY READ SHOWN AT ONCE UP TO 60 S, READ AGAIN ON THE WEB'S THREADS (Vincent, 2026-11-17)
     desk.service.spawn = desk._background
     desk.service.warm_lock = threading.Lock()                      # ONE WARM READ PER ANSWER, WARM_JOBS AT MOST

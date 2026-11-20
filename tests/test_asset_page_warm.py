@@ -82,7 +82,8 @@ def test_browsing_keeps_all_the_page_s_reads_warm(tmp_path, sdk_types):
     calls = _count(s)
     #: the page names its asset (`/api/warm?coin=AVAX`): its book too, which the block's quote reads (§0octies)
     assert s.desk.warm(coin="AVAX") is True
-    assert {"metaAndAssetCtxs", "meta", "clearinghouseState", "frontendOpenOrders", "l2Book"} <= set(calls)
+    assert {"metaAndAssetCtxs", "clearinghouseState", "frontendOpenOrders", "l2Book"} <= set(calls)
+    assert "meta" not in calls                                  # its listing `metaAndAssetCtxs`'s own (the read budget)
     n = len(calls)
     s.desk.asset_page("avax")
     assert len(calls) == n, calls[n:]                           # the page read nothing itself
@@ -102,7 +103,7 @@ def test_a_cold_page_asks_all_its_reads_together(tmp_path, sdk_types, monkeypatc
     monkeypatch.setattr(web_decide.Desk, "_prime", lambda self, coin: (real(self, coin), primed.append(len(calls)))[0])
     s.desk.asset_page("avax")
     assert primed == [len(calls)], calls[primed[0]:]           # nothing read after the start's reads
-    assert len(calls) == 7 and sorted(set(calls)) == ["clearinghouseState", "frontendOpenOrders", "l2Book", "meta",
+    assert len(calls) == 6 and sorted(set(calls)) == ["clearinghouseState", "frontendOpenOrders", "l2Book",
                                                       "metaAndAssetCtxs"]
 
 

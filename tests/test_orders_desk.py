@@ -29,6 +29,7 @@ def _signed_in(s, monkeypatch):
     s.hl.withdrawable = "1000.0"
     s.desk.trading = RL.Trading(s.root, net="testnet", signer="http://localhost:8785", hl=s.hl, clock=s.desk.clock,
                                 desk=s.desk)
+    s.desk.trading.budget.minute = 10 ** 9          # the double's minute is not Hyperliquid's: `test_orders_read_budget`
     with af.account(B):
         set_profile(s.root, "10000", risk=("usd", "50"))
     return s
@@ -142,7 +143,7 @@ def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path,
 def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_path, monkeypatch, sdk_types):
     """Scene S-A rehearsal, 2026-11-19: an open position's « Fees · Funding » said « unknown » — mockup UX-B1 07 waits for
     the figures and shows them. Read: its fees the fills of the position since it opened (its entry's, by the cloid its
-    record keeps — the account's fills its page reads beside the pause, `Trading.pause_reads`), its funding Hyperliquid's
+    record keeps — the account's fills since its entry, its page reads with its view, `Desk._signed_asset`), its funding Hyperliquid's
     `cumFunding.sinceOpen`; a fill of an earlier trade on the market never counted. Not read: « unknown », as before."""
     s = _signed_in(scene(tmp_path), monkeypatch)
     _enabled(s)
@@ -160,7 +161,8 @@ def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_
         "coin": "AVAX", "px": "10.2", "sz": sz, "side": side, "time": t, "startPosition": start, "oid": tid, "fee": fee,
         "tid": tid, "cloid": c, "feeToken": "USDC", "crossed": True, "hash": "0x" + "0" * 64}
     from openinterests.research.momentum_breakout import margin
-    pause = s.desk.trading.pause_reads(B)
+    from openinterests.app.web_decide import _fills_since
+    pause = s.desk.trading.pause_reads(B) + [_fills_since(B, record)]
 
     def fees(given_fills):
         """The view as its browser gives its reads (lot H3: its position, its orders and the pause's)."""
@@ -177,7 +179,7 @@ def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_
     #: CODEX ADVERSARIAL REVIEW OF 3273ce2b: A PAGE AT HYPERLIQUID'S CAP may miss a fill of the position — unknown
     assert fees([entry] + [dict(fill("B", "1", "0.0", at + 2_000 + n, 10 + n, "0.1"), coin="BTC")
                            for n in range(1999)]) == "unknown"
-    #: A VIEW THE SERVER READS ITSELF (Codex re-pass on d87fc19e): the pause's fills it reads anyway, no read of its own
+    #: A VIEW THE SERVER READS ITSELF (Codex re-pass on d87fc19e): the fills since its entry read once with the view
     s.hl.fills, asked, info = [entry], [], s.hl.info
     s.hl.info = lambda body: (asked.append(body["type"]), info(body))[1]
     assert rows(_as_b(s, s.desk.asset_view, "AVAX")["panel"].split("<template")[0])["Fees · Funding"] == "−$0.01 · $0.00"
@@ -369,6 +371,7 @@ def test_a_builder_s_market_its_ticket_on_its_dex_s_margin_and_cap_its_position_
     #: and its gestures still drawn, as its browser reads it; flat, its new entries paused — never a view refused
     from tests.test_orders_protections import _browser
     now, s.info_ = int(s.desk.clock() * 1000), s.hl.info
+    s.hl.testnet_dexes, s.desk.trading._perp = True, None    # more dexes than the pause reads: found by the fills
     s.hl.latest = [{"coin": "AVAX", "time": now - i, "side": "B", "sz": "1", "px": "10"} for i in range(2000)]
     v = _browser(s, s.desk.shown_view, COIN)[0]
     assert 'data-go="close">Close position</button>' in v["panel"] and "nostop" not in v

@@ -46,7 +46,7 @@ def test_b_s_session_and_a_visitor_make_no_read_carrying_an_account(desk_scene, 
         del asked[:]
         _warm(desk_scene.port, desk_scene.cookies[who])
         assert asked and all("user" not in b for b in asked), (who, asked)
-        assert {b["type"] for b in asked} == {"metaAndAssetCtxs", "meta", "l2Book"}, who
+        assert {b["type"] for b in asked} == {"metaAndAssetCtxs", "l2Book"}, who
 
 
 def test_the_trader_s_session_keeps_its_display_reads(desk_scene, asked):

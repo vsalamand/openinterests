@@ -43,7 +43,8 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     if not latest:
         logging.error("no capture: nothing to read")
         return 1
-    pacer = cd.pacer_for(root, "markets-facts", budget_per_min=CEILING)
+    #: AND ITS OWN SHARE OF THE MINUTE (`candles.PASS_SHARE`, the read budget's): the entries keep theirs while it reads
+    pacer = cd.pacer_for(root, "markets-facts", budget_per_min=CEILING, share=cd.PASS_SHARE)
     t0, valued = time.monotonic(), []
     stop = lambda: time.monotonic() - t0 > DEADLINE_S                                         # noqa: E731
     #: THE ENGINE FIRST (review of 2026-11-02): no read while it has read in the last minute, its pass or a scan

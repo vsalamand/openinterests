@@ -423,7 +423,15 @@ class Service:
         if got is None:
             from ...momentum_breakout import candles as cd   # A PAGE'S READ, COUNTED (plan A3, lot 4a)
             cd.page_read(self._momentum, body, "display")
-            got = (now_ms, self._reader(body))
+            try:
+                got = (now_ms, self._reader(body))
+            except OSError as exc:
+                #: NOT READ, THE MINUTE AT THE ENTRIES' LINE (`orders.budget.Yielded`, O1): what was last read is shown,
+                #: dated when read — the page's own rules age it (a price older than 15 s withdrawn)
+                kept = self._testnet_seen.get(key)
+                if not getattr(exc, "keep_shown", False) or kept is None:
+                    raise
+                return kept
             self._testnet_seen[key] = got
         return got
 
@@ -576,11 +584,12 @@ class Service:
                     self._testnet_seen[key] = (parse_utc(self._now()) * 1000, self._testnet_info(body))
                     while len(self._testnet_seen) > SEEN_MAX:
                         del self._testnet_seen[min(self._testnet_seen, key=lambda k: self._testnet_seen[k][0])]
-            except Exception:                               # noqa: BLE001 — the next page reads it itself
+            except Exception as exc:                        # noqa: BLE001 — the next page reads it itself
                 failed[key] = parse_utc(self._now()) * 1000
                 while len(failed) > SEEN_MAX:
                     del failed[min(failed, key=failed.get)]
-                log.warning("warming Testnet's prices failed", exc_info=True)
+                if not getattr(exc, "keep_shown", False):     # yielded to the exits (O1): no failure
+                    log.warning("warming Testnet's prices failed", exc_info=True)
             finally:
                 warming.discard(key)
                 _PRESS.reset(scope[1])

@@ -47,4 +47,4 @@ def test_a_press_always_reads_afresh(tmp_path, sdk_types):
     seen = _counted(s)
     assert s.desk.approve_asset("AVAX")["ok"]
     kinds = {json.loads(k)["type"] for k in seen}
-    assert {"clearinghouseState", "meta"} <= kinds, dict(seen)          # never the page's answers
+    assert {"clearinghouseState", "metaAndAssetCtxs"} <= kinds, dict(seen)   # never the page's answers

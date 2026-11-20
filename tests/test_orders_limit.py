@@ -110,7 +110,7 @@ def test_a_limit_refused_by_hyperliquid_has_its_stop_removed(s):
 
 def test_a_limit_whose_answer_is_lost_is_placed_once_listed_past_its_expiry(s):
     step(s, "enter"), step(s, "enter")
-    s.hl_.lose = {"order"}
+    s.hl_.lose, s.hl_.statuses = {"order"}, False         # lost before Hyperliquid states it (`relay._landed`)
     assert step(s, "enter")[1]["wait"] > 0
     assert s.sending(A, "AVAX")["resume"] is False          # its button waits, within the step's life
     s.hl_.lose, s.clock_.t = set(), s.clock_.t + 27

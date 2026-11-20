@@ -55,6 +55,7 @@ def scene(tmp_path, monkeypatch, sdk_types):
     from tests.test_orders_relay import Hyperliquid
     hl = Hyperliquid()
     s.desk.trading = relay.Trading(s.desk.service._momentum, net="testnet", signer=origin, hl=hl, desk=s.desk)
+    s.desk.trading.budget.minute = 10 ** 9           # the double's minute is not Hyperliquid's: `test_orders_read_budget`
     server = W.serve(s.desk, api)
     dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),
                              "--port", str(port), "--api", str(api), "--strategies", "9"], env={**os.environ, **env})
