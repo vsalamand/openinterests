@@ -26,11 +26,13 @@ roll; the decision values a scan draws from them are kept with its plans.
 from __future__ import annotations
 
 import contextlib
+import copy
 import gzip
 import io
 import json
 import os
 import re
+import threading
 import time
 import zlib
 from datetime import datetime, timedelta, timezone
@@ -290,12 +292,76 @@ def _memo_of(path: Path):
     return got
 
 
+#: EACH DAY FILE'S INDEX, KEPT FOR THE PROCESS OUTSIDE A RENDER (2026-11-20, the served asset views: the bases of an
+#: asset's changes took a median 370 ms in 437 of 673 views — every day file they span decompressed whole at each
+#: minute): {path: (stat, [(t_ms, start, end, k)] or None)}. A past day never changes; today's only grows by one
+#: member per capture (`append`), so only its new members are read. Holds offsets only, a few kB a day.
+_INDEX: dict = {}
+#: THE LAST CAPTURES DECODED OUTSIDE A RENDER, by (path, stat, start, k): each answer a fresh copy of them
+_DECODED: "dict" = {}
+_KEPT_DAYS, _KEPT_CAPTURES = 10, 16
+_LOCK = threading.Lock()
+
+
+def _kept_index(path: Path) -> tuple:
+    """`(the file's version, its members)` (`_members`), indexed once per version of the file: grown since (`append`),
+    its new members only; otherwise — another size or time, shorter — anew. Members None: not written one line per
+    member, or a member being written (read whole, as before). The least recently read files dropped first."""
+    st = os.stat(path)
+    stat, key = (st.st_mtime_ns, st.st_size), str(path)
+    with _LOCK:
+        got = _INDEX.pop(key, None)
+        if got is not None:
+            _INDEX[key] = got                           # read now: the last one dropped
+    if got is not None and got[0] == stat:
+        return got
+    index = None
+    try:
+        if got is not None and got[1] and got[0][1] < st.st_size and got[1][-1][2] == got[0][1]:
+            with open(path, "rb") as f:
+                f.seek(got[0][1])
+                more = _members(f.read())
+            if more is not None:
+                index = got[1] + [(t, a + got[0][1], b + got[0][1], k) for t, a, b, k in more]
+        if index is None:
+            index = _members(_read_day(path))
+    except (EOFError, zlib.error):                      # a member being written: read as before, indexed next time
+        return stat, None
+    with _LOCK:
+        _INDEX.pop(key, None)
+        _INDEX[key] = (stat, index)
+        while len(_INDEX) > _KEPT_DAYS:
+            del _INDEX[next(iter(_INDEX))]
+    return stat, index
+
+
+def _decode_member(path: Path, stat, start: int, end: int, k: int) -> dict:
+    """One capture, its own gzip member read and decompressed — a copy, never shared with the next reader."""
+    key = (str(path), stat, start, k)
+    with _LOCK:
+        got = _DECODED.get(key)
+    if got is None:
+        with open(path, "rb") as f:
+            f.seek(start)
+            got = json.loads(zlib.decompress(f.read(end - start), 31).decode().split("\n")[k])
+        with _LOCK:
+            _DECODED[key] = got
+            while len(_DECODED) > _KEPT_CAPTURES:
+                del _DECODED[next(iter(_DECODED))]
+    return copy.deepcopy(got)
+
+
 def _indexed(path: Path):
     """`(t_ms, decode)` of each line of a day file, in order; `decode()` gives the capture."""
     if _MEMO is None:
-        with gzip.open(path, "rt") as f:
-            for line in f:
-                yield _t_of(line), (lambda line=line: json.loads(line))
+        stat, index = _kept_index(path)
+        if index is None:
+            with gzip.open(path, "rt") as f:
+                for line in f:
+                    yield _t_of(line), (lambda line=line: json.loads(line))
+            return
+        for t, start, end, k in index:
+            yield t, (lambda start=start, end=end, k=k: _decode_member(path, stat, start, end, k))
         return
     _stat, data, index, decoded = _memo_of(path)
     for i, (t, start, end, k) in enumerate(index):
