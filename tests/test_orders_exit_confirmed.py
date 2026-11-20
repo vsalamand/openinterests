@@ -259,3 +259,58 @@ def test_a_stop_placed_by_set_stop_is_never_removed_once_it_protects_a_position_
     end = play(s, "stop", price="10", gid=GID)
     assert end == (200, {"done": True, "say": SQ.STOP_SET}), end
     assert len(resting(s, "sl")) == 1 and s.hl_.sent == []
+
+
+SHORT_OWN = {"c": None, "tpsl": "sl", "px": "11.5", "b": True, "pos": True, "sz": "2"}   # the short's own stop, not ours
+
+
+@pytest.mark.parametrize("when", ("before its recovery", "between its removal's fetch and its relay"))
+def test_a_set_stop_never_says_stop_set_for_a_position_reopened_on_the_other_side(s, when):
+    """Review of 05a3311b (Vincent, 2026-11-20): « Stop set » was said once a position existed and our stop rested —
+    never proved to protect it. A long's « Set stop », refused at its relay (the position closed), its signature posted
+    by the page, a SHORT opened meanwhile: our sell stop protects nothing — removed, « Position changed - confirm
+    again »; the short's own stop kept."""
+    held(s)
+    s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v.get("tpsl") != "sl"}
+    x = call(s, RL.PREPARE_PATH, STOP)[1]
+    status, got, _h = fetch(s, x["id"])
+    assert status == 200
+    s.hl_.position = D("0")
+    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0
+    s.hl_.exchange({"action": got["action"], "nonce": got["nonce"], "signature": sign(s, x["id"]),
+                    "vaultAddress": None, "expiresAfter": got["expiresAfter"]})
+    (ours,) = resting(s, "sl")
+    s.clock_.t += 27
+    if when == "before its recovery":
+        s.hl_.position = D("-2")
+        s.hl_.resting[99] = dict(SHORT_OWN)
+    else:
+        y = call(s, RL.PREPARE_PATH, STOP)[1]
+        assert y.get("id"), y                               # its removal prepared, the account flat
+        assert fetch(s, y["id"])[0] == 200
+        s.hl_.position = D("-2")
+        s.hl_.resting[99] = dict(SHORT_OWN)
+        call(s, RL.RELAY_PATH, {"id": y["id"], "signature": sign(s, y["id"])})
+        s.clock_.t += 27
+    end = play(s, "stop", price="10", gid=GID)
+    assert end == (200, {"done": True, "say": SQ.POSITION_CHANGED}), end
+    assert resting(s, "sl") == [SHORT_OWN] and ours not in resting(s, "sl")
+
+
+def test_a_set_stop_sent_as_the_position_turns_to_the_other_side_is_not_said_set_and_is_removed(s):
+    """The same on the ordinary path: relayed by us, the long closed and a short opened as it was sent — never « Stop
+    set »; our sell stop removed, the short's own kept."""
+    held(s)
+    s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v.get("tpsl") != "sl"}
+    exchange = s.hl_.exchange
+
+    def turned(payload):
+        out = exchange(payload)
+        if payload["action"]["type"] == "order" and s.hl_.position > 0:
+            s.hl_.position = D("-2")
+            s.hl_.resting[99] = dict(SHORT_OWN)
+        return out
+    s.hl_.exchange = turned
+    end = play(s, "stop", price="10", gid=GID)
+    assert end == (200, {"done": True, "say": SQ.POSITION_CHANGED}), end
+    assert resting(s, "sl") == [SHORT_OWN]

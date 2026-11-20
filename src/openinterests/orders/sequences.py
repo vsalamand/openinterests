@@ -227,7 +227,7 @@ def ready(seq: dict, f: dict) -> tuple:
             seq, say = (dict(seq, step=UNPROTECT, say=CLOSED), None) if leftover(seq, f) else (None, CLOSED)
         elif seq["step"] == UNPROTECT and seq["kind"] == "close" and f["position"] and not _rest(seq, f):
             seq, say = dict(seq, step=CLOSE), None
-        elif seq["step"] == UNPROTECT and seq["kind"] == "stop" and f["position"] and leftover(seq, f):
+        elif seq["step"] == UNPROTECT and seq["kind"] == "stop" and protects(seq, f) and leftover(seq, f):
             #: THE STOP OF A « SET STOP » PROTECTS A POSITION HELD AGAIN (Codex adversarial review of a332e5bb): its
             #: removal, decided flat, is never prepared, given nor relayed once one is held — kept, said
             seq, say = None, STOP_SET
@@ -252,6 +252,12 @@ def ready(seq: dict, f: dict) -> tuple:
             return seq, None
         if seq is None:
             return None, say
+
+
+def protects(seq: dict, f: dict) -> bool:
+    """THE STOP OF A « SET STOP » PROTECTS THE POSITION HELD NOW: one is held, on the side the stop was made for (a long's
+    stop sells, a short's buys) — never one opened since on the other side."""
+    return bool(f["position"]) and (f["position"] > 0) == bool(seq["long"])
 
 
 def remains(seq: dict, f: dict) -> bool:
@@ -380,6 +386,10 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
             #: « SET STOP », A CANCEL'S TARGET: listed is placed, an answer unread or not
             done = all(x in ours for x in pair) and (got is None or len(accepted) == len(pair))
             if kind == "stop":
+                if done and not protects(seq, f):
+                    #: « STOP SET » ONLY FOR THE POSITION IT PROTECTS (review of 05a3311b, 2026-11-20): one opened on the
+                    #: other side meanwhile is not covered by it — removed, never said set; that position's own kept
+                    return _undo(dict(seq, placed=[c["stop"]]), POSITION_CHANGED)
                 return None, STOP_SET if done else STOP_REFUSED if refused else NOT_PLACED
             return (dict(seq, step=UNPROTECT, placed=[c["attached"]], say=CANCELLED), None) if done else (None, NO_TARGET)
         seq = dict(seq, placed=sorted(accepted | {x for x in pair if x in ours}))
