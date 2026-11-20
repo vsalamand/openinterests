@@ -73,7 +73,7 @@ def test_a_page_of_the_menu_has_portfolio_lit_its_way_back_and_its_title():
     assert '<a href="portfolio/journal/" class="on" aria-current="page">Trade journal</a>' in page
     home = portfolio_page.frame("Portfolio", "<p>y</p>")
     assert portfolio_page.nav("Portfolio") in home and "‹ Back" not in home and "pviews" not in home and "ptitle" not in home
-    assert [n for n, _ in portfolio_page.PAGES] == ["Portfolio", "Risk", "Trade journal", "Settings"]
+    assert [n for n, _ in portfolio_page.PAGES] == ["Portfolio", "Risk", "Trade journal"]  # Settings: the account menu's
     assert portfolio_page.file_of("Portfolio") == "portfolio/index.html"
 
 
@@ -120,6 +120,6 @@ def test_settings_notifications_never_the_risk_nor_the_account_menu_s_address_an
     page = files["portfolio/settings/index.html"]
     rows = re.findall(r'class="pset"[^>]*><span>([^<]+)</span><b>([^<]+)</b>', page)
     assert rows == [("Notifications", "›")]
-    assert 'href="profile/notifications/"' in page and portfolio_page.nav("Settings") in page
+    assert 'href="profile/notifications/"' in page and 'class="btabs pnav"' not in page   # the account menu's page
     for gone in ("Risk", "Trading capital", "Usable", "Max loss"):
-        assert gone not in page.split('<div class="pfo')[1].split("</nav>", 1)[1]      # the body; the tabs name Risk
+        assert gone not in page.split('<div class="pfo')[1]                            # the body

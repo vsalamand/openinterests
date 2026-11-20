@@ -165,6 +165,31 @@ def test_a_market_testnet_does_not_trade_says_it_on_its_press(tmp_path, sdk_type
     assert not s.desk.asset("AVAX").get("not_traded")
 
 
+def test_a_visitor_reads_not_traded_on_a_market_testnet_does_not_trade(tmp_path, sdk_types):
+    """Served fa90c91c, 2026-11-20 (`io:SNDK`, no `io` dex on Testnet): the page for nobody — a visitor's — offered
+    « Connect to trade » and a « Testnet price » on a market Testnet does not trade; the account's own ticket said « Not
+    traded on Testnet ». One rule for both (D1): the visitor's ticket is the same greyed block."""
+    from openinterests.account import files as af
+    s = scene(tmp_path)
+    _listing(s, absent=("AVAX",))
+    with af.common():
+        page = s.desk.asset_page("avax", "0")
+    visit = page.split('<template id="oivisit">', 1)[1].split("</template>", 1)[0]
+    assert "Not traded on Testnet</button>" in visit and "Connect to trade" not in visit, visit
+    assert "Testnet price" not in visit
+
+
+def test_a_visitor_on_a_market_testnet_trades_is_asked_to_connect(tmp_path, sdk_types):
+    """The other side of the rule: a market Testnet lists, the visitor's ticket is « Connect to trade »."""
+    from openinterests.account import files as af
+    s = scene(tmp_path)
+    _listing(s)
+    with af.common():
+        page = s.desk.asset_page("avax", "0")
+    visit = page.split('<template id="oivisit">', 1)[1].split("</template>", 1)[0]
+    assert "Connect to trade" in visit and "Not traded on" not in visit
+
+
 def test_a_listing_not_read_is_never_taken_for_not_traded(tmp_path, sdk_types):
     """UNKNOWN is never FLAT: Testnet's listing unread, the preparation stays as it is."""
     s = scene(tmp_path)
@@ -645,6 +670,31 @@ def test_a_builders_market_is_traded_here_when_its_dex_lists_it(tmp_path, sdk_ty
     assert "scpe:NOPE" not in live and "scpe:OLD" not in live
     assert "gone:SHAU" in live                                  # unread: unknown, never « not traded »
     assert asked.count("scpe") == 1                             # one read per dex, kept
+
+
+def test_a_builders_market_on_a_dex_testnet_does_not_have_is_not_traded_here(tmp_path, sdk_types):
+    """Vincent, 2026-11-20 (`io:SNDK`, its page blurred for good): Testnet has no `io` dex — Hyperliquid answers its
+    `meta` with a 500, read as « unknown », so the page waited for ever. A dex absent from Testnet's `perpDexs` is not
+    traded here; only `perpDexs` itself unread leaves it unknown."""
+    s = scene(tmp_path)
+    real = s.desk.service._testnet_info
+    dexes = [None, {"name": "scpe"}]
+
+    def info(body):
+        if body.get("type") == "perpDexs":
+            if dexes is None:
+                raise OSError("unread")
+            return dexes
+        if body.get("type") == "meta" and body.get("dex"):
+            if body["dex"] == "io":
+                raise OSError("HTTP Error 500")                 # Testnet's answer for a dex it does not have
+            return {"universe": [{"name": f"{body['dex']}:SHAU"}]}
+        return real(body)
+    s.desk.service._testnet_info = info
+    live = s.desk._traded_here()
+    assert "io:SNDK" not in live and "scpe:SHAU" in live
+    dexes = None
+    assert "io:SNDK" in s.desk._traded_here()                  # Testnet's dexes unread: unknown, never « not traded »
 
 
 def test_a_builders_market_has_its_dexs_maximum_leverage(tmp_path, sdk_types):

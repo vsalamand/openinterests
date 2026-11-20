@@ -233,19 +233,19 @@
   "plan-after-the-fill": "d9d846e186f3be815a04e24b69d19a20400d348b039320950ea24a1c39431875",
   "plan-before-the-trade": "fe8dae57bbd54e1cf4fae397ec14e066d9480d57694b6c9894e3cccf9930e082",
   "plan-valid-again": "a4c1e7307857f624eacccb6a3cbcad3b2bb5e62bad803e240cbf6a68f8e52edd",
-  "portfolio-risk-set": "7e72ccc087fe63366d0bfa14416fcf44c899b5d2c441abd46d8c80dd0743b27b",
-  "portfolio-risk": "b34e92ccebff4920a8da60e98efd903ee039343a2d6b7c8a9af3105c04960a79",
-  "portfolio-settings": "822ee567d343e740a169d229f14ccef9b7a2332d2ff14b77feba06c691310f96",
+  "portfolio-risk-set": "004da1d93787e5a9a7e49935c56b6eabaaedf10423e662775f6615c86332f4d9",
+  "portfolio-risk": "780b08e3992b814fcc3c8562b2de36a637be168b526e107ccd33cd5b31c0b211",
+  "portfolio-settings-session": "4ea53d8ea9e01962290f6740bb93aa6af78eb32371018bfd62c94a949d1d1322",
+  "portfolio-settings": "f54651b1e6d5ad0196259e7cfed23cdf39cb0587bef304859e5e603f187f1557",
   "position-sui": "88d74731cd9af610558d88f0705b9bac84c1d1c4855acdcc986d01a0e0303bbe",
   "positions": "867ef30f419506a224c00212a8eec5e15fe13c4013be3848d97890fc7fca0760",
-  "profile-notifications-close": "b96b6b289c3bfbc15bf53327b0a5d5c8c101c6ab222bff8fe010afea805a8dd9",
-  "profile-notifications-times": "7557859d4951e6066a99e3fbdec0595ddf9bcbb34427f65c80b5f3518289cdf4",
+  "profile-notifications-close": "ca054ac7bfc04f16106d660a8afece9260651a2c451378eea7d2bfe9fdd1b4a9",
+  "profile-notifications-times": "05959bd474b2e83a6a8b4c36a6191fbdba318e9ad98de4d1ca6dd9c2dcb9af59",
   "scan-0600": "db605177e9f1f9a139634f9f6bf804cd58ea5dc49730a08d1b3746882c7b5ce6",
   "screener-0601": "66f4102a23b5c1d24ba54c14ec0a39a3b34d947763e00336529ec17f56ba4d84",
   "screener": "dda703dd018fd5d633c00e6e73f576c3c97a34ce3ec3bcfb1e117c6299cb029c",
   "search": "8b925e005c03c0dbbfbf3a988e40b9310757a5174bcf4c435ee7f35722a53003",
-  "trade-closed": "1f4ab7b8ed93603fb774ace1ff7efb1ff9c94a9f9654d7db926e41c63a9f6939",
-  "portfolio-settings-session": "6ef012b3b3f2891c81b45e1e568a3e5ab320dd53c4bbc3647c513e4bb93366b1"
+  "trade-closed": "1f4ab7b8ed93603fb774ace1ff7efb1ff9c94a9f9654d7db926e41c63a9f6939"
  },
  "repinned": [
   {
@@ -853,5 +853,21 @@
   "from": "scene S-A 2026-11-19, MOTS-DE-VINCENT.md — PR #1425 (L6), (1): Settings, mockup 12, and its words (« Trading · Enabled until … », « Renew », « Disable trading », « Revoke on Hyperliquid ↗ », « This browser · Signed in », « Withdraw on Hyperliquid ↗ »); (6) Markets after « Disable trading » and « Sign out » — the candidate promoted into states",
   "head": "b760d20f",
   "status": "validated by Vincent, 2026-11-19"
+ },
+ "settings-in-account-menu": {
+  "at": "2026-11-20",
+  "by": "Vincent",
+  "words": "« Je valide visuellement le déplacement de Settings dans le menu du compte et le retrait des onglets Portfolio sur les captures du commit 2b390f90, à 400 et 1 280 px. » Puis, sur la page de validation avec une session et le trading activé : « ok validé pour les settings ».",
+  "pages": [
+   "portfolio-risk",
+   "portfolio-risk-set",
+   "portfolio-settings",
+   "portfolio-settings-session",
+   "profile-notifications-close",
+   "profile-notifications-times"
+  ],
+  "from": "branch ux/settings-in-account-menu, captures in openinterests-reviews 57-beta-mainnet-cadrage/settings-menu (with a session and trading enabled: ea8009c); validation page https://claude.ai/artifact/9483dybWBBJyDGjdoTSePK",
+  "head": "2b390f90",
+  "status": "validated by Vincent, 2026-11-20"
  }
 }

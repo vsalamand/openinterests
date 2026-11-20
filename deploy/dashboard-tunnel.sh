@@ -10,6 +10,11 @@
 # Un tunnel SSH, et rien d'autre : le VPS ne sert ces pages que sur sa
 # propre boucle locale. Ctrl-C ferme le tunnel. Avant la bascule, rien
 # n'écoute sur 8791 : le port porté reste sans effet.
+#
+# APRÈS LA PORTE PUBLIQUE (deploy/public-gate.sh) : l'app se connecte sur son
+# nom public seulement (https://testnet.openinterests.trade, l'origine que le
+# wallet signe) ; par ce tunnel, 8787 se lit sans connexion et 8788, l'admin,
+# reste le seul chemin — jamais public.
 set -euo pipefail
 HOTE="${1:-${OI_VPS_HOST:-}}"
 [ -n "$HOTE" ] || { echo "usage: dashboard-tunnel.sh <hôte> (ou OI_VPS_HOST)"; exit 2; }

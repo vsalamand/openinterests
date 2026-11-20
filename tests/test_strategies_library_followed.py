@@ -73,7 +73,7 @@ def test_the_library_answers_at_strategies_library_a_reserved_word(root):
 
 
 def test_the_playbook_tab_is_gone_its_address_sends_on_to_library_followed(root):
-    assert [n for n, _ in portfolio_page.PAGES] == ["Portfolio", "Risk", "Trade journal", "Settings"]
+    assert [n for n, _ in portfolio_page.PAGES] == ["Portfolio", "Risk", "Trade journal"]    # Settings: the account menu's
     assert "Playbook" not in portfolio_page.nav("Portfolio") and "pcount" not in portfolio_page.nav("Portfolio")
     srv = _dashboard()
     for path in ("/portfolio/playbook/", "/portfolio/playbook", "/portfolio/playbook/index.html"):
