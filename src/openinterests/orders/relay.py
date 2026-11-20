@@ -1062,6 +1062,8 @@ class Trading:
         with self._tagged("facts"):
             f = self._facts(account, coin)
         rec = own.opened(coin) or {}
+        if rec and self._gone(account, coin, rec, f, own):
+            rec = {}
         rest = rec if rec.get("gtc") and rec["cloids"]["entry"] in {o["cloid"] for o in f["listed"].values()} else None
         if gesture == "close":
             if not f["position"]:
@@ -1107,6 +1109,25 @@ class Trading:
             seq = S.entry(dict(plan, coin=coin), now)
         seq = dict(seq, gid=gid)
         return (seq, "") if own.begin(seq, now) else (None, ONE_AT_A_TIME)
+
+    def _gone(self, account, coin, rec, f, own) -> bool:
+        """THE RECORD OF A TRADE GONE WHILE ITS USER WAS AWAY, RETIRED AT THE NEXT GESTURE ON ITS MARKET (lot L4; Fable's
+        plan of 2026-11-20, B-2: a limit cancelled elsewhere, filled then stopped page closed — what the journal's fills
+        cannot prove left the book): its position read flat, none of its orders resting, then its position read flat
+        AGAIN, after its orders — a limit filled between the two reads is never taken for gone. Read here, never from a
+        browser's reads (`shown`); a read failed raises — UNKNOWN is never FLAT. True when retired."""
+        if f["position"] or getattr(self._tl, "shown", None) is not None:
+            return False
+        mine = {rec.get("cloid"), rec.get("stop_cloid"), *(rec.get("cloids") or {}).values()} - {None}
+        resting = {o["cloid"] for o in f["listed"].values()}
+        #: A RECORD THAT NAMES NONE OF ITS ORDERS (kept before its cloids were): any order resting on the market keeps it
+        if mine & resting if mine else resting:
+            return False
+        self._forget()                                  # its position read again, after its orders: never the memo's
+        with self._tagged("facts"):
+            if self._facts(account, coin)["position"]:
+                return False
+        return own.retire_as_read(coin, rec)
 
     @staticmethod
     def _set_stop(f, coin, typed_px, now) -> tuple:
