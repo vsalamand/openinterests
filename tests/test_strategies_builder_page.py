@@ -12,7 +12,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from openinterests.research.strategies import builder_page, editor as ed, momentum, store
+from openinterests.app import builder_page
+from openinterests.research.strategies import editor as ed, momentum, store
 from tests.momentum_register import in_service
 from tests.test_strategies_edit_page import _dashboard
 
@@ -24,7 +25,7 @@ def _serve(tmp_path):
     page = site / "watchlist" / momentum.ID / "edit" / "index.html"
     page.parent.mkdir(parents=True)
     page.write_text(builder_page.builder_page(momentum.ID, momentum.NAME))
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     for name, text in ui.assets().items():                  # the site's own script and style
         (site / name).write_text(text)
     editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))

@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from openinterests.research import ideas
-from openinterests.research.strategies import pages
+from openinterests.app import strategy_pages as pages
 from tests.test_ideas_judge import C, _born
 from tests.test_ideas_judge import NOW as NOW_ISO
 from tests.test_parcours_common import pinned, pinned_part

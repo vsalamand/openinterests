@@ -100,7 +100,7 @@ from tests.test_asset_page import browser  # noqa: E402,F401 — the fixture
 def test_a_trade_reviewed_whose_press_was_lost_is_withdrawn_from_every_surface(tmp_path, sdk_types):
     """The SOL case as it stood: after a restart the press is forgotten — « Review order » again (to decide), its
     proposal never decided. Withdrawn by the visit, it is gone from the trade pages too, not only from its asset's."""
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     s = scene(tmp_path)
     plan = _reviewed(s)
     s.desk.service.repondeur._premiers.clear()                                     # a restart forgets the press

@@ -941,8 +941,8 @@ class Trading:
         from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
         from openinterests.research.momentum_breakout import margin
         from . import moves, sizing
-        from openinterests.research.momentum_breakout.asset_page import AFTER_ENTRY
-        from openinterests.research.momentum_breakout.web_decide import NEW_FIGURES
+        from openinterests.app.asset_page import AFTER_ENTRY
+        from openinterests.app.web_decide import NEW_FIGURES
         held, szd = f["position"], f["szd"]
 
         def price(buy) -> "D | None":

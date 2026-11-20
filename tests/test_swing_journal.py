@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import trades
+from openinterests.app import trades
 from tests.test_journal_performance_net import AAVE, I1, NETS, OTHER, SUMMARY
 
 H = 3_600_000
@@ -67,7 +67,7 @@ def test_a_chip_shows_its_strategy_s_rows_alone_in_a_browser():
     """Seen on the UX 1 screens: the card followed the chip, the rows did not (a flex row ignores `hidden`)."""
     pytest.importorskip("playwright.sync_api")
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     body = trades.journal_body([AAVE, OTHER], summary=SUMMARY, closes={I1: 2, "i2": 1}, nets=NETS)
     html = "<!doctype html><html><head><style>" + ui.CSS + "</style></head><body>" + body + "</body></html>"
     with sync_playwright() as pw:

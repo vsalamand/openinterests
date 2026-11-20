@@ -16,7 +16,8 @@ from pathlib import Path
 import pytest
 
 from openinterests.research import ideas
-from openinterests.research.strategies import editor, library, picker, playbook, store
+from openinterests.research.strategies import editor, library, picker, store
+from openinterests.app import playbook
 from tests.test_strategies_library import FIELDS, NOW, _copy
 
 ROOT = Path(__file__).parents[1]
@@ -177,7 +178,7 @@ def _dashboard(tmp_path, port, site):
 def test_a_deleted_or_archived_strategy_is_gone_at_its_address_never_its_old_file(root, tmp_path):
     """Counter-case: after Delete, Back or an old link showed the deleted copy — Following · Edit · Archive · Delete —
     from the minute's file the dashboard fell back on; an archived one's /simple/ served its old Builder."""
-    from openinterests.research.strategies import pages
+    from openinterests.app import strategy_pages as pages
     e = editor.Editor(root)
     gone, kept = _copy(root), _copy(root, "short-build-up-breakdown")
     site = tmp_path / "site"
@@ -220,8 +221,8 @@ def _closed_port() -> int:
 
 
 def test_the_minute_s_render_removes_the_strategy_pages_it_no_longer_writes_and_nothing_else(root, tmp_path):
-    from openinterests.research.paper import dashboard
-    from openinterests.research.strategies import pages
+    from openinterests.app import dashboard
+    from openinterests.app import strategy_pages as pages
     e = editor.Editor(root)
     gone, kept = _copy(root), _copy(root, "short-build-up-breakdown")
     site = tmp_path / "site"
@@ -316,8 +317,8 @@ def test_every_count_is_blurred_while_read_and_not_available_only_when_unread(ro
 def test_removing_a_page_removes_the_folders_it_empties_and_a_folder_is_never_listed(root, tmp_path):
     """Counter-case: the deleted copy's folders stayed; the editor down, the static server listed
     « Directory listing for /watchlist/gone-copy/ »."""
-    from openinterests.research.paper import dashboard
-    from openinterests.research.strategies import pages
+    from openinterests.app import dashboard
+    from openinterests.app import strategy_pages as pages
     gone = _copy(root)
     site = tmp_path / "site"
     dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
@@ -336,8 +337,8 @@ def test_removing_a_page_removes_the_folders_it_empties_and_a_folder_is_never_li
 
 def test_the_render_never_removes_through_a_link_nor_outside_the_site(root, tmp_path):
     """Counter-case (probe): a watchlist/linkdir pointing outside the site had its index.html deleted outside."""
-    from openinterests.research.paper import dashboard
-    from openinterests.research.strategies import pages
+    from openinterests.app import dashboard
+    from openinterests.app import strategy_pages as pages
     outside = tmp_path / "outside"
     (outside / "simple").mkdir(parents=True)
     (outside / "index.html").write_text("not the site's")
@@ -389,7 +390,7 @@ def test_duplicate_then_save_lands_on_the_copy_s_page_and_the_screener_refuses_a
     import os
     from http.server import SimpleHTTPRequestHandler
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     site = root / "site"
     for k, v in ui.assets().items():
         (site / k).parent.mkdir(parents=True, exist_ok=True)

@@ -47,7 +47,7 @@ def part_desk(root):
     class Part(BaseHTTPRequestHandler):
         def do_GET(self):
             from openinterests.account import files as account_files
-            from openinterests.research.momentum_breakout import pages as mpages
+            from openinterests.app import pages as mpages
             from tests.conftest import SCENE_ACCOUNT
             if not self.path.startswith("/api/account/part"):
                 self.send_response(404)

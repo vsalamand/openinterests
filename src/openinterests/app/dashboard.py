@@ -34,9 +34,8 @@ import os
 from html import escape
 from pathlib import Path
 
-from .model import (APPROVED, EXPIRED, INVALIDATED, PENDING, REJECTED, RISK_USD, SIDES,
-                    WON, D, fmt_cash, fmt_int, fmt_r, fmt_size, fmt_usd,
-                    local_time)
+from openinterests.research.paper.model import (APPROVED, EXPIRED, INVALIDATED, PENDING, REJECTED, RISK_USD, SIDES,
+                                                WON, D, fmt_cash, fmt_int, fmt_r, fmt_size, fmt_usd, local_time)
 
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
          "&display=swap")
@@ -77,7 +76,7 @@ def _cause(sig, kind) -> str:
     if not _agent(sig):
         return CAUSES.get(kind, "")
     #: THE SIGNAL'S FAMILY names its exits (mandate MVP 2 T2 §3).
-    from .telegram_text import cause_of
+    from openinterests.research.paper.telegram_text import cause_of
     texte = cause_of(sig, kind)
     return texte[0].lower() + texte[1:]
 
@@ -435,7 +434,8 @@ def pending_row(sig, ctx) -> str:
 
 
 def _momentum_home(snap, ctx) -> str:
-    from ..momentum_breakout import chart, web
+    from openinterests.research.momentum_breakout import chart
+    from openinterests.app import web
     live = ctx["momentum_live"]
     corps = web.CSS + web.positions_body(
         live["fiches"], marks=live["marks"],
@@ -514,7 +514,7 @@ def page_journal(snap, ctx) -> str:
     #: without a declared execution counts in All only.
     fiches = sorted(ctx.get("momentum") or [], key=lambda f: f["scan_at"], reverse=True)
     if fiches:
-        from ..momentum_breakout import pages as mb
+        from openinterests.app import pages as mb
     genres = [kind_of(s) for s in sigs] + [mb.journal_kind(f) for f in fiches]
     pris = genres.count("taken")
     laisses = genres.count("untaken")
@@ -613,7 +613,7 @@ def page_performance(snap, ctx) -> str:
     if ctx.get("momentum_live"):
         #: MOMENTUM ONLY (Vincent, 2026-10-04): the trades taken and the plans'
         #: reference, never summed; the retired EMA pilot kept, folded.
-        from ..momentum_breakout import web
+        from openinterests.app import web
         live = ctx["momentum_live"]
         pilot = (f'<details class="fold"><summary><span class="t">Retired paper pilot (EMA)</span>'
                  f'<span class="grow"></span><span class="sec">'
@@ -759,7 +759,7 @@ def page_catalogue(snap, ctx) -> str:
     """The specialist the user follows: its job, its universe, its risk per
     trade and its two counters — recommendations issued, trades executed
     after a decision — never summed. A banner only on an interruption."""
-    from ...specialists import families
+    from openinterests.specialists import families
     s = snap["strategy"]
     corps = ['<a class="back sec" href="index.html">‹ Back</a>',
              '<div class="hero"><h1>Specialists</h1></div>']
@@ -804,7 +804,7 @@ def render(snap, ctx) -> dict:
     for s in snap["signals"]:
         fichiers[f"trade-{s['n']}.html"] = page_trade(s, snap, ctx)
     if ctx.get("momentum"):
-        from ..momentum_breakout import pages as mb
+        from openinterests.app import pages as mb
         from openinterests.account import profile
         root = (ctx.get("momentum_live") or {}).get("root")
         for f in ctx["momentum"]:

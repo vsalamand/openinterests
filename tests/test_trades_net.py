@@ -8,7 +8,7 @@ import json
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import trades
+from openinterests.app import trades
 
 DATA = Path(__file__).parent / "fixtures" / "momentum" / "web" / "data"
 AAVE = json.loads((DATA / "mbs-AAVE-2026100308-2026100316.json").read_text())

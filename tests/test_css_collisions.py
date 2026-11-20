@@ -15,19 +15,19 @@ import importlib
 import re
 
 #: THE COMMON SHEET, in its order (`ui.assets`): every page loads it
-BUNDLE = (("momentum_breakout.ui", "CSS"), ("momentum_breakout.market", "CSS"), ("momentum_breakout.columns", "CSS"),
-          ("momentum_breakout.columns", "POP_CSS"), ("momentum_breakout.markets_filters", "CSS"),
-          ("momentum_breakout.asset_page", "CSS"))
+BUNDLE = (("app.ui", "CSS"), ("app.market_page", "CSS"), ("research.momentum_breakout.columns", "CSS"),
+          ("research.momentum_breakout.columns", "POP_CSS"), ("research.momentum_breakout.markets_filters", "CSS"),
+          ("app.asset_page", "CSS"))
 #: A PAGE MODULE'S OWN SHEET, added to the common one on its pages
 #: (`web.CSS` is the former plan page's, served by the paper dashboard's own shell: never with the common sheet)
-PAGE_SHEETS = (("momentum_breakout.profile_page", "CSS"), ("momentum_breakout.trade_view", "CSS"),
-               ("strategies.pages", "CSS"), ("strategies.notifications_page", "CSS"))
+PAGE_SHEETS = (("app.profile_page", "CSS"), ("research.momentum_breakout.trade_view", "CSS"),
+               ("app.strategy_pages", "CSS"), ("app.notifications_page", "CSS"))
 #: SHEETS ONE PAGE CARRIES TOGETHER beyond the common one (Notifications: the Profile's and its own)
-TOGETHER = ((("momentum_breakout.profile_page", "CSS"), ("strategies.notifications_page", "CSS")),)
+TOGETHER = ((("app.profile_page", "CSS"), ("app.notifications_page", "CSS")),)
 
 
 def _sheet(mod: str, attr: str) -> str:
-    css = getattr(importlib.import_module("openinterests.research." + mod), attr)
+    css = getattr(importlib.import_module("openinterests." + mod), attr)      # under the package (step 3: app/)
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     return re.sub(r"</?style>", "", css)
 

@@ -145,8 +145,9 @@ def test_the_former_playbook_leads_to_the_followed_library_under_the_watchlist()
 
 def test_the_section_s_tab_and_its_pages_link_under_the_watchlist():
     """The top bar's tab, Ideas · Library, and the editor's pages: their addresses are the watchlist's."""
-    from openinterests.research.momentum_breakout import pages, ui
-    from openinterests.research.strategies import library, playbook
+    from openinterests.app import pages, ui
+    from openinterests.research.strategies import library
+    from openinterests.app import playbook
     assert dict(ui.TABS)["Watchlist"] == "watchlist/"
     assert library.HREF == "watchlist/library/" and playbook.COMMON == ("watchlist/", "watchlist/library/")
     assert {"watchlist/index.html", "watchlist/library/index.html"} <= set(pages.COMMON_FILES)
@@ -158,8 +159,8 @@ def test_the_section_s_tab_and_its_pages_link_under_the_watchlist():
 def test_the_render_removes_the_pages_an_earlier_render_left_under_the_former_folder(tmp_path):
     """The section's former folder is written no more: its pages — a strategy's, its owner's Builder, Ideas, the
     library — are removed by the render that writes the watchlist's, nothing else touched."""
-    from openinterests.research.paper import dashboard
-    from openinterests.research.strategies import pages
+    from openinterests.app import dashboard
+    from openinterests.app import strategy_pages as pages
     site = tmp_path / "site"
     stale = ("strategies/index.html", "strategies/library/index.html", "strategies/a-pub/index.html",
              "strategies/a-pub/simple/index.html", "strategies/a-pub/edit/index.html")

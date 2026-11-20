@@ -10,7 +10,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import chart, pages
+from openinterests.research.momentum_breakout import chart
+from openinterests.app import pages
 from tests.prepared_entry_scene import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 

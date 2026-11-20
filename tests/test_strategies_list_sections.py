@@ -15,7 +15,8 @@ import re
 
 import pytest
 
-from openinterests.research.strategies import momentum, pages, store
+from openinterests.research.strategies import momentum, store
+from openinterests.app import strategy_pages as pages
 from tests.momentum_register import in_service
 from tests.test_strategies_initial_configurations import CONFIGS
 
@@ -120,7 +121,7 @@ def test_new_strategy_comes_after_the_lists(tmp_path):
 @pytest.mark.parametrize("width", [400, 1280])
 def test_new_strategy_under_the_lists_at_both_widths(tmp_path, width):
     playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     scene(tmp_path)
     files = {"watchlist/": pages.catalogue(tmp_path), "oi.css": ui.assets()[ui.STYLE_FILE], "oi.js": ui.LIVE_JS}
     with playwright.sync_playwright() as pw:
@@ -147,7 +148,7 @@ def test_the_list_re_sorts_from_the_live_states(tmp_path):
     its section from the editor's live states, an archived strategy leaves, the drafts count follows; also when
     the page comes back from the browser's history."""
     playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     scene(tmp_path)
     files = {"watchlist/": pages.catalogue(tmp_path), "oi.css": ui.assets()[ui.STYLE_FILE], "oi.js": ui.LIVE_JS}
     live = {"strategies": [

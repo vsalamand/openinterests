@@ -12,7 +12,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import manual
-from openinterests.research.momentum_breakout import chart, ui
+from openinterests.research.momentum_breakout import chart
+from openinterests.app import ui
 from tests.test_asset_chart_in_place import _candles
 from tests.test_asset_page import Served, _confirmed, browser, scene, text  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

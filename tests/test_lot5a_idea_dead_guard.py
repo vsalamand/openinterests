@@ -14,7 +14,8 @@ import pytest
 
 from openinterests.research import manual
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import idea_card, ui
+from openinterests.research.momentum_breakout import idea_card
+from openinterests.app import ui
 from tests.test_asset_page import scene
 from tests.test_ideas_asset import _idea
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

@@ -17,7 +17,7 @@ import pytest
 from openinterests.account import request as R
 from openinterests.orders import relay as RL
 from openinterests.account import files as af, profile
-from openinterests.research.momentum_breakout import web_decide as W
+from openinterests.app import web_decide as W
 from tests.test_account_routes import (DESK, GET, POST, A, B, _call, _dashboard_module, _desk_body,  # noqa: F401
                                        _desk_path, _page, dashboard, desk_scene, sdk_types)
 from tests.test_orders_relay import A as RA, call, t  # noqa: F401 — the relay's fixture
@@ -120,7 +120,7 @@ def test_on_the_trader_s_account_gets_its_portfolio_by_session_never_the_minute_
 def test_on_the_history_owner_keeps_its_trader_s_closed_trades(desk_scene, no_trader):
     """Lot P2, `pages.trader_account`: the account the trader's files are about keeps their records — the setting changes
     who trades, never whose history they are."""
-    from openinterests.research.momentum_breakout import portfolio_page as pf
+    from openinterests.app import portfolio_page as pf
     assert pf.history_owner(desk_scene.tn.sc.root) == A.lower()
 
 
@@ -187,7 +187,7 @@ def test_off_notifications_is_the_minute_s_file_for_the_trader_and_refused_to_ot
 
 
 def test_the_page_keeps_its_immediate_line_unless_asked():
-    from openinterests.research.strategies import notifications_page as P
+    from openinterests.app import notifications_page as P
     prefs = {"mode": "close", "times": [], "days": []}
     assert IMMEDIATE in P.page(prefs=prefs) and IMMEDIATE not in P.page(prefs=prefs, immediate=False)
     assert P.page(prefs=prefs).replace(P.IMMEDIATE_BLOCK, "") == P.page(prefs=prefs, immediate=False)

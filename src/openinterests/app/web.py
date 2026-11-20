@@ -23,10 +23,11 @@ import json
 import urllib.request
 from decimal import ROUND_HALF_UP, Decimal
 
-from openinterests.research.paper import dashboard
+from openinterests.app import dashboard
 
-from . import chart, targets, ui
-from . import telegram as tg
+from openinterests.research.momentum_breakout import chart, targets
+from openinterests.app import ui
+from openinterests.research.momentum_breakout import telegram as tg
 
 
 def _said() -> str:
@@ -70,7 +71,7 @@ def testnet_marks(*, timeout=5, dexes=("xyz",)) -> dict:
     for dex in (None, *dexes):
         try:
             body = {"type": "allMids", **({"dex": dex} if dex else {})}
-            from .market import circuit_info
+            from openinterests.app.market_page import circuit_info
             req = urllib.request.Request(circuit_info(), data=json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -234,7 +235,7 @@ def _trade_block(f, p) -> list:
     stop_pct = _pct(((p["stop"] - p["entry"]) / p["entry"] * 100).quantize(D("0.1")))
     t = f["target"]
     #: THE SHARE OF THE ALLOCATED CAPITAL (swing product mandate, lot 4): the base the risk was taken on
-    from .market import _base
+    from openinterests.app.market_page import _base
     base = _base(f)
     lines = [trio, '<div class="lines">',
              f'<div>Entry <b>{h(_px(f, p["entry"]))}</b> · filled {h(at(p["at"]))} · '

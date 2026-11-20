@@ -3,7 +3,8 @@ when scrolling; a tab made the page jump to its top; the panel was empty while t
 the chart shaded its whole pane under the candles; « To the stop » useless."""
 from __future__ import annotations
 
-from openinterests.research.momentum_breakout import asset_page, chart, ui
+from openinterests.app import asset_page, ui
+from openinterests.research.momentum_breakout import chart
 
 
 def test_the_top_bar_stays_on_a_desktop_while_the_page_scrolls():

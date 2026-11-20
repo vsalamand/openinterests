@@ -64,7 +64,7 @@ def test_confirmed_then_invalidated_the_trader_sends_nothing(tmp_path, sdk_types
 
 
 def test_refused_at_approve_on_the_card_and_on_the_page(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     s = RecTN(tmp_path)
     _invalidate(s)()
     s.tap("o", s.proposal()["message_id"])

@@ -62,7 +62,7 @@ def test_a_part_filled_is_said_with_its_status_and_a_whole_fill_is_filled(tmp_pa
 def test_an_order_the_exchange_rejected_says_rejected():
     """Independent review of #1225 (MINOR): Hyperliquid's Order History says « Rejected », never « Cancelled », for an
     order it refused — read from the executor's own « closed · rejected » line."""
-    from openinterests.research.momentum_breakout import web_decide
+    from openinterests.app import web_decide
     ended = dict(qty=D("250"), filled=D(0), events={"sent", "closed"}, closed={"outcome": "not filled"}, limit=True)
     assert web_decide.order_status(**ended, rejected=True) == "Rejected"
     assert web_decide.order_status(**ended, rejected=False) == "Cancelled"
@@ -73,7 +73,7 @@ def test_an_order_the_exchange_rejected_says_rejected():
 def test_a_market_order_is_never_open():
     """Confirmation review of #1225 (IMPORTANT): an IOC filled in part stayed « Open · 47.98 filled » for ever and was
     counted open — the exchange holds nothing of its rest."""
-    from openinterests.research.momentum_breakout import web_decide
+    from openinterests.app import web_decide
     ioc = dict(qty=D("100"), events={"sent", "entry"}, closed={}, limit=False, rejected=False)
     assert web_decide.order_status(**ioc, filled=D("47.98")) == "Cancelled · 47.98 filled"
     assert web_decide.order_status(**ioc, filled=D("100")) == "Filled"

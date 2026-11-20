@@ -9,7 +9,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import portfolio_page as pf, ui
+from openinterests.app import portfolio_page as pf, ui
 from tests.portfolio_figures import given as _given
 
 NOW = 1_794_300_000_000                                 # 2026-11-10 08:40 UTC, 09:40 in Paris
@@ -84,7 +84,7 @@ def test_money_reads_as_hyperliquid_s():
 
 def test_the_live_render_s_portfolio_carries_the_head(tmp_path, monkeypatch):
     from openinterests.account import history as account_history
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     monkeypatch.setattr(account_history, "portfolio", lambda *a, **k: _portfolio())
     monkeypatch.setattr(pages, "trader_account", lambda root: "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7")
     files = pages.render_live(tmp_path, [], rendered_ms=NOW)

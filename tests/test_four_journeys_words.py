@@ -6,7 +6,8 @@ from __future__ import annotations
 
 
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import pages, trade_view, ui
+from openinterests.app import pages, ui
+from openinterests.research.momentum_breakout import trade_view
 from tests.prepared_entry_scene import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 

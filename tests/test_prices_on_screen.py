@@ -72,7 +72,7 @@ def test_the_left_pane_reads_the_price_of_the_order_s_network(tmp_path, sdk_type
 
 
 def test_a_position_s_lines_are_named_entry_stop_loss_target(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     state = {"held": {"lines": [{"price": 10.2, "title": "Entry", "color": "#58a6ff", "name": "Filled"},
                                 {"price": 10.0, "title": "Stop", "color": "#FB7185"},
                                 {"price": 12.0, "title": "Target", "color": "#4ADE80"}]}}
@@ -117,7 +117,7 @@ def test_a_price_keeps_its_figures_across_an_order_of_magnitude_on_every_surface
     """Review of 4156e29e: 0.099999 read « $0.099999 » in the menu and « $0.10000 » on a chart fixed at five decimals.
     Every surface writes each price at its own precision — Hyperliquid's five significant figures —, so an executable
     price keeps its figures on the panel, the menu and the chart, either side of a power of ten."""
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     from tests.test_asset_chart_in_place import _candles
     s = scene(tmp_path)
     _candles(s)

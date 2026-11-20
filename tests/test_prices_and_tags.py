@@ -8,7 +8,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import manual
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 
 
 #: AND A DECIMAL COMMA (Vincent, 2026-11-18: « possible de gérer les , comme les . pour saisir les prix ? »): « 1,23 »

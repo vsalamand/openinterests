@@ -12,7 +12,8 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from openinterests.research import observed as obs
-from openinterests.research.strategies import builder_page, pages, store
+from openinterests.app import builder_page, strategy_pages as pages
+from openinterests.research.strategies import store
 from openinterests.research.strategies import editor as ed
 from tests.test_strategies_activation import NOW, saved
 from tests.test_strategies_edit_page import _dashboard
@@ -97,7 +98,7 @@ def _serve(tmp_path, ident="fade"):
     page = site / "watchlist" / ident / "edit" / "index.html"
     page.parent.mkdir(parents=True)
     page.write_text(builder_page.builder_page(ident, ident.capitalize()))
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     for name, text in ui.assets().items():
         (site / name).write_text(text)
     editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root, clock=lambda: 1791950400.0)))

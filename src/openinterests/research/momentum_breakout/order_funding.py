@@ -11,7 +11,7 @@ import urllib.request
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from . import ui
+from openinterests.app import ui
 
 D = Decimal
 CENT = D("0.01")
@@ -44,7 +44,7 @@ def view(rates: "dict | None", f: dict, n: dict) -> "str | None":
 
 
 def _post(body: dict, *, timeout=6):
-    from .market import circuit_info
+    from openinterests.app.market_page import circuit_info
     req = urllib.request.Request(circuit_info(), data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:

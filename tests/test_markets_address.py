@@ -120,8 +120,9 @@ def test_a_market_s_former_page_leads_to_markets_at_once():
 def test_markets_is_rendered_under_its_folder_and_every_link_names_it():
     """The render writes `markets/index.html`, never the root's index.html nor `screener.html`; the tab, the session
     mode's public list (`COMMON_FILES`), Search's Cancel, a page's back and the scans' redirect name `/markets/`."""
-    from openinterests.research.momentum_breakout import columns, market, pages, trade_view, ui
-    from openinterests.research.momentum_breakout.ui import pages as ui_pages
+    from openinterests.research.momentum_breakout import columns, trade_view
+    from openinterests.app import market_page as market, pages, ui
+    from openinterests.app.ui import pages as ui_pages
     assert dict(ui.TABS)["Markets"] == "markets/"
     assert "markets/index.html" in pages.COMMON_FILES
     assert not {"index.html", "screener.html"} & set(pages.COMMON_FILES)
@@ -146,8 +147,8 @@ def test_telegram_s_markets_link_names_markets():
 def test_the_render_removes_markets_former_files_an_earlier_render_left(tmp_path):
     """The root's index.html and `screener.html` are written no more: the render that writes `markets/index.html`
     removes them, nothing else touched."""
-    from openinterests.research.momentum_breakout import pages
-    from openinterests.research.paper import dashboard
+    from openinterests.app import pages
+    from openinterests.app import dashboard
     site = tmp_path / "site"
     site.mkdir()
     for rel in ("index.html", "screener.html", "search.html", "journal.html"):

@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
 from openinterests.market import capture as cap  # noqa: E402
 from openinterests.market.hl_info import Unavailable, post_json  # noqa: E402
-from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
+from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
 
 def main(environ=None, *, post=post_json, clock=time.time) -> int:

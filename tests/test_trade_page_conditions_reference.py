@@ -11,7 +11,7 @@ from decimal import Decimal as D
 
 from openinterests.research import recommendations as recs
 from openinterests.market import capture as cap
-from openinterests.research.momentum_breakout import market, ui
+from openinterests.app import market_page as market, ui
 from openinterests.research.strategies import trade_top
 from tests.test_parcours_common import pinned
 from tests.test_recommendations_surfaces import rec

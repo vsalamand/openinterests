@@ -13,7 +13,8 @@ import json
 from html import escape as h
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import network, ui
+from openinterests.research.momentum_breakout import network
+from openinterests.app import ui
 
 from . import store
 
@@ -54,7 +55,7 @@ def _states(root) -> dict:
 def _listing(root, now_ms: int) -> "frozenset | None":
     """TESTNET'S LISTING AS ITS ONE WRITER KEEPS IT (`pages.LISTING_FILE`, read hourly by the notifier's minute): read
     only — this page never fetches nor writes it; absent, stale or unread, None: unknown is never « not traded »."""
-    from openinterests.research.momentum_breakout import pages as mb_pages
+    from openinterests.app import pages as mb_pages
     try:
         kept = json.loads((Path(root) / mb_pages.LISTING_FILE).read_text())
         fresh = int(now_ms) - int(kept["at_ms"]) < 2 * mb_pages.LISTING_MS
@@ -67,7 +68,7 @@ def listed(root, now_ms: int) -> tuple:
     """THE LIVE IDEAS THIS PAGE LISTS, ONE READING — Library's « Live ideas » counts these (§4): `(listed, off,
     strategies in service)`, Markets' and the asset's ideas (`pages.trade_ideas`) under Testnet's listing as the
     minute's render keeps it, fresh (`_listing`): a market it does not trade off the list."""
-    from openinterests.research.momentum_breakout import pages as mb_pages
+    from openinterests.app import pages as mb_pages
     live, strategies, untraded = mb_pages.trade_ideas(root, now_ms, listing=_listing)
     return [i for i in live if i["coin"] not in untraded], [i for i in live if i["coin"] in untraded], strategies
 
@@ -80,7 +81,8 @@ def read(root, now_ms: int) -> dict:
     import os
     from openinterests.research import ideas
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout import columns, network, pages as mb_pages
+    from openinterests.research.momentum_breakout import columns, network
+    from openinterests.app import pages as mb_pages
     listed_, off, strategies = listed(root, now_ms)
     try:
         got, gone = (_listing(root, now_ms) if network.shown() else None), ideas.taken(root, os.environ.get("OI_APPROVAL_DIR"))

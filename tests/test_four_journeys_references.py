@@ -33,11 +33,11 @@ def played(tmp_path, sdk_types):
     """The four journeys walked once, every state kept as it shows."""
     js, out = JourneyScene(tmp_path), {}
     d, ids = js.desk, js.ids
-    files = lambda: {k: v for k, v in __import__("openinterests.research.momentum_breakout.pages", fromlist=["x"])  # noqa: E731
-                     .render_live(js.sc.root, __import__("openinterests.research.momentum_breakout.pages", fromlist=["x"])
+    files = lambda: {k: v for k, v in __import__("openinterests.app.pages", fromlist=["x"])  # noqa: E731
+                     .render_live(js.sc.root, __import__("openinterests.app.pages", fromlist=["x"])
                                   .load_fiches(js.sc.root), rendered_ms=js.sc.t * 1000, approval_dir=js.sc.approval).items()}
     site = files()
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     page = lambda key: site[ui.file_of(ui.wait_href(ids[key])) if ui.file_of(ui.wait_href(ids[key])) in site  # noqa: E731
                             else ui.wait_href(ids[key]).strip("/") + "/index.html"]
     out["journeys-wait-page-b.html"] = page("B")
@@ -90,7 +90,7 @@ def test_c_reads_its_fixed_threshold_from_its_wait_to_its_fill_on_real_scene_can
     """Vincent's review (2026-10-29): C waited on a fixed threshold yet its Why said « 6-candle high », and no 1H candle
     showed the close it waited for. Its Why now names B; its 1H candles stay under 3.50 until the trigger's close above
     it, and its order and fills sit in the candle forming then, which reaches the limit."""
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     from openinterests.research.strategies import trade_top
     js = JourneyScene(tmp_path)
     d, ids = js.desk, js.ids

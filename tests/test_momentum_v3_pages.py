@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from openinterests.research.momentum_breakout import pages, record
+from openinterests.app import pages
+from openinterests.research.momentum_breakout import record
 from openinterests.specialists import momentum_admin as ma
 from tests.momentum_v3_example import v3_fiche
 from tests.test_momentum_admin import admin, form
@@ -121,7 +122,7 @@ def test_a_detection_whose_signals_were_withheld_renders_without_a_v2_candidate_
     """Measured on the VPS on 2026-10-02 at 14:25 UTC: the detection's two
     signals were withheld, and rendering the Screener raised KeyError
     'daily' — a rules-v3 signal was drawn as a v2 candidate."""
-    from openinterests.research.momentum_breakout import pages as P
+    from openinterests.app import pages as P
     from tests.test_momentum_v3_flow import detection
     from tests.momentum_v3_example import v3_fiche
     r = detection(v3_fiche())

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 
-from openinterests.research.momentum_breakout import portfolio_page
+from openinterests.app import portfolio_page
 
 
 def given(monkeypatch, **values):

@@ -43,7 +43,7 @@ def test_a_pr_touching_each_perimeter_runs_its_heavy_tests():
 
 def test_a_pr_outside_every_perimeter_does_not_pay_them():
     rule = _perimeter()
-    for path in ("src/openinterests/research/momentum_breakout/pages.py", "docs/PILOTAGE.md",
+    for path in ("src/openinterests/app/pages.py", "docs/PILOTAGE.md",
                  "tests/test_wallet_window.py", "src/openinterests/account/sessions.py"):
         assert not rule.match(path), path
 

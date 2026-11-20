@@ -13,7 +13,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.paper import dashboard
+from openinterests.app import dashboard
 from openinterests.simulation import derive as dv
 from openinterests.research.paper import telegram_text as tt
 from openinterests.research.paper.model import fmt_int, local_time

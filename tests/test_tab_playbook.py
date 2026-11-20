@@ -6,7 +6,7 @@ already in the bar (N3); « Testnet » no longer a label of the bar; Positions, 
 Portfolio's tabs."""
 import re
 
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 
 ADDR = "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"
 
@@ -94,7 +94,7 @@ def test_the_info_button_and_the_sheet_are_one_component():
 
 
 def test_the_strategies_pages_keep_their_own_title_and_light_strategies():
-    from openinterests.research.strategies import pages, playbook
+    from openinterests.app import strategy_pages as pages, playbook
     import inspect
     src = inspect.getsource(pages)
     assert 'ui.redirect(library.FOLLOWED)' in src                   # the Playbook is Library's « Followed »

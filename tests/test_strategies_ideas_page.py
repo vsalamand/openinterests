@@ -14,8 +14,10 @@ import pytest
 
 from openinterests.research import ideas
 from openinterests.market import capture
-from openinterests.research.momentum_breakout import idea_card, ui
-from openinterests.research.strategies import ideas_page, pages, playbook, store
+from openinterests.research.momentum_breakout import idea_card
+from openinterests.app import ui
+from openinterests.research.strategies import ideas_page, store
+from openinterests.app import strategy_pages as pages, playbook
 from tests.test_ideas_asset import _idea
 from tests.account_scene import mine
 
@@ -230,7 +232,7 @@ def test_the_ideas_page_is_the_minute_s_render_never_the_editor_s_answer(tmp_pat
 def test_the_page_refreshes_in_place_through_the_shell_s_minute(tmp_path):
     """§3.4 « Mise à jour »: the shell's minute hands the new page to the Ideas page's own hook — its columns swapped,
     its filters and its scroll kept —, never a reload."""
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     assert "window.oiInPlace&&window.oiInPlace(nw)" in ui.LIVE_JS
     assert ui.LIVE_JS.index("window.oiInPlace&&") < ui.LIVE_JS.index('nw.innerHTML.indexOf("<script")')
     assert "window.oiInPlace=" in ideas_page.page(real_day(tmp_path), now_ms=NOW)

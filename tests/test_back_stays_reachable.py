@@ -20,7 +20,7 @@ KINDS = {".js": "application/javascript", ".css": "text/css"}
 @pytest.mark.parametrize("width", [400, 1280])
 def test_after_scrolling_the_way_back_and_the_menu_are_still_on_screen(width, tmp_path, sdk_types):
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     from tests.test_parcours_common import Path_
     s = Path_(tmp_path)
     r = s.recs["other"]

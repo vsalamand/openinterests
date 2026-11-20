@@ -13,7 +13,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import columns, ui
+from openinterests.research.momentum_breakout import columns
+from openinterests.app import ui
 from openinterests.account.files import mine
 
 h = ui.h

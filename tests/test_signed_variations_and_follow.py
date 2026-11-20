@@ -18,8 +18,10 @@ from pathlib import Path
 import pytest
 
 from openinterests.research import ideas, recaps
-from openinterests.research.momentum_breakout import asset_page, columns, idea_card
-from openinterests.research.strategies import editor, library, playbook, store
+from openinterests.app import asset_page
+from openinterests.research.momentum_breakout import columns, idea_card
+from openinterests.research.strategies import editor, library, store
+from openinterests.app import playbook
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from tests.account_scene import mine
 
@@ -113,7 +115,7 @@ def _sent(root, now_ms=C + 600_000):
 
 
 def test_the_notifications_page_has_no_per_strategy_in_recaps_switch(root):
-    from openinterests.research.strategies import notifications_page
+    from openinterests.app import notifications_page
     page = next(iter(notifications_page.render(root).values()))
     assert "In recaps" not in page and 'role="switch"' not in page and "data-strategies" not in page
     assert "excluded" not in page

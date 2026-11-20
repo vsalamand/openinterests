@@ -3,7 +3,7 @@ serveur restant : lectures et décompression, appels Testnet, rendu et attente d
 phase (per_market) by about three times; wall times now, for a request asked `timing=1` only — the page the same."""
 from __future__ import annotations
 
-from openinterests.research.momentum_breakout import web_decide
+from openinterests.app import web_decide
 from tests.test_asset_page import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 

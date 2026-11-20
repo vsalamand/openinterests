@@ -37,7 +37,8 @@ def test_funding_unread_leaves_the_net_and_says_the_funding_a_dash():
 
 def test_the_close_message_and_history_say_the_same_net_and_r():
     """One closed trade, one net and one R (D2): the message's and History's, from the same fills."""
-    from openinterests.research.momentum_breakout import asset_page, history_figures as hf
+    from openinterests.app import asset_page
+    from openinterests.research.momentum_breakout import history_figures as hf
     fills = [dict(f, coin="HBAR", startPosition=s, closedPnl=c, dir="Open Long" if f["side"] == "B" else "Close Long",
                   tid=i) for i, (f, s, c) in enumerate(zip(FILLS, ("0", "442", "295"),
                                                           ("0", "3.76908", "5.5401")))]

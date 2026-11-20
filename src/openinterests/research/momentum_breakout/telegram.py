@@ -536,7 +536,7 @@ def rr_line(fiche: dict, n: dict) -> str:
     and 5.5 — the worst entry, the detection, the price now): `ui.rr_now`, the page's own function (Vincent,
     2026-10-13: the RR of an order sent at the price shown), at the price of `numbers` — or at the limit when no
     price was read, named so; « — » once the price has crossed the stop, as on the page."""
-    from . import ui
+    from openinterests.app import ui
     p = n.get("price")
     rr = ui.rr_now(fiche, p if p is not None else n["limit"])
     where = "" if p is not None else esc(f" · from the {'sell' if ui.is_short(fiche) else 'buy'} limit {px(n['limit'])}")
@@ -619,7 +619,7 @@ def prepared_lines(fiche: dict, n: dict) -> list:
     its level (review of cf158885) —; then A « 3.4000 · limit »; B « ≤ 3.5333 », its Max size, its Target its rule
     (« 2R from the fill ») and no RR — its fill unknown; C its exact limit. `n` at its own price (`numbers`)."""
     from openinterests.research import exit_rules as xr
-    from . import ui
+    from openinterests.app import ui
     coin, w = fiche["instrument"], fiche.get("wait")
     o = (w or {}).get("order") or fiche.get("limit_order")
     out = [x for x in (trigger_line(fiche),) if x]
@@ -670,7 +670,7 @@ def side_word(f: dict, quote: "dict | None" = None) -> str:
 def market_entry(fiche, limit) -> str:
     """THE ENTRY AT ONCE'S WORDS (Builder cadrage 42, § 5): an entry chosen at the trade says Market and its bound —
     « Market · max $3.4569 », « Market · min » for a sell —; any other card « ≤ $3.4569 », as validated."""
-    from . import ui
+    from openinterests.app import ui
     short = ui.is_short(fiche)
     if fiche.get("entry_options") is not None:
         return f"Market · {'min' if short else 'max'} {px(limit)}"

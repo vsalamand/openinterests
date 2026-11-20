@@ -21,9 +21,10 @@ import urllib.request
 from decimal import Decimal
 from pathlib import Path
 
-from . import chart, market, ui
+from openinterests.research.momentum_breakout import chart
+from openinterests.app import market_page as market, ui
 from openinterests.account.files import mine
-from .record import ms
+from openinterests.research.momentum_breakout.record import ms
 
 D = Decimal
 h, price_text, money = ui.h, ui.price_text, market.money
@@ -135,7 +136,7 @@ def _write_nets(root, nets: dict) -> None:
 def net_of(f, orders, known, funding_rows) -> "dict | None":
     """A trade's net from its own fills (`testnet.net_result`): its entry's and its exit's, whatever the order, and
     the funding inside it. No fill known: None."""
-    from . import testnet
+    from openinterests.research.momentum_breakout import testnet
     xs = [x for o in orders for x in known.get(o.get("oid") or -1, [])]
     if not xs:
         return None
@@ -211,7 +212,7 @@ def book(root, address, *, coins=(), dexes=(), now_ms: int, post=None, funds=Fal
 
     def ask(body):
         if root is not None:                            # THE MINUTE'S PAGES' BOOK READ, COUNTED (plan A3, lot 4a)
-            from . import candles
+            from openinterests.research.momentum_breakout import candles
             candles.page_read(root, body, "book")
         try:
             return post(body), None
@@ -229,7 +230,7 @@ def book(root, address, *, coins=(), dexes=(), now_ms: int, post=None, funds=Fal
         got = dict(zip(asked, (f.result() for f in futures)))
     #: AND THE ENTRIES RESTING (Testnet switch, lot P2): a signed account's limit, by its cloid (`portfolio_page.signed_book`)
     out["tps"], out["entries"] = {}, []
-    from . import margin as mg
+    from openinterests.research.momentum_breakout import margin as mg
     (mode, e3), (spot, e4) = (got.get((None, t), (None, LookupError(t)))
                               for t in ("userAbstraction", "spotClearinghouseState"))
     out["mode"] = mode = mode if e3 is None and isinstance(mode, str) and mode in mg.SERVED_MODES else None
@@ -380,7 +381,7 @@ def orders_section(orders, now_ms: int) -> str:
         #: ITS MODE AND ITS PRICE READABLE (independent review, 2026-10-20): a limit at its price, at once within its cap
         how = (f"limit {price_text(o['px'])}" if o["fiche"].get("limit_order") or w.get("order")
                else f"{'≥' if ui.is_short(o['fiche']) else '≤'} {price_text(o['px'])} at once")
-        from .trade_view import trigger_words
+        from openinterests.research.momentum_breakout.trade_view import trigger_words
         after = f" · after {trigger_words(w, price_text)}" if w else ""
         #: WHAT IS AWAITED (the four journeys' review, 2026-10-29): a wait its trigger, a limit from Confirm its placing
         what = {prepared.PREPARED: f"Waiting · {how}{after}" if w else f"Being placed · {how}",
@@ -753,7 +754,7 @@ def motif(summary, f) -> "str | None":
 def version_of(f) -> "int | None":
     """The strategy's version that made the trade: a recommendation's record names it; a former Momentum plan's is
     the strategies' v6, which Momentum's own engine ran (`record.IN_SERVICE_VERSION`)."""
-    from .record import IN_SERVICE_VERSION
+    from openinterests.research.momentum_breakout.record import IN_SERVICE_VERSION
     if f.get("origin") == "manual":                     # a manual trade: no strategy, no version (§1.6)
         return None
     if f.get("strategy") is not None:                   # a recommendation: its record's version, or none said
@@ -927,7 +928,7 @@ def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, captu
     sale = [o for o in orders if o.get("intent") == "take_profit"]
     if top is not None and f.get("rec_signal") is not None:
         #: A CLOSED RECOMMENDATION'S PAGE, v6 (Vincent, 2026-10-13)
-        from . import trade_view
+        from openinterests.research.momentum_breakout import trade_view
         if p:
             trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
             #: THE SIGNAL'S TIMEFRAME FIRST, in every state (Vincent, 2026-10-13: PYTH #76's divergence is Daily)
@@ -980,7 +981,7 @@ def _anomalies(root) -> dict:
     """The manual trades' anomalies (`trader.anomalies`), none without a root or a network declared."""
     if not root:
         return {}
-    from . import trader
+    from openinterests.research.momentum_breakout import trader
     try:
         return trader.anomalies(root)
     except Exception:                                       # noqa: BLE001 — Positions never fails on its notes
@@ -997,7 +998,7 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     and Performance every trade of `journal` — the recommendations ended included (2026-10-13) —, `fiches`
     by default. A SESSION'S ACCOUNT (Testnet switch, lot P2: `pages.account_page`), no root: its book read
     (`held_book`) and its trades' records (`numbers_of`) given — one renderer for the trader's and any account's."""
-    from . import testnet, trader
+    from openinterests.research.momentum_breakout import testnet, trader
     positions = fiches if positions is None else positions
     listed = fiches if journal is None else journal
     log = market.read_lines(trader.paths(root)["journal"]) if root else []

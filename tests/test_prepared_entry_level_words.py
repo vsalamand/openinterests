@@ -43,7 +43,7 @@ def test_a_wait_s_page_names_its_sealed_level_in_the_chart_never_a_second_price_
     named in the chart, on its unit's chart, as the configuration's B and C — never in the price column."""
     import json
     import re
-    from openinterests.research.momentum_breakout import market
+    from openinterests.app import market_page as market
     from openinterests.account import profile
     from tests.test_prepared_entry_wait_page import a_wait, fiche_of
     s = a_wait(tmp_path)
@@ -96,7 +96,8 @@ def test_the_chart_frames_and_names_the_trigger_once_and_hides_a_name_out_of_its
     import re
     playwright = pytest.importorskip("playwright.sync_api")
     from openinterests.research import recommendations as recs
-    from openinterests.research.momentum_breakout import chart, market, web
+    from openinterests.research.momentum_breakout import chart
+    from openinterests.app import market_page as market, web
     from tests.test_recommendations_trader import a_rec
     close = 1_790_000_000_000 // 14_400_000 * 14_400_000
     bars = [{"t": close - (60 - i) * 14_400_000, "o": "3.3", "h": "3.5", "l": "3.2", "c": str(3.3 + i / 400)}

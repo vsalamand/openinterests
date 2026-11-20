@@ -76,7 +76,7 @@ def page(root, ident: "str | None", base: "dict | None", *, name: str = "", acti
     payload = json.dumps(data).replace("</", "<\\/")
     #: BEING EDITED, NEVER RELOADED BY THE MINUTE (Vincent, 2026-11-13: « le builder saute et ça m'efface la fenêtre de
     #: sélection des conditions »): the marker the site's refresh reads (`builder_page.STILL`)
-    from .builder_page import STILL
+    from openinterests.app.builder_page import STILL
     #: ONE CANCEL AND ONE SAVE FOR THE WHOLE EDIT (framing 61 §4): « N unsaved changes », nothing written before Save
     return (f'{STILL}<div class="sbb">'
             '<div class="btop"><div class="brow"><h1 id="bname" role="button" tabindex="0"></h1><span class="bedit">Editing</span>'

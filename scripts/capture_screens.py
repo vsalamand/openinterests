@@ -111,7 +111,7 @@ def refs(out: Path, widths, *, folders=REFS, patience_s: float = 5.0) -> int:
         return 2
     from playwright.sync_api import sync_playwright
     sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     out.mkdir(parents=True, exist_ok=True)
     pages = sorted(p for d in folders for p in (ROOT / d).glob("*.html"))
     assets = ui.assets()

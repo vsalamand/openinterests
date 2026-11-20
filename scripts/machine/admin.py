@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.market.hl_info import Market  # noqa: E402
-from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
+from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 from openinterests.specialists.admin import Admin, serve  # noqa: E402
 from openinterests.specialists.assistant_page import AssistantPages  # noqa: E402
 

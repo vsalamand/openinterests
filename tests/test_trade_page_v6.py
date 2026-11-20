@@ -8,7 +8,8 @@ import json
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import market, trade_view, ui
+from openinterests.app import market_page as market, ui
+from openinterests.research.momentum_breakout import trade_view
 from openinterests.research.strategies import trade_top
 from tests.test_trade_page_signal import H4, NOW, TTTTT, io, zro
 
@@ -93,7 +94,7 @@ def test_a_position_s_page(tmp_path):
                           declared={"entry_price": "0.16", "size": "300", "at": "2026-10-13T06:40:00.000Z"})
     f["approval"] = {"intention_id": "x", "number": 77}
     f["status"] = "active"
-    from openinterests.research.momentum_breakout import web
+    from openinterests.app import web
     pos = web.position(f, D("0.15"))
     hl = {"size": D("-300"), "entry": D("0.16"), "pnl": D("3"), "value": D("45"), "liq": D("0.2"),
           "leverage": 4, "cross": False, "funding": D("0"), "margin": D("11")}

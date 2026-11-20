@@ -96,7 +96,7 @@ def test_a_builder_market_s_page_reads_its_column_by_its_own_address(tmp_path, s
     column (HIP-3) never came. The column is asked and read by the page's own address (`ui.slug`)."""
     from html import unescape
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     s = scene(tmp_path)
     _kept_columns(s.root)
     t = s.now_ms()

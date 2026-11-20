@@ -116,7 +116,7 @@ def test_a_recommendation_that_is_no_order_keeps_no_button(tmp_path):
 
 
 def desk(s, tmp_path):
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     return Desk(s.service, Sessions(tmp_path / "sessions.json", clock=lambda: s.t))
 
 

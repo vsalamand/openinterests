@@ -126,7 +126,7 @@ def test_a_view_save_that_does_not_read_is_refused():
 
 def test_the_desk_s_one_route_keeps_a_view(tmp_path):
     """THE DESK UNCHANGED: its columns' route carries a view's save (`custom`) and answers with the setting kept."""
-    from openinterests.research.momentum_breakout.web_decide import Desk
+    from openinterests.app.web_decide import Desk
     desk = Desk.__new__(Desk)
     desk.service = type("S", (), {"_momentum": tmp_path})()
     desk.clock = lambda: 7

@@ -46,7 +46,7 @@ def stack(tmp_path, monkeypatch):
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     site = sl.prepare(tmp_path / "data", origin)
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     desk = sl.trading_desk(tmp_path / "data")
     desk.signin = TableSignIn(origin)                           # test code, in its own process (plan A5 §8, I3)
     hl, typed = Hyperliquid(), {}

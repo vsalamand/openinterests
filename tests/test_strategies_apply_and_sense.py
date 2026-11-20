@@ -8,7 +8,8 @@ import json
 
 import pytest
 
-from openinterests.research.strategies import editor as edmod, pages, store
+from openinterests.research.strategies import editor as edmod, store
+from openinterests.app import strategy_pages as pages
 
 NOW = "2026-10-12T08:00:00.000Z"
 

@@ -29,17 +29,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from openinterests.research.machine.l4 import registry  # noqa: E402
 from openinterests.research.machine.l4.telegram_transport import (  # noqa: E402
     TransportTelegram)
-from openinterests.research.momentum_breakout import pages as mb_pages  # noqa: E402
-from openinterests.research.momentum_breakout import trades as mb_trades  # noqa: E402
-from openinterests.research.paper import dashboard  # noqa: E402
+from openinterests.app import pages as mb_pages  # noqa: E402
+from openinterests.app import trades as mb_trades  # noqa: E402
+from openinterests.app import dashboard  # noqa: E402
 from openinterests.simulation import derive as dv  # noqa: E402
 from openinterests.market.hl_info import Market  # noqa: E402
 import hashlib  # noqa: E402
 import time  # noqa: E402
 
 from openinterests.research.paper.model import driver_path, parse_utc  # noqa: E402
-from openinterests.research.paper.pilot import (  # noqa: E402
-    DEMO_DIR, JOURNAL, Pilot, PilotRefusal, refuse_keys)
+from openinterests.simulation.pilot import DEMO_DIR, JOURNAL, Pilot, PilotRefusal, refuse_keys  # noqa: E402
 from openinterests.specialists import store  # noqa: E402
 
 NOMS = ("OI_PAPER_DIR", "OI_APPROVAL_DIR", "OI_TG_TOKEN_AGENT",
@@ -169,8 +168,8 @@ def _render_live(snap, paper_dir) -> None:
         #: THE STRATEGIES PAGES (Strategy Editor): the store read, never written; reached at
         #: their address until the fifth tab is validated.
         try:
-            from openinterests.research.momentum_breakout import ui as mb_ui
-            from openinterests.research.strategies import pages as strategy_pages
+            from openinterests.app import ui as mb_ui
+            from openinterests.app import strategy_pages
             from openinterests.account import profile as mb_profile
             #: THE ACCOUNT CHIP AND ITS RISK DOT (Portfolio mandate rev. 3 §1.1, §1.2), as the minute's other pages
             with mb_ui.account(mb_pages.trader_account(live["root"]), lambda: mb_profile.risk_steps(live["root"])), \
@@ -195,7 +194,7 @@ def momentum_live(fiches, *, now_ms=None) -> "dict | None":
     if not fiches:
         return None
     try:
-        from openinterests.research.momentum_breakout import web
+        from openinterests.app import web
         racine = mb_pages.momentum_root(os.environ)
         done = mb_pages.testnet_done(racine)
         avec = [dict(f, testnet_trade=done.get(f["plan_id"])) for f in fiches]

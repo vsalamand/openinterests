@@ -12,7 +12,8 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import momentum, pages, store
+from openinterests.research.strategies import momentum, store
+from openinterests.app import strategy_pages as pages
 from tests.test_strategies_edit_page import _dashboard
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
 from tests.test_strategies_process import PROCESS
@@ -143,5 +144,5 @@ def test_a_divergence_watch_on_tao_avax_and_sui(tmp_path):
 
 
 def test_a_plan_row_s_label_never_shrinks_under_its_figure():
-    from openinterests.research.strategies import preview_page
+    from openinterests.app import preview_page
     assert ".prow b{font-weight:500;min-width:84px;flex:none}" in preview_page.CSS

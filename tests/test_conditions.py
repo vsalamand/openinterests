@@ -10,7 +10,8 @@ import re
 import pytest
 
 from openinterests.research.momentum_breakout import readings
-from openinterests.research.strategies import builder_simple, playbook, starting
+from openinterests.research.strategies import builder_simple, starting
+from openinterests.app import playbook
 
 
 def _defaults():

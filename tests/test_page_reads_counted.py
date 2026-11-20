@@ -13,7 +13,8 @@ import pytest
 
 from openinterests.research.machine.l4 import service as S
 from openinterests.account import files as af
-from openinterests.research.momentum_breakout import candles as cd, network, trades
+from openinterests.research.momentum_breakout import candles as cd, network
+from openinterests.app import trades
 from tests.momentum_testnet_double import ACCOUNT as A
 from tests.test_account_routes import desk_scene  # noqa: F401 — the desk over a Testnet double
 from tests.test_wiring_frontier import sdk_types  # noqa: F401
@@ -91,7 +92,7 @@ def test_a_desk_request_s_reads_outside_the_display_are_a_page_s(desk_scene):
     """Codex adversarial review of aca5969a: `/api/asset/pane` read Testnet's listing (`_traded_here`) uncounted."""
     from tests.test_account_routes import _call
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     root = desk_scene.tn.sc.root
     capture.append(root, {"t_ms": desk_scene.tn.sc.t * 1000 - 30_000, "prev_day": {"COINA": "3"},
                           "ctx": {"COINA": ["2000000", "3.45", "3.45", "-0.00001", "50000000"]}})

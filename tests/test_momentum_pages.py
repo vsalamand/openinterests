@@ -14,8 +14,8 @@ from __future__ import annotations
 import json
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import pages
-from openinterests.research.paper import dashboard
+from openinterests.app import pages
+from openinterests.app import dashboard
 
 T = 1_790_924_400_000                   # 2026-10-02 07:00 UTC, London open
 
@@ -193,7 +193,7 @@ def test_telegram_s_screener_link_opens_the_screener_of_today():
     version du Screener ». The detection's card links `scan-<id>.html`: a rules-v3 scan's
     page sends on to the Screener, every minute as after each scan; an older scan keeps
     its page (its rules are not today's)."""
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     old = dict(scan(), scan_id="us-2026-09-29", session="us", decision_ms=T - 2 * 86_400_000)
     v3 = dict(scan(), rules_version=3)
     files = render(old, v3)

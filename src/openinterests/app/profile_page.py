@@ -415,7 +415,8 @@ def now(root, which: str, *, address, now_ms: int, session: "dict | None" = None
     if which == "settings":
         return account_settings(root, address=address, session=session)
     from openinterests.account import history as account_history, profile
-    from openinterests.research.momentum_breakout import network, portfolio_page as pf
+    from openinterests.research.momentum_breakout import network
+    from openinterests.app import portfolio_page as pf
     try:
         got = account_history.portfolio(root, network.current(), None, now_ms=now_ms)
         value = pf._points(got["periods"]["week"]["accountValueHistory"])[-1][1] if got and pf._known(got, now_ms) else None
@@ -446,7 +447,7 @@ def free_margin(root, *, now_ms: int) -> "D | None":
 
 def render(root, *, address, strategy_dexes, now_ms: int) -> dict:
     """Risk and Set my risk at their addresses, for the every-minute render; the former address sending on; Settings."""
-    from openinterests.research.momentum_breakout import portfolio_page
+    from openinterests.app import portfolio_page
     from openinterests.account import profile
     p = profile.read_profile(root)
     alloc = D(str(p["allocated_usd"])) if p else None

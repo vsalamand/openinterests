@@ -15,7 +15,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from . import columns as cl
-from .ui import h
+from openinterests.app.ui import h
 
 #: THE USUAL CRITERIA, ALWAYS SHOWN, and their presets (D3, validated): shortcuts, never defaults — the default is All
 STANDING = ("volume_usd", "oi")

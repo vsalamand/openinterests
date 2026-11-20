@@ -20,8 +20,9 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, market, pages, testnet, trades, ui, web
-from openinterests.research.paper import dashboard
+from openinterests.research.momentum_breakout import chart, testnet
+from openinterests.app import market_page as market, pages, trades, ui, web
+from openinterests.app import dashboard
 
 HERE = Path(__file__).parent / "fixtures" / "momentum" / "web"
 DATA = HERE / "data"
@@ -199,7 +200,7 @@ PORTFOLIO_STATES = ("portfolio-risk", "portfolio-risk-set", "portfolio-settings"
 
 
 def portfolio_states(base) -> dict:
-    from openinterests.research.momentum_breakout import portfolio_page, profile_page
+    from openinterests.app import portfolio_page, profile_page
     from openinterests.account import profile
     r = base / "portfolio"
     r.mkdir(exist_ok=True)

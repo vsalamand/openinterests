@@ -268,9 +268,9 @@ def test_the_wiring_guard_sees_every_form_of_import():
 #: session's Portfolio, Journal and asset History reading the account's journal and trading state (`orders.journal`,
 #: `orders.state`, read only — no builder), rendered by the decisions service; Testnet switch, the signer's page on the
 #: VPS (`scripts/machine/signer_server.py`): it serves the two committed files of `orders.signer` — no builder, no key
-WIRED = {"openinterests.research.momentum_breakout.web_decide", "scripts.wallet.serve_local",
-         "openinterests.research.machine.l4.service", "openinterests.research.momentum_breakout.pages",
-         "openinterests.research.momentum_breakout.portfolio_page", "scripts.machine.signer_server"}
+WIRED = {"openinterests.app.web_decide", "scripts.wallet.serve_local",
+         "openinterests.research.machine.l4.service", "openinterests.app.pages",
+         "openinterests.app.portfolio_page", "scripts.machine.signer_server"}
 
 
 def test_the_builders_are_wired_to_the_desk_s_routes_only():

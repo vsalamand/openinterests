@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from openinterests.research.machine.l4.service import testnet_reader  # noqa: E402
 from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
 from openinterests.research.momentum_breakout import watch  # noqa: E402
-from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
+from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
 NAMES = ("OI_MOMENTUM_DIR",)
 #: THE INCIDENT REGISTER (manual trade mandate §0septies.6): the alerts' directory, as `momentum_unit_alert.py`

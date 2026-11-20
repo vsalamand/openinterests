@@ -137,7 +137,7 @@ def test_a_display_read_inside_a_press_is_the_press_s_own(tmp_path, monkeypatch,
 def test_the_web_s_threads_run_the_refresh_and_without_them_a_display_reads_now(tmp_path, monkeypatch):
     """No thread in L4 (§2quater.6): the web adapter, when it serves, gives the service its threads; a service the web
     does not serve keeps the rule before — past TESTNET_FRESH_MS, a display reads now."""
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     s, d, calls, _jobs, _counted = _scene(tmp_path, monkeypatch)
     s.service.spawn = None
     _shown(s)
@@ -169,7 +169,7 @@ def test_concurrent_requests_never_refresh_one_answer_twice_nor_pass_the_cap(tmp
     """Security review of the first head: the check and the mark of a warm read were two steps — requests racing passed
     the check together. As the web serves (`web_decide.serve`), they are one."""
     import threading
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     s, d, _calls, _jobs, _counted = _scene(tmp_path, monkeypatch)
     W.serve(d, 0).shutdown()
     svc = s.service

@@ -8,7 +8,8 @@ from __future__ import annotations
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import asset_page, chart, columns, markets_filters
+from openinterests.app import asset_page
+from openinterests.research.momentum_breakout import chart, columns, markets_filters
 from openinterests.market import daily_cache
 from openinterests.market import markets_facts as mf
 
@@ -109,7 +110,7 @@ def test_the_script_draws_the_column_as_the_server_at_each_timeframe(tmp_path):
 
     import pytest
     pw = pytest.importorskip("playwright.sync_api")
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     from tests.test_markets_columns_browser import Scene, _board, _open
 
     class Vol(Scene):

@@ -69,8 +69,9 @@ def prepare(data: Path, origin: str) -> Path:
     """The scratch folder, emptied, the synthetic day in it and its pages rendered; returns the site's folder."""
     from openinterests.market import capture
     from openinterests.account import files as account_files
-    from openinterests.research.momentum_breakout import columns, network, ui
-    from openinterests.research.strategies import pages as spages
+    from openinterests.research.momentum_breakout import columns, network
+    from openinterests.app import ui
+    from openinterests.app import strategy_pages as spages
     from tests.test_strategies_ideas_page import NOW, real_day
     if data.exists():
         shutil.rmtree(data)
@@ -162,7 +163,7 @@ def proposed_prices(root, port: int) -> int:
 def desk(data: Path):
     """THE DESK OF THE TRIAL: the real one's web desk over nothing (no trader, no order possible), its approval folder
     made, and the clock its pages read (« Set my risk », 2026-11-17 session: the double had none) — this Mac's."""
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     d = W.Desk.__new__(W.Desk)
     d.service = types.SimpleNamespace(_momentum=data / "momentum", _approval_dir=data / "approval")
     d.clock = time.time
@@ -195,7 +196,7 @@ def main(argv=None) -> int:
     site = prepare(data, origin)
     import logging
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     if o.trading:
         from openinterests.orders import signer
         signer.serve(o.signer, origin)

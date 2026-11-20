@@ -32,7 +32,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from openinterests.research.strategies import builder_page, document as doc, editor as ed, momentum, store
+from openinterests.app import builder_page
+from openinterests.research.strategies import document as doc, editor as ed, momentum, store
 from tests.test_strategies_builder_page import _serve, converted
 from tests.test_strategies_configuration import crit, route_a
 from tests.test_strategies_edit_page import _dashboard
@@ -84,7 +85,7 @@ def v2_page(tmp_path, request):
     page = site / "watchlist" / ID / "edit" / "index.html"
     page.parent.mkdir(parents=True)
     page.write_text(builder_page.builder_page(ID, "Breakout after consolidation"))
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     for name, text in ui.assets().items():
         (site / name).write_text(text)
     editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
@@ -250,7 +251,7 @@ def key_page(tmp_path, request):
     page = site / "watchlist" / KEY / "edit" / "index.html"
     page.parent.mkdir(parents=True)
     page.write_text(builder_page.builder_page(KEY, "Key level breakout"))
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     for name, text in ui.assets().items():
         (site / name).write_text(text)
     editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))

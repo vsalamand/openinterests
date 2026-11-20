@@ -8,7 +8,7 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import trades, ui
+from openinterests.app import trades, ui
 from tests.test_swing_positions import ADDRESS, NOW, long_position
 
 D = Decimal

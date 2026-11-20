@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import portfolio_page as pf, ui
+from openinterests.app import portfolio_page as pf, ui
 from openinterests.account import profile
 from tests.portfolio_figures import given as _given
 
@@ -129,7 +129,7 @@ def _operator_s_root(tmp_path, operator_file=None):
 def test_the_operator_s_settings_rendered_now_is_the_minute_s_byte_for_byte(tmp_path):
     """No screen changes for Vincent's account: the desk's Settings is the minute's render's, the same bytes."""
     from openinterests.account import files as af
-    from openinterests.research.momentum_breakout import profile_page
+    from openinterests.app import profile_page
     root = _operator_s_root(tmp_path)
     with af.account(OPERATOR):
         now = profile_page.now(root, "settings", address=OPERATOR, now_ms=T)
@@ -144,7 +144,7 @@ def test_the_notifications_row_is_no_one_s_but_the_operator_s(tmp_path, operator
     """`operator.json` naming another account, or none it can read: Settings without its « Notifications › » row —
     never the configured account taken for the operator."""
     from openinterests.account import files as af
-    from openinterests.research.momentum_breakout import profile_page
+    from openinterests.app import profile_page
     root = _operator_s_root(tmp_path, operator_file)
     with af.account(OPERATOR):
         page = profile_page.now(root, "settings", address=OPERATOR, now_ms=T)
@@ -153,7 +153,7 @@ def test_the_notifications_row_is_no_one_s_but_the_operator_s(tmp_path, operator
 
 def test_the_desk_renders_risk_from_the_profile_saved_now(tmp_path):
     import types
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     service = types.SimpleNamespace(_momentum=tmp_path, _now=lambda: "2026-11-10T10:00:00Z", _verrou=threading.Lock())
     desk = W.Desk(service, W.Sessions(tmp_path / "s.json"))
     from openinterests.research.momentum_breakout import trader

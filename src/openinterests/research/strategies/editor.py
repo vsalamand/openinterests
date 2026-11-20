@@ -198,7 +198,8 @@ _RISK = re.compile(r"^\$\.risk\.(?:exposure\.)?(\w+): (.*)$")
 def plain(message: str, rules: dict) -> str:
     """A refusal in the words of what to fix, never the document's structure (UX review
     2026-10-09): « RSI 14: enter a number », not « $.selection.criteria[1].values: … »."""
-    from . import catalogue, edit_page
+    from openinterests.research.strategies import catalogue
+    from openinterests.app import edit_page
     out = []
     for part in message.split("; "):
         m = _CRIT.match(part)
@@ -719,8 +720,8 @@ def page(root, path: str) -> "str | None":
     """A page of Strategies at `path`, rendered now, with the account chip and its risk dot as the minute's render
     sets them (`scripts/machine/paper.py`): read only."""
     import contextlib
-    from openinterests.research.momentum_breakout import ui
-    from . import playbook
+    from openinterests.app import ui
+    from openinterests.app import playbook
     try:
         from openinterests.account import files as account_files, profile as mb_profile
         #: THE REQUEST'S ACCOUNT (plan A2, lot L3), never read in the trader's state
@@ -780,8 +781,8 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             strategy deleted or an archived one's Builder, 404 otherwise, each sending on (`playbook.missing`) — the
             dashboard serves its answer, never the minute's old file; 503 when it cannot render (the file then)."""
             from urllib.parse import parse_qs, urlsplit
-            from openinterests.research.momentum_breakout import ui
-            from . import notifications_page, playbook
+            from openinterests.app import ui
+            from openinterests.app import notifications_page, playbook
             path = (parse_qs(urlsplit(self.path).query).get("path") or [""])[0]
             try:
                 if playbook.rel_of(path) == notifications_page.HREF.strip("/") + "/":

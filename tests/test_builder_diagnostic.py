@@ -104,7 +104,7 @@ def test_the_builder_s_check_answers_long_after_the_close_and_never_lends_the_dr
     ideas of the last close say the rules that produced them, « not your changes » once the draft changed."""
     import json
     import re
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     from openinterests.research.strategies import builder_simple, starting
     at = C + 200 * 60_000
     _preview_root(tmp_path, monkeypatch, at)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+from openinterests.app.web_decide import Desk, Sessions
 from tests import test_recommendations_trader as rtt
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 

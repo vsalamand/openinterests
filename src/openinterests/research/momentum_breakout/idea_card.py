@@ -12,7 +12,8 @@ from __future__ import annotations
 import json
 from decimal import Decimal as D
 
-from . import columns, ui
+from openinterests.research.momentum_breakout import columns
+from openinterests.app import ui
 
 h = ui.h
 STEP = {"4h": 4 * 3_600_000, "Daily": 86_400_000}
@@ -127,7 +128,7 @@ def _trigger_words(idea: dict) -> str:
 
 
 def _chev() -> str:
-    from .asset_page import CHEV
+    from openinterests.app.asset_page import CHEV
     return CHEV
 
 

@@ -9,8 +9,9 @@ import re
 import pytest
 
 from openinterests.research import ideas, manual
-from openinterests.research.momentum_breakout import idea_card, ui
-from openinterests.research.momentum_breakout import pages as mpages
+from openinterests.research.momentum_breakout import idea_card
+from openinterests.app import ui
+from openinterests.app import pages as mpages
 from openinterests.research.strategies import ideas_page
 from tests.test_asset_idea_list import _desk_scene, _opened, _page, _text
 from tests.test_strategies_ideas_page import CLOSE, H, NOW, an_idea, scene, text

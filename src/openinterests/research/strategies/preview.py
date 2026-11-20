@@ -369,7 +369,8 @@ def trade_block(rows: list, coin: str) -> "dict | None":
     Vincent, 2026-10-29: the Builder preview reuses it, no other layout): Entry · Stop · Target · RR · Risk · Size in its
     words — « ≤ $11.211 » at once (« ≥ » a Short), « $10.989 · limit » for a limit —, and its status line, « Not
     takeable · » and why, or nothing."""
-    from openinterests.research.momentum_breakout import trade_view as tv, ui
+    from openinterests.research.momentum_breakout import trade_view as tv
+    from openinterests.app import ui
     by = {r[0]: r for r in rows}
     if "No plan" in by or "Stop" not in by:
         return None

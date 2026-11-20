@@ -15,8 +15,9 @@ import pytest
 
 from openinterests.account import request as R
 from openinterests.account import files as af, profile
-from openinterests.research.momentum_breakout import pages
-from openinterests.research.strategies import playbook, store
+from openinterests.app import pages
+from openinterests.app import playbook
+from openinterests.research.strategies import store
 from tests.momentum_testnet_double import ACCOUNT as A
 from tests.test_account_part import NOW, scene  # noqa: F401 — A's and B's own files over the desk's scene
 from tests.test_account_routes import B, _dashboard_module, desk_scene, editor_scene  # noqa: F401

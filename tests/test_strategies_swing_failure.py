@@ -358,7 +358,7 @@ def test_a_disabled_choice_does_not_look_choosable():
     """Vincent, 2026-10-12: « le choix 1H ne doit pas sembler activable » — a disabled segment is greyed, not only
     unclickable (found on the real screens: 1H was disabled but looked like 4H and Daily)."""
     from pathlib import Path
-    from openinterests.research.strategies import builder_page
+    from openinterests.app import builder_page
     assert ".seg button:disabled{opacity:.3;cursor:default}" in Path(builder_page.__file__).read_text()
 
 

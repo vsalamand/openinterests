@@ -9,7 +9,8 @@ import json
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import chart, market, ui
+from openinterests.research.momentum_breakout import chart
+from openinterests.app import market_page as market, ui
 from openinterests.research.momentum_breakout.record import ms
 
 DATA = Path(__file__).parent / "fixtures" / "momentum" / "web" / "data"

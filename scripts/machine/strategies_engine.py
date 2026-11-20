@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
 from openinterests.market import capture  # noqa: E402
-from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
+from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 from openinterests.market import daily_cache  # noqa: E402
 from openinterests.research.strategies import engine  # noqa: E402
 

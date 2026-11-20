@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import order_funding, telegram as tg, trade_view, ui
+from openinterests.research.momentum_breakout import order_funding, telegram as tg, trade_view
+from openinterests.app import ui
 from tests.test_trade_page_signal import NOW, TTTTT, io
 from tests.test_trade_page_v6 import text
 
@@ -49,7 +50,7 @@ def test_no_conflict_mark_on_the_page_nor_on_markets():
 
 
 def _open(f):
-    from openinterests.research.momentum_breakout import web
+    from openinterests.app import web
     f["execution"] = dict(f["execution"], state="declared",
                           declared={"entry_price": "0.16", "size": "300", "at": "2026-10-13T06:40:00.000Z"})
     f["approval"] = {"intention_id": "x", "number": 77}
@@ -62,7 +63,7 @@ def _open(f):
 def test_an_open_position_s_p_and_l_is_hyperliquid_s_unrealized_its_fees_and_funding_apart():
     """ONE P&L FOR AN OPEN POSITION (Vincent, 2026-11-13, D1 of the review of the journeys): Hyperliquid's unrealized
     P&L and ROE on every surface — Portfolio, the asset page, the trade page; the fees and the funding said apart."""
-    from openinterests.research.momentum_breakout import market
+    from openinterests.app import market_page as market
     f = io()
     pos, hl = _open(f)
     known = {9: [{"fee": "0.05", "px": "0.16", "sz": "300", "side": "A", "time": 1}]}
@@ -76,7 +77,7 @@ def test_an_open_position_s_p_and_l_is_hyperliquid_s_unrealized_its_fees_and_fun
 
 
 def test_an_open_position_without_its_fees_read_says_unknown():
-    from openinterests.research.momentum_breakout import market
+    from openinterests.app import market_page as market
     f = io()
     pos, hl = _open(f)
     net = market.provisional_net(pos, hl, [{"intent": "open", "oid": 9}], {})

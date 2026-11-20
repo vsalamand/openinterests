@@ -10,7 +10,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns, ui
+from openinterests.research.momentum_breakout import columns
+from openinterests.app import ui
 from tests.account_scene import mine
 
 #: [open interest (contracts), mark, oracle, hourly funding, 24h notional volume]
@@ -219,7 +220,7 @@ def test_kept_in_the_profile_and_read_back_the_default_without(tmp_path):
 
 
 def test_the_desk_keeps_the_columns_and_refuses_a_bad_one(tmp_path):
-    from openinterests.research.momentum_breakout.web_decide import Desk
+    from openinterests.app.web_decide import Desk
     desk = Desk.__new__(Desk)
     desk.service = type("S", (), {"_momentum": tmp_path})()
     desk.clock = lambda: 7
