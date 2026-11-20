@@ -396,11 +396,15 @@ class Trading:
         if clock is not None:
             clock.step, clock.kind = clock.step if clock.step != "-" else step, clock.kind or kind
 
-    def _info_timed(self, body: dict) -> tuple:
+    def _info_timed(self, body: dict, held: int = 0) -> tuple:
         start = time.perf_counter()
-        got = self.hl.info(body)
+        try:
+            got = self.hl.info(body)
+        except BaseException:
+            self.budget.count(-held)                    # what it held for its answer given back (`budget.charge`)
+            raise
         took = time.perf_counter() - start
-        self.budget.answered(body, got)
+        self.budget.answered(body, got, held)
         return got, took
 
     def _read(self, bodies: list, *, urgent: bool = False):
@@ -427,8 +431,8 @@ class Trading:
                     had[i] = Future()
                     had[i].set_result((shown["given"][keys[i]], 0.0))
         miss = [i for i in range(len(keys)) if i not in had]
-        self.budget.charge([bodies[i] for i in miss], urgent=urgent)
-        sent = {i: _READS.submit(self._info_timed, bodies[i]) for i in miss} if len(miss) > 1 or memo is not None \
+        held = dict(zip(miss, self.budget.charge([bodies[i] for i in miss], urgent=urgent)))
+        sent = {i: _READS.submit(self._info_timed, bodies[i], held[i]) for i in miss} if len(miss) > 1 or memo is not None \
             else {}
         if memo is not None:
             memo.update((keys[i], f) for i, f in sent.items())
@@ -438,7 +442,8 @@ class Trading:
             for i in range(len(keys)):
                 if i in had:
                     took.append(f"{bodies[i]['type']}={'memo' if had[i].done() else 'shared'}")
-                got, dt = (had.get(i) or sent[i]).result() if i in had or i in sent else self._info_timed(bodies[i])
+                got, dt = (had.get(i) or sent[i]).result() if i in had or i in sent else self._info_timed(bodies[i],
+                                                                                                         held[i])
                 out.append(got)
                 if i not in had:
                     took.append(f"{bodies[i]['type']}={dt * 1000:.0f}")

@@ -97,24 +97,27 @@ class Budget:
             self._pacer = SharedPacer(self.folder, self.who, clock=self.clock, sleep=self.sleep)
         return self._pacer
 
-    def charge(self, bodies, *, urgent: bool = False) -> None:
-        """THE REQUESTS ABOUT TO BE SENT, written at once — all, or none and `Busy` for an entry's or a ticket's."""
-        self.spend(sum(weight(b) for b in bodies), urgent=urgent, most=sum(
-            MOST.get(b.get("type"), 100 if b.get("type") in PER_20 else 0) for b in bodies))
+    def charge(self, bodies, *, urgent: bool = False) -> list:
+        """THE REQUESTS ABOUT TO BE SENT, written at once — all, or none and `Busy` for an entry's or a ticket's, each of
+        these written with the most its answer may add (Codex adversarial reviews of d23f1241 and c7993c26: admitted at
+        its base weight, or that most only checked, an entry's fills — two at once — passed the line): what each holds,
+        given back to `answered` (or on its failure) once its answer is counted."""
+        held = [MOST.get(b.get("type"), 100 if b.get("type") in PER_20 else 0) if not urgent and _LOW.get() is not None
+                else 0 for b in bodies]
+        self.spend(sum(weight(b) for b in bodies) + sum(held), urgent=urgent)
+        return held
 
     def action(self, a: dict, *, urgent: bool = False) -> None:
         """A SIGNED ACTION ABOUT TO BE SENT (1 + one per 40 orders): an entry's admitted at the reserve as its reads are
         (Codex adversarial review of f38f1cc0: counted after its checks, an entry's send passed the line)."""
         self.spend(1 + len(a.get("orders") or a.get("cancels") or a.get("modifies") or ()) // 40, urgent=urgent)
 
-    def spend(self, w: int, *, urgent: bool = False, most: int = 0) -> None:
-        """`w` written now — an entry's or a ticket's admitted only with room for the most its answers may add (`most`),
-        counted once answered (`answered`)."""
+    def spend(self, w: int, *, urgent: bool = False) -> None:
         if not w:
             return
         room = _LOW.get()
         if not urgent and room is not None:
-            wait = self.pacer.take(w, self.minute - self.reserve - room - most)
+            wait = self.pacer.take(w, self.minute - self.reserve - room)
             if wait is not None:
                 raise Busy(wait)
             return
@@ -132,7 +135,8 @@ class Budget:
         self.count(w)
 
     def count(self, w: int) -> None:
-        """Counted, never waited for, never refused — a count that cannot be written is logged, the read made."""
+        """Counted, never waited for, never refused — a count that cannot be written is logged, the read made; a hold
+        given back negative."""
         try:
             if w:
                 self.pacer.take(w, 1 << 62)
@@ -140,16 +144,21 @@ class Budget:
             import logging
             logging.getLogger(__name__).warning("a read not counted", exc_info=True)
 
-    def answered(self, body: dict, answer) -> None:
-        self.count(extra(body, answer))
+    def answered(self, body: dict, answer, held: int = 0) -> None:
+        """What an answer adds, less what its request held for it (`charge`); a request failed gives back its hold."""
+        self.count(extra(body, answer) - held)
 
     def reader(self, read):
         """`read` (`body → answer`), each request written before it is sent: a page's counted, a ticket's refused at the
         reserve (`low`)."""
         def charged(body):
-            self.charge([body])
-            got = read(body)
-            self.answered(body, got)
+            held = self.charge([body])[0]
+            try:
+                got = read(body)
+            except BaseException:
+                self.count(-held)
+                raise
+            self.answered(body, got, held)
             return got
         charged.budget = self
         return charged
