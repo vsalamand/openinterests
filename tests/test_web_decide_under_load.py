@@ -74,7 +74,8 @@ def test_a_preparation_whose_read_fails_is_answered(desk_scene, monkeypatch):
 
 def test_a_ticket_past_the_exits_reserve_is_refused_and_said(desk_scene, monkeypatch):
     """§4.3, the read budget (`orders.budget`; the simulated load, L1: 25 tickets filled the minute alone): a ticket's
-    reads are an entry's — the minute at the exits' reserve, refused before any read, said."""
+    reads are an entry's, its display primed included (Codex adversarial review of ea584fbd) — the minute at the exits'
+    reserve, refused before any read, said."""
     from openinterests.orders import budget as B
     from openinterests.research.momentum_breakout import candles as cd
     s = desk_scene
@@ -88,4 +89,4 @@ def test_a_ticket_past_the_exits_reserve_is_refused_and_said(desk_scene, monkeyp
     status, text = _call(s.port, POST, W.PREPARE_PATH, cookie=s.cookies["A"], body={"coin": "COINA",
                                                                                      "changes": {"kind": "market"}})
     got = json.loads(text)
-    assert status == 503 and got["ok"] is False and got["say"].startswith("Busy — try again in ") and ticket not in read
+    assert status == 503 and got["ok"] is False and got["say"].startswith("Busy — try again in ") and read == []

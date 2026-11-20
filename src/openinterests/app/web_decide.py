@@ -4121,10 +4121,13 @@ def _handler(desk: Desk):
                 with desk.service._verrou:
                     return self._send(200, desk.leave(body.get("coin"), body.get("base")))
             if url.path == PREPARE_PATH:
-                desk.prime_display(body.get("coin") if isinstance(body.get("coin"), str) else None)
+                from openinterests.orders import budget
+                #: A TICKET'S DISPLAY PRIMED AS AN ENTRY'S READS (Codex adversarial review of ea584fbd): at the reserve,
+                #: not read
+                with budget.low():
+                    desk.prime_display(body.get("coin") if isinstance(body.get("coin"), str) else None)
                 #: A READ FAILED IS ANSWERED, NEVER A CONNECTION CLOSED WITHOUT ONE (the simulated load, 2026-11-20:
                 #: Hyperliquid's 429 escaped this handler) — said as an asset's view says it (`_view`)
-                from openinterests.orders import budget
                 try:
                     #: A TICKET, READ AS AN ENTRY (`orders.budget`): refused at the exits' reserve, said
                     with desk.service._verrou, budget.low():
