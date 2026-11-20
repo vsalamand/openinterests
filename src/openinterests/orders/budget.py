@@ -169,5 +169,5 @@ class Budget:
             got = read(body)                            # failed, its hold kept: its answer may have been weighed
             self.answered(body, got, held)
             return got
-        charged.budget = self
+        charged.budget, charged.__wrapped__ = self, read
         return charged
