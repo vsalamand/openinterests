@@ -326,6 +326,11 @@ class Exchange:
             #: A POSITION AT ZERO TAKES ITS OWN TP/SL WITH IT
             for k in [k for k, o in a.orders.items() if o["coin"] == coin and o.get("pos")]:
                 self._record(a, k, a.orders.pop(k), "canceled")
+            #: AND ANY REDUCE-ONLY ORDER ACTIVE ON IT, which would no longer reduce a position (Hyperliquid's order
+            #: status `reduceOnlyCanceled`, 2026-11-20 — the bench left a limit's attached Target resting after its stop
+            #: closed the position, never seen on Hyperliquid). A child still waiting for its parent is not active
+            for k in [k for k, o in a.orders.items() if o["coin"] == coin and o["reduce"] and not o.get("parent")]:
+                self._record(a, k, a.orders.pop(k), "reduceOnlyCanceled")
 
     def _order(self, user: str, a: Account, w: dict, grouping: str, parent) -> "dict | str":
         coin = next((c for i, c in enumerate(self.mids) if i == int(w["a"])), None)
