@@ -41,7 +41,8 @@ par Hyperliquid restent actives en l'absence de l'utilisateur, sans garantie de 
 la Target, au marché, décidé le 2026-11-17, raccordé aux §2 et §6.3. Le §13 dit ce qui est désormais observé, et ses
 limites. **Aucune acceptation des risques Mainnet.***
 
-*Amendement 3.6 du 2026-11-20, **à ratifier par Vincent** — ce qui doit être observé avant l'ouverture, allégé à sa
+*Amendement 3.6 du 2026-11-20, **RATIFIÉ par Vincent le 2026-11-20** à la tête `2b9b2370` (« Je ratifie l'amendement
+3.6 sur 2b9b2370 ») — ce qui doit être observé avant l'ouverture, allégé à sa
 demande (« est-ce qu'on a besoin de tout ça pour mettre en ligne ? », puis « ok rédige l'amendement avec ces
 allègements ») ; le détail est au §1 quinquies. Quatre critères du §11 sont allégés (signature, charge, ordres,
 reprise) et un environnement change à l'ouverture (Testnet) ; chaque allègement devient une ligne du fichier des

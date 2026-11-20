@@ -52,11 +52,11 @@ récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 navigateur), signe ses ordres dans son navigateur ; Hyperliquid tient les ordres et leurs protections. Le négociant
 n'agit plus pour le compte de Vincent. Les deux modes de compte sont servis, standard compris (amendement 3.5). Adresse
 publique : `https://testnet.openinterests.trade`, derrière un mot de passe (#1442). Mandat :
-`docs/machine/BETA-MAINNET-MANDATE.md`, révision 3, complément 3.1 et amendements 3.2 à 3.5, ratifiés.
+`docs/machine/BETA-MAINNET-MANDATE.md`, révision 3, complément 3.1 et amendements 3.2 à 3.6, ratifiés — le 3.6
+(2026-11-20) allège ce qui doit être observé avant l'ouverture (§1 quinquies).
 
-**En service sur le VPS : `ed12efe1`** (2026-11-20, Testnet, par `scripts/deploy_testnet.sh`), contrôles verts, aucun
-incident ouvert depuis plus d'un jour sans analyse. Le budget de lectures (#1444 charge simulée, #1445 budget), ratifié
-par Vincent le 2026-11-20 (« ok go pour moi continue »), est en cours de fusion puis de déploiement.
+**En service sur le VPS : `7b67c951`** (2026-11-20 au soir, Testnet, par `scripts/deploy_testnet.sh`), contrôles
+verts, aucune exception ; la colonne Markets d'un visiteur servie (#1457).
 
 **Fait depuis le 2026-11-15** :
 - maquettes UX-B1 validées (2026-11-16) puis vrais écrans UX-B2 validés (« Le reste est OK pour moi après les
@@ -128,38 +128,35 @@ avant d'exposer du capital réel (§11), et les décisions qu'il réserve à Vin
   Testnet ; tout ordre réellement restant garde la fiche). Le seuil de 5 s des sorties reste non tenu sur les essais
   avec une réponse perdue (environ 15 s), sans assouplissement.
 
-**À construire et prouver par Claude (Opus)**, dans cet ordre :
-1. **Le signataire sur les vrais noms en HTTPS, dans Chrome, Firefox et Safari** (lot L10, mandat §11.2), sur
-   l'adresse publique de Testnet.
-2. **La campagne d'essais signés sur Testnet** (lot L9, §11.5) : les scénarios d'ordres rejoués sur le code du produit
-   — interruptions à chaque étape, remplissages partiels, carnet mince, modifications —, dans le GO borné du 2026-11-18.
-3. **La reprise après incident** (§11.7) : redémarrages du service et de la machine, restauration depuis la sauvegarde
-   sur une machine vide (durée mesurée), délai de l'alerte quand la surveillance externe est coupée.
-4. **L'environnement Mainnet sans trading** (#1443) corrigé : un seul compte des lectures pour l'adresse IP partagée par
-   Testnet et Mainnet (constat de Fable).
-5. **La charge simulée sur une machine de la taille du VPS** (§11.4) — la passe horaire à cent comptes, la mémoire
-   sous charge — **et la campagne complète de mutations** sur le commit candidat, avec la revue adverse de l'isolation,
-   de la signature et des ordres (§11.8) : sur la machine de développement éphémère (`docs/DEVBOX.md`).
-6. **La révision R7 du contrat de capital**, rédigée pour la décision de Vincent.
+**À construire et prouver par Claude (Opus)**, dans cet ordre — le périmètre de l'amendement 3.6 :
+1. **La barrière à cookie** de l'adresse Testnet (`deploy/`, à ratifier) : la fenêtre du mot de passe ne revient plus
+   quand l'app répond « Not signed in » (cause relevée le 2026-11-20 dans le journal du proxy).
+2. **Le signataire sur les vrais noms en HTTPS, dans Chrome** (§11.2, amendement 3.6 point 1) ; Firefox et Safari après
+   l'ouverture.
+3. **La campagne d'essais signés réduite** (§11.5, point 3), sur Testnet, dans le GO borné du 2026-11-18 : entrée,
+   limite et annulation, gestes de gestion, clôture, une interruption par geste, une réponse perdue.
+4. **La reprise après incident** (§11.7, point 4) : redémarrages du service et de la machine, une sauvegarde constatée.
+5. **La charge à trente comptes sur une machine de la taille du VPS** (§11.4, point 2), seuils inchangés, **et la
+   campagne complète de mutations** sur le commit candidat, avec la revue adverse (§11.8) : sur la machine de
+   développement éphémère (`docs/DEVBOX.md`).
+6. **L'arrêt de la copie Testnet publique à l'ouverture** (point 5, `deploy/`), au lieu de #1443.
+7. **La révision R7 du contrat de capital**, rédigée pour la décision de Vincent.
 
 **Décisions de Vincent** (mandat §12) :
-- ratifier #1443 (`deploy/`) ;
+- ratifier la barrière à cookie et l'arrêt de Testnet à l'ouverture (`deploy/`) ;
 - la surveillance externe : créer le contrôle chez le service extérieur, ou son accord ;
-- la dépense de la machine de développement (charge et mutations) ; l'achat d'une machine, seulement si la charge le
-  demande ;
+- la dépense de la machine de développement (charge et mutations) ;
 - la révision R7 du contrat de capital (« l'utilisateur » remplace Vincent ; la clé d'agent dans son navigateur ; le
   dépôt et le retrait sont ses gestes), révision hashée ;
-- son propre trade Mainnet par la page publique, après la campagne complète : les preuves du §11.9 — « Enable trading »
-  sur le vrai nom, l'entrée immédiate et une limite avec leurs protections, la gestion et la clôture, un compte unifié
-  et un compte standard réels, une idée sur un marché que Testnet ne traite pas ;
-- l'acceptation des risques Mainnet, ligne par ligne (`57-beta-mainnet-cadrage/RISQUES-A-ACCEPTER-MAINNET.md`) ;
+- son propre trade Mainnet par la page publique, après la campagne complète : les preuves du §11.9 ;
+- l'acceptation des risques Mainnet, ligne par ligne (`57-beta-mainnet-cadrage/RISQUES-A-ACCEPTER-MAINNET.md`), les
+  allègements de l'amendement 3.6 compris ;
 - le GO d'ouverture, nommant le commit et le nom ; la porte reste fermée jusque-là.
 
-**Durée estimée** (2026-11-20, au rythme mesuré cette semaine) : 9 à 13 jours de travail pour la liste de Claude, soit
-deux à trois semaines de calendrier — une ouverture possible entre le 4 et le 11 décembre, si les décisions de Vincent
-arrivent dans la journée où elles sont demandées. Ce qui peut l'allonger : ce que trouveront la charge à la taille du
-VPS et la campagne complète de mutations, et les boucles de revue adverse du chemin des ordres (#1445 : une journée et
-douze passes pour une PR).
+**Durée estimée** (2026-11-20 au soir, périmètre de l'amendement 3.6) : 4 à 6 jours de travail pour la liste de Claude —
+une ouverture possible vers le 27 novembre – 2 décembre, si les décisions de Vincent arrivent dans la journée où elles
+sont demandées. Ce qui peut l'allonger : ce que trouveront la charge et la campagne complète de mutations, et les
+boucles de revue adverse du chemin des ordres.
 
 **Ouverts, sans urgence, hors de la bêta** — chacun une décision de Vincent : la taille minimale du Short A-B-C ; la
 définition du swing failure ; le sort de Momentum dans le Builder ; l'arrêt des services de l'ancien produit (sonde,
