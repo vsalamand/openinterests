@@ -149,15 +149,17 @@ class State:
         with _LOCK:
             return (self._load().get("opened") or {}).get(coin)
 
-    def retire(self, coin: str, *, at) -> bool:
+    def retire(self, coin: str, *, at, cloid) -> bool:
         """THE RECORD OF A TRADE PROVED CLOSED, RETIRED (lot L4; Fable's plan of 2026-11-20, B-1: the journal, once its own
-        fills proved the trade `coin@at` flat): only that very record — its instant `at`; a newer one on the market never
-        —, never while a sequence runs on the market. True when retired."""
+        fills proved the trade `coin@at` flat): only that very record — its instant `at` AND its entry's `cloid` (Codex
+        adversarial review of 44b8334c: two entries at one instant never confused); a newer one on the market never —,
+        never while a sequence runs on the market. True when retired."""
         with _LOCK:
             doc = self._load()
             kept = doc.get("opened") or {}
             rec = kept.get(coin)
-            if rec is None or int(rec.get("at", -1)) != int(at) or (doc.get("sequence") or {}).get("coin") == coin:
+            if (rec is None or not cloid or rec.get("cloid") != cloid or int(rec.get("at", -1)) != int(at)
+                    or (doc.get("sequence") or {}).get("coin") == coin):
                 return False
             kept.pop(coin)
             self._save(doc)

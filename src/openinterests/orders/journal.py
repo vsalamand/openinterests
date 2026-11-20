@@ -161,15 +161,11 @@ def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
 
 def _flat_proved(t: dict, xs: list, flat) -> bool:
     """THE TRADE PROVED FLAT BY ITS OWN FILLS (lot L4, B-1): its chain flat again — never « turned », « ambiguous » nor
-    open —, its entry's fill carrying its record's cloid (a record without one, matched by time and side, never), a
-    limit only once wholly filled (its rest may still be on the book: fills never prove it left)."""
-    cloid = t.get("cloid") or (t.get("cloids") or {}).get("entry")
-    if flat is not True or not cloid or not xs or xs[0].get("cloid") != cloid:
-        return False
-    if not t.get("gtc"):
-        return True
-    filled = sum((D(str(x["sz"])) for x in xs if x.get("cloid") == cloid), D(0))
-    return t.get("qty") is not None and filled >= D(str(t["qty"]))
+    open —, its entry's fill carrying its record's cloid (a record without one, matched by time and side, never); NEVER
+    A LIMIT (Codex adversarial review of 44b8334c: its record keeps the size on the book after « Modify order », not what
+    was ordered — its rest may still rest; fills never prove it left): left to the relay's fresh read (B-2)."""
+    cloid = t.get("cloid")
+    return bool(flat is True and cloid and xs and xs[0].get("cloid") == cloid and not t.get("gtc"))
 
 
 def _retire(root, account: str, net: str, got: dict, live: set) -> None:
@@ -179,7 +175,7 @@ def _retire(root, account: str, net: str, got: dict, live: set) -> None:
         t = got.get(k) or {}
         if t.get("flat_proved") and t.get("coin") is not None and t.get("at") is not None:
             st = st or state.State(root, account, net)
-            if st.retire(t["coin"], at=t["at"]):
+            if st.retire(t["coin"], at=t["at"], cloid=t.get("cloid")):
                 _log.info("journal %s: %s retired, its trade proved flat", account[:10], k)
 
 

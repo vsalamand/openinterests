@@ -12,7 +12,16 @@ from __future__ import annotations
 from openinterests.orders import journal as J
 from openinterests.orders import sequences as S
 from openinterests.orders import state as ST
-from tests.test_orders_journal import AT, CLOSE_MS, LATER, NET, OPEN_MS, A, Hyperliquid, enter, fill, round_trip
+from tests.test_orders_journal import AT, CLOSE_MS, LATER, NET, OPEN_MS, A, Hyperliquid, fill, round_trip
+from tests.test_orders_journal import enter as _journal_enter
+
+
+def enter(root, account, coin="AVAX", **k) -> str:
+    """The relay's write of an entry ended placed, its record as `relay.opened_record` keeps it — its entry's cloid."""
+    cloid = _journal_enter(root, account, coin, **k)
+    st = ST.State(root, account, NET)
+    st.set_opened(coin, dict(st.opened(coin), cloid=cloid))
+    return cloid
 
 
 def _pass(root, hl):
@@ -98,13 +107,28 @@ def test_a_limit_filled_in_part_then_flat_keeps_its_record(tmp_path):
     assert _opened(tmp_path) is not None
 
 
-def test_a_limit_wholly_filled_then_flat_is_retired(tmp_path):
+def test_a_limit_is_never_retired_by_the_journal_even_wholly_filled(tmp_path):
+    """Codex adversarial review of 44b8334c: a limit's record keeps the size on the book after a « Modify order »
+    (`sequences.kept`), not what was ordered — « wholly filled » cannot be proved from fills; its rest may still be on
+    the book. Left to the relay's fresh read at the next gesture (B-2), never retired here."""
     hl = Hyperliquid()
     cloid = enter(tmp_path, A, gtc=True)
     hl.fills[A] = [fill("AVAX", "B", "7.2", "1.74", "0.0", OPEN_MS, 1, "0.005", cloid),
                    fill("AVAX", "A", "7.0", "1.74", "1.74", CLOSE_MS, 2, "0.005")]
     _pass(tmp_path, hl)
+    assert _opened(tmp_path) is not None
+
+
+def test_another_entry_at_the_same_instant_is_never_retired_for_a_trade_proved_flat(tmp_path):
+    """Codex adversarial review of 44b8334c: two entries on one market at one instant (a clock set back) — the record of
+    the second is never retired for the first's trade proved flat: its entry's cloid must be the proved trade's."""
+    hl = Hyperliquid()
+    round_trip(hl, A, enter(tmp_path, A))
+    _pass(tmp_path, hl)                                    # the first trade reconciled, its record retired
     assert _opened(tmp_path) is None
+    second = enter(tmp_path, A)                            # another entry, same instant, another cloid
+    _pass(tmp_path, hl)
+    assert _opened(tmp_path) is not None and second != J.trades(tmp_path, A, NET)[f"AVAX@{AT}"].get("cloid")
 
 
 def test_nothing_is_retired_while_a_sequence_runs_on_its_market(tmp_path):
@@ -115,9 +139,12 @@ def test_nothing_is_retired_while_a_sequence_runs_on_its_market(tmp_path):
     assert _opened(tmp_path) is not None
 
 
-def test_retire_is_a_compare_and_swap_on_the_record_s_instant(tmp_path):
-    enter(tmp_path, A)
+def test_retire_is_a_compare_and_swap_on_the_record_s_instant_and_entry(tmp_path):
+    cloid = enter(tmp_path, A)
     st = ST.State(tmp_path, A, NET)
-    assert st.retire("AVAX", at=AT + 1) is False and st.opened("AVAX") is not None
-    assert st.retire("AVAX", at=AT) is True and st.opened("AVAX") is None
-    assert st.retire("AVAX", at=AT) is False
+    st.set_opened("AVAX", dict(st.opened("AVAX"), cloid=cloid))
+    assert st.retire("AVAX", at=AT + 1, cloid=cloid) is False and st.opened("AVAX") is not None
+    assert st.retire("AVAX", at=AT, cloid="0x" + "9" * 32) is False and st.opened("AVAX") is not None
+    assert st.retire("AVAX", at=AT, cloid=None) is False and st.opened("AVAX") is not None
+    assert st.retire("AVAX", at=AT, cloid=cloid) is True and st.opened("AVAX") is None
+    assert st.retire("AVAX", at=AT, cloid=cloid) is False
