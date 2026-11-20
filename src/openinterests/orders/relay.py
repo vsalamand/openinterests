@@ -90,7 +90,11 @@ SEEN_MS, HOUR_MS, FILLS_CAP, FUNDING_CAP = 3 * 3_600_000, 3_600_000, 2000, 500
 DEXES_READ = 16
 _log = logging.getLogger(__name__)
 #: HYPERLIQUID'S READS OF ONE STEP, SENT TOGETHER (measured 2026-11-18: ≈ 260 ms a read from Europe, four in a row a step)
-_READS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="hl-read")
+#: ONE POOL FOR EVERY ACCOUNT'S GESTURES, WIDE ENOUGH THAT ONE'S READS NEVER WAIT FOR ANOTHER'S (the simulated load,
+#: 2026-11-20: eight threads — Hyperliquid answering in four seconds, ten closes' forty reads queued past their actions'
+#: 25 s, all « Not closed »; in a burst of entries, closes queued behind their reads). Waiting threads: no CPU; the
+#: weight of what is read is Hyperliquid's minute, not this pool's (`scripts/load/charge.py`)
+_READS = ThreadPoolExecutor(max_workers=64, thread_name_prefix="hl-read")
 #: THE ACCOUNT'S NEW ENTRIES PAUSED (mandate §6.6; UX-B1, 10): a position held without a stop resting
 PAUSED = "New orders paused"
 GESTURES = ("enter", "close", "cancel", "stop", "move_stop", "move_target", "reduce", "modify")
@@ -1196,7 +1200,19 @@ class Trading:
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) \
                 or not seq.get("sent"):
             return 409, {"say": "Refused."}, []
-        why, _become = self._refusal(p, seq)
+        try:
+            why, _become = self._refusal(p, seq)
+        except (OSError, KeyError, TypeError):
+            #: AN ENTRY'S CHECKS UNREAD — Hyperliquid's minute full, down —: not posted by us, its reason kept (the
+            #: simulated load, 2026-11-20: read back after its expiry it was said « Not filled », never sent); any other
+            #: step's stays unknown, as before
+            if p["step"] != S.ENTRY:
+                raise
+            why = S.NOT_PLACED
+        if not why and self._ms() >= p["end"]:
+            #: ITS CHECKS ENDED PAST ITS OWN EXPIRY (the same run: queued behind other accounts' checks, entries posted
+            #: seconds late, refused by Hyperliquid, then said « Not filled »): never posted — Hyperliquid would refuse it
+            why = S.NOT_PLACED if p["step"] == S.ENTRY else "Expired."
         if why:
             _log.info("orders %s relay %s: not posted, %s", account[:10], seq["kind"], why)
             own.put(dict(seq, why=why), was=seq)

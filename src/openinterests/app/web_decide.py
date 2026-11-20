@@ -268,6 +268,13 @@ def _fills_since(account, opened) -> dict:
     return {"type": "userFillsByTime", "user": account, "startTime": int(opened.get("at") or 0)}
 
 
+class Server(ThreadingHTTPServer):
+    """THE WEB DESK'S SERVER: A BURST OF CONNECTIONS QUEUED, NEVER REFUSED (the simulated load, 2026-11-20: twenty pages
+    pressing in the same second found `socketserver`'s default backlog of five full — refused at once on macOS, on Linux
+    the connection retried one second later, then three)."""
+    request_queue_size = 128
+
+
 def press_lock():
     """THE ONE LOCK of the approval service's presses, Telegram's and the
     web's: the web's thread lives here, outside L4, and every entry into the
@@ -4132,8 +4139,14 @@ def _handler(desk: Desk):
                     return self._send(200, desk.leave(body.get("coin"), body.get("base")))
             if url.path == PREPARE_PATH:
                 desk.prime_display(body.get("coin") if isinstance(body.get("coin"), str) else None)
-                with desk.service._verrou:
-                    return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
+                #: A READ FAILED IS ANSWERED, NEVER A CONNECTION CLOSED WITHOUT ONE (the simulated load, 2026-11-20:
+                #: Hyperliquid's 429 escaped this handler) — said as an asset's view says it (`_view`)
+                try:
+                    with desk.service._verrou:
+                        return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
+                except Exception as exc:                    # noqa: BLE001
+                    log.exception("web prepare %s", body.get("coin"))
+                    return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
             #: a plan's presses, a prepared entry's Cancel and Entry sheet (M3, lot P4), Watching's Dismiss (cadrage 42)
             if not url.path.startswith("/api/") or url.path[5:] not in PRESSES:
                 return self._send(404, {"say": "Not found."})
@@ -4181,7 +4194,7 @@ def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
     #: A DISPLAY READ SHOWN AT ONCE UP TO 60 S, READ AGAIN ON THE WEB'S THREADS (Vincent, 2026-11-17)
     desk.service.spawn = desk._background
     desk.service.warm_lock = threading.Lock()                      # ONE WARM READ PER ANSWER, WARM_JOBS AT MOST
-    server = ThreadingHTTPServer(("127.0.0.1", port), _handler(desk))
+    server = Server(("127.0.0.1", port), _handler(desk))
     threading.Thread(target=server.serve_forever, name="web-decide", daemon=True).start()
     log.info("web decisions on 127.0.0.1:%s", port)
     return server

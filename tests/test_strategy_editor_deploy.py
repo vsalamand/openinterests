@@ -20,7 +20,7 @@ def test_the_editor_serves_localhost_only_and_reads_no_key():
     assert "ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/strategy_editor.py --port 8790" in lines
     assert "Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout" in lines
     assert not [x for x in lines if x.startswith("EnvironmentFile")]
-    assert 'ThreadingHTTPServer(("127.0.0.1", args.port), api)' in (ROOT / "scripts/machine/strategy_editor.py").read_text()
+    assert 'Server(("127.0.0.1", port), api)' in (ROOT / "scripts/machine/strategy_editor.py").read_text()
     assert "MemoryMax=150M" in lines
 
 
