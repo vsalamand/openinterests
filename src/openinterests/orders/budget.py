@@ -43,6 +43,11 @@ MINUTE, RESERVE, EXIT_WAIT_S = 1200, 400, 10.0
 #: ceiling of 600 for the whole machine too). What is left — 350 at least, less the capture's and the follow's few — is the
 #: entries' and the tickets' share, guaranteed: they are admitted while the minute stays under the line
 PAGES, PASS = PAGES_SHARE, PASS_SHARE
+#: THE VIEWS' ROOM IN THE PAGES' SHARE (Testnet, 2026-11-20 21:23 UTC: one signed page kept its prices warm every 3 s —
+#: `metaAndAssetCtxs`, 20 a read — and spent the pages' whole share; its own account's view, its one read refused, said
+#: « State unreadable » five times and stayed blurred): the reads kept warm (`warming`) stop at PAGES - VIEW_ROOM, what a
+#: page waits for — its view, its ticket, its column — keeps this much at least. The share itself is unchanged
+VIEW_ROOM = 60
 LIGHT = frozenset(("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotClearinghouseState", "exchangeStatus"))
 PER_20 = frozenset(("recentTrades", "historicalOrders", "userFills", "userFillsByTime", "fundingHistory", "userFunding",
                     "nonUserFundingUpdates", "twapHistory", "userTwapSliceFills", "userTwapSliceFillsByTime"))
@@ -61,6 +66,7 @@ _LOW: "contextvars.ContextVar[list | None]" = contextvars.ContextVar("openintere
 
 #: A PAGE'S READ, made by the server outside any gesture (`background`): yields at the entries' line
 _BACK: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_back", default=False)
+_WARM: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_warm", default=False)
 
 
 BUSY = "Busy"
@@ -110,6 +116,16 @@ def background(on: bool = True):
         _BACK.reset(token)
 
 
+@contextlib.contextmanager
+def warming(on: bool = True):
+    """The reads within keep a page's prices warm (`Desk.warm`): a page's, and stopped VIEW_ROOM short of its share."""
+    token = _WARM.set(on)
+    try:
+        yield
+    finally:
+        _WARM.reset(token)
+
+
 def entering() -> bool:
     """Within an entry's or a ticket's reads (`low`)."""
     return _LOW.get() is not None
@@ -140,6 +156,15 @@ class Budget:
             from openinterests.research.momentum_breakout.candles import SharedPacer
             self._pages = SharedPacer(self.folder, "pages", clock=self.clock, sleep=self.sleep, share=PAGES)
         return self._pages
+
+    @property
+    def pages_warm(self):
+        """The same share as the pages' (`who` "pages", the same spends), VIEW_ROOM short: the reads kept warm stop there."""
+        if getattr(self, "_pages_warm", None) is None:
+            from openinterests.research.momentum_breakout.candles import SharedPacer
+            self._pages_warm = SharedPacer(self.folder, "pages", clock=self.clock, sleep=self.sleep,
+                                           share=PAGES - VIEW_ROOM)
+        return self._pages_warm
 
     @property
     def pacer(self):
@@ -190,7 +215,7 @@ class Budget:
             return at
         if not urgent and _BACK.get():
             at = self.clock()
-            wait = self.pages.take(w, self.minute - self.reserve, at=at)
+            wait = (self.pages_warm if _WARM.get() else self.pages).take(w, self.minute - self.reserve, at=at)
             if wait is not None:
                 raise Yielded(wait)
             return at

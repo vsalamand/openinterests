@@ -1788,9 +1788,13 @@ class Desk:
         """THE PAGES KEEP TESTNET'S PRICES WARM (Vincent, 2026-11-03), AND ALL A PAGE READS (2026-11-04: 0.67 s of an
         asset's page waiting on its four reads, none of them the asset's own): each read due run in the background
         (`Service.warm_job`), together; True when one was started."""
+        from openinterests.orders import budget
         jobs = [j for j in (self.service.warm_job(body=b) for b in self._page_bodies(dex, coin)) if j is not None]
         if not jobs:
             return False
+        #: KEPT WARM SHORT OF THE PAGES' SHARE (`budget.warming`, VIEW_ROOM): what a page waits for is never refused for
+        #: what only keeps it warm (Testnet, 2026-11-20: a signed view refused, its ticket left blurred)
+        jobs = [lambda job=job: _warmed(budget, job) for job in jobs]
 
         def together():
             import contextvars
@@ -4148,6 +4152,7 @@ def _handler(desk: Desk):
         def _view(self, url, reads=None):
             """AN ASSET'S VIEW (`Desk.shown_view`): a beta account's drawn from the reads its page gives (POST, lot L5) —
             a read not its session's refused (400)."""
+            from openinterests.orders import budget
             q = parse_qs(url.query)
             coin = (q.get("coin") or [""])[0]
             try:
@@ -4179,6 +4184,11 @@ def _handler(desk: Desk):
                 return self._send(200, out)
             except NotShown:
                 return self._send(400, {"say": "Refused."})
+            except budget.Yielded as busy:
+                #: ITS READ NOT MADE, THE PAGES' SHARE SPENT (Testnet, 2026-11-20: said « State unreadable », 500, five
+                #: times in 7 s, the ticket left blurred): the page waits the seconds said and asks again
+                log.info("web asset view %s: %s", coin, busy)
+                return self._send(503, {"say": str(busy), "wait": busy.seconds})
             except Exception as exc:                    # noqa: BLE001
                 log.exception("web asset view %s", coin)
                 return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
@@ -4267,6 +4277,11 @@ def _handler(desk: Desk):
                 return self._send(500, {"say": f"Nothing decided: {type(exc).__name__}."})
             return self._send(200, out)
     return API
+
+
+def _warmed(budget, job) -> None:
+    with budget.warming():
+        job()
 
 
 def _profiled(what: str, call):

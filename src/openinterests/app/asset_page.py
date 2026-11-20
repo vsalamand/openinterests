@@ -1681,6 +1681,9 @@ function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){l
     //: NO ACCOUNT, OR ANOTHER THAN THE TRADER'S (plan A3, lot 3: a 403 read as a 401): a visitor's page
     if(r.status===401||r.status===403)return visitor(r.status);
     if(NOBODY)return location.reload();
+    //: ITS READ NOT MADE, THE PAGES' SHARE SPENT (Testnet, 2026-11-20: five tries in 7 s, then the ticket blurred for
+    //: good): asked again after the seconds the desk says, never counted as a failure
+    if(r.status===503)return r.json().then(function(j){if(my===gen)setTimeout(view,1000*Math.min(60,Math.max(1,+j.wait||5)));});
     if(!r.ok)throw r.status;
     return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);live(j);drawn();
       if(one){filled();view();}}});})
