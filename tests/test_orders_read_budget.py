@@ -422,3 +422,28 @@ def test_an_entry_s_room_is_asked_once_and_spent_by_its_own_reads(tmp_path):
         b.spend(165)
     with B.low(room=250), pytest.raises(B.Busy):           # beyond the line, refused as ever
         b.spend(200)
+
+
+def test_an_entry_s_parallel_reads_share_its_room_and_never_pass_the_line(tmp_path):
+    """Codex adversarial review of 2026-11-20: a context copied inside an entry's scope (its checks read together in a
+    pool) takes from the same room — they are its reads —; however they interleave, never past the entries' line."""
+    import contextvars
+    from concurrent.futures import ThreadPoolExecutor
+    t = [1_800_000_000.0]
+    clock = lambda: t[0]                                     # noqa: E731
+    b = B.Budget(tmp_path, clock=clock)
+    cd.SharedPacer(b.folder, "pages", clock=clock).count(450)
+    refused = []
+
+    def read(w):
+        try:
+            b.spend(w)
+        except B.Busy:
+            refused.append(w)
+    with B.low(room=250):
+        b.spend(24)
+        with ThreadPoolExecutor(4) as pool:
+            for w in (60,) * 7:
+                pool.submit(contextvars.copy_context().run, read, w)
+    spent = sum(s[1] for s in json.loads((b.folder / "window.json").read_text()))
+    assert spent <= B.MINUTE - B.RESERVE and len(refused) == 2    # 450 + 24 + 5 × 60 = 774; a sixth would pass 800

@@ -28,6 +28,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import math
+import threading
 import time
 from pathlib import Path
 
@@ -54,6 +55,7 @@ MOST = {"userFunding": 25, "candleSnapshot": 84}
 #: — `[room, begun]`: ITS FIRST READ ADMITTED WITH `room` MORE KEPT, EACH NEXT ONE TAKEN FROM THAT ROOM (Codex review of
 #: 2026-11-20: each read asked the whole room again, an entry on Testnet's fallback path refused « Busy » with 639 of the
 #: entries' 800 in the minute)
+_ROOM = threading.Lock()
 _LOW: "contextvars.ContextVar[list | None]" = contextvars.ContextVar("openinterests_read_low", default=None)
 
 
@@ -116,6 +118,7 @@ def entering() -> bool:
 @contextlib.contextmanager
 def low(on: bool = True, room: int = 0):
     """The reads within are an entry's or a ticket's (`on`): refused at the reserve, `room` more kept."""
+    #: ITS PARALLEL READS (a prime's pool copies the context) SHARE THE ROOM, ONE AT A TIME (`_ROOM`)
     token = _LOW.set([room, False] if on else None)
     try:
         yield
@@ -178,11 +181,12 @@ class Budget:
             raise (Busy if held is not None else Yielded)(hot)
         if not urgent and held is not None:
             at = self.clock()
-            kept = held[0] if not held[1] else max(0, held[0] - w)
-            wait = self.pacer.take(w, self.minute - self.reserve - kept, at=at)
-            if wait is not None:
-                raise Busy(wait)
-            held[:] = [kept, True]                      # the room its first read kept, spent by the next ones
+            with _ROOM:
+                kept = held[0] if not held[1] else max(0, held[0] - w)
+                wait = self.pacer.take(w, self.minute - self.reserve - kept, at=at)
+                if wait is not None:
+                    raise Busy(wait)
+                held[:] = [kept, True]                  # the room its first read kept, spent by the next ones
             return at
         if not urgent and _BACK.get():
             at = self.clock()
