@@ -663,6 +663,13 @@ class Service:
     def _capture_now(self, now_ms: int):
         """The capture's last row, re-read only when today's file changed (every five minutes): its 2.4 MB were
         decompressed twice per page (0.3 s on the VPS)."""
+        return self._capture_snapshot(now_ms)[1]
+
+    def _capture_snapshot(self, now_ms: int) -> tuple:
+        """`(its file's key, the capture)` AS ONE SNAPSHOT (Codex adversarial review of 796a0372: the pages of several
+        accounts in parallel — a table computed from one capture was kept under the next one's key): the kept pair read
+        once and given whole, never its key read again apart. No lock in this layer (`test_l4_approved_order`): two
+        requests refreshing together read the same file twice at worst, never pair a key with another capture."""
         from pathlib import Path as _Path
         from openinterests.market import capture
         #: TODAY'S FILE, ELSE YESTERDAY'S — the one `capture.latest` reads (2026-11-04: without today's, every page read
@@ -676,9 +683,10 @@ class Service:
                 continue
             key = (str(day), st.st_mtime_ns, st.st_size)
             break
-        if key is None or self._capture_seen[0] != key:
-            self._capture_seen = (key, capture.latest(self._momentum, now_ms=now_ms))
-        return self._capture_seen[1]
+        seen = self._capture_seen
+        if key is None or seen[0] != key:
+            seen = self._capture_seen = (key, capture.latest(self._momentum, now_ms=now_ms))
+        return seen
 
     def _recommendation(self, rec_id: str, proposition=None):
         """A recommendation's record, read at the press — a local file — in the plan shape the Testnet

@@ -106,7 +106,10 @@ def test_on_the_page_the_order_s_stop_is_changed_in_its_window_with_its_size_the
     p.click('#oiprep [data-menu="stop"]')
     p.fill(".pm .pin", "9.9")
     p.wait_for_function("() => /Size 166\\.66 AVAX/.test((document.querySelector('.pm .psz') || {}).textContent || '')")
-    p.click(".pm .pgo")
+    #: THE CHANGE ASKED BEFORE THE TRADER'S CYCLE (Fable's review of 2026-11-20): the spinner shows at the click, before
+    #: the request is written — a cycle run first found nothing to apply, and the page waited for its 30 s
+    with p.expect_response("**/api/modify_order"):
+        p.click(".pm .pgo")
     p.wait_for_selector(".pm .pgo .oisp")
     s.tn.cycle()
     p.wait_for_selector(".oitoast", timeout=20000)
