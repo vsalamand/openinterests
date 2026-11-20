@@ -128,26 +128,31 @@ avant d'exposer du capital réel (§11), et les décisions qu'il réserve à Vin
   Testnet ; tout ordre réellement restant garde la fiche). Le seuil de 5 s des sorties reste non tenu sur les essais
   avec une réponse perdue (environ 15 s), sans assouplissement.
 
+**Fait la nuit du 20 au 21 novembre** :
+- **La barrière à cookie** (#1460, ratifiée, servie, `refresh` vert) : la fenêtre du mot de passe ne revient plus.
+- **Le signataire sur les vrais noms, dans Chrome** (L10, #1461) : les essais de L1 et la clé gardée à Chrome rouvert,
+  passés contre le signataire servi (`reviews/57-beta-mainnet-cadrage/l10-signataire/`).
+- **La reprise après incident** (point 4) : sauvegarde du jour restaurée, services puis machine redémarrés (25 s),
+  état des comptes identique, porte publique verte (`…/reprise-incident/`).
+- **La révision R7 du contrat de capital**, rédigée (#1463), vérifiée contre le code par Codex.
+
 **À construire et prouver par Claude (Opus)**, dans cet ordre — le périmètre de l'amendement 3.6 :
-1. **La barrière à cookie** de l'adresse Testnet (`deploy/`, à ratifier) : la fenêtre du mot de passe ne revient plus
-   quand l'app répond « Not signed in » (cause relevée le 2026-11-20 dans le journal du proxy).
-2. **Le signataire sur les vrais noms en HTTPS, dans Chrome** (§11.2, amendement 3.6 point 1) ; Firefox et Safari après
-   l'ouverture.
-3. **La campagne d'essais signés réduite** (§11.5, point 3), sur Testnet, dans le GO borné du 2026-11-18 : entrée,
-   limite et annulation, gestes de gestion, clôture, une interruption par geste, une réponse perdue.
-4. **La reprise après incident** (§11.7, point 4) : redémarrages du service et de la machine, une sauvegarde constatée.
-5. **La charge à trente comptes sur une machine de la taille du VPS** (§11.4, point 2), seuils inchangés, **et la
+1. **La campagne d'essais signés réduite** (§11.5, point 3), sur l'adresse publique de Testnet, D2, dans le GO borné
+   du 2026-11-18 — après #1462 (le ticket d'un compte connecté restait flou) : entrée, limite et annulation, gestes de
+   gestion, clôture, une interruption par geste, une réponse perdue ; « Enable trading » sur le vrai nom (§11.9) par
+   Vincent.
+2. **La charge à trente comptes sur une machine de la taille du VPS** (§11.4, point 2), seuils inchangés, **et la
    campagne complète de mutations** sur le commit candidat, avec la revue adverse (§11.8) : sur la machine de
    développement éphémère (`docs/DEVBOX.md`).
-6. **L'arrêt de la copie Testnet publique à l'ouverture** (point 5, `deploy/`), au lieu de #1443.
-7. **La révision R7 du contrat de capital**, rédigée pour la décision de Vincent.
+3. **L'arrêt de la copie Testnet publique à l'ouverture** (point 5, `deploy/`), au lieu de #1443.
 
 **Décisions de Vincent** (mandat §12) :
-- ratifier la barrière à cookie et l'arrêt de Testnet à l'ouverture (`deploy/`) ;
+- ratifier #1462 (le ticket flou d'un compte connecté), #1464 (l'arrêt des entrées sur une réponse illisible), et
+  l'arrêt de Testnet à l'ouverture (`deploy/`) ;
 - la surveillance externe : créer le contrôle chez le service extérieur, ou son accord ;
 - la dépense de la machine de développement (charge et mutations) ;
-- la révision R7 du contrat de capital (« l'utilisateur » remplace Vincent ; la clé d'agent dans son navigateur ; le
-  dépôt et le retrait sont ses gestes), révision hashée ;
+- la révision R7 du contrat de capital (#1463 : « l'utilisateur » remplace Vincent ; la clé d'agent dans son
+  navigateur ; le dépôt et le retrait sont ses gestes ; les limites dites telles qu'elles sont), révision hashée ;
 - son propre trade Mainnet par la page publique, après la campagne complète : les preuves du §11.9 ;
 - l'acceptation des risques Mainnet, ligne par ligne (`57-beta-mainnet-cadrage/RISQUES-A-ACCEPTER-MAINNET.md`), les
   allègements de l'amendement 3.6 compris ;
