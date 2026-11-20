@@ -1,0 +1,38 @@
+"""THE ACCOUNT'S PAUSE NEVER PASSES ON AN ANSWER IT CANNOT READ (mandate §6.6; capital contract R7 §3.1: « un état du
+compte illisible n'est jamais tenu pour non arrêté »). Codex adversarial review of bc763510: on an account trading on two
+dexes, `{}` answered for one dex's state was read as no position there — its orders never read, the pause passed, an
+entry admitted. Now any dex's state without its list of positions, or orders that are not a list, is unread: raised."""
+from __future__ import annotations
+
+import pytest
+
+from openinterests.orders import relay as RL
+from tests.test_orders_relay import A, t  # noqa: F401 — the fixture
+
+FLAT = {"assetPositions": [], "withdrawable": "100"}
+HELD = {"assetPositions": [{"type": "oneWay", "position": {"coin": "xyz:GOLD", "szi": "2"}}]}
+
+
+def _answers(t, monkeypatch, states, orders=None):
+    bodies = [{"type": "clearinghouseState", "user": A}, {"type": "clearinghouseState", "user": A, "dex": "xyz"}]
+    monkeypatch.setattr(t, "pause_reads", lambda account: bodies)
+    answers = iter([states, [orders if orders is not None else []]])
+    monkeypatch.setattr(t, "_read", lambda bodies_: (lambda got=next(answers): got))
+
+
+@pytest.mark.parametrize("unread", [{}, {"assetPositions": None}, None, {"assetPositions": {}}])
+def test_a_dex_s_state_without_its_positions_is_unread_never_flat(t, monkeypatch, unread):
+    _answers(t, monkeypatch, [FLAT, unread])
+    with pytest.raises(TypeError):
+        t.unprotected(A)
+
+
+def test_orders_that_are_not_a_list_are_unread_never_no_stop(t, monkeypatch):
+    _answers(t, monkeypatch, [FLAT, HELD], orders={})
+    with pytest.raises(TypeError):
+        t.unprotected(A)
+
+
+def test_well_formed_answers_still_say_the_unprotected_market(t, monkeypatch):
+    _answers(t, monkeypatch, [FLAT, HELD], orders=[])
+    assert t.unprotected(A) == ["xyz:GOLD"]

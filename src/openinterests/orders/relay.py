@@ -298,6 +298,16 @@ def opened_record(was: dict) -> dict:
         **({"idea": was["idea"]} if was.get("idea") else {})}
 
 
+def _positions(account_state) -> list:
+    """AN ACCOUNT'S POSITIONS ON A DEX, AS HYPERLIQUID LISTS THEM, ELSE UNREAD (Codex adversarial review of bc763510: an
+    answer without `assetPositions` on another dex read as flat, its orders never read — the account's pause passed):
+    never a missing list taken for « no position »."""
+    held = account_state.get("assetPositions") if isinstance(account_state, dict) else None
+    if not isinstance(held, list):
+        raise TypeError("clearinghouseState without its positions")
+    return held
+
+
 class _Facts(dict):
     """A STEP'S FACTS (`Trading._facts`): what is not read yet (`later`) read at its first use, in the request that
     asks it — never a value made up for it."""
@@ -1017,7 +1027,7 @@ class Trading:
         if bodies[0]["type"] == "clearinghouseState":
             #: EVERY DEX'S STATE READ: ITS ORDERS WHERE A POSITION IS HELD
             held_on = [b.get("dex", "") for b, st in zip(bodies, got)
-                       if any(D(str(r["position"]["szi"])) for r in st.get("assetPositions") or ())]
+                       if any(D(str(r["position"]["szi"])) for r in _positions(st))]
             orders = self._read(_books(account, held_on)[1::2])() if held_on else []
             got = [x for st, b in zip(got, bodies) if b.get("dex", "") in held_on for x in (st, orders[held_on.index(
                 b.get("dex", ""))])]
@@ -1038,8 +1048,9 @@ class Trading:
         """The markets whose position no active stop protects, from each dex's state and orders, in pairs."""
         held, book = {}, []
         for account_state, orders in zip(got[::2], got[1::2]):
-            held.update((r["position"]["coin"], D(str(r["position"]["szi"])))
-                        for r in account_state.get("assetPositions") or ())
+            held.update((r["position"]["coin"], D(str(r["position"]["szi"]))) for r in _positions(account_state))
+            if not isinstance(orders, list):
+                raise TypeError("frontendOpenOrders malformed")
             book += orders
         return sorted(c for c, q in held.items() if q and not P.stops(c, q, book))
 
