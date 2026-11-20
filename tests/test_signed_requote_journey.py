@@ -31,7 +31,8 @@ VIEW = "**/api/asset/view*"
 
 def _book(stack):
     """The Testnet book the desk quotes on (the scene's double, `tests/momentum_testnet_double.Book`)."""
-    return stack.desk.service._reader.__self__
+    import inspect
+    return inspect.unwrap(stack.desk.service._reader).__self__        # under the read budget's count (`orders.budget`)
 
 
 def _view_now(p):

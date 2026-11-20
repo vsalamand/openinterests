@@ -51,6 +51,10 @@ MOVED = {"stop": ("Stop updated", "Stop not updated"), "target": ("Target update
          "order": ("Order updated", "Order not updated")}
 NOT_FINISHED, REDUCED, NOT_REDUCED = "Order not finished", "Reduced", "Not reduced"
 MIN_TEN = "Below Hyperliquid's $10 minimum"
+#: AN EXIT ACTS ONLY ON WHAT ITS PRESS CONFIRMED (Vincent's objection to #1445, O2), the shape of the ticket's own « New
+#: price - confirm again » (`web_decide.NEW_PRICE`): the position or its stop changed elsewhere since, nothing sent
+POSITION_CHANGED, STOP_CHANGED = "Position changed - confirm again", "Stop changed - confirm again"
+CONFIRM_AGAIN = (POSITION_CHANGED, STOP_CHANGED)
 #: AN ENTRY'S ENDS THAT LEAVE IT PLACED: its order or its position kept (`orders.state.opened`)
 PLACED = (None, NO_TARGET)
 
@@ -223,6 +227,10 @@ def ready(seq: dict, f: dict) -> tuple:
             seq, say = (dict(seq, step=UNPROTECT, say=CLOSED), None) if leftover(seq, f) else (None, CLOSED)
         elif seq["step"] == UNPROTECT and seq["kind"] == "close" and f["position"] and not _rest(seq, f):
             seq, say = dict(seq, step=CLOSE), None
+        elif seq["step"] == UNPROTECT and seq["kind"] == "stop" and protects(seq, f) and leftover(seq, f):
+            #: THE STOP OF A « SET STOP » PROTECTS A POSITION HELD AGAIN (Codex adversarial review of a332e5bb): its
+            #: removal, decided flat, is never prepared, given nor relayed once one is held — kept, said
+            seq, say = None, STOP_SET
         elif seq["step"] == UNPROTECT and not leftover(seq, f):
             seq, say = None, seq.get("say")
         elif seq["step"] == MODIFY and seq.get("order") and f["position"]:
@@ -244,6 +252,39 @@ def ready(seq: dict, f: dict) -> tuple:
             return seq, None
         if seq is None:
             return None, say
+
+
+def protects(seq: dict, f: dict) -> bool:
+    """THE STOP OF A « SET STOP » PROTECTS THE POSITION HELD NOW: one is held, on the side the stop was made for (a long's
+    stop sells, a short's buys) — never one opened since on the other side."""
+    return bool(f["position"]) and (f["position"] > 0) == bool(seq["long"])
+
+
+def remains(seq: dict, f: dict) -> bool:
+    """A CLOSE'S STEP ACTS ON WHAT REMAINS OF THE POSITION ITS PRESS CONFIRMED (Codex adversarial review of 00fa9b00):
+    the same side, no larger, at the same entry price — never one opened since, larger or on the other side or at another
+    price. Not proved the same: one closed and opened again elsewhere, the same side and entry price, no larger, is not
+    told apart (no read names a position's identity). A close over a limit's rest: what the rest fills is its own — not
+    judged (its record's). A sequence begun before this: not judged."""
+    c = seq.get("confirmed")
+    if not c or seq["cloids"].get("rest"):
+        return True
+    held, was, entry = f["position"], D(c[0]), D(c[1])
+    return bool(held) and (held > 0) == (was > 0) and abs(held) <= abs(was) and f["entry"] == entry
+
+
+def moving_stop(seq: dict) -> bool:
+    """« Move stop » (lot L4), begun with what its press confirmed (`relay._manage`: the position, the stop's id, trigger
+    and size)."""
+    return seq["kind"] == "modify" and seq["step"] == MODIFY and "stop_was" in seq
+
+
+def on_position(seq: dict) -> bool:
+    """« Reduce », « Set stop », « Move target », begun with the position their press confirmed (`relay._begin`,
+    `relay._manage`: its signed size and entry price) — THEIR OWN STEP ONLY: what follows it on the read-back (a stop
+    placed on a position closed meanwhile, removed) is never held back by it; a sequence begun before this: not judged."""
+    own = {"reduce": REDUCE, "stop": PROTECT, "modify": MODIFY}.get(seq["kind"])
+    return own is not None and seq["step"] == own and "confirmed" in seq and not seq.get("order")
 
 
 def fixed(seq: dict) -> bool:
@@ -325,7 +366,10 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
     """`(the sequence, what is said)` once its step's action was relayed — `got` its orders' outcomes, None when unread
     (then `f` was read past the action's expiry); the sequence None when it has ended."""
     step, c, kind = seq["step"], seq["cloids"], seq["kind"]
-    ours = {o.get("cloid") for o in f["listed"].values()}
+    if step in (PROTECT, ENTRY):
+        #: THE ORDERS LISTED, read only for the steps they decide (the read budget, `orders.budget`): an immediate entry is
+        #: decided by its position
+        ours = {o.get("cloid") for o in f["listed"].values()} if step == PROTECT or seq.get("gtc") else set()
     if step == LEVERAGE:
         return (dict(seq, step=PROTECT), None) if f["leverage"] == (int(seq["leverage"]), False) else (None, NOT_PLACED)
     if step == PROTECT:
@@ -342,6 +386,10 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
             #: « SET STOP », A CANCEL'S TARGET: listed is placed, an answer unread or not
             done = all(x in ours for x in pair) and (got is None or len(accepted) == len(pair))
             if kind == "stop":
+                if done and not protects(seq, f):
+                    #: « STOP SET » ONLY FOR THE POSITION IT PROTECTS (review of 05a3311b, 2026-11-20): one opened on the
+                    #: other side meanwhile is not covered by it — removed, never said set; that position's own kept
+                    return _undo(dict(seq, placed=[c["stop"]]), POSITION_CHANGED)
                 return None, STOP_SET if done else STOP_REFUSED if refused else NOT_PLACED
             return (dict(seq, step=UNPROTECT, placed=[c["attached"]], say=CANCELLED), None) if done else (None, NO_TARGET)
         seq = dict(seq, placed=sorted(accepted | {x for x in pair if x in ours}))

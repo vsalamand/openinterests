@@ -52,6 +52,7 @@ def stack(tmp_path, monkeypatch):
     hl, typed = Hyperliquid(), {}
     hl.withdrawable = "1000.0"
     desk.trading = t = RL.Trading(desk.service._momentum, net="testnet", signer=signer, hl=hl, desk=desk)
+    t.budget.minute = 10 ** 9                       # the double's minute is not Hyperliquid's: `test_orders_read_budget`
     t._recover_typed = lambda data, sig: typed.get((json.dumps(data, sort_keys=True), sig["r"]))
     if not REAL:
         t._recover_l1 = lambda prep, sig: prep["agent"]

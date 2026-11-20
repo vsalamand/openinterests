@@ -51,6 +51,8 @@ class Hyperliquid:
             return {"coin": body["coin"], "leverage": dict(self.leverage)}
         if t == "allMids":
             return {"AVAX": str(self.mid)}
+        if t == "perpDexs":                                     # Hyperliquid's own dex alone
+            return [None]
         if t == "l2Book":
             #: THE MARKET'S BOOK, its mid `mid` (`book`: its two sides as given — [] a side empty)
             bid, ask = self.book if getattr(self, "book", None) else ([self.mid - D("0.01")], [self.mid + D("0.01")])
@@ -69,19 +71,27 @@ class Hyperliquid:
                     "unrealizedPnl": str(pnl), "returnOnEquity": "0", "marginUsed": "1", "cumFunding": {"sinceOpen": "0"}}}]
                 if self.position else []}
         if t == "frontendOpenOrders":
-            return [{"coin": "AVAX", "oid": oid, "cloid": o["c"], "side": "B" if o["b"] else "A", "limitPx": o["px"],
-                     "timestamp": 0, **({"isTrigger": False, "isPositionTpsl": False, "reduceOnly": False,
-                                         "orderType": "Limit", "sz": o["sz"], "origSz": o["orig"], "triggerPx": "0.0"}
-                                        if "orig" in o else
-                                        {"isTrigger": True, "isPositionTpsl": o.get("pos", True), "reduceOnly": True,
-                                         "orderType": "Stop Market" if o["tpsl"] == "sl" else "Take Profit Market",
-                                         "sz": o.get("sz", "0.0"), "triggerPx": o["px"]})}
-                    for oid, o in sorted(self.resting.items())]
+            return [self._row(oid, o) for oid, o in sorted(self.resting.items())]
         if t == "orderStatus":                                  # lot L5: an order by its cloid, and the account's fills
+            #: AN ORDER RESTING, BY ITS OID OR ITS CLOID (Hyperliquid's `orderStatus` takes either): open, as listed
+            got = next((self._row(oid, o) for oid, o in self.resting.items() if body["oid"] in (oid, o["c"])
+                        and getattr(self, "statuses", True)), None)
+            if got is not None:
+                return {"status": "order", "order": {"order": got, "status": "open", "statusTimestamp": 0}}
             return getattr(self, "status", {}).get(body["oid"], {"status": "unknownOid"})
         if t == "userFillsByTime":
             return list(getattr(self, "fills", ()))
         return list(self.agents)
+
+    @staticmethod
+    def _row(oid, o):
+        return {"coin": "AVAX", "oid": oid, "cloid": o["c"], "side": "B" if o["b"] else "A", "limitPx": o["px"],
+                "timestamp": 0, **({"isTrigger": False, "isPositionTpsl": False, "reduceOnly": False,
+                                    "orderType": "Limit", "sz": o["sz"], "origSz": o["orig"], "triggerPx": "0.0"}
+                                   if "orig" in o else
+                                   {"isTrigger": True, "isPositionTpsl": o.get("pos", True), "reduceOnly": True,
+                                    "orderType": "Stop Market" if o["tpsl"] == "sl" else "Take Profit Market",
+                                    "sz": o.get("sz", "0.0"), "triggerPx": o["px"]})}
 
     def exchange(self, payload):
         if self.down:
@@ -176,6 +186,7 @@ def t(tmp_path):
     clock, store = Clock(), S.SessionStore(tmp_path / "s.json")
     hl = Hyperliquid()
     tr = RL.Trading(tmp_path, net="testnet", signer=SIGNER, hl=hl, clock=clock)
+    tr.budget.minute = 10 ** 9                          # the double's minute is not Hyperliquid's: `test_orders_read_budget`
     tr.typed_signed, tr.l1_signed = {}, {}
     tr._recover_typed = lambda typed, sig: tr.typed_signed[(repr(typed), sig["r"])]
     tr._recover_l1 = lambda p, sig: tr.l1_signed[(p["nonce"], sig["r"])]

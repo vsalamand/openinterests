@@ -41,7 +41,7 @@ import sys
 import threading
 import time
 import urllib.request
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -171,11 +171,23 @@ class Run:
         p.stdout.readline()
         self.procs["fake"] = p
 
+    #: THE SERVICE'S READ BUDGET (`orders.budget`) LIFTED WHILE THE BENCH SETS UP — the accounts onboarded, the positions
+    #: opened —, Hyperliquid's real minute from the moment the fake applies it (`real_budget`)
+    read_minute = 10 ** 9
+
+    def real_budget(self) -> float:
+        """The service started again on its disk with its read budget at Hyperliquid's minute."""
+        self.read_minute = 0
+        self.procs["service"].terminate()
+        self.procs["service"].wait()
+        return self.start_service(keep=True)
+
     def start_service(self, keep=False) -> float:
         t0 = time.perf_counter()
         err = open(self.out / ("service.err" if not keep else f"service-{int(time.time())}.err"), "w")
         p = subprocess.Popen([*self.vps, str(HERE / "serve.py"), "--data", str(self.data), "--api", str(self.api),
-                              "--fake", str(self.fake_port), "--crypto", self.o.crypto] + (["--keep"] if keep else []),
+                              "--fake", str(self.fake_port), "--crypto", self.o.crypto] + (["--keep"] if keep else [])
+                             + (["--read-minute", str(self.read_minute)] if self.read_minute else []),
                              stdout=subprocess.PIPE, stderr=err, text=True)
         line = p.stdout.readline()
         if not line.startswith("ready"):
@@ -327,8 +339,11 @@ class Run:
         viewers = [b for b in self.browsers if b not in entrants + tabs + closers + protectors]
 
         def views(b):
+            #: A PAGE OPEN ON ITS ASSET: its view and its prices kept warm (`ui.py`: `/api/warm` every 4 s), the server's
+            #: reads outside any gesture (Vincent's objection to #1445, O1: they must never eat the exits' reserve)
             while not viewing.is_set():
                 b.view("AVAX")
+                b.call("GET", "/api/warm?coin=AVAX", route="/api/warm")
                 time.sleep(3)
         threads = [threading.Thread(target=views, args=(b,), daemon=True) for b in viewers]
         for t in threads:
@@ -349,14 +364,39 @@ class Run:
         price = {"AVAX": "10.3", "BTC": "99000"}
         jobs += [at_once(lambda b=b: b.run(coin(b), "move_stop", price=price[coin(b)], label="burst"))
                  for b in protectors]
+        before = self.audit()["counts"]
         self.parallel(jobs)
         viewing.set()
+        after = self.audit()["counts"]
         out = {"entrants": len(entrants), "closers": len(closers), "protectors": len(protectors), "tabs": len(tabs),
                "viewers": len(viewers)}
         if sidecars:
             out["sidecars"] = sidecars()
         #: TWO TABS OF ONE ACCOUNT: one entry at most on its market
         out["two_tabs_positions"] = {b.i: self.truth(b)["positions"] for b in tabs}
+        out["exits"] = self.exits(closers, coin)
+        out["429"] = {k: after.get(k, 0) - before.get(k, 0) for k in ("429:vps", "429:browser")}
+        return out
+
+    #: A REFUSAL OF WHAT IS HELD, never of our budget: nothing to close, a change elsewhere confirmed again (O2)
+    STATE_REFUSALS = ("Nothing to close", "No position", "No stop resting", "Position changed - confirm again",
+                      "Stop changed - confirm again")
+
+    def exits(self, closers, coin) -> dict:
+        """THE BURST'S EXITS, THREE COUNTS (the coordinator's, 2026-11-20): never refused by our code (no « Busy », no
+        refusal but one of what is held); finally executed (a close: flat on the exchange; a stop: « Stop updated », read
+        back); executed within 5 s."""
+        rows = [r for r in self.timings.gestures if r.get("label") == "burst" and r["gesture"] in ("close", "move_stop")]
+        flat = {b.i: coin(b) not in self.truth(b)["positions"] for b in closers}
+        out = {}
+        for g in ("close", "move_stop"):
+            mine = [r for r in rows if r["gesture"] == g]
+            ours = [r for r in mine if r["outcome"] == "refused" and r.get("say") not in self.STATE_REFUSALS]
+            done = [r for r in mine if (flat.get(r["account"]) if g == "close" else r.get("say") == "Stop updated")]
+            out[g] = {"n": len(mine), "never_refused_by_us": len(mine) - len(ours), "executed": len(done),
+                      "executed_within_5s": sum(1 for r in done if r["ms"] <= 5000),
+                      "failed": sum(1 for r in mine if r["outcome"] == "failed"),
+                      "outcomes": dict(sorted(Counter(f"{r['outcome']}:{r.get('say')}" for r in mine).items()))}
         return out
 
     def absence(self):
@@ -706,11 +746,15 @@ def main(argv=None) -> int:
         #: minute — it is measured (`weights`, `onboard`), not capped
         #: `--cap-after open`: the positions opened first, then the cap — the burst's closes and protections meet it
         if o.cap_after == "onboard":
+            if o.ip_budget <= 1200:
+                r.scenes["real_budget_restart_s"] = r.real_budget()
             r._sim("/sim/budget", {"ip_budget": o.ip_budget})
         r.faults(**json.loads(o.faults))
         r.settle()
         r.scene("open", r.open_positions)
         if o.cap_after == "open":
+            if o.ip_budget <= 1200:
+                r.scenes["real_budget_restart_s"] = r.real_budget()
             r._sim("/sim/budget", {"ip_budget": o.ip_budget})
         r.settle()
         r.scene("burst", r.burst)
@@ -720,6 +764,7 @@ def main(argv=None) -> int:
             r.scene("slow", r.slow)
             r.scene("silent", r.silent)
         r.faults(partial_rate=0.0, error_rate=0.0, uncertain_rate=0.0)
+        r.settle()
         r.scene("restart", r.restart)
         if o.disk_mb:
             r.scene("disk", r.disk)

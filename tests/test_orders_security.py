@@ -96,7 +96,7 @@ def test_i1_nothing_is_relayed_that_its_signer_was_not_given(s):
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")
     x = call(s, RL.PREPARE_PATH, dict(ENTER, gesture="close", gid="e" * 32))[1]
     s.hl_.position = D("0.4")                                  # sold elsewhere: the close prepared is no longer due
-    assert fetch(s, x["id"])[0] == 404 and own(s).sequence()["sent"] is False
+    assert fetch(s, x["id"])[0] == 404 and own(s).sequence() is None
     s.hl_.sent.clear()
     assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": _forged(s, x["id"])})[0] == 409 and s.hl_.sent == []
 
@@ -162,15 +162,17 @@ def test_i1_a_read_failing_before_a_step_is_given_is_not_given_and_the_page_asks
     assert run(s, "enter", gid=GID) == (200, {"done": True, "say": None}) and s.hl_.position == D("1.5")
 
 
-def test_i1_a_close_stale_at_its_relay_is_not_posted_and_closes_what_is_held_after(s):
+def test_i1_a_close_stale_at_its_relay_is_not_posted_and_never_sent_on_another_position(s):
+    """Sold in part elsewhere between the fetch and the relay: not posted; past its expiry the gesture ends « Position
+    changed - confirm again » — never a close of a position its press did not confirm (O2)."""
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")
     x = call(s, RL.PREPARE_PATH, dict(ENTER, gesture="close", gid="e" * 32))[1]
     assert fetch(s, x["id"])[0] == 200
     s.hl_.position = D("0.4")                                  # sold elsewhere between the fetch and the relay
     assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0 and s.hl_.sent == []
     s.clock_.t += 27
-    assert run(s, "close", gid="e" * 32) == (200, {"done": True, "say": "Closed"})
-    assert [p["action"]["orders"][0]["s"] for p in s.hl_.sent] == ["0.4"]
+    assert run(s, "close", gid="e" * 32) == (200, {"done": True, "say": SQ.POSITION_CHANGED})
+    assert s.hl_.sent == [] and s.hl_.position == D("0.4")
 
 
 @pytest.mark.parametrize("case", ("the leverage changed", "a sequence under way"))

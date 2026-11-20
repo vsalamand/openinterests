@@ -237,13 +237,15 @@ def test_each_desk_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(desk_
     s, (method, path) = desk_scene, route
     url, body = _desk_path(method, path, s.pid), lambda: _desk_body(s, path)
     #: B: the trader's routes refused; its own and the market's answered — nothing of A in them, nothing of A written;
-    #: the pages' read counters (plan A3, lot 4a: units and a source, no account) aside
+    #: the read counters — the pages' (plan A3, lot 4a), the machine's (`orders.budget`): units and a source, no account
+    #: — aside
     from openinterests.research.momentum_breakout import network
     if path == W.ASSET_PAGE_PATH:                       # the market the page names, captured (plan A3, lot 3)
         from openinterests.market import capture
         capture.append(s.tn.sc.root, {"t_ms": s.tn.sc.t * 1000 - 60_000,
                                       "ctx": {"COINA": ["1000", "3.45", "3.45", "0.00001", "100000"]}})
-    but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads" / network.current())
+    but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads",
+           s.base / "reads")
     before = _tree(s.base, but=but)
     status, text = _call(s.port, method, url, cookie=s.cookies["B"], body=body())
     assert status == 403 if DESK[route] == R.TRADER or path == RL.PREPARED_PATH else status not in (401, 403), (status, text)
@@ -1040,7 +1042,8 @@ def test_another_account_s_page_by_session_is_never_the_minute_s_file_without_th
 def test_b_s_portfolio_asked_of_the_desk_gives_nothing_of_a_and_writes_only_b_s(desk_scene, which):
     s = desk_scene
     from openinterests.research.momentum_breakout import network
-    but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads" / network.current())
+    but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads",
+           s.base / "reads")
     before = _tree(s.base, but=but)
     status, text = _call(s.port, GET, f"{W.ACCOUNT_PAGE_PATH}?which={which}", cookie=s.cookies["B"])
     assert status == 200 and not [m for m in _marks_of_a() + (s.pid,) if m in text], text[:400]
@@ -1090,7 +1093,8 @@ def test_settings_is_each_account_s_own_rendered_now_by_its_session(dashboard, d
 def test_b_s_settings_asked_of_the_desk_gives_nothing_of_a_and_writes_nothing(desk_scene):
     s = desk_scene
     from openinterests.research.momentum_breakout import network
-    but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads" / network.current())
+    but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads",
+           s.base / "reads")
     before = _tree(s.base, but=but)
     status, text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=settings", cookie=s.cookies["B"])
     assert status == 200 and not [m for m in _marks_of_a() if m in text], text[:400]
