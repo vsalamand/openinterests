@@ -101,3 +101,17 @@ def test_a_visitor_s_markets_column_is_served_at_the_product_s_setting_and_holds
     assert not [r for r in caplog.records if "no account named" in r.getMessage()]
     status, text = _call(s.port, "GET", f"{W.PANE_PATH}?coin=avax&from=0", cookie=s.cookies["A"])
     assert status == 200 and json.loads(text)["html"].startswith('<aside class="lp">')
+
+
+def test_a_visitor_s_markets_column_reads_testnet_s_listing_through_the_pages_shared_reads(served, monkeypatch):
+    """Codex adversarial review of befc375f: open to anyone, the column read Testnet's listing at each request, outside
+    the pages' shared reads — five requests, one read of the listing."""
+    from openinterests.research.momentum_breakout import network
+    s = served
+    svc = s.desk.service
+    monkeypatch.setattr(network, "shown", lambda *_a, **_k: "Testnet")
+    real, seen = svc._reader, []
+    monkeypatch.setattr(svc, "_reader", lambda body: (seen.append(body["type"]), real(body))[1])
+    for _ in range(5):
+        assert _call(s.port, "GET", f"{W.PANE_PATH}?coin=avax&from=0")[0] == 200
+    assert 1 <= seen.count("metaAndAssetCtxs") <= 1

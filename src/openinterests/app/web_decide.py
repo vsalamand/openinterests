@@ -1995,7 +1995,12 @@ class Desk:
 
     def asset_pane(self, coin, origin=None) -> dict:
         """THE ASSET PAGE'S MARKETS COLUMN, READ APART (`PANE_PATH`): the same column the page carries when its figures
-        are ready (`asset_page.market_pane`) — computed now, kept for the minute."""
+        are ready (`asset_page.market_pane`) — computed now, kept for the minute. ITS READS THE PAGES' SHARED ONES (Codex
+        adversarial review of befc375f: a visitor's column read Testnet's listing at each request), as the page's own."""
+        with self.service.display_reads():
+            return self._asset_pane(coin, origin)
+
+    def _asset_pane(self, coin, origin) -> dict:
         from openinterests.app import asset_page
         from openinterests.research.momentum_breakout import columns
         root = Path(self.service._momentum)
