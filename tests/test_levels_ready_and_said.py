@@ -646,6 +646,31 @@ def test_a_builders_market_is_traded_here_when_its_dex_lists_it(tmp_path, sdk_ty
     assert asked.count("scpe") == 1                             # one read per dex, kept
 
 
+def test_a_builders_market_on_a_dex_testnet_does_not_have_is_not_traded_here(tmp_path, sdk_types):
+    """Vincent, 2026-11-20 (`io:SNDK`, its page blurred for good): Testnet has no `io` dex — Hyperliquid answers its
+    `meta` with a 500, read as « unknown », so the page waited for ever. A dex absent from Testnet's `perpDexs` is not
+    traded here; only `perpDexs` itself unread leaves it unknown."""
+    s = scene(tmp_path)
+    real = s.desk.service._testnet_info
+    dexes = [None, {"name": "scpe"}]
+
+    def info(body):
+        if body.get("type") == "perpDexs":
+            if dexes is None:
+                raise OSError("unread")
+            return dexes
+        if body.get("type") == "meta" and body.get("dex"):
+            if body["dex"] == "io":
+                raise OSError("HTTP Error 500")                 # Testnet's answer for a dex it does not have
+            return {"universe": [{"name": f"{body['dex']}:SHAU"}]}
+        return real(body)
+    s.desk.service._testnet_info = info
+    live = s.desk._traded_here()
+    assert "io:SNDK" not in live and "scpe:SHAU" in live
+    dexes = None
+    assert "io:SNDK" in s.desk._traded_here()                  # Testnet's dexes unread: unknown, never « not traded »
+
+
 def test_a_builders_market_has_its_dexs_maximum_leverage(tmp_path, sdk_types):
     """Scene S-A rehearsal, 2026-11-19 (lot H3): `scpe:SHAU`'s ticket said « no leverage keeps the liquidation beyond
     the stop » — its maximum leverage read in Hyperliquid's own listing, where it is not, so 0. Read on its dex: 3×."""
