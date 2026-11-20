@@ -1,0 +1,11 @@
+# THE TESTNET COPY ON ITS PUBLIC NAMES (deploy/public-gate.sh) — installed as /etc/caddy/oi/testnet.caddy. The app on
+# its own host, the signer on another host of the same site (`sign-testnet.`): an origin apart, as the agent key needs,
+# yet same-site, so that Safari neither partitions nor shortens its storage (plan §3.1, risk A5; lot L10 proves it).
+# Its names are those of deploy/gate/public.env, compared by tests/test_public_gate.py.
+testnet.openinterests.trade {
+	import oi_app 8787
+}
+
+sign-testnet.openinterests.trade {
+	import oi_signer 8791
+}
