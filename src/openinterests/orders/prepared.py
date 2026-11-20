@@ -38,7 +38,8 @@ def approved(approval_dir, ident: str) -> bool:
 def state(root, approval_dir, f, proposition) -> "dict | None":
     from openinterests.research import recommendations as recs
     from openinterests.research import recommendations_telegram as rt
-    from openinterests.research.momentum_breakout import market, trader
+    from openinterests.app import market_page as market
+    from openinterests.research.momentum_breakout import trader
     if not proposition or not proposition.get("tif") or not approved(approval_dir, proposition["intention_id"]):
         return None
     root, ident = Path(root), proposition["intention_id"]

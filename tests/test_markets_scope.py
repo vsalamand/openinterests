@@ -160,7 +160,7 @@ def test_an_unreadable_setting_is_never_overwritten_silently(tmp_path):
 
 
 def test_the_desk_keeps_the_scope_and_refuses_an_older_one(tmp_path):
-    from openinterests.research.momentum_breakout.web_decide import Desk
+    from openinterests.app.web_decide import Desk
     desk = Desk.__new__(Desk)
     desk.service = type("S", (), {"_momentum": tmp_path})()
     desk.clock = lambda: 7

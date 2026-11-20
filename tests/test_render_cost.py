@@ -241,7 +241,7 @@ def test_the_minute_s_render_reads_no_spot_venue(tmp_path, monkeypatch, sdk_type
     fills itself; Hyperliquid Testnet's account reads alone remain."""
     import urllib.request
     from openinterests.market.spot import lists
-    from openinterests.research.momentum_breakout import pages as mpages, ui
+    from openinterests.app import pages as mpages, ui
     from tests.test_parcours_common import Path_
     s = Path_(tmp_path)
     s.propose()

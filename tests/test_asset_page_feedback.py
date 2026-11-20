@@ -13,7 +13,7 @@ import re
 import time
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import trades
+from openinterests.app import trades
 from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 

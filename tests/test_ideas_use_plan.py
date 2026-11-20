@@ -10,7 +10,8 @@ import pytest
 
 from openinterests.research import ideas, manual
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import idea_card, ui
+from openinterests.research.momentum_breakout import idea_card
+from openinterests.app import ui
 from tests.test_ideas_asset import _idea
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -119,7 +120,7 @@ def test_the_card_says_the_funding_only_when_it_pays_a_tenth_of_r_a_day_or_more(
 
 
 def test_the_block_says_the_funding_per_day_of_an_open_position_and_the_order_s_duration():
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     fig = {"qty": "84.6", "value": "$307", "risk": "$9.64"}
     row = asset_page.funding_row("0.000683", fig, "long")
     #: AS HYPERLIQUID SAYS IT (Vincent, UX-I2: « un montant rouge ou vert en fonction du signe »): one signed amount
@@ -162,7 +163,7 @@ def test_the_order_and_the_position_say_their_idea(tmp_path, sdk_types):
 def test_data_s_book_alone_waits_blurred_for_the_browser():
     """Framing 61, §2 (review 2, IMPORTANT 1): the book's depth is the browser's — until it is read, Book & funding shows
     the blurred placeholder, with the words of each outcome ready; « Not available » only if the read fails."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     html = asset_page.data_tab("AVAX", {"type": "Crypto"}, oi_total=None, capture={}, cvd_pair=None,
                                books="binance-spot:AVAXUSDT")
     book = html.split('data-q="book"')[1]

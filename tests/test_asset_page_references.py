@@ -89,7 +89,7 @@ def test_the_position_tab_reads_portfolio_s_columns_and_the_live_roe_its_leverag
 def test_the_position_tab_s_liquidation_loads_while_hyperliquid_is_not_read():
     """Independent review of #1280: Hyperliquid not read (no leverage read with it), Liq. price loads — « — » says
     Hyperliquid states none. Read, its price; read and none stated, « — »."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
 
     def tab(lev, liq):
         state = {"coin": "AVAX", "held": {"rows": [["P&L", "+$1.00", "", "", ""]],

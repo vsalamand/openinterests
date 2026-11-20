@@ -21,8 +21,9 @@ import pytest
 from openinterests.research import recommendations as recs
 from openinterests.research import recommendations_telegram as rt
 from openinterests.research.machine.l4 import registry
-from openinterests.research.momentum_breakout import chart, columns, pages as mpages, ui
-from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+from openinterests.research.momentum_breakout import chart, columns
+from openinterests.app import pages as mpages, ui
+from openinterests.app.web_decide import Desk, Sessions
 from tests.test_momentum_notify import CHAT, JETON
 from tests.test_momentum_testnet_trader import TN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

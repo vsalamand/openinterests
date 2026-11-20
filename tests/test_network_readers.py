@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import market, network, order_funding, trades, web
+from openinterests.app import market_page as market, trades, web
+from openinterests.research.momentum_breakout import network, order_funding
 
 ROOT = Path(__file__).resolve().parents[1]
 URLS = {"testnet": "https://api.hyperliquid-testnet.xyz/info", "mainnet": "https://api.hyperliquid.xyz/info"}

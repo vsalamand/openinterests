@@ -31,7 +31,7 @@ def _page(pw, width, files):
 @pytest.mark.parametrize("width", [400, 1280])
 def test_the_info_the_sheet_and_the_toast(width):
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     body = ('<div style="padding:40px">Size ' + ui.info("Sized for your profile") + '</div>'
             + '<p id="away" style="height:300px">x</p>'
             + ui.sheet("oiset", "Settings", '<div class="srow"><span>Network</span><b>Testnet</b></div>'))

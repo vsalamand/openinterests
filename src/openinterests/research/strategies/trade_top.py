@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from decimal import Decimal
 
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 
 D = Decimal
 H4 = 4 * 3_600_000

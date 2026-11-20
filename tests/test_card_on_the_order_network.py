@@ -10,7 +10,7 @@ import re
 import pytest
 
 import tests.test_asset_page as tap
-from openinterests.research.momentum_breakout import asset_page, ui
+from openinterests.app import asset_page, ui
 from openinterests.market import capture
 from tests.test_asset_idea_list import _desk_scene
 from tests.test_ideas_use_plan import _idea

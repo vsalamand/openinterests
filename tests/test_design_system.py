@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 
 #: measured on main 375f8747: the hex colours written outside `:root`, and how often (134 in all, 41 values)
 HEX_DEBT = {

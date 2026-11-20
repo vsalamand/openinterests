@@ -12,7 +12,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, facts, market, ui
+from openinterests.research.momentum_breakout import chart, facts
+from openinterests.app import market_page as market, ui
 
 CASES = [(999_949, "999.9K"), (999_950, "1.0M"), (999_999, "1.0M"), (999_949_999, "999.9M"),
          (999_950_000, "1.0B"), (999, "999"), (1_000, "1.0K"), (950, "950")]

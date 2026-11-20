@@ -19,7 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, trade_view as tv, ui
+from openinterests.research.momentum_breakout import chart, trade_view as tv
+from openinterests.app import ui
 from openinterests.market.spot import live
 
 pytestmark = pytest.mark.render
@@ -215,7 +216,7 @@ def test_the_cvd_pane_waits_as_a_block_of_its_height_then_draws(tmp_path):
 def test_the_browser_s_formula_is_the_server_s_on_edge_samples():
     """The figures the page computes (`oiSpot`) against the server's, on samples whose rounding sits near a half."""
     playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.research.momentum_breakout.market import money_signed
+    from openinterests.app.market_page import money_signed
     xs = ["-6000000", "349749.99", "812.4", "999.5", "-1234567.8", "0", "1049999"]
     with playwright.sync_playwright() as pw:
         b = pw.chromium.launch()

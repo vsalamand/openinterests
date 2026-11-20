@@ -9,7 +9,7 @@ import threading
 
 import pytest
 
-from openinterests.research.momentum_breakout import web_decide
+from openinterests.app import web_decide
 from tests.test_asset_page import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 

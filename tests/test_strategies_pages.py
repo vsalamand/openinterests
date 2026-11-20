@@ -6,7 +6,8 @@ from __future__ import annotations
 import json
 
 from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import momentum, pages, store
+from openinterests.research.strategies import momentum, store
+from openinterests.app import strategy_pages as pages
 from tests.momentum_register import in_service
 
 NOW = "2026-10-08T09:00:00.000Z"
@@ -79,7 +80,8 @@ def test_every_link_of_the_list_leads_to_a_rendered_page(tmp_path):
 def test_an_empty_store_renders_no_strategy_from_the_code(tmp_path):
     """Timeframe mandate §5, lot 6: no fallback on Momentum — an empty store lists none and writes no Builder of the
     code's versions; Momentum's page is its store's, as any strategy's."""
-    from openinterests.research.strategies import momentum, pages as sp
+    from openinterests.research.strategies import momentum
+    from openinterests.app import strategy_pages as sp
     files = sp.render(tmp_path)
     assert not [p for p in files if p.startswith(f"watchlist/{momentum.ID}/")]
     assert momentum.ID not in files["watchlist/library/index.html"]

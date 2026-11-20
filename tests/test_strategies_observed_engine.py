@@ -65,7 +65,7 @@ def test_an_observed_version_alone_issues_no_recommendation_no_card_no_markets_r
     assert [r["instrument"] for r in obs.read(root, "watched")] == ["AVAX"]
     #: NO CARD, NO INTENTION: the notifier finds nothing to list or propose
     from openinterests.research import recommendations_telegram as rt
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     from tests.l4_telegram_double import TelegramDouble
     approval = tmp_path / "approval"
     approval.mkdir()

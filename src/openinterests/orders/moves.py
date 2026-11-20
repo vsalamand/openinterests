@@ -26,7 +26,7 @@ FRACTIONS = ("0.25", "0.5", "0.75")
 
 def _px(x) -> str:
     """A price as every surface writes it (manual trade mandate §0septies.1)."""
-    from openinterests.research.momentum_breakout.ui import price_text
+    from openinterests.app.ui import price_text
     return price_text(D(str(x)))
 
 

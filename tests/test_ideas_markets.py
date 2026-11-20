@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from openinterests.research.momentum_breakout import columns, markets_filters
-from openinterests.research.momentum_breakout import pages as mpages
+from openinterests.app import pages as mpages
 from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
 from tests.account_scene import mine
 

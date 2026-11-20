@@ -263,8 +263,9 @@ def test_the_judge_builds_the_market_s_row_as_markets_does():
 def test_the_former_builder_never_opens_a_simple_strategy_and_its_pages_stay(tmp_path, monkeypatch):
     """A simple strategy opens in the Builder of its four parts (lot F) — never the former one, which refuses it with
     its reason; every page of before is unchanged but the Playbook and Notifications, which now list it."""
-    from openinterests.research.momentum_breakout import ui
-    from openinterests.research.strategies import editor, notifications_page, pages
+    from openinterests.app import ui
+    from openinterests.research.strategies import editor
+    from openinterests.app import notifications_page, strategy_pages as pages
     monkeypatch.setenv("OI_NETWORK", "testnet")
     empty, full = tmp_path / "empty", tmp_path / "full"
     empty.mkdir(), full.mkdir()

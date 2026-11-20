@@ -62,7 +62,7 @@ def test_an_empty_paper_journal_renders_its_minute_and_the_next(tmp_path, monkey
 def test_the_home_page_of_a_journal_that_never_read_a_market(tmp_path):
     """The derivation says no market as None until a candle is read (`derive._market`); a retired driver never reads
     one: the Positions page renders without it, as « Nothing open »."""
-    from openinterests.research.paper import dashboard
+    from openinterests.app import dashboard
     from openinterests.research.paper.model import driver_path
     from openinterests.simulation import derive as dv
     st = dv.State(driver_path().read_bytes())
@@ -210,7 +210,7 @@ def test_testnet_s_listing_is_written_whole_or_not_at_all(tmp_path, monkeypatch)
     import io
     import os
     import urllib.request
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     path = tmp_path / pages.LISTING_FILE
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps({"at_ms": 0, "markets": ["ETH"]}))

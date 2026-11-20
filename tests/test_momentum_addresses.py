@@ -15,7 +15,7 @@ from decimal import Decimal as D
 from pathlib import Path
 
 from openinterests.research.machine.l4 import registry
-from openinterests.research.momentum_breakout import market, pages, ui
+from openinterests.app import market_page as market, pages, ui
 
 DATA = Path(__file__).parent / "fixtures" / "momentum" / "web" / "data"
 SUI = json.loads((DATA / "mbs-SUI-2026100508-2026100516.json").read_text())
@@ -80,7 +80,7 @@ def test_the_position_is_first_as_hyperliquid_states_it():
 
 def test_the_chart_draws_the_position_from_what_rests_on_testnet():
     orders = market.orders_of(JOURNAL, SUI, entry_avg="1.1987")
-    from openinterests.research.momentum_breakout import web
+    from openinterests.app import web
     lines = market.held_lines(web.position(SUI, D("1.2065")), orders, SUI)
     assert [(l["title"], l["price"]) for l in lines] == [("Entry", 1.1987), ("Stop", 1.1763),
                                                           ("Target", 1.2923)]
@@ -135,7 +135,7 @@ def test_the_criteria_are_never_folded_frozen_at_detection_beside_now_dated():
 
 
 def test_every_pressable_answers_the_mouse_and_the_keyboard():
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     css = market.CSS
     assert "@media(hover:hover)" in css and "a.row:hover" in css and ":focus-visible" in css
 

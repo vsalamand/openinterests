@@ -10,7 +10,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import web_decide as W
+from openinterests.app import web_decide as W
 from tests.momentum_v3_example import PID
 from tests.test_momentum_testnet_trader import TN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401  (the SDK types the trader signs with)

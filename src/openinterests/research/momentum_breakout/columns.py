@@ -16,8 +16,8 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from . import metrics as _registry
-from . import ui
-from .ui import h
+from openinterests.app import ui
+from openinterests.app.ui import h
 
 D = Decimal
 

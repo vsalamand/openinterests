@@ -118,7 +118,7 @@ F, Q = {"initial_stop": "3.18", "direction": "long", "side": "long", "instrument
 def test_at_the_stops_after_counts_what_real_stops_cover_on_every_dex_and_says_what_is_not_covered():
     """REVIEW 2026-10-18, reproduced on synthetic books: a take-profit trigger is no stop; a stop for 2 of 10 counts for
     2; the xyz DEX is read too; a position without a stop or partly covered is said; unread is « Not read »."""
-    from openinterests.research.momentum_breakout import web_decide
+    from openinterests.app import web_decide
     after = lambda books, **kw: web_decide.stops_after(_desk(books, **kw), F, Q).replace("\u2060", "")  # noqa: E731
     pos = lambda coin, szi, px: {"coin": coin, "szi": szi, "entryPx": px}               # noqa: E731
     #: none other: nothing — Risk says this trade
@@ -138,7 +138,7 @@ def test_at_the_stops_after_counts_what_real_stops_cover_on_every_dex_and_says_w
 
 
 def test_positions_counts_the_same_way():
-    from openinterests.research.momentum_breakout import trades
+    from openinterests.app import trades
     p = {"size": D("10"), "entry": D("100")}
     assert trades.covered(p, [{"px": D("95"), "sz": D("2")}]) == (D("-10"), D("8"))
     assert trades.covered(p, []) == (D(0), D("10"))
@@ -151,7 +151,7 @@ def test_an_empty_figure_has_no_row_in_a_browser():
     pytest.importorskip("playwright.sync_api")
     import json
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import market, ui, web
+    from openinterests.app import market_page as market, ui, web
     page_html = ('<!doctype html><html><head><meta charset="utf-8"><style>' + ui.CSS + market.CSS + '</style></head><body>'
                  '<div class="v6"><div class="tb"><div class="hr"><span>Risk</span><b data-q="risk">$99.96</b></div>'
                  '<div class="hr"><span>At the stops after</span><b class="oi-sk" aria-busy="true" data-q="after"></b></div>'
@@ -180,7 +180,7 @@ def test_a_confirmation_shows_the_gesture_alone_its_alerts_kept_and_the_card_com
     pytest.importorskip("playwright.sync_api")
     import json
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import market, ui, web
+    from openinterests.app import market_page as market, ui, web
     page_html = ('<!doctype html><html><head><meta charset="utf-8"><style>' + ui.CSS + market.CSS + '</style></head><body>'
                  '<div class="v6"><div class="tb" data-kind="held"><div class="hr"><span>P&amp;L</span><b>$0.00</b></div>'
                  '<div class="hr"><span>To the stop</span><b><em class="amb">no stop resting</em></b></div>'

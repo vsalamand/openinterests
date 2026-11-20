@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 from tests.test_momentum_ui import capture_of
 
 pytestmark = pytest.mark.render

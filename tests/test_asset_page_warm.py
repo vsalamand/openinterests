@@ -92,7 +92,7 @@ def test_browsing_keeps_all_the_page_s_reads_warm(tmp_path, sdk_types):
 def test_a_cold_page_asks_all_its_reads_together(tmp_path, sdk_types, monkeypatch):
     """The same page, nothing warm: its reads — the xyz DEX's position and orders too, read after the others until
     then, one more wait — are all asked at its start, together, each once."""
-    from openinterests.research.momentum_breakout import web_decide
+    from openinterests.app import web_decide
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     s.tn.sc.t += S.DISPLAY_STALE_MS // 1000 + 1                # nothing warm: older than a display serves (2026-11-17)
@@ -159,7 +159,7 @@ def test_a_press_reads_each_testnet_answer_once(tmp_path, sdk_types):
 def test_through_the_real_handler_a_press_reads_each_testnet_answer_once(tmp_path, sdk_types):
     """Independent review of 1616b18b (not verified there): the press scope as the real HTTP handler applies it —
     Review order posted to the desk's own server reads each Testnet answer once."""
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     from tests.test_momentum_web_decide import _call
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})

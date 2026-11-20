@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import market, pages as mpages, trades, ui
+from openinterests.app import market_page as market, pages as mpages, trades, ui
 from tests.test_momentum_trades import AAVE
 from tests.test_recommendations_trader import ShortTN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

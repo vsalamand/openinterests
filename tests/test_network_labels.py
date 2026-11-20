@@ -12,7 +12,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import recommendations_telegram as rt
-from openinterests.research.momentum_breakout import testnet, ui, web
+from openinterests.research.momentum_breakout import testnet
+from openinterests.app import ui, web
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
@@ -85,7 +86,7 @@ def test_on_mainnet_the_whole_journey_runs_sent_protected_moved_closed(tmp_path,
     every Mainnet send was refused « no Mainnet price could be read ». On Mainnet, one price: the confirmed order
     leaves, fills, is protected at its stop, the stop moves, the position closes by you, its exit bounded by
     Mainnet's mid. The scene runs on the double; nothing reaches a network."""
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     from tests.test_recommendations_trader import RecTN
     from tests.test_swing_move_stop import ask, stops
     monkeypatch.setenv("OI_NETWORK", "mainnet")

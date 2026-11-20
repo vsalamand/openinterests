@@ -22,7 +22,7 @@ import pytest
 from openinterests.research import manual, recommendations as recs
 from openinterests.account import files as af, history as account_history, profile
 from openinterests.research.momentum_breakout import columns, trader
-from openinterests.research.momentum_breakout import trades
+from openinterests.app import trades
 from openinterests.research.strategies import store
 
 pytestmark = pytest.mark.real_account
@@ -101,7 +101,7 @@ def test_every_personal_file_resolves_under_the_account_never_at_the_bare_root(t
 DEFINED = {*{("account/profile.py", n) for n in ("PROFILE", "LOCK")},
            ("research/strategies/store.py", "FOLLOWING"), ("research/momentum_breakout/idea_list.py", "FOLLOWING_FILE"),
            ("research/recommendations.py", "EVENTS"),
-           *{("research/momentum_breakout/trades.py", n) for n in ("FILLS_FILE", "FUNDING_FILE", "MARGIN_FILE")},
+           *{("app/trades.py", n) for n in ("FILLS_FILE", "FUNDING_FILE", "MARGIN_FILE")},
            *{("account/history.py", n)
              for n in ("PORTFOLIO_FILE", "LEDGER_FILE", "FILLS_FILE", "SPOT_FILE")}}
 PERSONAL = re.compile(r"""^["'](profile\.json(\.lock)?|profile-account\.json|following\.json|markets-states\.json|"""

@@ -8,7 +8,8 @@ import importlib.util
 import json
 from pathlib import Path
 
-from openinterests.research.strategies import momentum, pages, store
+from openinterests.research.strategies import momentum, store
+from openinterests.app import strategy_pages as pages
 from openinterests.research.strategies import document as doc
 from tests.test_strategies_initial_configurations import CONFIGS, EXPECTED
 

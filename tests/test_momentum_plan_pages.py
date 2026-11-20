@@ -25,8 +25,9 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import pages, record
-from openinterests.research.paper import dashboard
+from openinterests.app import pages
+from openinterests.research.momentum_breakout import record
+from openinterests.app import dashboard
 from openinterests.simulation import fixtures
 
 FIX = Path(__file__).parent / "fixtures" / "momentum"
@@ -278,7 +279,7 @@ def test_the_pilot_render_reads_fiches_and_survives_a_broken_one(tmp_path, monke
 
 
 def test_the_risk_at_stop_is_said_to_be_before_fees_funding_and_gaps():
-    from openinterests.research.momentum_breakout import pages as pg
+    from openinterests.app import pages as pg
     import copy as _copy
     import json as _json
     from pathlib import Path as _Path

@@ -50,7 +50,7 @@ def test_an_unread_register_never_frees_the_market(tmp_path, sdk_types):
 
 
 def test_the_journal_says_manual_and_performance_groups_it_without_a_version(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import pages, trades
+    from openinterests.app import pages, trades
     s, m, line = _closed_at_target(tmp_path)
     fiches = pages.rec_fiches(s.root, s.tn.sc.approval, s.now_ms()) \
         + pages.rec_ended(s.root, s.tn.sc.approval, s.now_ms(), set())
@@ -67,7 +67,7 @@ def test_the_journal_says_manual_and_performance_groups_it_without_a_version(tmp
 
 
 def test_a_manual_trade_cancelled_before_its_fill_is_never_not_taken(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     s = Manual(tmp_path, mark="10.5")
     m = s.create(kind="limit", price="10", stop="9.5", target="12")
     s.confirm(m)

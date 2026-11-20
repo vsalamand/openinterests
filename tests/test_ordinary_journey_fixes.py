@@ -47,7 +47,7 @@ def test_the_trade_block_opens_set_my_risk_with_its_way_back(tmp_path, sdk_types
 
 
 def _set_page():
-    from openinterests.research.momentum_breakout import profile_page, ui
+    from openinterests.app import profile_page, ui
     with ui.account(ADDR, 2):
         return profile_page.set_page(alloc=D("500"), dd=None, risk={"mode": "pct", "value": "1"}, account=D("964.96"))
 
@@ -70,7 +70,7 @@ def _set_page():
 def test_set_my_risk_ends_where_it_was_opened_from_and_says_saved(given, lands):
     from urllib.parse import quote
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     landing = ui.shell("Landing", "Markets", '<p id="here">here</p>')
     files = {"portfolio/risk/set/index.html": _set_page(), "asset/avax/index.html": landing,
              "asset/xyz-tsla/index.html": landing,
@@ -88,7 +88,7 @@ def test_set_my_risk_ends_where_it_was_opened_from_and_says_saved(given, lands):
 @pytest.mark.render
 def test_an_asset_s_page_lights_the_tab_it_was_opened_from():
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     files = {"portfolio/index.html": ui.shell("Portfolio", "Portfolio", "<p>p</p>"),
              "index.html": ui.shell("Markets", "Markets", "<p>m</p>"),
              "asset/btc/index.html": ui.shell("BTC", "Markets", "<p>a</p>", wide=True), **ui.assets()}
@@ -106,7 +106,7 @@ def test_an_asset_s_page_lights_the_tab_it_was_opened_from():
 @pytest.mark.render
 def test_search_keeps_each_market_s_price_and_volume_on_a_desktop():
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     cap = {"t_ms": 1, "ctx": {"BTC": ["30000", "100000", "100000", "0.00001", "3e9"]}}
     files = {"index.html": ui.shell("Search", "Search", ui.search_body([], capture=cap)), **ui.assets()}
     with sync_playwright() as pw:
@@ -120,7 +120,7 @@ def test_search_keeps_each_market_s_price_and_volume_on_a_desktop():
 @pytest.mark.render
 def test_a_sheet_is_a_modal_dialog_for_the_keyboard():
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     body = ('<button type="button" id="open" data-sheet="oiset">Settings</button>'
             + ui.sheet("oiset", "Settings", '<input id="first" value="x"><button type="button">Save</button>'))
     files = {"index.html": ui.shell("Portfolio", "Portfolio", body), **ui.assets()}

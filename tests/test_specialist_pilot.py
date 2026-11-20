@@ -22,7 +22,7 @@ from openinterests.research.machine.l4 import service as S
 from openinterests.simulation import derive as dv
 from openinterests.market.hl_info import Market
 from openinterests.research.paper.model import D, fmt_int, local_time, px, utc
-from openinterests.research.paper.pilot import Pilot
+from openinterests.simulation.pilot import Pilot
 from openinterests.specialists import store
 from openinterests.specialists import value_pullback as VP
 from tests.l4_telegram_double import TelegramDouble

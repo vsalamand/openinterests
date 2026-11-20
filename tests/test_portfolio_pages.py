@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import portfolio_page, ui
+from openinterests.app import portfolio_page, ui
 
 ROOT = Path(__file__).parents[1]
 
@@ -83,8 +83,8 @@ def test_the_former_pages_send_on_to_their_view():
 
 
 def test_the_render_writes_the_pages_and_the_former_pages(tmp_path):
-    from openinterests.research.momentum_breakout import profile_page, trades
-    from openinterests.research.strategies import pages as strategy_pages
+    from openinterests.app import profile_page, trades
+    from openinterests.app import strategy_pages
     files = trades.pages([], root=None, capture=None, marks={}, account=None, address=None)
     files.update(profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=0))
     files.update(strategy_pages.render(None))
@@ -103,6 +103,8 @@ def test_no_in_app_link_leads_to_a_former_address():
                                                  "markets_facts.py", "markets_sources.py", "binance.py")]
     #: and the orders' and the account's modules step 4 moved out of `momentum_breakout/` (docs/machine/ORG-STEP-4.md)
     moved += sorted((src.parent / "orders").glob("*.py")) + sorted((src.parent / "account").glob("*.py"))
+    #: and the pages step 3 moved to `app/` (docs/machine/ORG-STEP-3.md)
+    moved += sorted((src.parent / "app").glob("*.py"))
     for f in list((src / "momentum_breakout").glob("*.py")) + list((src / "strategies").glob("*.py")) + moved:
         text = f.read_text()
         #: `watchlist/` is the library since lot 4, no longer a former address
@@ -112,7 +114,7 @@ def test_no_in_app_link_leads_to_a_former_address():
 
 def test_settings_notifications_never_the_risk_nor_the_account_menu_s_address_and_network(tmp_path, monkeypatch):
     """Framing 61, N3: the address and the network are the account menu's — « une chose, un seul endroit »."""
-    from openinterests.research.momentum_breakout import profile_page
+    from openinterests.app import profile_page
     monkeypatch.setenv("OI_NETWORK", "testnet")
     files = profile_page.render(tmp_path, address="0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", strategy_dexes=(), now_ms=0)
     page = files["portfolio/settings/index.html"]

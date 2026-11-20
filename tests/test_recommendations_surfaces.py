@@ -8,7 +8,7 @@ import json
 import pytest
 
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 
 NOW = 1791_500_000_000
 
@@ -40,7 +40,7 @@ def test_a_recommendation_has_the_frozen_trade_page_like_a_momentum_plan(tmp_pat
     Markets row: Markets lists markets, not plans (manual trade process mandate, revision 6, A4)."""
     from openinterests.research import recommendations_telegram as rt
     from openinterests.research.machine.l4.proposal import Proposer
-    from openinterests.research.momentum_breakout import market, pages as mpages
+    from openinterests.app import market_page as market, pages as mpages
     avax = rec(valid=NOW + 3_600_000)
     write(tmp_path, avax, rec("DOGE", valid=NOW - 1), {**avax, "id": "fade--AVAX-2"})
     approval = tmp_path / "approval"
@@ -106,7 +106,7 @@ def test_a_trade_running_keeps_its_page_after_the_recommendation_s_validity():
     """2026-10-12, WLD #56 (Ttttt): filled, its validity passed, its position's page led to the market. A filled
     recommendation's fiche stays active until its exit; the circuit's view is unchanged."""
     from openinterests.research import recommendations as recs
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     r = rec(valid=1)
     fill = [{"kind": "filled", "at_ms": 2, "entry_price": "1", "size": "3", "intention_id": "paper-rec-56-x"}]
     f = recs.as_fiche(r, events=fill, attempt="paper-rec-56-x", number=56, now_ms=10)
@@ -132,7 +132,7 @@ def test_every_recommendation_once_proposed_keeps_its_page_and_its_former_link(t
     """Vincent, 2026-10-12: the cards' « Recommendation › » links (`rec-<id>.html`) answered 404. Each leads to
     its trade's page; an expired one not taken is « Not taken · expired » with no decision; a number Momentum's
     cards also used (before one number source) gets its market beside it."""
-    from openinterests.research.momentum_breakout import pages as mp
+    from openinterests.app import pages as mp
     root, approval = tmp_path / "m", tmp_path / "a"
     old, eth = rec("CRV", valid=NOW - 1000), rec("ETH", valid=NOW - 1000)
     oil = rec("xyz:BRENTOIL", valid=NOW - 1000)
@@ -148,7 +148,7 @@ def test_every_recommendation_once_proposed_keeps_its_page_and_its_former_link(t
     assert 'url=/trade/35-eth"' in links[f"rec-{eth['id']}.html"]
     #: the name the cards carry: « : » became « - » (rec-fade--xyz-BRENTOIL-….html)
     assert 'url=/trade/44"' in links["rec-fade--xyz-BRENTOIL-1791496800000.html"]
-    from openinterests.research.momentum_breakout import trades
+    from openinterests.app import trades
     page = trades.pages([f for f in ended if f["approval"]["number"] == 37], root=None, capture=None, marks={},
                         account=None, address=None)["trade/37/index.html"]
     assert "Not taken · expired" in page and "data-plan=" not in page and ">Approve" not in page

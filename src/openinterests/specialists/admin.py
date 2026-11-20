@@ -23,7 +23,7 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from openinterests.research.momentum_breakout import pages as mb_pages
+from openinterests.app import pages as mb_pages
 
 from . import families, preview, replay, scenario, store
 from .availability import decide

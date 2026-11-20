@@ -35,7 +35,7 @@ MARKS_OF_A = (A[2:].lower(), A[2:].upper(), profile.short_address(A), "a-only-st
 @pytest.fixture
 def scene(tmp_path, monkeypatch, sdk_types):
     from openinterests.account import files as af
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     from tests.test_account_routes import _a_s_own_files
     from tests.test_asset_page import scene as asset_scene
     port, api = _free(), _free()

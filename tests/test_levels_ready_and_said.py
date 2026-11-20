@@ -26,7 +26,7 @@ def test_a_market_without_candles_says_so_in_its_windows(tmp_path, sdk_types):
 
 def test_no_cancelled_if_line_in_the_block(tmp_path, sdk_types):
     """Vincent, 2026-11-06, on « Cancelled if Target or stop first »: « supprime ça » — the rule stays the trader's."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     from tests.test_asset_page import _confirmed
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
@@ -147,7 +147,7 @@ def _listing(s, *, delisted=(), absent=()):
 def test_a_market_testnet_does_not_trade_says_it_on_its_press(tmp_path, sdk_types):
     """D1 (Vincent, 2026-11-07): ZEC retired from Testnet, XRP absent — the block stays, greyed: its sides and prices
     closed, every figure « — », and its press says why, « Not traded on Testnet », in place of « Place order »."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
     real = s.desk.service._testnet_info
@@ -307,7 +307,7 @@ def test_on_a_phone_the_unit_is_chosen_in_the_window(tmp_path, sdk_types, browse
 
 def test_a_price_chosen_says_its_origin_on_its_line(tmp_path, sdk_types):
     """D2: after the choice the chart's line says where its price comes from — « Entry · Fib 50% · 4H »."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "entry_from": "Fib 50% · 4H · 9.6 → 10.6",
                             "stop": "9.5", "stop_from": "Swing low · 4H"})
@@ -320,7 +320,7 @@ def test_a_price_chosen_says_its_origin_on_its_line(tmp_path, sdk_types):
 def test_a_market_not_traded_draws_no_plan(tmp_path, sdk_types):
     """Independent review of the real screens (IMPORTANT): a draft prepared before the market was retired — the block
     says « — », the chart drew its whole plan. Nothing drawn: one thing, one place."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     _listing(s, delisted=("AVAX",))
@@ -593,7 +593,7 @@ def test_the_chart_s_last_unit_is_the_next_asset_s(tmp_path, sdk_types, browser)
 def test_a_short_s_market_sell_and_limit_sell_are_red(tmp_path, sdk_types):
     """Vincent's test, 2026-11-08: « ce serait mieux d'avoir du rouge plutôt que du vert […] pour les market sell et limit
     sell »: a Short's order type chosen in red, as its side."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"direction": "short", "kind": "limit"})
     page = s.desk.asset_page("avax")

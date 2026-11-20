@@ -12,7 +12,7 @@ import pytest
 
 from openinterests.account import request as R
 from openinterests.account import files as af, profile
-from openinterests.research.momentum_breakout import web_decide as W
+from openinterests.app import web_decide as W
 from tests.momentum_testnet_double import ACCOUNT as A
 from tests.test_account_routes import B, ORIGIN, TableSignIn, _call, _sessions
 from tests.test_asset_page import scene

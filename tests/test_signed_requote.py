@@ -18,7 +18,7 @@ from email.message import Message
 from openinterests.account import sessions as SS
 from openinterests.orders import relay as RL
 from openinterests.account import files as af
-from openinterests.research.momentum_breakout import web_decide
+from openinterests.app import web_decide
 from tests.test_asset_page import scene
 from tests.test_orders_desk import B, _as_b, _enabled, _signed_in, rows
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -147,7 +147,7 @@ def test_a_limit_s_figures_do_not_depend_on_the_book_one_reached_past_its_stop_f
 def test_a_builder_s_market_is_re_quoted_at_its_press_too(tmp_path, monkeypatch, sdk_types):
     """HIP-3 (lot H3): `scpe:SHAU`, its ticket on its dex — the press re-quotes it as Hyperliquid's own markets."""
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     from tests.manual_scene import Manual
     from tests.test_orders_hip3 import COIN, Builder
     m = Manual(tmp_path, mark="10.5", coin=COIN)
@@ -168,7 +168,7 @@ def test_a_builder_s_market_is_re_quoted_at_its_press_too(tmp_path, monkeypatch,
 
 def test_the_trader_s_confirm_block_is_unchanged(tmp_path, monkeypatch, sdk_types):
     """The trader's path, byte for byte (mandate §6.7): its block's press « confirm », no line of the signed path."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     q = {"id": "q" * 8, "limit_px": "10.52", "qty": "1.9", "book": "10.5", "risk_usd": "0.99", "leverage": 3}
     state = {"coin": "AVAX", "plan_id": "p1", "quote_full": q, "panel": "confirming",
              "trade": {"direction": "long", "kind": "market", "stop": "10", "target": "12"}}

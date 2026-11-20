@@ -71,7 +71,8 @@ def test_a_library_row_says_its_name_side_unit_author_and_follow_only(editor_sce
 
 
 def test_no_strategy_screen_says_an_evaluation_or_a_service_note(editor_scene):
-    from openinterests.research.strategies import builder_simple, library, playbook
+    from openinterests.research.strategies import builder_simple, library
+    from openinterests.app import playbook
     root = editor_scene.base
     _save(root, B, "b-pub")
     with af.common():
@@ -84,7 +85,8 @@ def test_no_strategy_screen_says_an_evaluation_or_a_service_note(editor_scene):
     assert "no ideas until it is switched on" not in library.JS
     assert "Inactive: its rules produce no idea" not in builder_simple.SCRIPT
     assert not hasattr(library, "state_words") and not hasattr(library, "IDLE")
-    src = "\n".join(p.read_text() for p in (ROOT / "src/openinterests/research/strategies").glob("*.py"))
+    src = "\n".join(p.read_text() for p in [*(ROOT / "src/openinterests/research/strategies").glob("*.py"),
+                                            *(ROOT / "src/openinterests/app").glob("*.py")])
     assert "Not evaluated" not in src and "Inactive · no ideas" not in src
     #: ANOTHER'S PAGE: « by » leads to its author's profile too
     with af.serving(A):
@@ -93,7 +95,8 @@ def test_no_strategy_screen_says_an_evaluation_or_a_service_note(editor_scene):
 
 
 def test_the_public_profile_lists_an_address_s_saved_strategies_and_nothing_of_its_account(editor_scene):
-    from openinterests.research.strategies import editor as ed, playbook
+    from openinterests.research.strategies import editor as ed
+    from openinterests.app import playbook
     root = editor_scene.base
     _save(root, B, "b-pub")
     _save(root, B, "b-two")
@@ -125,7 +128,7 @@ def test_the_public_profile_lists_an_address_s_saved_strategies_and_nothing_of_i
 
 
 def test_an_address_with_nothing_saved_is_an_empty_profile_and_any_other_answers_as_none(editor_scene):
-    from openinterests.research.strategies import playbook
+    from openinterests.app import playbook
     root = editor_scene.base
     _save(root, C, "c-arch", archive=True)
     _save(root, C, "c-draft", saved=False)
@@ -197,8 +200,8 @@ def _open(browser, files, *, part, catalogue, path, width=1280):
 
 
 def _files(root):
-    from openinterests.research.momentum_breakout import ui
-    from openinterests.research.strategies import playbook
+    from openinterests.app import ui
+    from openinterests.app import playbook
     with af.serving(None):
         prof = playbook.page_at(root, f"watchlist/by/{B.lower()}/")
     with af.common():

@@ -24,19 +24,19 @@ from decimal import Decimal
 from html import escape
 from zoneinfo import ZoneInfo
 
-from openinterests.research.paper import dashboard
+from openinterests.app import dashboard
 
-from . import levels as plan_levels
-from . import sessions
+from openinterests.research.momentum_breakout import levels as plan_levels
+from openinterests.research.momentum_breakout import sessions
 from . import ui
 
 PARIS = ZoneInfo("Europe/Paris")
-from .record import RULES_VERSION as _RULES_V
+from openinterests.research.momentum_breakout.record import RULES_VERSION as _RULES_V
 
 
 def _names_mainnet() -> bool:
     """A Testnet circuit may name Mainnet; a Mainnet one never names itself (Vincent, 2026-10-19)."""
-    from . import network as net
+    from openinterests.research.momentum_breakout import network as net
     return net.shown() is not None
 
 
@@ -247,8 +247,8 @@ def wait_fiches(root, approval_dir, now_ms: int, label=None) -> list:
     trade runs, as a recommendation's."""
     from openinterests.research import recommendations as recs
     from openinterests.research import recommendations_telegram as rt
-    from ..machine.l4 import registry
-    from ..paper.model import signal_number
+    from openinterests.research.machine.l4 import registry
+    from openinterests.research.paper.model import signal_number
     import os
     if root is None:
         return []
@@ -334,7 +334,8 @@ def scan_body_v3(record, *, latest: bool, issued, cands, root=None, marks=None,
     """Rules v3 (the AAVE journey, Vincent 2026-10-04): the plans first, each
     with its small chart and its live state; the instruments in a Daily trend
     without a pause yet; the excluded folded."""
-    from . import chart, web
+    from openinterests.research.momentum_breakout import chart
+    from openinterests.app import web
     n = len(issued)
     body = [UI, web.CSS,
             f'<div class="hero" style="padding-bottom:8px"><h1>{"Markets" if latest else "Scan"}</h1></div>',
@@ -723,8 +724,8 @@ def load_scans(root) -> list:
 
 def testnet_done(root) -> dict:
     """What Testnet did per plan, from the trader's log ({} when unreadable)."""
-    from . import testnet, trader
-    from ..machine.l4 import registry
+    from openinterests.research.momentum_breakout import testnet, trader
+    from openinterests.research.machine.l4 import registry
     log = registry.read(trader.paths(root)["trades"])
     return testnet.summary(list(log["lines"])) if log["verdict"] == registry.INTACT else {}
 
@@ -753,13 +754,13 @@ def rec_fiches(root, approval_dir, now_ms: int, label=None) -> list:
     or one whose trade runs, with its latest proposal's number — the page is then at its trade's address."""
     from openinterests.research import recommendations as recs
     from openinterests.research import recommendations_telegram as rt
-    from ..machine.l4 import registry
-    from ..paper.model import signal_number
+    from openinterests.research.machine.l4 import registry
+    from openinterests.research.paper.model import signal_number
     import os
     if root is None:
         return []
     folder = approval_dir or os.environ.get("OI_APPROVAL_DIR")
-    from ..machine.l4.lifecycle import EN_VOL, VIVANTE, fin_locale
+    from openinterests.research.machine.l4.lifecycle import EN_VOL, VIVANTE, fin_locale
     etat = registry.read(Path(folder) / "intentions.jsonl") if folder else {"lines": ()}
     lines = etat.get("lines", ())
     last = {}
@@ -824,8 +825,8 @@ def marks_needed(root, fiches, *, now_ms: int, approval_dir=None) -> bool:
         return True
     try:
         from openinterests.research import recommendations as recs
-        from ..machine.l4 import registry
-        from ..machine.l4.lifecycle import CONSOMMEE, ISSUE
+        from openinterests.research.machine.l4 import registry
+        from openinterests.research.machine.l4.lifecycle import CONSOMMEE, ISSUE
         import os
         if root is not None:
             if recs.open_ones(root, now_ms):
@@ -850,8 +851,8 @@ def rec_numbers(approval_dir) -> dict:
     """`{recommendation id: [card numbers, in order]}` of every recommendation proposed (approval registry)."""
     import os
     from openinterests.research import recommendations_telegram as rt
-    from ..machine.l4 import registry
-    from ..paper.model import signal_number
+    from openinterests.research.machine.l4 import registry
+    from openinterests.research.paper.model import signal_number
     folder = approval_dir or os.environ.get("OI_APPROVAL_DIR")
     if not folder:
         return {}
@@ -871,7 +872,7 @@ def rec_ended(root, approval_dir, now_ms: int, live_ids, label=None) -> list:
     that was filled, else its latest card's."""
     from datetime import datetime, timezone
     from openinterests.research import recommendations as recs
-    from ..paper.model import signal_number
+    from openinterests.research.paper.model import signal_number
     if root is None:
         return []
     numbers, out = rec_numbers(approval_dir), []
@@ -928,7 +929,7 @@ def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, lab
     """THE PAGES WRITTEN AT ONCE (Vincent, 2026-10-11): Markets and the trade pages of the recommendations just
     proposed, before their lists get their buttons — the minute's render no longer races the card."""
     from . import ui
-    from ..paper import dashboard
+    from openinterests.app import dashboard
     files = render_live(root, load_fiches(root), rendered_ms=now_ms, marks=marks, approval_dir=approval_dir, label=label,
                         top=top)
     keep = {k: v for k, v in files.items()
@@ -939,7 +940,7 @@ def write_now(root, site_dir, *, now_ms: int, approval_dir=None, marks=None, lab
 
 def trader_account(root) -> "str | None":
     """THE ACCOUNT'S PUBLIC ADDRESS, from the trader's state even when stale (it does not change)."""
-    from . import trader
+    from openinterests.research.momentum_breakout import trader
     try:
         return json.loads(trader.paths(root)["state"].read_text()).get("account")
     except (OSError, ValueError, AttributeError):
@@ -954,7 +955,7 @@ def _with_trader_account(render):
     @functools.wraps(render)
     def wrapped(root, *a, **kw):
         from openinterests.market import capture
-        from openinterests.research.momentum_breakout import portfolio_page, ui
+        from openinterests.app import portfolio_page, ui
         from openinterests.account import profile
         address = trader_account(root)
         #: PORTFOLIO'S HEAD, read once a render (Portfolio mandate rev. 3 §1.2)
@@ -991,7 +992,8 @@ def account_page(root, which: str, *, address, now_ms: int, trading=None, trade:
     the trader's records for the history owner's account alone (`portfolio_page.history_owner`), never another's. A
     trade page's address (`which` « trade »): `trade_address`."""
     from openinterests.orders import journal
-    from openinterests.research.momentum_breakout import network, portfolio_page as pf, trades, ui
+    from openinterests.research.momentum_breakout import network
+    from openinterests.app import portfolio_page as pf, trades, ui
     from openinterests.account import profile
     if which == "trade":
         return trade_address(root, trade, address=address)
@@ -1048,7 +1050,7 @@ def _testnet_listing(root, now_ms: int) -> "frozenset | None":
         pass
     try:
         import urllib.request
-        from .market import TESTNET_INFO
+        from openinterests.app.market_page import TESTNET_INFO
         req = urllib.request.Request(TESTNET_INFO, data=json.dumps({"type": "meta"}).encode(),
                                      headers={"Content-Type": "application/json"})
         uni = json.load(urllib.request.urlopen(req, timeout=10))["universe"]
@@ -1077,7 +1079,7 @@ def trade_ideas(root, now_ms: int, *, listing=_testnet_listing) -> tuple:
     strategies {"id", "name", "sub"}, markets the order's network does not trade)` — read here, a renderer, never on the
     order path (§7). Unread: none, never a page left unrendered."""
     from openinterests.research import ideas
-    from . import network
+    from openinterests.research.momentum_breakout import network
     try:
         strategies = ideas.summaries(root)
         book = ideas.load(root)
@@ -1120,7 +1122,7 @@ def requested(root, ident: str, coin: str, approval_dir=None) -> tuple:
         if ident in gone:
             return TAKEN, None
         #: ITS STRATEGY ARCHIVED OR DELETED (amendment 3.3; plan A6, lot 4): its ideas leave with it — not found
-        from . import idea_list
+        from openinterests.research.momentum_breakout import idea_list
         return (ENDED, end_known(root, idea)) if idea["strategy"] in idea_list.public(root) else (UNKNOWN, None)
     except Exception:                                   # noqa: BLE001 — unread: the page as before, nothing said
         return None, None
@@ -1174,8 +1176,9 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     account's part put in place by the page (`/api/account/part`)."""
     from openinterests.market import capture
     from openinterests.account import files as account_files
-    from openinterests.research.momentum_breakout import columns, ui
-    from . import chart
+    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import ui
+    from openinterests.research.momentum_breakout import chart
     with account_files.common():
         got = ui.pages([], capture=capture.latest(root, now_ms=rendered_ms), now_ms=rendered_ms, held={},
                        bases={w: capture.ctx_at(root, rendered_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()},
@@ -1216,7 +1219,8 @@ def account_part(root, approval_dir) -> dict:
     of the strategies package (`tests/test_strategies_guard.py`: the store's files read as files, `idea_list`)."""
     from openinterests.research import ideas
     from openinterests.account import files as account_files, profile
-    from openinterests.research.momentum_breakout import columns, idea_list, network, ui
+    from openinterests.research.momentum_breakout import columns, idea_list, network
+    from openinterests.app import ui
     path = account_files.mine(root) / account_files.MARKET_STATES          # no account named: refused, never « none »
     try:
         #: A SIGNED SESSION'S MARKETS ARE NONE OF THE TRADER'S RENDER (`account_files.signs`), as any beta account's
@@ -1245,7 +1249,8 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     marks included (they were lost every minute before, 2026-10-04) — and
     the page that pairs a phone for decisions."""
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout import chart, profile_page, trader, ui, web
+    from openinterests.research.momentum_breakout import chart, trader
+    from openinterests.app import profile_page, ui, web
     #: THE ACCOUNT'S PUBLIC ADDRESS, from the trader's state even when stale (it does
     #: not change): the leverage's denominator, the fills' owner, and the account menu of every page.
     try:
@@ -1279,14 +1284,14 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: is never a plan to decide any more (execution mandate, decision 1: its structure, still valid, is a
     #: recommendation) — only its trade, if one runs (Vincent, 2026-10-11: BRENTOIL three times)
     former = [f for f in fiches if not ui.is_candidate(f, rendered_ms)]
-    from . import market
+    from openinterests.app import market_page as market
     #: THE ACCOUNT AS HYPERLIQUID STATES IT (2026-10-06): its value, and each
     #: position's size, entry, leverage, margin and result — a trade's page shows them.
     acct = market.account_state(state.get("account"))
     account = acct["value"] if acct else None
     #: MARKETS LISTS THE PLANS TRADABLE NOW (Vincent, 2026-10-13): none on a market in position — the account's
     #: own positions too
-    from . import columns
+    from openinterests.research.momentum_breakout import columns
     from openinterests.research import manual
     #: WHAT MARKETS SAYS OF EACH MARKET, for the asset's page the desk renders on demand (lot 2)
     words, hrefs_ = ui.market_states(former + recos, held=acct["positions"] if acct else {})
@@ -1363,7 +1368,8 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
 def funding_rates(root, fiches, now_ms: int) -> "dict | None":
     """WHAT THE ORDER CARD'S FUNDING ROW READS, once per render (swing product mandate, lot 4): the funding rates on
     Testnet of the markets to decide. Any failure: None, the card without its row — never a zero."""
-    from . import order_funding, ui
+    from openinterests.research.momentum_breakout import order_funding
+    from openinterests.app import ui
     try:
         deciding = [f["instrument"] for f in fiches if ui.is_candidate(f, now_ms) and ":" not in f["instrument"]]
         return order_funding.rates(root, deciding, now_ms=now_ms)
@@ -1377,9 +1383,9 @@ def card_numbers(approval_dir) -> dict:
     """`{card number: plan_id}` of every Momentum proposal in the approval
     registry (`OI_APPROVAL_DIR` when not given); empty when unread."""
     import os
-    from ..machine.l4 import registry
-    from ..paper.model import signal_number
-    from . import intention, telegram as tg
+    from openinterests.research.machine.l4 import registry
+    from openinterests.research.paper.model import signal_number
+    from openinterests.research.momentum_breakout import intention, telegram as tg
     folder = approval_dir or os.environ.get("OI_APPROVAL_DIR")
     if not folder:
         return {}
@@ -1418,7 +1424,7 @@ def momentum_root(environ, *, default=None) -> "Path | None":
 def load_fiches(root) -> list:
     """Every conforming fiche under `root`; a file that does not read or
     conform is left out, never allowed to break a page."""
-    from . import record
+    from openinterests.research.momentum_breakout import record
     out = []
     folder = Path(root) / "plans"
     for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
@@ -1432,7 +1438,7 @@ def load_fiches(root) -> list:
 
 
 def at(iso_text) -> str:
-    from . import record
+    from openinterests.research.momentum_breakout import record
     return paris(record.ms(iso_text))
 
 
@@ -1606,7 +1612,7 @@ def _entry_rows(f) -> list:
 def _px(f, x) -> str:
     """A price on a rules-v3 plan's page as on its card: the plan's precision,
     thousands separated, never « .0 »."""
-    from . import telegram as tg
+    from openinterests.research.momentum_breakout import telegram as tg
     return tg.price_text(x, tg.plan_decimals(f))
 
 
@@ -1618,7 +1624,7 @@ def _target_rows(f, fill=None) -> list:
     t = f.get("target")
     if not t:
         return []
-    from . import targets
+    from openinterests.research.momentum_breakout import targets
     rr = targets.plan_rr(f)
     what = (f'{_px(f, t["price"])} · {t["kind"]}, {_on_day(t["level_at"])} · RR {rr["rr"]} '
             f'from {targets.RR_FROM[rr["basis"]]} {_px(f, rr["price"])}')
@@ -1661,7 +1667,7 @@ def _criteria_rows(f) -> str:
     detail); rules v2: each filter against its rule, as before."""
     if f.get("entry_window") is None:
         return "".join(kv(x["name"], f'{x["value"]} · {x["rule"]}') for x in f["filters"])
-    from . import facts
+    from openinterests.research.momentum_breakout import facts
     return "".join(kv(group, values) for group, _, values in
                    (line.partition(": ") for line in facts.criteria(f)))
 
@@ -1679,7 +1685,8 @@ def render_plan(f, *, rendered_ms: int, root=None, marks=None) -> str:
     official chart, then the criteria and the size one touch away."""
     coin = f["instrument"]
     if f.get("entry_window") and f.get("target"):
-        from . import chart, record, web
+        from openinterests.research.momentum_breakout import chart, record
+        from openinterests.app import web
         mark, network = (marks or {}).get(coin), None
         if root is not None and f["execution"]["state"] != "declared":
             #: BEFORE THE TRADE, THE PLAN'S OWN PRICE — Mainnet's, from the follow,
@@ -1780,7 +1787,7 @@ NOT_MEASURED = "Testnet result not measured"
 
 
 def journal_row(f) -> str:
-    from . import record
+    from openinterests.research.momentum_breakout import record
     kind = journal_kind(f)
     if kind == "taken" and not record.measured(f):
         value, cls = "—", "neu"
@@ -1889,7 +1896,7 @@ def fiche_page(f, snap, ctx) -> str:
         fill = _d(d["entry_price"])
         body.append(kv("Your +2R", f'{fill + 2 * (fill - stop)} · trailing starts there'))
         if f.get("target"):
-            from . import targets
+            from openinterests.research.momentum_breakout import targets
             r = targets.plan_rr(f)["rr"]
             body.append(kv("Target from your fill",
                            f'{_px(f, f["target"]["price"]) if f.get("entry_window") else f["target"]["price"]}'
@@ -1907,7 +1914,7 @@ def fiche_page(f, snap, ctx) -> str:
             body.append(kv("Off-plan", '<span class="warn">' + h("; ".join(d["off_plan"]))
                            + '</span>', raw=True))
         body += _running_rows(f, "trade", "Trade")
-        from . import record
+        from openinterests.research.momentum_breakout import record
         if not record.measured(f):
             body.append(kv("Result", NOT_MEASURED + (" for what is still held" if ex.get("sales")
                                                      else "")))

@@ -304,7 +304,7 @@ def test_the_plan_page_holds_the_criteria_with_useful_rounded_numbers():
     """The card decides; the plan's page holds the detail (Vincent,
     2026-10-02) — never a raw 0.084208798693623339… on screen."""
     import re
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     page = pages.render_plan(plan(), rendered_ms=OPENED_MS)
     for needed in ("Structure (4h)", "Context (Daily)", "EMA 50 (0.084209)", "RSI 60",
                    "ADX 52", "Target", "Why this plan"):
@@ -330,7 +330,8 @@ def test_no_visible_text_changes_without_vincent_s_validation():
 def test_one_rr_per_plan_on_the_list_the_card_and_the_plan_page():
     """The list, the card and the plan's page show the same RR, measured from
     the same price, named on the card."""
-    from openinterests.research.momentum_breakout import facts, pages, targets
+    from openinterests.research.momentum_breakout import facts, targets
+    from openinterests.app import pages
     rr = targets.plan_rr(BTC)
     assert (rr["rr"], rr["price"], rr["basis"]) == (D("3.5"), D("84658.0"), "detection")
     assert facts.deltas_v3(BTC_SCAN["candidates"][0], BTC).startswith("RR 3.5 · ")

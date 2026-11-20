@@ -10,7 +10,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns, markets_filters as mf, ui
+from openinterests.research.momentum_breakout import columns, markets_filters as mf
+from openinterests.app import ui
 
 from tests.test_markets_columns import BASES, CAP, FACTS, text
 
@@ -359,7 +360,7 @@ def test_data_delayed_is_said_once_in_the_body_as_the_validated_maquette():
 def test_the_asset_page_left_pane_never_shows_a_late_capture_as_current():
     """Independent review of L3: the pane read the facts without now — 5 rows shown as current under a capture an hour
     late, while Markets showed none."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     html = asset_page.page("BTC", capture=CAP, bases=BASES, config=columns.default(), origin=0, states={}, hrefs={},
                            state={"panel": "prepare", "coin": "BTC", "now": "100000", "draft": {}}, candles=[],
                            now_ms=CAP["t_ms"] + 60 * 60_000, net="main", extra=FOUR)
@@ -506,7 +507,8 @@ def test_an_asset_s_pane_open_past_fifteen_minutes_says_data_delayed_the_rest_un
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
     import socket
     import threading
-    from openinterests.research.momentum_breakout import asset_page, chart
+    from openinterests.app import asset_page
+    from openinterests.research.momentum_breakout import chart
     site = tmp_path / "site"
     (site / "asset").mkdir(parents=True)
     for k, v in ui.assets().items():
@@ -588,7 +590,8 @@ def test_a_phone_keeps_one_column_through_the_minute_s_refresh_in_place(tmp_path
 
 
 def _asset_scene(tmp_path):
-    from openinterests.research.momentum_breakout import asset_page, chart
+    from openinterests.app import asset_page
+    from openinterests.research.momentum_breakout import chart
     scene = Scene(tmp_path)
     (scene.site / "asset").mkdir()
     (scene.site / chart.LIBRARY_FILE).write_text(chart.library())

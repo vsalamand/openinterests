@@ -197,7 +197,7 @@ def kept_fills(root, net: str) -> "list | None":
 def funding(root, net: str, address, *, now_ms: int, read=None, pacer=None) -> "list | None":
     """The funding rows of the account (`userFunding`): `trades.funding`'s pages, kept in the network's folder, read
     on when the last read is a minute old."""
-    from openinterests.research.momentum_breakout import trades  # a renderer: never loaded with the order path (lot L8's journal)
+    from openinterests.app import trades  # a renderer: never loaded with the order path (lot L8's journal)
     ask = _asker(net, read, pacer)
     base = folder(root, net) / "portfolio"            # apart from the Journal's pages (`trades.funding`)
     base.mkdir(parents=True, exist_ok=True)

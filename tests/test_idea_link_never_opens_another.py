@@ -9,7 +9,8 @@ import re
 import pytest
 
 from openinterests.research import ideas, manual
-from openinterests.research.momentum_breakout import asset_page, columns, idea_card
+from openinterests.app import asset_page
+from openinterests.research.momentum_breakout import columns, idea_card
 from tests.test_ideas_asset import C, H, _idea
 from tests.test_markets_columns import BASES, CAP, FACTS
 

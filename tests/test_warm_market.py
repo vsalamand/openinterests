@@ -9,7 +9,7 @@ import http.client
 import pytest
 
 from openinterests.account import request as R
-from openinterests.research.momentum_breakout import web_decide as W
+from openinterests.app import web_decide as W
 from tests.momentum_testnet_double import ACCOUNT as A
 from tests.test_account_routes import B, desk_scene  # noqa: F401
 from tests.test_wiring_frontier import sdk_types  # noqa: F401

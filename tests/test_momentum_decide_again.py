@@ -14,7 +14,7 @@ import json
 
 from openinterests.research.machine.l4 import registry
 from openinterests.research.momentum_breakout import notify
-from openinterests.research.momentum_breakout import web_decide as W
+from openinterests.app import web_decide as W
 from openinterests.research.paper.model import signal_number
 from tests.momentum_v3_example import PID
 from tests.test_momentum_testnet_trader import TN, Crash

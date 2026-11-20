@@ -13,7 +13,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import asset_page, readings as rd
+from openinterests.app import asset_page
+from openinterests.research.momentum_breakout import readings as rd
 
 #: THE SIX CONTRASTED CASES (framing 61, §2), the fields the rules read, as kept on 2026-11-13 (truncated to 6 digits)
 CASES = {
@@ -308,7 +309,7 @@ def test_nothing_unusual_only_when_every_question_is_read_and_none_fires():
     waiting = asset_page.data_tab("AVAX", _all_read(), oi_total=None, capture={}, cvd_pair=None,
                                   books="binance-spot:AVAXUSDT")
     assert '<div class="dquiet" data-p="24h" data-wait="book" hidden>Nothing unusual over 24h</div>' in waiting
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     assert 'if(s.dataset[k+"Tone"]==="hot"||k==="fail"||k==="thin"){q.remove();return;}' in ui.LIVE_JS
 
 
@@ -376,7 +377,7 @@ def test_a_read_still_pending_shows_the_blur_never_not_available():
     plain = asset_page.data_tab("AVAX", _f(), oi_total=None, capture={}, cvd_pair=None, books=None)
     assert "oi-sk" not in plain.split('data-q="book"')[1].split("</summary>")[0]
     #: THE BROWSER: the placeholder done before the words, « fail » on a failed read
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     assert "oiSk.done(t);t.textContent=w" in ui.LIVE_JS
     assert ui.LIVE_JS.count('oiIQ("cvd",null)') == 1 and ui.LIVE_JS.count('oiIQ("book",null)') == 1
 
@@ -388,7 +389,7 @@ def test_the_spot_and_perps_shares_cross_only_over_windows_ending_together():
     html = _pending_tab()
     press = html.split('data-q="pressure"')[1].split("</summary>")[0]
     assert f'data-end="{PASS_MS // H * H}" data-floor="1000000"' in press
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     assert "end:+k[5][0]+H4" in ui.LIVE_JS
     assert ('money(c.vol)<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null' in ui.LIVE_JS)
     #: THE PASS'S HOUR NOT KNOWN: nothing to cross — not available at once, no placeholder waiting for ever
@@ -692,7 +693,7 @@ def test_the_book_alone_never_completes_book_and_funding_nor_reveals_nothing_unu
     neutral line showed over a funding rule never evaluated. The book alone is not a reading of Book & funding."""
     assert rd.book({}, 12)["read"] is False and rd.book({}, 12)["words"] == "More bids than asks"
     assert rd.book({"funding": D("0.0000125")}, 12)["read"] is True
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     f = {"funding": None}
     assert asset_page._quiet(f, "24h", coin="BTC", books="binance:BTCUSDT", cvd_pair=None, perps_end=None) == ""
 

@@ -16,8 +16,8 @@ import pytest
 from openinterests.account import request as R
 from openinterests.research import ideas, manual
 from openinterests.account import files as af, profile
-from openinterests.research.momentum_breakout import pages, ui, web_decide as W
-from openinterests.research.strategies import playbook
+from openinterests.app import pages, ui, web_decide as W
+from openinterests.app import playbook
 from tests.momentum_testnet_double import ACCOUNT as A
 from tests.test_account_routes import B, desk_scene  # noqa: F401 — the desk over A's data, A's and B's sessions
 from tests.test_wiring_frontier import sdk_types  # noqa: F401

@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from openinterests.research.momentum_breakout import web
+from openinterests.app import web
 
 PLAN = "momentum-breakout-swing--mbs-ZRO-2026101208-2026101300"
 

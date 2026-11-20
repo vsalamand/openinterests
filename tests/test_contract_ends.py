@@ -260,7 +260,7 @@ def test_a_proposal_withdrawn_says_its_reason_alone_and_offers_no_entry_to_choos
 
 def test_a_proposal_withdrawn_leaves_the_markets_list(js):
     """Markets lists the trades to decide, tradable now (ui.py): a proposal withdrawn by the engine is not one of them."""
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     rid, why = _withdrawn(js)
     r = json.loads(recs.path_of(js.sc.root, rid).read_text())
     now = js.sc.t * 1000

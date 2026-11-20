@@ -75,7 +75,7 @@ def test_the_page_seeds_its_network_s_mids_for_its_other_rows(tmp_path, sdk_type
 
 
 def test_the_price_reads_as_the_stream_writes_it():
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     #: `ui.price_text`, the stream's `money` (LIVE_JS): five significant figures, six decimals at most
     for x, said in (("62994.5", "$62,995"), ("10.47", "$10.470"), ("0.058587", "$0.058587"), ("1.2345678", "$1.2346")):
         assert ui.price_text(D(x)) == said, x

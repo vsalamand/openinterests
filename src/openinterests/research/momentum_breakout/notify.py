@@ -391,7 +391,7 @@ class Notifier:
     def _page_url(self, f, number=None) -> "str | None":
         """The page of the trade this card proposes — its address from the plan to
         decide to the trade closed (`ui.trade_href`, 2026-10-06)."""
-        from . import ui
+        from openinterests.app import ui
         if not self.url:
             return None
         href = ui.trade_href(f["instrument"], number) if number else ui.page_href(f)

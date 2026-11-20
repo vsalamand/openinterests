@@ -19,8 +19,8 @@ SITE = "http://oi.test/"
 
 
 def _site(tmp_path, *names):
-    from openinterests.research.momentum_breakout import ui
-    from openinterests.research.strategies import notifications_page
+    from openinterests.app import ui
+    from openinterests.app import notifications_page
     act = tmp_path / "strategies" / "activations.jsonl"
     for sid, name in names:
         (tmp_path / "strategies" / sid).mkdir(parents=True, exist_ok=True)
@@ -31,7 +31,7 @@ def _site(tmp_path, *names):
 
 
 def test_the_page_says_the_saved_preference_s_summary_and_no_sentence(tmp_path):
-    from openinterests.research.strategies import notifications_page as P
+    from openinterests.app import notifications_page as P
     recaps.write(tmp_path, {"mode": "times", "times": ["18:00", "08:00"], "days": ["Mon", "Tue", "Wed", "Thu", "Fri"]},
                  at_ms=0)
     text = P.page(prefs=recaps.read(tmp_path))
@@ -51,7 +51,7 @@ def test_the_page_reads_exactly_as_its_reference(state, tmp_path):
     grouped validation of the built Notifications."""
     import os
     from pathlib import Path
-    from openinterests.research.strategies import notifications_page as P
+    from openinterests.app import notifications_page as P
     recaps.write(tmp_path, REFS[state], at_ms=0)
     #: ONE FOLLOW SETTING (Vincent, 2026-11-14): no « Strategies · In recaps » block any more — a visible change
     text = P.page(prefs=recaps.read(tmp_path))
@@ -62,7 +62,7 @@ def test_the_page_reads_exactly_as_its_reference(state, tmp_path):
 
 
 def test_the_endpoint_writes_profile_json_only_and_never_an_activation(tmp_path):
-    from openinterests.research.momentum_breakout import web_decide as W
+    from openinterests.app import web_decide as W
     act = tmp_path / "strategies" / "activations.jsonl"
     act.parent.mkdir(parents=True)
     act.write_text('{"strategy": "fade", "state": "active"}\n')

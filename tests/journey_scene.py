@@ -182,8 +182,8 @@ class JourneyScene:
 
     def render(self) -> None:
         """The site as the minute's render writes it (`scripts/machine/paper.py`): Markets, Positions, the pages."""
-        from openinterests.research.momentum_breakout import pages
-        from openinterests.research.paper import dashboard
+        from openinterests.app import pages
+        from openinterests.app import dashboard
         from openinterests.research.strategies import trade_top
         sc, book = self.sc, self.s.tn.book
         marks = {c: D(str(book.marks[c])) for c in COINS.values() if c in book.marks}
@@ -236,7 +236,7 @@ class JourneyScene:
 def serve(scene: JourneyScene, port: int, api_port: int) -> ThreadingHTTPServer:
     """The scene on 127.0.0.1:`port`: its pages (rendered again at each read), `/api/` forwarded to the real desk on
     `api_port`, `/scene/…` its events and its Telegram chat. Returns the server, serving in a daemon thread."""
-    from openinterests.research.momentum_breakout import web_decide
+    from openinterests.app import web_decide
     web_decide.serve(scene.desk, api_port)
     events = {"cycle": lambda q: scene.cycle(int(q.get("n", ["1"])[0])), "trigger": lambda q: scene.trigger(),
               "fill": lambda q: scene.fill(q["key"][0], float(q["qty"][0]))}

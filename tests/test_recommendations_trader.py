@@ -214,7 +214,7 @@ def test_a_recommendation_of_the_version_in_service_is_sent(tmp_path, sdk_types)
 def test_the_rule_is_shown_before_confirm_on_the_card_and_on_the_page(tmp_path, sdk_types):
     """Vincent, 2026-10-15: the refusal is shown BEFORE Confirm, through the existing refusal path — the card
     refuses Approve, the page says why and refuses the press, both with the trader's reason."""
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     s = RecTN(tmp_path)
     _register(s.tn.sc.root, ("deactivate", 1))
     s.tap("o", s.proposal()["message_id"])
@@ -264,7 +264,7 @@ def test_the_trader_never_sends_a_direction_it_cannot_confirm(tmp_path, sdk_type
 # -- lot 4b: the attempts' rule, the upgrade ------------------------------------------------------
 
 def press_again(s):
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     d = Desk(s.tn.sc.service, Sessions(s.tn.sc.root / "sessions.json", clock=lambda: s.tn.sc.t))
     return d, d.press(s.r["id"], "again")
 
@@ -610,7 +610,7 @@ def test_the_production_digest_pins_the_entry_points_and_the_binance_table():
     for k in ("scripts/machine/momentum_trader.py", "scripts/machine/strategies_engine.py",
               "market/binance_usdm.json", "market/binance.py",
               #: reached ONLY through the scripts own imports (the follow service, the paper pilot)
-              "research/momentum_breakout/follow.py", "research/paper/pilot.py"):
+              "research/momentum_breakout/follow.py", "simulation/pilot.py"):
         assert k in d, k
 
 
@@ -758,7 +758,7 @@ def test_approve_is_refused_when_the_plan_cannot_be_read_at_the_press(tmp_path, 
 def test_the_trade_page_follows_its_close_and_never_stops_reading():
     """Review 2026-10-12: no periodic reload any more — a position's page reads its close (one reload then, to
     its closed page), and the reads never stop after a count."""
-    from openinterests.research.momentum_breakout import web
+    from openinterests.app import web
     js = web.DECIDE_JS
     closing = js[js.index("function closing"):js.index("function load")]
     assert "later(10000)" in closing and "once()" in closing

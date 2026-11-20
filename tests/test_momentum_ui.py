@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from openinterests.market import capture as cap
-from openinterests.research.momentum_breakout import pages, ui
+from openinterests.app import pages, ui
 from openinterests.research.momentum_breakout.record import ms
 
 DATA = Path(__file__).parent / "fixtures" / "momentum" / "web" / "data"
@@ -51,7 +51,7 @@ def rows(html):
 
 def test_a_position_shows_its_p_and_l_since_the_fill_at_testnet_s_price():
     """On Positions — Markets lists the plans tradable now only (Vincent, 2026-10-13)."""
-    from openinterests.research.momentum_breakout import trades
+    from openinterests.app import trades
     body = trades.positions_body([AAVE], capture=capture_of(AAVE=("182.3", 10488289)),
                                  marks={"AAVE": D("182.565")})
     assert rows(body) == ["AAVE"] and "$182.57" in body                    # the price now, a desktop's column

@@ -13,7 +13,8 @@ import pytest
 from openinterests.research import activations
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import engine, momentum, pages, store
+from openinterests.research.strategies import engine, momentum, store
+from openinterests.app import strategy_pages as pages
 from tests.momentum_register import in_service
 from tests.profile_scene import allocated_at as _allocated_at
 

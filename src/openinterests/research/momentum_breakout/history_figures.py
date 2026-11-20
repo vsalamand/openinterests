@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from .market import _q as cents
+from openinterests.app.market_page import _q as cents
 
 D = Decimal
 #: THE CHIPS AND THE PERIODS THEY ARE (§1.4)

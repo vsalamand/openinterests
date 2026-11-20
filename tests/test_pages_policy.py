@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns, idea_list, markets_filters, policy, ui
+from openinterests.research.momentum_breakout import columns, idea_list, markets_filters, policy
+from openinterests.app import ui
 from tests.test_profile_saved_shows_at_once import _serve, _server_module
 
 PAGES = sorted((Path(__file__).parent / "fixtures" / "manual" / "web").glob("asset-*.html"))

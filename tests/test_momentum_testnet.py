@@ -14,8 +14,9 @@ import copy
 import json
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import follow, pages, record as rec
-from openinterests.research.paper import dashboard
+from openinterests.research.momentum_breakout import follow, record as rec
+from openinterests.app import pages
+from openinterests.app import dashboard
 from openinterests.simulation import fixtures
 from openinterests.research.paper.model import driver_path
 

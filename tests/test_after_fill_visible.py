@@ -8,7 +8,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import exit_rules as xr
-from openinterests.research.momentum_breakout import trade_view, trades, web
+from openinterests.research.momentum_breakout import trade_view
+from openinterests.app import trades, web
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import trade_top
 from tests.test_trade_page_v6 import CAP, NOW, TTTTT, _decide, io, text

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.momentum_breakout import market
+from openinterests.app import market_page as market
 from openinterests.research.strategies import roles, words
 
 

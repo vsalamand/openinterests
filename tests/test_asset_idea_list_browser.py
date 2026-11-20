@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 from tests.test_asset_idea_list import LONG, _desk_scene, _take
 from tests.test_asset_page import Served, browser  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

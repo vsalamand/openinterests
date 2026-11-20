@@ -24,12 +24,13 @@ import pytest
 
 from openinterests.research import recommendations as recs
 from openinterests.orders import entry_rr, quotes
-from openinterests.research.momentum_breakout import ui
+from openinterests.app import ui
 from openinterests.research.momentum_breakout import telegram as tg
 from openinterests.research.momentum_breakout import testnet as tn
 from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import edit_page, momentum, store, words
+from openinterests.app import edit_page
+from openinterests.research.strategies import momentum, store, words
 from tests.test_strategies_builder_v4 import page  # noqa: F401 — the Builder in a browser
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from tests.profile_scene import allocated_at as _allocated_at
@@ -333,7 +334,7 @@ def test_without_a_minimum_the_page_is_takeable(tmp_path, sdk_types):
 @pytest.mark.render
 def test_the_page_shows_it_and_approve_is_off(tmp_path, sdk_types, monkeypatch):
     from tests.test_rec_page_testnet_marks import _page_of, _render, _shown
-    from openinterests.research.momentum_breakout import pages as mpages, web
+    from openinterests.app import pages as mpages, web
     s, r = _page_scene(tmp_path, "2")
     monkeypatch.setenv("OI_MOMENTUM_DIR", str(s.tn.sc.root))
     monkeypatch.setenv("OI_APPROVAL_DIR", str(s.tn.sc.approval))

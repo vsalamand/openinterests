@@ -13,8 +13,8 @@ import json
 
 from openinterests.research import recaps
 
-from openinterests.research.momentum_breakout import profile_page, ui
-from openinterests.research.momentum_breakout.portfolio_page import nav as _nav
+from openinterests.app import profile_page, ui
+from openinterests.app.portfolio_page import nav as _nav
 
 HREF = "/profile/notifications"
 

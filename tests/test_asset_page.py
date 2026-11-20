@@ -17,7 +17,8 @@ import pytest
 
 from openinterests.research import manual
 from openinterests.market import capture
-from openinterests.research.momentum_breakout import chart, ui
+from openinterests.research.momentum_breakout import chart
+from openinterests.app import ui
 from openinterests.research.momentum_breakout.chart import H4_MS
 from tests.manual_scene import Manual
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -28,7 +29,7 @@ def scene(tmp_path, mark="10.5"):
     t = s.now_ms()
     ctx = {"AVAX": ["2000000", mark, mark, "-0.00001", "50000000"], "BTC": ["30000", "100000", "100000", "0.00001", "3e9"]}
     capture.append(s.root, {"t_ms": t - 60_000, "ctx": ctx, "prev_day": {"AVAX": "10", "BTC": "98000"}})
-    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    from openinterests.app.web_decide import Desk, Sessions
     s.desk = Desk(s.tn.sc.service, Sessions(s.root / "sessions.json", clock=lambda: s.tn.sc.t))
     return s
 
@@ -200,7 +201,7 @@ class Served:
                     return self._send(200, desk.markets_facts())
                 if u.path == "/api/account/part":                   # a common page's account part, as the desk's route
                     from openinterests.account import files as _af
-                    from openinterests.research.momentum_breakout import pages as _pg
+                    from openinterests.app import pages as _pg
                     from tests.conftest import SCENE_ACCOUNT
                     with _af.account(_af.configured(s.root) or SCENE_ACCOUNT):
                         return self._send(200, _pg.account_part(s.root, getattr(desk.service, "_approval_dir", None)))
@@ -699,7 +700,7 @@ def test_a_closed_trade_in_history_the_one_chosen_first_and_marked(tmp_path, sdk
 
 
 def test_a_manual_trade_s_address_leads_to_its_asset_s_page(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     s = scene(tmp_path)
     _confirmed(s)
     #: THE MINUTE'S RENDER HOLDS A MANUAL TRADE AT EVERY STAGE (it failed on its plan page before, lot 2): resting,
@@ -712,7 +713,7 @@ def test_a_manual_trade_s_address_leads_to_its_asset_s_page(tmp_path, sdk_types)
 
 
 def test_the_minute_s_render_holds_a_manual_trade_cancelled_before_its_fill(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     s = scene(tmp_path)
     plan = _confirmed(s)
     assert s.desk.press(plan, "cancel")["ok"]
@@ -871,7 +872,7 @@ def test_a_preparation_or_a_manual_trade_awaiting_confirm_is_never_tagged(tmp_pa
     assert s.desk.approve_asset("AVAX")["ok"]
     left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
     assert ">Manual<" not in left
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     files = pages.render_live(s.root, [], rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
     assert ">Manual<" not in files["markets/index.html"]
 
@@ -881,7 +882,8 @@ def kept_closed(s, *, risk="250", net_usd=None, r_net=None) -> int:
     10.2, sold at 11.99 — and the minute's render's match of the app's record; its close instant."""
     from openinterests.research.machine.l4 import registry
     from openinterests.account import history as account_history
-    from openinterests.research.momentum_breakout import network, trader, trades
+    from openinterests.research.momentum_breakout import network, trader
+    from openinterests.app import trades
     line = next(l for l in registry.read(trader.paths(s.root)["trades"])["lines"] if l.get("event") == "closed")
     at = int(line["at_ms"])
     folder = account_history.folder(s.root, network.current())
@@ -1255,7 +1257,7 @@ def test_a_review_order_refused_leaves_nothing_and_gives_the_preparation_back(tm
 def test_the_block_says_what_the_exchange_holds_for_each_protection(tmp_path, sdk_types):
     """§0septies.3: the block shows the protections really present — the Target's sale not resting is said in amber,
     never a ✓ left over; a stop covering part of the position says how much; R rounded as the product's."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
@@ -1280,7 +1282,7 @@ def test_no_loss_figure_the_exchange_does_not_hold(tmp_path, sdk_types):
     """Independent review of C2 (BLOCKER, IMPORTANT): without a stop resting, or with one covering a part, the block
     computed To the stop and Risk for the whole size — a bounded loss that did not exist; a price not read was said
     « no stop resting ». Now: no stop, said; a part covered, said; a price not read, the placeholder."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
@@ -1302,7 +1304,8 @@ def test_an_anomaly_shows_while_it_holds_in_its_own_words(tmp_path, sdk_types, m
     accepts a protection of the trade after it (the executor's acknowledgement, on the service's one clock) — the
     page naming the trade and the network already, the alert's own words."""
     import json as _json
-    from openinterests.research.momentum_breakout import market, trader
+    from openinterests.app import market_page as market
+    from openinterests.research.momentum_breakout import trader
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
@@ -1326,7 +1329,7 @@ def test_a_market_has_no_entry_line(tmp_path, sdk_types):
     """Vincent on the C2 page (2026-11-05): a Market buys at the price now, its fill the book's — not a figure to show.
     Market buy · Market sell carry no Entry line; RR at the price now (≈), as ratified; Risk its amount alone (Vincent,
     2026-11-18: « possible de supprimer le ≤ dans le montant ici ? ça ne sert à rien »)."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     s = scene(tmp_path)
     for side in ("long", "short"):
         s.desk.prepare("AVAX", {"kind": "market", "direction": side, "stop": "10" if side == "long" else "11",

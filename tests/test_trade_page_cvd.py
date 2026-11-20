@@ -11,7 +11,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, market, trade_view
+from openinterests.research.momentum_breakout import chart, trade_view
+from openinterests.app import market_page as market
 
 NOW = 1791898800000
 H4 = 4 * 3_600_000

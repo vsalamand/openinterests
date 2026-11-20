@@ -9,7 +9,8 @@ import re
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import history_figures as hf, portfolio_page as pf
+from openinterests.research.momentum_breakout import history_figures as hf
+from openinterests.app import portfolio_page as pf
 from tests.portfolio_figures import given as _given
 
 DOC = json.loads((Path(__file__).parent / "fixtures" / "portfolio" / "testnet-2026-11-09.json").read_text())
@@ -56,7 +57,7 @@ def test_the_journal_one_line_per_trade_closed_its_net_and_fees():
 def test_every_trade_opens_its_own_closed_trade_on_the_asset_s_page():
     """The app's or not (Vincent, 2026-11-13): the line names its close; the app's number names the same closed trade when
     its record's last exit fill is that close — never another one."""
-    from openinterests.research.momentum_breakout import asset_page
+    from openinterests.app import asset_page
     trips = hf.round_trips(DOC["fills"])
     [t] = [x for x in trips if x["coin"] == "AAVE"]
     assert t["net"].quantize(D("0.01")) == D("-1.96")                    # the app's AAVE #3, net of its fees
@@ -122,7 +123,7 @@ def test_the_journal_s_lines_keep_their_figures_at_both_widths(width, monkeypatc
     """The independent review of UX-P2: on a desktop the journal's page showed the asset and its side alone. A phone's
     line keeps its figures; a desktop's is a row of the table (framing 61, N2), its figures in their columns."""
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     from tests.test_portfolio_components import _page
     monkeypatch.setenv("OI_NETWORK", "testnet")
     page = ui.shell("Trade journal", "Portfolio", pf.frame("Trade journal", pf.journal_body(hf.round_trips(DOC["fills"]))))

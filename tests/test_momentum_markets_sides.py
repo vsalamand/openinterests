@@ -18,7 +18,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import market, trades, ui
+from openinterests.app import market_page as market, trades, ui
 from openinterests.orders import quotes
 from tests.test_momentum_ui import AAVE, before_the_trade, rows
 from tests.test_recommendations_surfaces import NOW, rec
@@ -89,7 +89,7 @@ def test_positions_lists_a_recommendation_s_position_on_the_page_rendered_every_
     #: and Markets says it on its market's row (arbitrages G, L): the account's part's words, the page everybody's — its
     #: rows open their asset's page, its trade followed there (plan A3, lot 2)
     from openinterests.account import files as account_files
-    from openinterests.research.momentum_breakout import pages
+    from openinterests.app import pages
     with account_files.account(account_files.configured(s.tn.sc.root)):
         assert pages.account_part(s.tn.sc.root, s.tn.sc.approval)["markets"]["states"].get("COINB") == "Long"
     assert '"COINB":{' in files["markets/index.html"]
@@ -225,4 +225,4 @@ def test_the_page_s_block_names_the_leverage_from_the_quote_shown_at_approve(tmp
     d.press(r["id"], "approve")
     at_confirm = d.state(r["id"])
     assert at_confirm["panel"] == "confirming" and at_confirm["side"] == "Long · 7× isolated"
-    assert "s.side" in __import__("openinterests.research.momentum_breakout.web", fromlist=["DECIDE_JS"]).DECIDE_JS
+    assert "s.side" in __import__("openinterests.app.web", fromlist=["DECIDE_JS"]).DECIDE_JS

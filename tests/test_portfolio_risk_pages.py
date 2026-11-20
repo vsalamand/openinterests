@@ -10,7 +10,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.account import profile
-from openinterests.research.momentum_breakout import profile_page, web_decide
+from openinterests.app import profile_page, web_decide
 from tests.test_asset_page import browser  # noqa: F401 — the fixture
 
 T = 1_794_300_000_000
@@ -23,7 +23,7 @@ def _set(root):
 
 
 def _render(root, account=D("978.18"), monkeypatch=None):
-    from openinterests.research.momentum_breakout import portfolio_page
+    from openinterests.app import portfolio_page
     with portfolio_page.given(VALUE=account):
         return profile_page.render(root, address=None, strategy_dexes=(), now_ms=T)
 

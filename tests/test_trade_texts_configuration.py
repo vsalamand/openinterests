@@ -81,7 +81,7 @@ def test_the_units_are_said_from_markets_and_the_telegram_list_on(root):
     subheader; a recommendation of a version before, nothing more."""
     from openinterests.research import recommendations as recs
     from openinterests.research import recommendations_telegram as rt
-    from openinterests.research.momentum_breakout import ui
+    from openinterests.app import ui
     from tests.test_strategies_hourly_engine import pass_at
     put_in_service(root)
     pass_at(root, CONF)
