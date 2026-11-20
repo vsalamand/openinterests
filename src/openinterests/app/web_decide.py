@@ -203,7 +203,10 @@ def _routes() -> dict:
     from openinterests.account.request import MARKET, OWN, TRADER
     #: AN ASSET'S PAGE IS THE MARKET'S, FOR ANYONE (plan A3, lot 3): its account's part the view's (`ASSET_VIEW_PATH`)
     get = {**dict.fromkeys((ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER), ASSET_PAGE_PATH: MARKET, ASSET_VIEW_PATH: OWN,
-           **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PANE_PATH, PART_PATH), OWN),
+           **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, COLUMNS_PATH, PART_PATH), OWN),
+           #: AN ASSET'S MARKETS COLUMN, A VISITOR'S TOO (Vincent, 2026-11-20: « il n'y a pas de markets dans la colonne
+           #: de gauche de l'actif » — nobody's page asked it and was refused, 401): at the product's setting for nobody
+           PANE_PATH: MARKET,
            #: THE PRICES KEPT WARM ARE THE MARKET'S, FOR ANYONE (plan A3, lot 3; review of the plan, blocker 2)
            asset_page_facts_path(): MARKET, ME_PATH: MARKET, WARM_PATH: MARKET,
            #: PORTFOLIO, ITS JOURNAL, A TRADE PAGE'S ADDRESS: each account's own (Testnet switch, lot P2)
@@ -1992,7 +1995,12 @@ class Desk:
 
     def asset_pane(self, coin, origin=None) -> dict:
         """THE ASSET PAGE'S MARKETS COLUMN, READ APART (`PANE_PATH`): the same column the page carries when its figures
-        are ready (`asset_page.market_pane`) — computed now, kept for the minute."""
+        are ready (`asset_page.market_pane`) — computed now, kept for the minute. ITS READS THE PAGES' SHARED ONES (Codex
+        adversarial review of befc375f: a visitor's column read Testnet's listing at each request), as the page's own."""
+        with self.service.display_reads():
+            return self._asset_pane(coin, origin)
+
+    def _asset_pane(self, coin, origin) -> dict:
         from openinterests.app import asset_page
         from openinterests.research.momentum_breakout import columns
         root = Path(self.service._momentum)
@@ -2002,8 +2010,10 @@ class Desk:
             return {"html": None}
         now_ms = int(self.clock() * 1000)
         cap, _bases, _extra, (table, per) = self._left_table(root, now_ms)
+        #: NOBODY'S (a visitor): the product's setting, no word of an account — no personal file asked
+        nobody = account_files.nobody()
         try:
-            seen = {} if account_files.signs(root) else json.loads((mine(root) / MARKET_STATES).read_text())
+            seen = {} if nobody or account_files.signs(root) else json.loads((mine(root) / MARKET_STATES).read_text())
         except (OSError, ValueError):
             seen = {}
         try:
@@ -2015,7 +2025,8 @@ class Desk:
         net = "test" if network.shown() else "main"
         off = frozenset(c for c in (*table, coin) if c not in live) if live is not None else frozenset()
         ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
-        return {"html": asset_page.market_pane(coin, capture=cap, config=columns.load(root), origin=o,
+        return {"html": asset_page.market_pane(coin, capture=cap, config=columns.default() if nobody else columns.load(root),
+                                                origin=o,
                                                 states=dict(seen.get("words") or {}), hrefs=dict(seen.get("hrefs") or {}),
                                                 table=table, per=per, now_ms=now_ms, net=net, off=off, ideas=ideas)}
 
