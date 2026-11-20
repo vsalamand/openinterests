@@ -240,6 +240,17 @@ def test_a_ticket_is_read_as_an_entry_and_a_view_counted_never_refused(s):
     assert len(seen) == 1 and window(s) == B.MINUTE - B.RESERVE + 20
 
 
+def test_an_entry_s_read_is_admitted_with_room_for_the_most_its_answer_adds(s):
+    """Codex adversarial review of d23f1241: an entry's fills admitted at 800 on their base weight, 2 000 returned — the
+    minute at 900, the exits' reserve spent. Admitted only with room for Hyperliquid's cap of rows: never past the line."""
+    spend(s, B.MINUTE - B.RESERVE - 20 - 50)
+    with B.low(), pytest.raises(B.Busy):
+        s.budget.charge([{"type": "userFillsByTime", "user": A, "startTime": 0}])
+    with B.low():
+        s.budget.charge([{"type": "clearinghouseState", "user": A}])      # a light read still fits
+    assert window(s) <= B.MINUTE - B.RESERVE
+
+
 def test_the_weights_are_hyperliquid_s_documented_ones():
     assert {k: B.weight({"type": k}) for k in DOC} == DOC and B.weight({"type": "userRole"}) == 60
     assert B.extra({"type": "userFillsByTime"}, [{}] * 41) == 3 and B.extra({"type": "clearinghouseState"}, {}) == 0

@@ -33,6 +33,10 @@ MINUTE, RESERVE, EXIT_WAIT_S = 1200, 400, 10.0
 LIGHT = frozenset(("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotClearinghouseState", "exchangeStatus"))
 PER_20 = frozenset(("recentTrades", "historicalOrders", "userFills", "userFillsByTime", "fundingHistory", "userFunding",
                     "nonUserFundingUpdates", "twapHistory", "userTwapSliceFills", "userTwapSliceFillsByTime"))
+#: THE MOST AN ANSWER ADDS (Codex adversarial review of d23f1241: an entry's fills admitted at its base weight, 2 000 of
+#: them returned, passed the line by 100): Hyperliquid's caps — 2 000 fills or orders, 500 funding rows (`relay.FILLS_CAP`,
+#: `FUNDING_CAP`) —, any other of these kinds as many as fills; candles 5 000
+MOST = {"userFunding": 25, "candleSnapshot": 84}
 #: WHAT IS READ FOR AN ENTRY OR A TICKET, set by its route or its gesture: refused at the reserve — and this much more
 #: room kept (an entry's first read admitted only with room for the rest of it); None, not an entry's
 _LOW: "contextvars.ContextVar[int | None]" = contextvars.ContextVar("openinterests_read_low", default=None)
@@ -95,19 +99,22 @@ class Budget:
 
     def charge(self, bodies, *, urgent: bool = False) -> None:
         """THE REQUESTS ABOUT TO BE SENT, written at once — all, or none and `Busy` for an entry's or a ticket's."""
-        self.spend(sum(weight(b) for b in bodies), urgent=urgent)
+        self.spend(sum(weight(b) for b in bodies), urgent=urgent, most=sum(
+            MOST.get(b.get("type"), 100 if b.get("type") in PER_20 else 0) for b in bodies))
 
     def action(self, a: dict, *, urgent: bool = False) -> None:
         """A SIGNED ACTION ABOUT TO BE SENT (1 + one per 40 orders): an entry's admitted at the reserve as its reads are
         (Codex adversarial review of f38f1cc0: counted after its checks, an entry's send passed the line)."""
         self.spend(1 + len(a.get("orders") or a.get("cancels") or a.get("modifies") or ()) // 40, urgent=urgent)
 
-    def spend(self, w: int, *, urgent: bool = False) -> None:
+    def spend(self, w: int, *, urgent: bool = False, most: int = 0) -> None:
+        """`w` written now — an entry's or a ticket's admitted only with room for the most its answers may add (`most`),
+        counted once answered (`answered`)."""
         if not w:
             return
         room = _LOW.get()
         if not urgent and room is not None:
-            wait = self.pacer.take(w, self.minute - self.reserve - room)
+            wait = self.pacer.take(w, self.minute - self.reserve - room - most)
             if wait is not None:
                 raise Busy(wait)
             return
