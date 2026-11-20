@@ -29,6 +29,7 @@ def _signed_in(s, monkeypatch):
     s.hl.withdrawable = "1000.0"
     s.desk.trading = RL.Trading(s.root, net="testnet", signer="http://localhost:8785", hl=s.hl, clock=s.desk.clock,
                                 desk=s.desk)
+    s.desk.trading.budget.minute = 10 ** 9          # the double's minute is not Hyperliquid's: `test_orders_read_budget`
     with af.account(B):
         set_profile(s.root, "10000", risk=("usd", "50"))
     return s
