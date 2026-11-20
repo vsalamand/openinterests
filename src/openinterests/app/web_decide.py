@@ -1814,7 +1814,16 @@ class Desk:
     def _prime(self, coin) -> None:
         import contextvars
         from concurrent.futures import ThreadPoolExecutor
-        bodies = self._page_bodies(coin.split(":", 1)[0] if ":" in coin else None, coin)
+        dex = coin.split(":", 1)[0] if ":" in coin else None
+        if dex is not None:
+            #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE IS NEVER READ THERE (2026-11-20, `io:SNDK`: no `io` dex on
+            #: Testnet — its markets and its book failed, were never kept, and were asked twice at every view, 0.6 s)
+            live = self._traded_here()
+            if live is not None and coin not in live:
+                dex = coin = None
+        #: THE PAGE FOR NOBODY HAS NO QUOTE IN ITS TICKET (plan A3, lot 3): it never reads the asset's book (2026-11-20:
+        #: 0.25–0.8 s of a cold page) — an account's view, quoted on it, does
+        bodies = self._page_bodies(dex, None if account_files.nobody() else coin)
 
         def ask(body):
             try:
