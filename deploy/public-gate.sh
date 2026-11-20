@@ -7,6 +7,8 @@
 #                                           # the Caddy configuration staged and validated, the DNS — nothing changed
 #     bash deploy/public-gate.sh apply      # Caddy's sites, the two public origins, the firewall, restarts, then check
 #     bash deploy/public-gate.sh check      # the served gate, read from the public names (after apply)
+#     bash deploy/public-gate.sh refresh    # an applied gate's Caddy files from the repo, its cookie's token kept; reload
+#                                           # and check — the firewall, the units, public.env, the password untouched
 #     bash deploy/public-gate.sh rollback   # the previous Caddyfile, the tunnel's origins, the firewall as it was
 #
 # WHAT IT SERVES: https://testnet.openinterests.trade (the dashboard, 127.0.0.1:8787) and
@@ -15,6 +17,9 @@
 # THE APP'S HOST IS CLOSED BY THE AUGUST GATE'S PASSWORD (user `vincent`, OI_WEB_PASSWORD of /root/openinterests/.env,
 # sent to Vincent on Telegram on 2026-08-08): read here to write its bcrypt hash for Caddy, and to check — never printed,
 # never on a command line. Nothing here creates a key, a password or a secret; no file of secrets is printed.
+# THE GATE'S COOKIE (deploy/gate/Caddyfile, `oi_app`): once the password is accepted, Caddy gives `oi_gate`, whose token
+# lets the browser in without the password. The token is drawn here (32 bytes of /dev/urandom) into
+# /etc/caddy/oi-gate.caddy, readable by Caddy only: never printed, never on a command line, never in the repo.
 #
 # THE SWITCH STAYS ONE FILE (deploy/switch-to-session.sh): this gate adds a second one, /etc/openinterests/public.env,
 # read after it (zz-oi-public.conf) by the four units that read the switch. Its two origins replace the tunnel's:
@@ -67,6 +72,28 @@ users_file() {  # users_file <path> [throwaway]: `vincent <bcrypt>`, readable by
   else h=$(password | hash_of_stdin); fi
   [ -n "$h" ] || return 1
   ( umask 077; printf 'vincent %s\n' "$h" > "$1" )
+  if "$GETENT" group caddy >/dev/null 2>&1; then chgrp caddy "$1" && chmod 640 "$1"; fi
+}
+#: THE COOKIE'S TOKEN, READ FROM ITS FILE BY THE SHELL ITSELF — nothing when there is no file or no token in it
+gate_token() {  # gate_token <path>
+  local re='oi_gate=([0-9a-f]{64});' text
+  [ -f "$1" ] || return 0
+  text=$(<"$1")
+  if [[ $text =~ $re ]]; then echo "${BASH_REMATCH[1]}"; fi
+}
+cookie_file() {  # cookie_file <path> [keep]: Caddy's two snippets of the gate's cookie, readable by Caddy only; with
+                 # `keep`, the token of the file already there stays — the browsers let in are not asked again
+  local t=""
+  if [ "${2:-}" = keep ]; then t=$(gate_token "$1"); fi
+  [ -n "$t" ] || t=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+  [[ $t =~ ^[0-9a-f]{64}$ ]] || return 1
+  #: PRINTF IS THE SHELL'S OWN: the token is written without ever being an argument of a program
+  ( umask 077
+    printf '%s\n' "# THE GATE'S COOKIE — written by deploy/public-gate.sh (cookie_file) on this machine, never in the repo." \
+      "# Imported by /etc/caddy/Caddyfile; \`public-gate.sh refresh\` keeps its token, \`rollback\` removes it." > "$1"
+    printf '(oi_gate_passed) {\n\t@oi_gate_passed header_regexp Cookie "(^|;\\s*)oi_gate=%s(;|$)"\n}\n' "$t" >> "$1"
+    printf '(oi_gate_set) {\n\theader Set-Cookie "oi_gate=%s; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax"\n}\n' \
+      "$t" >> "$1" )
   if "$GETENT" group caddy >/dev/null 2>&1; then chgrp caddy "$1" && chmod 640 "$1"; fi
 }
 
@@ -133,6 +160,7 @@ stage_and_validate() {
   sed "s#/etc/caddy/#$stage/#g; s#/var/log/caddy/#$stage/#g" "$PUBLIC/Caddyfile" > "$stage/Caddyfile"
   cp "$PUBLIC/testnet.caddy" "$stage/oi/testnet.caddy"
   if ! users_file "$stage/oi-gate.users" throwaway; then no "caddy: cannot hash a password"; rm -rf "$stage"; return; fi
+  if ! cookie_file "$stage/oi-gate.caddy"; then no "caddy: cannot write the gate's cookie"; rm -rf "$stage"; return; fi
   if "$CADDY" validate --adapter caddyfile --config "$stage/Caddyfile" >/dev/null 2>&1; then
     ok "caddy: $("$CADDY" version | head -n 1); the gate's configuration validates (staged)"
   else
@@ -186,19 +214,24 @@ ufw_default() {  # ufw_default INPUT|OUTPUT → deny | allow | reject
 ufw_on() { "$UFW" status | grep -q '^Status: active'; }
 ufw_has() { "$UFW" show added 2>/dev/null | grep -qx "ufw allow $1"; }
 
-code_of() {  # code_of <auth|anon> <url> — the status, or 000 when nothing answers (curl prints 000 and fails)
+#: A REQUEST AS ONE VISITOR: `auth` with the password, `cookie` with the gate's cookie — each into a pipe, never an
+#: argument —, `forged` with a cookie of the gate's name and a wrong token, `anon` with neither
+as_visitor() {  # as_visitor <auth|cookie|forged|anon> <curl arguments…>
+  local who=$1; shift
+  case "$who" in
+    auth) printf 'user = "vincent:%s"\n' "$(password)" | "$CURL" -s --max-time 20 -K - "$@" ;;
+    cookie) printf 'cookie = "oi_gate=%s"\n' "$(gate_token "$CADDY_ETC/oi-gate.caddy")" | "$CURL" -s --max-time 20 -K - "$@" ;;
+    forged) "$CURL" -s --max-time 20 -b "oi_gate=$(printf '%064d' 0)" "$@" ;;
+    *) "$CURL" -s --max-time 20 "$@" ;;
+  esac
+}
+code_of() {  # code_of <visitor> <url> — the status, or 000 when nothing answers (curl prints 000 and fails)
   local c
-  if [ "$1" = auth ]; then
-    c=$(printf 'user = "vincent:%s"\n' "$(password)" | "$CURL" -s --max-time 20 -K - -o /dev/null -w '%{http_code}' "$2" || true)
-  else c=$("$CURL" -s --max-time 20 -o /dev/null -w '%{http_code}' "$2" || true); fi
+  c=$(as_visitor "$1" -o /dev/null -w '%{http_code}' "$2" || true)
   echo "${c:-000}"
 }
-heads_of() {  # heads_of <auth|anon> <url>
-  if [ "$1" = auth ]; then
-    printf 'user = "vincent:%s"\n' "$(password)" | "$CURL" -s --max-time 20 -K - -D - -o /dev/null "$2" | tr -d '\r' || true
-  else "$CURL" -s --max-time 20 -D - -o /dev/null "$2" | tr -d '\r' || true; fi
-}
-body_of() { printf 'user = "vincent:%s"\n' "$(password)" | "$CURL" -s --max-time 20 -K - "$1" || true; }
+heads_of() { as_visitor "$1" -D - -o /dev/null "$2" | tr -d '\r' || true; }  # heads_of <visitor> <url>
+body_of() { as_visitor auth "$1" || true; }
 
 check_listeners() {
   local bad=0 addr port
@@ -221,10 +254,21 @@ check_public() {
   if ufw_on && ufw_has 80/tcp && ufw_has 443/tcp && ufw_has "$(ssh_port)/tcp"; then
     echo "  firewall on: ssh, 80, 443"
   else echo "  firewall NOT as applied"; bad=1; fi
-  #: THE GATE CLOSED: no page without the password, Caddy's own answer
-  code=$(code_of anon "$APP/markets/"); h=$(heads_of anon "$APP/markets/")
-  echo "  $APP/markets/ $code without the password"
-  [ "$code" = 401 ] && grep -qi '^www-authenticate: basic' <<<"$h" || bad=1
+  #: THE GATE CLOSED: no page without the password nor the gate's cookie, Caddy's own answer — and a refusal never
+  #: gives the cookie, to a visitor with a wrong token neither
+  for who in anon forged; do
+    code=$(code_of "$who" "$APP/markets/"); h=$(heads_of "$who" "$APP/markets/")
+    if grep -qi '^set-cookie:.*oi_gate=' <<<"$h"; then echo "  $APP/markets/ $code GIVES THE GATE'S COOKIE ($who)"; bad=1
+    else echo "  $APP/markets/ $code without the password ($who), no cookie given"; fi
+    [ "$code" = 401 ] && grep -qi '^www-authenticate: basic' <<<"$h" || bad=1
+  done
+  #: THE PASSWORD GIVES THE COOKIE, THE COOKIE PASSES WITHOUT THE PASSWORD (its value never printed)
+  h=$(heads_of auth "$APP/markets/")
+  if grep -qi '^set-cookie: oi_gate=[0-9a-f]\{64\}; .*HttpOnly' <<<"$h"; then echo "  the password gives the gate's cookie"
+  else echo "  the password does not give the gate's cookie"; bad=1; fi
+  code=$(code_of cookie "$APP/markets/"); h=$(heads_of cookie "$APP/markets/")
+  echo "  markets/ $code with the gate's cookie, without the password"
+  [ "$code" = 200 ] && ! grep -qi '^www-authenticate:' <<<"$h" || bad=1
   #: WITH IT, THE APP: Markets for anyone, the sign-in in session mode for nobody yet
   code=$(code_of auth "$APP/markets/"); echo "  markets/ $code"; [ "$code" = 200 ] || bad=1
   h=$(body_of "$APP/api/account/me"); echo "  /api/account/me $h"
@@ -248,8 +292,8 @@ check_public() {
 case "${1:-}" in
   prepare)
     if preconditions; then
-      say "every precondition holds; \`apply\` would: Caddyfile + $CADDY_ETC/oi/testnet.caddy, $ETC/public.env and its"
-      say "drop-in on ${UNITS[*]}; ufw allow $(ssh_port)/tcp, 80/tcp, 443/tcp, deny the rest in; restarts; caddy reload"
+      say "every precondition holds; \`apply\` would: Caddyfile + $CADDY_ETC/oi/testnet.caddy + the gate's cookie,"
+      say "$ETC/public.env and its drop-in on ${UNITS[*]}; ufw allow $(ssh_port)/tcp, 80/tcp, 443/tcp, deny the rest in; restarts; caddy reload"
     else
       say "$PRE_REFUSED refused — no gate"; exit 1
     fi
@@ -270,7 +314,7 @@ case "${1:-}" in
     } > "$BEFORE"
     [ ! -f "$CADDY_ETC/Caddyfile" ] || cp -p "$CADDY_ETC/Caddyfile" "$GATE_DIR/Caddyfile.before"
     put_caddy_back() {
-      rm -f "$CADDY_ETC/oi/testnet.caddy" "$CADDY_ETC/oi-gate.users"
+      rm -f "$CADDY_ETC/oi/testnet.caddy" "$CADDY_ETC/oi-gate.users" "$CADDY_ETC/oi-gate.caddy"
       rmdir "$CADDY_ETC/oi" 2>/dev/null || true
       if grep -qx caddyfile=kept "$BEFORE"; then install -m 644 "$GATE_DIR/Caddyfile.before" "$CADDY_ETC/Caddyfile"
       else rm -f "$CADDY_ETC/Caddyfile"; fi
@@ -280,6 +324,8 @@ case "${1:-}" in
     install -d -m 755 "$CADDY_ETC/oi"
     users_file "$CADDY_ETC/oi-gate.users" || { put_caddy_back; mv "$BEFORE" "$BEFORE.aborted-$(date -u +%Y%m%dT%H%M%SZ)"
                                                refuse "the password could not be hashed; the previous Caddyfile is back"; }
+    cookie_file "$CADDY_ETC/oi-gate.caddy" || { put_caddy_back; mv "$BEFORE" "$BEFORE.aborted-$(date -u +%Y%m%dT%H%M%SZ)"
+                                                refuse "the gate's cookie could not be written; the previous Caddyfile is back"; }
     install -m 644 "$PUBLIC/testnet.caddy" "$CADDY_ETC/oi/testnet.caddy"
     install -m 644 "$PUBLIC/Caddyfile" "$CADDY_ETC/Caddyfile"
     if ! validate_installed; then
@@ -312,6 +358,37 @@ case "${1:-}" in
       refuse "applied, but a check fails above — run \`$0 rollback\` unless it is understood"
     fi
     ;;
+  refresh)
+    applied || refuse "not applied ($ETC/public.env absent): \`apply\` installs the gate"
+    install -d -m 700 "$GATE_DIR"
+    #: WHAT A FAILED REFRESH PUTS BACK: the three files as they are now — a file absent stays absent
+    PREV=$(mktemp -d "$GATE_DIR/refresh.XXXXXX")
+    REFRESHED=("Caddyfile" "oi/testnet.caddy" "oi-gate.caddy")
+    for f in "${REFRESHED[@]}"; do
+      [ ! -f "$CADDY_ETC/$f" ] || cp -p "$CADDY_ETC/$f" "$PREV/${f##*/}"
+    done
+    put_back() {
+      for f in "${REFRESHED[@]}"; do
+        if [ -f "$PREV/${f##*/}" ]; then cp -p "$PREV/${f##*/}" "$CADDY_ETC/$f"; else rm -f "${CADDY_ETC:?}/${f:?}"; fi
+      done
+      rm -rf "${PREV:?}"
+    }
+    #: THE COOKIE FIRST — the new Caddyfile imports it —, ITS TOKEN KEPT when there is one: no browser asked again
+    cookie_file "$CADDY_ETC/oi-gate.caddy" keep || { put_back; refuse "the gate's cookie could not be written; nothing changed"; }
+    install -m 644 "$PUBLIC/testnet.caddy" "$CADDY_ETC/oi/testnet.caddy" && install -m 644 "$PUBLIC/Caddyfile" \
+      "$CADDY_ETC/Caddyfile" || { put_back; refuse "the repo's Caddy files could not be installed; the previous files are back"; }
+    if ! validate_installed; then
+      put_back; refuse "the repo's configuration does not validate here; the previous files are back, Caddy untouched"
+    fi
+    #: A RELOAD THAT FAILS LEAVES CADDY ON THE CONFIGURATION IT RUNS: the files it was read from are put back
+    if ! "$SYSTEMCTL" reload caddy; then
+      put_back; refuse "Caddy did not reload; the previous files are back, Caddy serves what it served"
+    fi
+    rm -rf "${PREV:?}"
+    sleep "${OI_GATE_SETTLE_S:-30}"
+    if check_public; then say "refreshed: $APP's gate from the repo, its cookie's token kept"
+    else refuse "refreshed, but a check fails above"; fi
+    ;;
   check)
     if applied; then check_public
     else say "not applied: the app is read through the tunnel"; check_listeners; fi
@@ -321,7 +398,7 @@ case "${1:-}" in
     was() { grep -qx "$1" "$BEFORE"; }
     rm -f "$ETC/public.env"
     for u in "${UNITS[@]}"; do rm -f "$UNITS_DIR/$u.service.d/zz-oi-public.conf"; done
-    rm -f "$CADDY_ETC/oi/testnet.caddy" "$CADDY_ETC/oi-gate.users"
+    rm -f "$CADDY_ETC/oi/testnet.caddy" "$CADDY_ETC/oi-gate.users" "$CADDY_ETC/oi-gate.caddy"
     rmdir "$CADDY_ETC/oi" 2>/dev/null || true
     if was caddyfile=kept; then install -m 644 "$GATE_DIR/Caddyfile.before" "$CADDY_ETC/Caddyfile"
     else rm -f "$CADDY_ETC/Caddyfile"; fi
@@ -350,7 +427,7 @@ case "${1:-}" in
     else refuse "rolled back, but a check fails above"; fi
     ;;
   *)
-    echo "usage: public-gate.sh prepare|apply|check|rollback" >&2
+    echo "usage: public-gate.sh prepare|apply|check|refresh|rollback" >&2
     exit 2
     ;;
 esac

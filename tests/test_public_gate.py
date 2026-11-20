@@ -96,7 +96,7 @@ def test_no_site_reaches_the_admin_the_decisions_service_or_the_editor():
     code = "\n".join(x for x in text.splitlines() if not x.lstrip().startswith("#"))
     for port in ("8788", "8789", "8790"):
         assert port not in code
-    assert re.findall(r"reverse_proxy (\S+)", code) == ["127.0.0.1:{args[0]}"] * 3
+    assert re.findall(r"reverse_proxy (\S+)", code) == ["127.0.0.1:{args[0]}"] * 4
 
 
 def test_every_host_has_hsts_and_noindex_and_the_app_is_closed_by_password():
@@ -104,7 +104,7 @@ def test_every_host_has_hsts_and_noindex_and_the_app_is_closed_by_password():
     common = text.split("(oi_common) {", 1)[1].split("\n}", 1)[0]
     assert 'Strict-Transport-Security "max-age=31536000"' in common and 'X-Robots-Tag "noindex, nofollow"' in common
     app = text.split("(oi_app) {", 1)[1].split("\n}", 1)[0]
-    assert "import oi_common" in app and "basic_auth {\n\t\t\timport /etc/caddy/oi-gate.users" in app
+    assert "import oi_common" in app and "basic_auth {\n\t\t\t\timport /etc/caddy/oi-gate.users" in app
     assert "import oi_common" in text.split("(oi_signer) {", 1)[1].split("\n}", 1)[0]
     assert "cert_issuer acme" in text and "import /etc/caddy/oi/*.caddy" in text
 
@@ -115,6 +115,37 @@ def test_the_signer_s_calls_pass_the_gate_and_only_they():
     called = set(re.findall(r'APP \+ "(/[a-z/]+)', (ROOT / "scripts" / "signer" / "signer.src.js").read_text()))
     exempted = re.search(r"@signer_calls path (.+)", (PUBLIC / "Caddyfile").read_text()).group(1).split()
     assert called == set(exempted) == {"/api/orders/prepared", "/api/orders/agent/register"}
+
+
+def _block(text, opening):
+    """The lines of the block that opens with `opening`, up to its closing brace at the same indentation."""
+    lines = text.splitlines()
+    start = next(i for i, x in enumerate(lines) if x.strip() == opening)
+    indent = lines[start][:len(lines[start]) - len(lines[start].lstrip())]
+    end = next(i for i in range(start + 1, len(lines)) if lines[i] == indent + "}")
+    return [x.strip() for x in lines[start + 1:end]]
+
+
+def test_a_browser_let_in_comes_back_by_the_gate_s_cookie_given_after_the_password_only():
+    """Chrome forgets its cached password when the app answers 401 to a request that carried it (Caddy's log,
+    2026-11-20): the password, once accepted, gives a cookie that passes the gate instead. Inside `route` the directives
+    run as written, so `basic_auth` refuses before `oi_gate_set` ever runs — a 401 never carries the cookie. The
+    signer's calls are still tried first, and the bare `handle` (the password) last."""
+    text = (PUBLIC / "Caddyfile").read_text()
+    code = [x for x in text.splitlines() if not x.lstrip().startswith("#")]
+    #: THE SNIPPETS' FILE IMPORTED BEFORE ANY SNIPPET USES THEM, and its token never in the repo
+    assert code.index("import /etc/caddy/oi-gate.caddy") < code.index("(oi_app) {")
+    assert not re.search(r"oi_gate=[0-9a-f]{16,}", text)
+    app = _block(text, "(oi_app) {")
+    assert app[:5] == ["import oi_common", "@signer_calls path /api/orders/prepared /api/orders/agent/register",
+                       "handle @signer_calls {", "reverse_proxy 127.0.0.1:{args[0]}", "}"]
+    assert app[5:9] == ["import oi_gate_passed", "handle @oi_gate_passed {", "reverse_proxy 127.0.0.1:{args[0]}", "}"]
+    assert app[9] == "handle {" and app.count("handle {") == 1
+    route = _block(text, "route {")
+    assert route == ["basic_auth {", "import /etc/caddy/oi-gate.users", "}", "import oi_gate_set",
+                     "reverse_proxy 127.0.0.1:{args[0]}"]
+    #: THE COOKIE SET IN ONE PLACE ONLY, AND THE PASSWORD ASKED IN ONE PLACE ONLY: both inside that route
+    assert "\n".join(code).count("import oi_gate_set") == 1 and "\n".join(code).count("basic_auth") == 1
 
 
 # -- deploy/public-gate.sh, in a sandbox ---------------------------------------------------------------------------------
@@ -185,7 +216,8 @@ case "$1" in
   ahostsv4) [ -n "$FAKE_DNS4" ] && printf '%s STREAM %s\n' "$FAKE_DNS4" "$2" ;;
   ahostsv6) [ -n "$FAKE_DNS6" ] && printf '%s STREAM %s\n' "$FAKE_DNS6" "$2"
             [ -n "$FAKE_DNS4" ] && printf '::ffff:%s STREAM %s\n' "$FAKE_DNS4" "$2" ;;
-  group|passwd) exit 2 ;;
+  group) [ -n "$FAKE_CADDY_GROUP" ] && [ "$2" = caddy ] && echo 'caddy:x:996:' && exit 0; exit 2 ;;
+  passwd) exit 2 ;;
 esac
 exit 0
 '''
@@ -199,12 +231,20 @@ exit 0
 '''
 
 FAKE_CURL = r'''#!{py}
-import os, sys
+import os, re, sys
 a = sys.argv[1:]
 url = a[-1]
-authed = False
-if "-K" in a:
-    authed = sys.stdin.read().strip() == 'user = "vincent:{pw}"'
+#: THE PASSWORD AND THE COOKIE COME BY A CONFIGURATION ON STDIN (`-K -`), A FORGED COOKIE BY `-b`
+said = sys.stdin.read().splitlines() if "-K" in a else []
+authed = 'user = "vincent:{pw}"' in said
+cookie = a[a.index("-b") + 1] if "-b" in a else next(
+    (x.split('"')[1] for x in said if x.startswith("cookie = ")), "")
+#: CADDY'S GATE AS ITS CONFIGURATION SAYS: the token of the installed cookie file, given after the password only
+gate = os.path.join(os.environ["OI_CADDY_ETC"], "oi-gate.caddy")
+token = re.search(r"oi_gate=([0-9a-f]{64});", open(gate).read()) if os.path.exists(gate) else None
+token = token.group(1) if token else None
+by_cookie = bool(token) and cookie == "oi_gate=" + token
+given = ["Set-Cookie: oi_gate=%s; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax" % token] if token else []
 etc = os.environ["FAKE_ETC"]
 public = os.path.exists(os.path.join(etc, "public.env"))
 app = "{app}" if public else "http://localhost:8787"
@@ -221,10 +261,14 @@ elif host == "{app_host}":
     head = ["Strict-Transport-Security: max-age=31536000", "X-Robots-Tag: noindex, nofollow"]
     if path.startswith("/api/orders/prepared"):
         status = 404
-    elif not authed:
+    elif not authed and not by_cookie:
         status, head = 401, head + ['Www-Authenticate: Basic realm="restricted"']
+        if os.environ.get("FAKE_COOKIE_ON_401"):
+            head += given
     else:
         head.append("Content-Security-Policy: frame-ancestors 'self'; object-src 'none'")
+        if not by_cookie:
+            head += given
         status, body = {"/markets/": (200, ""), "/api/account/me": (200, '{"address": null, "chainId": null}')}.get(
             path, (401, ""))
 elif host == "{signer_host}":
@@ -261,6 +305,9 @@ printf '2: eth0    inet {ip}/24 brd 203.0.113.255 scope global eth0\n'
 
 FAKE_SSHD = "#!/bin/sh\necho 'port 22'\n"
 
+#: CHGRP TO A GROUP THIS MACHINE MAY NOT HAVE: said in the calls, its file left as it is (`PATH` of the tests that ask)
+FAKE_CHGRP = '#!/bin/sh\necho "chgrp $*" >> "$FAKE_LOG"\n'
+
 
 @pytest.fixture
 def box(tmp_path):
@@ -282,6 +329,9 @@ def box(tmp_path):
                        ("ss", FAKE_SS), ("curl", FAKE_CURL), ("python", FAKE_PY), ("ip", FAKE_IP), ("sshd", FAKE_SSHD)):
         (bins / name).write_text(text.replace("{py}", sys.executable))
         (bins / name).chmod(0o755)
+    (tmp_path / "path").mkdir()
+    (tmp_path / "path" / "chgrp").write_text(FAKE_CHGRP)
+    (tmp_path / "path" / "chgrp").chmod(0o755)
     etc, caddy = tmp_path / "etc", tmp_path / "caddy"
     etc.mkdir()
     #: SWITCHED: session mode, as the VPS is since 2026-11-19
@@ -339,7 +389,7 @@ def _installed(box):
 
 
 GATE_FILES = [
-    "caddy/Caddyfile", "caddy/oi-gate.users", "caddy/oi/testnet.caddy", "etc/public.env", "etc/session.env",
+    "caddy/Caddyfile", "caddy/oi-gate.caddy", "caddy/oi-gate.users", "caddy/oi/testnet.caddy", "etc/public.env", "etc/session.env",
     "systemd/openinterests-approval.service.d/zz-oi-public.conf",
     "systemd/openinterests-dashboard.service.d/zz-oi-public.conf",
     "systemd/openinterests-signer.service.d/zz-oi-public.conf",
@@ -516,6 +566,129 @@ def test_rollback_stops_caddy_when_it_had_no_configuration_and_refuses_a_reload_
     assert box.run("apply").returncode == 0
     done = box.run("rollback", FAKE_RELOAD_FAIL="1")
     assert done.returncode == 1 and "did not reload" in done.stderr
+
+
+# -- the gate's cookie --------------------------------------------------------------------------------------------------
+
+def _token(box):
+    return re.search(r"oi_gate=([0-9a-f]{64});", (box.path / "caddy" / "oi-gate.caddy").read_text()).group(1)
+
+
+def test_apply_writes_the_cookie_file_for_caddy_only_with_a_fresh_token_never_printed(box):
+    """32 bytes of /dev/urandom, hex, in /etc/caddy/oi-gate.caddy: 640 and group caddy when the group exists (as the
+    users file), never in the output, the calls or another installed file."""
+    done = box.run("apply", FAKE_CADDY_GROUP="1", PATH=f"{box.path / 'path'}:{os.environ['PATH']}")
+    assert done.returncode == 0, done.stdout + done.stderr
+    cookie = box.path / "caddy" / "oi-gate.caddy"
+    assert stat.S_IMODE(cookie.stat().st_mode) == 0o640 and f"chgrp caddy {cookie}" in box.calls()
+    token = _token(box)
+    assert re.fullmatch(r"[0-9a-f]{64}", token) and token != "0" * 64
+    check = box.run("check")
+    assert check.returncode == 0, check.stdout + check.stderr
+    assert "the password gives the gate's cookie" in check.stdout and "200 with the gate's cookie" in check.stdout
+    for out in (done.stdout, done.stderr, check.stdout, check.stderr, box.log.read_text()):
+        assert token not in out
+    assert [f for f in GATE_FILES if token in (box.path / f).read_text()] == ["caddy/oi-gate.caddy"]
+    #: A NEW GATE, A NEW TOKEN
+    assert box.run("rollback").returncode == 0 and box.run("apply").returncode == 0
+    assert _token(box) != token
+
+
+def test_the_cookie_file_s_matcher_takes_the_exact_token_as_its_own_cookie_and_gives_it_secure(box):
+    """The two snippets the Caddyfile imports, as `apply` writes them: the matcher anchored on the cookie's own name and
+    its whole token (Go's RE2 and Python's `re` agree on this pattern), the cookie HttpOnly, Secure, SameSite=Lax."""
+    assert box.run("apply").returncode == 0
+    text = (box.path / "caddy" / "oi-gate.caddy").read_text()
+    token = _token(box)
+    assert _block(text, "(oi_gate_set) {") == [
+        f'header Set-Cookie "oi_gate={token}; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax"']
+    (matcher,) = _block(text, "(oi_gate_passed) {")
+    pattern = re.fullmatch(r'@oi_gate_passed header_regexp Cookie "(.+)"', matcher).group(1)
+    assert pattern == rf"(^|;\s*)oi_gate={token}(;|$)"
+    for cookie in (f"oi_gate={token}", f"a=1; oi_gate={token}", f"oi_gate={token}; b=2", f"a=1;oi_gate={token};b=2"):
+        assert re.search(pattern, cookie), cookie
+    for cookie in (f"oi_gate={token}0", f"xoi_gate={token}", f"oi_gate={token[:-1]}", f"a=oi_gate={token}",
+                   "oi_gate=" + "0" * 64, ""):
+        assert not re.search(pattern, cookie), cookie
+
+
+def test_check_fails_when_a_refusal_gives_the_gate_s_cookie(box):
+    assert box.run("apply").returncode == 0
+    done = box.run("check", FAKE_COOKIE_ON_401="1")
+    assert done.returncode == 1 and "GIVES THE GATE'S COOKIE (anon)" in done.stdout
+    assert _token(box) not in done.stdout
+
+
+def test_rollback_removes_the_cookie_file(box):
+    assert box.run("apply").returncode == 0 and (box.path / "caddy" / "oi-gate.caddy").exists()
+    assert box.run("rollback").returncode == 0
+    assert not (box.path / "caddy" / "oi-gate.caddy").exists()
+
+
+# -- refresh: an applied gate's Caddy files from the repo ---------------------------------------------------------------
+
+def _previous(box, cookie=True):
+    """An applied gate whose Caddy files are older than the repo's — the cookie file absent when the gate was applied
+    before it existed. {file: its text}, the files a failed refresh puts back."""
+    assert box.run("apply").returncode == 0
+    caddy = box.path / "caddy"
+    (caddy / "Caddyfile").write_text("# previous\nimport /etc/caddy/oi/*.caddy\n")
+    (caddy / "oi" / "testnet.caddy").write_text("# previous site\n")
+    if cookie:
+        (caddy / "oi-gate.caddy").write_text("# previous\n" + (caddy / "oi-gate.caddy").read_text())
+    else:
+        (caddy / "oi-gate.caddy").unlink()
+    box.log.unlink()
+    return {f: (caddy / f).read_text() for f in ("Caddyfile", "oi/testnet.caddy", "oi-gate.caddy") if (caddy / f).exists()}
+
+
+def _untouched(box):
+    """What refresh never touches: the firewall, the units' drop-ins, public.env, the password's hash."""
+    files = [f for f in GATE_FILES if not f.startswith("caddy/") or f == "caddy/oi-gate.users"]
+    return box.ufw(), {f: (box.path / f).read_bytes() for f in files}
+
+
+def test_refresh_is_refused_when_the_gate_is_not_applied(box):
+    done = box.run("refresh")
+    assert done.returncode == 1 and "not applied" in done.stderr
+    assert box.changes() == [] and _installed(box) == ["caddy/Caddyfile", "etc/session.env"]
+    assert (box.path / "caddy" / "Caddyfile").read_text().startswith("old.sslip.io")
+
+
+def test_refresh_installs_the_repo_s_files_keeps_the_token_and_touches_nothing_else(box):
+    _previous(box)
+    token, before = _token(box), _untouched(box)
+    done = box.run("refresh")
+    assert done.returncode == 0, done.stdout + done.stderr
+    caddy = box.path / "caddy"
+    assert (caddy / "Caddyfile").read_text() == (PUBLIC / "Caddyfile").read_text()
+    assert (caddy / "oi" / "testnet.caddy").read_text() == (PUBLIC / "testnet.caddy").read_text()
+    assert _token(box) == token and not (caddy / "oi-gate.caddy").read_text().startswith("# previous")
+    assert box.changes() == ["systemctl reload caddy"] and _untouched(box) == before
+    assert token not in done.stdout + done.stderr and "refreshed" in done.stdout
+    assert not list((box.path / "backups").glob("refresh.*"))
+
+
+def test_refresh_of_a_gate_applied_before_the_cookie_draws_a_token(box):
+    _previous(box, cookie=False)
+    done = box.run("refresh")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert re.fullmatch(r"[0-9a-f]{64}", _token(box)) and _token(box) not in done.stdout
+
+
+@pytest.mark.parametrize("cookie", [True, False])
+@pytest.mark.parametrize("more, why", [({"FAKE_INVALID": "1"}, "does not validate"),
+                                       ({"FAKE_RELOAD_FAIL": "1"}, "did not reload")])
+def test_a_refresh_that_fails_puts_the_three_files_back(box, cookie, more, why):
+    previous = _previous(box, cookie)
+    before = _untouched(box)
+    done = box.run("refresh", **more)
+    assert done.returncode == 1 and why in done.stderr, done.stdout + done.stderr
+    caddy = box.path / "caddy"
+    assert {f: (caddy / f).read_text() for f in ("Caddyfile", "oi/testnet.caddy", "oi-gate.caddy")
+            if (caddy / f).exists()} == previous
+    assert box.changes() == (["systemctl reload caddy"] if "FAKE_RELOAD_FAIL" in more else [])
+    assert _untouched(box) == before and not list((box.path / "backups").glob("refresh.*"))
 
 
 def test_the_switch_s_rollback_waits_for_the_gate_s_and_its_check_reads_the_public_origin(box):
