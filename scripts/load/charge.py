@@ -614,7 +614,11 @@ def verdict(result: dict) -> dict:
     """Each threshold against what was observed: `ok`, the value, or `not observed`."""
     g = [r for r in result["gesture_rows"] if r["gesture"] in ("close", "move_stop", "move_target", "stop")
          and r.get("label") in ("burst", "open", "paused")]
-    refused = [r for r in g if r["outcome"] != "done" or (r.get("say") or "").startswith(("Not", "Unavailable"))]
+    #: REFUSED OR NOT DONE — never « Nothing to close » nor « No position »: an account the scene thought holding whose
+    #: entry was not placed has nothing to close or protect
+    nothing = ("Nothing to close", "No position", "Nothing to protect")
+    refused = [r for r in g if r.get("say") not in nothing and (
+        r["outcome"] != "done" or "not " in (r.get("say") or "").lower() or (r.get("say") or "").startswith("Unav"))]
     a = result["fake"]["audit_counts"]
     rec = result["reconcile"]
     rss = max((v["rss_peak_mb"] for k, v in result["processes"].items() if k == "service"), default=None)
@@ -649,6 +653,8 @@ def main(argv=None) -> int:
     a.add_argument("--wrap", default="", help="a command before the VPS's processes, e.g. on the dev box "
                                               "'systemd-run --quiet --scope --slice=oiload.slice'")
     a.add_argument("--faults", default='{"partial_rate": 0.2, "error_rate": 0.01, "uncertain_rate": 0.03}')
+    a.add_argument("--cap-after", default="onboard", choices=("onboard", "open"),
+                   help="the per-IP minute applied after the onboarding (default) or after the positions are opened")
     a.add_argument("--ip-budget", type=int, default=1200, help="the fake's per-IP minute: Hyperliquid's 1 200; "
                                                                  "lifted, what the rest of the service does past it")
     o = a.parse_args(argv)
@@ -690,10 +696,14 @@ def main(argv=None) -> int:
         r.scenes["rss_after_onboard_mb"] = r.rss()
         #: HYPERLIQUID'S PER-IP MINUTE FROM HERE ON: the accounts' onboarding is spread over days in the beta, never one
         #: minute — it is measured (`weights`, `onboard`), not capped
-        r._sim("/sim/budget", {"ip_budget": o.ip_budget})
+        #: `--cap-after open`: the positions opened first, then the cap — the burst's closes and protections meet it
+        if o.cap_after == "onboard":
+            r._sim("/sim/budget", {"ip_budget": o.ip_budget})
         r.faults(**json.loads(o.faults))
         r.settle()
         r.scene("open", r.open_positions)
+        if o.cap_after == "open":
+            r._sim("/sim/budget", {"ip_budget": o.ip_budget})
         r.settle()
         r.scene("burst", r.burst)
         if not o.quick:
