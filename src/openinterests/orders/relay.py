@@ -1122,17 +1122,18 @@ class Trading:
         plan of 2026-11-20, B-2: a limit cancelled elsewhere, filled then stopped page closed — what the journal's fills
         cannot prove left the book): its position read flat, NO ORDER resting on its market (Codex adversarial review of
         581910da: a Market's record never named its Target — one trade a market, any order there may be its own), then
-        its position read flat AGAIN, after its orders — a limit filled between the two reads is never taken for gone.
-        Read here, never from a browser's reads (`shown`); a read failed or malformed raises — UNKNOWN is never FLAT.
-        Returns the facts the gesture is judged on — the latest read, never the flat one read before it. Retired, the
-        record changes nothing the gesture decides: nothing rests, nothing is held."""
+        its position read flat AGAIN, after its orders — a limit filled between the two reads is never taken for gone —,
+        and its orders read again, none (Codex adversarial review of b6fd37be: the gesture's own reads all made before
+        anything is retired). Read here, never from a browser's reads (`shown`); a read failed or malformed raises —
+        UNKNOWN is never FLAT. Returns the facts the gesture is judged on — the latest read, never the flat one read
+        before it. Retired, the record changes nothing the gesture decides: nothing rests, nothing is held."""
         if f["position"] or getattr(self._tl, "shown", None) is not None or f["listed"]:
             return f
         self._forget()                                  # its position read again, after its orders: never the memo's
         with self._tagged("facts"):
             again = self._facts(account, coin)
-        if not again["position"]:
-            own.retire_as_read(coin, rec)
+            if not again["position"] and not again["listed"]:
+                own.retire_as_read(coin, rec)
         return again
 
     @staticmethod

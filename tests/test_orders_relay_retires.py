@@ -229,3 +229,27 @@ def test_a_malformed_list_of_orders_is_unread_never_no_order(limit, answer):
     status, _ = run(limit, "cancel")
     assert status != 200 and own(limit).opened("AVAX") is not None
     assert len(limit.hl_.resting) == 3
+
+
+@pytest.mark.parametrize("second", ["live", "down", "malformed"])
+def test_the_orders_read_again_must_be_none_before_anything_is_retired(market, second):
+    """Codex adversarial review of b6fd37be: the orders read again after the position — an order resting by then, a
+    read failed or malformed — retire nothing."""
+    assert run(market, "enter") == (200, {"done": True, "say": None})
+    market.hl_.position = D(0)
+    kept, market.hl_.resting = dict(market.hl_.resting), {}
+    info, n = market.hl_.info, []
+
+    def orders(body):
+        if body["type"] == "frontendOpenOrders":
+            n.append(1)
+            if len(n) == 2:
+                if second == "down":
+                    raise OSError("down")
+                if second == "malformed":
+                    return {}
+                market.hl_.resting = kept                  # placed meanwhile
+        return info(body)
+    market.hl_.info = orders
+    run(market, "close")
+    assert len(n) >= 2 and own(market).opened("AVAX") is not None
