@@ -48,16 +48,16 @@ def test_the_reads_kept_warm_stop_view_room_short_of_the_pages_share_and_a_view_
     assert view >= B.VIEW_ROOM - 20 and warm + view <= B.PAGES       # the view's room, and the share unchanged
 
 
-def test_the_desk_s_warm_reads_run_as_reads_kept_warm(desk_scene, monkeypatch):
-    desk = desk_scene.tn.sc.service.web
-    seen, done = [], threading.Event()
-
-    def job():
-        seen.append(B._WARM.get())
-        done.set()
-    monkeypatch.setattr(desk.service, "warm_job", lambda **_k: job)
-    assert desk.warm(None, coin=None)
-    assert done.wait(5) and seen and all(seen)
+def test_every_warm_job_reads_as_a_read_kept_warm_whoever_started_it(desk_scene, monkeypatch):
+    """Codex adversarial review of 43af1586: a stale display's refresh (`_display_entry`) ran its warm job unmarked — the
+    mark is in the job itself."""
+    svc = desk_scene.tn.sc.service
+    seen = []
+    monkeypatch.setattr(svc, "_testnet_info", lambda body: seen.append(B._WARM.get()) or {})
+    job = svc.warm_job(body={"type": "metaAndAssetCtxs"})
+    assert job is not None
+    job()                                               # as any caller runs it: the desk's warm, a display's refresh
+    assert seen == [True] and B._WARM.get() is False
 
 
 def test_a_view_whose_read_was_yielded_says_how_long_to_wait_never_unreadable(desk_scene, monkeypatch):
@@ -104,6 +104,14 @@ def test_the_page_asks_its_view_again_after_the_wait_and_fills_its_ticket(tmp_pa
             #: ASKED AGAIN AFTER THE WAIT SAID, NOT SOONER (the former 1.5 s tries, or 2 s once filled), AND STILL ASKED
             gaps = [b_ - a for a, b_ in zip(asked[:4], asked[1:4])]
             assert len(asked) >= 4 and all(g >= 2.8 for g in gaps), gaps
+            #: ONE WAIT AT A TIME: any trigger meanwhile asks nothing (Codex adversarial review of 43af1586)
+            n = len(asked)
+            p.route(re.compile(r".*/api/asset/view\?.*"), lambda r: (asked.append(time.monotonic()), r.fulfill(
+                status=503, content_type="application/json", body=json.dumps({"say": "Busy — try again in 5 s",
+                                                                              "wait": 5})))[1])
+            p.evaluate("window.dispatchEvent(new Event('focus'))")
+            p.wait_for_timeout(12000)
+            assert len(asked) - n <= 4, len(asked) - n           # at most one ask every 5 s, never one a trigger
             b.close()
     finally:
         srv.server.shutdown()

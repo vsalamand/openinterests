@@ -1788,13 +1788,9 @@ class Desk:
         """THE PAGES KEEP TESTNET'S PRICES WARM (Vincent, 2026-11-03), AND ALL A PAGE READS (2026-11-04: 0.67 s of an
         asset's page waiting on its four reads, none of them the asset's own): each read due run in the background
         (`Service.warm_job`), together; True when one was started."""
-        from openinterests.orders import budget
         jobs = [j for j in (self.service.warm_job(body=b) for b in self._page_bodies(dex, coin)) if j is not None]
         if not jobs:
             return False
-        #: KEPT WARM SHORT OF THE PAGES' SHARE (`budget.warming`, VIEW_ROOM): what a page waits for is never refused for
-        #: what only keeps it warm (Testnet, 2026-11-20: a signed view refused, its ticket left blurred)
-        jobs = [lambda job=job: _warmed(budget, job) for job in jobs]
 
         def together():
             import contextvars
@@ -4277,11 +4273,6 @@ def _handler(desk: Desk):
                 return self._send(500, {"say": f"Nothing decided: {type(exc).__name__}."})
             return self._send(200, out)
     return API
-
-
-def _warmed(budget, job) -> None:
-    with budget.warming():
-        job()
 
 
 def _profiled(what: str, call):

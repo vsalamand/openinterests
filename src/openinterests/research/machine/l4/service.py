@@ -578,9 +578,13 @@ class Service:
         def job():
             #: ITS OWN READ, AFRESH (2026-11-17): started from a page's display scope, never served by the display's cache
             #: it refreshes, nor by a press's reads
+            from openinterests.orders import budget
             scope = (_DISPLAY.set(False), _PRESS.set(None))
             try:
-                with self.page_reads("warm"):
+                #: KEPT WARM SHORT OF THE PAGES' SHARE (`budget.warming`, VIEW_ROOM), whoever started it — a page's warm
+                #: route or a stale display's refresh (Codex adversarial review of 43af1586): what a page waits for is
+                #: never refused for what only keeps it warm (Testnet, 2026-11-20: a signed ticket left blurred)
+                with self.page_reads("warm"), budget.warming():
                     self._testnet_seen[key] = (parse_utc(self._now()) * 1000, self._testnet_info(body))
                     while len(self._testnet_seen) > SEEN_MAX:
                         del self._testnet_seen[min(self._testnet_seen, key=lambda k: self._testnet_seen[k][0])]

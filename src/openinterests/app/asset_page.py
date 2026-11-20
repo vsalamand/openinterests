@@ -1666,7 +1666,10 @@ var SIGNING=false,DRAWN=null;
 window.oiSigned={start:function(){SIGNING=true;++gen;},
   end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;view();});}};
 function drawn(){if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
-function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
+//: ONE WAIT AT A TIME (Codex adversarial review of 43af1586: each refusal its own timer, live polling asking meanwhile):
+//: until the time the desk said, no trigger asks the view; one timer asks it then
+var WAIT=0,RETRY=null;
+function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: ITS ACCOUNT'S READS NEED THE PAGE'S SCRIPT (`oi.js`, after this one): the first view waits for it
   if(!window.oiOwnRead&&document.readyState==="loading")return new Promise(function(ok){
     document.addEventListener("DOMContentLoaded",function(){view().then(ok,ok);},{once:true});});
@@ -1683,7 +1686,11 @@ function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){l
     if(NOBODY)return location.reload();
     //: ITS READ NOT MADE, THE PAGES' SHARE SPENT (Testnet, 2026-11-20: five tries in 7 s, then the ticket blurred for
     //: good): asked again after the seconds the desk says, never counted as a failure
-    if(r.status===503)return r.json().then(function(j){if(my===gen)setTimeout(view,1000*Math.min(60,Math.max(1,+j.wait||5)));});
+    if(r.status===503)return r.json().then(function(j){
+      //: THE DESK'S OWN « Busy » ONLY (a proxy's 503 is a failure, its tries counted)
+      if(!j||typeof j.wait!=="number"||!/^Busy/.test(j.say||""))throw 503;
+      WAIT=Date.now()+1000*Math.min(60,Math.max(1,j.wait));
+      if(!RETRY)RETRY=setTimeout(function(){RETRY=null;WAIT=0;view();},WAIT-Date.now());});
     if(!r.ok)throw r.status;
     return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);live(j);drawn();
       if(one){filled();view();}}});})
