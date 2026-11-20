@@ -312,7 +312,9 @@ def test_the_account_chip_opens_its_menu_never_another_page_and_copy_takes_the_w
         menu = p.locator(".cpop")
         assert menu.locator(".ph3").inner_text() == "Account" and p.url == url
         assert "0x2e50…6ba7" in menu.inner_text() and "Testnet" in menu.inner_text()
-        assert menu.locator("a").count() == 0                            # no link to Portfolio, nor anywhere
+        #: ITS ONE LINK, SETTINGS (Vincent, 2026-11-20) — none to Portfolio nor anywhere else
+        assert [menu.locator("a").nth(i).get_attribute("href") for i in range(menu.locator("a").count())] == [
+            "portfolio/settings/"]
         chip, box = p.locator(".achip").bounding_box(), menu.bounding_box()
         if width < 900:
             assert p.locator(".cpop.sheet").count() == 1

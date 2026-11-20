@@ -110,10 +110,15 @@ def settings_page(*, address, notifications: bool = True, session: "dict | None"
     MENU'S (framing 61, N3; Vincent: « une chose, un seul endroit »): Settings keeps what lives nowhere else."""
     rows = '<a class="pset" href="profile/notifications/"><span>Notifications</span><b>›</b></a>' if notifications else ""
     rows += session_rows(session, address) if session else ""
-    from . import portfolio_page
-    #: ON THE GRID'S EDGE (framing 61, N2): one card under the tabs, sized to its content — none without a row
-    return ui.shell("Settings", "Portfolio", RISK_CSS + portfolio_page.frame(
-        "Settings", f'<div class="psets pcard">{rows}</div>' if rows else ""))
+    #: THE ACCOUNT MENU'S PAGE (Vincent, 2026-11-20), NO TAB OF PORTFOLIO: its title, then one card sized to its content
+    #: on the page's width (framing 61, N2) — none without a row
+    #: ITS TITLE ON ITS CARD'S EDGE, a phone's 16 px and a desktop's grid edge
+    return ui.shell("Settings", "Settings", RISK_CSS + SETTINGS_CSS + '<div class="pfo pfs"><div class="ptitle">Settings</div>'
+                    + (f'<div class="psets pcard">{rows}</div>' if rows else "") + "</div>")
+
+
+SETTINGS_CSS = ("<style>.pfo.pfs>.ptitle{padding:14px 16px 0}"
+                "@media(min-width:900px){.pfo.pfs>.ptitle{padding:18px 0 0}}</style>")
 
 
 def telegram_s(root, address) -> bool:

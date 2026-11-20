@@ -10,8 +10,9 @@ from __future__ import annotations
 from . import ui
 
 #: PORTFOLIO AND THE PAGES OF ITS MENU, their words (§1.9) and their addresses
-PAGES = (("Portfolio", "/portfolio/"), ("Risk", "/portfolio/risk/"), ("Trade journal", "/portfolio/journal/"),
-         ("Settings", "/portfolio/settings/"))
+#: SETTINGS LEFT THEM FOR THE ACCOUNT MENU (Vincent, 2026-11-20: « Settings devrait être plutôt dans le menu du profil
+#: dans le corner droit, plutôt que dans Portfolio »): its address kept (`profile_page.SETTINGS`)
+PAGES = (("Portfolio", "/portfolio/"), ("Risk", "/portfolio/risk/"), ("Trade journal", "/portfolio/journal/"))
 HREFS = dict(PAGES)
 #: THE FORMER PAGES, each sent on to its page: the page left at the former address
 FORMER = {"positions.html": "Portfolio", "journal.html": "Trade journal", "performance.html": "Trade journal",
@@ -20,7 +21,7 @@ FORMER = {"positions.html": "Portfolio", "journal.html": "Trade journal", "perfo
 
 def nav(current: str) -> str:
     """PORTFOLIO'S TABS, ALWAYS THERE (Vincent, UX-I2, 2026-11-12: « fais comme sur pump.fun ou Hyperliquid », never a
-    way back of its own): Portfolio · Risk · Trade journal · Settings, the page's own — or its parent's —
+    way back of its own): Portfolio · Risk · Trade journal, the page's own — or its parent's —
     lit; the asset page's tabs (`asset_page.tabs`, `.btabs`), as links."""
     #: THE GREEN DOT ON RISK while the risk profile is not complete (§1.2) — the menus that carried it are gone
     dot = ui.DOT if ui.risk_incomplete() else ""
@@ -72,8 +73,7 @@ STALE_MS = 3 * 60_000
 #: THE PERIODS (§1.2): their chip, Hyperliquid's period, the word after the change
 PERIODS = (("24H", "day", "24h"), ("7D", "week", "7d"), ("30D", "month", "30d"), ("ALL", "allTime", "all"))
 #: THE MENU OF PORTFOLIO, A PHONE'S (§1.1): ⋯ on the value's line; Stats is a sheet of this page (lot B)
-MENU = (("Risk", "portfolio/risk/"), ("Stats", "#oistats"), ("Trade journal", "portfolio/journal/"),
-        ("Settings", "portfolio/settings/"))
+MENU = (("Risk", "portfolio/risk/"), ("Stats", "#oistats"), ("Trade journal", "portfolio/journal/"))
 #: SET MY RISK'S FIRST QUESTION (§1.5, lot C)
 SET_MY_RISK = "portfolio/risk/set/"
 

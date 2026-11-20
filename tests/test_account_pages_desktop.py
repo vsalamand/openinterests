@@ -30,5 +30,7 @@ def test_set_my_risk_is_in_the_column_and_its_continue_under_the_field_on_a_desk
 def test_notifications_is_in_settings_frame_never_a_round_button_of_its_own():
     #: ONE FOLLOW SETTING (Vincent, 2026-11-14): the page takes the preference alone, no strategy list
     page = notifications_page.page(prefs={"mode": "close", "times": [], "days": []})
-    assert portfolio_page.nav("Settings") + '<div class="pf"><div class="ptitle">Notifications</div>' in page
+    #: SETTINGS, THE ACCOUNT MENU'S (Vincent, 2026-11-20): its way back to it, no Portfolio tab
+    assert ('<div class="pf"><a class="back" href="portfolio/settings/">‹ Settings</a><div class="ptitle">Notifications</div>'
+            in page and 'class="btabs pnav"' not in page)
     assert 'class="backbtn"' not in page

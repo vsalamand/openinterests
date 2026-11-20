@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "4ebbd7000f2ae69bb18151c3adb78fe060eb5c634004630e86d5e152964eb2d3",
-  "journeys-wait-page-b": "ed444dfbafd87033d2f11ddc39a6f7b5f5a965bc783758c39a43f4659ad444ec",
-  "journeys-wait-page-c": "c7e649dab9c0844d17858ffa330de0762171ec9d6ef8a8d85cf1977ee5b8b9a4"
+  "journeys-positions-orders": "3d956e457e3102a43bc517c4aee567450bc2bdecb8172b353739ef84817b71b3",
+  "journeys-wait-page-b": "056bb7305f869c20a4df1d2dc58c0f9fb9d72fd1ec1d6eff1748c3d00684829d",
+  "journeys-wait-page-c": "986020930d7f4df83ddda62bfb6d066bb4d2ba89a3c7532c053a39fb9a568dd4"
  },
  "validated": {
   "by": "Vincent",
@@ -214,5 +214,18 @@
   "from": "PR #1414, /index.html → /markets/",
   "head": "79c605ce",
   "status": "validated by Vincent, 2026-11-18"
+ },
+ "settings-in-account-menu": {
+  "at": "2026-11-20",
+  "by": "Vincent",
+  "words": "« Je valide visuellement le déplacement de Settings dans le menu du compte et le retrait des onglets Portfolio sur les captures du commit 2b390f90, à 400 et 1 280 px. » Puis, sur la page de validation avec une session et le trading activé : « ok validé pour les settings ».",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "branch ux/settings-in-account-menu, captures in openinterests-reviews 57-beta-mainnet-cadrage/settings-menu (with a session and trading enabled: ea8009c); validation page https://claude.ai/artifact/9483dybWBBJyDGjdoTSePK",
+  "head": "2b390f90",
+  "status": "validated by Vincent, 2026-11-20"
  }
 }
