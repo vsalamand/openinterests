@@ -1247,7 +1247,9 @@ class Trading:
             #: Target sent) — an exit's as its preparation read them, within STEP_FRESH_MS (`_seed`)
             self._seed(account, p["ident"])
             with self._tagged("checks"):
-                f = self._facts(account, p["coin"])
+                #: AN EXIT PREPARED IS NEVER HELD BACK BY ITS CHECKS (Codex adversarial review of d2d8275c: waits at its
+                #: fetch and its relay passed its 25 s): counted, never waited for — an entry's change refused as ever
+                f = self._facts(account, p["coin"], urgent=False)
             if not S.still(seq, p["action"], f):
                 return "Changed.", None
         return "", None

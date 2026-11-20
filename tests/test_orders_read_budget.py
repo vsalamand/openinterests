@@ -123,6 +123,20 @@ def test_a_close_at_the_full_minute_is_never_refused_by_the_budget(s):
     assert s.clock_.t - t0 <= B.EXIT_WAIT_S * 4 + 1
 
 
+def test_a_close_prepared_is_never_held_back_past_its_expiry_by_its_checks(s):
+    """Codex adversarial review of d2d8275c: fetched after STEP_FRESH_MS with the minute full, its checks waited for room
+    at its fetch and again at its relay — past its 25 s, « Expired. », nothing sent. Prepared, an exit's checks are
+    counted, never waited for: it reaches Hyperliquid."""
+    holding(s)
+    spend(s, B.MINUTE)
+    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
+    s.clock_.t += RL.STEP_FRESH_MS / 1000 + 1
+    s.hl_.sent.clear()
+    assert fetch(s, x["id"])[0] == 200
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert r == {"done": True, "say": "Closed"} and len(s.hl_.sent) == 1
+
+
 def test_a_close_whose_minute_never_frees_is_sent_anyway(s):
     """Its wait bounded: the minute still full after EXIT_WAIT_S (a clock that does not move), read and sent anyway —
     only Hyperliquid may refuse it."""
