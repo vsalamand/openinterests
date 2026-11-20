@@ -36,3 +36,14 @@ def test_orders_that_are_not_a_list_are_unread_never_no_stop(t, monkeypatch):
 def test_well_formed_answers_still_say_the_unprotected_market(t, monkeypatch):
     _answers(t, monkeypatch, [FLAT, HELD], orders=[])
     assert t.unprotected(A) == ["xyz:GOLD"]
+
+
+def test_on_the_path_of_the_fills_and_funding_a_state_without_its_positions_is_unread(t, monkeypatch):
+    """Where the dexes are many (`perpDexs` past DEXES_READ), the pause reads the fills and the funding, then each dex's
+    state and orders: there too, a state without its positions is unread."""
+    bodies = [{"type": "userFillsByTime", "user": A}, {"type": "userFunding", "user": A},
+              {"type": "clearinghouseState", "user": A}, {"type": "frontendOpenOrders", "user": A}]
+    monkeypatch.setattr(t, "pause_reads", lambda account: bodies)
+    monkeypatch.setattr(t, "_read", lambda bodies_: (lambda: [[], [], {}, []]))
+    with pytest.raises(TypeError):
+        t.unprotected(A)
