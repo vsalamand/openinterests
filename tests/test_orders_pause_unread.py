@@ -1,7 +1,8 @@
 """THE ACCOUNT'S PAUSE NEVER PASSES ON AN ANSWER IT CANNOT READ (mandate §6.6; capital contract R7 §3.1: « un état du
 compte illisible n'est jamais tenu pour non arrêté »). Codex adversarial review of bc763510: on an account trading on two
 dexes, `{}` answered for one dex's state was read as no position there — its orders never read, the pause passed, an
-entry admitted. Now any dex's state without its list of positions, or orders that are not a list, is unread: raised."""
+entry admitted. Now any dex's state without its list of positions, orders that are not a list, fills or funding that
+are not lists of rows naming their market — `Unseen`: new entries refused, the view still drawn with its exits."""
 from __future__ import annotations
 
 import pytest
@@ -23,13 +24,13 @@ def _answers(t, monkeypatch, states, orders=None):
 @pytest.mark.parametrize("unread", [{}, {"assetPositions": None}, None, {"assetPositions": {}}])
 def test_a_dex_s_state_without_its_positions_is_unread_never_flat(t, monkeypatch, unread):
     _answers(t, monkeypatch, [FLAT, unread])
-    with pytest.raises(TypeError):
+    with pytest.raises(RL.Unseen):
         t.unprotected(A)
 
 
 def test_orders_that_are_not_a_list_are_unread_never_no_stop(t, monkeypatch):
     _answers(t, monkeypatch, [FLAT, HELD], orders={})
-    with pytest.raises(TypeError):
+    with pytest.raises(RL.Unseen):
         t.unprotected(A)
 
 
@@ -45,5 +46,26 @@ def test_on_the_path_of_the_fills_and_funding_a_state_without_its_positions_is_u
               {"type": "clearinghouseState", "user": A}, {"type": "frontendOpenOrders", "user": A}]
     monkeypatch.setattr(t, "pause_reads", lambda account: bodies)
     monkeypatch.setattr(t, "_read", lambda bodies_: (lambda: [[], [], {}, []]))
-    with pytest.raises(TypeError):
+    with pytest.raises(RL.Unseen):
         t.unprotected(A)
+
+
+@pytest.mark.parametrize("fills,funding", [({}, []), ([], {}), ([{"px": "1"}], []), ([], [{"delta": {}}]),
+                                           ([], [{"time": 1}])])
+def test_the_discovery_s_malformed_fills_or_funding_are_unseen_never_no_dex(t, monkeypatch, fills, funding):
+    """Codex adversarial review of 606cfe0e: `{}` for the fills and the funding found no dex — a position on a dex known
+    only by them never read."""
+    bodies = [{"type": "userFillsByTime", "user": A}, {"type": "userFunding", "user": A},
+              {"type": "clearinghouseState", "user": A}, {"type": "frontendOpenOrders", "user": A}]
+    monkeypatch.setattr(t, "pause_reads", lambda account: bodies)
+    monkeypatch.setattr(t, "_read", lambda bodies_: (lambda: [fills, funding, FLAT, []]))
+    with pytest.raises(RL.Unseen):
+        t.unprotected(A)
+
+
+def test_legitimate_empty_fills_and_funding_still_read(t, monkeypatch):
+    bodies = [{"type": "userFillsByTime", "user": A}, {"type": "userFunding", "user": A},
+              {"type": "clearinghouseState", "user": A}, {"type": "frontendOpenOrders", "user": A}]
+    monkeypatch.setattr(t, "pause_reads", lambda account: bodies)
+    monkeypatch.setattr(t, "_read", lambda bodies_: (lambda: [[], [], FLAT, []]))
+    assert t.unprotected(A) == []

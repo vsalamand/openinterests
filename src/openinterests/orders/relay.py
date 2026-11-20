@@ -304,7 +304,8 @@ def _positions(account_state) -> list:
     never a missing list taken for « no position »."""
     held = account_state.get("assetPositions") if isinstance(account_state, dict) else None
     if not isinstance(held, list):
-        raise TypeError("clearinghouseState without its positions")
+        #: `Unseen` (Codex adversarial review of 606cfe0e): new entries refused, the view still drawn — its exits kept
+        raise Unseen("clearinghouseState without its positions")
     return held
 
 
@@ -1033,6 +1034,13 @@ class Trading:
                 b.get("dex", ""))])]
             return self._unprotected(got)
         fills, funding, got = got[0], got[1], got[2:]
+        #: THE DISCOVERY'S OWN ANSWERS, READ OR UNSEEN (Codex adversarial review of 606cfe0e: `{}` for both found no dex,
+        #: a position on a dex known only by them never read): lists of rows naming their market
+        if not (isinstance(fills, list) and isinstance(funding, list)
+                and all(isinstance(x, dict) and isinstance(x.get("coin"), str) for x in fills)
+                and all(isinstance(x, dict) and isinstance(x.get("delta"), dict)
+                        and isinstance(x["delta"].get("coin"), str) for x in funding)):
+            raise Unseen("the account's fills or funding malformed")
         if len(fills) >= FILLS_CAP or len(funding) >= FUNDING_CAP:
             raise Unseen("the account's fills or funding cut short")
         coins = {x.get("coin") for x in fills} | {(x.get("delta") or {}).get("coin") for x in funding}
@@ -1050,7 +1058,7 @@ class Trading:
         for account_state, orders in zip(got[::2], got[1::2]):
             held.update((r["position"]["coin"], D(str(r["position"]["szi"]))) for r in _positions(account_state))
             if not isinstance(orders, list):
-                raise TypeError("frontendOpenOrders malformed")
+                raise Unseen("frontendOpenOrders malformed")
             book += orders
         return sorted(c for c, q in held.items() if q and not P.stops(c, q, book))
 
