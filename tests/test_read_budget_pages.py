@@ -1,0 +1,158 @@
+"""THE SERVER'S READS OUTSIDE A GESTURE NEVER EAT THE EXITS' RESERVE (Vincent's objection to #1445, O1), AND A TICKET IS
+DRAWN FROM ITS BROWSER'S READS (mandate §4.3; the weights of 2026-11-20: 232 units of each ticket read by the server).
+
+A page's read — a display kept warm, a view, a ticket drawn — is written in the machine's one minute only while it stays
+under the entries' line (MINUTE - RESERVE); past it, not made: the page keeps what it showed. A signed account's ticket
+is drawn as its view is: from the reads its page gives, the same body read once; the markets' listing the first half of
+`metaAndAssetCtxs`, never a `meta` read of its own."""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from openinterests.orders import budget as B
+from openinterests.research.momentum_breakout import candles as cd
+from tests.test_asset_page import scene
+from tests.test_orders_desk import B as ACCOUNT, _as_b, _enabled, _signed_in
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+TICKET = {"kind": "market", "stop": "10", "target": "12"}
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1_800_000_000.0
+
+    def __call__(self):
+        return self.t
+
+
+def _window(root) -> int:
+    path = root / "reads" / "window.json"
+    return sum(x[1] for x in json.loads(path.read_text())) if path.exists() else 0
+
+
+def test_the_pages_and_the_pass_keep_to_their_shares_under_the_entries_line_an_entry_still_admitted(tmp_path):
+    """The architecture review of 2026-11-20, G1: yielding only at the entries' line, the pages and the hourly pass could
+    keep every entry « Busy ». Each has its own share under the line — the pages PAGES, the pass PASS — whatever the
+    others leave: both full, an entry is admitted with all the room its reads need, and the exits keep their reserve."""
+    from openinterests.orders import relay as RL
+    clock = Clock()
+    b = B.Budget(tmp_path, clock=clock, sleep=lambda dt: pytest.fail("an exit waited"))
+    passing = cd.pacer_for(tmp_path, "markets-facts", clock=clock, budget_per_min=600, share=B.PASS,
+                           sleep=lambda dt: pytest.fail("the pass waited past its share"))
+    with B.background():
+        b.spend(B.PAGES)                                    # the pages' share, whole
+        with pytest.raises(B.Yielded) as got:
+            b.spend(2)                                      # past it: not made, not written
+    assert got.value.keep_shown
+    passing.spend(B.PASS)                                   # the pass's share, whole
+    assert passing._try(2) is not None                      # past it: it waits, whatever the minute leaves
+    with B.low(room=RL.ENTRY_REST):
+        b.spend(20)                                         # an entry admitted, room for all of it
+    b.spend(B.MINUTE - _window(tmp_path) - RL.ENTRY_REST, urgent=True)
+    assert _window(tmp_path) <= B.MINUTE - RL.ENTRY_REST
+
+
+def test_a_page_s_read_never_passes_the_entries_line_either(tmp_path):
+    clock = Clock()
+    b = B.Budget(tmp_path, clock=clock, sleep=lambda dt: pytest.fail("an exit waited"))
+    b.pacer.take(B.MINUTE - B.RESERVE - 20, 1 << 62)        # the entries and the rest, to 20 under the line
+    with B.background():
+        b.spend(20)                                         # to the line: made
+        with pytest.raises(B.Yielded):
+            b.spend(2)
+    assert _window(tmp_path) == B.MINUTE - B.RESERVE
+    b.spend(B.RESERVE, urgent=True)                         # the exits' 400, whole, at once
+    assert _window(tmp_path) == B.MINUTE
+
+
+def _browser(s, coin="AVAX"):
+    """The page's view loop (`ui.oiOwnRead`): the reads the server names made by the browser at Hyperliquid, given back."""
+    reads = []
+    for _ in range(5):
+        out = _as_b(s, s.desk.shown_view, coin, reads=reads)
+        if "reads" not in out:
+            return out, reads
+        assert len({json.dumps(b, sort_keys=True) for b in out["reads"]}) == len(out["reads"])   # each named once
+        reads = reads + [[b, s.hl.info(b)] for b in out["reads"]]
+    raise AssertionError("never drawn")
+
+
+def _quoteless(panel: str) -> str:
+    return re.sub(r'data-quote="[0-9a-f]+"', 'data-quote=""', panel)
+
+
+def test_a_signed_ticket_changed_is_drawn_from_its_page_s_last_reads_the_same_ticket_the_server_reading_none(
+        tmp_path, monkeypatch, sdk_types):
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _as_b(s, s.desk.prepare, "AVAX", TICKET)
+    _browser(s)                                                        # its page's view: its reads, given
+    asked, info = [], s.hl.info
+    s.hl.info = lambda body: (asked.append(body), info(body))[1]
+    out = _as_b(s, s.desk.prepare, "AVAX", {"stop": "10"})             # a change of the ticket
+    assert out["ok"] and "reads" not in out
+    assert [b for b in asked if b.get("user")] == []                   # nothing of the account read by the server
+    s.hl.info = info
+    by_server = _as_b(s, s.desk.asset_view, "AVAX")                    # the ticket as the server drew it before
+    assert _quoteless(out["panel"]) == _quoteless(by_server["panel"])   # drawn the same
+    assert out["state"]["figures"]["quote"]["qty"] == by_server["state"]["figures"]["quote"]["qty"]
+
+
+def test_a_ticket_changed_with_no_reads_given_lately_is_read_here_within_the_pages_share(tmp_path, monkeypatch,
+                                                                                         sdk_types):
+    """Its page's reads older than GIVEN_MS, or a send of the account since: the ticket read here, as before — a page's
+    reads, within the pages' share (`orders.budget.PAGES`)."""
+    from openinterests.orders import relay as RL
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _browser(s)
+    s.tn.sc.t += RL.GIVEN_MS / 1000 + 1
+    asked, info = [], s.hl.info
+    s.hl.info = lambda body: (asked.append(body), info(body))[1]
+    out = _as_b(s, s.desk.prepare, "AVAX", TICKET)
+    assert out["ok"] and out["panel"] and [b for b in asked if b.get("user")]
+
+
+def test_a_body_named_twice_in_one_batch_is_read_once(tmp_path, monkeypatch, sdk_types):
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    asked, info = [], s.hl.info
+    s.hl.info = lambda body: (asked.append(body["type"]), info(body))[1]
+    body = {"type": "clearinghouseState", "user": ACCOUNT}
+    with s.desk.trading.reading():
+        got = s.desk.trading._read([body, {"type": "l2Book", "coin": "AVAX"}, dict(body)])()
+    assert sorted(asked) == ["clearinghouseState", "l2Book"] and got[0] == got[2]
+
+
+def test_the_pages_warm_the_markets_from_metaandassetctxs_never_a_meta_of_their_own(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    assert [b["type"] for b in s.desk._page_bodies(None, "AVAX") if not b.get("user")] == ["metaAndAssetCtxs", "l2Book"]
+    asked, read = [], s.desk.service._reader
+    s.desk.service._reader = lambda body: (asked.append(body["type"]), read(body))[1]
+    with s.desk.service.display_reads():
+        assert "AVAX" in s.desk._traded_here() and s.desk._universe_of("AVAX")[0]["name"]
+    assert "meta" not in asked
+
+
+def test_a_display_read_past_the_line_keeps_what_was_last_read(tmp_path, monkeypatch, sdk_types):
+    """O1: a price the page shows, its last read older than DISPLAY_STALE_MS, the minute at the entries' line — not read
+    again: the last one served, dated when read (the page withdraws a price older than 15 s); nothing written."""
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    svc, asked, read = s.desk.service, [], s.desk.service._reader
+    svc._reader = s.desk.trading.budget.reader(lambda body: (asked.append(body["type"]), read(body))[1])
+    with svc.display_reads():
+        first = svc._prix_testnet("AVAX")
+    assert asked == ["metaAndAssetCtxs"]
+    s.tn.sc.t += 3600                                       # far past its display age
+    s.desk.trading.budget.minute = B.MINUTE
+    cd.pacer_for(s.root, "markets-facts", clock=s.desk.trading.budget.clock).take(B.MINUTE - B.RESERVE, 1 << 62)
+    asked.clear()
+    with B.background(), svc.display_reads():
+        assert svc._prix_testnet("AVAX") == first
+    assert asked == []
+    with svc.display_reads():                               # the same read for anything but a page: made
+        svc._prix_testnet("AVAX")
+    assert asked == ["metaAndAssetCtxs"]

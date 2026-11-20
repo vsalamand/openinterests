@@ -87,9 +87,11 @@ class SharedPacer(Pacer):
     YIELD_S = 300
 
     def __init__(self, folder, who: str, budget_per_min: int = DEFAULT_BUDGET, *,
-                 clock=time.time, sleep=time.sleep, priority: bool = False):
+                 clock=time.time, sleep=time.sleep, priority: bool = False, share: "int | None" = None):
         super().__init__(budget_per_min, clock=clock, sleep=sleep)
-        self.folder, self.who = Path(folder), who
+        #: ITS OWN SHARE OF THE MINUTE (the read budget, `orders.budget`: the hourly pass, the pages), whatever the others
+        #: leave — the spends written with their reader's name
+        self.folder, self.who, self.share = Path(folder), who, share
         self.folder.mkdir(parents=True, exist_ok=True)
         self.window = self.folder / "window.json"
         self.priority = priority
@@ -141,7 +143,10 @@ class SharedPacer(Pacer):
                 budget = self.PRIORITY_BUDGET if self.holding else self.budget
                 if spends and sum(s[1] for s in spends) + w > budget:
                     return max(spends[0][0] + 60 - now, 0.05)
-                spends.append([now, w])
+                wait = self._over_share(spends, w, now)
+                if wait is not None:
+                    return wait
+                spends.append([now, w, self.who])
                 tmp = self.window.with_name("window.json.tmp")
                 tmp.write_text(json.dumps(spends))
                 os.replace(tmp, self.window)
@@ -176,7 +181,7 @@ class SharedPacer(Pacer):
                     spends = [x for x in json.loads(self.window.read_text()) if x[0] > now - 60]
                 except (OSError, ValueError):
                     spends = []
-                spends.append([now, w])
+                spends.append([now, w, self.who])
                 tmp = self.window.with_name("window.json.tmp")
                 tmp.write_text(json.dumps(spends))
                 os.replace(tmp, self.window)
@@ -202,13 +207,16 @@ class SharedPacer(Pacer):
                 except (OSError, ValueError):
                     spends = []
                 over = sum(s[1] for s in spends) + w - ceiling
-                for at, x in spends if over > 0 else ():
+                for at, x, *_who in spends if over > 0 else ():
                     over -= x
                     if over <= 0:
                         return max(at + 60 - now, 0.05)
                 if over > 0:
                     return 60.0
-                spends.append([now if at is None else at, w])
+                wait = self._over_share(spends, w, now)
+                if wait is not None:
+                    return wait
+                spends.append([now if at is None else at, w, self.who])
                 tmp = self.window.with_name(f"window.json.{os.getpid()}.tmp")
                 tmp.write_text(json.dumps(spends))
                 os.replace(tmp, self.window)
@@ -218,6 +226,18 @@ class SharedPacer(Pacer):
                 return None
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def _over_share(self, spends, w: int, now: float) -> "float | None":
+        """Past its own share (`share`): the seconds until enough of its own spends leave the minute; else None."""
+        if self.share is None:
+            return None
+        mine = [s for s in spends if len(s) > 2 and s[2] == self.who]
+        over = sum(s[1] for s in mine) + w - self.share
+        for s in mine if over > 0 else ():
+            over -= s[1]
+            if over <= 0:
+                return max(s[0] + 60 - now, 0.05)
+        return 60.0 if over > 0 else None
 
     def spend(self, w: int) -> None:
         while True:
@@ -239,6 +259,10 @@ class SharedPacer(Pacer):
                 path.unlink()
                 removed.append(path.name)
         return removed
+
+
+#: THE SHARES OF THE MACHINE'S MINUTE UNDER THE ENTRIES' LINE (`orders.budget`): the hourly pass's own, the pages' own
+PASS_SHARE, PAGES_SHARE = 300, 150
 
 
 def pacer_for(root, who: str, **kwargs) -> Pacer:

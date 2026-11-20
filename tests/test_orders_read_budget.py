@@ -68,39 +68,15 @@ def test_every_request_of_a_gesture_is_written_in_the_machine_s_one_minute(s):
     assert window(s) == 100 + sum(DOC[k] for k in s.reads_) + len(s.hl_.sent)
 
 
-def test_a_close_reads_its_position_and_book_once_a_step_its_orders_only_flat_never_its_leverage(s):
+def test_a_close_reads_its_position_at_each_checkpoint_its_book_where_priced_its_orders_only_flat(s):
     """L1, the measure of 2026-11-20: a close read its four facts at its press, its signer's fetch, its relay and its
-    read-back — 177 units. Its position and book read once for its step (a reduce-only order: never more sold than what
-    is held), its orders once flat (what the close removes), its leverage never: 29."""
+    read-back — 177 units. Each checkpoint reads what its decision uses (O2: no read skipped between them): its press the
+    position and the book its limit is priced on, its fetch and its relay the position alone (the one confirmed), its
+    read-back the position and book, its orders once flat (what the close removes), its leverage never: 33."""
     holding(s)
     assert run(s, "close") == (200, {"done": True, "say": "Closed"})
-    assert sorted(s.reads_) == sorted(["clearinghouseState", "l2Book"] * 2 + ["frontendOpenOrders"])
-    assert window(s) == 29 and s.hl_.sent[0]["action"]["orders"][0]["r"] is True
-
-
-@pytest.mark.parametrize("case", ("a send of the account", "past its bound"))
-def test_a_close_s_step_read_once_is_read_again_after_a_send_or_past_its_bound(s, case):
-    """Its facts serve its signer's fetch and its relay within STEP_FRESH_MS only, never across a send of the account
-    — then read again (a close no longer due then never given: `test_orders_security`, I1)."""
-    holding(s)
-    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
-    s.reads_.clear()
-    if case == "a send of the account":
-        s._exchange({"action": {"type": "noop"}}, A)
-    else:
-        s.clock_.t += RL.STEP_FRESH_MS / 1000 + 0.1
-    assert fetch(s, x["id"])[0] == 200 and sorted(s.reads_) == ["clearinghouseState", "l2Book"]
-
-
-def test_within_its_bound_a_close_stale_sells_only_what_is_held(s):
-    """The bound's price (`STEP_FRESH_MS`): sold elsewhere between its preparation and its relay, the close as prepared
-    is sent — reduce-only, Hyperliquid sells what is held, never more: flat, never short; « Closed » once read back."""
-    holding(s)
-    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
-    assert fetch(s, x["id"])[0] == 200
-    s.hl_.position = D("0.4")                               # sold elsewhere
-    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
-    assert r == {"done": True, "say": "Closed"} and s.hl_.position == 0 and len(s.hl_.sent) == 1
+    assert sorted(s.reads_) == sorted(["clearinghouseState"] * 4 + ["l2Book"] * 2 + ["frontendOpenOrders"])
+    assert window(s) == 33 and s.hl_.sent[0]["action"]["orders"][0]["r"] is True
 
 
 def test_an_entry_past_the_exits_reserve_is_refused_and_said_nothing_read_nothing_sent(s):
@@ -124,13 +100,12 @@ def test_a_close_at_the_full_minute_is_never_refused_by_the_budget(s):
 
 
 def test_a_close_prepared_is_never_held_back_past_its_expiry_by_its_checks(s):
-    """Codex adversarial review of d2d8275c: fetched after STEP_FRESH_MS with the minute full, its checks waited for room
+    """Codex adversarial review of d2d8275c: fetched with the minute full, its checks waited for room
     at its fetch and again at its relay — past its 25 s, « Expired. », nothing sent. Prepared, an exit's checks are
     counted, never waited for: it reaches Hyperliquid."""
     holding(s)
     spend(s, B.MINUTE)
     x = call(s, RL.PREPARE_PATH, CLOSE)[1]
-    s.clock_.t += RL.STEP_FRESH_MS / 1000 + 1
     s.hl_.sent.clear()
     assert fetch(s, x["id"])[0] == 200
     r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
@@ -281,3 +256,49 @@ def test_a_hold_given_back_leaves_the_minute_with_its_hold(s):
 def test_the_weights_are_hyperliquid_s_documented_ones():
     assert {k: B.weight({"type": k}) for k in DOC} == DOC and B.weight({"type": "userRole"}) == 60
     assert B.extra({"type": "userFillsByTime"}, [{}] * 41) == 3 and B.extra({"type": "clearinghouseState"}, {}) == 0
+
+
+def test_hyperliquid_s_429_is_its_minute_full_never_an_outcome_unknown(monkeypatch):
+    """The architecture review of 2026-11-20, G8: a 429 is Hyperliquid's minute full for this address — nothing done."""
+    import io
+    import urllib.error
+    import urllib.request
+
+    def full(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, io.BytesIO(b"null"))
+    monkeypatch.setattr(urllib.request, "urlopen", full)
+    with pytest.raises(B.RateLimited):
+        RL.Hyperliquid("testnet").info({"type": "l2Book", "coin": "AVAX"})
+
+
+def _full_once(s, kind):
+    """Hyperliquid's minute full at the first send of `kind`: 429, nothing applied."""
+    real, seen = s.hl_.exchange, []
+
+    def once(payload):
+        if payload["action"]["type"] == kind and not seen:
+            seen.append(payload)
+            raise B.RateLimited(1)
+        return real(payload)
+    s.hl_.exchange = once
+    s.sleep = lambda dt: setattr(s.clock_, "t", s.clock_.t + dt)
+
+
+def test_a_close_refused_by_hyperliquid_s_minute_is_sent_again_within_its_life_and_closes(s):
+    holding(s)
+    _full_once(s, "order")
+    assert run(s, "close") == (200, {"done": True, "say": "Closed"}) and s.hl_.position == 0
+    assert [p["action"]["type"] for p in s.hl_.sent] == ["order"]              # once applied: the 429 did nothing
+
+
+def test_an_entry_refused_by_hyperliquid_s_minute_is_said_busy_and_the_entries_held_back(s):
+    step(s, "enter"), step(s, "enter")                       # its leverage and protections placed
+    _full_once(s, "order")
+    status, r = step(s, "enter")
+    assert status == 200 and r["wait"] > 0 and s.hl_.position == 0
+    with B.low(), pytest.raises(B.Busy):                     # the entries held back, the minute Hyperliquid's
+        s.budget.spend(2)
+    s.budget.spend(2, urgent=True)                           # never an exit
+    s.clock_.t += 27
+    status, out = run(s, "enter", gid="c" * 32)
+    assert out["say"].startswith("Busy — try again in ") and s.hl_.position == 0 and s.hl_.resting == {}

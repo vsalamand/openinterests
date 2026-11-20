@@ -12,12 +12,17 @@ the editor already spend from (`candles.SharedPacer`, `<root>/reads/`). Three ki
   EXIT_WAIT_S, then is read anyway: never refused by us, only Hyperliquid may refuse it.
 - AN ENTRY OR A TICKET (`low`): refused once the minute would pass MINUTE - RESERVE — nothing read, nothing sent —,
   `Busy`, said « Busy — try again in N s ».
-- ANYTHING ELSE (a page's view, a display read kept warm): counted, never waited for, never refused.
+- A PAGE'S READ (`background`: a view, a ticket drawn, a display read kept warm — the server's reads outside any
+  gesture; Vincent's objection to #1445, O1, and the architecture review of 2026-11-20, G1: yielding only at the
+  entries' line, they could keep every entry « Busy »): its own fixed share, PAGES a minute, and never past the entries'
+  line — past either, not made (`Yielded`): the page keeps what it last showed.
+- ANYTHING ELSE: counted, never waited for, never refused.
 
-THE RESERVE (measured by `scripts/load/charge.py`'s `weights` scene, 2026-11-20, after this lot): a close costs 29, a
-stop moved 49, a « Place order » 423 and its ticket 232. RESERVE = 400 leaves the exits at least eight stops moved or
-thirteen closes in any minute whatever the entries, tickets and pass did; the entries and tickets share the other 800
-with the hourly pass (itself paced under 600)."""
+THE RESERVE AND THE SHARES (measured by `scripts/load/charge.py`'s `weights` scene, 2026-11-20, after this lot): a close
+costs 33, a stop moved 39, a « Place order » 255, a ticket changed on an open page 0 (its browser's reads). RESERVE = 400
+leaves the exits at least ten stops moved or twelve closes in any minute whatever else read; under the entries' line,
+the pages and the hourly pass each keep to their own share (PAGES, PASS), the entries keep the rest — one « Place
+order » a minute at least, three with nothing else reading."""
 from __future__ import annotations
 
 import contextlib
@@ -26,10 +31,17 @@ import math
 import time
 from pathlib import Path
 
+from openinterests.research.momentum_breakout.candles import PAGES_SHARE, PASS_SHARE
+
 #: HYPERLIQUID'S MINUTE FOR ONE ADDRESS, and its documented weights (« Rate limits and user limits », read 2026-11-20):
 #: these 2, `userRole` 60, every other info request 20; these add one per 20 items returned, candles one per 60; an
 #: action 1 + one per 40 orders
 MINUTE, RESERVE, EXIT_WAIT_S = 1200, 400, 10.0
+#: THE SHARES UNDER THE ENTRIES' LINE (MINUTE - RESERVE = 800), each its reader's own whatever the others leave: the pages
+#: (warm reads, views, tickets drawn) PAGES; the hourly pass PASS (`scripts/machine/markets_facts.py`, under its own
+#: ceiling of 600 for the whole machine too). What is left — 350 at least, less the capture's and the follow's few — is the
+#: entries' and the tickets' share, guaranteed: they are admitted while the minute stays under the line
+PAGES, PASS = PAGES_SHARE, PASS_SHARE
 LIGHT = frozenset(("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotClearinghouseState", "exchangeStatus"))
 PER_20 = frozenset(("recentTrades", "historicalOrders", "userFills", "userFillsByTime", "fundingHistory", "userFunding",
                     "nonUserFundingUpdates", "twapHistory", "userTwapSliceFills", "userTwapSliceFillsByTime"))
@@ -40,6 +52,10 @@ MOST = {"userFunding": 25, "candleSnapshot": 84}
 #: WHAT IS READ FOR AN ENTRY OR A TICKET, set by its route or its gesture: refused at the reserve — and this much more
 #: room kept (an entry's first read admitted only with room for the rest of it); None, not an entry's
 _LOW: "contextvars.ContextVar[int | None]" = contextvars.ContextVar("openinterests_read_low", default=None)
+
+
+#: A PAGE'S READ, made by the server outside any gesture (`background`): yields at the entries' line
+_BACK: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_back", default=False)
 
 
 BUSY = "Busy"
@@ -54,6 +70,17 @@ class Busy(OSError):
         super().__init__(f"{BUSY} — try again in {self.seconds} s")
 
 
+class Yielded(Busy):
+    """A PAGE'S READ NOT MADE, THE MINUTE AT THE ENTRIES' LINE (`background`): what the page last showed is kept
+    (`keep_shown`) — never a read of the exits' reserve."""
+
+    keep_shown = True
+
+
+class RateLimited(Busy):
+    """HYPERLIQUID'S OWN 429 (its minute for this address full): nothing done — never an outcome unknown."""
+
+
 def weight(body: dict) -> int:
     kind = body.get("type")
     return 2 if kind in LIGHT else 60 if kind == "userRole" else 20
@@ -66,6 +93,16 @@ def extra(body: dict, answer) -> int:
     kind = body.get("type")
     return math.ceil(len(answer) / 20) if kind in PER_20 else math.ceil(len(answer) / 60) \
         if kind == "candleSnapshot" else 0
+
+
+@contextlib.contextmanager
+def background(on: bool = True):
+    """The reads within are a page's, outside any gesture (`on`): made only under the entries' line."""
+    token = _BACK.set(on)
+    try:
+        yield
+    finally:
+        _BACK.reset(token)
 
 
 def entering() -> bool:
@@ -91,11 +128,24 @@ class Budget:
         self.sleep, self.minute, self.reserve, self._pacer = sleep, MINUTE, RESERVE, None
 
     @property
+    def pages(self):
+        """The pages' own share of the same minute (PAGES)."""
+        if getattr(self, "_pages", None) is None:
+            from openinterests.research.momentum_breakout.candles import SharedPacer
+            self._pages = SharedPacer(self.folder, "pages", clock=self.clock, sleep=self.sleep, share=PAGES)
+        return self._pages
+
+    @property
     def pacer(self):
         if self._pacer is None:
             from openinterests.research.momentum_breakout.candles import SharedPacer
             self._pacer = SharedPacer(self.folder, self.who, clock=self.clock, sleep=self.sleep)
         return self._pacer
+
+    def hot(self, seconds: float) -> None:
+        """HYPERLIQUID ANSWERED 429 (the architecture review of 2026-11-20, G8: our minute and its own may differ): the
+        entries, the tickets and the pages held back `seconds` — the exits never."""
+        self._hot = max(getattr(self, "_hot", 0.0), self.clock() + seconds)
 
     def charge(self, bodies, *, urgent: bool = False) -> list:
         """THE REQUESTS ABOUT TO BE SENT, written at once — all, or none and `Busy` for an entry's or a ticket's, each of
@@ -117,12 +167,20 @@ class Budget:
         if not w:
             return None
         room = _LOW.get()
+        hot = getattr(self, "_hot", 0.0) - self.clock()
+        if not urgent and hot > 0 and (room is not None or _BACK.get()):
+            raise (Busy if room is not None else Yielded)(hot)
         if not urgent and room is not None:
             at = self.clock()
             wait = self.pacer.take(w, self.minute - self.reserve - room, at=at)
             if wait is not None:
                 raise Busy(wait)
             return at
+        if not urgent and _BACK.get():
+            wait = self.pages.take(w, self.minute - self.reserve)
+            if wait is not None:
+                raise Yielded(wait)
+            return None
         try:
             waited = 0.0
             while urgent and waited < EXIT_WAIT_S:

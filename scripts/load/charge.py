@@ -41,7 +41,7 @@ import sys
 import threading
 import time
 import urllib.request
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -339,8 +339,11 @@ class Run:
         viewers = [b for b in self.browsers if b not in entrants + tabs + closers + protectors]
 
         def views(b):
+            #: A PAGE OPEN ON ITS ASSET: its view and its prices kept warm (`ui.py`: `/api/warm` every 4 s), the server's
+            #: reads outside any gesture (Vincent's objection to #1445, O1: they must never eat the exits' reserve)
             while not viewing.is_set():
                 b.view("AVAX")
+                b.call("GET", "/api/warm?coin=AVAX", route="/api/warm")
                 time.sleep(3)
         threads = [threading.Thread(target=views, args=(b,), daemon=True) for b in viewers]
         for t in threads:
@@ -361,14 +364,39 @@ class Run:
         price = {"AVAX": "10.3", "BTC": "99000"}
         jobs += [at_once(lambda b=b: b.run(coin(b), "move_stop", price=price[coin(b)], label="burst"))
                  for b in protectors]
+        before = self.audit()["counts"]
         self.parallel(jobs)
         viewing.set()
+        after = self.audit()["counts"]
         out = {"entrants": len(entrants), "closers": len(closers), "protectors": len(protectors), "tabs": len(tabs),
                "viewers": len(viewers)}
         if sidecars:
             out["sidecars"] = sidecars()
         #: TWO TABS OF ONE ACCOUNT: one entry at most on its market
         out["two_tabs_positions"] = {b.i: self.truth(b)["positions"] for b in tabs}
+        out["exits"] = self.exits(closers, coin)
+        out["429"] = {k: after.get(k, 0) - before.get(k, 0) for k in ("429:vps", "429:browser")}
+        return out
+
+    #: A REFUSAL OF WHAT IS HELD, never of our budget: nothing to close, a change elsewhere confirmed again (O2)
+    STATE_REFUSALS = ("Nothing to close", "No position", "No stop resting", "Position changed - confirm again",
+                      "Stop changed - confirm again")
+
+    def exits(self, closers, coin) -> dict:
+        """THE BURST'S EXITS, THREE COUNTS (the coordinator's, 2026-11-20): never refused by our code (no « Busy », no
+        refusal but one of what is held); finally executed (a close: flat on the exchange; a stop: « Stop updated », read
+        back); executed within 5 s."""
+        rows = [r for r in self.timings.gestures if r.get("label") == "burst" and r["gesture"] in ("close", "move_stop")]
+        flat = {b.i: coin(b) not in self.truth(b)["positions"] for b in closers}
+        out = {}
+        for g in ("close", "move_stop"):
+            mine = [r for r in rows if r["gesture"] == g]
+            ours = [r for r in mine if r["outcome"] == "refused" and r.get("say") not in self.STATE_REFUSALS]
+            done = [r for r in mine if (flat.get(r["account"]) if g == "close" else r.get("say") == "Stop updated")]
+            out[g] = {"n": len(mine), "never_refused_by_us": len(mine) - len(ours), "executed": len(done),
+                      "executed_within_5s": sum(1 for r in done if r["ms"] <= 5000),
+                      "failed": sum(1 for r in mine if r["outcome"] == "failed"),
+                      "outcomes": dict(sorted(Counter(f"{r['outcome']}:{r.get('say')}" for r in mine).items()))}
         return out
 
     def absence(self):

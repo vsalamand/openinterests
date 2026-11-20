@@ -71,18 +71,20 @@ GRACE_MS = 1_000
 #: HYPERLIQUID'S MARKETS (`meta`, 466 ms on Testnet, 2026-11-18), KEPT AN HOUR — read again at once for a market they do
 #: not name (listed since)
 META_MS = 3_600_000
+#: HYPERLIQUID'S 429 (its minute for this address full; the architecture review of 2026-11-20, G8): the entries and the
+#: pages held back this long (`budget.hot`), an exit's send tried again within its own life — never an outcome unknown
+HOT_S = 10.0
+#: A PAGE'S READS OF ITS ACCOUNT, DRAWN AGAIN FOR ITS TICKET AFTER A CHANGE (`Trading.given`): as old as its view's own
+#: refresh at most — a display; the press reads Hyperliquid itself
+GIVEN_MS = 60_000
 #: A GESTURE'S LAST READ-BACK, THE VIEW ASKED RIGHT AFTER IT DRAWN FROM IT (the Testnet rehearsal: 0.8–1.5 s a view after
 #: each gesture) — this long at most, never across another send of the account (`reading`)
 KEPT_MS = 3_000
-#: AN EXIT'S STEP READ ONCE (the read budget, `orders.budget`): its facts as its preparation read them serve its signer's
-#: fetch and its relay this long at most, never across a send of the account — a close, a reduce (reduce-only: never
-#: more than what is held), a stop or a Target moved (by its oid: gone, Hyperliquid refuses it), each read back after
-#: its send. 5 s: a gesture's step prepared, fetched, signed and relayed in 2.1 – 2.9 s (simulated load, 2026-11-20)
-STEP_FRESH_MS = 5_000
-STEP_KEPT = ("close", "reduce", "modify")
 #: WHAT AN ENTRY LEAVES ROOM FOR, ITS FIRST READ ADMITTED (the read budget): the rest of its reads, measured — begun, it
-#: is seldom refused half-way, what it placed then removed
-ENTRY_REST = 360
+#: is seldom refused half-way, what it placed then removed. 250: « Place order » 255 in all (`scripts/load/charge.py`'s
+#: `weights`, 2026-11-20, after its facts and pause read once and its protections by their cloids) — with the pages and
+#: the pass at their full shares (`budget.PAGES`, `budget.PASS`) still one entry a minute admitted
+ENTRY_REST = 250
 ONE_AT_A_TIME = "One order at a time"
 #: A BUILDER'S MARKET (HIP-3, `dex:COIN`; lot H3): its id 110000 + 10000 × its dex's rank among the builders' dexes
 #: (`perpDexs`, Hyperliquid's own first and unnamed) + its index in its dex's own `meta` — official SDK 0.24.0,
@@ -187,9 +189,16 @@ class Hyperliquid:
         self.base = ENDPOINTS[net]
 
     def _post(self, path: str, body: dict):
+        import urllib.error
         req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=10) as answer:
+        try:
+            answer = urllib.request.urlopen(req, timeout=10)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                raise B.RateLimited(HOT_S) from None     # its minute full: nothing done, never an unknown
+            raise
+        with answer:
             try:
                 return json.load(answer)
             except ValueError as exc:                    # an answer unread is an outcome unknown, never a refusal
@@ -297,7 +306,7 @@ class Trading:
     def __init__(self, root, *, net: str, signer: str, hl, clock=time.time, desk=None, cap_usd=None):
         if net != "testnet":
             raise ValueError(f"{net!r}: testnet only")
-        self.root, self.net, self.signer, self.hl, self.clock = root, net, signer, hl, clock
+        self.root, self.net, self.signer, self.hl, self.clock, self.sleep = root, net, signer, hl, clock, time.sleep
         #: THE DESK, whose ticket's figures an entry sends (`entry_plan`, `entry_still`); `cap_usd`, a scene's bound on
         #: an entry's value (`scripts/wallet/serve_local.py`: Vincent's GO, $20 an order), none in the product
         self.desk, self.cap_usd, self._meta = desk, cap_usd, {}
@@ -309,9 +318,9 @@ class Trading:
         self._registered = {}
         #: A REQUEST'S READS, KEPT FOR THAT REQUEST ONLY (`reading`) and forgotten at each send
         self._tl = threading.local()
-        #: THE MACHINE'S ONE READ BUDGET (`orders.budget`), every request to Hyperliquid written in it; AN EXIT'S STEP'S
-        #: FACTS as its preparation read them, per account (`STEP_FRESH_MS`)
-        self.budget, self._steps = B.Budget(root, clock=clock), {}
+        #: THE MACHINE'S ONE READ BUDGET (`orders.budget`), every request to Hyperliquid written in it; EACH ACCOUNT'S PAGE'S
+        #: LAST READS (`given`)
+        self.budget, self._given = B.Budget(root, clock=clock), {}
 
     # -- Hyperliquid read: at once, each body once a request, never across a send ---------------------------------------
 
@@ -331,12 +340,13 @@ class Trading:
             self._tl.memo = outer
 
     @contextlib.contextmanager
-    def shown(self, account: str, reads):
+    def shown(self, account: str, reads, *, fill: bool = False):
         """A VIEW OF THE SESSION'S ACCOUNT FROM ITS BROWSER'S READS (lot L5; mandate §4.3: its live state read by its page
         at Hyperliquid, given here for that display only): within, a read naming the account is the one the page gave —
         never made here —; one not given is named (`wanted`) and raises `Wanted`. Each given must be `[body, answer]`, of a
-        kind a view reads, naming the session's account exactly — else ValueError, nothing drawn. Nothing of them is
-        kept: a gesture reads Hyperliquid itself."""
+        kind a view reads, naming the session's account exactly — else ValueError, nothing drawn. Kept for its page's
+        next display only (`given`), never a gesture's: a gesture reads Hyperliquid itself. `fill`: one not given is read
+        here (a ticket drawn after a change, from what its page last gave, `Desk._answer_view`)."""
         if reads is not None and not (isinstance(reads, list) and len(reads) <= MAX_SHOWN):
             raise NotShown("reads")
         given = {}
@@ -346,11 +356,27 @@ class Trading:
                 raise NotShown("read")
             given[json.dumps(pair[0], sort_keys=True)] = pair[1]
         outer = getattr(self._tl, "shown", None)
-        self._tl.shown = got = {"account": account, "given": given, "wanted": [], "used": []}
+        self._tl.shown = got = {"account": account, "given": given, "wanted": [], "used": [], "fill": fill}
         try:
             yield got
+            if given and not fill:
+                with self._lock:
+                    now = self._ms()
+                    for k in [k for k, (at, _g) in self._given.items() if now - at > GIVEN_MS]:
+                        del self._given[k]
+                    self._given[account] = (now, given)
         finally:
             self._tl.shown = outer
+
+    def given(self, account: str) -> list:
+        """WHAT THE ACCOUNT'S PAGE LAST GAVE OF ITS READS (`shown`), within GIVEN_MS and no send of it since — for a ticket
+        drawn after a change (mandate §4.3: the account's live state its browser's; the weights of 2026-11-20: 232 units
+        of each ticket read by the server), never for a gesture."""
+        with self._lock:
+            kept = self._given.get(account)
+        if not kept or self._ms() - kept[0] > GIVEN_MS:
+            return []
+        return [[json.loads(k), v] for k, v in kept[1].items()]
 
     def said(self, got: dict, out: dict) -> dict:
         """A view of its browser's reads (`shown`): the reads still to make and where, else `out` and the reads it used —
@@ -400,7 +426,11 @@ class Trading:
         start = time.perf_counter()
         #: A READ FAILED KEEPS WHAT IT HELD (Codex adversarial review of 748fe5c2: an answer lost may have been weighed by
         #: Hyperliquid in full)
-        got = self.hl.info(body)
+        try:
+            got = self.hl.info(body)
+        except B.RateLimited:
+            self.budget.hot(HOT_S)
+            raise
         took = time.perf_counter() - start
         self.budget.answered(body, got, held)
         return got, took
@@ -415,20 +445,28 @@ class Trading:
         start, tag = time.perf_counter(), clock and clock.tag
         #: EACH READ KEPT AS IT IS SENT (the desk's balance joins the relay's checks still in flight), never twice
         had = {i: memo[k] for i, k in enumerate(keys) if memo is not None and k in memo}
+        #: THE SAME BODY TWICE IN ONE BATCH, READ ONCE (the weights of 2026-11-20: a view's position and orders beside the
+        #: pause's same two, each read twice by the server and by the page)
+        first = {}
+        same = {i: first.setdefault(k, i) for i, k in enumerate(keys) if i not in had}
+        same = {i: j for i, j in same.items() if i != j}
         shown = getattr(self._tl, "shown", None)
         if shown is not None:
             #: A VIEW'S READ OF ITS ACCOUNT: the browser's (`shown`), else named to it — never made here
             ours = [i for i in range(len(keys)) if bodies[i].get("user") == shown["account"]]
-            lost = [bodies[i] for i in ours if i not in had and keys[i] not in shown["given"]]
-            if lost:
-                shown["wanted"] += [b for b in lost if b not in shown["wanted"]]
+            lost = [bodies[i] for i in ours if i not in had and i not in same and keys[i] not in shown["given"]]
+            if lost and not shown["fill"]:
+                for b in lost:
+                    shown["wanted"] += [] if b in shown["wanted"] else [b]
                 raise Wanted(lost[0]["type"])
             for i in ours:
+                if bodies[i] in lost:
+                    continue                            # `fill`: read here
                 shown["used"] += [bodies[i]] if bodies[i] not in shown["used"] else []
-                if i not in had:
+                if i not in had and i not in same:
                     had[i] = Future()
                     had[i].set_result((shown["given"][keys[i]], 0.0))
-        miss = [i for i in range(len(keys)) if i not in had]
+        miss = [i for i in range(len(keys)) if i not in had and i not in same]
         held = dict(zip(miss, self.budget.charge([bodies[i] for i in miss], urgent=urgent)))
         sent = {i: _READS.submit(self._info_timed, bodies[i], held[i]) for i in miss} if len(miss) > 1 or memo is not None \
             else {}
@@ -438,6 +476,9 @@ class Trading:
         def answers() -> list:
             out, took = [], []
             for i in range(len(keys)):
+                if i in same:
+                    out.append(out[same[i]])
+                    continue
                 if i in had:
                     took.append(f"{bodies[i]['type']}={'memo' if had[i].done() else 'shared'}")
                 got, dt = (had.get(i) or sent[i]).result() if i in had or i in sent else self._info_timed(bodies[i],
@@ -480,13 +521,18 @@ class Trading:
         account's last read-back no longer what a view draws (`reading`)."""
         self._forget()
         self._kept.pop(account, None)
-        self._steps.pop(account, None)
+        with self._lock:
+            self._given.pop(account, None)
         a = payload.get("action") or {}
         if not admitted:
             self.budget.action(a)                        # an exit's: counted, never held back past its expiry
         kind = str(a.get("type"))
         with self._phase("exchange", kind):
-            answer = self.hl.exchange(payload)
+            try:
+                answer = self.hl.exchange(payload)
+            except B.RateLimited:
+                self.budget.hot(HOT_S)
+                raise
         #: A DIAGNOSTIC NEVER REPLACES THE ANSWER (Codex adversarial reviews of 91761438 and 2fb8fe58): the action is
         #: sent — neither reading the refusal nor writing it to the log may raise past here
         try:
@@ -876,10 +922,27 @@ class Trading:
         with self._tagged("pause"):
             return PAUSED if self.unprotected(account) else ""
 
+    def perp_dexes(self) -> "list | None":
+        """EVERY BUILDER'S DEX (`perpDexs`, 20, kept META_MS): their names — None when more than DEXES_READ (Testnet lists
+        287 on 2026-11-20, Mainnet 11): then they are found by the account's fills and funding (`pause_reads`)."""
+        kept = getattr(self, "_perp", None)
+        if not kept or self._ms() - kept[0] > META_MS:
+            got = self._info({"type": "perpDexs"})
+            if not isinstance(got, list) or not got or got[0] is not None:
+                raise ValueError("perpDexs: Hyperliquid's own dex not first")
+            names = [d["name"] for d in got[1:] if isinstance(d, dict) and isinstance(d.get("name"), str)]
+            self._perp = kept = (self._ms(), names if len(names) <= DEXES_READ else None)
+        return kept[1]
+
     def pause_reads(self, account: str) -> list:
-        """WHAT THE PAUSE READS FIRST (`unprotected`): the account's fills and funding since the hour `SEEN_MS` back — the
-        hour, not the instant: the same bodies across a view's rounds (`shown`), asked with its first ones —, then its
-        state and orders on Hyperliquid's own dex and each builder's it trades here."""
+        """WHAT THE PAUSE READS FIRST (`unprotected`): THE ACCOUNT'S STATE ON EVERY DEX (`clearinghouseState`, 2 each; the
+        architecture review of 2026-11-20, G-f: exact where the fills and funding guessed, and cheaper) — its orders then
+        only where it holds a position. More dexes than DEXES_READ (Testnet): its fills and funding since the hour
+        `SEEN_MS` back — the hour, not the instant: the same bodies across a view's rounds (`shown`) —, then its state and
+        orders on Hyperliquid's own dex and each builder's it trades here."""
+        dexes = self.perp_dexes()
+        if dexes is not None:
+            return [{"type": "clearinghouseState", "user": account, **_on(d)} for d in ["", *dexes]]
         since = self._ms() // HOUR_MS * HOUR_MS - SEEN_MS
         return [{"type": "userFillsByTime", "user": account, "startTime": since},
                 {"type": "userFunding", "user": account, "startTime": since}] + _books(
@@ -890,7 +953,16 @@ class Trading:
         read now — the reads of a step's facts, made once in a request (`reading`). A read that fails raises."""
         #: ON HYPERLIQUID'S OWN DEX, EACH BUILDER'S THE ACCOUNT TRADES HERE (lot H3) AND EACH ITS LATEST FILLS OR FUNDING
         #: NAME (`SEEN_MS`) — read together, a dex found only by them read after
-        got = self._read(self.pause_reads(account))()
+        bodies = self.pause_reads(account)
+        got = self._read(bodies)()
+        if bodies[0]["type"] == "clearinghouseState":
+            #: EVERY DEX'S STATE READ: ITS ORDERS WHERE A POSITION IS HELD
+            held_on = [b.get("dex", "") for b, st in zip(bodies, got)
+                       if any(D(str(r["position"]["szi"])) for r in st.get("assetPositions") or ())]
+            orders = self._read(_books(account, held_on)[1::2])() if held_on else []
+            got = [x for st, b in zip(got, bodies) if b.get("dex", "") in held_on for x in (st, orders[held_on.index(
+                b.get("dex", ""))])]
+            return self._unprotected(got)
         fills, funding, got = got[0], got[1], got[2:]
         if len(fills) >= FILLS_CAP or len(funding) >= FUNDING_CAP:
             raise Unseen("the account's fills or funding cut short")
@@ -900,6 +972,11 @@ class Trading:
         if len(self._state(account).dexes()) + len(found) > DEXES_READ:
             raise Unseen(f"more than {DEXES_READ} dexes")
         got += self._read(_books(account, found))() if found else []
+        return self._unprotected(got)
+
+    @staticmethod
+    def _unprotected(got: list) -> list:
+        """The markets whose position no active stop protects, from each dex's state and orders, in pairs."""
         held, book = {}, []
         for account_state, orders in zip(got[::2], got[1::2]):
             held.update((r["position"]["coin"], D(str(r["position"]["szi"])))
@@ -1056,8 +1133,15 @@ class Trading:
             why = moves.target_refusal(short=not long, new=px, mark=f["mark"]) if S.find(f, "target") else \
                 S.MOVED["target"][1]
         if gesture != "modify":
-            return (None, why[:1].upper() + why[1:]) if why else (
-                S.change(coin, long, [{"role": k, "px": f"{px.normalize():f}", "sz": None}], now, says=S.MOVED[k]), "")
+            if why:
+                return None, why[:1].upper() + why[1:]
+            seq = S.change(coin, long, [{"role": k, "px": f"{px.normalize():f}", "sz": None}], now, says=S.MOVED[k])
+            if gesture == "move_stop":
+                #: WHAT THE PRESS CONFIRMED (O2): the position and its stop — its id, trigger and size
+                oid, o = S.find(f, "stop")
+                seq = dict(seq, held=f"{held}", held_entry=f"{f['entry']}",
+                           stop_was={"oid": oid, "cloid": o.get("cloid"), "px": o["px"], "sz": o["sz"]})
+            return seq, ""
         e, s, t = (S.find(f, r, rest["cloids"]["entry"]) for r in ("entry", "stop", "target"))
         if e is None or s is None:
             return None, S.MOVED["order"][1]
@@ -1092,9 +1176,14 @@ class Trading:
         if seq and seq.get("sent"):
             if now <= seq["until"] + GRACE_MS:
                 return 200, {"wait": seq["until"] + GRACE_MS - now}, []
+            if seq.get("why") in S.CONFIRM_AGAIN:
+                #: REFUSED AT ITS RELAY ON WHAT THE PRESS CONFIRMED (`_confirmed`): never sent by us — the gesture ends,
+                #: said; never sent again on what is held now (O2)
+                return self._put(own, None, seq, seq["why"])
             f = self._facts(account, seq["coin"], urgent=True)
             new, say = S.after(seq, None, f)
-            if seq.get("why") and (seq["step"] == S.ENTRY or seq["why"].startswith(B.BUSY)):
+            if seq.get("why") and (seq["kind"] == "entry" and seq["step"] in (S.LEVERAGE, S.PROTECT, S.ENTRY)
+                                   or seq["why"].startswith(B.BUSY)):
                 #: AN ENTRY REFUSED AT ITS RELAY, NEVER POSTED BY US (`_relay_step`): not placed, its reason said — never
                 #: « Not filled »; placed after all (its signature posted by the page), what Hyperliquid holds
                 if new is not None and new["step"] == S.UNPROTECT:
@@ -1148,14 +1237,6 @@ class Trading:
         the read budget's reserve (`orders.budget`); every other step an exit's or a protection's, never refused."""
         return seq["kind"] == "entry" and seq["step"] != S.UNPROTECT or seq["kind"] == "modify" and bool(seq.get("order"))
 
-    def _seed(self, account: str, ident: str) -> None:
-        """AN EXIT'S STEP READ ONCE (`STEP_FRESH_MS`): the facts its preparation read, given to its signer's fetch and its
-        relay — never past the bound, never across a send of the account (`_exchange`)."""
-        kept, memo = self._steps.get(account), getattr(self._tl, "memo", None)
-        if kept and memo is not None and kept[1] == ident and self._ms() - kept[0] <= STEP_FRESH_MS:
-            for k, v in kept[2].items():
-                memo.setdefault(k, v)
-
     def _next(self, key, account, mine, seq, f, own) -> tuple:
         """THE STEP AFTER `seq`, PREPARED ON `f` — read at a preparation, or read back by the relay that answers it (the
         Testnet rehearsal of 2026-11-18: a preparation asked between two relays, its facts read again a few ms after the
@@ -1173,11 +1254,9 @@ class Trading:
         with self._lock:
             self._preps[ident] = {"key": key, "account": account, "agent": mine["address"], "coin": seq["coin"],
                                   "action": made.action, "nonce": own.nonce(mine["address"], now),
-                                  "end": made.expires_after, "seq": new["id"], "step": new["step"], "ident": ident}
-        memo = getattr(self._tl, "memo", None)
-        if new["kind"] in STEP_KEPT and new["step"] in (S.CLOSE, S.REDUCE, S.MODIFY) and not self._entering(new) \
-                and memo is not None:
-            self._steps[account] = (now, ident, {k: v for k, v in memo.items() if v.done() and not v.exception()})
+                                  "end": made.expires_after, "seq": new["id"], "step": new["step"], "ident": ident,
+                                  #: A CLOSE'S POSITION AS IT WAS SIZED ON, ITS ENTRY PRICE WITH IT (`_confirmed`)
+                                  **({"entry": f"{f['entry']}"} if new["step"] == S.CLOSE else {})}
         return 200, {"id": ident, "shown": S.shown(made.action), "step": new["step"]}, []
 
     def _then(self, key, account, mine, put: tuple, f, own) -> tuple:
@@ -1243,12 +1322,30 @@ class Trading:
             if seq["mods"][seq["i"]]["role"] != "target" and not S.bounded(seq, f):
                 new, say = S.stopped(seq)
                 return say or "Stopped", (new, say, f)
+        if seq["kind"] == "entry" and p["step"] in (S.LEVERAGE, S.PROTECT):
+            #: AN ENTRY'S LEVERAGE AND PROTECTIONS (the architecture review of 2026-11-20, G-h): they engage nothing while no
+            #: position is held — its position alone read before each is given and relayed (one per market, §6.2): held
+            #: meanwhile, what it placed removed, said
+            from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
+            with self._tagged("checks"):
+                if not self._position(account, p["coin"])[0]:
+                    return "", None
+                f = self._facts(account, p["coin"])
+            why = f"{ONE_PER_MARKET} · a position is open on {p['coin']}"
+            new, say = S.undo(seq, f, why)
+            return why, (new, say or why, f)
+        if p["step"] == S.CLOSE or S.moving_stop(seq):
+            #: A CLOSE, A STOP MOVED: ACTED ON WHAT THE PRESS CONFIRMED ONLY (Vincent's objection to #1445, O2: a position
+            #: closed and opened again elsewhere, a stop moved or cancelled elsewhere, between two reads) — read now, at
+            #: the signer's fetch and again at the relay, only what that decision uses; changed, the gesture ends, said
+            with self._tagged("checks"):
+                why = self._confirmed(account, p, seq)
+            return (why, (None, why, None)) if why in S.CONFIRM_AGAIN else (why, None)
         if not S.fixed(seq):
             #: EVERY STEP READ AGAIN BEFORE IT IS GIVEN (the next one prepared on the previous relay's read-back): what is
             #: held now calls for this very action, else nothing is given — the page asks again, the step that is due
             #: prepared on that read (`test_orders_limit`: flat between the rest's cancel and the position's Target, no
-            #: Target sent) — an exit's as its preparation read them, within STEP_FRESH_MS (`_seed`)
-            self._seed(account, p["ident"])
+            #: Target sent)
             with self._tagged("checks"):
                 #: AN EXIT PREPARED IS NEVER HELD BACK BY ITS CHECKS (Codex adversarial review of d2d8275c: waits at its
                 #: fetch and its relay passed its 25 s): counted, never waited for — an entry's change refused as ever
@@ -1257,17 +1354,55 @@ class Trading:
                 return "Changed.", None
         return "", None
 
+    def _position(self, account: str, coin: str) -> "tuple[D, D]":
+        """The account's signed position on `coin` and its entry price, read now on its dex (`clearinghouseState`, 2)."""
+        got = self._info({"type": "clearinghouseState", "user": account, **_on(dex_of(coin))})
+        pos = next((r["position"] for r in got.get("assetPositions") or () if r["position"]["coin"] == coin), None) or {}
+        return D(str(pos.get("szi") or 0)), D(str(pos.get("entryPx") or 0))
+
+    def _stops(self, account: str, coin: str, ids) -> dict:
+        """THE ORDERS NAMED BY `ids` (an oid, or a cloid) AS HYPERLIQUID STATES THEM NOW (`orderStatus`, 2 each), those
+        still open, as `facts` lists them (`_listed`)."""
+        got = self._read([{"type": "orderStatus", "user": account, "oid": i} for i in ids])()
+        return self._listed([x["order"]["order"] for x in got if isinstance(x, dict) and x.get("status") == "order"
+                             and (x.get("order") or {}).get("status") == "open"], coin)
+
+    def _confirmed(self, account: str, p, seq) -> str:
+        """"" when the step acts on what its press confirmed, read now; else why not. A CLOSE: the position its order
+        was sized on, side and size (`clearinghouseState`) — flat, "Changed.": the next step decided on that read
+        (« Closed », its leftovers removed); another, `POSITION_CHANGED`. A STOP MOVED: the position as confirmed, and
+        its stop still resting at the trigger and size confirmed (`orderStatus` by its id) — else `STOP_CHANGED`. ITS
+        ENTRY PRICE TOO (the architecture review of 2026-11-20, §6: the same read): a position closed and opened again the
+        same side and size is seen by it. LIMIT: one opened again at the very same price is not."""
+        held, entry = self._position(account, p["coin"])
+        if p["step"] == S.CLOSE:
+            w = p["action"]["orders"][0]
+            sized = -D(w["s"]) if w["b"] else D(w["s"])
+            if not held:
+                return "Changed."
+            return "" if held == sized and entry == D(p.get("entry") or entry) else S.POSITION_CHANGED
+        was = seq["stop_was"]
+        if held != D(seq["held"]) or entry != D(seq.get("held_entry") or entry):
+            return S.POSITION_CHANGED
+        now = self._stops(account, p["coin"], [was.get("cloid") or int(was["oid"])])
+        same = [o for o in now.values() if o["sl"] and o["pos"] and D(o["px"]) == D(was["px"]) and D(o["sz"]) == D(was["sz"])]
+        return "" if same else S.STOP_CHANGED
+
     def _entry_refusal(self, p, seq) -> tuple:
         """An entry's checks replayed now (`_refusal`): the desk's, its protections, its leverage, one per market, the
         pause."""
         from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
         account = p["account"]
-        #: ITS FACTS READ WHILE THE DESK REPLAYS ITS CHECKS (L3 + L4 scene: 4.3 s for this relay, read after read)
-        with self._tagged("checks"):
-            facts = self._facts(account, p["coin"], later=True, full=True)
         with self._phase("desk.entry_still"):
             why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"
-        f = facts()
+        #: ITS FACTS AND THE PAUSE READ TOGETHER, AFTER THE DESK'S CHECKS (Codex adversarial review of 757451ef: another
+        #: market's stop gone while the desk replayed its checks) — the position and orders read once for both
+        self._forget()
+        with self._tagged("checks"):
+            pause = None if why else self._read(self.pause_reads(account))
+            f = self._facts(account, p["coin"], full=True)
+            if pause:
+                pause()
         listed = {o["cloid"]: o for o in f["listed"].values()}
         #: ITS STOP AND TARGET STILL RESTING AS THE POSITION'S, ITS LEVERAGE STILL THE ONE SET (Codex adversarial review
         #: of 4a3b40a6: a protection gone since its read-back never lets an unprotected entry leave) — a limit's, its
@@ -1278,9 +1413,6 @@ class Trading:
         elif not why and (f["position"] or set(listed) - set(seq["placed"])):
             why = f"{ONE_PER_MARKET} · an order is live on {p['coin']}"
         elif not why:
-            #: THE PAUSE READ AFTER THE DESK'S CHECKS, as before the reads were sent together (Codex adversarial review
-            #: of 757451ef: another market's stop gone while the desk replayed its checks) — never from the facts' reads
-            self._forget()
             why = self.paused(account)
         if why:
             new, say = S.undo(seq, f, why)
@@ -1301,13 +1433,16 @@ class Trading:
         try:
             with B.low(self._entering(seq)):
                 why, _become = self._refusal(p, seq)
-        except (OSError, KeyError, TypeError):
+        except (OSError, KeyError, TypeError) as exc:
             #: AN ENTRY'S CHECKS UNREAD — Hyperliquid's minute full, down —: not posted by us, its reason kept (the
-            #: simulated load, 2026-11-20: read back after its expiry it was said « Not filled », never sent); any other
-            #: step's stays unknown, as before
-            if p["step"] != S.ENTRY:
+            #: simulated load, 2026-11-20: read back after its expiry it was said « Not filled », never sent); its
+            #: leverage's or protections' at the reserve, the wait said; any other step's stays unknown, as before
+            if isinstance(exc, B.Busy) and self._entering(seq):
+                why = str(exc)
+            elif p["step"] != S.ENTRY:
                 raise
-            why = S.NOT_PLACED
+            else:
+                why = S.NOT_PLACED
         if not why and self._ms() >= p["end"]:
             #: ITS CHECKS ENDED PAST ITS OWN EXPIRY (the same run: queued behind other accounts' checks, entries posted
             #: seconds late, refused by Hyperliquid, then said « Not filled »): never posted — Hyperliquid would refuse it
@@ -1327,12 +1462,17 @@ class Trading:
         sent = seq
         a = p["action"]
         try:
-            answer = self._exchange({"action": a, "nonce": p["nonce"], "signature": sig, "vaultAddress": None,
-                                       "expiresAfter": p["end"]}, account, admitted=self._entering(seq))
+            answer = self._sent(p, sig, account, seq)
             got = (read_order_answers(answer, len(a.get("orders") or a.get("modifies")))
                    if a["type"] in ("order", "batchModify") else
                    read_order_answers(answer, len(a["cancels"]), verb=CANCEL) if a["type"] == "cancel" else
                    [] if isinstance(answer, dict) and answer.get("status") in ("ok", "err") else None)
+        except B.RateLimited as busy:
+            #: REFUSED BY HYPERLIQUID'S MINUTE (429): nothing done — an entry's said as the budget says it; an exit's tried
+            #: again until its life's last second, then decided past its expiry as any send unanswered
+            if self._entering(seq):
+                own.put(dict(seq, why=str(busy)), was=seq)
+            got = None
         except OSError:
             got = None
         if got is None or any(o["outcome"] not in ("accepted", "rejected") for o in got):
@@ -1341,9 +1481,32 @@ class Trading:
             got = None                                  # landed: decided on what Hyperliquid holds, as past its expiry
         with self._tagged("readback"):
             f = self._facts(account, p["coin"], urgent=True)
+            cloid = (sent.get("stop_was") or {}).get("cloid") if S.moving_stop(sent) else None
+            if cloid:
+                #: A STOP MOVED READ BACK BY ITS CLOID (`orderStatus`, 2; Hyperliquid may give the modified order another
+                #: oid, never another cloid) — what `after` decides on: that stop, at its new trigger
+                f["listed"] = self._stops(account, p["coin"], [cloid])
+            elif sent["kind"] == "entry" and p["step"] == S.PROTECT:
+                #: AN ENTRY'S PROTECTIONS READ BACK BY THEIR CLOIDS (`orderStatus`, 2 each, its answer the order whole —
+                #: `isPositionTpsl` among it, Hyperliquid's « info endpoint »; the architecture review, G-d): what `after`
+                #: decides on — each resting, as the position's
+                f["listed"] = self._stops(account, p["coin"], [sent["cloids"][k] for k in S.guard(sent)])
         new, say = S.after(sent, got, f)
         self._keep_read_back(account, p["coin"])
         return self._then(key, account, mine, self._put(own, new, sent, say, f), f, own)
+
+    def _sent(self, p, sig, account, seq):
+        """THE STEP'S ACTION SENT; AN EXIT'S REFUSED BY HYPERLIQUID'S MINUTE (429, nothing done) sent again, a second
+        apart, while its life leaves room — the same signed bytes, its nonce never spent."""
+        while True:
+            try:
+                return self._exchange({"action": p["action"], "nonce": p["nonce"], "signature": sig,
+                                       "vaultAddress": None, "expiresAfter": p["end"]}, account,
+                                      admitted=self._entering(seq))
+            except B.RateLimited:
+                if self._entering(seq) or self._ms() + 2_000 >= p["end"]:
+                    raise
+                self.sleep(1.0)
 
     def _landed(self, account: str, step: str, a: dict) -> bool:
         """AN ORDER WHOSE ANSWER WAS LOST, KNOWN BY ITS CLOIDS (`orderStatus`, 2 each; the simulated load, L3: a lost answer

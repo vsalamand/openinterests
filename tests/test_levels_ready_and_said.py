@@ -632,11 +632,12 @@ def test_a_builders_market_is_traded_here_when_its_dex_lists_it(tmp_path, sdk_ty
     asked = []
 
     def info(body):
-        if body.get("type") == "meta" and body.get("dex"):
+        if body.get("type") == "metaAndAssetCtxs" and body.get("dex"):
             asked.append(body["dex"])
             if body["dex"] == "gone":
                 raise OSError("unread")
-            return {"universe": [{"name": f"{body['dex']}:SHAU"}, {"name": f"{body['dex']}:OLD", "isDelisted": True}]}
+            return [{"universe": [{"name": f"{body['dex']}:SHAU"}, {"name": f"{body['dex']}:OLD", "isDelisted": True}]},
+                    [{}, {}]]
         return real(body)
     s.desk.service._testnet_info = info
     live = s.desk._traded_here()
@@ -653,8 +654,8 @@ def test_a_builders_market_has_its_dexs_maximum_leverage(tmp_path, sdk_types):
     real = s.desk.service._testnet_info
 
     def info(body):
-        if body.get("type") == "meta" and body.get("dex") == "scpe":
-            return {"universe": [{"name": "scpe:SHAU", "szDecimals": 4, "maxLeverage": 3}]}
+        if body.get("type") == "metaAndAssetCtxs" and body.get("dex") == "scpe":
+            return [{"universe": [{"name": "scpe:SHAU", "szDecimals": 4, "maxLeverage": 3}]}, [{}]]
         return real(body)
     s.desk.service._testnet_info = info
     assert s.desk._max_leverage("scpe:SHAU") == 3

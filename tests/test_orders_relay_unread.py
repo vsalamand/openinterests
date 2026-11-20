@@ -81,6 +81,5 @@ def test_a_close_whose_relay_cannot_read_hyperliquid_stays_unknown(s):
     x = call(s, RL.PREPARE_PATH, dict(ENTER, gesture="close", gid="e" * 32))[1]
     assert fetch(s, x["id"])[0] == 200
     s.hl_.down = True
-    s.clock_.t += RL.STEP_FRESH_MS / 1000 + 0.1                # its facts read again (`test_orders_read_budget`)
     status, r, _h = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
     assert (status, r.get("unknown")) == (502, True)

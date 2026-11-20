@@ -22,15 +22,16 @@ FACTS = {"clearinghouseState", "frontendOpenOrders", "activeAssetData", "l2Book"
 #: WHAT A STEP READS AT ONCE (the read budget, `test_orders_read_budget`): its position and book; its orders and its
 #: leverage when a decision asks them — an entry's checks all four together
 FIRST = ["clearinghouseState", "l2Book"]
-#: THE PAUSE'S OWN (lot H3; Codex adversarial review of c10fa18a): the account's fills and funding of the hours read — a
-#: builder's position opened elsewhere —, sent with its state and orders
-PAUSE = ["userFillsByTime", "userFunding"]
+#: THE PAUSE'S OWN BEYOND THE FACTS (the architecture review of 2026-11-20, G-f): the account's state on every dex — here
+#: Hyperliquid's own alone, read with the facts —, its orders only where a position is held
+PAUSE = []
 
 
 @pytest.fixture
 def s(t):  # noqa: F811
     t.desk = LimitDesk()
     enable(t)
+    t.perp_dexes()                                              # the dexes listed, kept an hour
     t.hl_.sent.clear()
     reads, info = [], t.hl_.info
 
@@ -116,8 +117,8 @@ def test_a_read_made_before_a_send_is_never_its_read_back(s):
 
 
 def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_send(s):
-    """« Place order », its entry's relay: the facts read while the desk replays its checks, the pause read after them;
-    after the send, the read-back — never fewer: the entry is reported placed only once read back."""
+    """« Place order », its entry's relay: the facts and the pause read together after the desk's checks, the position and
+    orders once for both; after the send, the read-back — never fewer: the entry is reported placed only once read back."""
     s.desk = Desk()
     seen, still = [], s.desk.entry_still
 
@@ -134,9 +135,9 @@ def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_sen
     s.reads_.clear()
     status, r = _relay(s, x)
     assert (status, r) == (200, {"done": True, "say": None}) and s.hl_.position > 0
-    #: at the fetch (beside the desk's checks, the pause after them), again at the relay, then the read-back — its
+    #: at the fetch (the facts and the pause after the desk's checks), again at the relay, then the read-back — its
     #: position decides (the read budget)
-    assert sorted(s.reads_) == sorted(list(FACTS) * 2 + FIRST + (["clearinghouseState", "frontendOpenOrders"] + PAUSE) * 2)
+    assert sorted(s.reads_) == sorted(list(FACTS) * 2 + FIRST + PAUSE * 2)
 
 
 def test_an_entry_is_never_sent_once_another_market_lost_its_stop_during_the_desk_s_checks(s):
@@ -187,9 +188,11 @@ def test_the_positions_without_a_stop_are_named(s):
 
     def banner():
         status, got, _h = call(s, RL.NOSTOP_PATH, method="GET")
-        assert status == 200 and got["info"] == "https://api.hyperliquid-testnet.xyz/info" and s.reads_ == []
-        reads = [[b, s.info_(b)] for b in got["reads"]]
-        status, got, _h = call(s, RL.NOSTOP_PATH, {"reads": reads})
+        reads = []
+        while "reads" in got:                               # its state on every dex, then its orders where it holds one
+            assert status == 200 and got["info"] == "https://api.hyperliquid-testnet.xyz/info" and s.reads_ == []
+            reads += [[b, s.info_(b)] for b in got["reads"]]
+            status, got, _h = call(s, RL.NOSTOP_PATH, {"reads": reads})
         assert s.reads_ == [] and got["used"] == [b for b, _ in reads]
         return status, {"coins": got["coins"]}
     s.reads_.clear()
@@ -320,9 +323,9 @@ def test_the_leverage_already_held_isolated_is_never_sent_again(s):
 
 def test_a_step_prepared_on_a_read_back_is_read_again_at_its_relay_and_never_sent_once_stale(s):
     """THE NEXT STEP PREPARED ON THE RELAY'S READ-BACK, CHECKED WHEN ITS SIGNER FETCHES IT (security review 2026-11-18,
-    I1: at its relay, the signature was already the page's) on what Hyperliquid holds then: a close prepared for 2 AVAX,
-    1 sold elsewhere before it is signed — never given, nothing sent, the close prepared again for what is held, then
-    relayed: the step given to sign is always the one the facts read then call for."""
+    I1: at its relay, the signature was already the page's) on what Hyperliquid holds then: a close of 2 AVAX, 1 filled,
+    its next step prepared for the 1 left; sold elsewhere before it is signed — never given, nothing sent, the gesture
+    ended « Position changed - confirm again » (O2): never a close of a position its press did not confirm."""
     from tests.test_orders_sequences import kinds
     s.desk = Desk()
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")
@@ -331,15 +334,10 @@ def test_a_step_prepared_on_a_read_back_is_read_again_at_its_relay_and_never_sen
     status, r = _relay(s, x)
     assert status == 200 and r["next"] and r["id"] and s.hl_.position == D("1")
     s.hl_.position = D("0.4")                                     # sold elsewhere meanwhile
-    s.clock_.t += RL.STEP_FRESH_MS / 1000 + 0.1                   # its facts read again (`test_orders_read_budget`)
     s.hl_.sent.clear()
     assert _relay(s, r)[0] == 404 and s.hl_.sent == []          # never given to sign: the page asks again
-    status, r2 = _prepare(s, "close")
-    assert status == 200 and r2["id"] and r2["step"] == "close"
-    s.hl_.fill = None
-    status, r3 = _relay(s, r2)
-    assert (status, r3) == (200, {"done": True, "say": "Closed"})
-    assert kinds(s) == ["order/na"] and s.hl_.sent[0]["action"]["orders"][0]["s"] == "0.4"
+    assert _prepare(s, "close") == (200, {"done": True, "say": "Position changed - confirm again"})
+    assert kinds(s) == [] and s.hl_.position == D("0.4")
 
 
 def test_a_relay_whose_read_back_ends_the_gesture_says_it_and_prepares_nothing(s):

@@ -54,8 +54,8 @@ class Builder(Hyperliquid):
             return [x for x in [*self.latest, *getattr(self, "fills", ())] if x["time"] >= body["startTime"]]
         if t == "userFunding":
             return [x for x in self.funded if x["time"] >= body["startTime"]]
-        if t == "perpDexs":
-            return DEXES
+        if t == "perpDexs":                                     # Testnet's 287 (2026-11-20): more than the pause reads
+            return DEXES + [{"name": f"t{i}"} for i in range(300)] * bool(getattr(self, "testnet_dexes", False))
         if t == "meta":
             return dict(MAIN) if not dex else {"collateralToken": self.collateral, "universe": [
                 {"name": "scpe:SHCU", "szDecimals": 5, "maxLeverage": 5, "onlyIsolated": True},
@@ -72,6 +72,8 @@ class Builder(Hyperliquid):
                 r["position"]["coin"] = COIN
         elif t == "frontendOpenOrders":
             got = [dict(o, coin=COIN) for o in got]
+        elif t == "orderStatus" and got.get("status") == "order":
+            got["order"]["order"]["coin"] = COIN
         return got
 
     def exchange(self, payload):
@@ -119,9 +121,10 @@ def play(t, gesture, **body):
 
 
 def _on_its_dex(s) -> None:
-    """Every read of the account's state or orders named its dex, or Hyperliquid's own for the pause (`unprotected`)."""
+    """Every read of the account's state or orders named its dex, or Hyperliquid's own — every dex's state for the pause
+    (`unprotected`)."""
     mine = [b for b in s.hl_.reads if b["type"] in ("clearinghouseState", "frontendOpenOrders")]
-    assert mine and all(b.get("dex", "") in ("", DEX) for b in mine)
+    assert mine and all(b.get("dex", "") in ("", DEX) or b["type"] == "clearinghouseState" for b in mine)
     assert {b.get("dex") for b in mine} >= {DEX}
 
 
@@ -208,9 +211,33 @@ def test_a_limit_on_the_book_modified_then_cancelled_and_set_stop_on_its_id(s):
     assert s.hl_.wrong == [] and all(set(_ids(p["action"])) == {ASSET} for p in s.hl_.sent)
 
 
-def test_the_pause_reads_every_dex_the_account_trades_here_and_hyperliquid_s_own(s):
-    """No read names every dex (`clearinghouseState` is one dex's): the pause reads Hyperliquid's own and each builder's
-    dex this account traded here — its sequence's, its records', its journal's."""
+def test_the_pause_reads_the_account_on_every_dex_its_orders_only_where_it_holds_a_position(s):
+    """The architecture review of 2026-11-20, G-f: the account's state on every dex `perpDexs` lists (2 each), its orders
+    only on a dex where it holds a position — exact where its fills and funding guessed, and cheaper."""
+    s.hl_.reads.clear()
+    assert s.unprotected(A) == []
+    assert sorted((b["type"], b.get("dex", "")) for b in s.hl_.reads if b.get("user")) == [
+        ("clearinghouseState", ""), ("clearinghouseState", DEX), ("clearinghouseState", "test")]
+    assert play(s, "enter") == (200, {"done": True, "say": None})
+    s.hl_.reads.clear()
+    s.hl_.resting.clear()                                           # its stop gone, elsewhere
+    assert s.unprotected(A) == [COIN]
+    assert sorted((b["type"], b.get("dex", "")) for b in s.hl_.reads if b.get("user")) == [
+        ("clearinghouseState", ""), ("clearinghouseState", DEX), ("clearinghouseState", "test"),
+        ("frontendOpenOrders", DEX)]
+
+
+def test_a_position_on_a_builder_s_dex_never_traded_here_pauses_new_entries(s):
+    """No fill nor funding of it read, no record of it here: its dex's state read all the same — entries paused."""
+    s.hl_.elsewhere = {"coin": "test:ABC", "szi": "1", "entryPx": "1"}
+    assert s.unprotected(A) == ["test:ABC"]
+    assert play(s, "enter", coin="AVAX") == (409, {"say": RL.PAUSED}) and s.hl_.sent == []
+
+
+def test_with_more_dexes_than_it_reads_the_pause_finds_them_by_fills_and_funding(s):
+    """More builder dexes than DEXES_READ (Testnet: 287): no read names every dex — Hyperliquid's own and each builder's
+    dex this account traded here are read, and each its latest fills or funding name."""
+    s.hl_.testnet_dexes = True
     assert s.unprotected(A) == []
     assert not any(b.get("dex") for b in s.hl_.reads if b["type"] == "clearinghouseState")
     assert play(s, "enter") == (200, {"done": True, "say": None})
@@ -286,7 +313,9 @@ def _now_ms(s) -> int:
 def test_a_builder_s_position_opened_elsewhere_pauses_new_entries_on_every_market(s, seen):
     """Codex adversarial review of c10fa18a: no read names every dex, and nothing of it here — a position opened in
     Hyperliquid's app is found by the account's latest fills (its opening) or its funding of the last hours (paid every
-    hour while it lives), and pauses new entries on every market, at the press as before the entry leaves."""
+    hour while it lives), and pauses new entries on every market, at the press as before the entry leaves (more dexes
+    than the pause reads, Testnet's)."""
+    s.hl_.testnet_dexes = True
     s.hl_.position, s.hl_.entry = D("1"), D("10.5")                # on scpe, without a stop, nothing of it here
     at = _now_ms(s) - (60_000 if seen == "its opening fill" else 3_000_000)
     if seen == "its opening fill":
@@ -313,7 +342,9 @@ def test_a_builder_s_position_opened_while_an_entry_goes_is_seen_before_it_leave
 @pytest.mark.parametrize("cut", ("fills", "funding"))
 def test_a_discovery_cut_short_is_never_not_paused(s, cut):
     """Hyperliquid's latest fills are 2000 at most, its funding 500 a page: a read full to its cap that does not reach
-    back over the hours read may miss a dex — unread, never « not paused »: entries refused, nothing sent."""
+    back over the hours read may miss a dex — unread, never « not paused »: entries refused, nothing sent (Testnet's
+    dexes, found by them)."""
+    s.hl_.testnet_dexes = True
     t = _now_ms(s)
     if cut == "fills":
         s.hl_.latest = [{"coin": "AVAX", "time": t - i, "side": "B", "sz": "1", "px": "10"} for i in range(2000)]
@@ -328,7 +359,8 @@ def test_a_discovery_cut_short_is_never_not_paused(s, cut):
 def test_the_dexes_read_stay_within_what_a_view_s_browser_may_give(s):
     """Codex adversarial re-pass on 9608f53a: the pause reads two bodies a dex, a view's browser gives at most MAX_SHOWN —
     DEXES_READ builder dexes at most, read whole; one more, the account's dexes are not all read (`Unseen`): its new
-    entries refused, never a view refused."""
+    entries refused, never a view refused (Testnet's dexes, found by fills)."""
+    s.hl_.testnet_dexes = True
     t, names = _now_ms(s), [f"d{i}" for i in range(RL.DEXES_READ)]
     s.hl_.latest = [{"coin": f"{d}:X", "time": t, "side": "B", "sz": "1", "px": "1"} for d in names]
     bodies = s.pause_reads(A) + RL._books(A, names)

@@ -1,0 +1,166 @@
+"""AN EXIT ACTS ONLY ON WHAT ITS PRESS CONFIRMED (Vincent's objection to #1445, O2: within the 5 s an exit's step went
+unread, a position closed and opened again elsewhere, a stop moved or cancelled elsewhere, was acted on as if it were the
+one confirmed). Every checkpoint — the press, the signer's fetch, the relay — reads what its decision uses, never fewer:
+« Close » its position (side and size), « Move stop » its position and its stop by its id (trigger and size). Changed
+between two of them: nothing sent, the gesture ended, said in the ticket's shape (« New price - confirm again »).
+
+Over Hyperliquid's double (`tests/test_orders_relay.Hyperliquid`); the page's loop played step by step."""
+from __future__ import annotations
+
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.orders import relay as RL
+from openinterests.orders import sequences as SQ
+from tests.test_orders_manage import held, play, resting, s  # noqa: F401 — the fixture
+from tests.test_orders_relay import call, fetch, sign, t  # noqa: F401 — the fixture
+
+GID = "f" * 32
+CLOSE = {"coin": "AVAX", "gesture": "close", "gid": GID}
+MOVE = {"coin": "AVAX", "gesture": "move_stop", "gid": GID, "price": "10.2"}
+WHEN = ("between its press and its signer's fetch", "between the fetch and the relay")
+
+
+def _changed_elsewhere(s, case):
+    if case == "closed, then opened again with another size":
+        s.hl_.position = D("3")
+    elif case == "closed, then opened again on the other side":
+        s.hl_.position = D("-2")
+    elif case == "its stop moved elsewhere":
+        (oid,) = [k for k, v in s.hl_.resting.items() if v.get("tpsl") == "sl"]
+        s.hl_.resting[oid] = dict(s.hl_.resting[oid], px="9.9")
+    else:                                                   # its stop cancelled elsewhere
+        s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v.get("tpsl") != "sl"}
+
+
+def _played(s, body, case, when) -> tuple:
+    """The gesture pressed, then changed elsewhere `when`: what the page is told at the end, and what was sent."""
+    x = call(s, RL.PREPARE_PATH, body)[1]
+    assert x.get("id"), x
+    if when == WHEN[0]:
+        _changed_elsewhere(s, case)
+        assert fetch(s, x["id"])[0] == 404                  # never given to sign
+    else:
+        assert fetch(s, x["id"])[0] == 200
+        _changed_elsewhere(s, case)
+        r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+        assert r["wait"] > 0                                # not posted by us: in flight until its expiry
+        s.clock_.t += 27
+    return call(s, RL.PREPARE_PATH, body)[:2], [p["action"]["type"] for p in s.hl_.sent]
+
+
+@pytest.mark.parametrize("when", WHEN)
+@pytest.mark.parametrize("case", ("closed, then opened again with another size",
+                                  "closed, then opened again on the other side"))
+def test_a_close_never_sells_a_position_its_press_did_not_confirm(s, case, when):
+    held(s)
+    end, sent = _played(s, CLOSE, case, when)
+    assert end == (200, {"done": True, "say": SQ.POSITION_CHANGED}) and sent == []
+    assert s.hl_.position in (D("3"), D("-2"))
+
+
+@pytest.mark.parametrize("when", WHEN)
+@pytest.mark.parametrize("case", ("its stop moved elsewhere", "its stop cancelled elsewhere"))
+def test_a_stop_moved_only_from_the_stop_its_press_confirmed(s, case, when):
+    held(s)
+    end, sent = _played(s, MOVE, case, when)
+    assert end == (200, {"done": True, "say": SQ.STOP_CHANGED}) and sent == []
+    assert [v["px"] for v in resting(s, "sl")] == ([] if "cancelled" in case else ["9.9"])
+
+
+def test_a_stop_moved_with_its_position_changed_elsewhere_is_not_sent(s):
+    held(s)
+    x = call(s, RL.PREPARE_PATH, MOVE)[1]
+    s.hl_.position = D("3")                                 # added to elsewhere: its loss bound no longer the one judged
+    assert fetch(s, x["id"])[0] == 404
+    assert call(s, RL.PREPARE_PATH, MOVE)[:2] == (200, {"done": True, "say": SQ.POSITION_CHANGED})
+    assert s.hl_.sent == []
+
+
+def test_each_checkpoint_of_a_stop_moved_reads_its_position_and_its_stop_by_its_id_never_every_order(s):
+    """Its press finds the stop among the orders (`frontendOpenOrders`); its fetch and its relay read the position and
+    that stop by its id (`orderStatus`, 2 each); its read-back the position, the book and that stop by its cloid."""
+    held(s)
+    reads, info = [], s.hl_.info
+    s.hl_.info = lambda body: (reads.append(body["type"]), info(body))[1]
+    assert play(s, "move_stop", price="10.2") == (200, {"done": True, "say": "Stop updated"})
+    assert sorted(reads) == sorted(["clearinghouseState", "l2Book", "frontendOpenOrders"]
+                                   + ["clearinghouseState", "orderStatus"] * 2
+                                   + ["clearinghouseState", "l2Book", "orderStatus"])
+    assert [v["px"] for v in resting(s, "sl")] == ["10.2"]
+
+
+@pytest.mark.parametrize("when", WHEN)
+def test_a_position_closed_and_opened_again_the_same_side_and_size_is_seen_by_its_entry_price(s, when):
+    """The architecture review of 2026-11-20 (§6): its entry price, in the same read, tells it from the one confirmed."""
+    held(s)
+    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
+    if when == WHEN[0]:
+        s.hl_.entry = D("10.7")                             # closed, opened again elsewhere: the same side and size
+        assert fetch(s, x["id"])[0] == 404
+    else:
+        assert fetch(s, x["id"])[0] == 200
+        s.hl_.entry = D("10.7")
+        assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0
+        s.clock_.t += 27
+    assert call(s, RL.PREPARE_PATH, CLOSE)[:2] == (200, {"done": True, "say": SQ.POSITION_CHANGED})
+    assert s.hl_.sent == []
+
+
+def test_limit_a_position_opened_again_at_the_very_same_price_side_and_size_is_not_seen(s):
+    """WHAT STAYS UNDETECTABLE: no read tells a position closed and opened again at the same entry price, side and size
+    from the one confirmed — it is closed, reduce-only: never more sold than what is held."""
+    held(s)
+    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
+    assert fetch(s, x["id"])[0] == 200                      # closed and opened again: nothing a read tells apart
+    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1] == {"done": True, "say": "Closed"}
+
+
+ENTER = {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32, "price": None}
+
+
+@pytest.mark.parametrize("at", ("leverage", "protect"))
+@pytest.mark.parametrize("when", WHEN)
+def test_an_entry_s_leverage_and_protections_are_never_sent_once_a_position_is_held(t, at, when):  # noqa: F811
+    """The architecture review of 2026-11-20, G-h: they engage nothing while no position is held — the position alone
+    read before each is given and again at its relay (2 each): one opened meanwhile, nothing sent, what was placed
+    removed, said (one per market, §6.2)."""
+    from tests.test_orders_relay import enable
+    from tests.test_orders_sequences import Desk, step
+    t.desk = Desk()
+    enable(t)
+    t.hl_.leverage = {"type": "cross", "value": 5}          # its leverage to set first
+    if at == "protect":
+        step(t, "enter")                                    # the leverage set
+    x = call(t, RL.PREPARE_PATH, ENTER)[1]
+    assert x["step"] == at
+    sent = len(t.hl_.sent)
+    if when == WHEN[0]:
+        t.hl_.position, t.hl_.entry = D("1"), D("10.5")      # opened elsewhere
+        assert fetch(t, x["id"])[0] == 404
+    else:
+        assert fetch(t, x["id"])[0] == 200
+        t.hl_.position, t.hl_.entry = D("1"), D("10.5")
+        assert call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})[1]["wait"] > 0
+        t.clock_.t += 27
+    from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
+    status, out = call(t, RL.PREPARE_PATH, ENTER)[:2]
+    assert (status, out) == (200, {"done": True, "say": f"{ONE_PER_MARKET} · a position is open on AVAX"})
+    assert len(t.hl_.sent) == sent                          # nothing sent: no protection without a position of its own
+
+
+def test_an_entry_s_protections_are_read_back_by_their_cloids(t):  # noqa: F811
+    from tests.test_orders_relay import enable
+    from tests.test_orders_sequences import Desk, step
+    t.desk = Desk()
+    enable(t)
+    t.hl_.leverage = {"type": "isolated", "value": 3}       # its leverage already set: the protections first
+    reads, info = [], t.hl_.info
+    t.hl_.info = lambda body: (reads.append(body["type"]), info(body))[1]
+    x = call(t, RL.PREPARE_PATH, ENTER)[1]
+    assert x["step"] == "protect" and fetch(t, x["id"])[0] == 200
+    reads.clear()
+    r = call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})[1]
+    assert r.get("id") and r["step"] == "entry"             # read back resting as the position's: the entry next
+    assert sorted(reads) == ["clearinghouseState", "clearinghouseState", "l2Book", "orderStatus", "orderStatus"]

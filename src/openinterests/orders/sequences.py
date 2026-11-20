@@ -51,6 +51,10 @@ MOVED = {"stop": ("Stop updated", "Stop not updated"), "target": ("Target update
          "order": ("Order updated", "Order not updated")}
 NOT_FINISHED, REDUCED, NOT_REDUCED = "Order not finished", "Reduced", "Not reduced"
 MIN_TEN = "Below Hyperliquid's $10 minimum"
+#: AN EXIT ACTS ONLY ON WHAT ITS PRESS CONFIRMED (Vincent's objection to #1445, O2), the shape of the ticket's own « New
+#: price - confirm again » (`web_decide.NEW_PRICE`): the position or its stop changed elsewhere since, nothing sent
+POSITION_CHANGED, STOP_CHANGED = "Position changed - confirm again", "Stop changed - confirm again"
+CONFIRM_AGAIN = (POSITION_CHANGED, STOP_CHANGED)
 #: AN ENTRY'S ENDS THAT LEAVE IT PLACED: its order or its position kept (`orders.state.opened`)
 PLACED = (None, NO_TARGET)
 
@@ -244,6 +248,12 @@ def ready(seq: dict, f: dict) -> tuple:
             return seq, None
         if seq is None:
             return None, say
+
+
+def moving_stop(seq: dict) -> bool:
+    """« Move stop » (lot L4), begun with what its press confirmed (`relay._manage`: the position, the stop's id, trigger
+    and size)."""
+    return seq["kind"] == "modify" and seq["step"] == MODIFY and "stop_was" in seq
 
 
 def fixed(seq: dict) -> bool:
