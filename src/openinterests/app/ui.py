@@ -1549,6 +1549,9 @@ def account_menu(network: "str | None") -> str:
     #: THE CHIP'S GREEN DOT SAYS THE RISK PROFILE IS TO SET (independent review of lot 3): its menu leads there
     if risk_incomplete():
         rows += '<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span><b>›</b></a>'
+    #: SETTINGS, THE ACCOUNT'S (Vincent, 2026-11-20: « dans le menu du profil dans le corner droit, plutôt que dans
+    #: Portfolio »): one place, here
+    rows += '<a class="srow aset" href="portfolio/settings/"><span>Settings</span><b>›</b></a>'
     #: SIGN OUT, IN « SESSION » MODE ONLY (plan A5 §6, mockup 18): this browser's session closed (`wallet.py`)
     from openinterests.account import request
     if request.mode() == request.SESSION:

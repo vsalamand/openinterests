@@ -14,7 +14,6 @@ import json
 from openinterests.research import recaps
 
 from openinterests.app import profile_page, ui
-from openinterests.app.portfolio_page import nav as _nav
 
 HREF = "/profile/notifications"
 
@@ -96,15 +95,15 @@ def page(*, prefs: dict, immediate: bool = True) -> str:
     #: REACHED FROM PORTFOLIO › SETTINGS (Portfolio mandate rev. 3 §1.8): its way back there
     #: SETTINGS' FRAME (overall review 52, an ordinary correction authorised by Vincent on 2026-11-10): « ‹ Back » and
     #: the title, as Settings', Risk's and Set my risk's
-    body = (profile_page.CSS + CSS + _nav("Settings") + '<div class="pf">'
+    body = (profile_page.CSS + CSS + '<div class="pf"><a class="back" href="portfolio/settings/">‹ Settings</a>'
             f'<div class="ptitle">Notifications</div>{data}'
             '<div class="pgh"><span>Opportunity recaps</span></div>'
             f'<section class="pcard" id="nfrec"><div class="nsum">{ui.h(recaps.summary(prefs))}</div></section>'
             + (IMMEDIATE_BLOCK if immediate else "") +
             '<div class="nsave"><button id="nfsave" disabled>Saved</button><div class="neg" id="nfsaysave"></div></div>'
             '</div><div id="nflayer"></div>' + JS)
-    #: A PAGE OF PORTFOLIO (review of the journeys, 2026-11-12): Portfolio lit, its bottom bar, its tabs at their place
-    return ui.shell("Notifications", "Portfolio", body)
+    #: A PAGE OF SETTINGS, THE ACCOUNT MENU'S (Vincent, 2026-11-20): its way back to Settings, no Portfolio tab
+    return ui.shell("Notifications", "Settings", body)
 
 
 def render(root) -> dict:
