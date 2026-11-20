@@ -92,13 +92,13 @@ def test_a_record_s_stop_still_resting_keeps_it(market):
     assert own(market).opened("AVAX") is not None
 
 
-def test_a_record_naming_none_of_its_orders_is_kept_while_any_order_rests(market):
-    """A record kept before its cloids were: any order on its market might be its own — kept."""
+def test_a_market_trade_s_target_alone_resting_keeps_its_record(market):
+    """Codex adversarial review of 581910da: a Market's record never named its Target — flat, its stop gone, its
+    Target still resting: any order on its market keeps the record (one trade a market)."""
     assert run(market, "enter") == (200, {"done": True, "say": None})
-    st = own(market)
-    st.set_opened("AVAX", {k: v for k, v in st.opened("AVAX").items() if k not in ("cloid", "stop_cloid", "cloids")})
     market.hl_.position = D(0)
-    assert market.hl_.resting
+    market.hl_.resting = {k: v for k, v in market.hl_.resting.items() if v.get("tpsl") == "tp"}
+    assert len(market.hl_.resting) == 1
     run(market, "close")
     assert own(market).opened("AVAX") is not None
     market.hl_.resting.clear()                            # nothing at all rests: then gone
@@ -120,6 +120,32 @@ def test_a_limit_filled_between_its_two_reads_is_never_taken_for_gone(limit):
     limit.hl_.info = filling
     assert run(limit, "cancel") == (409, {"say": "Nothing to cancel"})
     assert limit.hl_.position == D("1.5") and own(limit).opened("AVAX") is not None
+
+
+def test_a_limit_filled_between_its_two_reads_is_closed_on_the_position_read_again(limit):
+    """Codex adversarial review of 581910da: the position read again is the one the gesture is judged on — « Close »
+    closes what it found, never « Nothing to close » over the flat read before it."""
+    placed(limit)
+    info = limit.hl_.info
+
+    def filling(body):
+        if body["type"] == "frontendOpenOrders" and "orig" in str(limit.hl_.resting):
+            limit.hl_.fill_rest(D("1.5"))
+            limit.hl_.resting.clear()
+        return info(body)
+    limit.hl_.info = filling
+    assert run(limit, "close") == (200, {"done": True, "say": "Closed"})
+    assert limit.hl_.position == 0
+
+
+def test_a_position_answer_without_its_positions_is_unread_never_flat(market):
+    """Codex adversarial review of 581910da: `{}` answered for the account's state — never taken for flat."""
+    assert run(market, "enter") == (200, {"done": True, "say": None})
+    market.hl_.resting.clear()
+    info = market.hl_.info
+    market.hl_.info = lambda b: {} if b["type"] == "clearinghouseState" else info(b)
+    status, _ = run(market, "close")
+    assert status != 200 and own(market).opened("AVAX") is not None
 
 
 def test_the_position_is_read_again_after_the_orders_never_from_the_request_s_memo(market):
@@ -167,7 +193,7 @@ def test_nothing_is_retired_from_a_browser_s_reads(market):
                     "once": ()}
     try:
         f = tr._facts(A, "AVAX")
-        assert tr._gone(A, "AVAX", rec, f, own(market)) is False
+        assert tr._gone(A, "AVAX", rec, f, own(market))[0] is False
     finally:
         tr._tl.shown = None
     assert own(market).opened("AVAX") is not None
