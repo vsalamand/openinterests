@@ -4,17 +4,17 @@
 
 ## Les trois invariants
 
-1. **La clé d'exécution est une clé d'agent, jamais la clé maître.** Elle naît et reste dans le navigateur de l'utilisateur, dans le signataire, sur une origine distincte de celle de l'application ; aucun message ne la rend. Hyperliquid ne permet à un agent ni retrait ni transfert vers une autre adresse. Le signataire ne signe que les ordres, leurs annulations, leurs modifications et le levier, sur un marché perpétuel, tels que la page les montre et que le serveur les a préparés ; tout autre type d'action est refusé. Le serveur ne détient aucune clé capable de signer pour un compte.
+1. **La clé d'exécution est une clé d'agent, jamais la clé maître.** Elle naît et reste dans le navigateur de l'utilisateur, dans le signataire, sur une origine distincte de celle de l'application ; aucun message ne la rend. Hyperliquid ne permet à un agent ni retrait ni transfert vers une autre adresse. Le signataire ne signe que les ordres, leurs annulations, leurs modifications et le levier, sur un marché perpétuel, et seulement l'action que le serveur a préparée pour ce compte, conforme au résumé que le serveur en donne à la page ; tout autre type d'action est refusé. Cette conformité est celle de l'action et de son résumé : elle ne vérifie pas l'affichage et ne prouve pas le consentement, qui est le geste de l'utilisateur à l'écran. Le serveur ne détient aucune clé capable de signer pour un compte.
 
 2. **Le Mainnet exige un consentement explicite.** Le réseau est un réglage du service, lu avant toute préparation ; le signataire refuse une action d'un autre réseau que le sien. Le Mainnet n'est servi qu'après le GO d'ouverture de Vincent, nommant le commit et le nom.
 
-3. **Chaque ordre est décidé et confirmé par l'utilisateur**, par son geste à l'écran, et signé dans son navigateur. Une idée ou une stratégie recommande ; elle n'envoie jamais. Le serveur prépare, contrôle et relaie ; il ne décide ni ne signe aucun ordre : aucun automatisme.
+3. **Chaque ordre est décidé et confirmé par l'utilisateur**, par son geste à l'écran, et signé dans son navigateur. Une idée ou une stratégie recommande ; elle n'envoie jamais. Un geste peut compter plusieurs actions signées par le navigateur sans autre geste — le levier, les protections, l'entrée — et une entrée interrompue voit ce qu'elle avait posé retiré au geste suivant, quel qu'il soit. Le serveur prépare, contrôle et relaie ; il ne signe rien et n'envoie aucune action hors d'un geste de l'utilisateur : aucun automatisme.
 
 ## §1 · Le capital : qui décide quoi
 
 1. **Le dépôt et le retrait sont les gestes de l'utilisateur**, sur Hyperliquid, par son wallet principal. Ce que porte son compte est entièrement perdable : c'est la perte qu'il accepte en déposant. Le produit ne dépose, ne transfère et ne retire jamais rien.
 
-2. **Le compte est celui de l'utilisateur** : l'adresse de son wallet principal. Il peut porter des positions et des ordres passés ailleurs : le produit les montre, sans les gérer.
+2. **Le compte est celui de l'utilisateur** : l'adresse de son wallet principal. Il peut porter des positions et des ordres passés ailleurs : le produit les montre. Les ordres passés ailleurs ne sont pas gérés par ses pages ; une position, d'où qu'elle vienne, peut être fermée, protégée, réduite ou voir sa Target déplacée par les gestes de l'utilisateur, et une clôture retire aussi les protections de la position, y compris celles posées ailleurs.
 
 3. **Les paramètres économiques sont ceux de son Profil**, réglés par l'utilisateur dans le produit, par le parcours « Set my risk » :
 

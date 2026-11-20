@@ -125,7 +125,7 @@ une volatilité illisible, le levier au plus le maximum de l'actif sur
 Hyperliquid, sans aucun montant), seul. Son empreinte en vigueur :
 
 ```
-sha256 ffe1c7f64092764d268ca5648088f0320e302209350a11574ebbe0257ea826d1
+sha256 258950fd6d5fa2a7005a58569a2a7868fcc9389ed3f42c6907d7f05f8fce3bb7
 ```
 
 Toute modification du contrat de capital, de la clé ou du mainnet est une
