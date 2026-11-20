@@ -96,6 +96,7 @@ def test_i1_nothing_is_relayed_that_its_signer_was_not_given(s):
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")
     x = call(s, RL.PREPARE_PATH, dict(ENTER, gesture="close", gid="e" * 32))[1]
     s.hl_.position = D("0.4")                                  # sold elsewhere: the close prepared is no longer due
+    s.clock_.t += RL.STEP_FRESH_MS / 1000 + 0.1                # its facts read again (`test_orders_read_budget`)
     assert fetch(s, x["id"])[0] == 404 and own(s).sequence()["sent"] is False
     s.hl_.sent.clear()
     assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": _forged(s, x["id"])})[0] == 409 and s.hl_.sent == []
@@ -167,6 +168,7 @@ def test_i1_a_close_stale_at_its_relay_is_not_posted_and_closes_what_is_held_aft
     x = call(s, RL.PREPARE_PATH, dict(ENTER, gesture="close", gid="e" * 32))[1]
     assert fetch(s, x["id"])[0] == 200
     s.hl_.position = D("0.4")                                  # sold elsewhere between the fetch and the relay
+    s.clock_.t += RL.STEP_FRESH_MS / 1000 + 0.1                # its facts read again (`test_orders_read_budget`)
     assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0 and s.hl_.sent == []
     s.clock_.t += 27
     assert run(s, "close", gid="e" * 32) == (200, {"done": True, "say": "Closed"})

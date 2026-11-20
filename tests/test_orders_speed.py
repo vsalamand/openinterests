@@ -19,6 +19,9 @@ from tests.test_orders_relay import A, call, enable, fetch, sign, t  # noqa: F40
 from tests.test_orders_sequences import Desk
 
 FACTS = {"clearinghouseState", "frontendOpenOrders", "activeAssetData", "l2Book"}
+#: WHAT A STEP READS AT ONCE (the read budget, `test_orders_read_budget`): its position and book; its orders and its
+#: leverage when a decision asks them — an entry's checks all four together
+FIRST = ["clearinghouseState", "l2Book"]
 #: THE PAUSE'S OWN (lot H3; Codex adversarial review of c10fa18a): the account's fills and funding of the hours read — a
 #: builder's position opened elsewhere —, sent with its state and orders
 PAUSE = ["userFillsByTime", "userFunding"]
@@ -51,17 +54,19 @@ def _relay(s, x):
     return call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
 
 
-def test_the_facts_of_a_step_are_read_at_once_never_one_after_another(s):
+@pytest.mark.parametrize("full", (True, False))
+def test_the_facts_of_a_step_are_read_at_once_never_one_after_another(s, full):
     """Four reads that wait for each other cost four round trips: the position, the orders, the leverage and the mid
-    read together — a read alone would never pass the barrier."""
-    barrier, info = threading.Barrier(4, timeout=5), s.hl_.info
+    read together — a read alone would never pass the barrier; a step that needs neither its orders nor its leverage
+    first (the read budget), its position and its mid together."""
+    barrier, info = threading.Barrier(4 if full else 2, timeout=5), s.hl_.info
 
     def together(body):
-        if body["type"] in FACTS:
+        if body["type"] in (FACTS if full else FIRST):
             barrier.wait()
         return info(body)
     s.hl_.info = together
-    f = s._facts(A, "AVAX")
+    f = s._facts(A, "AVAX", full=full)
     assert f["asset"] == 1 and f["position"] == 0 and f["mark"] == D("10.5")
 
 
@@ -93,7 +98,7 @@ def test_a_change_of_three_steps_is_one_preparation_then_three_relays_each_answe
         assert status == 200
         relays.append(sorted(s.reads_))
     assert x == {"done": True, "say": "Order updated"} and len(relays) == 3
-    assert relays == [sorted(list(FACTS) * 3 + PAUSE * 2)] * 3
+    assert relays == [sorted(list(FACTS - {"activeAssetData"}) * 3 + PAUSE * 2)] * 3      # its leverage at its press
 
 
 def test_a_read_made_before_a_send_is_never_its_read_back(s):
@@ -107,7 +112,7 @@ def test_a_read_made_before_a_send_is_never_its_read_back(s):
     status, r = _relay(s, x)
     assert status == 200 and r["next"] and r["id"] != x["id"]
     after = order[order.index("exchange") + 1:]
-    assert sorted(after) == sorted(FACTS)
+    assert sorted(after) == sorted(FACTS - {"activeAssetData"})
 
 
 def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_send(s):
@@ -129,8 +134,9 @@ def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_sen
     s.reads_.clear()
     status, r = _relay(s, x)
     assert (status, r) == (200, {"done": True, "say": None}) and s.hl_.position > 0
-    #: at the fetch (beside the desk's checks, the pause after them), again at the relay, then the read-back
-    assert sorted(s.reads_) == sorted(list(FACTS) * 3 + (["clearinghouseState", "frontendOpenOrders"] + PAUSE) * 2)
+    #: at the fetch (beside the desk's checks, the pause after them), again at the relay, then the read-back — its
+    #: position decides (the read budget)
+    assert sorted(s.reads_) == sorted(list(FACTS) * 2 + FIRST + (["clearinghouseState", "frontendOpenOrders"] + PAUSE) * 2)
 
 
 def test_an_entry_is_never_sent_once_another_market_lost_its_stop_during_the_desk_s_checks(s):
@@ -219,7 +225,7 @@ def test_each_prepare_and_each_relay_says_its_phases_in_one_line(s, caplog):
     prep, served, relay = _timings(caplog)
     assert TIMING.match(prep) and TIMING.match(served) and TIMING.match(relay), (prep, served, relay)
     assert " prepare modify step=modify 200 id " in prep and "read:facts@" in prep and "state.put@" in prep
-    assert "∥4" in prep and all(k in prep for k in FACTS)
+    assert "∥2" in prep and all(k in prep for k in FACTS)
     assert " prepared modify step=modify 200 given " in served and "read:checks@" in served and "state.put@" in served
     assert " relay modify step=modify 200 next " in relay
     for phase in ("recover@", "read:checks@", "exchange@", "read:readback@", "state.put@"):
@@ -259,7 +265,7 @@ def test_the_mid_is_read_from_the_market_s_own_book_never_every_market_s_mids(s)
     s._facts(A, "AVAX")                                          # the markets read once, then kept
     s.reads_.clear()
     f = s._facts(A, "AVAX")
-    assert sorted(s.reads_) == sorted(FACTS) and "allMids" not in s.reads_ and f["mark"] == D("10.55")
+    assert sorted(s.reads_) == FIRST and "allMids" not in s.reads_ and f["mark"] == D("10.55")
 
 
 @pytest.mark.parametrize("side", (0, 1))
@@ -293,10 +299,10 @@ def test_the_markets_are_read_once_a_process_again_for_a_market_they_do_not_name
 
 
 def test_the_markets_read_again_are_read_beside_the_facts(s):
-    barrier, info = threading.Barrier(5, timeout=5), s.hl_.info
+    barrier, info = threading.Barrier(3, timeout=5), s.hl_.info
 
     def together(body):
-        if body["type"] in FACTS | {"meta"}:
+        if body["type"] in {*FIRST, "meta"}:
             barrier.wait()
         return info(body)
     s.hl_.info = together
@@ -325,6 +331,7 @@ def test_a_step_prepared_on_a_read_back_is_read_again_at_its_relay_and_never_sen
     status, r = _relay(s, x)
     assert status == 200 and r["next"] and r["id"] and s.hl_.position == D("1")
     s.hl_.position = D("0.4")                                     # sold elsewhere meanwhile
+    s.clock_.t += RL.STEP_FRESH_MS / 1000 + 0.1                   # its facts read again (`test_orders_read_budget`)
     s.hl_.sent.clear()
     assert _relay(s, r)[0] == 404 and s.hl_.sent == []          # never given to sign: the page asks again
     status, r2 = _prepare(s, "close")

@@ -188,6 +188,36 @@ class SharedPacer(Pacer):
                 fcntl.flock(lock, fcntl.LOCK_UN)
         self.total += w
 
+    def take(self, w: int, ceiling: int) -> "float | None":
+        """WRITTEN ONLY WITHIN `ceiling` (the gestures' read budget, `orders.budget`): `w` written in the shared minute
+        and the ledger when the minute's sum stays within `ceiling` — None —, else nothing written and the seconds until
+        enough of the minute has passed for it. Never yields to a priority: a gesture's turn is its budget's."""
+        with open(self.folder / "window.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                now = self.clock()
+                try:
+                    spends = [s for s in json.loads(self.window.read_text()) if s[0] > now - 60]
+                except (OSError, ValueError):
+                    spends = []
+                over = sum(s[1] for s in spends) + w - ceiling
+                for at, x in spends if over > 0 else ():
+                    over -= x
+                    if over <= 0:
+                        return max(at + 60 - now, 0.05)
+                if over > 0:
+                    return 60.0
+                spends.append([now, w])
+                tmp = self.window.with_name(f"window.json.{os.getpid()}.tmp")
+                tmp.write_text(json.dumps(spends))
+                os.replace(tmp, self.window)
+                with open(self.folder / f"reads-{time.strftime('%Y-%m-%d', time.gmtime(now))}.jsonl", "a") as ledger:
+                    ledger.write(json.dumps({"t": round(now, 3), "w": w, "who": self.who}) + "\n")
+                self.total += w
+                return None
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
     def spend(self, w: int) -> None:
         while True:
             wait = self._try(w)

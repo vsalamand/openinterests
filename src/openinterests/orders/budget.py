@@ -1,0 +1,138 @@
+"""THE MACHINE'S ONE READ BUDGET — beta Mainnet mandate §4.3: « les sorties et les protections passent avant les
+entrées ; à saturation une entrée est refusée et dite, jamais une fermeture ». The simulated load of 2026-11-20 (L1): at
+Hyperliquid's 1 200 a minute for the VPS's address, the relay's reads were counted nowhere — the hourly pass never saw
+the gestures, nor the gestures the pass — and once the minute was full every gesture failed, closes included.
+
+Every Hyperliquid request the service sends for signed trading — a gesture's reads and actions, a ticket's, a view's —
+is written at Hyperliquid's documented weight in the machine's shared minute, the one the hourly pass, the captures and
+the editor already spend from (`candles.SharedPacer`, `<root>/reads/`). Three kinds:
+
+- AN EXIT OR A PROTECTION (`urgent`: a close, a stop set or moved, a Target moved, a cancel, a reduce, what a sequence
+  placed removed, the read-back of any action sent): may use the whole minute — full, it waits for room at most
+  EXIT_WAIT_S, then is read anyway: never refused by us, only Hyperliquid may refuse it.
+- AN ENTRY OR A TICKET (`low`): refused once the minute would pass MINUTE - RESERVE — nothing read, nothing sent —,
+  `Busy`, said « Busy — try again in N s ».
+- ANYTHING ELSE (a page's view, a display read kept warm): counted, never waited for, never refused.
+
+THE RESERVE (measured by `scripts/load/charge.py`'s `weights` scene, 2026-11-20, after this lot): a close costs 29, a
+stop moved 49, a « Place order » 423 and its ticket 232. RESERVE = 400 leaves the exits at least eight stops moved or
+thirteen closes in any minute whatever the entries, tickets and pass did; the entries and tickets share the other 800
+with the hourly pass (itself paced under 600)."""
+from __future__ import annotations
+
+import contextlib
+import contextvars
+import math
+import time
+from pathlib import Path
+
+#: HYPERLIQUID'S MINUTE FOR ONE ADDRESS, and its documented weights (« Rate limits and user limits », read 2026-11-20):
+#: these 2, `userRole` 60, every other info request 20; these add one per 20 items returned, candles one per 60; an
+#: action 1 + one per 40 orders
+MINUTE, RESERVE, EXIT_WAIT_S = 1200, 400, 10.0
+LIGHT = frozenset(("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotClearinghouseState", "exchangeStatus"))
+PER_20 = frozenset(("recentTrades", "historicalOrders", "userFills", "userFillsByTime", "fundingHistory", "userFunding",
+                    "nonUserFundingUpdates", "twapHistory", "userTwapSliceFills", "userTwapSliceFillsByTime"))
+#: WHAT IS READ FOR AN ENTRY OR A TICKET, set by its route or its gesture: refused at the reserve — and this much more
+#: room kept (an entry's first read admitted only with room for the rest of it); None, not an entry's
+_LOW: "contextvars.ContextVar[int | None]" = contextvars.ContextVar("openinterests_read_low", default=None)
+
+
+class Busy(OSError):
+    """THE MINUTE FULL FOR AN ENTRY OR A TICKET: nothing read, nothing sent — an `OSError`, so that any path that does not
+    say it treats it as a read refused (unread is never a check passed)."""
+
+    def __init__(self, seconds: float):
+        self.seconds = max(1, math.ceil(seconds))
+        super().__init__(f"Busy — try again in {self.seconds} s")
+
+
+def weight(body: dict) -> int:
+    kind = body.get("type")
+    return 2 if kind in LIGHT else 60 if kind == "userRole" else 20
+
+
+def extra(body: dict, answer) -> int:
+    """What an answer adds to its request's weight: one per 20 items of these kinds, candles one per 60."""
+    if not isinstance(answer, list):
+        return 0
+    kind = body.get("type")
+    return math.ceil(len(answer) / 20) if kind in PER_20 else math.ceil(len(answer) / 60) \
+        if kind == "candleSnapshot" else 0
+
+
+def entering() -> bool:
+    """Within an entry's or a ticket's reads (`low`)."""
+    return _LOW.get() is not None
+
+
+@contextlib.contextmanager
+def low(on: bool = True, room: int = 0):
+    """The reads within are an entry's or a ticket's (`on`): refused at the reserve, `room` more kept."""
+    token = _LOW.set(room if on else None)
+    try:
+        yield
+    finally:
+        _LOW.reset(token)
+
+
+class Budget:
+    """The shared minute of `root` (`<root>/reads/`), as the gestures spend it."""
+
+    def __init__(self, root, *, clock=time.time, sleep=time.sleep, who: str = "orders"):
+        self.folder, self.who, self.clock = Path(root) / "reads", who, clock
+        self.sleep, self.minute, self.reserve, self._pacer = sleep, MINUTE, RESERVE, None
+
+    @property
+    def pacer(self):
+        if self._pacer is None:
+            from openinterests.research.momentum_breakout.candles import SharedPacer
+            self._pacer = SharedPacer(self.folder, self.who, clock=self.clock, sleep=self.sleep)
+        return self._pacer
+
+    def charge(self, bodies, *, urgent: bool = False) -> None:
+        """THE REQUESTS ABOUT TO BE SENT, written at once — all, or none and `Busy` for an entry's or a ticket's."""
+        w = sum(weight(b) for b in bodies)
+        if not w:
+            return
+        room = _LOW.get()
+        if not urgent and room is not None:
+            wait = self.pacer.take(w, self.minute - self.reserve - room)
+            if wait is not None:
+                raise Busy(wait)
+            return
+        try:
+            waited = 0.0
+            while urgent and waited < EXIT_WAIT_S:
+                wait = self.pacer.take(w, self.minute)
+                if wait is None:
+                    return
+                wait = min(wait, EXIT_WAIT_S - waited, 1.0)
+                self.sleep(wait)
+                waited += wait
+        except OSError:
+            pass                                        # an exit's or a page's read never fails on its count
+        self.count(w)
+
+    def count(self, w: int) -> None:
+        """Counted, never waited for, never refused — a count that cannot be written is logged, the read made."""
+        try:
+            if w:
+                self.pacer.take(w, 1 << 62)
+        except OSError:
+            import logging
+            logging.getLogger(__name__).warning("a read not counted", exc_info=True)
+
+    def answered(self, body: dict, answer) -> None:
+        self.count(extra(body, answer))
+
+    def reader(self, read):
+        """`read` (`body → answer`), each request written before it is sent: a page's counted, a ticket's refused at the
+        reserve (`low`)."""
+        def charged(body):
+            self.charge([body])
+            got = read(body)
+            self.answered(body, got)
+            return got
+        charged.budget = self
+        return charged

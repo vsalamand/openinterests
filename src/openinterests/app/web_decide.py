@@ -4124,9 +4124,13 @@ def _handler(desk: Desk):
                 desk.prime_display(body.get("coin") if isinstance(body.get("coin"), str) else None)
                 #: A READ FAILED IS ANSWERED, NEVER A CONNECTION CLOSED WITHOUT ONE (the simulated load, 2026-11-20:
                 #: Hyperliquid's 429 escaped this handler) — said as an asset's view says it (`_view`)
+                from openinterests.orders import budget
                 try:
-                    with desk.service._verrou:
+                    #: A TICKET, READ AS AN ENTRY (`orders.budget`): refused at the exits' reserve, said
+                    with desk.service._verrou, budget.low():
                         return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
+                except budget.Busy as busy:
+                    return self._send(503, {"ok": False, "say": str(busy)})
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web prepare %s", body.get("coin"))
                     return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
@@ -4174,6 +4178,11 @@ def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
         if net:
             desk.trading = relay.Trading(desk.service._momentum, net=net, signer=signer.origin(), hl=relay.Hyperliquid(net),
                                          desk=desk)
+    reader = getattr(desk.service, "_reader", None)
+    if getattr(desk, "trading", None) is not None and reader is not None and not hasattr(reader, "budget"):
+        #: THE DESK'S READS IN THE MACHINE'S ONE READ BUDGET (`orders.budget`): a view's counted, a ticket's refused at its
+        #: reserve
+        desk.service._reader = desk.trading.budget.reader(reader)
     #: A DISPLAY READ SHOWN AT ONCE UP TO 60 S, READ AGAIN ON THE WEB'S THREADS (Vincent, 2026-11-17)
     desk.service.spawn = desk._background
     desk.service.warm_lock = threading.Lock()                      # ONE WARM READ PER ANSWER, WARM_JOBS AT MOST

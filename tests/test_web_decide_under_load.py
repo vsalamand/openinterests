@@ -70,3 +70,22 @@ def test_a_preparation_whose_read_fails_is_answered(desk_scene, monkeypatch):
     status, text = _call(s.port, POST, W.PREPARE_PATH, cookie=s.cookies["A"], body={"coin": "COINA",
                                                                                      "changes": {"kind": "market"}})
     assert status == 500 and json.loads(text) == {"say": "State unreadable (OSError)."}
+
+
+def test_a_ticket_past_the_exits_reserve_is_refused_and_said(desk_scene, monkeypatch):
+    """§4.3, the read budget (`orders.budget`; the simulated load, L1: 25 tickets filled the minute alone): a ticket's
+    reads are an entry's — the minute at the exits' reserve, refused before any read, said."""
+    from openinterests.orders import budget as B
+    from openinterests.research.momentum_breakout import candles as cd
+    s = desk_scene
+    monkeypatch.setenv(R.MODE_ENV, R.SESSION)
+    monkeypatch.setenv(R.NO_TRADER_ENV, "1")
+    desk, read = s.tn.sc.service.web, []
+    monkeypatch.setattr(desk.service, "_reader", desk.trading.budget.reader(lambda body: read.append(body) or {}))
+    ticket = {"type": "userAbstraction", "user": "0x" + "a1" * 20}           # what the ticket reads of the account
+    monkeypatch.setattr(desk, "prepare", lambda coin, changes: desk.service._reader(ticket))
+    cd.pacer_for(s.base, "markets-facts", clock=desk.trading.clock).take(B.MINUTE - B.RESERVE, 1 << 62)
+    status, text = _call(s.port, POST, W.PREPARE_PATH, cookie=s.cookies["A"], body={"coin": "COINA",
+                                                                                     "changes": {"kind": "market"}})
+    got = json.loads(text)
+    assert status == 503 and got["ok"] is False and got["say"].startswith("Busy — try again in ") and ticket not in read

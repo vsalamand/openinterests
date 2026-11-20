@@ -325,7 +325,10 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
     """`(the sequence, what is said)` once its step's action was relayed — `got` its orders' outcomes, None when unread
     (then `f` was read past the action's expiry); the sequence None when it has ended."""
     step, c, kind = seq["step"], seq["cloids"], seq["kind"]
-    ours = {o.get("cloid") for o in f["listed"].values()}
+    if step in (PROTECT, ENTRY):
+        #: THE ORDERS LISTED, read only for the steps they decide (the read budget, `orders.budget`): an immediate entry is
+        #: decided by its position
+        ours = {o.get("cloid") for o in f["listed"].values()} if step == PROTECT or seq.get("gtc") else set()
     if step == LEVERAGE:
         return (dict(seq, step=PROTECT), None) if f["leverage"] == (int(seq["leverage"]), False) else (None, NOT_PLACED)
     if step == PROTECT:

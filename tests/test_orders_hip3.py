@@ -127,7 +127,7 @@ def _on_its_dex(s) -> None:
 
 def test_its_id_is_its_dex_s_offset_and_its_index_its_facts_read_on_its_dex(s):
     f = s._facts(A, COIN)
-    assert (f["asset"], f["szd"], f["top"], f["leverage"]) == (ASSET, 2, 3, (3, False))
+    assert (f["asset"], f["szd"], f["top"], f["leverage"], f["listed"]) == (ASSET, 2, 3, (3, False), {})
     assert {"type": "meta", "dex": DEX} in s.hl_.reads and {"type": "perpDexs"} in s.hl_.reads
     assert {"type": "clearinghouseState", "user": A, "dex": DEX} in s.hl_.reads
     assert {"type": "frontendOpenOrders", "user": A, "dex": DEX} in s.hl_.reads
@@ -266,9 +266,8 @@ def test_a_dex_whose_collateral_is_not_usdc_is_not_entered_its_exits_stay(s):
 def test_a_view_of_a_builder_s_position_keeps_the_read_back_of_its_dex(s):
     """THE VIEW ASKED RIGHT AFTER A GESTURE (`reading`): the account's state and orders the relay read back ON ITS DEX."""
     assert play(s, "enter") == (200, {"done": True, "say": None})
-    kept = s._kept[A][1]
-    assert sorted(kept) == sorted(RL.json.dumps(b, sort_keys=True) for b in (
-        {"type": "clearinghouseState", "user": A, "dex": DEX}, {"type": "frontendOpenOrders", "user": A, "dex": DEX}))
+    kept = s._kept[A][1]                                            # its orders not read back: its position decides
+    assert sorted(kept) == [RL.json.dumps({"type": "clearinghouseState", "user": A, "dex": DEX}, sort_keys=True)]
 
 
 def test_one_name_one_dex():

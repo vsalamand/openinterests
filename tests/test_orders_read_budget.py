@@ -1,0 +1,211 @@
+"""THE MACHINE'S ONE READ BUDGET (beta Mainnet mandate §4.3: « les sorties et les protections passent avant les entrées ; à
+saturation une entrée est refusée et dite, jamais une fermeture »). The simulated load of 2026-11-20 (L1, L3): the
+relay's reads were counted nowhere — a close cost 177 units of Hyperliquid's 1 200 a minute, an entry 503 — and once the
+minute was full every gesture failed, closes included; an answer lost cost a close the action's whole 25 s.
+
+Every request a gesture sends is written in the machine's shared minute (`<root>/reads/`, the hourly pass's); an exit is
+never refused by it, an entry is refused before the exits' reserve and said; a close reads its position and book once a
+step, its orders only when flat; an answer lost is read back by the order's cloid."""
+from __future__ import annotations
+
+import json
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.orders import budget as B, relay as RL
+from openinterests.research.momentum_breakout import candles as cd
+from tests.test_orders_relay import A, call, fetch, sign, t  # noqa: F401 — the fixture
+from tests.test_orders_sequences import Desk, own, run, step  # noqa: F401
+
+#: HYPERLIQUID'S DOCUMENTED WEIGHTS (« Rate limits and user limits », read 2026-11-20), written here by hand
+DOC = {"clearinghouseState": 2, "l2Book": 2, "orderStatus": 2, "spotClearinghouseState": 2, "frontendOpenOrders": 20,
+       "activeAssetData": 20, "meta": 20, "userFillsByTime": 20, "userFunding": 20, "userAbstraction": 20}
+CLOSE = {"coin": "AVAX", "gesture": "close", "gid": "e" * 32}
+ENTER = {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32, "price": None}
+
+
+@pytest.fixture
+def s(t):  # noqa: F811
+    """A signed account at Hyperliquid's real minute, every read it sends kept (its type)."""
+    t.desk = Desk()
+    from tests.test_orders_relay import enable
+    enable(t)
+    t.universe("AVAX")                                      # its markets read once a process, an hour
+    t.hl_.sent.clear()
+    (t.root / "reads" / "window.json").unlink()             # what enabling it read and sent, gone from the minute
+    t.budget.minute = B.MINUTE
+    t.budget.sleep = lambda dt: setattr(t.clock_, "t", t.clock_.t + dt)     # a wait for room is the clock's
+    reads, info = [], t.hl_.info
+
+    def kept(body):
+        reads.append(body["type"])
+        return info(body)
+    t.hl_.info, t.reads_ = kept, reads
+    return t
+
+
+def window(s) -> int:
+    path = s.root / "reads" / "window.json"
+    return sum(x[1] for x in json.loads(path.read_text()) if x[0] > s.clock_() - 60) if path.exists() else 0
+
+
+def spend(s, w) -> None:
+    """The hourly pass's reads, in the same minute (`scripts/machine/markets_facts.py`)."""
+    cd.pacer_for(s.root, "markets-facts", clock=s.clock_).take(w, 1 << 62)
+
+
+def holding(s, size="2") -> None:
+    s.hl_.position, s.hl_.entry = D(size), D("10.5")
+
+
+def test_every_request_of_a_gesture_is_written_in_the_machine_s_one_minute(s):
+    """L1: the relay's reads counted nowhere — the pass never saw the gestures. Each read at its documented weight, each
+    action 1, in the minute the pass spends from."""
+    holding(s)
+    spend(s, 100)
+    assert run(s, "close") == (200, {"done": True, "say": "Closed"})
+    assert window(s) == 100 + sum(DOC[k] for k in s.reads_) + len(s.hl_.sent)
+
+
+def test_a_close_reads_its_position_and_book_once_a_step_its_orders_only_flat_never_its_leverage(s):
+    """L1, the measure of 2026-11-20: a close read its four facts at its press, its signer's fetch, its relay and its
+    read-back — 177 units. Its position and book read once for its step (a reduce-only order: never more sold than what
+    is held), its orders once flat (what the close removes), its leverage never: 29."""
+    holding(s)
+    assert run(s, "close") == (200, {"done": True, "say": "Closed"})
+    assert sorted(s.reads_) == sorted(["clearinghouseState", "l2Book"] * 2 + ["frontendOpenOrders"])
+    assert window(s) == 29 and s.hl_.sent[0]["action"]["orders"][0]["r"] is True
+
+
+@pytest.mark.parametrize("case", ("a send of the account", "past its bound"))
+def test_a_close_s_step_read_once_is_read_again_after_a_send_or_past_its_bound(s, case):
+    """Its facts serve its signer's fetch and its relay within STEP_FRESH_MS only, never across a send of the account
+    — then read again (a close no longer due then never given: `test_orders_security`, I1)."""
+    holding(s)
+    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
+    s.reads_.clear()
+    if case == "a send of the account":
+        s._exchange({"action": {"type": "noop"}}, A)
+    else:
+        s.clock_.t += RL.STEP_FRESH_MS / 1000 + 0.1
+    assert fetch(s, x["id"])[0] == 200 and sorted(s.reads_) == ["clearinghouseState", "l2Book"]
+
+
+def test_within_its_bound_a_close_stale_sells_only_what_is_held(s):
+    """The bound's price (`STEP_FRESH_MS`): sold elsewhere between its preparation and its relay, the close as prepared
+    is sent — reduce-only, Hyperliquid sells what is held, never more: flat, never short; « Closed » once read back."""
+    holding(s)
+    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
+    assert fetch(s, x["id"])[0] == 200
+    s.hl_.position = D("0.4")                               # sold elsewhere
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert r == {"done": True, "say": "Closed"} and s.hl_.position == 0 and len(s.hl_.sent) == 1
+
+
+def test_an_entry_past_the_exits_reserve_is_refused_and_said_nothing_read_nothing_sent(s):
+    """§4.3: at saturation an entry is refused and said. The minute at its line (MINUTE - RESERVE, less the room an
+    entry needs, `ENTRY_REST`): « Place order » refused at once, its wait said, nothing read, nothing begun."""
+    spend(s, B.MINUTE - B.RESERVE - RL.ENTRY_REST)
+    status, out = call(s, RL.PREPARE_PATH, ENTER)[:2]
+    assert status == 409 and out["say"].startswith("Busy — try again in ") and out["say"].endswith(" s")
+    assert 1 <= int(out["say"].split()[-2]) <= 60
+    assert s.reads_ == [] and s.hl_.sent == [] and own(s).sequence() is None
+
+
+def test_a_close_at_the_full_minute_is_never_refused_by_the_budget(s):
+    """« jamais une fermeture »: the minute full to Hyperliquid's 1 200 — the close waits for room (the clock's), at most
+    EXIT_WAIT_S, and goes; never refused by us."""
+    holding(s)
+    spend(s, B.MINUTE)
+    t0 = s.clock_.t
+    assert run(s, "close") == (200, {"done": True, "say": "Closed"}) and s.hl_.position == 0
+    assert s.clock_.t - t0 <= B.EXIT_WAIT_S * 4 + 1
+
+
+def test_a_close_whose_minute_never_frees_is_sent_anyway(s):
+    """Its wait bounded: the minute still full after EXIT_WAIT_S (a clock that does not move), read and sent anyway —
+    only Hyperliquid may refuse it."""
+    holding(s)
+    spend(s, B.MINUTE)
+    waits = []
+    s.budget.sleep = waits.append
+    assert run(s, "close") == (200, {"done": True, "say": "Closed"})
+    assert 0 < sum(waits) <= B.EXIT_WAIT_S * 3 + 1e-9
+
+
+def test_an_entry_refused_at_its_checks_removes_what_it_placed_and_says_the_minute(s):
+    """Begun, its protections resting, the minute full when its entry's checks are read: nothing sent, what it placed
+    removed — the removal an exit's, never refused —, the wait said."""
+    step(s, "enter"), step(s, "enter")                       # the leverage, the protections
+    assert len(s.hl_.resting) == 2
+    x = call(s, RL.PREPARE_PATH, ENTER)[1]
+    spend(s, B.MINUTE - B.RESERVE)
+    assert fetch(s, x["id"])[0] == 404                       # its checks refused: never given to sign
+    status, out = run(s, "enter", gid="c" * 32)
+    assert status == 200 and out["say"].startswith("Busy — try again in ")
+    assert s.hl_.position == 0 and s.hl_.resting == {} and [p["action"]["type"] for p in s.hl_.sent][-1] == "cancel"
+
+
+def _lost_but_known(s) -> None:
+    """The close's answer lost (`lose`), the order known to Hyperliquid by its cloid (`orderStatus`)."""
+    s.hl_.lose, s.hl_.status = {"order"}, {}
+    real = s.hl_.exchange
+
+    def known(payload):
+        for w in payload["action"].get("orders") or ():
+            s.hl_.status[w.get("c")] = {"status": "order", "order": {"order": {"cloid": w.get("c")}, "status": "filled"}}
+        return real(payload)
+    s.hl_.exchange = known
+
+
+def test_a_close_whose_answer_is_lost_is_decided_at_once_by_its_cloid(s):
+    """L3: an answer lost made a close wait its action's 25 s. Its order known by its cloid (2 units): it landed, nothing
+    of it can land later — decided now on the position read back."""
+    holding(s)
+    _lost_but_known(s)
+    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
+    assert fetch(s, x["id"])[0] == 200
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert r == {"done": True, "say": "Closed"} and s.reads_.count("orderStatus") == 1
+
+
+def test_a_close_lost_and_filled_in_part_is_never_said_closed_and_closes_the_rest(s):
+    """Known by its cloid, filled in part: never « Closed » on a guess — the next close prepared for what is held."""
+    holding(s)
+    _lost_but_known(s)
+    s.hl_.fill = D("1")
+    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
+    assert fetch(s, x["id"])[0] == 200
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert r.get("next") and r.get("id") and s.hl_.position == 1 and not r.get("done")
+    assert own(s).sequence()["step"] == "close"
+
+
+def test_a_close_lost_and_unknown_by_its_cloid_waits_for_its_expiry(s):
+    """« unknownOid »: not landed yet, or never — nothing decided, its expiry waited for, then read (never said done)."""
+    holding(s)
+    s.hl_.lose = {"order"}
+    x = call(s, RL.PREPARE_PATH, CLOSE)[1]
+    assert fetch(s, x["id"])[0] == 200
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert r["next"] and 0 < r["wait"] <= 26_000 and "done" not in r
+    s.clock_.t += 27
+    assert run(s, "close", gid="e" * 32) == (200, {"done": True, "say": "Closed"})
+
+
+def test_a_ticket_is_read_as_an_entry_and_a_view_counted_never_refused(s):
+    """The desk's reads (`budget.reader`): a ticket's (`low`) refused at the reserve, nothing read; any other counted."""
+    seen = []
+    read = s.budget.reader(lambda body: seen.append(body) or {})
+    spend(s, B.MINUTE - B.RESERVE)
+    with B.low(), pytest.raises(B.Busy):
+        read({"type": "l2Book", "coin": "AVAX"})
+    assert seen == []
+    read({"type": "metaAndAssetCtxs"})
+    assert len(seen) == 1 and window(s) == B.MINUTE - B.RESERVE + 20
+
+
+def test_the_weights_are_hyperliquid_s_documented_ones():
+    assert {k: B.weight({"type": k}) for k in DOC} == DOC and B.weight({"type": "userRole"}) == 60
+    assert B.extra({"type": "userFillsByTime"}, [{}] * 41) == 3 and B.extra({"type": "clearinghouseState"}, {}) == 0

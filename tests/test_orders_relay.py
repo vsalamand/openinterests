@@ -176,6 +176,7 @@ def t(tmp_path):
     clock, store = Clock(), S.SessionStore(tmp_path / "s.json")
     hl = Hyperliquid()
     tr = RL.Trading(tmp_path, net="testnet", signer=SIGNER, hl=hl, clock=clock)
+    tr.budget.minute = 10 ** 9                          # the double's minute is not Hyperliquid's: `test_orders_read_budget`
     tr.typed_signed, tr.l1_signed = {}, {}
     tr._recover_typed = lambda typed, sig: tr.typed_signed[(repr(typed), sig["r"])]
     tr._recover_l1 = lambda p, sig: tr.l1_signed[(p["nonce"], sig["r"])]
