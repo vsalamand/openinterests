@@ -257,6 +257,15 @@ def test_an_entry_s_read_is_admitted_with_room_for_the_most_its_answer_adds(s):
     assert window(s) == B.MINUTE - B.RESERVE - 48
 
 
+def test_a_read_failed_keeps_its_hold(s):
+    """Codex adversarial review of 748fe5c2: an answer lost after Hyperliquid weighed it — its hold given back, the minute
+    read 100 less than spent. Failed, a read keeps what it held until it leaves the minute."""
+    s.hl_.info = lambda body: (_ for _ in ()).throw(OSError("answer lost"))
+    with B.low(), pytest.raises(OSError):
+        s._read([{"type": "userFillsByTime", "user": A, "startTime": 0}])()
+    assert window(s) == 120
+
+
 def test_a_hold_given_back_leaves_the_minute_with_its_hold(s):
     """Codex adversarial review of 95ac611b: a hold given back a second after it was written, as a credit of its own,
     outlived it by that second — the minute read 800 where 900 had been admitted. Given back under its own instant."""

@@ -101,7 +101,7 @@ class Budget:
         """THE REQUESTS ABOUT TO BE SENT, written at once — all, or none and `Busy` for an entry's or a ticket's, each of
         these written with the most its answer may add (Codex adversarial reviews of d23f1241 and c7993c26: admitted at
         its base weight, or that most only checked, an entry's fills — two at once — passed the line): what each holds,
-        given back to `answered` (or on its failure) once its answer is counted."""
+        given back to `answered` once its answer is counted — never on a failure, its answer perhaps weighed."""
         held = [MOST.get(b.get("type"), 100 if b.get("type") in PER_20 else 0) if not urgent and _LOW.get() is not None
                 else 0 for b in bodies]
         at = self.spend(sum(weight(b) for b in bodies) + sum(held), urgent=urgent)
@@ -166,11 +166,7 @@ class Budget:
         reserve (`low`)."""
         def charged(body):
             held = self.charge([body])[0]
-            try:
-                got = read(body)
-            except BaseException:
-                self.give_back(held)
-                raise
+            got = read(body)                            # failed, its hold kept: its answer may have been weighed
             self.answered(body, got, held)
             return got
         charged.budget = self

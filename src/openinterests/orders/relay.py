@@ -398,11 +398,9 @@ class Trading:
 
     def _info_timed(self, body: dict, held=None) -> tuple:
         start = time.perf_counter()
-        try:
-            got = self.hl.info(body)
-        except BaseException:
-            self.budget.give_back(held)                 # what it held for its answer given back (`budget.charge`)
-            raise
+        #: A READ FAILED KEEPS WHAT IT HELD (Codex adversarial review of 748fe5c2: an answer lost may have been weighed by
+        #: Hyperliquid in full)
+        got = self.hl.info(body)
         took = time.perf_counter() - start
         self.budget.answered(body, got, held)
         return got, took
