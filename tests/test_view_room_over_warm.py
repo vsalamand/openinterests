@@ -104,14 +104,64 @@ def test_the_page_asks_its_view_again_after_the_wait_and_fills_its_ticket(tmp_pa
             #: ASKED AGAIN AFTER THE WAIT SAID, NOT SOONER (the former 1.5 s tries, or 2 s once filled), AND STILL ASKED
             gaps = [b_ - a for a, b_ in zip(asked[:4], asked[1:4])]
             assert len(asked) >= 4 and all(g >= 2.8 for g in gaps), gaps
-            #: ONE WAIT AT A TIME: any trigger meanwhile asks nothing (Codex adversarial review of 43af1586)
-            n = len(asked)
-            p.route(re.compile(r".*/api/asset/view\?.*"), lambda r: (asked.append(time.monotonic()), r.fulfill(
-                status=503, content_type="application/json", body=json.dumps({"say": "Busy — try again in 5 s",
-                                                                              "wait": 5})))[1])
-            p.evaluate("window.dispatchEvent(new Event('focus'))")
-            p.wait_for_timeout(12000)
-            assert len(asked) - n <= 4, len(asked) - n           # at most one ask every 5 s, never one a trigger
+            b.close()
+    finally:
+        srv.server.shutdown()
+
+
+def _page_after_fill(pw, srv, answer):
+    """The trader's asset page filled, then every view answered `answer` — the asks counted."""
+    import os
+    import time
+    b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
+    p = b.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url(), wait_until="domcontentloaded")
+    p.wait_for_function("document.querySelector('.dside.oi-view[aria-busy]') === null", timeout=15000)
+    p.wait_for_timeout(1500)
+    asked = []
+    p.route(re.compile(r".*/api/asset/view\?.*"), lambda r: (asked.append(time.monotonic()), r.fulfill(**answer))[1])
+    return b, p, asked
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_one_wait_at_a_time_no_trigger_asks_the_view_meanwhile(tmp_path, sdk_types):
+    """Codex adversarial review of 43af1586: each refusal its own timer, the page's other triggers asking meanwhile. A
+    re-quote every 10 s (`data-requote`) during a 30 s wait asks nothing."""
+    from tests.test_asset_page import Served, scene
+    pw_ = pytest.importorskip("playwright.sync_api")
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    try:
+        with pw_.sync_playwright() as pw:
+            b, p, asked = _page_after_fill(pw, srv, {"status": 503, "content_type": "application/json",
+                                                     "body": json.dumps({"say": "Busy — try again in 30 s",
+                                                                         "wait": 30})})
+            p.evaluate("document.getElementById('oiprep').dataset.requote = '1'")
+            p.wait_for_timeout(26000)                    # re-quotes at ≈ 10, 20 s: the first refused, the next held
+            assert len(asked) == 1, len(asked)
+            b.close()
+    finally:
+        srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_503_that_is_not_the_desk_s_busy_is_a_failure_never_a_wait(tmp_path, sdk_types):
+    """Codex adversarial review of 43af1586: only the desk's own « Busy » opens an unbounded wait — a proxy's 503 is a
+    failure, asked again at the failures' pace."""
+    from tests.test_asset_page import Served, scene
+    pw_ = pytest.importorskip("playwright.sync_api")
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    try:
+        with pw_.sync_playwright() as pw:
+            b, p, asked = _page_after_fill(pw, srv, {"status": 503, "content_type": "application/json",
+                                                     "body": json.dumps({"say": "Service Unavailable"})})
+            p.evaluate("document.getElementById('oiprep').dataset.requote = '1'")
+            p.wait_for_timeout(16000)
+            assert 1 <= len(asked) <= 8, len(asked)      # its failures' pace (2 s), never a loop
             b.close()
     finally:
         srv.server.shutdown()
