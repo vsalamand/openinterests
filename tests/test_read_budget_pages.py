@@ -222,3 +222,27 @@ def test_the_stops_after_read_orders_only_where_a_position_is_held(tmp_path, mon
             break
         asked += [[b, s.hl.info(b)] for b in out["reads"]]
     assert not [b for b, _ in asked if b["type"] == "frontendOpenOrders" and b.get("dex")]   # flat on xyz: never its orders
+
+
+def test_what_a_page_gives_is_kept_only_as_asked_bounded_and_aged_per_read(tmp_path, monkeypatch, sdk_types):
+    """Security review of 12abc8c6 (resource cap): the reads a page gives were kept whole, any key it sent, pruned only
+    once all of an account's were old — a page could grow the service's memory without bound. Kept: only the reads the
+    view used, each aged on its own (GIVEN_MS), at most MAX_SHOWN an account, within GIVEN_BYTES in all."""
+    from openinterests.orders import relay as RL
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    _as_b(s, s.desk.prepare, "AVAX", TICKET)
+    _view, reads = _browser(s)
+    junk = [[{"type": "userFillsByTime", "user": ACCOUNT, "startTime": n}, [{"x": "y" * 1000}]] for n in range(40)]
+    _as_b(s, s.desk.shown_view, "AVAX", reads=reads + junk[:RL.MAX_SHOWN - len(reads)])
+    kept = s.desk.trading._given[ACCOUNT]
+    assert all('"startTime": ' not in k or k in {RL.json.dumps(b, sort_keys=True) for b, _ in reads} for k in kept)
+    assert len(kept) <= len(reads)
+    s.tn.sc.t += RL.GIVEN_MS / 1000 + 1
+    _browser(s)
+    assert all(s.desk.trading._ms() - row[0] <= RL.GIVEN_MS for row in s.desk.trading._given[ACCOUNT].values())
+    #: IN ALL, NEVER PAST GIVEN_BYTES: the oldest dropped first
+    tr = s.desk.trading
+    for n in range(200):
+        tr._keep_given(f"0x{n:040x}", {f'{{"n": {n}}}': [{"x": "y" * 100_000}]})
+    assert sum(len(RL.json.dumps(row[1])) for rows in tr._given.values() for row in rows.values()) <= RL.GIVEN_BYTES

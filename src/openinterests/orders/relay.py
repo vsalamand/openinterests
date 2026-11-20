@@ -77,6 +77,9 @@ HOT_S = 10.0
 #: A PAGE'S READS OF ITS ACCOUNT, DRAWN AGAIN FOR ITS TICKET AFTER A CHANGE (`Trading.given`): as old as its view's own
 #: refresh at most — a display; the press reads Hyperliquid itself
 GIVEN_MS = 60_000
+#: WHAT IS KEPT OF THEM, BOUNDED (security review of 12abc8c6, resource cap): a read kept at most this large, all of them
+#: within this many bytes — the oldest dropped first
+GIVEN_ONE_BYTES, GIVEN_BYTES = 1_000_000, 16_000_000
 #: A GESTURE'S LAST READ-BACK, THE VIEW ASKED RIGHT AFTER IT DRAWN FROM IT (the Testnet rehearsal: 0.8–1.5 s a view after
 #: each gesture) — this long at most, never across another send of the account (`reading`)
 KEPT_MS = 3_000
@@ -368,17 +371,32 @@ class Trading:
             given[json.dumps(pair[0], sort_keys=True)] = pair[1]
         outer = getattr(self._tl, "shown", None)
         self._tl.shown = got = {"account": account, "given": given, "wanted": [], "used": [], "fill": fill,
-                                "kept": kept or {}, "once": set(once)}
+                                "kept": kept or {}, "once": set(once), "took": set()}
         try:
             yield got
-            if given and not fill:
-                with self._lock:
-                    now = self._ms()
-                    for a in [a for a, rows in self._given.items() if all(now - at > GIVEN_MS for at, _v in rows.values())]:
-                        del self._given[a]
-                    self._given.setdefault(account, {}).update((k, (now, v)) for k, v in given.items())
+            if not fill:
+                #: ONLY WHAT THE VIEW TOOK OF THEM (security review of 12abc8c6): never a body the page sent unasked
+                self._keep_given(account, {k: given[k] for k in got["took"] if k in given})
         finally:
             self._tl.shown = outer
+
+    def _keep_given(self, account: str, rows: dict) -> None:
+        """`rows` kept for `account`, each aged on its own: past GIVEN_MS dropped, every account's; at most MAX_SHOWN an
+        account, none larger than GIVEN_ONE_BYTES, GIVEN_BYTES in all — the oldest dropped first."""
+        now = self._ms()
+        sized = {k: (now, v, len(json.dumps(v))) for k, v in rows.items()}
+        with self._lock:
+            mine = self._given.setdefault(account, {})
+            mine.update((k, row) for k, row in sized.items() if row[2] <= GIVEN_ONE_BYTES)
+            every = sorted(((row[0], a, k) for a, kept in self._given.items() for k, row in kept.items()), reverse=True)
+            total, mine_n = 0, {}
+            for at, a, k in every:                      # newest first: what passes a bound, and anything older, dropped
+                total += self._given[a][k][2]
+                mine_n[a] = mine_n.get(a, 0) + 1
+                if now - at > GIVEN_MS or total > GIVEN_BYTES or mine_n[a] > MAX_SHOWN:
+                    del self._given[a][k]
+            for a in [a for a, kept in self._given.items() if not kept]:
+                del self._given[a]
 
     def given(self, account: str, kind: "str | None" = None) -> dict:
         """WHAT THE ACCOUNT'S PAGE LATELY GAVE OF ITS READS (`shown`), each within GIVEN_MS and no send of it since — `kind`
@@ -388,7 +406,7 @@ class Trading:
         now = self._ms()
         with self._lock:
             rows = dict(self._given.get(account) or {})
-        return {k: v for k, (at, v) in rows.items() if now - at <= GIVEN_MS and (kind is None or f'"type": "{kind}"' in k)}
+        return {k: v for k, (at, v, _n) in rows.items() if now - at <= GIVEN_MS and (kind is None or f'"type": "{kind}"' in k)}
 
     def stale(self, body: dict) -> bool:
         """A read of the request's view served from what its page gave lately (`kept`), not given now."""
@@ -488,6 +506,8 @@ class Trading:
                 if bodies[i] in lost:
                     continue                            # `fill`: read here
                 given = keys[i] in shown["given"]
+                if given:
+                    shown["took"].add(keys[i])
                 if given and bodies[i]["type"] not in shown["once"]:
                     shown["used"] += [bodies[i]] if bodies[i] not in shown["used"] else []
                 if i not in had and i not in same:
@@ -530,6 +550,7 @@ class Trading:
         shown = getattr(self._tl, "shown", None)
         if shown is not None and body.get("user") == shown["account"] and key in shown["given"]:
             shown["used"] += [body] if body not in shown["used"] and body["type"] not in shown["once"] else []
+            shown["took"].add(key)
             return shown["given"][key]
         if shown is not None and body.get("user") == shown["account"] and key in shown["kept"]:
             return shown["kept"][key]
