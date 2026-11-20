@@ -6,7 +6,7 @@
   "rec-trade-page-conditions": "268a532cc5b49220035790f635c4c9f5b4b3a8aece67b4440a070343119f186e",
   "rec-trade-page-thesis-exit": "2c0aaa5697437110c783aa1dec42fe605bcb9551e16e3e971366726dd3e24436",
   "rec-trade-page-time-exit": "a18a94e5db6ef7596f9cde49378d49ac04cb5b014da792663c8b370abb1e3a07",
-  "rec-trade-page": "76408e805e104b6df90bafbc358dfc3fe0c6583c818428656a24fa4f92494a86"
+  "rec-trade-page": "3a0824f481b07809bb9a220b7f9687f733c4464ea13c6282e136045672f532ee"
  },
  "validated": {
   "by": "Vincent",
@@ -542,5 +542,16 @@
   "from": "PR #1414, /index.html → /markets/",
   "head": "79c605ce",
   "status": "validated by Vincent, 2026-11-18"
+ },
+ "settings-in-account-menu": {
+  "at": "2026-11-20",
+  "by": "Vincent",
+  "words": "« Je valide visuellement le déplacement de Settings dans le menu du compte et le retrait des onglets Portfolio sur les captures du commit 2b390f90, à 400 et 1 280 px. »",
+  "pages": [
+   "rec-trade-page"
+  ],
+  "from": "branch ux/settings-in-account-menu, captures in openinterests-reviews 57-beta-mainnet-cadrage/settings-menu (with a session and trading enabled: ea8009c)",
+  "head": "2b390f90",
+  "status": "validated by Vincent, 2026-11-20"
  }
 }
