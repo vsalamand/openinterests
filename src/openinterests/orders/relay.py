@@ -1077,6 +1077,7 @@ class Trading:
             seq, why = self._set_stop(f, coin, quote.get("price"), now)
             if seq is None:
                 return None, why
+            seq = dict(seq, confirmed=[f"{f['position']}", f"{f['entry']}"])
         elif gesture != "enter":
             seq, why = self._manage(account, f, rec, rest, gesture, quote, coin, now)
             if seq is None:
@@ -1173,7 +1174,10 @@ class Trading:
             except ArithmeticError:
                 raise ValueError("shown") from None
             size = sizing.floor_size(abs(held) * D(part), szd)
-            return (S.reduce(coin, abs(held), size, now), "") if size * f["mark"] >= 10 else (None, S.MIN_TEN)
+            if size * f["mark"] < 10:
+                return None, S.MIN_TEN
+            #: WHAT THE PRESS CONFIRMED (Codex adversarial review of 8e90c1ee): a part of the position the page showed
+            return dict(S.reduce(coin, abs(held), size, now), confirmed=[f"{held}", f"{f['entry']}"]), ""
         px = price(long if k == "entry" else not long)
         if px is None:
             return None, "Give a price."
@@ -1190,6 +1194,9 @@ class Trading:
             if why:
                 return None, why[:1].upper() + why[1:]
             seq = S.change(coin, long, [{"role": k, "px": f"{px.normalize():f}", "sz": None}], now, says=S.MOVED[k])
+            if gesture == "move_target":
+                #: WHAT THE PRESS CONFIRMED (Codex adversarial review of 8e90c1ee): the position its Target protects
+                seq = dict(seq, confirmed=[f"{held}", f"{f['entry']}"])
             if gesture == "move_stop":
                 #: WHAT THE PRESS CONFIRMED (O2): the position and its stop — its id, trigger and size
                 oid, o = S.find(f, "stop")
@@ -1390,13 +1397,15 @@ class Trading:
             why = f"{ONE_PER_MARKET} · a position is open on {p['coin']}"
             new, say = S.undo(seq, f, why)
             return why, (new, say or why, f)
-        if p["step"] == S.CLOSE or S.moving_stop(seq):
-            #: A CLOSE, A STOP MOVED: ACTED ON WHAT THE PRESS CONFIRMED ONLY (Vincent's objection to #1445, O2: a position
-            #: closed and opened again elsewhere, a stop moved or cancelled elsewhere, between two reads) — read now, at
-            #: the signer's fetch and again at the relay, only what that decision uses; changed, the gesture ends, said
+        if p["step"] == S.CLOSE or S.moving_stop(seq) or S.on_position(seq):
+            #: EVERY GESTURE ON A POSITION ACTS ON WHAT ITS PRESS CONFIRMED ONLY (Vincent's objection to #1445, O2: a
+            #: position closed and opened again elsewhere, a stop moved or cancelled elsewhere, between two reads; Codex
+            #: adversarial review of 8e90c1ee: « Reduce », « Set stop », « Move target » too) — read now, at the signer's
+            #: fetch and again at the relay, only what that decision uses; changed, the gesture ends, said
             with self._tagged("checks"):
                 why = self._confirmed(account, p, seq)
-            return (why, (None, why, None)) if why in S.CONFIRM_AGAIN else (why, None)
+            if why or p["step"] == S.CLOSE or S.moving_stop(seq):
+                return (why, (None, why, None)) if why in S.CONFIRM_AGAIN else (why, None)
         if not S.fixed(seq):
             #: EVERY STEP READ AGAIN BEFORE IT IS GIVEN (the next one prepared on the previous relay's read-back): what is
             #: held now calls for this very action, else nothing is given — the page asks again, the step that is due
@@ -1438,6 +1447,11 @@ class Trading:
             if not held:
                 return "Changed."
             return "" if held == sized and entry == D(p.get("entry") or entry) else S.POSITION_CHANGED
+        if not S.moving_stop(seq):
+            #: « REDUCE », « SET STOP », « MOVE TARGET »: the position as confirmed, side, size and entry price; then the
+            #: action itself judged on what is held (`S.still`)
+            c = seq["confirmed"]
+            return "" if held == D(c[0]) and entry == D(c[1]) else S.POSITION_CHANGED
         was = seq["stop_was"]
         if held != D(seq["held"]) or entry != D(seq.get("held_entry") or entry):
             return S.POSITION_CHANGED

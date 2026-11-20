@@ -269,6 +269,14 @@ def moving_stop(seq: dict) -> bool:
     return seq["kind"] == "modify" and seq["step"] == MODIFY and "stop_was" in seq
 
 
+def on_position(seq: dict) -> bool:
+    """« Reduce », « Set stop », « Move target », begun with the position their press confirmed (`relay._begin`,
+    `relay._manage`: its signed size and entry price) — THEIR OWN STEP ONLY: what follows it on the read-back (a stop
+    placed on a position closed meanwhile, removed) is never held back by it; a sequence begun before this: not judged."""
+    own = {"reduce": REDUCE, "stop": PROTECT, "modify": MODIFY}.get(seq["kind"])
+    return own is not None and seq["step"] == own and "confirmed" in seq and not seq.get("order")
+
+
 def fixed(seq: dict) -> bool:
     """AN ENTRY'S LEVERAGE, PROTECTIONS AND ENTRY: steps whose action and whose turn nothing read can change (`ready`
     passes them as they are, their action is the sequence's own figures) — the entry's relay reads its own checks."""

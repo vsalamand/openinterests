@@ -378,3 +378,30 @@ def test_a_close_that_found_the_position_flat_never_closes_another_opened_after(
         s.hl_.position, s.hl_.entry = D("3"), D("10.8")      # then opened again elsewhere
     assert call(s, RL.PREPARE_PATH, CLOSE)[:2] == (200, {"done": True, "say": "Position changed - confirm again"})
     assert s.hl_.position == D("3") and s.hl_.sent == []
+
+
+@pytest.mark.parametrize("body", ({"coin": "AVAX", "gesture": "reduce", "gid": "e" * 32, "part": "0.5", "shown": "2"},
+                                  {"coin": "AVAX", "gesture": "stop", "gid": "e" * 32, "price": "10"}),
+                         ids=("reduce", "set_stop"))
+def test_every_gesture_on_a_position_sent_again_after_a_429_is_never_sent_on_a_position_changed_meanwhile(s, body):
+    """Codex adversarial review of 8e90c1ee: the check after a 429 was `still` alone for « Reduce », « Set stop » and
+    « Move target » — the position confirmed now judged before each send, as a close's."""
+    holding(s)
+    real, seen = s.hl_.exchange, []
+
+    def full(payload):
+        seen.append(payload)
+        raise B.RateLimited(1)
+    s.hl_.exchange = full
+
+    def wait(dt):
+        s.clock_.t += dt
+        s.hl_.position = D("3")                             # opened again elsewhere, meanwhile
+    s.sleep = wait
+    x = call(s, RL.PREPARE_PATH, body)[1]
+    assert fetch(s, x["id"])[0] == 200
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert r["wait"] >= 0 and len(seen) == 1                 # never sent again
+    s.hl_.exchange, s.clock_.t = real, s.clock_.t + 27
+    assert call(s, RL.PREPARE_PATH, body)[:2] == (200, {"done": True, "say": "Position changed - confirm again"})
+    assert s.hl_.position == D("3") and s.hl_.sent == []

@@ -166,3 +166,47 @@ def test_an_entry_s_protections_are_read_back_by_their_cloids(t):  # noqa: F811
     r = call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})[1]
     assert r.get("id") and r["step"] == "entry"             # read back resting as the position's: the entry next
     assert sorted(reads) == ["clearinghouseState", "clearinghouseState", "l2Book", "orderStatus", "orderStatus"]
+
+
+#: EVERY GESTURE ON A POSITION, NOT CLOSE AND MOVE STOP ALONE (Codex adversarial review of 8e90c1ee: a long of 2 at 10.5
+#: become 3 at 10.8 elsewhere — the reduce, the stop set and the Target moved still passed `still`, prepared for the
+#: position confirmed): « Reduce » sells a part of what its page showed, « Set stop » and « Move target » protect the
+#: position judged — another one, nothing sent, said in the same words
+REDUCE = {"coin": "AVAX", "gesture": "reduce", "gid": GID, "part": "0.5", "shown": "2"}
+TARGET = {"coin": "AVAX", "gesture": "move_target", "gid": GID, "price": "13"}
+STOP = {"coin": "AVAX", "gesture": "stop", "gid": GID, "price": "10"}
+
+
+@pytest.mark.parametrize("when", WHEN)
+@pytest.mark.parametrize("case", ("closed, then opened again with another size",
+                                  "closed, then opened again on the other side", "at another entry price"))
+@pytest.mark.parametrize("body", (REDUCE, TARGET, STOP), ids=("reduce", "move_target", "set_stop"))
+def test_every_gesture_on_a_position_acts_only_on_the_one_its_press_confirmed(s, body, case, when):
+    held(s)
+    if body is STOP:
+        s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v.get("tpsl") != "sl"}
+    if case == "at another entry price":
+        x = call(s, RL.PREPARE_PATH, body)[1]
+        assert x.get("id"), x
+        if when == WHEN[0]:
+            s.hl_.entry = D("10.8")
+            assert fetch(s, x["id"])[0] == 404
+        else:
+            assert fetch(s, x["id"])[0] == 200
+            s.hl_.entry = D("10.8")
+            assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0
+            s.clock_.t += 27
+        end, sent = call(s, RL.PREPARE_PATH, body)[:2], [p["action"]["type"] for p in s.hl_.sent]
+    else:
+        end, sent = _played(s, body, case, when)
+    assert end == (200, {"done": True, "say": SQ.POSITION_CHANGED}) and sent == []
+
+
+@pytest.mark.parametrize("body", (REDUCE, TARGET, STOP), ids=("reduce", "move_target", "set_stop"))
+def test_every_gesture_on_a_position_unchanged_is_done(s, body):
+    held(s)
+    if body is STOP:
+        s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v.get("tpsl") != "sl"}
+    say = {"reduce": "Reduced", "move_target": "Target updated", "stop": "Stop set"}[body["gesture"]]
+    assert play(s, body["gesture"], **{k: v for k, v in body.items() if k not in ("gesture", "gid")}) == \
+        (200, {"done": True, "say": say})
