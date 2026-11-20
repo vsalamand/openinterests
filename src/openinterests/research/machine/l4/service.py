@@ -55,7 +55,6 @@ import contextlib
 import json
 import logging
 import signal
-import threading
 import time
 from contextvars import ContextVar
 from datetime import datetime, timezone
@@ -234,7 +233,6 @@ class Service:
         self._mainnet_info = mainnet_info
         self._testnet_info = self._read_testnet
         self._testnet_seen, self._capture_seen, self._display = {}, (None, None), False
-        self._capture_lock = threading.Lock()
         self._approbateur = config["approbateur"]
         self._momentum = config.get("momentum", MOMENTUM_DEFAUT)
         self._transport, self._pause = transport, pause
@@ -668,12 +666,10 @@ class Service:
         return self._capture_snapshot(now_ms)[1]
 
     def _capture_snapshot(self, now_ms: int) -> tuple:
-        """`(its file's key, the capture)` AS ONE SNAPSHOT, under its own lock (Codex adversarial review of 796a0372: the
-        pages of several accounts in parallel — a table computed from one capture was kept under the next one's key)."""
-        with self._capture_lock:
-            return self._capture_read(now_ms)
-
-    def _capture_read(self, now_ms: int) -> tuple:
+        """`(its file's key, the capture)` AS ONE SNAPSHOT (Codex adversarial review of 796a0372: the pages of several
+        accounts in parallel — a table computed from one capture was kept under the next one's key): the kept pair read
+        once and given whole, never its key read again apart. No lock in this layer (`test_l4_approved_order`): two
+        requests refreshing together read the same file twice at worst, never pair a key with another capture."""
         from pathlib import Path as _Path
         from openinterests.market import capture
         #: TODAY'S FILE, ELSE YESTERDAY'S — the one `capture.latest` reads (2026-11-04: without today's, every page read

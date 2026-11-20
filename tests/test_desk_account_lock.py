@@ -106,13 +106,21 @@ def test_the_markets_column_shared_by_every_page_is_computed_once_when_many_ask_
     real, calls = capture.ctx_at, []
     monkeypatch.setattr(capture, "ctx_at", lambda *a, **k: (calls.append(1), time.sleep(0.05), real(*a, **k))[2])
     now = int(desk.clock() * 1000)
-    threads = [threading.Thread(target=desk._left_table, args=(desk.service._momentum, now)) for _ in range(6)]
+    from pathlib import Path
+    errors = []
+
+    def table():
+        try:
+            desk._left_table(Path(desk.service._momentum), now)
+        except Exception as exc:                             # noqa: BLE001 — said below, never lost in a thread
+            errors.append(exc)
+    threads = [threading.Thread(target=table) for _ in range(6)]
     for t in threads:
         t.start()
     for t in threads:
         t.join(10)
     from openinterests.research.momentum_breakout import columns
-    assert len(calls) == len(columns.WINDOW_MS)                # once per window, not once per page
+    assert errors == [] and len(calls) == len(columns.WINDOW_MS)    # once per window, not once per page
 
 
 def test_the_shared_table_is_keyed_by_the_capture_it_was_computed_from(desk_scene, monkeypatch):
