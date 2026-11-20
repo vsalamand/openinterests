@@ -117,25 +117,30 @@ avant d'exposer du capital réel (§11), et les décisions qu'il réserve à Vin
 
 ## 4 · Ce qui reste pour la bêta Mainnet
 
+**Fait le 2026-11-20, servi sur Testnet** (`44487012`) :
+- **La vitesse de la page d'un actif** (#1450) : le gain côté serveur mesuré ; le délai complet pour un compte connecté
+  reste à mesurer sur des vues réelles.
+- **Le verrou par compte** (lot L2, #1453) : 17 entrées simultanées, 95e de 32,9 s à 8,2 s.
+- **Le rapprochement des trades fermés en l'absence de l'utilisateur** (lot L4) : le Journal retire la fiche d'un trade
+  que ses remplissages prouvent à plat (#1454, 14 → 0) ; le relais retire, au geste suivant sur le marché, celle que
+  Hyperliquid ne détient plus, limites comprises (#1455, 2 → 0, avec l'hypothèse du simulateur qu'un ordre « reduce
+  only » sans position est annulé — statut `reduceOnlyCanceled` documenté, comportement précis non observé sur
+  Testnet ; tout ordre réellement restant garde la fiche). Le seuil de 5 s des sorties reste non tenu sur les essais
+  avec une réponse perdue (environ 15 s), sans assouplissement.
+
 **À construire et prouver par Claude (Opus)**, dans cet ordre :
-1. **La vitesse de la page d'un actif** : ses blocs en une requête, les données de marché depuis le cache (STRK
-   mesuré ≈ 7 s avant ses blocs ; cible sous 2 s).
-2. **Le verrou par compte** (lot L2) au lieu du verrou unique du service : 19 entrées simultanées sur 20 « Not placed »
-   à l'essai de charge ; tant qu'il manque, environ une entrée complète par minute pour toute la bêta.
-3. **Le rapprochement des trades fermés en l'absence de l'utilisateur** (lot L4) : 14 fiches restées « ouvertes » à
-   l'essai de référence.
-4. **Le signataire sur les vrais noms en HTTPS, dans Chrome, Firefox et Safari** (lot L10, mandat §11.2), sur
+1. **Le signataire sur les vrais noms en HTTPS, dans Chrome, Firefox et Safari** (lot L10, mandat §11.2), sur
    l'adresse publique de Testnet.
-5. **La campagne d'essais signés sur Testnet** (lot L9, §11.5) : les scénarios d'ordres rejoués sur le code du produit
+2. **La campagne d'essais signés sur Testnet** (lot L9, §11.5) : les scénarios d'ordres rejoués sur le code du produit
    — interruptions à chaque étape, remplissages partiels, carnet mince, modifications —, dans le GO borné du 2026-11-18.
-6. **La reprise après incident** (§11.7) : redémarrages du service et de la machine, restauration depuis la sauvegarde
+3. **La reprise après incident** (§11.7) : redémarrages du service et de la machine, restauration depuis la sauvegarde
    sur une machine vide (durée mesurée), délai de l'alerte quand la surveillance externe est coupée.
-7. **L'environnement Mainnet sans trading** (#1443) corrigé : un seul compte des lectures pour l'adresse IP partagée par
+4. **L'environnement Mainnet sans trading** (#1443) corrigé : un seul compte des lectures pour l'adresse IP partagée par
    Testnet et Mainnet (constat de Fable).
-8. **La charge simulée sur une machine de la taille du VPS** (§11.4) — la passe horaire à cent comptes, la mémoire
+5. **La charge simulée sur une machine de la taille du VPS** (§11.4) — la passe horaire à cent comptes, la mémoire
    sous charge — **et la campagne complète de mutations** sur le commit candidat, avec la revue adverse de l'isolation,
    de la signature et des ordres (§11.8) : sur la machine de développement éphémère (`docs/DEVBOX.md`).
-9. **La révision R7 du contrat de capital**, rédigée pour la décision de Vincent.
+6. **La révision R7 du contrat de capital**, rédigée pour la décision de Vincent.
 
 **Décisions de Vincent** (mandat §12) :
 - ratifier #1443 (`deploy/`) ;
