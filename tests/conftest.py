@@ -199,3 +199,20 @@ def _browsers_never_reach_hyperliquid():
         yield
     finally:
         BrowserType.launch = launch
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A JOURNEY THAT FAILS SAYS WHERE EVERY THREAD OF ITS PROCESS STANDS (lot L2, 2026-11-20: three journeys timed out
+    on CI, each a page or a view that never answered, none reproduced on the Mac): its report carries each thread's
+    stack — the test server's included — at the failure, so that a request waiting on a lock is seen, never guessed."""
+    outcome = yield
+    rep = outcome.get_result()
+    if rep.when == "call" and rep.failed and item.get_closest_marker("journey"):
+        import sys
+        import threading
+        import traceback
+        names = {t.ident: t.name for t in threading.enumerate()}
+        text = "\n".join(f"--- thread {names.get(ident, ident)}\n" + "".join(traceback.format_stack(frame))
+                         for ident, frame in sys._current_frames().items())
+        rep.sections.append(("threads at the failure", text))
