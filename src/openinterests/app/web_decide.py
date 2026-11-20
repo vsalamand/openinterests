@@ -2054,7 +2054,7 @@ class Desk:
         from openinterests.research.momentum_breakout import columns
         #: THE LAST CAPTURE KEPT WHILE ITS FILE IS UNCHANGED (2026-11-04: 0.16 s of a warm page decompressing it twice)
         with _lap("capture"):
-            cap = self.service._capture_now(now_ms)
+            seen, cap = self.service._capture_snapshot(now_ms)
         #: THE BASES OF THE CHANGES, KEPT A MINUTE (measured 2026-11-03: 0.55 s a page on the VPS): the captures' state
         #: 1 h, 4 h, 24 h and 72 h ago moves with the captures, every five minutes
         minute = now_ms // 60_000
@@ -2074,7 +2074,8 @@ class Desk:
             facts_key = None
         #: AND THE MINUTE (D4, independent review of L3): a capture late, a facts pass older than its two hours, judged
         #: against now — never a pane kept as current past it
-        key = (self.service._capture_seen[0], kept[0], facts_key, now_ms // 60_000)
+        #: THE CAPTURE'S KEY FROM THE SNAPSHOT THIS TABLE IS COMPUTED FROM — never read again after (Codex, 796a0372)
+        key = (seen, kept[0], facts_key, now_ms // 60_000)
         left = getattr(self, "_left", None)
         if key[0] is None or left is None or left[0] != key:
             with _lap("table"):

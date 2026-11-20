@@ -113,3 +113,23 @@ def test_the_markets_column_shared_by_every_page_is_computed_once_when_many_ask_
         t.join(10)
     from openinterests.research.momentum_breakout import columns
     assert len(calls) == len(columns.WINDOW_MS)                # once per window, not once per page
+
+
+def test_the_shared_table_is_keyed_by_the_capture_it_was_computed_from(desk_scene, monkeypatch):
+    """Codex adversarial review of 796a0372: a trader's request refreshing the service's capture while a signed view
+    computed the Markets column kept the column of the old capture under the new one's key — the next pages showed the
+    new capture beside the old figures. The capture and its key are read as one snapshot."""
+    s = desk_scene
+    desk = s.tn.sc.service.web
+    svc, real = desk.service, W._facts_doc
+
+    def doc(root):
+        svc._capture_seen = (("refreshed meanwhile", 0, 0), {"t_ms": 1, "ctx": {}})
+        return real(root)
+    from pathlib import Path
+    from openinterests.market import capture
+    now = int(desk.clock() * 1000)
+    capture.append(svc._momentum, {"t_ms": now - 60_000, "ctx": {"COINA": ["1", "3.45", "3.45", "0", "1"]}})
+    monkeypatch.setattr(W, "_facts_doc", doc)
+    desk._left_table(Path(svc._momentum), now)
+    assert desk._left[0][0] is not None and desk._left[0][0] != ("refreshed meanwhile", 0, 0)
