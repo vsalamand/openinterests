@@ -773,6 +773,11 @@ def main(argv=None) -> int:
             st = r.state(b)
             if st.get("sequence"):
                 b.run(st["sequence"]["coin"], "close", label="final")
+        #: EACH ACCOUNT'S PORTFOLIO OPENED ONCE BEFORE THE AUDIT (lot L4, Fable's plan of 2026-11-20, B-1): its journal
+        #: reconciled at the visit as the page does — the trades closed while away, their records retired; the journal's
+        #: hourly pass does not run in this bench
+        for b in r.browsers:
+            b.call("GET", "/api/page/account?which=portfolio", route="portfolio")
         result = {"thresholds": THRESHOLDS, "args": vars(o), "seconds": round(time.time() - t0),
                   "scenes": r.scenes, "routes": routes(r.timings), "gesture_rows": r.timings.gestures,
                   "leaks": r.timings.leaks, "fake": r.audit(), "processes": r.sampler.summary(),
