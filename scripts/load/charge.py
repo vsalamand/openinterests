@@ -412,8 +412,11 @@ class Run:
         #: THE PAGES COME BACK: each view drawn on what Hyperliquid holds — flat — and what the product recorded
         views = [b.view("AVAX") for b in self.resting]
         drawn = sum(1 for s, _v in views if s == 200)
+        #: AND ONE GESTURE ON ITS MARKET (lot L4, B-2): « Cancel » of the limit it rested, the relay reading it fresh
+        cancels = Counter(f"{r['outcome']}:{r.get('say')}" for r in
+                          (b.run("AVAX", "cancel", label="absence") for b in self.resting))
         return {"acted": acted, "flat_after_stop": flat, "of": len(self.resting), "exchange_sent_meanwhile": sent,
-                "views_drawn": drawn,
+                "views_drawn": drawn, "cancel_after": dict(sorted(cancels.items())),
                 "opened_kept_after": sum(1 for b in self.resting if (self.state(b).get("opened") or {}).get("AVAX")),
                 "journaled": sum(len(self.state(b).get("journaled") or []) for b in self.resting)}
 
@@ -588,7 +591,7 @@ class Run:
     def reconcile(self) -> dict:
         """EACH ACCOUNT'S RECORD AGAINST THE EXCHANGE: no sequence left under way; a position the exchange holds with a
         record of what opened it, or said why not; a record without a position named."""
-        out = {"sequence_left": [], "held_without_record": [], "record_without_position": []}
+        out = {"sequence_left": [], "held_without_record": [], "record_without_position": [], "limit_record_left": []}
         for b in self.browsers:
             st, tr = self.state(b), self.truth(b)
             if st.get("sequence"):
@@ -601,6 +604,10 @@ class Run:
             for coin in opened:
                 if coin not in tr["positions"] and not opened[coin].get("gtc"):
                     out["record_without_position"].append({"account": b.i, "coin": coin})
+                #: A LIMIT'S RECORD, ITS POSITION FLAT AND ITS ENTRY NO LONGER RESTING (lot L4, B-2) — counted apart:
+                #: `record_without_position` stays the measure of B-1, comparable run to run
+                elif coin not in tr["positions"] and opened[coin]["cloids"]["entry"] not in tr["orders"]:
+                    out["limit_record_left"].append({"account": b.i, "coin": coin})
         return out
 
 
