@@ -472,14 +472,15 @@ class Trading:
         if memo is not None:
             memo.clear()
 
-    def _exchange(self, payload: dict, account: str):
+    def _exchange(self, payload: dict, account: str, *, admitted: bool = False):
         """A SIGNED ACTION SENT, every read the request kept forgotten first — its read-back is read after it; the
         account's last read-back no longer what a view draws (`reading`)."""
         self._forget()
         self._kept.pop(account, None)
         self._steps.pop(account, None)
         a = payload.get("action") or {}
-        self.budget.count(1 + len(a.get("orders") or a.get("cancels") or a.get("modifies") or ()) // 40)
+        if not admitted:
+            self.budget.action(a)                        # an exit's: counted, never held back past its expiry
         kind = str(a.get("type"))
         with self._phase("exchange", kind):
             answer = self.hl.exchange(payload)
@@ -1090,7 +1091,7 @@ class Trading:
                 return 200, {"wait": seq["until"] + GRACE_MS - now}, []
             f = self._facts(account, seq["coin"], urgent=True)
             new, say = S.after(seq, None, f)
-            if seq.get("why") and seq["step"] == S.ENTRY:
+            if seq.get("why") and (seq["step"] == S.ENTRY or seq["why"].startswith(B.BUSY)):
                 #: AN ENTRY REFUSED AT ITS RELAY, NEVER POSTED BY US (`_relay_step`): not placed, its reason said — never
                 #: « Not filled »; placed after all (its signature posted by the page), what Hyperliquid holds
                 if new is not None and new["step"] == S.UNPROTECT:
@@ -1306,6 +1307,14 @@ class Trading:
             #: ITS CHECKS ENDED PAST ITS OWN EXPIRY (the same run: queued behind other accounts' checks, entries posted
             #: seconds late, refused by Hyperliquid, then said « Not filled »): never posted — Hyperliquid would refuse it
             why = S.NOT_PLACED if p["step"] == S.ENTRY else "Expired."
+        if not why and self._entering(seq):
+            #: AN ENTRY'S SEND ADMITTED AT THE RESERVE TOO (Codex adversarial review of f38f1cc0): its leverage, its
+            #: protections and its entry, whose relay reads nothing of their own, never sent past the line
+            try:
+                with B.low():
+                    self.budget.action(p["action"])
+            except B.Busy as busy:
+                why = str(busy)
         if why:
             _log.info("orders %s relay %s: not posted, %s", account[:10], seq["kind"], why)
             own.put(dict(seq, why=why), was=seq)
@@ -1314,7 +1323,7 @@ class Trading:
         a = p["action"]
         try:
             answer = self._exchange({"action": a, "nonce": p["nonce"], "signature": sig, "vaultAddress": None,
-                                       "expiresAfter": p["end"]}, account)
+                                       "expiresAfter": p["end"]}, account, admitted=self._entering(seq))
             got = (read_order_answers(answer, len(a.get("orders") or a.get("modifies")))
                    if a["type"] in ("order", "batchModify") else
                    read_order_answers(answer, len(a["cancels"]), verb=CANCEL) if a["type"] == "cancel" else
@@ -1430,8 +1439,10 @@ class Trading:
         held = (p["action"]["leverage"], p["action"]["isCross"])
         if self._leverage(account, p["coin"])[1:] != held:
             return 409, {"say": "Changed."}, []
+        with B.low():
+            self.budget.action(p["action"])              # an entry's, at the reserve: `Busy`, nothing sent
         sent = self._exchange({"action": p["action"], "nonce": p["nonce"], "signature": sig, "vaultAddress": None,
-                                 "expiresAfter": p["end"]}, account)
+                                 "expiresAfter": p["end"]}, account, admitted=True)
         if not isinstance(sent, dict) or sent.get("status") != "ok":
             return 409, {"say": "Refused by Hyperliquid."}, []
         own.release_lone(body.get("id"))                 # accepted: its nonce spent, its signature dead — its hold alone

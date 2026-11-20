@@ -38,13 +38,16 @@ PER_20 = frozenset(("recentTrades", "historicalOrders", "userFills", "userFillsB
 _LOW: "contextvars.ContextVar[int | None]" = contextvars.ContextVar("openinterests_read_low", default=None)
 
 
+BUSY = "Busy"
+
+
 class Busy(OSError):
     """THE MINUTE FULL FOR AN ENTRY OR A TICKET: nothing read, nothing sent — an `OSError`, so that any path that does not
     say it treats it as a read refused (unread is never a check passed)."""
 
     def __init__(self, seconds: float):
         self.seconds = max(1, math.ceil(seconds))
-        super().__init__(f"Busy — try again in {self.seconds} s")
+        super().__init__(f"{BUSY} — try again in {self.seconds} s")
 
 
 def weight(body: dict) -> int:
@@ -92,7 +95,14 @@ class Budget:
 
     def charge(self, bodies, *, urgent: bool = False) -> None:
         """THE REQUESTS ABOUT TO BE SENT, written at once — all, or none and `Busy` for an entry's or a ticket's."""
-        w = sum(weight(b) for b in bodies)
+        self.spend(sum(weight(b) for b in bodies), urgent=urgent)
+
+    def action(self, a: dict, *, urgent: bool = False) -> None:
+        """A SIGNED ACTION ABOUT TO BE SENT (1 + one per 40 orders): an entry's admitted at the reserve as its reads are
+        (Codex adversarial review of f38f1cc0: counted after its checks, an entry's send passed the line)."""
+        self.spend(1 + len(a.get("orders") or a.get("cancels") or a.get("modifies") or ()) // 40, urgent=urgent)
+
+    def spend(self, w: int, *, urgent: bool = False) -> None:
         if not w:
             return
         room = _LOW.get()

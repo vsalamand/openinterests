@@ -147,6 +147,26 @@ def test_an_entry_refused_at_its_checks_removes_what_it_placed_and_says_the_minu
     assert s.hl_.position == 0 and s.hl_.resting == {} and [p["action"]["type"] for p in s.hl_.sent][-1] == "cancel"
 
 
+@pytest.mark.parametrize("at", ("leverage", "protect", "entry"))
+def test_an_entry_s_send_is_admitted_at_the_reserve_too(s, at):
+    """Codex adversarial review of f38f1cc0: the entry's checks admitted, its send counted after them — the minute filled
+    between the two, the entry left past the line; its leverage and protections, read nothing at their relay, never
+    checked at all. Each step's send admitted at the reserve: the minute at the line, nothing sent, the wait said,
+    what was placed removed."""
+    for _ in range(("leverage", "protect", "entry").index(at)):
+        step(s, "enter")
+    x = call(s, RL.PREPARE_PATH, ENTER)[1]
+    assert x["step"] == at and fetch(s, x["id"])[0] == 200
+    spend(s, B.MINUTE - B.RESERVE - window(s))              # the minute at the line after its checks
+    before = len(s.hl_.sent)
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert r["next"] and r["wait"] > 0 and len(s.hl_.sent) == before
+    s.clock_.t += 61                                         # past its expiry, the minute passed
+    status, out = run(s, "enter", gid="c" * 32)
+    assert status == 200 and out["say"].startswith("Busy — try again in ")
+    assert s.hl_.position == 0 and s.hl_.resting == {}
+
+
 def _lost_but_known(s) -> None:
     """The close's answer lost (`lose`), the order known to Hyperliquid by its cloid (`orderStatus`)."""
     s.hl_.lose, s.hl_.status = {"order"}, {}
