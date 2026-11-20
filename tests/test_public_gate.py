@@ -158,6 +158,10 @@ open(log, "a").write("systemctl " + " ".join(args) + "\n")
 verb, units = args[0], [a for a in args[1:] if a != "--now"]
 if verb == "reload" and os.environ.get("FAKE_RELOAD_FAIL"):
     sys.exit(1)
+#: THE RELOADS AFTER THE FIRST N FAIL
+if verb == "reload" and "FAKE_RELOAD_FAIL_AFTER" in os.environ:
+    done = sum(1 for x in open(log).read().splitlines() if x.startswith("systemctl reload"))
+    sys.exit(1 if done > int(os.environ["FAKE_RELOAD_FAIL_AFTER"]) else 0)
 if verb == "is-active":
     p = os.path.join(d, units[0])
     v = open(p).read() if os.path.exists(p) else "active"
@@ -263,7 +267,10 @@ elif host == "{app_host}":
         status = 404
     elif not authed and not by_cookie:
         status, head = 401, head + ['Www-Authenticate: Basic realm="restricted"']
-        if os.environ.get("FAKE_COOKIE_ON_401"):
+        #: A GATE THAT GIVES ITS COOKIE ON A REFUSAL — always, or while the installed Caddyfile holds a text
+        broken = os.environ.get("FAKE_BROKEN_WITH")
+        if os.environ.get("FAKE_COOKIE_ON_401") or (broken and broken in open(
+                os.path.join(os.environ["OI_CADDY_ETC"], "Caddyfile")).read()):
             head += given
     else:
         head.append("Content-Security-Policy: frame-ancestors 'self'; object-src 'none'")
@@ -689,6 +696,37 @@ def test_a_refresh_that_fails_puts_the_three_files_back(box, cookie, more, why):
             if (caddy / f).exists()} == previous
     assert box.changes() == (["systemctl reload caddy"] if "FAKE_RELOAD_FAIL" in more else [])
     assert _untouched(box) == before and not list((box.path / "backups").glob("refresh.*"))
+
+
+def test_a_refreshed_gate_that_fails_its_check_is_put_back_reloaded_and_checked_again(box):
+    """Codex review of c232d5d7: the refreshed configuration validates and reloads, but its served check fails (here, a
+    refusal gives the cookie): the previous files are put back, reloaded, checked again — that check passes, the
+    snapshot is removed, and the refresh is refused."""
+    previous = _previous(box)
+    before = _untouched(box)
+    done = box.run("refresh", FAKE_BROKEN_WITH="oi_gate_passed")
+    assert done.returncode == 1 and "their check passes" in done.stderr, done.stdout + done.stderr
+    caddy = box.path / "caddy"
+    assert {f: (caddy / f).read_text() for f in previous} == previous
+    assert box.changes() == ["systemctl reload caddy", "systemctl reload caddy"] and _untouched(box) == before
+    assert not list((box.path / "backups").glob("refresh.*"))
+
+
+@pytest.mark.parametrize("more, why", [({"FAKE_COOKIE_ON_401": "1"}, "their check fails too"),
+                                       ({"FAKE_BROKEN_WITH": "oi_gate_passed", "FAKE_RELOAD_FAIL_AFTER": "1"},
+                                        "did not reload them")])
+def test_a_put_back_that_does_not_recover_keeps_the_snapshot_and_names_it(box, more, why):
+    """The previous files back, but their reload or their check fails as well: the snapshot is kept, named in the
+    refusal, holding the previous files."""
+    previous = _previous(box)
+    done = box.run("refresh", **more)
+    assert done.returncode == 1 and why in done.stderr, done.stdout + done.stderr
+    (kept,) = (box.path / "backups").glob("refresh.*")
+    assert str(kept) in done.stderr
+    assert {f: (kept / f.split("/")[-1]).read_text() for f in previous} == previous
+    caddy = box.path / "caddy"
+    assert {f: (caddy / f).read_text() for f in previous} == previous
+    assert box.changes() == ["systemctl reload caddy", "systemctl reload caddy"]
 
 
 def test_the_switch_s_rollback_waits_for_the_gate_s_and_its_check_reads_the_public_origin(box):

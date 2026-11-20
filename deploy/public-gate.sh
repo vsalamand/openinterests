@@ -367,12 +367,12 @@ case "${1:-}" in
     for f in "${REFRESHED[@]}"; do
       [ ! -f "$CADDY_ETC/$f" ] || cp -p "$CADDY_ETC/$f" "$PREV/${f##*/}"
     done
-    put_back() {
+    files_back() {  # the three files as they were, the snapshot kept
       for f in "${REFRESHED[@]}"; do
         if [ -f "$PREV/${f##*/}" ]; then cp -p "$PREV/${f##*/}" "$CADDY_ETC/$f"; else rm -f "${CADDY_ETC:?}/${f:?}"; fi
       done
-      rm -rf "${PREV:?}"
     }
+    put_back() { files_back; rm -rf "${PREV:?}"; }
     #: THE COOKIE FIRST — the new Caddyfile imports it —, ITS TOKEN KEPT when there is one: no browser asked again
     cookie_file "$CADDY_ETC/oi-gate.caddy" keep || { put_back; refuse "the gate's cookie could not be written; nothing changed"; }
     install -m 644 "$PUBLIC/testnet.caddy" "$CADDY_ETC/oi/testnet.caddy" && install -m 644 "$PUBLIC/Caddyfile" \
@@ -384,10 +384,23 @@ case "${1:-}" in
     if ! "$SYSTEMCTL" reload caddy; then
       put_back; refuse "Caddy did not reload; the previous files are back, Caddy serves what it served"
     fi
-    rm -rf "${PREV:?}"
     sleep "${OI_GATE_SETTLE_S:-30}"
-    if check_public; then say "refreshed: $APP's gate from the repo, its cookie's token kept"
-    else refuse "refreshed, but a check fails above"; fi
+    if check_public; then
+      rm -rf "${PREV:?}"; say "refreshed: $APP's gate from the repo, its cookie's token kept"; exit 0
+    fi
+    #: A SERVED GATE THAT FAILS ITS CHECK IS NOT LEFT SERVING (Codex review of c232d5d7): the previous files back,
+    #: reloaded, checked again — the snapshot removed only once that check passes, else kept and named
+    echo "gate: the refreshed gate fails a check above — putting the previous files back"
+    files_back
+    if ! "$SYSTEMCTL" reload caddy; then
+      refuse "the refreshed gate failed its check; the previous files are back but Caddy did not reload them — it may still serve the refreshed gate; they are kept in $PREV"
+    fi
+    sleep "${OI_GATE_SETTLE_S:-30}"
+    if check_public; then
+      rm -rf "${PREV:?}"
+      refuse "the refreshed gate failed its check; the previous files are back, reloaded, and their check passes"
+    fi
+    refuse "the refreshed gate failed its check; the previous files are back and reloaded, but their check fails too; they are kept in $PREV"
     ;;
   check)
     if applied; then check_public
