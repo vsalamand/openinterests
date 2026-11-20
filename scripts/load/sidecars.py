@@ -97,6 +97,12 @@ def start(run, *, markets: int = 60, checks: int = 20):
     root = run.out / "day"
     subprocess.run([run.py, str(HERE / "sidecars.py"), "day", "--root", str(root), "--markets", str(markets)],
                    check=True, capture_output=True, env=dict(os.environ, PYTHONPATH=str(REPO / "src")))
+    #: ONE MACHINE, ONE MINUTE (`orders.budget`): the pass spends from the service's own read window, as on the VPS where
+    #: both read one data folder
+    served = Path(json.loads((run.data / "service.json").read_text())["root"]) / "reads"
+    served.mkdir(parents=True, exist_ok=True)
+    if not (root / "reads").exists():
+        (root / "reads").symlink_to(served, target_is_directory=True)
     port = run.api + 10
     procs = {}
     procs["hourly-pass"] = subprocess.Popen([*run.vps, str(REPO / "scripts/machine/markets_facts.py")],
