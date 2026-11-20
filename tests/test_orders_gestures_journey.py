@@ -286,6 +286,12 @@ def test_a_position_without_a_stop_is_said_on_every_page_its_set_stop_leading_to
     `test_orders_desk`.)"""
     p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
     stack.hl.position, stack.hl.entry = D("2"), D("10.5")
+    #: THE POSITION OPENED ELSEWHERE, AFTER THE READS ITS PAGES GAVE: the banner answers from them up to GIVEN_MS (the
+    #: read budget, #1445: computed twice a minute) — their minute passed here, as for a page opened a minute later.
+    #: Never left to the order of the requests (CI on the lot L2 branch: the view after « Enable trading » kept its
+    #: reads before the position existed, the banner empty for 60 s)
+    with stack.desk.trading._lock:
+        stack.desk.trading._given.clear()
     for page in ("/", "/asset/btc/"):                           # a common page, another market's page
         p.goto(stack.origin + page)
         p.wait_for_selector(".oiban", timeout=15000)
