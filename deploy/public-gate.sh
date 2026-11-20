@@ -289,6 +289,18 @@ check_public() {
   return $bad
 }
 
+#: ONE GATE COMMAND THAT CHANGES THINGS AT A TIME (Codex review of 928474f9): apply, refresh and rollback take one lock
+#: before they read any state and hold it to their end — two refreshes at once could snapshot each other's unchecked
+#: configuration. `mkdir` is atomic (no flock on every machine); a lock held refuses at once, changing nothing, and a
+#: stale one is never broken here: removed by hand, once no gate command runs. prepare and check take none
+LOCK="$GATE_DIR/.lock"
+lock() {
+  [ -d "$GATE_DIR" ] || install -d -m 700 "$GATE_DIR"
+  mkdir "$LOCK" 2>/dev/null || refuse "another gate command holds $LOCK — if none runs (a stale lock), remove it by hand: rmdir $LOCK"
+  trap 'rmdir "${LOCK:?}" 2>/dev/null || true' EXIT
+}
+case "${1:-}" in apply|refresh|rollback) lock ;; esac
+
 case "${1:-}" in
   prepare)
     if preconditions; then

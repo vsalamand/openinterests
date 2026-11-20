@@ -156,6 +156,10 @@ d, log = os.environ["FAKE_UNITS"], os.environ["FAKE_LOG"]
 args = [a for a in sys.argv[1:] if a != "--quiet"]
 open(log, "a").write("systemctl " + " ".join(args) + "\n")
 verb, units = args[0], [a for a in args[1:] if a != "--now"]
+#: WHETHER THE GATE'S LOCK IS HELD WHEN CADDY RELOADS, said apart from the calls
+if verb == "reload" and os.environ.get("FAKE_LOCK_SEEN"):
+    held = os.path.isdir(os.path.join(os.environ["OI_GATE_DIR"], ".lock"))
+    open(os.environ["FAKE_LOCK_SEEN"], "a").write("held\n" if held else "free\n")
 if verb == "reload" and os.environ.get("FAKE_RELOAD_FAIL"):
     sys.exit(1)
 #: THE RELOADS AFTER THE FIRST N FAIL
@@ -727,6 +731,38 @@ def test_a_put_back_that_does_not_recover_keeps_the_snapshot_and_names_it(box, m
     caddy = box.path / "caddy"
     assert {f: (caddy / f).read_text() for f in previous} == previous
     assert box.changes() == ["systemctl reload caddy", "systemctl reload caddy"]
+
+
+# -- one gate command that changes things at a time ---------------------------------------------------------------------
+
+def _state(box):
+    files = {f: (box.path / f).read_bytes() for f in _installed(box)}
+    return files, box.ufw()
+
+
+@pytest.mark.parametrize("verb", ["apply", "refresh", "rollback"])
+def test_a_held_lock_refuses_apply_refresh_and_rollback_and_changes_nothing(box, verb):
+    """Codex review of 928474f9: two refreshes at once could snapshot each other's unchecked configuration. A command
+    that changes the gate while another holds the lock refuses at once, names the lock, and never breaks it."""
+    if verb != "apply":
+        assert box.run("apply").returncode == 0
+        box.log.unlink()
+    lock = box.path / "backups" / ".lock"
+    lock.mkdir(parents=True)
+    before = _state(box)
+    done = box.run(verb)
+    assert done.returncode == 1 and str(lock) in done.stderr and "remove it by hand" in done.stderr
+    assert _state(box) == before and box.changes() == [] and lock.is_dir()
+
+
+@pytest.mark.parametrize("more", [{}, {"FAKE_RELOAD_FAIL": "1"}])
+def test_refresh_holds_the_lock_while_it_works_and_releases_it_after_success_or_refusal(box, more):
+    assert box.run("apply").returncode == 0
+    seen = box.path / "seen"
+    done = box.run("refresh", FAKE_LOCK_SEEN=str(seen), **more)
+    assert done.returncode == (1 if more else 0), done.stdout + done.stderr
+    assert seen.read_text() == "held\n" and not (box.path / "backups" / ".lock").exists()
+    assert box.run("refresh").returncode == 0
 
 
 def test_the_switch_s_rollback_waits_for_the_gate_s_and_its_check_reads_the_public_origin(box):
