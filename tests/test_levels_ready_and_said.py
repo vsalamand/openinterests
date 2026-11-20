@@ -685,10 +685,11 @@ def test_a_builders_market_on_a_dex_testnet_does_not_have_is_not_traded_here(tmp
             if dexes is None:
                 raise OSError("unread")
             return dexes
-        if body.get("type") == "meta" and body.get("dex"):
+        if body.get("type") in ("meta", "metaAndAssetCtxs") and body.get("dex"):
             if body["dex"] == "io":
                 raise OSError("HTTP Error 500")                 # Testnet's answer for a dex it does not have
-            return {"universe": [{"name": f"{body['dex']}:SHAU"}]}
+            meta = {"universe": [{"name": f"{body['dex']}:SHAU"}]}
+            return meta if body["type"] == "meta" else [meta, [{}]]
         return real(body)
     s.desk.service._testnet_info = info
     live = s.desk._traded_here()
