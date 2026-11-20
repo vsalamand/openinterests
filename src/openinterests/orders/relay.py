@@ -1066,8 +1066,7 @@ class Trading:
             f = self._facts(account, coin)
         rec = own.opened(coin) or {}
         if rec:
-            retired, f = self._gone(account, coin, rec, f, own)
-            rec = {} if retired else rec
+            f = self._retire_if_gone(account, coin, rec, f, own)
         rest = rec if rec.get("gtc") and rec["cloids"]["entry"] in {o["cloid"] for o in f["listed"].values()} else None
         if gesture == "close":
             if not f["position"]:
@@ -1114,20 +1113,23 @@ class Trading:
         seq = dict(seq, gid=gid)
         return (seq, "") if own.begin(seq, now) else (None, ONE_AT_A_TIME)
 
-    def _gone(self, account, coin, rec, f, own) -> tuple:
+    def _retire_if_gone(self, account, coin, rec, f, own):
         """THE RECORD OF A TRADE GONE WHILE ITS USER WAS AWAY, RETIRED AT THE NEXT GESTURE ON ITS MARKET (lot L4; Fable's
         plan of 2026-11-20, B-2: a limit cancelled elsewhere, filled then stopped page closed — what the journal's fills
         cannot prove left the book): its position read flat, NO ORDER resting on its market (Codex adversarial review of
         581910da: a Market's record never named its Target — one trade a market, any order there may be its own), then
         its position read flat AGAIN, after its orders — a limit filled between the two reads is never taken for gone.
         Read here, never from a browser's reads (`shown`); a read failed or malformed raises — UNKNOWN is never FLAT.
-        `(retired, facts)`: the facts the gesture is judged on — the latest read, never the flat one read before it."""
+        Returns the facts the gesture is judged on — the latest read, never the flat one read before it. Retired, the
+        record changes nothing the gesture decides: nothing rests, nothing is held."""
         if f["position"] or getattr(self._tl, "shown", None) is not None or f["listed"]:
-            return False, f
+            return f
         self._forget()                                  # its position read again, after its orders: never the memo's
         with self._tagged("facts"):
             again = self._facts(account, coin)
-        return (not again["position"] and own.retire_as_read(coin, rec)), again
+        if not again["position"]:
+            own.retire_as_read(coin, rec)
+        return again
 
     @staticmethod
     def _set_stop(f, coin, typed_px, now) -> tuple:

@@ -193,7 +193,7 @@ def test_nothing_is_retired_from_a_browser_s_reads(market):
                     "once": ()}
     try:
         f = tr._facts(A, "AVAX")
-        assert tr._gone(A, "AVAX", rec, f, own(market))[0] is False
+        tr._retire_if_gone(A, "AVAX", rec, f, own(market))
     finally:
         tr._tl.shown = None
     assert own(market).opened("AVAX") is not None
