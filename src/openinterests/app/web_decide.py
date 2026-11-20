@@ -564,6 +564,10 @@ class Desk:
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
+        #: ONE LOCK PER SIGNED ACCOUNT (lot L2, `lock`), and a leaf lock for the caches every page shares (`_left_table`).
+        #: THE ORDER: an account's lock OR the press lock — never both in a request — then `_caches`, then the relay's
+        #: `Trading._lock`, then `orders.state`'s; none of them calls back to the left
+        self._accounts_locks, self._accounts_guard, self._caches = {}, threading.Lock(), threading.Lock()
         #: THE SERVICE'S CLOCK, the one its decisions and the trader's state are dated by
         self.clock = lambda: _seconds(service._now())
         #: THE WRITERS OF THE TRADER'S OWN REGISTERS (again, closes, moves): one each, as one file has one writer —
@@ -1242,6 +1246,17 @@ class Desk:
 
     # -- a beta account's own trading, signed by its browser (trading plan, lot L2) ------------------------------------
 
+    def lock(self):
+        """THE LOCK A REQUEST'S DESK WORK TAKES (lot L2; the simulated load of 2026-11-20: 19 of 20 entries « Not placed »,
+        their checks read one account after another under the one press lock): a signed account's, its own — two
+        tabs of one account never cross, two accounts never wait on each other —; the trader's, a visitor's, « single »
+        mode's, the press lock itself, byte for byte (mandate §6.7). Never a lock dropped: one may be held."""
+        key = (self._account() or "").lower()
+        if not key or not self._signed():
+            return self.service._verrou
+        with self._accounts_guard:
+            return self._accounts_locks.setdefault(key, threading.RLock())
+
     def _signed(self) -> bool:
         """THE REQUEST'S ACCOUNT TRADES BY ITS OWN SIGNATURE (trading plan §2, the one switch): signed trading configured
         and an account other than the trader's — the trader's keeps today's path, byte for byte (mandate §6.7)."""
@@ -1532,10 +1547,17 @@ class Desk:
         from openinterests.research.momentum_breakout import idea_dead, network
         from openinterests.account import profile
         from openinterests.orders import quotes
-        plan, why = self.entry_plan(coin, quote_id)
-        if plan is None:
-            return why, why == NEW_FIGURES
-        (q, _key, _at), (rec, sealed) = self._per_account("shown")[coin][quote_id], self._per_account("plans")[quote_id]
+        #: ITS QUOTE AND ITS PLAN COPIED UNDER ITS ACCOUNT'S LOCK (lot L2): a view of the same account prunes them under it —
+        #: one pruned meanwhile is « New figures », never a KeyError said « Unavailable », its outcome unknown, at the relay
+        with self.lock():
+            plan, why = self.entry_plan(coin, quote_id)
+            if plan is None:
+                return why, why == NEW_FIGURES
+            got = (self._per_account("shown").get(coin) or {}).get(quote_id)
+            kept = self._per_account("plans").get(quote_id)
+            if got is None or kept is None:
+                return NEW_FIGURES, True
+            (q, _key, _at), (rec, sealed) = got, kept
         root = self.service._momentum
         cap, rec = profile.allocated(root), dict(rec)
         if cap:
@@ -1550,8 +1572,9 @@ class Desk:
                              count=self._idea_count)
         if dead:
             return (dead if dead == idea_dead.UNREAD else f"Not placed — {dead}"), False
-        with self.service._verrou:
-            got = self._quote_inputs(coin, rec)
+        #: HYPERLIQUID READ UNDER NO LOCK (lot L2): its book and balance, this account's alone — `_quote_inputs` changes
+        #: nothing of the desk's
+        got = self._quote_inputs(coin, rec)
         if isinstance(got, str):
             return got, False
         book, szd, top, free = got
@@ -1590,7 +1613,7 @@ class Desk:
             return quote_id, ""
         if not again:
             return None, why
-        with self.service._verrou:
+        with self.lock():
             d = manual.draft(Path(self.service._momentum), coin) or {}
             #: THE FIGURES THE BLOCK SHOWED, read before the new quote prunes those timed out: its preparation's only
             got = (self._per_account("shown").get(coin) or {}).get(quote_id) if isinstance(quote_id, str) else None
@@ -2021,6 +2044,12 @@ class Desk:
         """`(capture, bases, facts, (table, per_market))` for the asset's page and its view, kept while their inputs hold.
         `per=False`: the column's own figures only if ready — None otherwise, never computed here (Vincent, 2026-11-15:
         the page opens without waiting for its column)."""
+        #: EVERY PAGE'S, ONE AT A TIME (lot L2): pages of several accounts no longer wait on the press lock — twenty views
+        #: of a cold minute compute these once, not twenty times (a leaf lock: calculation and files only)
+        with self._caches:
+            return self._left_table_kept(root, now_ms, per=per)
+
+    def _left_table_kept(self, root, now_ms: int, *, per: bool = True) -> tuple:
         from openinterests.market import capture
         from openinterests.research.momentum_breakout import columns
         #: THE LAST CAPTURE KEPT WHILE ITS FILE IS UNCHANGED (2026-11-04: 0.16 s of a warm page decompressing it twice)
@@ -4088,7 +4117,7 @@ def _handler(desk: Desk):
             if url.path == ASSET_PATH:
                 coin = (parse_qs(url.query).get("coin") or [""])[0]
                 try:
-                    with desk.service._verrou:
+                    with desk.lock():
                         return self._send(200, desk.asset(coin))
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web asset %s", coin)
@@ -4119,7 +4148,7 @@ def _handler(desk: Desk):
                     desk.prime_display(coin)
                     clock.add("prime", start)
                     start = time.perf_counter()
-                    with desk.service._verrou:
+                    with desk.lock():
                         clock.add("lock", start)
                         #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS
                         #: itself): `profile=1` writes this request's costliest functions to the service's journal
@@ -4198,7 +4227,7 @@ def _handler(desk: Desk):
             if url.path == MOVE_STATUS_PATH:
                 return self._send(200, desk.move_status(str(body.get("plan") or ""), str(body.get("request") or "")))
             if url.path == LEAVE_PATH:
-                with desk.service._verrou:
+                with desk.lock():
                     return self._send(200, desk.leave(body.get("coin"), body.get("base")))
             if url.path == PREPARE_PATH:
                 from openinterests.orders import budget
@@ -4208,7 +4237,7 @@ def _handler(desk: Desk):
                 #: A READ FAILED IS ANSWERED, NEVER A CONNECTION CLOSED WITHOUT ONE (the simulated load, 2026-11-20:
                 #: Hyperliquid's 429 escaped this handler) — said as an asset's view says it (`_view`)
                 try:
-                    with desk.service._verrou:
+                    with desk.lock():
                         return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
                 except budget.Yielded:
                     return self._send(200, {"ok": True})
