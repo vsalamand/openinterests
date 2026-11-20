@@ -158,8 +158,9 @@ class State:
             doc = self._load()
             kept = doc.get("opened") or {}
             rec = kept.get(coin)
-            if (rec is None or not cloid or rec.get("cloid") != cloid or int(rec.get("at", -1)) != int(at)
-                    or (doc.get("sequence") or {}).get("coin") == coin):
+            #: NEVER A LIMIT'S, here where it is removed (Codex adversarial review of f8d53f17): its rest may still rest
+            if (rec is None or rec.get("gtc") or not cloid or rec.get("cloid") != cloid
+                    or int(rec.get("at", -1)) != int(at) or (doc.get("sequence") or {}).get("coin") == coin):
                 return False
             kept.pop(coin)
             self._save(doc)

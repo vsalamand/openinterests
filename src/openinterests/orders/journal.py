@@ -152,8 +152,10 @@ def reconcile(root, account: str, net: str, *, now_ms: int, read=None) -> dict:
             got[k] = {key: v for key, v in got[k].items() if key not in ("missing",)}
             got[k].update(_judge(got[k], xs, f, live=k in live, fresh=fresh, funding=fund,
                                  complete_ms=fills.get("complete_from_ms"), now_ms=now_ms))
+            #: THE PROOF BOUND TO THE ENTRY IT PROVED (Codex adversarial review of f8d53f17): its cloid, never the row's —
+            #: another entry at the same instant merges its own cloid into the row, never this proof
             if _flat_proved(got[k], xs, f):
-                got[k]["flat_proved"] = True
+                got[k]["proved_cloid"] = got[k]["cloid"]
         _save(root, account, net, got)
         _retire(root, account, net, got, live)
         return got
@@ -173,9 +175,9 @@ def _retire(root, account: str, net: str, got: dict, live: set) -> None:
     st = None
     for k in sorted(live):
         t = got.get(k) or {}
-        if t.get("flat_proved") and t.get("coin") is not None and t.get("at") is not None:
+        if t.get("proved_cloid") and t.get("coin") is not None and t.get("at") is not None:
             st = st or state.State(root, account, net)
-            if st.retire(t["coin"], at=t["at"], cloid=t.get("cloid")):
+            if st.retire(t["coin"], at=t["at"], cloid=t["proved_cloid"]):
                 _log.info("journal %s: %s retired, its trade proved flat", account[:10], k)
 
 

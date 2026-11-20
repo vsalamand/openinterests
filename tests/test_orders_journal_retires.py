@@ -148,3 +148,30 @@ def test_retire_is_a_compare_and_swap_on_the_record_s_instant_and_entry(tmp_path
     assert st.retire("AVAX", at=AT, cloid=None) is False and st.opened("AVAX") is not None
     assert st.retire("AVAX", at=AT, cloid=cloid) is True and st.opened("AVAX") is None
     assert st.retire("AVAX", at=AT, cloid=cloid) is False
+
+
+def test_a_proof_waiting_for_its_funding_never_retires_another_entry_at_its_instant(tmp_path):
+    """Codex adversarial review of f8d53f17: a trade proved flat but « to reconcile » (its funding unread) keeps its
+    proof; another entry at the same instant merges its cloid into that row — the proof stays its own entry's, and the
+    next pass, its fills unread, retires nothing of the new one."""
+    hl = Hyperliquid()
+    cloid = enter(tmp_path, A)
+    out = (OPEN_MS // J.HOUR_MS + 1) * J.HOUR_MS + 120_000          # held across a funding hour
+    hl.fills[A] = [fill("AVAX", "B", "7.14", "1.74", "0.0", OPEN_MS, 1, "0.005", cloid),
+                   fill("AVAX", "A", "7.13", "1.74", "1.74", out, 2, "0.005")]
+    hl.funding_down = True
+    now = out + J.SETTLE_MS + 60_000
+    got = J.reconcile(tmp_path, A, NET, now_ms=now, read=hl)
+    assert got[f"AVAX@{AT}"]["status"] == J.TO_RECONCILE and _opened(tmp_path) is None
+    enter(tmp_path, A)                                     # another entry, same instant, another cloid
+    hl.down = True                                         # its fills unread: the sweep before any read
+    J.reconcile(tmp_path, A, NET, now_ms=now + 60_000, read=hl)
+    assert _opened(tmp_path) is not None
+
+
+def test_a_limit_s_record_is_never_retired_whatever_proof_is_kept(tmp_path):
+    """Codex adversarial review of f8d53f17: the exclusion of limits held where the record is removed, under the state's
+    lock — never trusting a proof kept in the journal."""
+    cloid = enter(tmp_path, A, gtc=True)
+    assert ST.State(tmp_path, A, NET).retire("AVAX", at=AT, cloid=cloid) is False
+    assert _opened(tmp_path) is not None
