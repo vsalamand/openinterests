@@ -10,8 +10,10 @@ page itself.
   holds W complete → their sum, named « Binance spot + Coinbase »; otherwise Binance spot alone, named; a market on
   Coinbase alone → Coinbase when W is complete; nothing complete → unknown. An incomplete window is never summed.
   The CVD carries Coinbase's flows per closed 1h and 4h candle (`flows`) for the pane under the chart.
-- Book ±5 %: (bids − asks) ÷ (bids + asks), each in dollars within 5 % of its venue's own mid, Binance spot (1,000
-  levels) and Coinbase (its level-2 book) summed; a venue the market maps to that is not read leaves it unknown.
+- Book ±5 %: (bids − asks) ÷ (bids + asks), each in dollars within 5 % of its venue's own mid, Binance spot (5,000
+  levels) and Coinbase (its level-2 book) summed; a venue the market maps to that is not read leaves it unknown; a
+  venue whose book does not reach 5 % on both sides is left out (audit of 2026-11-21: Binance's 1,000 levels cover
+  about ±0.6 % of BTCUSDT), none reaching it unknown — never a narrower band's figure under the ±5 % name.
 
 Public read-only calls, a 3-second timeout each, NEVER IN THE RENDER (2026-10-14: the minute's render must not wait
 on a venue): the render reads the cache file alone (`cached`) and names the markets it asked — those with a
@@ -41,7 +43,8 @@ TIMEOUT_S = 3
 MAX_MARKETS = 20
 BAND = D("0.05")
 KLINES = "https://api.binance.com/api/v3/klines?symbol={}&interval=4h&limit=8"
-DEPTH = "https://api.binance.com/api/v3/depth?symbol={}&limit=1000"
+#: BINANCE'S DEEPEST BOOK (weight 250, against 6,000 a minute an IP): at most `MAX_MARKETS` a refresh, five minutes apart
+DEPTH = "https://api.binance.com/api/v3/depth?symbol={}&limit=5000"
 COINBASE_BOOK = "https://api.exchange.coinbase.com/products/{}/book?level=2"
 #: THE ORDER THE VENUES ARE SUMMED AND NAMED IN; Binance spot is the one read alone when a window is incomplete
 CVD_VENUES = ("binance-spot", "coinbase")
@@ -126,10 +129,15 @@ def spot_dir(spot_root=None) -> Path:
     return Path(spot_root or os.environ.get("OI_SPOT_DIR") or store.DEFAULT_ROOT)
 
 
-def band(book: dict) -> tuple:
-    """(bids, asks) in dollars within `BAND` of the book's own mid."""
+def band(book: dict) -> "tuple | None":
+    """(bids, asks) in dollars within `BAND` of the book's own mid; None when the book read does not reach the band on
+    both sides — its levels stop short of it, the band not read whole."""
     bids, asks = [(D(str(p)), D(str(q))) for p, q, *_ in book["bids"]], [(D(str(p)), D(str(q))) for p, q, *_ in book["asks"]]
+    if not bids or not asks:
+        return None
     mid = (bids[0][0] + asks[0][0]) / 2
+    if min(p for p, _q in bids) > mid * (1 - BAND) or max(p for p, _q in asks) < mid * (1 + BAND):
+        return None
     return (sum((p * q for p, q in bids if p >= mid * (1 - BAND)), D(0)),
             sum((p * q for p, q in asks if p <= mid * (1 + BAND)), D(0)))
 
@@ -161,6 +169,7 @@ def _read_one(coin: str, *, now_ms: int, get, spot_root=None) -> dict:
     try:
         sides = [band(get(DEPTH.format(pair) if venue == "binance-spot" else COINBASE_BOOK.format(pair)))
                  for venue, (pair, _scale) in sorted(found.items())]
+        sides = [x for x in sides if x is not None]           # a book short of the band left out
         b, a = sum((x[0] for x in sides), D(0)), sum((x[1] for x in sides), D(0))
         if b + a > 0:
             out["book"] = {"imbalance": f"{((b - a) / (b + a)).quantize(D('0.0001'))}", "at_ms": int(now_ms),

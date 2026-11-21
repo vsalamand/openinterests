@@ -702,7 +702,8 @@ window.oiSk={done:function(e){e.classList.remove("oi-sk");e.removeAttribute("ari
 //: (`spot.live`): CVD 24h, the six 4h candles closed, Σ (2 × taker buy quote − quote volume), its share of the volume;
 //: OB depth ±5%, (bids − asks) ÷ (bids + asks) within 5% of each venue's own mid, the venues summed
 (function(){
-var H4=14400000,BOOK={"binance-spot":"https://api.binance.com/api/v3/depth?symbol=%s&limit=1000",
+//: BINANCE'S DEEPEST BOOK (`spot.live.DEPTH`: weight 250, one a page opened, against 6,000 a minute an IP)
+var H4=14400000,BOOK={"binance-spot":"https://api.binance.com/api/v3/depth?symbol=%s&limit=5000",
   "coinbase":"https://api.exchange.coinbase.com/products/%s/book?level=2"};
 function sg(x){return x<0?"\u2212":x>0?"+":"";}
 function r0(x){return (x<0?-1:1)*Math.round(Math.abs(x));}
@@ -723,7 +724,10 @@ function getj(u){return fetch(u).then(function(r){if(!r.ok)throw r.status;return
 function cvd(rows,now){var k=rows.filter(function(x){return +x[0]+H4<=now;}).slice(-6);
   if(k.length<6)return null;for(var i=1;i<6;i++)if(+k[i][0]-+k[i-1][0]!==H4)return null;
   var usd=0,vol=0;k.forEach(function(x){usd+=2*(+x[10])-(+x[7]);vol+=+x[7];});return {usd:usd,vol:vol,end:+k[5][0]+H4};}
-function band(k){var mid=(+k.bids[0][0]+ +k.asks[0][0])/2,b=0,a=0;
+//: A BOOK SHORT OF ±5 % ON EITHER SIDE: null, left out (`spot.live.band`) — never a narrower band read as ±5 %
+function band(k){if(!k.bids.length||!k.asks.length)return null;var mid=(+k.bids[0][0]+ +k.asks[0][0])/2,b=0,a=0;
+  if(Math.min.apply(null,k.bids.map(function(l){return +l[0];}))>mid*0.95||
+     Math.max.apply(null,k.asks.map(function(l){return +l[0];}))<mid*1.05)return null;
   k.bids.forEach(function(l){if(+l[0]>=mid*0.95)b+=l[0]*l[1];});k.asks.forEach(function(l){if(+l[0]<=mid*1.05)a+=l[0]*l[1];});
   return [b,a];}
 //: A QUESTION'S INTERPRETATION AT THE VALUE OF THE MOMENT (framing 61, §2): the words of each outcome written by the
@@ -765,7 +769,7 @@ document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
 document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   var v=e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":");return [x.slice(0,i),x.slice(i+1)];});
   Promise.all(v.map(function(x){if(!BOOK[x[0]])throw 0;return getj(BOOK[x[0]].replace("%s",encodeURIComponent(x[1])));})).then(function(bs){
-    var b=0,a=0;bs.forEach(function(k){var s=band(k);b+=s[0];a+=s[1];});if(!(b+a>0))throw 0;
+    var b=0,a=0;bs.forEach(function(k){var s=band(k);if(!s)return;b+=s[0];a+=s[1];});if(!(b+a>0))throw 0;
     var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+"%",tone(im));
     //: THE BOOK'S SIDE IN WORDS, as its value shows it (the % said, its sign)
     oiIQ("book",p);

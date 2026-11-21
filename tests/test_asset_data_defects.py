@@ -87,6 +87,74 @@ def test_the_browser_writes_the_cvd_s_share_as_the_server_does(browser):
     p.close()
 
 
+# -- 3. « OB depth ±5% », only books that reach ±5 % ---------------------------------------------------------------
+
+def _depth(mid, reach, levels=50):
+    """A book around `mid` whose levels go `reach` away from it, each side (0.006: Binance's 1,000 levels of BTCUSDT)."""
+    step = reach / levels
+    return {"bids": [[str(round(mid * (1 - step * (k + 1)), 6)), "1"] for k in range(levels)],
+            "asks": [[str(round(mid * (1 + step * (k + 1)), 6)), "2"] for k in range(levels)]}
+
+
+def test_a_book_that_does_not_reach_five_percent_is_not_read_as_its_band():
+    """Audit: limit=1000 covers about ±0.6 % of BTCUSDT — read as « ±5% »."""
+    from openinterests.market.spot import live
+    assert "limit=5000" in live.DEPTH
+    assert live.band(_depth(100, 0.006)) is None
+    assert live.band(_depth(100, 0.08)) is not None
+    assert live.band({"bids": [], "asks": []}) is None
+
+
+@pytest.mark.parametrize("binance, coinbase, venues", [(0.006, 0.08, "coinbase"), (0.08, 0.006, "binance"),
+                                                       (0.006, 0.006, None), (0.08, 0.08, "both")])
+def test_a_venue_whose_book_does_not_reach_the_band_is_left_out(binance, coinbase, venues):
+    from openinterests.market.spot import live
+    b, c = _depth(100, binance), _depth(100, coinbase)
+
+    def get(url):
+        if "klines" in url:
+            raise OSError("not this test's")
+        return b if "api/v3/depth" in url else c
+    got = live.read("/nonexistent-root", ["BTC"], now_ms=1_791_898_800_000, get=get, cache=False)["BTC"]["book"]
+    want = {"coinbase": [live.band(c)], "binance": [live.band(b)], "both": [live.band(b), live.band(c)], None: None}[venues]
+    if want is None:
+        assert got is None
+    else:
+        bids, asks = sum(x[0] for x in want), sum(x[1] for x in want)
+        assert D(got["imbalance"]) == ((bids - asks) / (bids + asks)).quantize(D("0.0001"))
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("binance, coinbase, said", [(0.006, 0.08, "coinbase"), (0.006, 0.006, "Not available")])
+def test_the_browser_reads_only_the_books_that_reach_five_percent(browser, binance, coinbase, said):
+    """The asset page's own read (`ui.LIVE_JS`): Binance asked 5,000 levels; a book short of ±5 % left out; none
+    reaching it — not read, never a narrower band's figure under the ±5 % name."""
+    import json
+    from openinterests.app import ui
+    from openinterests.market.spot import live
+    b, c = _depth(100, binance), _depth(100, coinbase)
+    asked = []
+
+    def venue(r):
+        asked.append(r.request.url)
+        r.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
+                  body=json.dumps(b if "api/v3/depth" in r.request.url else c))
+    p = browser.new_page()
+    p.route(re.compile(r"https://(api\.binance\.com|api\.exchange\.coinbase\.com)/.*"), venue)
+    p.set_content('<body><b id="ob" class="oi-sk" data-sk="book" data-fail="Not available" '
+                  f'data-books="binance-spot:BTCUSDT coinbase:BTC-USD"></b><script>{ui.LIVE_JS}</script></body>')
+    p.wait_for_function("!document.getElementById('ob').classList.contains('oi-sk')")
+    shown = p.inner_text("#ob")
+    assert any("api/v3/depth?symbol=BTCUSDT&limit=5000" in u for u in asked)
+    if said == "Not available":
+        assert shown == "Not available"
+    else:
+        bids, asks = live.band(c)
+        im = round(float((bids - asks) / (bids + asks)) * 100)
+        assert shown == ("−" if im < 0 else "+" if im > 0 else "") + f"{abs(im)}%"
+    p.close()
+
+
 # -- 4. the hourly funding with the digits of its APR ---------------------------------------------------------------
 
 FUNDINGS = ["0.0000125", "-0.0000125", "0.00001", "-0.00001", "0.0000124", "0.00000125", "0.0001", "0.00003749",

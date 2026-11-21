@@ -371,7 +371,8 @@ def _data_scene(tmp_path):
 def _venues(end, *, book=True, taker="600000", quote="1000000"):
     """The public venues as the browser reads them: the book, Binance's 4h candles ending at `end` (`taker`: each
     candle's taker buys on $1M — 600K, +20 % of the volume; 505K, +1 %)."""
-    depth = _book([(10.5, 1000)], [(10.6, 100)])
+    #: A BOOK REACHING ±5 % (`spot.live.band`): its last levels beyond the band, not counted
+    depth = _book([(10.5, 1000), (9.9, 1)], [(10.6, 100), (11.2, 1)])
 
     def answer(r):
         u = r.request.url

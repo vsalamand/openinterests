@@ -33,7 +33,7 @@ def binance_book():
 
 
 def coinbase_book():
-    return {"bids": [["19.9", "10", 1]], "asks": [["20.1", "5", 1], ["21.5", "100", 1]]}
+    return {"bids": [["19.9", "10", 1], ["18.5", "100", 1]], "asks": [["20.1", "5", 1], ["21.5", "100", 1]]}  # reaching ±5 %
 
 
 def fake(calls, fail=()):
