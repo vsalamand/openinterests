@@ -70,7 +70,7 @@ def _api(url: str) -> "str | None":
 
 
 def walk(p, base: str, path: str, *, idle_s: int = 0, shot: "Path | None" = None) -> dict:
-    errors, failed, asks, flight, most = [], [], {}, {}, {}
+    errors, failed, asks, flight, most, logos = [], [], {}, {}, {}, set()
     p.on("pageerror", lambda e: errors.append(str(e)[:200]))
     #: THE NETWORK'S OWN REFUSALS ARE `failed`'s, judged there — never counted twice as script errors
     p.on("console", lambda m: m.type == "error" and not m.text.startswith("Failed to load resource")
@@ -85,13 +85,22 @@ def walk(p, base: str, path: str, *, idle_s: int = 0, shot: "Path | None" = None
 
     def ended(r, ok=True):
         a = _api(r.url)
-        if a:
-            flight[a] = max(0, flight.get(a, 1) - 1)
+        if a and not ok:
+            flight[a] = max(0, flight.get(a, 1) - 1)          # never answered: out of flight all the same
+        if not ok and r.resource_type == "image" and not r.url.startswith(base):
+            #: ANOTHER SITE'S IMAGE REFUSED (a market's logo, Hyperliquid's): the logos' own finding, never the product's
+            #: failure — counted apart (the walk of 2026-11-21: its markets change, its refusals with them)
+            logos.add(r.url.rsplit("/", 1)[-1])
+            return
         if not ok:
             failed.append(f"{r.method} {r.url.replace(base, '/')}: no answer ({r.failure})")
 
     def answered(resp):
-        s, a = resp.status, _api(resp.url)
+        #: A REQUEST IS IN FLIGHT UNTIL ITS ANSWER ARRIVES — never until its body is read: a page that asks its next read
+        #: once the last one answered (the asset's view, then its ideas) piles nothing
+        if a0 := _api(resp.url):
+            flight[a0] = max(0, flight.get(a0, 1) - 1)
+        s, a = resp.status, a0
         page = resp.url.replace(base, "/").split("?")[0]
         expected = s in (401, 403) and (a in VISITOR_REFUSED or page in ACCOUNT_PAGES)
         if s >= 500 or 400 <= s < 500 and not expected:
@@ -121,7 +130,7 @@ def walk(p, base: str, path: str, *, idle_s: int = 0, shot: "Path | None" = None
     if idle_s:
         p.wait_for_timeout(idle_s * 1000)
     shifts = [x for x in p.evaluate("window.__shifts") if float(x.rsplit(" ", 1)[-1]) >= SHIFT_SEEN]
-    return {"errors": sorted(set(errors)), "failed": sorted(set(failed)), "shifts": shifts,
+    return {"errors": sorted(set(errors)), "failed": sorted(set(failed)), "shifts": shifts, "logos": len(logos),
             "flashes": flashes, "empty": empty, "settle_ms": settle_ms,
             **({"asks": {a: {"n": n, "most": most.get(a, 0)} for a, n in sorted(asks.items())},
                 "idle_s": idle_s} if idle_s else {})}
@@ -178,7 +187,9 @@ def compare(before: Path, after: Path) -> int:
             if more:
                 new.append(f"{page}: new {k}: {more[:5]}")
         s0, s1 = y.get("settle_ms"), x.get("settle_ms")
-        if s0 and s1 and s1 > 3000 and s1 > 1.5 * s0:
+        #: ONE LOAD'S TIME IS NOISY (Testnet's own pace: the same page 0.4 s then 3.5 s, 2026-11-21): slower only beyond 5 s
+        #: and twice the last walk's
+        if s0 and s1 and s1 > 5000 and s1 > 2 * s0:
             new.append(f"{page}: settles in {s1} ms (was {s0})")
         for api, n in (x.get("asks") or {}).items():
             was = (y.get("asks") or {}).get(api) or {}

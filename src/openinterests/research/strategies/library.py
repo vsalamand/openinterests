@@ -232,7 +232,11 @@ function apply(){each("[data-lf]",function(c){var on=!!F[c.dataset.lf];c.setAttr
  var k=0;each('.slib[data-list="library"] .slr[data-followed="1"]:not([data-gone])',function(){k++;});each("[data-lfn]",function(x){x.textContent=k;});}
 function address(){var q=["followed","mine","archived"].filter(function(k){return F[k];}).map(function(k){return k+"=1";}).join("&");
  history.replaceState(null,"",location.pathname+(q?"?"+q:""));}
-document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest("[data-follow]");
+document.addEventListener("click",function(e){if(!e.target.closest)return;
+ //: « + NEW STRATEGY » FOR A VISITOR (the whole-product review of 2026-11-21: its page answered 404 and bounced back to
+ //: Library): the Connect window, as « Connect to follow »
+ if(VIS&&e.target.closest(".snew")){e.preventDefault();return connect();}
+ var b=e.target.closest("[data-follow]");
  if(b){e.preventDefault();e.stopPropagation();if(b.disabled)return;if(VIS)return connect();var on=b.getAttribute("aria-pressed")==="true";b.disabled=true;
   post(b.dataset.follow,on?"unfollow":"follow").then(function(j){b.disabled=false;paint(b,!!j.followed);apply();})
   .catch(function(m){b.disabled=false;if(m&&m.connect){VIS=1;visitor(document);return connect();}
@@ -255,7 +259,8 @@ function place(root){if(!EXTRA)return;["library","archived"].forEach(function(na
   n=r.querySelector(".sln a").textContent.toLowerCase(),b=[].filter.call(L.querySelectorAll(".slr"),function(x){var o=x.classList.contains("old");
    return o&&!old||o===old&&x.querySelector(".sln a").textContent.toLowerCase()>n;})[0];L.insertBefore(r,b||L.querySelector(".slnone"));});
  var e=L.querySelector(".slnone");if(e)e.hidden=true;});}
-window.oiOwnPart={fill:function(p){LAST=p;ACC=p&&p.account||null;if(p)VIS=0;if(SPG){var n=document.createElement("div");n.innerHTML=SRC;
+//: A VISITOR ONLY ON A 401 (`ui.oiVisitor`'s mark): a part that did not answer within 3 s is no visitor
+window.oiOwnPart={fill:function(p){LAST=p;ACC=p&&p.account||null;VIS=p?0:document.documentElement.classList.contains("oi-visitor")?1:VIS;if(SPG){var n=document.createElement("div");n.innerHTML=SRC;
  if(mine())place(n);if(p)own(p,n);correct(n,false);visitor(n);
  //: A NEW VERSION SWAPPED ONCE THE PAGE NO LONGER WAITS (Codex on 702ffd4c): never blurred nor inert again
  if(document.documentElement.getAttribute("data-oi-part")!=="wait")[].forEach.call(n.querySelectorAll(".oi-part"),function(e){

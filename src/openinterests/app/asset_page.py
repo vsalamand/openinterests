@@ -672,7 +672,8 @@ def prepare_panel(state: dict) -> str:
     out += _hr("Stop", stop_tip + menu("stop", d.get("stop")),
                attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
-    est = "≈ " if q and (not limit or fig.get("at_quote")) else ""
+    #: « ≈ » AT A QUOTE, OR AT THE PRICE A LIMIT ALREADY REACHES WITHOUT ONE (no risk set: `web_decide._preparation`)
+    est = "≈ " if (q and not limit) or fig.get("at_quote") else ""
     out += _hr("RR", est + h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
     #: A MARKET'S RISK, ITS AMOUNT ALONE (Vincent, 2026-11-18: « possible de supprimer le ≤ dans le montant ici ? ça ne
     #: sert à rien »). ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a risk for this trade only, at most
@@ -1732,8 +1733,9 @@ var LIVE=false,HELD=false,SAID={},POLL=false;
 function live(j){var s=j.state||{};LIVE=!!(s.signed&&(s.panel==="filled"||s.on_book));HELD=!!(s.signed&&s.panel==="filled"&&s.guarded);
   if(j.nostop&&window.oiNoStopDraw)window.oiNoStopDraw(j.nostop);
   if(s.said&&!SAID[s.said.id]){SAID[s.said.id]=1;toast(false,s.said.title,s.said.line);}}
+//: EVERY 15 s (Vincent, 2026-11-21: « L'app n'a pas besoin d'un affichage en temps réel »); a gesture reads afresh
 setInterval(function(){if(!LIVE||POLL||document.visibilityState!=="visible")return;POLL=true;
-  function end(){POLL=false;}view().then(end,end);},5000);
+  function end(){POLL=false;}view().then(end,end);},15000);
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
 //: A REFUSAL SAID WHERE THE TRADER LOOKS (independent review of 1616b18b): the sheet still open that sent the last
@@ -2357,7 +2359,7 @@ function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWi
     var pn=document.querySelector('.bpanel[data-panel="'+b.dataset.tab+'"]');if(pn)pn.hidden=b.dataset.tab!==j.active;});
   var l=document.querySelector(".dlist");if(l&&j.tf){l.dataset.period=j.tf;
     l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x.dataset.p===j.tf?"true":"false");});}}
-function filled(){FILLED=true;unblur();if(window.oiRepaint)window.oiRepaint();phoneData();toClosed();warm();originMarks();checkOpts();
+function filled(){FILLED=true;if(window.oiVisitor)window.oiVisitor(false);unblur();if(window.oiRepaint)window.oiRepaint();phoneData();toClosed();warm();originMarks();checkOpts();
   visit(false);done();setStop();noStop();}
 //: A POSITION WITHOUT A STOP, ITS BANNER (UX-B1 10c, `ui.LIVE_JS`), for an account: read with the page, and each minute
 function noStop(){if(FILLED&&!NOBODY&&window.oiNoStop)window.oiNoStop();}
@@ -2367,7 +2369,8 @@ function setStop(){if(location.hash!=="#stop")return;try{history.replaceState(nu
 //: A VISITOR'S (401; plan A5 §6, mockup UX-B1 02): the chip « Connect », the ticket as it opens and its one step
 //: « Connect to trade » — its gestures inert (`NOBODY`). ANOTHER ACCOUNT'S (403): no ticket; its own chip and menu, from
 //: its part, its wallet listened to as well
-function visitor(st){if(FILLED&&!NOBODY)return location.reload();if(NOBODY)return;NOBODY=true;FILLED=true;
+function visitor(st){if(st===401&&window.oiVisitor)window.oiVisitor(true);
+  if(FILLED&&!NOBODY)return location.reload();if(NOBODY)return;NOBODY=true;FILLED=true;
   var T=st===401&&document.getElementById("oivisit"),S=document.querySelector("[data-oi-chip]");if(T)swap(T.innerHTML);
   if(S&&T)S.replaceWith(frag('<button type="button" class="achip aconn" data-oi-connect>Connect</button>'));
   else if(S)fetch("/api/account/part",{cache:"no-store"}).then(function(r){return r.ok?r.json():{};}).then(function(p){

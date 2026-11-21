@@ -36,10 +36,10 @@ def _shown(s):
 
 
 def test_the_bound_is_sixty_seconds_and_the_fresh_window_unchanged():
-    assert S.DISPLAY_STALE_MS == 60_000 and S.TESTNET_FRESH_MS == 5_000
+    assert S.DISPLAY_STALE_MS == 60_000 and S.TESTNET_FRESH_MS == 15_000
 
 
-@pytest.mark.parametrize("age", [6, 30, 60])
+@pytest.mark.parametrize("age", [16, 30, 60])
 def test_a_display_read_up_to_60_s_old_is_served_at_once_and_refreshed_once(tmp_path, monkeypatch, age):
     s, _d, calls, jobs, counted = _scene(tmp_path, monkeypatch)
     read_at = s.t * 1000

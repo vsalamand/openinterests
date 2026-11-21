@@ -190,9 +190,26 @@ def kept(rec: dict, seq: dict, f: dict) -> dict:
 
 
 def leftover(seq: dict, f: dict) -> list:
-    """The oids still resting that the sequence must remove: what it placed — on a close, every TP/SL of the position."""
+    """The oids still resting that the sequence must remove: what it placed — on a close, every TP/SL of the position —
+    never an entry's stop that protects the position held now (`covers`)."""
+    keep = covers(seq, f)
     return sorted(oid for oid, o in f["listed"].items()
-                  if o.get("cloid") in seq["placed"] or (seq["kind"] == "close" and o.get("pos")))
+                  if oid not in keep and (o.get("cloid") in seq["placed"] or (seq["kind"] == "close" and o.get("pos"))))
+
+
+def covers(seq: dict, f: dict) -> set:
+    """AN ENTRY STOPPED AFTER ITS PROTECTIONS — interrupted, or refused at its relay —, A POSITION HELD ON ITS MARKET
+    (Vincent, 2026-11-21: « je retiens le maintien des stops qui protègent effectivement la position actuelle, même
+    ouverte ailleurs »): its stop kept when it protects that position — the position's own stop (size 0, its whole size),
+    a stop still, on the side that closes it —, as « Set stop » keeps its own; its Target and anything else it placed removed.
+    Nothing of its plan becomes the position's: its record is written only placed (`relay._put`)."""
+    stop, held = seq["cloids"].get("stop"), f["position"]
+    if seq["kind"] != "entry" or not stop or not held:
+        return set()
+    #: ITS SIDE AS HYPERLIQUID LISTS IT NOW, never the plan's (Codex adversarial review of bd5fdd70: a stop modified
+    #: elsewhere keeps its cloid) — a long's stop sells, a short's buys
+    return {oid for oid, o in f["listed"].items()
+            if o.get("cloid") == stop and o.get("sl") and o.get("pos") and o.get("b") is (held < 0)}
 
 
 def _rest(seq: dict, f: dict) -> list:
@@ -397,13 +414,32 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
             return dict(seq, step=ENTRY), None
         return _undo(seq, STOP_REFUSED if refused else NOT_PLACED)
     if step == ENTRY and seq.get("gtc"):
-        #: A LIMIT IS PLACED once accepted, listed or filled — its stop then stays; else its stop is removed
-        if f["position"] or c["entry"] in ours or (got and got[0]["outcome"] == ACCEPTED):
+        #: A LIMIT IS PLACED once accepted, listed or filled — its stop then stays; else its stop is removed. FILLED BY ITS
+        #: OWN ORDER ONLY (Codex adversarial review of bd5fdd70; Vincent, 2026-11-21: « n'adopte pas silencieusement
+        #: l'ancien plan pour cette nouvelle position »): a position held, its answer unread, is the limit's when its order
+        #: says so (`f["ours"]`, `relay._attribute`) — never a position opened elsewhere meanwhile
+        #: NOR A POSITION ON THE OTHER SIDE, ITS ANSWER READ OR NOT (Codex adversarial passes on 4525f251 and d206d8d9):
+        #: filled whole, then closed and a short opened elsewhere before its read-back — what it placed removed
+        #: NOR ONE CLOSED AND OPENED AGAIN SINCE (Vincent, 2026-11-21, objection to #1466): its continuity proved by the
+        #: account's fills (`relay._continuous`)
+        accepted = got[0]["outcome"] == ACCEPTED if got else got is None and f.get("ours")
+        #: A REST LISTED PROVES ITS ORDER, NOT THE POSITION HELD (Codex adversarial review of 1f963f8e): held, its
+        #: continuity is required too — not proved, what it placed removed, its covering stop kept, no record
+        ok = not f["position"] or protects(seq, f) and f.get("continuous", True)
+        if (c["entry"] in ours or accepted) and ok:
             return None, None if c["target"] in ours or (got and got[1]["outcome"] == ACCEPTED) else NO_TARGET
         return _undo(dict(seq, placed=sorted(set(seq["placed"]) | ({c["target"]} & ours))), NOT_PLACED)
     if step == ENTRY:
-        #: THE POSITION DECIDES, read after the answer (or past the expiry): open, it is protected — placed
-        return (None, None) if f["position"] else _undo(seq, NOT_FILLED)
+        #: THE POSITION DECIDES, read after the answer (or past the expiry): open BY ITS ORDER — its answer accepted, else
+        #: its order filled (`f["ours"]`) —, it is protected — placed; a position opened elsewhere is not its own, NOR ONE
+        #: ON THE OTHER SIDE (Codex adversarial re-pass on 4525f251: filled, closed, a short opened elsewhere since):
+        #: what it placed removed, its plan never that position's — « Not placed », its order having filled
+        own = got[0]["outcome"] == ACCEPTED if got else got is None and f.get("ours")
+        if f["position"] and own:
+            #: AND STILL THE POSITION IT OPENED (Vincent, 2026-11-21, objection to #1466: closed and opened again on the
+            #: same side since, its fills say it went through zero — `relay._continuous`)
+            return (None, None) if protects(seq, f) and f.get("continuous", True) else _undo(seq, NOT_PLACED)
+        return _undo(seq, NOT_FILLED)
     if step == MODIFY:
         if seq.get("order") and f["position"]:
             return _filled(seq, f), None

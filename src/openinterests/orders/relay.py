@@ -222,6 +222,35 @@ def _tp(o: dict) -> bool:
     return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType", "")).startswith("Take Profit"))
 
 
+def _chained(xs: list) -> list:
+    """FILLS IN THE ORDER THEY HAPPENED (Codex adversarial review of c2299037: `tid` is a hash, never a sequence): by
+    time, and at one instant by their positions — each the one whose `startPosition` is where the last one ended; a
+    chain that does not close keeps the time's order (then a size or a price the fills do not explain says it)."""
+    out = []
+    i = 0
+    while i < len(xs):
+        j = i
+        while j < len(xs) and int(xs[j]["time"]) == int(xs[i]["time"]):
+            j += 1
+        group = xs[i:j]
+        if len(group) > 1:
+            sign = lambda r: D(str(r["sz"])) * (1 if r["side"] == "B" else -1)          # noqa: E731
+            ends = {D(str(r["startPosition"])) + sign(r) for r in group}
+            at = (D(str(out[-1]["startPosition"])) + sign(out[-1])) if out else None
+            ordered, left = [], list(group)
+            while left:
+                nxt = next((r for r in left if at is not None and D(str(r["startPosition"])) == at), None)
+                if nxt is None:
+                    nxt = next((r for r in left if D(str(r["startPosition"])) not in ends), left[0])
+                ordered.append(nxt)
+                left.remove(nxt)
+                at = D(str(nxt["startPosition"])) + sign(nxt)
+            group = ordered
+        out += group
+        i = j
+    return out
+
+
 class _Changed(OSError):
     """An exit's checks, read again before it is sent again after a 429, refused it (`Trading._sent`)."""
 
@@ -949,6 +978,7 @@ class Trading:
         if not isinstance(listed, list) or not all(isinstance(o, dict) and o.get("coin") and "oid" in o for o in listed):
             raise TypeError("frontendOpenOrders malformed")
         return {int(o["oid"]): {"cloid": o.get("cloid"), "pos": bool(o.get("isPositionTpsl")), "sl": _stop(o),
+                                "b": {"B": True, "A": False}.get(o.get("side")),
                                 "tp": _tp(o), "sz": str(o.get("sz")),
                                 "px": str(o["triggerPx"] if o.get("isTrigger") else o.get("limitPx"))}
                 for o in listed if o.get("coin") == coin}
@@ -1311,6 +1341,7 @@ class Trading:
                 #: said; never sent again on what is held now (O2)
                 return self._put(own, None, seq, seq["why"])
             f = self._facts(account, seq["coin"], urgent=True)
+            self._attribute(account, seq, None, f)
             new, say = S.after(seq, None, f)
             if seq.get("why") in S.CONFIRM_AGAIN:
                 #: « SET STOP » REFUSED AT ITS RELAY, ITS SIGNATURE PERHAPS POSTED BY THE PAGE (Codex adversarial review of
@@ -1502,6 +1533,98 @@ class Trading:
         pos = next((r["position"] for r in got.get("assetPositions") or () if r["position"]["coin"] == coin), None) or {}
         return D(str(pos.get("szi") or 0)), D(str(pos.get("entryPx") or 0))
 
+    def _attribute(self, account: str, seq: dict, got, f: dict) -> None:
+        """AN ENTRY'S POSITION, ITS ANSWER UNREAD, IS ITS OWN ONLY BY ITS ORDER (Codex adversarial review of bd5fdd70;
+        Vincent, 2026-11-21: « n'adopte pas silencieusement l'ancien plan pour cette nouvelle position »): a position held
+        and its order not listed — refused at its relay, its signature perhaps posted by the page; or its answer lost —,
+        `f["ours"]` its order read by its cloid (`orderStatus`, 2): filled, open or triggered, or a part of it filled.
+        Never received, or ended without a fill: not its own — what it placed removed, its stop kept over the position
+        it protects (`sequences.covers`), no record written. A read that fails raises: unread is never decided."""
+        c = seq["cloids"].get("entry")
+        if seq["kind"] != "entry" or seq["step"] != S.ENTRY or not f["position"] or not c:
+            return
+        #: A LIMIT STILL LISTED IS ITS OWN ORDER RESTING — an `Ioc` never rests: its book never read for it. ITS REST
+        #: PROVES ITS ORDER, NEVER THE POSITION HELD (Codex adversarial review of 1f963f8e): a part filled, closed and
+        #: opened again elsewhere since — its continuity read all the same
+        if seq.get("gtc") and any(o.get("cloid") == c for o in f["listed"].values()):
+            f["continuous"] = self._continuous(account, seq, f)
+            return
+        if got is not None:
+            #: ITS ANSWER READ, « filled »: the position must still be the one it opened (`_continuous`)
+            if got and got[0]["outcome"] == "accepted":
+                f["continuous"] = self._continuous(account, seq, f)
+            return
+        (x,) = self._read([{"type": "orderStatus", "user": account, "oid": c}])()
+        if isinstance(x, dict) and x.get("status") == "unknownOid":
+            f["ours"] = False
+            return
+        if not isinstance(x, dict) or x.get("status") != "order" or not isinstance(x.get("order"), dict):
+            raise TypeError("orderStatus malformed")
+        o = x["order"].get("order") if isinstance(x["order"].get("order"), dict) else {}
+        try:
+            part = D(str(o["sz"])) < D(str(o["origSz"]))
+        except (KeyError, ArithmeticError, TypeError, ValueError):
+            part = False
+        f["ours"] = x["order"].get("status") in ("filled", "open", "triggered") or part
+        if f["ours"]:
+            f["continuous"] = self._continuous(account, seq, f)
+
+    def _continuous(self, account: str, seq: dict, f: "dict | None" = None) -> bool:
+        """THE POSITION HELD NOW IS THE ONE THE ENTRY OPENED (Vincent, 2026-11-21, objection to #1466: « une position
+        rouverte dans le même sens peut encore hériter de l'ancien plan — l'exécution passée de l'entrée ne prouve pas la
+        continuité de la position actuelle »): the account's fills on its market since the sequence began
+        (`userFillsByTime`, 20), each with the position it started from — after the entry's first fill, none that brings
+        the position to zero or across it. Its own fill not read, or more fills than one page holds: not proved — not
+        its own (the safe side: its stop kept over the position it protects, no record). A read that fails or answers
+        malformed raises: unread is never decided. THE FILLS MUST EXPLAIN THE POSITION READ (Codex adversarial review of
+        1f963f8e: a history behind the position, its close and its new opening not listed yet): their last position the
+        size held now, and the entry price their adds make Hyperliquid's own (within 0.01 %) — else not proved. Not told
+        apart: one opened again at the same size and the same price while the history lags."""
+        from openinterests.account.history import FILLS_CAP
+        body = {"type": "userFillsByTime", "user": account, "startTime": max(int(seq.get("at") or 0) - 60_000, 0)}
+        (rows,) = self._read([body])()
+        if not isinstance(rows, list):
+            raise TypeError("userFillsByTime malformed")
+        if len(rows) >= FILLS_CAP:
+            return False
+        c, coin = seq["cloids"]["entry"], seq["coin"]
+        try:
+            xs = _chained(sorted((r for r in rows if isinstance(r, dict) and r.get("coin") == coin),
+                                 key=lambda r: int(r["time"])))
+            first = next((i for i, r in enumerate(xs) if r.get("cloid") == c), None)
+            if first is None:
+                return False
+            #: A CLOSE ELSEWHERE AT THE ENTRY'S VERY INSTANT OR AFTER, WHATEVER ORDER ITS INSTANT'S FILLS ARE GIVEN IN
+            #: (Codex adversarial review of cefca700: one instant's chain can be ambiguous): never continuous
+            at = int(xs[first]["time"])
+            for r in xs:
+                if r.get("cloid") != c and int(r["time"]) >= at:
+                    start = D(str(r["startPosition"]))
+                    end = start + D(str(r["sz"])) * (1 if r["side"] == "B" else -1)
+                    if not end or (start > 0) != (end > 0):
+                        return False
+            end, cost, held = None, D(0), D(0)
+            for r in xs[first:]:
+                start = D(str(r["startPosition"]))
+                end = start + D(str(r["sz"])) * (1 if r["side"] == "B" else -1)
+                if r.get("cloid") != c and (not end or (start > 0) != (end > 0)):
+                    return False
+                if abs(end) > abs(start):                       # an add: the entry price its weighted average
+                    cost += D(str(r["px"])) * (abs(end) - abs(start))
+                    held += abs(end) - abs(start)
+                elif held:
+                    #: A REDUCE KEEPS THE AVERAGE ENTRY (Codex adversarial review of c2299037): what remains, at it
+                    cost, held = cost / held * abs(end), abs(end)
+            if f is not None:
+                if end is None or end != f["position"]:
+                    return False
+                entry = f.get("entry")
+                if held and entry is not None and abs(cost / held - D(str(entry))) > D(str(entry)) * D("0.0001"):
+                    return False
+        except (KeyError, ArithmeticError, TypeError, ValueError) as exc:
+            raise TypeError(f"userFillsByTime malformed: {exc}") from exc
+        return True
+
     def _stops(self, account: str, coin: str, ids) -> dict:
         """THE ORDERS NAMED BY `ids` (an oid, or a cloid) AS HYPERLIQUID STATES THEM NOW (`orderStatus`, 2 each), those
         still open, as `facts` lists them (`_listed`)."""
@@ -1643,6 +1766,7 @@ class Trading:
                 #: `isPositionTpsl` among it, Hyperliquid's « info endpoint »; the architecture review, G-d): what `after`
                 #: decides on — each resting, as the position's
                 f["listed"] = self._stops(account, p["coin"], [sent["cloids"][k] for k in S.guard(sent)])
+            self._attribute(account, sent, got, f)
         new, say = S.after(sent, got, f)
         self._keep_read_back(account, p["coin"])
         return self._then(key, account, mine, self._put(own, new, sent, say, f), f, own)

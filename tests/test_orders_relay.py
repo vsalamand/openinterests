@@ -78,7 +78,10 @@ class Hyperliquid:
                         and getattr(self, "statuses", True)), None)
             if got is not None:
                 return {"status": "order", "order": {"order": got, "status": "open", "statusTimestamp": 0}}
-            return getattr(self, "status", {}).get(body["oid"], {"status": "unknownOid"})
+            #: AN ORDER NO LONGER RESTING, BY ITS CLOID: as it ended (`ended`) — filled, or not, and its size left —, once
+            #: known: while its answer is lost (`lose`), not known yet (« unknownOid »)
+            ended = {} if "order" in self.lose else getattr(self, "ended", {})
+            return getattr(self, "status", {}).get(body["oid"]) or ended.get(body["oid"], {"status": "unknownOid"})
         if t == "userFillsByTime":
             return list(getattr(self, "fills", ()))
         return list(self.agents)
@@ -161,12 +164,26 @@ class Hyperliquid:
             self.resting[self.oid] = {"c": w.get("c"), "px": w["p"], "b": w["b"], "sz": str(D(w["s"]) - size), "orig": w["s"]}
             if not size:
                 return {"resting": {"oid": self.oid, "cloid": w.get("c")}}
+        if not gtc or size == D(w["s"]):
+            #: HOW IT ENDED, READ BY ITS CLOID (`orderStatus`): filled, else canceled with the size it left
+            self.ended = getattr(self, "ended", {})
+            self.ended[w.get("c")] = {"status": "order", "order": {"status": "filled" if size == D(w["s"]) else "canceled",
+                                                                    "statusTimestamp": 0, "order": {
+                "coin": "AVAX", "oid": self.oid, "cloid": w.get("c"), "origSz": w["s"], "sz": str(D(w["s"]) - size)}}}
         if not size:
             return {"error": "Order could not immediately match against any resting orders. asset=1"}
-        self._fill(size if w["b"] else -size, w["r"])
+        self._fill(size if w["b"] else -size, w["r"], cloid=w.get("c"))
         return {"filled": {"totalSz": str(size), "avgPx": str(self.mid), "oid": self.oid}}
 
-    def _fill(self, signed, reduce=False):
+    def _fill(self, signed, reduce=False, cloid=None):
+        #: ITS FILLS RECORDED, AS HYPERLIQUID DOES (`recording`, on unless a test turns it off): as it states them — the position before, the side, the
+        #: size, the order's cloid —, in their order
+        if getattr(self, "recording", True):
+            self.fills = list(getattr(self, "fills", ()))
+            n = len(self.fills) + 1
+            self.fills.append({"coin": getattr(self, "fill_coin", "AVAX"), "px": str(self.mid), "sz": str(abs(signed)), "side": "B" if signed > 0 else "A",
+                               "time": 10 ** 13 + n, "tid": n, "startPosition": str(self.position), "cloid": cloid, "fee": "0",
+                               "closedPnl": "0", "oid": self.oid})
         self.entry = self.entry if reduce else self.mid
         self.position += signed
         if not self.position:                                   # a position's TP/SL go with it at zero

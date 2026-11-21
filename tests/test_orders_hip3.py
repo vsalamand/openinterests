@@ -38,6 +38,8 @@ def _ids(a: dict) -> list:
 
 
 class Builder(Hyperliquid):
+    #: ITS FILLS NAME ITS MARKET, as Hyperliquid's do (`Hyperliquid._fill`)
+    fill_coin = COIN
     """THE DOUBLE'S MARKET A BUILDER'S (`scpe:SHAU`, isolated only, 3× at most — as Testnet's): the account's position and
     orders on it are read only by a read naming its dex; without one, Hyperliquid's own dex — `main` its withdrawable,
     `elsewhere` a position there. An order on any other id is refused and kept (`wrong`)."""

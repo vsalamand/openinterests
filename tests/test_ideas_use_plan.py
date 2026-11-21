@@ -195,3 +195,28 @@ def test_the_ticket_s_funding_line_is_kept_when_the_ticket_is_drawn_again_in_pla
     row = re.search(r'<div class="hr"><span>Mainnet funding</span>.*?</div>', s.desk.asset_page("avax")).group(0)
     assert "/day</b>" in row
     assert row in s.desk.asset_view("AVAX")["panel"]
+
+
+def test_without_a_risk_set_a_limit_the_book_reaches_says_the_card_s_rr_never_the_bound_s(tmp_path, sdk_types):
+    """The whole-product review of 2026-11-21, on SOL: the idea's card said « RR · gross ≈ 5.2 » at the price now, and
+    « Copy trade » gave a ticket saying « RR 2.0 » — the bound's —, the account having no risk set: no quote, so the
+    ticket never switched to the price its limit fills at. Without a quote too, a limit the price already reaches is
+    estimated at that price, « ≈ », as the card says it."""
+    from decimal import Decimal as D
+    from pathlib import Path
+    from openinterests.account import profile
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    #: AN ACCOUNT WITH NO RISK SET (its capital alone, as Vincent's Testnet account on 2026-11-21)
+    profile.profile_path(Path(s.desk.service._momentum)).write_text(json.dumps({"allocated_usd": "500"}))
+    idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
+                 plan={"entry": "100", "stop": "10", "target": "200", "r": "2"})
+    s.desk.prepare("AVAX", idea_card.plan_of(idea))
+    fig = s.desk.asset("AVAX")["figures"]
+    assert not fig.get("qty")                                                                 # no size, no quote
+    now = D(s.desk.asset("AVAX")["now"])
+    card = idea_card.rr_now(idea, now)
+    assert card is not None and card[1] is True                                               # the card: « ≈ », at now
+    assert fig.get("at_quote") is True and fig["rr"] == card[0], (fig.get("rr"), card)
+    page = s.desk.asset_page("avax")
+    assert re.search(r"<span>RR</span><b class=\"\">≈ " + re.escape(card[0]), page)
