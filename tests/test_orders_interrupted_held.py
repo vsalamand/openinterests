@@ -300,3 +300,30 @@ def test_its_order_filled_and_the_position_continuous_is_its_own(s, answer):
         s.clock_.t += 27
     status, out = run(s, "enter", gid=gid)
     assert (status, out) == (200, {"done": True, "say": None}) and own(s).opened("AVAX")["stop"] == "10"
+
+
+def _fill(n, start, signed, cloid=None, coin="AVAX"):
+    return {"coin": coin, "px": "10", "sz": str(abs(D(signed))), "side": "B" if D(signed) > 0 else "A",
+            "time": 10 ** 13 + n, "tid": n, "startPosition": str(start), "cloid": cloid}
+
+
+@pytest.mark.parametrize("fills, continuous", [
+    ([_fill(1, 0, "1.5", "C")], True),
+    ([_fill(1, 0, "1.5", "C"), _fill(2, "1.5", "0.5")], True),                          # added to elsewhere
+    ([_fill(1, 0, "1.5", "C"), _fill(2, "1.5", "-1.5"), _fill(3, 0, "1.5")], False),   # closed, opened again
+    ([_fill(1, 0, "1.5", "C"), _fill(2, "1.5", "-2"), _fill(3, "-0.5", "2")], False),  # across zero twice, never at it
+    ([_fill(1, 0, "-1.5", "C"), _fill(2, "-1.5", "1.5"), _fill(3, 0, "-1.5")], False),  # a short closed, opened again
+    ([_fill(1, 0, "1.5", "C"), _fill(2, "1.5", "-1.5", coin="BTC")], True),             # another market's
+    ([_fill(2, "1.5", "-1.5"), _fill(3, 0, "1.5")], False),                            # its own fill not read
+], ids=["its own", "added to", "closed and opened again", "across zero twice", "a short closed and opened again",
+        "another market", "its own fill unread"])
+def test_the_continuity_is_read_from_the_fills_each_with_the_position_it_started_from(s, fills, continuous):
+    """`relay._continuous`, each of its conditions alone (Vincent, 2026-11-21, objection to #1466)."""
+    s.hl_.fills = fills
+    assert s._continuous(A, {"cloids": {"entry": "C"}, "coin": "AVAX", "at": 0}) is continuous
+
+
+def test_a_full_page_of_fills_proves_nothing(s):
+    from openinterests.account.history import FILLS_CAP
+    s.hl_.fills = [_fill(1, 0, "1.5", "C")] + [_fill(n, "1.5", "0", coin="BTC") for n in range(2, FILLS_CAP + 1)]
+    assert s._continuous(A, {"cloids": {"entry": "C"}, "coin": "AVAX", "at": 0}) is False
