@@ -144,6 +144,15 @@ def _d(x) -> "Decimal | None":
     return None if x is None else D(str(x))
 
 
+def bases(root, capture) -> dict:
+    """THE CAPTURES EACH WINDOW BEFORE `capture` (`facts`' `bases`): anchored on the capture's own time, never on the
+    render's (audit of 2026-11-21: Markets and the asset page read two open interest changes for one capture) — {}
+    without a capture or its time."""
+    from openinterests.market import capture as _capture
+    t = (capture or {}).get("t_ms")
+    return {} if not t else {w: _capture.ctx_at(root, int(t) - ms) for w, ms in WINDOW_MS.items()}
+
+
 def _change(now, before) -> "Decimal | None":
     return None if now is None or before is None or before <= 0 else (now / before - 1) * 100
 

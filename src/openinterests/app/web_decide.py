@@ -2061,21 +2061,20 @@ class Desk:
             return self._left_table_kept(root, now_ms, per=per)
 
     def _left_table_kept(self, root, now_ms: int, *, per: bool = True) -> tuple:
-        from openinterests.market import capture
         from openinterests.research.momentum_breakout import columns
         #: THE LAST CAPTURE KEPT WHILE ITS FILE IS UNCHANGED (2026-11-04: 0.16 s of a warm page decompressing it twice)
         with _lap("capture"):
             seen, cap = self.service._capture_snapshot(now_ms)
-        #: THE BASES OF THE CHANGES, KEPT A MINUTE (measured 2026-11-03: 0.55 s a page on the VPS): the captures' state
-        #: 1 h, 4 h, 24 h and 72 h ago moves with the captures, every five minutes
-        minute = now_ms // 60_000
+        #: THE BASES OF THE CHANGES, KEPT WITH THEIR CAPTURE (measured 2026-11-03: 0.55 s a page on the VPS): the captures
+        #: each window before the capture's own time (`columns.bases`), as Markets reads them — never the render's
+        anchor = (cap or {}).get("t_ms")
         kept = getattr(self, "_bases", None)
-        if kept is None or kept[0] != minute:
+        if kept is None or kept[0] != anchor:
             with _lap("bases"):
-                kept = self._bases = (minute, {w: capture.ctx_at(root, now_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()})
+                kept = self._bases = (anchor, columns.bases(root, cap))
         bases = kept[1]
-        #: THE LEFT PANE'S FIGURES KEPT WHILE THEIR INPUTS HOLD (2026-11-04: 0.15 s of a warm page): the capture, the
-        #: minute's bases, the facts file
+        #: THE LEFT PANE'S FIGURES KEPT WHILE THEIR INPUTS HOLD (2026-11-04: 0.15 s of a warm page): the capture, its
+        #: bases, the facts file
         with _lap("facts_file"):
             extra = _facts_doc(root)
         try:
