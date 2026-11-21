@@ -57,7 +57,8 @@ def test_the_desk_serves_testnet_s_previous_day_prices_from_its_display_read_onl
     assert svc.display_prev_day() is None                          # nothing read yet: none, and no read made for it
     s.desk.asset_page("avax")
     assert svc.display_prev_day() == {"AVAX": "10"}
-    s.tn.sc.t += 6                                                 # too old for the page, as its mids
+    from openinterests.research.machine.l4 import service as l4
+    s.tn.sc.t += l4.TESTNET_FRESH_MS / 1000 + 1                   # too old for the page, as its mids (#1467: 15 s)
     assert svc.display_prev_day() is None
 
 
