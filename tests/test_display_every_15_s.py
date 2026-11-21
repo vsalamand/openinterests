@@ -71,3 +71,9 @@ def test_a_page_asks_every_15_s_and_never_piles_asks_up(tmp_path, sdk_types, bro
         p.close()
     finally:
         srv.server.shutdown()
+
+
+def test_an_account_s_state_read_for_a_page_stays_five_seconds_fresh():
+    """The 15 s are the markets' display: an account's position or orders read for its page serve again 5 s only — a
+    position just filled never waits a whole cycle beside a « filled » panel (`test_prepared_entry_wait_page`)."""
+    assert S.ACCOUNT_FRESH_MS == 5_000 < S.TESTNET_FRESH_MS

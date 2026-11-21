@@ -187,6 +187,10 @@ DISPLAY_EVERY_MS = 15_000
 #: A Testnet price read serves again this long (the web's panel and the card's refusals read it together): one cycle of
 #: the display
 TESTNET_FRESH_MS = DISPLAY_EVERY_MS
+#: AN ACCOUNT'S STATE READ FOR A PAGE (its position, its orders: a body naming its `user`) serves again only this long —
+#: the decision of 2026-11-21 is the markets' display; a position just filled is shown with its page's next read, never
+#: a « filled » panel without its position for a whole cycle
+ACCOUNT_FRESH_MS = 5_000
 #: A DISPLAY READ SHOWN AT ONCE UP TO THIS AGE (Vincent, 2026-11-17, « ok continue »: about one asset page in five waited
 #: on a Hyperliquid read past TESTNET_FRESH_MS): older than TESTNET_FRESH_MS, it is served as it is — dated when read —
 #: and read again in the background (`warm_job`), the page's own refresh showing the new one; older than this, the page
@@ -420,7 +424,8 @@ class Service:
             return parse_utc(self._now()) * 1000, self._read_testnet(body)
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key) if self._display else None
-        if got is not None and now_ms - got[0] > TESTNET_FRESH_MS:
+        fresh = ACCOUNT_FRESH_MS if isinstance(body, dict) and body.get("user") else TESTNET_FRESH_MS
+        if got is not None and now_ms - got[0] > fresh:
             if now_ms - got[0] > DISPLAY_STALE_MS or self.spawn is None:
                 got = None
             else:
