@@ -598,3 +598,15 @@ def test_the_trading_scene_serves_the_proposed_prices_route_alone(tmp_path, monk
     assert ask("POST", "/api/strategies/assisted") == 401                 # reached: the route asks its session
     assert ask("GET", "/api/strategies/page?path=watchlist/library/") == 502
     assert ask("POST", "/api/strategies/counts") == 502
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_closing_connect_on_a_personal_page_without_a_session_leads_to_markets_never_an_empty_frame(stack, browser):
+    """The whole-product review of 2026-11-21: a visitor on `/portfolio/` saw the Connect window open over the page's empty
+    frame; closing it left an empty black page. Closed with no session, the frame has nothing to show: Markets."""
+    p = _open(browser, stack, {"accounts": [A]})
+    p.goto(stack.origin + "/portfolio/")
+    p.wait_for_selector(".oiconn .x", timeout=10000)
+    p.click(".oiconn .x")
+    p.wait_for_url(stack.origin + "/markets/", timeout=10000)

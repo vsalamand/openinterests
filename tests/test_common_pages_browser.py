@@ -644,3 +644,35 @@ def test_a_visitor_s_new_strategy_opens_connect_never_a_page_that_bounces_back(t
     p.click(".snew")
     p.wait_for_timeout(300)
     assert p.url.endswith("/watchlist/library/") and p.evaluate("window.__connect") >= 1   # the window opens once (`open`)
+def _portfolio_shown(p) -> list:
+    """The Portfolio tabs a reader sees: in the page and displayed."""
+    return p.evaluate("[].filter.call(document.querySelectorAll('nav.desk a,nav.tabs a'), function (a) {"
+                      " return a.textContent.trim() === 'Portfolio' && getComputedStyle(a).display !== 'none'; }).length")
+
+
+@pytest.mark.parametrize("width", [1280, 400])
+def test_a_visitor_s_next_page_never_shows_the_portfolio_tab_even_for_an_instant(tmp_path, browser, width):
+    """Vincent, 2026-11-21: « Quand j'utilise l'app en déconnecté, j'ai vu que l'onglet portfolio s'affiche brièvement à
+    chaque clic sur une page. » A browser told once it is a visitor (its part answered 401) hides the tab from its next
+    page's first paint — its part not answered yet —; signed in again, the tab is back and the browser no longer a
+    visitor. Nothing of an account in its storage: one word, « visitor »."""
+    s = Scene(tmp_path)
+    s.answer = (401, {"say": "Not signed in."})
+    p = s.open(browser, width=width, watch=False)
+    _filled(p)
+    assert _portfolio_shown(p) == 0
+    #: THE NEXT PAGE, ITS PART HELD: hidden from its first paint — before any answer
+    s.answer = None
+    p.goto(SITE + "watchlist/", wait_until="domcontentloaded")
+    assert p.evaluate("document.querySelectorAll('nav.desk a,nav.tabs a').length") >= 2
+    assert _portfolio_shown(p) == 0 and p.get_attribute("html", "data-oi-part") == "wait"
+    assert p.evaluate("localStorage.getItem('oi.visitor')") == "1"                      # one word, no account
+    #: SIGNED IN: its part a session's — the tab shown, the browser no longer a visitor
+    s.answer = (200, PART)
+    p.goto(SITE + "markets/")
+    _filled(p)
+    p.wait_for_function("!!document.querySelector('.top .achip:not(.aconn)')", timeout=8000)
+    assert _portfolio_shown(p) == 2 and p.evaluate("localStorage.getItem('oi.visitor')") is None   # the bar, the phone's
+    s.answer = None
+    p.goto(SITE + "watchlist/", wait_until="domcontentloaded")
+    assert _portfolio_shown(p) == 2
