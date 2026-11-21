@@ -133,6 +133,7 @@ def _ideas(root, *, now_ms: int, pacer, rows=None):
         now_iso = dt.datetime.fromtimestamp(now_ms / 1000, dt.timezone.utc).isoformat(timespec="milliseconds")
         ideas.install(root, now_iso=now_iso.replace("+00:00", "Z"))
         docs = ideas.active(root)
+        ideas.begin_ledger(root)                        # once, on an installation without it (Delete's history)
     except Exception:                                   # noqa: BLE001 — the facts pass goes on without ideas
         logging.exception("trade ideas: not judged this pass")
         return None

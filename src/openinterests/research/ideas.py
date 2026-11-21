@@ -150,10 +150,38 @@ def ever_produced(root) -> "frozenset | None":
     try:
         got = json.loads((Path(root) / DIR / PRODUCED).read_text())
     except FileNotFoundError:
-        return frozenset()
+        return _seeded(root)
     except (OSError, ValueError):
         return None
     return frozenset(got) if isinstance(got, list) and all(isinstance(x, str) for x in got) else None
+
+
+def _seeded(root) -> "frozenset | None":
+    """THE LEDGER'S FIRST CONTENT, ON AN INSTALLATION THAT HAD NONE (Codex on 69e81ccd): every strategy ever put in service
+    before it — the former rule, « it has been in service », kept for them: their ideas may have left the book — and
+    the book's; a strategy created afterwards is judged by its ideas alone. None when the registers are not read."""
+    from openinterests.research import activations
+    try:
+        served = {e.get("strategy") for e in [*activations.entries(root), *store.observation_entries(root)]
+                  if e.get("event") in ("activate", "observe")}
+        book = load(root)
+    except Exception:                                   # noqa: BLE001 — unread: an unknown history, never an empty one
+        logging.getLogger(__name__).exception("trade ideas: the ledger of strategies that produced ideas not seeded")
+        return None
+    #: READ ONLY: the book's next write keeps it (`save`) — a read never writes
+    return frozenset(x for x in served | {v.get("strategy") for v in book["ideas"].values()} if isinstance(x, str))
+
+
+def begin_ledger(root) -> None:
+    """The ledger written once, by the facts pass, on an installation that has none (`_seeded`): from then on a strategy
+    put in service is judged by its ideas alone."""
+    q = Path(root) / DIR / PRODUCED
+    if q.exists() or (got := _seeded(root)) is None:
+        return
+    q.parent.mkdir(parents=True, exist_ok=True)
+    t = q.with_name(f".{q.name}.{os.getpid()}.tmp")
+    t.write_text(json.dumps(sorted(got)))
+    os.replace(t, q)
 
 
 def save(root, book: dict, *, now_ms: int) -> None:
@@ -173,9 +201,9 @@ def save(root, book: dict, *, now_ms: int) -> None:
     had = ever_produced(root)
     now = None if had is None else had | {v["strategy"] for v in book["ideas"].values() if v.get("strategy")}
     #: AN UNREAD HISTORY IS NEVER REPLACED by the book's strategies alone: kept as it is, Delete refused meanwhile
-    if now is not None and now != had:
+    if now is not None and (now != had or not p.with_name(PRODUCED).exists()):
         q = p.with_name(PRODUCED)
-        t = q.with_name(f".{q.name}.tmp")
+        t = q.with_name(f".{q.name}.{os.getpid()}.tmp")
         t.write_text(json.dumps(sorted(now)))
         os.replace(t, q)
 

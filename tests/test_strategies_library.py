@@ -34,6 +34,13 @@ def _copy(root, src="spot-bid-breakout") -> str:
     return editor.Editor(root).simple(slug, {"name": name, "fields": FIELDS, "new": True})["id"]
 
 
+def _ledger_begun(root):
+    """An installation whose ledger of strategies that produced ideas is already written, empty (`ideas.PRODUCED`)."""
+    from openinterests.research import ideas
+    (root / ideas.DIR).mkdir(parents=True, exist_ok=True)
+    (root / ideas.DIR / ideas.PRODUCED).write_text("[]")
+
+
 def _unserved(root, src="spot-bid-breakout") -> str:
     """A COPY NEVER IN SERVICE, written by the store alone: the Builder's Save puts every new strategy in service
     (decision 7)."""
@@ -360,6 +367,7 @@ def test_delete_while_it_never_produced_an_idea_then_archive_only_its_reason_see
     on the page, not in a title a phone never shows."""
     from openinterests.research import activations, ideas
     ident = _unserved(root)
+    _ledger_begun(root)                                          # the ledger begun: nothing served before it
     path = root / activations.PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as f:
@@ -382,8 +390,9 @@ def test_delete_while_it_never_produced_an_idea_then_archive_only_its_reason_see
 def test_a_new_strategy_in_service_is_deleted_out_of_service_moved_aside(root):
     """A STRATEGY SAVED BY MISTAKE: in service from its Save (decision 7), no idea yet — Delete takes it out of service
     and moves it aside, never erased; no order nor position read."""
-    from openinterests.research import activations
+    from openinterests.research import activations, ideas
     ident = _unserved(root)
+    _ledger_begun(root)                                          # the ledger begun: nothing served before it
     path = root / activations.PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as f:
@@ -514,6 +523,7 @@ def test_a_strategy_deleted_during_the_pass_publishes_no_idea(root, monkeypatch)
     monkeypatch.setattr(ideas, "update", update)
     monkeypatch.setattr(ideas, "recover", lambda _r: {"ideas": {}, "judged": {}, "how": {}})
     from openinterests.research import activations
+    _ledger_begun(root)
     path = root / activations.PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as f:
@@ -524,3 +534,24 @@ def test_a_strategy_deleted_during_the_pass_publishes_no_idea(root, monkeypatch)
     j("BTC", types.SimpleNamespace(coin="BTC"), {}, 2)
     j.flush()
     assert j.born == [] and ideas.load(root)["ideas"] == {} and ident not in (ideas.ever_produced(root) or ())
+
+
+def test_an_installation_without_the_ledger_keeps_archive_for_every_strategy_once_in_service(root):
+    """Codex on 69e81ccd: before the ledger, a strategy once in service may have produced ideas since forgotten — its
+    first write counts it as having produced, the former rule kept for it; one created afterwards is judged by its ideas."""
+    from openinterests.research import activations, ideas
+    old, new = _unserved(root), _unserved(root)
+    path = root / activations.PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        f.write(json.dumps({"strategy": old, "event": "observe", "version": 1, "at": NOW}) + "\n")
+        f.write(json.dumps({"strategy": old, "event": "unobserve", "version": 1, "at": NOW}) + "\n")
+    assert not (root / ideas.DIR / ideas.PRODUCED).exists()
+    assert store.why_not_deleted(root, old, library.history(root, old)) == "it has produced ideas"
+    assert store.why_not_deleted(root, new, library.history(root, new)) is None
+    ideas.begin_ledger(root)                                     # the facts pass's first, after the upgrade
+    assert old in ideas.ever_produced(root) and new not in ideas.ever_produced(root)
+    with path.open("a") as f:
+        f.write(json.dumps({"strategy": new, "event": "observe", "version": 1, "at": NOW}) + "\n")
+    assert store.why_not_deleted(root, new, library.history(root, new)) is None
+    assert store.why_not_deleted(root, old, library.history(root, old)) == "it has produced ideas"
