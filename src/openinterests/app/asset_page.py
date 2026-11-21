@@ -649,7 +649,8 @@ def prepare_panel(state: dict) -> str:
     out += _hr("Stop", stop_tip + menu("stop", d.get("stop")),
                attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
-    est = "≈ " if q and (not limit or fig.get("at_quote")) else ""
+    #: « ≈ » AT A QUOTE, OR AT THE PRICE A LIMIT ALREADY REACHES WITHOUT ONE (no risk set: `web_decide._preparation`)
+    est = "≈ " if (q and not limit) or fig.get("at_quote") else ""
     out += _hr("RR", est + h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
     #: A MARKET'S RISK, ITS AMOUNT ALONE (Vincent, 2026-11-18: « possible de supprimer le ≤ dans le montant ici ? ça ne
     #: sert à rien »). ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a risk for this trade only, at most
