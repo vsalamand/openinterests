@@ -148,7 +148,7 @@ def test_the_browser_writes_the_cvd_s_share_as_the_server_does(browser):
     p = browser.new_page()
     p.route(re.compile(r".*"), lambda r: r.abort())
     p.set_content(f"<body><script>{ui.LIVE_JS}</script></body>")
-    xs = ["-21", "21", "0", "-0.04", "0.004", "-1.95", "1.25", "-0.045", "33.333"]
+    xs = ["-21", "21", "0", "-0.04", "0.004", "-1.95", "1.25", "-0.045", "33.333", "0.045", "0.005", "-0.015"]
     got = p.evaluate("(xs) => xs.map(x => oiSpot.share(+x))", xs)
     assert got == [columns.value_text("spot_cvd_pct", D(x)) for x in xs]
     p.close()

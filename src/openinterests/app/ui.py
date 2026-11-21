@@ -709,10 +709,12 @@ function sg(x){return x<0?"\u2212":x>0?"+":"";}
 function r0(x){return (x<0?-1:1)*Math.round(Math.abs(x));}
 //: ONE DECIMAL, ROUNDED AS THE SERVER ROUNDS (Python's Decimal.quantize: half to even; Codex on 2e1727df: −1.95 read
 //: −1.9 here, −2.0 there, two answers for one share) — the half judged within a float's noise
-function q1(x){var y=x*10,f=Math.floor(y),d=y-f;return (Math.abs(d-0.5)<1e-9?(f%2===0?f:f+1):Math.round(y))/10;}
+function qn(x,n){var k=Math.pow(10,n),y=x*k,f=Math.floor(y),d=y-f;return (Math.abs(d-0.5)<1e-9?(f%2===0?f:f+1):Math.round(y))/k;}
+function q1(x){return qn(x,1);}
 //: A CVD'S SHARE OF ITS VOLUME AS MARKETS WRITES IT (`columns.value_text`, « spot_cvd_pct »; audit of 2026-11-21):
 //: signed, one decimal; under 0.05 two decimals, « 0.00% » without a sign once it rounds to nothing
-function shr(x){var q=q1(x);if(q===0&&x!==0){var r=Math.round(x*100)/100;return r===0?"0.00%":sg(x)+Math.abs(r).toFixed(2)+"%";}
+//: ITS TWO DECIMALS HALF TO EVEN TOO (Codex review of a2a2fef9: 0.045 read +0.05 here, +0.04 there)
+function shr(x){var q=q1(x);if(q===0&&x!==0){var r=qn(x,2);return r===0?"0.00%":sg(x)+Math.abs(r).toFixed(2)+"%";}
   return sg(x)+Math.abs(q).toFixed(1)+"%";}
 function tone(x){return x>0?"pos":x<0?"neg":"";}
 function msig(x){var a=Math.abs(x),u=[["B",1e9],["M",1e6],["K",1e3]];
