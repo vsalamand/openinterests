@@ -180,16 +180,27 @@ def testnet_reader():
     return network.reader()
 
 
-#: A Testnet price read serves again this long (the web's panel and the card's refusals read it together)
-TESTNET_FRESH_MS = 5_000
+#: THE DISPLAY REFRESHED EVERY 15 s (Vincent, 2026-11-21: « retiens un rafraîchissement toutes les 15 secondes plutôt que
+#: toutes les 3 secondes, sans requêtes qui s'accumulent. L'app n'a pas besoin d'un affichage en temps réel. »): the pages
+#: ask every DISPLAY_EVERY_MS (`ui`, `asset_page`), one at a time; a gesture's reads never use the display's cache
+DISPLAY_EVERY_MS = 15_000
+#: A Testnet price read serves again this long (the web's panel and the card's refusals read it together): one cycle of
+#: the display
+TESTNET_FRESH_MS = DISPLAY_EVERY_MS
+#: AN ACCOUNT'S STATE READ FOR A PAGE (its position, its orders: a body naming its `user`) serves again only this long —
+#: the decision of 2026-11-21 is the markets' display; a position just filled is shown with its page's next read, never
+#: a « filled » panel without its position for a whole cycle
+ACCOUNT_FRESH_MS = 5_000
 #: A DISPLAY READ SHOWN AT ONCE UP TO THIS AGE (Vincent, 2026-11-17, « ok continue »: about one asset page in five waited
 #: on a Hyperliquid read past TESTNET_FRESH_MS): older than TESTNET_FRESH_MS, it is served as it is — dated when read —
 #: and read again in the background (`warm_job`), the page's own refresh showing the new one; older than this, the page
 #: waits for a fresh read. A press never uses it, at any age.
 DISPLAY_STALE_MS = 60_000
 #: THE PAGES KEEP THE DISPLAY'S PRICES WARM WHILE THE TRADER BROWSES (Vincent, 2026-11-03: « c'est trop long encore
-#: 1 s »): at most one background read of Testnet's markets every WARM_MS, asked by the pages (`warm_display`)
-WARM_MS = 3_000
+#: 1 s »): at most one background read of Testnet's markets every WARM_MS, asked by the pages (`warm_display`) every
+#: DISPLAY_EVERY_MS — a second short of it: a page's ask timed a little early, against a read dated at its start, still
+#: refreshes (at exactly 15 s, one ask in two would find the read 14.99 s old, the display refreshed every 30 s)
+WARM_MS = DISPLAY_EVERY_MS - 1_000
 #: THE WARM READS BOUNDED (security review of 98d60ec6: `/api/warm` answers anyone): so many at once at most, and the
 #: display's cache never past so many entries — the oldest read dropped first
 WARM_JOBS, SEEN_MAX = 8, 512
@@ -413,7 +424,8 @@ class Service:
             return parse_utc(self._now()) * 1000, self._read_testnet(body)
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key) if self._display else None
-        if got is not None and now_ms - got[0] > TESTNET_FRESH_MS:
+        fresh = ACCOUNT_FRESH_MS if isinstance(body, dict) and body.get("user") else TESTNET_FRESH_MS
+        if got is not None and now_ms - got[0] > fresh:
             if now_ms - got[0] > DISPLAY_STALE_MS or self.spawn is None:
                 got = None
             else:
@@ -578,9 +590,15 @@ class Service:
         def job():
             #: ITS OWN READ, AFRESH (2026-11-17): started from a page's display scope, never served by the display's cache
             #: it refreshes, nor by a press's reads
+            from openinterests.orders import budget
             scope = (_DISPLAY.set(False), _PRESS.set(None))
             try:
-                with self.page_reads("warm"):
+                #: KEPT WARM SHORT OF THE PAGES' SHARE (`budget.warming`, VIEW_ROOM), whoever started it — a page's warm
+                #: route or a stale display's refresh (Codex adversarial review of 43af1586): what a page waits for is
+                #: never refused for what only keeps it warm (Testnet, 2026-11-20: a signed ticket left blurred)
+                #: A PAGE'S READ, WHATEVER STARTED IT (Codex adversarial review of c9176d4f: a stale display refreshed from
+                #: `/api/state`, outside the pages' routes, read uncapped) — never an entry's room
+                with self.page_reads("warm"), budget.background(), budget.low(False), budget.warming():
                     self._testnet_seen[key] = (parse_utc(self._now()) * 1000, self._testnet_info(body))
                     while len(self._testnet_seen) > SEEN_MAX:
                         del self._testnet_seen[min(self._testnet_seen, key=lambda k: self._testnet_seen[k][0])]

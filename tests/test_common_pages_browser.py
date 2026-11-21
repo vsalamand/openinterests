@@ -611,3 +611,68 @@ def test_library_s_swap_keeps_the_owner_s_rows_while_the_editor_is_down(tmp_path
     p.wait_for_function("[].some.call(document.querySelectorAll('.slnone'),function(e){return / $/.test(e.dataset.none);})",
                         timeout=8000)
     assert p.query_selector('.slib[data-list="library"] .slr[data-sid="zz-own"]')
+
+
+@pytest.mark.parametrize("width", [1280, 400])
+def test_a_visitor_s_ideas_are_all_the_published_strategies_never_an_empty_page(tmp_path, browser, width):
+    """Beta Mainnet mandate, amendment 3.2 §1 (ratified): « Strategies › Ideas reste à un geste dans la navigation, « All »
+    par défaut pour un visiteur, « Followed » pour un compte ». The whole-product review of 2026-11-21 found a visitor's
+    Ideas always « You follow no strategy », while the same visitor saw a live idea on BTC's page."""
+    s = Scene(tmp_path)
+    s.answer = (401, {"say": "Not signed in."})
+    p = s.open(browser, path="watchlist/", width=width, watch=False)
+    _filled(p)
+    shown = p.evaluate("[].filter.call(document.querySelectorAll('#sideas .irow'), function (r) { return !r.hidden; }).length")
+    assert shown > 0, "a visitor's Ideas list is empty"
+    assert p.is_hidden('#sideas [data-state="none"]')
+    assert p.evaluate("[].map.call(document.querySelectorAll('#sideas [data-said]'), function (e) { return e.textContent; })") \
+        == ["All", "All"]
+    #: AN ACCOUNT KEEPS « Followed », its own follows only
+    s.answer = (200, PART)
+    q = s.open(browser, path="watchlist/", width=width, watch=False)
+    _filled(q)
+    assert set(q.evaluate("[].map.call(document.querySelectorAll('#sideas [data-said]'), function (e) { return e.textContent; })")) \
+        == {"Followed"}
+def test_a_visitor_s_new_strategy_opens_connect_never_a_page_that_bounces_back(tmp_path, browser):
+    """The whole-product review of 2026-11-21: « + New strategy » led a visitor to `watchlist/new/`, answered 404 and
+    sent back to Library. For a visitor it opens the Connect window, as « Connect to follow »."""
+    s = Scene(tmp_path)
+    s.answer = (401, {"say": "Not signed in."})
+    p = s.open(browser, path="watchlist/library/", watch=False)
+    _filled(p)
+    p.evaluate("window.__connect = 0; window.oiWalletLoad = function (f) { window.__connect++; }")
+    p.click(".snew")
+    p.wait_for_timeout(300)
+    assert p.url.endswith("/watchlist/library/") and p.evaluate("window.__connect") >= 1   # the window opens once (`open`)
+def _portfolio_shown(p) -> list:
+    """The Portfolio tabs a reader sees: in the page and displayed."""
+    return p.evaluate("[].filter.call(document.querySelectorAll('nav.desk a,nav.tabs a'), function (a) {"
+                      " return a.textContent.trim() === 'Portfolio' && getComputedStyle(a).display !== 'none'; }).length")
+
+
+@pytest.mark.parametrize("width", [1280, 400])
+def test_a_visitor_s_next_page_never_shows_the_portfolio_tab_even_for_an_instant(tmp_path, browser, width):
+    """Vincent, 2026-11-21: « Quand j'utilise l'app en déconnecté, j'ai vu que l'onglet portfolio s'affiche brièvement à
+    chaque clic sur une page. » A browser told once it is a visitor (its part answered 401) hides the tab from its next
+    page's first paint — its part not answered yet —; signed in again, the tab is back and the browser no longer a
+    visitor. Nothing of an account in its storage: one word, « visitor »."""
+    s = Scene(tmp_path)
+    s.answer = (401, {"say": "Not signed in."})
+    p = s.open(browser, width=width, watch=False)
+    _filled(p)
+    assert _portfolio_shown(p) == 0
+    #: THE NEXT PAGE, ITS PART HELD: hidden from its first paint — before any answer
+    s.answer = None
+    p.goto(SITE + "watchlist/", wait_until="domcontentloaded")
+    assert p.evaluate("document.querySelectorAll('nav.desk a,nav.tabs a').length") >= 2
+    assert _portfolio_shown(p) == 0 and p.get_attribute("html", "data-oi-part") == "wait"
+    assert p.evaluate("localStorage.getItem('oi.visitor')") == "1"                      # one word, no account
+    #: SIGNED IN: its part a session's — the tab shown, the browser no longer a visitor
+    s.answer = (200, PART)
+    p.goto(SITE + "markets/")
+    _filled(p)
+    p.wait_for_function("!!document.querySelector('.top .achip:not(.aconn)')", timeout=8000)
+    assert _portfolio_shown(p) == 2 and p.evaluate("localStorage.getItem('oi.visitor')") is None   # the bar, the phone's
+    s.answer = None
+    p.goto(SITE + "watchlist/", wait_until="domcontentloaded")
+    assert _portfolio_shown(p) == 2

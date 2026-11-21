@@ -1106,6 +1106,16 @@ class Desk:
             fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **self._leverages(rec, price, stop, short)}
             return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
+        if not fig.get("qty") and d.get("kind") == "limit" and now is not None:
+            #: NO SIZE, NO QUOTE — no risk set (the whole-product review of 2026-11-21, SOL: the idea's card « ≈ 5.2 » at
+            #: the price now, its ticket « 2.0 » at the bound): A LIMIT THE PRICE ALREADY REACHES FILLS AT ONCE all the
+            #: same — its RR estimated at that price, « ≈ », as the card (`idea_card.rr_now`) and the quote's own rule below;
+            #: one past its stop, the bound's, the quote refusing it when a size comes
+            from openinterests.research import recommendations as recs
+            from openinterests.app import ui
+            short, lim, stop = d["direction"] == "short", Decimal(d["entry"]), Decimal(rec["stop"])
+            if ((now >= lim) if short else (now <= lim)) and not ((now >= stop) if short else (now <= stop)):
+                fig = dict(fig, at_quote=True, rr=str(ui.rr_now(recs.as_plan(rec), now) or "—"))
         if fig.get("qty"):
             #: THE BLOCK SHOWS ITS QUOTE (manual trade mandate §0septies.2, §0octies): the trader's own rule at the book
             #: read for the page — what one press sends, as it is, or nothing
@@ -4148,6 +4158,7 @@ def _handler(desk: Desk):
         def _view(self, url, reads=None):
             """AN ASSET'S VIEW (`Desk.shown_view`): a beta account's drawn from the reads its page gives (POST, lot L5) —
             a read not its session's refused (400)."""
+            from openinterests.orders import budget
             q = parse_qs(url.query)
             coin = (q.get("coin") or [""])[0]
             try:
@@ -4179,6 +4190,11 @@ def _handler(desk: Desk):
                 return self._send(200, out)
             except NotShown:
                 return self._send(400, {"say": "Refused."})
+            except budget.Yielded as busy:
+                #: ITS READ NOT MADE, THE PAGES' SHARE SPENT (Testnet, 2026-11-20: said « State unreadable », 500, five
+                #: times in 7 s, the ticket left blurred): the page waits the seconds said and asks again
+                log.info("web asset view %s: %s", coin, busy)
+                return self._send(503, {"say": str(busy), "wait": busy.seconds})
             except Exception as exc:                    # noqa: BLE001
                 log.exception("web asset view %s", coin)
                 return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
