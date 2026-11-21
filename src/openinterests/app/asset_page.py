@@ -338,8 +338,10 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
                 x, y = at(m, w), at(share, w)
                 label = f"{name} · {w}"
                 if x is not None:
-                    rows.append(_mr(label, h(columns.value_text(m, x)), f"{columns.pct(abs(y))} of vol." if y is not None
-                                    else "", w, _tone(x)))
+                    #: ITS SHARE SIGNED, AS MARKETS WRITES IT (`columns.value_text`; audit of 2026-11-21: « 21.0% »
+                    #: beside −$26.4M where Markets wrote −21.0%)
+                    rows.append(_mr(label, h(columns.value_text(m, x)), f"{h(columns.value_text(share, y))} of vol."
+                                    if y is not None else "", w, _tone(x)))
                 elif m == "spot_cvd" and w == "24h" and cvd_pair:
                     #: THE BROWSER'S OWN READ, the same venue and period, only without the facts pass's: its share
                     #: written in the aside before it (`data-dq`), « Not available » on a failure

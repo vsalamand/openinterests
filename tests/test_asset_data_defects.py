@@ -15,7 +15,7 @@ import pytest
 
 from openinterests.market import capture
 from openinterests.research.momentum_breakout import columns
-from tests.test_asset_page import scene
+from tests.test_asset_page import browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
@@ -57,3 +57,31 @@ def test_the_asset_page_and_markets_read_the_same_open_interest_change_for_one_c
     monkeypatch.setattr(ui, "pages", spy)
     pages.common_pages(s.root, rendered_ms=now)
     assert columns.facts(seen["capture"], seen["bases"])["AVAX"]["oi_change"]["1h"] == D(100)
+
+
+# -- 5. the CVD's share of its volume, signed -----------------------------------------------------------------------
+
+def test_data_writes_the_cvd_s_share_of_its_volume_signed_as_markets_does():
+    """Audit: Data said « CVD Spot $ · 1h 21.0% of vol. −$26.4M » where Markets writes −21.0%."""
+    from openinterests.app import asset_page
+    f = {"type": "Crypto", "mark": D(1), "spot_cvd": {"1h": D("-26400000")}, "spot_cvd_pct": {"1h": D("-21")},
+         "cvd_perps": {"1h": D("5000000")}, "cvd_perps_pct": {"1h": D("3.04")}}
+    html = asset_page.data_tab("BTC", f, oi_total=None, capture={}, cvd_pair="BTCUSDT", books=None)
+    spot = re.search(r'CVD Spot \$ · 1h</span><span class="mv"><i>([^<]*)</i>', html).group(1)
+    perps = re.search(r'CVD Perps \$ · 1h</span><span class="mv"><i>([^<]*)</i>', html).group(1)
+    assert spot == f'{columns.value_text("spot_cvd_pct", D("-21"))} of vol.' == "−21.0% of vol."
+    assert perps == "+3.0% of vol."
+
+
+@pytest.mark.render
+def test_the_browser_writes_the_cvd_s_share_as_the_server_does(browser):
+    """The browser's own read of the spot CVD (`ui.LIVE_JS`, `oiSpot.share`) writes its share in Data's aside: signed,
+    exactly as `columns.value_text` — the same figure on both paths."""
+    from openinterests.app import ui
+    p = browser.new_page()
+    p.route(re.compile(r".*"), lambda r: r.abort())
+    p.set_content(f"<body><script>{ui.LIVE_JS}</script></body>")
+    xs = ["-21", "21", "0", "-0.04", "0.004", "-1.95", "1.25", "-0.045", "33.333"]
+    got = p.evaluate("(xs) => xs.map(x => oiSpot.share(+x))", xs)
+    assert got == [columns.value_text("spot_cvd_pct", D(x)) for x in xs]
+    p.close()

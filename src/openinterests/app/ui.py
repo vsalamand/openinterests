@@ -709,6 +709,10 @@ function r0(x){return (x<0?-1:1)*Math.round(Math.abs(x));}
 //: ONE DECIMAL, ROUNDED AS THE SERVER ROUNDS (Python's Decimal.quantize: half to even; Codex on 2e1727df: −1.95 read
 //: −1.9 here, −2.0 there, two answers for one share) — the half judged within a float's noise
 function q1(x){var y=x*10,f=Math.floor(y),d=y-f;return (Math.abs(d-0.5)<1e-9?(f%2===0?f:f+1):Math.round(y))/10;}
+//: A CVD'S SHARE OF ITS VOLUME AS MARKETS WRITES IT (`columns.value_text`, « spot_cvd_pct »; audit of 2026-11-21):
+//: signed, one decimal; under 0.05 two decimals, « 0.00% » without a sign once it rounds to nothing
+function shr(x){var q=q1(x);if(q===0&&x!==0){var r=Math.round(x*100)/100;return r===0?"0.00%":sg(x)+Math.abs(r).toFixed(2)+"%";}
+  return sg(x)+Math.abs(q).toFixed(1)+"%";}
 function tone(x){return x>0?"pos":x<0?"neg":"";}
 function msig(x){var a=Math.abs(x),u=[["B",1e9],["M",1e6],["K",1e3]];
   for(var i=0;i<3;i++)if(a>=u[i][1]){var q=Math.round(a/u[i][1]*10)/10;
@@ -740,14 +744,14 @@ function oiIQ(kind,x,pick){document.querySelectorAll('[data-iq="'+kind+'"]').for
 //: A DOLLAR AMOUNT AS `msig` SHOWS IT: one decimal of its B, M or K, else whole
 function money(x){var a=Math.abs(x),u=[1e9,1e6,1e3];for(var i=0;i<3;i++)if(a>=u[i])return (x<0?-1:1)*Math.round(a/u[i]*10)/10*u[i];
   return (x<0?-1:1)*Math.round(a);}
-window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ,money:money};
+window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ,money:money,share:shr};
 document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
   getj("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
     var c=cvd(rows,Date.now());if(!c)throw 0;var sh=c.vol>0?c.usd/c.vol*100:null,s=sh===null?null:r0(sh);
-    //: DATA'S DETAIL (`data-dq`) SAYS THE SHARE UNSIGNED IN THE GREY ASIDE BEFORE ITS SIGNED DOLLARS, as its server rows
+    //: DATA'S DETAIL (`data-dq`) SAYS THE SHARE SIGNED IN THE GREY ASIDE BEFORE ITS SIGNED DOLLARS, as its server rows
     var dq=e.hasAttribute("data-dq"),as=e.previousElementSibling;
     //: ONE DECIMAL, AS THE SERVER WRITES IT (`columns.pct`; fourth review)
-    if(dq&&as&&sh!==null)as.textContent=Math.abs(q1(sh)).toFixed(1)+"% of vol.";
+    if(dq&&as&&sh!==null)as.textContent=shr(sh)+" of vol.";
     oiSk.fill(e,msig(c.usd)+(s===null||dq?"":" <em>"+sg(s)+Math.abs(s)+"% of volume</em>"),tone(c.usd));
     //: THE VOLUME THE SHARE IS OF, ITS OWN (`asset_page`, `data-svol`; sixth review): one object, one figure
     document.querySelectorAll("[data-svol]").forEach(function(v){oiSk.fill(v,msig(c.vol).replace("+",""));});
