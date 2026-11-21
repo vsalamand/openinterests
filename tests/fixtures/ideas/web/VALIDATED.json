@@ -1,7 +1,7 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "175dcf785ae3a3f4d545a7499649964df5e0b40705f93fe95fae361dda45212b",
+  "library-list": "e62212f398bb6cc7041b2f88c254215ab872dfc0ac1c7e7cf25a5cb567eddf38",
   "playbook-builder": "dc118109e5d1362e0a70bd4aa0860de69783a30defa8973242f01198ba14c85c",
   "playbook-fiche": "bf1db67e9bb93f96152f8ebd0f2e60f15498dc07a5fff4754f4f5956ef625d41",
   "playbook-new": "8f2f2bc2300f9e56ed9b9f01c69e38ccdd31c06240834bdeb4743f806e69407d",
@@ -255,6 +255,17 @@
   ],
   "from": "PR #1468: a visitor's next page hides the Portfolio tab from its first paint; every page's head only, 140 captures identical",
   "head": "7c98da32",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "visitor_ideas_all": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "library-list"
+  ],
+  "from": "PR #1473: a visitor's Ideas are All, « + New strategy » opens Connect; the pages' script only, 140 captures identical",
+  "head": "e81ece55",
   "status": "validated by Vincent, 2026-11-21"
  }
 }
