@@ -4148,6 +4148,7 @@ def _handler(desk: Desk):
         def _view(self, url, reads=None):
             """AN ASSET'S VIEW (`Desk.shown_view`): a beta account's drawn from the reads its page gives (POST, lot L5) —
             a read not its session's refused (400)."""
+            from openinterests.orders import budget
             q = parse_qs(url.query)
             coin = (q.get("coin") or [""])[0]
             try:
@@ -4179,6 +4180,11 @@ def _handler(desk: Desk):
                 return self._send(200, out)
             except NotShown:
                 return self._send(400, {"say": "Refused."})
+            except budget.Yielded as busy:
+                #: ITS READ NOT MADE, THE PAGES' SHARE SPENT (Testnet, 2026-11-20: said « State unreadable », 500, five
+                #: times in 7 s, the ticket left blurred): the page waits the seconds said and asks again
+                log.info("web asset view %s: %s", coin, busy)
+                return self._send(503, {"say": str(busy), "wait": busy.seconds})
             except Exception as exc:                    # noqa: BLE001
                 log.exception("web asset view %s", coin)
                 return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
