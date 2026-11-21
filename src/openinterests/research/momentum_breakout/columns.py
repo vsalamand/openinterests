@@ -107,10 +107,10 @@ _PROPOSED = {
               _rc("Spot buying, perps selling"), _rc("Spot selling, perps buying")),
 }
 #: A PROFILE THAT NEVER KEPT A FILTER (§0quater.4, A3): 24h and « Volume Perps $ ≥ $1M » — changed and removed as any
-#: criterion; its removal kept like any save, never put back. THE CRYPTO TYPE (Vincent, 2026-11-21, overall review point
-#: 3: « Crypto comme filtre initial uniquement ; HIP-3 reste inclus. »): a HIP-3 market of that type in it, every market
-#: in « All », one gesture away; a filter ever kept never turned into it (`load`)
-INITIAL_SCOPE = {"tf": "24h", "types": ["Crypto"],
+#: criterion; its removal kept like any save, never put back. EVERY TYPE (Vincent, 2026-11-21, on the validation page:
+#: « pas en crypto, il faut que ce soit sur tous les markets. […] ici on fait une app de trading d'assets digitaux, pas
+#: de crypto seulement »): « All », never « Crypto »
+INITIAL_SCOPE = {"tf": "24h", "types": [],
                  "where": [{"metric": "volume_usd", "op": "at_least", "v": ["1M"]}]}
 TOP = 50
 MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME = 8, 4, 32
@@ -1056,6 +1056,12 @@ def ideas_column(ideas, table: dict, spec: dict, *, strategies, states: dict, in
     return f'<section class="rd ideas{" ph" if phone else ""}" data-col="{index}">{head}{rows}{foot_html}</section>'
 
 
+#: ONE ASSET ON EVERY COLUMN (Vincent, 2026-11-21): the field beside the bar, read by the columns' script (`named`)
+ASSET_FIELD = ('<label class="gq"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/>'
+               '<path d="M16 16l4.5 4.5"/></svg><input id="oiq" type="search" placeholder="Asset" autocomplete="off" '
+               'spellcheck="false" aria-label="Show one asset in every column"></label>')
+
+
 def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0, phone: bool = False,
            here: "str | None" = None, net: str = "main", off=frozenset(), scope: "dict | None" = None,
            cats_read: bool = True, of: int = 0, at: "int | None" = None) -> str:
@@ -1145,7 +1151,7 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     from . import markets_filters
     head = (f'<div class="rhead gfh"><div class="gf{wait}" id="oifilters">'
             f'{markets_filters.bar(config.get("scope"), view=dict(VIEWS)[config.get("view") or "mine"])}</div>'
-            f'{when}</div>')
+            f'{ASSET_FIELD}{when}</div>')
     table = facts(capture, bases, extra, now_ms=now_ms)
     cats = categories_read(capture)
     #: THE ACTIVE VIEW'S COLUMNS (§1.5): « My columns » or a proposed view, each at its saved place — a column of
@@ -1338,8 +1344,15 @@ function effective(s){var tf=(C.scope||{}).tf||"24h",o=JSON.parse(JSON.stringify
 function unread(s){var q=s.reading&&D.aq[s.reading];if(!q)return 0;var e=effective(s),n=0;
   Object.keys(F).forEach(function(c){var f=F[c],a=admit(f);if(a==="failed")return;var st=status(f,e);
     if((st==="unknown"||(st==="in"&&a==="unknown"))&&(q!=="pressure"||(f.sp&&(!f.type||f.type==="Crypto"))))n++;});return n;}
+//: ONE ASSET ON EVERY COLUMN (Vincent, 2026-11-21: « un petit filtre aussi pour afficher un seul asset sur toutes les
+//: colonnes affichées »): a name typed in Markets' field (`#oiq`) keeps the markets it names — its exact name when one
+//: is, else those it begins — in every column, beyond the scope and a column's own filter: its value, if read
+var Q="";
+function named(c){if(!Q)return true;var n=c.toLowerCase(),b=n.split(":").pop();
+  var exact=Object.keys(F).some(function(x){var y=x.toLowerCase();return y===Q||y.split(":").pop()===Q;});
+  return exact?(n===Q||b===Q):(n.indexOf(Q)===0||b.indexOf(Q)===0);}
 function ranked(s){s=effective(s);var k=key(s.metric,s.window,s.source),sg=(s.order||"highest")==="highest"?-1:1,r=[];
-  Object.keys(F).forEach(function(c){if(admit(F[c])==="in"&&status(F[c],s)==="in")r.push(c);});
+  Object.keys(F).forEach(function(c){if(Q?named(c)&&F[c].v[k]!=null:admit(F[c])==="in"&&status(F[c],s)==="in")r.push(c);});
   r.sort(function(a,b){var d=sg*F[a].v[k]-sg*F[b].v[k];return d?d:(a<b?-1:a>b?1:0);});return r;}
 //: NO TIMEFRAME IN A HEADER, the bar's (Vincent, 2026-11-09): Funding's unit alone; a named column its metric under it
 function wword(s){if(s.reading)return null;var w=s.metric==="funding"?(s.window||"%/yr"):null;return s.name?(w?M[s.metric].name+" · "+w:M[s.metric].name):w;}
@@ -1435,6 +1448,7 @@ function fresh(){fetch("/api/markets/columns",{cache:"no-store"}).then(function(
   adopt(j);N={};draw();if(window.oiFilters)window.oiFilters.draw();}).catch(function(){});}
 fresh();window.addEventListener("pageshow",function(e){if(e.persisted)fresh();});
 function setScope(sc,v){C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
+document.addEventListener("input",function(e){if(!e.target||e.target.id!=="oiq")return;Q=e.target.value.trim().toLowerCase();draw();});
 window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
   saving:function(){return saving();},setView:function(id){setView(id);},
   setScope:setScope,ctx:function(){return {M:M,F:F,D:D};}};

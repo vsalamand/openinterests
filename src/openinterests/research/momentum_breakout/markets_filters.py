@@ -118,7 +118,14 @@ CSS = """
 .rhead .cap.late{color:#F0C541}
 .gf{flex:1;min-width:0}.gfr,.gfd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .gfm{display:none}
-@media(max-width:899px){.rhead.gfh .gf{flex-basis:100%;order:2}.rhead.gfh .cap{order:1;padding-top:0}.gfd{display:none}.gfm{display:block}}
+.gq{flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;width:132px;padding:0 10px;border-radius:10px;
+ border:1px solid var(--oi-line2);background:var(--oi-raise);margin-left:auto}
+.gq svg{width:15px;height:15px;flex:none;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round}
+.gq input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--oi-text);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif}
+.gq input::placeholder{color:var(--oi-dim)}.gq input::-webkit-search-cancel-button{filter:invert(.6)}
+.gq:focus-within{border-color:var(--oi-line2)}.rhead .gq+.cap{margin-left:0}
+@media(max-width:899px){.rhead.gfh .gf{flex-basis:100%;order:2}.rhead.gfh .cap{order:1;padding-top:0}.gfd{display:none}.gfm{display:block}
+ .rhead.gfh .gq{order:1;margin-left:0;width:120px;height:30px}.rhead.gfh .gq+.cap{margin-left:auto;padding-top:6px}}
 .gch{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 8px 0 12px;border-radius:10px;
  border:1px solid #2A2A30;background:var(--oi-raise);color:var(--oi-soft);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;
  white-space:nowrap}

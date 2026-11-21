@@ -122,34 +122,25 @@ def test_volume_x_is_named_rel_volume_its_figure_a_multiple():
 
 # -- decision 3: Crypto, the initial filter only ---------------------------------------------------------------------
 
-def test_the_initial_filter_is_crypto_hip3_crypto_in_it_all_still_offered(tmp_path):
-    assert columns.INITIAL_SCOPE["types"] == ["Crypto"]
+def test_the_initial_filter_is_all_every_market_in_it(tmp_path):
+    """Vincent, 2026-11-21, on the validation page: « pas en crypto, il faut que ce soit sur tous les markets […] ici on
+    fait une app de trading d'assets digitaux, pas de crypto seulement »: Markets opens on « All »."""
+    assert columns.INITIAL_SCOPE["types"] == []
     got = columns.load(tmp_path)
-    assert got["scope"]["types"] == ["Crypto"] and "scope_v" not in got
+    assert got["scope"]["types"] == [] and "scope_v" not in got
     table = columns.facts(HIP3, BASES, FACTS)
     spec = columns.PROPOSED["overview"][1]
     listed = [c for c, _ in columns.ranked(table, spec, scope=got["scope"])[0]]
-    #: STOCKS OUT OF THE OPENING; A HIP-3 MARKET OF THE CRYPTO TYPE IN IT
-    assert "xyz:NVDA" not in listed and "BTC" in listed and "para:TOTAL2" in listed
-    #: ALL CHOSEN, KEPT: every market, HIP-3 stocks included — never put back to Crypto
-    columns.save_scope(tmp_path, {"tf": "24h", "types": [], "where": got["scope"]["where"]}, at_ms=30)
-    got = columns.load(tmp_path)
-    assert got["scope"]["types"] == []
-    listed = [c for c, _ in columns.ranked(table, spec, scope=got["scope"])[0]]
-    assert "xyz:NVDA" in listed and "para:TOTAL2" in listed
-    #: A FILTER KEPT BEFORE, ALL, IS NEVER TURNED INTO CRYPTO
-    write(tmp_path, VINCENT)
-    assert columns.load(tmp_path)["scope"]["types"] == []
+    #: STOCKS, INDICES AND CRYPTO, HIP-3 INCLUDED
+    assert "xyz:NVDA" in listed and "BTC" in listed and "para:TOTAL2" in listed
 
 
-def test_categories_unread_the_initial_crypto_never_empties_the_board():
-    """A capture that failed to read Hyperliquid's categories: the first DEX's markets are Crypto, as when the categories
-    do not list them — the visitor's opening has its rows, never « Data delayed »; a builder DEX's market undetermined."""
+def test_categories_unread_the_opening_never_empties_the_board():
+    """A capture that failed to read Hyperliquid's categories: « All » keeps every market — the visitor's opening has its
+    rows, never « Data delayed »."""
     unread = dict(HIP3, categories={})
     page = columns.board(unread, bases=BASES, extra=FACTS, config=columns.default())
     head = page.split('<script id="oidata"')[0]
-    assert 'data-coin="BTC"' in head and 'data-coin="SOL"' in head and "Data delayed" not in head
-    assert 'data-coin="xyz:NVDA"' not in head and 'data-coin="para:TOTAL2"' not in head
-    #: « ALL »: every market, the builder DEX's included
-    page = columns.board(unread, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=NO_FILTER))
-    assert 'data-coin="xyz:NVDA"' in page.split('<script id="oidata"')[0]
+    assert 'data-coin="BTC"' in head and 'data-coin="xyz:NVDA"' in head and "Data delayed" not in head
+
+
