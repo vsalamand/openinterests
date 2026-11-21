@@ -137,7 +137,8 @@ def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_sen
     assert (status, r) == (200, {"done": True, "say": None}) and s.hl_.position > 0
     #: at the fetch (the facts and the pause after the desk's checks), again at the relay, then the read-back — its
     #: position decides (the read budget)
-    assert sorted(s.reads_) == sorted(list(FACTS) * 2 + FIRST + PAUSE * 2)
+    #: AND ITS FILL'S CONTINUITY ONCE FILLED (Vincent, 2026-11-21, objection to #1466): the account's fills, one read
+    assert sorted(s.reads_) == sorted(list(FACTS) * 2 + FIRST + PAUSE * 2 + ["userFillsByTime"])
 
 
 def test_an_entry_is_never_sent_once_another_market_lost_its_stop_during_the_desk_s_checks(s):
