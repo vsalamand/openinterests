@@ -89,3 +89,37 @@ root=$(ssh_vps "curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://12
 echo "/ $root"
 [ "$root" = "301 http://127.0.0.1:8787/markets/" ] || { echo "refused: / answers $root, not 301 to /markets/"; exit 1; }
 echo "serving $(ssh_vps "git -C $REMOTE_DIR rev-parse --short HEAD")"
+
+#: THE SERVED PRODUCT WALKED BY A BROWSER, EVERY DEPLOYMENT (Vincent, 2026-11-21: « fais ce qu'il faut pour déclencher les
+#: règles automatiquement à travers les sessions et les chantiers »; docs/LIVRAISON.md, « Les contrôles de parcours,
+#: systématiques », « Après un déploiement »): every page a visitor reaches, at 400 and 1280 px, read only
+#: (`scripts/journey_check.py`), compared with the last deployment's walk. Its own tunnel, on its own port; the walk kept
+#: under ~/.cache/openinterests/journeys/<sha>, `last` the previous one. Never skipped in silence: not walked, or anything
+#: new, the deploy says so and ends 3 — the service stays as deployed; the report decides a rollback.
+WALKS="${OI_JOURNEYS_DIR:-$HOME/.cache/openinterests/journeys}"
+PY="${OI_RENDER_PY:-$HOME/.cache/openinterests/venv312/bin/python}"
+SERVED_NOW=$(ssh_vps "git -C $REMOTE_DIR rev-parse --short HEAD")
+mkdir -p "$WALKS"
+ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -fN -L 18787:127.0.0.1:8787 "$VPS" \
+  || { echo "journeys: not walked — the tunnel did not open"; exit 3; }
+TUNNEL=$(pgrep -f "18787:127.0.0.1:8787" | head -1 || true)
+trap '[ -n "${TUNNEL:-}" ] && kill "$TUNNEL" 2>/dev/null || true' EXIT
+rm -rf "$WALKS/$SERVED_NOW"
+#: ITS OWN FINDINGS LISTED (`with findings:`); THE DEPLOY JUDGED ON WHAT IS NEW against the last walk — what the last one
+#: already had is the review's list, never a reason to refuse every later deploy
+"$PY" "$(dirname "$0")/journey_check.py" run "$WALKS/$SERVED_NOW" --base http://127.0.0.1:18787/ --idle 30 \
+  | tail -2 || true
+[ -f "$WALKS/$SERVED_NOW/journeys.json" ] || { echo "journeys: not walked"; exit 3; }
+new=0
+if [ -L "$WALKS/last" ] && [ -f "$WALKS/last/journeys.json" ]; then
+  echo "journeys: what is new against $(basename "$(readlink "$WALKS/last")")"
+  "$PY" "$(dirname "$0")/journey_check.py" compare "$WALKS/last" "$WALKS/$SERVED_NOW" || new=1
+else
+  echo "journeys: first walk, nothing to compare with"
+fi
+ln -sfn "$WALKS/$SERVED_NOW" "$WALKS/last"
+if [ "$new" != 0 ]; then
+  echo "journeys: findings on $SERVED_NOW — read $WALKS/$SERVED_NOW/journeys.json before saying the deploy is done"
+  exit 3
+fi
+echo "journeys: walked, nothing new"

@@ -84,6 +84,14 @@ for round in $(seq 1 "$ROUNDS"); do
     checks=$(gh pr checks "$PR" 2>/dev/null)
     grep -qE "^journeys\s+pass" <<<"$checks" || { echo "PR #$PR: journeys failed twice on ${head:0:8} — not merged"; echo "$checks"; exit 1; }
   fi
+  #: THE DESCRIPTION SAYS WHAT WAS CHECKED (`scripts/pr_says.py`, workflow `pr-says`; Vincent, 2026-11-21: « déclencher
+  #: les règles automatiquement »): never merged without it — what is missing is said
+  if ! grep -qE "^says\s+pass" <<<"$checks"; then
+    echo "PR #$PR: its description does not say what was checked (check \`says\`) — not merged"; echo "$checks"
+    gh run list --branch "$branch" --workflow pr-says.yml --limit 1 --json databaseId -q '.[0].databaseId' \
+      | xargs -I{} gh run view {} --log-failed 2>/dev/null | grep -m1 "does not say" || true
+    exit 1
+  fi
   if gh pr merge "$PR" --merge >/dev/null 2>&1; then echo "PR #$PR: merged at ${head:0:8}"; said; exit 0; fi
   echo "round $round: merge refused ($(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)) — again"
 done
