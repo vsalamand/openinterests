@@ -1,0 +1,133 @@
+"""AN INTERRUPTED ENTRY'S CLEANUP OVER A POSITION HELD (Vincent, 2026-11-21: « je retiens le maintien des stops qui
+protègent effectivement la position actuelle, même ouverte ailleurs. Affiche la couverture réelle et n'adopte pas
+silencieusement l'ancien plan pour cette nouvelle position »). An entry stopped after its protections — its browser gone,
+or refused at its relay — has what it placed removed before any other gesture; a position held on its market meanwhile,
+on the side its stop closes, keeps that stop: only its other orders are removed. Nothing of the entry's plan becomes the
+position's: no record written, the position drawn from what Hyperliquid holds. Over the double
+(`tests/test_orders_relay.Hyperliquid`), the page's loop played (`tests/test_orders_sequences.run`)."""
+from __future__ import annotations
+
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.orders import sequences as SQ
+from tests.test_orders_limit import LimitDesk
+from tests.test_orders_relay import A, enable, t  # noqa: F401 — the fixture
+from tests.test_orders_sequences import Desk, kinds, own, run, step
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+
+@pytest.fixture
+def s(t):  # noqa: F811
+    t.desk = Desk()
+    enable(t)
+    t.hl_.sent.clear()
+    return t
+
+
+def _protected_then_held(s, size, entry="10.5"):
+    """The leverage and the protections placed; the browser gone; a position opened elsewhere on AVAX."""
+    step(s, "enter"), step(s, "enter")
+    assert sorted(o["tpsl"] for o in s.hl_.resting.values()) == ["sl", "tp"]
+    s.clock_.t += 60
+    s.hl_.position, s.hl_.entry = D(size), D(entry)
+
+
+def _stop_cloid(s):
+    return own(s).sequence()["cloids"]["stop"]
+
+
+def test_a_long_held_elsewhere_keeps_the_interrupted_entry_s_stop_its_target_removed(s):
+    _protected_then_held(s, "2")
+    stop = _stop_cloid(s)
+    assert run(s, "enter", coin="BTC") == (200, {"done": True, "say": "Not placed"})
+    assert kinds(s)[2:] == ["cancel"]                               # its Target only
+    assert [(o["c"], o["tpsl"], o["pos"]) for o in s.hl_.resting.values()] == [(stop, "sl", True)]
+    #: THE OLD PLAN NEVER ADOPTED: no record of it for this position — its view drawn from Hyperliquid's orders
+    assert own(s).sequence() is None and own(s).opened("AVAX") is None
+
+
+def test_a_short_held_elsewhere_is_not_protected_by_a_long_s_stop_both_removed(s):
+    _protected_then_held(s, "-2")
+    assert run(s, "enter", coin="BTC") == (200, {"done": True, "say": "Not placed"})
+    assert kinds(s)[2:] == ["cancel", "cancel"] and s.hl_.resting == {} and own(s).opened("AVAX") is None
+
+
+def test_flat_both_removed_as_before(s):
+    _protected_then_held(s, "0")
+    assert run(s, "enter", coin="BTC") == (200, {"done": True, "say": "Not placed"})
+    assert kinds(s)[2:] == ["cancel", "cancel"] and s.hl_.resting == {}
+
+
+def test_an_entry_refused_at_its_relay_over_a_position_opened_meanwhile_keeps_its_stop(s):
+    """Not interrupted: its entry's checks replayed at the relay refuse it (§6.4) — the same cleanup."""
+    step(s, "enter"), step(s, "enter")
+    stop = _stop_cloid(s)
+    s.desk.why = "Refused at its relay"
+    s.hl_.position, s.hl_.entry = D("2"), D("10.5")
+    status, out = run(s, "enter")
+    assert status == 200 and out["done"] and out["say"] != "Not filled"
+    assert [o["c"] for o in s.hl_.resting.values()] == [stop] and own(s).opened("AVAX") is None
+
+
+def test_a_limit_s_lone_stop_kept_over_a_position_held_nothing_sent(t):  # noqa: F811
+    """A limit's protection is its stop alone (lot L3): kept, the cleanup sends nothing and ends."""
+    t.desk = LimitDesk()
+    enable(t)
+    t.hl_.sent.clear()
+    step(t, "enter"), step(t, "enter")
+    assert [o["tpsl"] for o in t.hl_.resting.values()] == ["sl"]
+    t.clock_.t += 60
+    t.hl_.position, t.hl_.entry = D("2"), D("10.5")
+    sent = len(t.hl_.sent)
+    assert run(t, "enter", coin="BTC", quote="q2")[1]["done"]
+    assert len(t.hl_.sent) == sent and len(t.hl_.resting) == 1 and own(t).sequence() is None
+    assert own(t).opened("AVAX") is None
+
+
+def test_the_rule_is_the_removal_s_own_list_what_is_given_to_sign_and_relayed_agree():
+    """`leftover` is what `ready`, `action` and `still` remove — the step given to sign and its relay judge alike."""
+    seq = dict(SQ.entry({"coin": "AVAX", "long": True, "qty": "1", "limit": "10.6", "stop": "10", "target": "12",
+                         "leverage": 3, "quote": "q"}, 0), step=SQ.UNPROTECT, say=SQ.NOT_PLACED)
+    c = seq["cloids"]
+    seq["placed"] = [c["stop"], c["target"]]
+    listed = {1: {"cloid": c["stop"], "pos": True, "sl": True, "tp": False, "sz": "0", "px": "10"},
+              2: {"cloid": c["target"], "pos": True, "sl": False, "tp": True, "sz": "0", "px": "12"}}
+    assert SQ.leftover(seq, {"listed": listed, "position": D("2")}) == [2]
+    assert SQ.leftover(seq, {"listed": listed, "position": D("-2")}) == [1, 2]
+    assert SQ.leftover(seq, {"listed": listed, "position": D(0)}) == [1, 2]
+    #: A STOP NOT THE POSITION'S OWN (never placed so by an entry): it does not cover the position — removed
+    loose = {**listed, 1: dict(listed[1], pos=False)}
+    assert SQ.leftover(seq, {"listed": loose, "position": D("2")}) == [1, 2]
+    #: « CLOSE » AND « SET STOP » UNCHANGED: a close removes every TP/SL of the position; « Set stop » ends « Stop set »
+    assert SQ.leftover(dict(seq, kind="close"), {"listed": listed, "position": D("2")}) == [1, 2]
+
+
+def test_the_position_s_view_shows_the_stop_kept_as_it_rests_and_nothing_of_the_old_plan(tmp_path, monkeypatch,
+                                                                                        sdk_types):  # noqa: F811
+    """« Affiche la couverture réelle »: the position held elsewhere drawn from Hyperliquid — before the cleanup, what
+    rests (the entry's stop and Target); after it, its stop alone, no Target, its risk to that stop; never « Set stop »
+    nor the entries paused while it protects; no record, never the entry's « Stop triggered » read by its cloid."""
+    from openinterests.orders import state as ST
+    from tests.test_asset_page import scene
+    from tests.test_orders_desk import B, _as_b, _enabled, _signed_in, rows
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    seq = SQ.entry({"coin": "AVAX", "long": True, "qty": "1", "limit": "10.6", "stop": "10", "target": "12",
+                    "leverage": 3, "quote": "q"}, 0)
+    c, own_ = seq["cloids"], ST.State(s.root, B, "testnet")
+    own_.begin(dict(seq, step=SQ.ENTRY, placed=[c["stop"], c["target"]], until=0))     # interrupted
+    s.hl.position, s.hl.entry = D("2"), D("10.5")                                       # opened elsewhere
+    s.hl.resting = {1: {"c": c["stop"], "tpsl": "sl", "px": "10", "b": False, "pos": True},
+                    2: {"c": c["target"], "tpsl": "tp", "px": "12", "b": False, "pos": True}}
+    before = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
+    got = rows(before)
+    assert (got["Stop"], got["Target"], got["Risk"], got["Size"]) == ("$10.000", "$12.000", "$1.00", "2 AVAX · $21")
+    del s.hl.resting[2]                                                                 # the cleanup's one cancel
+    own_.put(None, was=own_.sequence(), say=SQ.NOT_PLACED)
+    after = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
+    got = rows(after)
+    assert (got["Stop"], got["Target"], got["RR"], got["Risk"]) == ("$10.000", "— not resting", "—", "$1.00")
+    assert not [x for x in ("Set stop", "New orders paused", "Stop triggered", "Continue", "Placing order") if x in after]
+    assert own_.opened("AVAX") is None and s.desk.trading.paused(B) == ""

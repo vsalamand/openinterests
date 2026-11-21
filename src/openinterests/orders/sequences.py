@@ -190,9 +190,23 @@ def kept(rec: dict, seq: dict, f: dict) -> dict:
 
 
 def leftover(seq: dict, f: dict) -> list:
-    """The oids still resting that the sequence must remove: what it placed — on a close, every TP/SL of the position."""
+    """The oids still resting that the sequence must remove: what it placed — on a close, every TP/SL of the position —
+    never an entry's stop that protects the position held now (`covers`)."""
+    keep = covers(seq, f)
     return sorted(oid for oid, o in f["listed"].items()
-                  if o.get("cloid") in seq["placed"] or (seq["kind"] == "close" and o.get("pos")))
+                  if oid not in keep and (o.get("cloid") in seq["placed"] or (seq["kind"] == "close" and o.get("pos"))))
+
+
+def covers(seq: dict, f: dict) -> set:
+    """AN ENTRY STOPPED AFTER ITS PROTECTIONS — interrupted, or refused at its relay —, A POSITION HELD ON ITS MARKET
+    (Vincent, 2026-11-21: « je retiens le maintien des stops qui protègent effectivement la position actuelle, même
+    ouverte ailleurs »): its stop kept when it protects that position — the position's own stop (size 0, its whole size),
+    on the side it closes (`protects`) —, as « Set stop » keeps its own; its Target and anything else it placed removed.
+    Nothing of its plan becomes the position's: its record is written only placed (`relay._put`)."""
+    stop = seq["cloids"].get("stop")
+    if seq["kind"] != "entry" or not stop or not protects(seq, f):
+        return set()
+    return {oid for oid, o in f["listed"].items() if o.get("cloid") == stop and o.get("sl") and o.get("pos")}
 
 
 def _rest(seq: dict, f: dict) -> list:
