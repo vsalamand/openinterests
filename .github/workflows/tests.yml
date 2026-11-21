@@ -79,7 +79,9 @@ jobs:
           ALL='^(tests/conftest\.py|pyproject\.toml|\.github/workflows/)'
           MUTATION='^(scripts/mutate_execution\.py|scripts/devbox/|src/openinterests/research/machine/|tests/test_mutation_)'
           FACTS='^(scripts/machine/markets_facts\.py|src/openinterests/market/|src/openinterests/research/momentum_breakout/(candles|columns)\.py|tests/markets_facts_simulation\.py|tests/test_markets_facts_)'
-          LOAD='^(scripts/load/|src/openinterests/orders/|src/openinterests/research/machine/l4/|src/openinterests/market/capture\.py|tests/test_load_charge\.py)'
+          # le banc démarre le vrai serveur et sa connexion (`scripts/load/serve.py` : web_decide, siwe, routes, serve_local ;
+          # revue du 2026-11-21) ; les pages et leur style restent hors de ce périmètre
+          LOAD='^(scripts/load/|scripts/wallet/serve_local\.py|src/openinterests/orders/|src/openinterests/research/machine/l4/|src/openinterests/market/capture\.py|src/openinterests/app/web_decide\.py|src/openinterests/account/(siwe|routes)\.py|tests/test_load_charge\.py)'
           EVERY=no
           if [ "${{ github.event_name }}" != "pull_request" ] || grep -qE "$ALL" /tmp/changed; then EVERY=yes; fi
           HEAVY=""

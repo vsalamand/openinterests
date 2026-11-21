@@ -58,6 +58,15 @@ def test_a_pr_touching_a_perimeter_runs_its_heavy_tests_and_only_its_group():
         "tests/test_markets_facts_heavy_hour.py", "tests/test_markets_facts_daily_first.py"}
     #: THE LOAD RUN BUILDS ITS MARKET FROM THE CAPTURE (Codex on bbdedf6a: `scripts/load/charge.py` calls `capture.append`)
     assert "tests/test_load_charge.py" in _selected(["src/openinterests/market/capture.py"])
+    #: THE LOAD RUN STARTS THE REAL SERVER AND ITS SIGN-IN (review of 2026-11-21: `scripts/load/serve.py` imports
+    #: `web_decide`, `siwe`, `routes` and `serve_local`): a change of the order path's server pays the load test
+    for path in ("src/openinterests/app/web_decide.py", "src/openinterests/account/siwe.py",
+                 "src/openinterests/account/routes.py", "scripts/wallet/serve_local.py", "scripts/load/serve.py"):
+        assert "tests/test_load_charge.py" in _selected([path]), path
+    #: A PURELY VISUAL CHANGE STAYS OUT OF IT: the pages, their shell and style
+    for path in ("src/openinterests/app/asset_page.py", "src/openinterests/app/ui.py",
+                 "src/openinterests/research/momentum_breakout/markets_filters.py"):
+        assert _selected([path]) == set(), path
 
 
 def test_what_rules_them_all_and_a_hand_run_play_every_heavy_test():
