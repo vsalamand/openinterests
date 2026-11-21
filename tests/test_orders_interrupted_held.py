@@ -226,3 +226,22 @@ def test_its_order_filled_then_a_position_on_the_other_side_is_never_its_own(s, 
     assert status == 200 and out["done"] and out["say"] not in SQ.PLACED
     assert own(s).opened("AVAX") is None and own(s).sequence() is None
     assert all(o["tpsl"] != "sl" or o["b"] for o in s.hl_.resting.values())    # a long's stop never left over a short
+
+
+def test_a_limit_filled_whole_its_answer_read_then_a_short_opened_elsewhere_is_not_its_own(s):
+    """Codex adversarial pass on d206d8d9: its answer « filled » read, the long closed and a short opened elsewhere
+    before its read-back — the old long plan never written for the short."""
+    _limit(s)
+    s.hl_.fill_gtc = D("1.5")
+    step(s, "enter"), step(s, "enter")
+    exchange = s.hl_.exchange
+
+    def reversed_meanwhile(p):
+        got = exchange(p)
+        if p["action"]["type"] == "order" and p["action"]["grouping"] == "normalTpsl":
+            s.hl_.position, s.hl_.entry = D("-2"), D("10.5")
+        return got
+    s.hl_.exchange = reversed_meanwhile
+    status, out = run(s, "enter")
+    assert status == 200 and out["done"] and out["say"] not in SQ.PLACED
+    assert own(s).opened("AVAX") is None and own(s).sequence() is None
