@@ -206,7 +206,7 @@ def covers(seq: dict, f: dict) -> set:
     stop = seq["cloids"].get("stop")
     if seq["kind"] != "entry" or not stop or not protects(seq, f):
         return set()
-    return {oid for oid, o in f["listed"].items() if o.get("cloid") == stop and o.get("sl") and o.get("pos")}
+    return {oid for oid, o in f["listed"].items() if o.get("cloid") == stop and o.get("pos")}
 
 
 def _rest(seq: dict, f: dict) -> list:
