@@ -128,6 +128,19 @@ PANE_PATH = "/api/asset/pane"
 #: `timing=1` — the profiler overstated a phase about three times —, nothing measured otherwise
 from contextvars import ContextVar as _CV
 _LAPS: "_CV[dict | None]" = _CV("oi_laps", default=None)
+#: THE SIDE OF THE IDEA THE PAGE WAS OPENED FROM (Vincent, 2026-11-21: « Oui sur un ticket vierge, sans écraser une
+#: préparation »): read by `_preparation` alone, for a ticket with nothing saved — set by the page and its view only
+_IDEA_SIDE: "_CV[str | None]" = _CV("oi_idea_side", default=None)
+
+
+@contextmanager
+def idea_side(idea: "dict | None"):
+    """Within, a blank ticket takes `idea`'s side; None, the desk's default."""
+    token = _IDEA_SIDE.set((idea or {}).get("direction") if (idea or {}).get("direction") in ("long", "short") else None)
+    try:
+        yield
+    finally:
+        _IDEA_SIDE.reset(token)
 
 
 @contextmanager
@@ -1064,7 +1077,13 @@ class Desk:
         """AN ASSET'S PREPARATION, ITS FIGURES AND WHY ITS PRESS WAITS (`asset`), the trader's and a beta account's."""
         from openinterests.research import manual
         root = Path(self.service._momentum)
-        d = manual.draft(root, coin) or {"coin": coin, "direction": "long", "kind": "market"}
+        d = manual.draft(root, coin)
+        #: A BLANK TICKET OPENED FROM AN IDEA TAKES ITS SIDE (Vincent, 2026-11-21: « Oui sur un ticket vierge, sans écraser
+        #: une préparation »): Market still — the idea has no entry type of its own, its bound is « Copy trade »'s Limit,
+        #: with its levels. A preparation saved is never changed: its side stays its own
+        side = _IDEA_SIDE.get() if d is None else None
+        d = d or {"coin": coin, "direction": side or "long", "kind": "market"}
+        blank = {"side": side} if side else {}
         live = self._traded_here()
         if live is not None and coin not in live:
             #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1): the block greyed, its press says why
@@ -1077,7 +1096,7 @@ class Desk:
             now if d.get("kind") == "market" else None)
         out = {"coin": coin, "panel": "prepare", "draft": d, "rev": manual.revision(root, coin),
                "now": None if now is None else str(now),
-               "figures": None, "why": None}
+               "figures": None, "why": None, **blank}
         if price is None or not d.get("stop") or not d.get("target"):
             return out
         try:
@@ -1948,7 +1967,10 @@ class Desk:
         with _lap("orders"):
             orders = self._orders(coin)
         with _lap("state"):
-            state = self.asset(coin)
+            from openinterests.research.momentum_breakout import idea_card
+            #: OPENED FROM AN IDEA, A BLANK TICKET ON ITS SIDE (Vincent, 2026-11-21)
+            with idea_side(idea_card.named(ideas[0], coin, idea)):
+                state = self.asset(coin)
             order_mark, now_px = self._order_mark(coin, live), self._now_px(coin)
         with _lap("candles"):
             candles = chart.load_candles(root, coin)
@@ -1986,8 +2008,11 @@ class Desk:
             ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
         with _lap("candles"):
             candles = chart.load_candles(root, coin)
-        #: A PREPARATION'S PLACE, nobody's: the ticket a page opens on, its figures unread
-        state = {"coin": coin, "panel": "prepare", "draft": {"coin": coin, "direction": "long", "kind": "market"},
+        #: A PREPARATION'S PLACE, nobody's: the ticket a page opens on, its figures unread — opened from an idea, on its
+        #: side (Vincent, 2026-11-21), as the account's view draws it (`_preparation`)
+        from openinterests.research.momentum_breakout import idea_card
+        side = (idea_card.named(ideas[0], coin, idea) or {}).get("direction")
+        state = {"coin": coin, "panel": "prepare", "draft": {"coin": coin, "direction": side or "long", "kind": "market"},
                  "rev": 0, "now": None, "figures": None, "why": None,
                  #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1), A VISITOR'S TICKET TOO (served fa90c91c, 2026-11-20:
                  #: `io:SNDK` offered « Connect to trade » and a Testnet price) — the account's own rule (`_preparation`)
@@ -2459,12 +2484,15 @@ class Desk:
         draws them; an action's answer, which knows no address, says nothing of them. `listing`, the page opened from
         Ideas: its list on the left read again too."""
         from openinterests.app import asset_page
-        from openinterests.research.momentum_breakout import chart, network
+        from openinterests.research.momentum_breakout import chart, idea_card, network
         #: THE WHOLE VIEW IS A DISPLAY (2026-11-03): its history and its tabs read with its state, each answer once
         with self.service.display_reads():
             with _lap("view.prime"):
                 self._prime(coin)
-            with _lap("view.state"):
+            #: THE IDEA THE PAGE WAS OPENED FROM (Vincent, 2026-11-21): its side for a blank ticket, its unit for Data —
+            #: read only for an address naming one, the first view's too
+            born = self._born_of(coin, idea) if idea else None
+            with _lap("view.state"), idea_side(born):
                 st = self.asset(coin)
             trips, numbers = self._closed(coin)
             history = asset_page.history_rows(trips, numbers, coin)
@@ -2510,7 +2538,8 @@ class Desk:
                 "chip": chip, "pill": asset_page.pill(asset_page.side_of(word, st)),
                 "signal": asset_page.signal_line(st.get("strategy"), now_ms),
                 "active": asset_page.opened_tab(chosen, hist, position, rows),
-                "tf": (columns.load(root).get("scope") or {}).get("tf") or "24h",
+                "tf": (idea_card.DATA_PERIOD.get(born["unit"]) if born else None)
+                or (columns.load(root).get("scope") or {}).get("tf") or "24h",
                 "panes": {"Orders": orders, "Position": position, "History": hist},
                 #: ASKED WITH THE PAGE'S ADDRESS: its History marks the trade opened, and the page draws it
                 "kept": closed is not None or trade is not None,
@@ -2528,6 +2557,16 @@ class Desk:
         except Exception:                                  # noqa: BLE001 — a display: unread is « — », never a guess
             return None
         return None if got is None else got[0]
+
+    def _born_of(self, coin, idea) -> "dict | None":
+        """THE LIVE IDEA OF `coin` THE PAGE'S ADDRESS NAMES (`idea_card.named`), read as the page reads its ideas
+        (`asset_page.trade_ideas`, the network's listing the desk keeps); unread, none — the page as before."""
+        from openinterests.app import asset_page
+        from openinterests.research.momentum_breakout import idea_card
+        live = self._traded_here()
+        got = asset_page.trade_ideas(Path(self.service._momentum), int(self.clock() * 1000),
+                                     listing=lambda _r, _n: live)
+        return idea_card.named(got[0], coin, idea)
 
     def _ideas_now(self, coin, idea, st, now_ms, *, listing: bool = False) -> tuple:
         """The asset's ideas as its page draws them (`asset_page.ideas_html`), read now, and its list from Ideas when
@@ -4181,10 +4220,13 @@ def _handler(desk: Desk):
                         clock.add("lock", start)
                         #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS
                         #: itself): `profile=1` writes this request's costliest functions to the service's journal
-                        kept = {"closed": (q.get("closed") or [None])[0], "trade": (q.get("trade") or [None])[0]}
+                        kept = {"closed": (q.get("closed") or [None])[0], "trade": (q.get("trade") or [None])[0],
+                                #: THE IDEA THE PAGE WAS OPENED FROM, its first view's too (Vincent, 2026-11-21): a
+                                #: blank ticket on its side, Data on its unit
+                                "idea": (q.get("idea") or [None])[0] or None}
                         #: THE PAGE'S IDEAS, asked with its idea (Strategies › Ideas mandate §5.2)
                         if "ideas" in q:
-                            kept.update(idea=(q.get("idea") or [None])[0] or None, ideas=True, listing="list" in q)
+                            kept.update(ideas=True, listing="list" in q)
                         if (q.get("profile") or [""])[0] == "1":
                             return self._send(200, _profiled(f"asset view {coin}",
                                                              lambda: desk.shown_view(coin, reads=reads, **kept)))

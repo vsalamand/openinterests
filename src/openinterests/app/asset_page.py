@@ -768,8 +768,11 @@ def prepare_panel(state: dict) -> str:
     #: rouge = short »)
     #: SIGNED BY THIS BROWSER (trading plan, lot L2): its presses run the account's own sequence (`oiWallet`)
     signed = ' data-signed="1"' if state.get("signed") else ""
+    #: A BLANK TICKET ON ITS IDEA'S SIDE (Vincent, 2026-11-21; `web_decide._preparation`): nothing saved yet — the page's
+    #: first gesture names that side (`SCRIPT`'s `send`), never the desk's default Long rebuilt under it
+    blank = f' data-side="{h(state["side"])}"' if state.get("side") else ""
     return (f'<div class="tb prep{" sh" if short else ""}" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}'
-            f'{signed}>{out}{go}</div>')
+            f'{signed}{blank}>{out}{go}</div>')
 
 
 # -- the trade panel, Approve then Confirm --------------------------------------------------------------------------
@@ -1552,14 +1555,23 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
                                ended=ended, mark=order_mark, followed=followed)
     if opened and not p.get("held"):
         p = dict(p, held=idea_card.lines(opened))
-    oi_total = sum((x["oi"] for x in centre.values() if x.get("oi") is not None), D(0))
+    #: OPENED FROM AN IDEA, THE CHART AND DATA ON ITS UNIT (Vincent, 2026-11-21: 4h → 4h and 4h, Daily → 1d and 24h): the
+    #: chart's first unit, never the user's last choice kept in this browser (`SCRIPT`: `oi.tf` neither applied nor
+    #: written); Data's window, never Markets' timeframe
+    born = idea_card.named(live, coin, idea)
+    unit = idea_card.CHART_TF.get(born["unit"]) if born else None
+    if unit:
+        p = dict(p, open_tf=unit)
+    period = idea_card.DATA_PERIOD.get(born["unit"]) if born else None
+    born_tf = f' data-idea-tf="{unit}"' if unit else ""
+    oi_total =sum((x["oi"] for x in centre.values() if x.get("oi") is not None), D(0))
     from openinterests.app.market_page import chart_html
     rows = list(orders)
     orders, position, hist = orders_tab(state, rows), position_tab(state), history_tab(list(history), chosen=trade)
     #: OPENED FROM THE JOURNAL, ITS HISTORY FIRST (independent review, objection 3): the trade chosen, marked
     active = opened_tab(trade, hist, position, rows)
     below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books,
-                                   tf=(cfg.get("scope") or {}).get("tf") or "24h", extra=extra),
+                                   tf=period or (cfg.get("scope") or {}).get("tf") or "24h", extra=extra),
                   "Orders": orders, "Position": position, "History": hist}, active=active,
                  counts={"Orders": sum(1 for o in rows if o["open"]), "Position": 1 if position else 0,
                          "History": len(history)})
@@ -1577,7 +1589,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE ORDER NETWORK'S MIDS JUST READ SEED THE PAGE'S OTHER PRICES OF THAT NETWORK (`ui.seed_script`, its rows)
     body = (ui.seed_script(now_px, "test", now_ms)
             + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
-            f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px, prev_day=prev_day)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
+            f'<div class="dchart"{born_tf}>{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px, prev_day=prev_day)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
             f'<div class="dside{wait}">{block}{side_ticket}</div><div class="dpos{wait}">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
@@ -1625,7 +1637,13 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
 //: THE OPEN CARD, FOLDED, NEVER LOCKED (Vincent, 2026-11-15: « je ne peux pas déplier le bloc idea »): its header folds
 //: and unfolds it in place, and says which
 function fold(card,shut){card.classList.toggle("used",shut);var b=card.querySelector("button.ih");
-  if(b)b.setAttribute("aria-expanded",shut?"false":"true");}
+  if(b)b.setAttribute("aria-expanded",shut?"false":"true");
+  //: ITS LEVELS ON THE CHART WITH IT (Vincent, 2026-11-21: « seulement tant que sa carte est ouverte »): the lines in
+  //: force drawn again, the idea's left out while it is folded (`oiIdeaShown`)
+  if(window.oiReplan)window.oiReplan(window.oiPlanP||{});}
+//: THE IDEA'S LEVELS ARE DRAWN WHILE ITS CARD IS OPEN (`idea_card.lines`, marked `idea`): read by the chart at each draw
+window.oiIdeaShown=function(){var c=document.querySelector("#oiideas .idea:not(.shut):not(.gone):not(.ended)");
+  return !!c&&!c.classList.contains("used");};
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea:not(.shut) button.ih");if(!b)return;
   var c=b.closest(".idea");fold(c,!c.classList.contains("used"));});
 var P=document.getElementById("oiprep");if(!P)return;var coin=P.dataset.coin;
@@ -1702,8 +1720,10 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
   //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
   //: THE TICKET FIRST (independent review of be330711, finding 1): a view before the page is filled asks no ideas
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
-    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+(!FILLED?"":"&ideas=1"
-    +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")+(document.getElementById("oilist")?"&list=1":""));
+    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")
+    //: THE IDEA THE PAGE WAS OPENED FROM, ITS FIRST VIEW TOO (Vincent, 2026-11-21): a blank ticket on its side
+    +(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")+(!FILLED?"":"&ideas=1"
+    +(document.getElementById("oilist")?"&list=1":""));
   var my=++gen;return (window.oiOwnRead||fetch)("/api/asset/view?coin="+encodeURIComponent(coin)+k+(HELD?"&held=1":""),
     {cache:"no-store"})
   .then(function(r){
@@ -1822,6 +1842,9 @@ document.addEventListener("input",function(e){var t=e.target;if(!t||(t.id!=="oil
 //: reset by another page is never rebuilt on a default here — refused, the page read again
 var BASE=P.dataset.rev||"0";
 function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;c.page=true;
+  //: A BLANK TICKET ON ITS IDEA'S SIDE (Vincent, 2026-11-21: `data-side`): its first gesture saves that side, never the
+  //: desk's default Long
+  if(P.dataset.side&&!("direction" in c))c.direction=P.dataset.side;
   fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
     //: THE REVISION THE DESK NOW HOLDS: the next change names it, even before the panel is drawn again
@@ -2307,6 +2330,9 @@ if(!VIEWING){warm();originMarks();}
 //: chart qui devient la valeur par défaut »): kept in this browser, applied at the opening
 var TF=document.getElementById("oitf");if(TF)TF.addEventListener("click",function(e){var b=e.target.closest("button[data-tf]");
   if(!b)return;try{localStorage.setItem("oi.tf",b.dataset.tf);}catch(x){}setTimeout(warm,0);});
+//: OPENED FROM AN IDEA, ITS UNIT (Vincent, 2026-11-21: `data-idea-tf`, the chart's first unit): the last choice neither
+//: applied nor written over — the next page not opened from an idea opens on it again
+if(!document.querySelector(".dchart[data-idea-tf]"))
 try{var lastTf=localStorage.getItem("oi.tf"),tb=lastTf&&TF&&TF.querySelector('[data-tf="'+lastTf+'"]');
   if(tb&&!tb.classList.contains("on"))tb.click();}catch(x){}
 //: A NEW VISIT STARTS FRESH (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset » ; the
