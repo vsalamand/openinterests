@@ -20,16 +20,27 @@ name: tests
 #
 # CE QUE CE VERT NE PROUVE PAS : docs/CI-LIMITS.md. Tout tourne sur doublures ;
 # aucun appel réseau ne part d'ici.
+# UNE SUITE PAR TÊTE QUI VA FUSIONNER (dépense GitHub Actions, Vincent 2026-11-21 : « moins de validations complètes
+# répétées sur les changements liés ») : une PR en brouillon ou portant `stop` (en attente de Vincent) ne paie aucune
+# suite — ses jobs sont sautés, et `scripts/merge_when_green.sh` ne fusionne jamais un `tests` sauté ; `stop` retiré
+# ou la PR prête, la suite complète joue sur sa tête, comme avant. Les vérifications avant fusion restent entières.
 on:
-  pull_request: {}
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, unlabeled]
   workflow_dispatch: {}
 permissions:
   contents: read
 concurrency:
-  group: tests-${{ github.ref }}
+  # une étiquette retirée qui n'est pas `stop` ne lance rien : son run, sauté, n'annule jamais une suite en cours
+  group: tests-${{ github.ref }}${{ github.event.action == 'unlabeled' && github.event.label.name != 'stop' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 jobs:
   tests:
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft &&
+       !contains(github.event.pull_request.labels.*.name, 'stop') &&
+       (github.event.action != 'unlabeled' || github.event.label.name == 'stop'))
     runs-on: ubuntu-24.04
     # La voie rapide vise moins de cinq minutes ; le plafond couvre une
     # suite lente sans la couper.
@@ -60,14 +71,21 @@ jobs:
           # nocturne (browser-nightly.yml, job `heavy`) les joue chaque nuit sur main. Un relancement à la main
           # (`workflow_dispatch`) les joue, SAUF en voie documentaire : relancée sur une branche dont le diff contre
           # main ne touche que des documents, la voie ne joue aucun test, lourds compris (étape suivante).
-          HEAVY=no
-          if [ "${{ github.event_name }}" != "pull_request" ] || grep -qE \
-            '^(scripts/mutate_execution\.py|scripts/devbox/|src/openinterests/research/machine/|tests/test_mutation_|scripts/machine/markets_facts\.py|src/openinterests/market/|src/openinterests/research/momentum_breakout/(candles|columns)\.py|tests/markets_facts_simulation\.py|tests/test_markets_facts_|tests/conftest\.py|pyproject\.toml|\.github/workflows/)' \
-            /tmp/changed; then
-            HEAVY=yes
-          fi
+          # CHAQUE TEST LOURD SON PÉRIMÈTRE (Vincent, 2026-11-21 : « sélection des tests lourds fondée sur leur périmètre
+          # réel ») : une PR paie les seuls tests lourds dont elle touche le code ; toute la liste sur un relancement à
+          # la main, ou quand la PR touche ce qui les règle tous (conftest, pyproject, workflows). La nuit les joue tous.
+          ALL='^(tests/conftest\.py|pyproject\.toml|\.github/workflows/)'
+          MUTATION='^(scripts/mutate_execution\.py|scripts/devbox/|src/openinterests/research/machine/|tests/test_mutation_)'
+          FACTS='^(scripts/machine/markets_facts\.py|src/openinterests/market/|src/openinterests/research/momentum_breakout/(candles|columns)\.py|tests/markets_facts_simulation\.py|tests/test_markets_facts_)'
+          LOAD='^(scripts/load/|src/openinterests/orders/|src/openinterests/research/machine/l4/|tests/test_load_charge\.py)'
+          EVERY=no
+          if [ "${{ github.event_name }}" != "pull_request" ] || grep -qE "$ALL" /tmp/changed; then EVERY=yes; fi
+          HEAVY=""
+          if [ $EVERY = yes ] || grep -qE "$MUTATION" /tmp/changed; then HEAVY="$HEAVY tests/test_mutation_reprise.py tests/test_mutation_frontier.py"; fi
+          if [ $EVERY = yes ] || grep -qE "$FACTS" /tmp/changed; then HEAVY="$HEAVY tests/test_markets_facts_heavy_hour.py tests/test_markets_facts_daily_first.py"; fi
+          if [ $EVERY = yes ] || grep -qE "$LOAD" /tmp/changed; then HEAVY="$HEAVY tests/test_load_charge.py"; fi
           echo "heavy=$HEAVY" >> "$GITHUB_OUTPUT"
-          echo "heavy=$HEAVY"
+          echo "heavy=${HEAVY:-none}"
       - name: Documents only — nothing to pay
         if: steps.lane.outputs.lane == 'docs'
         run: |
@@ -89,11 +107,16 @@ jobs:
           # SUR LES DEUX PROCESSEURS DU RUNNER (Vincent, 2026-11-15 : « Examine également pourquoi la voie rapide
           # dépasse sa cible, sans réduire sa couverture ») : 6 595 tests sur un seul processus prenaient 10 à 15 min ;
           # la même sélection, répartie (`-n 2`, pytest-xdist), comme la suite tourne déjà sur le Mac.
-          SELECT="not sdk_contract and not render"
-          if [ "${{ steps.lane.outputs.heavy }}" != "yes" ]; then SELECT="$SELECT and not heavy"; fi
+          SELECT="not sdk_contract and not render and not heavy"
           echo "selection: $SELECT"
           uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -q -rs --durations=15 \
             -n 2 -m "$SELECT" 2>&1 | tee /tmp/pytest-out
+          HEAVY="${{ steps.lane.outputs.heavy }}"
+          if [ -n "$HEAVY" ]; then
+            echo "heavy, their perimeter touched:$HEAVY"
+            uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $HEAVY -q -rs --durations=5 \
+              -n 2 -m "heavy and not sdk_contract and not render" 2>&1 | tee -a /tmp/pytest-out
+          fi
       - name: Verify the SDK form contract in its exact environment
         if: steps.lane.outputs.lane != 'docs'
         run: |
@@ -140,6 +163,11 @@ jobs:
   # comportement essentiels des parcours (`-m journey`), à côté de la voie rapide, jamais à sa place. Un test sauté
   # (aucun Chromium) est un échec : un parcours non joué n'est pas une preuve.
   journeys:
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft &&
+       !contains(github.event.pull_request.labels.*.name, 'stop') &&
+       (github.event.action != 'unlabeled' || github.event.label.name == 'stop'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
