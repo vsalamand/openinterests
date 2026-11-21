@@ -92,14 +92,22 @@ def test_the_rule_is_the_removal_s_own_list_what_is_given_to_sign_and_relayed_ag
                          "leverage": 3, "quote": "q"}, 0), step=SQ.UNPROTECT, say=SQ.NOT_PLACED)
     c = seq["cloids"]
     seq["placed"] = [c["stop"], c["target"]]
-    listed = {1: {"cloid": c["stop"], "pos": True, "sl": True, "tp": False, "sz": "0", "px": "10"},
-              2: {"cloid": c["target"], "pos": True, "sl": False, "tp": True, "sz": "0", "px": "12"}}
+    listed = {1: {"cloid": c["stop"], "pos": True, "sl": True, "tp": False, "b": False, "sz": "0", "px": "10"},
+              2: {"cloid": c["target"], "pos": True, "sl": False, "tp": True, "b": False, "sz": "0", "px": "12"}}
     assert SQ.leftover(seq, {"listed": listed, "position": D("2")}) == [2]
     assert SQ.leftover(seq, {"listed": listed, "position": D("-2")}) == [1, 2]
     assert SQ.leftover(seq, {"listed": listed, "position": D(0)}) == [1, 2]
     #: A STOP NOT THE POSITION'S OWN (never placed so by an entry): it does not cover the position — removed
     loose = {**listed, 1: dict(listed[1], pos=False)}
     assert SQ.leftover(seq, {"listed": loose, "position": D("2")}) == [1, 2]
+    #: ITS SIDE AS LISTED NOW, never the plan's (Codex adversarial review of bd5fdd70: modified elsewhere, its cloid kept):
+    #: a buy stop over a long removed; the same, over a short it now protects, kept; a side unread, removed
+    bought = {**listed, 1: dict(listed[1], b=True)}
+    assert SQ.leftover(seq, {"listed": bought, "position": D("2")}) == [1, 2]
+    assert SQ.leftover(seq, {"listed": bought, "position": D("-2")}) == [2]
+    assert SQ.leftover(seq, {"listed": {**listed, 1: dict(listed[1], b=None)}, "position": D("2")}) == [1, 2]
+    #: A TARGET MODIFIED UNDER THE STOP'S CLOID (a role changed elsewhere): not a stop — removed
+    assert SQ.leftover(seq, {"listed": {**listed, 1: dict(listed[1], sl=False, tp=True)}, "position": D("2")}) == [1, 2]
     #: « CLOSE » AND « SET STOP » UNCHANGED: a close removes every TP/SL of the position; « Set stop » ends « Stop set »
     assert SQ.leftover(dict(seq, kind="close"), {"listed": listed, "position": D("2")}) == [1, 2]
 
@@ -131,3 +139,70 @@ def test_the_position_s_view_shows_the_stop_kept_as_it_rests_and_nothing_of_the_
     assert (got["Stop"], got["Target"], got["RR"], got["Risk"]) == ("$10.000", "— not resting", "—", "$1.00")
     assert not [x for x in ("Set stop", "New orders paused", "Stop triggered", "Continue", "Placing order") if x in after]
     assert own_.opened("AVAX") is None and s.desk.trading.paused(B) == ""
+
+
+def _given_then(s, between):
+    """The entry's step given to sign; `between` done before its relay; relayed; its expiry passed: what it ends with."""
+    from openinterests.orders import relay as RL
+    from tests.test_orders_relay import call, fetch, sign
+    gid = "d" * 32
+    step(s, "enter", gid=gid), step(s, "enter", gid=gid)
+    stop = _stop_cloid(s)
+    x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid})[1]
+    assert x["step"] == SQ.ENTRY
+    given = fetch(s, x["id"])[1]
+    between(s, given)
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    s.clock_.t += 27
+    return stop, r, run(s, "enter", gid=gid)
+
+
+def _limit(t):  # noqa: F811
+    t.desk = LimitDesk()
+    return t
+
+
+@pytest.mark.parametrize("kind", ("market", "limit"))
+def test_a_position_opened_elsewhere_before_the_entry_s_relay_is_never_taken_for_its_own(s, kind):
+    """Codex adversarial review of bd5fdd70: refused at its relay (a position now on its market), its signature perhaps
+    posted by the page — past its expiry, its order read by its cloid: never received, so not its own. Not « placed »:
+    no record of its plan; its Target removed, its stop kept over the position it protects."""
+    if kind == "limit":
+        _limit(s)
+
+    def elsewhere(s, _given):
+        s.hl_.position, s.hl_.entry = D("2"), D("10.5")
+    stop, r, (status, out) = _given_then(s, elsewhere)
+    assert r.get("wait") and status == 200 and out["done"] and out["say"] not in SQ.PLACED
+    assert own(s).opened("AVAX") is None and own(s).sequence() is None
+    assert [o["c"] for o in s.hl_.resting.values()] == [stop] and s.hl_.position == D("2")
+
+
+def test_an_entry_posted_by_its_page_after_its_relay_refused_it_and_filled_is_its_own(s):
+    """The counter-case: refused at the relay, its signature posted to Hyperliquid by the page, filled — its order says
+    so by its cloid: placed, its record written, its protections kept."""
+    def page_posts(s, given):
+        s.desk.why = "Refused at its relay"
+        s.hl_._apply(given["action"])
+    _stop, r, (status, out) = _given_then(s, page_posts)
+    assert r.get("wait") and (status, out) == (200, {"done": True, "say": None})
+    assert own(s).opened("AVAX")["stop"] == "10" and len(s.hl_.resting) == 2 and s.hl_.position == D("1.5")
+
+
+def test_an_ioc_answered_unfilled_while_a_position_opened_elsewhere_is_not_its_own(s):
+    """Its answer read — « could not immediately match » —, a position on its market all the same: not its own."""
+    step(s, "enter"), step(s, "enter")
+    stop = _stop_cloid(s)
+    exchange = s.hl_.exchange
+
+    def unfilled_meanwhile(p):
+        if p["action"]["type"] == "order" and p["action"]["grouping"] == "na":
+            s.hl_.fill = D(0)
+            got = exchange(p)
+            s.hl_.position, s.hl_.entry = D("2"), D("10.5")
+            return got
+        return exchange(p)
+    s.hl_.exchange = unfilled_meanwhile
+    status, out = run(s, "enter")
+    assert (status, out["say"]) == (200, "Not filled") and own(s).opened("AVAX") is None
+    assert [o["c"] for o in s.hl_.resting.values()] == [stop]

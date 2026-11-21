@@ -914,6 +914,7 @@ class Trading:
         if not isinstance(listed, list) or not all(isinstance(o, dict) and o.get("coin") and "oid" in o for o in listed):
             raise TypeError("frontendOpenOrders malformed")
         return {int(o["oid"]): {"cloid": o.get("cloid"), "pos": bool(o.get("isPositionTpsl")), "sl": _stop(o),
+                                "b": {"B": True, "A": False}.get(o.get("side")),
                                 "tp": _tp(o), "sz": str(o.get("sz")),
                                 "px": str(o["triggerPx"] if o.get("isTrigger") else o.get("limitPx"))}
                 for o in listed if o.get("coin") == coin}
@@ -1270,6 +1271,7 @@ class Trading:
                 #: said; never sent again on what is held now (O2)
                 return self._put(own, None, seq, seq["why"])
             f = self._facts(account, seq["coin"], urgent=True)
+            self._attribute(account, seq, None, f)
             new, say = S.after(seq, None, f)
             if seq.get("why") in S.CONFIRM_AGAIN:
                 #: « SET STOP » REFUSED AT ITS RELAY, ITS SIGNATURE PERHAPS POSTED BY THE PAGE (Codex adversarial review of
@@ -1461,6 +1463,30 @@ class Trading:
         pos = next((r["position"] for r in got.get("assetPositions") or () if r["position"]["coin"] == coin), None) or {}
         return D(str(pos.get("szi") or 0)), D(str(pos.get("entryPx") or 0))
 
+    def _attribute(self, account: str, seq: dict, got, f: dict) -> None:
+        """AN ENTRY'S POSITION, ITS ANSWER UNREAD, IS ITS OWN ONLY BY ITS ORDER (Codex adversarial review of bd5fdd70;
+        Vincent, 2026-11-21: « n'adopte pas silencieusement l'ancien plan pour cette nouvelle position »): a position held
+        and its order not listed — refused at its relay, its signature perhaps posted by the page; or its answer lost —,
+        `f["ours"]` its order read by its cloid (`orderStatus`, 2): filled, open or triggered, or a part of it filled.
+        Never received, or ended without a fill: not its own — what it placed removed, its stop kept over the position
+        it protects (`sequences.covers`), no record written. A read that fails raises: unread is never decided."""
+        c = seq["cloids"].get("entry")
+        if (seq["kind"] != "entry" or seq["step"] != S.ENTRY or got is not None or not f["position"] or not c
+                or any(o.get("cloid") == c for o in f["listed"].values())):
+            return
+        (x,) = self._read([{"type": "orderStatus", "user": account, "oid": c}])()
+        if isinstance(x, dict) and x.get("status") == "unknownOid":
+            f["ours"] = False
+            return
+        if not isinstance(x, dict) or x.get("status") != "order" or not isinstance(x.get("order"), dict):
+            raise TypeError("orderStatus malformed")
+        o = x["order"].get("order") if isinstance(x["order"].get("order"), dict) else {}
+        try:
+            part = D(str(o["sz"])) < D(str(o["origSz"]))
+        except (KeyError, ArithmeticError, TypeError, ValueError):
+            part = False
+        f["ours"] = x["order"].get("status") in ("filled", "open", "triggered") or part
+
     def _stops(self, account: str, coin: str, ids) -> dict:
         """THE ORDERS NAMED BY `ids` (an oid, or a cloid) AS HYPERLIQUID STATES THEM NOW (`orderStatus`, 2 each), those
         still open, as `facts` lists them (`_listed`)."""
@@ -1602,6 +1628,7 @@ class Trading:
                 #: `isPositionTpsl` among it, Hyperliquid's « info endpoint »; the architecture review, G-d): what `after`
                 #: decides on — each resting, as the position's
                 f["listed"] = self._stops(account, p["coin"], [sent["cloids"][k] for k in S.guard(sent)])
+            self._attribute(account, sent, got, f)
         new, say = S.after(sent, got, f)
         self._keep_read_back(account, p["coin"])
         return self._then(key, account, mine, self._put(own, new, sent, say, f), f, own)

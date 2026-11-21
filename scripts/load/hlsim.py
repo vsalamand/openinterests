@@ -387,7 +387,9 @@ class Exchange:
             if not filled:
                 return {"resting": {"oid": oid, **({"cloid": cloid} if cloid else {})}}
         else:
-            self._record(a, oid, o, "filled" if filled == size else "canceled" if filled else "rejected")
+            #: ITS SIZE LEFT AS HYPERLIQUID STATES IT: a part filled is told by `sz` below `origSz` (`relay._attribute`)
+            self._record(a, oid, dict(o, sz=f"{(size - filled).normalize():f}"),
+                         "filled" if filled == size else "canceled" if filled else "rejected")
         if not filled:
             return {"error": "Order could not immediately match against any resting orders. asset=" + str(w["a"])}
         if filled == size or tif == "Gtc":
