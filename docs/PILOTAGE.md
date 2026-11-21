@@ -45,7 +45,7 @@ M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
 recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
 récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
-## 2 · Position actuelle (2026-11-21)
+## 2 · Position actuelle (2026-11-21 au soir)
 
 **Testnet est l'application partagée de la bêta depuis le 2026-11-19** (bascule d'un coup, décision de Vincent du
 2026-11-18) : chacun se connecte avec son wallet, active le trading (« Enable trading » : une clé d'agent dans son
@@ -55,10 +55,14 @@ publique : `https://testnet.openinterests.trade`, derrière un mot de passe (#14
 `docs/machine/BETA-MAINNET-MANDATE.md`, révision 3, complément 3.1 et amendements 3.2 à 3.6, ratifiés — le 3.6
 (2026-11-20) allège ce qui doit être observé avant l'ouverture (§1 quinquies).
 
-**En service sur le VPS : `2d14228e`** (2026-11-21, Testnet, par `scripts/deploy_testnet.sh`) : #1462 (le ticket
-flou d'un compte connecté) et #1464 (l'arrêt des entrées sur une réponse illisible), ratifiés et servis ; les règles qui
-se déclenchent seules (#1469). Le premier parcours automatique du produit servi a relevé l'onglet Portfolio qui
-clignote en visiteur (corrigé par #1468, en attente de ses mots).
+**En service sur le VPS : `c2c51f18`** (2026-11-21 au soir, Testnet, par `scripts/deploy_testnet.sh`, parcours relu) :
+la révision R7 du contrat de capital (ratifiée pour Testnet sur `39b99d8a`) ; #1466 (une entrée interrompue garde le
+stop qui protège la position tenue) ; la vague validée par Vincent — #1474 (les chiffres de la page d'un actif, sa
+colonne aux prix Mainnet dite « Mainnet prices »), #1476 (une page ouverte depuis une idée), #1477 (« Liq. price »,
+plus de « On the book », une stratégie active dès sa création, Delete sans durée), #1478 (Markets sur « All », sans
+filtre actif, le champ « Asset ») — intégrée en une PR (#1482) ; #1479 (la barre du bas sur Safari iOS) ; #1483 (une
+suite complète par tête qui va fusionner, les tests lourds par périmètre, les tests locaux ciblés, la dépense GitHub
+Actions dite à chaque session).
 
 **Fait depuis le 2026-11-15** :
 - maquettes UX-B1 validées (2026-11-16) puis vrais écrans UX-B2 validés (« Le reste est OK pour moi après les
@@ -80,8 +84,11 @@ clignote en visiteur (corrigé par #1468, en attente de ses mots).
 150 Mo, pics de 54 à 71 Mo sur 30 jours, aucun arrêt par manque de mémoire. Sous la charge de la bêta : non mesuré sur
 une machine de la taille du VPS.
 
-**Contraintes actives.** Aucun ordre Mainnet ; aucun risque Mainnet accepté (Vincent, 2026-11-19) ; contrat de capital
-R6 (#1264) ; `deploy/` ratifié par Vincent ; aucun achat ni second VPS sans sa décision ; les essais signés sur Testnet
+**Contraintes actives.** Aucun ordre Mainnet ; aucun risque Mainnet accepté, aucun GO d'ouverture (Vincent, 2026-11-19
+et 2026-11-21) ; contrat de capital R7 (`90ce87e6`, ratifié pour Testnet) ; le seuil de cinq secondes des sorties
+inchangé, toute exception étant une décision explicite sur le mandat (Vincent, 2026-11-21) ; **GitHub Actions** : budget
+de 50 $ atteint, aucune dépense de plus autorisée — une suite par tête qui va fusionner, les PR liées regroupées,
+`python3 scripts/actions_minutes.py` ; `deploy/` ratifié par Vincent ; aucun achat ni second VPS sans sa décision ; les essais signés sur Testnet
 dans le GO borné du 2026-11-18 (comptes D1 et D2, 20 $ par ordre, 150 ordres, jusqu'au 2026-12-31).
 
 **DORA, semaine au 2026-11-20** (skill `dora`, `scripts/dora_week.py` ; la semaine d'avant entre crochets) :
@@ -147,28 +154,44 @@ les chiffres de la page d'un actif). **Les règles qui se déclenchent seules** 
 chaque déploiement parcourt le produit servi ; chaque PR dit ce qu'elle a vérifié, sinon pas de fusion ; chaque
 session démarre avec l'état du produit servi (`docs/LIVRAISON.md`, « Ce qui se déclenche seul »).
 
+**Fait le 2026-11-21, après la revue d'ensemble** : les sept décisions de Vincent construites et validées (pages de
+validation, versions 4 et 5), réépinglées sous ses mots ; #1466 et R7 ratifiés pour Testnet ; tout servi
+(`c2c51f18`). **Les règles qui se déclenchent seules**, étendues (#1483) : chaque PR en brouillon ou sous `stop` ne paie
+aucune suite ; sur ce Mac, seulement les tests ciblés (un hook refuse une suite entière) ; la dépense Actions dite à
+chaque session et à chaque merge.
+
+**Le candidat à l'ouverture.** Le code candidat est `main` `c2c51f18` ; le candidat d'ouverture sera le commit de `main`
+qui porte aussi l'arrêt de Testnet à l'ouverture (point 3 ci-dessous). **La charge, la campagne de mutations et la revue
+adverse nomment ce même commit**, et le dossier des risques est relu sur lui avant toute acceptation.
+
 **À construire et prouver par Claude (Opus)**, dans cet ordre — le périmètre de l'amendement 3.6 :
 1. **La campagne d'essais signés réduite** (§11.5, point 3), sur l'adresse publique de Testnet, D2, dans le GO borné
-   du 2026-11-18 — #1462 servi : entrée, limite et annulation, gestes de gestion, clôture, une interruption par geste,
-   une réponse perdue. Chaque bouton qui envoie un ordre est pressé par Vincent (Claude ne presse jamais un ordre sur un
-   site hébergé) ; Claude prépare et vérifie chaque surface contre Hyperliquid. Environ 45 minutes.
-2. **La charge à trente comptes sur une machine de la taille du VPS** (§11.4, point 2), seuils inchangés, **et la
-   campagne complète de mutations** sur le commit candidat, avec la revue adverse (§11.8) : sur la machine de
-   développement éphémère (`docs/DEVBOX.md`).
-3. **L'arrêt de la copie Testnet publique à l'ouverture** (point 5, `deploy/`), au lieu de #1443.
+   du 2026-11-18 : entrée, limite et annulation, gestes de gestion, clôture, une interruption par geste, une réponse
+   perdue. Chaque bouton qui envoie un ordre est pressé par Vincent ; Claude prépare et vérifie chaque surface contre
+   Hyperliquid. Environ 45 minutes, à planifier avec lui.
+2. **La charge à trente comptes sur une machine de la taille du VPS** (§11.4, point 2), seuils inchangés — **cinq
+   secondes comprises, non tenues aujourd'hui sur une réponse perdue (environ 15 s)** —, **et la campagne complète de
+   mutations** (1 384 mutations au catalogue, chemin des ordres de la bêta compris) sur le candidat, avec la revue
+   adverse (§11.8) : sur la machine de développement éphémère (`docs/DEVBOX.md`), dès l'accord de dépense.
+3. **L'arrêt de la copie Testnet publique à l'ouverture** (point 5, `deploy/`), avec l'environnement Mainnet de #1443.
+4. **Le dossier des risques à jour sur le candidat** (`57-beta-mainnet-cadrage/RISQUES-A-ACCEPTER-MAINNET.md` : il cite
+   encore R6 et des états du 2026-11-18).
+
+**Ouverts, suivis jusqu'à explication** : le seuil de cinq secondes sur une réponse perdue (critère inchangé, non
+tenu) ; #1480 (une fenêtre de clôture vide, deux fois en CI) ; la vitesse de la page d'un actif pour un compte connecté,
+à mesurer sur des vues réelles.
 
 **Décisions de Vincent** (mandat §12) :
-- les sept décisions de la revue d'ensemble (page ci-dessus) ;
-- ses mots pour réépingler #1467 (l'affichage toutes les 15 s), #1468 (Portfolio en visiteur) et la branche visiteur ;
-  ratifier #1466 (le stop gardé sur une position tenue) ; l'arrêt de Testnet à l'ouverture (`deploy/`) ;
+- **la dépense de la machine de développement** (charge et mutations) : PRO2-S à 0,234 € HT l'heure entamée ; une
+  session de 4 à 6 h attendue, **plafond proposé 12 h (2,81 € HT, 3,37 € TTC)**, une reprise comprise après un
+  correctif ; l'enveloppe `docs/DEVBOX.md` (cible 0 – 5 €/mois, plafond 10 €/mois) a servi une session en novembre (le
+  17, 4 h, 1,12 € TTC au relevé local ; la facture Scaleway n'est pas lisible avec le profil de lecture) : **disponible
+  3,88 € sous la cible, 8,88 € sous le plafond** ;
+- l'arrêt de Testnet à l'ouverture, avec son changement de `deploy/` ;
 - la surveillance externe : créer le contrôle chez le service extérieur, ou son accord ;
-- la dépense de la machine de développement (charge et mutations) ;
-- la révision R7 du contrat de capital (#1463 : « l'utilisateur » remplace Vincent ; la clé d'agent dans son
-  navigateur ; le dépôt et le retrait sont ses gestes ; les limites dites telles qu'elles sont ; l'invariant 3 raccordé
-  au stop gardé, `6a72ad33`), révision hashée — à ratifier avec #1466 ;
 - son propre trade Mainnet par la page publique, après la campagne complète : les preuves du §11.9 ;
-- l'acceptation des risques Mainnet, ligne par ligne (`57-beta-mainnet-cadrage/RISQUES-A-ACCEPTER-MAINNET.md`), les
-  allègements de l'amendement 3.6 compris ;
+- l'acceptation des risques Mainnet, ligne par ligne, sur le dossier relu sur le candidat — sans effet sur le seuil de
+  cinq secondes ;
 - le GO d'ouverture, nommant le commit et le nom ; la porte reste fermée jusque-là.
 
 **Durée estimée** (2026-11-20 au soir, périmètre de l'amendement 3.6) : 4 à 6 jours de travail pour la liste de Claude —
