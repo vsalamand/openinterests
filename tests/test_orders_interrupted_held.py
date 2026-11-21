@@ -364,3 +364,23 @@ def test_a_history_behind_the_position_proves_nothing_unless_it_explains_it(s, p
     #: A SIZE THE FILLS DO NOT REACH: not its own
     assert s._continuous(A, {"cloids": {"entry": "C"}, "coin": "AVAX", "at": 0},
                          {"position": D("2"), "entry": D("10.5")}) is False
+
+
+def test_fills_at_one_instant_are_chained_by_their_positions_never_by_their_ids(s):
+    """Codex adversarial review of c2299037: an entry matched against two orders at one instant, their `tid`s a hash in
+    reverse order — continuous all the same (Hyperliquid documents `tid` as a hash, not a sequence)."""
+    a, b = _fill(1, 0, "1", "C"), _fill(1, "1", "1", "C")
+    a["tid"], b["tid"] = 200, 100
+    s.hl_.fills = [a, b]
+    assert s._continuous(A, {"cloids": {"entry": "C"}, "coin": "AVAX", "at": 0},
+                         {"position": D("2"), "entry": D("10")}) is True
+
+
+def test_a_part_reduced_elsewhere_keeps_its_average_entry(s):
+    """Codex adversarial review of c2299037: 2 bought at 10, 1 sold elsewhere, 1 more bought at 12 — 2 held at 11,
+    never through zero: continuous (a reduce keeps the average entry, the next add weighs against what remains)."""
+    x = [_fill(1, 0, "2", "C"), _fill(2, "2", "-1"), _fill(3, "1", "1", "C")]
+    x[0]["px"], x[1]["px"], x[2]["px"] = "10", "11", "12"
+    s.hl_.fills = x
+    assert s._continuous(A, {"cloids": {"entry": "C"}, "coin": "AVAX", "at": 0},
+                         {"position": D("2"), "entry": D("11")}) is True

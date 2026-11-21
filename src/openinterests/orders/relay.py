@@ -222,6 +222,35 @@ def _tp(o: dict) -> bool:
     return bool(o.get("isTrigger") and o.get("reduceOnly") and str(o.get("orderType", "")).startswith("Take Profit"))
 
 
+def _chained(xs: list) -> list:
+    """FILLS IN THE ORDER THEY HAPPENED (Codex adversarial review of c2299037: `tid` is a hash, never a sequence): by
+    time, and at one instant by their positions — each the one whose `startPosition` is where the last one ended; a
+    chain that does not close keeps the time's order (then a size or a price the fills do not explain says it)."""
+    out = []
+    i = 0
+    while i < len(xs):
+        j = i
+        while j < len(xs) and int(xs[j]["time"]) == int(xs[i]["time"]):
+            j += 1
+        group = xs[i:j]
+        if len(group) > 1:
+            sign = lambda r: D(str(r["sz"])) * (1 if r["side"] == "B" else -1)          # noqa: E731
+            ends = {D(str(r["startPosition"])) + sign(r) for r in group}
+            at = (D(str(out[-1]["startPosition"])) + sign(out[-1])) if out else None
+            ordered, left = [], list(group)
+            while left:
+                nxt = next((r for r in left if at is not None and D(str(r["startPosition"])) == at), None)
+                if nxt is None:
+                    nxt = next((r for r in left if D(str(r["startPosition"])) not in ends), left[0])
+                ordered.append(nxt)
+                left.remove(nxt)
+                at = D(str(nxt["startPosition"])) + sign(nxt)
+            group = ordered
+        out += group
+        i = j
+    return out
+
+
 class _Changed(OSError):
     """An exit's checks, read again before it is sent again after a 429, refused it (`Trading._sent`)."""
 
@@ -1519,8 +1548,8 @@ class Trading:
             return False
         c, coin = seq["cloids"]["entry"], seq["coin"]
         try:
-            xs = sorted((r for r in rows if isinstance(r, dict) and r.get("coin") == coin),
-                        key=lambda r: (int(r["time"]), int(r.get("tid") or 0)))
+            xs = _chained(sorted((r for r in rows if isinstance(r, dict) and r.get("coin") == coin),
+                                 key=lambda r: int(r["time"])))
             first = next((i for i, r in enumerate(xs) if r.get("cloid") == c), None)
             if first is None:
                 return False
@@ -1533,6 +1562,9 @@ class Trading:
                 if abs(end) > abs(start):                       # an add: the entry price its weighted average
                     cost += D(str(r["px"])) * (abs(end) - abs(start))
                     held += abs(end) - abs(start)
+                elif held:
+                    #: A REDUCE KEEPS THE AVERAGE ENTRY (Codex adversarial review of c2299037): what remains, at it
+                    cost, held = cost / held * abs(end), abs(end)
             if f is not None:
                 if end is None or end != f["position"]:
                     return False
