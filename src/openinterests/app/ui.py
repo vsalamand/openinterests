@@ -293,6 +293,9 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
 .scancel{font-size:var(--oi-fs-md);color:var(--oi-soft);min-height:44px;display:inline-flex;align-items:center}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom);
  background:var(--oi-bg);border-top:1px solid rgba(255,255,255,.09);z-index:2}
+/* THE BAR'S BACKGROUND GOES ON BELOW IT (Vincent, 2026-11-21: « on voit l'écran sous la barre de navigation du bas »):
+   Safari on iOS 26 lifts a fixed bar while its address bar shrinks on scroll; the strip it leaves is the bar's colour */
+nav.tabs::after{content:"";position:absolute;left:0;right:0;top:100%;height:120px;background:inherit}
 nav.tabs a{flex:1;min-height:62px;display:flex;flex-direction:column;align-items:center;
  justify-content:center;gap:4px;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
 nav.tabs a.on{color:var(--oi-text);font-weight:600}
