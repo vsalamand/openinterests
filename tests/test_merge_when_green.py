@@ -38,7 +38,7 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass"):
     head, log = tmp_path / "head", tmp_path / "log"
     head.write_text("aaaa\n")
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log),
-               REFUSE="1" if refuse else "", UNSAID="1" if unsaid else "", TESTS=tests, OI_MERGE_LOCK=str(tmp_path / "merge.lock"), RUNS="1",
+               REFUSE="1" if refuse else "", UNSAID="1" if unsaid else "", TESTS=tests, OI_MERGE_LOCK=str(tmp_path / "merge.lock"), RUNS="1", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"),
                CREATED="2026-11-19T14:00:00Z", MERGED="2026-11-19T14:10:00Z")
     done = subprocess.run(["bash", str(SCRIPT), "7", "3"], env=env, capture_output=True, text=True, timeout=60)
     return done, log.read_text().splitlines()
@@ -85,7 +85,7 @@ def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:
         lock.mkdir()
         (lock / "holder").write_text(f"{holder_pid} 99\n")
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log), REFUSE="",
-               OI_MERGE_LOCK=str(lock), OI_MERGE_LOCK_WAIT="3", RUNS=runs, CREATED=created, MERGED=merged)
+               OI_MERGE_LOCK=str(lock), OI_MERGE_LOCK_WAIT="3", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"), RUNS=runs, CREATED=created, MERGED=merged)
     done = subprocess.run(["bash", str(SCRIPT), "7", "3"], env=env, capture_output=True, text=True, timeout=60)
     return done, log.read_text().splitlines() if log.exists() else [], lock
 

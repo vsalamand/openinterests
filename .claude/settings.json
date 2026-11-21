@@ -46,6 +46,16 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/presentation_check.py\" hook"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/local_tests_guard.py\" hook"
+          }
+        ]
       }
     ]
   }

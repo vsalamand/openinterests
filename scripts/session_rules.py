@@ -20,6 +20,14 @@ WATCHED = ("docs/LIVRAISON.md", "CLAUDE.md", ".claude/skills")
 WALKS = Path.home() / ".cache/openinterests/journeys"
 
 
+#: HOW A CHANGE SPARES CI AND THIS MAC (Vincent, 2026-11-21), each held by a mechanism (docs/LIVRAISON.md, « Ce qui se
+#: déclenche seul »)
+SPARING = ("Sparing CI and this Mac (Vincent, 2026-11-21): related PRs go as one integration PR, one suite for all "
+           "(#1482); a PR waiting for Vincent carries `stop`, a PR not ready stays a draft — neither pays a suite; locally, "
+           "only `python3 scripts/local_tests.py` (targeted, one process, nice) — a whole suite or several processes here "
+           "is refused by the Bash hook; the whole suite and every journey run in CI; never a whole suite on the VPS.")
+
+
 def _git(root, *args, timeout=20) -> "str | None":
     try:
         got = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=timeout)
@@ -83,6 +91,16 @@ def main(argv=None) -> int:
         print(walked())
     except Exception as exc:                            # noqa: BLE001
         print(f"The served product's last walk not read ({exc}).")
+    #: GITHUB ACTIONS SPENDING AND HOW TO SPARE IT (Vincent, 2026-11-21: « Le coût de GitHub Actions doit être maîtrisé »
+    #: ; « Assure toi aussi que toutes les améliorations de process soient persistantes et déclenchent automatiquement »)
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import actions_minutes
+        runs, complete = actions_minutes.collect(budget_s=12)
+        print(actions_minutes.line(actions_minutes.summary(runs), complete))
+    except Exception as exc:                            # noqa: BLE001
+        print(f"GitHub Actions spending not read ({exc}); `python3 scripts/actions_minutes.py` reads it.")
+    print(SPARING)
     #: THE LIST ITSELF, NOT A POINTER (Vincent, 2026-11-15: « je veux surtout que cette règle soit complètement intégrée
     #: et durable »): this hook runs at each session's start and after each summary of the conversation, which lost the
     #: rules a pointer named

@@ -41,6 +41,9 @@ said() {
   runs=$(gh run list --branch "$branch" --workflow tests.yml --limit 50 --json databaseId -q length)
   mins=$(python3 -c "import sys,datetime as d;f=lambda s:d.datetime.fromisoformat(s.replace('Z','+00:00'));print(int((f(sys.argv[2])-f(sys.argv[1])).total_seconds()//60))" "$opened" "$merged" 2>/dev/null)
   echo "PR #$PR: lead ${mins:-?} min from opened to merged, ${runs:-?} tests run(s), +$added/-$removed"
+  #: ITS ACTIONS MINUTES (Vincent, 2026-11-21: « Le coût de GitHub Actions doit être maîtrisé »): what its runs billed
+  billed=$(python3 "$(dirname "$0")/actions_minutes.py" pr "$PR" 2>/dev/null)
+  [ -n "$billed" ] && echo "PR #$PR: ${billed} billed Actions minute(s)"
   if [ -n "$mins" ] && [ $((added + removed)) -lt 300 ] && { [ "$mins" -gt 45 ] || [ "${runs:-0}" -gt 2 ]; }; then
     echo "DRIFT: PR #$PR took $mins min and $runs tests runs for +$added/-$removed — say its cause in the next report"
   fi

@@ -62,3 +62,15 @@ def test_a_branch_on_current_main_that_changes_the_rules_says_so_never_stale(rep
 
 def test_outside_git_or_without_main_it_says_so_and_never_fails(tmp_path):
     assert "not read" in sr.report(tmp_path) and sr.main([str(tmp_path)]) == 0
+
+
+def test_each_session_hears_the_actions_spending_and_how_to_spare_it(monkeypatch, capsys):
+    """Vincent, 2026-11-21: « Assure toi aussi que toutes les améliorations de process soient persistantes et déclenchent
+    automatiquement à travers les sessions et le projet » — the month's Actions minutes and the sparing rules, at start."""
+    import actions_minutes
+    monkeypatch.setattr(actions_minutes, "collect", lambda budget_s: ({"1": {"created_at": "2026-11-20T00:00:00Z",
+                                                                             "jobs": [{"min": 42}]}}, True))
+    sr.main(["."])
+    out = capsys.readouterr().out
+    assert "GitHub Actions," in out and "billed min" in out
+    assert "scripts/local_tests.py" in out and "one integration PR" in out and "`stop`" in out
