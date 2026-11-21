@@ -138,6 +138,56 @@ def forgotten(book: dict, *, now_ms: int) -> frozenset:
                      if v.get("end") and now_ms - int(v["end"]["at_ms"]) > KEEP_ENDED_MS)
 
 
+#: THE STRATEGIES THAT EVER PRODUCED AN IDEA, KEPT FOR GOOD beside the book (review answered by Vincent's « Ok pour moi »,
+#: 2026-11-21: Delete said without ambiguity, no 30-day rule): the book forgets an idea 30 days after its end; a
+#: strategy that produced one keeps Archive, never Delete
+PRODUCED = "produced.json"
+
+
+def ever_produced(root) -> "frozenset | None":
+    """Every strategy that ever produced an idea, as `save` kept them: none before the first; None when the file is
+    there but not read (Codex on 769b6f5b) — an unknown history, never an empty one."""
+    try:
+        got = json.loads((Path(root) / DIR / PRODUCED).read_text())
+    except FileNotFoundError:
+        return _seeded(root)
+    except (OSError, ValueError):
+        return None
+    return frozenset(got) if isinstance(got, list) and all(isinstance(x, str) for x in got) else None
+
+
+def _seeded(root) -> "frozenset | None":
+    """THE LEDGER'S FIRST CONTENT, ON AN INSTALLATION THAT HAD NONE (Codex on 69e81ccd): every strategy ever put in service
+    before it — the former rule, « it has been in service », kept for them: their ideas may have left the book — and
+    the book's; a strategy created afterwards is judged by its ideas alone. None when the registers are not read."""
+    from openinterests.research import activations
+    try:
+        #: READ STRICTLY (Codex on a1628ae9): a line not read is an incomplete history — no ledger begun from it
+        p = store._observations_path(root)
+        seen = [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
+        served = {e.get("strategy") for e in [*activations.entries(root), *seen] if e.get("event") in ("activate", "observe")}
+        book, why = _read(root)
+        if why is not None:
+            raise why
+    except Exception:                                   # noqa: BLE001 — unread: an unknown history, never an empty one
+        logging.getLogger(__name__).exception("trade ideas: the ledger of strategies that produced ideas not seeded")
+        return None
+    #: READ ONLY: the book's next write keeps it (`save`) — a read never writes
+    return frozenset(x for x in served | {v.get("strategy") for v in book["ideas"].values()} if isinstance(x, str))
+
+
+def begin_ledger(root) -> None:
+    """The ledger written once, by the facts pass, on an installation that has none (`_seeded`): from then on a strategy
+    put in service is judged by its ideas alone."""
+    q = Path(root) / DIR / PRODUCED
+    if q.exists() or (got := _seeded(root)) is None:
+        return
+    q.parent.mkdir(parents=True, exist_ok=True)
+    t = q.with_name(f".{q.name}.{os.getpid()}.tmp")
+    t.write_text(json.dumps(sorted(got)))
+    os.replace(t, q)
+
+
 def save(root, book: dict, *, now_ms: int) -> None:
     """The book written whole, atomically; ended ideas older than `KEEP_ENDED_MS` dropped — and the closes judged, and
     how, of the same age (plan A6, lot 7: a strategy archived or deleted, a market delisted, no longer kept for ever).
@@ -152,6 +202,14 @@ def save(root, book: dict, *, now_ms: int) -> None:
     tmp.write_text(json.dumps({"schema": SCHEMA, "ideas": keep, "judged": judged, "how": how},
                               separators=(",", ":")))
     os.replace(tmp, p)
+    had = ever_produced(root)
+    now = None if had is None else had | {v["strategy"] for v in book["ideas"].values() if v.get("strategy")}
+    #: AN UNREAD HISTORY IS NEVER REPLACED by the book's strategies alone: kept as it is, Delete refused meanwhile
+    if now is not None and (now != had or not p.with_name(PRODUCED).exists()):
+        q = p.with_name(PRODUCED)
+        t = q.with_name(f".{q.name}.{os.getpid()}.tmp")
+        t.write_text(json.dumps(sorted(now)))
+        os.replace(t, q)
 
 
 def _pending(root) -> Path:
@@ -762,8 +820,12 @@ class Judge:
     forgotten — and at the pass's end (`flush`); the market's row of Markets' facts built as Markets builds it
     (`columns.facts`), on the capture current at the market's instant."""
 
-    def __init__(self, root, docs: list, *, sizes, latest=None, bases_at=None, now_ms: int, rows: "Rows | None" = None):
+    def __init__(self, root, docs: list, *, sizes, latest=None, bases_at=None, now_ms: int, rows: "Rows | None" = None,
+                 held=None):
         self.root, self.docs, self.sizes = root, docs, sizes
+        #: THE STRATEGIES IN SERVICE AT THE PASS'S START, read before its strategies (`held`, Codex on a1628ae9: a Delete
+        #: between the two never escapes): one of them out of service at an idea's birth publishes none
+        self.held = set(store.observed(root) if held is None else held)
         #: THE ROWS THE CHECK'S TABLE BUILDS TOO (`Rows`): each market's built once a pass
         self.rows = rows or Rows(latest, bases_at)
         self.book = recover(root)
@@ -786,6 +848,16 @@ class Judge:
         except Exception:
             self.behind = True                          # the book may have changed before the failure
             raise
+        if out["born"]:
+            #: STILL IN SERVICE WHEN BORN (Codex on 769b6f5b: the pass holds its strategies from its start, Delete and
+            #: Pause act meanwhile): an idea of a strategy deleted or paused since is never published — read again at a
+            #: birth only, rare
+            gone = self.held - set(store.observed(self.root))
+            for i in [i for i in out["born"] if self.book["ideas"][i]["strategy"] in gone]:
+                self.book["ideas"].pop(i)
+                if i in self.index.get(coin, ()):
+                    self.index[coin].remove(i)
+                out["born"].remove(i)
         self.born += out["born"]
         self.ended += out["ended"]
         for s, why in out["why"].items():

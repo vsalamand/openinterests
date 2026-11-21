@@ -657,7 +657,7 @@ def signed_numbers(signed: dict) -> list:
 def signed_book(root, address, net, book) -> tuple:
     """`(positions, orders)` OF A SIGNED ACCOUNT for `trades.positions_body`: each entry our relay placed and still keeps
     (`orders.state`) — its position as Hyperliquid holds it, the app's, never « Not managed »; its limit resting (the
-    book's `entries`, by the cloid its entry recorded), « Resting », or « Partly filled » beside its position; then every
+    book's `entries`, by the cloid its entry recorded), « On the book », or « Partly filled » beside its position; then every
     other order resting there, « Not managed ». A DEX the book did not read: its position loading, never none."""
     from openinterests.orders import state
     from openinterests.orders import prepared

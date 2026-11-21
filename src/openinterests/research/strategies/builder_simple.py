@@ -1,6 +1,6 @@
 """THE BUILDER OF THE FOUR PARTS (Trade Ideas mandate §6.4; Vincent's GO of 2026-11-12: « en reprenant les composants du
 Builder déjà validé »): the validated Builder's components (`builder_page`, mockups 42 rev. 4) on a simple strategy —
-its top bar (the name, Active, Save), its rail, its sections each with its colour, its cards with their « On » switch,
+its top bar (the name, Save), its rail, its sections each with its colour, its cards with their « On » switch,
 its « + Add » sheet, its Plan's rows and their sheets, its Check and « Run ». Its Conditions read Data's families,
 measures, readings and levels (`readings.MEASURES`, `readings.LEVELS`); the Trigger, a close beyond N candles; the Plan,
 §6.4's (`composition`'s kinds). The page posts its fields to the editor (`/api/strategies/<id>/simple`) and its preview
@@ -63,10 +63,12 @@ def fields_of(base: "dict | None") -> dict:
                 candles=comp["validity"]["n"])
 
 
-def page(root, ident: "str | None", base: "dict | None", *, name: str = "", active: bool = False,
+def page(root, ident: "str | None", base: "dict | None", *, name: str = "",
          back: str = "watchlist/library/", version: "int | None" = None) -> str:
     from . import picker
-    data = {"id": ident, "name": name, "active": active, "version": version, "fields": fields_of(base),
+    #: NO SERVICE SWITCH (decision 7, Vincent, 2026-11-21: « une modification ne réactive pas une stratégie en pause »):
+    #: a new strategy saved is active, an edit never changes its service — its page says it and pauses it
+    data = {"id": ident, "name": name, "version": version, "fields": fields_of(base),
             "families": families(),
             "windows": list(readings.WINDOWS), "facts": readings.FACTS,
             "levels": LEVEL_NAMES, "periods": list(LEVEL_PERIODS),
@@ -80,7 +82,7 @@ def page(root, ident: "str | None", base: "dict | None", *, name: str = "", acti
     #: ONE CANCEL AND ONE SAVE FOR THE WHOLE EDIT (framing 61 §4): « N unsaved changes », nothing written before Save
     return (f'{STILL}<div class="sbb">'
             '<div class="btop"><div class="brow"><h1 id="bname" role="button" tabindex="0"></h1><span class="bedit">Editing</span>'
-            '<div class="bst" id="bstates"></div><span class="bchg" id="bchg" aria-live="polite"></span>'
+            '<span class="bchg" id="bchg" aria-live="polite"></span>'
             '<button class="bbtn" id="bcancel">Cancel</button><button class="bbtn pri" id="bsave">Save</button></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p></div>'
             '<div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain"><div id="bcrit"></div></main>'
@@ -91,9 +93,9 @@ def page(root, ident: "str | None", base: "dict | None", *, name: str = "", acti
 
 SCRIPT = r"""<script>(function(){
 var D=JSON.parse(document.getElementById("sbdata").textContent),F=D.fields,el=function(x){return document.getElementById(x);};
-var NAME=D.name,TYPED=!!D.name,ACTIVE=!!D.active,DIRTY=!D.id,PV=null,BUSY=false;
+var NAME=D.name,TYPED=!!D.name,DIRTY=!D.id,PV=null,BUSY=false;
 //: THE EDIT AS IT OPENED (lot 4): « N unsaved changes » counts against it; Cancel leaves it unwritten
-var INIT=JSON.parse(JSON.stringify({F:F,NAME:NAME,ACTIVE:ACTIVE}));
+var INIT=JSON.parse(JSON.stringify({F:F,NAME:NAME}));
 var C={conditions:"#2DD4BF",context:"#2DD4BF",setup:"#2DD4BF",trigger:"#A78BFA",plan:"#C9C9C4"},T={conditions:"Conditions",context:"Conditions",setup:"Conditions",trigger:"Trigger",plan:"Plan"};
 //: THE CONDITIONS BY DATA'S FAMILY (Vincent, 2026-11-13: « Conditions : ce qui doit être vrai, regroupé selon les familles
 //: de Data »), Price last as Data shows them; a condition's family, `readings.family_of`'s
@@ -107,7 +109,7 @@ function lo(){return F.direction==="long";}
 function status(t,no){var s=el("bstatus");s.textContent=t||"";s.className="bstatus"+(no?" no":"");}
 function key(o){return JSON.stringify(o,Object.keys(o||{}).filter(function(k){return k!=="_new";}).sort());}
 function nchanges(){var I=INIT.F,n=0;["direction","unit","n","entry_pct","candles"].forEach(function(k){if(String(F[k])!==String(I[k]))n++;});
-  if(key(F.stop)!==key(I.stop))n++;if(key(F.target)!==key(I.target))n++;if(NAME!==INIT.NAME)n++;if(ACTIVE!==INIT.ACTIVE)n++;
+  if(key(F.stop)!==key(I.stop))n++;if(key(F.target)!==key(I.target))n++;if(NAME!==INIT.NAME)n++;
   var a=F.context.concat(F.setup).map(key),b=I.context.concat(I.setup).map(key);
   return n+Math.max(a.filter(function(x){return b.indexOf(x)<0;}).length,b.filter(function(x){return a.indexOf(x)<0;}).length);}
 function changed(){DIRTY=!D.id||nchanges()>0;PV&&(PV.fresh=false);render();}
@@ -228,7 +230,6 @@ function card(part,c,i){var w=cardWords(c),on=c.on!==false;
 function row(k,label,v,sub,nochev){return '<button class="prow" data-plan="'+k+'"'+(nochev?" disabled":"")+'><span class="pk">'+label+'</span><span class="pv">'+esc(v)+(sub?"<small>"+esc(sub)+"</small>":"")+"</span>"+(nochev?"":'<span class="chev">›</span>')+"</button>";}
 function render(){
   el("bname").textContent=NAME||"New strategy";document.title=NAME||"New strategy";
-  el("bstates").innerHTML='<button class="actsw'+(ACTIVE?" on":"")+'" id="bact" role="switch" aria-checked="'+ACTIVE+'"><span class="sw" aria-hidden="true"></span>'+(ACTIVE?"Active":"Inactive")+"</button>";
   var n=nchanges();el("bchg").innerHTML=n?"<i></i>"+n+(n===1?" unsaved change":" unsaved changes"):"";
   el("bsave").disabled=!DIRTY;el("bsave").className="bbtn"+(DIRTY?" pri":"");
   el("brail").innerHTML=["conditions","trigger","plan"].map(function(s){return '<button data-sec="'+s+'">'+T[s]+"</button>";}).join("");
@@ -287,7 +288,7 @@ function produced(P){if(!D.id)return '<small>Not saved: no idea comes from these
     P.state==="pending"?"Judged by "+hm(P.until_ms):"No idea can come from it now · next close "+hm(P.next_ms);
   //: THE OBJECTION (Vincent, 2026-11-13): an idea of the past is the rules' in service then, never the draft's
   var who=(P.version&&P.version!==P.saved)?"From version "+P.version+", before your last save":DIRTY?"From the saved rules, not your changes":"";
-  //: NO SERVICE NOTE (Vincent, 2026-11-18): the switch above says Active or Inactive
+  //: NO SERVICE NOTE (Vincent, 2026-11-18): the strategy's page says Active or Paused
   return '<div class="bres bprod"><div class="brh"><b>Ideas of the '+esc(at)+'</b></div>'+(say?"<small>"+esc(say)+"</small>":"")+(who?"<small>"+esc(who)+"</small>":"")+"</div>";}
 function panel(){var h='<div class="bpvh"><h3>Check</h3>'+(PV&&!PV.fresh?'<span class="dir d-wait">Outdated</span>':"")+
   '<button class="bbtn'+(PV&&PV.fresh&&!BUSY?"":" pri")+'" id="brun"'+(BUSY?" disabled":"")+">"+(BUSY?'<span class="spin" aria-hidden="true"></span>Running…':"Run")+"</button>"+
@@ -309,16 +310,14 @@ function run(){BUSY=true;panel();fetch("/api/strategies/ideas-preview",{method:"
   body:JSON.stringify({fields:F,id:D.id})}).then(function(r){return r.json();}).then(function(j){BUSY=false;PV=j;PV.fresh=true;ALL=false;panel();})
   .catch(function(){BUSY=false;PV={say:"Not available"};panel();});}
 el("bsheet").onclick=function(){el("bpv").classList.add("open");};
-// ---- the top bar: the name, Active, Save -----------------------------------------------------------------------------
+// ---- the top bar: the name, Save ------------------------------------------------------------------------------------
 el("bname").onclick=function(){sheet("Name",field("Name",'<input id="bnamein" class="search" maxlength="60" value="'+esc(NAME)+'">'),[["Cancel",close],["Done",function(){
   var v=el("bnamein").value.trim();if(!v)return;NAME=v;TYPED=true;close();changed();},true]]);};
-//: ACTIVE IS ONE CHANGE OF THE EDIT (lot 4): written with the version, at Save — never at the click
-document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("#bact");if(!b)return;ACTIVE=!ACTIVE;changed();});
 //: CANCEL DISCARDS EVERY CHANGE: nothing was written; back to where the edit started
 el("bcancel").onclick=function(){location.href="/"+D.back;};
 el("bsave").onclick=function(){if(el("bsave").disabled)return;var id=D.id||NAME.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);status("Saving…");
   fetch("/api/strategies/"+id+"/simple",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-   body:JSON.stringify({name:NAME,fields:F,"new":!D.id,auto:!TYPED,active:ACTIVE,base:D.version,base_active:D.id?INIT.ACTIVE:null},function(k,v){return k==="_new"?undefined:v;})}).then(function(r){return r.json().then(function(j){
+   body:JSON.stringify({name:NAME,fields:F,"new":!D.id,auto:!TYPED,base:D.version},function(k,v){return k==="_new"?undefined:v;})}).then(function(r){return r.json().then(function(j){
    if(r.status!==200)return status("Not saved: "+(j.say||"nothing written"),true);location.href="/watchlist/"+j.id+"/";});})
   .catch(function(){status("Not saved",true);});};
 auto();render();})();</script>"""

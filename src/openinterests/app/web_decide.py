@@ -303,8 +303,9 @@ def press_lock():
 
 def order_status(*, qty, filled, events, closed, limit, rejected) -> str:
     """WHERE AN ORDER STANDS, in Hyperliquid's Order History words (manual trade mandate §0decies, M5): Filled, Rejected
-    (the exchange refused it), Cancelled, Cancelling (asked, not read ended), Open — a part filled said with it. A
-    Market order (IOC) is never Open: what did not fill at once is gone; « Sent » until its outcome is read."""
+    (the exchange refused it), Cancelled, Cancelling (asked, not read ended), « On the book » (Hyperliquid's « Open »;
+    decision 6, 2026-11-21: one word for an order resting) — a part filled said with it. A Market order (IOC) is never
+    on the book: what did not fill at once is gone; « Sent » until its outcome is read."""
     part = f" · {filled.normalize():f} filled" if 0 < filled < qty else ""
     if filled >= qty:
         return "Filled"
@@ -316,7 +317,8 @@ def order_status(*, qty, filled, events, closed, limit, rejected) -> str:
         return "Cancelled" + part
     if "entry_cancel" in events:
         return "Cancelling" + part
-    return "Open" + part
+    from openinterests.app.ui import ON_BOOK
+    return ON_BOOK + part
 
 
 # -- the paired phones ------------------------------------------------------------------
@@ -1756,12 +1758,12 @@ class Desk:
                 last = i == len(versions) - 1
                 st_ = order_status(qty=size, filled=filled, events=ev, closed=closed, limit=limit,
                                    rejected=p.get("cloid") in rejected) if last else "Cancelled"
-                out.append({"at_ms": at, "open": last and st_.startswith(("Open", "Cancelling", "Sent")),
+                out.append({"at_ms": at, "open": last and st_.startswith((ui.ON_BOOK, "Cancelling", "Sent")),
                             "type": f"{'Limit' if limit else 'Market'} {'sell' if short else 'buy'}",
                             "entry": ui.price_text(Decimal(str(px))) if limit and px else "Market",
                             "stop": ui.price_text(Decimal(str(stop))) if stop is not None else "—",
                             "target": ui.price_text(Decimal(str(target))) if target is not None else "—",
-                            "size": f"{size.normalize():f} {ui.short(coin)}", "status": st_, "who": who})
+                            "size": f"{size.normalize():f} {ui.short(coin)}", "status": ui.status_text(st_), "who": who})
         return sorted(out, key=lambda r: -r["at_ms"])
 
     def _signed_orders(self, coin) -> list:
@@ -1788,7 +1790,8 @@ class Desk:
                         "stop": px(rec["stop"]) if ours and rec.get("stop") else "—",
                         "target": px(rec["target"]) if ours and rec.get("target") else "—",
                         "size": f"{size.normalize():f} {ui.short(coin)}",
-                        "status": "Open" + part + ("" if ours else " · Not managed"), "who": ""})
+                        "status": " · ".join(x for x in (ui.status_text(ui.ON_BOOK + part), "" if ours else "Not managed")
+                                              if x), "who": ""})
         return sorted(out, key=lambda r: -r["at_ms"])
 
     def _record_target(self, plan_id) -> "str | None":

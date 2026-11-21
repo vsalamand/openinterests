@@ -918,10 +918,11 @@ UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6
 
 
 def tag(words: str) -> str:
-    """A MARKET'S STATE AS A TAG beside its name (« Long », « Short », « Pending »); a short's in red, a pending order's
+    """A MARKET'S STATE AS A TAG beside its name (« Long », « Short », « On the book »); a short's in red, an order's
     grey, as on Positions."""
     #: ONE PILL FOR A SIDE IN THE APP (Vincent, 2026-11-10: Markets' tag as Positions'): Positions' own
-    cls = {"Short": "pill side short", ui.PENDING: "pill tag opill"}.get(words, "pill side")
+    words = ui.said(words)
+    cls = {"Short": "pill side short"}.get(words, "pill side")
     return f'<span class="{cls}">{h(words)}</span>' if words else ""
 
 
@@ -1293,7 +1294,7 @@ function title(s){return s.name||M[s.metric].name;}
 function nth(i){var n=0,k=0;C.columns.forEach(function(s,j){if(real(s)){n++;if(j<i)k++;}});
   return n>1?'<span class="nth">'+(k+1)+"/"+n+"</span>":"";}
 function lg(c){return '<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';}
-function tagOf(st){return st?'<span class="'+(st==="Short"?"pill side short":st==="Pending"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"";}
+function tagOf(st){if(st==="On the book")st="";return st?'<span class="'+(st==="Short"?"pill side short":st==="On the book"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"";}
 function level(f,s){var u=f.u[s.metric]||"",p=LP[s.metric];return u&&p&&s.window&&s.window!==p?u+" · "+p:u;}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
 function key(m,w,src){return m+"|"+(w||"")+(src&&src!==M[m].source?"|"+src:"");}
@@ -1342,7 +1343,7 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
   return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
    +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
-   +'<div class="mid"><div class="name">'+f.name+(st?'<span class="'+(st==="Short"?"pill side short":st==="Pending"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"")+"</div>"
+   +'<div class="mid"><div class="name">'+f.name+(st&&st!=="On the book"?'<span class="'+(st==="Short"?"pill side short":st==="On the book"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"")+"</div>"
    +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(f.t[k])+"</div>"
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
 //: A COMBINED COLUMN (§1.5): its rule in clear under its title, as `columns.rule_text`; under each value its first

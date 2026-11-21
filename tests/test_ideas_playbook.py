@@ -60,7 +60,7 @@ def test_the_fiche_its_three_parts_by_question_its_size_and_not_evaluated(root):
     assert "/portfolio/journal/" not in html
 
 
-def test_the_builder_saves_a_new_strategy_inactive_its_name_written_from_its_parts(root):
+def test_the_builder_saves_a_new_strategy_active_its_name_written_from_its_parts(root):
     e = editor.Editor(root)
     got = e.simple("short-covering-breakdown", {"name": "", "fields": FIELDS, "new": True})
     assert got["name"] == "Short covering · Breakdown" and got["version"] == 1
@@ -69,7 +69,7 @@ def test_the_builder_saves_a_new_strategy_inactive_its_name_written_from_its_par
     v = store.load(root, got["id"], 1)
     comp = v["result"]["composition"]
     assert comp["entry"]["max_over"] == "0.005" and comp["target"]["r"] == "3" and comp["validity"]["n"] == "4"
-    assert got["id"] not in store.observed(root)
+    assert store.observed(root)[got["id"]] == 1                         # active once saved (decision 7)
     assert list(dict.fromkeys(p[0] for p in playbook.parts(v))) == ["Conditions", "Trigger", "Plan"]
 
 
@@ -117,7 +117,7 @@ def test_new_and_duplicate_never_change_a_strategy_that_exists(root):
     got = e.simple("spot-bid-breakout", {"name": "Spot bid · Breakout · Daily", "fields": dict(FIELDS, direction="long"),
                                          "new": True})
     assert got["id"].startswith("spot-bid-breakout-daily-") and [v["version"] for v in store.versions(root, "spot-bid-breakout")] == [1]
-    assert got["id"] not in store.observed(root)
+    assert store.observed(root)["spot-bid-breakout"] == 1 and store.observed(root)[got["id"]] == 1
     with pytest.raises(editor.Refused, match="no such strategy"):
         e.simple("nothing-here", {"name": "X", "fields": FIELDS})
 
