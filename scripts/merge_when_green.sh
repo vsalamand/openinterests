@@ -79,6 +79,11 @@ for round in $(seq 1 "$ROUNDS"); do
   done
   run=$(newest | cut -d' ' -f2)
   checks=$(gh pr checks "$PR" 2>/dev/null)
+  #: A SUITE STILL GOING IS AWAITED, NEVER JUDGED (#1483, 2026-11-21: `stop` removed then the draft made ready — the
+  #: newest run read was the gate's refusal, the suite had just started): the round starts again
+  if grep -qE "^(tests|journeys)\s+pending" <<<"$checks"; then
+    echo "round $round: a suite still running on ${head:0:8} — awaited"; sleep 30; continue
+  fi
   if ! grep -qE "^tests\s+pass" <<<"$checks"; then
     echo "PR #$PR: tests failed on ${head:0:8} — not merged"; echo "$checks"; exit 1
   fi

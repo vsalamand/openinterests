@@ -119,3 +119,11 @@ def test_a_small_fix_past_45_minutes_or_3_ci_runs_is_flagged(tmp_path):
     done, _calls, _lock = _run_lock(tmp_path, runs="3", merged="2026-11-19T15:45:00Z")
     assert "DRIFT: PR #7 took 105 min and 3 tests runs for +40/-10" in done.stdout
 
+
+
+def test_a_suite_still_running_is_awaited_never_judged(tmp_path):
+    """#1483 (2026-11-21): the newest run read was the gate's refusal while the full suite had just started — « tests
+    pending » is awaited, the round starts again; never « tests failed »."""
+    done, calls = _run(tmp_path, tests="pending")
+    assert "tests failed" not in done.stdout and "a suite still running" in done.stdout, done.stdout
+    assert "pr merge 7 --merge" not in calls
