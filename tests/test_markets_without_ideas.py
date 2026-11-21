@@ -50,8 +50,7 @@ def _sections(page: str) -> list:
 
 
 def test_no_view_the_product_proposes_holds_a_column_of_ideas_nor_offers_one(tmp_path):
-    got = columns.load(tmp_path)
-    assert got["view"] == "explore"
+    got = dict(columns.load(tmp_path), view="explore")        # one gesture from the opening, Overview (2026-11-21)
     assert [columns.title(c) for c in columns.view_columns(got)] == [
         "Spot buying, perps selling", "OI rising as price falls", "Heavy volume"]
     assert not any(columns.is_ideas(c) for v in columns.PROPOSED.values() for c in v)

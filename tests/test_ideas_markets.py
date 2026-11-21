@@ -38,13 +38,14 @@ def _rows(html):
     return re.findall(r'data-coin="([^"]+)" data-idea="[^"]+">.*?<div class="px cv (pos|neg)">(Long|Short)</div>', html)
 
 
-def test_explore_opens_a_profile_that_kept_nothing_on_the_readings(tmp_path):
+def test_explore_one_gesture_from_the_opening_on_the_readings(tmp_path):
+    #: OVERVIEW OPENS A PROFILE THAT KEPT NOTHING, EXPLORE NEXT IN THE MENU (Vincent, 2026-11-21)
     got = columns.load(tmp_path)
-    assert got["view"] == "explore"
+    assert got["view"] == "overview"
     #: DATA'S ANSWERS, the same synthesis (lot 2, fourth review); the ideas in Strategies (Strategies mandate §6)
-    assert [columns.title(c) for c in columns.view_columns(got)] == [
+    assert [columns.title(c) for c in columns.view_columns(dict(got, view="explore"))] == [
         "Spot buying, perps selling", "OI rising as price falls", "Heavy volume"]
-    assert [v for v, _ in columns.VIEWS] == ["explore", "overview", "pxoi", "flows", "mine"]
+    assert [v for v, _ in columns.VIEWS] == ["overview", "explore", "pxoi", "flows", "mine"]
 
 
 def test_a_kept_profile_opens_byte_for_byte_as_before(tmp_path):
@@ -133,7 +134,7 @@ def test_its_states_without_a_sentence(spec, strategies, ideas, says):
 
 def test_markets_draws_explore_without_the_ideas():
     """Strategies mandate §6: the live ideas given, Markets draws none of them nor hands them to its script."""
-    cfg = dict(columns.default(), scope=NO_FILTER)
+    cfg = dict(columns.default(), view="explore", scope=NO_FILTER)
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=IDEAS, strategies=STRATS,
                          untraded=frozenset({"xyz:NVDA"}))
     assert 'class="rd ideas' not in page and '<span class="nth">1/3</span>' in page

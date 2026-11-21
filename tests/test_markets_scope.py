@@ -67,9 +67,14 @@ def test_a_value_not_read_never_passes_and_a_failure_decides():
     assert columns.admit(t["JUP"], sc) == "unknown"       # not read
     #: a type not read is unknown under a type, never « another type »
     assert columns.admit(dict(t["BTC"], type=None), {"tf": "24h", "types": ["Crypto"], "where": []}) == "unknown"
-    #: CATEGORIES NOT READ AT THIS CAPTURE: no type can be judged, a first-DEX market's default « Crypto » included
-    assert columns.admit(t["BTC"], {"tf": "24h", "types": ["Crypto"], "where": []}, cats_read=False) == "unknown"
-    assert columns.admit(t["BTC"], {"tf": "24h", "types": [], "where": []}, cats_read=False) == "in"
+    #: CATEGORIES NOT READ AT THIS CAPTURE (2026-11-21, the initial « Crypto »): a market of Hyperliquid's first DEX is
+    #: Crypto, as when the categories do not list it; a builder DEX's market has no type — unknown under a type, in « All »
+    t = columns.facts(dict(CAP, categories={}), BASES, FACTS)
+    crypto, every = {"tf": "24h", "types": ["Crypto"], "where": []}, {"tf": "24h", "types": [], "where": []}
+    assert columns.admit(t["BTC"], crypto, cats_read=False) == "in"
+    assert columns.admit(t["xyz:GOLD"], crypto, cats_read=False) == "unknown"
+    assert columns.admit(t["xyz:GOLD"], {"tf": "24h", "types": ["Commodities"], "where": []}, cats_read=False) == "unknown"
+    assert columns.admit(t["BTC"], every, cats_read=False) == "in" and columns.admit(t["xyz:GOLD"], every, cats_read=False) == "in"
 
 
 def test_funding_criterion_in_its_unit():
@@ -95,9 +100,9 @@ def test_the_board_ranks_within_the_scope_and_the_page_carries_it():
 
 
 def test_no_scope_changes_nothing():
-    #: the profile that kept nothing opens with the initial filter, Volume ≥ $1M (metrics mandate §1.5, 2da1addd)
-    assert columns.default()["scope"] == {"tf": "24h", "types": [], "where": [{"metric": "volume_usd", "op": "at_least",
-                                                                                "v": ["1M"]}]}
+    #: the profile that kept nothing opens with no filter (Vincent, 2026-11-21: « il faut que ce soit sur tous les
+    #: markets », « Aucun filtre actif par défaut »)
+    assert columns.default()["scope"] == {"tf": "24h", "types": [], "where": []}
     t = columns.facts(CAP, BASES, FACTS)
     for spec in columns.DEFAULT:
         assert columns.ranked(t, spec) == columns.ranked(t, spec, scope=EMPTY)

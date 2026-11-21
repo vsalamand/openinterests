@@ -68,8 +68,9 @@ REGISTRY = {
                     "desc": "Spot traded, in dollars · Binance", "short": "Spot vol",
                     "sheet": "Dollars traded on spot over the period."},
     #: VOLUME × (§1.3): the perps' volume of the period over its usual for this market, hour by hour against the same
-    #: hours of days of the same kind; the 7d against twelve weeks — the depth said is the calculation's
-    "volume_x": {"name": "Volume ×", "family": "activity", "unit": "×", "windows": ("1h", "4h", "24h", "7d"),
+    #: hours of days of the same kind; the 7d against twelve weeks — the depth said is the calculation's. « REL. VOLUME »
+    #: (Vincent, 2026-11-21, overall review point 2: « 258× » was read as a leverage): its name says the multiple
+    "volume_x": {"name": "Rel. volume", "family": "activity", "unit": "×", "windows": ("1h", "4h", "24h", "7d"),
                  "default": "24h", "source": "Hyperliquid", "venue": "Hyperliquid", "freq": HOURLY,
                  "estimated": ("1h", "4h", "24h", "7d"), "short": "Vol",
                  "desc": "Volume vs its usual",

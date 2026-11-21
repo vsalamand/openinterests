@@ -121,7 +121,7 @@ def test_a_common_page_waits_for_its_part_blurred_with_the_chip_s_place_and_the_
     #: BLURRED AND INERT FROM THE FIRST BYTES — to the keyboard too (Codex on d407a711)
     assert re.search(r'class="gf oi-part" aria-busy="true" inert="" id="oifilters"', markets)
     assert 'class="board oi-part" aria-busy="true" inert=""' in markets
-    assert '"states":{}' in markets and '"view":"explore"' in markets      # the product's setting
+    assert '"states":{}' in markets and '"view":"overview"' in markets     # the product's setting
     assert 'id="sideas" class="oi-part" aria-busy="true" inert' in got["watchlist/index.html"]
     assert 'class="slib oi-part" inert=""' in got["watchlist/library/index.html"]
 

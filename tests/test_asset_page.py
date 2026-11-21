@@ -49,11 +49,11 @@ def test_any_market_of_the_capture_has_its_page_and_no_other(tmp_path, sdk_types
 def test_the_origin_column_on_the_left_its_row_marked(tmp_path, sdk_types):
     from openinterests.research.momentum_breakout import columns
     s = scene(tmp_path)
-    #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): a profile that kept nothing opens on Explore, its first reading
-    #: (Strategies mandate §6: the ideas no longer in Markets)
+    #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): a profile that kept nothing opens on Overview, Price % first
+    #: (Vincent, 2026-11-21: Explore one gesture away)
     s.desk.asset_pane("avax", "0")                                   # the column ready, with the page
     left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
-    assert '<span class="ctn">Spot buying, perps selling</span>' in left
+    assert '<span class="ctn">Price %</span>' in left
     #: « MY COLUMNS » KEPT: its first column, the asset's row marked
     columns.save(s.root, {"columns": [dict(c) for c in columns.DEFAULT], "phone": 0}, at_ms=1)
     columns.save_scope(s.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
