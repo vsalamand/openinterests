@@ -513,8 +513,14 @@ def test_a_strategy_deleted_during_the_pass_publishes_no_idea(root, monkeypatch)
         return {"born": [born["id"]], "ended": [], "why": {}}
     monkeypatch.setattr(ideas, "update", update)
     monkeypatch.setattr(ideas, "recover", lambda _r: {"ideas": {}, "judged": {}, "how": {}})
+    from openinterests.research import activations
+    path = root / activations.PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        f.write(json.dumps({"strategy": ident, "event": "observe", "version": 1, "at": NOW}) + "\n")
     j = ideas.Judge(root, [], sizes={}, now_ms=1, rows=types.SimpleNamespace(row=lambda *a: {}))
-    assert ident not in store.observed(root)                     # deleted, or paused, since the pass began
+    editor.Editor(root).delete(ident)                            # deleted since the pass began
+    assert ident not in store.observed(root)
     j("BTC", types.SimpleNamespace(coin="BTC"), {}, 2)
     j.flush()
     assert j.born == [] and ideas.load(root)["ideas"] == {} and ident not in (ideas.ever_produced(root) or ())

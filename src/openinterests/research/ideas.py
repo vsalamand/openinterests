@@ -790,6 +790,8 @@ class Judge:
 
     def __init__(self, root, docs: list, *, sizes, latest=None, bases_at=None, now_ms: int, rows: "Rows | None" = None):
         self.root, self.docs, self.sizes = root, docs, sizes
+        #: THE STRATEGIES IN SERVICE AT THE PASS'S START: one of them out of service at an idea's birth publishes none
+        self.held = set(store.observed(root))
         #: THE ROWS THE CHECK'S TABLE BUILDS TOO (`Rows`): each market's built once a pass
         self.rows = rows or Rows(latest, bases_at)
         self.book = recover(root)
@@ -816,8 +818,8 @@ class Judge:
             #: STILL IN SERVICE WHEN BORN (Codex on 769b6f5b: the pass holds its strategies from its start, Delete and
             #: Pause act meanwhile): an idea of a strategy deleted or paused since is never published — read again at a
             #: birth only, rare
-            alive = set(store.observed(self.root))
-            for i in [i for i in out["born"] if self.book["ideas"][i]["strategy"] not in alive]:
+            gone = self.held - set(store.observed(self.root))
+            for i in [i for i in out["born"] if self.book["ideas"][i]["strategy"] in gone]:
                 self.book["ideas"].pop(i)
                 if i in self.index.get(coin, ()):
                     self.index[coin].remove(i)
