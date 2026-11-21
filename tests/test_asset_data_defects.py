@@ -84,6 +84,22 @@ def test_the_asset_page_s_markets_column_carries_mainnet_s_prices_beside_mainnet
         assert {c for _n, c in nets} >= {"AVAX", "BTC"} and {n for n, _c in nets} == {"main"}, nets
         assert '<div class="sub cp" data-px>$10.500</div>' in html                  # AVAX at the capture's mark
         assert '"net":"main"' in html                                                # its script redraws at Mainnet's
+        #: ITS PROVENANCE NAMED ON TESTNET (review answered by Vincent's « Ok pour moi », 2026-11-21), by the server and
+        #: by its script's redraws
+        assert re.search(r'<div class="rfoot">[^<]* · Mainnet prices</div>', html), html[-400:]
+        import json
+        assert json.loads(re.search(r'"pxnet":("[^"]*")', html).group(1)) == " · Mainnet prices"
+
+
+def test_markets_on_testnet_names_its_mainnet_prices_never_on_mainnet(monkeypatch):
+    """The same rows on Markets, the same foot; on Mainnet one network: nothing named."""
+    from openinterests.research.momentum_breakout import network
+    f = {"type": "Crypto", "mark": D(1), "price_change": {"24h": D("2")}, "volume": D(5), "oi": D(1), "funding": None}
+    spec = {"metric": "price_change", "window": "24h", "order": "highest"}
+    for net, said in ((network.TESTNET, True), (network.MAINNET, False)):
+        monkeypatch.setenv(network.ENV, net)
+        html = columns.column({"AVAX": f}, spec, states={}, hrefs={})
+        assert ("· Mainnet prices</div>" in html) is said, net
 
 
 # -- 6. the open interest's change on a fixed window --------------------------------------------------------------
