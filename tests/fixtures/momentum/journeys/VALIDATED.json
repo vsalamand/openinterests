@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "3d956e457e3102a43bc517c4aee567450bc2bdecb8172b353739ef84817b71b3",
-  "journeys-wait-page-b": "056bb7305f869c20a4df1d2dc58c0f9fb9d72fd1ec1d6eff1748c3d00684829d",
-  "journeys-wait-page-c": "986020930d7f4df83ddda62bfb6d066bb4d2ba89a3c7532c053a39fb9a568dd4"
+  "journeys-positions-orders": "ea2b467b8a87de2f28c3ab49dec9c1c7c5529ed6ab76102147f7157efaa70e04",
+  "journeys-wait-page-b": "028b5898e194c153a07f5b6ce230104b547a93a4f1e8bc67007d4913ae4309ba",
+  "journeys-wait-page-c": "a7a82f8c1ea85a6b6bb380b440d5d678cf3cc4c9d23c070d598ccde22cc22e56"
  },
  "validated": {
   "by": "Vincent",
@@ -227,5 +227,18 @@
   "from": "branch ux/settings-in-account-menu, captures in openinterests-reviews 57-beta-mainnet-cadrage/settings-menu (with a session and trading enabled: ea8009c); validation page https://claude.ai/artifact/9483dybWBBJyDGjdoTSePK",
   "head": "2b390f90",
   "status": "validated by Vincent, 2026-11-20"
+ },
+ "visitor_portfolio_tab": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "PR #1468: a visitor's next page hides the Portfolio tab from its first paint; every page's head only, 140 captures identical",
+  "head": "7c98da32",
+  "status": "validated by Vincent, 2026-11-21"
  }
 }

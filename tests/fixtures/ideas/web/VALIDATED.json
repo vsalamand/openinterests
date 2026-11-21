@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "13e303d022c738df1a752a2efeb2aaed184e18cec55e9c42f1b9e87c97614282",
-  "playbook-builder": "4e08014bf0e9ede2c725d918d3ab81f1b591d93a4057d1b9313aa9ed52ca482e",
-  "playbook-fiche": "801e2e7188d3cd582cf64da145a0a9a8477c12ef252061f90f11b30dad638d5f",
-  "playbook-new": "fc1191bc36dc8d4c9ad6302514175460242536119d67b7723c99c799bf001b2f",
+  "library-list": "ad7a1b2d6c8e50c9681fdc51920deeab5e80129d4e324ba8773182e457771de7",
+  "playbook-builder": "dc118109e5d1362e0a70bd4aa0860de69783a30defa8973242f01198ba14c85c",
+  "playbook-fiche": "bf1db67e9bb93f96152f8ebd0f2e60f15498dc07a5fff4754f4f5956ef625d41",
+  "playbook-new": "8f2f2bc2300f9e56ed9b9f01c69e38ccdd31c06240834bdeb4743f806e69407d",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -242,5 +242,41 @@
   "from": "PR #1413, simplified Library row and public profile",
   "head": "b0bb2dd0",
   "status": "validated by Vincent, 2026-11-18"
+ },
+ "visitor_portfolio_tab": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "library-list",
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "PR #1468: a visitor's next page hides the Portfolio tab from its first paint; every page's head only, 140 captures identical",
+  "head": "7c98da32",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "visitor_ideas_all": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "library-list"
+  ],
+  "from": "PR #1473: a visitor's Ideas are All, « + New strategy » opens Connect; the pages' script only, 140 captures identical",
+  "head": "e81ece55",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "visitor_ideas_all_401": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "library-list"
+  ],
+  "from": "PR #1473: the visitor's mark read on a 401 only (journeys fix); the pages' script only",
+  "head": "e81ece55",
+  "status": "validated by Vincent, 2026-11-21"
  }
 }

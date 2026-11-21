@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "0655d71716942ab48b8f2535845ba819c9e0a12e6733f82cc8564ee906921deb",
-  "asset-empty": "0655d71716942ab48b8f2535845ba819c9e0a12e6733f82cc8564ee906921deb",
-  "asset-history": "f168572e378a6b8c7387c69b7636733575b7c9ad546b667481f37776248c43a2",
-  "asset-order-on-the-book": "b88497621b79693244874b98735840d60be63c10344d121e82af8ed69964fcb7",
-  "asset-position": "d3f08d15105a01d456fccd4ac3297efb07157e0e37fcb93c4dadd1694c276e1d",
-  "asset-prepared": "0655d71716942ab48b8f2535845ba819c9e0a12e6733f82cc8564ee906921deb"
+  "asset-confirm": "c51166508288df1ed084cd0b2250e3adc74c76c709463d7552577a016d894003",
+  "asset-empty": "c51166508288df1ed084cd0b2250e3adc74c76c709463d7552577a016d894003",
+  "asset-history": "91745fa6aadead3a95744447ee7cf4af05db6b5129c92e86d14a63d3d2feb3c4",
+  "asset-order-on-the-book": "0a554a18e7cb633d3c97ea140a88971dd6a7363460a327c43f65f2047c355633",
+  "asset-position": "8f3a2927e8c5aa744ff58874ca01b556b0ca41fab106358ad288014977e8c4b8",
+  "asset-prepared": "c51166508288df1ed084cd0b2250e3adc74c76c709463d7552577a016d894003"
  },
  "validated": {
   "by": "Vincent",
@@ -586,6 +586,22 @@
   ],
   "from": "PR #1467: the display refreshed every 15 s, one ask at a time; the pages' script and guard only, 140 captures identical",
   "head": "9b5365f1",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "visitor_portfolio_tab": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1468: a visitor's next page hides the Portfolio tab from its first paint; every page's head only, 140 captures identical",
+  "head": "7c98da32",
   "status": "validated by Vincent, 2026-11-21"
  }
 }
