@@ -41,6 +41,9 @@ said() {
   runs=$(gh run list --branch "$branch" --workflow tests.yml --limit 50 --json databaseId -q length)
   mins=$(python3 -c "import sys,datetime as d;f=lambda s:d.datetime.fromisoformat(s.replace('Z','+00:00'));print(int((f(sys.argv[2])-f(sys.argv[1])).total_seconds()//60))" "$opened" "$merged" 2>/dev/null)
   echo "PR #$PR: lead ${mins:-?} min from opened to merged, ${runs:-?} tests run(s), +$added/-$removed"
+  #: ITS ACTIONS MINUTES (Vincent, 2026-11-21: « Le coût de GitHub Actions doit être maîtrisé »): what its runs billed
+  billed=$(python3 "$(dirname "$0")/actions_minutes.py" pr "$PR" 2>/dev/null)
+  [ -n "$billed" ] && echo "PR #$PR: ${billed} billed Actions minute(s)"
   if [ -n "$mins" ] && [ $((added + removed)) -lt 300 ] && { [ "$mins" -gt 45 ] || [ "${runs:-0}" -gt 2 ]; }; then
     echo "DRIFT: PR #$PR took $mins min and $runs tests runs for +$added/-$removed — say its cause in the next report"
   fi
@@ -66,14 +69,21 @@ for round in $(seq 1 "$ROUNDS"); do
     continue
   fi
   echo "round $round: waiting for the tests workflow on ${head:0:8}"
-  until [ -n "$(gh run list --branch "$branch" --limit 5 --json headSha,status,workflowName \
-        -q ".[] | select(.headSha==\"$head\" and .status==\"completed\" and .workflowName==\"tests\") | .headSha")" ]; do
+  #: THE NEWEST RUN OF THE HEAD (GitHub Actions spending, Vincent 2026-11-21): a draft or a `stop` PR runs no suite — its
+  #: check fails at once —; `stop` removed, a new run on the same head is the one judged, never the one before it
+  newest() { gh run list --branch "$branch" --workflow tests.yml --limit 10 --json headSha,status,databaseId \
+               -q "[.[] | select(.headSha==\"$head\")][0] | \"\(.status) \(.databaseId)\""; }
+  until [ "$(newest | cut -d' ' -f1)" = completed ]; do
     sleep 30
     [ "$(head_of)" != "$head" ] && continue 2          # the head moved under us: start the round again
   done
-  run=$(gh run list --branch "$branch" --limit 5 --json databaseId,headSha,workflowName \
-        -q ".[] | select(.headSha==\"$head\" and .workflowName==\"tests\") | .databaseId" | head -1)
+  run=$(newest | cut -d' ' -f2)
   checks=$(gh pr checks "$PR" 2>/dev/null)
+  #: A SUITE STILL GOING IS AWAITED, NEVER JUDGED (#1483, 2026-11-21: `stop` removed then the draft made ready — the
+  #: newest run read was the gate's refusal, the suite had just started): the round starts again
+  if grep -qE "^(tests|journeys)\s+pending" <<<"$checks"; then
+    echo "round $round: a suite still running on ${head:0:8} — awaited"; sleep 30; continue
+  fi
   if ! grep -qE "^tests\s+pass" <<<"$checks"; then
     echo "PR #$PR: tests failed on ${head:0:8} — not merged"; echo "$checks"; exit 1
   fi

@@ -129,13 +129,15 @@ Rien ici ne fonde une décision produit.
 **Commandes** (depuis la racine d'un worktree) :
 
 ```
-# la suite rapide, comme la CI (2 échecs de test_qa_gate propres à ce Mac)
-~/Library/Python/3.9/bin/uv run --python 3.12 --with pytest --with pyyaml --with pytest-xdist \
-    python -m pytest tests -q -m "not sdk_contract and not render" -n 6 -p no:cacheprovider
-# les tests de rendu (navigateur)
-PYTHONPATH=src:. ~/.cache/openinterests/venv312/bin/python -m pytest <tests> -m render
+# les tests que le changement concerne, un processus, priorité basse (Vincent, 2026-11-21) : la suite entière et tous
+# les parcours tournent en CI, jamais sur ce Mac ni sur le VPS — le hook Bash refuse une suite entière ou `-n`
+python3 scripts/local_tests.py [--journeys]
+# les tests de rendu nommés (navigateur)
+PYTHONPATH=src:. nice -n 19 ~/.cache/openinterests/venv312/bin/python -m pytest <tests nommés> -m render
+# la dépense GitHub Actions du mois (dite aussi au démarrage de chaque session et à chaque merge)
+python3 scripts/actions_minutes.py
 # après la validation de Vincent, en un seul commit et un seul push (docs/LIVRAISON.md) : réépingler, nommer ses mots
-OI_UX_GOLDENS=write <la suite rapide>
+python3 scripts/local_tests.py --repin
 python3 scripts/name_validation.py --entry <clé> --words "« ses mots »" --head <tête validée> --from "<PR, écrans>"
 # captures reproductibles et preuve « aucun changement visible » → skill capture-ecrans
 ~/.cache/openinterests/venv312/bin/python scripts/capture_screens.py {live|refs|diff} …
