@@ -85,3 +85,31 @@ def test_the_browser_writes_the_cvd_s_share_as_the_server_does(browser):
     got = p.evaluate("(xs) => xs.map(x => oiSpot.share(+x))", xs)
     assert got == [columns.value_text("spot_cvd_pct", D(x)) for x in xs]
     p.close()
+
+
+# -- 4. the hourly funding with the digits of its APR ---------------------------------------------------------------
+
+FUNDINGS = ["0.0000125", "-0.0000125", "0.00001", "-0.00001", "0.0000124", "0.00000125", "0.0001", "0.00003749",
+            "0.0000375", "-0.0000001", "0", "0.000012449"]
+
+
+@pytest.mark.parametrize("fr", FUNDINGS)
+def test_the_hourly_funding_times_a_year_gives_the_apr_shown_beside_it(fr):
+    """Audit: 0.00125 %/h written « 0.0012%/h » beside « 11.0% APR » — 0.0012 × 8760 is 10.5 %. The rate is written with
+    the digits its APR is computed from, on the header and in Data alike."""
+    from openinterests.app import asset_page
+    rate, apr = asset_page.funding_text(D(fr))
+    hourly = D(rate.removesuffix("%/h").replace("−", "-"))
+    assert columns.pct(hourly * 24 * 365) == apr == columns.pct(D(fr) * 24 * 365 * 100)
+    assert len(rate.removesuffix("%/h").split(".")[1]) >= 4                  # never fewer digits than before
+    f = {"type": "Crypto", "mark": D(1), "price_change": {}, "volume": D(1), "oi": D(1), "funding": D(fr)}
+    assert f"{rate} " in asset_page.head("BTC", f) and f"({apr} APR)" in asset_page.head("BTC", f)
+    data = asset_page.data_tab("BTC", f, oi_total=None, capture={}, cvd_pair=None, books=None)
+    assert re.search(rf'<span class="mn">Funding</span><span class="mv"><i>{re.escape(apr)} APR</i><b[^>]*>'
+                     rf'{re.escape(rate)}</b>', data)
+
+
+def test_the_audit_s_funding_reads_0_00125_beside_11_0_apr():
+    from openinterests.app import asset_page
+    assert asset_page.funding_text(D("0.0000125")) == ("0.00125%/h", "11.0%")
+    assert asset_page.funding_text(D("-0.00001")) == ("−0.0010%/h", "−8.8%")        # four decimals kept when they suffice

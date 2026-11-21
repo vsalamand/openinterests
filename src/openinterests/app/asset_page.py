@@ -39,6 +39,20 @@ def signal_line(strategy: "dict | None", now_ms: int) -> str:
     return f'<div class="sigl">{" · ".join(p for p in parts if p)}</div>'
 
 
+def funding_text(fr) -> tuple:
+    """`(« 0.00125%/h », « 11.0% »)`: THE HOURLY FUNDING AND ITS APR, ONE FIGURE (audit of 2026-11-21: « 0.0012%/h »
+    beside « 11.0% APR », and 0.0012 × 8760 is 10.5 %) — the rate with four decimals, more when four would not give
+    the APR shown beside it (rate × 24 × 365, rounded as the APR is)."""
+    apr, rate = columns.pct(fr * 24 * 365 * 100), D(str(fr)) * 100
+    shown = rate
+    for places in range(4, 30):
+        q = rate.quantize(D(1).scaleb(-places))
+        if columns.pct(q * 24 * 365) == apr:
+            shown = q
+            break
+    return f'{"−" if shown < 0 else ""}{abs(shown)}%/h', apr
+
+
 #: WHERE AN ASSET'S PANE READS THE REST OF MARKETS' FACTS (`columns.data`, `full`; the desk's `markets_facts`)
 FACTS_PATH = "/api/markets/facts"
 
@@ -59,8 +73,7 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
                f'<span class="chg{" neg" if q < 0 else " zero" if q == 0 else ""}">{h(columns.value_text("price_change", ch))}</span>')
         fr = f.get("funding")
         fund = ("—" if fr is None else
-                f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h '
-                f'<span class="{"neg" if fr < 0 else "pos"}">({columns.pct(fr * 24 * 365 * 100)} APR)</span>')
+                f'{funding_text(fr)[0]} <span class="{"neg" if fr < 0 else "pos"}">({funding_text(fr)[1]} APR)</span>')
         #: THE ORDER NETWORK'S MARK, NEVER ANOTHER'S FIRST (review of the journeys, 2026-11-12: on Testnet the page drew
         #: Mainnet's capture, then the live Testnet price — two prices in two seconds, the P&L on the wrong one):
         #: `live_mark`, loading until the order network's own price arrives
@@ -383,8 +396,8 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
     rows = [f'<div class="mr"><span class="mn">OB depth ±5%</span><span class="mv"><b class="oi-sk" data-sk="book" '
             f'data-fail="{rd.NOT_AVAILABLE}" data-books="{h(books)}" aria-busy="true"></b></span></div>' if books
             else _na("OB depth ±5%"),
-            _mr("Funding", f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h',
-                f"{columns.pct(fr * 24 * 365 * 100)} APR", tone="pos" if fr > 0 else "neg" if fr < 0 else "")
+            _mr("Funding", funding_text(fr)[0], f"{funding_text(fr)[1]} APR",
+                tone="pos" if fr > 0 else "neg" if fr < 0 else "")
             if fr is not None else _na("Funding")]
     #: THE BOOK NOT READ: the funding's words alone, or « Not available »
     live = _live("book", 0, {"up": rd.book(f, 1, coin=coin), "down": rd.book(f, -1, coin=coin),
