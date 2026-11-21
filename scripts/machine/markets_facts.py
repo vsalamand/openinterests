@@ -132,11 +132,16 @@ def _ideas(root, *, now_ms: int, pacer, rows=None):
     try:
         now_iso = dt.datetime.fromtimestamp(now_ms / 1000, dt.timezone.utc).isoformat(timespec="milliseconds")
         ideas.install(root, now_iso=now_iso.replace("+00:00", "Z"))
+        from openinterests.research.strategies import store
+        held = set(store.observed(root))                # before its strategies: a Delete meanwhile never escapes
         docs = ideas.active(root)
-        ideas.begin_ledger(root)                        # once, on an installation without it (Delete's history)
     except Exception:                                   # noqa: BLE001 — the facts pass goes on without ideas
         logging.exception("trade ideas: not judged this pass")
         return None
+    try:
+        ideas.begin_ledger(root)                        # once, on an installation without it (Delete's history)
+    except Exception:                                   # noqa: BLE001 — not begun: Delete reads it unknown, judged anyway
+        logging.exception("trade ideas: the ledger of strategies that produced ideas not begun")
     if not docs:
         try:
             ideas.recover(root)                         # what a pass stopped early had judged, written to the book
@@ -156,7 +161,7 @@ def _ideas(root, *, now_ms: int, pacer, rows=None):
         return seen["sizes"]
 
     try:
-        j = ideas.Judge(root, docs, sizes=sizes, now_ms=now_ms, rows=rows or _rows(root))
+        j = ideas.Judge(root, docs, sizes=sizes, now_ms=now_ms, rows=rows or _rows(root), held=held)
     except Exception:                                   # noqa: BLE001 — the records pending not read: kept, no judge
         logging.exception("trade ideas: not judged this pass")
         return None

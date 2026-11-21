@@ -162,9 +162,13 @@ def _seeded(root) -> "frozenset | None":
     the book's; a strategy created afterwards is judged by its ideas alone. None when the registers are not read."""
     from openinterests.research import activations
     try:
-        served = {e.get("strategy") for e in [*activations.entries(root), *store.observation_entries(root)]
-                  if e.get("event") in ("activate", "observe")}
-        book = load(root)
+        #: READ STRICTLY (Codex on a1628ae9): a line not read is an incomplete history — no ledger begun from it
+        p = store._observations_path(root)
+        seen = [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
+        served = {e.get("strategy") for e in [*activations.entries(root), *seen] if e.get("event") in ("activate", "observe")}
+        book, why = _read(root)
+        if why is not None:
+            raise why
     except Exception:                                   # noqa: BLE001 — unread: an unknown history, never an empty one
         logging.getLogger(__name__).exception("trade ideas: the ledger of strategies that produced ideas not seeded")
         return None
@@ -816,10 +820,12 @@ class Judge:
     forgotten — and at the pass's end (`flush`); the market's row of Markets' facts built as Markets builds it
     (`columns.facts`), on the capture current at the market's instant."""
 
-    def __init__(self, root, docs: list, *, sizes, latest=None, bases_at=None, now_ms: int, rows: "Rows | None" = None):
+    def __init__(self, root, docs: list, *, sizes, latest=None, bases_at=None, now_ms: int, rows: "Rows | None" = None,
+                 held=None):
         self.root, self.docs, self.sizes = root, docs, sizes
-        #: THE STRATEGIES IN SERVICE AT THE PASS'S START: one of them out of service at an idea's birth publishes none
-        self.held = set(store.observed(root))
+        #: THE STRATEGIES IN SERVICE AT THE PASS'S START, read before its strategies (`held`, Codex on a1628ae9: a Delete
+        #: between the two never escapes): one of them out of service at an idea's birth publishes none
+        self.held = set(store.observed(root) if held is None else held)
         #: THE ROWS THE CHECK'S TABLE BUILDS TOO (`Rows`): each market's built once a pass
         self.rows = rows or Rows(latest, bases_at)
         self.book = recover(root)

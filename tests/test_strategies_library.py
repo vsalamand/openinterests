@@ -555,3 +555,17 @@ def test_an_installation_without_the_ledger_keeps_archive_for_every_strategy_onc
         f.write(json.dumps({"strategy": new, "event": "observe", "version": 1, "at": NOW}) + "\n")
     assert store.why_not_deleted(root, new, library.history(root, new)) is None
     assert store.why_not_deleted(root, old, library.history(root, old)) == "it has produced ideas"
+
+
+def test_an_observation_not_read_begins_no_ledger_and_delete_waits(root):
+    """Codex on a1628ae9: the migration reads the observations strictly — a line not read is an incomplete history:
+    no ledger begun from it, Delete refused until it is read."""
+    from openinterests.research import ideas
+    ident = _unserved(root)
+    p = store._observations_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text('{"strategy": "x", "event": "observe"}\n{cut\n')
+    assert ideas.ever_produced(root) is None
+    ideas.begin_ledger(root)
+    assert not (root / ideas.DIR / ideas.PRODUCED).exists()
+    assert store.why_not_deleted(root, ident, library.history(root, ident)) == "its history is not read"
