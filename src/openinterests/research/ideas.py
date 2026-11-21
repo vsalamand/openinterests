@@ -144,12 +144,16 @@ def forgotten(book: dict, *, now_ms: int) -> frozenset:
 PRODUCED = "produced.json"
 
 
-def ever_produced(root) -> frozenset:
-    """Every strategy that ever produced an idea, as `save` kept them; an unread file, none."""
+def ever_produced(root) -> "frozenset | None":
+    """Every strategy that ever produced an idea, as `save` kept them: none before the first; None when the file is
+    there but not read (Codex on 769b6f5b) — an unknown history, never an empty one."""
     try:
-        return frozenset(json.loads((Path(root) / DIR / PRODUCED).read_text()))
-    except (OSError, ValueError):
+        got = json.loads((Path(root) / DIR / PRODUCED).read_text())
+    except FileNotFoundError:
         return frozenset()
+    except (OSError, ValueError):
+        return None
+    return frozenset(got) if isinstance(got, list) and all(isinstance(x, str) for x in got) else None
 
 
 def save(root, book: dict, *, now_ms: int) -> None:
@@ -167,8 +171,9 @@ def save(root, book: dict, *, now_ms: int) -> None:
                               separators=(",", ":")))
     os.replace(tmp, p)
     had = ever_produced(root)
-    now = had | {v["strategy"] for v in book["ideas"].values() if v.get("strategy")}
-    if now != had:
+    now = None if had is None else had | {v["strategy"] for v in book["ideas"].values() if v.get("strategy")}
+    #: AN UNREAD HISTORY IS NEVER REPLACED by the book's strategies alone: kept as it is, Delete refused meanwhile
+    if now is not None and now != had:
         q = p.with_name(PRODUCED)
         t = q.with_name(f".{q.name}.tmp")
         t.write_text(json.dumps(sorted(now)))
@@ -807,6 +812,16 @@ class Judge:
         except Exception:
             self.behind = True                          # the book may have changed before the failure
             raise
+        if out["born"]:
+            #: STILL IN SERVICE WHEN BORN (Codex on 769b6f5b: the pass holds its strategies from its start, Delete and
+            #: Pause act meanwhile): an idea of a strategy deleted or paused since is never published — read again at a
+            #: birth only, rare
+            alive = set(store.observed(self.root))
+            for i in [i for i in out["born"] if self.book["ideas"][i]["strategy"] not in alive]:
+                self.book["ideas"].pop(i)
+                if i in self.index.get(coin, ()):
+                    self.index[coin].remove(i)
+                out["born"].remove(i)
         self.born += out["born"]
         self.ended += out["ended"]
         for s, why in out["why"].items():

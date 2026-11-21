@@ -3,6 +3,7 @@ followed, the strategy's page by ownership, archive and delete, the Builder's on
 from __future__ import annotations
 
 import json
+import types
 import re
 from pathlib import Path
 
@@ -479,3 +480,41 @@ def test_an_edit_of_an_active_strategy_saved_serves_its_new_version(root):
 def test_the_builder_carries_no_service_switch():
     s = builder_simple.SCRIPT
     assert 'id="bact"' not in s and "ACTIVE" not in s and "active:" not in s
+
+
+def test_an_unread_history_refuses_delete_and_is_never_replaced(root):
+    """Codex on 769b6f5b: `produced.json` there but unreadable is an unknown history — Delete refused, and the next
+    write of the book never replaces it by the book's strategies alone."""
+    from openinterests.research import ideas
+    ident = _unserved(root)
+    f = root / ideas.DIR / ideas.PRODUCED
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("{not json")
+    assert ideas.ever_produced(root) is None
+    assert store.why_not_deleted(root, ident, library.history(root, ident)) == "its history is not read"
+    with pytest.raises(editor.Refused, match="its history is not read"):
+        editor.Editor(root).delete(ident)
+    idea = {"id": "x-BTC-1", "strategy": "x", "coin": "BTC", "close_ms": 1}
+    ideas.save(root, {"ideas": {idea["id"]: idea}, "judged": {}, "how": {}}, now_ms=3)
+    assert f.read_text() == "{not json"
+
+
+def test_a_strategy_deleted_during_the_pass_publishes_no_idea(root, monkeypatch):
+    """Codex on 769b6f5b: the judge holds its strategies from the pass's start; one deleted (or paused) before its first
+    idea is born publishes none — read again at the birth."""
+    from openinterests.research import ideas
+    ident = _unserved(root)
+    born = {"id": f"{ident}-BTC-1", "strategy": ident, "coin": "BTC", "close_ms": 1}
+
+    def update(book, docs, r, row, *, sz, now_ms, index=None):
+        book["ideas"][born["id"]] = dict(born)
+        if index is not None:
+            index.setdefault("BTC", []).append(born["id"])
+        return {"born": [born["id"]], "ended": [], "why": {}}
+    monkeypatch.setattr(ideas, "update", update)
+    monkeypatch.setattr(ideas, "recover", lambda _r: {"ideas": {}, "judged": {}, "how": {}})
+    j = ideas.Judge(root, [], sizes={}, now_ms=1, rows=types.SimpleNamespace(row=lambda *a: {}))
+    assert ident not in store.observed(root)                     # deleted, or paused, since the pass began
+    j("BTC", types.SimpleNamespace(coin="BTC"), {}, 2)
+    j.flush()
+    assert j.born == [] and ideas.load(root)["ideas"] == {} and ident not in (ideas.ever_produced(root) or ())

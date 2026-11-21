@@ -444,6 +444,8 @@ def why_not_deleted(root, ident, history: dict) -> "str | None":
     said = [f"{n} {w}{'' if n == 1 else 's'}" for w, n in (("idea", history["ideas"]), ("trade", history["trades"])) if n]
     if not said and history.get("produced"):
         said = ["it has produced ideas"]
+    if not said and "produced" in history and history["produced"] is None:
+        said = ["its history is not read"]
     return " · ".join(said) or None
 
 

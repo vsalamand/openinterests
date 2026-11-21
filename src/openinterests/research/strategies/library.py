@@ -62,7 +62,7 @@ def history(root, ident) -> dict:
     #: new strategy is in service from its Save (decision 7)
     return {"ideas": sum(1 for i in ideas.load(root)["ideas"].values() if i.get("strategy") == ident),
             "trades": sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident),
-            "produced": ident in ideas.ever_produced(root)}
+            "produced": None if (ever := ideas.ever_produced(root)) is None else ident in ever}
 
 
 def side_pill(d: dict) -> str:
