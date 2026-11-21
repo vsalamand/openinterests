@@ -169,19 +169,16 @@ def test_on_a_phone_eight_columns_of_32_characters_are_each_reached_and_edited(t
 
 
 @pytest.mark.journey
-def test_a_profile_that_kept_nothing_opens_on_overview_and_its_initial_filter_removed_stays_removed(tmp_path, browser):
-    """A new user's Markets: Overview, the reference lists' columns, Explore one gesture away (Vincent, 2026-11-21);
-    the initial filter of the Crypto type."""
+def test_a_profile_that_kept_nothing_opens_on_overview_all_and_no_filter(tmp_path, browser):
+    """A new user's Markets: Overview, the reference lists' columns, Explore one gesture away; every market, no filter
+    active (Vincent, 2026-11-21: « il faut que ce soit sur tous les markets », « Aucun filtre actif par défaut »)."""
     scene = Scene(tmp_path, kept=False)
     p = _open(browser, scene.serve())
     assert p.inner_text('.gfd [data-g="view"]') == "Overview"
-    assert p.inner_text('.gfd [data-g="types"]') == "Crypto"
+    assert p.inner_text('.gfd [data-g="types"]') == "All"
     assert [x.strip() for x in p.locator(".board .ctn").all_inner_texts()] == [
         "Price %", "Volume Perps $", "Open interest %", "Funding rate %"]
-    assert p.inner_text('.gfd [data-m="volume_usd"]') == "Volume Perps $ 24h ≥ $1M"
-    p.click('.gfd [data-g="clear"]')
-    p.wait_for_selector('.gfd [data-m="volume_usd"]:text("Volume Perps $ 24h")')
-    _settled(p)
+    assert p.inner_text('.gfd [data-m="volume_usd"]') == "Volume Perps $ 24h" and not p.query_selector('.gfd [data-g="clear"]')
     assert columns.load(scene.root)["scope"]["where"] == []
     q = _open(browser, scene.serve())
     assert q.inner_text('.gfd [data-m="volume_usd"]') == "Volume Perps $ 24h"

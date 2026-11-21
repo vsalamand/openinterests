@@ -111,7 +111,7 @@ def test_the_builder_s_check_answers_long_after_the_close_and_never_lends_the_dr
     starting.install(tmp_path, now="2026-11-12T12:00:00.000Z")
     got = ideas.check(tmp_path, {"fields": PREVIEW, "id": "spot-bid-breakout"}, now_ms=at)
     html = ui.shell("Playbook", "Portfolio", builder_simple.page(
-        tmp_path, "spot-bid-breakout", starting.STARTING[0][2], name="Spot bid · Breakout", active=True))
+        tmp_path, "spot-bid-breakout", starting.STARTING[0][2], name="Spot bid · Breakout"))
     assets = ui.assets()
     p = browser.new_page(viewport={"width": 1280, "height": 900})
 
