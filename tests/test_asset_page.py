@@ -1374,7 +1374,9 @@ def test_the_browser_rounds_a_share_as_the_server_does(browser):
     (Decimal.quantize, half to even) — one share, two answers at the 2 % threshold. Both now round alike."""
     from decimal import Decimal
     import re
-    q1 = re.search(r"function q1\(x\)\{.*?\}\n", ui.LIVE_JS).group(0)           # the script's own function, as served
+    #: the script's own functions, as served — q1 rounds by `qn`, half to even (Codex review of a2a2fef9)
+    q1 = (re.search(r"function qn\(x,n\)\{.*?\}\n", ui.LIVE_JS).group(0)
+          + re.search(r"function q1\(x\)\{.*?\}\n", ui.LIVE_JS).group(0))
     page = browser.new_page()
     xs = [-1.95, 1.95, -1.85, 1.85, 2.04, -0.05, 0.05, 1.96, -1.94, 0.25, -0.35]
     got = page.evaluate("([src, xs]) => { const q1 = new Function(src + 'return q1;')(); return xs.map(q1); }", [q1, xs])
