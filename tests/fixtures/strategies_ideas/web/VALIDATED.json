@@ -1,10 +1,10 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "fd616f17927618f20e2597448915c5d510fe7b3bae39189e70d7408a4a3f9515",
-  "strategies-ideas": "fd2eb3a360bc84b80328faad9381190085ef0ed6ebacc40d035475bd2637bb60",
-  "strategies-library": "e62212f398bb6cc7041b2f88c254215ab872dfc0ac1c7e7cf25a5cb567eddf38",
-  "watchlist-profile": "15ca9f59f52f6e290d23a8991558b1e05c5208d2fa3bec5ec4d9665aeb6508ab"
+  "strategies-ideas-empty": "e81d02d13dfe1a2fec2ae705b0d0e93eacb09f3833ff4cfa423099e773086b63",
+  "strategies-ideas": "5ffc61f49524dc61640c098de6b86a358618e0fa77ee2bb36dba1dfed95879e7",
+  "strategies-library": "ad7a1b2d6c8e50c9681fdc51920deeab5e80129d4e324ba8773182e457771de7",
+  "watchlist-profile": "506fc2f6e07d0acf2f09dea6b9d60d3e121ca17e8a6867bd450fd3af9a458969"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -156,6 +156,20 @@
    "watchlist-profile"
   ],
   "from": "PR #1473: a visitor's Ideas are All, « + New strategy » opens Connect; the pages' script only, 140 captures identical",
+  "head": "e81ece55",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "visitor_ideas_all_401": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library",
+   "watchlist-profile"
+  ],
+  "from": "PR #1473: the visitor's mark read on a 401 only (journeys fix); the pages' script only",
   "head": "e81ece55",
   "status": "validated by Vincent, 2026-11-21"
  }

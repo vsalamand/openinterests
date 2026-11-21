@@ -156,7 +156,8 @@ function place(root){if(!EXTRA)return;["library","archived"].forEach(function(na
   n=r.querySelector(".sln a").textContent.toLowerCase(),b=[].filter.call(L.querySelectorAll(".slr"),function(x){var o=x.classList.contains("old");
    return o&&!old||o===old&&x.querySelector(".sln a").textContent.toLowerCase()>n;})[0];L.insertBefore(r,b||L.querySelector(".slnone"));});
  var e=L.querySelector(".slnone");if(e)e.hidden=true;});}
-window.oiOwnPart={fill:function(p){LAST=p;ACC=p&&p.account||null;VIS=p?0:1;if(SPG){var n=document.createElement("div");n.innerHTML=SRC;
+//: A VISITOR ONLY ON A 401 (`ui.oiVisitor`'s mark): a part that did not answer within 3 s is no visitor
+window.oiOwnPart={fill:function(p){LAST=p;ACC=p&&p.account||null;VIS=p?0:document.documentElement.classList.contains("oi-visitor")?1:VIS;if(SPG){var n=document.createElement("div");n.innerHTML=SRC;
  if(mine())place(n);if(p)own(p,n);correct(n,false);visitor(n);
  //: A NEW VERSION SWAPPED ONCE THE PAGE NO LONGER WAITS (Codex on 702ffd4c): never blurred nor inert again
  if(document.documentElement.getAttribute("data-oi-part")!=="wait")[].forEach.call(n.querySelectorAll(".oi-part"),function(e){
