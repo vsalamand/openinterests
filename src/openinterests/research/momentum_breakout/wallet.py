@@ -78,7 +78,10 @@ function unmark(m){if(!m)return;try{[localStorage,sessionStorage].forEach(functi
 
 // -- Connect ---------------------------------------------------------------------------------------------------------
 var M=null,BUSY=false,UNW=null;
-function shut(){if(!M||BUSY)return;M.remove();M=null;if(UNW){UNW();UNW=null;}document.removeEventListener("keydown",esc);}
+//: CLOSED OVER A PERSONAL PAGE'S EMPTY FRAME (`ui.connect_page`, `data-oi-arrive`; the whole-product review of
+//: 2026-11-21: an empty black page left): nothing to show without a session — Markets
+function shut(){if(!M||BUSY)return;M.remove();M=null;if(UNW){UNW();UNW=null;}document.removeEventListener("keydown",esc);
+  if(H.hasAttribute("data-oi-arrive"))location.replace("/markets/");}
 function esc(e){if(e.key==="Escape")shut();}
 //: THE WALLETS TO LIST: those announced (EIP-6963, one row per rdns, the first), else the lone window.ethereum as
 //: « Browser wallet », else none
