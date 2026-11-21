@@ -1,10 +1,10 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "53cc0ed6f0183ef3c52f6c4daa109ebdf6ead35b6e90ed4862dbcb05077220f5",
-  "strategies-ideas": "7c02a9905b2375e49b5b52d54af6b93ebb07499f189dc4f51818f045f286cef6",
-  "strategies-library": "13e303d022c738df1a752a2efeb2aaed184e18cec55e9c42f1b9e87c97614282",
-  "watchlist-profile": "51618395faa2d0a01423887901d2a59c9b0fe7e316d383fdb411e5bae844098a"
+  "strategies-ideas-empty": "9dd7fd70daa02f1182addf3b1b4539eb270912fe8f906a9878ae0e6f121d9c71",
+  "strategies-ideas": "3216590e92cec45ec1b68444f36e3573d88eb96b76e7a66b788b971877e64652",
+  "strategies-library": "175dcf785ae3a3f4d545a7499649964df5e0b40705f93fe95fae361dda45212b",
+  "watchlist-profile": "892087934d4989ea10801d1e9a20aad6beb41c30a4e16b3a5743d7f631c8e1de"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -130,5 +130,19 @@
   "from": "PR #1413, simplified Library row and public profile",
   "head": "b0bb2dd0",
   "status": "validated by Vincent, 2026-11-18"
+ },
+ "visitor_portfolio_tab": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library",
+   "watchlist-profile"
+  ],
+  "from": "PR #1468: a visitor's next page hides the Portfolio tab from its first paint; every page's head only, 140 captures identical",
+  "head": "7c98da32",
+  "status": "validated by Vincent, 2026-11-21"
  }
 }

@@ -131,7 +131,7 @@ function pick(c,id,b){if(BUSY)return;BUSY=true;[].forEach.call(M.querySelectorAl
         //: the two never leaves the new session under the former mark
         if(window.oiGen)window.oiGen("s");return post("/api/account/verify",{message:msg,signature:sig});});});});})
   .then(function(r){if(!r.ok)throw new Error("verify "+r.status);keep(id);
-    if(CH)CH.postMessage("opened");
+    if(CH)CH.postMessage("opened");if(window.oiVisitor)window.oiVisitor(false);
     H.classList.add("oi-closed");location.replace(location.href);})
   .catch(function(e){var k=code(e);if(window.console)console.info("oi-wallet: not signed in",k,e&&e.message);
     //: WAGMI'S CONNECTION UNDONE, for a next try (a connector connected twice is refused by wagmi)
@@ -157,7 +157,8 @@ function end(){if(ENDING)return;ENDING=true;FAILED=false;mask();var sent=false;
   //: never a session left resumable after « Disable trading »
   function leave(r){if(r.status!==204&&r.status!==409)throw r.status;
     if(r.status===204&&HARD&&!sent)return send().then(leave);
-    if(r.status===204&&window.oiGen)window.oiGen("v");if(CH)CH.postMessage("closed");location.replace(TO||location.href);}
+    if(r.status===204&&window.oiGen)window.oiGen("v");if(r.status===204&&window.oiVisitor)window.oiVisitor(true);
+    if(CH)CH.postMessage("closed");location.replace(TO||location.href);}
   fetch("/api/account/me",{cache:"no-store",credentials:"same-origin"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
   .then(function(me){if(me.address&&NOW&&me.address===NOW&&me.address!==SHOWN){location.replace(location.href);return;}
     return send().then(leave);})

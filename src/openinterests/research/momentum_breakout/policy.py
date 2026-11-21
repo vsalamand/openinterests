@@ -32,10 +32,10 @@ def _sha(body: str) -> str:
 
 @functools.lru_cache(maxsize=1)
 def _static() -> frozenset:
-    from openinterests.app import asset_page
+    from openinterests.app import asset_page, ui
     from openinterests.research.momentum_breakout import columns, idea_list, markets_filters
     return frozenset(_sha(s) for s in (asset_page.SCRIPT, asset_page.PANE_JS, markets_filters.SCRIPT, columns.SCRIPT,
-                                       columns.PANE_SCRIPT, idea_list.SCRIPT, HANDLER))
+                                       columns.PANE_SCRIPT, idea_list.SCRIPT, HANDLER, ui.VISITOR_BODY))
 
 
 def ours(body: str) -> bool:
