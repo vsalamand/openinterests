@@ -45,7 +45,7 @@ M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
 recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
 récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
-## 2 · Position actuelle (2026-11-20)
+## 2 · Position actuelle (2026-11-21)
 
 **Testnet est l'application partagée de la bêta depuis le 2026-11-19** (bascule d'un coup, décision de Vincent du
 2026-11-18) : chacun se connecte avec son wallet, active le trading (« Enable trading » : une clé d'agent dans son
@@ -55,8 +55,10 @@ publique : `https://testnet.openinterests.trade`, derrière un mot de passe (#14
 `docs/machine/BETA-MAINNET-MANDATE.md`, révision 3, complément 3.1 et amendements 3.2 à 3.6, ratifiés — le 3.6
 (2026-11-20) allège ce qui doit être observé avant l'ouverture (§1 quinquies).
 
-**En service sur le VPS : `7b67c951`** (2026-11-20 au soir, Testnet, par `scripts/deploy_testnet.sh`), contrôles
-verts, aucune exception ; la colonne Markets d'un visiteur servie (#1457).
+**En service sur le VPS : `2d14228e`** (2026-11-21, Testnet, par `scripts/deploy_testnet.sh`) : #1462 (le ticket
+flou d'un compte connecté) et #1464 (l'arrêt des entrées sur une réponse illisible), ratifiés et servis ; les règles qui
+se déclenchent seules (#1469). Le premier parcours automatique du produit servi a relevé l'onglet Portfolio qui
+clignote en visiteur (corrigé par #1468, en attente de ses mots).
 
 **Fait depuis le 2026-11-15** :
 - maquettes UX-B1 validées (2026-11-16) puis vrais écrans UX-B2 validés (« Le reste est OK pour moi après les
@@ -136,23 +138,34 @@ avant d'exposer du capital réel (§11), et les décisions qu'il réserve à Vin
   état des comptes identique, porte publique verte (`…/reprise-incident/`).
 - **La révision R7 du contrat de capital**, rédigée (#1463), vérifiée contre le code par Codex.
 
+**Fait le 2026-11-21 — la revue d'ensemble** (demandée par Vincent : « une review complète du produit en prenant de
+la hauteur ») : https://claude.ai/artifact/VQwbWGYmzbxQd1LUgUrC5T, copie `57-beta-mainnet-cadrage/revue-ensemble-2026-11-21/`.
+Parcours en visiteur et avec son compte, chiffres recalculés contre Hyperliquid et Binance (justes, quatre défauts
+démontrés), colonnes et défauts comparés aux produits de référence, 39 scènes signées rejouées vertes, une revue
+indépendante (3,5/5). Sept décisions pour Vincent ; la vague de corrections en PR (#1466 à #1471, la branche visiteur,
+les chiffres de la page d'un actif). **Les règles qui se déclenchent seules** (#1469, accord de Vincent du 2026-11-21) :
+chaque déploiement parcourt le produit servi ; chaque PR dit ce qu'elle a vérifié, sinon pas de fusion ; chaque
+session démarre avec l'état du produit servi (`docs/LIVRAISON.md`, « Ce qui se déclenche seul »).
+
 **À construire et prouver par Claude (Opus)**, dans cet ordre — le périmètre de l'amendement 3.6 :
 1. **La campagne d'essais signés réduite** (§11.5, point 3), sur l'adresse publique de Testnet, D2, dans le GO borné
-   du 2026-11-18 — après #1462 (le ticket d'un compte connecté restait flou) : entrée, limite et annulation, gestes de
-   gestion, clôture, une interruption par geste, une réponse perdue ; « Enable trading » sur le vrai nom (§11.9) par
-   Vincent.
+   du 2026-11-18 — #1462 servi : entrée, limite et annulation, gestes de gestion, clôture, une interruption par geste,
+   une réponse perdue. Chaque bouton qui envoie un ordre est pressé par Vincent (Claude ne presse jamais un ordre sur un
+   site hébergé) ; Claude prépare et vérifie chaque surface contre Hyperliquid. Environ 45 minutes.
 2. **La charge à trente comptes sur une machine de la taille du VPS** (§11.4, point 2), seuils inchangés, **et la
    campagne complète de mutations** sur le commit candidat, avec la revue adverse (§11.8) : sur la machine de
    développement éphémère (`docs/DEVBOX.md`).
 3. **L'arrêt de la copie Testnet publique à l'ouverture** (point 5, `deploy/`), au lieu de #1443.
 
 **Décisions de Vincent** (mandat §12) :
-- ratifier #1462 (le ticket flou d'un compte connecté), #1464 (l'arrêt des entrées sur une réponse illisible), et
-  l'arrêt de Testnet à l'ouverture (`deploy/`) ;
+- les sept décisions de la revue d'ensemble (page ci-dessus) ;
+- ses mots pour réépingler #1467 (l'affichage toutes les 15 s), #1468 (Portfolio en visiteur) et la branche visiteur ;
+  ratifier #1466 (le stop gardé sur une position tenue) ; l'arrêt de Testnet à l'ouverture (`deploy/`) ;
 - la surveillance externe : créer le contrôle chez le service extérieur, ou son accord ;
 - la dépense de la machine de développement (charge et mutations) ;
 - la révision R7 du contrat de capital (#1463 : « l'utilisateur » remplace Vincent ; la clé d'agent dans son
-  navigateur ; le dépôt et le retrait sont ses gestes ; les limites dites telles qu'elles sont), révision hashée ;
+  navigateur ; le dépôt et le retrait sont ses gestes ; les limites dites telles qu'elles sont ; l'invariant 3 raccordé
+  au stop gardé, `6a72ad33`), révision hashée — à ratifier avec #1466 ;
 - son propre trade Mainnet par la page publique, après la campagne complète : les preuves du §11.9 ;
 - l'acceptation des risques Mainnet, ligne par ligne (`57-beta-mainnet-cadrage/RISQUES-A-ACCEPTER-MAINNET.md`), les
   allègements de l'amendement 3.6 compris ;

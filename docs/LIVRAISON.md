@@ -447,6 +447,24 @@ réellement utilisé, le périmètre et la tête examinés, l'issue (obtenue ou
 pourquoi, porté à Vincent). La sortie de Codex se garde dans le dossier de
 revue.
 
+## Ce qui se déclenche seul
+
+*Vincent, 2026-11-21 : « Nous avons souvent mis à jour les règles de cadrage livraison et qualité mais elles ont
+quasiment toutes sautées automatiquement […] fais ce qu'il faut pour déclencher les règles automatiquement à travers
+les sessions et les chantiers. »* Une règle écrite que rien ne déclenche est une consigne, pas une garantie : une
+règle qui compte se raccorde à l'un de ces mécanismes, ou se dit comme une consigne.
+
+| quand | mécanisme | ce qu'il empêche d'oublier |
+|---|---|---|
+| chaque session, et après chaque résumé | hook `SessionStart` → `scripts/session_rules.py` | les règles en vigueur sur main, la liste avant de présenter, **le dernier parcours du produit servi** et ses constats |
+| chaque PR, chaque modification de sa description | workflow `pr-says` → `scripts/pr_says.py`, exigé par `scripts/merge_when_green.sh` | les trois points ; **Review.** pour du code ; **Journeys.** pour ce qu'un utilisateur voit ou fait |
+| chaque déploiement | `scripts/deploy_testnet.sh` → `scripts/journey_check.py` | **le produit servi parcouru** par un navigateur, en lecture seule, à 400 et 1 280 px : erreurs, échecs, décalages, apparitions furtives, requêtes empilées, comparé au déploiement précédent ; tout constat nouveau fait sortir le déploiement en 3 |
+| chaque publication d'une page | hook `PreToolUse` Artifact → `scripts/presentation_check.py` | l'encadré « Ce que j'ai vérifié » d'une page qui demande une décision |
+| chaque PR qui touche une page validée | les références épinglées (`tests/fixtures/`) | un changement visible sans les mots de Vincent |
+
+Ce que ces mécanismes ne voient pas — les pages d'un compte connecté sur le produit servi, le jugement esthétique, la
+justesse d'un parcours — reste la revue d'ensemble, menée à chaque phase et avant toute ouverture.
+
 ## DORA — le standard permanent de performance technique
 
 *Décision Vincent 2026-09-21. Cadre global, permanent et obligatoire de

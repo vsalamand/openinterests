@@ -603,6 +603,11 @@ TAB_ICONS = {
 #: WebSocket, `allMids`, Mainnet for the plans and Testnet for the positions; a
 #: row keeps its last price if the stream stops. A plan's RR and a position's
 #: P&L follow the price. The next-scan countdown follows the clock.
+#: A PRICE THE DESK READ, SHOWN AT ONCE, IS WITHDRAWN THIS LONG AFTER ITS READ UNLESS THE STREAM CONFIRMS IT: two cycles of
+#: the display (Vincent, 2026-11-21: refreshed every 15 s, a read served up to one cycle old — `service.TESTNET_FRESH_MS`):
+#: a price served at the end of its cycle still has a whole cycle for the stream to confirm it. In `LIVE_JS` and
+#: `SEED_GUARD` as written (`tests/test_display_every_15_s.py`)
+SEED_MS = 30_000
 LIVE_JS = r"""
 //: THE SESSION IN THE BROWSER (plan A5, lot L3), before anything else of the page:
 (function(){var H=document.documentElement,K=["oi.ideas","oi.ideas.at","oi.visit"];
@@ -662,14 +667,16 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
 window.addEventListener("pageshow",function(){document.documentElement.classList.remove("oi-nav");
   document.querySelectorAll(".oi-pressed").forEach(function(a){a.classList.remove("oi-pressed");});});
 //: THE PRICES KEPT WARM WHILE THE TRADER BROWSES (Vincent, 2026-11-03: an asset's page waited a second on Testnet's
-//: prices): a page with markets or an asset's panel asks the desk now and every 4 s while seen and used, never after
-//: two idle minutes — the desk reads at most once in a few seconds, in the background
+//: prices): a page with markets or an asset's panel asks the desk now and every 15 s while seen and used, never after
+//: two idle minutes — the desk reads at most once in that time, in the background (Vincent, 2026-11-21: « un
+//: rafraîchissement toutes les 15 secondes […] sans requêtes qui s'accumulent »): ONE ASK AT A TIME, the next only once the
+//: last one answered or failed
 (function(){var P=document.getElementById("oiprep");if(!P&&!document.querySelector('a[href^="/asset/"]'))return;
-  var url="/api/warm"+(P&&P.dataset.coin?"?coin="+encodeURIComponent(P.dataset.coin):""),used=Date.now();
+  var url="/api/warm"+(P&&P.dataset.coin?"?coin="+encodeURIComponent(P.dataset.coin):""),used=Date.now(),busy=false;
   ["touchstart","scroll","click","keydown"].forEach(function(k){addEventListener(k,function(){used=Date.now();},{passive:true});});
-  function ask(){if(document.visibilityState!=="visible"||Date.now()-used>120000)return;
-    fetch(url,{cache:"no-store"}).catch(function(){});}
-  ask();setInterval(ask,4000);})();
+  function ask(){if(busy||document.visibilityState!=="visible"||Date.now()-used>120000)return;busy=true;
+    fetch(url,{cache:"no-store"}).catch(function(){}).then(function(){busy=false;});}
+  ask();setInterval(ask,15000);})();
 //: AN ASSET READ AHEAD WHILE A POINTER RESTS ON ITS LINK (Vincent, 2026-11-15: « le préchargement borné »): after 80 ms
 //: of rest, or at a touch — one asset at a time, each at most once in 10 s, never the asset already in view; the desk's
 //: own pace bounds the rest (`warm_job`: a read at most every few seconds). Reads only
@@ -775,8 +782,9 @@ var last={main:null,test:null},tickAt={main:{},test:{}};
 //: THE ORDER NETWORK'S PRICES AT ONCE (Vincent, 2026-11-15: « Le prix initial doit être récent, horodaté, issu du bon
 //: réseau et conserver sa définition actuelle. Aucun repli silencieux vers Mainnet. »): the mids the desk read for this
 //: page (`window.oiNow`, `ui.seed_script`), dated by their read (`seedAt`) until the stream confirms each; one never
-//: confirmed is withdrawn 15 s after its read (« — »). The desk's clock against the browser's (`skew`)
-var seedAt={main:{},test:{}},skew=0,SEED_MS=15000,N=window.oiNow;
+//: confirmed is withdrawn 30 s after its read (« — »): two cycles of the display (`ui.SEED_MS`; Vincent, 2026-11-21:
+//: refreshed every 15 s, a read served up to 15 s old). The desk's clock against the browser's (`skew`)
+var seedAt={main:{},test:{}},skew=0,SEED_MS=30000,N=window.oiNow;
 //: THE DESK'S « NOW » IS THE PAGE'S FIRST BYTE, NOT THIS SCRIPT'S RUN: the page's transfer never lengthens a price's life
 //: AN EXPIRED PRICE NEVER PAINTED (Codex's adversarial review of 2fbbbf11: a script running past the deadline painted it)
 if(N&&N.mids&&last.hasOwnProperty(N.net)){var nav=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],
@@ -852,7 +860,7 @@ function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}WSO[
     else if(d.channel==="activeAssetCtx"&&d.data&&d.data.ctx&&d.data.ctx.midPx!=null){var one={};one[d.data.coin]=d.data.ctx.midPx;
       tickAt[net][d.data.coin]=Date.now();last[net]=Object.assign({},last[net]||{},one);got(net,one);}}catch(e){}};
   ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
-//: A PRICE READ BY THE DESK, NEVER CONFIRMED BY THE STREAM 15 s AFTER ITS READ: withdrawn, « — », and forgotten
+//: A PRICE READ BY THE DESK, NEVER CONFIRMED BY THE STREAM 30 s AFTER ITS READ: withdrawn, « — », and forgotten
 function aged(){var now=Date.now()-skew;
   ["main","test"].forEach(function(net){Object.keys(seedAt[net]).forEach(function(c){
     if(now-seedAt[net][c]>SEED_MS){delete seedAt[net][c];if(last[net])delete last[net][c];}});});
@@ -1403,7 +1411,7 @@ def seeded(now_px, coin: str, *, tag: str = "span", cls: str = "") -> str:
     """THE ORDER NETWORK'S PRICE AT ONCE (Vincent, 2026-11-15: « Le prix initial doit être récent, horodaté, issu du bon
     réseau et conserver sa définition actuelle »): the mid the desk has just read (`now_px`: `({coin: mid}, at_ms)`,
     `Service.display_mids`), dated by its read (`data-seed`, `data-at`) — the stream confirms it or `LIVE_JS` withdraws it
-    15 s after its read; no such price, the skeleton, never another network's."""
+    30 s after its read; no such price, the skeleton, never another network's."""
     mid = (now_px or ({}, None))[0].get(coin)
     if mid is None:
         return skeleton(tag, cls=cls, attrs=" data-px")
@@ -1413,9 +1421,10 @@ def seeded(now_px, coin: str, *, tag: str = "span", cls: str = "") -> str:
 
 #: WITHDRAWN AT ITS DEADLINE BY THE PAGE ITSELF (Codex's adversarial review of 9a3fcfd1: only `oi.js`, loaded last,
 #: withdrew it — late or failed, the price stayed): this script, at the page's top, withdraws every price of this read
-#: still unconfirmed 15 s after it — timed from the page's first byte, checked every second, prices parsed later too
+#: still unconfirmed 30 s after it (`LIVE_JS`'s SEED_MS, two cycles of the display) — timed from the page's first byte,
+#: checked every second, prices parsed later too
 SEED_GUARD = ('(function(N){var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],'
-              'end=(n&&n.responseStart>0?n.responseStart:performance.now())+15000-(N.now-N.at);'
+              'end=(n&&n.responseStart>0?n.responseStart:performance.now())+30000-(N.now-N.at);'
               'setInterval(function(){if(performance.now()<end)return;'
               '[].forEach.call(document.querySelectorAll("[data-px][data-seed]"),function(e){'
               'if(+e.getAttribute("data-at")<=N.at){e.removeAttribute("data-seed");e.removeAttribute("data-at");'

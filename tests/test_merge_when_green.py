@@ -21,14 +21,14 @@ case "$*" in
   api*compare*) if [ "$(cat "$HEAD")" = aaaa ]; then echo 3; else echo 0; fi ;;
   "pr update-branch 7") if [ -n "$REFUSE" ]; then echo "conflict" >&2; exit 1; fi; echo bbbb > "$HEAD" ;;
   run\ list*) echo "$(cat "$HEAD")" ;;
-  "pr checks 7") printf 'tests\tpass\njourneys\tpass\n' ;;
+  "pr checks 7") printf 'tests\tpass\njourneys\tpass\n'; [ -n "$UNSAID" ] || printf 'says\tpass\n' ;;
   "pr merge 7 --merge") exit 0 ;;
   *) exit 0 ;;
 esac
 """
 
 
-def _run(tmp_path, refuse=False):
+def _run(tmp_path, refuse=False, unsaid=False):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -38,7 +38,7 @@ def _run(tmp_path, refuse=False):
     head, log = tmp_path / "head", tmp_path / "log"
     head.write_text("aaaa\n")
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log),
-               REFUSE="1" if refuse else "", OI_MERGE_LOCK=str(tmp_path / "merge.lock"), RUNS="1",
+               REFUSE="1" if refuse else "", UNSAID="1" if unsaid else "", OI_MERGE_LOCK=str(tmp_path / "merge.lock"), RUNS="1",
                CREATED="2026-11-19T14:00:00Z", MERGED="2026-11-19T14:10:00Z")
     done = subprocess.run(["bash", str(SCRIPT), "7", "3"], env=env, capture_output=True, text=True, timeout=60)
     return done, log.read_text().splitlines()
@@ -57,6 +57,14 @@ def test_a_refused_update_stops_before_any_judgement_or_merge(tmp_path):
     assert done.returncode == 1
     assert "update was refused" in done.stdout
     assert not any(c.startswith(("pr merge", "run rerun", "pr checks")) for c in calls)
+
+
+def test_a_pr_whose_description_does_not_say_what_was_checked_is_never_merged(tmp_path):
+    """Vincent, 2026-11-21: « déclencher les règles automatiquement » — the `says` check (`scripts/pr_says.py`) green,
+    or no merge, whatever `tests` and `journeys` say."""
+    done, calls = _run(tmp_path, unsaid=True)
+    assert done.returncode == 1 and "does not say what was checked" in done.stdout
+    assert "pr merge 7 --merge" not in calls
 
 
 def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:00Z", merged="2026-11-19T14:20:00Z"):
