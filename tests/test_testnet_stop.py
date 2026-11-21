@@ -31,7 +31,8 @@ if verb == "is-active": print(u["active"]); sys.exit(0 if u["active"] == "active
 if verb == "is-enabled": print(u["enabled"]); sys.exit(0 if u["enabled"] == "enabled" else 1)
 if verb == "stop": u["active"] = "inactive"
 if verb == "start": u["active"] = "active"
-if verb == "disable": u["enabled"] = "disabled"
+if verb == "disable" and not os.environ.get("DISABLE_FAILS"): u["enabled"] = "disabled"
+if verb == "stop" and os.environ.get("STAYS_DEACTIVATING"): u["active"] = "deactivating"; json.dump(units, open(path, "w")); sys.exit(0)
 if verb == "enable": u["enabled"] = "enabled"
 json.dump(units, open(path, "w"))
 '''
@@ -135,3 +136,14 @@ def test_the_closed_site_serves_its_two_names_and_nothing_behind_them():
     for host in ("testnet.openinterests.trade {", "sign-testnet.openinterests.trade {"):
         assert host in closed and host in site
     assert "reverse_proxy" not in closed and closed.count("respond \"Testnet is closed.\" 503") == 2
+
+
+@pytest.mark.parametrize("fault, said", [("DISABLE_FAILS", "would start again"),
+                                         ("STAYS_DEACTIVATING", "not confirmed stopped")])
+def test_a_unit_left_enabled_or_not_confirmed_stopped_fails_the_check(tmp_path, fault, said):
+    """Codex on 0dc87ee5: a `disable` that failed leaves a timer to start again at the next boot; `deactivating` is not
+    stopped — the check refuses, never « Testnet stopped »."""
+    env, _etc, _units_f, _log = _sandbox(tmp_path)
+    env[fault] = "1"
+    done = _run(env, "stop")
+    assert done.returncode != 0 and said in done.stdout and "Testnet stopped" not in done.stdout

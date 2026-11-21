@@ -85,9 +85,13 @@ case "$VERB" in
   check)
     stopped || refuse "not stopped: nothing to check"
     bad=0
+    #: STOPPED AND DISABLED, CONFIRMED (Codex on 0dc87ee5): only `inactive` or `failed` is stopped — `deactivating`, an
+    #: unanswered read, anything else is not; an enabled unit (a timer above all) would start again at the next boot
     for u in $(units); do
       st=$("$SYSTEMCTL" is-active "$u" 2>/dev/null || true)
-      case "$st" in active|activating|reloading) echo "  $u $st"; bad=1 ;; esac
+      case "$st" in inactive|failed) ;; *) echo "  $u ${st:-unread}: not confirmed stopped"; bad=1 ;; esac
+      en=$("$SYSTEMCTL" is-enabled "$u" 2>/dev/null || true)
+      case "$en" in enabled|enabled-runtime|alias|linked|linked-runtime) echo "  $u $en: would start again"; bad=1 ;; esac
     done
     cmp -s "$CLOSED" "$SITE" || { echo "  the site is not the closed one"; bad=1; }
     if [ $bad = 0 ]; then say "Testnet stopped, its site closed; Mainnet's units untouched"; else refuse "a check fails above"; fi ;;
