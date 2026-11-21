@@ -183,7 +183,7 @@ def test_a_phone_s_choice_stays_on_reload(tmp_path, browser):
     shown = lambda: p.evaluate("document.querySelector('.rd.ph').dataset.col")      # noqa: E731
     assert shown() == "0"
     #: A CHOICE MADE (the title's switcher): kept on reload
-    p.evaluate("localStorage.setItem('oiTab.explore','2')")
+    p.evaluate("localStorage.setItem('oiTab.overview','2')")                      # Overview opens (2026-11-21)
     p.reload()
     assert shown() == "2"
 
