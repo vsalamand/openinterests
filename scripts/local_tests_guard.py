@@ -26,12 +26,17 @@ SAID = ("Not on this Mac (Vincent, 2026-11-21): local tests are targeted, one pr
 
 def refused(command: str) -> "str | None":
     """Why this shell command is refused here, or None."""
-    for part in re.split(r"&&|\|\||;|\n", command):
-        m = PYTEST.search(part)
+    for part in re.split(r"&&|\|\||;|\n|\|", command):
+        #: PYTEST RUN, NOT NAMED: `-m pytest`, or `pytest` heading the command (never `grep pytest`)
+        m = re.search(r"-m\s+pytest\b", part) or re.match(
+            r"\s*(?:\w+=\S*\s+)*(?:nice(?:\s+-n\s+\d+)?\s+)?(?:\S*/)?pytest\b", part)
         if not m:
             continue
         part = part[m.end():]                             # pytest's own arguments — never `nice -n 19` before it
         if WHOLE.search(part) or PROCESSES.search(part):
+            return SAID
+        #: NO TARGET AT ALL RUNS `testpaths`, the whole suite (Codex on d8784c95: `python -m pytest -q`)
+        if not re.search(r"(?:^|\s)[\w./-]*(?:/|\.py\b)", part):
             return SAID
         if re.search(r"-m\s+[\"']?journey\b", part) and not re.search(r"tests/test_\S+\.py", part):
             return SAID

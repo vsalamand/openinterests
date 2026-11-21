@@ -22,6 +22,8 @@ import local_tests_guard as G  # noqa: E402
     "python -m pytest tests/test_a.py -n auto",
     "uv run python -m pytest tests -q -rs --color=no -n 2 -m journey",
     "python -m pytest -m journey",
+    "python -m pytest -q",                                      # testpaths: the whole suite (Codex on d8784c95)
+    "uv run python -m pytest -q -k rounds -p no:cacheprovider",
 ])
 def test_a_whole_suite_several_processes_or_every_journey_is_refused(command):
     assert G.refused(command) and "scripts/local_tests.py" in G.refused(command)

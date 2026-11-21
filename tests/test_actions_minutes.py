@@ -31,3 +31,34 @@ def test_the_month_its_pace_and_projection_and_the_warning_above_the_included():
 def test_a_pr_s_minutes_are_its_branch_s_runs():
     runs = {"1": {"head_branch": "a", "jobs": [{"min": 3}, {"min": 4}]}, "2": {"head_branch": "b", "jobs": [{"min": 9}]}}
     assert A.pr_minutes("a", runs) == 7
+
+
+def test_a_rerun_is_read_again_and_an_unread_run_holds_the_cursor(tmp_path, monkeypatch):
+    """Codex on d8784c95: a re-run keeps its id and adds jobs — read again when its attempt is newer; a run not read
+    is kept as such, and the next call starts from it, never past it."""
+    cache = tmp_path / "jobs.json"
+    calls = []
+    listing = [{"id": 1, "name": "tests", "event": "pull_request", "head_branch": "a", "head_sha": "x",
+                "created_at": "2026-11-10T10:00:00Z", "status": "completed", "run_attempt": 1},
+               {"id": 2, "name": "tests", "event": "pull_request", "head_branch": "a", "head_sha": "y",
+                "created_at": "2026-11-12T10:00:00Z", "status": "completed", "run_attempt": 1}]
+    job = {"name": "tests", "conclusion": "success", "started_at": "2026-11-10T10:00:00Z", "completed_at": "2026-11-10T10:05:00Z"}
+    fail = {2}
+
+    def gh(path, q, timeout=30):
+        calls.append(path)
+        if "/jobs" in path:
+            rid = int(path.split("/runs/")[1].split("/")[0])
+            if rid in fail:
+                raise RuntimeError("not read")
+            return [job] * (2 if listing[0]["run_attempt"] == 2 and rid == 1 else 1)
+        return listing
+    monkeypatch.setattr(A, "_gh", gh)
+    runs, complete = A.collect(cache, budget_s=30)
+    assert not complete and runs["1"]["done"] and not runs["2"]["done"]
+    calls.clear()
+    fail.clear()
+    listing[0]["run_attempt"] = 2                                  # run 1 re-run: one more job
+    runs, complete = A.collect(cache, budget_s=30)
+    assert complete and "created=>=2026-11-12" in calls[0]        # from the run not read, never past it
+    assert sum(j["min"] for j in runs["1"]["jobs"]) == 10 and runs["2"]["done"]

@@ -56,12 +56,16 @@ def collect(cache: "Path | None" = None, *, budget_s: float = 600, since: str = 
     cache = cache or CACHE
     data, start = _load(cache), time.monotonic()
     runs = data["runs"]
+    #: FROM THE OLDEST RUN NOT YET READ WHOLE (Codex on d8784c95): never past a run a former call could not read
+    pending = [r["created_at"] for r in runs.values() if not r.get("done")]
     known = [r["created_at"] for r in runs.values() if r.get("done")]
-    after = max(known)[:10] if known else since
+    after = (min(pending) if pending else max(known) if known else since)[:10]
     listed = _gh(f"repos/{REPO}/actions/runs?created=>={after}&per_page=100",
-                 ".workflow_runs[] | {id, name, event, head_branch, head_sha, created_at, status}",
+                 ".workflow_runs[] | {id, name, event, head_branch, head_sha, created_at, status, run_attempt}",
                  timeout=max(5, budget_s))
-    todo = [r for r in listed if not (str(r["id"]) in runs and runs[str(r["id"])].get("done"))]
+    #: A RUN RE-RUN KEEPS ITS ID AND ADDS JOBS (Codex on d8784c95): read again when its attempt is newer
+    todo = [r for r in listed if not (str(r["id"]) in runs and runs[str(r["id"])].get("done")
+                                      and runs[str(r["id"])].get("run_attempt", 1) >= r.get("run_attempt", 1))]
     complete = True
 
     def jobs(r):
@@ -77,6 +81,8 @@ def collect(cache: "Path | None" = None, *, budget_s: float = 600, since: str = 
         for r, js in ex.map(jobs, todo):
             if js is None:
                 complete = False
+                #: KEPT AS NOT READ, so that the next call starts from it
+                runs.setdefault(str(r["id"]), dict(r, done=False, jobs=[]))["done"] = False
                 continue
             runs[str(r["id"])] = dict(r, done=r["status"] == "completed",
                                       jobs=[{"name": j["name"], "conclusion": j["conclusion"], "min": billed(j)} for j in js])
