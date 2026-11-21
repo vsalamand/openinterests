@@ -327,3 +327,40 @@ def test_a_full_page_of_fills_proves_nothing(s):
     from openinterests.account.history import FILLS_CAP
     s.hl_.fills = [_fill(1, 0, "1.5", "C")] + [_fill(n, "1.5", "0", coin="BTC") for n in range(2, FILLS_CAP + 1)]
     assert s._continuous(A, {"cloids": {"entry": "C"}, "coin": "AVAX", "at": 0}) is False
+
+
+def test_a_limit_s_rest_listed_proves_its_order_never_the_position_closed_and_opened_again(s):
+    """Codex adversarial review of 1f963f8e: a part filled, closed and opened again elsewhere on the same side, its rest
+    still listed when its lost answer is recovered — the rest proves the order, not the position: not its own."""
+    _limit(s)
+    s.hl_.fill_gtc = D("0.5")                                            # a part filled, the rest on the book
+    gid = "a" * 32
+    step(s, "enter", gid=gid), step(s, "enter", gid=gid)
+    exchange = s.hl_.exchange
+
+    def reopened(p):
+        try:
+            return exchange(p)
+        finally:
+            if p["action"]["type"] == "order" and p["action"]["grouping"] == "normalTpsl":
+                _elsewhere(s, "-0.5")
+                _elsewhere(s, "0.5")
+    s.hl_.exchange, s.hl_.lose = reopened, {"order"}
+    step(s, "enter", gid=gid)                       # its answer lost; its rest listed tells it landed, decided now
+    s.hl_.lose, s.clock_.t = set(), s.clock_.t + 27
+    status, out = run(s, "enter", gid=gid)
+    assert status == 200 and out["done"] and out["say"] not in SQ.PLACED and own(s).opened("AVAX") is None
+
+
+@pytest.mark.parametrize("price, own_", (("10.9", False), ("10.5", True)), ids=("another price", "the same price"))
+def test_a_history_behind_the_position_proves_nothing_unless_it_explains_it(s, price, own_):
+    """Codex adversarial review of 1f963f8e: only the entry's own fill listed yet, its close and the new opening not —
+    the position read now must be what the fills say: its size and its entry price. Opened again at another price:
+    not its own. LIMIT, said: the same size at the same price while the history lags is not told apart."""
+    s.hl_.fills = [_fill(1, 0, "1.5", "C")]
+    s.hl_.fills[0]["px"] = "10.5"
+    f = {"position": D("1.5"), "entry": D(price)}
+    assert s._continuous(A, {"cloids": {"entry": "C"}, "coin": "AVAX", "at": 0}, f) is own_
+    #: A SIZE THE FILLS DO NOT REACH: not its own
+    assert s._continuous(A, {"cloids": {"entry": "C"}, "coin": "AVAX", "at": 0},
+                         {"position": D("2"), "entry": D("10.5")}) is False

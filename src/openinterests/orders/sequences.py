@@ -423,7 +423,10 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         #: NOR ONE CLOSED AND OPENED AGAIN SINCE (Vincent, 2026-11-21, objection to #1466): its continuity proved by the
         #: account's fills (`relay._continuous`)
         accepted = got[0]["outcome"] == ACCEPTED if got else got is None and f.get("ours")
-        if c["entry"] in ours or accepted and (not f["position"] or protects(seq, f) and f.get("continuous", True)):
+        #: A REST LISTED PROVES ITS ORDER, NOT THE POSITION HELD (Codex adversarial review of 1f963f8e): held, its
+        #: continuity is required too — not proved, what it placed removed, its covering stop kept, no record
+        ok = not f["position"] or protects(seq, f) and f.get("continuous", True)
+        if (c["entry"] in ours or accepted) and ok:
             return None, None if c["target"] in ours or (got and got[1]["outcome"] == ACCEPTED) else NO_TARGET
         return _undo(dict(seq, placed=sorted(set(seq["placed"]) | ({c["target"]} & ours))), NOT_PLACED)
     if step == ENTRY:
