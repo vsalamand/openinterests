@@ -342,7 +342,8 @@ function own(p,root){var t=(p.ideas||{}).taken||[],st=(p.markets||{}).states||{}
 var SRC=R.innerHTML;
 window.oiOwnPart={fill:function(p){if(p){var n=document.createElement("div"),e=R.querySelector(".iend[open]");n.innerHTML=SRC;own(p,n);
     R.innerHTML=n.innerHTML;if(e&&R.querySelector(".iend"))R.querySelector(".iend").open=true;D=data();}
-  else{VISITOR=true;seen();}WAIT=false;apply();},
+  //: A VISITOR ONLY ON A 401 (`ui.oiVisitor`'s mark): a part that did not answer within 3 s is no visitor
+  else if(document.documentElement.classList.contains("oi-visitor")){VISITOR=true;seen();}WAIT=false;apply();},
   swap:function(p,nw){var n=nw.querySelector("#sideas");if(n){SRC=n.innerHTML;if(p)own(p,n);}}};
 //: THE MINUTE IN PLACE (`ui.LIVE_JS`, `again`): the columns and their data swapped — the follows the server renders now
 //: included —, the filters, the tab, the scroll kept
