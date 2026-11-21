@@ -1456,9 +1456,11 @@ read();})();"""
 
 
 def market_pane(coin: str, *, capture, config, origin: "int | None", states: dict, hrefs: dict, table: dict, per,
-                now_ms: int, net: str, off=frozenset(), ideas=None) -> str:
+                now_ms: int, ideas=None) -> str:
     """THE ASSET'S MARKETS COLUMN, the left pane — with the page when its figures are ready, else read apart by the
-    browser (`pane_url`, the desk's `asset_pane`): one function, the same column either way."""
+    browser (`pane_url`, the desk's `asset_pane`): one function, the same column either way. ITS ROWS ON THE CAPTURE'S
+    NETWORK, MAINNET, AS MARKETS SHOWS THEM (audit of 2026-11-21: Testnet's prices beside Mainnet's metrics, unlabelled)
+    — the page's Testnet prices are its header's and its ticket's."""
     stale = columns.is_stale(capture, now_ms)
     cfg = config or columns.default()
     #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): the one the row was opened from
@@ -1478,10 +1480,10 @@ def market_pane(coin: str, *, capture, config, origin: "int | None", states: dic
                                                              cats_read=cats, here=coin)
                                         if columns.is_ideas(shown[i]) else
                                         columns.column(table, shown[i], states=states, hrefs=hrefs,
-                                                       index=i, here=coin, net=net, off=off,
+                                                       index=i, here=coin,
                                                        scope=cfg.get("scope"), cats_read=cats)) if shown else "")
-            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
-                                      off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture),
+            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, per=per,
+                                      cats_read=cats, stale=stale, late_at=columns.late_at(capture),
                                       ideas=live, strategies=strategies, untraded=untraded, full=FACTS_PATH)
             + f"<script>{markets_filters.SCRIPT}</script></aside>")
 
@@ -1512,8 +1514,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     i = origin if origin is not None and 0 <= origin < len(shown) else 0
     #: THE LEFT PANE WORKS AS MARKETS' COLUMN (Vincent's test, 2026-11-03: « on ne peut pas renommer, les filtres ne
     #: marchent pas »): Markets' script, this one column, its next rows on scroll
-    #: AT THE PRICE OF THE ORDER'S NETWORK (review 44, D1: Mainnet's $77,546 beside the header's Testnet $76,629)
-    #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (`off`, D1): its row at the main network's price
+    #: AT THE CAPTURE'S NETWORK'S PRICES, AS MARKETS (audit of 2026-11-21, `market_pane`): Mainnet's beside Mainnet's
+    #: metrics — the rows of review 44's D1 at Testnet's no longer
     #: UNDER THE SAME SCOPE AS MARKETS (global filters): the same rows as there
     live, strategies, untraded = ideas or ([], [], frozenset())
     #: OPENED FROM IDEAS (Strategies › Ideas mandate §5.1): the one list of ideas, in place of a Markets column
@@ -1532,7 +1534,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
                 + f"<script>{PANE_JS}</script>")
     else:
         left = market_pane(coin, capture=capture, config=cfg, origin=origin, states=states, hrefs=hrefs, table=table,
-                           per=per, now_ms=now_ms, net=net, off=off, ideas=ideas)
+                           per=per, now_ms=now_ms, ideas=ideas)
     #: ITS PAGE TOO: header, block and chart at the main network's prices, one source (D1)
     if coin in off:
         net = "main"

@@ -67,6 +67,25 @@ def test_mainnet_s_mark_keeps_mainnet_s_change():
     assert '<span class="chg neg">−11.0%</span>' in asset_page.head("AVAX", f)
 
 
+# -- 2. the asset page's Markets column, on the capture's network ---------------------------------------------------
+
+def test_the_asset_page_s_markets_column_carries_mainnet_s_prices_beside_mainnet_s_metrics(tmp_path, sdk_types):
+    """Audit: on Testnet the pane drew Testnet's prices beside Mainnet's metrics, unlabelled, where Markets shows the
+    same rows at Mainnet's. Its rows carry the capture's network, Mainnet, its price at once — read apart or with the
+    page."""
+    from tests.test_parcours_common import _kept_columns
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    apart = s.desk.asset_pane("avax")["html"]
+    page = s.desk.asset_page("avax")
+    pane = page.split('<aside class="lp">')[1].split("</aside>")[0]
+    for html in (apart, pane):
+        nets = re.findall(r'class="row cr[^"]*"[^>]*data-net="(\w+)" data-coin="(\w+)"', html)
+        assert {c for _n, c in nets} >= {"AVAX", "BTC"} and {n for n, _c in nets} == {"main"}, nets
+        assert '<div class="sub cp" data-px>$10.500</div>' in html                  # AVAX at the capture's mark
+        assert '"net":"main"' in html                                                # its script redraws at Mainnet's
+
+
 # -- 6. the open interest's change on a fixed window --------------------------------------------------------------
 
 def _oi_scene(tmp_path):

@@ -2021,15 +2021,13 @@ class Desk:
             o = int(origin) if origin not in (None, "") else None
         except (TypeError, ValueError):
             o = None
-        from openinterests.research.momentum_breakout import network
         live = self._traded_here()
-        net = "test" if network.shown() else "main"
-        off = frozenset(c for c in (*table, coin) if c not in live) if live is not None else frozenset()
         ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
+        #: ITS ROWS ON THE CAPTURE'S NETWORK, AS MARKETS (`asset_page.market_pane`)
         return {"html": asset_page.market_pane(coin, capture=cap, config=columns.default() if nobody else columns.load(root),
                                                 origin=o,
                                                 states=dict(seen.get("words") or {}), hrefs=dict(seen.get("hrefs") or {}),
-                                                table=table, per=per, now_ms=now_ms, net=net, off=off, ideas=ideas)}
+                                                table=table, per=per, now_ms=now_ms, ideas=ideas)}
 
     def _now_px(self, coin) -> "tuple | None":
         """THE ORDER NETWORK'S MIDS JUST READ FOR THIS PAGE, dated (`Service.display_mids`) — on Testnet only, where the
