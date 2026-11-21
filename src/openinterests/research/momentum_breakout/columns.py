@@ -1417,6 +1417,8 @@ function count(sc){var n=0;Object.keys(F).forEach(function(c){if(admit(F[c],sc)=
 function empty(){late();var Z=document.getElementById("oiempty");if(!Z)return;var sc=C.scope||{},on=(sc.types||[]).length||(sc.where||[]).length;
   var n=0,f=0;Object.keys(F).forEach(function(c){var a=admit(F[c]);if(a==="in")n++;else if(a==="failed")f++;});
   var html=D.stale||(on&&!n&&!f)?'<div class="ppill"><i></i>Data delayed</div>':on&&!n?'<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>':"";
+  //: A NAME TYPED (`named`, Codex on 036576e2): the markets it names, beyond the filters — none, its own words
+  if(Q&&!D.stale)html=Object.keys(F).some(named)?"":"<b>No market matches</b>";
   if(Z.innerHTML!==html)Z.innerHTML=html;Z.hidden=!html;}
 function late(){var L=document.getElementById("oilate");if(L)L.hidden=!D.stale;}
 var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;

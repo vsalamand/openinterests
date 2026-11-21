@@ -18,10 +18,10 @@ ROWS = """() => [...document.querySelectorAll('.board section.rd')].map(s =>
   [...s.querySelectorAll('.row[data-coin]')].map(r => r.dataset.coin))"""
 
 
-def _page(browser, width):  # noqa: F811
+def _page(browser, width, types=("Crypto",)):  # noqa: F811
     #: a scope that keeps the stocks out: « Crypto »
     board = columns.board(HIP3, bases=BASES, extra=FACTS,
-                          config=dict(columns.default(), scope={"tf": "24h", "types": ["Crypto"], "where": []}))
+                          config=dict(columns.default(), scope={"tf": "24h", "types": list(types), "where": []}))
     html = (f'<!doctype html><html><head><meta name="viewport" content="width=device-width"><link rel="stylesheet" '
             f'href="oi.css"></head><body><div class="wrap">{board}</div></body></html>')
     css = ui.assets()[ui.STYLE_FILE]
@@ -45,4 +45,16 @@ def test_a_name_typed_keeps_that_market_alone_in_every_column(browser, width):  
     assert {tuple(c) for c in p.evaluate(ROWS) if c} == {("xyz:NVDA",)}
     p.fill("#oiq", "")
     assert p.evaluate(ROWS) == before
+    p.close()
+
+
+def test_a_name_typed_under_filters_that_keep_nothing_shows_its_market_not_no_match(browser):  # noqa: F811
+    """Codex on 036576e2: filters that keep no market say « No market matches »; a name typed shows its market — never
+    that sentence beside it —, a name that names none says it alone, without « Clear filters »."""
+    p = _page(browser, 1280, types=("FX",))
+    assert "No market matches" in p.inner_text("#oiempty")
+    p.fill("#oiq", "btc")
+    assert all(c == ["BTC"] for c in p.evaluate(ROWS) if c) and p.is_hidden("#oiempty")
+    p.fill("#oiq", "zzz")
+    assert p.inner_text("#oiempty").strip() == "No market matches"
     p.close()
