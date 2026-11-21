@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "63ec9c70d95e8c17a48c95459e24c685fc68a6db6e81a8e35cd42f2cec4fdc28",
-  "asset-empty": "63ec9c70d95e8c17a48c95459e24c685fc68a6db6e81a8e35cd42f2cec4fdc28",
-  "asset-history": "54fe4bf6ead5cb3b16da04037776ba610ea512bc0c6b23b40c19fc2dbd555cdd",
-  "asset-order-on-the-book": "14ff1085b2e37b5ce650f5e24ab504d0417d281115f3f4879149dc844dd48292",
-  "asset-position": "cb059db92a173ec78ce3e1448bad371500d54c425e4368feec8f7d05d03fbaa2",
-  "asset-prepared": "63ec9c70d95e8c17a48c95459e24c685fc68a6db6e81a8e35cd42f2cec4fdc28"
+  "asset-confirm": "c51166508288df1ed084cd0b2250e3adc74c76c709463d7552577a016d894003",
+  "asset-empty": "c51166508288df1ed084cd0b2250e3adc74c76c709463d7552577a016d894003",
+  "asset-history": "91745fa6aadead3a95744447ee7cf4af05db6b5129c92e86d14a63d3d2feb3c4",
+  "asset-order-on-the-book": "0a554a18e7cb633d3c97ea140a88971dd6a7363460a327c43f65f2047c355633",
+  "asset-position": "8f3a2927e8c5aa744ff58874ca01b556b0ca41fab106358ad288014977e8c4b8",
+  "asset-prepared": "c51166508288df1ed084cd0b2250e3adc74c76c709463d7552577a016d894003"
  },
  "validated": {
   "by": "Vincent",
@@ -570,6 +570,38 @@
   ],
   "from": "PR #1462: the asset page's script only (a refused view waits and asks again); captures before/after at 400 and 1280 px, menus open, 140 compared, 0 different",
   "head": "99459de9",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "display_every_15s": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1467: the display refreshed every 15 s, one ask at a time; the pages' script and guard only, 140 captures identical",
+  "head": "9b5365f1",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "visitor_portfolio_tab": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1468: a visitor's next page hides the Portfolio tab from its first paint; every page's head only, 140 captures identical",
+  "head": "7c98da32",
   "status": "validated by Vincent, 2026-11-21"
  }
 }
