@@ -56,13 +56,13 @@ def published_by(root, address) -> list:
 def history(root, ident) -> dict:
     """WHAT A STRATEGY LEFT (Delete only without it, framing 61 §4): its ideas in the book (live or ended, kept 30 days)
     and the trades prepared from them — `{"ideas": n, "trades": n}`. Read only, outside the order path."""
-    from openinterests.research import activations, ideas, manual
-    #: EVER IN SERVICE, A DURABLE HISTORY (lot 4 review): the ideas' book keeps 30 days only — a strategy the register
-    #: ever put in service may have produced ideas since forgotten, so it keeps Archive, never Delete
+    from openinterests.research import ideas, manual
+    #: EVER PRODUCED AN IDEA, A DURABLE HISTORY (lot 4 review; Delete said without ambiguity, 2026-11-21): the ideas'
+    #: book keeps 30 days only — its first idea is kept for good (`ideas.ever_produced`), never its time in service: every
+    #: new strategy is in service from its Save (decision 7)
     return {"ideas": sum(1 for i in ideas.load(root)["ideas"].values() if i.get("strategy") == ident),
             "trades": sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident),
-            "served": any(e.get("strategy") == ident and e.get("event") in ("activate", "observe")
-                          for e in [*activations.entries(root), *store.observation_entries(root)])}
+            "produced": ident in ideas.ever_produced(root)}
 
 
 def side_pill(d: dict) -> str:

@@ -138,6 +138,20 @@ def forgotten(book: dict, *, now_ms: int) -> frozenset:
                      if v.get("end") and now_ms - int(v["end"]["at_ms"]) > KEEP_ENDED_MS)
 
 
+#: THE STRATEGIES THAT EVER PRODUCED AN IDEA, KEPT FOR GOOD beside the book (review answered by Vincent's « Ok pour moi »,
+#: 2026-11-21: Delete said without ambiguity, no 30-day rule): the book forgets an idea 30 days after its end; a
+#: strategy that produced one keeps Archive, never Delete
+PRODUCED = "produced.json"
+
+
+def ever_produced(root) -> frozenset:
+    """Every strategy that ever produced an idea, as `save` kept them; an unread file, none."""
+    try:
+        return frozenset(json.loads((Path(root) / DIR / PRODUCED).read_text()))
+    except (OSError, ValueError):
+        return frozenset()
+
+
 def save(root, book: dict, *, now_ms: int) -> None:
     """The book written whole, atomically; ended ideas older than `KEEP_ENDED_MS` dropped — and the closes judged, and
     how, of the same age (plan A6, lot 7: a strategy archived or deleted, a market delisted, no longer kept for ever).
@@ -152,6 +166,13 @@ def save(root, book: dict, *, now_ms: int) -> None:
     tmp.write_text(json.dumps({"schema": SCHEMA, "ideas": keep, "judged": judged, "how": how},
                               separators=(",", ":")))
     os.replace(tmp, p)
+    had = ever_produced(root)
+    now = had | {v["strategy"] for v in book["ideas"].values() if v.get("strategy")}
+    if now != had:
+        q = p.with_name(PRODUCED)
+        t = q.with_name(f".{q.name}.tmp")
+        t.write_text(json.dumps(sorted(now)))
+        os.replace(t, q)
 
 
 def _pending(root) -> Path:

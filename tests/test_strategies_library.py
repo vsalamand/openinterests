@@ -35,7 +35,7 @@ def _copy(root, src="spot-bid-breakout") -> str:
 
 def _unserved(root, src="spot-bid-breakout") -> str:
     """A COPY NEVER IN SERVICE, written by the store alone: the Builder's Save puts every new strategy in service
-    (decision 7), which then keeps Archive, never Delete (« it has been in service »)."""
+    (decision 7)."""
     name = store.copy_name(root, src)
     ident = store.new_id(root, name)
     store.create(root, ident=ident, name=name, rules=starting.simple_rules(FIELDS), now=NOW)
@@ -163,9 +163,13 @@ def test_delete_only_without_history_greyed_with_its_reason(root):
     assert re.search(r'data-act="delete"[^>]* disabled title="1 idea"', playbook.fiche(root, ident))
     with pytest.raises(editor.Refused, match="cannot be deleted: 1 idea"):
         editor.Editor(root).delete(ident)
+    #: ITS IDEA GONE FROM THE BOOK, IT STILL PRODUCED ONE (2026-11-21): Archive only
     ideas.save(root, {"ideas": {}, "judged": {}, "how": {}}, now_ms=3)
-    assert editor.Editor(root).delete(ident)["id"] == ident
-    assert ident not in {s["id"] for s in store.strategies(root)} and ident not in store.following(root)
+    with pytest.raises(editor.Refused, match="cannot be deleted: it has produced ideas"):
+        editor.Editor(root).delete(ident)
+    other = _unserved(root)
+    assert editor.Editor(root).delete(other)["id"] == other
+    assert other not in {s["id"] for s in store.strategies(root)} and other not in store.following(root)
     assert list((root / store.ROOT_NAME / ".deleted").iterdir())                      # moved aside, never erased
 
 
@@ -347,23 +351,46 @@ def test_library_to_page_to_builder_then_cancel_writes_nothing(root):
     assert set(posted) == {"/api/strategies/counts"} and snapshot() == before
 
 
-def test_a_strategy_ever_in_service_keeps_archive_never_delete_its_reason_seen(root):
-    """THE IDEAS' BOOK KEEPS 30 DAYS ONLY (lot 4 review): a copy once put in service may have produced ideas since
-    forgotten — Delete stays greyed, its reason written on the page, not in a title a phone never shows."""
+def test_delete_while_it_never_produced_an_idea_then_archive_only_its_reason_seen(root):
+    """DELETE, SAID WITHOUT AMBIGUITY (review answered by Vincent's « Ok pour moi », 2026-11-21: « préciser sans
+    ambiguïté le comportement de Delete ; ne pas introduire la règle des 30 jours telle qu'écrite »): its owner deletes a
+    strategy that never produced an idea nor a trade — in service or not, since every new one is (decision 7). Its first
+    idea is kept for good (`ideas.ever_produced`), beyond the book's 30 days: from then on Archive only, the reason written
+    on the page, not in a title a phone never shows."""
+    from openinterests.research import activations, ideas
     ident = _unserved(root)
-    assert store.why_not_deleted(root, ident, library.history(root, ident)) is None
-    from openinterests.research import activations
     path = root / activations.PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as f:
         f.write(json.dumps({"strategy": ident, "event": "observe", "version": 1, "at": NOW}) + "\n")
-        f.write(json.dumps({"strategy": ident, "event": "unobserve", "version": 1, "at": NOW}) + "\n")
-    assert store.why_not_deleted(root, ident, library.history(root, ident)) == "it has been in service"
+    assert store.why_not_deleted(root, ident, library.history(root, ident)) is None
+    #: AN IDEA BORN, ENDED, THEN FORGOTTEN BY THE BOOK 30 DAYS LATER: the strategy still produced it
+    t = 1_794_000_000_000
+    idea = {"id": f"{ident}-BTC-{t}", "strategy": ident, "coin": "BTC", "end": {"reason": "expired", "at_ms": t}}
+    ideas.save(root, {"ideas": {idea["id"]: idea}, "judged": {}, "how": {}}, now_ms=t)
+    ideas.save(root, ideas.load(root), now_ms=t + ideas.KEEP_ENDED_MS + 1)
+    assert ideas.load(root)["ideas"] == {} and ident in ideas.ever_produced(root)
+    assert store.why_not_deleted(root, ident, library.history(root, ident)) == "it has produced ideas"
     page = playbook.fiche(root, ident)
     assert re.search(r'data-act="delete"[^>]* disabled', page)
-    assert '<div class="pbwhy">Delete · it has been in service</div>' in page
-    with pytest.raises(editor.Refused, match="cannot be deleted: it has been in service"):
+    assert '<div class="pbwhy">Delete · it has produced ideas</div>' in page
+    with pytest.raises(editor.Refused, match="cannot be deleted: it has produced ideas"):
         editor.Editor(root).delete(ident)
+
+
+def test_a_new_strategy_in_service_is_deleted_out_of_service_moved_aside(root):
+    """A STRATEGY SAVED BY MISTAKE: in service from its Save (decision 7), no idea yet — Delete takes it out of service
+    and moves it aside, never erased; no order nor position read."""
+    from openinterests.research import activations
+    ident = _unserved(root)
+    path = root / activations.PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        f.write(json.dumps({"strategy": ident, "event": "observe", "version": 1, "at": NOW}) + "\n")
+    assert ident in store.observed(root)
+    editor.Editor(root).delete(ident)
+    assert ident not in store.observed(root)
+    assert any(x.name.startswith(ident + ".") for x in (root / store.ROOT_NAME / ".deleted").iterdir())
 
 
 def test_the_picker_says_not_available_never_not_read():
