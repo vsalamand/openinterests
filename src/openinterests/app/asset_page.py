@@ -1707,8 +1707,9 @@ var LIVE=false,HELD=false,SAID={},POLL=false;
 function live(j){var s=j.state||{};LIVE=!!(s.signed&&(s.panel==="filled"||s.on_book));HELD=!!(s.signed&&s.panel==="filled"&&s.guarded);
   if(j.nostop&&window.oiNoStopDraw)window.oiNoStopDraw(j.nostop);
   if(s.said&&!SAID[s.said.id]){SAID[s.said.id]=1;toast(false,s.said.title,s.said.line);}}
+//: EVERY 15 s (Vincent, 2026-11-21: « L'app n'a pas besoin d'un affichage en temps réel »); a gesture reads afresh
 setInterval(function(){if(!LIVE||POLL||document.visibilityState!=="visible")return;POLL=true;
-  function end(){POLL=false;}view().then(end,end);},5000);
+  function end(){POLL=false;}view().then(end,end);},15000);
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
 //: A REFUSAL SAID WHERE THE TRADER LOOKS (independent review of 1616b18b): the sheet still open that sent the last

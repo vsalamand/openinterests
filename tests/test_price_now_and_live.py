@@ -2,10 +2,10 @@
 borné et la priorité basse du rendu […] Le prix initial doit être récent, horodaté, issu du bon réseau et conserver sa
 définition actuelle. Aucun repli silencieux vers Mainnet. »):
 - the page carries the order network's price the desk has just read for it — its mid, `allMids`' definition, the one
-  the stream then shows —, dated by its read, never older than the display's few seconds; no such read, the skeleton as
-  before, never Mainnet's price in its place;
-- the stream confirms it (`activeAssetCtx`, `allMids`, the same mid); a price never confirmed is withdrawn (« — ») 15 s
-  after its read;
+  the stream then shows —, dated by its read, never older than one cycle of the display (15 s, Vincent, 2026-11-21); no
+  such read, the skeleton as before, never Mainnet's price in its place;
+- the stream confirms it (`activeAssetCtx`, `allMids`, the same mid); a price never confirmed is withdrawn (« — »)
+  `ui.SEED_MS` after its read — two cycles;
 the asset's own ticks, the row read ahead and the render's priority: `test_price_live_ticks.py`."""
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import pytest
 
 from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from openinterests.app.ui import SEED_MS as W
 
 def _kst(page: str) -> str:
     return page.split('<div class="kst">')[1].split("</div>")[0]
@@ -36,9 +37,9 @@ def test_no_testnet_mid_the_skeleton_never_mainnet_s_price(tmp_path, sdk_types):
     assert 'oi-sk" aria-busy="true" data-px' in head and "$10.500" not in head      # 10.5: the capture's, Mainnet's
 
 
-def test_a_read_older_than_the_display_s_few_seconds_is_never_served():
+def test_a_read_older_than_one_cycle_of_the_display_is_never_served():
     from openinterests.research.machine.l4 import service
-    assert service.TESTNET_FRESH_MS == 5_000
+    assert service.TESTNET_FRESH_MS == service.DISPLAY_EVERY_MS == 15_000
 
 
 def test_the_desk_serves_only_a_fresh_read_from_its_cache_never_a_new_one(tmp_path, sdk_types):
@@ -49,7 +50,9 @@ def test_the_desk_serves_only_a_fresh_read_from_its_cache_never_a_new_one(tmp_pa
     reads = len(s.tn.book.calls) if hasattr(s.tn.book, "calls") else None
     mids, at = svc.display_mids()
     assert mids["AVAX"] == "10.5" and at == s.now_ms()
-    s.tn.sc.t += 6                                              # six seconds on: too old for the page
+    s.tn.sc.t += 15                                             # one cycle on: still served
+    assert svc.display_mids() is not None
+    s.tn.sc.t += 1                                              # past it: too old for the page
     assert svc.display_mids() is None
     assert reads is None or len(s.tn.book.calls) == reads
 
@@ -132,17 +135,17 @@ def test_the_price_is_there_at_once_then_follows_the_asset_s_own_ticks(tmp_path,
 
 @pytest.mark.render
 @pytest.mark.journey
-def test_a_price_the_stream_never_confirmed_is_withdrawn_15_s_after_its_read(tmp_path, sdk_types, browser):
+def test_a_price_the_stream_never_confirmed_is_withdrawn_at_its_deadline_after_its_read(tmp_path, sdk_types, browser):
     s = scene(tmp_path)
     s.tn.book.mid_px["AVAX"] = D("10.47")
     srv = Served(s, tmp_path)
     try:
         p = _open(browser, srv, s)
         assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
-        p.clock.fast_forward(13_000)
-        assert p.evaluate(f"{HEADER}.textContent") == "$10.470"        # 13 s after its read: still recent
+        p.clock.fast_forward(W - 2_000)
+        assert p.evaluate(f"{HEADER}.textContent") == "$10.470"        # 2 s before its deadline: still recent
         p.clock.fast_forward(3_000)
-        assert p.evaluate(f"{HEADER}.textContent") == "—"          # 16 s, never confirmed: withdrawn
+        assert p.evaluate(f"{HEADER}.textContent") == "—"          # 1 s past it, never confirmed: withdrawn
         #: the ticket's, the same price, the same fate
         assert p.evaluate("[].map.call(document.querySelectorAll('#oiprep [data-px]'), function (e) { return e.textContent; })") == ["—"]
         p.close()
@@ -154,7 +157,7 @@ def test_a_price_the_stream_never_confirmed_is_withdrawn_15_s_after_its_read(tmp
 @pytest.mark.journey
 def test_a_slow_page_never_lengthens_its_price_s_life(tmp_path, sdk_types, browser):
     """The desk's time is the page's first byte, not the script's run: a page arriving over seconds starts its price's
-    15 s at its first byte."""
+    life at its first byte."""
     s = scene(tmp_path)
     s.tn.book.mid_px["AVAX"] = D("10.47")
     srv = Served(s, tmp_path)
@@ -170,9 +173,9 @@ def test_a_slow_page_never_lengthens_its_price_s_life(tmp_path, sdk_types, brows
         took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
         assert took > 4000, took                                    # seconds between the first byte and the script
         assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
-        p.wait_for_timeout(max(0, 12_000 - took))                 # 12 s after the first byte: still recent
+        p.wait_for_timeout(max(0, W - 3_000 - took))              # 3 s before its deadline: still recent
         assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
-        p.wait_for_timeout(4_500)                                   # 16.5 s after it, never confirmed: withdrawn
+        p.wait_for_timeout(4_500)                                   # 1.5 s past it, never confirmed: withdrawn
         assert p.evaluate(f"{HEADER}.textContent") == "\u2014"
         p.close()
     finally:
@@ -182,18 +185,18 @@ def test_a_slow_page_never_lengthens_its_price_s_life(tmp_path, sdk_types, brows
 @pytest.mark.render
 @pytest.mark.journey
 def test_a_page_whose_script_runs_past_its_price_s_deadline_never_paints_it(tmp_path, sdk_types, browser):
-    """Codex's adversarial review of 2fbbbf11: a script running more than 15 s after the page's first byte painted the
+    """Codex's adversarial review of 2fbbbf11: a script running past the price's deadline after the page's first byte painted the
     price already expired. Expired, it is never painted: « — »."""
     s = scene(tmp_path)
     s.tn.book.mid_px["AVAX"] = D("10.47")
-    srv = Served(s, tmp_path, drip=16)                          # the rest of the page 16 s after its first bytes
+    srv = Served(s, tmp_path, drip=W // 1000 + 1)               # the rest of the page past its deadline
     try:
         p = browser.new_page(viewport={"width": 1280, "height": 900})
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.add_init_script(FAKE_WS)
         p.goto(srv.url(), wait_until="domcontentloaded", timeout=60_000)
         took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
-        assert took > 15_500, took
+        assert took > W + 500, took
         assert p.evaluate(f"{HEADER}.textContent") == "\u2014"
         assert p.evaluate("[].map.call(document.querySelectorAll('#oiprep [data-px]'), function (e) { return e.textContent; })") == ["\u2014"]
         p.close()
@@ -205,7 +208,7 @@ def test_a_page_whose_script_runs_past_its_price_s_deadline_never_paints_it(tmp_
 @pytest.mark.journey
 def test_the_desk_s_time_is_taken_as_the_page_leaves_it_never_before_its_work(tmp_path, sdk_types, browser):
     """Codex's adversarial review of 8f47c491: the desk's « now » was taken before the page's work — seconds of it made
-    the browser's clock run behind, a price living past 15 s after its read. It is taken as the page leaves the desk."""
+    the browser's clock run behind, a price living past its deadline. It is taken as the page leaves the desk."""
     import time as _time
     s = scene(tmp_path)
     s.tn.book.mid_px["AVAX"] = D("10.47")
@@ -224,7 +227,7 @@ def test_the_desk_s_time_is_taken_as_the_page_leaves_it_never_before_its_work(tm
         p.goto(srv.url(), wait_until="domcontentloaded")
         assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
         took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
-        p.wait_for_timeout(max(0, 12_500 - took))                 # 16.5 s after its read, 12.5 s after the first byte
+        p.wait_for_timeout(max(0, W - 2_500 - took))              # 1.5 s past its deadline, 4 s of work before the byte
         assert p.evaluate(f"{HEADER}.textContent") == "\u2014"
         p.close()
     finally:
@@ -245,7 +248,7 @@ def test_a_served_price_is_withdrawn_at_its_deadline_even_without_the_page_s_scr
         p.route(re.compile(r".*/oi\.js$"), lambda r: r.abort())                 # the page's script never comes
         p.goto(srv.url(), wait_until="domcontentloaded")
         assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
-        p.wait_for_timeout(15_800)
+        p.wait_for_timeout(W + 800)
         assert p.evaluate(f"{HEADER}.textContent") == "—"
         p.close()
     finally:
@@ -254,7 +257,7 @@ def test_a_served_price_is_withdrawn_at_its_deadline_even_without_the_page_s_scr
 
 @pytest.mark.render
 @pytest.mark.journey
-def test_without_the_page_s_script_a_slow_page_s_price_is_withdrawn_15_s_after_its_read(tmp_path, sdk_types, browser):
+def test_without_the_page_s_script_a_slow_page_s_price_is_withdrawn_at_its_deadline_after_its_read(tmp_path, sdk_types, browser):
     """Codex's adversarial review of 4294b4a6: the page's own withdrawal timed itself from its script's run — a page
     arriving 8 s late kept its price 23 s; prices parsed after it were never seen. Timed from the first byte, kept."""
     s = scene(tmp_path)
@@ -268,7 +271,7 @@ def test_without_the_page_s_script_a_slow_page_s_price_is_withdrawn_15_s_after_i
         took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
         assert took > 7_500, took
         assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
-        p.wait_for_timeout(max(0, 16_200 - took))
+        p.wait_for_timeout(max(0, W + 1_200 - took))
         assert p.evaluate(f"{HEADER}.textContent") == "—"
         p.close()
     finally:

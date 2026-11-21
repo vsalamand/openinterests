@@ -180,16 +180,23 @@ def testnet_reader():
     return network.reader()
 
 
-#: A Testnet price read serves again this long (the web's panel and the card's refusals read it together)
-TESTNET_FRESH_MS = 5_000
+#: THE DISPLAY REFRESHED EVERY 15 s (Vincent, 2026-11-21: « retiens un rafraîchissement toutes les 15 secondes plutôt que
+#: toutes les 3 secondes, sans requêtes qui s'accumulent. L'app n'a pas besoin d'un affichage en temps réel. »): the pages
+#: ask every DISPLAY_EVERY_MS (`ui`, `asset_page`), one at a time; a gesture's reads never use the display's cache
+DISPLAY_EVERY_MS = 15_000
+#: A Testnet price read serves again this long (the web's panel and the card's refusals read it together): one cycle of
+#: the display
+TESTNET_FRESH_MS = DISPLAY_EVERY_MS
 #: A DISPLAY READ SHOWN AT ONCE UP TO THIS AGE (Vincent, 2026-11-17, « ok continue »: about one asset page in five waited
 #: on a Hyperliquid read past TESTNET_FRESH_MS): older than TESTNET_FRESH_MS, it is served as it is — dated when read —
 #: and read again in the background (`warm_job`), the page's own refresh showing the new one; older than this, the page
 #: waits for a fresh read. A press never uses it, at any age.
 DISPLAY_STALE_MS = 60_000
 #: THE PAGES KEEP THE DISPLAY'S PRICES WARM WHILE THE TRADER BROWSES (Vincent, 2026-11-03: « c'est trop long encore
-#: 1 s »): at most one background read of Testnet's markets every WARM_MS, asked by the pages (`warm_display`)
-WARM_MS = 3_000
+#: 1 s »): at most one background read of Testnet's markets every WARM_MS, asked by the pages (`warm_display`) every
+#: DISPLAY_EVERY_MS — a second short of it: a page's ask timed a little early, against a read dated at its start, still
+#: refreshes (at exactly 15 s, one ask in two would find the read 14.99 s old, the display refreshed every 30 s)
+WARM_MS = DISPLAY_EVERY_MS - 1_000
 #: THE WARM READS BOUNDED (security review of 98d60ec6: `/api/warm` answers anyone): so many at once at most, and the
 #: display's cache never past so many entries — the oldest read dropped first
 WARM_JOBS, SEEN_MAX = 8, 512
