@@ -2,9 +2,9 @@
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
   "library-list": "ad7a1b2d6c8e50c9681fdc51920deeab5e80129d4e324ba8773182e457771de7",
-  "playbook-builder": "dc118109e5d1362e0a70bd4aa0860de69783a30defa8973242f01198ba14c85c",
+  "playbook-builder": "3a4a26d6f0cad81cb961fdbd229ccef688ea96006971a074c01732cb87e964bd",
   "playbook-fiche": "bf1db67e9bb93f96152f8ebd0f2e60f15498dc07a5fff4754f4f5956ef625d41",
-  "playbook-new": "8f2f2bc2300f9e56ed9b9f01c69e38ccdd31c06240834bdeb4743f806e69407d",
+  "playbook-new": "51c1bf558d4bc56ad6cbdf7077842b1071c4a27acd6c271b4e5c06b5b1a3ad7a",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -277,6 +277,18 @@
   ],
   "from": "PR #1473: the visitor's mark read on a 401 only (journeys fix); the pages' script only",
   "head": "e81ece55",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "pr-1478-markets-default": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Ok pour moi » (2026-11-21), answering a review: « Favorable aux écrans montrés […] Favorable aux seuils proposés comme filtres d'affichage modifiables, sans incidence sur les signaux ni exclusion de HIP-3. »",
+  "pages": [
+   "playbook-builder",
+   "playbook-new"
+  ],
+  "from": "PR #1478, Markets opening on Overview in Crypto, « Rel. volume » (validation page of 2026-11-21)",
+  "head": "aca873b1",
   "status": "validated by Vincent, 2026-11-21"
  }
 }
