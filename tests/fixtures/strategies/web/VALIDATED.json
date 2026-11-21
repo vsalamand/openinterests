@@ -1,7 +1,7 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "efada5724d810f2f31ccb9a8ac6de81825210901fa3be1b28eb5ed3e353cc424",
+  "rec-markets": "42e2ceeb3742b704cac87ba4b2a7ed35d9e68d76f5760b8e85cc9cd943ad1a22",
   "rec-trade-page-conditions-roles": "7779e204bbb339f1762315fadfb1deba60a7b939a3cd4a0a380f2a8c05826e58",
   "rec-trade-page-conditions": "9d47a71b3e652e10a0bf838419ea884a4b2892bfed6d2a02efe9067b7a0138dc",
   "rec-trade-page-thesis-exit": "2eab0ca711dc7d4ba249a3671eaf3ff0f6b60ee83d151574476f9e883c98c222",
@@ -579,6 +579,17 @@
   ],
   "from": "PR #1474, the asset page's figures and the column's Mainnet prices (validation page of 2026-11-21, version 4)",
   "head": "526fe6ca",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "pr-1476-1477-1478-wave": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les écrans et comportements de la version 4 pour #1474, #1476, #1477 et #1478 : All, champ Asset, suppression des libellés demandés, Delete sans durée, provenance des prix et ouverture depuis une idée. » (Vincent, 2026-11-21) ; « Aucun filtre actif par défaut. » (commentaire de Vincent, 2026-11-21)",
+  "pages": [
+   "rec-markets"
+  ],
+  "from": "PR #1476, #1477, #1478 (validation page of 2026-11-21, versions 4 and 5)",
+  "head": "3c410586 c83b0295 53539611",
   "status": "validated by Vincent, 2026-11-21"
  }
 }

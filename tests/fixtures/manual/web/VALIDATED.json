@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "c51166508288df1ed084cd0b2250e3adc74c76c709463d7552577a016d894003",
-  "asset-empty": "c51166508288df1ed084cd0b2250e3adc74c76c709463d7552577a016d894003",
-  "asset-history": "91745fa6aadead3a95744447ee7cf4af05db6b5129c92e86d14a63d3d2feb3c4",
-  "asset-order-on-the-book": "0a554a18e7cb633d3c97ea140a88971dd6a7363460a327c43f65f2047c355633",
-  "asset-position": "8f3a2927e8c5aa744ff58874ca01b556b0ca41fab106358ad288014977e8c4b8",
-  "asset-prepared": "c51166508288df1ed084cd0b2250e3adc74c76c709463d7552577a016d894003"
+  "asset-confirm": "b8c66e16cf74cad762ac786189b4723e654f6872b9f83767b52dfadbc561ae6e",
+  "asset-empty": "b8c66e16cf74cad762ac786189b4723e654f6872b9f83767b52dfadbc561ae6e",
+  "asset-history": "1091e55a618ef5df5e02f7d703b8146ff3368178ef56b225895eb34d45652fa7",
+  "asset-order-on-the-book": "dc043dbaa9593971b6619efc15a6f26eb97c80652c181775cbe804f2ccd6f1c8",
+  "asset-position": "a06257f82fad5ef420e972d32775992bef99bf179ff5becf95d97670f493e472",
+  "asset-prepared": "b8c66e16cf74cad762ac786189b4723e654f6872b9f83767b52dfadbc561ae6e"
  },
  "validated": {
   "by": "Vincent",
@@ -602,6 +602,22 @@
   ],
   "from": "PR #1468: a visitor's next page hides the Portfolio tab from its first paint; every page's head only, 140 captures identical",
   "head": "7c98da32",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "pr-1476-1477-1478-wave": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les écrans et comportements de la version 4 pour #1474, #1476, #1477 et #1478 : All, champ Asset, suppression des libellés demandés, Delete sans durée, provenance des prix et ouverture depuis une idée. » (Vincent, 2026-11-21) ; « Aucun filtre actif par défaut. » (commentaire de Vincent, 2026-11-21)",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1476, #1477, #1478 (validation page of 2026-11-21, versions 4 and 5)",
+  "head": "3c410586 c83b0295 53539611",
   "status": "validated by Vincent, 2026-11-21"
  }
 }
