@@ -57,15 +57,23 @@ def funding_text(fr) -> tuple:
 FACTS_PATH = "/api/markets/facts"
 
 
-def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: bool = False, now_px=None) -> str:
+def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: bool = False, now_px=None,
+         prev_day=None) -> str:
     """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
     volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
-    hour. A value not read: the placeholder."""
+    hour. A value not read: the placeholder. `prev_day`: the order network's previous day prices (`{coin: prevDayPx}`,
+    `Service.display_prev_day`), read with `now_px`."""
     pill_ = pill(side)
     if f is None:
         stats = ui.skeleton("div", cls="kst")
     else:
         ch = (f.get("price_change") or {}).get("24h")
+        if live_mark:
+            #: THE CHANGE OF THE PRICE BESIDE IT, ON ITS OWN NETWORK (audit of 2026-11-21: « Testnet mark $295.81 −11.0% »
+            #: where −11.0 % was Mainnet's): the order network's mid against its own previous day price, read together —
+            #: either not read, no change, never another network's
+            mid, base = (now_px or ({}, None))[0].get(coin), (prev_day or {}).get(coin)
+            ch = None if mid is None or base is None else columns._change(D(str(mid)), D(str(base)))
         #: THE HEADER'S CHANGE AS MARKETS WRITES IT (`columns.value_text`; lot 2, seventh review): signed, never an arrow
         #: (Vincent, 2026-11-14) — « −3.2% », « +0.04% », « 0.00% » without a sign nor a colour once it rounds to nothing
         q = None if ch is None else columns.as_shown("price_change", ch)
@@ -1482,7 +1490,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
-         order_mark=None, now_px=None, pane_url: "str | None" = None, common: bool = False,
+         order_mark=None, now_px=None, prev_day=None, pane_url: "str | None" = None, common: bool = False,
          on_trade: bool = False) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without) — opened from
     Strategies › Ideas (`from_ideas`), the list of ideas under the user's filters (`idea_list`, `followed`) —, the centre
@@ -1566,7 +1574,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE ORDER NETWORK'S MIDS JUST READ SEED THE PAGE'S OTHER PRICES OF THAT NETWORK (`ui.seed_script`, its rows)
     body = (ui.seed_script(now_px, "test", now_ms)
             + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
-            f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
+            f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px, prev_day=prev_day)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
             f'<div class="dside{wait}">{block}{side_ticket}</div><div class="dpos{wait}">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another

@@ -19,6 +19,54 @@ from tests.test_asset_page import browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
+# -- 1. the change beside a price, its network's own ----------------------------------------------------------------
+
+def _kst(page: str) -> str:
+    return page.split('<div class="kst">')[1].split("</div>")[0]
+
+
+def _mainnet_down_11(s):
+    """Mainnet's 24h change for AVAX, −11 % (the hourly facts pass, Mainnet's)."""
+    import json
+    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
+        "price_change": {"24h": "-11"}}}}))
+
+
+def test_testnet_s_mark_is_given_testnet_s_own_24h_change(tmp_path, sdk_types):
+    """Audit: xyz:NVDA « Testnet mark $295.81 −11.0% » — Testnet's price beside Mainnet's change."""
+    s = scene(tmp_path)
+    _mainnet_down_11(s)
+    s.tn.book.mid_px["AVAX"], s.tn.book.prev_day["AVAX"] = D("10.5"), D("10")
+    head = _kst(s.desk.asset_page("avax"))
+    assert "<em>Testnet mark</em>" in head
+    assert re.search(r'<span class="chg">([^<]+)</span>', head).group(1) == "+5.0%"        # 10.5 against 10
+    assert "−11.0%" not in head
+
+
+def test_testnet_s_previous_day_not_read_no_change_never_mainnet_s(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    _mainnet_down_11(s)
+    head = _kst(s.desk.asset_page("avax"))                         # Testnet's `prevDayPx` absent
+    assert "<em>Testnet mark</em>" in head and 'class="chg' not in head
+
+
+def test_the_desk_serves_testnet_s_previous_day_prices_from_its_display_read_only(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    svc = s.tn.sc.service
+    s.tn.book.prev_day["AVAX"] = D("10")
+    assert svc.display_prev_day() is None                          # nothing read yet: none, and no read made for it
+    s.desk.asset_page("avax")
+    assert svc.display_prev_day() == {"AVAX": "10"}
+    s.tn.sc.t += 6                                                 # too old for the page, as its mids
+    assert svc.display_prev_day() is None
+
+
+def test_mainnet_s_mark_keeps_mainnet_s_change():
+    from openinterests.app import asset_page
+    f = {"type": "Crypto", "mark": D(1), "price_change": {"24h": D("-11")}, "volume": D(1), "oi": D(1), "funding": None}
+    assert '<span class="chg neg">−11.0%</span>' in asset_page.head("AVAX", f)
+
+
 # -- 6. the open interest's change on a fixed window --------------------------------------------------------------
 
 def _oi_scene(tmp_path):

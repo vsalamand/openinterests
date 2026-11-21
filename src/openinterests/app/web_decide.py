@@ -1950,7 +1950,7 @@ class Desk:
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
                                ideas=ideas, idea=idea, **fate,
                                from_ideas=from_ideas, followed=idea_list.followed(root),
-                               order_mark=order_mark, now_px=now_px,
+                               order_mark=order_mark, now_px=now_px, prev_day=self._now_prev_day(coin),
                                #: ITS MARKETS COLUMN READ APART WHILE ITS FIGURES ARE NOT READY (2026-11-15)
                                pane_url=(None if from_ideas or left[1] is not None else
                                          f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"))
@@ -1989,6 +1989,7 @@ class Desk:
                                    cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
                                    ideas=ideas, idea=idea, asked=None, ended=None, from_ideas=from_ideas, followed=None,
                                    order_mark=self._order_mark(coin, live), now_px=self._now_px(coin),
+                                   prev_day=self._now_prev_day(coin),
                                    pane_url=(None if from_ideas else
                                              f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"),
                                    common=True, on_trade=on_trade)
@@ -2041,6 +2042,14 @@ class Desk:
         #: later is judged on it, never on the browser's own clock — no mid, the skeleton
         return (self.service.display_mids(coin.split(":", 1)[0] if ":" in coin else None)
                 or ({}, int(self.clock() * 1000)))
+
+    def _now_prev_day(self, coin) -> "dict | None":
+        """THE ORDER NETWORK'S PREVIOUS DAY PRICES, FROM THE READ ITS MIDS COME FROM (`Service.display_prev_day`): the
+        base of the 24h change beside Testnet's mark — on Testnet only, never a read of its own."""
+        from openinterests.research.momentum_breakout import network
+        if not network.shown():
+            return None
+        return self.service.display_prev_day(coin.split(":", 1)[0] if ":" in coin else None)
 
     def _idea_fate(self, root, coin, idea, ideas) -> dict:
         """WHAT BECAME OF THE IDEA THE ADDRESS NAMES, read only when it is not live on the asset (§5.2): `asked`, and

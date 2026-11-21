@@ -45,6 +45,8 @@ class Book:
         #: EACH MARKET'S MID (`midPx`, the book's — `allMids`' definition), its mark unless a test sets another; None: an
         #: empty book, no mid
         self.mid_px: dict = {}
+        #: EACH MARKET'S PREVIOUS DAY PRICE (`prevDayPx`), absent unless a test sets it
+        self.prev_day: dict = {}
         self.positions: dict = {}
         self.resting: dict = {}
         self.status: dict = {}               # cloid -> [status, oid, reads_left_triggered]
@@ -296,7 +298,8 @@ class Book:
             return [{"universe": [{"name": c, "szDecimals": self.szd[c],
                                    "maxLeverage": self.max_leverage.get(c, 10)} for c in names]},
                     [{"markPx": str(self.marks[c]),
-                      "midPx": (lambda m: None if m is None else str(m))(self.mid_px.get(c, self.marks[c]))}
+                      "midPx": (lambda m: None if m is None else str(m))(self.mid_px.get(c, self.marks[c])),
+                      **({"prevDayPx": str(self.prev_day[c])} if c in self.prev_day else {})}
                      for c in names]]
         if kind == "userFunding":
             #: THE FUNDING THE ACCOUNT PAID (lot 4), from `startTime` on; none unless a test sets it

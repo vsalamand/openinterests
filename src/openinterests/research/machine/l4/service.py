@@ -441,6 +441,16 @@ class Service:
         the display's cache of this network's markets only — never a read made for it —, each market's `midPx`, the
         book's mid (`allMids`' definition, the price the page's stream then shows), and the time of the read:
         `({coin: mid}, at_ms)`; None when no read is younger than TESTNET_FRESH_MS. A market without a mid is absent."""
+        return self._display_field(dex, "midPx")
+
+    def display_prev_day(self, dex: "str | None" = None) -> "dict | None":
+        """THE ORDER NETWORK'S PREVIOUS DAY PRICES, FROM THE READ ITS MIDS COME FROM (`display_mids`; audit of 2026-11-21:
+        Testnet's mark beside Mainnet's 24h change): `{coin: prevDayPx}`, the base of the change a page writes beside
+        that network's price; None as `display_mids`. A market without one is absent."""
+        got = self._display_field(dex, "prevDayPx")
+        return None if got is None else got[0]
+
+    def _display_field(self, dex, field: str) -> "tuple[dict, int] | None":
         from ...paper.model import parse_utc
         body = {"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}
         got = self._testnet_seen.get(json.dumps(body, sort_keys=True))
@@ -448,10 +458,10 @@ class Service:
             return None
         try:
             meta, ctxs = got[1]
-            mids = {a["name"]: str(c["midPx"]) for a, c in zip(meta["universe"], ctxs) if c.get("midPx") is not None}
+            out = {a["name"]: str(c[field]) for a, c in zip(meta["universe"], ctxs) if c.get(field) is not None}
         except (TypeError, KeyError, ValueError, AttributeError):
             return None
-        return mids, int(got[0])
+        return out, int(got[0])
 
     def quote_inputs(self, coin, plan, read, *, exclude=None, free=None):
         """WHAT A QUOTE IS COMPUTED FROM, read with `read` (a press's fresh reads, or a display's): the book's price on
