@@ -67,7 +67,7 @@ for round in $(seq 1 "$ROUNDS"); do
   fi
   echo "round $round: waiting for the tests workflow on ${head:0:8}"
   #: THE NEWEST RUN OF THE HEAD (GitHub Actions spending, Vincent 2026-11-21): a draft or a `stop` PR runs no suite — its
-  #: run is skipped —; `stop` removed, a new run on the same head is the one judged, never the skipped one before it
+  #: check fails at once —; `stop` removed, a new run on the same head is the one judged, never the one before it
   newest() { gh run list --branch "$branch" --workflow tests.yml --limit 10 --json headSha,status,databaseId \
                -q "[.[] | select(.headSha==\"$head\")][0] | \"\(.status) \(.databaseId)\""; }
   until [ "$(newest | cut -d' ' -f1)" = completed ]; do
@@ -76,9 +76,6 @@ for round in $(seq 1 "$ROUNDS"); do
   done
   run=$(newest | cut -d' ' -f2)
   checks=$(gh pr checks "$PR" 2>/dev/null)
-  if grep -qE "^tests\s+skipping" <<<"$checks"; then
-    echo "PR #$PR: no suite ran on ${head:0:8} (a draft, or \`stop\`) — mark it ready or remove \`stop\`, then again"; exit 1
-  fi
   if ! grep -qE "^tests\s+pass" <<<"$checks"; then
     echo "PR #$PR: tests failed on ${head:0:8} — not merged"; echo "$checks"; exit 1
   fi

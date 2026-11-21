@@ -119,10 +119,3 @@ def test_a_small_fix_past_45_minutes_or_3_ci_runs_is_flagged(tmp_path):
     done, _calls, _lock = _run_lock(tmp_path, runs="3", merged="2026-11-19T15:45:00Z")
     assert "DRIFT: PR #7 took 105 min and 3 tests runs for +40/-10" in done.stdout
 
-
-def test_a_skipped_suite_is_never_taken_for_a_green_one(tmp_path):
-    """GitHub Actions spending (Vincent, 2026-11-21): a draft or a `stop` PR runs no suite; its `tests` check « skipping »
-    is never merged — the script says why."""
-    done, calls = _run(tmp_path, tests="skipping")
-    assert done.returncode == 1 and "no suite ran" in done.stdout, done.stdout
-    assert "pr merge 7 --merge" not in calls

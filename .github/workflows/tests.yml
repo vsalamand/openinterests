@@ -22,8 +22,9 @@ name: tests
 # aucun appel réseau ne part d'ici.
 # UNE SUITE PAR TÊTE QUI VA FUSIONNER (dépense GitHub Actions, Vincent 2026-11-21 : « moins de validations complètes
 # répétées sur les changements liés ») : une PR en brouillon ou portant `stop` (en attente de Vincent) ne paie aucune
-# suite — ses jobs sont sautés, et `scripts/merge_when_green.sh` ne fusionne jamais un `tests` sauté ; `stop` retiré
-# ou la PR prête, la suite complète joue sur sa tête, comme avant. Les vérifications avant fusion restent entières.
+# suite — chaque job ÉCHOUE à sa première étape, en quelques secondes : un check rouge, jamais un check sauté que la
+# vérification obligatoire prendrait pour vert (revue de sécurité de acb2acdd) ; `stop` retiré ou la PR prête, la
+# suite complète joue sur sa tête, comme avant. Les vérifications avant fusion restent entières.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, unlabeled]
@@ -31,21 +32,20 @@ on:
 permissions:
   contents: read
 concurrency:
-  # une étiquette retirée qui n'est pas `stop` ne lance rien : son run, sauté, n'annule jamais une suite en cours
-  group: tests-${{ github.ref }}${{ github.event.action == 'unlabeled' && github.event.label.name != 'stop' && format('-{0}', github.run_id) || '' }}
+  group: tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   tests:
-    if: >-
-      github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft &&
-       !contains(github.event.pull_request.labels.*.name, 'stop') &&
-       (github.event.action != 'unlabeled' || github.event.label.name == 'stop'))
     runs-on: ubuntu-24.04
     # La voie rapide vise moins de cinq minutes ; le plafond couvre une
     # suite lente sans la couper.
     timeout-minutes: 35
     steps:
+      - name: A head that will merge — no suite on a draft or a stop PR
+        if: github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stop'))
+        run: |
+          echo "::error::no suite on a draft or a stop PR (GitHub Actions spending) — it runs once stop is removed or the PR is ready"
+          exit 1
       - uses: actions/checkout@v4
         with:
           # L'histoire complète : la voie se décide sur le diff contre la base
@@ -163,14 +163,14 @@ jobs:
   # comportement essentiels des parcours (`-m journey`), à côté de la voie rapide, jamais à sa place. Un test sauté
   # (aucun Chromium) est un échec : un parcours non joué n'est pas une preuve.
   journeys:
-    if: >-
-      github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft &&
-       !contains(github.event.pull_request.labels.*.name, 'stop') &&
-       (github.event.action != 'unlabeled' || github.event.label.name == 'stop'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
+      - name: A head that will merge — no suite on a draft or a stop PR
+        if: github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stop'))
+        run: |
+          echo "::error::no suite on a draft or a stop PR (GitHub Actions spending) — it runs once stop is removed or the PR is ready"
+          exit 1
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

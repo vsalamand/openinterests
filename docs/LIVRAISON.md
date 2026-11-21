@@ -463,7 +463,7 @@ règle qui compte se raccorde à l'un de ces mécanismes, ou se dit comme une co
 | chaque déploiement | `scripts/deploy_testnet.sh` → `scripts/journey_check.py` | **le produit servi parcouru** par un navigateur, en lecture seule, à 400 et 1 280 px : erreurs, échecs, décalages, apparitions furtives, requêtes empilées, comparé au déploiement précédent ; tout constat nouveau fait sortir le déploiement en 3 |
 | chaque publication d'une page | hook `PreToolUse` Artifact → `scripts/presentation_check.py` | l'encadré « Ce que j'ai vérifié » d'une page qui demande une décision |
 | chaque PR qui touche une page validée | les références épinglées (`tests/fixtures/`) | un changement visible sans les mots de Vincent |
-| chaque PR, selon son état | workflow `tests` (jobs sautés en brouillon ou sous `stop`), exigé par `scripts/merge_when_green.sh` | **une suite complète par tête qui va fusionner**, pas par poussée en attente ; un `tests` sauté n'est jamais fusionné ; chaque test lourd sur son seul périmètre (Vincent, 2026-11-21 : dépense GitHub Actions) |
+| chaque PR, selon son état | workflow `tests` : en brouillon ou sous `stop`, ses jobs échouent à leur première étape | **une suite complète par tête qui va fusionner**, pas par poussée en attente ; un check rouge, jamais sauté ; chaque test lourd sur son seul périmètre (Vincent, 2026-11-21 : dépense GitHub Actions) |
 
 Ce que ces mécanismes ne voient pas — les pages d'un compte connecté sur le produit servi, le jugement esthétique, la
 justesse d'un parcours — reste la revue d'ensemble, menée à chaque phase et avant toute ouverture.
