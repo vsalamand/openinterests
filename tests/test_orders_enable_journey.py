@@ -323,7 +323,14 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
     stack.hl.sent.clear()
     p.click('#oiprep [data-go="close"]')
     p.wait_for_selector(".wz .wzc .hr")
-    assert "limit 1% from mid" in p.inner_text(".wz .wzc")
+    #: THE INTERMITTENT EMPTY REVIEW (CI, #1466's head 8a58d445, 2 runs of 3: `.wz .wzc` read empty beside a `.hr`):
+    #: kept under watch until explained (Vincent, 2026-11-21) — on a failure, every window open and the block's state
+    wins = p.evaluate("[...document.querySelectorAll('.wz')].map(w => ({text: w.innerText.slice(0, 200), "
+                      "html: w.outerHTML.slice(0, 600)}))")
+    block = p.evaluate("(() => { const b = document.querySelector('#oiprep'); return b && {signed: b.hasAttribute("
+                       "'data-signed'), template: !!b.querySelector('template[data-oi-close]'), busy: "
+                       "!!b.querySelector('[aria-busy=true]')}; })()")
+    assert "limit 1% from mid" in p.inner_text(".wz .wzc"), {"windows": wins, "block": block}
     p.click(".wz .cl")
     busy("Closing…", "07b-button-closing")
     p.wait_for_function(PLACE, timeout=20000)
