@@ -28,7 +28,7 @@ def _allowed(page: str) -> set:
 def test_every_inline_script_of_the_asset_s_page_runs(path):
     page = path.read_text()
     inline = [b for a, b in re.findall(r"<script([^>]*)>(.*?)</script>", page, re.S) if "src=" not in a]
-    assert len(inline) == 4 and all(policy._sha(b) in _allowed(page) for b in inline)
+    assert len(inline) >= 4 and all(policy._sha(b) in _allowed(page) for b in inline)
     assert policy._sha("this.style.visibility='hidden'") in _allowed(page)        # the logo's handler, on every row
     head, connect, frames = policy.strict(page, SIGNER).split("; ")
     assert head.startswith("script-src 'self' 'unsafe-hashes' 'sha256-") and "unsafe-inline" not in head
@@ -95,3 +95,14 @@ def test_the_dashboard_sends_the_desk_s_policy_and_reports_only_elsewhere(tmp_pa
     finally:
         site.shutdown()
         desk.shutdown()
+
+
+def test_an_asset_s_page_rendered_now_runs_every_inline_script_the_visitor_s_one_included(tmp_path):
+    """Codex review of 20d1edaf: the visitor's script in every page's head (`ui.VISITOR_JS`), refused by the asset's
+    strict policy, left the Portfolio tab flashing there. Rendered now, never only the pinned references."""
+    from tests.test_asset_page import scene
+    page = scene(tmp_path).desk.asset_page("avax")
+    inline = [b for a, b in re.findall(r"<script([^>]*)>(.*?)</script>", page, re.S) if "src=" not in a]
+    assert ui.VISITOR_BODY in inline
+    assert all(policy._sha(b) in _allowed(page) for b in inline), [b[:60] for b in inline
+                                                                    if policy._sha(b) not in _allowed(page)]

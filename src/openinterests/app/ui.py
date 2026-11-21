@@ -1608,8 +1608,10 @@ def connect_page() -> str:
 #: first paint — the common pages are everybody's bytes, the tab removed only once the account's part answers. One word
 #: in its storage, `oi.visitor`, no account: set by a 401 (`LIVE_JS`, `asset_page`), removed by a session's part or a
 #: sign-in (`wallet`). A first visit, or a session ended elsewhere, shows it until the part answers, as before
-VISITOR_JS = ('<script>try{if(localStorage.getItem("oi.visitor")==="1")'
-              'document.documentElement.classList.add("oi-visitor");}catch(e){}</script>')
+VISITOR_BODY = ('try{if(localStorage.getItem("oi.visitor")==="1")'
+                'document.documentElement.classList.add("oi-visitor");}catch(e){}')
+#: ALLOWED BY ITS HASH WHERE THE POLICY IS STRICT (`policy._static`; Codex review of 20d1edaf: the asset's page refused it)
+VISITOR_JS = f"<script>{VISITOR_BODY}</script>"
 
 
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True,
