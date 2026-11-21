@@ -594,8 +594,9 @@ class Editor:
 
     def simple(self, ident, body: dict) -> dict:
         """A SIMPLE STRATEGY SAVED FROM ITS BUILDER (Trade Ideas mandate §6.4): its rules from its fields
-        (`starting.simple_rules`), created when new — Inactive —, else its draft then « Save »: a new version, which an
-        active strategy serves at once, its ideas already born keeping theirs (§6.3)."""
+        (`starting.simple_rules`), created when new — then active and followed by its author (decision 7) —, else its
+        draft then « Save »: a new version, which an active strategy serves at once, its ideas already born keeping theirs
+        (§6.3), and a paused one does not."""
         from . import starting
         try:
             rules = starting.simple_rules(body.get("fields") or {})
@@ -631,14 +632,11 @@ class Editor:
             vs = store.versions(self.root, ident)
             if body.get("base") is not None and vs and vs[-1]["version"] != body["base"]:
                 raise Refused(f"changed elsewhere since you opened it (version {vs[-1]['version']}): reload")
-            #: AND ITS SERVICE (lot 4 review, MINOR 5): a Save that only switches Active writes no version — the state the
-            #: edit started from is carried too, a change since refused the same way
-            if body.get("base_active") is not None and (ident in store.observed(self.root)) != bool(body["base_active"]):
-                now = "active" if ident in store.observed(self.root) else "inactive"
-                raise Refused(f"changed elsewhere since you opened it (now {now}): reload")
         why = store.contradiction(rules)
-        serve = body.get("active") is True or (not body.get("new") and ident in store.observed(self.root)
-                                                and body.get("active") is not False)
+        #: A NEW STRATEGY SAVED IS ACTIVE; AN EDIT NEVER SWITCHES THE SERVICE (decision 7, Vincent, 2026-11-21: « Oui ; une
+        #: modification ne réactive pas une stratégie en pause »): an active one serves its new version, a paused one
+        #: stays paused — whatever a page sends (a former Builder's « active »); the strategy's page pauses and resumes
+        serve = bool(body.get("new")) or ident in store.observed(self.root)
         why = why or (store.cadence(rules) if serve else None)
         if why:
             raise Refused(why)
@@ -653,12 +651,10 @@ class Editor:
             if ident in store.observed(self.root) and store.observed(self.root)[ident] != v["version"]:
                 store.unobserve(self.root, ident, now=_now(self.clock))
                 store.observe(self.root, ident, now=_now(self.clock))
-            #: ACTIVE, ONE CHANGE OF THE EDIT (lot 4: nothing written before Save): its service set with the version
-            want = body.get("active")
-            if want is True and ident not in store.observed(self.root):
+            if ident not in known:
+                #: ONCE SAVED, ACTIVE AND FOLLOWED BY ITS AUTHOR (decision 7): its ideas born and notified to them
                 store.observe(self.root, ident, now=_now(self.clock))
-            elif want is False and ident in store.observed(self.root):
-                store.unobserve(self.root, ident, now=_now(self.clock))
+                store.follow(self.root, ident, now=_now(self.clock))
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
         return {"id": ident, "version": v["version"], "name": name}

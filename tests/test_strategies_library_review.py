@@ -18,7 +18,7 @@ import pytest
 from openinterests.research import ideas
 from openinterests.research.strategies import editor, library, picker, store
 from openinterests.app import playbook
-from tests.test_strategies_library import FIELDS, NOW, _copy
+from tests.test_strategies_library import FIELDS, NOW, _copy, _unserved
 
 ROOT = Path(__file__).parents[1]
 
@@ -139,6 +139,7 @@ def test_a_save_over_an_archive_or_a_newer_version_writes_nothing_and_says_why(r
 
 def test_a_followed_inactive_strategy_says_no_service_note(root):
     ident = _copy(root)
+    editor.Editor(root).unobserve(ident)                                    # its page's Pause (decision 7)
     assert editor.Editor(root).follow(ident) == {"id": ident, "followed": True, "active": False}
     html = library.page(root)
     row = html.split(f'data-sid="{ident}"')[1].split('class="slr"')[0]
@@ -180,7 +181,7 @@ def test_a_deleted_or_archived_strategy_is_gone_at_its_address_never_its_old_fil
     from the minute's file the dashboard fell back on; an archived one's /simple/ served its old Builder."""
     from openinterests.app import strategy_pages as pages
     e = editor.Editor(root)
-    gone, kept = _copy(root), _copy(root, "short-build-up-breakdown")
+    gone, kept = _unserved(root), _copy(root, "short-build-up-breakdown")
     site = tmp_path / "site"
     for k, v in pages.render(root).items():                     # the minute's files, written while both lived
         (site / k).parent.mkdir(parents=True, exist_ok=True)
@@ -224,7 +225,7 @@ def test_the_minute_s_render_removes_the_strategy_pages_it_no_longer_writes_and_
     from openinterests.app import dashboard
     from openinterests.app import strategy_pages as pages
     e = editor.Editor(root)
-    gone, kept = _copy(root), _copy(root, "short-build-up-breakdown")
+    gone, kept = _unserved(root), _copy(root, "short-build-up-breakdown")
     site = tmp_path / "site"
     dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
     others = {"watchlist/momentum-breakout-swing/edit/index.html": "former builder", "watchlist/x/v2/index.html": "v2",
@@ -276,20 +277,17 @@ def test_a_stuck_or_broken_editor_never_holds_the_page(root, tmp_path):
             api.shutdown()
 
 
-def test_a_save_that_only_switches_active_over_a_service_changed_elsewhere_is_refused(root):
-    """Counter-case: a Save switching Active alone writes no version, so a stale tab passed the version guard and
-    silently flipped the service another tab had set."""
+def test_a_stale_tab_s_save_never_flips_the_service_another_tab_set(root):
+    """Counter-case (formerly guarded by « base_active »): a stale tab silently flipped the service another tab had set.
+    Since decision 7 (Vincent, 2026-11-21) a Save never touches the service, whatever an old page sends."""
     e = editor.Editor(root)
     ident = _copy(root)
-    e.simple(ident, {"name": store.name(root, ident), "fields": FIELDS, "active": True, "base": 1, "base_active": False})
-    assert ident in store.observed(root)
-    before = _store(root)
-    with pytest.raises(editor.Refused, match=r"changed elsewhere since you opened it \(now active\): reload"):
-        e.simple(ident, {"name": store.name(root, ident), "fields": FIELDS, "active": False, "base": 1,
-                         "base_active": False})
-    assert _store(root) == before and ident in store.observed(root)
+    e.unobserve(ident)                                                      # paused in another tab
+    e.simple(ident, {"name": store.name(root, ident), "fields": dict(FIELDS, candles="4"), "active": True, "base": 1,
+                     "base_active": True})
+    assert ident not in store.observed(root) and store.versions(root, ident)[-1]["version"] == 2
     from openinterests.research.strategies import builder_simple
-    assert "base_active:D.id?INIT.ACTIVE:null" in builder_simple.SCRIPT
+    assert "base_active" not in builder_simple.SCRIPT
 
 
 def test_one_measure_one_label_volume_n_times_usual(root):
@@ -319,7 +317,7 @@ def test_removing_a_page_removes_the_folders_it_empties_and_a_folder_is_never_li
     « Directory listing for /watchlist/gone-copy/ »."""
     from openinterests.app import dashboard
     from openinterests.app import strategy_pages as pages
-    gone = _copy(root)
+    gone = _unserved(root)
     site = tmp_path / "site"
     dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
     assert (site / "watchlist" / gone / "simple").is_dir()

@@ -109,6 +109,12 @@ def actions(root, ident) -> str:
         out.append(f'<a class="btn" href="watchlist/{h(ident)}/simple/">Edit</a>')
     if not archived:
         out.append(f'<a class="btn" href="watchlist/{h(ident)}/duplicate/">Duplicate</a>')
+    if mine and not archived:
+        #: « PAUSE » STOPS IT, « RESUME » PUTS IT BACK (decision 7, Vincent, 2026-11-21): its owner's, at once — an edit
+        #: never does either
+        on = ident in store.observed(root)
+        out.append(f'<button type="button" class="btn" data-act="{"pause" if on else "resume"}" data-id="{h(ident)}">'
+                   f'{"Pause" if on else "Resume"}</button>')
     if mine:
         out.append(f'<button type="button" class="btn" data-act="restore" data-id="{h(ident)}">Restore</button>' if archived
                    else f'<button type="button" class="btn" data-act="archive" data-id="{h(ident)}" '
@@ -137,10 +143,12 @@ def fiche(root, ident) -> str:
     said = (f'<a href="/portfolio/journal/?origin={quote(name)}">{trades} trade{"s" if trades != 1 else ""} ›</a>'
             if trades else "0 trades")
     archived = store.archived(root, ident)
-    #: NO EVALUATION NOR SERVICE NOTE (Vincent, 2026-11-18: « cette feature n'existe pas »): its side, unit, Archived when
-    #: it is, its trades, « by » when another's — leading to its author's profile
+    #: NO EVALUATION NOR SERVICE NOTE (Vincent, 2026-11-18: « cette feature n'existe pas »): its side, unit, its state —
+    #: Archived, else Active or Paused (decision 7, Vincent, 2026-11-21) —, its trades, « by » when another's — leading to
+    #: its author's profile
+    state = "Archived" if archived else "Active" if ident in store.observed(root) else "Paused"
     head = (f'<a class="scrumb" href="watchlist/library/">Watchlist ›</a><div class="pbh"><div class="ptitle">{h(name)}</div></div>'
-            f'<div class="pbsub">{library.side_pill(d)} {h(library.unit_of(d))} · {"Archived · " if archived else ""}{said}'
+            f'<div class="pbsub">{library.side_pill(d)} {h(library.unit_of(d))} · {state} · {said}'
             + (f" · {by}" if (by := library.by_link(root, ident)) else "") + '</div>')
     comp = d["result"]["composition"]
     long = comp["direction"] == "long"
@@ -167,8 +175,7 @@ def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
     back = f"watchlist/{ident or copy_of}/" if src else "watchlist/library/"
     #: THE VERSION THE EDIT STARTS FROM (lot 4 review, IMPORTANT 4): a Save over a newer one is refused, never written
     version = (base or {}).get("version") if ident else None
-    return builder_simple.page(root, ident, base, name=name, active=bool(ident) and ident in store.observed(root),
-                               back=back, version=version)
+    return builder_simple.page(root, ident, base, name=name, back=back, version=version)
 
 
 def _css() -> tuple:
@@ -322,7 +329,10 @@ function post(id,verb){return fetch("/api/strategies/"+id+"/"+verb,{method:"POST
 function fail(m){if(window.oiUI&&oiUI.toast)oiUI.toast(false,typeof m==="string"?m:"The strategy editor is not running","");}
 var SAY={archive:["Archive","It stops producing ideas. Open positions and orders are not touched."],
  delete:["Delete","It is removed with its versions. Open positions and orders are not touched."]};
+//: PAUSE AND RESUME AT ONCE (decision 7): the editor's own verbs, the page read again — what the store holds then
+var SERVE={pause:"unobserve",resume:"observe"};
 document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest("[data-act]");
+ if(b&&SERVE[b.dataset.act]){b.disabled=true;post(b.dataset.id,SERVE[b.dataset.act]).then(function(){location.reload();}).catch(function(m){b.disabled=false;fail(m);});return;}
  if(b){var a=b.dataset.act,id=b.dataset.id;if(a==="restore"){b.disabled=true;post(id,"restore").then(function(){location.href="/watchlist/library/";}).catch(function(m){b.disabled=false;fail(m);});return;}
   var s=SAY[a];box.innerHTML="<b>"+s[0]+" "+esc(b.dataset.name)+"?</b><p>"+s[1]+'</p><div class="sca"><button type="button" class="btn ghost" data-no>Cancel</button>'+
    '<button type="button" class="btn pri" data-yes="'+a+'" data-id="'+esc(id)+'">'+s[0]+"</button></div>";show(true);box.querySelector("[data-yes]").focus();return;}
