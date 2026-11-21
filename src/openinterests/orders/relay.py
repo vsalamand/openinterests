@@ -1594,6 +1594,15 @@ class Trading:
             first = next((i for i, r in enumerate(xs) if r.get("cloid") == c), None)
             if first is None:
                 return False
+            #: A CLOSE ELSEWHERE AT THE ENTRY'S VERY INSTANT OR AFTER, WHATEVER ORDER ITS INSTANT'S FILLS ARE GIVEN IN
+            #: (Codex adversarial review of cefca700: one instant's chain can be ambiguous): never continuous
+            at = int(xs[first]["time"])
+            for r in xs:
+                if r.get("cloid") != c and int(r["time"]) >= at:
+                    start = D(str(r["startPosition"]))
+                    end = start + D(str(r["sz"])) * (1 if r["side"] == "B" else -1)
+                    if not end or (start > 0) != (end > 0):
+                        return False
             end, cost, held = None, D(0), D(0)
             for r in xs[first:]:
                 start = D(str(r["startPosition"]))

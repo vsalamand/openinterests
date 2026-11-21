@@ -384,3 +384,13 @@ def test_a_part_reduced_elsewhere_keeps_its_average_entry(s):
     s.hl_.fills = x
     assert s._continuous(A, {"cloids": {"entry": "C"}, "coin": "AVAX", "at": 0},
                          {"position": D("2"), "entry": D("11")}) is True
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2), (2, 1, 0), (1, 0, 2), (2, 0, 1), (0, 2, 1), (1, 2, 0)])
+def test_a_close_at_the_entry_s_very_instant_is_never_ordered_away(s, order):
+    """Codex adversarial review of cefca700: the entry (0→1), a close elsewhere (1→0) and an opening elsewhere (0→1) at
+    one instant, listed in any order — the chain is ambiguous; a close at the entry's instant or after refuses."""
+    xs = [_fill(1, 0, "1", "C"), _fill(1, "1", "-1"), _fill(1, 0, "1")]
+    s.hl_.fills = [xs[i] for i in order]
+    assert s._continuous(A, {"cloids": {"entry": "C"}, "coin": "AVAX", "at": 0},
+                         {"position": D("1"), "entry": D("10")}) is False
