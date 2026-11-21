@@ -8,7 +8,7 @@
 
 2. **Le Mainnet exige un consentement explicite.** Le réseau est un réglage du service, lu avant toute préparation ; le signataire refuse une action d'un autre réseau que le sien. Le Mainnet n'est servi qu'après le GO d'ouverture de Vincent, nommant le commit et le nom.
 
-3. **Chaque ordre est décidé et confirmé par l'utilisateur**, par son geste à l'écran, et signé dans son navigateur. Une idée ou une stratégie recommande ; elle n'envoie jamais. Un geste peut compter plusieurs actions signées par le navigateur sans autre geste — le levier, les protections, l'entrée — et une entrée interrompue voit ce qu'elle avait posé retiré au geste suivant, quel qu'il soit. Le serveur prépare, contrôle et relaie ; il ne signe rien et n'envoie aucune action hors d'un geste de l'utilisateur : aucun automatisme.
+3. **Chaque ordre est décidé et confirmé par l'utilisateur**, par son geste à l'écran, et signé dans son navigateur. Une idée ou une stratégie recommande ; elle n'envoie jamais. Un geste peut compter plusieurs actions signées par le navigateur sans autre geste — le levier, les protections, l'entrée. Une entrée interrompue voit ce qu'elle avait posé retiré au geste suivant, quel qu'il soit ; une entrée refusée au relais, aussitôt. Son stop reste pourtant en place quand une position est tenue sur ce marché du côté qu'il ferme, même ouverte ailleurs : il la protège. La page montre alors cette position et ses protections telles que Hyperliquid les tient ; le plan de l'entrée ne devient pas le sien. Le serveur prépare, contrôle et relaie ; il ne signe rien et n'envoie aucune action hors d'un geste de l'utilisateur : aucun automatisme.
 
 ## §1 · Le capital : qui décide quoi
 
