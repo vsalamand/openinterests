@@ -633,3 +633,14 @@ def test_a_visitor_s_ideas_are_all_the_published_strategies_never_an_empty_page(
     _filled(q)
     assert set(q.evaluate("[].map.call(document.querySelectorAll('#sideas [data-said]'), function (e) { return e.textContent; })")) \
         == {"Followed"}
+def test_a_visitor_s_new_strategy_opens_connect_never_a_page_that_bounces_back(tmp_path, browser):
+    """The whole-product review of 2026-11-21: « + New strategy » led a visitor to `watchlist/new/`, answered 404 and
+    sent back to Library. For a visitor it opens the Connect window, as « Connect to follow »."""
+    s = Scene(tmp_path)
+    s.answer = (401, {"say": "Not signed in."})
+    p = s.open(browser, path="watchlist/library/", watch=False)
+    _filled(p)
+    p.evaluate("window.__connect = 0; window.oiWalletLoad = function (f) { window.__connect++; }")
+    p.click(".snew")
+    p.wait_for_timeout(300)
+    assert p.url.endswith("/watchlist/library/") and p.evaluate("window.__connect") >= 1   # the window opens once (`open`)
