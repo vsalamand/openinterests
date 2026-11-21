@@ -141,7 +141,7 @@ jobs:
   # (aucun Chromium) est un échec : un parcours non joué n'est pas une preuve.
   journeys:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:

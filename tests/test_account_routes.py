@@ -679,7 +679,7 @@ def test_another_s_strategy_says_whose_it_is_by_its_wallet(editor_scene):
     for who in (A, None):
         with af.serving(who):
             sub = re.search(r'<div class="pbsub">(.*?)</div>', playbook.page_at(root, "watchlist/b-pub/")).group(1)
-            assert f"4H · 0 trades · by {short}" in re.sub(r"<[^>]+>", "", sub), sub
+            assert f"4H · Paused · 0 trades · by {short}" in re.sub(r"<[^>]+>", "", sub), sub
     with af.common():
         page = library.page(root)
     row = re.search(r'<div class="slr" data-sid="b-pub".*?</div>', page).group(0)

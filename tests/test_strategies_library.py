@@ -3,6 +3,7 @@ followed, the strategy's page by ownership, archive and delete, the Builder's on
 from __future__ import annotations
 
 import json
+import types
 import re
 from pathlib import Path
 
@@ -33,6 +34,23 @@ def _copy(root, src="spot-bid-breakout") -> str:
     return editor.Editor(root).simple(slug, {"name": name, "fields": FIELDS, "new": True})["id"]
 
 
+def _ledger_begun(root):
+    """An installation whose ledger of strategies that produced ideas is already written, empty (`ideas.PRODUCED`)."""
+    from openinterests.research import ideas
+    (root / ideas.DIR).mkdir(parents=True, exist_ok=True)
+    (root / ideas.DIR / ideas.PRODUCED).write_text("[]")
+
+
+def _unserved(root, src="spot-bid-breakout") -> str:
+    """A COPY NEVER IN SERVICE, written by the store alone: the Builder's Save puts every new strategy in service
+    (decision 7)."""
+    name = store.copy_name(root, src)
+    ident = store.new_id(root, name)
+    store.create(root, ident=ident, name=name, rules=starting.simple_rules(FIELDS), now=NOW)
+    store.save(root, ident, now=NOW)
+    return ident
+
+
 def _other(root, ident="spot-bid-breakout") -> str:
     """ANOTHER USER'S STRATEGY: its identity's owner set to someone else (the product has one user today)."""
     path = root / store.ROOT_NAME / ident / "strategy.json"
@@ -41,7 +59,7 @@ def _other(root, ident="spot-bid-breakout") -> str:
 
 
 def _acts(html: str) -> list:
-    return re.findall(r'class="btn[^"]*"[^>]*>(✓ Following|Follow|Edit|Duplicate|Archive|Restore|Delete)<', html)
+    return re.findall(r'class="btn[^"]*"[^>]*>(✓ Following|Follow|Edit|Duplicate|Pause|Resume|Archive|Restore|Delete)<', html)
 
 
 # -- ownership -------------------------------------------------------------------------------------------------------
@@ -49,8 +67,8 @@ def _acts(html: str) -> list:
 def test_the_starting_strategies_are_the_user_s_and_another_user_s_offers_follow_and_duplicate_only(root):
     """Vincent, 2026-11-13: « une stratégie doit OBLIGATOIREMENT appartenir à un user, donc moi par défaut »."""
     assert {store.owner(root, i) for i, _n, _r in starting.STARTING} == {store.USER}
-    assert _acts(playbook.fiche(root, "short-build-up-breakdown")) == ["✓ Following", "Edit", "Duplicate", "Archive",
-                                                                       "Delete"]
+    assert _acts(playbook.fiche(root, "short-build-up-breakdown")) == ["✓ Following", "Edit", "Duplicate", "Pause",
+                                                                       "Archive", "Delete"]
     assert "watchlist/short-build-up-breakdown/simple/index.html" in playbook.files(root)
     _other(root, "short-build-up-breakdown")
     assert _acts(playbook.fiche(root, "short-build-up-breakdown")) == ["✓ Following", "Duplicate"]
@@ -62,7 +80,7 @@ def test_the_starting_strategies_are_the_user_s_and_another_user_s_offers_follow
 def test_the_owner_sees_edit_duplicate_archive_delete(root):
     ident = _copy(root)
     assert store.owner(root, ident) == store.USER
-    assert _acts(playbook.fiche(root, ident)) == ["Follow", "Edit", "Duplicate", "Archive", "Delete"]
+    assert _acts(playbook.fiche(root, ident)) == ["✓ Following", "Edit", "Duplicate", "Pause", "Archive", "Delete"]
     assert f"watchlist/{ident}/simple/index.html" in playbook.files(root)
 
 
@@ -88,11 +106,12 @@ def test_a_legacy_identity_without_the_field_is_owned_by_rule(root):
 
 # -- duplicate -------------------------------------------------------------------------------------------------------
 
-def test_duplicate_is_named_copy_owned_by_the_user_unfollowed_inactive_and_the_next_one_copy_2(root):
+def test_duplicate_is_named_copy_owned_by_the_user_followed_active_and_the_next_one_copy_2(root):
     assert store.copy_name(root, "short-build-up-breakdown") == "Short build-up · Breakdown (copy)"
     one = _copy(root)
     assert store.name(root, one) == "Spot bid · Breakout (copy)" and store.owns(root, one)
-    assert one not in store.following(root) and one not in store.observed(root)
+    #: ONCE SAVED, ITS AUTHOR'S, FOLLOWED AND ACTIVE (decision 7, Vincent, 2026-11-21)
+    assert one in store.following(root) and one in store.observed(root)
     assert store.copy_name(root, "spot-bid-breakout") == "Spot bid · Breakout (copy 2)"
     #: NOTHING WRITTEN BY OPENING THE COPY'S BUILDER
     before = sorted(p.name for p in (root / store.ROOT_NAME).iterdir())
@@ -131,7 +150,6 @@ def test_unfollow_keeps_the_strategy_in_service_its_ideas_in_markets_and_stops_i
 def test_archive_takes_it_out_of_service_and_of_the_library_its_register_says_so(root):
     e = editor.Editor(root)
     ident = _copy(root)
-    e.simple(ident, {"name": store.name(root, ident), "fields": FIELDS, "active": True})
     assert ident in store.observed(root)
     e.archive(ident)
     assert ident not in store.observed(root) and store.archived(root, ident)
@@ -146,16 +164,20 @@ def test_archive_takes_it_out_of_service_and_of_the_library_its_register_says_so
 
 
 def test_delete_only_without_history_greyed_with_its_reason(root):
-    ident = _copy(root)
+    ident = _unserved(root)
     idea = {"id": f"{ident}-AVAX-1", "strategy": ident, "coin": "AVAX", "close_ms": 1, "end": {"at_ms": 2}}
     ideas.save(root, {"ideas": {idea["id"]: idea}, "judged": {}, "how": {}}, now_ms=3)
     assert store.why_not_deleted(root, ident, library.history(root, ident)) == "1 idea"
     assert re.search(r'data-act="delete"[^>]* disabled title="1 idea"', playbook.fiche(root, ident))
     with pytest.raises(editor.Refused, match="cannot be deleted: 1 idea"):
         editor.Editor(root).delete(ident)
+    #: ITS IDEA GONE FROM THE BOOK, IT STILL PRODUCED ONE (2026-11-21): Archive only
     ideas.save(root, {"ideas": {}, "judged": {}, "how": {}}, now_ms=3)
-    assert editor.Editor(root).delete(ident)["id"] == ident
-    assert ident not in {s["id"] for s in store.strategies(root)} and ident not in store.following(root)
+    with pytest.raises(editor.Refused, match="cannot be deleted: it has produced ideas"):
+        editor.Editor(root).delete(ident)
+    other = _unserved(root)
+    assert editor.Editor(root).delete(other)["id"] == other
+    assert other not in {s["id"] for s in store.strategies(root)} and other not in store.following(root)
     assert list((root / store.ROOT_NAME / ".deleted").iterdir())                      # moved aside, never erased
 
 
@@ -185,9 +207,10 @@ def test_no_action_on_a_strategy_reads_or_touches_an_order_or_a_position(root, m
     e = editor.Editor(root)
     ident = _copy(root)
     e.follow(ident), e.unfollow("spot-bid-breakout"), e.follow("spot-bid-breakout")
-    e.simple(ident, {"name": store.name(root, ident), "fields": dict(FIELDS, candles="4"), "active": True})
+    e.simple(ident, {"name": store.name(root, ident), "fields": dict(FIELDS, candles="4")})
+    e.unobserve(ident), e.observe(ident)                                  # the page's Pause and Resume
     e.archive(ident), e.restore(ident)
-    e.delete(_copy(root))                    # a copy never in service: Delete; the one served keeps Archive only
+    e.delete(_unserved(root))                # a copy never in service: Delete; the one served keeps Archive only
     assert outside() == before
 
 
@@ -249,24 +272,15 @@ def test_markets_now_counts_the_markets_meeting_each_condition_on_fresh_facts_no
 
 # -- the Builder: one Cancel, one Save --------------------------------------------------------------------------------
 
-def test_the_builder_has_one_cancel_and_one_save_and_active_is_a_change_of_the_edit():
+def test_the_builder_has_one_cancel_and_one_save_and_never_the_service():
     page = builder_simple.page(None, "x", starting.STARTING[0][2], name="X", back="watchlist/x/")
     assert page.count('id="bcancel"') == 1 and page.count('id="bsave"') == 1 and "Editing" in page
     assert '"back": "watchlist/x/"' in page
     s = builder_simple.SCRIPT
-    #: the switch writes nothing at its click: no observe / unobserve call left in the Builder
-    assert "/observe" not in s and "unobserve" not in s and "active:ACTIVE" in s
+    #: no observe / unobserve call in the Builder: the service is its page's Pause and Resume (decision 7)
+    assert "/observe" not in s and "unobserve" not in s
     assert 'el("bcancel").onclick=function(){location.href="/"+D.back;}' in s
     assert 'n+(n===1?" unsaved change":" unsaved changes")' in s
-
-
-def test_save_sets_the_service_with_the_version(root):
-    e = editor.Editor(root)
-    ident = _copy(root)
-    e.simple(ident, {"name": store.name(root, ident), "fields": dict(FIELDS, candles="4"), "active": True})
-    assert store.observed(root)[ident] == 2
-    e.simple(ident, {"name": store.name(root, ident), "fields": FIELDS, "active": False})
-    assert ident not in store.observed(root)
 
 
 @pytest.mark.render
@@ -345,23 +359,48 @@ def test_library_to_page_to_builder_then_cancel_writes_nothing(root):
     assert set(posted) == {"/api/strategies/counts"} and snapshot() == before
 
 
-def test_a_strategy_ever_in_service_keeps_archive_never_delete_its_reason_seen(root):
-    """THE IDEAS' BOOK KEEPS 30 DAYS ONLY (lot 4 review): a copy once put in service may have produced ideas since
-    forgotten — Delete stays greyed, its reason written on the page, not in a title a phone never shows."""
-    ident = _copy(root)
-    assert store.why_not_deleted(root, ident, library.history(root, ident)) is None
-    from openinterests.research import activations
+def test_delete_while_it_never_produced_an_idea_then_archive_only_its_reason_seen(root):
+    """DELETE, SAID WITHOUT AMBIGUITY (review answered by Vincent's « Ok pour moi », 2026-11-21: « préciser sans
+    ambiguïté le comportement de Delete ; ne pas introduire la règle des 30 jours telle qu'écrite »): its owner deletes a
+    strategy that never produced an idea nor a trade — in service or not, since every new one is (decision 7). Its first
+    idea is kept for good (`ideas.ever_produced`), beyond the book's 30 days: from then on Archive only, the reason written
+    on the page, not in a title a phone never shows."""
+    from openinterests.research import activations, ideas
+    ident = _unserved(root)
+    _ledger_begun(root)                                          # the ledger begun: nothing served before it
     path = root / activations.PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as f:
         f.write(json.dumps({"strategy": ident, "event": "observe", "version": 1, "at": NOW}) + "\n")
-        f.write(json.dumps({"strategy": ident, "event": "unobserve", "version": 1, "at": NOW}) + "\n")
-    assert store.why_not_deleted(root, ident, library.history(root, ident)) == "it has been in service"
+    assert store.why_not_deleted(root, ident, library.history(root, ident)) is None
+    #: AN IDEA BORN, ENDED, THEN FORGOTTEN BY THE BOOK 30 DAYS LATER: the strategy still produced it
+    t = 1_794_000_000_000
+    idea = {"id": f"{ident}-BTC-{t}", "strategy": ident, "coin": "BTC", "end": {"reason": "expired", "at_ms": t}}
+    ideas.save(root, {"ideas": {idea["id"]: idea}, "judged": {}, "how": {}}, now_ms=t)
+    ideas.save(root, ideas.load(root), now_ms=t + ideas.KEEP_ENDED_MS + 1)
+    assert ideas.load(root)["ideas"] == {} and ident in ideas.ever_produced(root)
+    assert store.why_not_deleted(root, ident, library.history(root, ident)) == "it has produced ideas"
     page = playbook.fiche(root, ident)
     assert re.search(r'data-act="delete"[^>]* disabled', page)
-    assert '<div class="pbwhy">Delete · it has been in service</div>' in page
-    with pytest.raises(editor.Refused, match="cannot be deleted: it has been in service"):
+    assert '<div class="pbwhy">Delete · it has produced ideas</div>' in page
+    with pytest.raises(editor.Refused, match="cannot be deleted: it has produced ideas"):
         editor.Editor(root).delete(ident)
+
+
+def test_a_new_strategy_in_service_is_deleted_out_of_service_moved_aside(root):
+    """A STRATEGY SAVED BY MISTAKE: in service from its Save (decision 7), no idea yet — Delete takes it out of service
+    and moves it aside, never erased; no order nor position read."""
+    from openinterests.research import activations, ideas
+    ident = _unserved(root)
+    _ledger_begun(root)                                          # the ledger begun: nothing served before it
+    path = root / activations.PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        f.write(json.dumps({"strategy": ident, "event": "observe", "version": 1, "at": NOW}) + "\n")
+    assert ident in store.observed(root)
+    editor.Editor(root).delete(ident)
+    assert ident not in store.observed(root)
+    assert any(x.name.startswith(ident + ".") for x in (root / store.ROOT_NAME / ".deleted").iterdir())
 
 
 def test_the_picker_says_not_available_never_not_read():
@@ -380,3 +419,153 @@ def test_a_former_strategy_says_former_strategy_and_no_state(tmp_path):
     on = store.running(tmp_path)
     assert {"ttttt", "edited-live", "momentum-breakout-swing"} <= set(on) and "resting" in said
     assert said and set(said.values()) == {"Former strategy"}, said
+
+
+# -- decision 7 (Vincent, 2026-11-21: « Oui ; une modification ne réactive pas une stratégie en pause ») -----------------
+
+def _new(root, name="Mine seven") -> str:
+    """A strategy its author makes in the Builder and saves — the page's body, no service asked."""
+    return editor.Editor(root).simple("mine-seven", {"name": name, "fields": FIELDS, "new": True})["id"]
+
+
+def _state(html: str) -> list:
+    """The page's sub line, its words."""
+    sub = html.split('<div class="pbsub">', 1)[1].split("</div>", 1)[0]
+    return [w.strip() for w in re.sub(r"<[^>]+>", " ", sub).split("·")]
+
+
+def test_a_strategy_its_author_saves_is_followed_by_its_author_and_active(root):
+    ident = _new(root)
+    assert ident in store.following(root) and ident in store.observed(root)
+    assert store.observed(root)[ident] == 1
+
+
+def test_a_duplicate_saved_is_its_author_s_followed_and_active_too(root):
+    one = _copy(root)
+    assert store.owns(root, one) and one in store.following(root) and one in store.observed(root)
+
+
+def test_its_page_says_its_state_and_its_owner_pauses_it(root):
+    ident = _new(root)
+    page = playbook.fiche(root, ident)
+    assert "Active" in _state(page)
+    assert re.search(rf'<button type="button" class="btn" data-act="pause" data-id="{ident}"[^>]*>Pause</button>', page)
+    editor.Editor(root).unobserve(ident)                                    # « Pause »: out of service, its ideas stop
+    assert ident not in store.observed(root) and ident in store.following(root)
+    page = playbook.fiche(root, ident)
+    assert "Paused" in _state(page) and "Active" not in _state(page)
+    assert re.search(rf'<button type="button" class="btn" data-act="resume" data-id="{ident}"[^>]*>Resume</button>', page)
+    #: THE PAGE'S GESTURES ARE THE EDITOR'S OWN VERBS: Pause unobserves, Resume observes — written at the press
+    assert 'pause:"unobserve",resume:"observe"' in playbook.FICHE_JS
+
+
+def test_another_s_strategy_says_its_state_without_pause(root):
+    _other(root)
+    page = playbook.fiche(root, "spot-bid-breakout")
+    assert "Active" in _state(page) and 'data-act="pause"' not in page and 'data-act="resume"' not in page
+
+
+def test_an_edit_of_a_paused_strategy_saved_keeps_it_paused(root):
+    e = editor.Editor(root)
+    ident = _new(root)
+    e.unobserve(ident)
+    #: WHATEVER A PAGE SENDS — a former Builder's « active » included: an edit never switches the service on
+    for k, body in enumerate(({}, {"active": True}, {"active": True, "base_active": True})):
+        got = e.simple(ident, {"name": store.name(root, ident), "fields": dict(FIELDS, candles=str(4 + k)), **body})
+        assert ident not in store.observed(root), body
+    assert got["version"] == 4 and "Paused" in _state(playbook.fiche(root, ident))
+
+
+def test_an_edit_of_an_active_strategy_saved_serves_its_new_version(root):
+    e = editor.Editor(root)
+    ident = _new(root)
+    e.simple(ident, {"name": store.name(root, ident), "fields": dict(FIELDS, candles="4")})
+    assert store.observed(root)[ident] == 2
+    #: AND NEVER PAUSES IT EITHER: the service is the page's Pause and Resume alone
+    e.simple(ident, {"name": store.name(root, ident), "fields": dict(FIELDS, candles="5"), "active": False})
+    assert store.observed(root)[ident] == 3
+
+
+def test_the_builder_carries_no_service_switch():
+    s = builder_simple.SCRIPT
+    assert 'id="bact"' not in s and "ACTIVE" not in s and "active:" not in s
+
+
+def test_an_unread_history_refuses_delete_and_is_never_replaced(root):
+    """Codex on 769b6f5b: `produced.json` there but unreadable is an unknown history — Delete refused, and the next
+    write of the book never replaces it by the book's strategies alone."""
+    from openinterests.research import ideas
+    ident = _unserved(root)
+    f = root / ideas.DIR / ideas.PRODUCED
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("{not json")
+    assert ideas.ever_produced(root) is None
+    assert store.why_not_deleted(root, ident, library.history(root, ident)) == "its history is not read"
+    with pytest.raises(editor.Refused, match="its history is not read"):
+        editor.Editor(root).delete(ident)
+    idea = {"id": "x-BTC-1", "strategy": "x", "coin": "BTC", "close_ms": 1}
+    ideas.save(root, {"ideas": {idea["id"]: idea}, "judged": {}, "how": {}}, now_ms=3)
+    assert f.read_text() == "{not json"
+
+
+def test_a_strategy_deleted_during_the_pass_publishes_no_idea(root, monkeypatch):
+    """Codex on 769b6f5b: the judge holds its strategies from the pass's start; one deleted (or paused) before its first
+    idea is born publishes none — read again at the birth."""
+    from openinterests.research import ideas
+    ident = _unserved(root)
+    born = {"id": f"{ident}-BTC-1", "strategy": ident, "coin": "BTC", "close_ms": 1}
+
+    def update(book, docs, r, row, *, sz, now_ms, index=None):
+        book["ideas"][born["id"]] = dict(born)
+        if index is not None:
+            index.setdefault("BTC", []).append(born["id"])
+        return {"born": [born["id"]], "ended": [], "why": {}}
+    monkeypatch.setattr(ideas, "update", update)
+    monkeypatch.setattr(ideas, "recover", lambda _r: {"ideas": {}, "judged": {}, "how": {}})
+    from openinterests.research import activations
+    _ledger_begun(root)
+    path = root / activations.PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        f.write(json.dumps({"strategy": ident, "event": "observe", "version": 1, "at": NOW}) + "\n")
+    j = ideas.Judge(root, [], sizes={}, now_ms=1, rows=types.SimpleNamespace(row=lambda *a: {}))
+    editor.Editor(root).delete(ident)                            # deleted since the pass began
+    assert ident not in store.observed(root)
+    j("BTC", types.SimpleNamespace(coin="BTC"), {}, 2)
+    j.flush()
+    assert j.born == [] and ideas.load(root)["ideas"] == {} and ident not in (ideas.ever_produced(root) or ())
+
+
+def test_an_installation_without_the_ledger_keeps_archive_for_every_strategy_once_in_service(root):
+    """Codex on 69e81ccd: before the ledger, a strategy once in service may have produced ideas since forgotten — its
+    first write counts it as having produced, the former rule kept for it; one created afterwards is judged by its ideas."""
+    from openinterests.research import activations, ideas
+    old, new = _unserved(root), _unserved(root)
+    path = root / activations.PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        f.write(json.dumps({"strategy": old, "event": "observe", "version": 1, "at": NOW}) + "\n")
+        f.write(json.dumps({"strategy": old, "event": "unobserve", "version": 1, "at": NOW}) + "\n")
+    assert not (root / ideas.DIR / ideas.PRODUCED).exists()
+    assert store.why_not_deleted(root, old, library.history(root, old)) == "it has produced ideas"
+    assert store.why_not_deleted(root, new, library.history(root, new)) is None
+    ideas.begin_ledger(root)                                     # the facts pass's first, after the upgrade
+    assert old in ideas.ever_produced(root) and new not in ideas.ever_produced(root)
+    with path.open("a") as f:
+        f.write(json.dumps({"strategy": new, "event": "observe", "version": 1, "at": NOW}) + "\n")
+    assert store.why_not_deleted(root, new, library.history(root, new)) is None
+    assert store.why_not_deleted(root, old, library.history(root, old)) == "it has produced ideas"
+
+
+def test_an_observation_not_read_begins_no_ledger_and_delete_waits(root):
+    """Codex on a1628ae9: the migration reads the observations strictly — a line not read is an incomplete history:
+    no ledger begun from it, Delete refused until it is read."""
+    from openinterests.research import ideas
+    ident = _unserved(root)
+    p = store._observations_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text('{"strategy": "x", "event": "observe"}\n{cut\n')
+    assert ideas.ever_produced(root) is None
+    ideas.begin_ledger(root)
+    assert not (root / ideas.DIR / ideas.PRODUCED).exists()
+    assert store.why_not_deleted(root, ident, library.history(root, ident)) == "its history is not read"

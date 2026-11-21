@@ -270,14 +270,30 @@ def opened(mine: list, chosen: "str | None") -> "dict | None":
 
 
 def lines(idea: "dict | None") -> list:
-    """THE OPEN IDEA ON THE CHART (§5.2): its trigger's level, its stop, its Target — the chart's own lines."""
+    """THE OPEN IDEA ON THE CHART (§5.2): its trigger's level, its stop, its Target. ITS LEVELS NAMED THE IDEA'S (Vincent,
+    2026-11-21: « Idea stop », « Idea target » — the ticket's lines keep « Stop loss » and « Target »), each marked
+    `idea`: the page draws them only while the idea's card is open (`asset_page.SCRIPT`, `oiIdeaShown`)."""
     if not idea:
         return []
     long, p = idea["direction"] == "long", idea["plan"]
-    return [{"price": float(idea["trigger"]["level"]), "title": "Level", "color": "#8B8B93",
+    return [{"price": float(idea["trigger"]["level"]), "title": "Level", "color": "#8B8B93", "idea": True,
              "name": f"{idea['trigger']['n']}-candle {'high' if long else 'low'}"},
-            {"price": float(p["stop"]), "title": "Stop", "color": "#FB7185", "name": "Stop loss"},
-            {"price": float(p["target"]), "title": "Target", "color": "#4ADE80", "name": "Target"}]
+            {"price": float(p["stop"]), "title": "Idea stop", "color": "#FB7185", "idea": True, "name": "Idea stop"},
+            {"price": float(p["target"]), "title": "Idea target", "color": "#4ADE80", "idea": True,
+             "name": "Idea target"}]
+
+
+#: THE IDEA'S UNIT, WHAT A PAGE OPENED FROM IT OPENS ON (Vincent, 2026-11-21): the chart's timeframe, Data's window
+CHART_TF = {"4h": "4h", "Daily": "1d"}
+DATA_PERIOD = {"4h": "4h", "Daily": "24h"}
+
+
+def named(live, coin: str, chosen: "str | None") -> "dict | None":
+    """THE IDEA THE PAGE WAS OPENED FROM (Vincent, 2026-11-21): the live idea of this asset its address names
+    (`?idea=`). No idea named — the first card open by default —, another asset's, or one no longer live: none."""
+    if not chosen:
+        return None
+    return next((i for i in live or () if i["id"] == chosen and i["coin"] == coin), None)
 
 
 CSS = """

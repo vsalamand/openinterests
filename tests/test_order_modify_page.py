@@ -42,8 +42,8 @@ def test_a_stop_changed_is_followed_until_the_exchange_holds_it_then_the_page_sa
     block = _block(s)
     assert "Stop $9.9000" in block and "Size 166.66 AVAX · $1,700" in block and "Risk $50.00" in block, block
     assert "RR 6.0" in block and "at fill" not in block
-    rows = re.findall(r"Limit buy \$10\.200 (\$[\d.]+) \$12\.000 ([\d.]+) AVAX (Open|Cancelled)", _orders(s))
-    assert rows == [("$9.9000", "166.66", "Open"), ("$10.000", "250", "Cancelled")], _orders(s)
+    rows = re.findall(r"Limit buy \$10\.200 (\$[\d.]+) \$12\.000 ([\d.]+) AVAX( Cancelled)?", _orders(s))
+    assert rows == [("$9.9000", "166.66", ""), ("$10.000", "250", " Cancelled")], _orders(s)
 
 
 def test_the_target_alone_keeps_the_size(tmp_path, sdk_types):

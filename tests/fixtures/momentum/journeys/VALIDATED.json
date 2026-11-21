@@ -7,7 +7,7 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "ea2b467b8a87de2f28c3ab49dec9c1c7c5529ed6ab76102147f7157efaa70e04",
+  "journeys-positions-orders": "2eed25a576d1324dd2a3b9fa27d529dbaa3289aa16a848226d328b6a82aecb25",
   "journeys-wait-page-b": "028b5898e194c153a07f5b6ce230104b547a93a4f1e8bc67007d4913ae4309ba",
   "journeys-wait-page-c": "a7a82f8c1ea85a6b6bb380b440d5d678cf3cc4c9d23c070d598ccde22cc22e56"
  },
@@ -239,6 +239,17 @@
   ],
   "from": "PR #1468: a visitor's next page hides the Portfolio tab from its first paint; every page's head only, 140 captures identical",
   "head": "7c98da32",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "pr-1476-1477-1478-wave": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les écrans et comportements de la version 4 pour #1474, #1476, #1477 et #1478 : All, champ Asset, suppression des libellés demandés, Delete sans durée, provenance des prix et ouverture depuis une idée. » (Vincent, 2026-11-21) ; « Aucun filtre actif par défaut. » (commentaire de Vincent, 2026-11-21)",
+  "pages": [
+   "journeys-positions-orders"
+  ],
+  "from": "PR #1476, #1477, #1478 (validation page of 2026-11-21, versions 4 and 5)",
+  "head": "3c410586 c83b0295 53539611",
   "status": "validated by Vincent, 2026-11-21"
  }
 }

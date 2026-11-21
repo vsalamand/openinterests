@@ -45,9 +45,37 @@ def test_the_page_becomes_the_account_s_render_its_order_on_the_book(tmp_path, s
     p = _open(browser, srv)
     p.wait_for_function(FILLED, timeout=5000)
     assert not p.query_selector(".oi-view") and not p.query_selector("[data-oi-chip]")
-    assert p.query_selector(".top .achip") and p.inner_text(".dh .name .pill").strip().lower() == "pending"
+    assert p.query_selector(".top .achip") and not p.query_selector(".dh .name .pill")     # no word resting
     assert p.get_attribute('.btabs [data-tab="Orders"]', "class") == "on" and p.inner_text('.btabs [data-tab="Orders"] .tc') == "1"
     assert "Cancel order" in p.inner_text("#oiprep")
+    srv.server.shutdown()
+
+
+@pytest.mark.parametrize("width", [400, 1280])
+def test_the_position_card_shows_its_liquidation_on_a_phone_and_a_desktop(tmp_path, sdk_types, browser, width):
+    """Decision 6 (Vincent, 2026-11-21: « Oui »): « Liq. price » in the position card at both widths — before, only the
+    desktop's Position tab said it, and nothing on a phone. Hyperliquid's price as the position is read."""
+    s = _order_on_the_book(tmp_path)
+    s.fill_at("10.2")
+    srv = Served(s, tmp_path)
+    p = _open(browser, srv, width=width)
+    p.wait_for_function(FILLED, timeout=5000)
+    p.wait_for_selector("#oiprep .hr:has-text('Liq. price')", state="visible", timeout=5000)
+    line = p.inner_text("#oiprep .hr:has-text('Liq. price')")
+    assert re.sub(r"\s+", " ", line).strip() == "Liq. price $9.6632", line
+    srv.server.shutdown()
+
+
+def test_on_a_phone_the_order_s_word_fits_beside_the_name(tmp_path, sdk_types, browser):
+    """Decision 6: « On the book », longer than « Pending », on one line in the header at 400 px, no page scrolled
+    sideways; the card's title « Long · on the book »."""
+    s = _order_on_the_book(tmp_path)
+    srv = Served(s, tmp_path)
+    p = _open(browser, srv, width=400)
+    p.wait_for_function(FILLED, timeout=5000)
+    assert not p.query_selector(".dh .name .pill")                     # no word for an order resting (2026-11-21)
+    assert p.evaluate("document.documentElement.scrollWidth") <= 400
+    assert p.inner_text("#oiprep .sumh") == "Long · Limit"
     srv.server.shutdown()
 
 

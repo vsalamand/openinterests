@@ -2,9 +2,9 @@
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
   "library-list": "ad7a1b2d6c8e50c9681fdc51920deeab5e80129d4e324ba8773182e457771de7",
-  "playbook-builder": "dc118109e5d1362e0a70bd4aa0860de69783a30defa8973242f01198ba14c85c",
-  "playbook-fiche": "bf1db67e9bb93f96152f8ebd0f2e60f15498dc07a5fff4754f4f5956ef625d41",
-  "playbook-new": "8f2f2bc2300f9e56ed9b9f01c69e38ccdd31c06240834bdeb4743f806e69407d",
+  "playbook-builder": "06fa16a6426baee84c42d7cc41765518c95c60f3174f6e6997daf88a84168079",
+  "playbook-fiche": "1c3d2a416eb57fcc5f441822f417b5284e547dace58720eedd28dad5218dbc74",
+  "playbook-new": "2dceb3b20c02842fab597693a0ebb6f6fba6b2abb11c92d424c529db10926f86",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -277,6 +277,19 @@
   ],
   "from": "PR #1473: the visitor's mark read on a 401 only (journeys fix); the pages' script only",
   "head": "e81ece55",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "pr-1476-1477-1478-wave": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les écrans et comportements de la version 4 pour #1474, #1476, #1477 et #1478 : All, champ Asset, suppression des libellés demandés, Delete sans durée, provenance des prix et ouverture depuis une idée. » (Vincent, 2026-11-21) ; « Aucun filtre actif par défaut. » (commentaire de Vincent, 2026-11-21)",
+  "pages": [
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "PR #1476, #1477, #1478 (validation page of 2026-11-21, versions 4 and 5)",
+  "head": "3c410586 c83b0295 53539611",
   "status": "validated by Vincent, 2026-11-21"
  }
 }

@@ -1,8 +1,8 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "e81d02d13dfe1a2fec2ae705b0d0e93eacb09f3833ff4cfa423099e773086b63",
-  "strategies-ideas": "5ffc61f49524dc61640c098de6b86a358618e0fa77ee2bb36dba1dfed95879e7",
+  "strategies-ideas-empty": "e2a0e31268bcf00f7375b97b65c960b3f6b1c980b09bed251083ea162f59404c",
+  "strategies-ideas": "4373cfdf1675d1f975662a1f07962020d17015755888871fca93d260889cb1f8",
   "strategies-library": "ad7a1b2d6c8e50c9681fdc51920deeab5e80129d4e324ba8773182e457771de7",
   "watchlist-profile": "506fc2f6e07d0acf2f09dea6b9d60d3e121ca17e8a6867bd450fd3af9a458969"
  },
@@ -171,6 +171,18 @@
   ],
   "from": "PR #1473: the visitor's mark read on a 401 only (journeys fix); the pages' script only",
   "head": "e81ece55",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "pr-1476-1477-1478-wave": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les écrans et comportements de la version 4 pour #1474, #1476, #1477 et #1478 : All, champ Asset, suppression des libellés demandés, Delete sans durée, provenance des prix et ouverture depuis une idée. » (Vincent, 2026-11-21) ; « Aucun filtre actif par défaut. » (commentaire de Vincent, 2026-11-21)",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty"
+  ],
+  "from": "PR #1476, #1477, #1478 (validation page of 2026-11-21, versions 4 and 5)",
+  "head": "3c410586 c83b0295 53539611",
   "status": "validated by Vincent, 2026-11-21"
  }
 }

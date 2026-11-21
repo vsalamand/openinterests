@@ -57,7 +57,9 @@ DEFAULT = ({"metric": "oi", "order": "highest", "type": "All"},
 #: Changing view or changing a proposed view never touches « My columns »; every view shares the bar
 #: EXPLORE FIRST, « MY COLUMNS » LAST (Trade Ideas mandate §4.1, Vincent 2026-11-12: « un thème facultatif »)
 #: THE FLOWS' VIEW NAMED AS DATA'S QUESTION (lot 2, third review); its id kept, so a view saved as « flows » still opens
-VIEWS = (("explore", "Explore"), ("overview", "Overview"), ("pxoi", "Price × open interest"),
+#: OVERVIEW FIRST, THE VIEW THAT OPENS, EXPLORE NEXT, ONE GESTURE AWAY (Vincent, 2026-11-21, overall review point 2:
+#: « Oui, Explore à un geste et préférences conservées. »)
+VIEWS = (("overview", "Overview"), ("explore", "Explore"), ("pxoi", "Price × open interest"),
          ("flows", "Spot / perps pressure"),
          ("mine", "My columns"))
 VIEW_IDS = tuple(v for v, _ in VIEWS)
@@ -88,7 +90,11 @@ def _rc(words: str) -> dict:
 _PROPOSED = {
     #: EXPLORE (§4.1): the readings — the ideas now live in Strategies (Strategies mandate §6)
     "explore": (_rc("Spot buying, perps selling"), _rc("OI rising as price falls"), _rc("Heavy volume")),
-    "overview": ({"metric": "volume_x", "order": "highest"}, {"metric": "price_change", "order": "highest"},
+    #: OVERVIEW, THE REFERENCE LISTS' COLUMNS (Vincent, 2026-11-21: as Hyperliquid, Coinglass, CoinGecko list markets):
+    #: Price %; the dollars traded — Hyperliquid's own 24h figure, read every capture, never estimated; Rel. volume stays
+    #: in Explore, its tiny markets first until floors are agreed —; Open interest %; Funding, the lowest first (no
+    #: order by extremity: a column ranks highest or lowest)
+    "overview": ({"metric": "price_change", "order": "highest"}, {"metric": "volume_usd", "order": "highest"},
                  {"metric": "oi_change", "order": "highest"}, {"metric": "funding", "order": "lowest", "window": "%/yr"}),
     #: THE FOUR CASES SIDE BY SIDE, none put forward: ranked by Price %, its sign and Open interest %'s held
     "pxoi": tuple(_rc(r) for r in ("OI rising as price rises", "OI rising as price falls",
@@ -101,8 +107,12 @@ _PROPOSED = {
               _rc("Spot buying, perps selling"), _rc("Spot selling, perps buying")),
 }
 #: A PROFILE THAT NEVER KEPT A FILTER (§0quater.4, A3): 24h and « Volume Perps $ ≥ $1M » — changed and removed as any
-#: criterion; its removal kept like any save, never put back
-INITIAL_SCOPE = {"tf": "24h", "types": [], "where": [{"metric": "volume_usd", "op": "at_least", "v": ["1M"]}]}
+#: criterion; its removal kept like any save, never put back. EVERY TYPE (Vincent, 2026-11-21, on the validation page:
+#: « pas en crypto, il faut que ce soit sur tous les markets. […] ici on fait une app de trading d'assets digitaux, pas
+#: de crypto seulement »): « All », never « Crypto »
+#: NO FILTER ACTIVE (Vincent, 2026-11-21, on the validation page: « Aucun filtre actif par défaut. »): « Volume Perps $ ≥
+#: $1M » no longer set at the opening — offered, as every criterion, by its chip
+INITIAL_SCOPE = {"tf": "24h", "types": [], "where": []}
 TOP = 50
 MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME = 8, 4, 32
 #: MARKETS' GLOBAL FILTERS (cadrage `openinterests-reviews/50-markets-global-filters`, maquettes and D1 – D5 validated by
@@ -384,12 +394,15 @@ def crit_window(c: dict, tf: str = "24h") -> "str | None":
 
 def admit(f: dict, scope: "dict | None", *, cats_read: bool = True) -> str:
     """A MARKET AGAINST THE SCOPE: « in », « failed » (a type or a criterion read and not held decides), « unknown » (none
-    failed, one not read). A type is unknown when Hyperliquid did not class the market or when its categories were not
-    read at this capture (`cats_read`: then no type can be judged, a first-DEX market's default « Crypto » included)."""
+    failed, one not read). A type is unknown when the market has none (`category_of`): a builder DEX's market Hyperliquid
+    did not class, or whose categories were not read at this capture. CATEGORIES UNREAD (2026-11-21, the initial
+    « Crypto » — before, no type was judged and a visitor's opening emptied): a market of Hyperliquid's first DEX is
+    Crypto, the same rule as when the categories do not list it (`TYPES`), 179 of 179 first-DEX markets on 2026-11-21;
+    `cats_read` kept for the callers."""
     unknown = False
     types = (scope or {}).get("types") or []
     if types:
-        if not cats_read or not f.get("type"):
+        if not f.get("type"):
             unknown = True
         elif f["type"] not in types:
             return "failed"
@@ -588,9 +601,10 @@ PROPOSED = {k: tuple(clean_columns({"columns": list(v)})["columns"]) for k, v in
 
 
 def default() -> dict:
-    """A PROFILE THAT KEPT NOTHING: Explore (Trade Ideas mandate §4.1), « My columns » empty (`mine` False; `columns` the
-    former default set, kept for the callers that read one), the initial filter."""
-    return {"columns": [dict(c) for c in DEFAULT], "phone": 0, "mine": False, "view": "explore", "custom": {},
+    """A PROFILE THAT KEPT NOTHING, A VISITOR INCLUDED: Overview (Vincent, 2026-11-21: Explore one gesture away; formerly
+    Explore, Trade Ideas mandate §4.1), « My columns » empty (`mine` False; `columns` the former default set, kept for the
+    callers that read one), the initial filter. A profile that kept columns or a view opens on them (`load`)."""
+    return {"columns": [dict(c) for c in DEFAULT], "phone": 0, "mine": False, "view": "overview", "custom": {},
             "scope": json.loads(json.dumps(INITIAL_SCOPE))}
 
 
@@ -844,6 +858,21 @@ def value_text(metric: str, x, window: "str | None" = None) -> str:
     return ui.signed_pct(q, "0.01" if small else "0.1")
 
 
+#: THE BIG FIGURE SAYS WHAT IT MEASURES WHERE A % COULD BE READ AS THE PRICE (Vincent, 2026-11-21, overall review point
+#: 2: « l'unité figure dans chaque gros chiffre »; Explore's green « +25.5% » was the spot buyers' share): the measure's
+#: short word before it, as under a combined column (« OI +38.7% »); Price % the one bare %, Funding its unit after it
+FIGURE_WORD = {"oi_change": "OI", "volume_change": "Vol", "spot_volume_change": "Spot vol",
+               "spot_cvd_pct": "Spot CVD", "cvd_perps_pct": "Perps CVD"}
+
+
+def figure_text(metric: str, x, window: "str | None" = None) -> str:
+    """A COLUMN'S BIG FIGURE: « OI +12.5% », « Spot CVD +25.5% », « 8.8%/yr », « +5.0% » for the price, « 258× »."""
+    said = value_text(metric, x, window)
+    if metric == "funding":
+        return said + (window or "%/yr")[1:]
+    return f"{FIGURE_WORD[metric]} {said}" if metric in FIGURE_WORD else said
+
+
 def tone(metric: str, x) -> str:
     if metric in ("oi", "volume", "volume_usd", "volume_spot", "volume_x", *INDICATORS) or x is None or x == 0:
         return ""
@@ -918,10 +947,11 @@ UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6
 
 
 def tag(words: str) -> str:
-    """A MARKET'S STATE AS A TAG beside its name (« Long », « Short », « Pending »); a short's in red, a pending order's
+    """A MARKET'S STATE AS A TAG beside its name (« Long », « Short », « On the book »); a short's in red, an order's
     grey, as on Positions."""
     #: ONE PILL FOR A SIDE IN THE APP (Vincent, 2026-11-10: Markets' tag as Positions'): Positions' own
-    cls = {"Short": "pill side short", ui.PENDING: "pill tag opill"}.get(words, "pill side")
+    words = ui.said(words)
+    cls = {"Short": "pill side short"}.get(words, "pill side")
     return f'<span class="{cls}">{h(words)}</span>' if words else ""
 
 
@@ -950,7 +980,7 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
             f' data-net="{h(net)}" data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid"><div class="name">{ui.name(coin)}'
             f'{tag(state)}</div>{px}</div>'
             f'<div class="end"><div class="px cv{tone(m, as_shown(m, v, spec.get("window")))}">'
-            f'{h(value_text(m, v, spec.get("window")))}</div>'
+            f'{h(figure_text(m, v, spec.get("window")))}</div>'
             + (f'<div class="sub lv">{h(under)}</div>' if under else "") + f'</div></{tag_}>')
 
 
@@ -1046,6 +1076,12 @@ def PRICES_OF() -> str:
     return " · Mainnet prices" if network.two_networks() else ""
 
 
+#: ONE ASSET ON EVERY COLUMN (Vincent, 2026-11-21): the field beside the bar, read by the columns' script (`named`)
+ASSET_FIELD = ('<label class="gq"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/>'
+               '<path d="M16 16l4.5 4.5"/></svg><input id="oiq" type="search" placeholder="Asset" autocomplete="off" '
+               'spellcheck="false" aria-label="Show one asset in every column"></label>')
+
+
 def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0, phone: bool = False,
            here: "str | None" = None, net: str = "main", off=frozenset(), scope: "dict | None" = None,
            cats_read: bool = True, of: int = 0, at: "int | None" = None) -> str:
@@ -1136,7 +1172,7 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     from . import markets_filters
     head = (f'<div class="rhead gfh"><div class="gf{wait}" id="oifilters">'
             f'{markets_filters.bar(config.get("scope"), view=dict(VIEWS)[config.get("view") or "mine"])}</div>'
-            f'{when}</div>')
+            f'{ASSET_FIELD}{when}</div>')
     table = facts(capture, bases, extra, now_ms=now_ms)
     cats = categories_read(capture)
     #: THE ACTIVE VIEW'S COLUMNS (§1.5): « My columns » or a proposed view, each at its saved place — a column of
@@ -1293,7 +1329,7 @@ function title(s){return s.name||M[s.metric].name;}
 function nth(i){var n=0,k=0;C.columns.forEach(function(s,j){if(real(s)){n++;if(j<i)k++;}});
   return n>1?'<span class="nth">'+(k+1)+"/"+n+"</span>":"";}
 function lg(c){return '<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';}
-function tagOf(st){return st?'<span class="'+(st==="Short"?"pill side short":st==="Pending"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"";}
+function tagOf(st){if(st==="On the book")st="";return st?'<span class="'+(st==="Short"?"pill side short":st==="On the book"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"";}
 function level(f,s){var u=f.u[s.metric]||"",p=LP[s.metric];return u&&p&&s.window&&s.window!==p?u+" · "+p:u;}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
 function key(m,w,src){return m+"|"+(w||"")+(src&&src!==M[m].source?"|"+src:"");}
@@ -1312,7 +1348,7 @@ function status(f,s){var held=conds(s).map(function(c){var x=sv(f,key(c[0],c[1])
 //: a criterion on the scope's timeframe; Funding's unit its own
 function cwin(c,tf){return c.metric==="funding"?(c.unit||c.window||"%/yr"):tfw(c.metric,tf||"24h");}
 function admit(f,scope){var sc=scope||C.scope||{},u=false,ty=sc.types||[],wh=sc.where||[];
-  if(ty.length){if(D.nocats||!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
+  if(ty.length){if(!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
   for(var i=0;i<wh.length;i++){var c=wh[i],x=sv(f,key(c.metric,cwin(c,sc.tf),c.source));if(x==null){u=true;continue;}
     if(!holds(x,c.op,c.v))return "failed";}return u?"unknown":"in";}
 //: A COLUMN AT THE SCOPE'S TIMEFRAME, as `columns.effective` (D1): its window and its conditions' the timeframe's —
@@ -1329,8 +1365,15 @@ function effective(s){var tf=(C.scope||{}).tf||"24h",o=JSON.parse(JSON.stringify
 function unread(s){var q=s.reading&&D.aq[s.reading];if(!q)return 0;var e=effective(s),n=0;
   Object.keys(F).forEach(function(c){var f=F[c],a=admit(f);if(a==="failed")return;var st=status(f,e);
     if((st==="unknown"||(st==="in"&&a==="unknown"))&&(q!=="pressure"||(f.sp&&(!f.type||f.type==="Crypto"))))n++;});return n;}
+//: ONE ASSET ON EVERY COLUMN (Vincent, 2026-11-21: « un petit filtre aussi pour afficher un seul asset sur toutes les
+//: colonnes affichées »): a name typed in Markets' field (`#oiq`) keeps the markets it names — its exact name when one
+//: is, else those it begins — in every column, beyond the scope and a column's own filter: its value, if read
+var Q="";
+function named(c){if(!Q)return true;var n=c.toLowerCase(),b=n.split(":").pop();
+  var exact=Object.keys(F).some(function(x){var y=x.toLowerCase();return y===Q||y.split(":").pop()===Q;});
+  return exact?(n===Q||b===Q):(n.indexOf(Q)===0||b.indexOf(Q)===0);}
 function ranked(s){s=effective(s);var k=key(s.metric,s.window,s.source),sg=(s.order||"highest")==="highest"?-1:1,r=[];
-  Object.keys(F).forEach(function(c){if(admit(F[c])==="in"&&status(F[c],s)==="in")r.push(c);});
+  Object.keys(F).forEach(function(c){if(Q?named(c)&&F[c].v[k]!=null:admit(F[c])==="in"&&status(F[c],s)==="in")r.push(c);});
   r.sort(function(a,b){var d=sg*F[a].v[k]-sg*F[b].v[k];return d?d:(a<b?-1:a>b?1:0);});return r;}
 //: NO TIMEFRAME IN A HEADER, the bar's (Vincent, 2026-11-09): Funding's unit alone; a named column its metric under it
 function wword(s){if(s.reading)return null;var w=s.metric==="funding"?(s.window||"%/yr"):null;return s.name?(w?M[s.metric].name+" · "+w:M[s.metric].name):w;}
@@ -1342,9 +1385,11 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
   return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
    +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
-   +'<div class="mid"><div class="name">'+f.name+(st?'<span class="'+(st==="Short"?"pill side short":st==="Pending"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"")+"</div>"
-   +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(f.t[k])+"</div>"
+   +'<div class="mid"><div class="name">'+f.name+(st&&st!=="On the book"?'<span class="'+(st==="Short"?"pill side short":st==="On the book"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"")+"</div>"
+   +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(fig(s,f.t[k]))+"</div>"
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
+//: THE BIG FIGURE SAYS WHAT IT MEASURES (`columns.figure_text`): the measure's word before it, Funding's unit after it
+function fig(s,t){if(t==null)return t;if(s.metric==="funding")return t+(s.window||"%/yr").slice(1);var w=D.fw[s.metric];return w?w+" "+t:t;}
 //: A COMBINED COLUMN (§1.5): its rule in clear under its title, as `columns.rule_text`; under each value its first
 //: condition on another metric, as `columns.second`
 var SUMS={volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},SYMB={above:">",below:"<",at_least:"≥",at_most:"≤"};
@@ -1393,6 +1438,8 @@ function count(sc){var n=0;Object.keys(F).forEach(function(c){if(admit(F[c],sc)=
 function empty(){late();var Z=document.getElementById("oiempty");if(!Z)return;var sc=C.scope||{},on=(sc.types||[]).length||(sc.where||[]).length;
   var n=0,f=0;Object.keys(F).forEach(function(c){var a=admit(F[c]);if(a==="in")n++;else if(a==="failed")f++;});
   var html=D.stale||(on&&!n&&!f)?'<div class="ppill"><i></i>Data delayed</div>':on&&!n?'<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>':"";
+  //: A NAME TYPED (`named`, Codex on 036576e2): the markets it names, beyond the filters — none, its own words
+  if(Q&&!D.stale)html=Object.keys(F).some(named)?"":"<b>No market matches</b>";
   if(Z.innerHTML!==html)Z.innerHTML=html;Z.hidden=!html;}
 function late(){var L=document.getElementById("oilate");if(L)L.hidden=!D.stale;}
 var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;
@@ -1424,6 +1471,7 @@ function fresh(){fetch("/api/markets/columns",{cache:"no-store"}).then(function(
   adopt(j);N={};draw();if(window.oiFilters)window.oiFilters.draw();}).catch(function(){});}
 fresh();window.addEventListener("pageshow",function(e){if(e.persisted)fresh();});
 function setScope(sc,v){C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
+document.addEventListener("input",function(e){if(!e.target||e.target.id!=="oiq")return;Q=e.target.value.trim().toLowerCase();draw();});
 window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
   saving:function(){return saving();},setView:function(id){setView(id);},
   setScope:setScope,ctx:function(){return {M:M,F:F,D:D};}};
@@ -1683,7 +1731,7 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                       #: whose detail shows it (`readings.QUESTION_OF`), as the strategy's page groups its conditions
                       "fams": [{"id": q, "name": n, "metrics": [m for m in METRICS if _readings.QUESTION_OF.get(m) == q]}
                                for q, n in _readings.QUESTIONS],
-                      "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
+                      "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP, "fw": FIGURE_WORD,
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
                       "net": net, "off": sorted(off),
                       **({"nocats": True} if not cats_read and ((config or {}).get("scope") or {}).get("types") else {}),

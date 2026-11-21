@@ -49,11 +49,11 @@ def test_any_market_of_the_capture_has_its_page_and_no_other(tmp_path, sdk_types
 def test_the_origin_column_on_the_left_its_row_marked(tmp_path, sdk_types):
     from openinterests.research.momentum_breakout import columns
     s = scene(tmp_path)
-    #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): a profile that kept nothing opens on Explore, its first reading
-    #: (Strategies mandate §6: the ideas no longer in Markets)
+    #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): a profile that kept nothing opens on Overview, Price % first
+    #: (Vincent, 2026-11-21: Explore one gesture away)
     s.desk.asset_pane("avax", "0")                                   # the column ready, with the page
     left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
-    assert '<span class="ctn">Spot buying, perps selling</span>' in left
+    assert '<span class="ctn">Price %</span>' in left
     #: « MY COLUMNS » KEPT: its first column, the asset's row marked
     columns.save(s.root, {"columns": [dict(c) for c in columns.DEFAULT], "phone": 0}, at_ms=1)
     columns.save_scope(s.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
@@ -208,7 +208,10 @@ class Served:
                 if u.path == "/api/asset/view":
                     q = dict(x.split("=") for x in u.query.split("&") if x)
                     #: THE PAGE'S IDEAS ASKED WITH ITS VIEW (Strategies › Ideas mandate §5.2), as the desk's route
-                    asked = {"idea": q.get("idea") or None, "ideas": True, "listing": "list" in q} if "ideas" in q else {}
+                    #: THE IDEA THE PAGE WAS OPENED FROM, ITS FIRST VIEW'S TOO (Vincent, 2026-11-21)
+                    asked = {"idea": q.get("idea") or None}
+                    if "ideas" in q:
+                        asked.update(ideas=True, listing="list" in q)
                     return self._send(200, desk.asset_view(q.get("coin"), closed=q.get("closed"), trade=q.get("trade"),
                                                            **asked))
                 return super().do_GET()
@@ -544,11 +547,11 @@ def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_type
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
     #: NO « at fill » (Vincent, 2026-11-08: « ça ne sert à rien »)
-    assert panel.startswith("Long · order on the book Entry $10.200 Stop $10.000 Target $12.000 RR 9.0 "
+    assert panel.startswith("Long · Limit Entry $10.200 Stop $10.000 Target $12.000 RR 9.0 "
                             "Risk $50.00 Size 250 AVAX · $2,550 Leverage 10× isolated "
                             "Cancel order"), panel
     assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
-    assert '<span class="pill tag opill">Pending</span>' in page
+    assert 'opill">On the book' not in page                       # no word for an order resting (2026-11-21)
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
@@ -1352,7 +1355,7 @@ def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
     page = s.desk.asset_page("avax")
     orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
     #: THE ORDER HISTORY (§0decies, M5): Time, Type, Entry, Stop, Target, Size, Status
-    assert "Time Type Entry Stop Target Size Status" in orders and "Limit buy $10.200 $10.000 $12.000 250 AVAX Open" in orders
+    assert "Time Type Entry Stop Target Size Status" in orders and "Limit buy $10.200 $10.000 $12.000 250 AVAX" in orders and "On the book" not in orders
     assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
     [entry] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o.get("coin") == "AVAX"]
     s.tn.book.fill_part(entry["cloid"], D("125"), D("10.2"))
@@ -1360,7 +1363,7 @@ def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
         s.tn.cycle()
     page = s.desk.asset_page("avax")
     orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
-    assert "Limit buy $10.200 $10.000 $12.000 250 AVAX Open · 125 filled" in orders, orders
+    assert "Limit buy $10.200 $10.000 $12.000 250 AVAX 125 filled" in orders, orders
     assert '<button type="button" data-tab="Position" class="on">' in page
     s.fill_at("10.2")
     page = s.desk.asset_page("avax")

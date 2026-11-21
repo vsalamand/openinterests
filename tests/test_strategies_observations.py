@@ -48,10 +48,14 @@ def _register(root) -> bytes:
 
 def test_every_act_of_another_account_leaves_the_register_byte_for_byte(root):
     before = _register(root)
+    from openinterests.research import ideas
+    (root / ideas.DIR).mkdir(parents=True, exist_ok=True)
+    (root / ideas.DIR / ideas.PRODUCED).write_text("[]")         # the ledger begun before this account's acts
     with af.serving(B):
         store.observe(root, "b-simple", now=NOW)
         assert "b-simple" in store.observed(root) and store.observation(root, "b-simple")["version"] == 1
-        assert library.history(root, "b-simple")["served"]
+        #: IN SERVICE IS NO HISTORY (Delete said without ambiguity, 2026-11-21): only an idea produced, or a trade
+        assert library.history(root, "b-simple") == {"ideas": 0, "trades": 0, "produced": False}
         store.unobserve(root, "b-simple", now=NOW)
         assert "b-simple" not in store.observed(root)
         store.observe(root, "b-simple", now=NOW)

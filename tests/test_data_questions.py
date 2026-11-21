@@ -683,7 +683,7 @@ def test_an_answer_column_sorted_stays_the_answer_and_changed_takes_its_rule():
     assert columns.not_read(t, sorted_, columns.ranked(t, sorted_)[1]) == 1                  # BTC: its multiple unread
     three = dict(heavy, where=[dict(heavy["where"][0], v=["3"])])
     got = columns.clean_columns({"columns": [three]})["columns"][0]
-    assert "reading" not in got and got["name"] == "Volume × ≥ 3×" == columns.rule_text(got)
+    assert "reading" not in got and got["name"] == "Rel. volume ≥ 3×" == columns.rule_text(got)
     #: THE SCRIPT THE SAME: the order no longer drops the reading, a change gives the rule as title
     assert '(s.order||"highest")!==want.order' not in columns.SCRIPT and "if(s.name===was)" in columns.SCRIPT
 
