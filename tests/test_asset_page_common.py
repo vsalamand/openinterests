@@ -112,6 +112,7 @@ def test_a_visitor_s_markets_column_reads_testnet_s_listing_through_the_pages_sh
     monkeypatch.setattr(network, "shown", lambda *_a, **_k: "Testnet")
     real, seen = svc._reader, []
     monkeypatch.setattr(svc, "_reader", lambda body: (seen.append(body["type"]), real(body))[1])
+    svc._testnet_seen.clear()                   # the scene's own read forgotten: the column reads it (15 s fresh since)
     for _ in range(5):
         assert _call(s.port, "GET", f"{W.PANE_PATH}?coin=avax&from=0")[0] == 200
     assert 1 <= seen.count("metaAndAssetCtxs") <= 1
