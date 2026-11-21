@@ -418,14 +418,19 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         #: OWN ORDER ONLY (Codex adversarial review of bd5fdd70; Vincent, 2026-11-21: « n'adopte pas silencieusement
         #: l'ancien plan pour cette nouvelle position »): a position held, its answer unread, is the limit's when its order
         #: says so (`f["ours"]`, `relay._attribute`) — never a position opened elsewhere meanwhile
-        if c["entry"] in ours or (got[0]["outcome"] == ACCEPTED if got else got is None and f.get("ours")):
+        if c["entry"] in ours or (got[0]["outcome"] == ACCEPTED if got else
+                                  got is None and f.get("ours") and protects(seq, f)):
             return None, None if c["target"] in ours or (got and got[1]["outcome"] == ACCEPTED) else NO_TARGET
         return _undo(dict(seq, placed=sorted(set(seq["placed"]) | ({c["target"]} & ours))), NOT_PLACED)
     if step == ENTRY:
         #: THE POSITION DECIDES, read after the answer (or past the expiry): open BY ITS ORDER — its answer accepted, else
-        #: its order filled (`f["ours"]`) —, it is protected — placed; a position opened elsewhere is not its own
+        #: its order filled (`f["ours"]`) —, it is protected — placed; a position opened elsewhere is not its own, NOR ONE
+        #: ON THE OTHER SIDE (Codex adversarial re-pass on 4525f251: filled, closed, a short opened elsewhere since):
+        #: what it placed removed, its plan never that position's — « Not placed », its order having filled
         own = got[0]["outcome"] == ACCEPTED if got else got is None and f.get("ours")
-        return (None, None) if f["position"] and own else _undo(seq, NOT_FILLED)
+        if f["position"] and own:
+            return (None, None) if protects(seq, f) else _undo(seq, NOT_PLACED)
+        return _undo(seq, NOT_FILLED)
     if step == MODIFY:
         if seq.get("order") and f["position"]:
             return _filled(seq, f), None

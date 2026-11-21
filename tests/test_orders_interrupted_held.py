@@ -206,3 +206,23 @@ def test_an_ioc_answered_unfilled_while_a_position_opened_elsewhere_is_not_its_o
     status, out = run(s, "enter")
     assert (status, out["say"]) == (200, "Not filled") and own(s).opened("AVAX") is None
     assert [o["c"] for o in s.hl_.resting.values()] == [stop]
+
+
+@pytest.mark.parametrize("kind", ("market", "limit"))
+def test_its_order_filled_then_a_position_on_the_other_side_is_never_its_own(s, kind):
+    """Codex adversarial re-pass on 4525f251: its answer lost, its order filled — then closed and a short opened
+    elsewhere before its recovery. Its order says « filled », the position held is not its plan's: nothing written."""
+    if kind == "limit":
+        _limit(s)
+        s.hl_.fill_gtc = D("1.5")
+    gid = "e" * 32
+    step(s, "enter", gid=gid), step(s, "enter", gid=gid)
+    s.hl_.lose = {"order"}
+    assert step(s, "enter", gid=gid)[1]["wait"] > 0
+    assert s.hl_.position == D("1.5")
+    s.hl_.lose, s.hl_.position, s.hl_.entry = set(), D("-2"), D("10.5")     # closed, a short opened elsewhere
+    s.clock_.t += 27
+    status, out = run(s, "enter", gid=gid)
+    assert status == 200 and out["done"] and out["say"] not in SQ.PLACED
+    assert own(s).opened("AVAX") is None and own(s).sequence() is None
+    assert all(o["tpsl"] != "sl" or o["b"] for o in s.hl_.resting.values())    # a long's stop never left over a short
