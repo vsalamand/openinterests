@@ -173,3 +173,14 @@ def test_the_capture_tool_opens_markets_at_its_address():
     m = u.module_from_spec(spec)
     spec.loader.exec_module(m)
     assert {path for name, path, _ in m.LIVE if name.startswith("markets")} == {"markets/"}
+
+
+@pytest.mark.parametrize("path, canonical", (("/asset/BTC/", "/asset/btc/"), ("/asset/Btc", "/asset/btc/"),
+                                             ("/asset/xyz:nvda/", "/asset/xyz-nvda/"),
+                                             ("/asset/XYZ:NVDA/?from=ideas", "/asset/xyz-nvda/?from=ideas")))
+def test_an_asset_s_address_in_another_spelling_leads_to_its_page(server, path, canonical):
+    """The whole-product review of 2026-11-21: `/asset/BTC/` or `/asset/xyz:nvda/` answered 401 with the Connect window
+    of an account's page — never the asset. Its canonical address (`ui.slug`: lower case, a builder's market « xyz-nvda »)
+    by a permanent redirect, its query kept."""
+    status, location, _body, _ = _get(server, path)
+    assert (status, location) == (301, canonical)

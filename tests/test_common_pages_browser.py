@@ -611,3 +611,25 @@ def test_library_s_swap_keeps_the_owner_s_rows_while_the_editor_is_down(tmp_path
     p.wait_for_function("[].some.call(document.querySelectorAll('.slnone'),function(e){return / $/.test(e.dataset.none);})",
                         timeout=8000)
     assert p.query_selector('.slib[data-list="library"] .slr[data-sid="zz-own"]')
+
+
+@pytest.mark.parametrize("width", [1280, 400])
+def test_a_visitor_s_ideas_are_all_the_published_strategies_never_an_empty_page(tmp_path, browser, width):
+    """Beta Mainnet mandate, amendment 3.2 §1 (ratified): « Strategies › Ideas reste à un geste dans la navigation, « All »
+    par défaut pour un visiteur, « Followed » pour un compte ». The whole-product review of 2026-11-21 found a visitor's
+    Ideas always « You follow no strategy », while the same visitor saw a live idea on BTC's page."""
+    s = Scene(tmp_path)
+    s.answer = (401, {"say": "Not signed in."})
+    p = s.open(browser, path="watchlist/", width=width, watch=False)
+    _filled(p)
+    shown = p.evaluate("[].filter.call(document.querySelectorAll('#sideas .irow'), function (r) { return !r.hidden; }).length")
+    assert shown > 0, "a visitor's Ideas list is empty"
+    assert p.is_hidden('#sideas [data-state="none"]')
+    assert p.evaluate("[].map.call(document.querySelectorAll('#sideas [data-said]'), function (e) { return e.textContent; })") \
+        == ["All", "All"]
+    #: AN ACCOUNT KEEPS « Followed », its own follows only
+    s.answer = (200, PART)
+    q = s.open(browser, path="watchlist/", width=width, watch=False)
+    _filled(q)
+    assert set(q.evaluate("[].map.call(document.querySelectorAll('#sideas [data-said]'), function (e) { return e.textContent; })")) \
+        == {"Followed"}

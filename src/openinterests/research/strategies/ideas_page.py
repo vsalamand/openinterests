@@ -237,7 +237,11 @@ CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6
 JS = r"""(function(){
 var R=document.getElementById("sideas");if(!R)return;
 function data(){try{return JSON.parse(document.getElementById("sidata").textContent);}catch(e){return {strategies:[],followed:[],off:[]};}}
-var SIDES=["long","short"],D=data(),F={long:[],short:[]},URLF=false,TAB=null,P=null,PS=null,SC=null;
+var SIDES=["long","short"],D=data(),F={long:[],short:[]},URLF=false,TAB=null,P=null,PS=null,SC=null,VISITOR=false;
+//: A VISITOR'S IDEAS ARE EVERY PUBLISHED STRATEGY'S, « All » (beta Mainnet mandate, amendment 3.2 §1: « « All » par
+//: défaut pour un visiteur, « Followed » pour un compte »; the whole-product review of 2026-11-21: a visitor's Ideas
+//: always said « You follow no strategy »): set once its part says no session, kept through the minute's versions
+function seen(){if(VISITOR)D.followed=(D.published||[]).slice();}
 //: A COMMON PAGE WAITS FOR ITS ACCOUNT'S PART (plan A3, lot 2, `ui.LIVE_JS`): nothing filtered, no tab chosen, before it
 var WAIT=document.documentElement.getAttribute("data-oi-part")==="wait",COMMON=WAIT;
 //: ON A COMMON PAGE THE FOLLOWS ARE THE PART'S ALONE (Codex on 0f8a8f43): never the editor's, maybe another account's
@@ -270,7 +274,7 @@ function admitted(d){var c=choice(d),of=c.length?c:D.followed;return known().fil
 function offered(d){var c=choice(d);return D.strategies.filter(function(s){return s.d===d&&(D.followed.indexOf(s.id)>=0||c.indexOf(s.id)>=0);});}
 function count(side,id){var n=0;[].forEach.call(R.querySelectorAll('.icol[data-side="'+side+'"] .irow'),function(r){if(r.dataset.s===id)n++;});return n;}
 function said(side){var c=choice(side),pick=D.strategies.filter(function(s){return c.indexOf(s.id)>=0;});
-  return !pick.length?"Followed":pick.length===1?pick[0].name:pick.length+" strategies";}
+  return !pick.length?(VISITOR?"All":"Followed"):pick.length===1?pick[0].name:pick.length+" strategies";}
 function apply(){var none=!choice("long").length&&!choice("short").length&&!D.followed.length,shown={};
   SIDES.forEach(function(side){var c=R.querySelector('.icol[data-side="'+side+'"]');if(!c)return;var in_=admitted(side);
     var rs=c.querySelectorAll(".irow"),n=0;[].forEach.call(rs,function(r){var on=in_.indexOf(r.dataset.s)>=0;r.hidden=!on;if(on)n++;});
@@ -303,7 +307,7 @@ function shut(){if(P){P.remove();P=null;PS=null;}if(SC){SC.remove();SC=null;}}
 function menu(side){var a=R.querySelector('.icol[data-side="'+side+'"] [data-f]'),c=choice(side),all=!c.length,fresh=!P;PS=side;
   var list=offered(side),total=0;D.followed.forEach(function(x){total+=count(side,x);});
   var html='<div class="ph3">'+(side==="long"?"Long":"Short")+' · strategies</div><div class="plist gck">'
-    +'<button type="button" data-st="" class="'+(all?"on":"")+'">All followed<span class="n">'+total
+    +'<button type="button" data-st="" class="'+(all?"on":"")+'">'+(VISITOR?"All":"All followed")+'<span class="n">'+total
     +'</span><span class="ck">'+(all?"✓":"")+"</span></button>"+list.map(function(s){var on=c.indexOf(s.id)>=0;
     return '<button type="button" data-st="'+esc(s.id)+'" class="'+(on?"on":"")+'">'+esc(s.name)+'<span class="n">'+count(side,s.id)
       +'</span><span class="ck">'+(on?"✓":"")+"</span></button>";}).join("")+"</div>";
@@ -337,12 +341,13 @@ function own(p,root){var t=(p.ideas||{}).taken||[],st=(p.markets||{}).states||{}
 //: ALWAYS FROM THE COMMON VERSION LAST SERVED (`SRC`), never from the page as an earlier part left it
 var SRC=R.innerHTML;
 window.oiOwnPart={fill:function(p){if(p){var n=document.createElement("div"),e=R.querySelector(".iend[open]");n.innerHTML=SRC;own(p,n);
-    R.innerHTML=n.innerHTML;if(e&&R.querySelector(".iend"))R.querySelector(".iend").open=true;D=data();}WAIT=false;apply();},
+    R.innerHTML=n.innerHTML;if(e&&R.querySelector(".iend"))R.querySelector(".iend").open=true;D=data();}
+  else{VISITOR=true;seen();}WAIT=false;apply();},
   swap:function(p,nw){var n=nw.querySelector("#sideas");if(n){SRC=n.innerHTML;if(p)own(p,n);}}};
 //: THE MINUTE IN PLACE (`ui.LIVE_JS`, `again`): the columns and their data swapped — the follows the server renders now
 //: included —, the filters, the tab, the scroll kept
 window.oiInPlace=function(nw){var n=nw.querySelector("#sideas");if(!n)return false;var e=R.querySelector(".iend[open]");
-  R.innerHTML=n.innerHTML;if(e&&R.querySelector(".iend"))R.querySelector(".iend").open=true;D=data();var c=nw.querySelector(".icap"),m=document.querySelector(".icap");
+  R.innerHTML=n.innerHTML;if(e&&R.querySelector(".iend"))R.querySelector(".iend").open=true;D=data();seen();var c=nw.querySelector(".icap"),m=document.querySelector(".icap");
   if(c&&m)m.innerHTML=c.innerHTML;apply();if(window.oiTimes)window.oiTimes();return true;};
 if(!WAIT)apply();})();"""
 
