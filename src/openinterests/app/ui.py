@@ -49,8 +49,10 @@ FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;60
          "&display=swap")
 
 
-#: AN ORDER RESTING WITHOUT A POSITION, ITS ONE WORD (Vincent, 2026-11-10): Markets' tag, the asset's header, Positions
-PENDING = "Pending"
+#: AN ORDER RESTING ON THE BOOK, ITS ONE WORD EVERYWHERE (decision 6, Vincent, 2026-11-21: « Oui » — it said « Pending »
+#: in the header and Markets, « Open » in Orders, « Resting » in Portfolio): Markets' tag, the asset's header and card,
+#: its Orders tab, Portfolio's rows
+ON_BOOK = "On the book"
 
 def h(x) -> str:
     return escape(str(x), quote=True)
@@ -1729,13 +1731,13 @@ def market_states(fiches, *, held=None) -> "tuple[dict, dict]":
     for f in fiches:
         coin = f["instrument"]
         #: LONG OR SHORT FROM THE FIRST FILL (Vincent, 2026-11-03, manual trade mandate §0septies.4: #323, partly
-        #: filled, said « Limit »); « PENDING » for an order resting without a position (Vincent, 2026-11-10: « juste
+        #: filled, said « Limit »); « On the book » for an order resting without a position (Vincent, 2026-11-10: « juste
         #: Pending pour être plus court », Markets as Positions), never at Approve
         if is_open(f) or f.get("limit_order") and f.get("prepared_state") == "partly":
             words[coin] = "Short" if is_short(f) else "Long"
             hrefs[coin] = page_href(f)
         elif f.get("limit_order") and f.get("prepared_state") == "resting" and coin not in words:
-            words[coin], hrefs[coin] = PENDING, page_href(f)
+            words[coin], hrefs[coin] = ON_BOOK, page_href(f)
     for coin, p in (held or {}).items():
         if coin not in words:
             words[coin] = "Short" if D(str(p["size"])) < 0 else "Long"

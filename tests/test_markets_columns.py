@@ -241,7 +241,7 @@ def test_market_states_say_a_position_or_a_limit_never_a_preparation():
     plan = {"instrument": "ENA", "status": "active", "direction": "long", "approval": {"number": 8},
             "execution": {"state": "not entered"}, "limit_order": {"kind": "limit", "price": "0.6"}}
     assert "ENA" not in ui.market_states([plan])[0]
-    assert ui.market_states([dict(plan, prepared_state="resting")])[0]["ENA"] == "Pending"
+    assert ui.market_states([dict(plan, prepared_state="resting")])[0]["ENA"] == "On the book"
 
 
 def test_markets_is_the_columns_wide_without_a_plan_a_scan_or_watching():

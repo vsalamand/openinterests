@@ -69,7 +69,7 @@ def test_one_press_then_the_order_on_the_book_without_reloading(tmp_path, sdk_ty
     s.tn.cycle(dt=2)
     s.tn.cycle()
     #: the page follows by itself: the order resting in the block, its count beside the Orders tab
-    p.wait_for_selector('#oiprep .sumh:has-text("order on the book")', timeout=20000)
+    p.wait_for_selector('#oiprep .sumh:has-text("Long · on the book")', timeout=20000)
     p.wait_for_selector('.btabs [data-tab="Orders"] .tc', timeout=20000)
     assert p.evaluate("window.oiSamePage") == 1
     srv.server.shutdown()
@@ -196,7 +196,7 @@ def test_on_a_phone_the_bottom_button_follows_the_trade_from_review_to_a_new_pre
     p.wait_for_selector('#oiprep [data-go="place"]', state="detached")
     s.tn.cycle(dt=2)
     s.tn.cycle()
-    p.wait_for_selector('#oiprep .sumh:has-text("order on the book")', timeout=20000)
+    p.wait_for_selector('#oiprep .sumh:has-text("Long · on the book")', timeout=20000)
     no_dock()
     s.fill_at("10.2")
     p.wait_for_selector('#oiprep [data-go="close"]', timeout=20000)     # the position

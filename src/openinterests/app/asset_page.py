@@ -85,17 +85,17 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
 
 
 def pill(side: "str | None") -> str:
-    """THE HEADER'S WORD WHILE A TRADE HOLDS THE ASSET: « Pending », « Long », « Short »; nothing without one."""
-    return (f'<span class="pill {"tag opill" if side == ui.PENDING else "side short" if side == "Short" else "side"}">{h(side)}</span>'
+    """THE HEADER'S WORD WHILE A TRADE HOLDS THE ASSET: « On the book », « Long », « Short »; nothing without one."""
+    return (f'<span class="pill {"tag opill" if side == ui.ON_BOOK else "side short" if side == "Short" else "side"}">{h(side)}</span>'
             if side else "")
 
 
 def side_of(word: "str | None", state: dict) -> "str | None":
-    """THE HEADER'S WORD (§0septies.4; Vincent, 2026-11-10): an order without a position « Pending », as Markets says it;
+    """THE HEADER'S WORD (§0septies.4; Vincent, 2026-11-10): an order without a position « On the book », as Markets says it;
     what Markets says of the market (`word`), else the asset's own trade's side."""
     #: A SIGNED ACCOUNT'S BLOCK READ NOW SAYS IT ALONE (scene S-A rehearsal, 2026-11-19): never Markets' word of a minute ago
     word = None if state.get("signed") else word
-    return (ui.PENDING if word == ui.PENDING or (state.get("panel") == "prepared" and not state.get("is_strategy"))
+    return (ui.ON_BOOK if word == ui.ON_BOOK or (state.get("panel") == "prepared" and not state.get("is_strategy"))
             else word if word in ("Long", "Short")
             else _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
 
@@ -995,6 +995,12 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     #: THE LEVERAGE HYPERLIQUID HOLDS (§0octies), never the preparation's; not read, the placeholder
     out += _hr("Leverage", h(f'{b["leverage"]}× {"cross" if b.get("cross") else "isolated"}') if b.get("leverage")
                else ui.skeleton("span"))
+    #: ITS LIQUIDATION, READ ONLY, AT EVERY WIDTH (decision 6, Vincent, 2026-11-21: « Oui »): Hyperliquid's
+    #: `liquidationPx` as the position is read — « — » when it states none; Hyperliquid not read (no leverage read with
+    #: it), loading, as the Position tab (`position_tab`)
+    liq = hd.get("liq")
+    out += _hr("Liq. price", (h(ui.price_text(D(str(liq)))) if liq is not None else DASH) if b.get("leverage")
+               else ui.skeleton("span"))
     if part:
         rest, px = D(part["rest"]), D(part["px"])
         extra = f" · +{_usd(rest * abs(px - stop))} risk" if stop is not None else ""
@@ -1104,7 +1110,7 @@ def side_summary(state: dict) -> str:
     plan = h(state.get("plan_id") or "")
     out, acts, last = "", [], ""
     if panel == "prepared" and not state.get("is_strategy"):
-        title = f"{side} · order on the book"
+        title = f"{side} · on the book"
         out, last = _block_on_book(state)
     elif panel == "filled" and state.get("held") and not state.get("is_strategy"):
         partial = state["held"].get("partial")
@@ -1516,7 +1522,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
         net = "main"
     centre = centre_table(capture, bases, extra, table, now_ms)
     f = centre.get(coin)
-    #: AN ORDER WITHOUT A POSITION IS « Pending » (§0septies.4; Vincent, 2026-11-10), in the header as in Markets
+    #: AN ORDER WITHOUT A POSITION IS « On the book » (decision 6, 2026-11-21), in the header as in Markets
     side = side_of(states.get(coin), state)
     p = chart_payload(coin, state, candles, now_ms=now_ms, net=net)
     #: THE ASSET'S IDEAS (Trade Ideas mandate §5.1): above the trade block; the one the user came by open — on the chart,

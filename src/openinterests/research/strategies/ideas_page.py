@@ -40,7 +40,7 @@ def reason(idea: dict) -> str:
 
 
 def _states(root) -> dict:
-    """What Markets says each market holds (« Long », « Short », « Pending »), as the minute's render wrote it."""
+    """What Markets says each market holds (« Long », « Short », « On the book »), as the minute's render wrote it."""
     from openinterests.account.files import MARKET_STATES, mine, nobody, signs
     if nobody():                                        # nobody's page: none (plan A3, lot 2)
         return {}
@@ -327,7 +327,7 @@ fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r
 //: THE ACCOUNT'S PART PUT IN PLACE (plan A3, lot 2): its taken ideas out of the lists, Markets' words as tags, its follows
 //: among the published strategies — on the page's columns at once (new rows: nothing moves), and on each of the minute's
 //: new versions before they are shown (`swap`, called by `ui.LIVE_JS`'s `oiInPlace`)
-function tagOf(w){return '<span class="'+({Short:"pill side short",Pending:"pill tag opill"}[w]||"pill side")+'">'+esc(w)+"</span>";}
+function tagOf(w){return '<span class="'+({Short:"pill side short","On the book":"pill tag opill"}[w]||"pill side")+'">'+esc(w)+"</span>";}
 function own(p,root){var t=(p.ideas||{}).taken||[],st=(p.markets||{}).states||{},s=root.querySelector("#sidata");
   [].forEach.call(root.querySelectorAll(".irow[data-idea],.erow[data-idea]"),function(r){if(t.indexOf(r.dataset.idea)>=0)r.remove();});
   [].forEach.call(root.querySelectorAll(".irow"),function(r){var w=st[r.dataset.coin],n=r.querySelector(".inm");if(w&&n)n.insertAdjacentHTML("beforeend",tagOf(w));});

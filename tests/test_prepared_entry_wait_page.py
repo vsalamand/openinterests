@@ -237,7 +237,7 @@ def test_positions_lists_a_prepared_entry_under_orders_its_risk_if_filled_its_ma
     assert "1 pending order" in html and f"{o['qty'].normalize():f} COINA · Market $3.5333" in html
     assert '<div class="fig osz">Waiting</div>' in html and f'href="{ui.wait_href(s.w["id"])}"' in html
     #: ITS SIDE AND « PENDING » (Vincent, 2026-11-10: « juste Pending pour être plus court »), as a position's tag
-    assert '<span class="pill side">Long</span><span class="pill tag opill">Pending</span>' in html
+    assert '<span class="pill side">Long</span><span class="pill tag opill">On the book</span>' in html
     risk = trades.orders_at_stops(orders)
     assert risk == o["qty"] * (D("3.18") - o["px"]) < 0                               # kept for the decision's cover
 
@@ -267,7 +267,7 @@ def test_positions_says_an_order_resting_with_its_size_price_and_margin_held(tmp
     [o] = orders
     assert o["state"] == "resting"
     assert f"{D(str(line['quantity'])).normalize():f} COINA · Limit $3.3000" in html
-    assert '<div class="fig osz">Resting</div>' in html
+    assert '<div class="fig osz">On the book</div>' in html
 
 
 def test_an_unauthorised_wait_and_a_cancelled_one_are_no_order(tmp_path, sdk_types):

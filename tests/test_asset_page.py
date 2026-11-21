@@ -547,7 +547,7 @@ def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_type
                             "Risk $50.00 Size 250 AVAX · $2,550 Leverage 10× isolated "
                             "Cancel order"), panel
     assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
-    assert '<span class="pill tag opill">Pending</span>' in page
+    assert '<span class="pill tag opill">On the book</span>' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
@@ -1351,7 +1351,7 @@ def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
     page = s.desk.asset_page("avax")
     orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
     #: THE ORDER HISTORY (§0decies, M5): Time, Type, Entry, Stop, Target, Size, Status
-    assert "Time Type Entry Stop Target Size Status" in orders and "Limit buy $10.200 $10.000 $12.000 250 AVAX Open" in orders
+    assert "Time Type Entry Stop Target Size Status" in orders and "Limit buy $10.200 $10.000 $12.000 250 AVAX On the book" in orders
     assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
     [entry] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o.get("coin") == "AVAX"]
     s.tn.book.fill_part(entry["cloid"], D("125"), D("10.2"))
@@ -1359,7 +1359,7 @@ def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
         s.tn.cycle()
     page = s.desk.asset_page("avax")
     orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
-    assert "Limit buy $10.200 $10.000 $12.000 250 AVAX Open · 125 filled" in orders, orders
+    assert "Limit buy $10.200 $10.000 $12.000 250 AVAX On the book · 125 filled" in orders, orders
     assert '<button type="button" data-tab="Position" class="on">' in page
     s.fill_at("10.2")
     page = s.desk.asset_page("avax")

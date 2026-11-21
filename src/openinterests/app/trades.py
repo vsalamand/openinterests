@@ -386,8 +386,8 @@ def orders_section(orders, now_ms: int) -> str:
         #: WHAT IS AWAITED (the four journeys' review, 2026-10-29): a wait its trigger, a limit from Confirm its placing
         what = {prepared.PREPARED: f"Waiting · {how}{after}" if w else f"Being placed · {how}",
                 prepared.SENDING: f"Sending · {how}",
-                prepared.RESTING: f"Resting · {how} · {q(o['qty'])} {ui.short(coin)}{held}",
-                prepared.PARTLY: f"Resting · {how} · {q(o['qty'] - o['filled'])} of {q(o['qty'])} left{held}"}[o["state"]]
+                prepared.RESTING: f"{ui.ON_BOOK} · {how} · {q(o['qty'])} {ui.short(coin)}{held}",
+                prepared.PARTLY: f"{ui.ON_BOOK} · {how} · {q(o['qty'] - o['filled'])} of {q(o['qty'])} left{held}"}[o["state"]]
         until = f" · until {trade_view.until_text(o['until_ms'], now_ms)}" if o["until_ms"] else ""
         href = ui.page_href(f)
         rows.append(f'<a class="row" href="{h(href)}" data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid">'
@@ -583,7 +583,7 @@ def orders_section(orders, marks=None) -> str:
         side = "sell" if ui.is_short(f) else "buy"
         limit = bool(f.get("limit_order") or w.get("order"))
         state = {prepared.PREPARED: "Waiting" if w else "Being placed", prepared.SENDING: "Sending",
-                 prepared.RESTING: "Resting", prepared.PARTLY: "Partly filled"}[o["state"]]
+                 prepared.RESTING: ui.ON_BOOK, prepared.PARTLY: "Partly filled"}[o["state"]]
         left = o["qty"] - o["filled"]
         how = f"{'Limit' if limit else 'Market'} {price_text(o['px'])}"
         tp, sl = (D(str(f["target"]["price"])) if f.get("target") else None), D(str(f["initial_stop"]))
@@ -592,9 +592,9 @@ def orders_section(orders, marks=None) -> str:
                 + _cell(_px(o["px"]), h(f"{'limit' if limit else 'market'} {side}".capitalize()))
                 + _tpsl_cell(tp, sl) + _cell(_usd(left * abs(o["px"] - sl)))
                 + _cell(h(state)))
-        #: ITS SIDE AND « PENDING » (Vincent, 2026-11-10: « Long ou Short + Pending », « juste Pending pour être plus
-        #: court »), as a position's — the word Markets' tag says
-        rows.append(_row(coin, href=ui.page_href(f), pill=ui.side_pill(f) + f'<span class="pill tag opill">{ui.PENDING}</span>',
+        #: ITS SIDE AND ITS STATE'S ONE WORD (Vincent, 2026-11-10: « Long ou Short + Pending »; the word « On the book »
+        #: since decision 6, 2026-11-21), as a position's — the word Markets' tag says
+        rows.append(_row(coin, href=ui.page_href(f), pill=ui.side_pill(f) + f'<span class="pill tag opill">{ui.ON_BOOK}</span>',
                          lines=f'<div class="sub">{h(_qty(left))} {h(ui.short(coin))} · {h(how)}</div>',
                          value=f'<div class="px">{_usd(left * o["px"])}</div>', fig=f'<div class="fig osz">{h(state)}</div>',
                          cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"',
@@ -610,12 +610,12 @@ def orders_section(orders, marks=None) -> str:
 def _elsewhere(o: dict) -> str:
     """AN ORDER THE APP DID NOT PLACE (Vincent, 2026-11-19: « tous les ordres ouverts du compte, y compris ceux passés sur
     Hyperliquid »), as Hyperliquid states it: its side and « Not managed », the label of a position opened elsewhere
-    (Vincent, 2026-11-10); its size, kind and price, its value; no stop, Target nor risk of ours; « Resting », or
+    (Vincent, 2026-11-10); its size, kind and price, its value; no stop, Target nor risk of ours; « On the book », or
     « Partly filled » once part of it filled. Touched, the asset's page — no gesture of ours on it."""
     coin, buy = o["coin"], o.get("side") == "B"
     px = D(str(o["triggerPx"] if o.get("isTrigger") else o["limitPx"]))
     left, kind = D(str(o["sz"])), str(o.get("orderType") or "Limit")
-    state = "Partly filled" if left < D(str(o.get("origSz") or left)) else "Resting"
+    state = "Partly filled" if left < D(str(o.get("origSz") or left)) else ui.ON_BOOK
     cols = (_cell(_usd(left * px)) + _cell(_px(px), h(f"{kind} {'buy' if buy else 'sell'}".capitalize()))
             + _cell("—") + _cell("—") + _cell(h(state)))
     return _row(coin, href=ui.asset_href(coin), pill=_side(not buy) + '<span class="pill tag opill">Not managed</span>',

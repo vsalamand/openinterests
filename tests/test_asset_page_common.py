@@ -32,7 +32,7 @@ def served(tmp_path, monkeypatch, sdk_types):
         s.tn.cycle(dt=2)
         s.tn.cycle()
         (af.mine(s.root)).mkdir(parents=True, exist_ok=True)
-        (af.mine(s.root) / af.MARKET_STATES).write_text(json.dumps({"words": {"AVAX": "Pending"}, "hrefs": {}}))
+        (af.mine(s.root) / af.MARKET_STATES).write_text(json.dumps({"words": {"AVAX": "On the book"}, "hrefs": {}}))
     s.plan = st["plan_id"]
     s.cookies = _sessions(tmp_path, monkeypatch)
     s.desk.signin = TableSignIn(ORIGIN)
@@ -50,7 +50,7 @@ def test_the_asset_page_is_the_same_bytes_for_a_b_and_nobody_and_holds_nothing_o
     assert {who: status for who, (status, _) in got.items()} == {"A": 200, "B": 200, None: 200}
     assert got["A"][1] == got["B"][1] == got[None][1]
     page = got[None][1]
-    for mark in (A, A.lower(), profile.short_address(A), B, B.lower(), s.plan, 'data-plan="', ">Pending<", 'class="tc"'):
+    for mark in (A, A.lower(), profile.short_address(A), B, B.lower(), s.plan, 'data-plan="', ">On the book<", 'class="tc"'):
         assert mark not in page, mark
     #: ITS CHIP'S PLACE, ITS TICKET, TABS AND IDEAS BLURRED AND INERT, ITS MARKETS COLUMN READ APART
     assert '<html lang="en" data-oi-part="wait" data-oi-view>' in page and "data-oi-chip" in page
@@ -69,7 +69,7 @@ def test_the_view_fills_it_for_the_trader_s_account_only(served):
     status, text = _call(s.port, "GET", f"{W.ASSET_VIEW_PATH}?coin=AVAX&ideas=1", cookie=s.cookies["A"])
     v = json.loads(text)
     assert status == 200 and f'data-plan="{s.plan}"' in v["panel"] and v["counts"]["Orders"] == 1
-    assert profile.short_address(A) in v["chip"] and ">Pending<" in v["pill"]
+    assert profile.short_address(A) in v["chip"] and ">On the book<" in v["pill"]
     assert v["active"] == "Orders" and v["tf"] == "24h"
     assert _call(s.port, "GET", f"{W.ASSET_VIEW_PATH}?coin=AVAX&ideas=1", cookie=s.cookies["B"])[0] == 403
     assert _call(s.port, "GET", f"{W.ASSET_VIEW_PATH}?coin=AVAX&ideas=1")[0] == 401
@@ -96,7 +96,7 @@ def test_a_visitor_s_markets_column_is_served_at_the_product_s_setting_and_holds
     status, text = _call(s.port, "GET", f"{W.PANE_PATH}?coin=avax&from=0")
     html = json.loads(text)["html"]
     assert status == 200 and html.startswith('<aside class="lp">') and 'id="oidata"' in html
-    for mark in (A, A.lower(), B.lower(), ">Pending<"):
+    for mark in (A, A.lower(), B.lower(), ">On the book<"):
         assert mark not in html, mark
     assert not [r for r in caplog.records if "no account named" in r.getMessage()]
     status, text = _call(s.port, "GET", f"{W.PANE_PATH}?coin=avax&from=0", cookie=s.cookies["A"])

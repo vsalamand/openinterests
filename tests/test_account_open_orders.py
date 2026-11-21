@@ -49,7 +49,7 @@ def test_an_order_placed_on_hyperliquid_is_listed_not_managed(root):
     tab = _ord(text)
     assert status == 200 and "No open order" not in tab
     assert "1 pending order" in tab and "Not managed" in tab and "Long" in tab
-    assert "1.5 AVAX · Limit $9.000" in tab and "$13.50" in tab and "Resting" in tab
+    assert "1.5 AVAX · Limit $9.000" in tab and "$13.50" in tab and "On the book" in tab
     #: ITS TAB COUNTED, ITS ROW THE ASSET'S PAGE — no gesture of ours on it
     assert 'data-t="ord" aria-selected="false">Open orders<em>1</em>' in text
     assert 'href="/asset/avax/"' in text and "Cancel" not in tab
@@ -127,7 +127,7 @@ def test_the_asset_s_orders_list_an_order_placed_on_hyperliquid_not_managed(tmp_
                                           78: {"c": None, "tpsl": "sl", "px": "8", "b": False}})
     words = " ".join(unescape(re.sub(r"<[^>]+>", " ", v["panes"]["Orders"])).split())
     assert v["counts"]["Orders"] == 1 and "Limit buy" in words and "$9.000" in words and "1.5 AVAX" in words
-    assert "Open · Not managed" in words and "$8" not in words
+    assert "On the book · Not managed" in words and "$8" not in words
     #: NO GESTURE ON IT: the panel's « Cancel order » is the app's order's alone
     assert "cancel-order" not in v["panel"]
 
@@ -147,7 +147,7 @@ def test_the_asset_s_own_order_is_listed_open_with_its_stop_and_target(tmp_path,
     words = " ".join(unescape(re.sub(r"<[^>]+>", " ", v["panes"]["Orders"].split('class="ptabm"')[0])).split())
     assert v["counts"]["Orders"] == 2 and words.count("Not managed") == 1
     assert "Limit sell" in words and "$13.000" in words
-    assert re.search(r"Limit buy \$10\.000 \$9\.5000 \$12\.000 2 AVAX Open(?! · Not managed)", words), words
+    assert re.search(r"Limit buy \$10\.000 \$9\.5000 \$12\.000 2 AVAX On the book(?! · Not managed)", words), words
 
 
 def test_the_asset_s_orders_unread_are_never_none(tmp_path, monkeypatch, sdk_types):
