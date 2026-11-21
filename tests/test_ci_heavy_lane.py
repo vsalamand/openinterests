@@ -56,6 +56,8 @@ def test_a_pr_touching_a_perimeter_runs_its_heavy_tests_and_only_its_group():
     #: A MARKETS CHANGE NEVER PAYS THE MUTATION TOOLING
     assert _selected(["src/openinterests/market/markets_facts.py"]) == {
         "tests/test_markets_facts_heavy_hour.py", "tests/test_markets_facts_daily_first.py"}
+    #: THE LOAD RUN BUILDS ITS MARKET FROM THE CAPTURE (Codex on bbdedf6a: `scripts/load/charge.py` calls `capture.append`)
+    assert "tests/test_load_charge.py" in _selected(["src/openinterests/market/capture.py"])
 
 
 def test_what_rules_them_all_and_a_hand_run_play_every_heavy_test():

@@ -27,7 +27,9 @@ name: tests
 # suite complète joue sur sa tête, comme avant. Les vérifications avant fusion restent entières.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, unlabeled]
+    # `stop` posé ou la PR repassée en brouillon : le check redevient rouge et une suite en cours s'arrête (Codex sur
+    # bbdedf6a) ; seule `stop` sert d'étiquette aux PR (les 200 dernières) — une autre changée rejouerait la suite
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -77,7 +79,7 @@ jobs:
           ALL='^(tests/conftest\.py|pyproject\.toml|\.github/workflows/)'
           MUTATION='^(scripts/mutate_execution\.py|scripts/devbox/|src/openinterests/research/machine/|tests/test_mutation_)'
           FACTS='^(scripts/machine/markets_facts\.py|src/openinterests/market/|src/openinterests/research/momentum_breakout/(candles|columns)\.py|tests/markets_facts_simulation\.py|tests/test_markets_facts_)'
-          LOAD='^(scripts/load/|src/openinterests/orders/|src/openinterests/research/machine/l4/|tests/test_load_charge\.py)'
+          LOAD='^(scripts/load/|src/openinterests/orders/|src/openinterests/research/machine/l4/|src/openinterests/market/capture\.py|tests/test_load_charge\.py)'
           EVERY=no
           if [ "${{ github.event_name }}" != "pull_request" ] || grep -qE "$ALL" /tmp/changed; then EVERY=yes; fi
           HEAVY=""

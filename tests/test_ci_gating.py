@@ -19,9 +19,11 @@ def _wf():
     return y, y[True]                                   # PyYAML reads the key `on` as True
 
 
-def test_a_pr_runs_when_opened_pushed_made_ready_or_freed_of_stop():
+def test_a_pr_runs_when_opened_pushed_made_ready_or_freed_of_stop_and_fails_when_stopped_again():
+    """Codex on bbdedf6a: `stop` set or the PR made a draft again turns its check red and stops a suite under way."""
     _y, on = _wf()
-    assert on["pull_request"]["types"] == ["opened", "synchronize", "reopened", "ready_for_review", "unlabeled"]
+    assert on["pull_request"]["types"] == ["opened", "synchronize", "reopened", "ready_for_review", "converted_to_draft",
+                                           "labeled", "unlabeled"]
     assert "workflow_dispatch" in on
 
 
