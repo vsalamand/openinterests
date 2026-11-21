@@ -2332,7 +2332,7 @@ function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWi
     var pn=document.querySelector('.bpanel[data-panel="'+b.dataset.tab+'"]');if(pn)pn.hidden=b.dataset.tab!==j.active;});
   var l=document.querySelector(".dlist");if(l&&j.tf){l.dataset.period=j.tf;
     l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x.dataset.p===j.tf?"true":"false");});}}
-function filled(){FILLED=true;unblur();if(window.oiRepaint)window.oiRepaint();phoneData();toClosed();warm();originMarks();checkOpts();
+function filled(){FILLED=true;if(window.oiVisitor)window.oiVisitor(false);unblur();if(window.oiRepaint)window.oiRepaint();phoneData();toClosed();warm();originMarks();checkOpts();
   visit(false);done();setStop();noStop();}
 //: A POSITION WITHOUT A STOP, ITS BANNER (UX-B1 10c, `ui.LIVE_JS`), for an account: read with the page, and each minute
 function noStop(){if(FILLED&&!NOBODY&&window.oiNoStop)window.oiNoStop();}
@@ -2342,7 +2342,8 @@ function setStop(){if(location.hash!=="#stop")return;try{history.replaceState(nu
 //: A VISITOR'S (401; plan A5 §6, mockup UX-B1 02): the chip « Connect », the ticket as it opens and its one step
 //: « Connect to trade » — its gestures inert (`NOBODY`). ANOTHER ACCOUNT'S (403): no ticket; its own chip and menu, from
 //: its part, its wallet listened to as well
-function visitor(st){if(FILLED&&!NOBODY)return location.reload();if(NOBODY)return;NOBODY=true;FILLED=true;
+function visitor(st){if(st===401&&window.oiVisitor)window.oiVisitor(true);
+  if(FILLED&&!NOBODY)return location.reload();if(NOBODY)return;NOBODY=true;FILLED=true;
   var T=st===401&&document.getElementById("oivisit"),S=document.querySelector("[data-oi-chip]");if(T)swap(T.innerHTML);
   if(S&&T)S.replaceWith(frag('<button type="button" class="achip aconn" data-oi-connect>Connect</button>'));
   else if(S)fetch("/api/account/part",{cache:"no-store"}).then(function(r){return r.ok?r.json():{};}).then(function(p){

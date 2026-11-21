@@ -298,6 +298,9 @@ nav.tabs a{flex:1;min-height:62px;display:flex;flex-direction:column;align-items
 nav.tabs a.on{color:var(--oi-text);font-weight:600}
 nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 nav.desk{display:none}
+/* A VISITOR'S BROWSER (Vincent, 2026-11-21: « l'onglet portfolio s'affiche brièvement à chaque clic sur une page »): no
+   Portfolio tab from the first paint, before its part answers (`VISITOR_JS`) */
+.oi-visitor nav.desk a[href="portfolio/"],.oi-visitor nav.tabs a[href="portfolio/"]{display:none}
 /* THE TOP BAR (framing 61, N1 · N3 · N4): on a phone the page's name, Search's icon and the account chip; on a desktop
    the three tabs from the content's edge, the Search field with its shortcut, the chip — the network in its menu */
 .top .ttl{font-size:var(--oi-fs-lg);font-weight:600;white-space:nowrap}
@@ -1056,6 +1059,10 @@ function draw(coins){var b=document.querySelector(".oiban"),c=coins[0];
 //: 3 s (the desk down, a 5xx, slow): the product's setting unblurred, the chip's place kept empty; asked again each
 //: minute, as every page
 //: AN ASSET'S PAGE WAITS FOR ITS ACCOUNT'S VIEW, NOT FOR THIS PART (`<html data-oi-view>`, plan A3, lot 3): its own
+//: THE BROWSER A VISITOR, OR NO LONGER (`ui.VISITOR_JS`): one word in its storage, no account — its next page's Portfolio
+//: tab hidden from the first paint, or shown
+window.oiVisitor=function(on){document.documentElement.classList.toggle("oi-visitor",!!on);
+  try{if(on)localStorage.setItem("oi.visitor","1");else localStorage.removeItem("oi.visitor");}catch(x){}};
 (function(){var H=document.documentElement;if(H.getAttribute("data-oi-part")!=="wait"||H.hasAttribute("data-oi-view"))return;
 var K=null,seq=0,first=true,took=false,NOBODY=false,WAIT=3000,O=window.oiColumns,PG=window.oiOwnPart,R0=O&&O.refresh;
 function off(){H.removeAttribute("data-oi-part");[].forEach.call(document.querySelectorAll(".oi-part"),function(e){
@@ -1112,13 +1119,14 @@ if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(PG
 //: put over what the page holds of the first — the page read anew
 function own(p){if(NOBODY||(K&&K.account!==p.account)){location.reload();return;}if(p.markets&&changed())return settle();
   K=p;chip(p.chip);markets(p);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
+  window.oiVisitor(false);
   if(window.oiTimes)window.oiTimes();
   //: A PAGE OF A SESSION LISTENS TO ITS WALLET (plan A5 §5): another account, chain or a disconnect closes the session
   if(p.session){H.setAttribute("data-account",p.account);window.oiWalletLoad(function(){window.oiWallet.watch(p.account);});
     window.oiNoStop();}}
 //: A SESSION ENDED AFTER ITS PART WAS PUT IN PLACE (Codex on cda38df1): the page everybody's again, read anew — nothing of
 //: the account stays, nor is put back by the minute
-function nobody(){if(K){K=null;location.reload();return;}if(NOBODY)return;NOBODY=true;
+function nobody(){window.oiVisitor(true);if(K){K=null;location.reload();return;}if(NOBODY)return;NOBODY=true;
   //: A VISITOR'S CHIP: « Connect », in the chip's place (plan A5 §6, mockup 00) — it opens the Connect window
   [].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s,i){if(i)return s.remove();
     s.replaceWith(frag('<button type="button" class="achip aconn" data-oi-connect>Connect</button>'));});
@@ -1595,6 +1603,15 @@ def connect_page() -> str:
         '<html lang="en" data-oi-part="wait">', '<html lang="en" data-oi-part="wait" data-oi-arrive>', 1)
 
 
+#: A BROWSER THAT WAS A VISITOR AT ITS LAST PAGE (Vincent, 2026-11-21: « Quand j'utilise l'app en déconnecté, j'ai vu que
+#: l'onglet portfolio s'affiche brièvement à chaque clic sur une page »): its next page hides the Portfolio tab before its
+#: first paint — the common pages are everybody's bytes, the tab removed only once the account's part answers. One word
+#: in its storage, `oi.visitor`, no account: set by a 401 (`LIVE_JS`, `asset_page`), removed by a session's part or a
+#: sign-in (`wallet`). A first visit, or a session ended elsewhere, shows it until the part answers, as before
+VISITOR_JS = ('<script>try{if(localStorage.getItem("oi.visitor")==="1")'
+              'document.documentElement.classList.add("oi-visitor");}catch(e){}</script>')
+
+
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True,
           wide: bool = False, heading: bool = True, common: bool = False) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
@@ -1615,7 +1632,7 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
     desk = "".join(f'<a class="{"on" if t == lit else ""}" href="{href}">{t}</a>' for t, href in TABS)
     named = f'<b class="ttl">{h(active)}</b>' if tabs and heading and active in names else ""
     return (f'<!doctype html><html lang="en"{" data-oi-part=" + chr(34) + "wait" + chr(34) if common else ""}>'
-            f'<head><meta charset="utf-8">'
+            f'<head><meta charset="utf-8">{VISITOR_JS}'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             f'<base href="/"><title>{h(title)} · Open Interests</title><link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
