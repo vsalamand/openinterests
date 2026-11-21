@@ -144,6 +144,15 @@ def _d(x) -> "Decimal | None":
     return None if x is None else D(str(x))
 
 
+def bases(root, capture) -> dict:
+    """THE CAPTURES EACH WINDOW BEFORE `capture` (`facts`' `bases`): anchored on the capture's own time, never on the
+    render's (audit of 2026-11-21: Markets and the asset page read two open interest changes for one capture) — {}
+    without a capture or its time."""
+    from openinterests.market import capture as _capture
+    t = (capture or {}).get("t_ms")
+    return {} if not t else {w: _capture.ctx_at(root, int(t) - ms) for w, ms in WINDOW_MS.items()}
+
+
 def _change(now, before) -> "Decimal | None":
     return None if now is None or before is None or before <= 0 else (now / before - 1) * 100
 
@@ -1028,6 +1037,15 @@ def ideas_column(ideas, table: dict, spec: dict, *, strategies, states: dict, in
     return f'<section class="rd ideas{" ph" if phone else ""}" data-col="{index}">{head}{rows}{foot_html}</section>'
 
 
+def PRICES_OF() -> str:
+    """WHERE A COLUMN'S PRICES COME FROM, ON TESTNET (review answered by Vincent's « Ok pour moi », 2026-11-21: « La
+    colonne Mainnet doit nommer sa provenance sur Testnet »): Markets' rows, and the asset page's column with them, are at
+    Mainnet's prices beside Mainnet's metrics — its foot says so, « · Mainnet prices », as an idea says « Mainnet price »
+    (Vincent, 2026-11-14: two networks on one page, each named). On Mainnet nothing is named."""
+    from . import network
+    return " · Mainnet prices" if network.two_networks() else ""
+
+
 def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0, phone: bool = False,
            here: "str | None" = None, net: str = "main", off=frozenset(), scope: "dict | None" = None,
            cats_read: bool = True, of: int = 0, at: "int | None" = None) -> str:
@@ -1065,7 +1083,8 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     n = len(rows)
     unread = not_read(table, spec, unknown)
     foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") \
-        + (f" · {unread} not read" if unread else "") + f" · {spec.get('source') or METRICS[spec['metric']]['source']}"
+        + (f" · {unread} not read" if unread else "") + f" · {spec.get('source') or METRICS[spec['metric']]['source']}" \
+        + PRICES_OF()
     return (f'<section class="rd{" ph" if phone else ""}" data-col="{index}">{head}{body}'
             f'<div class="rfoot">{h(foot)}</div></section>')
 
@@ -1353,7 +1372,7 @@ function column(s,i){if(!real(s))return D.only!=null&&first()>=0?column(C.column
    +(o==="highest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
    +(rule(e)?'<div class="cdsc rule">'+esc(rule(e))+"</div>":'<div class="cdsc">'+esc(M[s.metric].desc)+"</div>");
   var n=r.length,un=unread(s),foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+(un?" · "+un+" not read":"")
-    +" · "+(s.source||M[s.metric].source);
+    +" · "+(s.source||M[s.metric].source)+(D.pxnet||"");
   return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,e,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
 //: AN ASSET'S LEFT PANE IS ONE COLUMN (`D.only`, Vincent's test, 2026-11-03: its menus did nothing), the asset marked
@@ -1671,6 +1690,7 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                       #: A COMMON PAGE'S CATEGORIES UNREAD, for the account's setting the page then takes (plan A3, lot 2)
                       **({"cats_unread": True} if common and not cats_read else {}),
                       **({"stale": True} if stale else {}),
+                      **({"pxnet": PRICES_OF()} if PRICES_OF() else {}),
                       #: THE READINGS' COLUMNS AND WHAT EACH SAYS UNDER ITS NAME (§4.1): the menu's « Readings » family
                       "readings": {n: clean_columns({"columns": [_rc(n)]})["columns"][0] for n in _readings.ANSWERS},
                       "rfacts": _readings.ANSWER_FACTS,

@@ -107,6 +107,8 @@ def test_the_markets_column_shared_by_every_page_is_computed_once_when_many_ask_
     monkeypatch.setattr(capture, "ctx_at", lambda *a, **k: (calls.append(1), time.sleep(0.05), real(*a, **k))[2])
     now = int(desk.clock() * 1000)
     from pathlib import Path
+    #: A CAPTURE TO COMPUTE THE BASES OF (`columns.bases`: each window before its own time; none without one)
+    capture.append(Path(desk.service._momentum), {"t_ms": now - 60_000, "ctx": {"COINA": ["1", "3.45", "3.45", "0", "1"]}})
     errors = []
 
     def table():

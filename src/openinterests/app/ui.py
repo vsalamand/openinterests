@@ -715,13 +715,20 @@ window.oiSk={done:function(e){e.classList.remove("oi-sk");e.removeAttribute("ari
 //: (`spot.live`): CVD 24h, the six 4h candles closed, Σ (2 × taker buy quote − quote volume), its share of the volume;
 //: OB depth ±5%, (bids − asks) ÷ (bids + asks) within 5% of each venue's own mid, the venues summed
 (function(){
-var H4=14400000,BOOK={"binance-spot":"https://api.binance.com/api/v3/depth?symbol=%s&limit=1000",
+//: BINANCE'S DEEPEST BOOK (`spot.live.DEPTH`: weight 250, one a page opened, against 6,000 a minute an IP)
+var H4=14400000,BOOK={"binance-spot":"https://api.binance.com/api/v3/depth?symbol=%s&limit=5000",
   "coinbase":"https://api.exchange.coinbase.com/products/%s/book?level=2"};
 function sg(x){return x<0?"\u2212":x>0?"+":"";}
 function r0(x){return (x<0?-1:1)*Math.round(Math.abs(x));}
 //: ONE DECIMAL, ROUNDED AS THE SERVER ROUNDS (Python's Decimal.quantize: half to even; Codex on 2e1727df: −1.95 read
 //: −1.9 here, −2.0 there, two answers for one share) — the half judged within a float's noise
-function q1(x){var y=x*10,f=Math.floor(y),d=y-f;return (Math.abs(d-0.5)<1e-9?(f%2===0?f:f+1):Math.round(y))/10;}
+function qn(x,n){var k=Math.pow(10,n),y=x*k,f=Math.floor(y),d=y-f;return (Math.abs(d-0.5)<1e-9?(f%2===0?f:f+1):Math.round(y))/k;}
+function q1(x){return qn(x,1);}
+//: A CVD'S SHARE OF ITS VOLUME AS MARKETS WRITES IT (`columns.value_text`, « spot_cvd_pct »; audit of 2026-11-21):
+//: signed, one decimal; under 0.05 two decimals, « 0.00% » without a sign once it rounds to nothing
+//: ITS TWO DECIMALS HALF TO EVEN TOO (Codex review of a2a2fef9: 0.045 read +0.05 here, +0.04 there)
+function shr(x){var q=q1(x);if(q===0&&x!==0){var r=qn(x,2);return r===0?"0.00%":sg(x)+Math.abs(r).toFixed(2)+"%";}
+  return sg(x)+Math.abs(q).toFixed(1)+"%";}
 function tone(x){return x>0?"pos":x<0?"neg":"";}
 function msig(x){var a=Math.abs(x),u=[["B",1e9],["M",1e6],["K",1e3]];
   for(var i=0;i<3;i++)if(a>=u[i][1]){var q=Math.round(a/u[i][1]*10)/10;
@@ -732,7 +739,10 @@ function getj(u){return fetch(u).then(function(r){if(!r.ok)throw r.status;return
 function cvd(rows,now){var k=rows.filter(function(x){return +x[0]+H4<=now;}).slice(-6);
   if(k.length<6)return null;for(var i=1;i<6;i++)if(+k[i][0]-+k[i-1][0]!==H4)return null;
   var usd=0,vol=0;k.forEach(function(x){usd+=2*(+x[10])-(+x[7]);vol+=+x[7];});return {usd:usd,vol:vol,end:+k[5][0]+H4};}
-function band(k){var mid=(+k.bids[0][0]+ +k.asks[0][0])/2,b=0,a=0;
+//: A BOOK SHORT OF ±5 % ON EITHER SIDE: null, left out (`spot.live.band`) — never a narrower band read as ±5 %
+function band(k){if(!k.bids.length||!k.asks.length)return null;var mid=(+k.bids[0][0]+ +k.asks[0][0])/2,b=0,a=0;
+  if(Math.min.apply(null,k.bids.map(function(l){return +l[0];}))>mid*0.95||
+     Math.max.apply(null,k.asks.map(function(l){return +l[0];}))<mid*1.05)return null;
   k.bids.forEach(function(l){if(+l[0]>=mid*0.95)b+=l[0]*l[1];});k.asks.forEach(function(l){if(+l[0]<=mid*1.05)a+=l[0]*l[1];});
   return [b,a];}
 //: A QUESTION'S INTERPRETATION AT THE VALUE OF THE MOMENT (framing 61, §2): the words of each outcome written by the
@@ -753,14 +763,14 @@ function oiIQ(kind,x,pick){document.querySelectorAll('[data-iq="'+kind+'"]').for
 //: A DOLLAR AMOUNT AS `msig` SHOWS IT: one decimal of its B, M or K, else whole
 function money(x){var a=Math.abs(x),u=[1e9,1e6,1e3];for(var i=0;i<3;i++)if(a>=u[i])return (x<0?-1:1)*Math.round(a/u[i]*10)/10*u[i];
   return (x<0?-1:1)*Math.round(a);}
-window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ,money:money};
+window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ,money:money,share:shr};
 document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
   getj("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
     var c=cvd(rows,Date.now());if(!c)throw 0;var sh=c.vol>0?c.usd/c.vol*100:null,s=sh===null?null:r0(sh);
-    //: DATA'S DETAIL (`data-dq`) SAYS THE SHARE UNSIGNED IN THE GREY ASIDE BEFORE ITS SIGNED DOLLARS, as its server rows
+    //: DATA'S DETAIL (`data-dq`) SAYS THE SHARE SIGNED IN THE GREY ASIDE BEFORE ITS SIGNED DOLLARS, as its server rows
     var dq=e.hasAttribute("data-dq"),as=e.previousElementSibling;
     //: ONE DECIMAL, AS THE SERVER WRITES IT (`columns.pct`; fourth review)
-    if(dq&&as&&sh!==null)as.textContent=Math.abs(q1(sh)).toFixed(1)+"% of vol.";
+    if(dq&&as&&sh!==null)as.textContent=shr(sh)+" of vol.";
     oiSk.fill(e,msig(c.usd)+(s===null||dq?"":" <em>"+sg(s)+Math.abs(s)+"% of volume</em>"),tone(c.usd));
     //: THE VOLUME THE SHARE IS OF, ITS OWN (`asset_page`, `data-svol`; sixth review): one object, one figure
     document.querySelectorAll("[data-svol]").forEach(function(v){oiSk.fill(v,msig(c.vol).replace("+",""));});
@@ -774,7 +784,7 @@ document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
 document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   var v=e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":");return [x.slice(0,i),x.slice(i+1)];});
   Promise.all(v.map(function(x){if(!BOOK[x[0]])throw 0;return getj(BOOK[x[0]].replace("%s",encodeURIComponent(x[1])));})).then(function(bs){
-    var b=0,a=0;bs.forEach(function(k){var s=band(k);b+=s[0];a+=s[1];});if(!(b+a>0))throw 0;
+    var b=0,a=0;bs.forEach(function(k){var s=band(k);if(!s)return;b+=s[0];a+=s[1];});if(!(b+a>0))throw 0;
     var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+"%",tone(im));
     //: THE BOOK'S SIDE IN WORDS, as its value shows it (the % said, its sign)
     oiIQ("book",p);

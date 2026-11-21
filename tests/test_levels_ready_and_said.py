@@ -210,15 +210,15 @@ def test_a_market_not_traded_here_has_one_source_of_prices(tmp_path, sdk_types):
     from tests.test_parcours_common import _kept_columns
     _kept_columns(s.root)
     s.desk.asset_pane("avax")                                   # the column ready, with the page
-    page = s.desk.asset_page("avax")                            # listed: Testnet's prices, as before
-    assert re.search(r'data-net="test" data-coin="AVAX"', page.split('<aside class="lp">')[1].split("</aside>")[0])
+    page = s.desk.asset_page("avax")                            # listed: the column at Mainnet's, as Markets (#1474)
+    assert re.search(r'data-net="main" data-coin="AVAX"', page.split('<aside class="lp">')[1].split("</aside>")[0])
     _listing(s, delisted=("AVAX",))
     s.desk.asset_pane("avax")
     page = s.desk.asset_page("avax")
     left = page.split('<aside class="lp">')[1].split("</aside>")[0]
     assert re.search(r'data-net="main" data-coin="AVAX"', left)
     assert re.search(r'<div data-net="main" data-coin="AVAX">', page)
-    assert '"AVAX"' in re.search(r'"off":\[([^]]*)\]', page).group(1)
+    assert '"net":"main"' in left                               # every row at Mainnet's: no market set apart (#1474)
     assert s.desk.asset_view("AVAX")["chart"]["net"] == "main"
 
 

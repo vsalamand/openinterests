@@ -122,9 +122,10 @@ def test_a_page_with_markets_asks_the_desk_to_keep_prices_warm(tmp_path, sdk_typ
     srv.server.shutdown()
 
 
-def test_the_bases_of_the_changes_are_read_once_a_minute(tmp_path, sdk_types, monkeypatch):
+def test_the_bases_of_the_changes_are_read_once_a_capture(tmp_path, sdk_types, monkeypatch):
     """Measured on the VPS (2026-11-03): the market's state 1 h, 4 h, 24 h and 72 h ago, read from the captures' files
-    at each page, took 0.55 s; they change with the captures, every five minutes."""
+    at each page, took 0.55 s; they change with the captures, every five minutes — anchored on the capture's own time
+    (`columns.bases`; audit of 2026-11-21), read again with a new capture only, never with the minute."""
     from openinterests.market import capture
     s = scene(tmp_path)
     real, reads = capture.ctx_at, []
@@ -134,6 +135,9 @@ def test_the_bases_of_the_changes_are_read_once_a_minute(tmp_path, sdk_types, mo
     s.desk.asset_page("avax")
     assert n and len(reads) == n
     s.tn.sc.t += 61
+    s.desk.asset_page("avax")
+    assert len(reads) == n                                          # the same capture: its bases kept
+    capture.append(s.root, {"t_ms": s.now_ms() - 1_000, "ctx": {"AVAX": ["2000000", "10.5", "10.5", "-0.00001", "50000000"]}})
     s.desk.asset_page("avax")
     assert len(reads) == 2 * n
 

@@ -1,6 +1,6 @@
 """EVERY PRICE ON THE ASSET'S PAGE IN ONE FORMAT (manual trade mandate §0septies.1, 2026-11-03: « Même présentation
 partout : $, séparateur de milliers et précision adaptée au marché »): the chart's axis and legend, the proposed
-prices, the moves' levels; the left pane at the price of the network the order goes to; the position's lines named;
+prices, the moves' levels; the left pane at the capture's network's price, as Markets; the position's lines named;
 Move Target with the same proposed prices as Set Target."""
 from __future__ import annotations
 
@@ -51,10 +51,10 @@ def test_the_proposed_prices_are_written_as_the_panel_writes_them(tmp_path, sdk_
 
 @pytest.mark.render
 @pytest.mark.journey
-def test_the_left_pane_reads_the_price_of_the_order_s_network(tmp_path, sdk_types, browser):
-    """Review 44, D1 (BLOCKER): the left pane said Mainnet's $77,546 beside the header's Testnet $76,629. A market
-    Testnet does not trade (D1, 2026-11-07 — BTC is not in the scene double's listing) reads the main network's: one
-    source of prices for each market, never a Testnet price frozen."""
+def test_the_left_pane_reads_the_price_of_the_capture_s_network_as_markets(tmp_path, sdk_types, browser):
+    """Audit of 2026-11-21 (in place of review 44's D1, its rows at the order network's price): the pane drew Testnet's
+    prices beside Mainnet's metrics, unlabelled, where Markets shows the same rows at Mainnet's. Every row at the
+    capture's network's price, Mainnet's — the order network's price is the header's and the ticket's."""
     from tests.test_parcours_common import _kept_columns
     s = scene(tmp_path)
     #: the pane's rows are « My columns »' (the former default set, an empty bar): a profile that kept nothing opens on
@@ -63,11 +63,11 @@ def test_the_left_pane_reads_the_price_of_the_order_s_network(tmp_path, sdk_type
     s.desk.asset_pane("avax")                                        # the column ready, with the page
     page = s.desk.asset_page("avax")
     pane = page.split('<aside class="lp">')[1].split("</aside>")[0]
-    assert 'data-net="test" data-coin="AVAX"' in pane and 'data-net="main" data-coin="BTC"' in pane
+    assert 'data-net="main" data-coin="AVAX"' in pane and 'data-net="main" data-coin="BTC"' in pane
     srv, p = _page(s, tmp_path, browser)
     p.wait_for_selector(".lp .row")
     assert p.locator(".lp .row").count() > 0
-    assert p.evaluate("[...document.querySelectorAll('.lp .row')].every(r => r.dataset.net === (r.dataset.coin === 'BTC' ? 'main' : 'test'))")
+    assert p.evaluate("[...document.querySelectorAll('.lp .row')].every(r => r.dataset.net === 'main')")
     srv.server.shutdown()
 
 

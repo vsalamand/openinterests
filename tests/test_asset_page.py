@@ -127,8 +127,8 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     #: RSI AND ADX ON EACH UNIT READ, in Price's detail
     assert row(html, "RSI 14") == "4H 40.0 1D 63.5" and row(html, "ADX 14") == "1D 21.2"
     #: SPOT AND PERPS ONE UNDER THE OTHER, each its share of its own venue's volume (§1.2)
-    assert row(html, "CVD Spot $ · 24h", "24h") == "3.0% of vol. +$1.2M"
-    assert row(html, "CVD Perps $ · 24h", "24h") == "2.6% of vol. −$332.4M"
+    assert row(html, "CVD Spot $ · 24h", "24h") == "+3.0% of vol. +$1.2M"
+    assert row(html, "CVD Perps $ · 24h", "24h") == "−2.6% of vol. −$332.4M"
     assert html.index("CVD Spot $") < html.index("CVD Perps $")
     #: THE QUESTIONS IN THEIR FIXED ORDER; the ⓘ only for Positioning's warning, with a crypto's common readings
     assert _re.findall(r'<details class="dq" data-q="(\w+)">', html) == [
@@ -371,7 +371,8 @@ def _data_scene(tmp_path):
 def _venues(end, *, book=True, taker="600000", quote="1000000"):
     """The public venues as the browser reads them: the book, Binance's 4h candles ending at `end` (`taker`: each
     candle's taker buys on $1M — 600K, +20 % of the volume; 505K, +1 %)."""
-    depth = _book([(10.5, 1000)], [(10.6, 100)])
+    #: A BOOK REACHING ±5 % (`spot.live.band`): its last levels beyond the band, not counted
+    depth = _book([(10.5, 1000), (9.9, 1)], [(10.6, 100), (11.2, 1)])
 
     def answer(r):
         u = r.request.url
@@ -466,7 +467,7 @@ def test_data_says_not_available_when_a_read_fails_or_its_windows_differ(tmp_pat
     assert p.locator('.dq[data-q="pressure"] .s[data-p="24h"]').get_attribute("class") == "s na"
     p.click('.dq[data-q="pressure"] > summary')
     spot = p.locator('.dq .mr[data-p="24h"]:has-text("CVD Spot $") .mv').inner_text()
-    assert " ".join(spot.split()) == "20.0% of vol. +$1.2M"                              # one decimal, as the server
+    assert " ".join(spot.split()) == "+20.0% of vol. +$1.2M"                             # one decimal, as the server
     #: THE VOLUME THAT SHARE IS OF, THE BROWSER'S OWN, in its row (sixth review): $1.2M is 20.0 % of $6.0M
     assert p.locator('.dq .mr[data-p="24h"]:has-text("Volume Spot $") .mv').inner_text() == "$6.0M"
     p.click('.dq[data-q="book"] > summary')
@@ -1373,7 +1374,9 @@ def test_the_browser_rounds_a_share_as_the_server_does(browser):
     (Decimal.quantize, half to even) — one share, two answers at the 2 % threshold. Both now round alike."""
     from decimal import Decimal
     import re
-    q1 = re.search(r"function q1\(x\)\{.*?\}\n", ui.LIVE_JS).group(0)           # the script's own function, as served
+    #: the script's own functions, as served — q1 rounds by `qn`, half to even (Codex review of a2a2fef9)
+    q1 = (re.search(r"function qn\(x,n\)\{.*?\}\n", ui.LIVE_JS).group(0)
+          + re.search(r"function q1\(x\)\{.*?\}\n", ui.LIVE_JS).group(0))
     page = browser.new_page()
     xs = [-1.95, 1.95, -1.85, 1.85, 2.04, -0.05, 0.05, 1.96, -1.94, 0.25, -0.35]
     got = page.evaluate("([src, xs]) => { const q1 = new Function(src + 'return q1;')(); return xs.map(q1); }", [q1, xs])

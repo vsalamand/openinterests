@@ -1180,8 +1180,8 @@ def common_pages(root, *, rendered_ms: int) -> dict:
     from openinterests.app import ui
     from openinterests.research.momentum_breakout import chart
     with account_files.common():
-        got = ui.pages([], capture=capture.latest(root, now_ms=rendered_ms), now_ms=rendered_ms, held={},
-                       bases={w: capture.ctx_at(root, rendered_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()},
+        cap = capture.latest(root, now_ms=rendered_ms)
+        got = ui.pages([], capture=cap, now_ms=rendered_ms, held={}, bases=columns.bases(root, cap),
                        config=columns.default(), extra=_markets_facts(root), common=True)
     #: THE CHART'S LIBRARY, everybody's (2026-11-18): a visitor's asset page draws its chart with it — refused to a
     #: visitor, the page's script stopped at « oiTimeframes is not defined », no ticket

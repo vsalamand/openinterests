@@ -141,11 +141,18 @@ WebSocket.prototype.close = function () {};
 """
 
 
+#: THE COLUMN'S ROWS ON THE CAPTURE'S NETWORK, MAINNET, AS MARKETS (audit of 2026-11-21, `asset_page.market_pane`):
+#: Testnet's prices beside Mainnet's metrics no longer — the three tests below, written for review 44's D1 (its rows at
+#: Testnet's price), now hold the column's Mainnet prices to the same guarantees: their stream started when the column
+#: arrives, never withdrawn by the page's 15 s, kept through a redraw
+NETS = "__ws.map(function (w) { return /testnet/.test(w.url) ? 'test' : 'main'; })"
+
+
 @pytest.mark.render
 @pytest.mark.journey
-def test_a_column_bringing_another_network_s_rows_starts_that_network_s_prices(tmp_path, sdk_types, browser):
-    """Codex's adversarial review: the streams opened at load for the networks then on the page — a market Testnet does
-    not trade (BTC here) shows Mainnet's, and its column, arriving later, brought Testnet's rows with no stream."""
+def test_a_column_arriving_later_starts_mainnet_s_prices_for_its_rows_never_testnet_s(tmp_path, sdk_types, browser):
+    """Codex's adversarial review (the streams opened at load for the networks then on the page): the column, arriving
+    later on a Testnet page, brings Mainnet's rows — Mainnet's stream for them, no Testnet stream for it."""
     s = scene(tmp_path)
     _kept_columns(s.root)
     srv = Served(s, tmp_path)
@@ -155,13 +162,14 @@ def test_a_column_bringing_another_network_s_rows_starts_that_network_s_prices(t
         p.add_init_script(FAKE_WS)
         held = []
         p.route(re.compile(r".*/api/asset/pane\?.*"), lambda r: held.append(r))
-        p.goto(srv.url("btc") + "?from=0", wait_until="domcontentloaded")
+        p.goto(srv.url("avax") + "?from=0", wait_until="domcontentloaded")
         p.wait_for_timeout(300)
-        nets = lambda: p.evaluate("__ws.map(function (w) { return /testnet/.test(w.url) ? 'test' : 'main'; })")
-        assert "test" not in nets()                                       # nothing of Testnet's on the page yet
+        before = p.evaluate(NETS)
         held[0].continue_()
-        p.wait_for_selector('aside.lp .row[data-net="test"]')
-        p.wait_for_function("__ws.some(function (w) { return /testnet/.test(w.url); })", timeout=3000)
+        p.wait_for_selector('aside.lp .row[data-net="main"]')
+        assert p.locator('aside.lp .row[data-net="test"]').count() == 0
+        p.wait_for_function("__ws.some(function (w) { return !/testnet/.test(w.url); })", timeout=3000)
+        assert p.evaluate(NETS).count("test") == before.count("test")
         p.close()
     finally:
         srv.server.shutdown()
@@ -169,28 +177,30 @@ def test_a_column_bringing_another_network_s_rows_starts_that_network_s_prices(t
 
 @pytest.mark.render
 @pytest.mark.journey
-def test_a_column_arriving_late_gives_its_prices_their_own_15_s_and_streams_open_once(tmp_path, sdk_types, browser):
-    """Codex's adversarial review: the page's 15 s timer read the page when it fired — a column put in place at 14 s saw
-    its prices withdrawn a second later; each call of `oiLive` added a timer. Each price waits its own 15 s, each stream
-    opens once."""
+def test_a_column_arriving_late_keeps_its_mainnet_prices_and_streams_open_once(tmp_path, sdk_types, browser):
+    """Codex's adversarial review: a column put in place at 14 s saw its prices withdrawn a second later; each call of
+    `oiLive` added a timer. Testnet's mid not read (the header's skeleton), the column's rows still show Mainnet's price
+    at once and keep it past the page's 15 s; each stream opens once."""
     s = scene(tmp_path)
     _kept_columns(s.root)
-    s.tn.book.mid_px["AVAX"] = None                   # no mid read: its row's price a skeleton, no served price
+    s.tn.book.mid_px["AVAX"] = None                   # no Testnet mid: the header waits, the column does not
     srv = Served(s, tmp_path)
     try:
         p = browser.new_page(viewport={"width": 1280, "height": 900})
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-        p.add_init_script(FAKE_WS)                                        # no tick ever: prices stay to be read
+        p.add_init_script(FAKE_WS)                                        # no tick ever
         held = []
         p.route(re.compile(r".*/api/asset/pane\?.*"), lambda r: held.append(r))
-        p.goto(srv.url("btc") + "?from=0", wait_until="domcontentloaded")
+        p.goto(srv.url("avax") + "?from=0", wait_until="domcontentloaded")
         p.wait_for_timeout(13_500)
         held[-1].continue_()                          # the column, just before the page's 15 s (the read asked again at 10 s)
-        p.wait_for_selector('aside.lp .row[data-net="test"]')
+        p.wait_for_selector('aside.lp .row[data-net="main"]')
         p.evaluate("oiLive(); oiLive();")
         p.wait_for_timeout(3_000)                                         # past the page's own 15 s
-        assert p.evaluate("[...document.querySelectorAll('aside.lp .row[data-net=\"test\"] [data-px]')].every(e => e.classList.contains('oi-sk'))")
-        assert p.evaluate("__ws.filter(function (w) { return /testnet/.test(w.url); }).length") == 1
+        px = "[...document.querySelectorAll('aside.lp .row[data-coin=\"AVAX\"] [data-px]')]"
+        assert p.evaluate(f"{px}.map(e => [e.textContent, e.classList.contains('oi-sk')])") == [["$10.500", False]]
+        nets = p.evaluate(NETS)
+        assert nets.count("test") <= 1 and nets.count("main") == 1
         p.close()
     finally:
         srv.server.shutdown()
@@ -198,28 +208,29 @@ def test_a_column_arriving_late_gives_its_prices_their_own_15_s_and_streams_open
 
 @pytest.mark.render
 @pytest.mark.journey
-def test_a_column_redrawn_gives_its_new_price_skeletons_their_own_15_s(tmp_path, sdk_types, browser):
-    """Codex's adversarial review: sorting the column draws its rows again — their price skeletons, new, had no timer and
-    shimmered for ever without a stream. Every skeleton the page comes to hold waits its own 15 s, then « — »."""
+def test_a_column_redrawn_keeps_its_rows_at_mainnet_s_prices(tmp_path, sdk_types, browser):
+    """Codex's adversarial review: sorting the column draws its rows again (its script, `columns.data`'s `net`) — on
+    Mainnet's prices as the server drew them, never Testnet skeletons, and still there past 15 s."""
     s = scene(tmp_path)
     _kept_columns(s.root)
-    s.tn.book.mid_px["AVAX"] = None                   # no mid read: its row's price a skeleton, no served price
+    s.tn.book.mid_px["AVAX"] = None
     srv = Served(s, tmp_path)
     try:
         p = browser.new_page(viewport={"width": 1280, "height": 900})
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.add_init_script(FAKE_WS)                                        # no tick ever
         p.clock.install(time=s.now_ms() / 1000)                           # the scene's time: its capture current
-        p.goto(srv.url("btc") + "?from=0")
-        p.wait_for_selector('aside.lp .row[data-net="test"]')
+        p.goto(srv.url("avax") + "?from=0")
+        p.wait_for_selector('aside.lp .row[data-net="main"]')
         p.clock.fast_forward(3_000)
         p.click('.lp [data-act="order"]')                                # the column drawn again
         p.wait_for_timeout(500)
-        assert p.evaluate("[...document.querySelectorAll('aside.lp .row[data-net=\"test\"] [data-px]')].every(e => e.classList.contains('oi-sk'))")
-        p.clock.fast_forward(13_000)                                      # 13.5 s after its redraw: still waiting
-        assert p.evaluate("[...document.querySelectorAll('aside.lp .row[data-net=\"test\"] [data-px]')].every(e => e.classList.contains('oi-sk'))")
-        p.clock.fast_forward(3_000)                                       # 16.5 s after it: « — »
-        assert p.evaluate("[...document.querySelectorAll('aside.lp .row[data-net=\"test\"] [data-px]')].map(e => e.textContent)") == ["—"]
+        rows = "[...document.querySelectorAll('aside.lp .row')]"
+        assert p.evaluate(f"{rows}.every(r => r.dataset.net === 'main')")
+        p.clock.fast_forward(16_000)
+        assert p.evaluate(f"{rows}.map(r => r.querySelector('[data-px]').textContent)").count("—") == 0
+        assert p.evaluate("[...document.querySelectorAll('aside.lp .row[data-coin=\"AVAX\"] [data-px]')]"
+                          ".map(e => e.textContent)") == ["$10.500"]
         p.close()
     finally:
         srv.server.shutdown()

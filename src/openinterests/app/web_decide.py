@@ -1960,7 +1960,7 @@ class Desk:
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
                                ideas=ideas, idea=idea, **fate,
                                from_ideas=from_ideas, followed=idea_list.followed(root),
-                               order_mark=order_mark, now_px=now_px,
+                               order_mark=order_mark, now_px=now_px, prev_day=self._now_prev_day(coin),
                                #: ITS MARKETS COLUMN READ APART WHILE ITS FIGURES ARE NOT READY (2026-11-15)
                                pane_url=(None if from_ideas or left[1] is not None else
                                          f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"))
@@ -1999,6 +1999,7 @@ class Desk:
                                    cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
                                    ideas=ideas, idea=idea, asked=None, ended=None, from_ideas=from_ideas, followed=None,
                                    order_mark=self._order_mark(coin, live), now_px=self._now_px(coin),
+                                   prev_day=self._now_prev_day(coin),
                                    pane_url=(None if from_ideas else
                                              f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"),
                                    common=True, on_trade=on_trade)
@@ -2030,15 +2031,13 @@ class Desk:
             o = int(origin) if origin not in (None, "") else None
         except (TypeError, ValueError):
             o = None
-        from openinterests.research.momentum_breakout import network
         live = self._traded_here()
-        net = "test" if network.shown() else "main"
-        off = frozenset(c for c in (*table, coin) if c not in live) if live is not None else frozenset()
         ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
+        #: ITS ROWS ON THE CAPTURE'S NETWORK, AS MARKETS (`asset_page.market_pane`)
         return {"html": asset_page.market_pane(coin, capture=cap, config=columns.default() if nobody else columns.load(root),
                                                 origin=o,
                                                 states=dict(seen.get("words") or {}), hrefs=dict(seen.get("hrefs") or {}),
-                                                table=table, per=per, now_ms=now_ms, net=net, off=off, ideas=ideas)}
+                                                table=table, per=per, now_ms=now_ms, ideas=ideas)}
 
     def _now_px(self, coin) -> "tuple | None":
         """THE ORDER NETWORK'S MIDS JUST READ FOR THIS PAGE, dated (`Service.display_mids`) — on Testnet only, where the
@@ -2051,6 +2050,14 @@ class Desk:
         #: later is judged on it, never on the browser's own clock — no mid, the skeleton
         return (self.service.display_mids(coin.split(":", 1)[0] if ":" in coin else None)
                 or ({}, int(self.clock() * 1000)))
+
+    def _now_prev_day(self, coin) -> "dict | None":
+        """THE ORDER NETWORK'S PREVIOUS DAY PRICES, FROM THE READ ITS MIDS COME FROM (`Service.display_prev_day`): the
+        base of the 24h change beside Testnet's mark — on Testnet only, never a read of its own."""
+        from openinterests.research.momentum_breakout import network
+        if not network.shown():
+            return None
+        return self.service.display_prev_day(coin.split(":", 1)[0] if ":" in coin else None)
 
     def _idea_fate(self, root, coin, idea, ideas) -> dict:
         """WHAT BECAME OF THE IDEA THE ADDRESS NAMES, read only when it is not live on the asset (§5.2): `asked`, and
@@ -2071,21 +2078,20 @@ class Desk:
             return self._left_table_kept(root, now_ms, per=per)
 
     def _left_table_kept(self, root, now_ms: int, *, per: bool = True) -> tuple:
-        from openinterests.market import capture
         from openinterests.research.momentum_breakout import columns
         #: THE LAST CAPTURE KEPT WHILE ITS FILE IS UNCHANGED (2026-11-04: 0.16 s of a warm page decompressing it twice)
         with _lap("capture"):
             seen, cap = self.service._capture_snapshot(now_ms)
-        #: THE BASES OF THE CHANGES, KEPT A MINUTE (measured 2026-11-03: 0.55 s a page on the VPS): the captures' state
-        #: 1 h, 4 h, 24 h and 72 h ago moves with the captures, every five minutes
-        minute = now_ms // 60_000
+        #: THE BASES OF THE CHANGES, KEPT WITH THEIR CAPTURE (measured 2026-11-03: 0.55 s a page on the VPS): the captures
+        #: each window before the capture's own time (`columns.bases`), as Markets reads them — never the render's
+        anchor = (cap or {}).get("t_ms")
         kept = getattr(self, "_bases", None)
-        if kept is None or kept[0] != minute:
+        if kept is None or kept[0] != anchor:
             with _lap("bases"):
-                kept = self._bases = (minute, {w: capture.ctx_at(root, now_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()})
+                kept = self._bases = (anchor, columns.bases(root, cap))
         bases = kept[1]
-        #: THE LEFT PANE'S FIGURES KEPT WHILE THEIR INPUTS HOLD (2026-11-04: 0.15 s of a warm page): the capture, the
-        #: minute's bases, the facts file
+        #: THE LEFT PANE'S FIGURES KEPT WHILE THEIR INPUTS HOLD (2026-11-04: 0.15 s of a warm page): the capture, its
+        #: bases, the facts file
         with _lap("facts_file"):
             extra = _facts_doc(root)
         try:

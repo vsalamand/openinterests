@@ -39,19 +39,41 @@ def signal_line(strategy: "dict | None", now_ms: int) -> str:
     return f'<div class="sigl">{" · ".join(p for p in parts if p)}</div>'
 
 
+def funding_text(fr) -> tuple:
+    """`(« 0.00125%/h », « 11.0% »)`: THE HOURLY FUNDING AND ITS APR, ONE FIGURE (audit of 2026-11-21: « 0.0012%/h »
+    beside « 11.0% APR », and 0.0012 × 8760 is 10.5 %) — the rate with four decimals, more when four would not give
+    the APR shown beside it (rate × 24 × 365, rounded as the APR is)."""
+    apr, rate = columns.pct(fr * 24 * 365 * 100), D(str(fr)) * 100
+    shown = rate
+    for places in range(4, 30):
+        q = rate.quantize(D(1).scaleb(-places))
+        if columns.pct(q * 24 * 365) == apr:
+            shown = q
+            break
+    return f'{"−" if shown < 0 else ""}{abs(shown)}%/h', apr
+
+
 #: WHERE AN ASSET'S PANE READS THE REST OF MARKETS' FACTS (`columns.data`, `full`; the desk's `markets_facts`)
 FACTS_PATH = "/api/markets/facts"
 
 
-def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: bool = False, now_px=None) -> str:
+def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: bool = False, now_px=None,
+         prev_day=None) -> str:
     """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
     volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
-    hour. A value not read: the placeholder."""
+    hour. A value not read: the placeholder. `prev_day`: the order network's previous day prices (`{coin: prevDayPx}`,
+    `Service.display_prev_day`), read with `now_px`."""
     pill_ = pill(side)
     if f is None:
         stats = ui.skeleton("div", cls="kst")
     else:
         ch = (f.get("price_change") or {}).get("24h")
+        if live_mark:
+            #: THE CHANGE OF THE PRICE BESIDE IT, ON ITS OWN NETWORK (audit of 2026-11-21: « Testnet mark $295.81 −11.0% »
+            #: where −11.0 % was Mainnet's): the order network's mid against its own previous day price, read together —
+            #: either not read, no change, never another network's
+            mid, base = (now_px or ({}, None))[0].get(coin), (prev_day or {}).get(coin)
+            ch = None if mid is None or base is None else columns._change(D(str(mid)), D(str(base)))
         #: THE HEADER'S CHANGE AS MARKETS WRITES IT (`columns.value_text`; lot 2, seventh review): signed, never an arrow
         #: (Vincent, 2026-11-14) — « −3.2% », « +0.04% », « 0.00% » without a sign nor a colour once it rounds to nothing
         q = None if ch is None else columns.as_shown("price_change", ch)
@@ -59,8 +81,7 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
                f'<span class="chg{" neg" if q < 0 else " zero" if q == 0 else ""}">{h(columns.value_text("price_change", ch))}</span>')
         fr = f.get("funding")
         fund = ("—" if fr is None else
-                f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h '
-                f'<span class="{"neg" if fr < 0 else "pos"}">({columns.pct(fr * 24 * 365 * 100)} APR)</span>')
+                f'{funding_text(fr)[0]} <span class="{"neg" if fr < 0 else "pos"}">({funding_text(fr)[1]} APR)</span>')
         #: THE ORDER NETWORK'S MARK, NEVER ANOTHER'S FIRST (review of the journeys, 2026-11-12: on Testnet the page drew
         #: Mainnet's capture, then the live Testnet price — two prices in two seconds, the P&L on the wrong one):
         #: `live_mark`, loading until the order network's own price arrives
@@ -338,8 +359,10 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
                 x, y = at(m, w), at(share, w)
                 label = f"{name} · {w}"
                 if x is not None:
-                    rows.append(_mr(label, h(columns.value_text(m, x)), f"{columns.pct(abs(y))} of vol." if y is not None
-                                    else "", w, _tone(x)))
+                    #: ITS SHARE SIGNED, AS MARKETS WRITES IT (`columns.value_text`; audit of 2026-11-21: « 21.0% »
+                    #: beside −$26.4M where Markets wrote −21.0%)
+                    rows.append(_mr(label, h(columns.value_text(m, x)), f"{h(columns.value_text(share, y))} of vol."
+                                    if y is not None else "", w, _tone(x)))
                 elif m == "spot_cvd" and w == "24h" and cvd_pair:
                     #: THE BROWSER'S OWN READ, the same venue and period, only without the facts pass's: its share
                     #: written in the aside before it (`data-dq`), « Not available » on a failure
@@ -381,8 +404,8 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
     rows = [f'<div class="mr"><span class="mn">OB depth ±5%</span><span class="mv"><b class="oi-sk" data-sk="book" '
             f'data-fail="{rd.NOT_AVAILABLE}" data-books="{h(books)}" aria-busy="true"></b></span></div>' if books
             else _na("OB depth ±5%"),
-            _mr("Funding", f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h',
-                f"{columns.pct(fr * 24 * 365 * 100)} APR", tone="pos" if fr > 0 else "neg" if fr < 0 else "")
+            _mr("Funding", funding_text(fr)[0], f"{funding_text(fr)[1]} APR",
+                tone="pos" if fr > 0 else "neg" if fr < 0 else "")
             if fr is not None else _na("Funding")]
     #: THE BOOK NOT READ: the funding's words alone, or « Not available »
     live = _live("book", 0, {"up": rd.book(f, 1, coin=coin), "down": rd.book(f, -1, coin=coin),
@@ -1434,9 +1457,11 @@ read();})();"""
 
 
 def market_pane(coin: str, *, capture, config, origin: "int | None", states: dict, hrefs: dict, table: dict, per,
-                now_ms: int, net: str, off=frozenset(), ideas=None) -> str:
+                now_ms: int, ideas=None) -> str:
     """THE ASSET'S MARKETS COLUMN, the left pane — with the page when its figures are ready, else read apart by the
-    browser (`pane_url`, the desk's `asset_pane`): one function, the same column either way."""
+    browser (`pane_url`, the desk's `asset_pane`): one function, the same column either way. ITS ROWS ON THE CAPTURE'S
+    NETWORK, MAINNET, AS MARKETS SHOWS THEM (audit of 2026-11-21: Testnet's prices beside Mainnet's metrics, unlabelled)
+    — the page's Testnet prices are its header's and its ticket's."""
     stale = columns.is_stale(capture, now_ms)
     cfg = config or columns.default()
     #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): the one the row was opened from
@@ -1456,10 +1481,10 @@ def market_pane(coin: str, *, capture, config, origin: "int | None", states: dic
                                                              cats_read=cats, here=coin)
                                         if columns.is_ideas(shown[i]) else
                                         columns.column(table, shown[i], states=states, hrefs=hrefs,
-                                                       index=i, here=coin, net=net, off=off,
+                                                       index=i, here=coin,
                                                        scope=cfg.get("scope"), cats_read=cats)) if shown else "")
-            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
-                                      off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture),
+            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, per=per,
+                                      cats_read=cats, stale=stale, late_at=columns.late_at(capture),
                                       ideas=live, strategies=strategies, untraded=untraded, full=FACTS_PATH)
             + f"<script>{markets_filters.SCRIPT}</script></aside>")
 
@@ -1468,7 +1493,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
-         order_mark=None, now_px=None, pane_url: "str | None" = None, common: bool = False,
+         order_mark=None, now_px=None, prev_day=None, pane_url: "str | None" = None, common: bool = False,
          on_trade: bool = False) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without) — opened from
     Strategies › Ideas (`from_ideas`), the list of ideas under the user's filters (`idea_list`, `followed`) —, the centre
@@ -1490,8 +1515,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     i = origin if origin is not None and 0 <= origin < len(shown) else 0
     #: THE LEFT PANE WORKS AS MARKETS' COLUMN (Vincent's test, 2026-11-03: « on ne peut pas renommer, les filtres ne
     #: marchent pas »): Markets' script, this one column, its next rows on scroll
-    #: AT THE PRICE OF THE ORDER'S NETWORK (review 44, D1: Mainnet's $77,546 beside the header's Testnet $76,629)
-    #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (`off`, D1): its row at the main network's price
+    #: AT THE CAPTURE'S NETWORK'S PRICES, AS MARKETS (audit of 2026-11-21, `market_pane`): Mainnet's beside Mainnet's
+    #: metrics — the rows of review 44's D1 at Testnet's no longer
     #: UNDER THE SAME SCOPE AS MARKETS (global filters): the same rows as there
     live, strategies, untraded = ideas or ([], [], frozenset())
     #: OPENED FROM IDEAS (Strategies › Ideas mandate §5.1): the one list of ideas, in place of a Markets column
@@ -1510,7 +1535,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
                 + f"<script>{PANE_JS}</script>")
     else:
         left = market_pane(coin, capture=capture, config=cfg, origin=origin, states=states, hrefs=hrefs, table=table,
-                           per=per, now_ms=now_ms, net=net, off=off, ideas=ideas)
+                           per=per, now_ms=now_ms, ideas=ideas)
     #: ITS PAGE TOO: header, block and chart at the main network's prices, one source (D1)
     if coin in off:
         net = "main"
@@ -1552,7 +1577,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE ORDER NETWORK'S MIDS JUST READ SEED THE PAGE'S OTHER PRICES OF THAT NETWORK (`ui.seed_script`, its rows)
     body = (ui.seed_script(now_px, "test", now_ms)
             + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
-            f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
+            f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px, prev_day=prev_day)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
             f'<div class="dside{wait}">{block}{side_ticket}</div><div class="dpos{wait}">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
