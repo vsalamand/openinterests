@@ -613,6 +613,37 @@ def test_library_s_swap_keeps_the_owner_s_rows_while_the_editor_is_down(tmp_path
     assert p.query_selector('.slib[data-list="library"] .slr[data-sid="zz-own"]')
 
 
+@pytest.mark.parametrize("width", [1280, 400])
+def test_a_visitor_s_ideas_are_all_the_published_strategies_never_an_empty_page(tmp_path, browser, width):
+    """Beta Mainnet mandate, amendment 3.2 §1 (ratified): « Strategies › Ideas reste à un geste dans la navigation, « All »
+    par défaut pour un visiteur, « Followed » pour un compte ». The whole-product review of 2026-11-21 found a visitor's
+    Ideas always « You follow no strategy », while the same visitor saw a live idea on BTC's page."""
+    s = Scene(tmp_path)
+    s.answer = (401, {"say": "Not signed in."})
+    p = s.open(browser, path="watchlist/", width=width, watch=False)
+    _filled(p)
+    shown = p.evaluate("[].filter.call(document.querySelectorAll('#sideas .irow'), function (r) { return !r.hidden; }).length")
+    assert shown > 0, "a visitor's Ideas list is empty"
+    assert p.is_hidden('#sideas [data-state="none"]')
+    assert p.evaluate("[].map.call(document.querySelectorAll('#sideas [data-said]'), function (e) { return e.textContent; })") \
+        == ["All", "All"]
+    #: AN ACCOUNT KEEPS « Followed », its own follows only
+    s.answer = (200, PART)
+    q = s.open(browser, path="watchlist/", width=width, watch=False)
+    _filled(q)
+    assert set(q.evaluate("[].map.call(document.querySelectorAll('#sideas [data-said]'), function (e) { return e.textContent; })")) \
+        == {"Followed"}
+def test_a_visitor_s_new_strategy_opens_connect_never_a_page_that_bounces_back(tmp_path, browser):
+    """The whole-product review of 2026-11-21: « + New strategy » led a visitor to `watchlist/new/`, answered 404 and
+    sent back to Library. For a visitor it opens the Connect window, as « Connect to follow »."""
+    s = Scene(tmp_path)
+    s.answer = (401, {"say": "Not signed in."})
+    p = s.open(browser, path="watchlist/library/", watch=False)
+    _filled(p)
+    p.evaluate("window.__connect = 0; window.oiWalletLoad = function (f) { window.__connect++; }")
+    p.click(".snew")
+    p.wait_for_timeout(300)
+    assert p.url.endswith("/watchlist/library/") and p.evaluate("window.__connect") >= 1   # the window opens once (`open`)
 def _portfolio_shown(p) -> list:
     """The Portfolio tabs a reader sees: in the page and displayed."""
     return p.evaluate("[].filter.call(document.querySelectorAll('nav.desk a,nav.tabs a'), function (a) {"

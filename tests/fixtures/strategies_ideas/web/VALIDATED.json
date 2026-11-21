@@ -1,10 +1,10 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "9dd7fd70daa02f1182addf3b1b4539eb270912fe8f906a9878ae0e6f121d9c71",
-  "strategies-ideas": "3216590e92cec45ec1b68444f36e3573d88eb96b76e7a66b788b971877e64652",
-  "strategies-library": "175dcf785ae3a3f4d545a7499649964df5e0b40705f93fe95fae361dda45212b",
-  "watchlist-profile": "892087934d4989ea10801d1e9a20aad6beb41c30a4e16b3a5743d7f631c8e1de"
+  "strategies-ideas-empty": "e81d02d13dfe1a2fec2ae705b0d0e93eacb09f3833ff4cfa423099e773086b63",
+  "strategies-ideas": "5ffc61f49524dc61640c098de6b86a358618e0fa77ee2bb36dba1dfed95879e7",
+  "strategies-library": "ad7a1b2d6c8e50c9681fdc51920deeab5e80129d4e324ba8773182e457771de7",
+  "watchlist-profile": "506fc2f6e07d0acf2f09dea6b9d60d3e121ca17e8a6867bd450fd3af9a458969"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -143,6 +143,34 @@
   ],
   "from": "PR #1468: a visitor's next page hides the Portfolio tab from its first paint; every page's head only, 140 captures identical",
   "head": "7c98da32",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "visitor_ideas_all": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library",
+   "watchlist-profile"
+  ],
+  "from": "PR #1473: a visitor's Ideas are All, « + New strategy » opens Connect; the pages' script only, 140 captures identical",
+  "head": "e81ece55",
+  "status": "validated by Vincent, 2026-11-21"
+ },
+ "visitor_ideas_all_401": {
+  "at": "2026-11-21",
+  "by": "Vincent",
+  "words": "« Je valide les réépinglages de #1467, #1468 et #1473, avec nommage de mes mots et réépinglage ensemble, puis tests et journeys verts sur les têtes finales. »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library",
+   "watchlist-profile"
+  ],
+  "from": "PR #1473: the visitor's mark read on a 401 only (journeys fix); the pages' script only",
+  "head": "e81ece55",
   "status": "validated by Vincent, 2026-11-21"
  }
 }

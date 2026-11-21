@@ -86,6 +86,8 @@ _FORMER = re.compile(r"^/momentum-breakout/([a-z0-9-]+)(?:/trade/(\d+)(?:/orders
 _MARKET = re.compile(r"^/(?:market/[A-Za-z0-9-]+(?:/(?:index\.html)?)?|market-[^/]+\.html)(?:[?#].*)?$")
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7): rendered on demand by the desk
 _ASSET = re.compile(r"^/asset/([a-z0-9-]+)/?(?:\?(.*))?$")
+#: AN ASSET'S ADDRESS AS ANYONE MAY WRITE IT: its canonical spelling redirected to (`_asset_spelling`)
+_ASSET_ANY = re.compile(r"^/asset/([^/?#]+)/?(?:\?(.*))?$")
 #: THE ACCOUNT'S PAGES RENDERED NOW BY THE DESK, FOR THE REQUEST'S ACCOUNT: Risk and Set my risk (Vincent, 2026-11-10:
 #: the Profile saved shows at once); Settings (beta Mainnet mandate, amendment 3.3 point 5: every account's, by its
 #: session) — each address and the page the desk is asked (`profile_page.now`, its `which`)
@@ -333,6 +335,24 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
         return True
 
+    def _asset_spelling(self) -> bool:
+        """AN ASSET'S ADDRESS IN ANOTHER SPELLING LEADS TO ITS PAGE (the whole-product review of 2026-11-21: `/asset/BTC/`
+        and `/asset/xyz:nvda/` answered the Connect window of an account's page): its canonical address — `ui.slug`'s
+        rule, this server importing nothing of ours: lower case, every other run of characters a « - » — by a permanent
+        redirect, its query kept; the canonical one itself, untouched."""
+        m = _ASSET_ANY.match(self.path)
+        if m is None:
+            return False
+        canonical = re.sub(r"[^a-z0-9]+", "-", m.group(1).lower()).strip("-")
+        target = f"/asset/{canonical}/" + (f"?{m.group(2)}" if m.group(2) else "")
+        if not canonical or _ASSET.match(self.path) and m.group(1) == canonical:
+            return False
+        self.send_response(301)
+        self.send_header("Location", target)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
+
     def _moved_section(self) -> bool:
         """The Watchlist's or Markets' former address answered by its permanent redirect (`former_section`), or False."""
         now = former_section(self)
@@ -416,6 +436,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/api/"):
             return self._forward("GET")
+        if self._asset_spelling():
+            return None
         m = _ASSET.match(self.path)
         if m:
             self.path = f"/api/page/asset?slug={m.group(1)}" + (f"&{m.group(2)}" if m.group(2) else "")
