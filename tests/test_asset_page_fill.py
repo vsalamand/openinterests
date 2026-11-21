@@ -45,7 +45,7 @@ def test_the_page_becomes_the_account_s_render_its_order_on_the_book(tmp_path, s
     p = _open(browser, srv)
     p.wait_for_function(FILLED, timeout=5000)
     assert not p.query_selector(".oi-view") and not p.query_selector("[data-oi-chip]")
-    assert p.query_selector(".top .achip") and p.inner_text(".dh .name .pill").strip().lower() == "on the book"
+    assert p.query_selector(".top .achip") and not p.query_selector(".dh .name .pill")     # no word resting
     assert p.get_attribute('.btabs [data-tab="Orders"]', "class") == "on" and p.inner_text('.btabs [data-tab="Orders"] .tc') == "1"
     assert "Cancel order" in p.inner_text("#oiprep")
     srv.server.shutdown()
@@ -73,12 +73,9 @@ def test_on_a_phone_the_order_s_word_fits_beside_the_name(tmp_path, sdk_types, b
     srv = Served(s, tmp_path)
     p = _open(browser, srv, width=400)
     p.wait_for_function(FILLED, timeout=5000)
-    pill = p.query_selector(".dh .name .pill")
-    assert pill.inner_text().strip().lower() == "on the book" and pill.is_visible()
-    box = pill.bounding_box()
-    assert box["x"] + box["width"] <= 400 and box["height"] < 30, box
+    assert not p.query_selector(".dh .name .pill")                     # no word for an order resting (2026-11-21)
     assert p.evaluate("document.documentElement.scrollWidth") <= 400
-    assert p.inner_text("#oiprep .sumh") == "Long · on the book"
+    assert p.inner_text("#oiprep .sumh") == "Long · Limit"
     srv.server.shutdown()
 
 

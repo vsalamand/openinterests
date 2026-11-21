@@ -23,7 +23,8 @@ def test_an_order_resting_is_open_in_the_history(tmp_path, sdk_types):
     _confirmed(s)
     pane, count = _orders(s)
     assert "Time Type Entry Stop Target Size Status" in pane, pane
-    assert re.search(r"\d\d:\d\d Limit buy \$10\.200 \$10\.000 \$12\.000 250 AVAX On the book", pane), pane
+    #: NO WORD FOR AN ORDER RESTING (Vincent, 2026-11-21: « on s'en fout de on the book »)
+    assert re.search(r"\d\d:\d\d Limit buy \$10\.200 \$10\.000 \$12\.000 250 AVAX", pane) and "On the book" not in pane, pane
     assert count == 1
 
 
@@ -40,8 +41,8 @@ def test_a_cancelled_order_stays_cancelled_under_the_next_one(tmp_path, sdk_type
     s.tn.cycle(dt=2)
     s.tn.cycle()
     pane, count = _orders(s)
-    rows = re.findall(r"\d\d:\d\d Limit buy \$10\.200 (\$[\d.]+) \$12\.000 ([\d.]+) AVAX (On the book|Cancelled)", pane)
-    assert rows == [("$9.9000", "166.66", "On the book"), ("$10.000", "250", "Cancelled")], pane
+    rows = re.findall(r"\d\d:\d\d Limit buy \$10\.200 (\$[\d.]+) \$12\.000 ([\d.]+) AVAX( Cancelled)?", pane)
+    assert rows == [("$9.9000", "166.66", ""), ("$10.000", "250", " Cancelled")], pane
     assert count == 1
 
 
@@ -53,7 +54,7 @@ def test_a_part_filled_is_said_with_its_status_and_a_whole_fill_is_filled(tmp_pa
     for _ in range(2):
         s.tn.cycle()
     pane, count = _orders(s)
-    assert "250 AVAX On the book · 100 filled" in pane and count == 1, pane
+    assert "250 AVAX 100 filled" in pane and count == 1, pane
     s.fill_at("10.2")
     pane, count = _orders(s)
     assert "250 AVAX Filled" in pane and count == 0, pane

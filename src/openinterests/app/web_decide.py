@@ -1744,7 +1744,7 @@ class Desk:
                             "entry": ui.price_text(Decimal(str(px))) if limit and px else "Market",
                             "stop": ui.price_text(Decimal(str(stop))) if stop is not None else "—",
                             "target": ui.price_text(Decimal(str(target))) if target is not None else "—",
-                            "size": f"{size.normalize():f} {ui.short(coin)}", "status": st_, "who": who})
+                            "size": f"{size.normalize():f} {ui.short(coin)}", "status": ui.status_text(st_), "who": who})
         return sorted(out, key=lambda r: -r["at_ms"])
 
     def _signed_orders(self, coin) -> list:
@@ -1771,7 +1771,8 @@ class Desk:
                         "stop": px(rec["stop"]) if ours and rec.get("stop") else "—",
                         "target": px(rec["target"]) if ours and rec.get("target") else "—",
                         "size": f"{size.normalize():f} {ui.short(coin)}",
-                        "status": ui.ON_BOOK + part + ("" if ours else " · Not managed"), "who": ""})
+                        "status": " · ".join(x for x in (ui.status_text(ui.ON_BOOK + part), "" if ours else "Not managed")
+                                              if x), "who": ""})
         return sorted(out, key=lambda r: -r["at_ms"])
 
     def _record_target(self, plan_id) -> "str | None":

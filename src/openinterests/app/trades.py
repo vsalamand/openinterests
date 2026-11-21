@@ -386,8 +386,8 @@ def orders_section(orders, now_ms: int) -> str:
         #: WHAT IS AWAITED (the four journeys' review, 2026-10-29): a wait its trigger, a limit from Confirm its placing
         what = {prepared.PREPARED: f"Waiting · {how}{after}" if w else f"Being placed · {how}",
                 prepared.SENDING: f"Sending · {how}",
-                prepared.RESTING: f"{ui.ON_BOOK} · {how} · {q(o['qty'])} {ui.short(coin)}{held}",
-                prepared.PARTLY: f"{ui.ON_BOOK} · {how} · {q(o['qty'] - o['filled'])} of {q(o['qty'])} left{held}"}[o["state"]]
+                prepared.RESTING: f"{how} · {q(o['qty'])} {ui.short(coin)}{held}",
+                prepared.PARTLY: f"{how} · {q(o['qty'] - o['filled'])} of {q(o['qty'])} left{held}"}[o["state"]]
         until = f" · until {trade_view.until_text(o['until_ms'], now_ms)}" if o["until_ms"] else ""
         href = ui.page_href(f)
         rows.append(f'<a class="row" href="{h(href)}" data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid">'
@@ -583,7 +583,7 @@ def orders_section(orders, marks=None) -> str:
         side = "sell" if ui.is_short(f) else "buy"
         limit = bool(f.get("limit_order") or w.get("order"))
         state = {prepared.PREPARED: "Waiting" if w else "Being placed", prepared.SENDING: "Sending",
-                 prepared.RESTING: ui.ON_BOOK, prepared.PARTLY: "Partly filled"}[o["state"]]
+                 prepared.RESTING: "", prepared.PARTLY: "Partly filled"}[o["state"]]
         left = o["qty"] - o["filled"]
         how = f"{'Limit' if limit else 'Market'} {price_text(o['px'])}"
         tp, sl = (D(str(f["target"]["price"])) if f.get("target") else None), D(str(f["initial_stop"]))
@@ -596,8 +596,9 @@ def orders_section(orders, marks=None) -> str:
         #: since decision 6, 2026-11-21), as a position's — the word Markets' tag says
         #: « ON THE BOOK » ONLY FOR AN ORDER RESTING — its part filled keeps its rest there (Codex review of 4b78bbff: an
         #: entry waiting for its trigger, being placed or sent rests on no book): else its state's word
-        word = ui.ON_BOOK if o["state"] in (prepared.RESTING, prepared.PARTLY) else state
-        rows.append(_row(coin, href=ui.page_href(f), pill=ui.side_pill(f) + f'<span class="pill tag opill">{h(word)}</span>',
+        #: NONE FOR AN ORDER RESTING (Vincent, 2026-11-21: « on s'en fout de on the book »): its side alone
+        word = state
+        rows.append(_row(coin, href=ui.page_href(f), pill=ui.side_pill(f) + (f'<span class="pill tag opill">{h(word)}</span>' if word else ""),
                          lines=f'<div class="sub">{h(_qty(left))} {h(ui.short(coin))} · {h(how)}</div>',
                          value=f'<div class="px">{_usd(left * o["px"])}</div>', fig=f'<div class="fig osz">{h(state)}</div>',
                          cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"',
@@ -618,7 +619,7 @@ def _elsewhere(o: dict) -> str:
     coin, buy = o["coin"], o.get("side") == "B"
     px = D(str(o["triggerPx"] if o.get("isTrigger") else o["limitPx"]))
     left, kind = D(str(o["sz"])), str(o.get("orderType") or "Limit")
-    state = "Partly filled" if left < D(str(o.get("origSz") or left)) else ui.ON_BOOK
+    state = "Partly filled" if left < D(str(o.get("origSz") or left)) else ""
     cols = (_cell(_usd(left * px)) + _cell(_px(px), h(f"{kind} {'buy' if buy else 'sell'}".capitalize()))
             + _cell("—") + _cell("—") + _cell(h(state)))
     return _row(coin, href=ui.asset_href(coin), pill=_side(not buy) + '<span class="pill tag opill">Not managed</span>',

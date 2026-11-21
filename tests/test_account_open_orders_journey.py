@@ -31,11 +31,11 @@ def test_the_app_s_order_and_one_placed_on_hyperliquid_are_both_listed(stack, br
     p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'"
                         " && !b.disabled; })", timeout=15000)
     p.click(GO)
-    _head(p, "Long · on the book")
+    _head(p, "Long · Limit")
     #: A LIMIT SELL PLACED IN HYPERLIQUID'S OWN APP — no cloid of ours
     stack.hl.resting[999] = {"c": None, "b": False, "px": "13", "sz": "1", "orig": "1"}
     p.goto(stack.origin + "/asset/avax/")
-    _head(p, "Long · on the book")
+    _head(p, "Long · Limit")
     p.wait_for_function("(() => { const t = document.querySelector('.btabs [data-tab=\"Orders\"] .tc');"
                         " return t && t.textContent === '2'; })", timeout=20000)
     p.click('.btabs [data-tab="Orders"]')

@@ -53,6 +53,19 @@ FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;60
 #: in the header and Markets, « Open » in Orders, « Resting » in Portfolio): Markets' tag, the asset's header and card,
 #: its Orders tab, Portfolio's rows
 ON_BOOK = "On the book"
+#: « ON THE BOOK » NEVER DRAWN (Vincent, 2026-11-21, on the validation page: « je veux pas avoir marqué on the book, on
+#: s'en fout de on the book, ça apporte rien du tout »): an order resting is known by where it is — Orders, its limit
+#: price —; the state kept for the code, its word on no screen
+
+
+def said(word):
+    """The word a screen draws for a market's or an order's state: nothing for an order resting."""
+    return "" if word == ON_BOOK else word
+
+
+def status_text(st: str) -> str:
+    """An order's status as a screen draws it: « On the book » left out, what follows it kept (« 2 filled »)."""
+    return st[len(ON_BOOK):].lstrip(" ·") if st.startswith(ON_BOOK) else st
 
 def h(x) -> str:
     return escape(str(x), quote=True)

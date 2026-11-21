@@ -85,7 +85,9 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
 
 
 def pill(side: "str | None") -> str:
-    """THE HEADER'S WORD WHILE A TRADE HOLDS THE ASSET: « On the book », « Long », « Short »; nothing without one."""
+    """THE HEADER'S WORD WHILE A TRADE HOLDS THE ASSET: « Long », « Short »; nothing without one, nor for an order resting
+    (`ui.said`)."""
+    side = ui.said(side)
     return (f'<span class="pill {"tag opill" if side == ui.ON_BOOK else "side short" if side == "Short" else "side"}">{h(side)}</span>'
             if side else "")
 
@@ -1110,7 +1112,8 @@ def side_summary(state: dict) -> str:
     plan = h(state.get("plan_id") or "")
     out, acts, last = "", [], ""
     if panel == "prepared" and not state.get("is_strategy"):
-        title = f"{side} · on the book"
+        #: « LONG · LIMIT » (Vincent, 2026-11-21: « on s'en fout de on the book »): an order, named as the chart's line
+        title = f"{side} · Limit"
         out, last = _block_on_book(state)
     elif panel == "filled" and state.get("held") and not state.get("is_strategy"):
         partial = state["held"].get("partial")

@@ -3,9 +3,8 @@
 (a) THE POSITION CARD OF THE ASSET PAGE SAYS ITS LIQUIDATION, at every width — « Liq. price », read only, Hyperliquid's
     `liquidationPx` as the position is read; « — » when Hyperliquid states none; loading while Hyperliquid is not read
     (no leverage read with it), as the desktop Position tab already says it.
-(b) ONE WORD FOR AN ORDER RESTING ON THE BOOK, EVERYWHERE: « On the book » — the asset header's pill (it said
-    « Pending »), the position card's title (« Long · on the book », it said « Long · order on the book »), the Orders
-    tab's status (it said « Open »), Portfolio's order rows (they said « Resting »), Markets' and Ideas' tags."""
+(b) NO WORD FOR AN ORDER RESTING (Vincent, 2026-11-21, on the validation page, reversing « On the book »): no pill in
+    the asset header, Markets, Ideas or Portfolio, no status word in the Orders tab; the order card titled « Long · Limit »."""
 from __future__ import annotations
 
 import re
@@ -58,29 +57,29 @@ def test_the_liquidation_follows_the_leverage_line_read_only():
     assert "data-menu" not in line and "<button" not in line                       # nothing to press
 
 
-# -- (b) one word for an order resting on the book ------------------------------------------------------------------
+# -- (b) no word for an order resting ------------------------------------------------------------------------------
 
-def test_the_word_is_on_the_book():
-    assert ui.ON_BOOK == WORD
+#: Vincent, 2026-11-21, on the validation page: « je veux pas avoir marqué on the book, on s'en fout de on the book, ça
+#: apporte rien du tout » — an order resting is known by where it is (Orders, its limit price): no pill, no status word
 
 
-def test_the_asset_header_says_on_the_book():
+def test_the_asset_header_draws_no_word_for_an_order_resting():
     state = {"panel": "prepared", "trade": {"direction": "long"}}
-    side = asset_page.side_of(None, state)
-    assert side == WORD and f">{WORD}</span>" in asset_page.pill(side) and "opill" in asset_page.pill(side)
+    assert asset_page.pill(asset_page.side_of(None, state)) == ""
 
 
-def test_the_position_card_s_title_is_long_on_the_book():
+def test_the_order_card_s_title_is_long_limit():
     state = {"coin": "AVAX", "panel": "prepared", "trade": {"direction": "long", "limit": "10.2", "stop": "10",
                                                             "target": "12"}}
-    assert '<div class="sumh">Long · on the book</div>' in asset_page.side_summary(state)
+    html = asset_page.side_summary(state)
+    assert '<div class="sumh">Long · Limit</div>' in html and "on the book" not in html.lower()
 
 
-def test_the_orders_tab_says_on_the_book_a_part_filled_with_it():
+def test_the_orders_tab_says_no_word_for_an_order_resting_a_part_filled_said():
     st = web_decide.order_status(qty=D(2), filled=D(0), events=set(), closed={}, limit=True, rejected=False)
-    assert st == WORD
+    assert ui.status_text(st) == ""
     st = web_decide.order_status(qty=D(2), filled=D(1), events=set(), closed={}, limit=True, rejected=False)
-    assert st == f"{WORD} · 1 filled"
+    assert ui.status_text(st) == "1 filled"
 
 
 def _order(state):
@@ -89,30 +88,29 @@ def _order(state):
     return {"fiche": f, "qty": D(2), "filled": D(0), "px": D("10.2"), "state": state}
 
 
-def test_portfolio_s_order_row_and_pill_say_on_the_book():
+def test_portfolio_s_order_row_and_pill_draw_no_word_for_an_order_resting():
     html = trades.orders_section([_order(prepared.RESTING)])
-    assert f'<div class="fig osz">{WORD}</div>' in html
-    assert f'<span class="pill tag opill">{WORD}</span>' in html
-    assert "Resting" not in html and "Pending<" not in html
+    assert '<div class="fig osz"></div>' in html and "opill" not in html
+    assert WORD not in html and "Resting" not in html and "Pending<" not in html
 
 
-def test_an_order_placed_elsewhere_says_on_the_book_too():
+def test_an_order_placed_elsewhere_says_not_managed_alone():
     o = {"coin": "AVAX", "side": "B", "limitPx": "10.2", "sz": "2", "origSz": "2", "orderType": "Limit"}
     html = trades.orders_section([{"elsewhere": o, "state": prepared.RESTING}])
-    assert f'<div class="fig osz">{WORD}</div>' in html and "Resting" not in html
+    assert '<div class="fig osz"></div>' in html and WORD not in html and ">Not managed<" in html
 
 
-def test_markets_and_ideas_tags_draw_the_word_as_the_order_s_tag():
-    assert columns.tag(WORD) == f'<span class="pill tag opill">{WORD}</span>'
-    assert '"Pending"' not in columns.SCRIPT and f'st==="{WORD}"?"pill tag opill"' in columns.SCRIPT
-    assert "Pending:" not in ideas_page.JS and f'"{WORD}":"pill tag opill"' in ideas_page.JS
+def test_markets_and_ideas_tags_draw_nothing_for_an_order_resting():
+    assert columns.tag(WORD) == "" and columns.tag("Long") == '<span class="pill side">Long</span>'
+    assert 'if(st==="On the book")st="";' in columns.SCRIPT
+    assert 'if(!w||w==="On the book")return "";' in ideas_page.JS
 
 
 @pytest.mark.parametrize("state, word", [(prepared.PREPARED, "Being placed"), (prepared.SENDING, "Sending"),
-                                         (prepared.RESTING, "On the book"), (prepared.PARTLY, "On the book")])
-def test_portfolio_s_pill_says_on_the_book_only_for_an_order_resting(state, word):
-    """Codex review of 4b78bbff: an entry waiting for its trigger, being placed or sent rests on no book — its pill says
-    its state, never « On the book »; a part filled still has its rest on the book."""
+                                         (prepared.RESTING, None), (prepared.PARTLY, "Partly filled")])
+def test_portfolio_s_pill_says_a_state_never_on_the_book(state, word):
+    """Codex review of 4b78bbff: an entry waiting for its trigger, being placed or sent says its state; resting, nothing;
+    a part filled, « Partly filled »."""
     html = trades.orders_section([_order(state)])
-    pill = re.search(r'<span class="pill tag opill">([^<]*)</span>', html).group(1)
-    assert pill == word, pill
+    m = re.search(r'<span class="pill tag opill">([^<]*)</span>', html)
+    assert (m.group(1) if m else None) == word, html

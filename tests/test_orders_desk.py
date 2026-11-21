@@ -220,7 +220,7 @@ def test_a_signed_limit_reads_on_the_book_then_in_part_then_unprotected_and_paus
                     2: {"c": c["entry"], "px": "10.2", "b": True, "sz": "2", "orig": "2"},
                     3: {"c": c["target"], "tpsl": "tp", "px": "12", "b": False, "pos": False, "sz": "2", "parent": 2}}
     panel = _as_b(s, s.desk.asset_view, "AVAX")["panel"]
-    assert '<div class="sumh">Long · on the book</div>' in panel and 'data-signed="1"' in panel
+    assert '<div class="sumh">Long · Limit</div>' in panel and 'data-signed="1"' in panel
     assert rows(panel) == {"Entry": "$10.200", "Stop": "$10.000", "Target": "$12.000", "RR": "9.0", "Risk": "$0.40",
                            "Size": "2 AVAX · $20", "Leverage": "3× isolated"}
     #: « MODIFY ORDER » (lot L4): each price its window, as today's order on the book — never the trader's order route

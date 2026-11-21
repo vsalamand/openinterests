@@ -78,12 +78,12 @@ def test_place_order_goes_from_its_wait_straight_to_the_order_on_the_book(stack,
         p.wait_for_timeout(50)
     p.wait_for_timeout(1500)                                    # its read-back held meanwhile
     release(h)
-    _head(p, "Long · on the book")
+    _head(p, "Long · Limit")
     p.wait_for_timeout(300)
     seen = after_wait(states(p))
     assert all(s.get("busy") for s in seen if s.get("head") == "ticket"), seen       # the ticket never back unbusy
     last = [s for s in seen if "head" in s][-1]
-    assert last["head"] == "Long · on the book" and not last["busy"]
+    assert last["head"] == "Long · Limit" and not last["busy"]
 
 
 @pytest.mark.parametrize("width", (1280, 400))
@@ -94,7 +94,7 @@ def test_modify_order_closes_its_window_at_once_its_row_carries_the_wait_then_th
     p = _trading(stack, browser, width, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
     p.click(GO)
-    _head(p, "Long · on the book")
+    _head(p, "Long · Limit")
     stack.hl.sent.clear()
     exchange = stack.hl.exchange                                # each step held a moment: the wait seen
     stack.hl.exchange = lambda pl: (time.sleep(0.4), exchange(pl))[1]
@@ -123,7 +123,7 @@ def test_cancel_order_says_cancelled_once_the_ticket_is_back(stack, browser):
     p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
     p.click(GO)
-    _head(p, "Long · on the book")
+    _head(p, "Long · Limit")
     p.evaluate(RECORD)
     p.click('#oiprep [data-go="cancel-order"]')
     h = held_views(p)
@@ -137,7 +137,7 @@ def test_cancel_order_says_cancelled_once_the_ticket_is_back(stack, browser):
     p.wait_for_function(PLACE + "()")
     seen = after_wait(states(p))
     toast = next(i for i, s in enumerate(seen) if s.get("toast"))
-    assert all(s.get("busy") for s in seen[:toast] if s.get("head") == "Long · on the book"), seen
+    assert all(s.get("busy") for s in seen[:toast] if s.get("head") == "Long · Limit"), seen
     assert any(s.get("head") == "ticket" for s in seen[:toast])                       # the ticket drawn, then said
 
 
@@ -147,7 +147,7 @@ def test_the_end_is_said_only_once_a_view_read_after_it_is_drawn_never_on_a_fail
     p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
     p.click(GO)
-    _head(p, "Long · on the book")
+    _head(p, "Long · Limit")
     p.click('#oiprep [data-go="cancel-order"]')
     h = held_views(p)
     h.wait(p, 1)                                                # the end's own read
@@ -160,7 +160,7 @@ def test_the_end_is_said_only_once_a_view_read_after_it_is_drawn_never_on_a_fail
     p.wait_for_timeout(800)
     said = "[...document.querySelectorAll('.oitoast')].some(t => t.innerText.indexOf('Cancelled') >= 0)"
     assert not p.evaluate(said) and p.query_selector("#oiprep [aria-busy=true]")
-    assert p.inner_text("#oiprep .sumh") == "Long · on the book"                 # still the wait, never said
+    assert p.inner_text("#oiprep .sumh") == "Long · Limit"                 # still the wait, never said
     h.count = 0
     h.release(2)
     _toasted(p, "Cancelled")
@@ -184,7 +184,7 @@ def test_a_press_whose_wallet_module_does_not_load_is_given_back_and_the_next_on
     assert stack.hl.sent == []
     p.unroute("**/oi-wallet.js")
     p.click(GO, timeout=20000)                                  # its key asked again, the module loaded: seen
-    _head(p, "Long · on the book")
+    _head(p, "Long · Limit")
 
 
 def test_close_position_keeps_closing_on_its_button_whatever_read_lands_meanwhile(stack, browser):
@@ -257,8 +257,8 @@ def test_the_title_s_word_follows_the_block_in_place_pending_long_and_none(stack
     assert p.evaluate(PILL) == ""
     p.evaluate("window.__same = 1")
     p.click(GO)
-    _head(p, "Long · on the book")
-    _pill(p, "On the book")
+    _head(p, "Long · Limit")
+    _pill(p, "")                                              # no word for an order resting (2026-11-21)
     p.click('#oiprep [data-go="cancel-order"]')
     p.wait_for_function(PLACE + "()", timeout=30000)
     _pill(p, "")
@@ -326,7 +326,7 @@ def test_a_toast_never_covers_the_ticket_s_buttons(stack, browser, width, height
     p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
     p.evaluate("document.querySelector('#oiprep .go').scrollIntoView({block: 'end'})")
     p.click(GO)
-    _head(p, "Long · on the book")
+    _head(p, "Long · Limit")
     p.evaluate("document.querySelector('#oiprep [data-go=cancel-order]').scrollIntoView({block: 'end'})")
     p.click('#oiprep [data-go="cancel-order"]')
     _toasted(p, "Cancelled")

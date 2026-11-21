@@ -377,7 +377,7 @@ def test_a_limit_rests_on_the_book_then_cancel_order_removes_it_and_its_stop(sta
         p.screenshot(path=f"{shots}/05-limit-tip-{width}.png")
         p.keyboard.press("Escape")
     p.click(GO)
-    _head(p, "Long · on the book")
+    _head(p, "Long · Limit")
     assert [x["action"].get("grouping") or x["action"]["type"] for x in stack.hl.sent] == [
         "updateLeverage", "positionTpsl", "normalTpsl"]
     if shots:
@@ -422,7 +422,7 @@ def test_a_limit_filled_in_part_then_cancel_the_rest_keeps_the_stop_and_the_posi
     p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'"
                         " && !b.disabled; })", timeout=15000)
     p.click(GO)
-    _head(p, "Long · on the book")
+    _head(p, "Long · Limit")
     stack.hl.fill_rest(D("2"))
     p.reload()
     _head(p, "Long · partly filled")
@@ -498,7 +498,7 @@ def test_modify_order_by_the_stop_s_window_of_the_order_on_the_book(stack, brows
     p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.wait_for_function(PLACE, timeout=15000)
     p.click(GO)
-    _head(p, "Long · on the book")
+    _head(p, "Long · Limit")
     stack.hl.sent.clear()
     p.click('#oiprep [data-menu="stop"]')
     p.fill(".pm .pin", "9,9")
