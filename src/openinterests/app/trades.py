@@ -594,7 +594,10 @@ def orders_section(orders, marks=None) -> str:
                 + _cell(h(state)))
         #: ITS SIDE AND ITS STATE'S ONE WORD (Vincent, 2026-11-10: « Long ou Short + Pending »; the word « On the book »
         #: since decision 6, 2026-11-21), as a position's — the word Markets' tag says
-        rows.append(_row(coin, href=ui.page_href(f), pill=ui.side_pill(f) + f'<span class="pill tag opill">{ui.ON_BOOK}</span>',
+        #: « ON THE BOOK » ONLY FOR AN ORDER RESTING — its part filled keeps its rest there (Codex review of 4b78bbff: an
+        #: entry waiting for its trigger, being placed or sent rests on no book): else its state's word
+        word = ui.ON_BOOK if o["state"] in (prepared.RESTING, prepared.PARTLY) else state
+        rows.append(_row(coin, href=ui.page_href(f), pill=ui.side_pill(f) + f'<span class="pill tag opill">{h(word)}</span>',
                          lines=f'<div class="sub">{h(_qty(left))} {h(ui.short(coin))} · {h(how)}</div>',
                          value=f'<div class="px">{_usd(left * o["px"])}</div>', fig=f'<div class="fig osz">{h(state)}</div>',
                          cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"',

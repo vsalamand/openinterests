@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import re
+
+import pytest
 from decimal import Decimal as D
 
 from openinterests.app import asset_page, trades, ui, web_decide
@@ -104,3 +106,13 @@ def test_markets_and_ideas_tags_draw_the_word_as_the_order_s_tag():
     assert columns.tag(WORD) == f'<span class="pill tag opill">{WORD}</span>'
     assert '"Pending"' not in columns.SCRIPT and f'st==="{WORD}"?"pill tag opill"' in columns.SCRIPT
     assert "Pending:" not in ideas_page.JS and f'"{WORD}":"pill tag opill"' in ideas_page.JS
+
+
+@pytest.mark.parametrize("state, word", [(prepared.PREPARED, "Being placed"), (prepared.SENDING, "Sending"),
+                                         (prepared.RESTING, "On the book"), (prepared.PARTLY, "On the book")])
+def test_portfolio_s_pill_says_on_the_book_only_for_an_order_resting(state, word):
+    """Codex review of 4b78bbff: an entry waiting for its trigger, being placed or sent rests on no book — its pill says
+    its state, never « On the book »; a part filled still has its rest on the book."""
+    html = trades.orders_section([_order(state)])
+    pill = re.search(r'<span class="pill tag opill">([^<]*)</span>', html).group(1)
+    assert pill == word, pill
