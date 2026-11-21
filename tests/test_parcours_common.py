@@ -50,12 +50,14 @@ def a_rec(ident, name, coin, version, t_s, n=1):
 
 
 def _capture(root, t_ms, **marks):
-    """The capture's full row per market (open interest, mark, oracle, funding, 24h volume), as Momentum's."""
+    """The capture's full row per market (open interest, mark, oracle, funding, 24h volume), as Momentum's; Hyperliquid's
+    categories read, as the service reads them every capture (2026-11-21: the opening's « Crypto » judges by them)."""
     import gzip
     from openinterests.market import capture
     with gzip.open(root / f"{capture.PREFIX}{capture._day(t_ms)}{capture.SUFFIX}", "at") as f:
         f.write(json.dumps({"t_ms": t_ms, "ctx": {c: ["1000000", m, m, "0.0000125", "12000000"]
-                                                   for c, m in marks.items()}}) + "\n")
+                                                   for c, m in marks.items()},
+                            "categories": {"xyz:GOLD": "commodities"}}) + "\n")
 
 
 def _iso(ms):
@@ -246,10 +248,8 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]
     #: MARKETS — once filled, the market's row says its position and opens its asset's page, where the trade is
     #: followed (arbitrages G and L), in every column — of a view that ranks every market (Overview; Explore opens a
-    #: profile that kept nothing, its columns its ideas and its readings, Trade Ideas mandate §4.1) — every type: the
-    #: scene's capture reads no categories, under which the initial « Crypto » judges no market (2026-11-21)
+    #: profile that kept nothing, its columns its ideas and its readings, Trade Ideas mandate §4.1)
     columns.save_view(s.tn.sc.root, "overview")
-    columns.save_scope(s.tn.sc.root, dict(columns.INITIAL_SCOPE, types=[]), at_ms=1)
     common, home = s.site()["markets/index.html"], s.markets()
     rows = re.findall(r'<a class="row cr" href="([^"]+)"[^>]*data-coin="' + coin + r'">', home)
     assert rows and {r.split("?")[0] for r in rows} == {ui.asset_href(coin)}

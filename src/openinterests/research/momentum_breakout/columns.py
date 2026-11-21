@@ -384,12 +384,15 @@ def crit_window(c: dict, tf: str = "24h") -> "str | None":
 
 def admit(f: dict, scope: "dict | None", *, cats_read: bool = True) -> str:
     """A MARKET AGAINST THE SCOPE: « in », « failed » (a type or a criterion read and not held decides), « unknown » (none
-    failed, one not read). A type is unknown when Hyperliquid did not class the market or when its categories were not
-    read at this capture (`cats_read`: then no type can be judged, a first-DEX market's default « Crypto » included)."""
+    failed, one not read). A type is unknown when the market has none (`category_of`): a builder DEX's market Hyperliquid
+    did not class, or whose categories were not read at this capture. CATEGORIES UNREAD (2026-11-21, the initial
+    « Crypto » — before, no type was judged and a visitor's opening emptied): a market of Hyperliquid's first DEX is
+    Crypto, the same rule as when the categories do not list it (`TYPES`), 179 of 179 first-DEX markets on 2026-11-21;
+    `cats_read` kept for the callers."""
     unknown = False
     types = (scope or {}).get("types") or []
     if types:
-        if not cats_read or not f.get("type"):
+        if not f.get("type"):
             unknown = True
         elif f["type"] not in types:
             return "failed"
@@ -1318,7 +1321,7 @@ function status(f,s){var held=conds(s).map(function(c){var x=sv(f,key(c[0],c[1])
 //: a criterion on the scope's timeframe; Funding's unit its own
 function cwin(c,tf){return c.metric==="funding"?(c.unit||c.window||"%/yr"):tfw(c.metric,tf||"24h");}
 function admit(f,scope){var sc=scope||C.scope||{},u=false,ty=sc.types||[],wh=sc.where||[];
-  if(ty.length){if(D.nocats||!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
+  if(ty.length){if(!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
   for(var i=0;i<wh.length;i++){var c=wh[i],x=sv(f,key(c.metric,cwin(c,sc.tf),c.source));if(x==null){u=true;continue;}
     if(!holds(x,c.op,c.v))return "failed";}return u?"unknown":"in";}
 //: A COLUMN AT THE SCOPE'S TIMEFRAME, as `columns.effective` (D1): its window and its conditions' the timeframe's —

@@ -229,3 +229,26 @@ def test_the_24h_volume_under_volume_x_says_its_period_when_the_bar_s_is_another
     assert p.inner_text('[data-col="1"] [data-coin="AERO"] .cv') == "Spot CVD +25.5%"
     assert p.inner_text('[data-col="2"] [data-coin="SOL"] .cv').startswith("OI ")
     assert p.inner_text('[data-col="3"] [data-coin="SOL"] .cv').endswith("%/8h")
+
+
+def test_categories_unread_the_script_s_crypto_keeps_the_first_dex_markets_as_the_server(tmp_path, browser):
+    """A capture without Hyperliquid's categories (2026-11-21): the opening's « Crypto » lists the first DEX's markets —
+    the script's redraw as the server's —, never an empty board."""
+    from tests import test_markets_views as V
+
+    class Unread(Scene):
+        def render(self):
+            files = ui.pages([], capture=dict(V.CAP, categories={}), now_ms=V.CAP["t_ms"], held={}, bases=V.BASES,
+                             config=columns.load(self.root), extra=V.FACTS)
+            for k, v in files.items():
+                (self.site / k).parent.mkdir(parents=True, exist_ok=True)
+                (self.site / k).write_text(v)
+            return files["markets/index.html"]
+
+    scene = Unread(tmp_path, kept=False)
+    scene.render()
+    p = _open(browser, scene.serve())
+    p.evaluate("oiColumns.draw()")
+    _same_as_the_server(p, scene)
+    assert p.query_selector('[data-col="0"] [data-coin="BTC"]') and not p.query_selector('[data-coin="xyz:NVDA"]')
+    assert p.is_hidden("#oiempty")

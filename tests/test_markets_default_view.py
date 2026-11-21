@@ -140,3 +140,16 @@ def test_the_initial_filter_is_crypto_hip3_crypto_in_it_all_still_offered(tmp_pa
     #: A FILTER KEPT BEFORE, ALL, IS NEVER TURNED INTO CRYPTO
     write(tmp_path, VINCENT)
     assert columns.load(tmp_path)["scope"]["types"] == []
+
+
+def test_categories_unread_the_initial_crypto_never_empties_the_board():
+    """A capture that failed to read Hyperliquid's categories: the first DEX's markets are Crypto, as when the categories
+    do not list them — the visitor's opening has its rows, never « Data delayed »; a builder DEX's market undetermined."""
+    unread = dict(HIP3, categories={})
+    page = columns.board(unread, bases=BASES, extra=FACTS, config=columns.default())
+    head = page.split('<script id="oidata"')[0]
+    assert 'data-coin="BTC"' in head and 'data-coin="SOL"' in head and "Data delayed" not in head
+    assert 'data-coin="xyz:NVDA"' not in head and 'data-coin="para:TOTAL2"' not in head
+    #: « ALL »: every market, the builder DEX's included
+    page = columns.board(unread, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=NO_FILTER))
+    assert 'data-coin="xyz:NVDA"' in page.split('<script id="oidata"')[0]

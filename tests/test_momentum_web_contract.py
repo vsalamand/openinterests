@@ -123,7 +123,10 @@ def states(root) -> dict:
     #: before its fill, AAVE #3 as a candidate at 06:01 (its card's moment).
     capture = {"t_ms": NOW, "ctx": {"AAVE": ["476447.7", "182.3", "182.35", "0.0000010624",
                                              "10488289.26"],
-                                    "BTC": ["37787.77", "84409.0", "84438.5", "0.0000125", "2055427596.4"]}}
+                                    "BTC": ["37787.77", "84409.0", "84438.5", "0.0000125", "2055427596.4"]},
+               #: HYPERLIQUID'S CATEGORIES READ, as the service reads them every capture (2026-11-21: the opening's
+               #: « Crypto » judges by them)
+               "categories": {"xyz:GOLD": "commodities"}}
     #: MARKETS IN COLUMNS (manual trade process mandate, revision 6, §0quinquies.1): the product's default set, as
     #: the minute's render writes it — no plan, no scan, no Watching (A4)
     #: EVERYBODY'S PAGES (plan A3, lot 2): rendered at the product's setting, the account's part beside them (`parts`)
