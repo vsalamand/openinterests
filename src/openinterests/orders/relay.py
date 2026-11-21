@@ -1471,8 +1471,15 @@ class Trading:
         Never received, or ended without a fill: not its own — what it placed removed, its stop kept over the position
         it protects (`sequences.covers`), no record written. A read that fails raises: unread is never decided."""
         c = seq["cloids"].get("entry")
-        if (seq["kind"] != "entry" or seq["step"] != S.ENTRY or got is not None or not f["position"] or not c
-                or any(o.get("cloid") == c for o in f["listed"].values())):
+        if seq["kind"] != "entry" or seq["step"] != S.ENTRY or not f["position"] or not c:
+            return
+        #: A LIMIT STILL LISTED IS ITS OWN ORDER RESTING — an `Ioc` never rests: its book never read for it
+        if seq.get("gtc") and any(o.get("cloid") == c for o in f["listed"].values()):
+            return
+        if got is not None:
+            #: ITS ANSWER READ, « filled »: the position must still be the one it opened (`_continuous`)
+            if got and got[0]["outcome"] == "accepted":
+                f["continuous"] = self._continuous(account, seq)
             return
         (x,) = self._read([{"type": "orderStatus", "user": account, "oid": c}])()
         if isinstance(x, dict) and x.get("status") == "unknownOid":
@@ -1486,6 +1493,41 @@ class Trading:
         except (KeyError, ArithmeticError, TypeError, ValueError):
             part = False
         f["ours"] = x["order"].get("status") in ("filled", "open", "triggered") or part
+        if f["ours"]:
+            f["continuous"] = self._continuous(account, seq)
+
+    def _continuous(self, account: str, seq: dict) -> bool:
+        """THE POSITION HELD NOW IS THE ONE THE ENTRY OPENED (Vincent, 2026-11-21, objection to #1466: « une position
+        rouverte dans le même sens peut encore hériter de l'ancien plan — l'exécution passée de l'entrée ne prouve pas la
+        continuité de la position actuelle »): the account's fills on its market since the sequence began
+        (`userFillsByTime`, 20), each with the position it started from — after the entry's first fill, none that brings
+        the position to zero or across it. Its own fill not read, or more fills than one page holds: not proved — not
+        its own (the safe side: its stop kept over the position it protects, no record). A read that fails or answers
+        malformed raises: unread is never decided."""
+        from openinterests.account.history import FILLS_CAP
+        body = {"type": "userFillsByTime", "user": account, "startTime": max(int(seq.get("at") or 0) - 60_000, 0)}
+        (rows,) = self._read([body])()
+        if not isinstance(rows, list):
+            raise TypeError("userFillsByTime malformed")
+        if len(rows) >= FILLS_CAP:
+            return False
+        c, coin = seq["cloids"]["entry"], seq["coin"]
+        try:
+            xs = sorted((r for r in rows if isinstance(r, dict) and r.get("coin") == coin),
+                        key=lambda r: (int(r["time"]), int(r.get("tid") or 0)))
+            first = next((i for i, r in enumerate(xs) if r.get("cloid") == c), None)
+            if first is None:
+                return False
+            for r in xs[first:]:
+                if r.get("cloid") == c:
+                    continue
+                start = D(str(r["startPosition"]))
+                end = start + D(str(r["sz"])) * (1 if r["side"] == "B" else -1)
+                if not end or (start > 0) != (end > 0):
+                    return False
+        except (KeyError, ArithmeticError, TypeError, ValueError) as exc:
+            raise TypeError(f"userFillsByTime malformed: {exc}") from exc
+        return True
 
     def _stops(self, account: str, coin: str, ids) -> dict:
         """THE ORDERS NAMED BY `ids` (an oid, or a cloid) AS HYPERLIQUID STATES THEM NOW (`orderStatus`, 2 each), those

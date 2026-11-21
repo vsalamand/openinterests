@@ -245,3 +245,58 @@ def test_a_limit_filled_whole_its_answer_read_then_a_short_opened_elsewhere_is_n
     status, out = run(s, "enter")
     assert status == 200 and out["done"] and out["say"] not in SQ.PLACED
     assert own(s).opened("AVAX") is None and own(s).sequence() is None
+
+
+def _elsewhere(s, signed):
+    """A fill made elsewhere on AVAX: the position moves by `signed`, recorded as Hyperliquid states it."""
+    s.hl_._fill(D(signed))
+
+
+@pytest.mark.parametrize("kind", ("market", "limit"))
+@pytest.mark.parametrize("answer", ("lost", "read"))
+def test_its_order_filled_then_closed_and_reopened_on_the_same_side_elsewhere_is_never_its_own(s, kind, answer):
+    """Vincent, 2026-11-21, objection to #1466 (BLOCKER): « une position rouverte dans le même sens peut encore hériter de
+    l'ancien plan — l'exécution passée de l'entrée ne prouve pas la continuité de la position actuelle ». Its order
+    filled, the position closed then opened again elsewhere on the same side before its recovery: the account's fills
+    say it went through zero — not its own; nothing of its plan written."""
+    if kind == "limit":
+        _limit(s)
+        s.hl_.fill_gtc = D("1.5")
+    s.hl_.recording = True
+    gid = "f" * 32
+    step(s, "enter", gid=gid), step(s, "enter", gid=gid)
+    exchange = s.hl_.exchange
+
+    def reopened_meanwhile(p):
+        try:
+            return exchange(p)                                        # applied, its answer maybe lost
+        finally:
+            if p["action"]["type"] == "order" and p["action"]["grouping"] in ("na", "normalTpsl"):
+                _elsewhere(s, "-1.5")                                 # closed elsewhere
+                _elsewhere(s, "1.5")                                  # opened again, the same side, the same size
+    s.hl_.exchange = reopened_meanwhile
+    if answer == "lost":
+        s.hl_.lose = {"order"}
+        assert step(s, "enter", gid=gid)[1]["wait"] > 0
+        s.hl_.lose = set()
+        s.clock_.t += 27
+    status, out = run(s, "enter", gid=gid)
+    assert s.hl_.position == D("1.5") and [D(x["startPosition"]) for x in s.hl_.fills][-2:] == [D("1.5"), 0]
+    assert status == 200 and out["done"] and out["say"] not in SQ.PLACED
+    assert own(s).opened("AVAX") is None and own(s).sequence() is None
+
+
+@pytest.mark.parametrize("answer", ("lost", "read"))
+def test_its_order_filled_and_the_position_continuous_is_its_own(s, answer):
+    """The counter-case: filled, then nothing through zero (a part added elsewhere, the same side) — its own, placed."""
+    s.hl_.recording = True
+    gid = "e" * 32
+    step(s, "enter", gid=gid), step(s, "enter", gid=gid)
+    if answer == "lost":
+        s.hl_.lose = {"order"}
+        assert step(s, "enter", gid=gid)[1]["wait"] > 0
+        s.hl_.lose = set()
+        _elsewhere(s, "0.5")
+        s.clock_.t += 27
+    status, out = run(s, "enter", gid=gid)
+    assert (status, out) == (200, {"done": True, "say": None}) and own(s).opened("AVAX")["stop"] == "10"

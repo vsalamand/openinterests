@@ -420,8 +420,10 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         #: says so (`f["ours"]`, `relay._attribute`) — never a position opened elsewhere meanwhile
         #: NOR A POSITION ON THE OTHER SIDE, ITS ANSWER READ OR NOT (Codex adversarial passes on 4525f251 and d206d8d9):
         #: filled whole, then closed and a short opened elsewhere before its read-back — what it placed removed
+        #: NOR ONE CLOSED AND OPENED AGAIN SINCE (Vincent, 2026-11-21, objection to #1466): its continuity proved by the
+        #: account's fills (`relay._continuous`)
         accepted = got[0]["outcome"] == ACCEPTED if got else got is None and f.get("ours")
-        if c["entry"] in ours or accepted and (not f["position"] or protects(seq, f)):
+        if c["entry"] in ours or accepted and (not f["position"] or protects(seq, f) and f.get("continuous", True)):
             return None, None if c["target"] in ours or (got and got[1]["outcome"] == ACCEPTED) else NO_TARGET
         return _undo(dict(seq, placed=sorted(set(seq["placed"]) | ({c["target"]} & ours))), NOT_PLACED)
     if step == ENTRY:
@@ -431,7 +433,9 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         #: what it placed removed, its plan never that position's — « Not placed », its order having filled
         own = got[0]["outcome"] == ACCEPTED if got else got is None and f.get("ours")
         if f["position"] and own:
-            return (None, None) if protects(seq, f) else _undo(seq, NOT_PLACED)
+            #: AND STILL THE POSITION IT OPENED (Vincent, 2026-11-21, objection to #1466: closed and opened again on the
+            #: same side since, its fills say it went through zero — `relay._continuous`)
+            return (None, None) if protects(seq, f) and f.get("continuous", True) else _undo(seq, NOT_PLACED)
         return _undo(seq, NOT_FILLED)
     if step == MODIFY:
         if seq.get("order") and f["position"]:
