@@ -1,0 +1,12 @@
+# THE TESTNET COPY CLOSED AT MAINNET'S OPENING (beta Mainnet mandate, amendment 3.6 point 5; deploy/testnet-stop.sh):
+# installed over /etc/caddy/oi/testnet.caddy by `testnet-stop.sh stop`, the site it replaces kept and put back by
+# `restore`. Its two names answer that the copy is closed — no service behind them, nothing read from Hyperliquid.
+testnet.openinterests.trade {
+	import oi_common
+	respond "Testnet is closed." 503
+}
+
+sign-testnet.openinterests.trade {
+	import oi_common
+	respond "Testnet is closed." 503
+}
