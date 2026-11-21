@@ -13,33 +13,56 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import sys
 
-PYTEST = re.compile(r"\bpytest\b")
-#: THE WHOLE SUITE: `tests` or `tests/` as a path argument, alone (never `tests/test_x.py`)
-WHOLE = re.compile(r"(?:^|\s)\.?/?tests/?(?=\s|$|;|&|\|)")
-PROCESSES = re.compile(r"(?:^|\s)-n\s*(?:auto|[2-9]|\d{2,})\b|--numprocesses")
 SAID = ("Not on this Mac (Vincent, 2026-11-21): local tests are targeted, one process, low priority; the whole suite and "
         "the journeys run in CI. Run `python3 scripts/local_tests.py` (the tests the change concerns; `--journeys` for "
         "theirs, `--repin` to rewrite the pinned references), or name the test files, without `-n`.")
 
 
+#: WHAT MAY RUN PYTEST AS A COMMAND (Codex on fad64cce: `uv run pytest`, `nice -n 19 uv run …`) — never `grep pytest`
+LAUNCHERS = {"nice", "env", "uv", "uvx", "run", "poetry", "pipenv", "time", "nohup"}
+
+
+def _invoked(tokens: list) -> "int | None":
+    """The index of pytest's first own argument when this command runs pytest, else None."""
+    i = 0
+    while i < len(tokens) and re.fullmatch(r"\w+=\S*", tokens[i]):            # VAR=value before the command
+        i += 1
+    if i >= len(tokens):
+        return None
+    head = tokens[i].rsplit("/", 1)[-1]
+    if not (head in LAUNCHERS or head.startswith("python") or head in ("pytest", "py.test")):
+        return None
+    for k in range(i, len(tokens)):
+        t = tokens[k].rsplit("/", 1)[-1]
+        if t in ("pytest", "py.test"):
+            return k + 1
+        if tokens[k] == "-m" and k + 1 < len(tokens) and tokens[k + 1] == "pytest":
+            return k + 2
+    return None
+
+
 def refused(command: str) -> "str | None":
     """Why this shell command is refused here, or None."""
     for part in re.split(r"&&|\|\||;|\n|\|", command):
-        #: PYTEST RUN, NOT NAMED: `-m pytest`, or `pytest` heading the command (never `grep pytest`)
-        m = re.search(r"-m\s+pytest\b", part) or re.match(
-            r"\s*(?:\w+=\S*\s+)*(?:nice(?:\s+-n\s+\d+)?\s+)?(?:\S*/)?pytest\b", part)
-        if not m:
+        try:
+            tokens = shlex.split(part, comments=True)
+        except ValueError:
+            tokens = part.split()
+        at = _invoked(tokens)
+        if at is None:
             continue
-        part = part[m.end():]                             # pytest's own arguments — never `nice -n 19` before it
-        if WHOLE.search(part) or PROCESSES.search(part):
+        args = tokens[at:]
+        if any(t.rstrip("/") in ("tests", "./tests") for t in args):
             return SAID
-        #: NO TARGET AT ALL RUNS `testpaths`, the whole suite (Codex on d8784c95: `python -m pytest -q`)
-        if not re.search(r"(?:^|\s)[\w./-]*(?:/|\.py\b)", part):
+        if any(t in ("-n", "--numprocesses") and k + 1 < len(args) and args[k + 1] != "0" and args[k + 1] != "1"
+               for k, t in enumerate(args)) or any(re.fullmatch(r"-n(?:auto|[2-9]|\d{2,})", t) for t in args):
             return SAID
-        if re.search(r"-m\s+[\"']?journey\b", part) and not re.search(r"tests/test_\S+\.py", part):
-            return SAID
+        targets = [t for t in args if not t.startswith("-") and ("/" in t or t.endswith(".py") or "::" in t)]
+        if not targets:
+            return SAID                                     # no target: `testpaths`, the whole suite
     return None
 
 

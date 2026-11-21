@@ -24,6 +24,8 @@ import local_tests_guard as G  # noqa: E402
     "python -m pytest -m journey",
     "python -m pytest -q",                                      # testpaths: the whole suite (Codex on d8784c95)
     "uv run python -m pytest -q -k rounds -p no:cacheprovider",
+    "uv run pytest tests -n 6",                                 # a launcher before pytest (Codex on fad64cce)
+    "nice -n 19 uv run pytest tests -q",
 ])
 def test_a_whole_suite_several_processes_or_every_journey_is_refused(command):
     assert G.refused(command) and "scripts/local_tests.py" in G.refused(command)
@@ -36,6 +38,9 @@ def test_a_whole_suite_several_processes_or_every_journey_is_refused(command):
     "python -m pytest tests/test_x.py -m journey -q",
     "git commit -m 'Tests: the tests dir' && ls tests",
     "gh run view 1 --log-failed | grep pytest",
+    'python -m pytest "tests/test_local_tests_guard.py" -q',   # a quoted path (Codex on fad64cce)
+    "uv run pytest tests/test_a.py::test_b -q",
+    "rg -n 'pytest tests' docs",
 ])
 def test_targeted_tests_and_anything_else_go(command):
     assert G.refused(command) is None
