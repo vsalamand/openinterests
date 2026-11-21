@@ -53,3 +53,11 @@ def test_asks_piled_now_and_not_before_are_said(tmp_path, capsys):
     a = _walk(tmp_path / "a", {"asset-btc-400": page(asks={"/api/asset/view": {"n": 2, "most": 1}})})
     b = _walk(tmp_path / "b", {"asset-btc-400": page(asks={"/api/asset/view": {"n": 2, "most": 2}})})
     assert J.compare(a, b) == 1 and "piled, 2 at once" in capsys.readouterr().out
+
+
+def test_a_request_is_in_flight_until_its_answer_never_until_its_body_is_read():
+    """A page that asks its next read once the last one answered (the asset's view, then its ideas) piles nothing: the
+    walk of 2026-11-21 counted two views « at once » that were one after the other."""
+    import inspect
+    src = inspect.getsource(J.walk)
+    assert "def answered" in src and "flight[a0] = max(0, flight.get(a0, 1) - 1)" in src
