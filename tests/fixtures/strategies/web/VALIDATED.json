@@ -1,7 +1,7 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "dec9b73dc48d0dae04d9f9f56d80c1878716556a38fb8d85d17bf6cadcce811a",
+  "rec-markets": "4125cabdb8d295e4340e7de28ec6a1266b875c567e10f48b47cc86e7d83b1ee6",
   "rec-trade-page-conditions-roles": "7779e204bbb339f1762315fadfb1deba60a7b939a3cd4a0a380f2a8c05826e58",
   "rec-trade-page-conditions": "9d47a71b3e652e10a0bf838419ea884a4b2892bfed6d2a02efe9067b7a0138dc",
   "rec-trade-page-thesis-exit": "2eab0ca711dc7d4ba249a3671eaf3ff0f6b60ee83d151574476f9e883c98c222",
@@ -568,17 +568,6 @@
   ],
   "from": "PR #1468: a visitor's next page hides the Portfolio tab from its first paint; every page's head only, 140 captures identical",
   "head": "7c98da32",
-  "status": "validated by Vincent, 2026-11-21"
- },
- "pr-1478-markets-default": {
-  "at": "2026-11-21",
-  "by": "Vincent",
-  "words": "« Ok pour moi » (2026-11-21), answering a review: « Favorable aux écrans montrés […] Favorable aux seuils proposés comme filtres d'affichage modifiables, sans incidence sur les signaux ni exclusion de HIP-3. »",
-  "pages": [
-   "rec-markets"
-  ],
-  "from": "PR #1478, Markets opening on Overview in Crypto, « Rel. volume » (validation page of 2026-11-21)",
-  "head": "aca873b1",
   "status": "validated by Vincent, 2026-11-21"
  }
 }

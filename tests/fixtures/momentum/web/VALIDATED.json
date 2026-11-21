@@ -242,8 +242,8 @@
   "profile-notifications-close": "765cd2e73b87355f9ee77b686cca1416a0d4601868279d77f870dde0def6f9f6",
   "profile-notifications-times": "7a754523bc691d6316fc7671f77857693875652aedefe49742947114a778b11e",
   "scan-0600": "db605177e9f1f9a139634f9f6bf804cd58ea5dc49730a08d1b3746882c7b5ce6",
-  "screener-0601": "cde8d9f08c3b0d7d9767fc154b453084418cd1bf5aae90101a204c0743544e7c",
-  "screener": "f8e89de9a14dd111f5809a9d13a741b45ea442e079a1adc1902df46e0c53f24f",
+  "screener-0601": "740da33425baf01208ae5255540a5a360c398546d742a90d8765b17e29ba09a2",
+  "screener": "26033ea8c55035eca99c1c333c9c37ade717f335c0debe1a1fbf52f90cdac208",
   "search": "8a751239bd738a8a1fd116be2afb690b290656d436dc9bb9cb26e737f0cf8414",
   "trade-closed": "19a83ab5f888e47b011fd121e20c9e547026f9b22624decb95ca607538bc39c6"
  },
@@ -895,18 +895,6 @@
   ],
   "from": "PR #1468: a visitor's next page hides the Portfolio tab from its first paint; every page's head only, 140 captures identical",
   "head": "7c98da32",
-  "status": "validated by Vincent, 2026-11-21"
- },
- "pr-1478-markets-default": {
-  "at": "2026-11-21",
-  "by": "Vincent",
-  "words": "« Ok pour moi » (2026-11-21), answering a review: « Favorable aux écrans montrés […] Favorable aux seuils proposés comme filtres d'affichage modifiables, sans incidence sur les signaux ni exclusion de HIP-3. »",
-  "pages": [
-   "screener",
-   "screener-0601"
-  ],
-  "from": "PR #1478, Markets opening on Overview in Crypto, « Rel. volume » (validation page of 2026-11-21)",
-  "head": "aca873b1",
   "status": "validated by Vincent, 2026-11-21"
  }
 }

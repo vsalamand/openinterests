@@ -34,9 +34,7 @@
     "phone": 0,
     "scope": {
      "tf": "24h",
-     "types": [
-      "Crypto"
-     ],
+     "types": [],
      "where": [
       {
        "metric": "volume_usd",
