@@ -30,10 +30,14 @@ u = units.setdefault(name, {"enabled": "disabled", "active": "inactive"}) if nam
 if verb == "is-active": print(u["active"]); sys.exit(0 if u["active"] == "active" else 3)
 if verb == "is-enabled": print(u["enabled"]); sys.exit(0 if u["enabled"] == "enabled" else 1)
 if verb == "stop": u["active"] = "inactive"
-if verb == "start": u["active"] = "active"
+if verb == "start":
+    if u.get("masked"): sys.exit(1)                 # a masked unit refuses any start
+    u["active"] = "active"
+if verb == "mask": u["masked"] = True
+if verb == "unmask": u.pop("masked", None)
 if verb == "disable" and not os.environ.get("DISABLE_FAILS"): u["enabled"] = "disabled"
 if verb == "stop" and os.environ.get("STAYS_DEACTIVATING"): u["active"] = "deactivating"; json.dump(units, open(path, "w")); sys.exit(0)
-if verb == "enable": u["enabled"] = "enabled"
+if verb == "enable": u["enabled"] = "enabled-runtime" if "--runtime" in rest else "enabled"
 json.dump(units, open(path, "w"))
 '''
 FAKE_CADDY = '#!/bin/sh\necho "caddy $*" >> "$FAKE_LOG"\n[ -z "$CADDY_REFUSES" ] || exit 1\n'
@@ -81,7 +85,7 @@ def test_stop_stops_every_testnet_unit_timers_first_and_keeps_heartbeat_admin_an
         if kept:
             assert st == before[name], name
         else:
-            assert st == {"enabled": "disabled", "active": "inactive"}, name
+            assert st == {"enabled": "disabled", "active": "inactive", "masked": True}, name
     calls = log.read_text().splitlines()
     stops = [c.split()[-1] for c in calls if c.startswith("systemctl stop")]
     first_service = next(i for i, u in enumerate(stops) if u.endswith(".service"))
@@ -147,3 +151,26 @@ def test_a_unit_left_enabled_or_not_confirmed_stopped_fails_the_check(tmp_path, 
     env[fault] = "1"
     done = _run(env, "stop")
     assert done.returncode != 0 and said in done.stdout and "Testnet stopped" not in done.stdout
+
+
+def test_each_unit_is_masked_before_any_stop_so_a_pass_still_running_starts_none(tmp_path):
+    """Codex on the second pass: a pass finishing during the stops would start, by its ExecStartPost, a service already
+    stopped — every unit is masked until the next boot before the first stop, unmasked by `restore`."""
+    env, _etc, units_f, log = _sandbox(tmp_path)
+    assert _run(env, "stop").returncode == 0
+    calls = log.read_text().splitlines()
+    first_stop = next(i for i, c in enumerate(calls) if c.startswith("systemctl stop"))
+    masked = {c.split()[-1] for c in calls[:first_stop] if c.startswith("systemctl mask --runtime")}
+    stopped = {c.split()[-1] for c in calls if c.startswith("systemctl stop")}
+    assert stopped and stopped <= masked
+    assert _run(env, "restore").returncode == 0
+    assert not any(st.get("masked") for st in json.loads(units_f.read_text()).values())
+
+
+def test_a_runtime_enablement_is_restored_as_such(tmp_path):
+    env, _etc, units_f, _log = _sandbox(tmp_path)
+    units = json.loads(units_f.read_text())
+    units["openinterests-spot-trades.timer"]["enabled"] = "enabled-runtime"
+    units_f.write_text(json.dumps(units))
+    assert _run(env, "stop").returncode == 0 and _run(env, "restore").returncode == 0
+    assert json.loads(units_f.read_text())["openinterests-spot-trades.timer"]["enabled"] == "enabled-runtime"

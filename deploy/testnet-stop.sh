@@ -80,6 +80,9 @@ case "$VERB" in
       refuse "Caddy refuses the closed site — the Testnet site put back, nothing stopped"
     fi
     "$SYSTEMCTL" reload caddy
+    #: MASKED UNTIL THE NEXT BOOT BEFORE ANY STOP (Codex on the second pass): a pass still running would start, by its
+    #: `ExecStartPost`, a service already stopped — a masked unit refuses any start; disabled, none starts at the boot
+    for u in $(units); do "$SYSTEMCTL" mask --runtime "$u" >/dev/null 2>&1 || true; done
     for u in $(units); do "$SYSTEMCTL" stop "$u" || true; "$SYSTEMCTL" disable "$u" >/dev/null 2>&1 || true; done
     "$0" check ;;
   check)
@@ -100,8 +103,12 @@ case "$VERB" in
     install -m 644 "$STATE/testnet.caddy.before" "$SITE"
     validate_caddy || refuse "Caddy refuses the Testnet site put back — read $SITE"
     "$SYSTEMCTL" reload caddy
+    for u in $(units); do "$SYSTEMCTL" unmask --runtime "$u" >/dev/null 2>&1 || true; done
     while read -r u enabled active; do
-      [ "$enabled" = enabled ] && "$SYSTEMCTL" enable "$u" >/dev/null 2>&1
+      case "$enabled" in
+        enabled) "$SYSTEMCTL" enable "$u" >/dev/null 2>&1 ;;
+        enabled-runtime) "$SYSTEMCTL" enable --runtime "$u" >/dev/null 2>&1 ;;   # as it was (Codex on the second pass)
+      esac
       [ "$active" = active ] && "$SYSTEMCTL" start "$u"
     done < "$BEFORE"
     mv "$BEFORE" "$BEFORE.restored-$(date -u +%Y%m%dT%H%M%SZ)"
