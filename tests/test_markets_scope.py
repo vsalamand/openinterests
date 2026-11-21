@@ -95,8 +95,9 @@ def test_the_board_ranks_within_the_scope_and_the_page_carries_it():
 
 
 def test_no_scope_changes_nothing():
-    #: the profile that kept nothing opens with the initial filter, Volume ≥ $1M (metrics mandate §1.5, 2da1addd)
-    assert columns.default()["scope"] == {"tf": "24h", "types": [], "where": [{"metric": "volume_usd", "op": "at_least",
+    #: the profile that kept nothing opens with the initial filter, Volume ≥ $1M (metrics mandate §1.5, 2da1addd), of the
+    #: Crypto type (Vincent, 2026-11-21: « Crypto comme filtre initial uniquement »)
+    assert columns.default()["scope"] == {"tf": "24h", "types": ["Crypto"], "where": [{"metric": "volume_usd", "op": "at_least",
                                                                                 "v": ["1M"]}]}
     t = columns.facts(CAP, BASES, FACTS)
     for spec in columns.DEFAULT:

@@ -21,7 +21,7 @@ def test_the_view_menu_switches_in_place_and_my_columns_stay_as_kept(tmp_path, b
     #: EXPLORE FIRST, « MY COLUMNS » LAST (Trade Ideas mandate §4.1, Vincent 2026-11-12); the flows' view named as
     #: Data's question and the four cases in trader words (framing 61, lot 2, validated with its screens 99484d3e)
     assert [x.replace("\n", "") for x in p.locator(".cpop [data-vw]").all_inner_texts()] == [
-        "Explore", "Overview", "Price × open interest", "Spot / perps pressure", "My columns✓"]
+        "Overview", "Explore", "Price × open interest", "Spot / perps pressure", "My columns✓"]
     p.click('.cpop [data-vw="pxoi"]')
     p.wait_for_selector('[data-col="0"] .ctn:text("OI rising as price rises")')
     _settled(p)
@@ -89,7 +89,7 @@ def test_a_family_s_info_opens_its_sheet_over_the_editor(tmp_path, browser):
     fams = p.locator(".cpop .pfam span").all_inner_texts()
     #: DATA'S QUESTIONS (framing 61, lot 2, second review), as the strategy's page groups its conditions
     assert fams[-6:] == ["Price", "Activity", "Positioning change", "Spot / perps pressure", "Volatility", "Book & funding"]
-    assert p.locator('.cpop [data-m="volume_x"]').inner_text() == "Volume ×"
+    assert p.locator('.cpop [data-m="volume_x"]').inner_text() == "Rel. volume"
     p.click('.cpop [data-fam="positioning"]')
     p.wait_for_selector(".cpop.ffiche")
     sheet = p.inner_text(".cpop.ffiche")
@@ -169,11 +169,15 @@ def test_on_a_phone_eight_columns_of_32_characters_are_each_reached_and_edited(t
 
 
 @pytest.mark.journey
-def test_a_profile_that_kept_nothing_opens_on_explore_and_its_initial_filter_removed_stays_removed(tmp_path, browser):
-    """A new user's Markets: Explore, the view that opens since Trade Ideas (mandate §4, refreshed from « Overview »)."""
+def test_a_profile_that_kept_nothing_opens_on_overview_and_its_initial_filter_removed_stays_removed(tmp_path, browser):
+    """A new user's Markets: Overview, the reference lists' columns, Explore one gesture away (Vincent, 2026-11-21);
+    the initial filter of the Crypto type."""
     scene = Scene(tmp_path, kept=False)
     p = _open(browser, scene.serve())
-    assert p.inner_text('.gfd [data-g="view"]') == "Explore"
+    assert p.inner_text('.gfd [data-g="view"]') == "Overview"
+    assert p.inner_text('.gfd [data-g="types"]') == "Crypto"
+    assert [x.strip() for x in p.locator(".board .ctn").all_inner_texts()] == [
+        "Price %", "Volume Perps $", "Open interest %", "Funding rate %"]
     assert p.inner_text('.gfd [data-m="volume_usd"]') == "Volume Perps $ 24h ≥ $1M"
     p.click('.gfd [data-g="clear"]')
     p.wait_for_selector('.gfd [data-m="volume_usd"]:text("Volume Perps $ 24h")')
@@ -204,9 +208,11 @@ def test_the_24h_volume_under_volume_x_says_its_period_when_the_bar_s_is_another
 
     scene = Facts(tmp_path, kept=False)
     columns.save_scope(scene.root, {"tf": "7d", "types": [], "where": []}, at_ms=2)
-    #: OVERVIEW CHOSEN, its first column Volume × (a profile that kept nothing opens on Explore since Trade Ideas,
-    #: mandate §4.1, its first column the ideas)
-    columns.save_view(scene.root, "overview")
+    #: « MY COLUMNS », Rel. volume first; THEN EACH BIG FIGURE'S WORD OR UNIT (2026-11-21) — the script's as the server's
+    columns.save(scene.root, {"columns": [{"metric": "volume_x", "order": "highest", "window": "24h"},
+                                          {"metric": "spot_cvd_pct", "order": "highest", "window": "24h"},
+                                          {"metric": "oi_change", "order": "highest", "window": "24h"},
+                                          {"metric": "funding", "order": "lowest", "window": "%/8h"}], "phone": 0}, at_ms=3)
     scene.render()
     p = _open(browser, scene.serve())
     assert '<div class="sub lv">$40.0M · 24h</div>' in p.inner_html('[data-col="0"] [data-coin="AERO"]')
@@ -214,3 +220,12 @@ def test_the_24h_volume_under_volume_x_says_its_period_when_the_bar_s_is_another
     p.evaluate("oiColumns.draw()")
     assert _board(p) == before
     _same_as_the_server(p, scene)
+    #: AT 24H, WHERE EVERY COLUMN HAS ROWS: each big figure's word, drawn by the script as the server writes it
+    columns.save_scope(scene.root, {"tf": "24h", "types": [], "where": [], "v": 2}, at_ms=4)
+    scene.render()
+    p = _open(browser, scene.serve())
+    p.evaluate("oiColumns.draw()")
+    _same_as_the_server(p, scene)
+    assert p.inner_text('[data-col="1"] [data-coin="AERO"] .cv') == "Spot CVD +25.5%"
+    assert p.inner_text('[data-col="2"] [data-coin="SOL"] .cv').startswith("OI ")
+    assert p.inner_text('[data-col="3"] [data-coin="SOL"] .cv').endswith("%/8h")

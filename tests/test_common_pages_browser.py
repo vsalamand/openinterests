@@ -84,16 +84,22 @@ class Scene:
             r.fulfill(status=status, body=json.dumps(body), content_type="application/json")
         self.held = []
 
+    def cap(self):
+        """THE CAPTURE WITH HYPERLIQUID'S CATEGORIES READ, as the service reads them every capture: the opening's
+        « Crypto » (2026-11-21) judges its markets — unread, it would judge none (`columns.admit`)."""
+        cap = capture.latest(self.root, now_ms=self.now)
+        return dict(cap, categories=cap.get("categories") or {"xyz:GOLD": "commodities"})
+
     def render(self):
         from openinterests.account import files as account_files
-        cap = capture.latest(self.root, now_ms=self.now)
+        cap = self.cap()
         with account_files.common():
             self.files = {**ui.pages([], capture=cap, now_ms=self.now, held={}, config=columns.default(), common=True),
                           **spages.render(self.root, now_ms=self.now)}
 
     def account_render(self) -> dict:
         """MARKETS AS THE ACCOUNT'S OWN RENDER DREW IT before (no common page): its setting, its words."""
-        cap = capture.latest(self.root, now_ms=self.now)
+        cap = self.cap()
         return ui.pages([], capture=cap, now_ms=self.now, held={"ARB": {"size": "1"}, "XRP": {"size": "-1"}}, config=MINE)
 
     def open(self, browser, path="markets/", width=1280, clock=False, watch=True, until="load", paused=False):
@@ -197,7 +203,7 @@ def test_no_answer_in_3_s_the_product_s_setting_then_the_account_s_a_minute_late
     _filled(p)
     assert not p.query_selector(".oi-part") and "Portfolio" in p.inner_text("nav.desk")
     assert p.evaluate("getComputedStyle(document.querySelector('[data-oi-chip]')).visibility") == "hidden"
-    assert p.inner_text("#oifilters .gview").strip() == "Explore"                  # the product's setting
+    assert p.inner_text("#oifilters .gview").strip() == "Overview"                 # the product's setting
     s.answer = (200, PART)
     p.clock.run_for(60_000)
     p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
@@ -234,7 +240,7 @@ def test_a_session_ended_after_its_part_leaves_nothing_of_the_account(tmp_path, 
     assert p.query_selector(".top [data-oi-connect]")                       # the visitor's « Connect » in its place
     _filled(p)
     assert not p.query_selector(".board .row .pill") and "Portfolio" not in p.inner_text("nav.desk")
-    assert p.inner_text("#oifilters .gview").strip() == "Explore"
+    assert p.inner_text("#oifilters .gview").strip() == "Overview"
 
 
 @pytest.mark.parametrize("first", ["part", "catalogue"])
@@ -440,7 +446,7 @@ def test_ideas_recovering_from_a_failed_part_keeps_the_minute_s_newer_version(tm
 #: A CHANGE MADE HERE BEFORE ANY PART: a filter saved, a filter's save under way then saved or refused, views chosen
 #: (back to the opening's included) — each made while the minute's retry of the part is held
 CHANGES = {"filter-saved": "save", "filter-saving-then-saved": "saving-ok", "filter-saving-then-refused": "saving-no",
-           "filter-saving-never-answered": "saving-hung", "view": ("overview",), "view-and-back": ("overview", "explore")}
+           "filter-saving-never-answered": "saving-hung", "view": ("explore",), "view-and-back": ("explore", "overview")}
 
 
 def _reloaded(p):
@@ -497,7 +503,7 @@ def test_a_setting_changed_before_any_part_is_never_merged_the_page_read_anew(tm
         p.clock.run_for(5_000)
         p.wait_for_timeout(300)
         assert p.evaluate("window.__before") == 1
-        assert p.evaluate("window.oiColumns.config().view") == "explore"
+        assert p.evaluate("window.oiColumns.config().view") == "overview"
         assert not p.query_selector(".top .achip") and p.evaluate("window.oiColumns.ctx().D.states.ARB") is None
         if what == "saving-hung":
             p.clock.run_for(6_000)

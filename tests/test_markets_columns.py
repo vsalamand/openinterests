@@ -247,7 +247,7 @@ def test_market_states_say_a_position_or_a_limit_never_a_preparation():
 def test_markets_is_the_columns_wide_without_a_plan_a_scan_or_watching():
     files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, extra=FACTS)
     home = files["markets/index.html"]
-    assert '<div class="page wide">' in home and home.split('<script id="oidata"')[0].count('<section class="rd') == 3
+    assert '<div class="page wide">' in home and home.split('<script id="oidata"')[0].count('<section class="rd') == 4
     for gone in ("Last scan", "Next scan", "Watching", "RR "):
         assert gone not in home
     assert "screener.html" not in files and "index.html" not in files      # Markets at /markets/ (2026-11-18)
@@ -285,4 +285,4 @@ def test_a_column_s_source_is_kept_and_its_values_and_foot_are_that_source_s():
     assert columns.value(t["SUI"], "funding", "%/yr", "Binance") is None             # not read there: absent
     page = board(config={"columns": [dict(spec["columns"][0], order="highest")], "phone": 0})
     assert re.findall(r'data-coin="([^"]+)"', page) == ["WIF", "BTC"] and "2 markets · Binance" in text(page)
-    assert '<div class="px cv pos">26.3%</div>' in page
+    assert '<div class="px cv pos">26.3%/yr</div>' in page                  # its unit in the figure (2026-11-21)

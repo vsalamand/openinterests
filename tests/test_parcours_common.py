@@ -246,8 +246,10 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]
     #: MARKETS — once filled, the market's row says its position and opens its asset's page, where the trade is
     #: followed (arbitrages G and L), in every column — of a view that ranks every market (Overview; Explore opens a
-    #: profile that kept nothing, its columns its ideas and its readings, Trade Ideas mandate §4.1)
+    #: profile that kept nothing, its columns its ideas and its readings, Trade Ideas mandate §4.1) — every type: the
+    #: scene's capture reads no categories, under which the initial « Crypto » judges no market (2026-11-21)
     columns.save_view(s.tn.sc.root, "overview")
+    columns.save_scope(s.tn.sc.root, dict(columns.INITIAL_SCOPE, types=[]), at_ms=1)
     common, home = s.site()["markets/index.html"], s.markets()
     rows = re.findall(r'<a class="row cr" href="([^"]+)"[^>]*data-coin="' + coin + r'">', home)
     assert rows and {r.split("?")[0] for r in rows} == {ui.asset_href(coin)}

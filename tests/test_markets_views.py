@@ -139,11 +139,11 @@ def test_the_desk_s_one_route_keeps_a_view(tmp_path):
 def test_a_profile_that_never_kept_a_filter_opens_on_24h_and_volume_perps_at_least_1m(tmp_path):
     got = columns.load(tmp_path)
     assert got["scope"] == columns.INITIAL_SCOPE and "scope_v" not in got
-    #: EXPLORE, THE VIEW THAT OPENS (Trade Ideas mandate §4.1)
-    assert got["view"] == "explore" and got["mine"] is False and columns.view_columns(dict(got, view="mine")) == []
+    #: OVERVIEW, THE VIEW THAT OPENS (Vincent, 2026-11-21; formerly Explore, Trade Ideas mandate §4.1)
+    assert got["view"] == "overview" and got["mine"] is False and columns.view_columns(dict(got, view="mine")) == []
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=got)
     #: ITS PERIOD WRITTEN IN THE FILTER (§0quater.4)
-    assert "Volume Perps $ 24h ≥ $1M" in page and ">Explore<svg" in page
+    assert "Volume Perps $ 24h ≥ $1M" in page and ">Overview<svg" in page
     #: ITS PERIOD FOLLOWS THE TIMEFRAME, said
     assert markets_filters.chip_text(columns.INITIAL_SCOPE["where"][0], "4h") == "Volume Perps $ 4h ≥ $1M"
     #: REMOVED, IT DOES NOT COME BACK — on any device: the empty bar is kept
@@ -205,13 +205,13 @@ def test_a_combined_column_says_its_rule_and_its_second_measure():
                "where": [{"metric": "funding", "window": "%/yr", "op": "below", "v": ["0"]}]}
     page = columns.board(CAP, bases=BASES, extra=FACTS, config={"columns": [squeeze], "phone": 0, "scope": NO_FILTER})
     assert '<div class="chd2"><span class="cmeta">Volume %</span></div>' in page
-    #: A COLUMN OF ONE METRIC keeps its level: the 24h volume under Volume ×
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="overview", scope=NO_FILTER))
+    #: A COLUMN OF ONE METRIC keeps its level: the 24h volume under Rel. volume
+    rel = {"columns": [{"metric": "volume_x", "order": "highest", "window": "24h"}], "phone": 0}
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(rel, scope=NO_FILTER))
     assert '>7.5×</div><div class="sub lv">$40.0M</div>' in page.split('data-coin="AERO"')[1].split("</a>")[0]
     #: ITS PERIOD SAID WHEN THE BAR'S IS ANOTHER (UX-M2, Vincent 2026-11-11): the 24h volume never read as the 7 days'
     for tf in ("1h", "4h", "7d"):
-        page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="overview",
-                                                                        scope=dict(NO_FILTER, tf=tf)))
+        page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(rel, scope=dict(NO_FILTER, tf=tf)))
         aero = page.split('data-coin="AERO"')[1].split("</a>")[0]
         assert '<div class="sub lv">$40.0M · 24h</div>' in aero, tf
     #: …and under Volume %, the same level (its family); the open interest's, a level now, without a period
@@ -225,7 +225,8 @@ def test_a_combined_column_says_its_rule_and_its_second_measure():
 @pytest.mark.parametrize("tf", ["1h", "4h", "24h", "7d"])
 def test_volume_x_ranks_and_filters_markets_at_each_period(tf):
     scope = {"tf": tf, "types": [], "where": [{"metric": "volume_x", "op": "at_least", "v": ["2"]}]}
-    first = view("overview", scope=scope)[0]
+    first = view("mine", config={"mine": True, "columns": [{"metric": "volume_x", "order": "highest", "window": "24h"}]},
+                 scope=scope)[0]
     assert first == ["TINY", "AERO", "xyz:NVDA"]
     assert columns.value_text("volume_x", D("7.54")) == "7.5×" and columns.value_text("volume_x", D("434.2")) == "434×"
 
