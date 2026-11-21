@@ -100,10 +100,9 @@ def test_the_board_ranks_within_the_scope_and_the_page_carries_it():
 
 
 def test_no_scope_changes_nothing():
-    #: the profile that kept nothing opens with the initial filter, Volume ≥ $1M (metrics mandate §1.5, 2da1addd), of the
-    #: every type (Vincent, 2026-11-21: « il faut que ce soit sur tous les markets »)
-    assert columns.default()["scope"] == {"tf": "24h", "types": [], "where": [{"metric": "volume_usd", "op": "at_least",
-                                                                                "v": ["1M"]}]}
+    #: the profile that kept nothing opens with no filter (Vincent, 2026-11-21: « il faut que ce soit sur tous les
+    #: markets », « Aucun filtre actif par défaut »)
+    assert columns.default()["scope"] == {"tf": "24h", "types": [], "where": []}
     t = columns.facts(CAP, BASES, FACTS)
     for spec in columns.DEFAULT:
         assert columns.ranked(t, spec) == columns.ranked(t, spec, scope=EMPTY)

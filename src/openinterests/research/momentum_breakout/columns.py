@@ -110,8 +110,9 @@ _PROPOSED = {
 #: criterion; its removal kept like any save, never put back. EVERY TYPE (Vincent, 2026-11-21, on the validation page:
 #: « pas en crypto, il faut que ce soit sur tous les markets. […] ici on fait une app de trading d'assets digitaux, pas
 #: de crypto seulement »): « All », never « Crypto »
-INITIAL_SCOPE = {"tf": "24h", "types": [],
-                 "where": [{"metric": "volume_usd", "op": "at_least", "v": ["1M"]}]}
+#: NO FILTER ACTIVE (Vincent, 2026-11-21, on the validation page: « Aucun filtre actif par défaut. »): « Volume Perps $ ≥
+#: $1M » no longer set at the opening — offered, as every criterion, by its chip
+INITIAL_SCOPE = {"tf": "24h", "types": [], "where": []}
 TOP = 50
 MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME = 8, 4, 32
 #: MARKETS' GLOBAL FILTERS (cadrage `openinterests-reviews/50-markets-global-filters`, maquettes and D1 – D5 validated by

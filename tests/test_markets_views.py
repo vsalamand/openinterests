@@ -136,19 +136,17 @@ def test_the_desk_s_one_route_keeps_a_view(tmp_path):
 
 # -- a profile that kept nothing -------------------------------------------------------------------------------------
 
-def test_a_profile_that_never_kept_a_filter_opens_on_24h_and_volume_perps_at_least_1m(tmp_path):
+def test_a_profile_that_never_kept_a_filter_opens_on_24h_with_no_filter_active(tmp_path):
+    """Vincent, 2026-11-21, on the validation page: « Aucun filtre actif par défaut. »"""
     got = columns.load(tmp_path)
-    assert got["scope"] == columns.INITIAL_SCOPE and "scope_v" not in got
+    assert got["scope"] == columns.INITIAL_SCOPE == NO_FILTER and "scope_v" not in got
     #: OVERVIEW, THE VIEW THAT OPENS (Vincent, 2026-11-21; formerly Explore, Trade Ideas mandate §4.1)
     assert got["view"] == "overview" and got["mine"] is False and columns.view_columns(dict(got, view="mine")) == []
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=got)
-    #: ITS PERIOD WRITTEN IN THE FILTER (§0quater.4)
-    assert "Volume Perps $ 24h ≥ $1M" in page and ">Overview<svg" in page
-    #: ITS PERIOD FOLLOWS THE TIMEFRAME, said
-    assert markets_filters.chip_text(columns.INITIAL_SCOPE["where"][0], "4h") == "Volume Perps $ 4h ≥ $1M"
-    #: REMOVED, IT DOES NOT COME BACK — on any device: the empty bar is kept
-    columns.save_scope(tmp_path, {"tf": "24h", "types": [], "where": []}, at_ms=30)
-    assert columns.load(tmp_path)["scope"] == NO_FILTER
+    #: NO CHIP ON, NO « CLEAR »; VOLUME STILL OFFERED BY ITS CHIP
+    bar = page.split('id="oifilters"')[1].split("</div></div>")[0]
+    assert 'class="gch on"' not in bar and "Clear" not in bar and ">Overview<svg" in page
+    assert markets_filters.chip_text({"metric": "volume_usd", "op": "at_least", "v": ["1M"]}, "4h") == "Volume Perps $ 4h ≥ $1M"
 
 
 def test_a_filter_ever_kept_is_never_touched_even_empty(tmp_path):
