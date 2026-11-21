@@ -613,7 +613,7 @@ def test_markets_answer_columns_judge_as_shown_and_say_the_markets_not_read():
     assert [c for c, _f2 in rows] == ["BTC"] and unknown == ["AVAX", "xyz:GOLD"]
     assert columns.not_read(t, spot, unknown) == 1                                        # AVAX; GOLD is no crypto
     html = columns.column(t, spot, states={}, hrefs={})
-    assert '<div class="rfoot">1 market · 1 not read · Binance</div>' in html
+    assert '<div class="rfoot">1 market · 1 not read · Binance · Mainnet prices</div>' in html             # on Testnet
     #: THE SCRIPT THE SAME: thresholds on the shown values (`sv`), the same count
     assert "function sv(f,k)" in columns.SCRIPT and 'un?" · "+un+" not read":""' in columns.SCRIPT
 
