@@ -176,9 +176,13 @@ def compare(before: Path, after: Path) -> int:
         if s0 and s1 and s1 > 3000 and s1 > 1.5 * s0:
             new.append(f"{page}: settles in {s1} ms (was {s0})")
         for api, n in (x.get("asks") or {}).items():
-            m = ((y.get("asks") or {}).get(api) or {}).get("n", 0)
+            was = (y.get("asks") or {}).get(api) or {}
+            m = was.get("n", 0)
             if n["n"] > max(2 * m, m + 2):
                 new.append(f"{page}: {api} asked {n['n']} times (was {m})")
+            #: PILED NOW, NOT BEFORE (Codex review of b52f90f8: two at once without twice the asks went unsaid)
+            if n.get("most", 0) > 1 >= was.get("most", 0):
+                new.append(f"{page}: {api} piled, {n['most']} at once (was {was.get('most', 0)})")
     print("\n".join(new) or "nothing new")
     return 1 if new else 0
 

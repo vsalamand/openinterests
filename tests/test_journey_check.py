@@ -46,3 +46,10 @@ def test_the_session_names_the_last_walk_and_its_findings(tmp_path):
     said = R.walked(tmp_path)
     assert "49d0a25f" in said and "3 pages" in said and "markets-400" in said and "asset-btc-400" in said
     assert "search-400" not in said
+
+
+def test_asks_piled_now_and_not_before_are_said(tmp_path, capsys):
+    """Codex review of b52f90f8: two at once, the same number of asks."""
+    a = _walk(tmp_path / "a", {"asset-btc-400": page(asks={"/api/asset/view": {"n": 2, "most": 1}})})
+    b = _walk(tmp_path / "b", {"asset-btc-400": page(asks={"/api/asset/view": {"n": 2, "most": 2}})})
+    assert J.compare(a, b) == 1 and "piled, 2 at once" in capsys.readouterr().out

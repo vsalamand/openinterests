@@ -28,6 +28,12 @@ PAGES=("markets/" "portfolio/" "portfolio/risk/" "asset/btc/" "api/profile/steps
 #: IN SESSION MODE, NOBODY'S ANSWERS: Markets and an asset's page for anyone; the account's pages and routes, 401
 SESSION_PAGES=("markets/:200" "asset/btc/:200" "portfolio/:401" "portfolio/risk/:401" "api/profile/steps:401")
 ssh_vps() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$VPS" "$@"; }
+CLEAN_BUNDLE=0 TUNNEL=""
+cleanup() {
+  if [ "$CLEAN_BUNDLE" = 1 ]; then git update-ref -d refs/deploy/testnet 2>/dev/null || true; rm -f "${BUNDLE:-}"; fi
+  if [ -n "$TUNNEL" ]; then kill "$TUNNEL" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
 
 cd "$(git rev-parse --show-toplevel)"
 git fetch -q origin
@@ -42,7 +48,9 @@ else
     || { echo "refused: the VPS serves $SERVED, not an ancestor of $FULL (no fast-forward)"; exit 1; }
   BUNDLE=$(mktemp -t oi-deploy-XXXXXX).bundle
   git update-ref refs/deploy/testnet "$FULL"
-  trap 'git update-ref -d refs/deploy/testnet 2>/dev/null || true; rm -f "$BUNDLE"' EXIT
+  #: ONE EXIT HANDLER FOR EVERY CLEANUP (Codex review of b52f90f8: a second trap replaced this one): the bundle, then the
+  #: walk's tunnel below
+  CLEAN_BUNDLE=1
   git bundle create -q "$BUNDLE" refs/deploy/testnet "^$SERVED"
   scp -q -o BatchMode=yes "$BUNDLE" "$VPS:/tmp/oi-deploy.bundle"
   ssh_vps "set -e; cd $REMOTE_DIR
@@ -103,23 +111,25 @@ mkdir -p "$WALKS"
 ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -fN -L 18787:127.0.0.1:8787 "$VPS" \
   || { echo "journeys: not walked — the tunnel did not open"; exit 3; }
 TUNNEL=$(pgrep -f "18787:127.0.0.1:8787" | head -1 || true)
-trap '[ -n "${TUNNEL:-}" ] && kill "$TUNNEL" 2>/dev/null || true' EXIT
-rm -rf "$WALKS/$SERVED_NOW"
+#: EACH WALK ITS OWN FOLDER (Codex review of b52f90f8: the same commit deployed again erased the walk it is compared with)
+RUN="$WALKS/$SERVED_NOW-$(date -u +%Y%m%dT%H%M%SZ)"
 #: ITS OWN FINDINGS LISTED (`with findings:`); THE DEPLOY JUDGED ON WHAT IS NEW against the last walk — what the last one
 #: already had is the review's list, never a reason to refuse every later deploy
-"$PY" "$(dirname "$0")/journey_check.py" run "$WALKS/$SERVED_NOW" --base http://127.0.0.1:18787/ --idle 30 \
-  | tail -2 || true
-[ -f "$WALKS/$SERVED_NOW/journeys.json" ] || { echo "journeys: not walked"; exit 3; }
+walked=0
+"$PY" "$(dirname "$0")/journey_check.py" run "$RUN" --base http://127.0.0.1:18787/ --idle 30 | tail -2 || walked=$?
+[ -f "$RUN/journeys.json" ] || { echo "journeys: not walked"; exit 3; }
 new=0
 if [ -L "$WALKS/last" ] && [ -f "$WALKS/last/journeys.json" ]; then
   echo "journeys: what is new against $(basename "$(readlink "$WALKS/last")")"
-  "$PY" "$(dirname "$0")/journey_check.py" compare "$WALKS/last" "$WALKS/$SERVED_NOW" || new=1
+  "$PY" "$(dirname "$0")/journey_check.py" compare "$WALKS/last" "$RUN" || new=1
 else
-  echo "journeys: first walk, nothing to compare with"
+  #: A FIRST WALK IS NO REFERENCE BY ITSELF (Codex review of b52f90f8): its own findings are said and end the deploy 3
+  echo "journeys: first walk, nothing to compare with — its own findings judged"
+  new=$walked
 fi
-ln -sfn "$WALKS/$SERVED_NOW" "$WALKS/last"
+ln -sfn "$RUN" "$WALKS/last"
 if [ "$new" != 0 ]; then
-  echo "journeys: findings on $SERVED_NOW — read $WALKS/$SERVED_NOW/journeys.json before saying the deploy is done"
+  echo "journeys: findings on $SERVED_NOW — read $RUN/journeys.json before saying the deploy is done"
   exit 3
 fi
 echo "journeys: walked, nothing new"
