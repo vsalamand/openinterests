@@ -327,6 +327,41 @@ def opened_record(was: dict) -> dict:
         **({"idea": was["idea"]} if was.get("idea") else {})}
 
 
+def _positions(account_state) -> list:
+    """AN ACCOUNT'S POSITIONS ON A DEX, AS HYPERLIQUID LISTS THEM, ELSE UNREAD (Codex adversarial review of bc763510: an
+    answer without `assetPositions` on another dex read as flat, its orders never read — the account's pause passed):
+    never a missing list taken for « no position »."""
+    held = account_state.get("assetPositions") if isinstance(account_state, dict) else None
+    if not isinstance(held, list):
+        #: `Unseen` (Codex adversarial review of 606cfe0e): new entries refused, the view still drawn — its exits kept
+        raise Unseen("clearinghouseState without its positions")
+    #: EACH ROW ITS MARKET AND A FINITE SIZE (Codex adversarial review of 2c6c3fec: `[{}]` escaped as a KeyError, a view
+    #: and its exits lost)
+    for r in held:
+        pos = r.get("position") if isinstance(r, dict) else None
+        try:
+            ok = isinstance(pos, dict) and isinstance(pos.get("coin"), str) and D(str(pos.get("szi"))).is_finite()
+        except ArithmeticError:
+            ok = False
+        if not ok:
+            raise Unseen("a position row malformed")
+    return held
+
+
+#: WHAT CLASSIFIES A PROTECTION (`protections.is_stop`, `state`): booleans as Hyperliquid states them, never a truthy
+#: string (Codex adversarial review of 2c6c3fec: « "false" » read as a stop, the pause passed)
+_ORDER_FLAGS = ("isTrigger", "reduceOnly", "isPositionTpsl")
+
+
+def _orders(orders) -> list:
+    """An account's open orders on a dex, each naming its market, its type and its flags as booleans — else Unseen."""
+    if not isinstance(orders, list) or not all(
+            isinstance(o, dict) and isinstance(o.get("coin"), str) and isinstance(o.get("orderType", ""), str)
+            and all(isinstance(o.get(k, False), bool) for k in _ORDER_FLAGS) for o in orders):
+        raise Unseen("frontendOpenOrders malformed")
+    return orders
+
+
 class _Facts(dict):
     """A STEP'S FACTS (`Trading._facts`): what is not read yet (`later`) read at its first use, in the request that
     asks it — never a value made up for it."""
@@ -1047,12 +1082,19 @@ class Trading:
         if bodies[0]["type"] == "clearinghouseState":
             #: EVERY DEX'S STATE READ: ITS ORDERS WHERE A POSITION IS HELD
             held_on = [b.get("dex", "") for b, st in zip(bodies, got)
-                       if any(D(str(r["position"]["szi"])) for r in st.get("assetPositions") or ())]
+                       if any(D(str(r["position"]["szi"])) for r in _positions(st))]
             orders = self._read(_books(account, held_on)[1::2])() if held_on else []
             got = [x for st, b in zip(got, bodies) if b.get("dex", "") in held_on for x in (st, orders[held_on.index(
                 b.get("dex", ""))])]
             return self._unprotected(got)
         fills, funding, got = got[0], got[1], got[2:]
+        #: THE DISCOVERY'S OWN ANSWERS, READ OR UNSEEN (Codex adversarial review of 606cfe0e: `{}` for both found no dex,
+        #: a position on a dex known only by them never read): lists of rows naming their market
+        if not (isinstance(fills, list) and isinstance(funding, list)
+                and all(isinstance(x, dict) and isinstance(x.get("coin"), str) for x in fills)
+                and all(isinstance(x, dict) and isinstance(x.get("delta"), dict)
+                        and isinstance(x["delta"].get("coin"), str) for x in funding)):
+            raise Unseen("the account's fills or funding malformed")
         if len(fills) >= FILLS_CAP or len(funding) >= FUNDING_CAP:
             raise Unseen("the account's fills or funding cut short")
         coins = {x.get("coin") for x in fills} | {(x.get("delta") or {}).get("coin") for x in funding}
@@ -1068,9 +1110,8 @@ class Trading:
         """The markets whose position no active stop protects, from each dex's state and orders, in pairs."""
         held, book = {}, []
         for account_state, orders in zip(got[::2], got[1::2]):
-            held.update((r["position"]["coin"], D(str(r["position"]["szi"])))
-                        for r in account_state.get("assetPositions") or ())
-            book += orders
+            held.update((r["position"]["coin"], D(str(r["position"]["szi"]))) for r in _positions(account_state))
+            book += _orders(orders)
         return sorted(c for c, q in held.items() if q and not P.stops(c, q, book))
 
     def free(self, account: str, coin: str = "") -> D:

@@ -649,7 +649,8 @@ def prepare_panel(state: dict) -> str:
     out += _hr("Stop", stop_tip + menu("stop", d.get("stop")),
                attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
-    est = "≈ " if q and (not limit or fig.get("at_quote")) else ""
+    #: « ≈ » AT A QUOTE, OR AT THE PRICE A LIMIT ALREADY REACHES WITHOUT ONE (no risk set: `web_decide._preparation`)
+    est = "≈ " if (q and not limit) or fig.get("at_quote") else ""
     out += _hr("RR", est + h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
     #: A MARKET'S RISK, ITS AMOUNT ALONE (Vincent, 2026-11-18: « possible de supprimer le ≤ dans le montant ici ? ça ne
     #: sert à rien »). ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a risk for this trade only, at most
@@ -1666,7 +1667,10 @@ var SIGNING=false,DRAWN=null;
 window.oiSigned={start:function(){SIGNING=true;++gen;},
   end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;view();});}};
 function drawn(){if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
-function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
+//: ONE WAIT AT A TIME (Codex adversarial review of 43af1586: each refusal its own timer, live polling asking meanwhile):
+//: until the time the desk said, no trigger asks the view; one timer asks it then
+var WAIT=0,RETRY=null;
+function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: ITS ACCOUNT'S READS NEED THE PAGE'S SCRIPT (`oi.js`, after this one): the first view waits for it
   if(!window.oiOwnRead&&document.readyState==="loading")return new Promise(function(ok){
     document.addEventListener("DOMContentLoaded",function(){view().then(ok,ok);},{once:true});});
@@ -1681,6 +1685,16 @@ function view(){if(SIGNING||inflight||acting||DG||Object.keys(pending).length){l
     //: NO ACCOUNT, OR ANOTHER THAN THE TRADER'S (plan A3, lot 3: a 403 read as a 401): a visitor's page
     if(r.status===401||r.status===403)return visitor(r.status);
     if(NOBODY)return location.reload();
+    //: ITS READ NOT MADE, THE PAGES' SHARE SPENT (Testnet, 2026-11-20: five tries in 7 s, then the ticket blurred for
+    //: good): asked again after the seconds the desk says, never counted as a failure
+    if(r.status===503)return r.json().then(function(j){
+      //: THE DESK'S OWN « Busy » ONLY (a proxy's 503 is a failure, its tries counted)
+      if(!j||typeof j.wait!=="number"||!/^Busy/.test(j.say||""))throw 503;
+      //: THE LATEST DEADLINE KEPT, THE TIMER CHECKING IT WHEN IT FIRES (Codex adversarial review of c9176d4f: two
+      //: refusals in flight, the first one's timer cleared the second one's longer wait)
+      WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,j.wait)));
+      if(!RETRY)RETRY=setTimeout(function tick(){var left=WAIT-Date.now();if(left>0){RETRY=setTimeout(tick,left);return;}
+        RETRY=null;WAIT=0;view();},WAIT-Date.now());});
     if(!r.ok)throw r.status;
     return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);live(j);drawn();
       if(one){filled();view();}}});})
