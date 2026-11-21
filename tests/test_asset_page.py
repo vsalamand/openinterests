@@ -208,7 +208,10 @@ class Served:
                 if u.path == "/api/asset/view":
                     q = dict(x.split("=") for x in u.query.split("&") if x)
                     #: THE PAGE'S IDEAS ASKED WITH ITS VIEW (Strategies › Ideas mandate §5.2), as the desk's route
-                    asked = {"idea": q.get("idea") or None, "ideas": True, "listing": "list" in q} if "ideas" in q else {}
+                    #: THE IDEA THE PAGE WAS OPENED FROM, ITS FIRST VIEW'S TOO (Vincent, 2026-11-21)
+                    asked = {"idea": q.get("idea") or None}
+                    if "ideas" in q:
+                        asked.update(ideas=True, listing="list" in q)
                     return self._send(200, desk.asset_view(q.get("coin"), closed=q.get("closed"), trade=q.get("trade"),
                                                            **asked))
                 return super().do_GET()

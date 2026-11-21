@@ -56,7 +56,7 @@ def _opened(html: str) -> list:
 
 def _idea_lines(html: str) -> list:
     """The idea's lines in the chart's payload: its level (« 20-candle high/low »), its stop, its Target."""
-    return re.findall(r'"name":\s*"(20-candle (?:high|low)|Stop loss)"', html)
+    return re.findall(r'"name":\s*"(20-candle (?:high|low)|Idea stop)"', html)
 
 
 def _taken(tmp_path):
@@ -109,4 +109,4 @@ def test_a_live_requested_idea_opens_as_before(tmp_path, requested):
     html = _page(_live(tmp_path, _short()), requested)
     assert _opened(html) == [requested]
     level = "20-candle low" if requested == "short-BTC" else "20-candle high"
-    assert _idea_lines(html) == [level, "Stop loss"] and "Copy trade" in html
+    assert _idea_lines(html) == [level, "Idea stop"] and "Copy trade" in html

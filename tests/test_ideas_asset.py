@@ -79,7 +79,8 @@ def test_one_idea_open_the_chosen_one_and_use_this_plan_only_while_the_block_pre
 def test_the_open_idea_on_the_chart():
     got = idea_card.lines(_idea())
     assert [(x["title"], x["price"], x["name"]) for x in got] == [("Level", 3971.3, "20-candle low"),
-                                                                 ("Stop", 3990.1, "Stop loss"), ("Target", 3802.6, "Target")]
+                                                                 ("Idea stop", 3990.1, "Idea stop"),
+                                                                 ("Idea target", 3802.6, "Idea target")]
 
 
 def _k(t, c, v="10"):

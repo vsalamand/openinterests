@@ -359,6 +359,12 @@ function oiFillMarks(fills, bars, tfs) {
     return b ? {time: b.time, position: "atPriceMiddle", price: x.price, color: "#58a6ff", shape: "circle", text: ""} : null; })
     .filter(function (x) { return x; });
 }
+//: AN IDEA'S LEVELS ONLY WHILE ITS CARD IS OPEN (Vincent, 2026-11-21): the lines marked `idea` left out when the page
+//: says its card folded (`window.oiIdeaShown`, the asset page's); a page without it draws them all
+function oiShownHeld(xs) {
+  var shown = typeof window.oiIdeaShown !== "function" || window.oiIdeaShown();
+  return (xs || []).filter(function (l) { return shown || !l.idea; });
+}
 //: A HELD LINE NAMED IN THE CHART, as a configuration's level (`oiNamed`): « Max buy », « Limit » — never in the
 //: price column; it follows its line when the line moves (`oiHeldLine`)
 function oiHeldNames(el, c, s, xs) {
@@ -470,7 +476,7 @@ function oiDrawChart(el, p, o) {
       //: EVERY LINE OF A PREPARATION IN THE FRAME, its prices not all set yet (2026-11-03: a Target off the chart)
       if (pp.stop === null) { if (!web || !pp.held || !pp.held.length) return framed(r.priceRange.minValue, r.priceRange.maxValue);
         var hi = r.priceRange.maxValue, lo = r.priceRange.minValue;
-        pp.held.forEach(function (l) { hi = Math.max(hi, l.price); lo = Math.min(lo, l.price); });
+        oiShownHeld(pp.held).forEach(function (l) { hi = Math.max(hi, l.price); lo = Math.min(lo, l.price); });
         return framed(lo, hi); }
       var tg = pp.target_rule ? pp.stop : pp.target;
       var top = Math.max(r.priceRange.maxValue, tg, pp.stop), low = Math.min(r.priceRange.minValue, pp.stop, tg);
@@ -555,8 +561,8 @@ function oiDrawChart(el, p, o) {
   //: an immediate entry's worst price, a BOUND, sparse dots, named « Max buy » / « Min sell »; a LIMIT, dashed until it
   //: is on the book, then solid and thicker, named « Limit »; the real fill a mark (`p.fills`), never a line alone
   var named = [];
-  if (web && p.held) p.held.forEach(function (l) {
-    var o = (window.oiHeldOverride || {})[l.title] || {}, price = o.price || l.price, title = o.title || l.title;
+  if (web && p.held) oiShownHeld(p.held).forEach(function (l) {
+    var o =(window.oiHeldOverride || {})[l.title] || {}, price = o.price || l.price, title = o.title || l.title;
     //: A LIMIT CHOSEN AT THE TRADE (`oiHeldName`) keeps its role across a timeframe switch
     (c.oiBaseRoles = c.oiBaseRoles || {})[l.title] = l.role || "plan";
     var r0 = (window.oiHeldRoleOf || {})[l.title] || l.role;
