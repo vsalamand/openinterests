@@ -44,6 +44,9 @@ LIVE = (("markets", "markets/", None), ("markets-filters", "markets/", "filters"
         ("notifications", "profile/notifications/", None))
 FROZEN_MS = 1_794_300_000_000
 SITE = "http://oi.test/"
+#: A WHOLE-PAGE IMAGE IS STITCHED, ITS FIXED BAR LEFT AT THE FIRST SCREEN'S BOTTOM: the bar's background that goes on
+#: below it for Safari (`ui.CSS`, « nav.tabs::after ») would hide the page there — no user ever sees that state
+STITCHED = "nav.tabs::after{display:none!important}"
 
 
 #: ONE RASTER FROM PASS TO PASS (plan A3, lot 0: two passes of the same tree differed by antialiased edges): software
@@ -65,6 +68,7 @@ def live(out: Path, base: str, widths) -> int:
             p = b.new_page(viewport={"width": w, "height": 860 if w < 900 else 900})
             for name, path, act in LIVE:
                 p.goto(base + path)
+                p.add_style_tag(content=STITCHED)
                 p.wait_for_timeout(2500)
                 try:
                     if act == "menu":
@@ -137,7 +141,7 @@ def refs(out: Path, widths, *, folders=REFS, patience_s: float = 5.0) -> int:
                 p.mouse.move(w - 1, 899)                  # never over a control: a menu's click leaves it hovered
                 p.goto(SITE)
                 p.add_style_tag(content="*{animation:none!important;transition:none!important;"
-                                        "caret-color:transparent!important}")
+                                        "caret-color:transparent!important}" + STITCHED)
                 #: THE PAGE'S CLOCK IS PAUSED: its part waited for from here, never by the page's own timers
                 end = time.monotonic() + patience_s
                 while p.evaluate(WAITING):
