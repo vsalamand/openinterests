@@ -50,3 +50,15 @@ def test_the_exit_says_what_is_missing(tmp_path, capsys):
     assert P.main([str(tmp_path / "body"), str(tmp_path / "changed")]) == 1
     said = capsys.readouterr().out
     assert "**Risk.**" in said and "**Journeys.**" in said and "**Result.**" not in said.split("required")[0]
+
+
+def test_an_empty_label_never_borrows_the_next_one_s_words():
+    """Codex review of a129f33b."""
+    body = "**Result.**\n**Risk.**\n**Proof.** Twelve words here for proof only, and some more."
+    assert P.missing(body, ["docs/a.md"]) == ["Result", "Risk"]
+
+
+def test_the_idea_cards_and_filters_are_seen():
+    """Codex review of a129f33b: drawn into the app's pages."""
+    for f in ("idea_card.py", "idea_list.py", "markets_filters.py"):
+        assert "Journeys" in P.needed([f"src/openinterests/research/momentum_breakout/{f}"])

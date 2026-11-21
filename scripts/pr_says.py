@@ -25,8 +25,9 @@ ALWAYS = ("Result", "Risk", "Proof")
 CODE = re.compile(r"^(src/|scripts/)")
 #: WHAT A USER SEES OR DOES: the pages, their shared shell, script and style; the trader's and the signer's pages; the
 #: references Vincent validated
-SEEN = re.compile(r"^(src/openinterests/app/|src/openinterests/research/momentum_breakout/(chart|columns|trade_view|wallet|"
-                  r"signer_page|ui)\w*\.py|src/openinterests/research/strategies/library\.py|tests/fixtures/)")
+#: — the whole of the trader's and the strategies' packages (Codex review of a129f33b: their idea cards, lists and filters
+#: are drawn into the app's pages); a change there with nothing to see says so (« **Journeys.** None visible: … »)
+SEEN = re.compile(r"^(src/openinterests/app/|src/openinterests/research/(momentum_breakout|strategies)/|tests/fixtures/)")
 DOCS = re.compile(r"^(docs/|memory/|[^/]+\.md$)")
 #: AT LEAST A FEW WORDS AFTER ITS LABEL — never the label alone
 SAID = 12
@@ -44,7 +45,9 @@ def needed(changed: list) -> tuple:
 def missing(body: str, changed: list) -> list:
     out = []
     for label in needed(changed):
-        m = re.search(rf"\*\*{label}\.?\*\*\.?(.*?)(?:\n\s*\n|\Z)", body or "", re.S)
+        #: ITS WORDS UP TO A BLANK LINE, THE NEXT LABEL OR THE END (Codex review of a129f33b: labels on following lines
+        #: lent their words to the empty ones before them)
+        m = re.search(rf"\*\*{label}\.?\*\*\.?(.*?)(?=\n\s*\n|\n\s*\*\*[A-Z]|\Z)", body or "", re.S)
         if not m or len(re.sub(r"\s+", " ", m.group(1)).strip()) < SAID:
             out.append(label)
     return out

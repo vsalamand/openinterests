@@ -17,8 +17,8 @@ it leaves (never a gesture, never a write) —, and records per page:
 - `settle_ms`: the time until the page says its part is in place and no skeleton waits;
 - on the asset's page, kept open `--idle` seconds: `asks` — each `/api/*` path's requests and the most in flight at
   once (`piled` when a path had two at once: 2026-11-21, « sans requêtes qui s'accumulent »).
-Written to OUT/journeys.json with a screenshot of each page settled. Exit 1 when a page has errors, failures or piled
-asks.
+Written to OUT/journeys.json with a screenshot of each page settled. Exit 1 when a page has errors, failures, flashes,
+piled asks or a shift of SHIFT_BAD or more; empty places are listed only (« — » is often the designed state).
 
 `compare` says what is new in AFTER against BEFORE — a page's new errors, failures, flashes, shifts, empty places,
 asks per minute doubled, settling 50 % slower and above 3 s —; exit 1 when anything is new. What a run cannot see: a
@@ -44,6 +44,8 @@ VISITOR_REFUSED = ("/api/account/part", "/api/asset/view", "/api/nostop", "/api/
 ACCOUNT_PAGES = ("/portfolio/", "/portfolio/journal/", "/portfolio/risk/", "/portfolio/settings/")
 #: A SHIFT BELOW THIS IS NO MOVE A READER SEES (layout-shift's own score)
 SHIFT_SEEN = 0.001
+#: A SHIFT A READER FEELS (half web.dev's « needs improvement » line for a whole page, in one move): it fails a walk
+SHIFT_BAD = 0.05
 SETTLED = ("() => document.documentElement.getAttribute('data-oi-part') !== 'wait'"
            " && !document.querySelector('.oi-sk')")
 #: THE TOP BAR'S AND THE TABS' CONTROLS A READER SEES: their words, visible
@@ -150,7 +152,10 @@ def run(out: Path, base: str, widths, idle_s: int) -> int:
                                               "failed": [], "shifts": [], "flashes": [], "empty": [], "settle_ms": None}
                 p.close()
                 piled = [a for a, x in (r.get("asks") or {}).items() if x["most"] > 1]
-                if r["errors"] or r["failed"] or piled:
+                #: EVERY FINDING A READER SEES FAILS THE WALK (Codex review of a129f33b: a first walk's flashes became the
+                #: reference) — an empty place excepted: « — » is often the designed state, listed for the review only
+                big = [x for x in r["shifts"] if float(x.rsplit(" ", 1)[-1]) >= SHIFT_BAD]
+                if r["errors"] or r["failed"] or r["flashes"] or piled or big:
                     bad.append(f"{name}-{w}")
                 print(f"{name}-{w}: {len(r['errors'])} errors, {len(r['failed'])} failed, {len(r['flashes'])} flashes,"
                       f" {len(r['shifts'])} shifts, {len(r['empty'])} empty, {r['settle_ms']} ms"
