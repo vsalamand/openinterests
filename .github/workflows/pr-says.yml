@@ -1,0 +1,27 @@
+name: pr-says
+# A PULL REQUEST SAYS WHAT WAS CHECKED, OR IT IS NOT MERGED (Vincent, 2026-11-21 : « fais ce qu'il faut pour déclencher
+# les règles automatiquement à travers les sessions et les chantiers ») : ses trois points, et selon les chemins qu'elle
+# change, sa revue et ses parcours (`scripts/pr_says.py`). Relancé à chaque modification de la description, sans rien
+# installer : quelques secondes. Exigé par `scripts/merge_when_green.sh`.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  says:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The description says what the change needs
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$BODY" > /tmp/body
+          git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD > /tmp/changed
+          python3 scripts/pr_says.py /tmp/body /tmp/changed

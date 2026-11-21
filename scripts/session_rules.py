@@ -16,6 +16,8 @@ import sys
 from pathlib import Path
 
 WATCHED = ("docs/LIVRAISON.md", "CLAUDE.md", ".claude/skills")
+#: THE SERVED PRODUCT'S LAST WALK (`scripts/journey_check.py`, run by `scripts/deploy_testnet.sh` at each deployment)
+WALKS = Path.home() / ".cache/openinterests/journeys"
 
 
 def _git(root, *args, timeout=20) -> "str | None":
@@ -52,12 +54,35 @@ def report(root) -> str:
     return said
 
 
+def walked(walks: Path = WALKS) -> str:
+    """THE SERVED PRODUCT AS ITS LAST DEPLOYMENT'S WALK SAW IT (Vincent, 2026-11-21: « déclencher les règles
+    automatiquement à travers les sessions et les chantiers »): its commit, its age, its pages with findings — what a
+    session takes up before building on it. None walked: said."""
+    import json
+    import time
+    f = walks / "last" / "journeys.json"
+    if not f.exists():
+        return ("The served product's walk: none kept here — the next `scripts/deploy_testnet.sh` walks it; "
+                "until then nothing says what a visitor sees.")
+    pages = json.loads(f.read_text()).get("pages") or {}
+    bad = sorted(k for k, x in pages.items() if x.get("errors") or x.get("failed") or x.get("flashes")
+                 or any(a.get("most", 0) > 1 for a in (x.get("asks") or {}).values()))
+    hours = (time.time() - f.stat().st_mtime) / 3600
+    return (f"The served product's last walk: {(walks / 'last').resolve().name}, {hours:.0f} h ago, {len(pages)} pages — "
+            + (f"findings on {', '.join(bad[:8])}{' …' if len(bad) > 8 else ''} ({f})" if bad else "nothing found")
+            + ". A deployment walks it again (`scripts/deploy_testnet.sh`, exit 3 on anything new).")
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     try:
         print(report(argv[0] if argv else "."))
     except Exception as exc:                            # noqa: BLE001 — a session is never blocked by this check
         print(f"Rules in force not read ({exc}). The authority is docs/LIVRAISON.md on main.")
+    try:
+        print(walked())
+    except Exception as exc:                            # noqa: BLE001
+        print(f"The served product's last walk not read ({exc}).")
     #: THE LIST ITSELF, NOT A POINTER (Vincent, 2026-11-15: « je veux surtout que cette règle soit complètement intégrée
     #: et durable »): this hook runs at each session's start and after each summary of the conversation, which lost the
     #: rules a pointer named
