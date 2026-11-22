@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.strategies import entry_options as eo
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import levels as lv
+from openinterests.ideas.strategies import entry_options as eo
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import levels as lv
 from tests.test_strategies_hourly_engine import root  # noqa: F401 - fixture
 
 H, DAY = 3_600_000, 86_400_000
@@ -169,7 +169,7 @@ def test_the_engine_issues_an_entry_at_once_with_its_limits(root):
     once carries the limits priced at its close, each on the grid with its Target."""
     from tests.test_strategies_arming import BREAK, CONF
     from tests.test_strategies_hourly_engine import pass_at, put_in_service
-    from openinterests.research.strategies import engine
+    from openinterests.ideas.strategies import engine
     put_in_service(root)
     pass_at(root, CONF)
     assert pass_at(root, BREAK)["issued"] == 1
@@ -197,10 +197,10 @@ def test_the_limits_are_priced_again_at_each_close_until_a_limit_is_chosen(root)
     each close of the shortest unit, an open recommendation still at Market has its limits priced again — a new 1H high
     moves its Fib (`compute` at that close, derived above); once a limit is chosen, its options stay the ones it was
     chosen among."""
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     from tests.test_strategies_arming import BREAK, CONF
     from tests.test_strategies_hourly_engine import pass_at, put_in_service
-    from openinterests.research.strategies import engine
+    from openinterests.ideas.strategies import engine
     put_in_service(root)
     pass_at(root, CONF)
     assert pass_at(root, BREAK)["issued"] == 1

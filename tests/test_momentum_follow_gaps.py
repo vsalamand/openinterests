@@ -19,7 +19,7 @@ from __future__ import annotations
 import copy
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import follow as fw
+from openinterests.ideas import follow as fw
 from tests.test_momentum_follow import B0, E, H4, MIN, RISING, S, feed, history, kinds, leg
 
 A, T = E + S, E + 20 * S                          # a 19-second silence
@@ -133,6 +133,6 @@ def test_a_replay_judges_the_written_evidence_as_live():
     feed(live, [(A, 3.5)])
     live.evidence(A, T, low=D("3.40"), high=D("3.60"))
     feed(live, [(T, 3.5)])
-    from openinterests.research.momentum_breakout import follow_service as fs
+    from openinterests.ideas import follow_service as fs
     fs.replay_rows(replayed, rows, {})
     assert replayed.interruptions == live.interruptions and replayed.incomplete is None

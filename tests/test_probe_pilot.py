@@ -36,9 +36,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from exchange_double import ExchangeDouble                        # noqa: E402
-from openinterests.research.machine import probe as R             # noqa: E402
-from openinterests.research.machine import probe_pilot as PL      # noqa: E402
-from openinterests.research.machine import prelive             # noqa: E402
+from openinterests.execution import probe as R  # noqa: E402
+from openinterests.execution import probe_pilot as PL  # noqa: E402
+from openinterests.execution import prelive  # noqa: E402
 
 #: LA COMMANDE OPÉRATEUR, chargée PAR SON CHEMIN. Elle n'est pas un module
 #: de la machine et ne doit pas l'être : c'est ce qui garantit que le
@@ -48,8 +48,8 @@ _spec = importlib.util.spec_from_file_location(
     Path(__file__).resolve().parents[1] / "scripts/machine/probe_unblock.py")
 OPERATEUR = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(OPERATEUR)
-from openinterests.research.machine.execution import (            # noqa: E402
-    ExecutionRefusal, Journal)
+# noqa: E402
+from openinterests.execution.execution import ExecutionRefusal, Journal
 
 CAND = "M1-C1-V2"
 ACCOUNT = "0x00000000000000000000000000000000000000c2"
@@ -243,7 +243,7 @@ def test_the_pilot_module_never_reaches_the_disarming_verbs(tmp_path):
     texte du module dirait qu'il ne contient pas un mot ; celle-ci dit
     qu'il ne fait pas la chose.
     """
-    from openinterests.research.machine.safety import Safety
+    from openinterests.execution.safety import Safety
     appels = []
     vrai = Safety.disarm
 
@@ -389,7 +389,7 @@ def test_the_plan_is_built_exactly_once_on_every_path(tmp_path):
 def _transports_construits(monkeypatch) -> list:
     """Compte les transports OUVERTS. « Zéro transport » ne se lit pas dans
     du code : il se compte."""
-    from openinterests.research.machine import hl_transport as HT
+    from openinterests.execution import hl_transport as HT
     ouverts = []
     vrai = HT.HyperliquidTransport.__init__
 
@@ -673,7 +673,7 @@ def test_the_flatten_is_l2_and_there_is_no_second_one(tmp_path):
     le protocole §2ter.2.6 dans son ordre — et n'en écrit pas un second. Le
     jour où deux protocoles divergent, l'un déclare plat une position qui
     ne l'est pas."""
-    from openinterests.research.machine.safety import Safety
+    from openinterests.execution.safety import Safety
     appels = []
     vrai = Safety.flatten
 
@@ -707,7 +707,7 @@ def test_a_broken_witness_stops_openings_and_leaves_reductions_open(
     Et l'état brisé est lu de l'AUTORITÉ EXISTANTE — `Recorder.broken` —,
     jamais d'un second registre tenu par le pilote.
     """
-    from openinterests.research.machine import transcript as T
+    from openinterests.execution import transcript as T
     piece = _campagne(tmp_path)
     pilote, double = piece["pilot"], piece["double"]
     vrai = T.write_durably
@@ -747,7 +747,7 @@ def test_a_broken_witness_stops_openings_and_leaves_reductions_open(
 def test_the_withdrawal_gate_is_called_exactly_once(tmp_path):
     """« Exactement une fois » ne se lit pas dans du code : il se compte.
     Et `to_qualify` est un RÉSULTAT exercé, pas un `PASS` de campagne."""
-    from openinterests.research.machine.prelive import PreLiveGate
+    from openinterests.execution.prelive import PreLiveGate
     appels = []
     vrai = PreLiveGate.withdrawal_is_refused
 
@@ -785,7 +785,7 @@ def test_refused_permission_is_the_other_exercised_result(tmp_path,
     rend cette issue, le pilote la traite comme un RÉSULTAT et non comme un
     blocage. On la lui donne, et on regarde ce qu'il en fait.
     """
-    from openinterests.research.machine.prelive import PreLiveGate
+    from openinterests.execution.prelive import PreLiveGate
     # ON REMPLACE LA LECTURE DE LA RÉPONSE, PAS L'APPEL. Remplacer l'appel
     # supprimerait la trace, et le pilote refuserait — à juste titre : une
     # issue sans trace durable n'atteste rien.
@@ -1061,7 +1061,7 @@ def test_a_scenario_exercised_but_not_recorded_is_never_run(tmp_path,
     dans la chaîne : la campagne ne peut pas publier une couverture qu'un
     lecteur ne retrouvera pas.
     """
-    from openinterests.research.machine import transcript as T
+    from openinterests.execution import transcript as T
     vrai = T.Recorder.plan_line
 
     def _perd_c1c(self, scenario, intentions):
@@ -1134,7 +1134,7 @@ def test_an_opening_refusal_that_is_not_a_lost_ack_stops_the_campaign(
     la campagne doit porter : l'avaler ferait continuer sur un scénario qui
     n'a rien exercé, et le compter comme couvert.
     """
-    from openinterests.research.machine.execution import Executor
+    from openinterests.execution.execution import Executor
     vrai = Executor.open_position
     borne = R.SCENARIOS.index("repos-annule")
 
@@ -1229,7 +1229,7 @@ def test_a_plan_line_alone_is_not_an_issue(tmp_path, monkeypatch):
     qui atteste une issue est la correspondance : chaque `call` relié par
     son identité à un retour.
     """
-    from openinterests.research.machine import transcript as T
+    from openinterests.execution import transcript as T
     vrai = T.Recorder.answer
     borne = {"actif": False}
 
@@ -1291,9 +1291,9 @@ def test_an_exit_l2_did_not_size_never_reaches_the_exchange(
     DIMENSIONNEMENT reste chez elle : ce qui est vérifié au port est que
     rien ne passe sous couvert du drapeau.
     """
-    from openinterests.research.machine.probe_port import ProbePort
-    from openinterests.research.machine import transcript as T
-    from openinterests.research.machine.wiring import Wiring
+    from openinterests.execution.probe_port import ProbePort
+    from openinterests.execution import transcript as T
+    from openinterests.execution.wiring import Wiring
 
     sonde = _probe()
     double = ExchangeDouble(**_scene(script=_trace(sonde)))
@@ -1361,7 +1361,7 @@ def test_a_withdrawal_gate_whose_trace_cannot_be_written_blocks(
     """L'ISSUE EST ÉCRITE, PUIS RELUE. Écrire sans relire reviendrait à
     croire qu'on a écrit ; c'est la relecture qui l'établit, et son absence
     arrête la campagne au lieu de publier une frontière qu'on n'a pas."""
-    from openinterests.research.machine import transcript as T
+    from openinterests.execution import transcript as T
     vrai = T.write_durably
 
     def _le_disque_refuse_le_retrait(path, text, *a, **k):
@@ -1440,7 +1440,7 @@ def test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory(
     par un fichier qui dit le contraire — et c'est le fichier que le
     lecteur relira, pas notre souvenir.
     """
-    from openinterests.research.machine import transcript as T
+    from openinterests.execution import transcript as T
     vrai = T.Recorder._write
 
     def _ecrit_autre_chose(self, kind, own):
@@ -1466,7 +1466,7 @@ def test_a_withdrawal_question_without_its_answer_concludes_nothing(
     réponse laisserait publier une issue dont la moitié seulement est sur
     le disque — et la moitié qui manque est justement celle où l'exchange
     parle."""
-    from openinterests.research.machine import transcript as T
+    from openinterests.execution import transcript as T
     vrai = T.write_durably
 
     def _la_reponse_n_atteint_pas_le_disque(path, text, *a, **k):
@@ -1532,7 +1532,7 @@ def test_the_fallback_guard_is_exercised_when_the_attempt_cannot_open(
     coupe-circuit ne doit pas rester levé : c'est l'état durable qu'on
     vérifie, dans le journal, et non un raisonnement sur le code.
     """
-    from openinterests.research.machine import probe_port as PO
+    from openinterests.execution import probe_port as PO
     piece = _campagne(tmp_path)
 
     def _ouverture_impossible(**_k):
@@ -1557,7 +1557,7 @@ def test_the_published_classification_is_rebuilt_from_the_chain(tmp_path,
     classe dit autre chose. Publier la valeur mémorisée ferait attester par
     un fichier qui la contredit — et c'est le fichier qu'un lecteur relira.
     """
-    from openinterests.research.machine import transcript as T
+    from openinterests.execution import transcript as T
     vrai = T.Recorder._write
     borne = {"actif": False}
 
@@ -1612,7 +1612,7 @@ def test_the_fallback_arms_even_when_the_journal_file_does_not_exist_yet(
     `unknown` sans rien tenter dans ce cas : rien n'était faux, tout était
     muet, et le coupe-circuit restait levé.
     """
-    from openinterests.research.machine import probe_port as PO
+    from openinterests.execution import probe_port as PO
     piece = _campagne(tmp_path)
 
     def _ouverture_impossible(**_k):
@@ -2326,7 +2326,7 @@ def test_the_agent_address_comes_from_the_real_sdk_wallet(sans_reseau):
     `NOT_RUN` à la campagne du 2026-09-11. L'adresse de l'agent est celle
     du WALLET. Ce test tombe si l'on y revient.
     """
-    from openinterests.research.machine.wiring import Wiring
+    from openinterests.execution.wiring import Wiring
     compte = "0x" + "c2" * 20
     ex = _exchange_reel(compte)
     cablage = Wiring(network="testnet", account_address=compte, signer=ex,
@@ -2344,7 +2344,7 @@ def test_the_account_address_is_never_taken_for_the_agent(sans_reseau):
     Les confondre ferait comparer le compte à lui-même, et le contrôle de
     rattachement passerait TOUJOURS — un garde qui ne garde rien.
     """
-    from openinterests.research.machine.wiring import Wiring
+    from openinterests.execution.wiring import Wiring
     compte = "0x" + "c2" * 20
     ex = _exchange_reel(compte)
     cablage = Wiring(network="testnet", account_address=compte, signer=ex,
@@ -2364,7 +2364,7 @@ def test_a_signer_without_the_shape_yields_no_address(signataire, pourquoi):
     Deux branches distinctes : la forme manque, ou elle est là et le fait
     n'y est pas. Le câblage rend `None` ; c'est l'appelant qui refuse.
     """
-    from openinterests.research.machine.wiring import Wiring
+    from openinterests.execution.wiring import Wiring
     cablage = Wiring(network="testnet", account_address="0x" + "c2" * 20,
                      signer=signataire, http=lambda body: {})
 
@@ -2417,7 +2417,7 @@ def test_a_signer_that_raises_after_the_disarm_also_rearms(tmp_path):
     cette tranche corrige. Branche distincte du refus de prélecture :
     l'une rend, l'autre lève.
     """
-    from openinterests.research.machine.hl_transport import TransportUnavailable
+    from openinterests.execution.hl_transport import TransportUnavailable
 
     class _WalletQuiLeve:
         """Le portefeuille n'est pas là, et le DIRE lève — comme le vrai
@@ -2684,7 +2684,7 @@ def test_c2_reads_user_fills_too_and_a_capped_history_is_not_measured(
         tmp_path):
     """LA SECONDE SOURCE, `userFills` ; au plafond, `fills` nul et *C2* NON
     MESURÉ, jamais établi."""
-    from openinterests.research.machine.hl_transport import FILLS_CAP
+    from openinterests.execution.hl_transport import FILLS_CAP
 
     class HistoriqueAuPlafond(ExchangeDouble):
         def __call__(self, body):
@@ -2743,7 +2743,7 @@ def test_c2_is_negative_when_user_fills_lacks_an_oid(tmp_path):
 def test_c3_latency_is_reconstructed_from_the_transcript(tmp_path):
     """*C3* EST UNE LATENCE, PAS UN COMPTEUR, recalculée ici depuis le
     transcript relu ; une valeur venue du processus ne tiendrait pas."""
-    from openinterests.research.machine import transcript as T
+    from openinterests.execution import transcript as T
     sonde = _probe()
     perdu = _identites(sonde, "repos-accuse-perdu")["open"]
     piece = _campagne(tmp_path, probe=sonde)
@@ -2998,10 +2998,10 @@ def test_a_provoked_restart_leaves_a_position_open_and_recovery_proves_it_flat(
     plat ni réarmement. La voie d'incident reprend cette tentative rompue
     et le lecteur de §6.4 prouve la position nulle : c'est la mesure."""
     from crash_harness import SimulatedCrash
-    from openinterests.research.machine import flat_proven as FP
-    from openinterests.research.machine import recovery as REC
-    from openinterests.research.machine import transcript as T
-    from openinterests.research.machine.wiring import Wiring
+    from openinterests.execution import flat_proven as FP
+    from openinterests.execution import recovery as REC
+    from openinterests.execution import transcript as T
+    from openinterests.execution.wiring import Wiring
     die, codes, fermer = _mort_simulee(tmp_path)
     piece = _campagne_de_redemarrage(tmp_path, die=die)
     try:

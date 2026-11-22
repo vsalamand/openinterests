@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 
 def main(argv=None) -> int:
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     argv = sys.argv[1:] if argv is None else argv
     root = Path(os.environ.get("OI_MOMENTUM_DIR", "/var/lib/openinterests/momentum-breakout"))
     from openinterests.account import files as account_files

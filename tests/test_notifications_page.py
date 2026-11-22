@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from openinterests.research import recaps
+from openinterests.ideas import recaps
 from tests.test_momentum_profile import _call, _desk
 from tests.account_scene import mine
 

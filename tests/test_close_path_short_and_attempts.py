@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.momentum_breakout import trader as T
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution import trader as T
 from tests.test_close_position_short import ask_close as ask_short_close, short_open
 from tests.test_momentum_close_position import ask_close, closes
 from tests.test_momentum_testnet_trader import opened

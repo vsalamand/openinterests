@@ -39,7 +39,7 @@ from decimal import Decimal as D
 
 from openinterests.account import agent as A
 from openinterests.account import sessions
-from openinterests.research.machine.hl_transport import CANCEL, ENDPOINTS, read_order_answers
+from openinterests.execution.hl_transport import CANCEL, ENDPOINTS, read_order_answers
 
 from . import actions, budget as B, protections as P, sequences as S, state
 
@@ -175,7 +175,7 @@ def network(environ=None) -> "str | None":
     `network.current`), else no start — never figures read on one network sent to the other. The signer's page is
     served for this same network (`signer.files`)."""
     import os
-    from openinterests.research.momentum_breakout import network as N
+    from openinterests.execution import network as N
     env = os.environ if environ is None else environ
     got = env.get(ENV)
     if got and got != "testnet":
@@ -1120,7 +1120,7 @@ class Trading:
         « separate DEX balances » outside the unified mode, Hyperliquid's docs) — `margin.free_margin`, the one reader;
         portfolio margin, DEX abstraction and any mode not known refused, on every dex, and a dex whose collateral is not
         USDC too (`NOT_USDC`)."""
-        from openinterests.research.momentum_breakout import margin
+        from openinterests.execution import margin
         dex = dex_of(coin) if coin else ""
         if dex and self._markets(coin)[3] != 0:
             raise ValueError(NOT_USDC)
@@ -1136,7 +1136,7 @@ class Trading:
         the ticket showed, on a market without a position nor an order (one trade per market, mandate §6.2), none while the
         account's entries are paused (§6.6), still sendable as they are on the book read at the press — else none, the
         new figures shown (`desk.entry_press`); « Cancel » of the limit resting; « Set stop » on a position without one."""
-        from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
+        from openinterests.execution.testnet import ONE_PER_MARKET
         with self._tagged("facts"):
             f = self._facts(account, coin)
         rec = own.opened(coin) or {}
@@ -1211,7 +1211,7 @@ class Trading:
     def _set_stop(f, coin, typed_px, now) -> tuple:
         """« SET STOP » (§6.6, UX-B1 10): a position held without a stop, the price typed on the closing side of the mid,
         rounded as every stop (`sizing.stop_price`)."""
-        from openinterests.research import typed
+        from openinterests.app import typed
         from .sizing import stop_price
         if not f["position"]:
             return None, S.NOTHING
@@ -1234,9 +1234,9 @@ class Trading:
         « Modify order » on a limit with nothing filled: its size the risk confirmed at the new prices (`modify_plan`),
         resting on its side of the price, each size it passes through above $10, the liquidation beyond the new stop at
         the leverage held — never while new entries are paused."""
-        from openinterests.research import typed
-        from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
-        from openinterests.research.momentum_breakout import margin
+        from openinterests.app import typed
+        from openinterests.execution.l4.intention import BUY, SELL, representable_price
+        from openinterests.execution import margin
         from . import moves, sizing
         from openinterests.app.asset_page import AFTER_ENTRY
         from openinterests.app.web_decide import NEW_FIGURES
@@ -1497,7 +1497,7 @@ class Trading:
             #: AN ENTRY'S LEVERAGE AND PROTECTIONS (the architecture review of 2026-11-20, G-h): they engage nothing while no
             #: position is held — its position alone read before each is given and relayed (one per market, §6.2): held
             #: meanwhile, what it placed removed, said
-            from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
+            from openinterests.execution.testnet import ONE_PER_MARKET
             with self._tagged("checks"):
                 if not self._position(account, p["coin"])[0]:
                     return "", None
@@ -1662,7 +1662,7 @@ class Trading:
     def _entry_refusal(self, p, seq) -> tuple:
         """An entry's checks replayed now (`_refusal`): the desk's, its protections, its leverage, one per market, the
         pause."""
-        from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
+        from openinterests.execution.testnet import ONE_PER_MARKET
         account = p["account"]
         with self._phase("desk.entry_still"):
             why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"

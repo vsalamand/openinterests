@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import record as rec
+from openinterests.orders import record as rec
 
 EXAMPLE = json.loads((Path(__file__).parent / "fixtures" / "momentum" /
                       "plan_example.json").read_text())

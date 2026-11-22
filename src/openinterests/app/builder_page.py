@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research.momentum_breakout import chart
+from openinterests.market import chart
 from openinterests.app import market_page as market, ui
 
-from openinterests.research.strategies import catalogue
+from openinterests.ideas.strategies import catalogue
 from openinterests.app import edit_page, strategy_pages as pages
 
 h = ui.h
@@ -1621,10 +1621,10 @@ STILL = '<i data-still hidden></i>'
 
 def builder_page(ident: str, name: str) -> str:
     """The builder of strategy `ident` (or, with an empty id, of the one named in the address)."""
-    from openinterests.research.strategies import levels as lv
+    from openinterests.ideas.strategies import levels as lv
     k = {"id": ident, "cat": catalogue.payload(), "cmp": edit_page.CMP, "names": lv.NAMES, "outputs": OUTPUTS,
          "risk": [list(f) for f in edit_page.RISK]}
-    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.app import trade_view
     #: THE TRADE PAGE'S OWN BLOCK STYLE (#746), aligned on the Builder's column
     body = (pages.CSS + CSS + EMBED_CSS + "<style>" + trade_view.CSS + "#btrade .v6 .tb,#btrade .v6 .sec{margin-left:0;margin-right:0}</style>" + '<div class="btop"><div class="brow">'
             f'<a class="backbtn" href="watchlist/library/" aria-label="Back">{market.BACK}</a><div class="btitlebox"><h1 id="bname">{h(name)}</h1><div class="bst" id="bstates"></div></div>'

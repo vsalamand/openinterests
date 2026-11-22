@@ -11,7 +11,8 @@ from __future__ import annotations
 import json as _json
 from decimal import Decimal
 
-from openinterests.research.momentum_breakout import chart, columns, readings
+from openinterests.market import chart, readings
+from openinterests.app import columns
 from openinterests.app import ui
 from .ui import h
 
@@ -26,7 +27,7 @@ def signal_line(strategy: "dict | None", now_ms: int) -> str:
     1 min ago · 47 h left » —, no end said where its version has none."""
     if not strategy:
         return ""
-    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.app import trade_view
     parts = [h(strategy.get("name") or "")]
     if strategy.get("at"):
         age = max(0, now_ms - trade_view.ms_of(strategy["at"]))
@@ -91,7 +92,7 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
         #: THE CHART'S NETWORK NAMED WITH ITS PRICE (Vincent, 2026-11-14; independent review: the legend alone said it):
         #: « Testnet mark » while the page reads Testnet's — a market Testnet does not trade keeps « Mark », Mainnet's
         said = "Testnet mark" if live_mark else "Mark"
-        from openinterests.research.momentum_breakout import network
+        from openinterests.execution import network
         stats = (f'<div class="kst"><div><em>{said}</em><b class="big">{mark} {chg}</b></div>'
                  f'<div><em>24h volume</em><b>{h(ui.money_short(f["volume"]))}</b></div>'
                  f'<div><em>Open interest</em><b>{h(ui.money_short(f["oi"]))}</b></div>'
@@ -302,7 +303,7 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
     """`[(id, collapsed line, detail rows, source)]`: each question's interpretation (`readings`, one definition) and
     the measures it is read from, in the fixed order. `perps_end`: the instant the hourly pass's windows end (its last
     closed hour), the perps' CVD share's."""
-    from openinterests.research.momentum_breakout import readings as rd
+    from openinterests.market import readings as rd
 
     def at(m, w):
         return (f.get(m) or {}).get(w)
@@ -429,7 +430,7 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
     for a warning. A value not read is never shown as zero."""
     if f is None:
         return ""
-    from openinterests.research.momentum_breakout import metrics as reg
+    from openinterests.market import metrics as reg
     tf = tf if tf in PERIODS else "24h"
 
     def at(m, w):
@@ -485,7 +486,7 @@ def blocked(why) -> "tuple | None":
     to zero; a level not set — a Limit's entry, the stop, the Target —; a read that failed (scene S-A, 2026-11-19: no quote and « Place order » greyed without a word). A
     profile not complete or a volatility not read never blocks it (Vincent, 2026-11-10). Any other refusal keeps its
     sentence (None)."""
-    from openinterests.research.momentum_breakout import margin as mg
+    from openinterests.execution import margin as mg
     from openinterests.account import profile
     from openinterests.orders import sizing
     w = str(why or "")
@@ -612,7 +613,7 @@ def funding_row(rate, fig: dict, direction) -> str:
     pays = (day > 0) == (direction == "long") and day != 0
     usd = abs(day).quantize(D("0.01"))
     #: ITS RATE IS MAINNET'S, NAMED ON TESTNET (Vincent's objection on 2e975c87: read as the Testnet trade's cost)
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return _hr("Mainnet funding" if network.two_networks() else "Funding", f'{"−" if pays else "+"}${usd:,}/day',
                "neg" if pays else "pos")
 
@@ -647,7 +648,7 @@ def prepare_panel(state: dict) -> str:
         #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1, Vincent 2026-11-07: « laisser le bloc de trade, en grisé » ;
         #: « sur le bouton Place order qu'il faut mettre le texte de blocage »): the block as it is, closed — its sides,
         #: no price to open, every figure « — » — and its press says why
-        from openinterests.research.momentum_breakout import network
+        from openinterests.execution import network
         shut = lambda x: x.replace('<button type="button" data-set', '<button type="button" disabled data-set')  # noqa: E731
         rows = "".join(_hr(k, DASH) for k in (("Entry",) if limit else ()) + ("Stop", "Target", "RR", "Risk", "Size",
                                                                               "Leverage"))
@@ -660,7 +661,7 @@ def prepare_panel(state: dict) -> str:
     #: THE TICKET SAYS WHERE IT EXECUTES (Vincent, 2026-11-14: « le contexte d'exécution Testnet du graphique et du
     #: ticket »): on Testnet, the order network's price, live — an idea's above it is Mainnet's (`idea_card`, « Mainnet
     #: price »); on Mainnet nothing is named
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     if network.two_networks():
         out += _hr("Testnet price", ui.seeded(state.get("now_px"), state["coin"]))
     #: A MARKET HAS NO ENTRY LINE (Vincent on the C2 page, 2026-11-05: « on dit juste qu'on achète au prix actuel »):
@@ -747,7 +748,7 @@ def prepare_panel(state: dict) -> str:
                else f'<button type="button" class="go" disabled>{h(label)}</button>')
         #: THE MARGIN SHORT, ITS FIGURES AND ITS PLATFORM BEHIND A ⓘ (framing 61, « Où est l'argent »; Vincent,
         #: 2026-11-09: secondary information behind a ⓘ): « Available to trade $X · $Y needed at N× » (2026-11-19)
-        from openinterests.research.momentum_breakout import margin as mg
+        from openinterests.execution import margin as mg
         tip = mg.short_line(why) if label == "Insufficient margin" else NO_STOP if why == PAUSED else None
         act += ui.info(tip) if tip else ""
         go = f'<div class="bact"><div class="decide"><div class="row2">{act}</div></div></div>'
@@ -1327,7 +1328,7 @@ def closed_of(root, coin: str, net: str) -> tuple:
     `history_figures.round_trips`), and the app's records they match, each `(coin, last exit fill ms, number, origin, initial
     risk)` as the minute's render wrote them (`trades.NETS_FILE`). Unread: no trip, never a guess."""
     from openinterests.account import files as account_files, history as account_history
-    from openinterests.research.momentum_breakout import history_figures
+    from openinterests.app import history_figures
     from openinterests.app import portfolio_page as pf
     rows = account_history.kept_fills(root, net)
     trips = [t for t in history_figures.round_trips(rows or ()) if t["coin"] == coin]
@@ -1415,7 +1416,7 @@ def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", aske
     `mark`: THE ORDER NETWORK'S PRICE (§5.4; Vincent's objection on 2e975c87: the card offered a Long the ticket refused
     at once) — it decides the card's RR and « Use this plan », as the ticket's quote and bound do; None, not read: « — »
     and no plan, never Mainnet's in its place. The card's « Mainnet price » is the row's, the idea's own."""
-    from openinterests.research.momentum_breakout import idea_card
+    from openinterests.app import idea_card
     from .pages import ENDED, UNKNOWN
     live, _strategies, untraded = ideas or ([], [], frozenset())
     #: THE STRATEGIES FOLLOWED, AND THE IDEA THE ADDRESS NAMES (Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et
@@ -1481,7 +1482,7 @@ def market_pane(coin: str, *, capture, config, origin: "int | None", states: dic
     i = origin if origin is not None and 0 <= origin < len(shown) else 0
     cats = columns.categories_read(capture)
     live, strategies, untraded = ideas or ([], [], frozenset())
-    from openinterests.research.momentum_breakout import markets_filters
+    from openinterests.app import markets_filters
     #: ITS TIMEFRAME AND FILTERS SAID, AND CHANGED HERE (Vincent, 2026-11-09): the chip opens them over the column
     #: THE COLUMN STARTS WITH ITS HEADER (Vincent, 2026-11-13: « supprimer le filtre vert en haut de la colonne de gauche
     #: car ça casse l'UI ») — its scope still applies; it is set in Markets
@@ -1532,7 +1533,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: UNDER THE SAME SCOPE AS MARKETS (global filters): the same rows as there
     live, strategies, untraded = ideas or ([], [], frozenset())
     #: OPENED FROM IDEAS (Strategies › Ideas mandate §5.1): the one list of ideas, in place of a Markets column
-    from openinterests.research.momentum_breakout import idea_card, idea_list
+    from openinterests.app import idea_card, idea_list
     mine = [x for x in live if x["coin"] == coin]
     if from_ideas:
         left = (f'<aside class="lp{wait_ideas}">' + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'

@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.l4 import canary_entry as E
-from openinterests.research.machine.l4 import canary_plan as CP
+from openinterests.execution.l4 import canary_entry as E
+from openinterests.execution.l4 import canary_plan as CP
 
 DEBUT = 1789639200.0 + 60                      # 2026-09-17T10:01:00Z
 COMPTE = "0x" + "1" * 40

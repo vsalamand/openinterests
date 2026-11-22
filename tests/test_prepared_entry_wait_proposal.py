@@ -11,9 +11,9 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.machine.l4 import registry
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
+from openinterests.execution.l4 import registry
 from openinterests.account import profile
 from openinterests.orders import quotes
 from openinterests.orders import sizing
@@ -74,7 +74,8 @@ def test_a_wait_s_quote_is_its_sealed_figures_no_book_bound_tagged_with_its_tif(
 
 
 def test_the_circuit_reads_a_wait_s_plan_by_its_proposal(root, tmp_path_factory):
-    from openinterests.research.momentum_breakout import record, trader
+    from openinterests.orders import record
+    from openinterests.execution import trader
     w, approval = _wait(root, tmp_path_factory)
     line = _propose(root, approval, w)
     plan = trader.plan_of(root, record.Store(root), line, CONF + 600_000, at_send=True)

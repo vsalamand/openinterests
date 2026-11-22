@@ -15,8 +15,9 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import ideas
-from openinterests.research.strategies import editor, library, picker, store
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.ideas.strategies import editor, store
+from openinterests.ideas.strategies import library, picker
 from openinterests.app import playbook
 from tests.test_strategies_library import FIELDS, NOW, _copy, _unserved
 
@@ -150,7 +151,7 @@ def test_a_followed_inactive_strategy_says_no_service_note(root):
 
 def test_the_size_is_the_profile_s_max_loss_and_the_builder_s_size_row_unchanged(root):
     from openinterests.account import profile
-    from openinterests.research.strategies import builder_simple
+    from openinterests.ideas.strategies import builder_simple
     assert library.size_words(root) == "Your risk settings"
     profile.write_risk(root, "usd", "9.65", at_ms=0)
     assert library.size_words(root) == "Profile · $9.65"
@@ -163,7 +164,7 @@ def test_a_comparison_never_breaks_and_an_open_confirmation_holds_the_minute_s_r
     assert picker.words(level).endswith("> 0 %")
     assert 'box.setAttribute("data-still","")' in playbook.FICHE_JS and 'box.removeAttribute("data-still")' in playbook.FICHE_JS
     assert ".scond .prow{display:block}" in playbook.CSS                              # the label over its value, 400 px
-    assert "Already in" in __import__("openinterests.research.strategies.builder_simple", fromlist=["x"]).SCRIPT
+    assert "Already in" in __import__("openinterests.ideas.strategies.builder_simple", fromlist=["x"]).SCRIPT
 
 
 # -- ROUND 3 (second independent review, 4/5) ---------------------------------------------------------------------------
@@ -286,7 +287,7 @@ def test_a_stale_tab_s_save_never_flips_the_service_another_tab_set(root):
     e.simple(ident, {"name": store.name(root, ident), "fields": dict(FIELDS, candles="4"), "active": True, "base": 1,
                      "base_active": True})
     assert ident not in store.observed(root) and store.versions(root, ident)[-1]["version"] == 2
-    from openinterests.research.strategies import builder_simple
+    from openinterests.ideas.strategies import builder_simple
     assert "base_active" not in builder_simple.SCRIPT
 
 
@@ -298,12 +299,12 @@ def test_one_measure_one_label_volume_n_times_usual(root):
     rows = {r["key"]: r for q in picker.catalogue() for r in q["rows"]}
     assert "r:Volume spike" not in rows and rows["m:volume_x"]["name"] == "Volume × usual"
     assert (rows["m:volume_x"]["op"], rows["m:volume_x"]["value"]) == ("at_least", "2")
-    from openinterests.research.strategies import builder_simple
+    from openinterests.ideas.strategies import builder_simple
     assert 'if(c.metric==="volume_x")return ["Volume "' in builder_simple.SCRIPT
 
 
 def test_every_count_is_blurred_while_read_and_not_available_only_when_unread(root):
-    from openinterests.research.strategies import builder_simple
+    from openinterests.ideas.strategies import builder_simple
     s = builder_simple.SCRIPT
     assert '''function kcHTML(k){var s=KC[k];return s?esc(s.t):'<span class="oi-sk"></span>';}''' in s
     assert "put(null)" in s and "markets where it is read now" in s

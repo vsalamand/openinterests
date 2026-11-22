@@ -9,7 +9,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
+from openinterests.ideas import recommendations as recs
 from openinterests.orders import quotes
 from tests.engine_trade_scene import OnTheDouble
 from tests.test_strategies_arming import BREAK, CONF, b_doc, reading
@@ -163,7 +163,7 @@ def test_b_unchanged_sent_at_once_its_sale_two_r_from_its_fill(tmp_path, sdk_typ
     assert fill <= D(str(line["limit_px"])) and {D(str(o["trigger"])) for o in s.resting(trigger=True)} == {stop}
     [sale] = s.resting(trigger=False)
     #: 2 R from the fill, on the grid as a sale is rounded (up: never sold below it) — B's rule, unchanged
-    from openinterests.research.machine.l4.intention import SELL, representable_price
+    from openinterests.execution.l4.intention import SELL, representable_price
     want = representable_price(float(fill + 2 * (fill - stop)), side=SELL, sz_decimals=2, ecart=D(0))
     assert D(str(sale["limit"])) == D(str(want)) and D(w["target"]["price"]) != D(str(want))
 

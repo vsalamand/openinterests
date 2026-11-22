@@ -26,11 +26,11 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import facts as why
-from openinterests.research.momentum_breakout import record as rec
-from openinterests.research.momentum_breakout import telegram as tg
-from openinterests.research.momentum_breakout import testnet as tn
-from openinterests.research.momentum_breakout import watch as W
+from openinterests.ideas import facts as why
+from openinterests.orders import record as rec
+from openinterests.notify import momentum_texts as tg
+from openinterests.execution import testnet as tn
+from openinterests.execution import watch as W
 
 D = Decimal
 HERE = Path(__file__).parent / "fixtures" / "momentum"
@@ -41,7 +41,7 @@ def _under_the_rule(f, step, mark):
     detection's `mark` (the limit when the mark is above it), from which the
     plan's RR, +2R and the obstacles' R are measured — never from B."""
     from decimal import ROUND_DOWN
-    from openinterests.research.momentum_breakout import plans, targets
+    from openinterests.ideas import plans, targets
     w = f["entry_window"]
     top, basis = plans.buy_limit(D(w["max_price"]), w["max_basis"], target=f["target"]["price"],
                                  stop=f["initial_stop"], step=D(step))
@@ -127,7 +127,7 @@ FILL = {"avg": "0.10532", "filled": "1347", "fill_ms": OPENED_MS + 140_000}
 HBAR_FUNDING = {"time": 2, "delta": {"type": "funding", "coin": "HBAR", "usdc": "-0.12"}}
 def _rule_stalled(resting, left, rule="time exit"):
     """The trader's own words for an incomplete exit by the rule, its Testnet read doubled with `resting`."""
-    from openinterests.research.momentum_breakout.trader import Trader
+    from openinterests.execution.trader import Trader
     t = Trader.__new__(Trader)
     t.tx = type("Tx", (), {"_info": lambda self, body: resting})()
     t.account = "0x0"
@@ -330,7 +330,7 @@ def test_no_visible_text_changes_without_vincent_s_validation():
 def test_one_rr_per_plan_on_the_list_the_card_and_the_plan_page():
     """The list, the card and the plan's page show the same RR, measured from
     the same price, named on the card."""
-    from openinterests.research.momentum_breakout import facts, targets
+    from openinterests.ideas import facts, targets
     from openinterests.app import pages
     rr = targets.plan_rr(BTC)
     assert (rr["rr"], rr["price"], rr["basis"]) == (D("3.5"), D("84658.0"), "detection")
@@ -345,7 +345,7 @@ def test_the_buy_limit_keeps_two_r_without_being_the_rr_shown():
     """At the buy limit, and so at any fill under it, the exact RR is ≥ 2; the
     RR shown is the plan's, measured elsewhere — 2.0 only when the detection
     price was above the limit."""
-    from openinterests.research.momentum_breakout import plans, targets
+    from openinterests.ideas import plans, targets
     for f in (BTC, PLAN):
         t, s, lim = (D(str(x)) for x in (f["target"]["price"], f["initial_stop"],
                                          f["entry_window"]["max_price"]))
@@ -362,7 +362,7 @@ def test_the_buy_limit_keeps_two_r_without_being_the_rr_shown():
 
 
 def test_the_fill_replaces_the_plan_rr():
-    from openinterests.research.momentum_breakout import targets
+    from openinterests.ideas import targets
     filled = declared(plan())
     rr = targets.plan_rr(filled)
     assert rr["basis"] == "fill"
@@ -375,7 +375,7 @@ def test_the_fill_replaces_the_plan_rr():
 def test_a_withdrawn_plan_stays_closed_and_refuses_approve():
     """Vincent, 2026-10-03: BTC #2, issued under the rule that measured from B,
     is withdrawn by hand; no replay of the marks reopens it, Approve is refused."""
-    from openinterests.research.momentum_breakout import follow
+    from openinterests.ideas import follow
     w = follow.withdraw(copy.deepcopy(BTC), at_ms=rec.ms("2026-10-03T14:00:00.000Z"),
                         mark="84900", why="issued under the superseded B rule")
     assert w["status"] == "closed" and w["entry_window"]["state"] == "withdrawn"

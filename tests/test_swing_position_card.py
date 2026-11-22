@@ -9,9 +9,9 @@ import copy
 import re
 from decimal import Decimal as D
 
-from openinterests.research import recommendations as recs
+from openinterests.ideas import recommendations as recs
 from openinterests.app import market_page as market, web
-from openinterests.research.momentum_breakout import trade_view
+from openinterests.app import trade_view
 from tests.test_recommendations_proposal import SOL
 
 FILL_MS = 1_791_640_000_000

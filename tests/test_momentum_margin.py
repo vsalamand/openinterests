@@ -11,7 +11,7 @@ from decimal import Decimal
 
 import pytest
 
-from openinterests.research.momentum_breakout import margin as mg
+from openinterests.execution import margin as mg
 
 D = Decimal
 

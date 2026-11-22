@@ -79,7 +79,7 @@ def test_a_ticket_past_the_pages_share_is_not_read_its_change_kept_the_page_keep
     objection to #1445, O1, and the architecture review's G1): a ticket's reads are a page's — within the pages' own
     share and under the entries' line, else not read: answered, nothing drawn, the page keeping the ticket it shows."""
     from openinterests.orders import budget as B
-    from openinterests.research.momentum_breakout import candles as cd
+    from openinterests.market import candles as cd
     s = desk_scene
     monkeypatch.setenv(R.MODE_ENV, R.SESSION)
     monkeypatch.setenv(R.NO_TRADER_ENV, "1")
@@ -100,7 +100,7 @@ def test_an_idea_s_prices_read_for_an_entry_are_admitted_at_the_reserve(desk_sce
     """Codex adversarial review of bfbf3236: an entry's idea check read its prices past the line (`idea_dead`, counted
     after admission elsewhere). Counted before they are read: an entry's admitted at the reserve, any other counted."""
     from openinterests.orders import budget as B
-    from openinterests.research.momentum_breakout import candles as cd
+    from openinterests.market import candles as cd
     desk = desk_scene.tn.sc.service.web
     cd.pacer_for(desk_scene.base, "markets-facts", clock=desk.trading.clock).take(B.MINUTE - B.RESERVE - 20, 1 << 62)
     with B.low(), pytest.raises(B.Busy):

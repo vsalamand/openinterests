@@ -13,9 +13,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from openinterests.research.machine.l4 import registry
+from openinterests.execution.l4 import registry
 from openinterests.account import files as af
-from openinterests.research.momentum_breakout import chart
+from openinterests.market import chart
 from openinterests.app import trades, web_decide as W
 from tests.conftest import SCENE_ACCOUNT
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -94,8 +94,8 @@ def test_a_pool_s_map_carries_the_account_to_every_worker():
 
 
 def test_each_request_of_the_desk_and_of_the_editor_names_the_trader_s_account(tmp_path):
-    from openinterests.research.momentum_breakout import trader
-    from openinterests.research.strategies import editor as ed
+    from openinterests.execution import trader
+    from openinterests.ideas.strategies import editor as ed
     state = trader.paths(tmp_path)["state"]
     state.parent.mkdir(parents=True)
     state.write_text(json.dumps({"account": A}))
@@ -129,9 +129,16 @@ def test_every_thread_pool_and_queue_of_the_services_carries_the_submitter_s_con
     """The family, read: a thread started, a job submitted or mapped to a pool, a job put on a worker's queue — each one
     carries the context it was submitted in (`account_files.carried`, or `contextvars.copy_context`)."""
     from pathlib import Path
-    src = Path(__file__).resolve().parents[1] / "src" / "openinterests" / "research"
-    #: with the web service and its pages, moved to `app/` by step 3 (docs/machine/ORG-STEP-3.md)
-    out = [f"{p.relative_to(src.parent)}:{n}" for p in sorted([*src.rglob("*.py"), *(src.parent / "app").glob("*.py")])
+    src = Path(__file__).resolve().parents[1] / "src" / "openinterests"
+    #: the former `research/` package, wherever step 5 put it (docs/machine/ORG-STEP-5.md), with the web service and
+    #: its pages (step 3)
+    former = [*(src / d / f for d, fs in (("market", ("candles.py", "chart.py", "metrics.py", "readings.py")),
+                                          ("orders", ("record.py", "fees.py", "funding.py", "manual.py")),
+                                          ("notify", ("momentum.py", "momentum_texts.py", "recommendations.py")),
+                                          ("simulation", ("model.py", "telegram_text.py")))
+                for f in fs),
+              *(f for d in ("app", "execution", "ideas", "simulation/exp1") for f in (src / d).rglob("*.py"))]
+    out = [f"{p.relative_to(src)}:{n}" for p in sorted(former)
            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
            if any(k in line for k in ("Thread(target=", ".submit(", "pool.map(", "_jobs.put("))
            and not any(k in line for k in ("carried(", "copy_context", *LOOPS))]
@@ -141,7 +148,7 @@ def test_every_thread_pool_and_queue_of_the_services_carries_the_submitter_s_con
 def test_a_restart_rewrites_an_open_recommendation_card_with_its_account_s_plan_and_risk(tmp_path, sdk_types):
     """The approval service's start-up recovery runs before any Telegram turn: it names the configured account first
     (`Service.demarrer`), so an open card is rewritten with its plan and its risk, never as a bare text."""
-    from openinterests.research.machine.l4 import service as S
+    from openinterests.execution.l4 import service as S
     from tests.test_momentum_notify import CHAT, JETON, utc
     from tests.test_parcours_common import Path_
     with af.account(SCENE_ACCOUNT):
@@ -168,13 +175,13 @@ def test_a_restart_rewrites_an_open_recommendation_card_with_its_account_s_plan_
 def test_an_unnamed_account_is_never_taken_for_a_missing_window(tmp_path, caplog):
     """A card's window read with no account named is a bug, never « no window »: it is raised, and said in the
     journal wherever a reader would have swallowed it."""
-    from openinterests.research.machine.l4.reponse import Repondeur
+    from openinterests.execution.l4.reponse import Repondeur
     from openinterests.account import profile
 
     def window(_proposition):
         raise af.NoAccount("no account named")
     me = types.SimpleNamespace(_fenetre=window)
-    import openinterests.research.machine.l4.reponse as R
+    import openinterests.execution.l4.reponse as R
     monkey = R.carte_a_la_demande
     R.carte_a_la_demande = lambda p: True
     try:

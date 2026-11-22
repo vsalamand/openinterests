@@ -28,9 +28,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from exchange_double import ExchangeDouble                        # noqa: E402
-from openinterests.research.machine import execution as X        # noqa: E402
-from openinterests.research.machine import hl_transport as HL    # noqa: E402
-from openinterests.research.machine import probe as R             # noqa: E402
+from openinterests.execution import execution as X  # noqa: E402
+from openinterests.execution import hl_transport as HL  # noqa: E402
+from openinterests.execution import probe as R  # noqa: E402
 from test_probe_pilot import (SCENE_DE_COMPTE, _campagne, _plant,  # noqa: E402
                               _probe, _trace)
 

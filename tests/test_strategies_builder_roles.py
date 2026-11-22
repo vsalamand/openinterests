@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from openinterests.app import builder_page
-from openinterests.research.strategies import document as doc, editor as ed, momentum, store
+from openinterests.ideas.strategies import document as doc, editor as ed, momentum, store
 from tests.test_strategies_criterion_roles import V6_SHA
 
 T = "2026-10-14T10:00:00.000Z"

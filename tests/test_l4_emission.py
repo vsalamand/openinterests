@@ -10,12 +10,11 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import (ExecutionRefusal,
-                                                      client_id)
-from openinterests.research.machine.l4 import emission as EM
-from openinterests.research.machine.l4 import intention as I
-from openinterests.research.machine.l4 import registry as R
-from openinterests.research.machine.l4.proposal import Proposer
+from openinterests.execution.execution import ExecutionRefusal, client_id
+from openinterests.execution.l4 import emission as EM
+from openinterests.execution.l4 import intention as I
+from openinterests.execution.l4 import registry as R
+from openinterests.execution.l4.proposal import Proposer
 from tests.l4_telegram_double import (AppelNonDeclare, PanneTelegram,
                                       TelegramDouble)
 
@@ -325,7 +324,7 @@ def test_the_emitter_opens_no_connection(tmp_path):
                  "eth_account", "runner")
     code = ("import importlib, sys;"
             "importlib.import_module("
-            "'openinterests.research.machine.l4.emission');"
+            "'openinterests.execution.l4.emission');"
             f"print([m for m in sys.modules if any(x in m for x in "
             f"{interdits!r})])")
     sortie = subprocess.run([sys.executable, "-B", "-c", code],
@@ -337,7 +336,7 @@ def test_the_real_transport_edits_a_photo_s_caption_and_uploads_a_card(tmp_path)
     """The Bot API refuses to edit the text of a photo: the transport then
     edits its caption — every path that edits a card stays a text edit. A
     photo is uploaded with its caption, its markup and HTML."""
-    from openinterests.research.machine.l4 import telegram_transport as TT
+    from openinterests.execution.l4 import telegram_transport as TT
     calls = []
 
     def poster(url, payload, timeout=25):

@@ -301,7 +301,7 @@ def test_an_answer_with_one_order_unread_is_waited_for_never_taken_as_known(s):
 
 
 def test_each_order_of_a_send_is_read_alone_and_an_envelope_unread_is_nothing_known():
-    from openinterests.research.machine.hl_transport import CANCEL, read_order_answers
+    from openinterests.execution.hl_transport import CANCEL, read_order_answers
     ok = lambda *st: {"status": "ok", "response": {"type": "order", "data": {"statuses": list(st)}}}     # noqa: E731
     got = read_order_answers(ok("waitingForTrigger", {"error": "Invalid TP/SL price. asset=1"}), 2)
     assert [o["outcome"] for o in got] == ["accepted", "rejected"]

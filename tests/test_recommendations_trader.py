@@ -14,12 +14,12 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import activations
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.machine.l4 import registry
-from openinterests.research.momentum_breakout import campaign
-from openinterests.research.paper.model import utc
+from openinterests.ideas import activations
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
+from openinterests.execution.l4 import registry
+from openinterests.execution import campaign
+from openinterests.simulation.model import utc
 from tests.test_momentum_notify import CHAT, JETON
 from tests.test_momentum_testnet_trader import TN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -115,15 +115,15 @@ def test_the_admin_s_reference_capital_changes_nothing(tmp_path, sdk_types):
 def test_a_short_strategy_active_closes_the_campaign_and_cannot_be_activated_while_open(tmp_path, sdk_types, monkeypatch):
     #: A CIRCUIT THAT CONFIRMS LONGS ONLY (before lot 5, or a direction it does not declare)
     monkeypatch.setattr(activations, "DIRECTIONS", ("long",))
-    from openinterests.research.strategies import document as doc
-    from openinterests.research.strategies import editor as ed
-    from openinterests.research.strategies import momentum, store
+    from openinterests.ideas.strategies import document as doc
+    from openinterests.ideas.strategies import editor as ed
+    from openinterests.ideas.strategies import momentum, store
     s = RecTN(tmp_path)
     root = s.tn.sc.root
     store.seed(root)
     ed.Editor(root).create("shorty", "Shorty")
     rules = doc.rules(momentum.version(6))
-    from openinterests.research.strategies import composition
+    from openinterests.ideas.strategies import composition
     #: a coherent short: its conditions read Short (#884's rule refuses a short on Momentum's long structure)
     rules["selection"]["criteria"] = [{"element": "divergence", "comparison": "bearish", "values": [],
                                        "params": {"indicator": "rsi", "pivot": "2", "timeframe": "Daily"}}]
@@ -233,7 +233,7 @@ def test_the_rule_is_shown_before_confirm_on_the_card_and_on_the_page(tmp_path, 
 def test_the_register_alone_says_what_is_in_service_momentum_included(tmp_path):
     """Timeframe mandate §5, lot 6: no constant stands for what was in service before the register — an empty
     register puts nothing in service; Momentum's v6 is in service once its line is the register's first."""
-    from openinterests.research.strategies import momentum, store
+    from openinterests.ideas.strategies import momentum, store
     assert not hasattr(activations, "IN_SERVICE_BEFORE_THE_REGISTER")
     assert not hasattr(store, "IN_SERVICE_BEFORE_THE_REGISTER")
     assert activations.running(tmp_path) == store.running(tmp_path) == {}
@@ -243,8 +243,8 @@ def test_the_register_alone_says_what_is_in_service_momentum_included(tmp_path):
 
 def test_the_circuit_s_research_modules_are_in_the_go_s_digest():
     d = campaign.modules_digest()
-    for name in ("research/recommendations.py", "research/recommendations_telegram.py", "research/activations.py",
-                 "research/strategies/engine.py", "research/strategies/composer.py", "research/strategies/evaluate.py"):
+    for name in ("ideas/recommendations.py", "notify/recommendations.py", "ideas/activations.py",
+                 "ideas/strategies/engine.py", "ideas/strategies/composer.py", "ideas/strategies/evaluate.py"):
         assert name in d and len(d[name]) == 64
 
 
@@ -312,7 +312,7 @@ def test_a_recommendation_proposed_while_closed_becomes_an_order_when_the_circui
     assert first["network"] == "paper"
     s.tn.write_go()
     from tests.test_momentum_testnet_trader import CAMPAIGN, _unblock
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     _unblock()(journal_path=s.tn.p["journal"], candidate=tg.STRATEGY_ID, run=CAMPAIGN, why="GO (test)")
     s.tn.restart()
     s.tn.cycle(dt=2)
@@ -474,10 +474,10 @@ def test_a_short_whose_stop_is_refused_and_crossed_is_closed_by_a_buy(tmp_path, 
 
 def test_the_go_covers_the_order_path_s_whole_import_closure():
     names = campaign.order_path_closure()
-    for decisive in ("research/strategies/template.py", "research/momentum_breakout/targets.py",
-                     "research/strategies/composer.py", "research/strategies/evaluate.py",
-                     "research/momentum_breakout/pivot4h.py", "research/momentum_breakout/levels.py",
-                     "research/strategies/levels.py", "research/strategies/composition.py",
+    for decisive in ("ideas/strategies/template.py", "ideas/targets.py",
+                     "ideas/strategies/composer.py", "ideas/strategies/evaluate.py",
+                     "ideas/pivot4h.py", "ideas/plan_levels.py",
+                     "ideas/strategies/levels.py", "ideas/strategies/composition.py",
                      #: reached ONLY by an import inside a function (the trader's fill declaration)
                      "specialists/momentum_admin.py"):
         assert decisive in names, decisive
@@ -487,7 +487,7 @@ def test_the_go_covers_the_order_path_s_whole_import_closure():
 def test_a_change_of_target_invalidates_the_former_go(tmp_path):
     """A copy of the package: its digest, a GO naming it; one line changed in targets.py — the GO is
     refused for « another code than the one running »."""
-    from openinterests.research.machine.execution import ExecutionRefusal
+    from openinterests.execution.execution import ExecutionRefusal
     from tests.test_go_digest_order_path import _repo_copy
     #: a whole repository, not the package alone: the order units are listed files, and an absent one is a
     #: refusal (beta Mainnet mandate rev. 3, §10.3 step 1)
@@ -499,10 +499,10 @@ def test_a_change_of_target_invalidates_the_former_go(tmp_path):
     go.write_text(json.dumps({"campaign": "c", "network": "testnet", "account": "0xA", "modules_sha256": before,
                               "not_before": "2026-01-01T00:00:00Z", "not_after": "2099-01-01T00:00:00Z"}))
     assert campaign.read_go(go, account="0xA", now_s=1.8e9, digest=before)["campaign"] == "c"
-    t = pkg / "research" / "momentum_breakout" / "targets.py"
+    t = pkg / "ideas" / "targets.py"
     t.write_text(t.read_text().replace("RR_FROM = {", "RR_FROM = {  # changed\n", 1))
     after = campaign.closure_digest(pkg, repo)
-    assert after["research/momentum_breakout/targets.py"] != before["research/momentum_breakout/targets.py"]
+    assert after["ideas/targets.py"] != before["ideas/targets.py"]
     with pytest.raises(ExecutionRefusal, match="another code than the one running"):
         campaign.read_go(go, account="0xA", now_s=1.8e9, digest=after)
 
@@ -567,7 +567,7 @@ def _go(tmp_path, digest):
     ("src/openinterests/market/binance_usdm.json", "{", "{ ", ),
 ], ids=["trader-entry", "engine-entry", "binance-table"])
 def test_a_change_of_an_entry_point_or_of_the_binance_table_invalidates_the_former_go(tmp_path, path, old, new):
-    from openinterests.research.machine.execution import ExecutionRefusal
+    from openinterests.execution.execution import ExecutionRefusal
     repo = _repo_copy(tmp_path)
     pkg = repo / "src" / "openinterests"
     before = campaign.closure_digest(pkg, repo)
@@ -610,7 +610,7 @@ def test_the_production_digest_pins_the_entry_points_and_the_binance_table():
     for k in ("scripts/machine/momentum_trader.py", "scripts/machine/strategies_engine.py",
               "market/binance_usdm.json", "market/binance.py",
               #: reached ONLY through the scripts own imports (the follow service, the paper pilot)
-              "research/momentum_breakout/follow.py", "simulation/pilot.py"):
+              "ideas/follow.py", "simulation/pilot.py"):
         assert k in d, k
 
 
@@ -621,7 +621,7 @@ def test_the_production_digest_pins_the_entry_points_and_the_binance_table():
 def test_a_unit_changed_while_running_refuses_the_former_go_without_clearing_the_cache(tmp_path, change):
     """Same process, the closure's cache NOT cleared: the digest computed, a GO accepted; then a unit
     added, or an ExecStart pointed at another script — the former GO is refused."""
-    from openinterests.research.machine.execution import ExecutionRefusal
+    from openinterests.execution.execution import ExecutionRefusal
     repo = _repo_copy(tmp_path)
     pkg = repo / "src" / "openinterests"
     before = campaign.closure_digest(pkg, repo)

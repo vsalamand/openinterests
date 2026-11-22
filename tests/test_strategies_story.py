@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import copy
 
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import momentum, preview, story
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import momentum, preview, story
 from tests.test_strategies_divergence import NOON, at, candles, deltas
 from tests.test_strategies_divergence_criterion import crit
 

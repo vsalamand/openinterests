@@ -119,7 +119,7 @@ def test_one_closed_trade_says_the_same_figures_in_the_journal_and_in_its_histor
     """Counter-case observed on the served product (review of the journeys, D2): BTC closed on 4 Nov said +$12.92 in the
     Journal and +$14.07 in its History — two reconstructions. One now: the account's fills (Portfolio mandate §1.4),
     its net Σ closedPnl − Σ fee; its R on the initial risk its record keeps."""
-    from openinterests.research.momentum_breakout import history_figures as hf
+    from openinterests.app import history_figures as hf
     T, fills = _trip_fills()
     trips = hf.round_trips(fills)
     numbers = [("BTC", T + 3_600_000, 72, None, D("8"))]          # its record: number 72, $8 at risk
@@ -134,7 +134,7 @@ def test_one_closed_trade_says_the_same_figures_in_the_journal_and_in_its_histor
 def test_a_trade_no_record_identifies_has_no_r_and_its_journal_line_opens_it():
     """The objection (IMPORTANT): a Journal line led to the asset's page without its trade — a trade made outside the
     app opened nothing. Every line now opens its own closed trade in History, marked; no R where no risk is recorded."""
-    from openinterests.research.momentum_breakout import history_figures as hf
+    from openinterests.app import history_figures as hf
     T, fills = _trip_fills()
     trips = hf.round_trips(fills)
     [eth] = [t for t in trips if t["coin"] == "ETH"]
@@ -146,7 +146,7 @@ def test_a_trade_no_record_identifies_has_no_r_and_its_journal_line_opens_it():
 
 
 def test_an_app_trade_s_old_address_by_its_number_still_opens_its_closed_trade():
-    from openinterests.research.momentum_breakout import history_figures as hf
+    from openinterests.app import history_figures as hf
     T, fills = _trip_fills()
     trips = hf.round_trips(fills)
     numbers = [("BTC", T + 3_600_000, 72, None, None)]
@@ -159,7 +159,7 @@ def test_an_app_trade_s_old_address_by_its_number_still_opens_its_closed_trade()
 def test_a_phone_lands_on_the_first_column_with_rows_ideas_or_not():
     """Counter-case observed (review of the journeys): the phone opened on an empty Trade Ideas — most of the day. The
     ideas no longer in Markets (Strategies mandate §6): its general rule, the first column with rows."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     from tests.test_ideas_markets import IDEAS, STRATS
     from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
     cfg = dict(columns.default(), scope=NO_FILTER)
@@ -172,7 +172,7 @@ def test_a_phone_lands_on_the_first_column_with_rows_ideas_or_not():
 @pytest.mark.journey
 def test_a_phone_s_choice_stays_on_reload(tmp_path, browser):
     """D3: without a choice remembered, the first column with rows; a choice made stays."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     from tests.test_ideas_markets import IDEAS, STRATS
     from tests.test_markets_columns_browser import Scene, _open
     from tests.test_markets_views import BASES, CAP, FACTS
@@ -231,7 +231,7 @@ def test_an_app_trade_is_recognised_by_its_own_exit_fill_never_by_a_time_window(
     """Independent review, finding 2 (its probe): the app's #5 closed at T+60 s and a trade made outside the app at
     T+150 s — the outside one took #5's origin and an invented R. A record now names the instant of its own last exit
     fill (`trades.net_of`), and only the round trip that ends at that fill is its trade."""
-    from openinterests.research.momentum_breakout import history_figures as hf
+    from openinterests.app import history_figures as hf
     from tests.test_trade_journal_round_trips import T, fill
     fills = [fill(T, "B", "1", "0", "100", tid=1), fill(T + 60_000, "A", "1", "1", "101", pnl="1", tid=2),
              fill(T + 90_000, "B", "1", "0", "100", tid=3), fill(T + 150_000, "A", "1", "1", "99", pnl="-1", tid=4)]
@@ -350,7 +350,8 @@ def test_a_hip3_trade_is_collected_kept_rebuilt_and_opened_like_any_other(tmp_pa
     whose History shows the same trade — prefix, figures and R from the app's record."""
     import json
     from openinterests.account import history as account_history
-    from openinterests.research.momentum_breakout import history_figures as hf, network
+    from openinterests.app import history_figures as hf
+    from openinterests.execution import network
     from openinterests.market import capture
     from tests.test_asset_page import scene
     s = scene(tmp_path)
@@ -395,7 +396,7 @@ def test_use_this_plan_folds_the_idea_and_brings_the_trade_block_forward(tmp_pat
     bouton pour continuer est caché » — once the block holds the plan, the idea's card folds, the block is marked a moment
     and its button has the focus."""
     import re
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     from tests.test_asset_page import Served, scene
     from tests.test_ideas_asset import _idea
     s = scene(tmp_path)
@@ -450,7 +451,8 @@ def test_the_builder_being_edited_is_never_reloaded_by_the_minute():
     conditions » — the minute's refresh reloads a page whose content changed unless it says it is being edited
     (`builder_page.STILL`, read by `ui`'s refresh); the simple Builder did not say it."""
     from openinterests.app import builder_page
-    from openinterests.research.strategies import builder_simple, starting
+    from openinterests.ideas.strategies import builder_simple
+    from openinterests.ideas.strategies import starting
     page = builder_simple.page(None, "x", starting.STARTING[1][2], name="Short build-up · Breakdown")
     assert builder_page.STILL in page
 
@@ -458,7 +460,7 @@ def test_the_builder_being_edited_is_never_reloaded_by_the_minute():
 def test_the_builder_s_size_row_never_takes_the_user_out_of_the_builder():
     """Vincent, 2026-11-13: « Your risk settings […] me ramène sur la page des risques du portfolio, donc ça me sort
     complètement du builder » — the row says the rule, without leaving; a size of the strategy's own is for the framing."""
-    from openinterests.research.strategies import builder_simple
+    from openinterests.ideas.strategies import builder_simple
     assert 'href="portfolio/risk/"' not in builder_simple.SCRIPT
     assert 'row("size","Size","Your risk settings",null,true)' in builder_simple.SCRIPT
 
@@ -466,7 +468,7 @@ def test_the_builder_s_size_row_never_takes_the_user_out_of_the_builder():
 def test_a_strategy_s_actions_stand_at_the_top_of_its_fiche(tmp_path):
     """Vincent, 2026-11-13: « je ne vois même pas le bouton Éditer […] pas de bonnes pratiques de ne pas avoir un accès
     direct aux actions » — Edit and Duplicate under its name, before its parts. Archive comes with Strategies."""
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     from openinterests.app import playbook
     ideas.install(tmp_path, now_iso="2026-11-12T12:00:00.000Z")
     html = playbook.fiche(tmp_path, "short-build-up-breakdown")

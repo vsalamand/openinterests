@@ -12,11 +12,11 @@ from datetime import datetime, timezone
 from decimal import Decimal as D
 
 from openinterests.app import market_page as market
-from openinterests.research.momentum_breakout import record as rec
+from openinterests.orders import record as rec
 from openinterests.app import ui
 
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import composition, store, words
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import composition, store, words
 
 h = ui.h
 #: ⋯'S RENAME AND ARCHIVE (§1.8): the editor answers; the list read again
@@ -78,7 +78,7 @@ def switch(on: bool) -> str:
 def paused_since(root) -> "str | None":
     """STRATEGIES PAUSED (Vincent, 2026-11-03; Portfolio mandate rev. 3 §1.8), as the register states it: nothing in
     service, and the day the last one left — « 3 Nov »; None while one is in service, or none ever was."""
-    from openinterests.research import activations
+    from openinterests.ideas import activations
     if not root or activations.running(root):
         return None
     out = [e.get("at") for e in activations.entries(root) if e.get("event") == "deactivate" and e.get("at")]
@@ -225,7 +225,7 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the list and each strategy's builder — one page per strategy (Vincent, 2026-10-09)."""
     from . import builder_page, preview_page
     #: THE LIBRARY OF THE FOUR PARTS (Trade Ideas mandate §6): the list, each simple strategy's fiche and Builder
-    from openinterests.research.strategies import library
+    from openinterests.ideas.strategies import library
     from openinterests.app import playbook
     #: PORTFOLIO'S PLAYBOOK IS LIBRARY'S « FOLLOWED » (Strategies › Ideas mandate §4): its former page sends there
     files = {"portfolio/playbook/index.html": ui.redirect(library.FOLLOWED),

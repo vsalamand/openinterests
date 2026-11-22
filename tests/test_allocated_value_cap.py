@@ -14,9 +14,9 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the SDK types
 
 from openinterests.account import profile
 from openinterests.orders import quotes
-from openinterests.research.momentum_breakout import testnet as tn
+from openinterests.execution import testnet as tn
 from openinterests.orders import sizing
-from openinterests.research.paper.model import fmt_usd
+from openinterests.simulation.model import fmt_usd
 from tests.momentum_v3_example import v3_fiche
 from tests.profile_scene import set_profile
 
@@ -75,7 +75,7 @@ def test_the_momentum_fiche_seals_the_allocated_capital(tmp_path):
 
 
 def test_the_recommendation_proposal_seals_the_allocated_capital(tmp_path):
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     from tests.test_recommendations_proposal import OPEN, proposals, scene
     from tests.test_recommendations_telegram import SOL
     root, approval, n = scene(tmp_path, SOL, state=OPEN)

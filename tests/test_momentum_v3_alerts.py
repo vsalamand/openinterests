@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import plans, telegram as tg
+from openinterests.ideas import plans
+from openinterests.notify import momentum_texts as tg
 from openinterests.account import risk
 from tests.momentum_v3_example import PID, v3_fiche
 from tests.test_momentum_v3_flow import scene
@@ -70,7 +71,7 @@ def test_the_card_shows_the_mainnet_alert_only_when_a_benchmark_is_gone_over(tmp
 
 
 def test_no_configuration_can_turn_the_benchmarks_into_a_refusal():
-    from openinterests.research.machine.l4 import service
+    from openinterests.execution.l4 import service
     config = service.configuration({"OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "1",
                                     "OI_APPROVAL_DIR": "/tmp/x",
                                     "OI_MOMENTUM_RISK_CAPS": "enforce"})

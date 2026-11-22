@@ -35,22 +35,22 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.machine.execution import (      # noqa: E402
-    ExecutionRefusal, read_quantity, write_durably)
-from openinterests.research.machine import prelive as P      # noqa: E402
-from openinterests.research.machine.probe_pilot import (     # noqa: E402
-    ACCOUNT_MODES, _same_address)
-from openinterests.research.machine.l4 import canary_plan    # noqa: E402
-from openinterests.research.machine.l4.canary_account import derouler  # noqa: E402
-from openinterests.research.machine.l4.canary_policy import (  # noqa: E402
-    PolitiqueScriptee)
-from openinterests.research.machine.l4.canary_run import (   # noqa: E402
-    DECISIONS, CanaryRun)
-from openinterests.research.machine.l4 import service as S  # noqa: E402
-from openinterests.research.machine.l4.emission import Emetteur  # noqa: E402
-from openinterests.research.machine.l4.rendering import FORMAT_UTC  # noqa: E402
-from openinterests.research.machine.l4.telegram_transport import (  # noqa: E402
-    TransportTelegram)
+# noqa: E402
+from openinterests.execution.execution import ExecutionRefusal, read_quantity, write_durably
+from openinterests.execution import prelive as P  # noqa: E402
+# noqa: E402
+from openinterests.execution.probe_pilot import ACCOUNT_MODES, _same_address
+from openinterests.execution.l4 import canary_plan  # noqa: E402
+from openinterests.execution.l4.canary_account import derouler  # noqa: E402
+# noqa: E402
+from openinterests.execution.l4.canary_policy import PolitiqueScriptee
+# noqa: E402
+from openinterests.execution.l4.canary_run import DECISIONS, CanaryRun
+from openinterests.execution.l4 import service as S  # noqa: E402
+from openinterests.execution.l4.emission import Emetteur  # noqa: E402
+from openinterests.execution.l4.rendering import FORMAT_UTC  # noqa: E402
+# noqa: E402
+from openinterests.execution.l4.telegram_transport import TransportTelegram
 
 
 def approbateur_telegram(identifiant) -> str:
@@ -155,7 +155,7 @@ def _porte(args, cablage) -> int:
         raise ExecutionRefusal(f"{journal} existe déjà — une tentative par "
                                f"répertoire, jamais de seconde")
     if cablage is None:
-        from openinterests.research.machine.wiring import Wiring
+        from openinterests.execution.wiring import Wiring
         cablage = Wiring(network=args.network, account_address=args.account,
                          withdrawal_amount=montant, i_know_this_is_real=reel)
     transport = cablage.transport
@@ -226,7 +226,7 @@ def _run(args, cablage, now) -> CanaryRun:
         raise ExecutionRefusal("un plan mainnet exige --reseau-reel, écrit à "
                                "la main par l'opérateur du GO de capital")
     if cablage is None:
-        from openinterests.research.machine.wiring import Wiring
+        from openinterests.execution.wiring import Wiring
         cablage = Wiring(network=reseau, account_address=plan["account"],
                          withdrawal_amount=args.retrait,
                          i_know_this_is_real=(reseau == "mainnet"))

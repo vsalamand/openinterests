@@ -14,7 +14,7 @@ import json
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.machine.l4 import registry
+from openinterests.execution.l4 import registry
 from openinterests.app import market_page as market, pages, ui
 
 DATA = Path(__file__).parent / "fixtures" / "momentum" / "web" / "data"
@@ -115,7 +115,7 @@ def test_no_leverage_before_the_order_the_side_alone():
 
 
 def test_the_chart_names_the_important_levels_above_the_target_only():
-    keys = chart_keys = __import__("openinterests.research.momentum_breakout.chart", fromlist=["x"]).key_levels(SUI, 1.1987)
+    keys = chart_keys = __import__("openinterests.market.chart", fromlist=["x"]).key_levels(SUI, 1.1987)
     target = float(SUI["target"]["price"])
     assert keys and all(k["price"] > target for k in keys)
     assert {k["title"] for k in keys} <= {"Month high", "Swing high", "ATH", "1.0× ext.", "1.618× ext."}
@@ -141,7 +141,7 @@ def test_every_pressable_answers_the_mouse_and_the_keyboard():
 
 
 def test_the_chart_never_frames_before_its_first_candle_and_reads_more_when_short():
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     assert "Math.max(0, n - shown)" in chart.DRAW_JS
     assert "p.bars.length < %d" % (chart.FRAMES[14400] + 10) in chart.SWITCH_JS
 
@@ -151,7 +151,7 @@ def test_levels_within_2_percent_are_one_line_the_more_important_kept():
     chart. Two levels closer than 2 % are one line — the more important kept (all-time
     high, month high, extensions, then swing highs; the nearest the Target first) —,
     and none within 1 % of the Target, whose label it would cover."""
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     f = {"target": {"price": "100"}, "initial_stop": "90",
          "levels": {"observed": [{"kind": "weekly swing high", "price": "105"},
                                  {"kind": "previous month high", "price": "105.3"},
@@ -166,7 +166,7 @@ def test_levels_within_2_percent_are_one_line_the_more_important_kept():
 
 
 def test_doge_s_six_levels_are_two():
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     f = {"target": {"price": "0.098194"}, "initial_stop": "0.093789",
          "levels": {"observed": [{"kind": "weekly swing high", "price": p} for p in
                                  ("0.09985", "0.10106", "0.1044", "0.10486", "0.10744")]

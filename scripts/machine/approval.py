@@ -32,16 +32,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.machine.execution import (      # noqa: E402
-    ExecutionRefusal, client_id)
-from openinterests.research.machine.l4 import consumable, registry  # noqa: E402
-from openinterests.research.machine.l4 import service as S  # noqa: E402
-from openinterests.research.machine.l4.emission import Emetteur  # noqa: E402
-from openinterests.research.machine.l4.intention import sealed  # noqa: E402
-from openinterests.research.machine.l4.proposal import Proposer  # noqa: E402
-from openinterests.research.machine.l4.rendering import FORMAT_UTC  # noqa: E402
-from openinterests.research.machine.l4.telegram_transport import (  # noqa: E402
-    TransportTelegram)
+# noqa: E402
+from openinterests.execution.execution import ExecutionRefusal, client_id
+from openinterests.execution.l4 import consumable, registry  # noqa: E402
+from openinterests.execution.l4 import service as S  # noqa: E402
+from openinterests.execution.l4.emission import Emetteur  # noqa: E402
+from openinterests.execution.l4.intention import sealed  # noqa: E402
+from openinterests.execution.l4.proposal import Proposer  # noqa: E402
+from openinterests.execution.l4.rendering import FORMAT_UTC  # noqa: E402
+# noqa: E402
+from openinterests.execution.l4.telegram_transport import TransportTelegram
 
 #: La stratégie de la répétition : un nom qui dit ce qu'elle est.
 REPETITION = "telegram-rehearsal"
@@ -73,7 +73,7 @@ def fiche_de_repetition(*, sequence: int, ouverture: datetime,
 def _service(config, transport, *, maintenant) -> int:
     logging.basicConfig(level=logging.INFO, stream=sys.stderr,
                         format="%(asctime)s %(levelname)s %(message)s")
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     #: A CARD OPENED BEFORE ITS PICTURE WAITS FOR IT, bounded (Vincent, 2026-10-15): `chart.draw_now`
     service = S.Service(config, transport=transport, now=maintenant,
                         pause=__import__("time").sleep, draw=chart.draw_now)

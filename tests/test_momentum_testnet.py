@@ -14,11 +14,12 @@ import copy
 import json
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import follow, record as rec
+from openinterests.ideas import follow
+from openinterests.orders import record as rec
 from openinterests.app import pages
 from openinterests.app import dashboard
 from openinterests.simulation import fixtures
-from openinterests.research.paper.model import driver_path
+from openinterests.simulation.model import driver_path
 
 EXAMPLE = json.loads((Path(__file__).parent / "fixtures" / "momentum" /
                       "plan_example.json").read_text())
@@ -116,5 +117,5 @@ def test_the_entry_order_leaves_0_2_percent_over_the_ask_never_above_the_buy_lim
 def test_the_go_s_digest_covers_the_detection_s_indicators():
     """Vincent, 2026-10-08: the RSI's defect sat in indicators.py, outside the digest; a change
     to it must close the campaign like any module that decides an order."""
-    from openinterests.research.momentum_breakout import campaign
-    assert "research/momentum_breakout/indicators.py" in campaign.modules_digest()
+    from openinterests.execution import campaign
+    assert "ideas/indicators.py" in campaign.modules_digest()

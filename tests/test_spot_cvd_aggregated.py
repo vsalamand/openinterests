@@ -115,7 +115,7 @@ def test_an_old_cache_s_cvd_is_binance_spot_s():
 
 
 def test_the_trade_page_names_the_venues_its_cvd_sums(tmp_path):
-    from openinterests.research.strategies import trade_top
+    from openinterests.ideas.strategies import trade_top
     f = {"plan_id": "p", "instrument": "ZRO", "rec_signal": {"verdicts": []}, "strategy": {"id": "s", "version": 1}}
     flows = {"14400": {"from": LAST_CLOSE - H4, "flows": [3]}}
     cvd = {"usd": "60", "volume": "840", "close_ms": LAST_CLOSE, "venues": ["binance-spot", "coinbase"], "flows": flows}
@@ -123,7 +123,7 @@ def test_the_trade_page_names_the_venues_its_cvd_sums(tmp_path):
                                                             "attempt_ms": NOW}}))
     top = trade_top.tops(tmp_path, [f], now_ms=NOW, capture=None)["p"]
     assert top["cvd_source"] == "Binance spot + Coinbase"
-    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.app import trade_view
     assert trade_view.cvd_param(top) == {"symbol": "ZROUSDT", "coinbase": flows}
     page = trade_view.context(top["spot"], None, venues=top["venues"], cvd_source=top["cvd_source"], at_ms=NOW,
                               now_ms=NOW)
@@ -135,7 +135,7 @@ def test_the_trade_page_names_the_venues_its_cvd_sums(tmp_path):
 
 
 def test_the_pane_reads_coinbase_s_flows_with_binance_spot_s_klines():
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     js = chart.CVD_JS
     assert "function oiCvdSpan(" in js and '"CVD \\u00b7 " + (span ? "Binance spot + Coinbase" : "Binance spot")' in js
     assert "p.cvd.coinbase" in chart.SWITCH_JS
@@ -143,7 +143,7 @@ def test_the_pane_reads_coinbase_s_flows_with_binance_spot_s_klines():
 
 def _span(rows, now, series, tfs):
     from playwright.sync_api import sync_playwright
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     with sync_playwright() as pw:
         b = pw.chromium.launch()
         page = b.new_page()

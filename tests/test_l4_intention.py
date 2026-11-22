@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import pytest
 
-from openinterests.research.machine.l4 import intention as I
+from openinterests.execution.l4 import intention as I
 
 #: LA DÉFINITION DE RÉFÉRENCE, unique : deux fiches de référence
 #: divergeraient. Aucun test ne la reçoit directement — la fixture

@@ -12,7 +12,8 @@ import json
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import columns, metrics
+from openinterests.app import columns
+from openinterests.market import metrics
 from tests import account_scene
 from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER, VINCENT
 

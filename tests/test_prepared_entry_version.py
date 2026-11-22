@@ -7,7 +7,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.strategies import document as doc
+from openinterests.ideas.strategies import document as doc
 from tests.test_strategies_configuration import route_a, route_b
 
 
@@ -60,7 +60,7 @@ def _a_version(order):
     ({"kind": "limit", "price": "at_b"}, lambda r: D(r["configuration"]["structure"]["entry"])),
 ])
 def test_a_confirmation_entry_with_a_limit_is_issued_with_its_price(tmp_path, monkeypatch, order, price):
-    from openinterests.research.strategies import engine, store
+    from openinterests.ideas.strategies import engine, store
     from tests.test_strategies_arming import CONF
     from tests.test_strategies_hourly_engine import pass_at, put_in_service
     from tests.profile_scene import allocated_at
@@ -76,7 +76,7 @@ def test_a_confirmation_entry_with_a_limit_is_issued_with_its_price(tmp_path, mo
 def test_a_trigger_entry_with_a_limit_issues_no_order_yet(tmp_path, monkeypatch):
     """C — a limit placed AT the trigger close — needs its authorisation before the trigger (lot P3, next): until then
     the recommendation born at the trigger carries no order, today's path."""
-    from openinterests.research.strategies import engine, store
+    from openinterests.ideas.strategies import engine, store
     from tests.test_strategies_arming import BREAK, CONF, H, b_doc
     from tests.test_strategies_hourly_engine import pass_at, put_in_service
     from tests.profile_scene import allocated_at

@@ -11,9 +11,9 @@ import json
 import threading
 from http.server import ThreadingHTTPServer
 
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import momentum, registry, store
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import momentum, registry, store
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
 from tests.test_strategies_process import PROCESS
 

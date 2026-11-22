@@ -59,7 +59,7 @@ def _script():
 def _attempt(tmp_path, monkeypatch, start_ms, wait_s=300):
     """One attempt of the unit with no record of Momentum's detection: a clock that the sleeps move on; returns the
     seconds slept and the seconds from the attempt's start to the judgment."""
-    from openinterests.research.strategies import engine, store
+    from openinterests.ideas.strategies import engine, store
     se = _script()
     root = tmp_path / str(start_ms)
     store.seed(root)

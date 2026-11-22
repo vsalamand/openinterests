@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research import manual
-from openinterests.research.strategies import entry_options as eo
+from openinterests.orders import manual
+from openinterests.ideas.strategies import entry_options as eo
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 H4 = 14_400_000
@@ -127,7 +127,7 @@ def test_every_move_s_level_carries_its_unit_and_its_close(tmp_path, sdk_types):
     its close — Confirm's origin was refused, its move lost. Each move's levels carry their move's unit and that unit's
     last close; a 4H move kept, read on 1H, its levels 4H."""
     from tests.test_asset_page import _venue, scene
-    from openinterests.research.strategies import manual_assist
+    from openinterests.ideas.strategies import manual_assist
     s = scene(tmp_path, mark="10.6")
     levels = manual_assist.assisted(s.root, post=_venue(s, low=10.1, moving=True), clock=lambda: s.now_ms() / 1000)
     s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
@@ -175,7 +175,7 @@ def test_a_stop_at_the_entry_is_said_at_the_entry_at_the_close(tmp_path, sdk_typ
     """Independent review (MINOR): at its unit's close a stop equal to the entry read « under the entry » — the window
     says « at the entry »; a stop beyond the entry passes, its price kept."""
     from tests.test_asset_page import scene
-    from openinterests.research.strategies import manual_assist
+    from openinterests.ideas.strategies import manual_assist
     s = scene(tmp_path, mark="10.6")
     levels = manual_assist.assisted(s.root, post=s.desk.service._testnet_info, clock=lambda: s.now_ms() / 1000)
     close = manual.last_close("4h", s.now_ms())

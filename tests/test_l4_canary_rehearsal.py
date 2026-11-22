@@ -12,14 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import canary_account as A
-from openinterests.research.machine.l4 import canary_entry as E
-from openinterests.research.machine.l4 import canary_plan as CP
-from openinterests.research.machine.l4 import canary_policy as P
-from openinterests.research.machine.l4 import canary_run as RUN
-from openinterests.research.machine.l4 import registry as R
-from openinterests.research.machine.wiring import _SignedTransport
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import canary_account as A
+from openinterests.execution.l4 import canary_entry as E
+from openinterests.execution.l4 import canary_plan as CP
+from openinterests.execution.l4 import canary_policy as P
+from openinterests.execution.l4 import canary_run as RUN
+from openinterests.execution.l4 import registry as R
+from openinterests.execution.wiring import _SignedTransport
 from tests.test_l4_canary_exit import Comptes
 from tests.test_l4_canary_fins import Horloge
 from tests.test_l4_canary_run import COMPTE, LU, OPERATEUR, REFUS, qualifie  # noqa: F401

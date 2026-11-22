@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from openinterests.research import manual
+from openinterests.orders import manual
 from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 from decimal import Decimal as D
 
 from openinterests.market import binance
-from openinterests.research.strategies import document as doc, evaluate as ev, preview, story
+from openinterests.ideas.strategies import document as doc, evaluate as ev, preview, story
 
 MON = 1767571200000                                    # Monday 5 Jan 2026 00:00 UTC
 #: weekly closes: a strong rise to 150, a dip to 135, a slower rise to 151, a fall

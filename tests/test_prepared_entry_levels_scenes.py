@@ -15,9 +15,9 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import candles as cd
-from openinterests.research.strategies import engine, levels as lv
+from openinterests.ideas import recommendations as recs
+from openinterests.market import candles as cd
+from openinterests.ideas.strategies import engine, levels as lv
 from tests.test_prepared_entry_identifiable_levels import level_doc
 from tests.test_prepared_entry_waiting_engine import _approve
 from tests.test_strategies_arming import BREAK, CONF, H, _k, daily

@@ -11,8 +11,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import momentum, store
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import momentum, store
 from openinterests.app import strategy_pages as pages
 from tests.test_strategies_edit_page import _dashboard
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
@@ -88,14 +88,14 @@ def test_a_divergence_watch_on_tao_avax_and_sui(tmp_path):
     TAO's alert told with the message it would carry, never sent; the CVD's source named
     with its coverage."""
     playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.research.strategies import editor as edmod
+    from openinterests.ideas.strategies import editor as edmod
     from tests.test_strategies_divergence import candles as golden, deltas as golden_deltas
     from tests.test_strategies_divergence_criterion import crit
     root, site = tmp_path / "root", tmp_path / "site"
     store.seed(root)
     rules = json.loads(json.dumps(edmod.NEW_RULES))
     #: A VERSION SAVED BEFORE THE TIMEFRAME MANDATE: the 4h clock and its composition of then
-    from openinterests.research.strategies import composition
+    from openinterests.ideas.strategies import composition
     rules["clock"] = "4h-close"
     rules["result"]["composition"] = json.loads(json.dumps(composition.DEFAULTS))
     rules["selection"]["criteria"] = [crit(indicator="both")]

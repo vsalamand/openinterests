@@ -7,11 +7,11 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import exit_rules as xr
-from openinterests.research.momentum_breakout import trade_view
+from openinterests.ideas import exit_rules as xr
+from openinterests.app import trade_view
 from openinterests.app import trades, web
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import trade_top
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import trade_top
 from tests.test_trade_page_v6 import CAP, NOW, TTTTT, _decide, io, text
 
 TIME = {"kind": "time_exit", "n": 12, "timeframe": "4h"}
@@ -59,7 +59,7 @@ def test_the_journal_says_a_rule_s_exit():
 
 
 def test_the_builder_sets_the_module(tmp_path):
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     store.seed(tmp_path)
     e = ed.Editor(tmp_path)
     e.create("timed", "Timed")
@@ -69,14 +69,14 @@ def test_the_builder_sets_the_module(tmp_path):
         e.edit("timed", {"op": "compose", "modules": {"after_fill": {"kind": "time_exit", "n": "12"}}})
     e.edit("timed", {"op": "compose", "modules": {"after_fill": {"kind": "hold"}}})
     assert store.draft(tmp_path, "timed")["result"]["composition"]["after_fill"] == {"kind": "hold"}
-    from openinterests.research.strategies import catalogue
+    from openinterests.ideas.strategies import catalogue
     assert set(catalogue.payload()["composer"]["after_fill"]["kinds"]) == {"hold", "time_exit", "structural_exit"}
 
 
 def test_the_telegram_line_escapes_the_comparison_once():
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     from tests import test_recommendations_trader as rtt
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.notify import recommendations as rt
     r = rtt.a_rec(0, direction="short", exit_rule=dict(C, side="above", name="C′"))
     assert "Exit rule <b>4H close &gt; C′ 1.9728</b>" in rt.card(r, 1, off=None)
     assert "&amp;" not in rt.card(r, 1, off=None) and tg is not None
@@ -97,7 +97,7 @@ def test_a_hold_adds_no_line_before_approve(tmp_path, rule):
 @pytest.mark.parametrize("rule", [None, {"kind": "hold"}])
 def test_a_hold_s_telegram_card_is_the_card_of_today(rule):
     from tests import test_recommendations_trader as rtt
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.notify import recommendations as rt
     r = rtt.a_rec(0, direction="short", **({"exit_rule": rule} if rule else {}))
     assert "Exit rule" not in rt.card(r, 1, off=None)
     r = rtt.a_rec(0, **({"exit_rule": rule} if rule else {}))         # a long: Momentum's card

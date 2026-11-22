@@ -14,8 +14,8 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 
 def _candles(s):
     from decimal import Decimal as D
-    from openinterests.research.momentum_breakout import chart
-    from openinterests.research.momentum_breakout.chart import H4_MS
+    from openinterests.market import chart
+    from openinterests.market.chart import H4_MS
     t = s.now_ms() // H4_MS * H4_MS
     rows = [{"t": t - (40 - i) * H4_MS, "o": D("10") + D(i) / 100, "h": D("10.6") + D(i) / 100,
              "l": D("9.8") + D(i) / 100, "c": D("10.1") + D(i) / 100, "v": D(1000 + i)} for i in range(40)]
@@ -108,7 +108,7 @@ def test_on_a_computer_the_price_is_chosen_over_the_trade_column(tmp_path, sdk_t
 
 def test_the_left_pane_s_menus_work_as_markets_and_the_asset_stays_marked(tmp_path, sdk_types, browser):
     """Vincent's test, 2026-11-03: « on ne peut pas renommer cette colonne … les filtres ne marchent pas »."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     from tests.test_parcours_common import _kept_columns
     s = scene(tmp_path)
     #: « MY COLUMNS » KEPT, the pane's column ranking markets (a profile that kept nothing opens on a proposed view since
@@ -290,6 +290,6 @@ def test_a_late_answer_never_fills_another_menu(tmp_path, sdk_types, browser):
     p.click('.pm.full [data-pr="13.20"]')
     p.click(".pm.full .pgo")                                            # taken in the field, then Confirm (R5, R10)
     p.wait_for_selector('[data-menu="target"][data-v="13.2"]')
-    from openinterests.research import manual
+    from openinterests.orders import manual
     assert manual.draft(s.root, "AVAX")["target"] in ("13.2", "13.20") and manual.draft(s.root, "AVAX")["stop"] == "10"
     srv.server.shutdown()

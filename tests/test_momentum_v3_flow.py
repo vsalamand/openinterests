@@ -11,9 +11,10 @@ from __future__ import annotations
 import json
 import os
 
-from openinterests.research.momentum_breakout import record as rec, telegram as tg
-from openinterests.research.machine.l4 import rendering, service as S
-from openinterests.research.paper.model import utc
+from openinterests.orders import record as rec
+from openinterests.notify import momentum_texts as tg
+from openinterests.execution.l4 import rendering, service as S
+from openinterests.simulation.model import utc
 from tests.momentum_v3_example import PID, v3_fiche
 from tests.test_momentum_notify import CHAT, JETON, Scene, proposee
 

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research import manual
+from openinterests.orders import manual
 from tests.manual_scene import Manual
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 

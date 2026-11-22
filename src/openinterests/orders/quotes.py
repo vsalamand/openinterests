@@ -23,8 +23,8 @@ import uuid
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import margin as mg
-from openinterests.research.momentum_breakout import testnet as tn
+from openinterests.execution import margin as mg
+from openinterests.execution import testnet as tn
 
 from . import entry_rr, sizing
 
@@ -32,25 +32,25 @@ from . import entry_rr, sizing
 def _said() -> str:
     """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
     plan, M1)."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.label(network.current())
 
 
 def _shown() -> "str | None":
     """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.shown()
 
 
 def _where() -> str:
     """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.where()
 
 
 def _pre() -> str:
     """« Testnet » before a noun on Testnet, nothing on Mainnet."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.prefix()
 
 FILE = "quotes.jsonl"
@@ -203,10 +203,10 @@ def engaged_margin(approval_dir, *, root=None, exclude=None) -> "D | None":
     nothing for it, so its confirmed figures' margin (value ÷ leverage) is taken from the free margin read at any
     other Confirm and send. An order resting (A) is not counted: the exchange already holds its margin (measured,
     P1). `exclude`: the authorisation being quoted. None when the registers cannot be read — never assumed zero."""
-    from openinterests.research import recommendations as recs
-    from openinterests.research import recommendations_telegram as rt
-    from openinterests.research.machine.l4 import registry
-    from openinterests.research.machine.l4.lifecycle import VIVANTE, fin_locale
+    from openinterests.ideas import recommendations as recs
+    from openinterests.notify import recommendations as rt
+    from openinterests.execution.l4 import registry
+    from openinterests.execution.l4.lifecycle import VIVANTE, fin_locale
     try:
         lines = registry.read(Path(approval_dir) / "intentions.jsonl")
         decisions = registry.read(Path(approval_dir) / "decisions.jsonl")

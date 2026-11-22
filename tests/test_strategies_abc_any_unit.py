@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import pivot4h
-from openinterests.research.strategies import document, short_abc
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas import pivot4h
+from openinterests.ideas.strategies import document, short_abc
+from openinterests.ideas.strategies import evaluate as ev
 from tests import test_strategies_equivalence as eq
 
 H, H4, DAY = 3_600_000, ev.H4, ev.DAY

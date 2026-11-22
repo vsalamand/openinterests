@@ -12,7 +12,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-from openinterests.research.machine.l4 import registry
+from openinterests.execution.l4 import registry
 from openinterests.simulation import derive as dv
 from tests.paper_scene import Scene, closes_target
 from tests.test_paper_journeys import approve

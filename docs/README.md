@@ -55,13 +55,13 @@ restent la référence de ce code :
 l'époque de la recherche d'edge : une usine à candidats, une sonde, un canary
 et une approbation par Telegram. **Ce n'est ni un cadrage produit actif ni une
 autorité pour l'app actuelle** ; son histoire est dans [`history/`](history/)
-(§4). Le nom du dossier `docs/machine/` et du package `research/machine/` est
+(§4). Le nom du dossier `docs/machine/` est
 hérité : il range les mandats actuels des §1 et §2.
 
 **Ce que l'app réutilise aujourd'hui** (imports vérifiés depuis les services
-du VPS) : le noyau d'exécution `research/machine/execution.py`, `wiring.py`,
+du VPS) : le noyau d'exécution `execution/execution.py`, `wiring.py`,
 `hl_transport.py`, `prelive.py`, la chaîne d'intention et d'approbation
-`research/machine/l4/` (intention, cycle de vie, ordre approuvé, consommation,
+`execution/l4/` (intention, cycle de vie, ordre approuvé, consommation,
 expiration, proposition, émission, transport Telegram, registre) et
 l'empreinte des modules de `l4/canary_plan.py`, qui vérifie le code en
 service. Leur usage est réglé par le §1 ; ces documents les **expliquent** :

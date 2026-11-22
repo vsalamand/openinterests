@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.strategies import catalogue, registry, roles, trade_top, words
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas.strategies import catalogue, registry, roles, trade_top, words
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import evaluate as ev
 from tests.test_strategies_evaluate import crit, daily, reading
 from tests.test_strategies_timeframes import reading as recorded
 
@@ -104,7 +104,7 @@ def test_a_version_with_it_as_an_abstention_validates_and_the_builder_s_default_
     import tempfile
     from pathlib import Path
 
-    from openinterests.research.strategies import editor as ed, store
+    from openinterests.ideas.strategies import editor as ed, store
     for cmp in ("below", "above"):
         errors = []
         doc._criterion(crit(E, cmp, "0.12", n="20", window="4h"), "$", errors)

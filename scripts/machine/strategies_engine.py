@@ -18,11 +18,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
+from openinterests.market import candles as cd  # noqa: E402
 from openinterests.market import capture  # noqa: E402
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 from openinterests.market import daily_cache  # noqa: E402
-from openinterests.research.strategies import engine  # noqa: E402
+from openinterests.ideas.strategies import engine  # noqa: E402
 
 
 #: NO WAIT FOR MOMENTUM'S DETECTION (timeframe mandate §5, lot 6): the engine judges every strategy in service,
@@ -65,7 +65,7 @@ def _main(root, argv, environ, clock, seams) -> int:
                             approval=environ.get("OI_APPROVAL_DIR") or None, sleep=sleep)
     #: THE OBSERVED VERSIONS' RECORDS (lot 3), apart from the circuit's folder: written here, never by the engine
     if out.get("observed"):
-        from openinterests.research import observed
+        from openinterests.ideas import observed
         observed.write(root, out["observed"])
     print(f"close {out.get('close', out['close_ms'])}: {out['status']}"
           + (f", {out['issued']} recommendation(s) for {len(out['strategies'])} active strateg(ies)" if out["status"] == "done" else ""),

@@ -34,8 +34,8 @@ import os
 from html import escape
 from pathlib import Path
 
-from openinterests.research.paper.model import (APPROVED, EXPIRED, INVALIDATED, PENDING, REJECTED, RISK_USD, SIDES,
-                                                WON, D, fmt_cash, fmt_int, fmt_r, fmt_size, fmt_usd, local_time)
+from openinterests.simulation.model import (APPROVED, EXPIRED, INVALIDATED, PENDING, REJECTED, RISK_USD, SIDES, WON, D,
+                                            fmt_cash, fmt_int, fmt_r, fmt_size, fmt_usd, local_time)
 
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
          "&display=swap")
@@ -76,7 +76,7 @@ def _cause(sig, kind) -> str:
     if not _agent(sig):
         return CAUSES.get(kind, "")
     #: THE SIGNAL'S FAMILY names its exits (mandate MVP 2 T2 §3).
-    from openinterests.research.paper.telegram_text import cause_of
+    from openinterests.simulation.telegram_text import cause_of
     texte = cause_of(sig, kind)
     return texte[0].lower() + texte[1:]
 
@@ -434,7 +434,7 @@ def pending_row(sig, ctx) -> str:
 
 
 def _momentum_home(snap, ctx) -> str:
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     from openinterests.app import web
     live = ctx["momentum_live"]
     corps = web.CSS + web.positions_body(

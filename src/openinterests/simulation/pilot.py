@@ -30,23 +30,23 @@ import os
 import time
 from pathlib import Path
 
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4.consumable import juger
-from openinterests.research.machine.l4.consumption import Consumer
-from openinterests.research.machine.l4.emission import Emetteur
-from openinterests.research.machine.l4.expiry import Expirer
-from openinterests.research.machine.l4.intention import sealed
-from openinterests.research.machine.l4.lifecycle import VIVANTE, fin_locale
-from openinterests.research.machine.l4.lifecycle import INVALIDEE
-from openinterests.research.machine.l4.local_issue import IssueWriter
-from openinterests.research.machine.l4.motif import MOTIFS
-from openinterests.research.machine.l4.proposal import Proposer, _nonce
-from openinterests.research.machine.l4.recording import HaltingWriter
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4.consumable import juger
+from openinterests.execution.l4.consumption import Consumer
+from openinterests.execution.l4.emission import Emetteur
+from openinterests.execution.l4.expiry import Expirer
+from openinterests.execution.l4.intention import sealed
+from openinterests.execution.l4.lifecycle import VIVANTE, fin_locale
+from openinterests.execution.l4.lifecycle import INVALIDEE
+from openinterests.execution.l4.local_issue import IssueWriter
+from openinterests.execution.l4.motif import MOTIFS
+from openinterests.execution.l4.proposal import Proposer, _nonce
+from openinterests.execution.l4.recording import HaltingWriter
 from openinterests.specialists import families, preview, scenario, store
 from openinterests.simulation import derive as dv
 from openinterests.market.hl_info import Unavailable
-from openinterests.research.paper.model import (APPROVED, EXPIRED, HOUR_S, INVALIDATED, L4_STRATEGY, PENDING, REJECTED,
-                                                agent_identity, driver, driver_path, floor_hour, is_agent, utc)
+from openinterests.simulation.model import (APPROVED, EXPIRED, HOUR_S, INVALIDATED, L4_STRATEGY, PENDING, REJECTED,
+                                            agent_identity, driver, driver_path, floor_hour, is_agent, utc)
 
 JOURNAL = "paper.jsonl"
 EXECUTION = "execution-paper.jsonl"

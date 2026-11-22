@@ -9,7 +9,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
+from openinterests.ideas import recommendations as recs
 from tests.journey_scene import JourneyScene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 
@@ -31,7 +31,7 @@ def js(tmp_path, sdk_types):
 
 def in_r(js, extra=()):
     """The record's Target « 2 R », its options on the grid as the engine prices them (`entry_options._on_the_grid`)."""
-    from openinterests.research.strategies import entry_options as eo
+    from openinterests.ideas.strategies import entry_options as eo
     r = rec(js)
     r["target"] = {"price": "3.7", "kind": "2 R"}
     r["entry_options"]["options"] = [eo._on_the_grid(o, r, 0) for o in OPTIONS + list(extra)]

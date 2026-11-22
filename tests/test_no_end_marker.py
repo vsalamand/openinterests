@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
 from tests.test_entry_choice_desk import OPTIONS
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 
@@ -75,7 +75,7 @@ def _rec(js, key="immediate") -> dict:
 def test_thirty_days_later_every_comparison_of_the_marker_still_holds_it_open(ejs):
     """Each place that compares `valid_until_ms` with the clock (the review's list), 30 days after its issue."""
     from openinterests.app import pages
-    from openinterests.research.strategies import engine
+    from openinterests.ideas.strategies import engine
     root, rid = ejs.sc.root, ejs.ids["immediate"]
     later = (ejs.sc.t + 30 * DAY) * 1000
     r = _rec(ejs)
@@ -117,7 +117,7 @@ def test_no_deadline_on_any_page_card_or_message_from_proposal_to_resting_order(
     assert ejs.desk.press(rid, "confirm", quote_at=out["state"]["quote"]["id"])["ok"]
     ejs.cycle(2)
     assert ejs.s.tn.log("sent"), "the limit was not sent"
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     lines = [l for l in registry.read(ejs.sc.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
     assert lines
     for p in lines:

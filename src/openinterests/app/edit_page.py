@@ -12,8 +12,8 @@ from decimal import Decimal as D
 
 from openinterests.app import market_page as market, ui
 
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import limits, words
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import limits, words
 from openinterests.app import strategy_pages as pages
 
 h = ui.h

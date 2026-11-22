@@ -272,8 +272,8 @@ def test_the_minute_s_render_reads_no_spot_venue(tmp_path, monkeypatch, sdk_type
 def test_the_tops_read_each_version_and_each_market_s_candles_once(tmp_path, monkeypatch):
     """Ended recommendations accumulate: their tops read one version per (strategy, version) and one kept close
     per market, whatever their number — the same tops as one read each."""
-    from openinterests.research.momentum_breakout import chart
-    from openinterests.research.strategies import store, trade_top
+    from openinterests.market import chart
+    from openinterests.ideas.strategies import store, trade_top
     recs = [{"plan_id": f"p{i}", "instrument": ("BTC", "ETH")[i % 2], "rec_signal": {"verdicts": []},
              "strategy": {"id": "s", "version": 1 + i % 2}} for i in range(6)]
     loads, closes = [], []

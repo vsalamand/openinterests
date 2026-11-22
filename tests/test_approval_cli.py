@@ -8,11 +8,11 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-from openinterests.research.machine.l4 import approval_click as AC
-from openinterests.research.machine.l4 import registry as R
-from openinterests.research.machine.l4 import service as S
-from openinterests.research.machine.l4.deciding import Decideur
-from openinterests.research.machine.l4.rendering import texte_initial
+from openinterests.execution.l4 import approval_click as AC
+from openinterests.execution.l4 import registry as R
+from openinterests.execution.l4 import service as S
+from openinterests.execution.l4.deciding import Decideur
+from openinterests.execution.l4.rendering import texte_initial
 from tests.l4_telegram_double import TelegramDouble
 
 _spec = importlib.util.spec_from_file_location(

@@ -9,8 +9,9 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import readings
-from openinterests.research.strategies import builder_simple, starting
+from openinterests.market import readings
+from openinterests.ideas.strategies import builder_simple
+from openinterests.ideas.strategies import starting
 from openinterests.app import playbook
 
 
@@ -74,7 +75,7 @@ def test_the_builder_shows_three_parts_and_no_context_nor_setup():
 
 def test_an_idea_s_card_says_its_conditions_by_family_a_former_idea_included():
     """An idea born with Context and Setup reads as Conditions: its values keep their roles, both are conditions."""
-    from openinterests.research.momentum_breakout import idea_card
+    from openinterests.app import idea_card
     from tests.test_ideas_asset import ROW, _idea
     html = idea_card.card(_idea(), ROW, mark=None, open_=True, use=False)
     why = html.split('class="iwhy"')[1]
@@ -92,8 +93,8 @@ def test_an_idea_s_card_writes_its_conditions_exactly_as_the_strategy_s_page():
     (`readings.by_family`)."""
     import html as _html
     import tempfile
-    from openinterests.research import ideas
-    from openinterests.research.momentum_breakout import idea_card
+    from openinterests.ideas import trade_ideas as ideas
+    from openinterests.app import idea_card
     from tests.test_ideas_asset import ROW, _idea
     card = idea_card.card(_idea(), ROW, mark=None, open_=True, use=False)
     got = [_html.unescape(w) for w in re.findall(r'<span class="cw">([^<]*)</span>', card)]
@@ -109,7 +110,7 @@ def test_the_ideas_judged_on_conditions_are_the_ideas_judged_before(case):
     """Positive, negative and missing data (Vincent, 2026-11-13: « vérifie cette équivalence »): the strategy as the
     Builder's Conditions give it back judges each case exactly as the strategy kept."""
     from decimal import Decimal as D
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     from tests.test_ideas_judge import _doc, _four, _reading, _spot_bid
     row, four = {"idea": (_spot_bid(), None), "condition fails": (_spot_bid(cvd_perps={"24h": D("1000")}), None),
                  "setup fails": (_spot_bid(price_change={"24h": D("-0.1")}), None),

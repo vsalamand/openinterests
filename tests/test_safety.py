@@ -33,8 +33,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from openinterests.research.machine import execution as X        # noqa: E402
-from openinterests.research.machine import safety as S           # noqa: E402
+from openinterests.execution import execution as X  # noqa: E402
+from openinterests.execution import safety as S  # noqa: E402
 from tests.crash_harness import crash_after                      # noqa: E402
 
 CAND = "M1-C1-V2"

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.strategies import momentum, preview
+from openinterests.ideas.strategies import momentum, preview
 
 HERE = Path(__file__).parent / "fixtures" / "strategies" / "momentum"
 INPUTS = json.loads(gzip.open(HERE / "inputs.json.gz").read())

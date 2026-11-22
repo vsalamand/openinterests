@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from decimal import ROUND_DOWN, Decimal as D
 
-from openinterests.research.momentum_breakout import plans
-from openinterests.research.strategies import arming, composer
+from openinterests.ideas import plans
+from openinterests.ideas.strategies import arming, composer
 from tests.test_strategies_arming import BREAK, CONF, DAY, H, b_doc, daily, hourly, reading
 from tests.test_strategies_configuration import route_a
 

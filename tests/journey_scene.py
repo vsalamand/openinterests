@@ -52,8 +52,8 @@ class JourneyScene:
         above B — sealed at Confirm at 3.50 — and a limit on that level, so its Why names the threshold it waits for;
         its 1H candles below 3.50 until its trigger's close above it (`hourly`). B keeps the mobile rule (6-candle high)."""
         import json as _json
-        from openinterests.research import recommendations as recs
-        from openinterests.research.momentum_breakout import trade_view
+        from openinterests.ideas import recommendations as recs
+        from openinterests.app import trade_view
         from tests.in_service_scene import in_service
         from tests.test_prepared_entry_waiting_engine import b_level_doc
         sc = self.sc
@@ -106,7 +106,7 @@ class JourneyScene:
         """An immediate entry of the same strategy on COIND: no order of its own — Confirm buys at once, within its
         worst price — beside the scene's three prepared ones."""
         from tests.test_parcours_common import _capture
-        from openinterests.research.momentum_breakout import chart
+        from openinterests.market import chart
         s, sc = self.s, self.sc
         s.tn.book.szd["COIND"], s.tn.book.marks["COIND"] = 0, D("3.45")
         if hasattr(s.tn.book, "max_leverage"):
@@ -155,7 +155,7 @@ class JourneyScene:
     def trigger(self) -> None:
         """B's and C's trigger closes (1H close above their level): the market at 3.58 — B is tried at once within its
         cap, C's limit rests below the price."""
-        from openinterests.research import recommendations as recs
+        from openinterests.ideas import recommendations as recs
         sc, tn = self.sc, self.s.tn
         #: THE NEXT 1H CLOSE IS THE TRIGGER'S (2026-10-29): the clock past it, its candle C's close above B
         self.triggered_ms = (sc.t * 1000 // 3_600_000 + 1) * 3_600_000
@@ -184,7 +184,7 @@ class JourneyScene:
         """The site as the minute's render writes it (`scripts/machine/paper.py`): Markets, Positions, the pages."""
         from openinterests.app import pages
         from openinterests.app import dashboard
-        from openinterests.research.strategies import trade_top
+        from openinterests.ideas.strategies import trade_top
         sc, book = self.sc, self.s.tn.book
         marks = {c: D(str(book.marks[c])) for c in COINS.values() if c in book.marks}
         files = pages.render_live(sc.root, pages.load_fiches(sc.root), rendered_ms=sc.t * 1000, marks=marks,

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research import exit_rules as xr
+from openinterests.ideas import exit_rules as xr
 from tests.test_after_fill_trader import TIME, fill_ms, scene, until
 from tests.test_momentum_web_decide import desk
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -26,10 +26,10 @@ def test_a_time_exit_under_way_is_said_and_offers_no_close_button(tmp_path, monk
 
 
 def test_the_quote_reads_the_free_margin_on_the_order_s_dex():
-    from openinterests.research.momentum_breakout import margin as mg
+    from openinterests.execution import margin as mg
     assert mg.state_query("0xa", "xyz:HOOD") == {"type": "clearinghouseState", "user": "0xa", "dex": "xyz"}
     assert mg.state_query("0xa", "COINA") == {"type": "clearinghouseState", "user": "0xa"}
     from pathlib import Path
-    text = (Path(__file__).resolve().parents[1] / "src" / "openinterests" / "research" / "machine" / "l4" /
+    text = (Path(__file__).resolve().parents[1] / "src" / "openinterests" / "execution" / "l4" /
             "service.py").read_text()
     assert "mb_margin.state_query(account, coin)" in text and '{"type": "clearinghouseState", "user": account}' not in text

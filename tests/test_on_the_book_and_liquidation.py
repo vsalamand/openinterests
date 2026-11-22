@@ -14,8 +14,8 @@ from decimal import Decimal as D
 
 from openinterests.app import asset_page, trades, ui, web_decide
 from openinterests.orders import prepared
-from openinterests.research.momentum_breakout import columns
-from openinterests.research.strategies import ideas_page
+from openinterests.app import columns
+from openinterests.ideas.strategies import ideas_page
 
 WORD = "On the book"
 

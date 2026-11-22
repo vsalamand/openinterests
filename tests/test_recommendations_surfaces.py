@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from openinterests.research import recommendations as recs
+from openinterests.ideas import recommendations as recs
 from openinterests.app import ui
 
 NOW = 1791_500_000_000
@@ -38,8 +38,8 @@ def test_a_recommendation_has_the_frozen_trade_page_like_a_momentum_plan(tmp_pat
     """Vincent, 2026-10-11: no page of its own — Momentum's trade path, common to every strategy: the same trade
     page (chart, trade block, Approve then Confirm, Testnet), at its trade's address; no `rec-` page any more. No
     Markets row: Markets lists markets, not plans (manual trade process mandate, revision 6, A4)."""
-    from openinterests.research import recommendations_telegram as rt
-    from openinterests.research.machine.l4.proposal import Proposer
+    from openinterests.notify import recommendations as rt
+    from openinterests.execution.l4.proposal import Proposer
     from openinterests.app import market_page as market, pages as mpages
     avax = rec(valid=NOW + 3_600_000)
     write(tmp_path, avax, rec("DOGE", valid=NOW - 1), {**avax, "id": "fade--AVAX-2"})
@@ -105,7 +105,7 @@ def test_the_script_refuses_without_its_settings_or_next_to_a_key_and_runs_with_
 def test_a_trade_running_keeps_its_page_after_the_recommendation_s_validity():
     """2026-10-12, WLD #56 (Ttttt): filled, its validity passed, its position's page led to the market. A filled
     recommendation's fiche stays active until its exit; the circuit's view is unchanged."""
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     from openinterests.app import ui
     r = rec(valid=1)
     fill = [{"kind": "filled", "at_ms": 2, "entry_price": "1", "size": "3", "intention_id": "paper-rec-56-x"}]
@@ -117,7 +117,7 @@ def test_a_trade_running_keeps_its_page_after_the_recommendation_s_validity():
 
 
 def _proposed(approval, *pairs):
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     approval.mkdir(parents=True, exist_ok=True)
     w = registry.Writer(approval / "intentions.jsonl")
     for n, rid, coin, sid in pairs:

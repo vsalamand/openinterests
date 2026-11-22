@@ -38,7 +38,7 @@ def test_no_testnet_mid_the_skeleton_never_mainnet_s_price(tmp_path, sdk_types):
 
 
 def test_a_read_older_than_one_cycle_of_the_display_is_never_served():
-    from openinterests.research.machine.l4 import service
+    from openinterests.execution.l4 import service
     assert service.TESTNET_FRESH_MS == service.DISPLAY_EVERY_MS == 15_000
 
 

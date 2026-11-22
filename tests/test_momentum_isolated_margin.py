@@ -17,8 +17,8 @@ from decimal import Decimal
 
 import pytest
 
-from openinterests.research.momentum_breakout import campaign
-from openinterests.research.momentum_breakout import margin as mg
+from openinterests.execution import campaign
+from openinterests.execution import margin as mg
 from openinterests.orders import quotes
 from tests.momentum_testnet_double import NO_MATCH, _error
 from tests.test_momentum_testnet_trader import TN, opened
@@ -306,13 +306,13 @@ def test_an_unreadable_position_is_read_again_next_cycle(tmp_path, sdk_types):
 # -- the GO's digest --------------------------------------------------------------------------------
 
 def test_the_margin_module_is_in_the_go_s_digest():
-    assert "research/momentum_breakout/margin.py" in campaign.order_path_closure()
+    assert "execution/margin.py" in campaign.order_path_closure()
 
 
 def test_a_long_above_1x_without_a_reported_liquidation_is_read_again():
     """Review of #894: only a long at 1× has no liquidation above zero — at 5×, an unreported one is not safe."""
     import pytest as _pytest
-    from openinterests.research.momentum_breakout import margin as mg
+    from openinterests.execution import margin as mg
     pos = {"leverage": {"type": "isolated", "value": 5}, "entryPx": "3.45", "liquidationPx": None}
     with _pytest.raises(ValueError):
         mg.position_fault(pos, stop="3.18")
@@ -321,7 +321,7 @@ def test_a_long_above_1x_without_a_reported_liquidation_is_read_again():
 
 def test_a_close_refused_before_any_send_is_not_an_attempt(tmp_path, sdk_types):
     """Review of #894: a close refused before the network (the registry busy) used one of the five tries."""
-    from openinterests.research.machine.execution import ExecutionRefusal
+    from openinterests.execution.execution import ExecutionRefusal
     tn = TN(tmp_path)
     tn.book.liq_px = "3.20"
     tn.notify()

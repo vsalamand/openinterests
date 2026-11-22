@@ -145,7 +145,7 @@ class Admin:
         """The Telegram card this setup would produce, rendered by the card's
         own code from a fiche built by the pilot's own code."""
         from openinterests.simulation import derive as dv
-        from ..research.paper import telegram_text as tt
+        from openinterests.simulation import telegram_text as tt
         sig = {"n": n, "source": "live", "side": verdict["side"],
                "driver": {**identite, "l4": f"paper:{identite['strategy']}"},
                "plan": verdict["plan"], "facts": verdict["facts"],
@@ -312,7 +312,7 @@ class Admin:
     def next_demo_number(self) -> int:
         """The number the next demonstration card will carry: one more than
         the signals its journal already holds."""
-        from ..research.machine.l4 import registry
+        from openinterests.execution.l4 import registry
         from openinterests.simulation import derive as dv
         lu = registry.read(Path(self.paper) / "demo" / "paper.jsonl")
         st = dv.State()

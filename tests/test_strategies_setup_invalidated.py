@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research import recommendations as recs
-from openinterests.research.machine.l4 import registry
-from openinterests.research.strategies import engine
+from openinterests.ideas import recommendations as recs
+from openinterests.execution.l4 import registry
+from openinterests.ideas.strategies import engine
 from tests.test_recommendations_trader import RecTN, _refused_at_the_send
 from tests.test_strategies_armed_markets import pass_at
 from tests.test_strategies_arming import BREAK, CONF, b_doc

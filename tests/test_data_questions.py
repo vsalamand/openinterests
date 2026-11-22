@@ -14,7 +14,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.app import asset_page
-from openinterests.research.momentum_breakout import readings as rd
+from openinterests.market import readings as rd
 
 #: THE SIX CONTRASTED CASES (framing 61, §2), the fields the rules read, as kept on 2026-11-13 (truncated to 6 digits)
 CASES = {
@@ -190,7 +190,7 @@ def test_activity_is_notable_from_twice_the_usual_and_when_thin():
     assert act("9.96")["words"] == "Heavy volume · 10.0× the usual"                        # as Markets says it
     assert act("0.04")["words"] == "Thin volume · <0.1× the usual"                         # never « 0.0× »
     assert rd.activity(_f(volume_x={"4h": D(3)}), "24h") == rd.said(rd.NOT_AVAILABLE, rd.NA)  # its period only
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     #: ONE OBJECT, ONE FIGURE: the multiple exactly as Markets and the detail say it
     assert [rd.times(x) for x in ("2.061", "21.448", "286.319", "10")] == ["2.1×", "21.4×", "286×", "10.0×"]
     assert all(rd.times(x) == columns.value_text("volume_x", D(x)) for x in ("2.061", "21.448", "286.319", "10"))
@@ -256,7 +256,7 @@ def test_book_and_funding_say_who_pays_and_its_rate_as_the_header_says_it():
     """Third and fourth reviews: one rule for every market, main perps and HIP-3 — who pays and its APR written exactly
     as the header and the detail write it (`columns.pct`), no cap; notable when the hourly rate is at least 0.00375 %/h,
     the source's « above 0.03% per 8h » (32.85 % APR); the book's side in words, never notable."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     book = lambda fr, im=None, coin="XMR": rd.book(_f(funding=D(fr)), im, coin=coin)  # noqa: E731
     assert book("0.000012", 38) == rd.said("More bids than asks · longs pay · 10.5% APR", rd.USUAL)  # XMR
     assert book("-0.000125") == rd.said("Shorts pay · 109.5% APR", rd.HOT)                # −0.0125 %/h
@@ -456,8 +456,9 @@ def test_conditions_group_under_the_question_data_shows_their_measure_under():
 def test_the_hourly_pass_gives_the_trend_s_inputs_on_both_units():
     """`markets_facts.trend_of`: each unit's last close, +DI and −DI (Wilder's, on the ADX's own candles — `adx_last` is
     `dmi_last`'s ADX), ATR 14, and the 4H EMA 20 and 50 among Data's levels; a unit not read says why, nothing guessed."""
-    from openinterests.research.momentum_breakout import columns, indicators
-    from openinterests.research.strategies import evaluate as ev
+    from openinterests.app import columns
+    from openinterests.ideas import indicators
+    from openinterests.ideas.strategies import evaluate as ev
     from openinterests.market import markets_facts as mf
     day_ms, h4 = 86_400_000, 4 * 3_600_000
     now = 400 * day_ms + 9 * 3_600_000
@@ -511,7 +512,7 @@ def test_markets_column_editor_groups_its_metrics_by_data_s_questions():
     """Second review: Markets' column editor groups its metrics as Data and the strategy's page do — under Data's
     questions, each metric under the question whose detail shows it; one sheet per question, facts only."""
     import json
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     page = columns.data({}, columns.default(), states={}, hrefs={})
     doc = json.loads(re.search(r'<script id="oidata" type="application/json">(.*?)</script>', page, re.S).group(1)
                      .replace("<\\\\/", "</"))
@@ -548,7 +549,7 @@ def test_an_rsi_extreme_makes_price_notable_and_silences_nothing_unusual():
 def test_the_flows_view_is_named_as_data_s_question_and_a_saved_view_still_opens():
     """Third review: Markets' « Flows » view is named « Spot / perps pressure », as its group in the editor; its id
     unchanged, so a profile that saved it opens it."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     assert dict(columns.VIEWS)["flows"] == "Spot / perps pressure" and "Flows" not in dict(columns.VIEWS).values()
     assert columns.clean_views({"view": "flows"}).get("view", "flows") == "flows"
 
@@ -558,7 +559,7 @@ def test_markets_answer_columns_hold_exactly_the_markets_data_says_the_answer_fo
     """Fourth review (« la même synthèse dans Markets, Data et les idées »): a market is in an answer's column of
     Markets iff Data's question says those words of it — on a grid of open interest, price, both CVD shares and the
     spot volume, at each period."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     say = {"positioning": rd.positioning, "pressure": rd.pressure, "activity": rd.activity}
     grid = itertools.product((-5, -2, -1.96, -1.94, 0, 1.94, 1.96, 2, 5), (-1, -0.04, 0, 0.04, 1))
     rows = [_f(oi_change={"24h": D(str(o))}, price_change={"24h": D(str(p))}) for o, p in grid]
@@ -576,7 +577,7 @@ def test_a_saved_column_of_a_named_setup_opens_as_data_s_answer():
     """Fourth and fifth reviews: Markets' views saved with the former named setups open, each column as the answer that
     says it — its title the answer's only when the setup's name was kept, a name of the user's own stays; a column
     changed since is a plain column, the setup's name giving way to its rule."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     old = [dict(rd.column(n), name=n, reading=n) for n in rd.FORMER]
     got = columns.clean_columns({"columns": old[:columns.MAX_COLUMNS]})["columns"]
     assert [c["reading"] for c in got] == [rd.FORMER[n] for n in list(rd.FORMER)[:columns.MAX_COLUMNS]]
@@ -598,7 +599,7 @@ def test_markets_answer_columns_judge_as_shown_and_say_the_markets_not_read():
     """Fifth review: Markets' membership follows the value as shown, as Data's words do (1.96 → « 2.0× »); an answer's
     column says the markets it could not read — a crypto whose 24h spot CVD only the asset page's browser reads is
     counted « not read », never silently absent; a market the question does not apply to is not counted."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     t = {"AVAX": _f(volume_x={"24h": D("1.96")}, cvd_perps_pct={"24h": D(-3)}, price_change={"24h": D(1)}),
          "BTC": _f(volume_x={"24h": D("1.94")}, spot_cvd_pct={"24h": D("1.96")}, cvd_perps_pct={"24h": D("-1.96")},
                    volume_spot={"24h": D("999950")}),
@@ -619,13 +620,13 @@ def test_markets_answer_columns_judge_as_shown_and_say_the_markets_not_read():
 
 
 def test_the_filter_bar_says_volume_x_as_a_multiple():
-    from openinterests.research.momentum_breakout import markets_filters
+    from openinterests.app import markets_filters
     assert markets_filters.amount("volume_x", "2") == "2×" and markets_filters.amount("oi_change", "2") == "2%"
     assert 'm==="volume_x"?"×":"%"' in markets_filters.SCRIPT
 
 
 def test_a_strategy_s_named_setup_is_said_as_its_thesis_not_data_s_answer():
-    from openinterests.research.strategies import words
+    from openinterests.ideas.strategies import words
     src = (__import__("pathlib").Path(words.__file__)).read_text()
     assert "A named setup of the strategy, its own conditions on Data's measures" in src
     assert "its one definition, Markets' column's" not in src
@@ -646,7 +647,7 @@ def test_data_s_candle_units_one_spelling_one_order():
 def test_funding_per_hour_is_judged_and_shown_at_four_decimals_in_markets_as_in_data():
     """Sixth review, a regression: « Funding %/h ≥ 0.00375 » rejected a market Data calls notable (0.0050 %/h, 43.8 %
     APR) — the rate per hour is shown and judged at four decimals, as Data's detail writes it; never « 0.0% »."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     f = lambda fr: {"type": "Crypto", "mark": D(1), "funding": D(fr)}  # noqa: E731
     scope = {"tf": "24h", "types": [], "where": [{"metric": "funding", "unit": "%/h", "op": "at_least", "v": ["0.00375"]}]}
     assert columns.admit(f("0.00005"), scope) == "in" and columns.admit(f("0.00003"), scope) == "failed"
@@ -661,7 +662,7 @@ def test_funding_per_hour_is_judged_and_shown_at_four_decimals_in_markets_as_in_
 def test_a_change_rounded_to_nothing_has_no_direction_anywhere():
     """Sixth review: a price change under 0.005 % reads « 0.00% » in Markets — no arrow —, Data says « OI rising »
     without a direction, and « Price % > 0 » does not hold: one rule, judged and shown as displayed."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     f = _f(mark=D(1), oi_change={"24h": D(3)}, price_change={"24h": D("0.004")})
     assert columns.value_text("price_change", D("0.004")) == "0.00%"
     assert rd.positioning(f, "24h")["words"] == "OI rising"
@@ -674,7 +675,7 @@ def test_a_change_rounded_to_nothing_has_no_direction_anywhere():
 def test_an_answer_column_sorted_stays_the_answer_and_changed_takes_its_rule():
     """Sixth review: sorting « Heavy volume » keeps it that answer — title, rule, « not read »; set to ≥ 3×, it is no
     longer Data's « Heavy volume » (from 2×): its rule its title."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     heavy = dict(columns.PROPOSED["explore"][2])
     sorted_ = columns.clean_columns({"columns": [dict(heavy, order="lowest")]})["columns"][0]
     assert sorted_["reading"] == "Heavy volume" and sorted_["name"] == "Heavy volume" and sorted_["order"] == "lowest"
@@ -707,7 +708,7 @@ def test_the_price_change_is_written_as_markets_writes_it_on_every_surface(x, ti
     """Seventh review: OI +2.3 % and price +0.04 % on 1h — Data said « OI rising as price rises » under a tile « 0.0% »
     and a header « ↑ 0.0% ». The band's tile, the header and Markets write a small change alike (two decimals, no
     direction once it rounds to nothing), so the word and its figure agree."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     f = _f(mark=D(1), price_change={"1h": D(x), "24h": D(x)}, oi_change={"1h": D("2.3")}, volume=D(1), oi=D(1))
     html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair=None, books=None)
     band = re.search(r'data-p="1h"[^>]*><span>1h</span><b class="([a-z]*)">([^<]+)</b>', html)
@@ -722,7 +723,7 @@ def test_the_price_change_is_written_as_markets_writes_it_on_every_surface(x, ti
 def test_a_funding_condition_says_its_unit_and_is_judged_in_it_in_a_column_of_ideas():
     """Seventh review: a column's condition keeps Funding's unit as « window », a scope's criterion as « unit » — both
     judged in it (a « Funding %/h ≥ 0.01 » was judged in APR) and both said with it."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     cond = {"metric": "funding", "window": "%/h", "op": "at_least", "v": ["0.01"]}
     assert columns.crit_window(cond) == "%/h" and columns.crit_window({"metric": "funding", "unit": "%/8h"}) == "%/8h"
     assert columns.crit_window({"metric": "funding"}) == "%/yr"

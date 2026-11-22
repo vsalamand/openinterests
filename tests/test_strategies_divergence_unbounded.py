@@ -5,11 +5,11 @@ no `bound` and keeps its 60 (a saved version is never rewritten, its fingerprint
 Williams' 2 candles each side, hidden."""
 from __future__ import annotations
 
-from openinterests.research.strategies import catalogue
-from openinterests.research.strategies import divergence as dv
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import momentum
+from openinterests.ideas.strategies import catalogue
+from openinterests.ideas.strategies import divergence as dv
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import momentum
 
 DAY0 = 1_792_195_200_000                                   # 2026-10-17 00:00 UTC
 

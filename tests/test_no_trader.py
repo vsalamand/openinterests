@@ -129,7 +129,7 @@ def test_on_the_history_owner_keeps_its_trader_s_closed_trades(desk_scene, no_tr
 @pytest.fixture
 def editor(desk_scene):
     """The strategy editor over the desk's root, the dashboard's `--strategies`."""
-    from openinterests.research.strategies import editor as ed
+    from openinterests.ideas.strategies import editor as ed
     server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(desk_scene.tn.sc.root)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server.server_address[1]
@@ -137,7 +137,7 @@ def editor(desk_scene):
 
 
 def _recaps_of_a(root):
-    from openinterests.research import recaps
+    from openinterests.ideas import recaps
     with af.account(A):
         recaps.write(root, {"mode": "times", "times": ["07:05"], "days": ["Mon"]}, at_ms=0)
 
@@ -204,7 +204,7 @@ def test_the_dashboard_and_the_switch_name_the_seam_s_variable():
 # -- the approval service's Telegram: no card of the stopped trader resumed, no press of one recorded ------------------
 
 def _telegram_scene(tmp_path):
-    from openinterests.research.machine.l4 import approval_click as AC
+    from openinterests.execution.l4 import approval_click as AC
     from tests.test_l4_service import Scene
     scene = Scene(tmp_path)
     proposee = scene.proposer()

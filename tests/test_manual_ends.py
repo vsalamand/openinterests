@@ -8,9 +8,9 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research.machine.l4.approved_order import millisecondes
-from openinterests.research.paper.model import utc
+from openinterests.ideas import recommendations as recs
+from openinterests.execution.l4.approved_order import millisecondes
+from openinterests.simulation.model import utc
 from tests.manual_scene import Manual
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 

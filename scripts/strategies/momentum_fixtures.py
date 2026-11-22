@@ -71,7 +71,7 @@ def build(recorded: dict, candles: dict, szd: dict) -> tuple:
 
 
 def _ms(iso: str) -> int:
-    from openinterests.research.momentum_breakout import record
+    from openinterests.orders import record
     return record.ms(iso)
 
 

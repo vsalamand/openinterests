@@ -69,7 +69,7 @@ def declaration(m, values) -> dict:
 def _texts(m, verdict):
     """The draft's card texts for a setup, as data."""
     if verdict.get("status") == "setup":
-        from openinterests.research.paper.model import fmt_int, local_time
+        from openinterests.simulation.model import fmt_int, local_time
         verdict["card"] = {"facts": list(m.describe(verdict["facts"], verdict["side"],
                                                     price=fmt_int, clock=local_time)),
                            "reading": m.reading(verdict["side"])}

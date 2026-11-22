@@ -9,10 +9,10 @@ import os
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research.strategies import configuration as cf
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import store
+from openinterests.ideas import recommendations as recs
+from openinterests.ideas.strategies import configuration as cf
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import store
 from tests.test_strategies_builder_v2 import ID, saved
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 
@@ -56,7 +56,7 @@ def test_the_confirmation_s_rules_decide_the_entry_s_kind_one_rule_or_several_or
 def test_a_contract_s_wait_is_watching_and_a_setup_dismissed_is_never_entered(tmp_path, monkeypatch):
     """The hourly scene in the contract's form: at the Setup's close a Watching record (no authorisation, no duration);
     dismissed, the Confirmation's close issues nothing and the market is no longer watched."""
-    from openinterests.research.strategies import armed, engine
+    from openinterests.ideas.strategies import armed, engine
     from tests.test_strategies_arming import BREAK, CONF, b_doc
     from tests.test_strategies_hourly_engine import pass_at, put_in_service
     store.seed(tmp_path)

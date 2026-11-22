@@ -10,8 +10,9 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import ideas
-from openinterests.research.strategies import builder_simple, configuration, document as doc, evaluate as ev, starting
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.ideas.strategies import builder_simple
+from openinterests.ideas.strategies import configuration, document as doc, evaluate as ev, starting
 from openinterests.app import playbook
 
 H, H4, DAY = 3_600_000, 4 * 3_600_000, 86_400_000

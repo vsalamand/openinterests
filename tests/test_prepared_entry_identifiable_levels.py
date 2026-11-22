@@ -13,7 +13,7 @@ from __future__ import annotations
 import copy
 from decimal import Decimal as D
 
-from openinterests.research.strategies import arming, configuration as cf, document as doc, levels as lv
+from openinterests.ideas.strategies import arming, configuration as cf, document as doc, levels as lv
 from tests.test_strategies_arming import CONF, H, _k, b_doc, hourly
 from tests.test_strategies_arming import reading as _reading
 

@@ -48,7 +48,7 @@ class Linked(Wired):
     """The scene with the dashboard's address: each proposal names its trade's page."""
 
     def notify(self):
-        from openinterests.research.momentum_breakout import notify as nt
+        from openinterests.notify import momentum as nt
         from tests.test_momentum_notify import CHAT, JETON
         return nt.Notifier(root=self.sc.root, approval_dir=self.sc.approval,
                            transport=self.sc.double, jeton=JETON, chat=CHAT,
@@ -95,7 +95,7 @@ def test_a_trade_sent_before_the_fix_is_never_edited_retroactively(tmp_path, sdk
 
 def test_the_process_hands_the_trader_both_verbs(tmp_path, sdk_types):
     from tests.momentum_testnet_double import ACCOUNT, Book
-    from openinterests.research.machine.wiring import _CloidSigner
+    from openinterests.execution.wiring import _CloidSigner
     script = _script()
     book = Book()
     tg = TelegramDouble(jeton="t", chat=1)
@@ -195,7 +195,7 @@ def test_the_ask_and_the_limit_stay_in_the_trader_s_log(tmp_path, sdk_types):
     """The trade's message shows the ask read and the limit sent only while the order
     leaves; the trader's log keeps them (2026-10-04's three prices) — the order pages
     are gone (Vincent, 2026-10-07)."""
-    from openinterests.research.momentum_breakout import testnet
+    from openinterests.execution import testnet
     tn = Wired(tmp_path)
     tn.notify()
     tn.confirm()

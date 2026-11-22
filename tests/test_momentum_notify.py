@@ -15,16 +15,16 @@ import json
 import re
 from pathlib import Path
 
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4 import rendering as REND
-from openinterests.research.machine.l4 import service as S
-from openinterests.research.machine.l4.lifecycle import VIVANTE, fin_locale
-from openinterests.research.momentum_breakout import intention as l4
-from openinterests.research.momentum_breakout import notify
-from openinterests.research.momentum_breakout import record as rec
-from openinterests.research.momentum_breakout import telegram as tg
-from openinterests.research.paper import telegram_text as papier
-from openinterests.research.paper.model import utc
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4 import rendering as REND
+from openinterests.execution.l4 import service as S
+from openinterests.execution.l4.lifecycle import VIVANTE, fin_locale
+from openinterests.execution import plan_intention as l4
+from openinterests.notify import momentum as notify
+from openinterests.orders import record as rec
+from openinterests.notify import momentum_texts as tg
+from openinterests.simulation import telegram_text as papier
+from openinterests.simulation.model import utc
 from tests.l4_telegram_double import TelegramDouble
 
 EXAMPLE = json.loads((Path(__file__).parent / "fixtures" / "momentum" /
@@ -69,7 +69,7 @@ class Scene:
         self.store = rec.Store(self.root)
         #: THE STRATEGY STORE SEEDED, as in production: Momentum's active document is read by the
         #: circuit's direction guard, which closes a campaign without it
-        from openinterests.research.strategies import store as strategies_store
+        from openinterests.ideas.strategies import store as strategies_store
         strategies_store.seed(self.root)
         for p in plans:
             self.store.save(p)
@@ -616,8 +616,8 @@ def test_a_late_confirmation_puts_the_card_back_on_the_card(tmp_path):
 
 
 def test_the_card_writer_never_records_a_second_card(tmp_path):
-    from openinterests.research.machine.execution import ExecutionRefusal
-    from openinterests.research.machine.l4.cards import CarteWriter
+    from openinterests.execution.execution import ExecutionRefusal
+    from openinterests.execution.l4.cards import CarteWriter
     w = CarteWriter(tmp_path / "cartes.jsonl")
     w.enregistrer("i-1", "n", 5)
     try:

@@ -37,8 +37,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from openinterests.research.machine import execution as X        # noqa: E402
-from openinterests.research.machine import hl_transport as HL    # noqa: E402
+from openinterests.execution import execution as X  # noqa: E402
+from openinterests.execution import hl_transport as HL  # noqa: E402
 from tests.crash_harness import crash_after, every_crash_point   # noqa: E402
 
 CAND = "M1-C1-V2"

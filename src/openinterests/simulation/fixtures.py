@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import math
 
-from openinterests.research.machine.l4.intention import sealed
+from openinterests.execution.l4.intention import sealed
 from . import derive as dv
-from openinterests.research.paper.model import APPROVED, DRIVER_V1, HOUR_S, REJECTED, driver, parse_utc
+from openinterests.simulation.model import APPROVED, DRIVER_V1, HOUR_S, REJECTED, driver, parse_utc
 
 T0 = parse_utc("2026-09-08T00:00:00Z")
 FIRST, LAST = 200, 352

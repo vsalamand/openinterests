@@ -12,7 +12,7 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from openinterests.app import builder_page, strategy_pages as pages
-from openinterests.research.strategies import editor as ed, store
+from openinterests.ideas.strategies import editor as ed, store
 from tests.test_strategies_list_sections import NOW, scene
 from tests.test_strategies_rename_and_live_list import saved
 
@@ -88,7 +88,7 @@ def site(tmp_path):
     editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
     from tests.part_wait import part_desk
     from tests.conftest import SCENE_ACCOUNT
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     #: THE TRADER'S ACCOUNT NAMED, the editor's and the part's the same (plan A3, lot 2: its own rows beside its part)
     (root / network.current()).mkdir(parents=True, exist_ok=True)
     (root / network.current() / "state.json").write_text('{"account": "%s"}' % SCENE_ACCOUNT)

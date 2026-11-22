@@ -110,7 +110,7 @@ def test_a_prepared_limit_is_sealed_exact_quoted_as_sealed_and_sent_once_with_it
     trade = s.tn.trader._trades()[0]
     assert any(l.get("intent") == "attached_stop" and l["cloid"] in trade["own"] for l in journal)  # the trade's
     assert s.tn.trader._stops(trade) == []                                                 # the child is no protection
-    from openinterests.research.machine import execution as X
+    from openinterests.execution import execution as X
     assert "COINA" not in X._derive(s.tn.trader.ex.journal.read())["undetermined_coins"]    # the child is attributed
     s.tn.tick("3.30")                                                                      # the price comes back
     s.tn.cycle()
@@ -135,7 +135,7 @@ def test_a_prepared_limit_outside_the_plan_is_no_order(tmp_path, sdk_types, monk
 def test_a_prepared_quote_is_the_sealed_price_and_size_exactly_or_none(tmp_path, sdk_types, monkeypatch):
     """A Profile changed since the sealing never resizes a prepared limit: the quote is refused, a new card asks."""
     from openinterests.orders import quotes
-    from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.execution import testnet as tn
     from openinterests.orders import sizing
     s = _prepared(tmp_path, monkeypatch)
     p = s.proposal()
@@ -154,7 +154,7 @@ def test_a_prepared_quote_is_the_sealed_price_and_size_exactly_or_none(tmp_path,
 # -- successive fills until the end of the entry; R frozen at the end (M3, lot P2, D1) --------------------------------
 
 def test_successive_fills_are_each_protected_and_r_is_frozen_at_the_end_of_the_entry(tmp_path, sdk_types, monkeypatch):
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     s = _prepared(tmp_path, monkeypatch)
     p = s.proposal()
     qty = D(str(p["quantity"]))
@@ -236,18 +236,18 @@ def _ends(s, why, dt=11):
 
 
 def test_a_resting_order_ends_with_its_validity(tmp_path, sdk_types, monkeypatch):
-    from openinterests.research.paper.model import utc
+    from openinterests.simulation.model import utc
     s = _resting(tmp_path, monkeypatch)
     import tests.test_recommendations_trader as RTT  # noqa: F401
     p = s.proposal()
-    from openinterests.research.machine.l4.approved_order import millisecondes
+    from openinterests.execution.l4.approved_order import millisecondes
     s.tn.sc.t = millisecondes(p["not_after"]) // 1000 + 1
     assert utc(s.tn.sc.t) > p["not_after"]
     _ends(s, "validity ended")
 
 
 def test_a_resting_order_ends_with_the_go(tmp_path, sdk_types, monkeypatch):
-    from openinterests.research.paper.model import utc
+    from openinterests.simulation.model import utc
     s = _resting(tmp_path, monkeypatch)
     s.tn.write_go(not_after=utc(s.tn.sc.t + 5))
     _ends(s, "orders are not authorized")
@@ -280,7 +280,7 @@ def test_a_resting_order_ends_when_the_profile_no_longer_gives_its_size_never_re
 
 
 def test_a_partly_filled_order_ending_keeps_its_position_managed(tmp_path, sdk_types, monkeypatch):
-    from openinterests.research.paper.model import utc
+    from openinterests.simulation.model import utc
     s = _resting(tmp_path, monkeypatch)
     s.tn.book.fill_part(s.proposal()["cloid"], 100)
     s.tn.cycle()
@@ -300,7 +300,7 @@ def test_a_first_fill_found_in_the_cycle_its_order_ends_is_protected_before_the_
         tmp_path, sdk_types, monkeypatch):
     """Objection 1: the fill and the end in the SAME cycle — our stop rests for the quantity filled before the
     parent's cancel, which takes its child with it."""
-    from openinterests.research.paper.model import utc
+    from openinterests.simulation.model import utc
     s = _resting(tmp_path, monkeypatch)
     entry = s.proposal()["cloid"]
     s.tn.book.fill_part(entry, 100)
@@ -355,7 +355,7 @@ def test_a_prepared_limit_confirmed_while_the_trader_was_stopped_is_sent_at_its_
 
 def test_a_restart_with_an_order_resting_doubles_nothing_and_ends_what_expired_meanwhile(tmp_path, sdk_types,
                                                                                           monkeypatch):
-    from openinterests.research.machine.l4.approved_order import millisecondes
+    from openinterests.execution.l4.approved_order import millisecondes
     s = _resting(tmp_path, monkeypatch)
     entry = s.proposal()["cloid"]
     s.tn.restart()
@@ -376,7 +376,7 @@ def test_a_restart_with_an_order_resting_doubles_nothing_and_ends_what_expired_m
 def test_an_order_of_the_contract_s_form_has_no_validity_its_events_alone_end_it(tmp_path, sdk_types, monkeypatch):
     """Builder cadrage 42, § 2, « le cycle sans durée »: a limit of a version in the contract's form is GTC — past what
     would have been its validity, it still rests; its contract's ends alone cancel it (`test_contract_ends`)."""
-    from openinterests.research.paper.model import utc
+    from openinterests.simulation.model import utc
     import tests.test_recommendations_trader as RTT
     base = RTT.a_rec
     #: what would have been its validity: an hour after the scene's instant, well within the campaign's GO
@@ -388,7 +388,7 @@ def test_an_order_of_the_contract_s_form_has_no_validity_its_events_alone_end_it
     s.tn.cycle(dt=2)
     p = s.proposal()
     assert any(o["cloid"] == p["cloid"] for o in s.tn.book.resting.values())
-    from openinterests.research.machine.l4.approved_order import millisecondes
+    from openinterests.execution.l4.approved_order import millisecondes
     s.tn.sc.t = millisecondes(p["not_after"]) // 1000 + 1
     for _ in range(4):
         s.tn.cycle(dt=11)

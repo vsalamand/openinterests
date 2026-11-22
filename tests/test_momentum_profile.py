@@ -13,7 +13,7 @@ import pytest
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the SDK types the trader signs with
 
 from openinterests.account import profile
-from openinterests.research.momentum_breakout import record
+from openinterests.orders import record
 from openinterests.app import ui
 from tests.account_scene import mine
 
@@ -70,7 +70,7 @@ def test_every_dashboard_page_names_testnet_in_the_account_menu_its_chip_opens(m
 def test_the_account_is_scoped_to_its_render(tmp_path, monkeypatch):
     """The address never leaks from one render into pages rendered later (the pinned references)."""
     from openinterests.app import pages
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution import trader
     p = trader.paths(tmp_path)["state"]
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"account": ADDR}))
@@ -83,7 +83,7 @@ def test_the_account_is_scoped_to_its_render(tmp_path, monkeypatch):
 
 def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
     from openinterests.app import pages
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution import trader
     record.write_capital(tmp_path, "500", at_ms=NOW)
     p = trader.paths(tmp_path)["state"]
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -105,7 +105,7 @@ def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
 
 def test_the_dexes_the_active_strategies_can_trade():
     """Read on the capture by the strategies' own universe (outside every order path: the pilot's render)."""
-    from openinterests.research.strategies import engine
+    from openinterests.ideas.strategies import engine
     docs = [{"selection": {"universe": {"markets": "all", "notional_24h_floor": "5000000"}}},
             {"selection": {"universe": {"markets": "first", "notional_24h_floor": "0"}}}]
     cap = {"ctx": {"BTC": [0, 1, 0, 0, 9e9], "xyz:AMD": [0, 1, 0, 0, 6e6], "flx:OIL": [0, 1, 0, 0, 1e6]}}
@@ -210,7 +210,7 @@ def test_no_allocated_capital_or_no_max_is_no_figure_never_a_default(tmp_path, a
     assert profile.budget(tmp_path, None) == (None, why)
     plan = profile.attach(tmp_path, {"initial_stop": "90", "reference_capital_usd": "500"})
     assert plan["risk_unset"] == why and "risk_budget" not in plan
-    from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.execution import testnet as tn
     from openinterests.orders import sizing
     assert sizing.size_at(plan, "100", 2) == (None, why)
 
@@ -218,7 +218,7 @@ def test_no_allocated_capital_or_no_max_is_no_figure_never_a_default(tmp_path, a
 def test_a_plan_without_its_strategy_s_fraction_has_no_size_never_a_default(tmp_path):
     """Mainnet readiness plan, M1b: no default 1 %. A recommendation carries its strategy's fraction, a Momentum plan
     fiche Momentum's own rule; a plan with neither has no figure."""
-    from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.execution import testnet as tn
     from openinterests.orders import sizing
     _set(tmp_path, "400", ("usd", "50"))
     assert profile.budget(tmp_path, None) == (None, profile.NO_FRACTION)
@@ -244,7 +244,7 @@ def _plan(root, *, short=False, stop="95", capital="500", fraction="0.01"):
                                                       (True, "100", "105", "0.8")])
 def test_the_size_takes_the_risk_both_sides(tmp_path, short, limit, stop, size):
     from decimal import Decimal as D
-    from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.execution import testnet as tn
     from openinterests.orders import sizing
     _set(tmp_path, "400", ("usd", "5"))
     got, why = sizing.size_at(_plan(tmp_path, short=short, stop=stop), limit, 2)
@@ -254,7 +254,7 @@ def test_the_size_takes_the_risk_both_sides(tmp_path, short, limit, stop, size):
 def test_the_value_cap_is_the_allocated_capital_not_the_reference(tmp_path):
     """Vincent, 2026-10-13: the position's value is capped at the allocated capital (tests/test_allocated_value_cap.py)."""
     from decimal import Decimal as D
-    from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.execution import testnet as tn
     from openinterests.orders import sizing
     _set(tmp_path, "300", ("usd", "100"))
     #: risk $3 (1 % of $300) over a 1 % stop would be 3 units: at $300 / 100 the cap gives 3 too — the reference
@@ -264,7 +264,7 @@ def test_the_value_cap_is_the_allocated_capital_not_the_reference(tmp_path):
 
 
 def test_under_hyperliquid_s_10_dollar_minimum_no_order(tmp_path):
-    from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.execution import testnet as tn
     from openinterests.orders import sizing
     _set(tmp_path, "81.03", ("usd", "5"))
     size, why = sizing.size_at(_plan(tmp_path, stop="90"), "100", 3)        # $0.81 / 10 = 0.081 → $8.10
@@ -397,7 +397,7 @@ def test_the_strategy_s_share_decides_when_under_the_max(tmp_path, sdk_types):
 def test_without_a_profile_a_card_and_a_block_say_what_is_missing_never_a_zero(tmp_path):
     """UNKNOWN is never FLAT: no allocated capital, no size — the card and the trade block say why, no « 0 »."""
     from openinterests.app import market_page as market
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     from tests.momentum_v3_example import v3_fiche
     f = profile.attach(tmp_path, v3_fiche())
     card = tg.plan_card(f, 1, price=("3.45", NOW))
@@ -411,7 +411,7 @@ def test_without_a_profile_a_card_and_a_block_say_what_is_missing_never_a_zero(t
 
 def test_the_trade_block_has_no_risk_line_before_or_at_confirm(tmp_path):
     from openinterests.app import market_page as market
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     from tests.momentum_v3_example import v3_fiche
     _set(tmp_path, "400", ("usd", "3"))
     f = profile.attach(tmp_path, v3_fiche())
@@ -436,7 +436,7 @@ def test_a_round_size_reads_as_a_number_never_in_exponent_form():
 def test_the_risk_taken_at_the_fill_is_a_share_of_the_allocated_capital(tmp_path, sdk_types):
     """$400 allocated, max $5: 14 COINA filled at 3.45, stop 3.18 → $3.78 at risk, 0.94 % of $400 (not of $10,000)."""
     from decimal import Decimal as D
-    from openinterests.research.momentum_breakout import record as rec
+    from openinterests.orders import record as rec
     from tests.momentum_v3_example import PID
     from tests.test_momentum_testnet_trader import TN
     tn = TN(tmp_path)
@@ -454,7 +454,7 @@ def test_the_risk_taken_at_the_fill_is_a_share_of_the_allocated_capital(tmp_path
 
 def test_a_v2_plan_states_its_risk_on_the_allocated_capital(tmp_path):
     from openinterests.app import pages
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     from tests.momentum_v3_example import EXAMPLE
     _set(tmp_path, "400", ("usd", "5"))
     f = profile.attach(tmp_path, dict(EXAMPLE))

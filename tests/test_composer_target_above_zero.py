@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.strategies import composer
+from openinterests.ideas.strategies import composer
 
 
 def test_a_short_s_target_in_r_under_zero_is_refused_with_its_reason():

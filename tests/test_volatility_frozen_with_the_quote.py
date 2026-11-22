@@ -172,8 +172,8 @@ def test_a_modified_order_keeps_the_volatility_its_change_was_sized_with(tmp_pat
 
 @pytest.mark.parametrize("later", [D("0.05"), None], ids=["changed", "unreadable"])
 def test_confirm_keeps_the_shown_quote_when_the_volatility_changed_since(tmp_path, sdk_types, vol, later):
-    from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.execution.l4.approval_click import DECISION_APPROUVEE
+    from openinterests.notify import recommendations as rt
     from tests.test_momentum_testnet_trader import ACCOUNT
     s = _scene(tmp_path)
     m = s.create(kind="limit", price="10", stop="9.5", target="12")
@@ -190,8 +190,8 @@ def test_confirm_keeps_the_shown_quote_when_the_volatility_changed_since(tmp_pat
 
 def test_confirm_of_a_shown_quote_without_frozen_volatility_still_reads_it_now(tmp_path, sdk_types, vol):
     """Control: a quote shown before the rule keeps today's behaviour — the volatility read now decides."""
-    from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.execution.l4.approval_click import DECISION_APPROUVEE
+    from openinterests.notify import recommendations as rt
     from tests.test_momentum_testnet_trader import ACCOUNT
     s = _scene(tmp_path)
     m = s.create(kind="limit", price="10", stop="9.5", target="12")

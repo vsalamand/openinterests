@@ -7,14 +7,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from openinterests.research import activations
+from openinterests.ideas import activations
 
 AT = "2026-10-10T13:18:04.797Z"
 
 
 def in_service(root, at: str = AT) -> None:
     """Momentum's v6 activation, the register's first line."""
-    from openinterests.research.strategies import document as doc, momentum
+    from openinterests.ideas.strategies import document as doc, momentum
     p = Path(root) / activations.PATH
     p.parent.mkdir(parents=True, exist_ok=True)
     line = json.dumps({"at": at, "by": "initial", "event": "activate", "sha256": doc.fingerprint(momentum.version(6)),

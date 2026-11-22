@@ -11,13 +11,13 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.machine.execution import client_id
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4.approved_order import _ordre_de_la_fiche
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
+from openinterests.execution.execution import client_id
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4.approved_order import _ordre_de_la_fiche
 from openinterests.orders import sizing
-from openinterests.research.momentum_breakout import trader
+from openinterests.execution import trader
 from tests.l4_telegram_double import TelegramDouble
 from tests.profile_scene import set_profile
 from tests.test_recommendations_telegram import CHAT, ETH, JETON, NOW_S, SOL, URL, rec
@@ -81,7 +81,7 @@ def test_one_live_proposal_per_strategy_and_market_never_replaced(tmp_path):
     assert [rt.rec_id_of(p) for p in proposals(approval)] == [SOL["id"]]
     n.run()
     assert [e["kind"] for e in recs.events_of(root, later["id"])] == ["not proposed"]   # said once
-    from openinterests.research.machine.l4.lifecycle import VIVANTE, fin_locale
+    from openinterests.execution.l4.lifecycle import VIVANTE, fin_locale
     etat = registry.read(approval / "intentions.jsonl")
     assert fin_locale(etat, proposals(approval)[0]["intention_id"])["fin"] == VIVANTE    # never invalidated
 
@@ -89,8 +89,8 @@ def test_one_live_proposal_per_strategy_and_market_never_replaced(tmp_path):
 def test_one_number_source_for_every_strategy(tmp_path):
     root, approval, n = scene(tmp_path, SOL)
     reg = approval / "intentions.jsonl"
-    from openinterests.research.machine.l4.proposal import Proposer
-    from openinterests.research.momentum_breakout import intention as l4
+    from openinterests.execution.l4.proposal import Proposer
+    from openinterests.execution import plan_intention as l4
     from tests.test_momentum_notify import plan as mplan
     w = Proposer(reg, strategy_id="paper:momentum-breakout-swing")
     w.propose(l4.fiche_for(mplan(), 40, NOW_S), boundary=40)
@@ -124,7 +124,7 @@ def test_the_plan_view_and_its_execution_events(tmp_path):
 
 
 def test_a_filled_recommendation_is_never_expired(tmp_path):
-    from openinterests.research.strategies import engine
+    from openinterests.ideas.strategies import engine
     d = tmp_path / "recommendations"
     d.mkdir()
     for r in (SOL, ETH):
@@ -148,7 +148,7 @@ def test_a_short_is_a_testnet_sell_order_within_its_minimum_sell_price(tmp_path)
 
 
 def test_a_direction_the_circuit_does_not_declare_stays_a_recommendation(tmp_path, monkeypatch):
-    from openinterests.research import activations
+    from openinterests.ideas import activations
     monkeypatch.setattr(activations, "DIRECTIONS", ("long",))
     monkeypatch.setattr(rt, "DIRECTIONS", ("long",))
     root, approval, n = scene(tmp_path, SHORT, state=OPEN)

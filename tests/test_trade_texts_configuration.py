@@ -4,7 +4,7 @@ with its unit; the list's moment, « Close · 11:00 Paris »; Next scan, the nex
 service at."""
 from __future__ import annotations
 
-from openinterests.research.strategies import engine, trade_top
+from openinterests.ideas.strategies import engine, trade_top
 from tests.test_strategies_arming import BREAK, CONF, H
 from tests.test_strategies_configuration import route_a, route_b
 from tests.test_strategies_hourly_engine import put_in_service, root  # noqa: F401 — the fixture
@@ -28,7 +28,7 @@ def test_next_scan_is_the_next_close_that_judges_a_strategy_in_service(root):
     assert engine.next_close_ms(root, BREAK + 30 * 60_000) == BREAK + H              # its 1H entry: the next hour
     daily_alone = route_a()
     put_in_service(root, "daily", d=daily_alone)
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     store.deactivate(root, "pullback", now="2026-10-01T00:00:00.000Z")
     assert engine.next_close_ms(root, BREAK + 30 * 60_000) == CONF + engine.DAY       # Daily alone: the next 00:00
 
@@ -36,9 +36,9 @@ def test_next_scan_is_the_next_close_that_judges_a_strategy_in_service(root):
 def test_why_says_the_setup_and_the_entry_each_with_its_unit(root):
     """Seen on the checkpoint B replay: SOL's Why read « A-B-C confirmed · 1h » — the setup's rule on the entry's unit.
     It says both moments, the Builder's names."""
-    from openinterests.research import recommendations as recs
-    from openinterests.research.momentum_breakout import trade_view
-    from openinterests.research.strategies import store
+    from openinterests.ideas import recommendations as recs
+    from openinterests.app import trade_view
+    from openinterests.ideas.strategies import store
     from tests.test_strategies_hourly_engine import pass_at
     put_in_service(root)
     pass_at(root, CONF)
@@ -56,9 +56,9 @@ def test_why_says_the_setup_and_the_entry_each_with_its_unit(root):
 def test_setup_and_entry_are_one_block_and_the_entry_s_age_is_not_the_time_left(root):
     """Designer review (Vincent, 2026-10-18): Setup and Entry the two lines of one block, each with its date; the
     entry's age on its line, the recommendation's validity alone in the header."""
-    from openinterests.research import recommendations as recs
-    from openinterests.research.momentum_breakout import trade_view
-    from openinterests.research.strategies import store
+    from openinterests.ideas import recommendations as recs
+    from openinterests.app import trade_view
+    from openinterests.ideas.strategies import store
     from tests.test_strategies_hourly_engine import pass_at
     put_in_service(root)
     pass_at(root, CONF)
@@ -79,8 +79,8 @@ def test_setup_and_entry_are_one_block_and_the_entry_s_age_is_not_the_time_left(
 def test_the_units_are_said_from_markets_and_the_telegram_list_on(root):
     """Designer review (Vincent, 2026-10-18): the couple of units, compact, under the market and on the list's
     subheader; a recommendation of a version before, nothing more."""
-    from openinterests.research import recommendations as recs
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.ideas import recommendations as recs
+    from openinterests.notify import recommendations as rt
     from openinterests.app import ui
     from tests.test_strategies_hourly_engine import pass_at
     put_in_service(root)

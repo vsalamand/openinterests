@@ -16,7 +16,7 @@ import re
 import pytest
 
 from openinterests.app import asset_page, ui
-from openinterests.research.machine.l4 import service as S
+from openinterests.execution.l4 import service as S
 from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 

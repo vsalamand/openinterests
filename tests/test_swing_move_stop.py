@@ -7,7 +7,7 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal as D
 
-from openinterests.research.machine.l4 import registry
+from openinterests.execution.l4 import registry
 from openinterests.orders import moves as mv
 from tests.test_momentum_testnet_trader import opened
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

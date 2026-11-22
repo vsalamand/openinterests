@@ -8,18 +8,18 @@ import ast
 import json
 from pathlib import Path
 
-from openinterests.research import observed as obs
-from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import campaign
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import engine, momentum, store
+from openinterests.ideas import observed as obs
+from openinterests.ideas import recommendations as recs
+from openinterests.execution import campaign
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import engine, momentum, store
 from tests.test_strategies_engine import T, copy_of_momentum, root, run  # noqa: F401 — the engine's scene
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
 from tests.profile_scene import allocated_at as _allocated_at
 
 H4 = engine.H4
-PACKAGE = Path(campaign.__file__).resolve().parents[2]
+PACKAGE = Path(campaign.__file__).resolve().parents[1]                 # src/openinterests, above execution/
 
 
 def observed_copy(root, ident="watched"):
@@ -64,7 +64,7 @@ def test_an_observed_version_alone_issues_no_recommendation_no_card_no_markets_r
     assert "watched" not in (root / recs.DIR / "closes.jsonl").read_text()
     assert [r["instrument"] for r in obs.read(root, "watched")] == ["AVAX"]
     #: NO CARD, NO INTENTION: the notifier finds nothing to list or propose
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.notify import recommendations as rt
     from openinterests.app import pages
     from tests.l4_telegram_double import TelegramDouble
     approval = tmp_path / "approval"
@@ -114,8 +114,8 @@ def test_no_module_of_the_order_path_reads_the_observed_folder():
     """THE GUARD: the order path's whole import closure — what the Testnet GO's digest covers — neither imports
     the observed records' module nor names their folder."""
     closure = campaign.order_path_closure()
-    assert "research/strategies/engine.py" in closure and "research/recommendations_telegram.py" in closure
-    assert "research/observed.py" not in closure
+    assert "ideas/strategies/engine.py" in closure and "notify/recommendations.py" in closure
+    assert "ideas/observed.py" not in closure
     naming = []
     for m in closure:
         tree = ast.parse((PACKAGE / m).read_text(encoding="utf-8"))

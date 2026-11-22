@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.strategies import levels as lv
+from openinterests.ideas.strategies import levels as lv
 
 HERE = Path(__file__).parent / "fixtures" / "strategies" / "momentum"
 CANDLES = json.loads(gzip.open(HERE / "inputs.json.gz").read())["candles"]

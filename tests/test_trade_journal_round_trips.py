@@ -8,7 +8,7 @@ import json
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import history_figures as hf
+from openinterests.app import history_figures as hf
 
 T = 1_793_000_000_000
 

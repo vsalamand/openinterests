@@ -35,14 +35,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from openinterests.research.machine import execution as X          # noqa: E402
-from openinterests.research.machine.execution import \
-    read_quantity                                                  # noqa: E402
-from openinterests.research.machine import hl_transport as HL      # noqa: E402
-from openinterests.research.machine import prelive as P            # noqa: E402
-from openinterests.research.machine import transcript as T         # noqa: E402
-from openinterests.research.machine import wiring as W             # noqa: E402
-from openinterests.research.machine import withdrawal_policy as WP  # noqa: E402
+from openinterests.execution import execution as X  # noqa: E402
+from openinterests.execution.execution import read_quantity  # noqa: E402
+from openinterests.execution import hl_transport as HL  # noqa: E402
+from openinterests.execution import prelive as P  # noqa: E402
+from openinterests.execution import transcript as T  # noqa: E402
+from openinterests.execution import wiring as W  # noqa: E402
+from openinterests.execution import withdrawal_policy as WP  # noqa: E402
 
 CAND = "M1-C1-V2"
 BOUNDARY = 1788336000
@@ -1087,7 +1086,7 @@ class DisqueMort:
         self.written += 1
         if self.written > self.after:
             raise OSError("plus de place")
-        from openinterests.research.machine.execution import write_durably
+        from openinterests.execution.execution import write_durably
         write_durably(path, text, append=append)
 
 

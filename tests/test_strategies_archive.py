@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.strategies import editor as ed, momentum, store
+from openinterests.ideas.strategies import editor as ed, momentum, store
 from openinterests.app import strategy_pages as pages
 from tests.momentum_register import in_service
 

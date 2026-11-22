@@ -15,9 +15,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from openinterests.research.machine.execution import (            # noqa: E402
-    ExecutionRefusal)
-from openinterests.research.machine.l4 import registry            # noqa: E402
+# noqa: E402
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import registry  # noqa: E402
 
 
 def main(argv) -> int:

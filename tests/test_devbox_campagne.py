@@ -167,6 +167,15 @@ def test_une_campagne_place_son_tmpdir_en_memoire(mac):
         "un TMPDIR qui survit contamine la campagne suivante"
 
 
+def test_une_campagne_ouvre_assez_de_fichiers(mac):
+    """2026-11-22, sur 025d6e10 : la limite de 1 024 fichiers ouverts du système a fait tomber la suite de référence
+    sur « Too many open files » — 65 536, comme la CI, est posée par la commande de campagne elle-même."""
+    assert oi("up", "55").returncode == 0
+    assert oi("campagne", "c1", "--", "faire-le-travail").returncode == 0
+    ssh = _journal(mac, "ssh.log")
+    assert "ulimit -n 65536 && TMPDIR=/tmp/oi-campagne-c1 faire-le-travail" in ssh, ssh
+
+
 def test_un_tuyau_dans_la_commande_ne_masque_pas_son_echec(mac):
     """Une campagne MORTE a été enregistrée `succes` : le script distant
     tournait en `set -e` sans `pipefail`, donc un `| tee | tail` chez

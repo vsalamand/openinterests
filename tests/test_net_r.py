@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import testnet as tn
+from openinterests.execution import testnet as tn
 
 
 def fill(side, px, sz, fee, t, coin="WLD"):

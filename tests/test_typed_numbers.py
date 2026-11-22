@@ -1,14 +1,14 @@
 """EVERY NUMBER THE USER TYPES, ONE RULE (Vincent, 2026-11-18: « possible de gérer les , comme les . pour saisir les prix
 ? » — « 6,94 » typed in Stop was « The stop is not a price »): a decimal comma read as the point; the display's own
 groups (« $76,541 ») still read; anything that would need a guess (« 6,940 », « 1,2,3 ») refused, as today. The server's
-parsers and the pages' scripts share it (`research/typed.py`)."""
+parsers and the pages' scripts share it (`app/typed.py`)."""
 from __future__ import annotations
 
 from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import typed
+from openinterests.app import typed
 
 CASES = {"6,94": "6.94", "6.94": "6.94", "0,4": "0.4", "$0,40": "0.40", " 7 ": "7", "-1,5": "-1.5",
          "$76,541": "76541", "76,541.5": "76541.5", "1,234,567": "1234567", "$1,234.56": "1234.56",
@@ -21,7 +21,7 @@ def test_one_rule_for_a_typed_number(typed_, read):
 
 
 def test_the_ticket_reads_a_decimal_comma_in_its_prices_and_its_risk(tmp_path):
-    from openinterests.research import manual
+    from openinterests.orders import manual
     from openinterests.account import files as af
     assert manual.read_price("6,94") == D("6.94") and manual.read_price("$76,541") == D("76541")
     assert manual.read_price("6,940") is None and manual.read_price("76,541") is None
@@ -32,7 +32,7 @@ def test_the_ticket_reads_a_decimal_comma_in_its_prices_and_its_risk(tmp_path):
 
 def test_the_profile_and_markets_read_a_decimal_comma_and_refuse_a_guess(tmp_path):
     from openinterests.account import files as af, profile
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     with af.account("0x" + "b7" * 20):
         assert profile.write_risk(tmp_path, "usd", "0,40", at_ms=1)["risk"]["value"] == "0.40"   # never $40
         assert profile.write_max_drawdown(tmp_path, "12,5", at_ms=1)["max_drawdown_pct"] == "12.5"

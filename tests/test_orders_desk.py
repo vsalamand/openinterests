@@ -160,7 +160,7 @@ def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_
     fill = lambda side, sz, start, t, tid, fee, c=None: {                                     # noqa: E731
         "coin": "AVAX", "px": "10.2", "sz": sz, "side": side, "time": t, "startPosition": start, "oid": tid, "fee": fee,
         "tid": tid, "cloid": c, "feeToken": "USDC", "crossed": True, "hash": "0x" + "0" * 64}
-    from openinterests.research.momentum_breakout import margin
+    from openinterests.execution import margin
     from openinterests.app.web_decide import _fills_since
     pause = s.desk.trading.pause_reads(B) + [_fills_since(B, record)]
 
@@ -281,7 +281,7 @@ def test_an_entry_s_book_is_read_after_its_idea_s_check_never_before_it(tmp_path
     entry on a book read before it — the market fallen past the stop meanwhile. The book is read once the idea is
     checked: past the stop, refused."""
     import threading
-    from openinterests.research.momentum_breakout import idea_dead
+    from openinterests.ideas import idea_dead
     s = _signed_in(scene(tmp_path), monkeypatch)
     _enabled(s)
     _as_b(s, s.desk.prepare, "AVAX", {"kind": "market", "stop": "10", "target": "12"})

@@ -30,9 +30,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from openinterests.research.machine import identity_check as I  # noqa: E402
-from openinterests.research.machine.execution import \
-    ExecutionRefusal                                            # noqa: E402
+from openinterests.execution import identity_check as I  # noqa: E402
+from openinterests.execution.execution import ExecutionRefusal  # noqa: E402
 
 #: UNE CLÉ FACTICE, jamais une vraie. Sa valeur est publique par
 #: construction : elle est écrite ici, donc elle ne protège rien.

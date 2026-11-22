@@ -10,9 +10,10 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import manual, recommendations as recs
+from openinterests.orders import manual
+from openinterests.ideas import recommendations as recs
 from openinterests.app import asset_page
-from openinterests.research.momentum_breakout import chart
+from openinterests.market import chart
 from openinterests.account import profile
 from openinterests.orders import sizing
 

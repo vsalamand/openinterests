@@ -217,7 +217,7 @@ def test_the_approval_service_reads_no_family_and_no_agent_store():
     """The approval service decides on intentions the pilot proposed; it
     imports neither the family registry nor the agent store nor a draft."""
     from pathlib import Path
-    import openinterests.research.machine.l4 as l4
+    import openinterests.execution.l4 as l4
     for fichier in Path(l4.__file__).parent.glob("*.py"):
         texte = fichier.read_text()
         for interdit in ("specialists", "importlib", "drafts", "OI_AGENTS_DIR"):

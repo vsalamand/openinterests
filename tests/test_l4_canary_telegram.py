@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research.machine.l4 import canary_account as A
-from openinterests.research.machine.l4 import canary_entry as E
-from openinterests.research.machine.l4 import canary_plan as CP
-from openinterests.research.machine.l4 import canary_run as RUN
-from openinterests.research.machine.l4 import registry as R
-from openinterests.research.machine.l4 import service as S
-from openinterests.research.machine.l4.publication import Publisher
+from openinterests.execution.l4 import canary_account as A
+from openinterests.execution.l4 import canary_entry as E
+from openinterests.execution.l4 import canary_plan as CP
+from openinterests.execution.l4 import canary_run as RUN
+from openinterests.execution.l4 import registry as R
+from openinterests.execution.l4 import service as S
+from openinterests.execution.l4.publication import Publisher
 from tests.l4_telegram_double import TelegramDouble
 from tests.test_l4_canary_exit import Comptes
 from tests.test_l4_canary_fins import Horloge

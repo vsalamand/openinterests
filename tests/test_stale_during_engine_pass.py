@@ -11,9 +11,9 @@ from __future__ import annotations
 import json
 import re
 
-from openinterests.research.momentum_breakout import chart
+from openinterests.market import chart
 from openinterests.app import market_page as market, ui
-from openinterests.research.strategies import engine, trade_top
+from openinterests.ideas.strategies import engine, trade_top
 from tests.test_trade_page_signal import H4, NOW, TTTTT, io
 
 C = NOW // H4 * H4                                          # the current close, 13 Oct 12:00 UTC

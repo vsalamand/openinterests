@@ -11,9 +11,10 @@ from collections import Counter
 
 import pytest
 
-from openinterests.research.machine.l4 import service as S
+from openinterests.execution.l4 import service as S
 from openinterests.account import files as af
-from openinterests.research.momentum_breakout import candles as cd, network
+from openinterests.market import candles as cd
+from openinterests.execution import network
 from openinterests.app import trades
 from tests.momentum_testnet_double import ACCOUNT as A
 from tests.test_account_routes import desk_scene  # noqa: F401 — the desk over a Testnet double
@@ -107,7 +108,7 @@ def test_a_desk_request_s_reads_are_counted_the_pane_s_as_the_display_s(desk_sce
 
 def test_a_day_without_page_reads_reports_none_never_a_crash(tmp_path):
     """On the VPS, Mainnet's window had no ledger yet: the report crashed instead of saying nothing was read."""
-    from openinterests.research.momentum_breakout import candles
+    from openinterests.market import candles
     assert candles.page_reads(tmp_path, "mainnet", "2026-11-17") == {}
 
 

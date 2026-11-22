@@ -120,7 +120,7 @@ def test_a_market_s_former_page_leads_to_markets_at_once():
 def test_markets_is_rendered_under_its_folder_and_every_link_names_it():
     """The render writes `markets/index.html`, never the root's index.html nor `screener.html`; the tab, the session
     mode's public list (`COMMON_FILES`), Search's Cancel, a page's back and the scans' redirect name `/markets/`."""
-    from openinterests.research.momentum_breakout import columns, trade_view
+    from openinterests.app import columns, trade_view
     from openinterests.app import market_page as market, pages, ui
     from openinterests.app.ui import pages as ui_pages
     assert dict(ui.TABS)["Markets"] == "markets/"
@@ -139,7 +139,7 @@ def test_markets_is_rendered_under_its_folder_and_every_link_names_it():
 
 
 def test_telegram_s_markets_link_names_markets():
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.notify import recommendations as rt
     text = rt.part_text({}, [], [], url="https://oi.example/", first=False, last=True)
     assert '<a href="https://oi.example/markets/">Markets ›</a>' in text
 

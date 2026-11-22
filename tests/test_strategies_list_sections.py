@@ -15,7 +15,7 @@ import re
 
 import pytest
 
-from openinterests.research.strategies import momentum, store
+from openinterests.ideas.strategies import momentum, store
 from openinterests.app import strategy_pages as pages
 from tests.momentum_register import in_service
 from tests.test_strategies_initial_configurations import CONFIGS
@@ -207,7 +207,7 @@ def test_while_the_strategies_are_paused_the_pill_their_references_no_switch(tmp
     paused); a strategy without one « — »."""
     import json
     from decimal import Decimal as D
-    from openinterests.research import activations
+    from openinterests.ideas import activations
     store.seed(tmp_path)
     (tmp_path / activations.PATH).parent.mkdir(parents=True, exist_ok=True)
     with open(tmp_path / activations.PATH, "a") as f:

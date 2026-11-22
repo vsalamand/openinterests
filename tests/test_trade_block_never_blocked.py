@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import margin as mg
+from openinterests.execution import margin as mg
 from openinterests.account import profile
 from openinterests.orders import quotes
 from openinterests.orders import sizing
@@ -155,7 +155,8 @@ def test_the_margin_rule_never_takes_a_leverage_whose_liquidation_is_not_beyond_
 def test_without_a_capital_the_sealed_size_is_the_risk_s_at_the_price_prepared(tmp_path, monkeypatch):
     """No capital to bound the size: the sheet seals the risk's size at the price the trade was prepared at; a book
     moved toward the stop gives a larger one, refused — Confirm again."""
-    from openinterests.research import manual, recommendations as recs
+    from openinterests.orders import manual
+    from openinterests.ideas import recommendations as recs
     monkeypatch.setattr(profile, "_volatility", lambda r, c, now_ms: None)
     m = manual.build(coin="BTC", direction="long", entry={"kind": "market", "price": "100000"}, stop="99000",
                      target="103000", now_ms=1)

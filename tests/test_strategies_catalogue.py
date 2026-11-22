@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.strategies import catalogue as cat
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import limits, momentum, registry, store
+from openinterests.ideas.strategies import catalogue as cat
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import limits, momentum, registry, store
 from tests.test_strategies_registry import READINGS
 
 

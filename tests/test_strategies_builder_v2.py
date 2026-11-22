@@ -17,10 +17,10 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from openinterests.app import builder_page
-from openinterests.research.strategies import catalogue
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import document as doc, preview, store
+from openinterests.ideas.strategies import catalogue
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import document as doc, preview, store
 from tests.test_strategies_configuration import crit, route_b
 from tests.test_strategies_edit_page import _dashboard
 
@@ -119,7 +119,7 @@ def page(tmp_path, request):
     p = site / "watchlist" / ID / "edit" / "index.html"
     p.parent.mkdir(parents=True)
     p.write_text(builder_page.builder_page(ID, "Pullback in a trend"))
-    from openinterests.research.momentum_breakout import chart as mchart
+    from openinterests.market import chart as mchart
     from openinterests.app import ui
     for name, text in ui.assets().items():
         (site / name).write_text(text)
@@ -253,7 +253,7 @@ def test_a_dry_run_says_what_a_removal_would_change_and_writes_nothing(tmp_path)
 def test_the_configuration_s_levels_are_named_in_the_chart_never_in_the_price_column(page):
     """Vincent, checkpoint A: « B · Daily », « C · Daily » and the trigger's level named IN the chart. A price line's
     title shows only beside its axis label: the names are drawn in the chart itself, at their prices."""
-    from openinterests.research.strategies import plan_chart
+    from openinterests.ideas.strategies import plan_chart
     p, root = page
     bars = [{"t": 1_791_000_000_000 + i * 3_600_000, "o": 120, "h": 121, "l": 119, "c": 120.5} for i in range(60)]
     plan = {"entry_tf": "1h", "signal_close_ms": bars[-1]["t"] + 3_600_000, "worst_entry": "121.36", "initial_stop": "116.29",
@@ -302,7 +302,7 @@ def test_a_plan_of_then_sent_for_a_version_before_is_read_in_the_draft_s_form(tm
     """The Builder shows a version before as it is until its first edit: its stop changed there sends the plan of then
     (Momentum v6's structure entry); the draft, on its units' closes, reads it as its configuration entered at the
     confirmation, the stop as chosen — never a refusal."""
-    from openinterests.research.strategies import momentum
+    from openinterests.ideas.strategies import momentum
     store.seed(tmp_path)
     e = ed.Editor(tmp_path)
     d = e.edit(momentum.ID, {"op": "result", "kind": "plan:composed", "composition": {
@@ -318,7 +318,7 @@ def test_a_rule_s_name_and_its_unit_are_written_once_for_the_builder():
     """One name per rule and one unit per criterion, from Python (`words.rule_name`, `configuration.unit`): the
     Builder's cards read them — a divergence's unit included (it was blank: its unit is its `timeframe`)."""
     from openinterests.app import builder_page
-    from openinterests.research.strategies import words
+    from openinterests.ideas.strategies import words
     d = route_b()
     d["selection"]["criteria"].append({"element": "divergence", "comparison": "bullish", "values": [], "role": "context",
                                        "params": {"indicator": "rsi", "pivot": "2", "timeframe": "4h"}})
@@ -331,7 +331,7 @@ def test_a_rule_s_name_and_its_unit_are_written_once_for_the_builder():
 
 def test_enter_carries_a_limit_s_rule_or_at_once_its_absence(tmp_path):
     """M3, lot P4: the Entry sheet's second decision — at once (the attribute's absence) or a limit at its rule."""
-    from openinterests.research.strategies import configuration
+    from openinterests.ideas.strategies import configuration
     e = ed.Editor(tmp_path)
     saved(tmp_path)
     order = {"kind": "limit", "price": "breakout_level"}

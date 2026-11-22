@@ -42,12 +42,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.machine.execution import (STOP, ExecutionRefusal, TransportUnavailable,  # noqa: E402
-                                                      client_id)
-from openinterests.research.machine.l4.approved_order import (GROUPING, GTC, _grouped,  # noqa: E402
-                                                              _grouped_answer)
-from openinterests.research.machine.wiring import Wiring  # noqa: E402
-from openinterests.research.momentum_breakout import network  # noqa: E402
+# noqa: E402
+from openinterests.execution.execution import STOP, ExecutionRefusal, TransportUnavailable, client_id
+# noqa: E402
+from openinterests.execution.l4.approved_order import GROUPING, GTC, _grouped, _grouped_answer
+from openinterests.execution.wiring import Wiring  # noqa: E402
+from openinterests.execution import network  # noqa: E402
 
 NAME = "prepared-entry-measure"
 #: FAR FROM THE PRICE: at least 20 % from the mid read before the placing — a margin against a fill, not a guarantee

@@ -14,8 +14,8 @@ H4 = 4 * H
 def _target(order) -> dict:
     """The wait's Target as the engine writes it — B's from its cap 3.535 on the 3.50 level's grid, C's from its
     limit (`composer.at_limit`) — never a figure written by hand."""
-    from openinterests.research.momentum_breakout import plans
-    from openinterests.research.strategies import composer
+    from openinterests.ideas import plans
+    from openinterests.ideas.strategies import composer
     two = {"price": "0", "kind": "2 R"}
     if order is not None:
         return composer.at_limit("long", order["price"], "3.18", two, 0)
@@ -23,7 +23,7 @@ def _target(order) -> dict:
 
 
 def wait_of(r, coin, cfg, *, now_ms, order=None):
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     r = {k: v for k, v in r.items() if k != "order"}                     # a wait's order is its own: B none, C its limit
     w = dict(r, id=f"{r['strategy']['id']}--{coin}-{cfg}-w", instrument=coin, status="waiting",
              entry=dict(r["entry"], reference_price="3.50", worst_entry="3.535"),
@@ -46,8 +46,8 @@ def wait_of(r, coin, cfg, *, now_ms, order=None):
 
 
 def scene(tmp_path):
-    from openinterests.research import recommendations as recs
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.ideas import recommendations as recs
+    from openinterests.market import chart
     from tests.test_parcours_common import Path_, _capture
     s = Path_(tmp_path)
     sc, book = s.tn.sc, s.tn.book
@@ -84,7 +84,7 @@ def scene(tmp_path):
 
 def _telegram_at_approve(s) -> tuple:
     """The card first sent (the responder's initial screen) and the confirmation it became."""
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     r = s.tn.sc.service.repondeur
     lines = [l for l in registry.read(s.tn.sc.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
     [confirm] = [m["text"] for m in s.tn.sc.double.envoyes.values() if "Confirm #" in m["text"]]
@@ -100,7 +100,7 @@ def _decide(s, d, rec_id, out, name):
 
 def journeys(tmp_path) -> dict:
     """Every Telegram text of the three journeys, by state."""
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     s, a, b, c = scene(tmp_path / "abc")
     sc, out = s.tn.sc, {}
     s.propose()

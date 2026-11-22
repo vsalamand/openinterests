@@ -12,9 +12,9 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.machine.execution import UNDETERMINED
-from openinterests.research.machine.l4 import registry
-from openinterests.research.momentum_breakout import trader as T
+from openinterests.execution.execution import UNDETERMINED
+from openinterests.execution.l4 import registry
+from openinterests.execution import trader as T
 from openinterests.app import web_decide as W
 from tests.momentum_v3_example import PID
 import pytest

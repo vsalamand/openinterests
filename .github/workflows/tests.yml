@@ -77,11 +77,11 @@ jobs:
           # réel ») : une PR paie les seuls tests lourds dont elle touche le code ; toute la liste sur un relancement à
           # la main, ou quand la PR touche ce qui les règle tous (conftest, pyproject, workflows). La nuit les joue tous.
           ALL='^(tests/conftest\.py|pyproject\.toml|\.github/workflows/)'
-          MUTATION='^(scripts/mutate_execution\.py|scripts/devbox/|src/openinterests/research/machine/|tests/test_mutation_)'
-          FACTS='^(scripts/machine/markets_facts\.py|src/openinterests/market/|src/openinterests/research/momentum_breakout/(candles|columns)\.py|tests/markets_facts_simulation\.py|tests/test_markets_facts_)'
+          MUTATION='^(scripts/mutate_execution\.py|scripts/devbox/|src/openinterests/execution/(l4/|(__init__|execution|flat_proven|hl_transport|identity_check|prelive|probe|probe_pilot|probe_port|probe_run|recovery|safety|transcript|wiring|withdrawal_policy)\.py)|tests/test_mutation_)'
+          FACTS='^(scripts/machine/markets_facts\.py|src/openinterests/market/|src/openinterests/app/columns\.py|tests/markets_facts_simulation\.py|tests/test_markets_facts_)'
           # le banc démarre le vrai serveur et sa connexion (`scripts/load/serve.py` : web_decide, siwe, routes, serve_local ;
           # revue du 2026-11-21) ; les pages et leur style restent hors de ce périmètre
-          LOAD='^(scripts/load/|scripts/wallet/serve_local\.py|src/openinterests/orders/|src/openinterests/research/machine/l4/|src/openinterests/market/capture\.py|src/openinterests/app/web_decide\.py|src/openinterests/account/(siwe|routes)\.py|tests/test_load_charge\.py)'
+          LOAD='^(scripts/load/|scripts/wallet/serve_local\.py|src/openinterests/orders/|src/openinterests/execution/l4/|src/openinterests/market/capture\.py|src/openinterests/app/web_decide\.py|src/openinterests/account/(siwe|routes)\.py|tests/test_load_charge\.py)'
           EVERY=no
           if [ "${{ github.event_name }}" != "pull_request" ] || grep -qE "$ALL" /tmp/changed; then EVERY=yes; fi
           HEAVY=""

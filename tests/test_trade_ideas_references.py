@@ -9,7 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from openinterests.research import ideas
+from openinterests.ideas import trade_ideas as ideas
 from openinterests.app import strategy_pages as pages
 from tests.test_ideas_judge import C, _born
 from tests.test_ideas_judge import NOW as NOW_ISO

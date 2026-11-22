@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
+from openinterests.execution.l4.telegram_transport import TransportTelegram  # noqa: E402
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
 NAMES = ("OI_MOMENTUM_DIR", "OI_APPROVAL_DIR", "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT")
@@ -41,9 +41,9 @@ def _pages_now(environ, now_ms):
         return None
 
     def render():
-        from openinterests.research import recommendations_telegram as rt
+        from openinterests.notify import recommendations as rt
         from openinterests.app import pages as mp
-        from openinterests.research.strategies import trade_top, words
+        from openinterests.ideas.strategies import trade_top, words
         meta, ctxs = rt._testnet_reader()({"type": "metaAndAssetCtxs"})
         marks = {a["name"]: c["markPx"] for a, c in zip(meta["universe"], ctxs) if c.get("markPx")}
         mp.write_now(environ["OI_MOMENTUM_DIR"], site, now_ms=now_ms, approval_dir=environ["OI_APPROVAL_DIR"],
@@ -77,15 +77,15 @@ def main(environ=None, *, transport=None, clock=None, pictures=None) -> int:
         return 0
     #: THE NOTIFIER NAMES THE OPERATOR'S ACCOUNT, ITS FOLLOWS AND ITS PROFILE WITH IT (plan A2, lot L2; plan A4 §5)
     with account_files.acting(environ["OI_MOMENTUM_DIR"], operator):
-        from openinterests.research import recommendations_telegram as rt
-        from openinterests.research.momentum_breakout import chart
+        from openinterests.notify import recommendations as rt
+        from openinterests.market import chart
         now_ms = int((clock or time.time)() * 1000)
         transport = transport or TransportTelegram()
         #: THE TRADE IDEAS' RECAPS FIRST (Trade Ideas mandate §5.6): their own « notified » trace, never twice; a failure is
         #: said and never stops the recommendations' run
-        from openinterests.research import ideas
+        from openinterests.ideas import trade_ideas as ideas
         try:
-            from openinterests.research.momentum_breakout import network
+            from openinterests.execution import network
             from openinterests.app import pages
             #: ONLY WHAT THE ORDER'S NETWORK TRADES (independent review, UX-I2): on Testnet its listing; unread, every idea
             traded = pages._testnet_listing(environ["OI_MOMENTUM_DIR"], now_ms) if network.shown() else None

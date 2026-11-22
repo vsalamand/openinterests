@@ -821,7 +821,7 @@ def test_the_new_splitter_is_the_old_one_when_every_file_fits(cas):
 # -- 2. les trois tailles réelles du lot bloqué -------------------------------
 
 @pytest.mark.parametrize("nom,cible", [
-    ("src/openinterests/research/machine/transcript.py", 27_000),
+    ("src/openinterests/execution/transcript.py", 27_000),
     ("tests/test_transcript.py", 31_000),
     ("docs/machine/MUTATION-EXECUTION.json", 68_000),
 ])

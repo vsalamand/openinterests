@@ -7,7 +7,7 @@
 When the trader stopped answering (a reboot of the VPS takes its key away),
 it reads the Testnet account publicly and records once, in the incident
 register, what is held and whether a stop protects it; once more when the
-trader runs again (`momentum_breakout/watch.py`). Since 2026-11-03, on Testnet,
+trader runs again (`execution/watch.py`). Since 2026-11-03, on Testnet,
 nothing is sent to Telegram (manual trade mandate §0septies.6); on Mainnet, as before. It refuses to run next to
 anything that names a key. `--dry-run` prints instead. Exit 2 when refused.
 """
@@ -23,9 +23,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.machine.l4.service import testnet_reader  # noqa: E402
-from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
-from openinterests.research.momentum_breakout import watch  # noqa: E402
+from openinterests.execution.l4.service import testnet_reader  # noqa: E402
+from openinterests.execution.l4.telegram_transport import TransportTelegram  # noqa: E402
+from openinterests.execution import watch  # noqa: E402
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
 NAMES = ("OI_MOMENTUM_DIR",)

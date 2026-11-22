@@ -38,9 +38,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from openinterests.research.machine import transcript as T           # noqa: E402
-from openinterests.research.machine.execution import \
-    ExecutionRefusal                                                 # noqa: E402
+from openinterests.execution import transcript as T  # noqa: E402
+from openinterests.execution.execution import ExecutionRefusal  # noqa: E402
 
 #: Les sept événements de la table 3.2, et leur PROVENANCE. Deux copies qui
 #: divergent se voient : celle-ci est comparée à celle du code.
@@ -117,7 +116,7 @@ def test_the_two_public_readings_pass_despite_a_broken_witness():
     témoin en refus de savoir dans quel mode on se trouve. Et elles ne sont
     PAS signées : un `no_answer` sur l'une d'elles n'est pas une rupture.
     """
-    from openinterests.research.machine import recovery as REC
+    from openinterests.execution import recovery as REC
     assert "userAbstraction" in T.REDUCING and "userRole" in T.REDUCING
     assert "userAbstraction" not in REC.SIGNED, \
         "une lecture de mode comptée comme verbe signé ferait passer son " \
@@ -296,7 +295,7 @@ class Broken:
         self.written += 1
         if self.written > self.after:
             raise OSError("plus de place")
-        from openinterests.research.machine.execution import write_durably
+        from openinterests.execution.execution import write_durably
         write_durably(path, text, append=append)
 
 

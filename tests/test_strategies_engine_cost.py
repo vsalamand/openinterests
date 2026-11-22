@@ -10,7 +10,7 @@ from contextlib import nullcontext
 from decimal import Decimal as D
 
 from openinterests.market import capture
-from openinterests.research.strategies import engine, preview, store
+from openinterests.ideas.strategies import engine, preview, store
 from tests.momentum_register import in_service
 from tests.test_strategies_preview import CTX, NOW, contexts, read
 from tests.profile_scene import allocated_at as _allocated_at

@@ -12,7 +12,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, facts
+from openinterests.market import chart
+from openinterests.ideas import facts
 from openinterests.app import market_page as market, ui
 
 CASES = [(999_949, "999.9K"), (999_950, "1.0M"), (999_999, "1.0M"), (999_949_999, "999.9M"),
@@ -67,12 +68,12 @@ CHIPS = [(999_950, "$1M"), (999_949, "$999.9K"), (5_000_000, "$5M"), (1_500_000_
 
 @pytest.mark.parametrize("x, want", CHIPS)
 def test_a_typed_amount_on_a_chip_chooses_its_unit_after_rounding(x, want):
-    from openinterests.research.momentum_breakout import markets_filters as mf
+    from openinterests.app import markets_filters as mf
     assert mf.money(str(x)) == want
 
 
 def test_the_chip_scripts_choose_their_unit_after_rounding():
-    from openinterests.research.momentum_breakout import columns, markets_filters as mf
+    from openinterests.app import columns, markets_filters as mf
     for script in (columns.SCRIPT, mf.SCRIPT):
         src = "function num(t){return t==null?null:+t;};" + (_fn(script, "trim") + ";" if "function trim(" in script else "") \
             + _fn(script, "money")

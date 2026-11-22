@@ -49,7 +49,7 @@ def _cloid() -> str:
 
 def _px(x: D, sz_decimals: int, *, up: bool) -> D:
     """A price Hyperliquid accepts: five significant figures, at most 6 − szDecimals decimals (perps)."""
-    from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+    from openinterests.execution.l4.intention import BUY, SELL, representable_price
     return D(str(representable_price(float(x), side=SELL if up else BUY, sz_decimals=sz_decimals, ecart=D(0))))
 
 
@@ -215,7 +215,7 @@ def main(argv=None) -> int:
         return 2
     #: THROUGH THE WIRING, THE ONE FRONTIER TO THE EXCHANGE (tests/test_wiring_frontier.py): its signer passes the
     #: trial's Cloid objects as they are; the account from its own environment
-    from openinterests.research.machine.wiring import Wiring
+    from openinterests.execution.wiring import Wiring
     wiring = Wiring(network=NETWORK)
     account = wiring.account or ""
     if not account:

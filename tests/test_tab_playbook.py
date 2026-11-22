@@ -76,7 +76,7 @@ def test_a_risk_profile_to_set_dots_the_chip_and_risk_never_on_a_guess():
 
 
 def test_no_account_read_no_chip_and_mainnet_names_no_network(monkeypatch):
-    from openinterests.research.momentum_breakout import network as net
+    from openinterests.execution import network as net
     assert "achip" not in ui.shell("Markets", "Markets", "", network="Testnet")
     monkeypatch.setattr(net, "shown", lambda: None)                  # Mainnet: no network is ever named
     with ui.account(ADDR, 3):

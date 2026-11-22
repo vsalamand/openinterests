@@ -17,7 +17,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
+from openinterests.ideas import recommendations as recs
 from openinterests.app import market_page as market, trades, ui
 from openinterests.orders import quotes
 from tests.test_momentum_ui import AAVE, before_the_trade, rows
@@ -82,7 +82,7 @@ def test_positions_lists_a_recommendation_s_position_on_the_page_rendered_every_
     s.tn.cycle(dt=2)
     s.tn.cycle(dt=11)
     assert any(e["kind"] == "filled" for e in recs.events_of(s.tn.sc.root, r["id"]))
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     columns.save_view(s.tn.sc.root, "overview")              # a view that ranks every market (Explore opens a new profile)
     files = s.site()
     assert re.findall(r'data-coin="([^"]+)" data-kind="held"', files["portfolio/index.html"]) == ["COINB"]
@@ -98,7 +98,7 @@ def test_positions_lists_a_recommendation_s_position_on_the_page_rendered_every_
 # -- 3. Long and short at a glance ---------------------------------------------------------------------------
 
 def test_the_trade_block_names_the_side_in_its_colour_and_no_leverage_before_approve():
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     f = short_plan()
     n = tg.numbers(f, price=None)
     block = market.plan_block(f, n=n, grey=False)
@@ -203,7 +203,7 @@ def test_the_telegram_confirmation_names_the_side_and_the_quote_s_leverage(tmp_p
 
 
 def test_the_short_confirmation_names_the_side_and_the_quote_s_leverage(tmp_path, sdk_types):
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     from tests.test_recommendations_trader import ShortTN
     s = ShortTN(tmp_path)
     s.tap("o", s.proposal()["message_id"])

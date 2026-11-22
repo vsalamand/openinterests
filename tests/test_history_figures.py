@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import history_figures as hf
+from openinterests.app import history_figures as hf
 
 REAL = json.loads((Path(__file__).parent / "fixtures" / "portfolio" / "testnet-2026-11-09.json").read_text())
 PORTFOLIO = {"periods": dict(REAL["portfolio"]), "at_ms": REAL["now"], "fresh": True}

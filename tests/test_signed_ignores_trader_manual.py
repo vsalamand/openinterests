@@ -13,7 +13,8 @@ import json
 import pytest
 
 from openinterests.account import request as R
-from openinterests.research import manual, recommendations as recs
+from openinterests.orders import manual
+from openinterests.ideas import recommendations as recs
 from openinterests.account import files as af
 from openinterests.app import web_decide as W
 from tests.test_account_routes import POST, A, _call, desk_scene, sdk_types  # noqa: F401

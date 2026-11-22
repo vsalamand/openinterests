@@ -23,11 +23,13 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.momentum_breakout import chart, margin as mg, telegram as tg
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
+from openinterests.market import chart
+from openinterests.execution import margin as mg
+from openinterests.notify import momentum_texts as tg
 from openinterests.app import ui
-from openinterests.research.strategies import trade_top
+from openinterests.ideas.strategies import trade_top
 from tests.conftest import SCENE_ACCOUNT
 
 DATA = json.loads((Path(__file__).parent / "fixtures" / "grouped_validation_2026-10-15.json").read_text())
@@ -120,7 +122,7 @@ def test_no_status_line_opens_on_a_separator_on_a_phone(browser):
     """kPEPE #4 at 400 px: « Not takeable · testnet refuses this order now: one trade per market · #100 open on
     kPEPE » filled two lines, the second opening on a lone « · ». Since 2026-10-16 the reason is said under Approve
     trade (Vincent): the header keeps the timing — its line never opens on a separator either."""
-    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.app import trade_view
     status = trade_view.decide_status(fiche("kPEPE"), own=None, now_ms=NOW)
     page = browser.new_page(viewport={"width": 400, "height": 400})
     page.set_content(f'<style>body{{margin:0;padding:0 16px;background:#000;color:#fff;font:14px sans-serif}}'
@@ -208,7 +210,7 @@ def _card(coin, plan, price):
 
 
 def _page(f, price):
-    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.app import trade_view
     n = tg.numbers(f, price=(price, NOW))
     page = trade_view.decide_card(f, n, base=D(500), price=price)
     rr = D(re.search(r"<span>RR</span><b[^>]*>(\d+\.\d)</b>", page).group(1))
@@ -241,7 +243,7 @@ def test_the_list_s_rr_is_at_the_price_read_when_it_is_sent(tmp_path):
     Testnet's for a Testnet order (PAXG), Mainnet's for a recommendation (xyz:CL) —: at that price, the list, the card
     and the page give one RR. A list keeps the RR it was sent with when it is edited later."""
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution import trader
     from tests.l4_telegram_double import TelegramDouble
     plans = {c: _plan(tmp_path, c) for c in ("PAXG", "xyz:CL")}
     d = tmp_path / "recommendations"
@@ -283,7 +285,7 @@ def test_before_the_fill_the_card_s_entry_is_the_planned_limit(tmp_path, coin, p
     """Vincent, 2026-10-15: before the fill, « Entry ≤ » (long) / « Entry ≥ » (short) is the LIMIT, never the price
     now — kPEPE's page read « ≤ $0.003925 », its Testnet price, its limit being 0.004059. The RR and the size stay at
     the price now."""
-    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.app import trade_view
     _plan_, f = _plan(tmp_path, coin)
     html = trade_view.decide_card(f, tg.numbers(f, price=(price, NOW)), base=D(500), price=price)
     assert _entry(html) == limit and 'data-q="entry"' in html.split("<span>Entry</span>")[1].split("</div>")[0]
@@ -299,7 +301,7 @@ def test_a_quote_in_progress_puts_all_its_figures_on_the_trade_card(browser, tmp
     (`Desk._quote_view`) — every figure of the card is the quote's, and its risk is |entry − stop| × size."""
     from types import SimpleNamespace
     from openinterests.orders import quotes
-    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.app import trade_view
     from openinterests.app import ui, web_decide
     plan, f = _plan(tmp_path, coin)
     q, why = quotes.quote(plan, book=price, sz_decimals=sz, limit_px=plan["entry_window"]["max_price"], free="1000",
@@ -336,7 +338,7 @@ def test_a_quote_in_progress_puts_all_its_figures_on_the_trade_card(browser, tmp
 
 
 def test_after_the_fill_the_entry_is_the_executed_price():
-    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.app import trade_view
     from openinterests.app import web
     from tests.test_trade_page_signal import io
     for direction, fill in (("short", "0.16"), ("long", "0.16")):

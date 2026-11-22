@@ -18,7 +18,7 @@ import re
 import pytest
 
 from openinterests.app import asset_page
-from openinterests.research.momentum_breakout import idea_card
+from openinterests.app import idea_card
 from tests.test_asset_page import Served, scene
 from tests.test_ideas_asset import ROW, _idea
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -85,7 +85,7 @@ def test_the_position_s_figures_break_where_they_read_never_inside_one(tmp_path,
 @pytest.mark.journey
 def test_a_phone_s_chart_legend_keeps_the_close_and_its_change(tmp_path, sdk_types, browser):
     from decimal import Decimal as D
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     from tests.test_asset_page import H4_MS
     s = scene(tmp_path)
     t = s.now_ms() // H4_MS * H4_MS
@@ -117,7 +117,7 @@ UNDER_THE_LEGEND = """() => { var c = window.oiCharts[0], el = document.getEleme
 @pytest.mark.render
 @pytest.mark.journey
 def test_no_price_line_runs_through_the_chart_s_legend(tmp_path, sdk_types, browser):
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     from tests.test_asset_page import H4_MS
     s = scene(tmp_path)
     t = s.now_ms() // H4_MS * H4_MS

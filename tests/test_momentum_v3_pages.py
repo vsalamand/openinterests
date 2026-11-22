@@ -7,7 +7,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from openinterests.app import pages
-from openinterests.research.momentum_breakout import record
+from openinterests.orders import record
 from openinterests.specialists import momentum_admin as ma
 from tests.momentum_v3_example import v3_fiche
 from tests.test_momentum_admin import admin, form

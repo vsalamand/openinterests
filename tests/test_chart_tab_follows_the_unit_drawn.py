@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart
+from openinterests.market import chart
 from openinterests.app import market_page as market
 
 
@@ -17,7 +17,7 @@ def test_a_failed_read_leaves_the_tab_of_the_unit_drawn_selected():
     close = 1_790_000_000_000 // 14_400_000 * 14_400_000
     bars = [{"t": close - (60 - i) * 14_400_000, "o": "3.3", "h": "3.5", "l": "3.2", "c": str(3.3 + i / 400)}
             for i in range(60)]
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     from tests.test_recommendations_trader import a_rec
     f = recs.as_fiche(a_rec(close // 1000), now_ms=close)
     p = dict(chart.payload(f, bars, mode="pre", until_ms=close), open_tf="1h", net="main")

@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import lifecycle as LC
-from openinterests.research.machine.l4 import local_issue as LI
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import lifecycle as LC
+from openinterests.execution.l4 import local_issue as LI
 from tests.test_l4_consumable import _chemins, _ecrire_intentions
 from tests.test_l4_restart_expiry import (CLOID, ID, _consommee,
                                           _ecrire_journal, _en_vol, _fin,

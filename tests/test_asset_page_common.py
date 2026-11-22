@@ -107,7 +107,7 @@ def test_a_visitor_s_markets_column_is_served_at_the_product_s_setting_and_holds
 def test_a_visitor_s_markets_column_reads_testnet_s_listing_through_the_pages_shared_reads(served, monkeypatch):
     """Codex adversarial review of befc375f: open to anyone, the column read Testnet's listing at each request, outside
     the pages' shared reads — five requests, one read of the listing."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     s = served
     svc = s.desk.service
     monkeypatch.setattr(network, "shown", lambda *_a, **_k: "Testnet")

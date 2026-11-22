@@ -146,7 +146,7 @@ def test_the_former_playbook_leads_to_the_followed_library_under_the_watchlist()
 def test_the_section_s_tab_and_its_pages_link_under_the_watchlist():
     """The top bar's tab, Ideas · Library, and the editor's pages: their addresses are the watchlist's."""
     from openinterests.app import pages, ui
-    from openinterests.research.strategies import library
+    from openinterests.ideas.strategies import library
     from openinterests.app import playbook
     assert dict(ui.TABS)["Watchlist"] == "watchlist/"
     assert library.HREF == "watchlist/library/" and playbook.COMMON == ("watchlist/", "watchlist/library/")

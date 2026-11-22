@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import engine, momentum, store
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import engine, momentum, store
 from tests.test_strategies_engine import T, copy_of_momentum, root  # noqa: F401 — the fixture
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
 

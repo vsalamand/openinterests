@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research import ideas
+from openinterests.ideas import trade_ideas as ideas
 from tests.test_ideas_judge import C, PREVIEW, _preview_root
 
 H = 3_600_000
@@ -67,7 +67,7 @@ def test_the_pass_records_how_it_judged_each_close_and_by_which_version(tmp_path
 
 
 def test_the_check_of_a_saved_strategy_says_its_produced_ideas_its_version_and_whether_active(tmp_path, monkeypatch):
-    from openinterests.research.strategies import starting, store
+    from openinterests.ideas.strategies import starting, store
     _preview_root(tmp_path, monkeypatch, C + 20 * 60_000)
     starting.install(tmp_path, now="2026-11-12T12:00:00.000Z")
     out = ideas.check(tmp_path, {"fields": PREVIEW, "id": "spot-bid-breakout"}, now_ms=C + 20 * 60_000)
@@ -80,7 +80,7 @@ def test_the_check_of_a_saved_strategy_says_its_produced_ideas_its_version_and_w
 def test_a_check_is_never_published_and_lends_no_one_s_production_to_a_draft(tmp_path, monkeypatch):
     """Plan A6, lot 4 (mandate §4.4, « Un aperçu n'est jamais publié »): a Check writes nothing to the ideas' book — its
     ideas go to its author's answer alone —, and an id never saved gets no production, whoever's strategy it names."""
-    from openinterests.research.strategies import starting
+    from openinterests.ideas.strategies import starting
     _preview_root(tmp_path, monkeypatch, C + 20 * 60_000)
     starting.install(tmp_path, now="2026-11-12T12:00:00.000Z")
     book = tmp_path / ideas.DIR / ideas.FILE
@@ -105,7 +105,8 @@ def test_the_builder_s_check_answers_long_after_the_close_and_never_lends_the_dr
     import json
     import re
     from openinterests.app import ui
-    from openinterests.research.strategies import builder_simple, starting
+    from openinterests.ideas.strategies import builder_simple
+    from openinterests.ideas.strategies import starting
     at = C + 200 * 60_000
     _preview_root(tmp_path, monkeypatch, at)
     starting.install(tmp_path, now="2026-11-12T12:00:00.000Z")
@@ -173,7 +174,7 @@ def test_a_book_written_before_the_record_falls_back_on_the_close_s_ideas(tmp_pa
 
 def test_the_trigger_step_counts_the_trigger_alone(tmp_path, monkeypatch):
     """Finding 6: a close past the level whose plan the judge refuses is a trigger, never « no trigger »."""
-    from openinterests.research import ideas as I
+    from openinterests.ideas import trade_ideas as I
     _preview_root(tmp_path, monkeypatch, C + 20 * 60_000)
     monkeypatch.setattr(I, "plan_of", lambda *a, **k: "stop not under the entry bound")
     out = I.diagnose(tmp_path, PREVIEW, now_ms=C + 20 * 60_000)

@@ -1,6 +1,6 @@
 """AN ORDER'S SIZE AND PRICES — the size rule and every representable price an order is sent at (beta Mainnet mandate
 rev. 3, §10.3 step 4: « les tailles et prix y viennent de `testnet.py` »; moved without a change from
-`research/momentum_breakout/testnet.py`, whose texts and results stay there).
+`execution/testnet.py`, whose texts and results stay there).
 
 THE SIZE: the profile's risk AT THE ORDER'S LIMIT — `risk / (limit − stop)`, rounded down to the contract's size step,
 worth at most the allocated capital (Profile › Capital and risk). A fill lower in the zone risks less; the order can
@@ -9,14 +9,14 @@ never risk more.
 THE PRICES: the plan's limit, its Target and its stop, each representable on the contract and rounded on the side that
 never gives the order a worse price than the plan allows; the entry's IOC limit a little beyond the book read.
 
-Pure: no network, no clock, no key. `research/momentum_breakout/trader.py` reads, sends and writes.
+Pure: no network, no clock, no key. `execution/trader.py` reads, sends and writes.
 """
 from __future__ import annotations
 
 from decimal import ROUND_FLOOR, Decimal
 
-from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
-from openinterests.research.paper.model import fmt_cash
+from openinterests.execution.l4.intention import BUY, SELL, representable_price
+from openinterests.simulation.model import fmt_cash
 
 D = Decimal
 #: HYPERLIQUID'S MINIMUM ORDER VALUE (documented, class A): an order worth

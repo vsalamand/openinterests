@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from openinterests.research import recaps
+from openinterests.ideas import recaps
 from tests.test_recommendations_telegram import ETH, SOL, Scene, a_short
 from tests.account_scene import mine
 
@@ -92,7 +92,7 @@ def test_never_expired_never_empty(tmp_path):
 
 def test_only_what_the_trade_page_lets_decide(tmp_path):
     """A market whose page says « stale data » (its candles kept before the last 4h close) waits for the next slot."""
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     s = Scene(tmp_path, SOL, ETH, scan=False)
     prefs(s, at("12:00"), times=["17:30", "18:30"])
     old = at("17:30") * 1000 // (4 * H) * (4 * H) - 4 * H
@@ -249,7 +249,7 @@ def test_a_recap_carries_watching_s_changes_since_the_previous_recap(tmp_path):
 
 def _armed(root, close, coin, strategy, what="armed"):
     """A Watching change, through the arming log's own writer."""
-    from openinterests.research.strategies import armed
+    from openinterests.ideas.strategies import armed
     armed._note(root, [{"close_ms": _ms_of(close),
                         "close": close, "strategy": strategy, "version": 1, "coin": coin, "configuration": "c",
                         "event": what}])

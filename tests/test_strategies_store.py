@@ -7,8 +7,8 @@ import copy
 
 import pytest
 
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import momentum, store
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import momentum, store
 from tests.momentum_register import in_service
 
 NOW = "2026-10-08T09:00:00.000Z"

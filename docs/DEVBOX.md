@@ -141,6 +141,31 @@ PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py \
 `/tmp` y est en mémoire : sur le disque réseau, la campagne attendait ses
 écritures et tournait douze fois plus lentement.
 
+**Valider l'outil et chiffrer la campagne avant de la payer** (Vincent,
+2026-11-22) : un essai court, réparti sur les fichiers mutés des deux portées,
+rend le classement (tuées, erreurs, survivantes) et la durée projetée de la
+campagne complète (`projection` du rapport) ; il ne publie jamais l'officiel.
+
+```
+PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py \
+  --workers 6 --per-scope 6 --out /root/ESSAI.json
+```
+
+Trois issues par mutation : **tuée** (un test échoue), **erreur** (rien
+n'échoue, des tests ne s'installent pas — une mutation qui casse un import,
+ou l'outil), **survivante**. Cinq erreurs de suite dans des fichiers
+différents arrêtent la campagne, indéterminée (une panne d'outil) ; une
+erreur n'est jamais reprise d'un journal. Les socles des six arbres tournent
+côte à côte. La commande `campagne` pose `ulimit -n 65536` (le 2026-11-22,
+la limite de 1 024 du système a fait tomber la suite de référence).
+
+**La clé SSH** de la machine (`~/.ssh/openinterests_dev`) a une phrase
+secrète : après un redémarrage du Mac, l'agent est vide et `provision`
+échoue en « jamais joignable » alors que le serveur accepte la clé. Vincent
+la recharge (`ssh-add --apple-use-keychain ~/.ssh/openinterests_dev`), ou,
+avec son accord, une clé éphémère sans phrase est posée par l'étiquette
+Scaleway `AUTHORIZED_KEY=` et effacée avec la machine.
+
 ## Charge simulée
 
 *Usage nouveau de la même machine, dans la même enveloppe (amendement 3.3
@@ -182,6 +207,24 @@ python3 scripts/load/bench.py prepare --snapshot snapshot.tar --envs a,b --accou
 python3 scripts/load/bench.py run --minutes 65 --out /root/n0.json   # couvre :02 et :20, sinon invalide
 python3 scripts/load/bench.py clean
 ```
+
+**La charge à 30 comptes** (`scripts/load/charge.py`, mandat §11.3.4) tourne
+avec `/root/venv-charge` (SDK épinglé et test runner, créé par `provision`),
+dans une tranche d'un cœur à la mémoire du VPS moins ce que la charge ne
+rejoue pas (`bench.py vps-footprint`, lecture seule) :
+
+```
+systemctl set-property --runtime oiload.slice AllowedCPUs=0 MemoryMax=<octets> MemorySwapMax=0
+PYTHONPATH=src /root/venv-charge/bin/python scripts/load/charge.py --out /root/CHARGE --accounts 30 \
+  --crypto real --sidecars --disk-mb 256 --cap-after open \
+  --wrap "systemd-run --quiet --scope --slice=oiload.slice"
+```
+
+`--cap-after open` mesure les sorties sur des positions ouvertes ; le défaut
+(`onboard`) applique le plafond dès la connexion et n'ouvre aucune position
+(2026-11-22 : un 95e centile « vert » mesuré sur des refus). Rapatrier tout
+le dossier de sortie **avant** de supprimer la machine, `service.log` compris
+(il est sur l'image disque de `--disk-mb`).
 
 `prepare --offset-b <minutes>` décale les passes horaires de la seconde copie
 (la passe des faits, le moteur) sur le banc seulement, pour mesurer les

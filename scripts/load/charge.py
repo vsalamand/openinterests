@@ -795,6 +795,13 @@ def main(argv=None) -> int:
     finally:
         r.stop_all()
         if mounted:
+            #: THE SERVICE'S OWN LOGS, KEPT BEFORE THEIR DISK GOES (2026-11-22, dev box: `service.log` stayed on the
+            #: image and went with the machine — four « Not placed » entries could not be read back)
+            for kept in sorted(Path(mounted).glob("*.log")):
+                try:
+                    shutil.copy2(kept, r.out / f"kept-{kept.name}")
+                except OSError as exc:
+                    log("kept", f"{kept.name}: {exc}")
             subprocess.run(["hdiutil", "detach", str(mounted), "-force"] if sys.platform == "darwin" else
                            ["umount", "-l", str(mounted)], capture_output=True)
     return 0

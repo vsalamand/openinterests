@@ -6,7 +6,7 @@ import copy
 
 import pytest
 
-from openinterests.research.strategies import document as doc
+from openinterests.ideas.strategies import document as doc
 
 
 def crit(element, comparison, *values, **params):

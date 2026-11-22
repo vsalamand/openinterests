@@ -45,8 +45,8 @@ THE RULES (contract MVP 1, §Simulation)
 """
 from __future__ import annotations
 
-from openinterests.research.paper.model import (ENTRY_SLIP, HOUR_S, LONG, RISK_USD, RULE, STOP, STOP_PCT, STOP_SLIP,
-                                                TARGET, TIME, D, floor_hour, px, r_of, size, usd, utc_day)
+from openinterests.simulation.model import (ENTRY_SLIP, HOUR_S, LONG, RISK_USD, RULE, STOP, STOP_PCT, STOP_SLIP,
+                                            TARGET, TIME, D, floor_hour, px, r_of, size, usd, utc_day)
 
 
 def _s(value):

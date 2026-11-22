@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart
+from openinterests.market import chart
 
 PLANS = json.loads((Path(__file__).parent / "fixtures" / "momentum" / "abc_letters.json").read_text())
 

@@ -20,10 +20,12 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import follow_service as fs
+from openinterests.ideas import follow_service as fs
 from openinterests.app import market_page as market, trades
-from openinterests.research.momentum_breakout import notify, record, testnet
-from openinterests.research.paper.model import signal_number
+from openinterests.notify import momentum as notify
+from openinterests.orders import record
+from openinterests.execution import testnet
+from openinterests.simulation.model import signal_number
 from tests.momentum_v3_example import PID
 from tests.test_momentum_close_position import ask_close, closes, until_closed
 from tests.test_momentum_testnet_trader import Crash, opened

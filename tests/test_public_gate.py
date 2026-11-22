@@ -62,7 +62,7 @@ def test_the_gate_changes_the_two_origins_only_and_holds_no_secret():
 
 def test_the_pages_that_sign_frame_the_public_signer_and_the_signer_is_framed_by_the_public_app():
     from openinterests.orders import signer
-    from openinterests.research.momentum_breakout import policy
+    from openinterests.app import policy
     env = _merged()
     assert signer.origin(env) == SIGNER
     assert policy.strict("", SIGNER).endswith(f"frame-src 'self' {SIGNER}")

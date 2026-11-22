@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research import manual
-from openinterests.research import recommendations_telegram as rt
+from openinterests.orders import manual
+from openinterests.notify import recommendations as rt
 from openinterests.orders import quotes
 
 
@@ -36,7 +36,7 @@ class Manual:
 
     def confirm(self, m) -> tuple:
         """Approve then Confirm, the service's own paths: the proposal line and the quote confirmed."""
-        from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
+        from openinterests.execution.l4.approval_click import DECISION_APPROUVEE
         from tests.test_momentum_testnet_trader import ACCOUNT
         sc = self.tn.sc
         line = rt.propose_manual(sc.root, sc.approval, m, account=ACCOUNT, sz_decimals=2, now_ms=self.now_ms())

@@ -28,7 +28,7 @@ def said(desk_state) -> str:
 def test_the_whole_mainnet_journey_never_names_mainnet(tmp_path, sdk_types, monkeypatch):
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     from openinterests.app import pages as mpages, web
-    from openinterests.research.strategies import trade_top
+    from openinterests.ideas.strategies import trade_top
     from tests.test_parcours_common import Path_
     from tests.test_swing_move_stop import ask
     s = Path_(tmp_path)

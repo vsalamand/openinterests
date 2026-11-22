@@ -30,15 +30,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.machine.execution import (ExecutionRefusal,  # noqa: E402
-                                                      Executor, Journal)
-from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
-from openinterests.research.machine.wiring import Wiring  # noqa: E402
+# noqa: E402
+from openinterests.execution.execution import ExecutionRefusal, Executor, Journal
+from openinterests.execution.l4.telegram_transport import TransportTelegram  # noqa: E402
+from openinterests.execution.wiring import Wiring  # noqa: E402
 from openinterests.account import files as account_files  # noqa: E402
-from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
-from openinterests.research.momentum_breakout import network  # noqa: E402
-from openinterests.research.momentum_breakout import telegram as tg  # noqa: E402
-from openinterests.research.momentum_breakout import trader as T  # noqa: E402
+from openinterests.market import candles as cd  # noqa: E402
+from openinterests.execution import network  # noqa: E402
+from openinterests.notify import momentum_texts as tg  # noqa: E402
+from openinterests.execution import trader as T  # noqa: E402
 
 NAMES = ("OI_MOMENTUM_DIR", "OI_APPROVAL_DIR", "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT",
          "HL_ACCOUNT_ADDRESS")

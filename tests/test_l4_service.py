@@ -14,13 +14,13 @@ import threading
 import pytest
 
 from openinterests.notify.telegram import TelegramError
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import approval_click as AC
-from openinterests.research.machine.l4 import consumable
-from openinterests.research.machine.l4 import registry as R
-from openinterests.research.machine.l4 import service as S
-from openinterests.research.machine.l4.emission import Emetteur
-from openinterests.research.machine.l4.proposal import Proposer
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import approval_click as AC
+from openinterests.execution.l4 import consumable
+from openinterests.execution.l4 import registry as R
+from openinterests.execution.l4 import service as S
+from openinterests.execution.l4.emission import Emetteur
+from openinterests.execution.l4.proposal import Proposer
 from tests.l4_telegram_double import PanneTelegram, TelegramDouble
 from tests.test_l4_emission import (CHAT, FRONTIERE, JETON, NB, STRATEGIE,
                                     _fiche)
@@ -287,7 +287,7 @@ def test_an_answer_failure_after_publication_is_a_late_display(tmp_path, caplog)
 
 
 def test_a_broken_decision_writer_stops_the_service_with_a_failure(tmp_path, monkeypatch):
-    from openinterests.research.machine.l4 import recording
+    from openinterests.execution.l4 import recording
     scene = Scene(tmp_path)
     proposee = scene.proposer()
     scene.double.lots = [[scene.appui(AC.REFUSER, proposee)]]

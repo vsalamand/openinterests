@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import chart
+from openinterests.market import chart
 from openinterests.app import market_page as market
 from tests.test_trade_page_signal import NOW, io, zro
 

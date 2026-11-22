@@ -22,7 +22,7 @@ import fake  # noqa: E402
 import guard  # noqa: E402
 import snapshot  # noqa: E402
 import units  # noqa: E402
-from openinterests.research.momentum_breakout import candles  # noqa: E402
+from openinterests.market import candles  # noqa: E402
 
 H = 3_600_000
 T0 = 1_794_900_000_000 // H * H
@@ -284,7 +284,7 @@ def test_the_paper_journal_seed_folds_its_chain_once_and_writes_the_pilots_bytes
     line — its bytes hashed again; one line a minute in production, quadratic for the 157 728 lines the bench seeds
     (measured on #1377's main: 1 315 lines a second at 10 000, 154 at 50 000). The seed's writer chains the same lines
     to the same bytes from where the journal stands, the chain folded once."""
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     bodies = [{"event": "run", "t": 60 * i} if i % 2 == 0 else {"event": "checkpoint", "signals": 0} for i in range(300)]
     pilots = registry.Writer(tmp_path / "pilot" / "paper.jsonl")
     for b in bodies[:7]:

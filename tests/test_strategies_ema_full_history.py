@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import indicators
+from openinterests.ideas import indicators
 from openinterests.simulation.strategy_ema import ema
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import preview
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import preview
 
 H, H4, DAY = 3_600_000, ev.H4, ev.DAY
 DAY0 = 1_792_195_200_000                                   # 2026-10-17 00:00 UTC

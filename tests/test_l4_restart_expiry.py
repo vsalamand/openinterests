@@ -12,11 +12,11 @@ import hashlib
 
 import pytest
 
-from openinterests.research.machine import execution
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import expiry as EX
-from openinterests.research.machine.l4 import lifecycle as LC
-from openinterests.research.machine.l4 import registry as R
+from openinterests.execution import execution
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import expiry as EX
+from openinterests.execution.l4 import lifecycle as LC
+from openinterests.execution.l4 import registry as R
 from tests.test_l4_consumable import _chemins, _ecrire_intentions, _fiche
 
 ID, CLOID = "canary-1", "0x" + "d" * 32

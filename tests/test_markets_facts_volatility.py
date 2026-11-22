@@ -7,8 +7,8 @@ from __future__ import annotations
 import datetime as dt
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import chart
-from openinterests.research.momentum_breakout import indicators as ind
+from openinterests.market import chart
+from openinterests.ideas import indicators as ind
 from openinterests.market import daily_cache
 from openinterests.market import markets_facts as mf
 

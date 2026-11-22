@@ -146,7 +146,7 @@ def test_an_entry_s_leverage_and_protections_are_never_sent_once_a_position_is_h
         t.hl_.position, t.hl_.entry = D("1"), D("10.5")
         assert call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})[1]["wait"] > 0
         t.clock_.t += 27
-    from openinterests.research.momentum_breakout.testnet import ONE_PER_MARKET
+    from openinterests.execution.testnet import ONE_PER_MARKET
     status, out = call(t, RL.PREPARE_PATH, ENTER)[:2]
     assert (status, out) == (200, {"done": True, "say": f"{ONE_PER_MARKET} · a position is open on AVAX"})
     assert len(t.hl_.sent) == sent                          # nothing sent: no protection without a position of its own

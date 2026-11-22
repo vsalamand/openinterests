@@ -13,7 +13,7 @@ import re
 import pytest
 
 from openinterests.orders import budget as B
-from openinterests.research.momentum_breakout import candles as cd
+from openinterests.market import candles as cd
 from tests.test_asset_page import scene
 from tests.test_orders_desk import B as ACCOUNT, _as_b, _enabled, _signed_in
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

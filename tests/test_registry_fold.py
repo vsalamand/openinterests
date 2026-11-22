@@ -11,7 +11,7 @@ import tracemalloc
 
 import pytest
 
-from openinterests.research.machine.l4 import registry as R
+from openinterests.execution.l4 import registry as R
 
 
 def _journal(path, n, *, note="x" * 160):

@@ -12,13 +12,13 @@ import re
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
+from openinterests.execution.execution import ExecutionRefusal
 from openinterests.app import dashboard
 from openinterests.simulation import derive as dv
-from openinterests.research.paper import telegram_text as tt
-from openinterests.research.paper.model import CONFIRM_S, D, driver_path, local_time
-from openinterests.research.machine.l4 import registry
-from openinterests.research.paper.model import DRIVER_V1, driver
+from openinterests.simulation import telegram_text as tt
+from openinterests.simulation.model import CONFIRM_S, D, driver_path, local_time
+from openinterests.execution.l4 import registry
+from openinterests.simulation.model import DRIVER_V1, driver
 from tests.paper_scene import (Scene, closes_crash, closes_exit_rule,
                                closes_flip, closes_target, tick_of)
 

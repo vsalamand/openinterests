@@ -8,12 +8,11 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import (ExecutionRefusal,
-                                                     TransportUnavailable)
-from openinterests.research.machine.l4 import canary_entry as E
-from openinterests.research.machine.l4 import canary_exit as X
-from openinterests.research.machine.l4 import registry as R
-from openinterests.research.machine.l4 import canary_run as RUN
+from openinterests.execution.execution import ExecutionRefusal, TransportUnavailable
+from openinterests.execution.l4 import canary_entry as E
+from openinterests.execution.l4 import canary_exit as X
+from openinterests.execution.l4 import registry as R
+from openinterests.execution.l4 import canary_run as RUN
 from tests.test_l4_canary_envoi import Carnet0
 from tests.test_l4_canary_fins import Approbateur, _ouvert
 from tests.test_l4_canary_run import qualifie  # noqa: F401

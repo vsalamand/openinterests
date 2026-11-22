@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research import manual
-from openinterests.research import recommendations as recs
+from openinterests.orders import manual
+from openinterests.ideas import recommendations as recs
 from openinterests.orders import quotes
 
 

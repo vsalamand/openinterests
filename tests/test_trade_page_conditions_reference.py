@@ -9,10 +9,10 @@ import json
 import re
 from decimal import Decimal as D
 
-from openinterests.research import recommendations as recs
+from openinterests.ideas import recommendations as recs
 from openinterests.market import capture as cap
 from openinterests.app import market_page as market, ui
-from openinterests.research.strategies import trade_top
+from openinterests.ideas.strategies import trade_top
 from tests.test_parcours_common import pinned
 from tests.test_recommendations_surfaces import rec
 from tests.test_trade_page_signal import H4, NOW

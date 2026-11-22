@@ -19,7 +19,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401  (the SDK types t
 def desk(tn, mainnet="3.45"):
     """The approval service's desk — with the follow's heartbeat, as in
     production, so that Mainnet's price is known."""
-    from openinterests.research.momentum_breakout import record as rec
+    from openinterests.orders import record as rec
     rec.write_heartbeat(tn.sc.root, at_ms=tn.sc.t * 1000, connected=True, followed=1,
                         pid=__import__("os").getpid(), marks={"COINA": (mainnet, tn.sc.t * 1000 - 1000)})
     return tn.sc.service.web
@@ -176,7 +176,7 @@ def test_web_presses_and_telegram_presses_never_interleave(tmp_path, sdk_types):
 
 def _reopen(tn):
     from tests.test_momentum_testnet_trader import CAMPAIGN, _unblock
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     tn.write_go()
     _unblock()(journal_path=tn.p["journal"], candidate=tg.STRATEGY_ID, run=CAMPAIGN,
                why="GO Vincent (test)")
@@ -189,7 +189,7 @@ def test_a_contract_absent_from_testnet_says_so_even_while_the_campaign_is_close
     """CRV, 2026-10-05: proposed while the campaign was closed, its card said « the
     Testnet campaign is not open » — a passing reason — though CRV is not listed on
     Testnet at all, which no reopening changes. The lasting reason is said."""
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     tn = TN(tmp_path, go=False)                        # the campaign is closed
     del tn.book.marks["COINA"]                         # and COINA is not on Testnet
     tn.notify()
@@ -222,7 +222,7 @@ def test_a_builder_market_says_it_is_not_executed_and_why_testnet_would_refuse(t
                                                                               sdk_types):
     """BRENTOIL (« xyz: »), 2026-10-04: the reason now, and Testnet's own price."""
     import copy
-    from openinterests.research.momentum_breakout import record as rec
+    from openinterests.orders import record as rec
     tn = TN(tmp_path, go=False)
     tn.notify()
     f = rec.Store(tn.sc.root).load(PID)

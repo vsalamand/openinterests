@@ -56,7 +56,7 @@ PUBLIC = re.compile(r"oi\.css|oi\.js|oi-wallet\.js|lwc\.js|markets/index\.html|s
 #: ON EVERY RESPONSE, IN EVERY MODE (plan A5, lot L1, §4.3): no page of ours framed by another site — Strategies' sheet
 #: is a frame of our own origin —, no plug-in, no other base nor form target. The scripts' policy is only reported here:
 #: ENFORCED ON THE PAGES THAT SIGN (trading plan, lot L6) — the asset's page and Settings, by the desk that renders them
-#: (`momentum_breakout.policy`), their report-only one then left out
+#: (`app.policy`), their report-only one then left out
 FRAMING = (("Content-Security-Policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"),
            ("X-Frame-Options", "SAMEORIGIN"),
            ("Content-Security-Policy-Report-Only",

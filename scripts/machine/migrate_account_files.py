@@ -29,7 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.account import files as af  # noqa: E402
-from openinterests.research.momentum_breakout import network  # noqa: E402
+from openinterests.execution import network  # noqa: E402
 
 DEFAULT_ROOT = "/var/lib/openinterests/momentum-breakout"
 

@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from openinterests.research.momentum_breakout import network
+from openinterests.execution import network
 
 
 class Conn:

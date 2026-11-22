@@ -10,7 +10,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns, markets_filters as mf
+from openinterests.app import columns, markets_filters as mf
 from openinterests.app import ui
 
 from tests.test_markets_columns import BASES, CAP, FACTS, text
@@ -508,7 +508,7 @@ def test_an_asset_s_pane_open_past_fifteen_minutes_says_data_delayed_the_rest_un
     import socket
     import threading
     from openinterests.app import asset_page
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     site = tmp_path / "site"
     (site / "asset").mkdir(parents=True)
     for k, v in ui.assets().items():
@@ -591,7 +591,7 @@ def test_a_phone_keeps_one_column_through_the_minute_s_refresh_in_place(tmp_path
 
 def _asset_scene(tmp_path):
     from openinterests.app import asset_page
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     scene = Scene(tmp_path)
     (scene.site / "asset").mkdir()
     (scene.site / chart.LIBRARY_FILE).write_text(chart.library())

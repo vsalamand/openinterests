@@ -8,9 +8,9 @@ import json
 
 import pytest
 
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import momentum, store
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import momentum, store
 from openinterests.app import strategy_pages as pages
 
 T = "2026-10-10T08:00:00.000Z"
@@ -68,7 +68,7 @@ def test_the_list_reads_the_states_now_and_the_catalogue_says_them(tmp_path):
 
 
 def test_the_engine_names_a_recommendation_by_the_name_now(tmp_path):
-    from openinterests.research.strategies import engine
+    from openinterests.ideas.strategies import engine
     saved(tmp_path)
     store.rename(tmp_path, "fade", "New name")
     assert engine._name(tmp_path, store.load(tmp_path, "fade", 1)) == "New name"
@@ -77,7 +77,7 @@ def test_the_engine_names_a_recommendation_by_the_name_now(tmp_path):
 def test_the_cards_sent_state_is_never_read_as_a_recommendation(tmp_path):
     """Found 2026-10-10: `telegram-sent.json` sits beside the recommendations; the engine read it
     as one and its next pass failed on it."""
-    from openinterests.research.strategies import engine
+    from openinterests.ideas.strategies import engine
     d = tmp_path / "recommendations"
     d.mkdir()
     (d / "telegram-sent.json").write_text(json.dumps(["fade--AVAX-1"]))

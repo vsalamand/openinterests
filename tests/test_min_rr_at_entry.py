@@ -22,15 +22,15 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
+from openinterests.ideas import recommendations as recs
 from openinterests.orders import entry_rr, quotes
 from openinterests.app import ui
-from openinterests.research.momentum_breakout import telegram as tg
-from openinterests.research.momentum_breakout import testnet as tn
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import editor as ed
+from openinterests.notify import momentum_texts as tg
+from openinterests.execution import testnet as tn
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import editor as ed
 from openinterests.app import edit_page
-from openinterests.research.strategies import momentum, store, words
+from openinterests.ideas.strategies import momentum, store, words
 from tests.test_strategies_builder_v4 import page  # noqa: F401 — the Builder in a browser
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from tests.profile_scene import allocated_at as _allocated_at
@@ -204,7 +204,7 @@ def test_the_engine_writes_the_version_s_minimum_on_its_recommendation(tmp_path)
     copy_of_momentum(tmp_path, "with", mutate=lambda r: r["risk"].update(min_rr_at_entry="1.5"))
     copy_of_momentum(tmp_path, "without")
     run(tmp_path)
-    from openinterests.research.strategies import engine
+    from openinterests.ideas.strategies import engine
     got = {r["strategy"]["id"]: r for r in engine.recommendations(tmp_path)}
     assert got["with"]["risk"]["min_rr_at_entry"] == "1.5"
     assert "min_rr_at_entry" not in got["without"]["risk"]
@@ -260,7 +260,7 @@ def test_the_quote_is_refused_at_its_exact_limit_and_a_confirmed_one_is_not_send
 
 
 def test_the_telegram_card_says_it():
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.notify import recommendations as rt
     r = a_rec(min_rr_at_entry="2")
     card = html.unescape(rt._card(r, 7, price=("3.45", 1_792_000_000_000), off=None,
                                   testnet={"plan": recs.as_plan(r), "busy": None}))
@@ -278,7 +278,7 @@ def _rewrite(s, **risk):
 
 
 def test_telegram_s_approve_shows_the_reason_and_nothing_is_sent(tmp_path, sdk_types):
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     from tests.test_recommendations_trader import RecTN
     s = RecTN(tmp_path)
     _rewrite(s, min_rr_at_entry="0.6")                    # passes at the price, not at the quote's limit

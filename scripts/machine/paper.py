@@ -26,9 +26,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.machine.l4 import registry  # noqa: E402
-from openinterests.research.machine.l4.telegram_transport import (  # noqa: E402
-    TransportTelegram)
+from openinterests.execution.l4 import registry  # noqa: E402
+# noqa: E402
+from openinterests.execution.l4.telegram_transport import TransportTelegram
 from openinterests.app import pages as mb_pages  # noqa: E402
 from openinterests.app import trades as mb_trades  # noqa: E402
 from openinterests.app import dashboard  # noqa: E402
@@ -37,7 +37,7 @@ from openinterests.market.hl_info import Market  # noqa: E402
 import hashlib  # noqa: E402
 import time  # noqa: E402
 
-from openinterests.research.paper.model import driver_path, parse_utc  # noqa: E402
+from openinterests.simulation.model import driver_path, parse_utc  # noqa: E402
 from openinterests.simulation.pilot import DEMO_DIR, JOURNAL, Pilot, PilotRefusal, refuse_keys  # noqa: E402
 from openinterests.specialists import store  # noqa: E402
 
@@ -153,7 +153,7 @@ def _render_live(snap, paper_dir) -> None:
         owned = mb_pages.FORMER
         try:
             from openinterests.market import capture
-            from openinterests.research.strategies import engine, trade_top, words
+            from openinterests.ideas.strategies import engine, trade_top, words
             dexes = engine.tradable_dexes(live["root"], capture.latest(live["root"], now_ms=int(maintenant * 1000)))
             with _timed("momentum"):
                 fichiers.update(mb_pages.render_live(live["root"], live["fiches"],

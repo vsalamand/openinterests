@@ -70,8 +70,8 @@ def test_a_price_under_a_dollar_keeps_hyperliquid_s_precision():
     """Five significant figures counted from the first digit that is not zero, and `6 − szDecimals` decimals at most
     (Hyperliquid's rule, `plans.price_step`): the zeros in front were counted as figures — 0.003925 left as 0.00392, and
     a stop « one price step beyond » a level 0.003850 fell back on the level itself."""
-    from openinterests.research.machine.l4 import intention as I
-    from openinterests.research.momentum_breakout import plans
+    from openinterests.execution.l4 import intention as I
+    from openinterests.ideas import plans
     from openinterests.orders import sizing
     assert I.representable_price(0.003925, side="sell", sz_decimals=0, ecart=D(0)) == 0.003925
     assert I.representable_price(0.0039251, side="buy", sz_decimals=0, ecart=D(0)) == 0.003925

@@ -11,7 +11,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns, markets_filters
+from openinterests.app import columns, markets_filters
 from tests import account_scene
 
 T = 1_793_000_000_000

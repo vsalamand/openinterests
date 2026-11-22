@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns
+from openinterests.app import columns
 from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam, as `tests/test_asset_page.py`
 from tests.account_scene import mine

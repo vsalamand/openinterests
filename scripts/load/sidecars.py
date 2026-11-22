@@ -38,8 +38,8 @@ def day(root: Path, markets: int) -> None:
     os.environ.setdefault("OI_NETWORK", "testnet")
     from openinterests.account import files as account_files
     from openinterests.market import capture
-    from openinterests.research import ideas
-    from openinterests.research.momentum_breakout import network
+    from openinterests.ideas import trade_ideas as ideas
+    from openinterests.execution import network
     root.mkdir(parents=True, exist_ok=True)
     (root / network.current()).mkdir(parents=True, exist_ok=True)
     (root / network.current() / "state.json").write_text(json.dumps({"account": NOBODY}))
@@ -64,7 +64,8 @@ def render(root: Path, site: Path, every: float, times: int) -> None:
     from openinterests.app import strategy_pages as spages
     from openinterests.app import ui
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout import chart, columns
+    from openinterests.market import chart
+    from openinterests.app import columns
     for _ in range(times):
         t0 = time.perf_counter()
         now = int(time.time() * 1000)

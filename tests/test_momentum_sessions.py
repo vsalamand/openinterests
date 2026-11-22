@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from openinterests.research.momentum_breakout import sessions as se
+from openinterests.ideas import sessions as se
 
 
 def utc(*a):

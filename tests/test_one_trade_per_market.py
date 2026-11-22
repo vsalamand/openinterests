@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import testnet as tn
+from openinterests.execution import testnet as tn
 
 from tests.test_momentum_testnet_trader import opened, add_second_plan, OTHER
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the SDK types the trader signs with

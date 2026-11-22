@@ -11,7 +11,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import indicators as ind
+from openinterests.ideas import indicators as ind
 
 DAY_MS = 86_400_000
 

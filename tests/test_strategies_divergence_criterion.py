@@ -5,9 +5,9 @@ after its extension; an unmapped contract, an unread source and a missing kline 
 undecidable, said why; a forming candle is never read."""
 from __future__ import annotations
 
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import words
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import words
 from tests.test_strategies_divergence import NOON, at, candles, deltas
 
 H4 = 4 * 3_600_000

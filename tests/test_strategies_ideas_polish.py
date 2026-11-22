@@ -10,9 +10,10 @@ import re
 
 import pytest
 
-from openinterests.research import ideas
-from openinterests.research.momentum_breakout import idea_list
-from openinterests.research.strategies import ideas_page, library, store
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.app import idea_list
+from openinterests.ideas.strategies import ideas_page, library
+from openinterests.ideas.strategies import store
 from tests.test_asset_idea_list import LIVE, NOW as ANOW, STRATS
 from tests.test_asset_page import browser  # noqa: F401 — the fixture
 from tests.test_strategies_ideas_page import H, H4, NOW, an_idea, real_day, scene

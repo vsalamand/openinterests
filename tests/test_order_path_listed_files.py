@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.momentum_breakout import campaign
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution import campaign
 from tests.test_go_digest_order_path import _digest, _repo_copy
 
 
@@ -38,8 +38,8 @@ def test_the_refusal_is_an_execution_refusal():
 def test_an_order_path_module_moved_to_another_folder_refuses_the_fingerprint(tmp_path):
     repo = _repo_copy(tmp_path)
     base = repo / "src" / "openinterests"
-    (base / "research" / "momentum_breakout" / "notify.py").rename(base / "research" / "notify.py")
-    with pytest.raises(campaign.MissingOrderPathFile, match="research/momentum_breakout/notify.py"):
+    (base / "notify" / "momentum.py").rename(base / "momentum.py")
+    with pytest.raises(campaign.MissingOrderPathFile, match="notify/momentum.py"):
         _digest(repo)
 
 
@@ -57,8 +57,8 @@ def test_an_order_unit_that_is_absent_refuses_the_fingerprint(tmp_path):
         _digest(repo)
 
 
-@pytest.mark.parametrize("gone", ["src/openinterests/research/momentum_breakout/notify.py",
-                                  "src/openinterests/research/machine/execution.py",
+@pytest.mark.parametrize("gone", ["src/openinterests/notify/momentum.py",
+                                  "src/openinterests/execution/execution.py",
                                   "scripts/machine/momentum_follow.py"], ids=lambda p: p.rsplit("/", 1)[-1])
 def test_a_pinned_file_gone_after_the_fingerprint_was_computed_refuses_it(tmp_path, gone):
     """The running trader recomputes the fingerprint from cached lists: a file gone since is the same refusal."""

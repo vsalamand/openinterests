@@ -25,7 +25,7 @@ import time
 from decimal import Decimal as D
 
 from openinterests.account import files as account_files, history as AH
-from openinterests.research.momentum_breakout import testnet
+from openinterests.execution import testnet
 
 from . import state
 

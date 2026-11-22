@@ -12,7 +12,7 @@ import copy
 import json
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import facts as why
+from openinterests.ideas import facts as why
 
 EXAMPLE = json.loads((Path(__file__).parent / "fixtures" / "momentum" /
                       "plan_example.json").read_text())

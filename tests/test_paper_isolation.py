@@ -16,24 +16,24 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import approved_order as AO
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
-from openinterests.research.machine.l4.deciding import Decideur
-from openinterests.research.machine.l4.intention import sealed
-from openinterests.research.machine.l4.proposal import Proposer
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import approved_order as AO
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4.approval_click import DECISION_APPROUVEE
+from openinterests.execution.l4.deciding import Decideur
+from openinterests.execution.l4.intention import sealed
+from openinterests.execution.l4.proposal import Proposer
 from openinterests.simulation import derive as dv
-from openinterests.research.paper.model import L4_STRATEGY, driver, utc
+from openinterests.simulation.model import L4_STRATEGY, driver, utc
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys
 
 T = 1_790_078_460
-PAPIER = Path(__file__).resolve().parents[1] / "src/openinterests/research/paper"
-#: THE PAPER MODULES MOVED BY THE CODE ORGANISATION'S STEP 2 (`docs/machine/ORG-STEP-2.md`): still the paper
+PKG = Path(__file__).resolve().parents[1] / "src/openinterests"
+#: THE PAPER MODULES, all moved by the code organisation (`docs/machine/ORG-STEP-2.md`, `ORG-STEP-5.md`): still the paper
 #: package's, still guarded
-MOVED = [*sorted((PAPIER.parents[1] / "simulation").glob("*.py")), PAPIER.parents[1] / "market" / "hl_info.py",
+MOVED = [*sorted((PKG / "simulation").glob("*.py")), PKG / "market" / "hl_info.py",
          #: and its dashboard, moved to `app/` by step 3 (`docs/machine/ORG-STEP-3.md`); its pilot is `simulation/`'s
-         PAPIER.parents[1] / "app" / "dashboard.py"]
+         PKG / "app" / "dashboard.py"]
 
 
 class Espion:
@@ -91,7 +91,7 @@ def test_a_paper_fiche_is_refused_by_the_real_order_boundary_before_any_effect(
 def test_the_same_approval_is_consumable_for_paper_only(tmp_path):
     """The guard is what refuses: the approval itself is valid and
     consumable — the pilot consumes it, the order boundary never does."""
-    from openinterests.research.machine.l4.consumable import juger
+    from openinterests.execution.l4.consumable import juger
     intentions, decisions, _execution, proposee = _accord_papier(tmp_path)
     verdict = juger(registry.read(intentions), registry.read(decisions),
                     proposee["intention_id"], utc(T + 120))
@@ -104,7 +104,8 @@ INTERDITS = ("hl_transport", "wiring", "hyperliquid", "eth_account",
 
 
 def test_the_paper_package_imports_no_order_path_and_no_decision_writer():
-    for fichier in [*sorted(PAPIER.glob("*.py")), *MOVED]:
+    assert PKG / "simulation" / "model.py" in MOVED and PKG / "simulation" / "telegram_text.py" in MOVED
+    for fichier in MOVED:
         arbre = ast.parse(fichier.read_text())
         for noeud in ast.walk(arbre):
             if isinstance(noeud, ast.ImportFrom):

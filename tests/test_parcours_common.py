@@ -18,10 +18,11 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.machine.l4 import registry
-from openinterests.research.momentum_breakout import chart, columns
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
+from openinterests.execution.l4 import registry
+from openinterests.market import chart
+from openinterests.app import columns
 from openinterests.app import pages as mpages, ui
 from openinterests.app.web_decide import Desk, Sessions
 from tests.test_momentum_notify import CHAT, JETON
@@ -156,7 +157,7 @@ class Path_:
     def site(self):
         sc = self.tn.sc
         #: AS PRODUCTION RENDERS: with Momentum's fiches (scripts/machine/paper.py), former plans included
-        from openinterests.research.strategies import trade_top
+        from openinterests.ideas.strategies import trade_top
         return mpages.render_live(sc.root, mpages.load_fiches(sc.root), rendered_ms=sc.t * 1000,
                                   marks={"COINA": D("3.45"), "COINB": D("3.45")}, approval_dir=sc.approval,
                                   top=trade_top.tops)
@@ -589,6 +590,6 @@ def test_production_draws_through_the_pictures_unit_within_a_bound():
 def _kept_columns(root):
     """A PROFILE THAT KEPT THE FORMER DEFAULT SET AND NO FILTER (metrics mandate §1.5: one that kept nothing opens on
     Overview with the initial filter): the rows this scene looks for, in « My columns »."""
-    from openinterests.research.momentum_breakout import columns as _cl
+    from openinterests.app import columns as _cl
     _cl.save(root, {"columns": [dict(c) for c in _cl.DEFAULT], "phone": 0}, at_ms=1)
     _cl.save_scope(root, {"tf": "24h", "types": [], "where": []}, at_ms=1)

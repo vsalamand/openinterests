@@ -8,9 +8,9 @@ import re
 
 import pytest
 
-from openinterests.research import ideas
+from openinterests.ideas import trade_ideas as ideas
 from openinterests.app import strategy_pages as pages
-from openinterests.research.strategies import store
+from openinterests.ideas.strategies import store
 from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the browser fixture
 from tests.test_strategies_ideas_page import H4, an_idea
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

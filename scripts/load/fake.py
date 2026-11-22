@@ -25,7 +25,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from openinterests.research.momentum_breakout.candles import INTERVAL_MS, weight as candle_weight  # noqa: E402
+from openinterests.market.candles import INTERVAL_MS, weight as candle_weight  # noqa: E402
 
 HL = ("api.hyperliquid.xyz", "api.hyperliquid-testnet.xyz")
 #: HYPERLIQUID'S WEIGHTS, from its documentation « Rate limits and user limits », read 2026-11-17: 1 200 a minute per IP;

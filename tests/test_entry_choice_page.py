@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import recommendations as recs
+from openinterests.ideas import recommendations as recs
 from tests.journey_scene import JourneyScene, serve
 from tests.test_entry_choice_desk import OPTIONS
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture

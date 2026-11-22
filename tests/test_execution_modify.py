@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine import execution as X
+from openinterests.execution import execution as X
 from tests.test_execution_core import BOUNDARY, CAND, FakeExchange, _in_service
 
 PARENT, CHILD, OLD_P, OLD_C = "0x" + "a1" * 16, "0x" + "c1" * 16, 1000, 1001

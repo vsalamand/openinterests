@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from openinterests.research.strategies import editor as edmod, store
+from openinterests.ideas.strategies import editor as edmod, store
 from openinterests.app import strategy_pages as pages
 
 NOW = "2026-10-12T08:00:00.000Z"
@@ -112,7 +112,7 @@ def test_apply_is_served_behind_the_press_header(tmp_path):
 def test_momentum_s_own_structure_reads_long():
     """Review of #889: Momentum's criterion is `4h.structure_abc`, not `m.structure_abc` — a Short plan on it is a
     contradiction too."""
-    from openinterests.research.strategies import momentum
+    from openinterests.ideas.strategies import momentum
     v6 = momentum.version(6)
     assert store.contradiction(v6) is None
     short = json.loads(json.dumps(v6))

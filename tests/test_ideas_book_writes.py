@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import ideas
+from openinterests.ideas import trade_ideas as ideas
 from tests.test_ideas_judge import C, H, H4, _doc, _four, _ones, _reading, _spot_bid
 
 T0 = C + 20 * 60_000
@@ -335,7 +335,7 @@ def _script():
 
 def test_the_facts_pass_writes_the_book_at_its_end_even_when_it_fails(tmp_path, monkeypatch):
     """The script's pass: whatever ends it, what its markets judged is in the book (`Judge.flush`)."""
-    from openinterests.research.strategies import starting
+    from openinterests.ideas.strategies import starting
     script = _script()
     late = C + 3 * H + 20 * 60_000                     # a close past its pass: a final « no » for each strategy
 
@@ -357,7 +357,7 @@ def test_the_facts_pass_writes_the_book_at_its_end_even_when_it_fails(tmp_path, 
 def test_the_builder_s_check_reads_the_closes_judged_so_far_as_before(tmp_path, monkeypatch):
     """« Judging · N markets so far » (`produced`, the Builder's Check): the closes judged since the book's last write
     are read with it — the same answer, mid-pass, as when the book was written after each market."""
-    from openinterests.research.strategies import starting
+    from openinterests.ideas.strategies import starting
     from tests.test_ideas_judge import PREVIEW, _preview_root
     at = T0 + 6 * 60_000
     former = _former(_start(tmp_path / "former"))

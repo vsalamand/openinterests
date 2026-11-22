@@ -14,7 +14,7 @@ import json
 import os
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import campaign
+from openinterests.execution import campaign
 
 PIN = Path(__file__).with_name("service_modules.json")
 

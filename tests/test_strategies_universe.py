@@ -3,7 +3,8 @@ outside it fails the universe verdict with its reason; a document without the li
 before (its fingerprint unchanged); a name Hyperliquid does not serve is named at preview."""
 from __future__ import annotations
 
-from openinterests.research.strategies import document as doc, editor as ed, evaluate as ev, momentum, preview, store, words
+from openinterests.ideas.strategies import (document as doc, editor as ed, evaluate as ev, momentum, preview, store,
+                                            words)
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
 
 

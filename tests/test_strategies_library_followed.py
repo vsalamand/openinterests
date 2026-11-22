@@ -14,11 +14,12 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import ideas
+from openinterests.ideas import trade_ideas as ideas
 from openinterests.app import pages as mpages
 from openinterests.app import portfolio_page, ui
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import library, store
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import library
+from openinterests.ideas.strategies import store
 from openinterests.app import strategy_pages as pages, playbook
 from tests.test_strategies_edit_page import _dashboard
 
@@ -88,7 +89,7 @@ def test_no_page_nor_way_back_leads_to_the_playbook_any_more(root):
     for rel, html in files.items():
         if rel != "portfolio/playbook/index.html":
             assert "portfolio/playbook" not in html and ">Playbook<" not in html, rel
-    src = ROOT / "src" / "openinterests" / "research"
+    src = ROOT / "src" / "openinterests" / "ideas"
     #: with the strategies' modules the code organisation's step 2 moved to `market/` (docs/machine/ORG-STEP-2.md)
     moved = [src.parent / "market" / f for f in ("daily_cache.py", "markets_facts.py", "markets_sources.py",
                                                  "binance.py")]

@@ -42,7 +42,7 @@ def test_a_critical_alert_is_noted_on_its_trade_and_kept_from_telegram_on_testne
 def test_the_anomaly_is_shown_dated_on_trade_and_positions(tmp_path, sdk_types):
     """Where Telegram no longer says it: on the trade's panel of its asset's page and on its row in Positions, dated."""
     import re
-    from openinterests.research.momentum_breakout import trader as T
+    from openinterests.execution import trader as T
     from openinterests.app import trades, ui
     from tests.test_asset_page import _confirmed, scene
     s = scene(tmp_path)

@@ -4,7 +4,8 @@ nearest credible resistance above the zone's top; else the structure's own
 projection on its confirmed anchors; else none — never invented."""
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import record as rec, targets
+from openinterests.orders import record as rec
+from openinterests.ideas import targets
 
 DAY = 86_400_000
 MON = rec.ms("2026-08-03T00:00:00.000Z")           # a Monday: ISO weeks on the days

@@ -105,10 +105,10 @@ def _timed(name, fn):
 
 
 class _Ideas:
-    """When `openinterests.research.ideas` is imported, its judge, `update` and `save` are timed."""
+    """When `openinterests.ideas.trade_ideas` is imported, its judge, `update` and `save` are timed."""
 
     def find_spec(self, fullname, path=None, target=None):
-        if fullname != "openinterests.research.ideas":
+        if fullname != "openinterests.ideas.trade_ideas":
             return None
         sys.meta_path.remove(self)
         import importlib.util

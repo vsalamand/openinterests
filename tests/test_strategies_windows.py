@@ -8,8 +8,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import momentum, preview
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import momentum, preview
 from tests.test_strategies_timeframes import F, _k, reading
 
 READ, SIGNAL, DAY, H4 = F["read_ms"], F["signal_ms"], 86_400_000, 14_400_000

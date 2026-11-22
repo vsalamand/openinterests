@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research.strategies import engine, store
+from openinterests.ideas.strategies import engine, store
 from tests.test_strategies_engine import H4, NOW, T, copy_of_momentum, root, run  # noqa: F401
 
 
@@ -42,7 +42,7 @@ def test_the_strength_s_gaps_to_btc_and_eth_are_recorded_beside_its_verdict_whic
     """Vincent, 2026-10-14: the Conditions show the 7-day performance gaps to BTC and ETH in points; read from what
     the evaluator computes, written beside the verdict at issue and at each close — the verdict itself unchanged."""
     from decimal import Decimal as D
-    from openinterests.research.strategies import evaluate as ev
+    from openinterests.ideas.strategies import evaluate as ev
     copy_of_momentum(root)
     run(root)
     [r] = engine.recommendations(root)

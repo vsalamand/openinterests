@@ -11,9 +11,10 @@ import re
 
 import pytest
 
-from openinterests.research import ideas, manual
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.orders import manual
 from openinterests.app import asset_page
-from openinterests.research.momentum_breakout import columns, idea_card, idea_list
+from openinterests.app import columns, idea_card, idea_list
 from openinterests.app import pages as mpages
 from tests.test_ideas_asset import C, H, _idea
 from tests.test_markets_columns import BASES, CAP, FACTS
@@ -145,7 +146,7 @@ def test_the_list_s_signature_says_the_follows_its_filters_read():
 
 
 def test_the_following_list_is_read_as_the_store_writes_it(tmp_path):
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     assert idea_list.followed(tmp_path) is None                         # none chosen: every strategy in service
     ideas.install(tmp_path, now_iso="2026-11-12T12:00:00.000Z")
     store.unfollow(tmp_path, SHORT, now="2026-11-12T12:00:00.000Z")

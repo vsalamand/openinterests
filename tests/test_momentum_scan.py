@@ -21,7 +21,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import scan as sc
+from openinterests.ideas import scan as sc
 
 
 def passing(**over):

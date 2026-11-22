@@ -21,10 +21,10 @@ from contextvars import ContextVar
 from decimal import ROUND_HALF_UP, Decimal
 
 from openinterests.market import capture as cap
-from openinterests.research.momentum_breakout import chart
+from openinterests.market import chart
 from openinterests.app import ui
-from openinterests.research.momentum_breakout.trade_view import CSS as _V6_CSS, cvd_param as _cvd_param
-from openinterests.research.momentum_breakout.record import ms
+from openinterests.app.trade_view import CSS as _V6_CSS, cvd_param as _cvd_param
+from openinterests.orders.record import ms
 
 D = Decimal
 h, price_text, volume_text, paris = ui.h, ui.price_text, ui.volume_text, ui.paris
@@ -33,14 +33,14 @@ TESTNET_INFO = "https://api.hyperliquid-testnet.xyz/info"
 
 def net_tag() -> str:
     """THE PAGE'S LIVE STREAM OF THE CIRCUIT'S PRICES (`ui.py`): « test » on Testnet, « main » on Mainnet (M1)."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return "test" if network.current() == network.TESTNET else "main"
 
 
 def circuit_info() -> str:
     """THE CIRCUIT'S NETWORK'S PUBLIC `info` (Mainnet readiness plan, M1): the account, its book and its marks are
     read there — Testnet's or Mainnet's, as the units declare."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.info_url(network.current())
 BACK = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"></path></svg>'
 CHEV = '<svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6"></path></svg>'
@@ -678,7 +678,7 @@ def history_rows(fiches, coin, *, summary, closes, now_ms) -> list:
 def _price_now(coin, capture, marks):
     """(price, network) shown: the circuit's when it lists the contract (« test » on Testnet, « main » on Mainnet —
     the page's live stream), else Mainnet's."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     if ":" not in coin and coin in marks:
         return D(str(marks[coin])), "test" if network.current() == network.TESTNET else "main"
     values = (capture or {}).get("ctx", {}).get(coin)
@@ -868,7 +868,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
     """A PLAN TO DECIDE, in the template of a trade (Vincent, 2026-10-06): its chart with
     the entry, stop and Target and the key levels that matter, the strategy, the trade
     block with Approve then Confirm, the plan's reasons at detection and now."""
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     coin = f["instrument"]
     price, net = _price_now(coin, capture, marks)
     n = tg.numbers(f, price=None if price is None else (price, now_ms))
@@ -895,7 +895,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
         if f.get("wait") or f.get("limit_order"):
             #: A PREPARED ENTRY'S PLAN DRAWN AT ITS OWN PRICE (independent review of 29cfa67c): its box where its line is
             p = dict(p, entry=float(n["basis"]))
-            from openinterests.research.momentum_breakout import trade_view
+            from openinterests.app import trade_view
             w = f.get("wait") or {}
             if w.get("sealed"):
                 #: AN IDENTIFIABLE LEVEL, NAMED IN THE CHART AT ITS VALUE (M3, revision 4; review of cf158885): on its
@@ -917,7 +917,8 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                 p = dict(p, held=[l for l in p["held"] if l["title"] != "Target"], target_rule=True)
     if top is not None and f.get("rec_signal") is not None:
         #: A RECOMMENDATION'S PAGE, v6 (Vincent, 2026-10-13): the answer first, the proofs after
-        from openinterests.research.momentum_breakout import order_funding, trade_view
+        from openinterests.orders import funding as order_funding
+        from openinterests.app import trade_view
         values = (capture or {}).get("ctx", {}).get(coin)
         body = trade_view.decide_page(f, n, top=top, p=p, capture=capture, now_ms=now_ms,
                                       perps=perps(values, before=(oi_24h or {}).get(coin)), base=_base(f),
@@ -1090,7 +1091,7 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
     if top is not None and f.get("rec_signal") is not None:
         #: A POSITION'S PAGE, v6 (Vincent, 2026-10-13): its status, its card with Close position, then WHY — the
         #: conditions read again for information, never an exit — and CONTEXT
-        from openinterests.research.momentum_breakout import trade_view
+        from openinterests.app import trade_view
         if p:
             trig = chart.trigger_payload(f["rec_signal"].get("trigger"), short=ui.is_short(f))
             p = dict(p, open_tf=(top.get("sig") or {}).get("chart_tf") or "4h", trigger=trig,
@@ -1113,7 +1114,7 @@ def provisional_net(pos, hl, orders, known) -> "dict | None":
     """AN OPEN POSITION'S NET SO FAR (swing product mandate, lot 4): `testnet.provisional` on Hyperliquid's
     unrealized P&L and `cumFunding.sinceOpen`, less the entry's fees from its fills; `fees_usd` beside. Nothing
     read: None."""
-    from openinterests.research.momentum_breakout import testnet
+    from openinterests.execution import testnet
     if not hl or known is None:
         return None
     xs = [x for o in orders if o.get("intent") == "open" for x in known.get(o.get("oid") or -1, [])]
@@ -1129,7 +1130,7 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
     PAGE (Vincent, 2026-10-16: every link to one opens the concerned trade's). `numbers`: `{card number: plan_id}`
     of every proposal — a number re-proposed since leads to its plan's page now. The former address
     (`plan-<id>.html`) leads to the trade's."""
-    from openinterests.research.momentum_breakout import testnet, trader
+    from openinterests.execution import testnet, trader
     files = {chart.LIBRARY_FILE: chart.library()}
     journal = read_lines(trader.paths(root)["journal"]) if root else []
     trades = read_lines(trader.paths(root)["trades"]) if root else []

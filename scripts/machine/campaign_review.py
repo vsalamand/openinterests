@@ -30,12 +30,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research import activations  # noqa: E402
-from openinterests.research import recommendations as recs  # noqa: E402
+from openinterests.ideas import activations  # noqa: E402
+from openinterests.ideas import recommendations as recs  # noqa: E402
 from openinterests.app import market_page as market, trades  # noqa: E402
-from openinterests.research.momentum_breakout import testnet, trader  # noqa: E402
+from openinterests.execution import testnet, trader  # noqa: E402
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
-from openinterests.research.strategies import engine  # noqa: E402
+from openinterests.ideas.strategies import engine  # noqa: E402
 
 PUBLIC = "testnet-public"
 MB = "momentum-breakout"
@@ -471,7 +471,7 @@ def by_strategy(snap, records, proposals, after, decided, out_trades, no_trades,
     for (sid, _v), r in rows.items():
         if r["name"] == sid:
             try:
-                from openinterests.research.strategies import store
+                from openinterests.ideas.strategies import store
                 r["name"] = store.name(root, sid)
             except Exception:                                # noqa: BLE001 — the id stands for an unreadable name
                 pass

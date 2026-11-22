@@ -11,14 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.machine import execution
-from openinterests.research.machine.execution import (
-    ExecutionRefusal, TransportUnavailable, client_id)
-from openinterests.research.machine.hl_transport import KEY_ENV
-from openinterests.research.machine.l4 import approved_order as AO
-from openinterests.research.machine.l4 import lifecycle as LC
-from openinterests.research.machine.l4 import registry as R
-from openinterests.research.machine.wiring import _SignedTransport
+from openinterests.execution import execution
+from openinterests.execution.execution import ExecutionRefusal, TransportUnavailable, client_id
+from openinterests.execution.hl_transport import KEY_ENV
+from openinterests.execution.l4 import approved_order as AO
+from openinterests.execution.l4 import lifecycle as LC
+from openinterests.execution.l4 import registry as R
+from openinterests.execution.wiring import _SignedTransport
 from tests.l4_signer_double import (COMPTE, RESEAU, StrictSigner, rejete,
                                     transport)
 from tests.test_l4_consumable import (ID, NA, QUAND, _decider,

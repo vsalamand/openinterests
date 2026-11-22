@@ -10,9 +10,9 @@ import json
 
 import pytest
 
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4 import service as S
-from openinterests.research.momentum_breakout import candles as cd
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4 import service as S
+from openinterests.market import candles as cd
 from tests.test_recommendations_approve import SOL, Scene, desk
 
 MARKETS = json.dumps({"type": "metaAndAssetCtxs"}, sort_keys=True)

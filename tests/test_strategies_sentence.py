@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import copy
 
-from openinterests.research.strategies import composition, momentum, words
+from openinterests.ideas.strategies import composition, momentum, words
 
 
 def composed(**over):

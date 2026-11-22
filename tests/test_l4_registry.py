@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import registry as R
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import registry as R
 from tests.l4_verrou import lancer_borne
 
 SECOND = Path(__file__).resolve().parent / "l4_second_writer.py"
@@ -105,7 +105,7 @@ def test_a_concurrent_reader_in_another_process_is_never_blocked(tmp_path):
         lecture = lancer_borne(
             [sys.executable, "-c",
              "import sys;sys.path.insert(0, sys.argv[1]);"
-             "from openinterests.research.machine.l4 import registry;"
+             "from openinterests.execution.l4 import registry;"
              "e = registry.read(sys.argv[2]);"
              "print(e['verdict'], len(e['lines']))",
              str(Path(__file__).resolve().parents[1] / "src"), str(chemin)])
@@ -371,5 +371,5 @@ def test_the_reader_can_only_speak_of_integrity(tmp_path):
 def test_the_durable_write_is_the_one_from_l1():
     """UNE SEULE ÉCRITURE DURABLE DANS LE DÉPÔT. Vérifié par l'IDENTITÉ de
     la fonction, pas par une ressemblance de comportement."""
-    from openinterests.research.machine import execution
+    from openinterests.execution import execution
     assert R.write_durably is execution.write_durably

@@ -380,7 +380,7 @@ def test_a_trade_without_a_strategy_says_nothing_in_its_strategy_cell(tmp_path, 
 def test_the_margin_refusal_says_available_to_trade_the_rule_unchanged():
     """Vincent, 2026-11-19 (« ok go »): « available » everywhere for the free amount — the refusal says « Available to
     trade », Risk's and Portfolio's name; no platform: only Hyperliquid's own markets are traded."""
-    from openinterests.research.momentum_breakout import margin as mg
+    from openinterests.execution import margin as mg
     _lev, why = mg.choose(notional="56.55", limit="0.16493", stop="0.17951", short=True, free="5.37", max_leverage=3)
     assert mg.figures(why) == (D("5.37"), D("19.24"), 3)                          # the sentence and its parser as before
     assert mg.short_line(why) == "Available to trade $5.37 · $19.24 needed at 3×"
@@ -417,7 +417,7 @@ def _short_ticket(tmp_path):
 
 
 def test_the_margin_line_writes_its_amounts_as_the_product_does(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import margin as mg
+    from openinterests.execution import margin as mg
     _lev, why = mg.choose(notional="15300", limit="10.2", stop="10", short=False, free="1000", max_leverage=10)
     assert mg.short_line(why) == "Available to trade $1,000.00 · $1,561.23 needed at 10×"
     assert mg.status_words(why) == "available to trade $1,000.00, $1,561.23 needed"

@@ -157,7 +157,7 @@ def account_root(root, address, net: "str | None" = None) -> Path:
     """THE ACCOUNT'S FOLDER: `<root>/<network>/accounts/<address lower-cased>/`."""
     if not address:
         raise NoAccount("no account address")
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return Path(root) / (net or network.current()) / ACCOUNTS / str(address).lower()
 
 
@@ -169,7 +169,7 @@ def mine(root, net: "str | None" = None) -> Path:
 def configured(root, net: "str | None" = None) -> "str | None":
     """THE ACCOUNT A PROCESS WITHOUT A REQUEST NAMES until the session names it (plan A2: A5): the trader's, as its state
     on the network says it; None before the trader ever wrote it."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     try:
         return json.loads((Path(root) / (net or network.current()) / "state.json").read_text()).get("account") or None
     except (OSError, ValueError, AttributeError):
@@ -212,7 +212,7 @@ def _has_data(p: Path) -> bool:
 def bare(root, net: "str | None" = None, *, data: bool = True) -> list:
     """The personal files and folders still at the bare layout — with data in them only, unless `data` is False:
     `[(bare path, path under the account's folder)]`."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     net, out = net or network.current(), []
     for old, new in MOVES:
         for p in sorted(Path(root).glob(old.format(net=net))):
@@ -222,7 +222,7 @@ def bare(root, net: "str | None" = None, *, data: bool = True) -> list:
 
 
 def accounts_with_data(root, net: "str | None" = None) -> list:
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     d = Path(root) / (net or network.current()) / ACCOUNTS
     return sorted(p for p in d.iterdir() if _has_data(p)) if d.is_dir() else []
 

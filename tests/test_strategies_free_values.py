@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.strategies import catalogue, document as doc, evaluate as ev, momentum, words
+from openinterests.ideas.strategies import catalogue, document as doc, evaluate as ev, momentum, words
 from tests.test_strategies_timeframes import TFS, close, reading
 
 PINE = json.loads((Path(__file__).parent / "fixtures" / "strategies" / "ema_free.json").read_text())["pine"]

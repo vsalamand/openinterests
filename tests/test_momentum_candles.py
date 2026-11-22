@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import candles as cd
+from openinterests.market import candles as cd
 from openinterests.market.hl_info import Unavailable
 
 FIXTURE = Path(__file__).parent / "fixtures" / "momentum" / "jup_1d.json"
@@ -114,7 +114,7 @@ def test_two_priority_holders_on_one_folder_never_make_each_other_fail(tmp_path)
     FileNotFoundError before reading anything. Each writer now has its own
     temporary file; the flag is still replaced atomically."""
     import threading
-    from openinterests.research.momentum_breakout import candles as cd
+    from openinterests.market import candles as cd
     a = cd.SharedPacer(tmp_path, "detect", priority=True)
     b = cd.SharedPacer(tmp_path, "rehearsal", priority=True)
     errors = []

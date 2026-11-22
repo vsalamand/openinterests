@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine import execution as X
+from openinterests.execution import execution as X
 from tests.test_execution_core import BOUNDARY, FakeExchange, _in_service
 
 COIN = "ETH"

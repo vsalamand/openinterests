@@ -10,9 +10,9 @@ import json
 
 import pytest
 
-from openinterests.research import exit_rules as xr
-from openinterests.research import recommendations as recs
-from openinterests.research.strategies import after_fill, composition, document as doc, engine, momentum, store
+from openinterests.ideas import exit_rules as xr
+from openinterests.ideas import recommendations as recs
+from openinterests.ideas.strategies import after_fill, composition, document as doc, engine, momentum, store
 from tests.test_strategies_engine import copy_of_momentum, run
 from tests.profile_scene import allocated_at as _allocated_at
 

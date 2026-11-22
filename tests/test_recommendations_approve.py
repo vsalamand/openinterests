@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4 import service as S
-from openinterests.research.momentum_breakout import telegram as tg
-from openinterests.research.momentum_breakout import trader
-from openinterests.research.paper.model import utc
+from openinterests.notify import recommendations as rt
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4 import service as S
+from openinterests.notify import momentum_texts as tg
+from openinterests.execution import trader
+from openinterests.simulation.model import utc
 from tests.l4_telegram_double import TelegramDouble
 from tests.test_recommendations_telegram import CHAT, JETON, NOW_S, SOL, URL
 from tests.profile_scene import allocated_at as _allocated_at

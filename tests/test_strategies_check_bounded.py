@@ -46,7 +46,7 @@ def test_a_check_never_reads_a_strategy_its_account_may_not(tmp_path, monkeypatc
     import json
     from openinterests.account import request as R
     from openinterests.account import files as af
-    from openinterests.research.strategies import starting, store
+    from openinterests.ideas.strategies import starting, store
     from tests.test_account_routes import SIMPLE
     se = _editor()
     A, B, now = "0x" + "a1" * 20, "0x" + "b7" * 20, "2026-11-18T00:00:00.000Z"

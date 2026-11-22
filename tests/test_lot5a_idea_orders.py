@@ -17,9 +17,9 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import manual
-from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import idea_card
+from openinterests.orders import manual
+from openinterests.ideas import recommendations as recs
+from openinterests.app import idea_card
 from openinterests.app import ui
 from tests.test_asset_page import browser, scene  # noqa: F401 — the browser fixture
 from tests.test_ideas_asset import _idea

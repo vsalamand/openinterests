@@ -10,8 +10,8 @@ import copy
 import json
 from pathlib import Path
 
-from openinterests.research import recommendations as recs
-from openinterests.research.strategies import engine, trade_top
+from openinterests.ideas import recommendations as recs
+from openinterests.ideas.strategies import engine, trade_top
 from tests import test_trade_page_conditions_reference as ref
 from tests.test_recommendations_surfaces import rec
 from tests.test_strategies_engine import copy_of_momentum, root, run  # noqa: F401

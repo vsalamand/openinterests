@@ -14,9 +14,9 @@ from __future__ import annotations
 import copy
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import plans
-from openinterests.research.strategies import arming, composer, preview
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas import plans
+from openinterests.ideas.strategies import arming, composer, preview
+from openinterests.ideas.strategies import evaluate as ev
 from tests.test_strategies_abc_any_unit import HAND, PAD, T0, series
 from tests.test_strategies_configuration import crit, route_a, route_b
 

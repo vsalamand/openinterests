@@ -3,9 +3,9 @@
 (BTC against ETH only, ETH against BTC only), judged by hand on recorded candles."""
 from __future__ import annotations
 
-from openinterests.research.momentum_breakout import indicators
-from openinterests.research.strategies import catalogue, words
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas import indicators
+from openinterests.ideas.strategies import catalogue, words
+from openinterests.ideas.strategies import evaluate as ev
 from tests.test_strategies_evaluate import SIGNAL, crit, reading
 
 

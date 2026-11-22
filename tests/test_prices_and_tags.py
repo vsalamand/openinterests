@@ -7,12 +7,12 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import manual
+from openinterests.orders import manual
 from openinterests.app import ui
 
 
 #: AND A DECIMAL COMMA (Vincent, 2026-11-18: « possible de gérer les , comme les . pour saisir les prix ? »): « 1,23 »
-#: is 1.23; « 76,541 » alone could be either — refused; the display's « $76,541 » read (`research/typed.py`)
+#: is 1.23; « 76,541 » alone could be either — refused; the display's « $76,541 » read (`app/typed.py`)
 @pytest.mark.parametrize("typed, read", [("$76,541", "76541"), ("$76,541.5", "76541.5"), (" 0.003925 ", "0.003925"),
                                          ("1,234,567", "1234567"), ("76541", "76541"), ("1,23", "1.23"),
                                          ("1,2345", "1.2345")])

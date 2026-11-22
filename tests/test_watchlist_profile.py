@@ -29,7 +29,7 @@ C = "0x" + "c3" * 20                                          # an address that 
 
 
 def _save(root, who, ident, *, archive=False, saved=True):
-    from openinterests.research.strategies import starting, store
+    from openinterests.ideas.strategies import starting, store
     with af.serving(who):
         store.create(root, ident=ident, name=ident.upper(), rules=starting.simple_rules(SIMPLE), now=L1)
         if saved:
@@ -49,7 +49,7 @@ def _text(fragment):
 
 
 def test_a_library_row_says_its_name_side_unit_author_and_follow_only(editor_scene):
-    from openinterests.research.strategies import library
+    from openinterests.ideas.strategies import library
     root = editor_scene.base
     _save(root, B, "b-pub")
     _save(root, A, "a-cat")                                   # the operator's: the catalogue's
@@ -71,7 +71,7 @@ def test_a_library_row_says_its_name_side_unit_author_and_follow_only(editor_sce
 
 
 def test_no_strategy_screen_says_an_evaluation_or_a_service_note(editor_scene):
-    from openinterests.research.strategies import builder_simple, library
+    from openinterests.ideas.strategies import builder_simple, library
     from openinterests.app import playbook
     root = editor_scene.base
     _save(root, B, "b-pub")
@@ -85,7 +85,7 @@ def test_no_strategy_screen_says_an_evaluation_or_a_service_note(editor_scene):
     assert "no ideas until it is switched on" not in library.JS
     assert "Inactive: its rules produce no idea" not in builder_simple.SCRIPT
     assert not hasattr(library, "state_words") and not hasattr(library, "IDLE")
-    src = "\n".join(p.read_text() for p in [*(ROOT / "src/openinterests/research/strategies").glob("*.py"),
+    src = "\n".join(p.read_text() for p in [*(ROOT / "src/openinterests/ideas/strategies").glob("*.py"),
                                             *(ROOT / "src/openinterests/app").glob("*.py")])
     assert "Not evaluated" not in src and "Inactive · no ideas" not in src
     #: ANOTHER'S PAGE: « by » leads to its author's profile too
@@ -95,7 +95,7 @@ def test_no_strategy_screen_says_an_evaluation_or_a_service_note(editor_scene):
 
 
 def test_the_public_profile_lists_an_address_s_saved_strategies_and_nothing_of_its_account(editor_scene):
-    from openinterests.research.strategies import editor as ed
+    from openinterests.ideas.strategies import editor as ed
     from openinterests.app import playbook
     root = editor_scene.base
     _save(root, B, "b-pub")

@@ -84,7 +84,7 @@ def test_the_engine_waits_for_no_detection():
 
 
 def test_strategies_and_the_engine_s_script_import_no_detection():
-    files = sorted((ROOT / "src" / "openinterests" / "research" / "strategies").rglob("*.py")) + [
+    files = sorted((ROOT / "src" / "openinterests" / "ideas" / "strategies").rglob("*.py")) + [
         #: the strategies' modules the code organisation's step 2 moved to `market/` (docs/machine/ORG-STEP-2.md)
         *(ROOT / "src" / "openinterests" / "market" / f for f in ("daily_cache.py", "markets_facts.py",
                                                                  "markets_sources.py", "binance.py")),

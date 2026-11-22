@@ -41,9 +41,9 @@ DEBT_2026_10_11 = frozenset({
     "src/openinterests/app/strategy_pages.py::catalogue",
     "src/openinterests/app/preview_page.py::preview_page",
     "scripts/machine/momentum_unit_alert.py::main",
-    "src/openinterests/research/machine/l4/emission.py::_void",
-    "src/openinterests/research/machine/l4/service.py::_commande",
-    "src/openinterests/research/machine/l4/service.py::_lien_web",
+    "src/openinterests/execution/l4/emission.py::_void",
+    "src/openinterests/execution/l4/service.py::_commande",
+    "src/openinterests/execution/l4/service.py::_lien_web",
     "src/openinterests/simulation/pilot.py::_send",
 })
 

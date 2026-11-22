@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from openinterests.notify.telegram import API, TelegramError
-from openinterests.research.machine.l4 import telegram_transport as T
+from openinterests.execution.l4 import telegram_transport as T
 
 JETON = "123456:jeton-de-scene"
 CHAT = 4242

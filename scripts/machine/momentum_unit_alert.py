@@ -25,10 +25,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.paper.model import local_time  # noqa: E402
-from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
+from openinterests.simulation.model import local_time  # noqa: E402
+from openinterests.execution.l4.telegram_transport import TransportTelegram  # noqa: E402
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
-from openinterests.research.paper.telegram_text import _b, esc  # noqa: E402
+from openinterests.simulation.telegram_text import _b, esc  # noqa: E402
 
 DETECT = "openinterests-momentum-detect.service"
 ENGINE = "openinterests-strategies-engine.service"
