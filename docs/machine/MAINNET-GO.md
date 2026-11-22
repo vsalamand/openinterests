@@ -11,13 +11,17 @@ done only after Vincent's own words, each time.
 
 **At start** (`OI_TRADING=mainnet`, the decisions service and the signer's page):
 - **the release installed**: `/srv/openinterests-mainnet/releases/<commit>/.release.json`, written by root at the
-  release's build (`deploy/mainnet-env.sh prepare`), names the commit and every file of `src/` and `scripts/` by its git
-  blob id. Every listed file must have its id, no file of those trees may be unlisted, and the tree and its manifest
-  must be root's and not writable by the service — else no start;
+  release's build (`deploy/mainnet-env.sh prepare`), names the commit and every file of `src/`, `scripts/` and the
+  release's own `.venv/` (its libraries, installed without bytecode) by its git blob id. Every listed file must have its
+  id; no file of those trees may be unlisted; none may be a link out of the release (but the venv's interpreter, a link
+  to the system's Python, itself root's and read-only); no bytecode cache may be there; and every file and folder of
+  them, the manifest, the release and every folder above it up to `/` must be root's and not writable by the service —
+  else no start. Root stays trusted: what root writes is Vincent's word or nothing;
 - **the GO in force**: below — else no start.
 
-**At every request that enables trading or enters** (« Enable trading », its registration and approval, « Place
-order »): the GO read again. Removed, past its window or not naming the account: refused, said (« Trading is not
+**At every request that enables trading or adds exposure** (« Enable trading », its registration and approval, « Place
+order », « Modify order » of a resting limit — at the press, again when the signer fetches the step, again at its
+relay): the GO read again, and the step's own value held to the GO's bound. Removed, past its window or not naming the account: refused, said (« Trading is not
 open. », « Trading is not open for this account. »). Exits, reads and « Disable trading » are never refused by it — a
 position is always closed. The trial's bound applies to every entry's value (« Above $N an order »).
 

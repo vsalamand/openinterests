@@ -7,9 +7,13 @@ l'essai privé. Le code doit vérifier la version réellement installée et ne p
 autorisation. »
 
 THE VERSION INSTALLED (`installed`): the Mainnet release is the commit's frozen tree (`deploy/mainnet-env.sh`); root writes
-its manifest at its build (`manifest_of`): the commit and, for every file of `src/` and `scripts/`, its git blob id. A
-release is the commit's only when every listed file has its blob id, no file of those trees is unlisted, and the tree
-and its manifest are root's and not writable by this process.
+its manifest at its build (`manifest_of`): the commit and, for every file of `src/`, `scripts/` and its own `.venv/` (the
+libraries, installed without bytecode), its git blob id. A release is the commit's only when every listed file has its
+blob id, no file of those trees is unlisted, NO FILE OR FOLDER IN THEM IS A LINK OUT OF THE RELEASE (but the venv's interpreter, a
+link to the system's, itself root's and read-only), NO BYTECODE CACHE IS THERE, and every one of those files and folders, the
+manifest, the release and every folder above it are root's and not writable by this process (Codex adversarial review of
+b9c44969: content alone would let a writable file, a link out or a cached `.pyc` change what runs after the check).
+Root stays trusted: what root writes, the GO included, is Vincent's word or nothing.
 
 THE GO (`read_go`): a file root writes on Vincent's word (`/etc/openinterests-mainnet/go.json`; nothing in this
 repository writes it). It counts only when it is root's, neither it nor its folder writable by this process, and it
@@ -33,7 +37,9 @@ GO_PATH = Path("/etc/openinterests-mainnet/go.json")
 GO_ENV = "OI_MAINNET_GO"
 MANIFEST = ".release.json"
 SCOPES = ("trial", "opening")
-TREES = ("src", "scripts")
+TREES = ("src", "scripts", ".venv")
+#: THE VENV'S INTERPRETER: a link to the system's Python, the only link a release may hold
+_INTERPRETER = re.compile(r"\.venv/bin/python[0-9.]*")
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 _ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 _UTC = "%Y-%m-%dT%H:%M:%SZ"
@@ -48,9 +54,21 @@ def blob(data: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
+def _walk(root: Path):
+    """(relative path, is a link, is a folder) of everything under the release's trees, links never followed."""
+    for top in TREES:
+        base = root / top
+        if not base.exists() and not base.is_symlink():
+            continue
+        yield top, base.is_symlink(), base.is_dir() and not base.is_symlink()
+        for here, dirs, files in os.walk(base, followlinks=False):
+            for name in dirs + files:
+                p = Path(here) / name
+                yield str(p.relative_to(root)), p.is_symlink(), p.is_dir() and not p.is_symlink()
+
+
 def _files(root: Path) -> list:
-    return sorted(str(p.relative_to(root)) for top in TREES for p in (root / top).rglob("*")
-                  if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc")
+    return sorted(rel for rel, link, folder in _walk(root) if not link and not folder)
 
 
 def manifest_of(root, commit: str) -> dict:
@@ -71,12 +89,31 @@ def _guarded(path: Path, owner: int, what: str) -> None:
         raise NotAuthorized(f"{what} writable by this service: {path}")
 
 
-def installed(root=None, *, owner: int = 0) -> str:
-    """The commit of the release this code runs from — refused unless every file is that commit's."""
+def installed(root=None, *, owner: int = 0, trusted_above=None) -> str:
+    """The commit of the release this code runs from — refused unless every file is that commit's, and nothing of it,
+    nor any folder above it, can be changed by this process. `trusted_above`: a folder above which nothing is checked
+    (a test's own); none on the machine, every folder up to `/`."""
     root = Path(root) if root is not None else Path(__file__).resolve().parents[3]
     manifest = root / MANIFEST
+    stop = Path(trusted_above).resolve() if trusted_above is not None else None
+    for above in Path(root).resolve().parents:            # the nearest first, up to `/`
+        if stop is not None and above == stop:
+            break
+        _guarded(above, owner, "a folder above the release")
     _guarded(root, owner, "the release")
     _guarded(manifest, owner, "the release's manifest")
+    for rel, link, folder in _walk(root):
+        if link:
+            target = (root / rel).resolve()
+            if target == root.resolve() or root.resolve() in target.parents:
+                continue                                  # inside the release (the venv's `lib64` → `lib`): checked there
+            if not _INTERPRETER.fullmatch(rel):
+                raise NotAuthorized(f"a link in the release: {rel}")
+            _guarded(target, owner, "the venv's interpreter")
+            continue
+        if "__pycache__" in Path(rel).parts or rel.endswith((".pyc", ".pyo")):
+            raise NotAuthorized(f"a bytecode cache in the release: {rel}")
+        _guarded(root / rel, owner, "the release")
     try:
         m = json.loads(manifest.read_text())
         commit, files = m["commit"], m["files"]
@@ -84,10 +121,6 @@ def installed(root=None, *, owner: int = 0) -> str:
         raise NotAuthorized(f"the release's manifest unreadable: {manifest}") from None
     if not isinstance(commit, str) or not _HEX40.fullmatch(commit) or not isinstance(files, dict) or not files:
         raise NotAuthorized("the release's manifest names no commit or no file")
-    for top in TREES:
-        for d in [root / top, *(p for p in (root / top).rglob("*") if p.is_dir() and "__pycache__" not in p.parts)]:
-            if d.exists():
-                _guarded(d, owner, "the release")
     present = set(_files(root))
     if present != set(files):
         extra, gone = sorted(present - set(files)), sorted(set(files) - present)

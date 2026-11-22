@@ -89,7 +89,8 @@ build_release() {
   tar -x -f "$part.tar" -C "$part"
   rm -f "$part.tar"
   "$PYTHON3" -m venv "$part/.venv"
-  "$part/.venv/bin/pip" install --quiet --no-deps -r "$part/deploy/requirements.txt" -r "$part/deploy/desk-requirements.txt"
+  #: --no-compile: no bytecode cache in the release — the Mainnet GO's check refuses one (orders/mainnet_go.py)
+  "$part/.venv/bin/pip" install --quiet --no-compile --no-deps -r "$part/deploy/requirements.txt" -r "$part/deploy/desk-requirements.txt"
   "$PYTHON3" "$part/deploy/mainnet/units.py" --deploy "$part/deploy" --out "$part/.mainnet-units" >/dev/null
   #: ITS MANIFEST (`orders/mainnet_go.py`): its commit and every file of src/ and scripts/ by its git blob id — what the
   #: code checks before any Mainnet trading. Written here by root from the commit's extracted tree, never by the service

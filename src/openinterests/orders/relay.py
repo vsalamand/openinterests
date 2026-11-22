@@ -808,7 +808,7 @@ class Trading:
         if self._go is None:
             return None
         entering = path in (APPROVAL_PATH, APPROVE_PATH, REGISTER_PATH) or (
-            path == PREPARE_PATH and (body or {}).get("gesture") == "enter")
+            path == PREPARE_PATH and (body or {}).get("gesture") in ("enter", "modify"))
         if not entering:
             return None
         from openinterests.orders import mainnet_go
@@ -819,6 +819,35 @@ class Trading:
             return "Trading is not open."
         if go["accounts"] is not None and account.lower() not in go["accounts"]:
             return "Trading is not open for this account."
+        return None
+
+    def _exposure_refused(self, p, seq) -> "str | None":
+        """ON MAINNET, A STEP THAT ADDS EXPOSURE — an entry's order, or « Modify order » replacing the resting limit —
+        ASKS THE GO IN FORCE NOW, at the signer's fetch and again at its relay: none, a trial not naming the account,
+        or the step's value above its bound — refused, said. Its protections, a stop or a Target moved, any exit: never."""
+        if self._go is None:
+            return None
+        adds = p["step"] == S.ENTRY or (p["step"] == S.MODIFY and seq.get("order")
+                                       and seq["mods"][seq["i"]]["role"] == "entry")
+        if not adds:
+            return None
+        from openinterests.orders import mainnet_go
+        try:
+            go = self._go()
+        except mainnet_go.NotAuthorized as exc:
+            _log.info("orders %s: trading not open (%s)", p["account"][:10], exc)
+            return "Trading is not open."
+        if go["accounts"] is not None and p["account"].lower() not in go["accounts"]:
+            return "Trading is not open for this account."
+        cap = self._cap()
+        a = p.get("action") or {}
+        wires = [w for w in a.get("orders") or ()] + [m.get("order") or {} for m in a.get("modifies") or ()]
+        try:
+            value = sum((D(w["s"]) * D(w["p"]) for w in wires if not w.get("r")), D(0))
+        except (KeyError, TypeError, ArithmeticError, ValueError):
+            return "Refused."                                # unread: never sent on a guess
+        if cap is not None and value > cap:
+            return f"Above ${cap} an order"
         return None
 
     def _cap(self):
@@ -1560,6 +1589,15 @@ class Trading:
         stop removed between the two; Vincent's objection to #1417: the idea, the Profile, the book — the desk's own
         checks — replayed at the relay too)."""
         account = p["account"]
+        why = self._exposure_refused(p, seq)
+        if why:
+            #: THE GO, AGAIN, AT THE STEP THAT ADDS EXPOSURE (Codex adversarial review of b9c44969: an entry prepared
+            #: before the GO ended was fetched and relayed after it): an entry's undone as any check refused at its relay,
+            #: a limit's change stopped where it stands
+            if p["step"] == S.ENTRY:
+                new, say = S.undo(seq, {"listed": {}}, why)
+                return why, (new, say or why, None)
+            return why, (None, why, None)
         if p["step"] == S.ENTRY:
             try:
                 return self._entry_refusal(p, seq)

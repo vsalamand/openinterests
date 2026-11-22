@@ -87,3 +87,61 @@ def test_mainnet_trading_starts_only_with_a_go_and_never_without(tmp_path):
     assert RL.Trading(tmp_path, net="mainnet", signer=SIGNER, hl=None, go=_trial(A))._go is not None
     with pytest.raises(ValueError, match="mainnet"):
         RL.network({"OI_TRADING": "mainnet", "OI_NETWORK": "mainnet", "OI_PUBLIC_ORIGIN": "https://openinterests.trade"})
+
+
+from tests.test_orders_relay import fetch, sign  # noqa: E402
+from tests.test_orders_sequences import kinds, run  # noqa: E402
+
+
+def _to_the_entry_step(t):
+    """« Place order » played to its entry's own step, prepared: its leverage and protections done."""
+    step(t, "enter"), step(t, "enter")
+    status, x, _ = call(t, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32})
+    assert status == 200 and x.get("id"), x
+    return x
+
+
+def test_an_entry_prepared_under_a_go_is_never_fetched_once_it_ended(t):
+    """Codex adversarial review of b9c44969: prepared before the GO ended, fetched and relayed after it."""
+    t.desk = Desk()
+    enable(t)
+    t._go = _trial(A)
+    x = _to_the_entry_step(t)
+    t._go = _none()
+    assert fetch(t, x["id"])[0] == 404                       # never given to sign
+    assert "order/na" not in kinds(t) and t.hl_.position == 0
+
+
+def test_an_entry_fetched_under_a_go_is_never_relayed_once_it_ended(t):
+    t.desk = Desk()
+    enable(t)
+    t._go = _trial(A)
+    x = _to_the_entry_step(t)
+    assert fetch(t, x["id"])[0] == 200
+    t._go = _none()
+    call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})
+    t.clock_.t += 27
+    assert run(t, "enter")[1]["say"] == "Trading is not open."
+    assert "order/na" not in kinds(t) and t.hl_.position == 0
+
+
+def test_a_bound_lowered_between_the_press_and_the_relay_refuses_the_entry(t):
+    t.desk = Desk()
+    enable(t)
+    t._go = _trial(A, bound="1000")
+    x = _to_the_entry_step(t)
+    assert fetch(t, x["id"])[0] == 200
+    t._go = _trial(A, bound="1")                             # a GO replaced by a lower bound meanwhile
+    call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})
+    t.clock_.t += 27
+    assert run(t, "enter")[1]["say"] == "Above $1 an order"
+    assert "order/na" not in kinds(t) and t.hl_.position == 0
+
+
+def test_modify_order_is_asked_to_the_go_like_an_entry(t):
+    """« Modify order » replaces the resting limit — possibly larger: a trial not naming the account refuses it."""
+    t.desk = Desk()
+    enable(t)
+    t._go = _trial(B)
+    status, out, _ = call(t, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "gid": "f" * 32, "price": "10.3"})
+    assert (status, out) == (403, {"say": "Trading is not open for this account."})

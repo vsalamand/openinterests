@@ -19,6 +19,7 @@ import pytest
 from openinterests.orders import mainnet_go as G
 
 ME = os.getuid()
+
 COMMIT = "a" * 40
 ORIGIN = "https://openinterests.trade"
 VINCENT = "0x" + "1" * 40
@@ -27,12 +28,14 @@ NOW = 1_800_000_000
 
 def _locked(*paths):
     for p in paths:
+        if p.is_symlink():                                  # a link's mode is its target's: never through it
+            continue
         p.chmod(p.stat().st_mode & ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH))
 
 
 def _unlocked(*paths):
     for p in paths:
-        if p.exists():
+        if p.exists() and not p.is_symlink():
             p.chmod(p.stat().st_mode | stat.S_IWUSR)
 
 
@@ -45,9 +48,18 @@ def release(tmp_path):
     (root / "src" / "openinterests" / "__init__.py").write_text("")
     (root / "src" / "openinterests" / "relay.py").write_text("SENT = 1\n")
     (root / "scripts" / "machine" / "approval.py").write_text("print('service')\n")
+    #: its venv: a library, and its interpreter, a link to the system's Python
+    site = root / ".venv" / "lib" / "python3.12" / "site-packages"
+    site.mkdir(parents=True)
+    (site / "eth_lib.py").write_text("SIGN = 1\n")
+    (root / ".venv" / "bin").mkdir()
+    system_py = tmp_path / "usr" / "python3.12"               # the system's Python: outside the release, read-only
+    system_py.parent.mkdir()
+    system_py.write_text("#!/bin/sh\n")
+    (root / ".venv" / "bin" / "python").symlink_to(system_py)
     (root / G.MANIFEST).write_text(json.dumps(G.manifest_of(root, COMMIT)))
-    dirs = [root, root / "src", root / "src" / "openinterests", root / "scripts", root / "scripts" / "machine"]
-    files = [root / G.MANIFEST, *(p for p in root.rglob("*") if p.is_file())]
+    dirs = [root.parent, root, *(p for p in root.rglob("*") if p.is_dir() and not p.is_symlink())]
+    files = [root / G.MANIFEST, system_py, *(p for p in root.rglob("*") if p.is_file() and not p.is_symlink())]
     _locked(*files, *dirs)
     yield root
     _unlocked(*dirs, *files)
@@ -86,7 +98,7 @@ def _inside() -> float:
 # -- the version installed ------------------------------------------------------------------------------------------
 
 def test_the_installed_commit_is_read_from_its_manifest_when_every_file_is_its_own(release):
-    assert G.installed(release, owner=ME) == COMMIT
+    assert G.installed(release, owner=ME, trusted_above=release.parents[1]) == COMMIT
 
 
 @pytest.mark.parametrize("change", ["a module changed", "a module added", "a module removed", "no manifest"])
@@ -103,18 +115,18 @@ def test_a_release_that_is_not_its_commit_s_tree_is_refused(release, change):
         (release / G.MANIFEST).unlink()
     _locked(release, pkg, *pkg.iterdir(), *([release / G.MANIFEST] if (release / G.MANIFEST).exists() else []))
     with pytest.raises(G.NotAuthorized):
-        G.installed(release, owner=ME)
+        G.installed(release, owner=ME, trusted_above=release.parents[1])
 
 
 def test_a_release_the_service_could_rewrite_is_refused(release):
     _unlocked(release / "src" / "openinterests")
     with pytest.raises(G.NotAuthorized, match="writable"):
-        G.installed(release, owner=ME)
+        G.installed(release, owner=ME, trusted_above=release.parents[1])
 
 
 def test_a_release_owned_by_another_than_root_is_refused(release):
     with pytest.raises(G.NotAuthorized, match="owned"):
-        G.installed(release, owner=ME + 1)
+        G.installed(release, owner=ME + 1, trusted_above=release.parents[1])
 
 
 # -- the GO ---------------------------------------------------------------------------------------------------------
@@ -182,3 +194,64 @@ def test_nothing_in_the_repository_writes_the_go_or_the_trading_switch():
                         if name in line and any(w in line for w in ("write_text", "open(", "> ", ">>", "tee ", "install ")):
                             offenders.append(f"{p.relative_to(root)}: {line.strip()[:80]}")
     assert offenders == []
+
+
+def test_every_file_of_the_release_must_be_out_of_the_service_s_reach(release):
+    """Codex adversarial review of b9c44969: a file the service can write, its bytes still the commit's, passed."""
+    f = release / "src" / "openinterests" / "relay.py"
+    _unlocked(f)
+    with pytest.raises(G.NotAuthorized, match="writable"):
+        G.installed(release, owner=ME, trusted_above=release.parents[1])
+
+
+@pytest.mark.parametrize("where", ["a module", "a folder"])
+def test_a_link_in_the_release_is_refused(release, where, tmp_path):
+    """A module linked to a folder the service writes would change after the check."""
+    outside = tmp_path / "writable"
+    outside.mkdir()
+    pkg = release / "src" / "openinterests"
+    _unlocked(pkg)
+    if where == "a module":
+        (outside / "x.py").write_text("x = 1\n")
+        (pkg / "x.py").symlink_to(outside / "x.py")
+    else:
+        (pkg / "sub").symlink_to(outside)
+    _locked(pkg)
+    with pytest.raises(G.NotAuthorized, match="a link in the release"):
+        G.installed(release, owner=ME, trusted_above=release.parents[1])
+
+
+def test_a_bytecode_cache_in_the_release_is_refused(release):
+    """A cached `.pyc` would run other code than the source the manifest proves."""
+    pkg = release / "src" / "openinterests"
+    _unlocked(pkg)
+    (pkg / "__pycache__").mkdir()
+    (pkg / "__pycache__" / "relay.cpython-312.pyc").write_bytes(b"\x00" * 16)
+    _locked(pkg / "__pycache__" / "relay.cpython-312.pyc", pkg / "__pycache__", pkg)
+    with pytest.raises(G.NotAuthorized, match="bytecode"):
+        G.installed(release, owner=ME, trusted_above=release.parents[1])
+
+
+def test_a_library_of_the_venv_changed_is_refused(release):
+    """The venv's libraries run before any check: their files are the manifest's too."""
+    lib = release / ".venv" / "lib" / "python3.12" / "site-packages" / "eth_lib.py"
+    _unlocked(lib)
+    lib.write_text("SIGN = 2\n")
+    _locked(lib)
+    with pytest.raises(G.NotAuthorized, match="changed"):
+        G.installed(release, owner=ME, trusted_above=release.parents[1])
+
+
+def test_a_folder_above_the_release_the_service_could_write_is_refused(release):
+    _unlocked(release.parent)
+    with pytest.raises(G.NotAuthorized, match="above the release"):
+        G.installed(release, owner=ME, trusted_above=release.parents[1])
+
+
+def test_a_link_inside_the_release_is_checked_where_it_points(release):
+    """The venv's `lib64` → `lib` (Linux): a link that stays inside the release is not a way out."""
+    venv = release / ".venv"
+    _unlocked(venv)
+    (venv / "lib64").symlink_to(venv / "lib")
+    _locked(venv)
+    assert G.installed(release, owner=ME, trusted_above=release.parents[1]) == COMMIT
