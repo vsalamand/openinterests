@@ -71,12 +71,19 @@ def _number(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
-def _spend_ok(s) -> bool:
-    """A SPEND AS THE WINDOW WRITES ONE (Codex adversarial review of ca138579: NaN, a row without its weight, read as
-    spends): `[instant, weight, reader]`, a reservation's or a pool's tag fourth (its id, `OVER`), a claim's target
-    fifth — instant, weight and target finite numbers, reader and tag strings."""
-    return (isinstance(s, list) and 3 <= len(s) <= 5 and _number(s[0]) and _number(s[1]) and isinstance(s[2], str)
-            and (len(s) < 4 or isinstance(s[3], str)) and (len(s) < 5 or _number(s[4])))
+#: THE MOST A SPEND OR A CLAIM'S TARGET WEIGHS, EITHER WAY, AND HOW FAR FROM NOW ITS INSTANT MAY BE (Codex adversarial
+#: review of acd6b511: finite rows of ±1e308 summed to NaN, a reservation admitted and the window rewritten)
+SPEND_CAP, SPEND_SPAN_S = 100_000, 2 * 86_400
+
+
+def _spend_ok(s, now: float) -> bool:
+    """A SPEND AS THE WINDOW WRITES ONE (Codex adversarial reviews of ca138579 and acd6b511: NaN, a row without its
+    weight, ±1e308 read as spends): `[instant, weight, reader]`, a reservation's or a pool's tag fourth (its id, `OVER`),
+    a claim's target fifth — instant within SPEND_SPAN_S of now, weight and target finite and within ±SPEND_CAP, reader
+    and tag strings."""
+    return (isinstance(s, list) and 3 <= len(s) <= 5 and _number(s[0]) and abs(s[0] - now) <= SPEND_SPAN_S
+            and _number(s[1]) and abs(s[1]) <= SPEND_CAP and isinstance(s[2], str)
+            and (len(s) < 4 or isinstance(s[3], str)) and (len(s) < 5 or _number(s[4]) and abs(s[4]) <= SPEND_CAP))
 
 
 class Unreadable(OSError):
@@ -158,8 +165,10 @@ class SharedPacer(Pacer):
             raise Unreadable(f"{self.window}: {exc}") from exc
         try:
             got = json.loads(raw.decode("utf-8"))
-            if not isinstance(got, list) or not all(_spend_ok(s) for s in got):
+            if not isinstance(got, list) or not all(_spend_ok(s, now) for s in got):
                 raise TypeError("not a list of spends")
+            if not math.isfinite(sum(s[1] for s in got) + _pending(got)):
+                raise ValueError("its total not a number")
         except (ValueError, TypeError) as exc:              # UnicodeDecodeError among them
             raise Unreadable(f"{self.window}: {exc}") from exc
         return [s for s in got if s[0] > now - 60]

@@ -1034,3 +1034,26 @@ def test_a_minute_unread_holds_the_pass_and_the_pages_back_and_counts_never_writ
     assert state() == before
     ledger = [json.loads(x) for f in b.folder.glob("reads-*.jsonl") for x in f.read_text().splitlines()]
     assert [x["w"] for x in ledger][-2:] == [4, 3]
+
+
+@pytest.mark.parametrize("writer", ("take", "reserve"))
+def test_finite_rows_summing_past_any_number_are_an_unread_minute(s, writer):
+    """Codex adversarial review of acd6b511, [medium] (its reproduction): finite rows whose sum overflows — two weights
+    of −1e308, two claims' targets of 1e308 — gave NaN totals, `take(330, 800)` and `reserve` admitted, the window
+    rewritten. Every spend bounded (SPEND_CAP, SPEND_SPAN_S) and the total checked: an unread minute — the capped writer
+    refused, the window as it was; an exit still read and sent."""
+    path = s.root / "reads" / "window.json"
+    now = s.clock_()
+    path.write_text(json.dumps([[now, -1e308, "orders"], [now, -1e308, "orders"], [now, 0, "orders", "a" * 16, 1e308],
+                                [now, 0, "orders", "b" * 16, 1e308]]))
+    before = path.read_bytes()
+    pacer = cd.SharedPacer(s.root / "reads", "orders", clock=s.clock_)
+    if writer == "take":
+        assert pacer.take(330, 800) is not None
+    else:
+        with pytest.raises(cd.Unreadable):
+            pacer.reserve("c" * 16, 330, 800)
+    assert path.read_bytes() == before
+    s.hl_.position, s.hl_.entry = D("2"), D("10.5")
+    assert run(s, "close")[1] == {"done": True, "say": "Closed"} and s.hl_.position == 0
+    assert path.read_bytes() == before
