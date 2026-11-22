@@ -7626,6 +7626,10 @@ def this_trade"""},
      'old': '            if wait is not None:\n                import logging', 'new': '            if wait is not None:\n                self.sleep(1.0)\n                wait = self.pacer.draw(rid, w, pool=COMPLETION, minute=self.minute)\n            if wait is not None:\n                import logging'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': 'the GO not asked again last, before the post (rule 5)',
      'old': '        if not why:\n            why = self._go_last(p, seq)[0]', 'new': '        if not why:\n            why = ""'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': "an entry's read holds nothing for its answer's rows: drawn unrestricted past the line",
+     'old': '            held = [0 if back else most(b) for b in bodies]', 'new': '            held = [0 for b in bodies]'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': "an entry's draw that cannot be written taken for admitted",
+     'old': '                raise Busy(1) from exc', 'new': '                return at'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"

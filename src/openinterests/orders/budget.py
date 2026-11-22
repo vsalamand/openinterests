@@ -76,9 +76,10 @@ _BACKS: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_r
 #: waits for (`candles._pending`), holds the pass (its ceiling of 600 for the whole machine), the pages and the other
 #: entries (the line) back — never an exit —, so what leaves the minute is its own: the pass's and the pages' reads spread
 #: over their minute free 450 / 60 = 7.5 a second, 90 within 12 s. A LONE USER'S WORST MINUTE (T9), the pass and the pages
-#: at their whole shares (300 + 150): Mainnet its R0 330 fits; Testnet its 384, 34 over — 5 s; with its first leverage set
-#: in the same minute (81) and `perpDexs` (20), Mainnet 81 over — 11 s; Testnet 135 over — 18 s, past this: « Busy » at its
-#: press, nothing read, only while the hourly pass reads (:20–:50). Past this, a burst of presses
+#: at their whole shares (300 + 150): Mainnet its R0 330 fits; with its first leverage set in the same minute (81) and
+#: `perpDexs` (20), 81 over — 11 s. Testnet's discovery path, its R0 509 holding the 125 its fills' and funding's answers may
+#: add: 159 over — 21 s, past this: « Busy » at its press, nothing read, while the pass and the pages hold their whole
+#: shares (the pass: :20–:50). Past this, a burst of presses
 PRESS_WAIT_S = 12.0
 
 
@@ -143,6 +144,11 @@ class RateLimited(Busy):
 def weight(body: dict) -> int:
     kind = body.get("type")
     return 2 if kind in LIGHT else 60 if kind == "userRole" else 20
+
+
+def most(body: dict) -> int:
+    """The most an answer to `body` may add (MOST, PER_20): what an entry's read holds until it is answered (`charge`)."""
+    return MOST.get(body.get("type"), 100 if body.get("type") in PER_20 else 0)
 
 
 def extra(body: dict, answer) -> int:
@@ -245,10 +251,14 @@ class Budget:
         given back to `answered` once its answer is counted — never on a failure, its answer perhaps weighed."""
         rid = _DRAW.get()
         if rid is not None:
-            #: DRAWN FROM AN ENTRY'S RESERVATION, NEVER REFUSED NOR WAITED FOR — its read-backs' too: nothing held for an
-            #: answer's most — what it adds is drawn as it is counted (`answered`)
-            at = self.spend(sum(weight(b) for b in bodies), urgent=urgent)     # a read-back an exit's, never refused
-            return [(0, at, self.who, rid) for _b in bodies]
+            #: DRAWN FROM AN ENTRY'S RESERVATION, NEVER WAITED FOR — AN ENTRY'S READ WITH THE MOST ITS ANSWER MAY ADD,
+            #: within the reservation, else refused before it is sent (Codex adversarial review of 84288d76: its rows drawn
+            #: unrestricted after the answer, a 2 000-row answer took the minute to 900); what it did not add given back to
+            #: the reservation (`answered`). A read-back's (`urgent`, `back`) an exit's: nothing held, its rows counted
+            back = urgent or _BACKS.get()
+            held = [0 if back else most(b) for b in bodies]
+            at = self.spend(sum(weight(b) for b in bodies) + sum(held), urgent=urgent)
+            return [(h, at, self.who, rid) for h in held]
         #: A PAGE'S TOO, IN THE PAGES' SHARE (Codex adversarial review of b4b69db3: a page's fills, their rows counted
         #: outside it, passed it and the entries' line)
         page = not urgent and _LOW.get() is None and _BACK.get()
@@ -277,8 +287,12 @@ class Budget:
                 return at
             try:
                 wait = self.pacer.draw(rid, w, pool=COMPLETION, minute=self.minute)
-            except OSError:
-                return at                                   # unwritable: as `count`, the read made
+            except OSError as exc:
+                #: UNWRITABLE: AN ENTRY'S READ OR SEND REFUSED (Codex adversarial review of 84288d76: admitted unaccounted,
+                #: disk full, past its reservation and its expiry) — not sent, what it placed removed; an exit's never
+                import logging
+                logging.getLogger(__name__).warning("an entry's read not accounted, refused: %s", exc)
+                raise Busy(1) from exc
             if wait is not None:
                 import logging
                 logging.getLogger(__name__).warning("an entry's read past its reservation, refused: %s", w)
@@ -401,7 +415,17 @@ class Budget:
         """What an answer adds, counted now — a page's in the pages' share —; what its request held for it (`charge`) given
         back."""
         if hold and len(hold) > 3:
-            self.draw(hold[3], extra(body, answer))     # an entry's, drawn from its reservation
+            #: AN ENTRY'S: what its answer added within what it held, the rest given back to its reservation; past it (a
+            #: read-back holds nothing), drawn as an exit's
+            added = extra(body, answer)
+            if added > hold[0]:
+                self.draw(hold[3], added - hold[0])
+            elif hold[0] > added:
+                try:
+                    self.pacer.refund(hold[3], hold[0] - added, hold[1])
+                except OSError:
+                    import logging
+                    logging.getLogger(__name__).warning("a hold not given back", exc_info=True)
             return
         if hold and hold[2:] == ("pages",):
             try:

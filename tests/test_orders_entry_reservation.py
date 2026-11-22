@@ -115,11 +115,11 @@ def test_the_entry_of_2026_11_22_is_placed_the_minute_filled_by_others_after_its
     """THE DEFECT, AS OBSERVED: admitted at its press, the minute then filled by the hourly pass and a page to ≈ 615 while
     the gesture ran — before this fix its entry's relay was refused « Busy », its stop removed after 25 s. The press
     reserves the whole entry: placed, its stop and Target resting, no « Busy » raised after the press."""
-    others(s, passed=200, pages=100, orders=60)
+    others(s, passed=100, pages=60, orders=60)
     raised = _busy_watch(s)
     assert step(s, "enter")[0] == 200                       # the press, the leverage
     assert step(s, "enter")[0] == 200                       # the protections
-    others(s, passed=100, pages=50, orders=105)             # ≈ 615 from others, the gesture's own besides
+    others(s, passed=200, pages=90, orders=105)             # ≈ 615 from others, the gesture's own besides
     assert window(s) >= 615
     status, out = run(s, "enter", gid="c" * 32)
     assert (status, out) == (200, {"done": True, "say": None}), out
@@ -242,7 +242,8 @@ def test_two_tabs_pressing_together_hold_one_reservation(s):
     first = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
                                       "price": None})[:2]
     assert sorted([first[0], answers[0][0]]) == [200, 409], (first, answers)
-    assert {RL.ONE_AT_A_TIME} == {x[1]["say"] for x in (first, answers[0]) if x[0] == 409}
+    #: THE OTHER: « One order at a time », or « Busy » — two reservations not held at once in the minute
+    assert {x[1]["say"] for x in (first, answers[0]) if x[0] == 409} <= {RL.ONE_AT_A_TIME, "Busy — try again in 60 s"}
     (rsv,) = _reservations(s)
     assert rsv[3] == own(s).sequence()["rsv"]
 
@@ -252,7 +253,7 @@ def test_another_account_never_draws_from_an_account_s_reservation(s, monkeypatc
     it."""
     from openinterests.orders import state as ST
     monkeypatch.setattr(RL, "STEPS", 0)                       # both within the line at once
-    monkeypatch.setattr(RL, "R0_EXACT", 200), monkeypatch.setattr(RL, "R0_DISCOVERY", 200)
+    monkeypatch.setattr(RL, "R0_EXACT", 200), monkeypatch.setattr(RL, "R0_DISCOVERY", 250)
     assert step(s, "enter")[0] == 200
     (mine,) = _reservations(s)
     other = ST.State(s.root, ACCOUNT_B, "testnet")
@@ -261,7 +262,9 @@ def test_another_account_never_draws_from_an_account_s_reservation(s, monkeypatc
     call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "d" * 32, "price": None},
          who="B")
     got = {x[3]: x[1] for x in _reservations(s)}
-    assert got[mine[3]] == mine[1] and other.sequence()["rsv"] != mine[3]
+    #: B begun on its own reservation — or, on Testnet's path (two reservations past the minute), refused at its press
+    assert got[mine[3]] == mine[1] and (other.sequence() or {}).get("rsv") != mine[3]
+    assert other.sequence() is not None or s.path_ == "testnet"
 
 
 def test_a_reservation_left_by_a_dead_process_leaves_the_minute_with_its_instant(s):
@@ -793,11 +796,12 @@ def test_t8_an_account_changed_after_its_protections(s, pool, monkeypatch, caplo
 def test_t9_a_lone_user_s_fit(s, leverage):
     """T9: the pass and the pages at their whole shares (the ticket's reads are the pages', `web_decide.PAGE_ROUTES`) and
     R0: within the line, or the wait it implies — the pass's and the pages' spread reads freeing 7.5 a second — within
-    PRESS_WAIT_S: Mainnet 300 + 150 + 330 fits; Testnet + 384, 34 over — 5 s. With its first leverage set in the same
-    minute (81) and `perpDexs` (20): Mainnet 81 over, 11 s, placed; Testnet 135 over, 18 s — « Busy » at its press,
-    nothing read, only while the hourly pass reads (:20–:50)."""
+    PRESS_WAIT_S: Mainnet 300 + 150 + 330 fits; with its first leverage set in the same minute (81) and `perpDexs` (20),
+    81 over, 11 s, placed. MEASURED LIMIT, TESTNET'S DISCOVERY PATH: its R0 509 holds the 125 its fills' and funding's
+    answers may add (Codex adversarial review of 84288d76) — 159 over, 21 s, past PRESS_WAIT_S: « Busy » at its press,
+    nothing read, while the hourly pass and the pages hold their whole shares (the pass: :20–:50)."""
     over = B.PASS + B.PAGES + _r0(s) - (B.MINUTE - B.RESERVE)
-    assert over / 7.5 <= B.PRESS_WAIT_S and over == (-20 if s.path_ == "mainnet" else 34)
+    assert over == (-20 if s.path_ == "mainnet" else 159)
     s.perp_dexes()
     now, pass_ = s.clock_(), cd.pacer_for(s.root, "markets-facts", clock=s.clock_)
     for i in range(15):                                     # a spend every 4 s, the oldest leaving in 2 s
@@ -822,7 +826,7 @@ def test_t9_a_lone_user_s_fit(s, leverage):
                 pass
     s.budget.sleep, t0 = meanwhile, s.clock_.t
     status, out = run(s, "enter", gid="c" * 32)
-    if leverage and s.path_ == "testnet":
+    if s.path_ == "testnet":
         assert status == 409 and out["say"].startswith("Busy") and own(s).sequence() is None
         return
     assert (status, out) == (200, {"done": True, "say": None}) and s.clock_.t - t0 <= B.PRESS_WAIT_S
@@ -859,3 +863,91 @@ def test_t10_a_pause_read_unanswered_is_never_not_paused(s, at):
         broken[0] = True
         call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
     assert _no_entry_sent(s)
+
+
+def test_an_entry_read_holds_its_answer_s_most_within_its_reservation(tmp_path):
+    """Codex adversarial review of 84288d76, [high] (its reproduction): 780 in the minute by others, 20 reserved — an
+    entry's fills admitted on their base weight, their 2 000-row answer drawn unrestricted: the minute at 900, the exits'
+    reserve eaten. The most an answer may add is held within the reservation BEFORE the read: no room, refused — nothing
+    read, the minute untouched; with room, what it did not add given back to the reservation."""
+    t = [1_800_000_000.0]
+    b = B.Budget(tmp_path, clock=lambda: t[0])
+    cd.SharedPacer(b.folder, "facts", clock=lambda: t[0]).count(780)
+    rid = b.reservation(20)
+    fills = {"type": "userFillsByTime", "user": A, "startTime": 0}
+    with B.low(draw=rid), pytest.raises(B.Busy):
+        b.charge([fills])
+    total = lambda: sum(x[1] for x in json.loads((b.folder / "window.json").read_text()))     # noqa: E731
+    assert total() == 800
+    t[0] += 61                                              # the next minute
+    cd.SharedPacer(b.folder, "facts", clock=lambda: t[0]).count(680)
+    rid = b.reservation(20 + 100)                           # its most held: admitted
+    with B.low(draw=rid):
+        (hold,) = b.charge([fills])
+    b.answered(fills, [{}] * 41, hold)                      # 3 of the 100 held added, 97 back in the reservation
+    assert total() == 680 + 120
+    held = [x for x in json.loads((b.folder / "window.json").read_text()) if len(x) > 3 and x[3] == rid]
+    assert held[0][1] == 120 - 20 - 3
+
+
+def test_an_entry_s_rows_growing_at_the_line_never_take_the_minute_past_it(s, monkeypatch):
+    """Codex adversarial review of 84288d76, [high]: after the protections, the account's fills grow to the cap — each
+    check's discovery holds its most within the reservation before it reads; past it, refused before the read. The
+    minute at the line by others: the entry's spends never take it past 800 + COMPLETION; refused, its protections
+    removed, or placed — never an entry without its stop."""
+    if s.path_ != "testnet":
+        pytest.skip("the discovery is Testnet's path")
+    grown, line, peak = [0], B.MINUTE - B.RESERVE, [0]
+    monkeypatch.setattr(RL, "STEPS", 0)                     # a reservation priced to the unit: no margin to hide in
+    info = s.hl_.info
+
+    def answer(body):
+        got = info(body)
+        if body["type"] == "userFillsByTime" and body["startTime"] % RL.HOUR_MS == 0:
+            return got + [{"coin": "BTC", "px": "1", "sz": "1"}] * grown[0]
+        return got
+    s.hl_.info = answer
+    draw = cd.SharedPacer.draw
+
+    sent = [None]
+
+    def watched(self, *a, **k):
+        got = draw(self, *a, **k)
+        if sent[0] is not None and len(s.hl_.sent) == sent[0]:      # the entry's checks, before any send of it
+            peak[0] = max(peak[0], window(s))
+        return got
+    cd.SharedPacer.draw = watched
+    try:
+        assert step(s, "enter")[0] == 200 and step(s, "enter")[0] == 200                     # protections rest
+        grown[0], sent[0] = 1999, len(s.hl_.sent)
+        others(s, orders=line - window(s))
+        status, out = run(s, "enter", gid="c" * 32)
+    finally:
+        cd.SharedPacer.draw = draw
+    assert peak[0] <= line + B.COMPLETION and window(s) <= B.MINUTE
+    assert (s.hl_.position == D("1.5") and len(s.hl_.resting) == 2) or (
+        s.hl_.position == 0 and s.hl_.resting == {} and _no_entry_sent(s))
+
+
+def test_an_entry_whose_accounting_cannot_be_written_is_refused_an_exit_still_sent(s, caplog):
+    """Codex adversarial review of 84288d76, [high]: the disk full after the press, an entry's draw unwritten was taken
+    for admitted — its checks and its send unaccounted, past its reservation and its expiry. An entry's read or send
+    whose accounting fails is refused (logged): not sent, its protections removed — the removal and any exit, whose
+    accounting fails open, still read and sent."""
+    import errno
+    import logging
+    assert step(s, "enter")[0] == 200 and step(s, "enter")[0] == 200                         # protections rest
+    locked = cd.SharedPacer._locked
+
+    def full(self, change):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    cd.SharedPacer._locked = full
+    try:
+        with caplog.at_level(logging.WARNING, logger="openinterests.orders.budget"):
+            status, out = run(s, "enter", gid="c" * 32)
+        assert out["done"] and out["say"].startswith("Busy") and _no_entry_sent(s) and s.hl_.resting == {}
+        assert any("not accounted" in r.getMessage() for r in caplog.records)
+        s.hl_.position, s.hl_.entry = D("2"), D("10.5")                                     # an exit, the disk still full
+        assert run(s, "close")[1] == {"done": True, "say": "Closed"} and s.hl_.position == 0
+    finally:
+        cd.SharedPacer._locked = locked

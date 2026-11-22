@@ -323,6 +323,18 @@ class SharedPacer(Pacer):
             self.total += w
         return got
 
+    def refund(self, rid: str, w: int, at: float) -> None:
+        """`w` drawn at `at` under reservation `rid` and not used (an answer's most, held, `orders.budget.answered`) put
+        back in it — or, the reservation gone from the minute, given back to the minute under that instant."""
+        def change(spends, now):
+            mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
+            if mine is not None:
+                mine[1] += w
+            spends.append([at, -w, self.who])
+            return None, [{"t": round(at, 3), "w": -w, "who": self.who}] + (
+                [{"t": round(mine[0], 3), "w": w, "who": self.who, "rsv": rid}] if mine is not None else [])
+        self._locked(change)
+
     def unreserve(self, rid: str) -> int:
         """Reservation `rid` removed from the minute, what is left of it given back — that much returned (0: none left,
         or gone already)."""

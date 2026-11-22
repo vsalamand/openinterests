@@ -122,8 +122,8 @@ KEPT_MS = 3_000
 #: (2026-11-22, the double of `tests/test_orders_entry_reservation.py`): the press's round 90 (Mainnet, 11 builders' dexes)
 #: or 108 (Testnet's discovery), a check 70 or 88, the rest 43 — 72 with the leverage set, 96 with every step asked again
 #: (STEPS); R0 the whole of it for an account holding nothing elsewhere, no top-up then: 90 + 2 × 70 + 100, 108 + 2 × 88
-#: + 100
-R0_EXACT, R0_DISCOVERY, STEPS = 330, 384, 100
+#: + 100 + the 125 Testnet's discovery holds while it is answered (its fills' and funding's most, `budget.charge`)
+R0_EXACT, R0_DISCOVERY, STEPS = 330, 509, 100
 ONE_AT_A_TIME = "One order at a time"
 #: A BUILDER'S MARKET (HIP-3, `dex:COIN`; lot H3): its id 110000 + 10000 × its dex's rank among the builders' dexes
 #: (`perpDexs`, Hyperliquid's own first and unnamed) + its index in its dex's own `meta` — official SDK 0.24.0,
@@ -1609,7 +1609,8 @@ class Trading:
         """WHAT THE REST OF AN ENTRY COSTS, PRICED ON ITS PRESS'S OWN READS (Fable's design, rule 2): its check set as just
         answered — each body `_check_bodies` names, the orders (Mainnet) or the state and orders (Testnet) of every dex
         its pause's answers name, at their documented weight and the rows they returned —, and `desk`, the desk's own
-        reads at the press (its book, its idea's prices); twice — the entry's fetch and its relay —, and STEPS. One the
+        reads at the press (its book, its idea's prices); twice — the entry's fetch and its relay —, STEPS, and the most
+        their answers may add, held one round at a time (Testnet's discovery: 125). One the
         press no longer holds (read again after a record retired, `_retire_if_gone`): read now — never priced on a guess."""
         bodies = self._check_bodies(account, coin)
         missing = [b for b in bodies if self.held(b) is None]
@@ -1626,7 +1627,9 @@ class Trading:
         for b in more:
             got.setdefault(json.dumps(b, sort_keys=True), (b, self.held(b)))
         check = sum(B.weight(b) + B.extra(b, a) for b, a in got.values())
-        return STEPS + 2 * (check + desk)
+        #: AND THE MOST ITS ANSWERS MAY ADD, HELD WHILE A CHECK'S ROUND IS ANSWERED (Codex adversarial review of
+        #: 84288d76; `budget.charge`): given back after it — the peak, one round at a time, never a sum
+        return STEPS + 2 * (check + desk) + sum(B.most(b) for b, _a in got.values())
 
     def _low(self, seq: dict, back: bool = False):
         """THE READS AND SENDS OF `seq`'S STEP: an entry's drawn from the reservation of its press (`rsv`), never refused by
