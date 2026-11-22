@@ -1280,17 +1280,39 @@ class Trading:
         #: ms in each entry's relay), the mode deciding which counts: unified, the one spot USDC whatever the dex (« perp
         #: dex user states are not meaningful »); standard, that dex's own `withdrawable`
         #: ITS MODE KEPT MODE_MS (never one its browser gave: a view's, `shown`)
-        ours, kept = getattr(self._tl, "shown", None) is None, self._modes.get(account)
-        balances = [{"type": "spotClearinghouseState", "user": account},
-                    {"type": "clearinghouseState", "user": account, **_on(dex)}]
-        if ours and kept and self._ms() - kept[0] <= MODE_MS:
-            return margin.free_margin(kept[1], *self._read(balances)())
+        ours, kept = getattr(self._tl, "shown", None) is None, self._kept_mode(account)
+        balances = self._free_bodies(account, coin)[-2:]
+        if ours and kept is not None:
+            return margin.free_margin(kept, *self._read(balances)())
         mode, spot, perps = self._read([margin.mode_query(account)] + balances)()
         free = margin.free_margin(mode, spot, perps)
         if ours:
             with self._lock:
                 self._modes[account] = (self._ms(), mode)
         return free
+
+    def _kept_mode(self, account: str):
+        kept = self._modes.get(account)
+        return kept[1] if kept and self._ms() - kept[0] <= MODE_MS else None
+
+    def _free_bodies(self, account: str, coin: str) -> list:
+        """What `free` reads: the account's mode (unless kept), its spot balance, its state on `coin`'s dex."""
+        from openinterests.execution import margin
+        return ([] if self._kept_mode(account) is not None else [margin.mode_query(account)]) + [
+            {"type": "spotClearinghouseState", "user": account},
+            {"type": "clearinghouseState", "user": account, **_on(dex_of(coin) if coin else "")}]
+
+    def _press_reads(self, account: str, coin: str) -> None:
+        """AN ENTRY'S PRESS, ITS READS SENT IN ONE ROUND (Testnet, 2026-11-22: five rounds one after the other, 1.6 s):
+        its market's facts, its orders and leverage, the pause's first reads and the desk's balance — each kept for the
+        request (`reading`), where each check takes it in its order. The desk's book is not among them: read after its
+        balance and after its idea's check, as ever (`desk.entry_press`)."""
+        on = _on(dex_of(coin))
+        bodies = [{"type": "clearinghouseState", "user": account, **on}, {"type": "l2Book", "coin": coin},
+                  {"type": "frontendOpenOrders", "user": account, **on},
+                  {"type": "activeAssetData", "user": account, "coin": coin}]
+        self._read(bodies + ([] if self._known(coin) else self._meta_bodies(coin)) + self.pause_reads(account)
+                   + self._free_bodies(account, coin))
 
     def _begin(self, account, coin, gesture, quote, own, now, gid, rsv=None) -> "tuple[dict | None, str]":
         """A GESTURE'S SEQUENCE BEGUN, the account's only one: a close of the position read now; an entry of the figures
@@ -1299,6 +1321,8 @@ class Trading:
         new figures shown (`desk.entry_press`); « Cancel » of the limit resting; « Set stop » on a position without one."""
         from openinterests.execution.testnet import ONE_PER_MARKET
         with self._tagged("facts"):
+            if gesture == "enter" and getattr(self._tl, "memo", None) is not None:
+                self._press_reads(account, coin)
             f = self._facts(account, coin)
         rec = own.opened(coin) or {}
         if rec:
@@ -1959,6 +1983,9 @@ class Trading:
                 return 200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, []
             got = None                                  # landed: decided on what Hyperliquid holds, as past its expiry
         with self._tagged("readback"), self._low(sent):
+            #: ITS READS SENT IN ONE ROUND (Testnet, 2026-11-22: the facts, then the orders by their cloids, 0.57 s): the
+            #: orders it decides on and, an entry's accepted, its fills since it began — with the facts
+            self._read(self._read_back_bodies(account, p, sent, got), urgent=True)
             f = self._facts(account, p["coin"], urgent=True)
             cloid = (sent.get("stop_was") or {}).get("cloid") if S.moving_stop(sent) else None
             if cloid:
@@ -1974,6 +2001,20 @@ class Trading:
             new, say = S.after(sent, got, f)                # its lazy reads (the leverage) the read-back's too
         self._keep_read_back(account, p["coin"])
         return self._then(key, account, mine, self._put(own, new, sent, say, f), f, own)
+
+    @staticmethod
+    def _read_back_bodies(account: str, p, sent: dict, got) -> list:
+        """What a relay's read-back reads beside its facts (`_stops`, `_continuous`), known before them."""
+        cloid = (sent.get("stop_was") or {}).get("cloid") if S.moving_stop(sent) else None
+        ids = [cloid] if cloid else [sent["cloids"][k] for k in S.guard(sent)] if (
+            sent["kind"] == "entry" and p["step"] == S.PROTECT) else []
+        bodies = [{"type": "orderStatus", "user": account, "oid": i} for i in ids]
+        if sent["kind"] == "entry" and p["step"] == S.LEVERAGE:
+            bodies.append({"type": "activeAssetData", "user": account, "coin": sent["coin"]})   # what `after` reads
+        if sent["kind"] == "entry" and p["step"] == S.ENTRY and got and got[0].get("outcome") == "accepted":
+            bodies.append({"type": "userFillsByTime", "user": account,
+                           "startTime": max(int(sent.get("at") or 0) - 60_000, 0)})
+        return bodies
 
     def _sent(self, p, sig, account, seq):
         """THE STEP'S ACTION SENT; AN EXIT'S REFUSED BY HYPERLIQUID'S MINUTE (429, nothing done) sent again, a second

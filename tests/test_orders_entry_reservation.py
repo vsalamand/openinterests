@@ -374,3 +374,46 @@ def test_the_reservation_covers_a_whole_entry_and_fits_beside_the_shares(s):
     spent = window(s) - before
     assert sum(beyond) == 0 and spent <= reserved, (spent, reserved)
     assert B.PASS + B.PAGES + reserved <= B.MINUTE - B.RESERVE, reserved
+
+
+def _round(s, n, after=0):
+    """The `n` reads made after the next `after` must all be in flight together (else `BrokenBarrierError`); every read's
+    start and answer kept in order."""
+    import threading
+    barrier, info, seen = threading.Barrier(n, timeout=5), s.hl_.info, []
+    left, skip = [n], [after]
+
+    def together(body):
+        seen.append(("asked", body["type"]))
+        if skip[0] > 0:
+            skip[0] -= 1
+        elif left[0] > 0:
+            left[0] -= 1
+            barrier.wait()
+        got = info(body)
+        seen.append(("answered", body["type"]))
+        return got
+    s.hl_.info = together
+    return seen
+
+
+def test_the_press_reads_in_one_round_the_desk_s_book_after_its_balance(s):
+    """B4 (Testnet, 2026-11-22: five read rounds one after the other at the press, 1.6 s): its facts, orders, leverage,
+    the pause's first reads and the desk's balance all in flight together; the desk's book read after its balance is
+    answered (Codex adversarial re-pass on 69f34794), as ever."""
+    s.perp_dexes()
+    n = 8 if s.path_ == "testnet" else 6 + len(MAINNET_DEXES) - 1
+    seen = _round(s, n)
+    assert step(s, "enter")[0] == 200
+    books = [i for i, x in enumerate(seen) if x == ("asked", "l2Book")]
+    assert len(books) >= 2 and books[1] > seen.index(("answered", "spotClearinghouseState"))
+
+
+def test_a_protection_s_read_back_is_one_round(s):
+    """B4: the protections read back by their cloids beside the facts — one round, not two."""
+    assert step(s, "enter")[0] == 200
+    x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32, "price": None})[1]
+    assert x["step"] == "protect" and fetch(s, x["id"])[0] == 200
+    _round(s, 4, after=1)                       # after its check: its position, its book, its stop's and Target's status
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert r.get("step") == "entry" and len(s.hl_.resting) == 2
