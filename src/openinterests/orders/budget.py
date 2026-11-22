@@ -287,7 +287,7 @@ class Budget:
                 return at
             try:
                 wait = self.pacer.draw(rid, w, pool=COMPLETION, minute=self.minute)
-            except OSError as exc:
+            except Exception as exc:                        # noqa: BLE001 — unaccounted: refused
                 #: UNWRITABLE: AN ENTRY'S READ OR SEND REFUSED (Codex adversarial review of 84288d76: admitted unaccounted,
                 #: disk full, past its reservation and its expiry) — not sent, what it placed removed; an exit's never
                 import logging
@@ -327,8 +327,9 @@ class Budget:
                 wait = min(wait, EXIT_WAIT_S - waited, 1.0)
                 self._wait(wait)
                 waited += wait
-        except OSError:
-            pass                                        # an exit's or a page's read never fails on its count
+        except Exception:                               # noqa: BLE001 — an exit's read never fails on its count
+            import logging
+            logging.getLogger(__name__).warning("an exit's read not waited for", exc_info=True)
         self.count(w)
 
     def reservation(self, w: int, rid: "str | None" = None) -> str:
@@ -370,8 +371,8 @@ class Budget:
         import json
         now = self.clock()
         try:
-            spends = sorted(s for s in json.loads(self.pacer.window.read_text()) if s[0] > now - 60)
-        except (OSError, ValueError):
+            spends = sorted(s for s in self.pacer._minute(now))
+        except Exception:                                   # noqa: BLE001 — what « Busy » says only
             return 1.0
         over = sum(s[1] for s in spends) + w - (self.minute - self.reserve)
         for s in spends if over > 0 else ():
@@ -387,7 +388,7 @@ class Budget:
             if w:
                 self.pacer.draw(rid, w)
                 _counted(w)
-        except OSError:
+        except Exception:                                   # noqa: BLE001 — never blocks an exit nor a count
             import logging
             logging.getLogger(__name__).warning("a read not counted", exc_info=True)
 
@@ -396,7 +397,7 @@ class Budget:
         much; 0 when none is left or it already left the minute."""
         try:
             return self.pacer.unreserve(rid) if rid else 0
-        except OSError:
+        except Exception:                                   # noqa: BLE001 — never blocks an exit nor a count
             import logging
             logging.getLogger(__name__).warning("a reservation not given back", exc_info=True)
             return 0
@@ -407,7 +408,7 @@ class Budget:
         try:
             if w:
                 self.pacer.take(w, 1 << 62)
-        except OSError:
+        except Exception:                                   # noqa: BLE001 — never blocks an exit nor a count
             import logging
             logging.getLogger(__name__).warning("a read not counted", exc_info=True)
 
@@ -423,14 +424,14 @@ class Budget:
             elif hold[0] > added:
                 try:
                     self.pacer.refund(hold[3], hold[0] - added, hold[1])
-                except OSError:
+                except Exception:                           # noqa: BLE001 — never blocks a read made
                     import logging
                     logging.getLogger(__name__).warning("a hold not given back", exc_info=True)
             return
         if hold and hold[2:] == ("pages",):
             try:
                 self.pages.take(extra(body, answer), 1 << 62, shared=False)
-            except OSError:
+            except Exception:                               # noqa: BLE001 — never blocks an exit nor a count
                 import logging
                 logging.getLogger(__name__).warning("a read not counted", exc_info=True)
         else:
@@ -443,7 +444,7 @@ class Budget:
         if hold:
             try:
                 (self.pages if hold[2:] == ("pages",) else self.pacer).take(-hold[0], 1 << 62, at=hold[1], shared=False)
-            except OSError:
+            except Exception:                               # noqa: BLE001 — never blocks an exit nor a count
                 import logging
                 logging.getLogger(__name__).warning("a hold not given back", exc_info=True)
 

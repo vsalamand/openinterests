@@ -67,6 +67,18 @@ class Pacer:
         self.total += w
 
 
+def _number(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _spend_ok(s) -> bool:
+    """A SPEND AS THE WINDOW WRITES ONE (Codex adversarial review of ca138579: NaN, a row without its weight, read as
+    spends): `[instant, weight, reader]`, a reservation's or a pool's tag fourth (its id, `OVER`), a claim's target
+    fifth — instant, weight and target finite numbers, reader and tag strings."""
+    return (isinstance(s, list) and 3 <= len(s) <= 5 and _number(s[0]) and _number(s[1]) and isinstance(s[2], str)
+            and (len(s) < 4 or isinstance(s[3], str)) and (len(s) < 5 or _number(s[4])))
+
+
 class Unreadable(OSError):
     """THE SHARED MINUTE'S FILE THERE BUT NOT READ — unreadable, or not a list of spends (Codex adversarial review of
     c63cc94f: read as an empty minute, a reservation admitted and the window overwritten — 330 shown for 1 100 spent).
@@ -139,18 +151,18 @@ class SharedPacer(Pacer):
         """The spends of the last minute: none when the window was never written; `Unreadable` when it is there and
         cannot be read as spends — never an empty minute for a minute unread."""
         try:
-            text = self.window.read_text()
+            raw = self.window.read_bytes()
         except FileNotFoundError:
             return []
         except OSError as exc:
             raise Unreadable(f"{self.window}: {exc}") from exc
         try:
-            got = json.loads(text)
-            if not isinstance(got, list):
-                raise TypeError("not a list")
-            return [s for s in got if s[0] > now - 60]
-        except (ValueError, TypeError, IndexError, KeyError) as exc:
+            got = json.loads(raw.decode("utf-8"))
+            if not isinstance(got, list) or not all(_spend_ok(s) for s in got):
+                raise TypeError("not a list of spends")
+        except (ValueError, TypeError) as exc:              # UnicodeDecodeError among them
             raise Unreadable(f"{self.window}: {exc}") from exc
+        return [s for s in got if s[0] > now - 60]
 
     def _ledger_only(self, now: float, w: int) -> None:
         """A COUNT WHOSE WINDOW IS UNREADABLE: the day's ledger alone says it, the window left as it is (never rewritten

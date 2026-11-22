@@ -7631,7 +7631,9 @@ def this_trade"""},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': "an entry's draw that cannot be written taken for admitted",
      'old': '                raise Busy(1) from exc', 'new': '                return at'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/market/candles.py', 'what': "a corrupt shared minute read as an empty one: admitted, written over",
-     'old': '        except (ValueError, TypeError, IndexError, KeyError) as exc:\n            raise Unreadable(f"{self.window}: {exc}") from exc', 'new': '        except (ValueError, TypeError, IndexError, KeyError) as exc:\n            return []'},
+     'old': '        except (ValueError, TypeError) as exc:              # UnicodeDecodeError among them\n            raise Unreadable(f"{self.window}: {exc}") from exc', 'new': '        except (ValueError, TypeError) as exc:              # UnicodeDecodeError among them\n            return []'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/market/candles.py', 'what': "a spend with NaN, an infinite or a missing weight read as a spend",
+     'old': '            if not isinstance(got, list) or not all(_spend_ok(s) for s in got):', 'new': '            if not isinstance(got, list):'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"
