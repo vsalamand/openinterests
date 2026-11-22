@@ -211,16 +211,6 @@ def network(environ=None) -> "str | None":
     return got or None
 
 
-def _decimal(v):
-    """A price as a number to compare; unreadable, a value equal to nothing (never two absences taken for a match)."""
-    from decimal import Decimal, InvalidOperation
-    try:
-        d = Decimal(str(v))
-    except (InvalidOperation, ValueError, TypeError):
-        return object()
-    return d if d.is_finite() else object()
-
-
 class Hyperliquid:
     """Hyperliquid's two doors, as JSON: `/info` read, `/exchange` the signed action relayed."""
 
@@ -1836,13 +1826,12 @@ class Trading:
         cost the action's whole 25 s; P2, 2026-11-22: an exit decided within seconds):
         - the orders of a close, a reduce, an entry, or a protection set on a position held (« Set stop »; an entry's own
           protections keep waiting for their expiry, as before), every one known by its cloid (`orderStatus`, 2 each);
-        - a stop or a Target moved or resized, its order found by its cloid AT ITS NEW TRIGGER AND SIZE (Hyperliquid
-          may give the modified order another oid, never another cloid; Codex adversarial review of fbd81596: a Target
-          resized keeps its trigger — its old order is not the new one);
         - a cancel, its order known and NO LONGER OPEN — cancelled, filled or triggered, a cancel landing later changes
           nothing.
-        Any unknown (« unknownOid »: not landed yet, or never), an old trigger, an order still open, unread, another
-        action: False — its expiry waited for."""
+        Any unknown (« unknownOid »: not landed yet, or never), an order still open, unread, another action — A STOP OR
+        A TARGET MOVED among them: False, its expiry waited for. A modification keeps the order's cloid, so an order found
+        at the asked trigger and size does not prove THIS signed change ran (Codex adversarial reviews of fbd81596 and
+        60af4ed2: another client may have set the same; this one, still valid, could run later over a newer change)."""
         kind = a.get("type")
         try:
             if kind == "order":
@@ -1852,22 +1841,6 @@ class Trading:
                     return False
                 got = self._read([{"type": "orderStatus", "user": account, "oid": c} for c in cloids], urgent=True)()
                 return all(isinstance(x, dict) and x.get("status") == "order" for x in got)
-            if kind == "batchModify":
-                wanted = [((m.get("order") or {}).get("c"),
-                           (((m.get("order") or {}).get("t") or {}).get("trigger") or {}).get("triggerPx"),
-                           (m.get("order") or {}).get("s"))
-                          for m in a.get("modifies") or ()]
-                if step != S.MODIFY or not wanted or not all(c and px and sz is not None for c, px, sz in wanted):
-                    return False
-                got = self._read([{"type": "orderStatus", "user": account, "oid": c} for c, _px, _sz in wanted],
-                                 urgent=True)()
-
-                def now(x, px, sz):
-                    o = ((x.get("order") or {}).get("order") or {}) if isinstance(x, dict) else {}
-                    sizes = {_decimal(o.get(k)) for k in ("origSz", "sz") if o.get(k) is not None}
-                    return (x.get("status") == "order" and _decimal(o.get("triggerPx")) == _decimal(px)
-                            and _decimal(sz) in sizes)
-                return all(now(x, px, sz) for x, (_c, px, sz) in zip(got, wanted))
             if kind == "cancel":
                 oids = [c.get("o") for c in a.get("cancels") or ()]
                 if not oids or not all(isinstance(o, int) and not isinstance(o, bool) for o in oids):

@@ -55,11 +55,14 @@ def test_an_exit_waits_for_its_answer_a_short_while_an_entry_its_full_wait(s):
     assert RL.EXIT_ANSWER_S <= 3
 
 
-def test_a_stop_moved_whose_answer_is_lost_is_decided_at_once_at_its_new_trigger(s):
+def test_a_stop_moved_whose_answer_is_lost_waits_for_its_expiry_then_is_read_at_its_new_trigger(s):
+    """Never decided early (Codex adversarial reviews of fbd81596 and 60af4ed2): the stop found at its new trigger does
+    not prove this signed change ran — another client may have set the same, and this one, still valid, could run
+    later. Its expiry waited for, then read: moved."""
     held(s)
     s.hl_.lose = {"batchModify"}
     end, waited = _played(s, "move_stop", price="10.2")
-    assert end == (200, {"done": True, "say": "Stop updated"}) and waited == 0
+    assert end == (200, {"done": True, "say": "Stop updated"}) and waited > 20_000
     assert [v["px"] for v in resting(s, "sl")] == ["10.2"]
 
 
@@ -108,33 +111,13 @@ def test_a_cancel_whose_answer_is_lost_is_decided_at_once_once_its_order_is_no_l
 CLOID = "0x" + "ab" * 16
 
 
-def _modify(size="3", trigger="12"):
-    return {"type": "batchModify", "modifies": [{"oid": 5, "order": {
-        "a": 0, "b": False, "p": "10.8", "s": size, "r": True, "c": CLOID,
-        "t": {"trigger": {"isMarket": True, "triggerPx": trigger, "tpsl": "tp"}}}}]}
-
-
-def _found(t, size="1.5", trigger="12"):
-    """`orderStatus` by the cloid: the order as Hyperliquid holds it now."""
-    answer = [{"status": "order", "order": {"status": "open", "order": {
-        "cloid": CLOID, "triggerPx": trigger, "sz": size, "origSz": size, "limitPx": "10.8"}}}]
-    t._read = lambda bodies, urgent=False: (lambda: answer)
-
-
-def test_a_target_resized_at_the_same_trigger_is_not_taken_for_landed_on_its_old_size(t):
-    """Codex adversarial review of fbd81596: `modify_plan` resizes an attached Target keeping its cloid and its trigger;
-    its answer lost before Hyperliquid ran it, the old order (1.5) read at the same trigger was taken for the new (3) —
-    the account released while the signed change could still run. Its size, too, must be the one asked."""
-    _found(t, size="1.5")
-    assert t._landed("0xa", "modify", _modify(size="3")) is False
-    _found(t, size="3")
-    assert t._landed("0xa", "modify", _modify(size="3")) is True
-
-
-def test_a_modification_is_landed_only_at_its_new_trigger_and_size(t):
-    _found(t, trigger="11.5", size="3")
-    assert t._landed("0xa", "modify", _modify(size="3", trigger="12")) is False
-    _found(t, trigger="12", size="3")
-    assert t._landed("0xa", "modify", _modify(size="3", trigger="12")) is True
-    _found(t, trigger="12", size="0.0")                     # a position's protection: its size the position's
-    assert t._landed("0xa", "modify", _modify(size="0", trigger="12")) is True
+def test_a_modification_is_never_taken_for_landed_on_what_its_order_holds(t):
+    """Codex adversarial reviews of fbd81596 (a Target resized keeps its trigger: its old order passed for the new one)
+    and 60af4ed2 (the asked trigger and size, set by another client, do not prove this change ran): never decided
+    early, whatever its order holds."""
+    t._read = lambda bodies, urgent=False: (lambda: [{"status": "order", "order": {"status": "open", "order": {
+        "cloid": CLOID, "triggerPx": "12", "sz": "3", "origSz": "3", "limitPx": "10.8"}}}])
+    modify = {"type": "batchModify", "modifies": [{"oid": 5, "order": {
+        "a": 0, "b": False, "p": "10.8", "s": "3", "r": True, "c": CLOID,
+        "t": {"trigger": {"isMarket": True, "triggerPx": "12", "tpsl": "tp"}}}}]}
+    assert t._landed("0xa", "modify", modify) is False
