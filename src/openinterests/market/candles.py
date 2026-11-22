@@ -67,6 +67,10 @@ class Pacer:
         self.total += w
 
 
+#: AN ENTRY'S SPEND PAST ITS RESERVATION, WRITTEN AGAINST THE MACHINE'S POOL (`SharedPacer.draw`'s `pool`): its tag
+OVER = "over"
+
+
 def _pending(spends, but=None) -> int:
     """WHAT A PRESS STILL WAITS FOR (`SharedPacer.reserve`, a claim not complete: its target fifth): counted against every
     reader that yields — the pass, the pages, the entries — never against an exit."""
@@ -258,13 +262,13 @@ class SharedPacer(Pacer):
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
-    def reserve(self, rid: str, w: int, ceiling: int, within: float = 0.0, *, keep: bool = False) -> "float | None":
+    def reserve(self, rid: str, w: int, ceiling: int, within: float = 0.0) -> "float | None":
         """A RESERVATION (`orders.budget`, an entry's press): `w` written in the minute under its id `rid`, as any spend,
         within `ceiling` — None once it holds all of it. NOT ALL OF IT YET: what fits now is CLAIMED, written under its id
         (the hourly pass, under its own ceiling of 600 for the whole machine, and the pages, at the entries' line, then
         wait — they never take back what leaves the minute meanwhile), the rest asked again — the seconds until the next
         spend leaves returned. NEVER WITHIN `within` seconds (what leaves the minute by then too little): nothing claimed,
-        what was claimed given back (`keep`: left as it is) — `-1.0`. Drawn from by `draw`, given back by `unreserve`; left alone, it leaves the
+        what was claimed given back — `-1.0`. Drawn from by `draw`, given back by `unreserve`; left alone, it leaves the
         minute 60 s after its last claim, as any spend."""
         def change(spends, now):
             mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
@@ -275,7 +279,7 @@ class SharedPacer(Pacer):
             leaving = sorted(s[0] + 60 - now for s in others)
             freed = room + sum(s[1] for s in others if s[0] + 60 - now <= within)
             if have + freed < w:
-                if mine is None or keep:                    # `keep`: a step's, what it holds left as it is
+                if mine is None:
                     return -1.0, ()
                 spends.remove(mine)
                 return -1.0, [{"t": round(mine[0], 3), "w": -have, "who": self.who, "rsv": rid}]
@@ -291,42 +295,33 @@ class SharedPacer(Pacer):
             return (None if have + take >= w else max(next((x for x in leaving if x > 0), 0.05), 0.05)), lines
         return self._locked(change)
 
-    def draw(self, rid: str, w: int, ceiling: "int | None" = None) -> "float | None":
+    def draw(self, rid: str, w: int, *, pool: "int | None" = None, minute: int = 1200) -> "float | None":
         """`w` SPENT NOW BY THE HOLDER OF RESERVATION `rid`: taken off it while it holds that much in the minute — None,
-        never refused. Past it, or gone from the minute (security review of e464bf44: draws unbounded, a client looping
-        its step read for free): what it still holds taken, the rest written within `ceiling` only — else nothing
-        written and the seconds until room; `ceiling` None, counted whatever the minute (an exit's, an answer's rows)."""
+        never refused, never waited for. `pool` None: past it, counted whatever the minute (an exit's, an answer's rows).
+        A `pool` (an entry's read, `orders.budget.COMPLETION`): past it, written tagged (`OVER`) only while the minute's
+        tagged spends stay within `pool` AND the whole minute within `minute` — else nothing written, the seconds its
+        oldest spend has left to stay returned (security review of e464bf44: draws unbounded, a client looping its step
+        read for free past the line)."""
         def change(spends, now):
             mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
             d = min(w, mine[1]) if mine is not None and w > 0 else 0
-            if ceiling is not None and w - d > 0:
-                over = sum(s[1] for s in spends) + _pending(spends, but=rid) + w - d - ceiling
-                for at, x, *_rest in spends if over > 0 else ():
-                    over -= x
-                    if over <= 0:
-                        return max(at + 60 - now, 0.05), ()
-                if over > 0:
-                    return 60.0, ()
+            rest = w - d
+            if pool is not None and rest > 0 and (
+                    sum(s[1] for s in spends if len(s) > 3 and s[3] == OVER) + rest > pool
+                    or sum(s[1] for s in spends) + rest > minute):
+                return max(min((s[0] for s in spends), default=now) + 60 - now, 0.05), ()
             lines = [{"t": round(now, 3), "w": w, "who": self.who}]
             if d:
                 mine[1] -= d
                 lines.append({"t": round(mine[0], 3), "w": -d, "who": self.who, "rsv": rid})
-            spends.append([now, w, self.who])
+            spends.append([now, d, self.who]) if d else None
+            if rest:
+                spends.append([now, rest, self.who] + ([OVER] if pool is not None else []))
             return None, lines
         got = self._locked(change)
         if got is None:
             self.total += w
         return got
-
-    def settle(self, rid: str) -> None:
-        """Reservation `rid` no longer waiting for more: what it holds kept, its target dropped (`_pending`)."""
-        def change(spends, now):
-            mine = next((s for s in spends if len(s) > 4 and s[3] == rid), None)
-            if mine is None:
-                return None, ()
-            del mine[4:]
-            return None, [{"t": round(now, 3), "w": 0, "who": self.who, "rsv": rid}]
-        self._locked(change)
 
     def unreserve(self, rid: str) -> int:
         """Reservation `rid` removed from the minute, what is left of it given back — that much returned (0: none left,

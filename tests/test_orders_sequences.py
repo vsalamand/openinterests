@@ -53,7 +53,7 @@ def step(t, gesture, *, who="A", coin="AVAX", quote="q1", gid="c" * 32, price=No
     if x is None:
         status, x, _ = call(t, RL.PREPARE_PATH, {"coin": coin, "gesture": gesture, "quote": quote, "gid": gid,
                                                  "price": price}, who=who)
-        if status != 200 or x.get("done") or x.get("wait"):
+        if status != 200 or x.get("done") or "wait" in x:
             return status, x
     status, got, _h = fetch(t, x["id"])
     if status != 200:
@@ -73,8 +73,8 @@ def run(t, gesture, **k):
         status, r = step(t, gesture, **k)
         if status != 200 or r.get("done"):
             return status, r
-        if r.get("wait"):
-            t.clock_.t += r["wait"] / 1000
+        if "wait" in r:
+            t.clock_.t += max(r["wait"], 1) / 1000
     raise AssertionError("no end")
 
 

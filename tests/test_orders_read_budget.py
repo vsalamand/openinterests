@@ -81,17 +81,16 @@ def test_a_close_reads_its_position_at_each_checkpoint_its_book_where_priced_its
 
 def test_an_entry_past_the_exits_reserve_is_refused_and_said_nothing_read_nothing_sent(s):
     """§4.3: at saturation an entry is refused and said. The minute with no room for the entry's reservation under its
-    line (MINUTE - RESERVE, `ENTRY_RESERVE`) for a minute: « Place order » refused at once, its wait said, nothing
-    read, nothing begun, nothing kept in the minute."""
-    s.perp_dexes()                                          # the builders' dexes, kept an hour (`_entry_reserve`)
+    line (MINUTE - RESERVE, `R0_EXACT`, written before any read) for a minute: « Place order » refused at once, its wait
+    said, nothing read, nothing begun, nothing kept in the minute."""
+    s.perp_dexes()                                          # the builders' dexes, kept an hour: the network's path
     s.reads_.clear(), (s.root / "reads" / "window.json").unlink()
-    spend(s, B.MINUTE - B.RESERVE - RL.ENTRY_RESERVE + 1)
+    spend(s, B.MINUTE - B.RESERVE - RL.R0_EXACT + 1)
     status, out = call(s, RL.PREPARE_PATH, ENTER)[:2]
     assert status == 409 and out["say"].startswith("Busy — try again in ") and out["say"].endswith(" s")
     assert 1 <= int(out["say"].split()[-2]) <= 60
-    #: only the pause's first read, at the line (`_press_discovery`: Mainnet's path, the one dex's state)
-    assert s.reads_ in ([], ["clearinghouseState"]) and s.hl_.sent == [] and own(s).sequence() is None
-    assert window(s) == B.MINUTE - B.RESERVE - RL.ENTRY_RESERVE + 1 + 2 * len(s.reads_)
+    assert s.reads_ == [] and s.hl_.sent == [] and own(s).sequence() is None
+    assert window(s) == B.MINUTE - B.RESERVE - RL.R0_EXACT + 1
 
 
 def test_a_close_at_the_full_minute_is_never_refused_by_the_budget(s):

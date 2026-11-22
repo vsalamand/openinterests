@@ -71,46 +71,45 @@ _SAME = object()
 #: A DRAW'S READS ARE A READ-BACK'S (`low`'s `back`): what follows an action sent, or decides an answer unread — past the
 #: reservation counted as an exit's, never refused (security review of 3b480f92)
 _BACKS: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_draw_back", default=False)
-#: A PRESS NOT ADMITTED WAITS THIS LONG AT MOST FOR ROOM BEFORE « Busy » IS SAID — before anything is placed; never after
-#: it: what follows draws from its reservation. What it claims, and what it still waits for (`candles._pending`), holds
-#: the pass (its ceiling of 600 for the whole machine), the pages and the other entries (the line) back — never an exit —,
-#: so what leaves the minute is its own: the pass's and the pages' reads spread over their minute free 450 / 60 = 7.5 a
-#: second, 90 within 12 s. A LONE USER'S WORST MINUTE (Codex adversarial reviews of 19d36b7e, 07901860, 674b3bd4), the
-#: pass and the pages at their whole shares (300 + 150), `perpDexs` (20): Mainnet (11 builder dexes) its states (24) and
-#: its 314 fit; with its first leverage set in the same minute (81), 89 over — 12 s; Testnet its discovery (40) and its
-#: 354, 44 over — 6 s; with its leverage, 145 over — 19 s, past this: « Busy » at its press, only while the hourly pass
-#: reads (:20–:50). Past this, a burst of presses
+#: A PRESS NOT ADMITTED WAITS THIS LONG AT MOST FOR ROOM BEFORE « Busy » IS SAID — BEFORE IT READS ANYTHING, the gesture's
+#: one wait (Fable's design, rule 1): what follows draws from its reservation, never waits. What it claims, and what it still
+#: waits for (`candles._pending`), holds the pass (its ceiling of 600 for the whole machine), the pages and the other
+#: entries (the line) back — never an exit —, so what leaves the minute is its own: the pass's and the pages' reads spread
+#: over their minute free 450 / 60 = 7.5 a second, 90 within 12 s. A LONE USER'S WORST MINUTE (T9), the pass and the pages
+#: at their whole shares (300 + 150): Mainnet its R0 330 fits; Testnet its 384, 34 over — 5 s; with its first leverage set
+#: in the same minute (81) and `perpDexs` (20), Mainnet 81 over — 11 s; Testnet 135 over — 18 s, past this: « Busy » at its
+#: press, nothing read, only while the hourly pass reads (:20–:50). Past this, a burst of presses
 PRESS_WAIT_S = 12.0
 
 
-#: THE GUARANTEE AFTER THE PRESS (Codex adversarial review of 674b3bd4): a lone user whose account does not change elsewhere
-#: during the gesture is never refused after the press — its reservation holds every read and send of its steps, and a
-#: stated margins (`relay.ASKED_AGAIN`, `relay.ROWS_MORE`); if the account changes beyond them (dexes found or held
-#: since), a step's read past the
-#: reservation waits for room under the entries' line — the pass and the pages held back, never the exits' reserve — at
-#: most this long, and at worst is refused: its entry not sent, what it placed removed, nothing left unprotected
-DRAW_WAIT_S = 10.0
-#: A STEP'S CHECKS AFTER SUCH A WAIT (Codex adversarial review of f071a103: the wait resumed mid-check, on facts read before
-#: it — a stop cancelled, the GO ended meanwhile, never seen): within `rechecking`, a read that had to wait is not made —
-#: `Recheck` raised — and the step's checks all start again from scratch; the room waited for, kept in the reservation, is
-#: what the checks drew until then and that read (`[drawn]`), and a few rows more (RECHECK_ROWS): all of them again
-_RECHECK: "contextvars.ContextVar[list | None]" = contextvars.ContextVar("openinterests_read_recheck", default=None)
-RECHECK_ROWS = 10
+#: AFTER THE PRESS A STEP DRAWS, IT DOES NOT ASK (Fable's design of 2026-11-22, rules 3 and 4; Codex adversarial reviews of
+#: 674b3bd4 and f071a103: a wait for room after a check read let a stop be cancelled, the GO end, unseen): every read and
+#: send of the gesture taken off its reservation — never refused, never waited for. Past it (the account changed elsewhere
+#: since the press, a client asking its steps again), the machine's COMPLETION pool a minute, then `Busy` AT ONCE: the
+#: entry not sent, what it placed removed (`sequences.undo`). 0: strict — no entry's spend ever passes the entries' line;
+#: each refusal the pool would have absorbed logged with its weight (« past its reservation »), what will size it
+COMPLETION = 0
 
 
-class Recheck(Exception):
-    """A STEP'S CHECK READ HAD TO WAIT FOR ROOM (`rechecking`): nothing of it read; every check of the step read again
-    (`relay.Trading._checks`). Not an `OSError`: never taken for a read refused."""
+#: WHAT AN ENTRY'S PRESS DREW, COUNTED (`counting`): its desk's own reads beside the check bodies (`relay._entry_need`)
+_COUNT: "contextvars.ContextVar[list | None]" = contextvars.ContextVar("openinterests_read_count", default=None)
 
 
 @contextlib.contextmanager
-def rechecking():
-    """The reads within are a step's checks: one that waits for room raises `Recheck` once the room is claimed."""
-    token = _RECHECK.set([0])
+def counting():
+    """What the draws within took, in its one cell."""
+    got = [0]
+    token = _COUNT.set(got)
     try:
-        yield
+        yield got
     finally:
-        _RECHECK.reset(token)
+        _COUNT.reset(token)
+
+
+def _counted(w: int) -> None:
+    got = _COUNT.get()
+    if got is not None:
+        got[0] += w
 
 
 #: A PAGE'S READ, made by the server outside any gesture (`background`): yields at the entries' line
@@ -269,32 +268,22 @@ class Budget:
             return None
         rid = _DRAW.get()
         if rid is not None:
-            #: DRAWN FROM ITS ENTRY'S RESERVATION — PAST IT, OR ONCE IT LEFT THE MINUTE, AN ENTRY'S READ ADMITTED UNDER THE
-            #: ENTRIES' LINE ONLY (security review of e464bf44: unbounded, a client looping its step read for free past
-            #: the line): no room, it WAITS for it as its press did, at most DRAW_WAIT_S (Codex adversarial review of
-            #: 674b3bd4: the account changed elsewhere during the gesture), then `Busy` — its step not sent, what it placed
-            #: removed. An exit's (a read-back) counted, never refused
+            #: DRAWN FROM ITS ENTRY'S RESERVATION, NEVER WAITED FOR (COMPLETION): past it, the machine's pool, else `Busy`
+            #: at once — nothing read (security review of e464bf44: unbounded draws let a client loop past the line). An
+            #: exit's (a read-back) counted, never refused
             at = self.clock()
             if urgent or _BACKS.get():
                 self.draw(rid, w)
                 return at
             try:
-                wait = self.pacer.draw(rid, w, self.minute - self.reserve)
-                if wait is not None:
-                    #: WHAT IT LACKS CLAIMED AS IT LEAVES THE MINUTE; waited, a step's checks start again (`rechecking`)
-                    drawn = _RECHECK.get()
-                    if self._claim(w + (drawn[0] + RECHECK_ROWS if drawn else 0), rid, 0.0, step=True) and drawn:
-                        raise Recheck()
-                    wait = self.pacer.draw(rid, w, self.minute - self.reserve)
-            except Busy:
-                raise
+                wait = self.pacer.draw(rid, w, pool=COMPLETION, minute=self.minute)
             except OSError:
                 return at                                   # unwritable: as `count`, the read made
             if wait is not None:
+                import logging
+                logging.getLogger(__name__).warning("an entry's read past its reservation, refused: %s", w)
                 raise Busy(wait)
-            drawn = _RECHECK.get()
-            if drawn:
-                drawn[0] += w
+            _counted(w)
             return at
         held = _LOW.get()
         hot = getattr(self, "_hot", 0.0) - self.clock()
@@ -322,39 +311,45 @@ class Budget:
                 if wait is None:
                     return
                 wait = min(wait, EXIT_WAIT_S - waited, 1.0)
-                self.sleep(wait)
+                self._wait(wait)
                 waited += wait
         except OSError:
             pass                                        # an exit's or a page's read never fails on its count
         self.count(w)
 
-    def reservation(self, w: int, rid: "str | None" = None, *, waited: float = 0.0) -> str:
-        """AN ENTRY'S WHOLE COST WRITTEN IN THE MINUTE AT ITS PRESS, under the entries' line (MINUTE - RESERVE) — its id
-        (`rid`, or a new one), what its reads and sends draw from (`low`'s `draw`). Not all of it fits: what fits claimed,
-        the rest waited for as the minute's spends leave (the pass and the pages held back, `candles._pending`), at most
-        PRESS_WAIT_S — never all of it within that time (a burst of presses), `Busy`, nothing kept, nothing placed.
-        Hyperliquid's 429 held back the same way (`hot`). `waited`: the seconds its press already waited (its discovery)."""
+    def reservation(self, w: int, rid: "str | None" = None) -> str:
+        """AN ENTRY'S PRESS: `w` (`relay.R0_*`) written in the minute under the entries' line (MINUTE - RESERVE), BEFORE IT
+        READS ANYTHING — its id (`rid`, or a new one), what its reads and sends draw from (`low`'s `draw`). Not all of it
+        fits: what fits claimed, the rest waited for as the minute's spends leave (the pass and the pages held back,
+        `candles._pending`), at most PRESS_WAIT_S — the gesture's one wait —; never all of it within that time (a burst of
+        presses), `Busy`, nothing kept, nothing read. Hyperliquid's 429 held back the same way (`hot`)."""
         import secrets
-        rid = rid or secrets.token_hex(8)
-        self._claim(w, rid, waited)
-        return rid
-
-    def _claim(self, w: int, rid: str, waited: float, *, step: bool = False) -> float:
-        """Reservation `rid` brought to `w`, waited for at most PRESS_WAIT_S — `step`, A STEP'S READ PAST ITS RESERVATION
-        (`spend`), at most DRAW_WAIT_S, what it held kept whatever happens —, else `Busy`. The seconds it waited."""
-        bound, start = DRAW_WAIT_S if step else PRESS_WAIT_S, waited
+        rid, waited = rid or secrets.token_hex(8), 0.0
         while True:
             hot = getattr(self, "_hot", 0.0) - self.clock()
-            wait = hot if hot > 0 else self.pacer.reserve(rid, w, self.minute - self.reserve, bound - waited, keep=step)
+            wait = hot if hot > 0 else self.pacer.reserve(rid, w, self.minute - self.reserve, PRESS_WAIT_S - waited)
             if wait is None:
-                return waited - start
-            if wait < 0 or waited + wait > bound:
-                #: NEVER IN TIME: a press's claim given back whole; a step's, only what it still waited for
-                self.pacer.settle(rid) if step else self.release(rid)
+                return rid
+            if wait < 0 or waited + wait > PRESS_WAIT_S:
+                self.release(rid)
                 raise Busy(self._room_in(w))
-            wait = min(wait, bound - waited)
-            self.sleep(wait)
+            wait = min(wait, PRESS_WAIT_S - waited)
+            self._wait(wait)
             waited += wait
+
+    def top_up(self, rid: str, w: int) -> None:
+        """RESERVATION `rid` BROUGHT TO HOLD `w` — AT ONCE, NEVER WAITED FOR (Fable's design, rule 2: after its press has
+        read): no room for it now, `Busy`, the reservation given back — nothing placed."""
+        if self.pacer.reserve(rid, w, self.minute - self.reserve, 0.0) is not None:
+            self.release(rid)
+            raise Busy(self._room_in(w))
+
+    def _wait(self, seconds: float) -> None:
+        """A WAIT FOR ROOM — NEVER UNDER AN ENTRY'S DRAW (Fable's design, rule 1; Codex adversarial review of f071a103):
+        once a gesture has read, a wait between two of its reads would let what it read go stale."""
+        if _DRAW.get() is not None:
+            raise RuntimeError("a wait for the read budget under an entry's draw")
+        self.sleep(seconds)
 
     def _room_in(self, w: int) -> float:
         """The seconds until the minute has room for `w` under the entries' line, as it stands (what « Busy » says)."""
@@ -377,6 +372,7 @@ class Budget:
         try:
             if w:
                 self.pacer.draw(rid, w)
+                _counted(w)
         except OSError:
             import logging
             logging.getLogger(__name__).warning("a read not counted", exc_info=True)
