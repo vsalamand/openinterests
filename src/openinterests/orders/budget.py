@@ -71,9 +71,14 @@ _SAME = object()
 #: A DRAW'S READS ARE A READ-BACK'S (`low`'s `back`): what follows an action sent, or decides an answer unread — past the
 #: reservation counted as an exit's, never refused (security review of 3b480f92)
 _BACKS: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_draw_back", default=False)
-#: A PRESS NOT ADMITTED WAITS THIS LONG AT MOST FOR ROOM BEFORE « Busy » IS SAID (a burst of accounts' presses) — before
-#: anything is read; never after it: what follows draws from its reservation
-PRESS_WAIT_S = 3.0
+#: A PRESS NOT ADMITTED WAITS THIS LONG AT MOST FOR ROOM BEFORE « Busy » IS SAID — before anything is placed; never after
+#: it: what follows draws from its reservation. A LONE USER'S WORST CASE (Codex adversarial review of 19d36b7e, the fit):
+#: the hourly pass and the pages at their whole shares (300 + 150), its own first leverage set (81), its reservation (Testnet
+#: 315, Mainnet 336 with 11 builder dexes; `perpDexs`, 20, once an hour): up to 87 over the line. What it claims, and what
+#: it still waits for (`candles._pending`), holds the pass (its ceiling of 600 for the whole machine), the pages and the
+#: other entries (the line) back — never an exit —, so what leaves the minute is its own: the pass's and the pages' reads
+#: spread over their minute free 450 / 60 = 7.5 a second — 87 within 12 s. Past this, a burst of presses: « Busy »
+PRESS_WAIT_S = 12.0
 
 
 #: A PAGE'S READ, made by the server outside any gesture (`background`): yields at the entries' line
@@ -268,7 +273,7 @@ class Budget:
         try:
             waited = 0.0
             while urgent and waited < EXIT_WAIT_S:
-                wait = self.pacer.take(w, self.minute)
+                wait = self.pacer.take(w, self.minute, exits=True)
                 if wait is None:
                     return
                 wait = min(wait, EXIT_WAIT_S - waited, 1.0)
@@ -278,22 +283,44 @@ class Budget:
             pass                                        # an exit's or a page's read never fails on its count
         self.count(w)
 
-    def reservation(self, w: int) -> str:
-        """AN ENTRY'S WHOLE COST WRITTEN IN THE MINUTE AT ITS PRESS, under the entries' line (MINUTE - RESERVE) — its id,
-        what its reads and sends draw from (`low`'s `draw`), never refused by us after it. No room: waited for at most
-        PRESS_WAIT_S (a burst of presses), else `Busy` — nothing written, nothing read. Hyperliquid's 429 held back the
-        same way (`hot`)."""
+    def reservation(self, w: int, rid: "str | None" = None, *, more: bool = False) -> str:
+        """AN ENTRY'S WHOLE COST WRITTEN IN THE MINUTE AT ITS PRESS, under the entries' line (MINUTE - RESERVE) — its id
+        (`rid`, or a new one), what its reads and sends draw from (`low`'s `draw`), never refused by us after it. Not all
+        of it fits: what fits claimed, the rest waited for as the minute's spends leave, at most PRESS_WAIT_S — never all
+        of it within that time (a burst of presses), `Busy` at once, nothing kept, nothing placed. Hyperliquid's 429 held
+        back the same way (`hot`). `more`: `w` added to what reservation `rid` holds now (its cost known once read)."""
         import secrets
-        rid, waited = secrets.token_hex(8), 0.0
+        rid, waited = rid or secrets.token_hex(8), 0.0
+        if more:
+            w += self.pacer.held(rid)
         while True:
             hot = getattr(self, "_hot", 0.0) - self.clock()
-            wait = hot if hot > 0 else self.pacer.reserve(rid, w, self.minute - self.reserve)
+            if hot > 0 and waited + hot > PRESS_WAIT_S:
+                raise Busy(hot)
+            wait = hot if hot > 0 else self.pacer.reserve(rid, w, self.minute - self.reserve, PRESS_WAIT_S - waited)
             if wait is None:
                 return rid
-            if waited + wait > PRESS_WAIT_S:
-                raise Busy(wait)
+            if wait < 0 or waited + wait > PRESS_WAIT_S:
+                self.release(rid)
+                raise Busy(self._room_in(w))
+            wait = min(wait, PRESS_WAIT_S - waited)
             self.sleep(wait)
             waited += wait
+
+    def _room_in(self, w: int) -> float:
+        """The seconds until the minute has room for `w` under the entries' line, as it stands (what « Busy » says)."""
+        import json
+        now = self.clock()
+        try:
+            spends = sorted(s for s in json.loads(self.pacer.window.read_text()) if s[0] > now - 60)
+        except (OSError, ValueError):
+            return 1.0
+        over = sum(s[1] for s in spends) + w - (self.minute - self.reserve)
+        for s in spends if over > 0 else ():
+            over -= s[1]
+            if over <= 0:
+                return max(s[0] + 60 - now, 1.0)
+        return 60.0 if over > 0 else 1.0
 
     def draw(self, rid: str, w: int) -> None:
         """`w` spent by the holder of reservation `rid` that is never refused (a read-back, an answer's rows): taken off it

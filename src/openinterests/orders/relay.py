@@ -118,8 +118,12 @@ KEPT_MS = 3_000
 #: builder's dex at each of its three checks —, and the markets or dexes read again when no longer kept. What it does not
 #: use is given back when its sequence ends. IT BOUNDS ITS DRAWS (security review of e464bf44): past it, an entry's read is
 #: admitted at the line as any other — so it keeps room for the page asking each step once again (`oiWallet.run`: a step
-#: not given to sign is asked again), measured 24 more
-ENTRY_RESERVE, ASKED_AGAIN, DISCOVERY_RESERVE, PAUSE_PER_DEX = 240, 30, 45, 6
+#: not given to sign is asked again), measured 24 more. ITS PAUSE'S, BY THE ACCOUNT'S OWN DEXES (Codex adversarial review
+#: of 19d36b7e: a flat figure on Testnet's path, sixteen dexes found read 704 past it): each builder's dex read at the
+#: press and at the entry's fetch and relay — Testnet, its state and orders (2 + 20) each time, its dexes found by its
+#: fills and funding BEFORE the reservation is sized; Mainnet, every dex's state (2) each time, and its orders (20) where
+#: the account trades here. More than the entries' line can ever admit: refused at the press, nothing placed
+ENTRY_RESERVE, ASKED_AGAIN, PAUSE_BOOKS, PAUSE_PER_DEX, PAUSE_HELD, DISCOVERY = 240, 30, 3 * 22, 3 * 2, 3 * 20, 45
 ONE_AT_A_TIME = "One order at a time"
 #: A BUILDER'S MARKET (HIP-3, `dex:COIN`; lot H3): its id 110000 + 10000 × its dex's rank among the builders' dexes
 #: (`perpDexs`, Hyperliquid's own first and unnamed) + its index in its dex's own `meta` — official SDK 0.24.0,
@@ -1235,7 +1239,28 @@ class Trading:
             got = [x for st, b in zip(got, bodies) if b.get("dex", "") in held_on for x in (st, orders[held_on.index(
                 b.get("dex", ""))])]
             return self._unprotected(got)
-        fills, funding, got = got[0], got[1], got[2:]
+        found = self._discovered(account, got[0], got[1])
+        rid, got = B.drawing(), got[2:]
+        if rid:
+            self._keep_found(account, rid, found)
+        got += self._read(_books(account, found))() if found else []
+        return self._unprotected(got)
+
+    def _discover(self, account: str, rid: str) -> list:
+        """THE BUILDERS' DEXES THE ACCOUNT'S FILLS AND FUNDING NAME (Testnet's path), read now, kept for the gesture `rid`."""
+        bodies = self.pause_reads(account)[:2]
+        found = self._discovered(account, *self._read(bodies)())
+        self._keep_found(account, rid, found)
+        return found
+
+    def _keep_found(self, account: str, rid: str, found: list) -> None:
+        with self._lock:
+            now = self._ms()
+            self._found = {k: v for k, v in self._found.items() if now - v[0] <= FOUND_MS}
+            self._found[(account, rid)] = (now, found)
+
+    def _discovered(self, account: str, fills, funding) -> list:
+        """The builders' dexes `fills` and `funding` name, besides those the account trades here — read or `Unseen`."""
         #: THE DISCOVERY'S OWN ANSWERS, READ OR UNSEEN (Codex adversarial review of 606cfe0e: `{}` for both found no dex,
         #: a position on a dex known only by them never read): lists of rows naming their market
         if not (isinstance(fills, list) and isinstance(funding, list)
@@ -1250,14 +1275,7 @@ class Trading:
                        - {"", *self._state(account).dexes()})
         if len(self._state(account).dexes()) + len(found) > DEXES_READ:
             raise Unseen(f"more than {DEXES_READ} dexes")
-        rid = B.drawing()
-        if rid:
-            with self._lock:
-                now = self._ms()
-                self._found = {k: v for k, v in self._found.items() if now - v[0] <= FOUND_MS}
-                self._found[(account, rid)] = (now, found)
-        got += self._read(_books(account, found))() if found else []
-        return self._unprotected(got)
+        return found
 
     @staticmethod
     def _unprotected(got: list) -> list:
@@ -1572,7 +1590,23 @@ class Trading:
             #: AN ENTRY BEGUN ONLY ON ITS RESERVATION, WRITTEN BEFORE ANY READ (`ENTRY_RESERVE`): no room within a few
             #: seconds, `Busy` — nothing read, nothing placed —; its press's reads drawn from it, and what it does not use
             #: given back at once when nothing begins. A change of the limit within the entries' share (`budget`)
-            rid = self.budget.reservation(self._entry_reserve(coin)) if gesture == "enter" else None
+            rid = None
+            if gesture == "enter":
+                import secrets as _secrets
+                rid = _secrets.token_hex(8)
+                #: ITS BASE FIRST — its discovery drawn from it —, THEN ITS DEXES' OWN (Codex adversarial review of
+                #: 19d36b7e), each waited for at the press only
+                base = self._entry_base(coin)
+                self.budget.reservation(base, rid)
+                try:
+                    with B.low(draw=rid):
+                        if getattr(self._tl, "memo", None) is not None:
+                            self._press_reads(account, coin)    # its discovery in the press's one round (B4)
+                        more = self._entry_dexes(account, rid, base)
+                    self.budget.reservation(more, rid, more=True)
+                except BaseException:
+                    self.budget.release(rid)
+                    raise
             try:
                 with B.low(gesture in ("enter", "modify"), draw=rid):
                     seq, why = self._begin(account, coin, gesture, quote, own, now, gid, rid)
@@ -1606,13 +1640,22 @@ class Trading:
         the read budget's reserve (`orders.budget`); every other step an exit's or a protection's, never refused."""
         return seq["kind"] == "entry" and seq["step"] != S.UNPROTECT or seq["kind"] == "modify" and bool(seq.get("order"))
 
-    def _entry_reserve(self, coin: str) -> int:
-        """WHAT AN ENTRY ON `coin` RESERVES AT ITS PRESS (`ENTRY_RESERVE`): its reads and sends, its pause's on this
-        network's path — the builders' dexes read first when no longer kept (`perp_dexes`, 20 an hour, counted beside
-        it) —, its dex's markets when they are to be read again."""
-        names = self.perp_dexes()
+    def _entry_base(self, coin: str) -> int:
+        """WHAT AN ENTRY ON `coin` RESERVES FIRST AT ITS PRESS (`ENTRY_RESERVE`): its reads and sends, its dex's markets
+        when they are to be read again, Testnet's discovery (40 and its rows) — `perpDexs` read before it (20, an hour)."""
         w = ENTRY_RESERVE + ASKED_AGAIN + (0 if self._known(coin) else 20 * len(self._meta_bodies(coin)))
-        return w + (DISCOVERY_RESERVE if names is None else PAUSE_PER_DEX * len(names))
+        return w + (DISCOVERY if self.perp_dexes() is None else 0)
+
+    def _entry_dexes(self, account: str, rid: str, base: int) -> int:
+        """WHAT ITS PAUSE READS ON THE ACCOUNT'S OWN DEXES, added to its reservation: Testnet's found by its fills and
+        funding, read now once for the gesture (`_discover`); Mainnet's every dex, and its orders where it trades here.
+        Past what the entries' line could ever admit: `Unseen`, refused at the press, nothing placed."""
+        names, known = self.perp_dexes(), self._state(account).dexes()
+        w = PAUSE_BOOKS * len(set(known) | set(self._discover(account, rid))) if names is None else \
+            PAUSE_PER_DEX * len(names) + PAUSE_HELD * len(known)
+        if base + w > B.MINUTE - B.RESERVE:
+            raise Unseen(f"an entry's checks past the entries' line ({w} for its dexes)")
+        return w
 
     def _low(self, seq: dict, back: bool = False):
         """THE READS AND SENDS OF `seq`'S STEP: an entry's drawn from the reservation of its press (`rsv`), never refused by

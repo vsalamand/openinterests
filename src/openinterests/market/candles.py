@@ -67,6 +67,12 @@ class Pacer:
         self.total += w
 
 
+def _pending(spends, but=None) -> int:
+    """WHAT A PRESS STILL WAITS FOR (`SharedPacer.reserve`, a claim not complete: its target fifth): counted against every
+    reader that yields — the pass, the pages, the entries — never against an exit."""
+    return sum(max(0, s[4] - s[1]) for s in spends if len(s) > 4 and s[3] != but)
+
+
 class SharedPacer(Pacer):
     """THE VPS'S ONE READ BUDGET (rules v3, 2026-10-01): every Momentum reader —
     the scans, the 4h detection, the captures, the follow — spends from the
@@ -141,7 +147,7 @@ class SharedPacer(Pacer):
                 if self._held_by_another() and self.yielded < self.YIELD_S:
                     return 1.0
                 budget = self.PRIORITY_BUDGET if self.holding else self.budget
-                if spends and sum(s[1] for s in spends) + w > budget:
+                if spends and sum(s[1] for s in spends) + _pending(spends) + w > budget:
                     return max(spends[0][0] + 60 - now, 0.05)
                 wait = self._over_share(spends, w, now)
                 if wait is not None:
@@ -193,7 +199,8 @@ class SharedPacer(Pacer):
                 fcntl.flock(lock, fcntl.LOCK_UN)
         self.total += w
 
-    def take(self, w: int, ceiling: int, at: "float | None" = None, *, shared: bool = True) -> "float | None":
+    def take(self, w: int, ceiling: int, at: "float | None" = None, *, shared: bool = True,
+             exits: bool = False) -> "float | None":
         """WRITTEN ONLY WITHIN `ceiling` (the gestures' read budget, `orders.budget`): `w` written in the shared minute
         and the ledger when the minute's sum stays within `ceiling` — None —, else nothing written and the seconds until
         enough of the minute has passed for it. Never yields to a priority: a gesture's turn is its budget's. `at`: the
@@ -207,7 +214,7 @@ class SharedPacer(Pacer):
                     spends = [s for s in json.loads(self.window.read_text()) if s[0] > now - 60]
                 except (OSError, ValueError):
                     spends = []
-                over = sum(s[1] for s in spends) + w - ceiling
+                over = sum(s[1] for s in spends) + w - ceiling + (0 if exits or ceiling >= 1 << 62 else _pending(spends))
                 for at, x, *_who in spends if over > 0 else ():
                     over -= x
                     if over <= 0:
@@ -251,21 +258,42 @@ class SharedPacer(Pacer):
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
-    def reserve(self, rid: str, w: int, ceiling: int) -> "float | None":
+    def reserve(self, rid: str, w: int, ceiling: int, within: float = 0.0) -> "float | None":
         """A RESERVATION (`orders.budget`, an entry's press): `w` written in the minute under its id `rid`, as any spend,
-        when the minute stays within `ceiling` — None —, else nothing written and the seconds until room. Drawn from by
-        `draw`, given back by `unreserve`; left alone, it leaves the minute with its instant, as any spend."""
+        within `ceiling` — None once it holds all of it. NOT ALL OF IT YET: what fits now is CLAIMED, written under its id
+        (the hourly pass, under its own ceiling of 600 for the whole machine, and the pages, at the entries' line, then
+        wait — they never take back what leaves the minute meanwhile), the rest asked again — the seconds until the next
+        spend leaves returned. NEVER WITHIN `within` seconds (what leaves the minute by then too little): nothing claimed,
+        what was claimed given back — `-1.0`. Drawn from by `draw`, given back by `unreserve`; left alone, it leaves the
+        minute 60 s after its last claim, as any spend."""
         def change(spends, now):
-            over = sum(s[1] for s in spends) + w - ceiling
-            for at, x, *_rest in spends if over > 0 else ():
-                over -= x
-                if over <= 0:
-                    return max(at + 60 - now, 0.05), ()
-            if over > 0:
-                return 60.0, ()
-            spends.append([now, w, self.who, rid])
-            return None, [{"t": round(now, 3), "w": w, "who": self.who, "rsv": rid}]
+            mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
+            have, others = (mine[1] if mine else 0), [s for s in spends if s is not mine]
+            if mine is not None and have >= w:
+                return None, ()
+            room = ceiling - sum(s[1] for s in spends) - _pending(spends, but=rid)
+            leaving = sorted(s[0] + 60 - now for s in others)
+            freed = room + sum(s[1] for s in others if s[0] + 60 - now <= within)
+            if have + freed < w:
+                if mine is None:
+                    return -1.0, ()
+                spends.remove(mine)
+                return -1.0, [{"t": round(mine[0], 3), "w": -have, "who": self.who, "rsv": rid}]
+            take = max(0, min(w - have, room))
+            if not take:
+                return max(leaving[0] if leaving else 0.05, 0.05), ()
+            lines = [{"t": round(mine[0], 3), "w": -have, "who": self.who, "rsv": rid}] if mine else []
+            if mine:
+                spends.remove(mine)
+            #: NOT COMPLETE: ITS TARGET KEPT BESIDE IT (`_pending`), what the pass, the pages and the entries leave it
+            spends.append([now, have + take, self.who, rid] + ([w] if have + take < w else []))
+            lines.append({"t": round(now, 3), "w": have + take, "who": self.who, "rsv": rid})
+            return (None if have + take >= w else max(next((x for x in leaving if x > 0), 0.05), 0.05)), lines
         return self._locked(change)
+
+    def held(self, rid: str) -> int:
+        """What reservation `rid` still holds in the minute (0: none, or gone)."""
+        return self._locked(lambda spends, now: (next((s[1] for s in spends if len(s) > 3 and s[3] == rid), 0), ()))
 
     def draw(self, rid: str, w: int, ceiling: "int | None" = None) -> "float | None":
         """`w` SPENT NOW BY THE HOLDER OF RESERVATION `rid`: taken off it while it holds that much in the minute — None,
@@ -276,7 +304,7 @@ class SharedPacer(Pacer):
             mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
             d = min(w, mine[1]) if mine is not None and w > 0 else 0
             if ceiling is not None and w - d > 0:
-                over = sum(s[1] for s in spends) + w - d - ceiling
+                over = sum(s[1] for s in spends) + _pending(spends, but=rid) + w - d - ceiling
                 for at, x, *_rest in spends if over > 0 else ():
                     over -= x
                     if over <= 0:
