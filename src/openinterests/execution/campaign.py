@@ -230,21 +230,28 @@ _MODULES: dict = {}
 
 def _module(path: Path) -> dict:
     """A module's functions (methods included), what each does to files — through the functions of the same
-    module it calls — and its constants. Parsed once per process and per content."""
+    module it calls — and its constants. Parsed once per process and per content.
+
+    WHAT IS KEPT, NOT THE TREE (simulated load on 025d6e10, dev box, 2026-11-22: about 140 MB of syntax trees kept
+    for the process's life, `tests/test_campaign_digest_memory.py`): each function by its index — its name, what it
+    does to files, the names it calls (`self.x` and bare), every name a call inside it names, the path names it
+    builds —; the module's string constants, its imports and its calls, as plain values."""
     import ast
     source = path.read_bytes()
     key = hashlib.sha256(source).digest()
     if key not in _MODULES:
         tree = ast.parse(source.decode("utf-8"))
-        fns = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        nodes = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        fns = list(range(len(nodes)))
         by: dict = {}
-        for f in fns:
-            by.setdefault(f.name, []).append(f)
-        io = {f: set().union(*[_io_of_call(x) for x in ast.walk(f) if isinstance(x, ast.Call)]) for f in fns}
-        callees = {f: {x.func.id if isinstance(x.func, ast.Name) else x.func.attr for x in ast.walk(f)
+        for i, f in enumerate(nodes):
+            by.setdefault(f.name, []).append(i)
+        io = {i: set().union(*[_io_of_call(x) for x in ast.walk(f) if isinstance(x, ast.Call)])
+              for i, f in enumerate(nodes)}
+        callees = {i: {x.func.id if isinstance(x.func, ast.Name) else x.func.attr for x in ast.walk(f)
                        if isinstance(x, ast.Call) and (isinstance(x.func, ast.Name) or (
                            isinstance(x.func, ast.Attribute) and isinstance(x.func.value, ast.Name)
-                           and x.func.value.id == "self"))} for f in fns}
+                           and x.func.value.id == "self"))} for i, f in enumerate(nodes)}
         changed = True
         while changed:
             changed = False
@@ -252,8 +259,26 @@ def _module(path: Path) -> dict:
                 more = io[f].union(*[io[g] for k in callees[f] for g in by.get(k, ())])
                 if more != io[f]:
                     io[f], changed = more, True
-        _MODULES[key] = {"tree": tree, "fns": fns, "by": by, "io": io, "callees": callees,
-                          "consts": _constants(tree)}
+        consts = _constants(tree)
+        imports = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                imports.append(("from", node.module, node.level, tuple((a.name, a.asname) for a in node.names)))
+            elif isinstance(node, ast.Import):
+                imports.append(("import", None, 0, tuple((a.name, a.asname) for a in node.names)))
+        calls = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                f = node.func
+                if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name):
+                    calls.append(("attr", f.value.id, f.attr))
+                elif isinstance(f, ast.Name):
+                    calls.append(("name", f.id, None))
+        _MODULES[key] = {"fns": fns, "by": by, "io": io, "callees": callees, "consts": consts,
+                         "paths": {i: _path_names(f, consts) for i, f in enumerate(nodes)},
+                         "called": {i: {getattr(x.func, "attr", None) or getattr(x.func, "id", None)
+                                        for x in ast.walk(f) if isinstance(x, ast.Call)} for i, f in enumerate(nodes)},
+                         "imports": imports, "calls": calls}
     return _MODULES[key]
 
 
@@ -272,30 +297,27 @@ def _calls_into(path: Path, base: Path) -> set:
 
 def _resolved_calls(path: Path, base: Path) -> set:
     import ast
-    tree = _module(path)["tree"]
+    m = _module(path)
     modules, functions = {}, {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
-            for a in node.names:
-                one = ast.ImportFrom(module=node.module, names=[a], level=node.level)
+    for kind, module, level, names in m["imports"]:
+        for name, asname in names:
+            if kind == "from":
+                one = ast.ImportFrom(module=module, names=[ast.alias(name=name, asname=asname)], level=level)
                 targets = _imported(path, one, base)
-                named = [t for t in targets if t.stem == a.name]
+                named = [t for t in targets if t.stem == name]
                 if named:
-                    modules[a.asname or a.name] = named[0]
+                    modules[asname or name] = named[0]
                 elif targets:
-                    functions[a.asname or a.name] = (targets[0], a.name)
-        elif isinstance(node, ast.Import):
-            for a in node.names:
-                for t in _imported(path, ast.Import(names=[a]), base):
-                    modules[a.asname or a.name.split(".")[-1]] = t
+                    functions[asname or name] = (targets[0], name)
+            else:
+                for t in _imported(path, ast.Import(names=[ast.alias(name=name, asname=asname)]), base):
+                    modules[asname or name.split(".")[-1]] = t
     out = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            f = node.func
-            if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id in modules:
-                out.add((modules[f.value.id], f.attr))
-            elif isinstance(f, ast.Name) and f.id in functions:
-                out.add(functions[f.id])
+    for kind, value, attr in m["calls"]:
+        if kind == "attr" and value in modules:
+            out.add((modules[value], attr))
+        elif kind == "name" and value in functions:
+            out.add(functions[value])
     return out
 
 
@@ -304,7 +326,7 @@ def _written(script: Path, base: Path) -> "tuple[set, set]":
     from the script's calls, function by function, through the package."""
     import ast
     m = _module(script)
-    names = {t for f in m["fns"] if "w" in m["io"][f] for t in _path_names(f, m["consts"])}
+    names = {t for f in m["fns"] if "w" in m["io"][f] for t in m["paths"][f]}
     stores, todo, done = set(), list(_calls_into(script, base)), set()
     while todo:
         path, name = todo.pop()
@@ -320,10 +342,9 @@ def _written(script: Path, base: Path) -> "tuple[set, set]":
                 stack += [g for k in m["callees"][f] for g in m["by"].get(k, ())]
         for f in reached:
             if "w" in m["io"][f]:
-                names |= _path_names(f, m["consts"])
+                names |= m["paths"][f]
                 stores.add(path)
-        called = {getattr(x.func, "attr", None) or getattr(x.func, "id", None)
-                  for f in reached for x in ast.walk(f) if isinstance(x, ast.Call)}
+        called = set().union(*[m["called"][f] for f in reached])
         todo += [(p, n) for p, n in _calls_into(path, base) if n in called and p != path]
     return names, stores
 
@@ -334,7 +355,7 @@ def _read(files, base: Path) -> "tuple[set, set]":
     names, stores = set(), set()
     for f in files:
         m = _module(f)
-        names |= {t for g in m["fns"] if "r" in m["io"][g] for t in _path_names(g, m["consts"])}
+        names |= {t for g in m["fns"] if "r" in m["io"][g] for t in m["paths"][g]}
         stores |= {p for p, n in _calls_into(f, base) if p.is_file()
                    and any("r" in _module(p)["io"][g] for g in _module(p)["by"].get(n, ()))}
     return names, stores
