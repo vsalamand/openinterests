@@ -393,7 +393,12 @@ SCOPES = ("machine", "order_path")
 
 CARRIED = list(dict.fromkeys(CARRIED + ["tests/conftest.py"] + _files_under("src/openinterests")
                              + _files_under("scripts/machine") + _files_under("deploy")
-                             + _tests_closure(ORDER_PATH_SUITES) + _files_under("tests/fixtures")))
+                             + _tests_closure(ORDER_PATH_SUITES) + _files_under("tests/fixtures")
+                             # WHAT THE ORDER PATH'S SUITES READ BY PATH, outside the trees above: left out, their
+                             # baseline is red before any mutation and the campaign stops (dev box, 025d6e10,
+                             # 2026-11-22; tests/test_mutation_tree_carries.py)
+                             + _files_under("docs/strategies/configs")
+                             + ["docs/machine/DRIVER.json", "scripts/capture_screens.py", "scripts/deploy_testnet.sh"]))
 
 E = f"{MODULE}/execution.py"
 T = f"{MODULE}/hl_transport.py"
