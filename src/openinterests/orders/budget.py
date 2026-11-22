@@ -75,11 +75,21 @@ _BACKS: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_r
 #: it: what follows draws from its reservation. What it claims, and what it still waits for (`candles._pending`), holds
 #: the pass (its ceiling of 600 for the whole machine), the pages and the other entries (the line) back — never an exit —,
 #: so what leaves the minute is its own: the pass's and the pages' reads spread over their minute free 450 / 60 = 7.5 a
-#: second, 90 within 12 s. A LONE USER'S WORST MINUTE (Codex adversarial reviews of 19d36b7e and 07901860), the pass and
-#: the pages at their whole shares (300 + 150): Mainnet (11 builder dexes) its 336 fits; Testnet its discovery (40) and
-#: its 354 pass the line by 44 — 6 s; with its first leverage set in the same minute (81) and `perpDexs` (20) by 145 —
-#: 19 s, past this: « Busy » at its press, only while the hourly pass reads (:20–:50). Past this, a burst of presses
+#: second, 90 within 12 s. A LONE USER'S WORST MINUTE (Codex adversarial reviews of 19d36b7e, 07901860, 674b3bd4), the
+#: pass and the pages at their whole shares (300 + 150), `perpDexs` (20): Mainnet (11 builder dexes) its states (24) and
+#: its 314 fit; with its first leverage set in the same minute (81), 89 over — 12 s; Testnet its discovery (40) and its
+#: 354, 44 over — 6 s; with its leverage, 145 over — 19 s, past this: « Busy » at its press, only while the hourly pass
+#: reads (:20–:50). Past this, a burst of presses
 PRESS_WAIT_S = 12.0
+
+
+#: THE GUARANTEE AFTER THE PRESS (Codex adversarial review of 674b3bd4): a lone user whose account does not change elsewhere
+#: during the gesture is never refused after the press — its reservation holds every read and send of its steps, and a
+#: stated margins (`relay.ASKED_AGAIN`, `relay.ROWS_MORE`); if the account changes beyond them (dexes found or held
+#: since), a step's read past the
+#: reservation waits for room under the entries' line — the pass and the pages held back, never the exits' reserve — at
+#: most this long, and at worst is refused: its entry not sent, what it placed removed, nothing left unprotected
+DRAW_WAIT_S = 10.0
 
 
 #: A PAGE'S READ, made by the server outside any gesture (`background`): yields at the entries' line
@@ -238,15 +248,22 @@ class Budget:
             return None
         rid = _DRAW.get()
         if rid is not None:
-            #: DRAWN FROM ITS ENTRY'S RESERVATION — PAST IT, OR ONCE IT LEFT THE MINUTE, AN ENTRY'S READ ADMITTED AT THE
-            #: ENTRIES' LINE AS ANY OTHER (security review of e464bf44: unbounded, a client looping its step read for free
-            #: past the line); an exit's (a read-back) counted, never refused
+            #: DRAWN FROM ITS ENTRY'S RESERVATION — PAST IT, OR ONCE IT LEFT THE MINUTE, AN ENTRY'S READ ADMITTED UNDER THE
+            #: ENTRIES' LINE ONLY (security review of e464bf44: unbounded, a client looping its step read for free past
+            #: the line): no room, it WAITS for it as its press did, at most DRAW_WAIT_S (Codex adversarial review of
+            #: 674b3bd4: the account changed elsewhere during the gesture), then `Busy` — its step not sent, what it placed
+            #: removed. An exit's (a read-back) counted, never refused
             at = self.clock()
             if urgent or _BACKS.get():
                 self.draw(rid, w)
                 return at
             try:
                 wait = self.pacer.draw(rid, w, self.minute - self.reserve)
+                if wait is not None:
+                    self.reservation(w, rid, step=True)  # what it lacks claimed as it leaves the minute
+                    wait = self.pacer.draw(rid, w, self.minute - self.reserve)
+            except Busy:
+                raise
             except OSError:
                 return at                                   # unwritable: as `count`, the read made
             if wait is not None:
@@ -284,25 +301,26 @@ class Budget:
             pass                                        # an exit's or a page's read never fails on its count
         self.count(w)
 
-    def reservation(self, w: int, rid: "str | None" = None, *, waited: float = 0.0) -> str:
+    def reservation(self, w: int, rid: "str | None" = None, *, waited: float = 0.0, step: bool = False) -> str:
         """AN ENTRY'S WHOLE COST WRITTEN IN THE MINUTE AT ITS PRESS, under the entries' line (MINUTE - RESERVE) — its id
-        (`rid`, or a new one), what its reads and sends draw from (`low`'s `draw`), never refused by us after it. Not all
-        of it fits: what fits claimed, the rest waited for as the minute's spends leave, at most PRESS_WAIT_S — never all
-        of it within that time (a burst of presses), `Busy` at once, nothing kept, nothing placed. Hyperliquid's 429 held
-        back the same way (`hot`). `waited`: the seconds its press already waited (its discovery, `relay`)."""
+        (`rid`, or a new one), what its reads and sends draw from (`low`'s `draw`). Not all of it fits: what fits claimed,
+        the rest waited for as the minute's spends leave (the pass and the pages held back, `candles._pending`), at most
+        PRESS_WAIT_S — never all of it within that time (a burst of presses), `Busy`, nothing kept, nothing placed.
+        Hyperliquid's 429 held back the same way (`hot`). `waited`: the seconds its press already waited (its discovery).
+        `step`: A STEP'S READ PAST ITS RESERVATION (`spend`), its reservation brought to `w`, at most DRAW_WAIT_S — never
+        in time, `Busy`, what the reservation held kept for the rest of its gesture."""
         import secrets
-        rid = rid or secrets.token_hex(8)
+        rid, bound = rid or secrets.token_hex(8), DRAW_WAIT_S if step else PRESS_WAIT_S
         while True:
             hot = getattr(self, "_hot", 0.0) - self.clock()
-            if hot > 0 and waited + hot > PRESS_WAIT_S:
-                raise Busy(hot)
-            wait = hot if hot > 0 else self.pacer.reserve(rid, w, self.minute - self.reserve, PRESS_WAIT_S - waited)
+            wait = hot if hot > 0 else self.pacer.reserve(rid, w, self.minute - self.reserve, bound - waited, keep=step)
             if wait is None:
                 return rid
-            if wait < 0 or waited + wait > PRESS_WAIT_S:
-                self.release(rid)
+            if wait < 0 or waited + wait > bound:
+                #: NEVER IN TIME: a press's claim given back whole; a step's, only what it still waited for
+                self.pacer.settle(rid) if step else self.release(rid)
                 raise Busy(self._room_in(w))
-            wait = min(wait, PRESS_WAIT_S - waited)
+            wait = min(wait, bound - waited)
             self.sleep(wait)
             waited += wait
 

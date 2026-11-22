@@ -258,13 +258,13 @@ class SharedPacer(Pacer):
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
-    def reserve(self, rid: str, w: int, ceiling: int, within: float = 0.0) -> "float | None":
+    def reserve(self, rid: str, w: int, ceiling: int, within: float = 0.0, *, keep: bool = False) -> "float | None":
         """A RESERVATION (`orders.budget`, an entry's press): `w` written in the minute under its id `rid`, as any spend,
         within `ceiling` — None once it holds all of it. NOT ALL OF IT YET: what fits now is CLAIMED, written under its id
         (the hourly pass, under its own ceiling of 600 for the whole machine, and the pages, at the entries' line, then
         wait — they never take back what leaves the minute meanwhile), the rest asked again — the seconds until the next
         spend leaves returned. NEVER WITHIN `within` seconds (what leaves the minute by then too little): nothing claimed,
-        what was claimed given back — `-1.0`. Drawn from by `draw`, given back by `unreserve`; left alone, it leaves the
+        what was claimed given back (`keep`: left as it is) — `-1.0`. Drawn from by `draw`, given back by `unreserve`; left alone, it leaves the
         minute 60 s after its last claim, as any spend."""
         def change(spends, now):
             mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
@@ -275,7 +275,7 @@ class SharedPacer(Pacer):
             leaving = sorted(s[0] + 60 - now for s in others)
             freed = room + sum(s[1] for s in others if s[0] + 60 - now <= within)
             if have + freed < w:
-                if mine is None:
+                if mine is None or keep:                    # `keep`: a step's, what it holds left as it is
                     return -1.0, ()
                 spends.remove(mine)
                 return -1.0, [{"t": round(mine[0], 3), "w": -have, "who": self.who, "rsv": rid}]
@@ -317,6 +317,16 @@ class SharedPacer(Pacer):
         if got is None:
             self.total += w
         return got
+
+    def settle(self, rid: str) -> None:
+        """Reservation `rid` no longer waiting for more: what it holds kept, its target dropped (`_pending`)."""
+        def change(spends, now):
+            mine = next((s for s in spends if len(s) > 4 and s[3] == rid), None)
+            if mine is None:
+                return None, ()
+            del mine[4:]
+            return None, [{"t": round(now, 3), "w": 0, "who": self.who, "rsv": rid}]
+        self._locked(change)
 
     def unreserve(self, rid: str) -> int:
         """Reservation `rid` removed from the minute, what is left of it given back — that much returned (0: none left,

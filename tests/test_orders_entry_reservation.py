@@ -60,6 +60,8 @@ def _dexes(s, listed):
             return list(listed)
         if body["type"] == "userFunding":
             return []
+        if body.get("dex"):                                 # a builder's dex: flat, no order
+            return {"withdrawable": "0", "assetPositions": []} if body["type"] == "clearinghouseState" else []
         return info(body)
     s.hl_.info = answer
 
@@ -125,8 +127,10 @@ def test_the_entry_of_2026_11_22_is_placed_the_minute_filled_by_others_after_its
 
 
 def _discovery(s) -> int:
-    """What Testnet's discovery at the press costs, before its reservation (`_press_discovery`), no rows: 40."""
-    return 40 if s.perp_dexes() is None else 0
+    """What the pause's first reads at the press cost, before its reservation (`_press_discovery`): Testnet's fills and
+    funding, no rows, 40; Mainnet every dex's state, 2 each."""
+    names = s.perp_dexes()
+    return 40 if names is None else 2 * (1 + len(names))
 
 
 def _reserved(s, n=0, fills=0, funding=0) -> int:
@@ -134,7 +138,7 @@ def _reserved(s, n=0, fills=0, funding=0) -> int:
     import math
     names, base = s.perp_dexes(), RL.ENTRY_RESERVE + RL.ASKED_AGAIN
     if names is not None:
-        return base + RL.PAUSE_PER_DEX * len(names)
+        return base + RL.PAUSE_PER_DEX * len(names) + RL.PAUSE_HELD * n
     return base + RL.PAUSE_BOOKS * n + RL.CHECKS_AFTER * (
         40 + math.ceil((fills + RL.ROWS_MORE) / 20) + math.ceil((funding + RL.ROWS_MORE) / 20))
 
@@ -194,7 +198,9 @@ def test_a_press_without_room_for_longer_is_said_busy_at_once_nothing_read_nothi
     status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
                                             "price": None})[:2]
     assert status == 409 and out["say"] == "Busy — try again in 60 s" and s.clock_.t == t0
-    assert s.reads_ == [] and own(s).sequence() is None and window(s) == before and _reservations(s) == []
+    #: ONLY THE PAUSE'S FIRST READS, AT THE LINE (`_press_discovery`: Mainnet every dex's state; Testnet's refused there)
+    assert set(s.reads_) <= {"clearinghouseState"} and own(s).sequence() is None and _reservations(s) == []
+    assert window(s) == before + 2 * len(s.reads_)
 
 
 def _ledger(s) -> list:
@@ -443,7 +449,7 @@ def test_the_reservation_covers_a_whole_entry_and_fits_beside_the_shares(s):
     #: BESIDE THE PASS'S AND THE PAGES' WHOLE SHARES: Mainnet (11 dexes) 336 fits; Testnet's discovery at the press and
     #: its 354 pass the line by 44 — what its press waits for (`test_a_lone_user_s_worst_minute_waits_at_its_press`)
     over = B.PASS + B.PAGES + _discovery(s) + reserved - (B.MINUTE - B.RESERVE)
-    assert over == (44 if s.path_ == "testnet" else -14) and over <= 7.5 * B.PRESS_WAIT_S
+    assert over == (44 if s.path_ == "testnet" else -12) and over <= 7.5 * B.PRESS_WAIT_S
 
 
 def _round(s, n, after=0):
@@ -473,7 +479,8 @@ def test_the_press_reads_in_one_round_the_desk_s_book_after_its_balance(s):
     answered (Codex adversarial re-pass on 69f34794), as ever."""
     s.perp_dexes()
     #: TESTNET: ITS DISCOVERY FIRST, AT THE LINE (`_press_discovery`), THEN ONE ROUND
-    n, after = (6, 2) if s.path_ == "testnet" else (6 + len(MAINNET_DEXES) - 1, 0)
+    #: MAINNET: EVERY DEX'S STATE FIRST, AT THE LINE, THEN ONE ROUND
+    n, after = (6, 2) if s.path_ == "testnet" else (5, len(MAINNET_DEXES))
     seen = _round(s, n, after)
     assert step(s, "enter")[0] == 200
     books = [i for i, x in enumerate(seen) if x == ("asked", "l2Book")]
@@ -639,3 +646,90 @@ def test_near_cap_discovery_answers_are_reserved_never_busy_after_the_press(s, b
     else:
         assert status == 409 and out["say"].startswith("Busy") and s.hl_.sent == [] and own(s).sequence() is None
         assert _reservations(s) == []
+
+
+def _held_elsewhere(s, n):
+    """Positions held on `n` builders' dexes (`mx0`…), opened elsewhere — in Hyperliquid's own app —, each its own stop
+    resting as the position's: never in the account's state here."""
+    info, names = s.hl_.info, {f"mx{i}" for i in range(n)}
+
+    def answer(body):
+        dex = body.get("dex")
+        if dex in names:
+            s.reads_.append(body["type"] + "@held")
+            if body["type"] == "clearinghouseState":
+                return {"withdrawable": "0", "assetPositions": [{"type": "oneWay", "position": {
+                    "coin": f"{dex}:FOO", "szi": "1", "entryPx": "5"}}]}
+            return [{"coin": f"{dex}:FOO", "oid": 9, "cloid": None, "side": "A", "limitPx": "4", "sz": "0.0",
+                     "isTrigger": True, "isPositionTpsl": True, "reduceOnly": True, "orderType": "Stop Market",
+                     "triggerPx": "4", "timestamp": 0}]
+        return info(body)
+    s.hl_.info = answer
+
+
+@pytest.mark.parametrize("near", (False, True))
+def test_positions_held_elsewhere_on_several_dexes_are_reserved_never_busy_after_the_press(s, near):
+    """Codex adversarial review of 674b3bd4, [medium] (Mainnet): the reservation counted the orders of the dexes the
+    account trades HERE only — positions opened in Hyperliquid's own app, a common case, had their orders read at each of
+    the entry's three checks unreserved: « Busy » at the fetch, the minute at 800. Every dex's state read at the press
+    before its reservation, each dex holding a position reserved its orders: placed, never « Busy » after the press."""
+    if s.path_ != "mainnet":
+        pytest.skip("Mainnet's path reads every dex's state")
+    _held_elsewhere(s, 3)
+    s.perp_dexes()
+    raised = _busy_watch(s)
+    assert step(s, "enter", gid="c" * 32)[0] == 200         # the press, its reservation written
+    if near:
+        others(s, orders=B.MINUTE - B.RESERVE - window(s))  # then the minute at the line: the rest its reservation's
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
+    assert s.hl_.position == D("1.5") and raised == [] and s.reads_.count("frontendOpenOrders@held") == 3 * 3
+
+
+@pytest.mark.parametrize("room", ("none", "spread", "stuck"))
+def test_an_account_changed_elsewhere_mid_gesture_waits_then_places_or_refuses_safely(s, room):
+    """Codex adversarial review of 674b3bd4, [medium]: dexes found after the press — seven flat ones named by fills made
+    elsewhere once the protections rest — read past any reservation sized at the press. Past it, the step WAITS for room
+    under the entries' line (the pass and the pages held back), at most DRAW_WAIT_S: the minute freeing, placed; never,
+    refused — the entry not sent, its protections removed, said. The entry's reads never take the minute past the line:
+    the exits keep their 400."""
+    if s.path_ != "testnet":
+        pytest.skip("the discovery is Testnet's path")
+    named = [False]
+    info = s.hl_.info
+
+    def answer(body):
+        got = info(body)
+        if body["type"] == "userFillsByTime" and named[0]:
+            return got + [{"coin": f"dx{i}:FOO", "px": "5", "sz": "1"} for i in range(7)]
+        return got
+    s.hl_.info = answer
+    gid, line, seen = "c" * 32, B.MINUTE - B.RESERVE, []
+    draw = cd.SharedPacer.draw
+
+    def watched(self, rid, w, ceiling=None):
+        got = draw(self, rid, w, ceiling)
+        if ceiling is not None:
+            seen.append(window(s))
+        return got
+    cd.SharedPacer.draw = watched
+    try:
+        assert step(s, "enter", gid=gid)[0] == 200 and step(s, "enter", gid=gid)[0] == 200      # protections rest
+        assert len(s.hl_.resting) == 2
+        named[0] = True                                     # seven dexes traded elsewhere since
+        if room == "spread":                                # the minute at the line, what holds it leaving within 8 s
+            for i in range(8):
+                others(s, orders=0)
+                cd.pacer_for(s.root, "markets-facts", clock=s.clock_).take(
+                    (line - window(s)) // (8 - i), 1 << 62, at=s.clock_() - 59 + i)
+        elif room == "stuck":                               # the minute at the line for the whole minute
+            others(s, orders=line - window(s))
+        t0 = s.clock_.t
+        status, out = run(s, "enter", gid=gid)
+    finally:
+        cd.SharedPacer.draw = draw
+    assert max(seen) <= line                                # never past the entries' line by the entry's own
+    if room == "stuck":
+        assert status == 200 and out["say"].startswith("Busy") and s.hl_.position == 0 and s.hl_.resting == {}
+    else:
+        assert (status, out) == (200, {"done": True, "say": None}) and s.hl_.position == D("1.5")
+        assert s.clock_.t - t0 <= B.DRAW_WAIT_S * 2 + 1

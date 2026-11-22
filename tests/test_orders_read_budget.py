@@ -89,8 +89,9 @@ def test_an_entry_past_the_exits_reserve_is_refused_and_said_nothing_read_nothin
     status, out = call(s, RL.PREPARE_PATH, ENTER)[:2]
     assert status == 409 and out["say"].startswith("Busy — try again in ") and out["say"].endswith(" s")
     assert 1 <= int(out["say"].split()[-2]) <= 60
-    assert s.reads_ == [] and s.hl_.sent == [] and own(s).sequence() is None
-    assert window(s) == B.MINUTE - B.RESERVE - RL.ENTRY_RESERVE + 1
+    #: only the pause's first read, at the line (`_press_discovery`: Mainnet's path, the one dex's state)
+    assert s.reads_ in ([], ["clearinghouseState"]) and s.hl_.sent == [] and own(s).sequence() is None
+    assert window(s) == B.MINUTE - B.RESERVE - RL.ENTRY_RESERVE + 1 + 2 * len(s.reads_)
 
 
 def test_a_close_at_the_full_minute_is_never_refused_by_the_budget(s):

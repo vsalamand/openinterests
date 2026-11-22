@@ -122,9 +122,15 @@ KEPT_MS = 3_000
 #: not given to sign is asked again), measured 24 more. ITS PAUSE'S, BY THE ACCOUNT'S OWN DEXES (Codex adversarial review
 #: of 19d36b7e: a flat figure on Testnet's path, sixteen dexes found read 704 past it): each builder's dex read at the
 #: press and at the entry's fetch and relay — Testnet, its state and orders (2 + 20) each time, its dexes found by its
-#: fills and funding BEFORE the reservation is sized; Mainnet, every dex's state (2) each time, and its orders (20) where
-#: the account trades here. More than the entries' line can ever admit: refused at the press, nothing placed
-ENTRY_RESERVE, ASKED_AGAIN, PAUSE_BOOKS, PAUSE_PER_DEX, PAUSE_HELD = 240, 30, 3 * 22, 3 * 2, 3 * 20
+#: fills and funding BEFORE the reservation is sized; Mainnet, every dex's state (2) read at the line before it too, then
+#: at the entry's two checks, and its orders (20) at all three where the account holds a position — wherever it was opened
+#: (Codex adversarial review of 674b3bd4: those opened in Hyperliquid's own app were not counted). More than the entries'
+#: line can ever admit: refused at the press, nothing placed. ITS STATED MARGINS: a step asked again (ASKED_AGAIN) and a
+#: page more of each discovery's rows (ROWS_MORE) — NO builder's dex more: one would add 44 on Testnet's path (its state
+#: and orders at the two checks), and a lone user's press, the pass and the pages at their shares, would then wait past
+#: `budget.PRESS_WAIT_S`. An account changed elsewhere during the gesture past these: its step waits for room
+#: (`budget.DRAW_WAIT_S`), at worst refused — not sent, what it placed removed, nothing left unprotected
+ENTRY_RESERVE, ASKED_AGAIN, PAUSE_BOOKS, PAUSE_PER_DEX, PAUSE_HELD = 240, 30, 3 * 22, 2 * 2, 3 * 20
 #: TESTNET'S DISCOVERY AT AN ENTRY'S TWO CHECKS AFTER ITS PRESS (Codex adversarial review of 07901860: kept from the press,
 #: a dex opened unprotected meanwhile went unseen — read again at each, the account's fills and funding, 20 each and a
 #: unit per 20 rows): sized on the rows the press's own discovery read, and a page more of each (ROWS_MORE)
@@ -1239,26 +1245,33 @@ class Trading:
         return self._unprotected(got)
 
     def _press_discovery(self, account: str) -> float:
-        """TESTNET'S DISCOVERY AT AN ENTRY'S PRESS, BEFORE ITS RESERVATION (Codex adversarial review of 07901860: its rows
-        uncounted, a near-cap answer spent the reservation, « Busy » after the protections): the account's fills and
-        funding read at the entries' line, the most their answers may add held until answered (`budget.charge`) — no
-        room, waited for as the reservation is (PRESS_WAIT_S), then « Busy », nothing placed. What they found, and how
-        many rows, kept for this request (`_tl.found`): its press's pause and its reservation's size. The seconds waited."""
-        if self.perp_dexes() is not None:
-            return 0.0
-        bodies, waited = self.pause_reads(account)[:2], 0.0
+        """THE PAUSE'S FIRST READS AT AN ENTRY'S PRESS, BEFORE ITS RESERVATION, what sizes it: TESTNET the account's fills
+        and funding (Codex adversarial review of 07901860: their rows uncounted, a near-cap answer spent the reservation,
+        « Busy » after the protections), the most their answers may add held until answered (`budget.charge`); MAINNET
+        every dex's state (Codex adversarial review of 674b3bd4: positions opened in Hyperliquid's own app, their orders
+        read at each check, never reserved). Read at the entries' line — no room, waited for as the reservation is
+        (PRESS_WAIT_S), then « Busy », nothing placed. The builders' dexes they name (found, or holding a position), and
+        how many rows, kept for this request (`_tl.found`): its press's pause and its reservation's size. The seconds
+        waited."""
+        names = self.perp_dexes()
+        bodies, waited = (self.pause_reads(account)[:2] if names is None else self.pause_reads(account)), 0.0
         while True:
             try:
                 with B.low():
-                    fills, funding = self._read(bodies)()
+                    got = self._read(bodies)()
                 break
             except B.Busy as busy:
                 if isinstance(busy, B.RateLimited) or waited + busy.seconds > B.PRESS_WAIT_S:
                     raise
                 self.budget.sleep(busy.seconds)
                 waited += busy.seconds
-        found = self._discovered(account, fills, funding)
-        self._tl.found = {account: (found, len(fills), len(funding))}
+        if names is None:
+            fills, funding = got
+            self._tl.found = {account: (self._discovered(account, fills, funding), len(fills), len(funding))}
+        else:
+            held = [b["dex"] for b, st in zip(bodies, got) if b.get("dex")
+                    and any(D(str(r["position"]["szi"])) for r in _positions(st))]
+            self._tl.found = {account: (held, 0, 0)}
         return waited
 
     def _discovered(self, account: str, fills, funding) -> list:
@@ -1644,13 +1657,13 @@ class Trading:
         orders where the account trades here. Past what the entries' line could ever admit: `Unseen`, refused at the
         press, nothing placed."""
         names, known = self.perp_dexes(), self._state(account).dexes()
+        found, fills, funding = self._tl.found[account]
         w = ENTRY_RESERVE + ASKED_AGAIN + (0 if self._known(coin) else 20 * len(self._meta_bodies(coin)))
         if names is None:
-            found, fills, funding = self._tl.found[account]
             w += PAUSE_BOOKS * len(set(known) | set(found)) + CHECKS_AFTER * (
                 40 + math.ceil((fills + ROWS_MORE) / 20) + math.ceil((funding + ROWS_MORE) / 20))
         else:
-            w += PAUSE_PER_DEX * len(names) + PAUSE_HELD * len(known)
+            w += PAUSE_PER_DEX * len(names) + PAUSE_HELD * len(set(known) | set(found))
         if w > B.MINUTE - B.RESERVE:
             raise Unseen(f"an entry's checks past the entries' line ({w})")
         return w
