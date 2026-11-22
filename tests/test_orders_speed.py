@@ -138,8 +138,7 @@ def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_sen
     #: at the fetch (the facts and the pause after the desk's checks), again at the relay, then the read-back — its
     #: position decides (the read budget)
     #: AND ITS FILL'S CONTINUITY ONCE FILLED (Vincent, 2026-11-21, objection to #1466): the account's fills, one read
-    #: — its checks at the fetch reused at the relay under REUSE_MS (B2): only its read-back read there
-    assert sorted(s.reads_) == sorted(list(FACTS) + FIRST + PAUSE + ["userFillsByTime"])
+    assert sorted(s.reads_) == sorted(list(FACTS) * 2 + FIRST + PAUSE * 2 + ["userFillsByTime"])
 
 
 def test_an_entry_is_never_sent_once_another_market_lost_its_stop_during_the_desk_s_checks(s):

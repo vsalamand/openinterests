@@ -16,7 +16,6 @@ def test_an_entry_whose_relay_cannot_read_hyperliquid_is_not_placed_never_not_fi
     step(s, "enter"), step(s, "enter")                       # the leverage, the protections
     x = call(s, RL.PREPARE_PATH, ENTER)[1]
     assert fetch(s, x["id"])[0] == 200                       # given to sign
-    s.clock_.t += RL.REUSE_MS / 1000                         #: past REUSE_MS: its checks read again at its relay (B2 reuses them under a second)
     s.hl_.down = True                                        # Hyperliquid's minute full: every read refused
     s.hl_.sent.clear()
     status, r, _h = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})

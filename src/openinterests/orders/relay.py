@@ -106,13 +106,6 @@ GIVEN_MS = 60_000
 #: WHAT IS KEPT OF THEM, BOUNDED (security review of 12abc8c6, resource cap): a read kept at most this large, all of them
 #: within this many bytes — the oldest dropped first
 GIVEN_ONE_BYTES, GIVEN_BYTES = 1_000_000, 16_000_000
-#: AN ENTRY STEP'S CHECKS AT ITS RELAY ON THE READS ITS OWN CHECKS MADE AT ITS SIGNER'S FETCH, WHEN THIS FRESH — same
-#: account, sequence, step and preparation (Testnet, 2026-11-22: the whole entry check set read again 30–300 ms after the
-#: first, 108 and 0.83 s an entry). REVISES the Codex adversarial review of bf7fd6fa (« its checks read again before the
-#: send »): kept as a rule, bounded by this age — the send itself takes longer than that to reach Hyperliquid. Every
-#: other read of the relay (its read-back, a 429's retry) read anew; the GO, the desk's own figures and Profile checked
-#: again as ever
-REUSE_MS = 1_000
 #: A GESTURE'S LAST READ-BACK, THE VIEW ASKED RIGHT AFTER IT DRAWN FROM IT (the Testnet rehearsal: 0.8–1.5 s a view after
 #: each gesture) — this long at most, never across another send of the account (`reading`)
 KEPT_MS = 3_000
@@ -471,8 +464,6 @@ class Trading:
         self.budget, self._given = B.Budget(root, clock=clock), {}
         #: AN ENTRY'S DEXES FOUND (`FOUND_MS`), EACH ACCOUNT'S MODE (`MODE_MS`)
         self._found, self._modes = {}, {}
-        #: EACH STEP'S CHECKS' READS AT ITS SIGNER'S FETCH, FOR ITS RELAY (`REUSE_MS`), by its preparation's id
-        self._checked = {}
 
     # -- Hyperliquid read: at once, each body once a request, never across a send ---------------------------------------
 
@@ -654,11 +645,6 @@ class Trading:
                 if i not in had and i not in same:
                     had[i] = Future()
                     had[i].set_result(((shown["given"] if given else shown["kept"])[keys[i]], 0.0))
-        for i, k in enumerate(keys):
-            again, got = (False, None) if i in had or i in same else B.replayed(k)
-            if again:
-                had[i] = Future()
-                had[i].set_result((got, 0.0))
         miss = [i for i in range(len(keys)) if i not in had and i not in same]
         held = dict(zip(miss, self.budget.charge([bodies[i] for i in miss], urgent=urgent)))
         sent = {i: _READS.submit(self._info_timed, bodies[i], held[i]) for i in miss} if len(miss) > 1 or memo is not None \
@@ -682,8 +668,6 @@ class Trading:
             if clock is not None:
                 clock.add("read" + (tag and ":" + tag), start, " ".join(took) + (f" ∥{len(sent)}" if len(sent) > 1
                                                                                   else ""))
-            for k, got in zip(keys, out):
-                B.recorded(k, got)
             return out
         return answers
 
@@ -1690,15 +1674,8 @@ class Trading:
         self._step_named(p["step"], seq and seq["kind"])
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return "Refused."
-        at = self._ms()
-        with self._low(seq), B.recording() as read:
+        with self._low(seq):
             why, become = self._refusal(p, seq)
-        if not why and seq["kind"] == "entry" and self._entering(seq):
-            #: AN ENTRY'S CHECKS' READS, KEPT FOR ITS RELAY (`REUSE_MS`) — never an exit's (Vincent's objection to #1445,
-            #: O2: a gesture on a position read at its fetch and again at its relay)
-            with self._lock:
-                self._checked = {k: v for k, v in self._checked.items() if self._ms() - v[0] < REUSE_MS}
-                self._checked[p["ident"]] = (at, (p["account"], p["seq"], p["step"]), read)
         if why:
             if become is not None:
                 new, say, f = become
@@ -1954,12 +1931,8 @@ class Trading:
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) \
                 or not seq.get("sent"):
             return 409, {"say": "Refused."}, []
-        with self._lock:
-            checked = self._checked.pop(p["ident"], None)
-        again = checked[2] if checked and checked[1] == (account, p["seq"], p["step"]) and \
-            self._ms() - checked[0] < REUSE_MS else None
         try:
-            with self._low(seq), B.replaying(again):
+            with self._low(seq):
                 why, _become = self._refusal(p, seq)
         except (OSError, KeyError, TypeError) as exc:
             #: AN ENTRY'S CHECKS UNREAD — Hyperliquid's minute full, down —: not posted by us, its reason kept (the

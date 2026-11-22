@@ -110,7 +110,6 @@ def test_i1_an_entry_checked_at_its_fetch_is_checked_again_at_its_relay_never_po
     step(s, "enter"), step(s, "enter")
     x = call(s, RL.PREPARE_PATH, ENTER)[1]
     assert fetch(s, x["id"])[0] == 200
-    s.clock_.t += RL.REUSE_MS / 1000                           # past REUSE_MS: read again at the relay (B2: reused under it)
     if case == "the stop gone":
         s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v["tpsl"] != "sl"}
     elif case == "a position opened elsewhere":

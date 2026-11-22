@@ -453,7 +453,7 @@ def test_a_protection_s_read_back_is_one_round(s):
     assert step(s, "enter")[0] == 200
     x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32, "price": None})[1]
     assert x["step"] == "protect" and fetch(s, x["id"])[0] == 200
-    _round(s, 4)                                # its check reused (B2): its position, book, stop and Target read back
+    _round(s, 4, after=1)                       # after its check: its position, its book, its stop's and Target's status
     r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
     assert r.get("step") == "entry" and len(s.hl_.resting) == 2
 
@@ -475,38 +475,3 @@ def test_a_read_back_drawn_past_its_reservation_is_an_exit_s_never_refused(s):
     with s.reading(), s._low(seq, back=True):
         s._read([{"type": "orderStatus", "user": A, "oid": 1}])()
     assert window(s) == B.MINUTE + 6
-def _to_relay(s, at):
-    """The entry played up to step `at`, given to sign (its checks read at the signer's fetch)."""
-    gid, steps = "c" * 32, ("leverage", "protect", "entry")
-    for _ in range(steps.index(at)):
-        assert step(s, "enter", gid=gid)[0] == 200
-    x = s.pending_.pop(gid, None) if steps.index(at) else None
-    x = x or call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid, "price": None})[1]
-    assert x["step"] == at and fetch(s, x["id"])[0] == 200
-    return x
-
-
-def test_the_relay_reuses_its_own_checks_reads_under_a_second_old(s):
-    """B2 — REVISES the Codex adversarial review of bf7fd6fa (« its checks read again before the send »): the entry's
-    relay, under REUSE_MS after its own checks at the signer's fetch, judges them again on those same reads — nothing
-    read again (Testnet 2026-11-22: 108 and 0.83 s an entry); the desk's own checks (its figures, Profile) and the GO
-    still judged at the relay."""
-    x = _to_relay(s, "entry")
-    s.reads_.clear()
-    asked = len(s.desk.asked)
-    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
-    assert r == {"done": True, "say": None} and len(s.desk.asked) == asked + 1
-    checks = {"spotClearinghouseState", "userAbstraction", "activeAssetData", "frontendOpenOrders", "userFunding"}
-    assert not checks & set(s.reads_), s.reads_                 # only the read-back after the send
-
-
-def test_the_relay_reads_its_checks_again_past_a_second(s):
-    """Past REUSE_MS, read again as ever: a protection gone since the fetch refuses the entry, what it placed removed."""
-    x = _to_relay(s, "entry")
-    s.clock_.t += RL.REUSE_MS / 1000
-    s.hl_.resting.pop(next(iter(s.hl_.resting)))             # its stop gone elsewhere
-    sent = len(s.hl_.sent)
-    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
-    assert r["next"] and len(s.hl_.sent) == sent              # not sent
-    s.clock_.t += 27
-    assert run(s, "enter", gid="c" * 32)[1]["done"] and s.hl_.position == 0
