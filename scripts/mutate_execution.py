@@ -7857,6 +7857,44 @@ def _arreter_le_groupe(process, grace: float = GRACE) -> int:
         return INDENOMBRABLE
 
 
+#: LES SUITES EN COURS, quel que soit le fil qui les a lancées (revue Codex de 11dcf29c, P1) : un Ctrl-C ou un SIGTERM
+#: n'atteint que le fil principal ; c'est lui qui arrête les groupes des autres avant de rendre la main.
+_VIVANTS: set = set()
+_VIVANTS_VERROU = threading.Lock()
+#: POSÉ PENDANT UN DÉMONTAGE : aucune suite nouvelle ne part (un fil dont la suite vient d'être arrêtée passerait sinon
+#: à la suivante)
+_ARRET = threading.Event()
+
+
+def _arreter_tout() -> None:
+    """Chaque suite encore en cours : son groupe arrêté. Le fil qui l'a lancée la moissonne lui-même."""
+    with _VIVANTS_VERROU:
+        vivants = list(_VIVANTS)
+    for process in vivants:
+        _arreter_le_groupe(process)
+
+
+def _attendre(fils: list) -> None:
+    """Joindre les fils ; sur une interruption, plus aucune suite ne part, celles en cours sont arrêtées, les fils
+    finissent, puis l'interruption est propagée."""
+    try:
+        for f in fils:
+            f.join()
+    except BaseException:
+        _ARRET.set()
+        try:
+            #: EN BOUCLE : un fil passé entre la vérification de `_ARRET` et son `Popen` lance une suite après le
+            #: premier relevé — elle est prise au suivant
+            fin = time.monotonic() + GRACE * 4
+            while any(f.is_alive() for f in fils) and time.monotonic() < fin:
+                _arreter_tout()
+                for f in fils:
+                    f.join(timeout=0.2)
+        finally:
+            _ARRET.clear()
+        raise
+
+
 def _borne(argv, *, cwd, env, timeout: float = DELAI_SUITE):
     """Lance `argv` DANS SA PROPRE SESSION, avec un délai maximal.
 
@@ -7872,10 +7910,14 @@ def _borne(argv, *, cwd, env, timeout: float = DELAI_SUITE):
     l'arbre et ses verrous. Un `KeyboardInterrupt`, un `SIGTERM` ou
     n'importe quelle levée passent donc par ici.
     """
+    if _ARRET.is_set():
+        raise CampagneIndeterminee("démontage en cours — aucune suite nouvelle")
     debut = time.monotonic()
     process = subprocess.Popen(
         argv, cwd=cwd, env=env, text=True, start_new_session=True,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    with _VIVANTS_VERROU:
+        _VIVANTS.add(process)
     fini = False
     try:
         sortie, _ = process.communicate(timeout=timeout)
@@ -7908,6 +7950,8 @@ def _borne(argv, *, cwd, env, timeout: float = DELAI_SUITE):
             #: main en laissant un groupe vivant derrière soi.
             _arreter_le_groupe(process)
             _moissonner(process)
+        with _VIVANTS_VERROU:
+            _VIVANTS.discard(process)
 
 
 def _moissonner(process, grace: float = GRACE) -> None:
@@ -8338,8 +8382,11 @@ def _repartir(au_programme: list, racines: list, timeout: float,
             for r in racines]
     for f in fils:
         f.start()
-    for f in fils:
-        f.join()
+    try:
+        _attendre(fils)
+    except BaseException:
+        arret.set()
+        raise
     if premiere_panne:
         raise premiere_panne[0]
     manquants = [au_programme[i]["what"]
@@ -8592,8 +8639,7 @@ def _socles(racines: list, timeout: float) -> dict:
     fils = [threading.Thread(target=un, args=(n, r), daemon=True) for n, r in enumerate(racines)]
     for f in fils:
         f.start()
-    for f in fils:
-        f.join()
+    _attendre(fils)
     for panne in pannes:
         if panne is not None:
             raise panne
@@ -8836,7 +8882,17 @@ def main() -> int:
     print(f"\n{report['mutations']} {quoi}, "
           f"{report['survivors']} survécue(s) en {report['secondes']} s"
           f"{detail} — {destination}")
-    return 1 if report["survivors"] else 0
+    erreurs = (report.get("issues") or {}).get("erreur", 0)
+    if erreurs:
+        print(f"{erreurs} mutation(s) en ERREUR — rien n'a échoué, des tests ne se sont pas installés : non évaluées, "
+              f"à adjuger avant toute conclusion (`issue` dans {destination})")
+    return code_de_sortie(report)
+
+
+def code_de_sortie(report: dict) -> int:
+    """0 seulement sans survivante ET sans erreur (revue Codex de 11dcf29c, P2) : une mutation en erreur n'a pas été
+    évaluée, une campagne qui en compte ne se termine pas en succès — publiée telle que mesurée, comme les survivantes."""
+    return 1 if report["survivors"] or (report.get("issues") or {}).get("erreur", 0) else 0
 
 
 if __name__ == "__main__":

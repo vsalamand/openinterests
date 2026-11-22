@@ -125,3 +125,40 @@ def test_a_red_baseline_on_any_tree_stops_everything(monkeypatch):
     monkeypatch.setattr(M, "_suite", suite)
     with pytest.raises(SystemExit, match="l'arbre 2 n'est pas vert"):
         M._socles([Path(f"t{n}") for n in range(4)], 60)
+
+
+def test_an_interrupt_during_the_baselines_stops_every_suite_they_started(monkeypatch):
+    """Codex review of 11dcf29c, P1: the baselines run in threads; a Ctrl-C or a SIGTERM reaches the main thread only —
+    the suites started in the others, each in its own session, must not outlive the campaign."""
+    import os
+    import signal
+    started = []
+
+    def suite(root, timeout=None, scope="machine"):
+        M._borne(["sleep", "30"], cwd=".", env=dict(os.environ), timeout=60)
+        return _out()
+    monkeypatch.setattr(M, "_suite", suite)
+
+    def interrupt(*_):
+        started.extend(list(M._VIVANTS))
+        raise KeyboardInterrupt("test")
+    former = signal.signal(signal.SIGALRM, interrupt)
+    signal.setitimer(signal.ITIMER_REAL, 0.5)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            M._socles([Path(f"t{n}") for n in range(3)], 60)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, former)
+    assert len(started) == 3
+    assert all(p.poll() is not None for p in started), "a baseline's suite outlived the interrupt"
+    assert not M._VIVANTS
+
+
+def test_a_campaign_with_errors_does_not_end_as_a_success():
+    """Codex review of 11dcf29c, P2: errors counted apart, never a success — published as measured, like survivors,
+    and named for adjudication."""
+    base = {"survivors": 0, "issues": {"tuée": 10, "erreur": 0, "survivante": 0}}
+    assert M.code_de_sortie(base) == 0
+    assert M.code_de_sortie({**base, "issues": {"tuée": 9, "erreur": 1, "survivante": 0}}) == 1
+    assert M.code_de_sortie({**base, "survivors": 1, "issues": {"tuée": 9, "erreur": 0, "survivante": 1}}) == 1
