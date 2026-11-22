@@ -46,20 +46,22 @@ prochaine décision : **[`docs/PILOTAGE.md`](docs/PILOTAGE.md)**.
 ## Le code en 30 secondes
 
 ```
-src/openinterests/research/momentum_breakout/   l'app : pages (Markets, asset, Positions, Journal, Profil),
-                                                 préparation du trade, risque, négociant, Telegram
-src/openinterests/research/strategies/          faits de Markets, aides de prix, moteur et Builder des
-                                                 stratégies (en pause)
-src/openinterests/research/machine/             noyau d'exécution Hyperliquid et chaîne d'approbation, hérités
-                                                 de Machine (l'ancien produit, voir l'histoire)
-src/openinterests/research/manual.py            le trade manuel, sans stratégie
+src/openinterests/app/          le service web et les pages (Markets, asset, Positions, Journal, Profil)
+src/openinterests/account/      connexion, session, données personnelles, Profil et risque
+src/openinterests/market/       réseau, lectures et leur budget, bougies, faits de Markets, captures, graphique
+src/openinterests/ideas/        stratégies et leur Builder (strategies/, en pause), moteur, idées, détection Momentum
+src/openinterests/orders/       plan, tailles et prix, préparation, actions signées, états d'un trade, trade manuel
+src/openinterests/execution/    le négociant, la chaîne d'approbation et le transport Hyperliquid, hérités de
+                                Machine (l'ancien produit, voir l'histoire)
+src/openinterests/simulation/   le pilote paper et ses modèles
+src/openinterests/notify/       Telegram
 scripts/machine/                                points d'entrée des services (serveur web, négociant, faits…)
 deploy/                                         unités systemd du VPS et deploy/update.sh
 tests/                                          la suite ; tests/fixtures/ porte les écrans et textes validés
 ```
 
-Les noms `research` et `momentum_breakout` viennent d'époques antérieures et
-ne décrivent plus le produit ; leur renommage est un chantier distinct.
+L'organisation est celle du mandat bêta (§10.3), en place depuis l'étape 5 de la
+réorganisation (`docs/machine/ORG-STEP-5.md`).
 
 ---
 

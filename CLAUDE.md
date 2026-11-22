@@ -57,18 +57,22 @@ capital reste protégé par empreinte.
 
 ```
 ✅ SUR MAIN — le produit
-   src/openinterests/research/momentum_breakout/  l'app : pages, préparation, risque, négociant, Telegram
-   src/openinterests/research/strategies/         faits de Markets, aides de prix, stratégies (en pause)
-   src/openinterests/research/machine/            noyau d'exécution et chaîne d'approbation hérités de Machine ;
-                                                  sonde et canary encore là (empreinte du négociant, mutations)
-   src/openinterests/research/manual.py           le trade manuel, sans stratégie
-   src/openinterests/notify/telegram.py           envoi Telegram
+   src/openinterests/app/        le service web et les pages
+   src/openinterests/account/    connexion, session, données personnelles, Profil et risque
+   src/openinterests/market/     réseau, lectures et leur budget, bougies, faits, captures, graphique
+   src/openinterests/ideas/      stratégies (strategies/, en pause), moteur, idées, détection Momentum
+   src/openinterests/orders/     plan, tailles et prix, préparation, actions signées, états d'un trade ;
+                                 orders/manual.py : le trade manuel, sans stratégie
+   src/openinterests/execution/  le négociant, la chaîne d'approbation (l4/), le transport, noyau d'exécution
+                                 hérité de Machine ; sonde et canary encore là (empreinte du négociant, mutations)
+   src/openinterests/simulation/ le pilote paper et ses modèles
+   src/openinterests/notify/     Telegram
    scripts/machine/, deploy/                      services du VPS ; le déploiement Testnet : scripts/deploy_testnet.sh (§4)
    analysis/qa.py, deploy/run-qa.sh               contrôle qualité par modèle, à la demande
    scripts/mutate_execution.py, scripts/devbox/   campagne de mutations (gates de capital), machine éphémère
 
 ✅ SUR MAIN — ce qui reste de la recherche d'edge (§3)
-   research/exp1/engine.py (ses modèles de fill, importés par le pilote paper), scripts/archive_hl.py, data/hl/
+   simulation/exp1/engine.py (ses modèles de fill, importés par le pilote paper), scripts/archive_hl.py, data/hl/
    docs/history/   roadmaps V5, protocoles, registre, verdicts, FREEZE.json, MACHINE-V2.md
 
 🏷 AU TAG code-before-cleanup-2026-11-09 — le code retiré de main le 2026-11-09
@@ -87,8 +91,10 @@ capital reste protégé par empreinte.
    `git show legacy-v4-2026-09-21:<chemin>`, restaurables par `git checkout`.
 ```
 
-Les noms `research` et `momentum_breakout` viennent d'époques antérieures et
-ne décrivent plus le produit ; leur renommage est un chantier distinct.
+L'organisation cible du mandat bêta (§10.3) est en place depuis l'étape 5
+(`docs/machine/ORG-STEP-5.md`) : `research/` et `momentum_breakout/` n'existent
+plus ; les noms vivants sur le serveur (unités, dossiers de données, variables)
+restent ceux d'avant.
 
 **Patrimoine technique — [`docs/BRIQUES.md`](docs/BRIQUES.md) fait foi**
 (règle de conservation, Vincent 2026-08-31) : l'abandon d'un produit ou d'une
@@ -108,7 +114,7 @@ Rien ici ne fonde une décision produit.
 
 | Composant | Ce qu'il fait | Ce qu'il faut savoir |
 |---|---|---|
-| `src/…/research/exp1/engine.py` | Les modèles de fill et de glissement | Le pilote paper en importe `MODELS` et `slip_for_rank`. Ses fonctions de résolution (`resolve_trade`, `resolve_hold`) n'ont plus d'appelant ; le reste du moteur d'expérience est au tag `code-before-cleanup-2026-11-09` |
+| `src/…/simulation/exp1/engine.py` | Les modèles de fill et de glissement | Le pilote paper en importe `MODELS` et `slip_for_rank`. Ses fonctions de résolution (`resolve_trade`, `resolve_hold`) n'ont plus d'appelant ; le reste du moteur d'expérience est au tag `code-before-cleanup-2026-11-09` |
 | `scripts/archive_hl.py` | L'archive | Append-only gz des fenêtres glissantes HL. 4h ≈ 5 000 bougies = 833 j · 5m = 17 j · funding backfillé depuis 2023-05. Cron arrêté le 2026-09-18 (décision Vincent) : ~1 060 bougies 4h quittent chaque jour la fenêtre de HL sans être archivées |
 | `data/hl/` | L'archive elle-même | **Committée** : c'est l'assurance contre une purge amont, et le périmètre des spécialistes la lit encore. Les délistés servent encore leur historique (vérifié 10/10) |
 | `tests/test_exp1_golden.py` | Le jeu doré | Écrit **avant** le moteur, dérivé à la main. Un désaccord résolu : la MAIN avait tort (mécanisme R-07) |
