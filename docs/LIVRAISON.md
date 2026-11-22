@@ -182,6 +182,22 @@ textes et pages des recommandations de toutes les stratégies sur le parcours co
 dette figée : toute nouvelle page ou tout nouveau message visible exige une référence validée,
 sinon la CI échoue (décision Vincent 2026-10-11).
 
+**La convergence vers Mainnet, déléguée** (décision Vincent, 2026-11-22 : « Je te délègue la convergence jusqu'à une
+application prête à ouvrir sur Mainnet, dans le périmètre produit déjà ratifié »). Jusqu'au dossier final de cette
+phase, une PR intermédiaire qui touche le chemin des ordres se merge, puis se déploie sur Testnet, sans ratification
+individuelle, quand tout ceci tient :
+- les tests pertinents, dont un qui échoue sans le changement ;
+- la CI verte sur la tête finale (`scripts/merge_when_green.sh`) ;
+- la revue adverse obtenue (`scripts/codex_review.py adversarial`, code de sortie 0) ;
+- aucun constat BLOCKER ou IMPORTANT non résolu — un constat mineur se déclare dans la PR et peut être reporté.
+
+Elle n'assouplit aucun seuil, ne retire aucun contrôle de sécurité, ne réduit pas la réserve des sorties, n'accepte
+aucun risque et n'ajoute aucun périmètre produit ; sinon, la ratification de Vincent redevient nécessaire. Les autres
+exclusions ci-dessus restent applicables. La dépense de machine éphémère de la phase tient dans une enveloppe de 10 €
+TTC cumulés, décomptée dans le dossier final, chaque ressource supprimée. Avant toute exposition Mainnet restent
+exigés les preuves prévues, l'acceptation explicite des risques, le GO d'essai privé de Vincent puis son GO
+d'ouverture : cette délégation n'autorise aucun ordre ni aucune activation Mainnet.
+
 **Une réécriture d'histoire** (`--amend`, `push --force`) se relit : la CI
 rejuge la nouvelle tête sur la PR, et c'est ce verdict-là qui compte.
 
