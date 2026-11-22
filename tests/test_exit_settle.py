@@ -246,3 +246,76 @@ def test_a_step_refused_at_its_relay_but_posted_by_the_page_is_never_settled_ear
     assert after["wait"] > 20_000 and "done" not in after
     assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "stop", "price": "10.1", "gid": "b" * 32})[1].get(
         "wait")                                             # no second noop: the wait
+
+
+# -- the noop's `ok`, kept (Codex adversarial review of 5c43f22e) -------------------------------------------------------
+
+def _lost_move(s):
+    """A stop moved whose answer is lost on its way: its relay offers the noop — returned, not signed yet."""
+    held(s)
+    s.hl_.drop = {"batchModify"}
+    body = {"coin": "AVAX", "gesture": "move_stop", "price": "10.2", "gid": "d" * 32}
+    x = call(s, RL.PREPARE_PATH, body)[1]
+    assert fetch(s, x["id"])[0] == 200
+    noop = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert noop.get("id") and noop["step"] == RL.SETTLE, noop
+    assert fetch(s, noop["id"])[0] == 200
+    return body, noop
+
+
+def test_another_tab_s_ask_while_the_noop_is_in_flight_never_loses_its_ok(s):
+    """While the first noop's relay waited for Hyperliquid, another tab's ask offered a second noop (`settling`
+    replaced): the first's `ok` then failed its decision's compare-and-swap, the second was refused (its nonce used) —
+    the exit waited for its expiry (26 s). The `ok` is written on the step's own record before anything else: decided at
+    once, the second noop never sent."""
+    body, noop = _lost_move(s)
+    exchange, other = s.hl_.exchange, []
+
+    def in_flight(payload):
+        if payload["action"]["type"] == "noop" and not other:
+            other.append(call(s, RL.PREPARE_PATH, body)[1])                 # the other tab asks meanwhile
+        return exchange(payload)
+    s.hl_.exchange = in_flight
+    status, r = call(s, RL.RELAY_PATH, {"id": noop["id"], "signature": sign(s, noop["id"])})[:2]
+    s.hl_.exchange = exchange
+    assert other and other[0].get("step") == RL.SETTLE                    # a second noop was offered meanwhile
+    assert (status, r) == (200, {"done": True, "say": "Stop not updated"}), r
+    assert _kinds(s).count("noop") == 1
+    assert fetch(s, other[0]["id"])[0] == 404                               # never given: the step is decided
+
+
+def test_a_read_back_failing_after_the_noop_s_ok_is_decided_from_it_at_the_next_ask(s):
+    """The `ok` answered, then the facts unreadable: the relay says « Unavailable » — the next ask decides at once from
+    the evidence kept on disk: no second noop, no wait for the expiry."""
+    body, noop = _lost_move(s)
+    info, failed = s.hl_.info, []
+
+    def once(b):
+        if any(p["action"]["type"] == "noop" for p in s.hl_.sent) and not failed:
+            failed.append(b)
+            raise OSError("down")
+        return info(b)
+    s.hl_.info = once
+    status, r = call(s, RL.RELAY_PATH, {"id": noop["id"], "signature": sign(s, noop["id"])})[:2]
+    assert failed and status == 502, (status, r)
+    s.hl_.info = info
+    assert call(s, RL.PREPARE_PATH, body)[:2] == (200, {"done": True, "say": "Stop not updated"})
+    assert _kinds(s).count("noop") == 1
+
+
+def test_a_restart_after_the_noop_s_ok_decides_from_it_at_once(s):
+    """The service restarted after the `ok` (its decision never read): the evidence on disk decides the next ask at once
+    — no noop offered again, no wait."""
+    body, noop = _lost_move(s)
+    info = s.hl_.info
+
+    def down(b):
+        if any(p["action"]["type"] == "noop" for p in s.hl_.sent):
+            raise OSError("down")
+        return info(b)
+    s.hl_.info = down
+    assert call(s, RL.RELAY_PATH, {"id": noop["id"], "signature": sign(s, noop["id"])})[0] == 502
+    s.hl_.info = info
+    _restarted(s)
+    assert call(s, RL.PREPARE_PATH, body)[:2] == (200, {"done": True, "say": "Stop not updated"})
+    assert _kinds(s).count("noop") == 1
