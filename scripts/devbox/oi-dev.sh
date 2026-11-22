@@ -131,8 +131,8 @@ up() {
   [ -n "$minutes" ] || minutes=$(LEDGER defaut -) \
     || die "le registre n'a pas rendu le bail par défaut"
   [ "$minutes" -le 240 ] || die "a lease above 240 min is refused"
-  seance_reelle
   sweeper_ok
+  seance_reelle
   # UNE SESSION ENCORE OUVERTE NE S'EFFACE PAS : `ouvrir` écrasait son
   # histoire, campagne interrompue comprise.
   # `OI_DEV_NO_REUSE=1` est le RETOUR ARRIÈRE : il rend le comportement
