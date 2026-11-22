@@ -1057,3 +1057,19 @@ def test_finite_rows_summing_past_any_number_are_an_unread_minute(s, writer):
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")
     assert run(s, "close")[1] == {"done": True, "say": "Closed"} and s.hl_.position == 0
     assert path.read_bytes() == before
+
+
+def test_a_window_left_by_a_long_stop_is_an_old_minute_never_an_unread_one(s):
+    """Automated security review of fd76a6f6, [medium]: rows older than SPEND_SPAN_S read as corrupt — after a stop of
+    three days every capped writer refused and the window, never rewritten, kept them forever. Past rows have only left
+    the minute: an entry's reservation admitted, the window pruned; a row far in the future stays unread."""
+    path = s.root / "reads" / "window.json"
+    now = s.clock_()
+    path.write_text(json.dumps([[now - 3 * 86_400, 700, "orders"], [now - 3 * 86_400, 0, "orders", "a" * 16, 300]]))
+    pacer = cd.SharedPacer(s.root / "reads", "orders", clock=s.clock_)
+    assert pacer.take(330, 800) is None
+    assert [r[1] for r in json.loads(path.read_text())] == [330]
+    path.write_text(json.dumps([[now + 3 * 86_400, 20, "orders"]]))
+    before = path.read_bytes()
+    assert pacer.take(330, 800) is not None
+    assert path.read_bytes() == before
