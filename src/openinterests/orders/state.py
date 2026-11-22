@@ -147,13 +147,15 @@ class State:
     def mark_spent(self, seq_id, prep, nonce) -> "dict | None":
         """THE NONCE OF THE SEQUENCE'S STEP `prep` SPENT BY OUR NOOP (`relay.Trading._settle`), written on that step's
         own record — whatever else of the sequence changed since (another tab's noop offered meanwhile; Codex adversarial
-        review of 5c43f22e) —, kept across restarts: the sequence as now written, or None when it is no longer that
-        step."""
+        review of 5c43f22e) —, kept across restarts: the sequence as now written, or None when it is no longer THAT STEP
+        SENT — the same preparation, still sent, signed with that nonce (Codex adversarial review of 7d501563: an `ok`
+        arriving after the step was recovered at its expiry and its retry prepared decided the unsent retry)."""
         with _LOCK:
             doc = self._load()
             seq = doc.get("sequence")
             signed = (seq or {}).get("signed") or {}
-            if not seq or seq.get("id") != seq_id or signed.get("prep") != prep or signed.get("nonce") != nonce:
+            if (not seq or seq.get("id") != seq_id or not seq.get("sent") or seq.get("prep") != prep
+                    or signed.get("prep") != prep or signed.get("nonce") != nonce):
                 return None
             seq["signed"] = dict(signed, spent=True)
             self._save(doc)

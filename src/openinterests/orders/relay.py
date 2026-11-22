@@ -1522,7 +1522,7 @@ class Trading:
         seq = own.sequence()
         if seq and seq.get("sent"):
             #: ITS NONCE PROVED SPENT BY OUR NOOP (`_settle`, kept on disk): decided now, never another noop, never the wait
-            spent = bool((seq.get("signed") or {}).get("spent"))
+            spent = self._spent(seq)
             if now <= seq["until"] + GRACE_MS and not spent and not self._landed_since(account, seq):
                 #: AN EXIT'S OUTCOME UNKNOWN — its relay unanswered, or a restart since it was given to sign —: the noop
                 #: on its nonce offered (`_settle_offer`); else, or a relay of this process that may still send it,
@@ -1637,7 +1637,7 @@ class Trading:
         signed = seq.get("signed") or {}
         n = int(seq.get("settle") or 0)
         if (not seq.get("sent") or self._entering(seq) or signed.get("prep") != seq.get("prep") or n >= SETTLE_MAX
-                or signed.get("spent")
+                or self._spent(seq)
                 or not mine or mine.get("address") != signed.get("agent")
                 or self._ms() + SETTLE_MARGIN_MS >= int(signed.get("end") or 0)):
             return None
@@ -1650,6 +1650,13 @@ class Trading:
                                   "seq": seq["id"], "step": seq["step"], "ident": ident, "noop": seq["prep"]}
         self._step_named(SETTLE, seq["kind"])
         return 200, {"id": ident, "shown": S.shown(made.action), "step": SETTLE}, []
+
+    @staticmethod
+    def _spent(seq: dict) -> bool:
+        """THE NONCE OF `seq`'S CURRENT STEP PROVED SPENT BY OUR NOOP (`State.mark_spent`): only that very step, sent —
+        never an earlier step's mark carried over to its retry (Codex adversarial review of 7d501563)."""
+        signed = seq.get("signed") or {}
+        return bool(seq.get("sent") and signed.get("spent") and signed.get("prep") == seq.get("prep"))
 
     @staticmethod
     def _settling(seq, p) -> bool:
@@ -1667,7 +1674,7 @@ class Trading:
         self._step_named(SETTLE, seq and seq["kind"])
         if not self._settling(seq, p):
             return 409, {"say": "Refused."}, []
-        if (seq.get("signed") or {}).get("spent"):
+        if self._spent(seq):
             #: ANOTHER NOOP ALREADY SPENT THE NONCE (another tab's): not sent again — decided from that evidence
             put, f = self._decide(account, seq, own)
             return self._then(key, account, mine, put, f, own) if f is not None else put
@@ -1691,6 +1698,10 @@ class Trading:
         #: the next ask decides from it at once (`_step`)
         marked = own.mark_spent(p["seq"], p["noop"], p["nonce"])
         if marked is None:
+            #: A LATE `ok` — its step recovered at its expiry and its retry prepared meanwhile (Codex adversarial review
+            #: of 7d501563): dropped, decides nothing; the retry has its own nonce, and its own noop if it is unsure
+            _log.info("orders %s settle %s: its step no longer the one sent, the noop's ok dropped", account[:10],
+                      seq["kind"])
             return 409, {"say": "Refused."}, []
         put, f = self._decide(account, marked, own)
         return self._then(key, account, mine, put, f, own) if f is not None else put
@@ -1799,7 +1810,7 @@ class Trading:
             #: A NOOP ON THE STEP'S NONCE (`_settle_offer`): no check — it engages nothing, adds no exposure (never the
             #: GO's) —, given while its step is still the one sent and it is its last offered
             self._step_named(SETTLE, seq and seq["kind"])
-            return "" if self._settling(seq, p) and not (seq.get("signed") or {}).get("spent") else "Refused."
+            return "" if self._settling(seq, p) and not self._spent(seq) else "Refused."
         self._step_named(p["step"], seq and seq["kind"])
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return "Refused."

@@ -7649,7 +7649,9 @@ def this_trade"""},
     {'property': 'Exit-settle', 'file': 'src/openinterests/orders/relay.py', 'what': 'a step landed before a restart not read by its cloid: its expiry waited for',
      'old': '            return self._landed(account, seq["step"], signed.get("action") or {})', 'new': '            return False'},
     {'property': 'Exit-settle', 'file': 'src/openinterests/orders/relay.py', 'what': "a noop's ok kept on disk never decides the next ask: its expiry waited for",
-     'old': '            spent = bool((seq.get("signed") or {}).get("spent"))', 'new': '            spent = False'},
+     'old': '            spent = self._spent(seq)', 'new': '            spent = False'},
+    {'property': 'Exit-settle', 'file': 'src/openinterests/orders/state.py', 'what': "a late noop ok marks the step's retry: the unsent retry decided",
+     'old': '            if (not seq or seq.get("id") != seq_id or not seq.get("sent") or seq.get("prep") != prep\n', 'new': '            if (not seq or seq.get("id") != seq_id\n'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"

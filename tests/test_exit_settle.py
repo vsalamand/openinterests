@@ -319,3 +319,34 @@ def test_a_restart_after_the_noop_s_ok_decides_from_it_at_once(s):
     _restarted(s)
     assert call(s, RL.PREPARE_PATH, body)[:2] == (200, {"done": True, "say": "Stop not updated"})
     assert _kinds(s).count("noop") == 1
+
+
+def test_a_noop_s_ok_arriving_after_its_step_was_retried_decides_nothing(s):
+    """Codex adversarial review of 7d501563, [high]: the noop's `ok` came back after another request had recovered the
+    step at its expiry and prepared its retry — the old step's record, carried over, still matched: the unsent retry
+    decided (a close's third try said « Not closed », the position held). The `ok` is kept only for the very step sent:
+    late, it is dropped and decides nothing; the retry goes on — closed."""
+    held(s)
+    s.hl_.drop = {"order"}                                   # the close lost on its way
+    body = {"coin": "AVAX", "gesture": "close", "gid": "c" * 32}
+    x = call(s, RL.PREPARE_PATH, body)[1]
+    assert fetch(s, x["id"])[0] == 200
+    noop = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert noop.get("step") == RL.SETTLE and fetch(s, noop["id"])[0] == 200
+    exchange, retry = s.hl_.exchange, []
+
+    def late(payload):
+        if payload["action"]["type"] == "noop" and not retry:
+            s.hl_.drop = set()
+            s.clock_.t += 27                                 # past its expiry: another request recovers the step
+            retry.append(call(s, RL.PREPARE_PATH, body)[1])
+        return exchange(payload)
+    s.hl_.exchange = late
+    status, r = call(s, RL.RELAY_PATH, {"id": noop["id"], "signature": sign(s, noop["id"])})[:2]
+    s.hl_.exchange = exchange
+    assert retry and retry[0].get("id") and retry[0].get("step") == "close", retry
+    assert status == 409 and s.hl_.position == D("2"), (status, r, retry)       # the late ok: nothing decided
+    assert fetch(s, retry[0]["id"])[0] == 200
+    assert call(s, RL.RELAY_PATH, {"id": retry[0]["id"], "signature": sign(s, retry[0]["id"])})[1] == {
+        "done": True, "say": "Closed"}
+    assert s.hl_.position == 0
