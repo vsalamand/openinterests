@@ -171,7 +171,7 @@ produit ou d'outillage. Fige le périmètre ») — la liste finie des blocages,
 
 | # | Blocage | État |
 |---|---|---|
-| 1 | **Le seuil de cinq secondes des sorties** (critère inchangé) | Démontré non tenu sur `025d6e10` (charge à 30 comptes, R2b : 8,1 s ; une réponse retenue + l'attente de 10 s du relais = 12,7 s). Corrigé par la piste P2 (`orders/relay.py` : 3 s d'attente pour une sortie, puis ce que Hyperliquid tient déjà) dans la PR de convergence ; à prouver par la charge finale |
+| 1 | **Le seuil de cinq secondes des sorties** (critère inchangé) | Démontré non tenu sur `025d6e10` (charge à 30 comptes, R2b : 8,1 s ; une réponse retenue + l'attente de 10 s du relais = 12,7 s). Corrigé par la piste P2 dans la PR de convergence (`orders/relay.py` : 3 s d'attente pour une sortie ; une fermeture, une réduction, un « Set stop » ou une annulation décidés aussitôt sur ce que Hyperliquid tient) ; un stop ou une Target déplacés dont la réponse se perd attendent encore leur échéance (rien ne prouve que c'est notre modification qui a eu lieu — revue Codex). À prouver par la charge finale |
 | 2 | **L'environnement Mainnet** (#1443 : utilisateur dédié, `ProtectSystem=strict` — la condition « hors root » de A3) | Dans la PR de convergence, un constat de sécurité corrigé (un lien à la place d'un dossier de données) |
 | 3 | **L'arrêt de Testnet à l'ouverture** | Script fusionné (#1486), appliqué le jour de l'ouverture |
 | 4 | **La campagne d'essais signés réduite** (Vincent presse les boutons, ~45 min) | Sur le candidat ; elle lit aussi les temps de réponse réels de Hyperliquid qui confirment les 3 s de P2 |
