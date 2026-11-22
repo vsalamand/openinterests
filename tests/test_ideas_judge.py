@@ -226,7 +226,7 @@ def test_no_module_of_the_order_path_imports_the_ideas_or_names_their_folder():
     """THE GUARD, as the observed records' (tests/test_strategies_observed_engine.py): the order path's whole import
     closure — what the Testnet GO's digest covers — neither imports the ideas' module nor names their folder."""
     import ast
-    package = Path(campaign.__file__).resolve().parents[2]
+    package = Path(campaign.__file__).resolve().parents[1]
     closure = campaign.order_path_closure()
     assert "ideas/strategies/engine.py" in closure and "ideas/trade_ideas.py" not in closure
     naming = []
@@ -234,8 +234,10 @@ def test_no_module_of_the_order_path_imports_the_ideas_or_names_their_folder():
         for node in ast.walk(ast.parse((package / m).read_text(encoding="utf-8"))):
             if isinstance(node, ast.Constant) and isinstance(node.value, str) and ideas.DIR in node.value.split("/"):
                 naming.append(m)
-            if isinstance(node, ast.ImportFrom) and (node.module and "ideas" in node.module.split(".")
-                                                     or any(a.name == "ideas" for a in node.names)):
+            #: the ideas' module is `ideas/trade_ideas.py` since step 5 (docs/machine/ORG-STEP-5.md) — `ideas` is now the
+            #: package of the strategies and the engine, which the order path does import
+            if isinstance(node, ast.ImportFrom) and (node.module and "trade_ideas" in node.module.split(".")
+                                                     or any(a.name == "trade_ideas" for a in node.names)):
                 naming.append(m)
     assert naming == []
 

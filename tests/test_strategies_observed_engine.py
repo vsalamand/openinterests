@@ -19,7 +19,7 @@ from tests.test_strategies_preview import NOW, contexts, oi_at, read
 from tests.profile_scene import allocated_at as _allocated_at
 
 H4 = engine.H4
-PACKAGE = Path(campaign.__file__).resolve().parents[2]
+PACKAGE = Path(campaign.__file__).resolve().parents[1]                 # src/openinterests, above execution/
 
 
 def observed_copy(root, ident="watched"):

@@ -29,8 +29,14 @@ def _nodes(value, seen=None):
             yield from _nodes(v, seen)
 
 
+def _cold() -> None:
+    """Every cache of the digest emptied: run after other tests in one process (CI), a warm cache reads nothing."""
+    for cache in (campaign._MODULES, campaign._CALLS, campaign._WRITERS, campaign._CLOSURES):
+        cache.clear()
+
+
 def test_the_order_path_s_digest_keeps_no_syntax_tree():
-    campaign._MODULES.clear(), campaign._CALLS.clear(), campaign._CLOSURES.clear()
+    _cold()
     digest = campaign.closure_digest()
     assert digest and campaign._MODULES, "the digest read nothing"
     kept = sum(1 for _ in _nodes(campaign._MODULES))
@@ -39,5 +45,5 @@ def test_the_order_path_s_digest_keeps_no_syntax_tree():
 
 def test_the_digest_is_the_same_read_twice_and_from_a_cold_cache():
     first = campaign.closure_digest()
-    campaign._MODULES.clear(), campaign._CALLS.clear(), campaign._CLOSURES.clear()
+    _cold()
     assert campaign.closure_digest() == first
