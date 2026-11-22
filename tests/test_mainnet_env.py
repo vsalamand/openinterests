@@ -256,8 +256,10 @@ esac
 '''
 
 FAKE_PYTHON3 = r'''#!/bin/sh
+echo "python3 bytecode=${PYTHONDONTWRITEBYTECODE:-written}" >> "$FAKE_LOG"
 if [ "$1" = -m ] && [ "$2" = venv ]; then
-  mkdir -p "$3/bin"
+  mkdir -p "$3/bin" "$3/lib/python3.12/site-packages/pip/__pycache__"
+  : > "$3/lib/python3.12/site-packages/pip/__pycache__/__init__.cpython-312.pyc"   # as `venv` installs pip: compiled
   printf '#!/bin/sh\nexec %s "$@"\n' "{py}" > "$3/bin/python"
   printf '#!/bin/sh\necho "pip $*" >> "$FAKE_LOG"\n' > "$3/bin/pip"
   chmod +x "$3/bin/python" "$3/bin/pip"
@@ -341,7 +343,8 @@ def box(tmp_path):
             return self.log.read_text().splitlines() if self.log.exists() else []
 
         def changes(self):
-            return [c for c in self.calls() if not re.match(r"(systemctl (is-active|show)|caddy validate|git |pip )", c)]
+            return [c for c in self.calls()
+                    if not re.match(r"(systemctl (is-active|show)|caddy validate|git |pip |python3 bytecode=)", c)]
 
         def mainnet_units(self):
             return sorted(p.name for p in units.iterdir() if p.name.startswith("openinterests-mainnet"))
@@ -488,3 +491,27 @@ def test_a_link_in_place_of_a_data_folder_is_refused_and_its_target_never_touche
     done = box.run("apply", SHA)
     assert done.returncode == 1 and "is a link or not a folder" in done.stderr, done.stdout + done.stderr
     assert stat.S_IMODE(victim.stat().st_mode) == 0o755
+
+
+def test_the_release_carries_its_manifest_every_file_of_src_and_scripts_by_its_blob(box):
+    """The Mainnet GO's ground (`orders/mainnet_go.installed`): root writes, at the build, the commit and every file of
+    `src/` and `scripts/` by its git blob id — what the code checks before any Mainnet trading."""
+    import json
+    from openinterests.orders import mainnet_go as G
+    assert box.run("prepare", SHA).returncode == 0
+    rel = box.path / "srv" / "releases" / SHA
+    manifest = json.loads((rel / G.MANIFEST).read_text())
+    assert manifest == G.manifest_of(rel, SHA)
+    assert manifest["commit"] == SHA and "src/openinterests/orders/mainnet_go.py" in manifest["files"]
+    #: Codex adversarial review of d7fffeb4: `venv` installs pip compiled — no cache left in the release, none listed
+    #: (src/ and scripts/ are links to this repository in the fixture: only the venv is built here)
+    assert not list((rel / ".venv").rglob("__pycache__"))
+    assert not [f for f in manifest["files"] if f.startswith(".venv/") and f.endswith(".pyc")]
+
+
+def test_no_python_run_by_the_script_writes_bytecode_into_the_release(box):
+    """Codex adversarial review of 1bb6f63e: the settings' check, run as root after the build's cleanup, wrote caches the
+    Mainnet GO's check refuses. Every Python the script runs, prepare and apply, writes none."""
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    runs = [c for c in box.calls() if c.startswith("python3 bytecode=")]
+    assert runs and set(runs) == {"python3 bytecode=1"}, runs

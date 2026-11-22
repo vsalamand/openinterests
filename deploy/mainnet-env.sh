@@ -24,6 +24,9 @@
 # HOW IT IS REACHED: by its public name only (the wallet signs that origin). The SSH tunnel stays Testnet's and the
 # admin's (deploy/dashboard-tunnel.sh); 127.0.0.1:9787 answers on the machine, for checks.
 set -euo pipefail
+#: NO PYTHON RUN BY THIS SCRIPT WRITES BYTECODE (Codex adversarial review of 1bb6f63e): the release is root's and the
+#: Mainnet GO's check refuses a cache in it — the settings' check, run as root after the build, wrote some
+export PYTHONDONTWRITEBYTECODE=1
 OI_HOME="${OI_HOME:-/root/openinterests}"
 SRV="${OI_MAINNET_SRV:-/srv/openinterests-mainnet}"
 DATA="${OI_MAINNET_DATA:-/var/lib/openinterests-mainnet}"
@@ -89,8 +92,17 @@ build_release() {
   tar -x -f "$part.tar" -C "$part"
   rm -f "$part.tar"
   "$PYTHON3" -m venv "$part/.venv"
-  "$part/.venv/bin/pip" install --quiet --no-deps -r "$part/deploy/requirements.txt" -r "$part/deploy/desk-requirements.txt"
+  #: --no-compile: no bytecode cache in the release — the Mainnet GO's check refuses one (orders/mainnet_go.py)
+  "$part/.venv/bin/pip" install --quiet --no-compile --no-deps -r "$part/deploy/requirements.txt" -r "$part/deploy/desk-requirements.txt"
   "$PYTHON3" "$part/deploy/mainnet/units.py" --deploy "$part/deploy" --out "$part/.mainnet-units" >/dev/null
+  #: NO BYTECODE CACHE LEFT (Codex adversarial review of d7fffeb4): `venv` installs pip compiled, and every Python run of
+  #: this build may write some — the Mainnet GO's check refuses a release holding one
+  find "$part" -name __pycache__ -type d -prune -exec rm -rf {} +
+  find "$part" \( -name '*.pyc' -o -name '*.pyo' \) -type f -delete
+  #: ITS MANIFEST (`orders/mainnet_go.py`): its commit and every file of src/ and scripts/ by its git blob id — what the
+  #: code checks before any Mainnet trading. Written here by root from the commit's extracted tree, never by the service
+  PYTHONPATH="$part/src" "$PYTHON3" -B -c 'import json, sys; from openinterests.orders import mainnet_go as G
+print(json.dumps(G.manifest_of(sys.argv[1], sys.argv[2]), sort_keys=True))' "$part" "$SHA" > "$part/.release.json"
   chmod -R go-w "$part"
   mv "$part" "$REL"
   say "release $SHA built: $REL"
