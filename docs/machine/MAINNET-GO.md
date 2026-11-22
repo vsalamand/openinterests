@@ -17,7 +17,8 @@ done only after Vincent's own words, each time.
   to the system's Python, itself root's and read-only); no bytecode cache may be there; and every file and folder of
   them, the manifest, the release and every folder above it up to `/` must be root's and not writable by the service —
   else no start. Root stays trusted: what root writes is Vincent's word or nothing;
-- **the GO in force**: below — else no start.
+- **no GO is asked to start** (Vincent's objection to #1490): a GO ended or removed must not keep a restarted service
+  from closing a position. Without a GO in force, nothing enables trading and nothing enters (below).
 
 **At every request that enables trading or adds exposure** (« Enable trading », its registration and approval, « Place
 order », « Modify order » of a resting limit — at the press, again when the signer fetches the step, again at its
@@ -54,6 +55,7 @@ Any field missing, another value, another commit or name, a window not holding n
 1. The GO file above, written by root, its fields copied from Vincent's GO.
 2. `/etc/openinterests-mainnet/trading.env` (`OI_TRADING=mainnet`), which starts the signer's unit
    (`deploy/mainnet/units.py`) — written by nothing in this repository either.
-3. To stop new entries at once: remove the GO file (or let its window end). Exits keep working.
+3. To stop new entries at once: remove the GO file (or let its window end). Exits keep working, a restart included.
+4. To stop the service itself (no exit by our pages either, the app of Hyperliquid remaining): remove `trading.env`.
 
 The gate's password stays in front of the site until the opening's own change of `deploy/`.

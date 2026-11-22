@@ -257,6 +257,7 @@ ORDER_PATH_SUITES = [
     #: MAINNET TRADING ONLY ON VINCENT'S GO, FOR THE CODE INSTALLED (2026-11-22)
     "tests/test_mainnet_go.py",
     "tests/test_mainnet_go_relay.py",
+    "tests/test_mainnet_go_restart.py",
     "tests/test_momentum_testnet_trader.py",
     #: TESTNET'S STANDING AUTHORIZATION (Vincent, 2026-11-02)
     "tests/test_testnet_standing.py",
@@ -7600,8 +7601,11 @@ def this_trade"""},
      'old': '        _guarded(root / rel, owner, "the release")', 'new': '        pass'},
     {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/mainnet_go.py', 'what': "a folder above the release the service can write is not seen",
      'old': '        _guarded(above, owner, "a folder above the release")', 'new': '        pass'},
-    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "OI_TRADING=mainnet starts without its GO",
-     'old': '            mainnet_go.authorized(env)\n', 'new': '            pass\n'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "OI_TRADING=mainnet starts on a release not proven",
+     'old': '            mainnet_go.started(env)\n', 'new': '            pass\n'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "the trading service starts on a release not proven",
+     'old': '                    first = mainnet_go.started(root=release)\n',
+     'new': '                    first = {"commit": "0" * 40, "origin": ""}\n'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"

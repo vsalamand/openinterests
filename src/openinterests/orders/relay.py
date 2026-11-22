@@ -196,8 +196,9 @@ def _books(account: str, dexes) -> list:
 
 
 def network(environ=None) -> "str | None":
-    """`OI_TRADING`: unset, no trading (None); `testnet`; `mainnet` ONLY ON VINCENT'S GO for the release installed and
-    the name served (`orders.mainnet_go`: capital contract R7, point 2), else refused; anything else refused. ONE NETWORK
+    """`OI_TRADING`: unset, no trading (None); `testnet`; `mainnet` ONLY ON THE RELEASE INSTALLED, PROVEN
+    (`orders.mainnet_go.started`) — its GO asked at every step that enables trading or adds exposure, never to start, so
+    that a position is closed after a restart whatever the GO (capital contract R7, point 2); anything else refused. ONE NETWORK
     (security review 2026-11-18, I4): the one the desk reads its book, its quotes and its folders on (`OI_NETWORK`,
     `network.current`), else no start — never figures read on one network sent to the other. The signer's page is
     served for this same network (`signer.files`)."""
@@ -212,7 +213,7 @@ def network(environ=None) -> "str | None":
     if got == "mainnet":
         from openinterests.orders import mainnet_go
         try:
-            mainnet_go.authorized(env)
+            mainnet_go.started(env)
         except mainnet_go.NotAuthorized as exc:
             raise ValueError(f"{ENV}=mainnet: {exc}") from None
     return got or None
@@ -411,18 +412,20 @@ class _Facts(dict):
 
 
 class Trading:
-    def __init__(self, root, *, net: str, signer: str, hl, clock=time.time, desk=None, cap_usd=None, go=None):
+    def __init__(self, root, *, net: str, signer: str, hl, clock=time.time, desk=None, cap_usd=None, go=None,
+                 release=None):
         if net not in ("testnet", "mainnet"):
             raise ValueError(f"{net!r}: testnet, or mainnet on Vincent's GO")
-        #: MAINNET: THE GO IN FORCE, READ AGAIN AT EACH REQUEST THAT ENABLES TRADING OR ENTERS (`_not_open`) — the release
-        #: checked once, here (`mainnet_go.authorized`: its files the commit's, root's, not writable by this service);
-        #: the GO itself re-read, so that its removal or its end stops every entry at once, never an exit
+        #: MAINNET: THE RELEASE PROVEN TO START (`mainnet_go.started`: its files the commit's, root's, not writable by this
+        #: service) — NO GO ASKED HERE (Vincent's objection to #1490: a GO ended must not keep a restarted service from
+        #: closing a position); THE GO READ AT EACH REQUEST THAT ENABLES TRADING OR ADDS EXPOSURE (`_not_open`,
+        #: `_exposure_refused`), so that its removal or its end stops every entry at once, never an exit
         self._go = None
         if net == "mainnet":
             from openinterests.orders import mainnet_go
             if go is None:
                 try:
-                    first = mainnet_go.authorized()
+                    first = mainnet_go.started(root=release)
                 except mainnet_go.NotAuthorized as exc:
                     raise ValueError(f"mainnet: {exc}") from None
                 commit, origin = first["commit"], first["origin"]

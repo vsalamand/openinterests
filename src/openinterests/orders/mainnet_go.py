@@ -43,6 +43,10 @@ _INTERPRETER = re.compile(r"\.venv/bin/python[0-9.]*")
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 _ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 _UTC = "%Y-%m-%dT%H:%M:%SZ"
+#: WHO MUST OWN THE RELEASE AND THE GO, AND ABOVE WHICH FOLDER NOTHING IS CHECKED: root and `/` on the machine — a test's
+#: own user and folder in the tests
+OWNER = 0
+TRUSTED_ABOVE = None
 
 
 class NotAuthorized(ValueError):
@@ -89,11 +93,13 @@ def _guarded(path: Path, owner: int, what: str) -> None:
         raise NotAuthorized(f"{what} writable by this service: {path}")
 
 
-def installed(root=None, *, owner: int = 0, trusted_above=None) -> str:
+def installed(root=None, *, owner: "int | None" = None, trusted_above=None) -> str:
     """The commit of the release this code runs from — refused unless every file is that commit's, and nothing of it,
     nor any folder above it, can be changed by this process. `trusted_above`: a folder above which nothing is checked
     (a test's own); none on the machine, every folder up to `/`."""
     root = Path(root) if root is not None else Path(__file__).resolve().parents[3]
+    owner = OWNER if owner is None else owner
+    trusted_above = TRUSTED_ABOVE if trusted_above is None else trusted_above
     manifest = root / MANIFEST
     stop = Path(trusted_above).resolve() if trusted_above is not None else None
     for above in Path(root).resolve().parents:            # the nearest first, up to `/`
@@ -143,8 +149,9 @@ def _instant(v) -> float:
         raise NotAuthorized(f"the GO's window unreadable: {v!r}") from None
 
 
-def read_go(path=None, *, commit: str, origin: str, now_s: float, owner: int = 0) -> dict:
+def read_go(path=None, *, commit: str, origin: str, now_s: float, owner: "int | None" = None) -> dict:
     """The GO in force now for this commit and this name: `{scope, accounts, max_order_usd, not_after}`."""
+    owner = OWNER if owner is None else owner
     path = Path(path) if path is not None else Path(os.environ.get(GO_ENV) or GO_PATH)
     if not path.exists():
         raise NotAuthorized(f"no GO: {path}")
@@ -188,7 +195,15 @@ def read_go(path=None, *, commit: str, origin: str, now_s: float, owner: int = 0
             "not_after": end}
 
 
-def authorized(environ=None, *, now_s: "float | None" = None, root=None, path=None, owner: int = 0) -> dict:
+def started(environ=None, *, root=None) -> dict:
+    """WHAT MAINNET TRADING STARTS ON: the release installed, proven (`installed`), and the name served — NO GO ASKED
+    (Vincent's objection to #1490, BLOCKER: a GO ended or removed must not keep a restarted service from closing a
+    position; the GO is asked at every step that enables trading or adds exposure, `relay`)."""
+    env = os.environ if environ is None else environ
+    return {"commit": installed(root), "origin": env.get("OI_PUBLIC_ORIGIN") or ""}
+
+
+def authorized(environ=None, *, now_s: "float | None" = None, root=None, path=None, owner: "int | None" = None) -> dict:
     """The GO in force for the release installed and the name served — else `NotAuthorized`, said."""
     import time
     env = os.environ if environ is None else environ

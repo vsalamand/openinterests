@@ -81,9 +81,9 @@ def test_an_opening_go_names_no_account_and_leaves_entries_to_their_own_checks(t
     assert status == 200 and "Trading is not open" not in str(out) and "Above $" not in str(out)
 
 
-def test_mainnet_trading_starts_only_with_a_go_and_never_without(tmp_path):
+def test_mainnet_trading_starts_only_on_a_proven_release(tmp_path):
     with pytest.raises(ValueError, match="mainnet"):
-        RL.Trading(tmp_path, net="mainnet", signer=SIGNER, hl=None)     # this checkout: no release, no GO
+        RL.Trading(tmp_path, net="mainnet", signer=SIGNER, hl=None)     # this checkout: no release's manifest
     assert RL.Trading(tmp_path, net="mainnet", signer=SIGNER, hl=None, go=_trial(A))._go is not None
     with pytest.raises(ValueError, match="mainnet"):
         RL.network({"OI_TRADING": "mainnet", "OI_NETWORK": "mainnet", "OI_PUBLIC_ORIGIN": "https://openinterests.trade"})
