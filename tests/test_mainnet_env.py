@@ -488,3 +488,15 @@ def test_a_link_in_place_of_a_data_folder_is_refused_and_its_target_never_touche
     done = box.run("apply", SHA)
     assert done.returncode == 1 and "is a link or not a folder" in done.stderr, done.stdout + done.stderr
     assert stat.S_IMODE(victim.stat().st_mode) == 0o755
+
+
+def test_the_release_carries_its_manifest_every_file_of_src_and_scripts_by_its_blob(box):
+    """The Mainnet GO's ground (`orders/mainnet_go.installed`): root writes, at the build, the commit and every file of
+    `src/` and `scripts/` by its git blob id — what the code checks before any Mainnet trading."""
+    import json
+    from openinterests.orders import mainnet_go as G
+    assert box.run("prepare", SHA).returncode == 0
+    rel = box.path / "srv" / "releases" / SHA
+    manifest = json.loads((rel / G.MANIFEST).read_text())
+    assert manifest == G.manifest_of(rel, SHA)
+    assert manifest["commit"] == SHA and "src/openinterests/orders/mainnet_go.py" in manifest["files"]

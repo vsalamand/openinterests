@@ -196,7 +196,8 @@ def _books(account: str, dexes) -> list:
 
 
 def network(environ=None) -> "str | None":
-    """`OI_TRADING`: unset, no trading (None); `testnet`; anything else — Mainnet included — refused. ONE NETWORK
+    """`OI_TRADING`: unset, no trading (None); `testnet`; `mainnet` ONLY ON VINCENT'S GO for the release installed and
+    the name served (`orders.mainnet_go`: capital contract R7, point 2), else refused; anything else refused. ONE NETWORK
     (security review 2026-11-18, I4): the one the desk reads its book, its quotes and its folders on (`OI_NETWORK`,
     `network.current`), else no start — never figures read on one network sent to the other. The signer's page is
     served for this same network (`signer.files`)."""
@@ -204,10 +205,16 @@ def network(environ=None) -> "str | None":
     from openinterests.execution import network as N
     env = os.environ if environ is None else environ
     got = env.get(ENV)
-    if got and got != "testnet":
-        raise ValueError(f"{ENV}={got!r}: testnet only — Mainnet trading is not built, it needs its own GO")
+    if got and got not in ("testnet", "mainnet"):
+        raise ValueError(f"{ENV}={got!r}: testnet, or mainnet on Vincent's GO")
     if got and env.get(N.ENV) != got:
         raise ValueError(f"{ENV}={got!r} and {N.ENV}={env.get(N.ENV)!r}: trading on the network the desk reads only")
+    if got == "mainnet":
+        from openinterests.orders import mainnet_go
+        try:
+            mainnet_go.authorized(env)
+        except mainnet_go.NotAuthorized as exc:
+            raise ValueError(f"{ENV}=mainnet: {exc}") from None
     return got or None
 
 
@@ -404,9 +411,25 @@ class _Facts(dict):
 
 
 class Trading:
-    def __init__(self, root, *, net: str, signer: str, hl, clock=time.time, desk=None, cap_usd=None):
-        if net != "testnet":
-            raise ValueError(f"{net!r}: testnet only")
+    def __init__(self, root, *, net: str, signer: str, hl, clock=time.time, desk=None, cap_usd=None, go=None):
+        if net not in ("testnet", "mainnet"):
+            raise ValueError(f"{net!r}: testnet, or mainnet on Vincent's GO")
+        #: MAINNET: THE GO IN FORCE, READ AGAIN AT EACH REQUEST THAT ENABLES TRADING OR ENTERS (`_not_open`) — the release
+        #: checked once, here (`mainnet_go.authorized`: its files the commit's, root's, not writable by this service);
+        #: the GO itself re-read, so that its removal or its end stops every entry at once, never an exit
+        self._go = None
+        if net == "mainnet":
+            from openinterests.orders import mainnet_go
+            if go is None:
+                try:
+                    first = mainnet_go.authorized()
+                except mainnet_go.NotAuthorized as exc:
+                    raise ValueError(f"mainnet: {exc}") from None
+                commit, origin = first["commit"], first["origin"]
+
+                def go():
+                    return mainnet_go.read_go(commit=commit, origin=origin, now_s=self.clock())
+            self._go = go
         self.root, self.net, self.signer, self.hl, self.clock, self.sleep = root, net, signer, hl, clock, time.sleep
         #: THE DESK, whose ticket's figures an entry sends (`entry_plan`, `entry_still`); `cap_usd`, a scene's bound on
         #: an entry's value (`scripts/wallet/serve_local.py`: Vincent's GO, $20 an order), none in the product
@@ -754,6 +777,9 @@ class Trading:
             #: agent of its own beside its trader's, never a signed action
             return (403, {"say": "Not available for this account."}, []), None
         account, own = record["address"], self._state(record["address"])
+        why = self._not_open(path, body, account)
+        if why:
+            return (403, {"say": why}, []), account
         if path == REGISTER_PATH:
             return self._register(headers, key, account, body), account
         try:
@@ -773,6 +799,40 @@ class Trading:
             _log.info("orders %s %s %s: %s %s", account[:10], path.rsplit("/", 1)[-1],
                       body.get("gesture") or (clock and clock.kind) or "", got[0], got[1].get("say"))
         return got, account
+
+    def _not_open(self, path: str, body: dict, account: str) -> "str | None":
+        """ON MAINNET, WHAT ENABLES TRADING OR ENTERS ASKS THE GO IN FORCE NOW (Vincent, 2026-11-22: « mon essai privé,
+        limité au compte et aux bornes de mon futur GO […] Le mot de passe ne doit pas être la seule restriction ») —
+        no GO, or a trial's for other accounts: refused, said. An exit, a read, « Disable trading » never: an account
+        holding a position always closes it."""
+        if self._go is None:
+            return None
+        entering = path in (APPROVAL_PATH, APPROVE_PATH, REGISTER_PATH) or (
+            path == PREPARE_PATH and (body or {}).get("gesture") == "enter")
+        if not entering:
+            return None
+        from openinterests.orders import mainnet_go
+        try:
+            go = self._go()
+        except mainnet_go.NotAuthorized as exc:
+            _log.info("orders %s: trading not open (%s)", account[:10], exc)
+            return "Trading is not open."
+        if go["accounts"] is not None and account.lower() not in go["accounts"]:
+            return "Trading is not open for this account."
+        return None
+
+    def _cap(self):
+        """THE BOUND ON AN ENTRY'S VALUE: a scene's (`cap_usd`), and on Mainnet the GO's (`max_order_usd`) — the lower."""
+        caps = [D(str(self.cap_usd))] if self.cap_usd is not None else []
+        if self._go is not None:
+            from openinterests.orders import mainnet_go
+            try:
+                bound = self._go()["max_order_usd"]
+            except mainnet_go.NotAuthorized:
+                bound = D(0)                        # no GO in force: no entry of any value
+            if bound is not None:
+                caps.append(D(bound))
+        return min(caps) if caps else None
 
     def _route(self, method, path, body, key, record, account, own) -> tuple:
         if path == NOSTOP_PATH:
@@ -1209,8 +1269,9 @@ class Trading:
                 plan, why = self.desk.entry_plan(coin, ident)
             if plan is None:
                 return None, why
-            if self.cap_usd is not None and D(plan["qty"]) * D(plan["limit"]) > D(str(self.cap_usd)):
-                return None, f"Above ${self.cap_usd} an order"
+            cap = self._cap()
+            if cap is not None and D(plan["qty"]) * D(plan["limit"]) > cap:
+                return None, f"Above ${cap} an order"
             seq = S.entry(dict(plan, coin=coin), now)
         seq = dict(seq, gid=gid)
         return (seq, "") if own.begin(seq, now) else (None, ONE_AT_A_TIME)
@@ -1346,8 +1407,9 @@ class Trading:
             return None, "The entry is past the price"
         if min(sizes) * entry < 10:
             return None, S.MIN_TEN
-        if self.cap_usd is not None and max(sizes) * entry > D(str(self.cap_usd)):
-            return None, f"Above ${self.cap_usd} an order"
+        cap = self._cap()
+        if cap is not None and max(sizes) * entry > cap:
+            return None, f"Above ${cap} an order"
         if allowed is None or lev > allowed:
             return None, f"Beyond the liquidation at the order's {lev}× leverage — cancel the order and place a new one."
         if self.paused(account):

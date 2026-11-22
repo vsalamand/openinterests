@@ -254,6 +254,9 @@ CARRIED = [
 #: helpers they import, the suite-wide guards (`tests/conftest.py`: the network sealed, the circuit's network) and
 #: the fixtures.
 ORDER_PATH_SUITES = [
+    #: MAINNET TRADING ONLY ON VINCENT'S GO, FOR THE CODE INSTALLED (2026-11-22)
+    "tests/test_mainnet_go.py",
+    "tests/test_mainnet_go_relay.py",
     "tests/test_momentum_testnet_trader.py",
     #: TESTNET'S STANDING AUTHORIZATION (Vincent, 2026-11-02)
     "tests/test_testnet_standing.py",
@@ -7545,6 +7548,38 @@ def this_trade"""},
     {'property': 'M3-niveau-clé', 'file': 'src/openinterests/notify/recommendations.py', 'what': 'the order approved does not seal the key level its limit is on',
      'old': '    return f" on the {level[\'words\']}" if level.get("words") else ""',
      'new': '    return ""'},
+    # -- MAINNET TRADING ONLY ON VINCENT'S GO, FOR THE CODE INSTALLED (2026-11-22: « Le code doit vérifier la version
+    # réellement installée et ne pas pouvoir modifier sa propre autorisation ») -----------------------------------------
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/mainnet_go.py', 'what': "a GO for another commit opens trading",
+     'old': '    if go.get("commit") != commit:', 'new': '    if False:'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/mainnet_go.py', 'what': "a GO for another name served opens trading",
+     'old': '    if go.get("origin") != origin:', 'new': '    if False:'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/mainnet_go.py', 'what': "a GO past its window opens trading",
+     'old': '    if not start <= now_s < end:', 'new': '    if False:'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/mainnet_go.py', 'what': "a GO the service could rewrite counts",
+     'old': '    if os.access(path, os.W_OK):\n        raise NotAuthorized(f"{what} writable by this service: {path}")',
+     'new': '    if False:\n        raise NotAuthorized(f"{what} writable by this service: {path}")'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/mainnet_go.py', 'what': "a GO not root's counts",
+     'old': '    if st.st_uid != owner:', 'new': '    if False:'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/mainnet_go.py', 'what': "a trial GO names no account and still opens trading",
+     'old': '            raise NotAuthorized("a trial GO names its accounts (0x addresses), at least one")',
+     'new': '            pass'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/mainnet_go.py', 'what': "a release file changed is not seen",
+     'old': '        if blob((root / rel).read_bytes()) != want:', 'new': '        if False:'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/mainnet_go.py', 'what': "a module added to the release is not seen",
+     'old': '    if present != set(files):', 'new': '    if not set(files) <= present:'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "a trial lets an account it does not name enable trading or enter",
+     'old': '        if go["accounts"] is not None and account.lower() not in go["accounts"]:',
+     'new': '        if False:'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "no GO in force still lets an entry through",
+     'old': '            return "Trading is not open."', 'new': '            return None'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "« Enable trading » is not asked to the GO",
+     'old': '        entering = path in (APPROVAL_PATH, APPROVE_PATH, REGISTER_PATH) or (',
+     'new': '        entering = path in () or ('},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "the trial's bound on an entry is not applied",
+     'old': '            if bound is not None:\n                caps.append(D(bound))', 'new': '            if False:\n                caps.append(D(bound))'},
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "OI_TRADING=mainnet starts without its GO",
+     'old': '            mainnet_go.authorized(env)\n', 'new': '            pass\n'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"
