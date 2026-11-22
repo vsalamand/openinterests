@@ -96,6 +96,25 @@ def test_an_agent_approved_trades_for_its_account_and_every_nonce_is_used_once(t
     assert counts["expired"] == 1 and counts["unknown_agent"] == 1
 
 
+def test_a_noop_marks_its_nonce_used_as_hyperliquid_documents_it(tmp_path):
+    """« Invalidate Pending Nonce » (exchange endpoint): on a nonce unused, `ok` and the nonce used — the action later
+    signed with it refused, nothing applied; on a nonce used, refused. Neither is « a nonce sent twice » by the service.
+    `noop_refused` (an agent not allowed, undocumented): refused, nothing marked — the action still applies."""
+    ex = _ex(tmp_path)
+    _approve(ex)
+    n = int(time.time() * 1000)
+    assert _send(ex, {"type": "noop"}, nonce=n)[0] == {"status": "ok", "response": {"type": "default"}}
+    assert _send(ex, _ioc(cloid="0x" + "03" * 16), nonce=n)[0]["status"] == "err"
+    assert ex.truth(A)["positions"] == {}
+    assert _send(ex, _ioc(cloid="0x" + "04" * 16), nonce=n + 1)[0]["status"] == "ok"
+    assert _send(ex, {"type": "noop"}, nonce=n + 1)[0]["status"] == "err"         # used by its action: refused
+    ex.faults.set(noop_refused=True)
+    assert _send(ex, {"type": "noop"}, nonce=n + 2)[0]["status"] == "err"
+    assert _send(ex, _ioc(size="1", cloid="0x" + "05" * 16), nonce=n + 2)[0]["status"] == "ok"
+    counts = ex.report()["audit_counts"]
+    assert "nonce_twice" not in counts and counts["after_noop"] == 1 and counts["noop_on_used"] == 1
+
+
 def test_a_cloid_twice_and_a_second_entry_on_a_market_held_are_audited(tmp_path):
     ex = _ex(tmp_path)
     _approve(ex)
