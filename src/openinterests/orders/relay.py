@@ -1530,7 +1530,7 @@ class Trading:
                 #: REFUSED AT ITS RELAY ON WHAT THE PRESS CONFIRMED (`_confirmed`): never sent by us — the gesture ends,
                 #: said; never sent again on what is held now (O2)
                 return self._put(own, None, seq, seq["why"])
-            with self._low(seq):
+            with self._low(seq, back=True):
                 f = self._facts(account, seq["coin"], urgent=True)
                 self._attribute(account, seq, None, f)
                 new, say = S.after(seq, None, f)
@@ -1614,10 +1614,10 @@ class Trading:
         w = ENTRY_RESERVE + ASKED_AGAIN + (0 if self._known(coin) else 20 * len(self._meta_bodies(coin)))
         return w + (DISCOVERY_RESERVE if names is None else PAUSE_PER_DEX * len(names))
 
-    def _low(self, seq: dict):
+    def _low(self, seq: dict, back: bool = False):
         """THE READS AND SENDS OF `seq`'S STEP: an entry's drawn from the reservation of its press (`rsv`), never refused by
         us; a change of the limit at the reserve (`budget.low`); any other step's an exit's."""
-        return B.low(self._entering(seq), draw=seq.get("rsv") if seq["kind"] == "entry" else None)
+        return B.low(self._entering(seq), draw=seq.get("rsv") if seq["kind"] == "entry" else None, back=back)
 
     def _released(self, was: "dict | None", new: "dict | None") -> None:
         """AN ENTRY'S RESERVATION GIVEN BACK once its sequence no longer enters — placed, undone, ended, given way to a
@@ -1984,7 +1984,7 @@ class Trading:
             if not self._landed(account, p["step"], a, entering=self._entering(seq)):
                 return 200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, []
             got = None                                  # landed: decided on what Hyperliquid holds, as past its expiry
-        with self._tagged("readback"), self._low(sent):
+        with self._tagged("readback"), self._low(sent, back=True):
             #: ITS READS SENT IN ONE ROUND (Testnet, 2026-11-22: the facts, then the orders by their cloids, 0.57 s): the
             #: orders it decides on and, an entry's accepted, its fills since it began — with the facts
             self._read(self._read_back_bodies(account, p, sent, got), urgent=True)

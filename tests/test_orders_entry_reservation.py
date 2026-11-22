@@ -456,3 +456,22 @@ def test_a_protection_s_read_back_is_one_round(s):
     _round(s, 4, after=1)                       # after its check: its position, its book, its stop's and Target's status
     r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
     assert r.get("step") == "entry" and len(s.hl_.resting) == 2
+
+
+def test_a_read_back_drawn_past_its_reservation_is_an_exit_s_never_refused(s):
+    """Security review of 3b480f92 (MEDIUM): within an entry's draw, `charge` dropped `urgent` — a read-back
+    (`_facts(..., urgent=True)`) past the reservation was admitted at the line as an entry's read, refused « Busy »: an
+    exit's read refused by our budget. The reservation spent, the minute past the line: read, never refused."""
+    assert step(s, "enter")[0] == 200
+    seq = own(s).sequence()
+    (rsv,) = _reservations(s)
+    with B.low(draw=rsv[3]):
+        s.budget.spend(rsv[1])                              # the reservation spent
+    others(s, orders=B.MINUTE - window(s))                  # the minute full
+    with s.reading(), s._low(seq):
+        f = s._facts(A, "AVAX", urgent=True)
+    assert f["position"] == 0 and window(s) == B.MINUTE + 4
+    #: A READ-BACK'S OTHER READS — its orders by their cloids, its fills (`_stops`, `_attribute`, `_continuous`) — too
+    with s.reading(), s._low(seq, back=True):
+        s._read([{"type": "orderStatus", "user": A, "oid": 1}])()
+    assert window(s) == B.MINUTE + 6

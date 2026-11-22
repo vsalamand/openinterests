@@ -68,6 +68,9 @@ _LOW: "contextvars.ContextVar[list | None]" = contextvars.ContextVar("openintere
 #: a reservation, and the hourly pass and the pages spent into it
 _DRAW: "contextvars.ContextVar[str | None]" = contextvars.ContextVar("openinterests_read_draw", default=None)
 _SAME = object()
+#: A DRAW'S READS ARE A READ-BACK'S (`low`'s `back`): what follows an action sent, or decides an answer unread — past the
+#: reservation counted as an exit's, never refused (security review of 3b480f92)
+_BACKS: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_draw_back", default=False)
 #: A PRESS NOT ADMITTED WAITS THIS LONG AT MOST FOR ROOM BEFORE « Busy » IS SAID (a burst of accounts' presses) — before
 #: anything is read; never after it: what follows draws from its reservation
 PRESS_WAIT_S = 3.0
@@ -146,16 +149,19 @@ def drawing() -> "str | None":
 
 
 @contextlib.contextmanager
-def low(on: bool = True, room: int = 0, draw=_SAME):
+def low(on: bool = True, room: int = 0, draw=_SAME, back: bool = False):
     """The reads within are an entry's or a ticket's (`on`): refused at the reserve, `room` more kept — or, drawn from the
     reservation `draw` (an entry's, `Budget.reservation`; by default the one already drawn from), never refused by us
-    within it — past it, or once it left the minute, admitted at the line as any entry's read."""
+    within it — past it, or once it left the minute, admitted at the line as any entry's read; a read-back's (`back`,
+    or `urgent`) counted, never refused."""
     #: ITS PARALLEL READS (a prime's pool copies the context) SHARE THE ROOM, ONE AT A TIME (`_ROOM`)
     token = _LOW.set([room, False] if on else None)
     drawn = _DRAW.set((_DRAW.get() if draw is _SAME else draw) if on else None)
+    backs = _BACKS.set(back)
     try:
         yield
     finally:
+        _BACKS.reset(backs)
         _DRAW.reset(drawn)
         _LOW.reset(token)
 
@@ -205,7 +211,7 @@ class Budget:
         if rid is not None:
             #: DRAWN FROM AN ENTRY'S RESERVATION, NEVER REFUSED NOR WAITED FOR — its read-backs' too: nothing held for an
             #: answer's most — what it adds is drawn as it is counted (`answered`)
-            at = self.spend(sum(weight(b) for b in bodies))
+            at = self.spend(sum(weight(b) for b in bodies), urgent=urgent)     # a read-back an exit's, never refused
             return [(0, at, self.who, rid) for _b in bodies]
         #: A PAGE'S TOO, IN THE PAGES' SHARE (Codex adversarial review of b4b69db3: a page's fills, their rows counted
         #: outside it, passed it and the entries' line)
@@ -230,7 +236,7 @@ class Budget:
             #: ENTRIES' LINE AS ANY OTHER (security review of e464bf44: unbounded, a client looping its step read for free
             #: past the line); an exit's (a read-back) counted, never refused
             at = self.clock()
-            if urgent:
+            if urgent or _BACKS.get():
                 self.draw(rid, w)
                 return at
             try:
