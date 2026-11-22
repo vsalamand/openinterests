@@ -99,7 +99,7 @@ def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
 # -- the settings, no trading -----------------------------------------------------------------------------------------
 
 def _settings():
-    from openinterests.research.machine import l4  # noqa: F401 — the src path, as the suite has it
+    from openinterests.execution import l4  # noqa: F401 — the src path, as the suite has it
     sys.path.insert(0, str(ROOT / "scripts" / "machine"))
     import switch_preflight as P
     return P.read_settings(MAINNET / "mainnet.env")
