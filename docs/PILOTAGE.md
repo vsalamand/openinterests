@@ -175,6 +175,7 @@ produit ou d'outillage. Fige le périmètre ») — la liste finie des blocages,
 | 2 | **L'environnement Mainnet** (#1443 : utilisateur dédié, `ProtectSystem=strict` — la condition « hors root » de A3) | Dans la PR de convergence, un constat de sécurité corrigé (un lien à la place d'un dossier de données) |
 | 3 | **L'arrêt de Testnet à l'ouverture** | Script fusionné (#1486), appliqué le jour de l'ouverture |
 | 4 | **La campagne d'essais signés réduite** (Vincent presse les boutons, ~45 min) | Sur le candidat ; elle lit aussi les temps de réponse réels de Hyperliquid qui confirment les 3 s de P2 |
+| 6 | **L'activation du trading Mainnet sur le GO de Vincent** (objection de Vincent sur #1489 : `relay.network` refusait `mainnet` ; une activation ultérieure aurait changé le candidat qualifié) | `orders/mainnet_go.py` : un seul mécanisme, deux portées — l'essai privé (comptes et plafond du GO) puis l'ouverture ; la version installée prouvée fichier par fichier, l'autorisation hors de portée du service (`docs/machine/MAINNET-GO.md`). Rien n'est posé : ni GO, ni `trading.env` |
 | 5 | **La qualification finale** sur le candidat : charge à 30 comptes (R2b), campagne complète de mutations (outil éprouvé, ~14 h, ≤ 3,92 € TTC), revue adverse, dossier des risques relu | Après 1 à 4, sur la fenêtre de dépense de Vincent |
 
 **Hypothèses tranchées par la qualification, sans essai de plus** : la mémoire du service (226 Mo mesurés sur le banc,
@@ -189,8 +190,8 @@ gardé).
 **Le candidat à l'ouverture** : le commit de `main` qui porte la PR de convergence ; la charge, la campagne de mutations
 et la revue adverse le nomment, et le dossier des risques est relu sur lui.
 
-**Planning** (2026-11-22) : PR de convergence ratifiée le 23 ; déploiement Testnet et campagne signée le 24 ;
-qualification le 24–25 ; bilan final le 25–26. Un défaut trouvé par la qualification se corrige et se rejoue (un jour
+**Planning** (2026-11-22, mis à jour avec l'activation) : convergence fusionnée et servie (`5b276c21`) ; l'activation
+ratifiée le 23 ; campagne signée le 24 ; qualification le 25–26 ; bilan final le 26–27. Un défaut trouvé par la qualification se corrige et se rejoue (un jour
 par boucle) ; aucune garantie réduite pour tenir la date.
 
 **Décisions de Vincent** (mandat §12) : la ratification de la PR de convergence ; la fenêtre de dépense de la
