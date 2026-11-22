@@ -254,6 +254,8 @@ CARRIED = [
 #: helpers they import, the suite-wide guards (`tests/conftest.py`: the network sealed, the circuit's network) and
 #: the fixtures.
 ORDER_PATH_SUITES = [
+    #: « PLACE ORDER » NEVER REFUSED BY OUR BUDGET AFTER ITS PRESS, ITS DRAWS BOUNDED (Testnet, 2026-11-22)
+    "tests/test_orders_entry_reservation.py",
     #: MAINNET TRADING ONLY ON VINCENT'S GO, FOR THE CODE INSTALLED (2026-11-22)
     "tests/test_mainnet_go.py",
     "tests/test_mainnet_go_relay.py",
@@ -7606,6 +7608,18 @@ def this_trade"""},
     {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "the trading service starts on a release not proven",
      'old': '                    first = mainnet_go.started(root=release)\n',
      'new': '                    first = {"commit": "0" * 40, "origin": ""}\n'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': "an entry's press reserves nothing: its later steps refused « Busy » after its stop is placed",
+     'old': '            rid = self.budget.reservation(self._entry_reserve(coin)) if gesture == "enter" else None', 'new': '            rid = None'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': "an entry's reservation never given back when its sequence ends",
+     'old': '        if rid and not (new and new.get("rsv") == rid and self._entering(new)):\n            self.budget.release(rid)', 'new': '        if rid and not (new and new.get("rsv") == rid and self._entering(new)):\n            pass'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': "draws past the reservation read for free past the entries' line",
+     'old': 'wait = self.pacer.draw(rid, w, self.minute - self.reserve)', 'new': 'wait = self.pacer.draw(rid, w, None)'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': 'a read-back drawn past the reservation is refused « Busy »',
+     'old': '            if urgent or _BACKS.get():', 'new': '            if urgent:'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': "the dexes an entry's fills found are not read again at its later checks",
+     'old': '            return _books(account, known + [d for d in found if d not in known])', 'new': '            return _books(account, known)'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': 'an account mode its browser gave is kept for its gestures',
+     'old': '        if ours:\n            with self._lock:\n                self._modes[account]', 'new': '        if True:\n            with self._lock:\n                self._modes[account]'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"
