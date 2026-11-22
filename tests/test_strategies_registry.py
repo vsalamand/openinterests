@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import itertools
 
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import momentum, registry, words
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import momentum, registry, words
 from tests.test_strategies_equivalence import EXPECTED, INPUTS, _readings
 
 #: Two detections in ten, every liquid instrument of each — a few hundred readings.
@@ -134,6 +134,6 @@ def test_the_engine_s_documents_keep_their_fingerprints():
 
 def test_swing_failure_is_a_strategy_never_listed_among_the_criteria():
     """Vincent, 2026-10-09: « Swing failure n'est pas un critère, c'est une stratégie »."""
-    from openinterests.research.strategies import catalogue
+    from openinterests.ideas.strategies import catalogue
     assert not [u for u in catalogue.payload()["unavailable"] if "swing" in u["name"].lower()]
     assert "swing_failure" not in doc.CATALOGUE and "swing_failure" not in registry.UNAVAILABLE

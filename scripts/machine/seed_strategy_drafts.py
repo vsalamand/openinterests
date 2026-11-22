@@ -20,7 +20,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "src"))
 
-from openinterests.research.strategies import store  # noqa: E402
+from openinterests.ideas.strategies import store  # noqa: E402
 
 CONFIGS = REPO / "docs" / "strategies" / "configs"
 

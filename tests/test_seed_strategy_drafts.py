@@ -8,9 +8,9 @@ import importlib.util
 import json
 from pathlib import Path
 
-from openinterests.research.strategies import momentum, store
+from openinterests.ideas.strategies import momentum, store
 from openinterests.app import strategy_pages as pages
-from openinterests.research.strategies import document as doc
+from openinterests.ideas.strategies import document as doc
 from tests.test_strategies_initial_configurations import CONFIGS, EXPECTED
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "machine" / "seed_strategy_drafts.py"

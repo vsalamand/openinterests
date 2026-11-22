@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research.momentum_breakout import candles as cd
-from openinterests.research.momentum_breakout import record as rec
-from openinterests.research.strategies import armed, engine, store
+from openinterests.market import candles as cd
+from openinterests.orders import record as rec
+from openinterests.ideas.strategies import armed, engine, store
 from openinterests.market import daily_cache
 from tests.test_strategies_armed_markets import FLAT
 from tests.test_strategies_arming import BREAK, CONF, H, b_doc, daily

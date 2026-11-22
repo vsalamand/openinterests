@@ -25,33 +25,34 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from openinterests.app import dashboard
 
-from openinterests.research.momentum_breakout import chart, targets
+from openinterests.market import chart
+from openinterests.ideas import targets
 from openinterests.app import ui
-from openinterests.research.momentum_breakout import telegram as tg
+from openinterests.notify import momentum_texts as tg
 
 
 def _said() -> str:
     """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
     plan, M1)."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.label(network.current())
 
 
 def _shown() -> "str | None":
     """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.shown()
 
 
 def _where() -> str:
     """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.where()
 
 
 def _pre() -> str:
     """« Testnet » before a noun on Testnet, nothing on Mainnet."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.prefix()
 
 D = Decimal

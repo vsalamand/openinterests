@@ -19,10 +19,10 @@ import re
 from urllib.parse import quote
 from html import escape as h
 
-from openinterests.research.momentum_breakout import readings
+from openinterests.market import readings
 from openinterests.app import ui
 
-from openinterests.research.strategies import store
+from openinterests.ideas.strategies import store
 
 UNIT = {"4h": "4H", "Daily": "Daily"}
 SYMBOL = {"above": ">", "below": "<", "at_least": "≥", "at_most": "≤"}
@@ -46,7 +46,7 @@ def _part(c: dict) -> tuple:
         return f"{p['reading']} · {p['window']}", readings.FACTS[p["reading"]]
     if c["element"] == "m.level":
         return f"Price vs {p['level']} {SYMBOL[c['comparison']]} {c['values'][0]} %", ""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     unit = readings.unit_of(p["metric"], p["window"])
     return (f"{columns.METRICS[p['metric']]['name']}{' · ' + unit if unit else ''} {SYMBOL[c['comparison']]} "
             f"{c['values'][0]}"), ""
@@ -59,7 +59,7 @@ CONDITION_ROLES = ("context", "precondition")
 def parts_grouped(d: dict) -> list:
     """THE THREE PARTS IN LINES, the Conditions by Data's family (`readings.by_family`, framing 61 §2):
     `[(part, question or "", words, under)]`."""
-    from openinterests.research.strategies import picker
+    from openinterests.ideas.strategies import picker
     conds = [c for c in d["selection"]["criteria"] if c.get("role") in CONDITION_ROLES]
     out = [("Conditions", q, picker.words(c), "") for q, cs in picker.by_question(conds) for c in cs]
     return out + [(k, "", v, under) for k, v, under in parts(d) if k != "Conditions"]
@@ -82,7 +82,7 @@ def parts(d: dict) -> list:
 
 def stop_words(s: dict, long: bool) -> str:
     """§6.4's stop in the validated Builder's words."""
-    from openinterests.research.strategies.levels import NAMES
+    from openinterests.ideas.strategies.levels import NAMES
     side = "under" if long else "above"
     return {"signal_extreme": f"{side} the trigger candle",
             "extreme_n": f"{side} the {s.get('n')}-candle {'low' if long else 'high'}",
@@ -94,14 +94,14 @@ def stop_words(s: dict, long: bool) -> str:
 
 
 def target_words(t: dict) -> str:
-    from openinterests.research.strategies.levels import NAMES
+    from openinterests.ideas.strategies.levels import NAMES
     return f"{t['r']} R" if t["kind"] == "r_multiple" else f"{t['period']} · {NAMES.get(t['level'], t['level'])}"
 
 
 def actions(root, ident) -> str:
     """THE PAGE'S ACTIONS BY OWNERSHIP (Vincent, 2026-11-13: « seul le owner de la stratégie peut edit ou archive /
     delete. Un user peut follow ou duplicate »), compact, at the top (aesthetic review of lot 1)."""
-    from openinterests.research.strategies import library
+    from openinterests.ideas.strategies import library
     name, archived = store.name(root, ident), store.archived(root, ident)
     out = [] if archived else [library.follow_button(ident, ident in store.following(root))]
     mine = store.owns(root, ident)
@@ -132,8 +132,8 @@ def actions(root, ident) -> str:
 
 def fiche(root, ident) -> str:
     """THE STRATEGY'S PAGE (S3)."""
-    from openinterests.research import manual
-    from openinterests.research.strategies import library
+    from openinterests.orders import manual
+    from openinterests.ideas.strategies import library
     d = _latest(root, ident)
     name = store.name(root, ident)
     from openinterests.account.files import nobody
@@ -168,7 +168,7 @@ def fiche(root, ident) -> str:
 def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
     """THE BUILDER OF THE FOUR PARTS (§6.4), the validated Builder's components (`builder_simple`): its fields from the
     strategy, a copy — named « <name> (copy) », the user's —, or the defaults of a new one, its parts empty."""
-    from openinterests.research.strategies import builder_simple
+    from openinterests.ideas.strategies import builder_simple
     src = ident or copy_of
     base = _latest(root, src) if src and store.simple(root, src) else None
     name = store.name(root, ident) if ident else store.copy_name(root, copy_of) if copy_of else ""
@@ -182,7 +182,7 @@ def _css() -> tuple:
     from openinterests.app.strategy_pages import CSS as PAGES_CSS
     from openinterests.app import profile_page
     from openinterests.app import builder_page
-    from openinterests.research.strategies import builder_simple, library
+    from openinterests.ideas.strategies import builder_simple, library
     #: THE VALIDATED BUILDER'S STYLES, ITS OWN STACK (`builder_page`): never the account pages' rows over its rows
     return PAGES_CSS + profile_page.CSS + library.CSS, PAGES_CSS + builder_page.CSS + builder_simple.CSS
 
@@ -241,7 +241,7 @@ def profile_page(root, address: str) -> "str | None":
     asks — its reader's follows come with its own part. An address that saved nothing is an empty profile; anything
     that is no address, None — answered as a strategy that never was (`missing`)."""
     from openinterests.account import files as account_files
-    from openinterests.research.strategies import ideas_page, library
+    from openinterests.ideas.strategies import ideas_page, library
     who = library.address_of(address)
     if who is None:
         return None
@@ -288,7 +288,7 @@ def files(root, *, only: "str | None" = None, now_ms: "int | None" = None) -> di
     Builder — the minute's render; `only`, one of them, the editor's at once (`page_at`)."""
     import time
     from openinterests.account import files as account_files
-    from openinterests.research.strategies import ideas_page, library
+    from openinterests.ideas.strategies import ideas_page, library
     LIST_CSS, BUILDER_CSS = _css()
     out = {}
     for rel in ([only] if only else addresses(root)):

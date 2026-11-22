@@ -8,8 +8,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import candles as cd
-from openinterests.research.strategies import evaluate as ev
+from openinterests.market import candles as cd
+from openinterests.ideas.strategies import evaluate as ev
 from openinterests.market import markets_facts as mf
 
 H = 3_600_000

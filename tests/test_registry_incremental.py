@@ -5,7 +5,7 @@ recognised by their digest: identical, only the lines after them are read and ve
 any change in them — a line altered, even at the same length, the file cut — verifies everything again."""
 from __future__ import annotations
 
-from openinterests.research.machine.l4 import registry
+from openinterests.execution.l4 import registry
 
 
 def _counting_sha(monkeypatch):

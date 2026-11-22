@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import re
 
-from openinterests.research import manual
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
+from openinterests.orders import manual
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
 from tests.manual_scene import Manual
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 
@@ -56,8 +56,8 @@ def test_the_journal_says_manual_and_performance_groups_it_without_a_version(tmp
         + pages.rec_ended(s.root, s.tn.sc.approval, s.now_ms(), set())
     [f] = [x for x in fiches if x["plan_id"] == m["id"]]
     assert f["origin"] == "manual" and trades.version_of(f) is None
-    from openinterests.research.momentum_breakout import testnet as tn
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution import testnet as tn
+    from openinterests.execution.l4 import registry
     lines = registry.read(s.tn.p["trades"])["lines"]
     summary = tn.by_intention(lines)
     closes = {l["intention_id"]: l["at_ms"] for l in lines if l["event"] == "closed"}

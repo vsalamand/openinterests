@@ -15,7 +15,7 @@ import re
 from decimal import Decimal as D
 
 from openinterests.app import market_page as market, ui
-from openinterests.research.momentum_breakout import trade_view as tv
+from openinterests.app import trade_view as tv
 
 NOW = 1791898800000
 BOOKS = [["binance-spot", "ZROUSDT"], ["coinbase", "ZRO-USD"]]
@@ -65,7 +65,7 @@ def test_without_the_venues_named_the_page_says_not_read_as_before():
 
 
 def test_the_tops_name_each_book_s_venue_and_pair(tmp_path):
-    from openinterests.research.strategies import trade_top
+    from openinterests.ideas.strategies import trade_top
     f = {"plan_id": "p", "instrument": "ZRO", "rec_signal": {"verdicts": []}, "strategy": {"id": "s", "version": 1}}
     top = trade_top.tops(tmp_path, [f], now_ms=NOW, capture=None)["p"]
     assert top["books"] == BOOKS and top["cvd_pair"] == "ZROUSDT"

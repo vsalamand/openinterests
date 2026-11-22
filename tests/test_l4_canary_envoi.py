@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal, Journal
-from openinterests.research.machine.l4 import canary_entry as E
-from openinterests.research.machine.l4 import canary_run as RUN
-from openinterests.research.machine.l4 import registry as R
+from openinterests.execution.execution import ExecutionRefusal, Journal
+from openinterests.execution.l4 import canary_entry as E
+from openinterests.execution.l4 import canary_run as RUN
+from openinterests.execution.l4 import registry as R
 from tests.l4_verrou import construction_bornee
 from tests.test_l4_canary_fins import (COMPTE, DEBUT, Approbateur, Carnet,  # noqa: F401
                                        Horloge, _intentions, _lignes,

@@ -9,8 +9,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import chart
+from openinterests.ideas import recommendations as recs
+from openinterests.market import chart
 from openinterests.app import pages
 from tests.prepared_entry_scene import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
@@ -103,7 +103,7 @@ def test_an_immediate_entry_s_worst_price_is_a_bound_named_by_its_side(tmp_path,
 
 
 def _c_after_trigger(s, c, d):
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     sc = s.tn.sc
     sc.t += 120
     s.tn.book.marks["COINC"] = D("3.58")
@@ -120,7 +120,7 @@ def _c_after_trigger(s, c, d):
 def test_a_crossed_threshold_is_no_longer_awaited_and_never_doubles_its_limit(tmp_path, sdk_types):
     """Walkthrough gap (2026-10-29): after its trigger C's page still read « Trigger · B », laid over « Limit » at the
     same price. Crossed, the level is no longer awaited; at its limit's very price, no name of its own."""
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     s, a, b, c = scene(tmp_path)
     [w] = [y for y in recs.waiting(s.tn.sc.root) if y["id"] == c["id"]]
     w["waiting"] = dict(w["waiting"], words="1H close > B", level="3.50", sealed=True, kind="b", name="B", index=1,

@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.strategies import catalogue, composer, composition as cp, document as doc
-from openinterests.research.strategies import evaluate as ev, momentum, registry, short_abc, store, words
+from openinterests.ideas.strategies import catalogue, composer, composition as cp, document as doc
+from openinterests.ideas.strategies import evaluate as ev, momentum, registry, short_abc, store, words
 
 FIXTURE = json.loads(gzip.open(Path(__file__).parent / "fixtures" / "strategies" / "short_abc.json.gz").read())
 SHORT = {"element": "m.structure_abc_short", "comparison": "confirmed", "values": [], "params": {"window": "4h"}}
@@ -173,7 +173,7 @@ def test_its_sentence_says_a_short_above_c():
 
 
 def test_save_and_activation_refuse_a_long_plan_with_it(tmp_path):
-    from openinterests.research.strategies import editor as edmod
+    from openinterests.ideas.strategies import editor as edmod
     store.seed(tmp_path)
     rules = json.loads(json.dumps(edmod.NEW_RULES))
     rules["selection"]["criteria"] = [SHORT]

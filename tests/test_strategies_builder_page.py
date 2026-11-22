@@ -13,7 +13,7 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from openinterests.app import builder_page
-from openinterests.research.strategies import editor as ed, momentum, store
+from openinterests.ideas.strategies import editor as ed, momentum, store
 from tests.momentum_register import in_service
 from tests.test_strategies_edit_page import _dashboard
 

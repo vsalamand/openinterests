@@ -17,7 +17,7 @@ from decimal import Decimal, InvalidOperation
 from html import escape
 from zoneinfo import ZoneInfo
 
-from openinterests.research.momentum_breakout import record
+from openinterests.orders import record
 
 PARIS = ZoneInfo("Europe/Paris")
 CENT = Decimal("0.01")

@@ -10,7 +10,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns
+from openinterests.app import columns
 from openinterests.market import markets_facts as mf
 
 from tests.test_markets_facts import NOW, Reader, perps_rows, series, spot_rows
@@ -48,7 +48,7 @@ def test_the_strategies_keep_their_own_price_change(tmp_path):
     """« 4h » in Markets is the last 4 hours; the Builder's 4h stays its last closed 4h candle — two definitions on
     purpose (D5: the strategies keep theirs)."""
     (got, _why), r = read_all(tmp_path)
-    from openinterests.research.strategies import evaluate as ev
+    from openinterests.ideas.strategies import evaluate as ev
     v = ev.judge({"element": "m.change", "comparison": "above", "values": ["-1e30"], "params": {"window": "4h"}}, r)
     c4 = series("4h", end=NOW)
     assert D(v.value) == c4[-1]["c"] / c4[-2]["c"] - 1                  # the Builder: unchanged

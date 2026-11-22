@@ -19,7 +19,7 @@ JOURNAL_1600 = [
     "Starting openinterests-momentum-detect.service - OpenInterests - Momentum Breakout "
     "Swing rules v3, detection after a 4h close...",
     "Traceback (most recent call last):",
-    '  File "/root/openinterests/src/openinterests/research/momentum_breakout/candles.py", '
+    '  File "/root/openinterests/src/openinterests/market/candles.py", '
     "line 114, in _mark",
     "    os.replace(tmp, self.flag)",
     "FileNotFoundError: [Errno 2] No such file or directory: "

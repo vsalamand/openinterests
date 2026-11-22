@@ -9,9 +9,9 @@ import json
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research.machine.l4.approval_click import APPROUVER, REFUSER, callback_data
-from openinterests.research.machine.l4.emission import _clavier
+from openinterests.ideas import recommendations as recs
+from openinterests.execution.l4.approval_click import APPROUVER, REFUSER, callback_data
+from openinterests.execution.l4.emission import _clavier
 from tests.journey_scene import JourneyScene
 from tests.test_entry_choice_desk import OPTIONS
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
@@ -52,7 +52,7 @@ def test_approve_market_define_entry_and_reject_on_its_own_line(js):
     assert [[b["text"] for b in row] for row in kb] == [["Review Market", "Define Entry"], ["Reject"]]
     assert kb[0][0]["callback_data"] == callback_data(APPROUVER, p["nonce"])
     assert kb[1][0]["callback_data"] == callback_data(REFUSER, p["nonce"])
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.notify import recommendations as rt
     assert kb[0][1]["url"] == rt.page_of(p) + "#limit" and kb[0][1]["url"].startswith("http://dash/")
     assert "Entry <b>Market · max 3." in card["text"]
 
@@ -65,7 +65,8 @@ def test_approve_market_confirm_repeats_market_and_its_max(js):
 
 
 def test_approve_market_is_market_whatever_limit_the_page_chose(js):
-    from openinterests.research.momentum_breakout import record, trader
+    from openinterests.orders import record
+    from openinterests.execution import trader
     rid = js.ids["immediate"]
     assert js.desk.press(rid, "entry_choose", value="Fib 50 %")["ok"]
     mid, card, p = _card(js)

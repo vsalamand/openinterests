@@ -41,7 +41,7 @@ def _kinds_cancelled(s):
 
 
 def test_a_limit_is_the_leverage_then_the_position_s_stop_alone_then_the_gtc_limit_with_its_target_attached(s):
-    from openinterests.research.machine.hl_transport import read_order_answers
+    from openinterests.execution.hl_transport import read_order_answers
     assert run(s, "enter") == (200, {"done": True, "say": None})
     assert kinds(s) == ["updateLeverage", "order/positionTpsl", "order/normalTpsl"]
     (stop,), (limit, target) = [p["action"]["orders"] for p in s.hl_.sent[1:]]

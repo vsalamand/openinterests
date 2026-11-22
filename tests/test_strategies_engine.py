@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import engine, momentum, store
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import engine, momentum, store
 from tests.momentum_register import in_service
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
 from tests.profile_scene import allocated_at as _allocated_at
@@ -98,7 +98,7 @@ def test_momentum_v6_is_judged_by_the_document_engine_like_any_strategy(tmp_path
 
 def test_unknown_is_never_a_pass_and_the_market_is_named(root):
     def only_oi(r):
-        from openinterests.research.strategies import composition
+        from openinterests.ideas.strategies import composition
         r["selection"]["criteria"] = [{"element": "ctx.oi_vs_72h", "params": {}, "comparison": "rising", "values": []}]
         r["result"] = {"kind": "plan:composed", "template": {}, "composition": dict(composition.DEFAULTS)}
     copy_of_momentum(root, "oionly", only_oi)

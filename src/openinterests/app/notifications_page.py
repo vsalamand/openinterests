@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research import recaps
+from openinterests.ideas import recaps
 
 from openinterests.app import profile_page, ui
 

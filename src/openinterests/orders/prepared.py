@@ -28,18 +28,18 @@ def _ms(iso) -> "int | None":
 
 
 def approved(approval_dir, ident: str) -> bool:
-    from openinterests.research.machine.l4 import registry
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution.l4 import registry
+    from openinterests.execution import trader
     lines = registry.read(Path(approval_dir) / trader.DECISIONS).get("lines") or ()
     last = [l for l in lines if l.get("intention_id") == ident and l.get("event") in ("approuvée", "refusée")]
     return bool(last) and last[-1]["event"] == "approuvée"
 
 
 def state(root, approval_dir, f, proposition) -> "dict | None":
-    from openinterests.research import recommendations as recs
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.ideas import recommendations as recs
+    from openinterests.notify import recommendations as rt
     from openinterests.app import market_page as market
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution import trader
     if not proposition or not proposition.get("tif") or not approved(approval_dir, proposition["intention_id"]):
         return None
     root, ident = Path(root), proposition["intention_id"]
@@ -102,7 +102,7 @@ def held(root, approval_dir, f, proposition) -> dict:
 def orders(root, approval_dir, fiches) -> list:
     """POSITIONS › ORDERS (M3, lot P4): each prepared entry authorised and not ended — prepared, sending, resting,
     partly filled —, with its fiche and its confirmed figures' margin; in the trades' order."""
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     from . import quotes
     if not approval_dir:
         return []

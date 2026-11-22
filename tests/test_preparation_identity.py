@@ -10,12 +10,12 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 
 
 def _rev(s):
-    from openinterests.research import manual
+    from openinterests.orders import manual
     return int((manual.draft(s.root, "AVAX") or {}).get("rev") or 0)
 
 
 def test_an_old_tab_never_changes_the_preparation_made_after_a_reset(tmp_path, sdk_types):
-    from openinterests.research import manual
+    from openinterests.orders import manual
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"stop": "10", "base": "0", "page": True})          # tab A: revision 1
     a_base = str(_rev(s))
@@ -29,7 +29,7 @@ def test_an_old_tab_never_changes_the_preparation_made_after_a_reset(tmp_path, s
 
 
 def test_a_late_reset_never_drops_the_preparation_made_after_it(tmp_path, sdk_types):
-    from openinterests.research import manual
+    from openinterests.orders import manual
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"stop": "10", "base": "0", "page": True})
     old = str(_rev(s))                                                         # a visit saw this revision
@@ -44,7 +44,7 @@ def test_a_late_reset_never_drops_the_preparation_made_after_it(tmp_path, sdk_ty
 def test_a_reset_naming_no_revision_never_drops_a_preparation(tmp_path, sdk_types):
     """Consolidated review of #1227: a page served before the fix sends its reset without a revision — it dropped the
     newest preparation, the objection's second sentence. A reset names the preparation it saw, or drops nothing."""
-    from openinterests.research import manual
+    from openinterests.orders import manual
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"stop": "10", "base": "0", "page": True})
     got = s.desk.leave("AVAX")

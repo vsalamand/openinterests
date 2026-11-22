@@ -15,7 +15,7 @@ import shutil
 
 import pytest
 
-from openinterests.research.momentum_breakout import campaign
+from openinterests.execution import campaign
 from tests.ux_surfaces import inventory
 
 
@@ -61,15 +61,15 @@ def test_a_ui_only_change_leaves_the_digest_unchanged(tmp_path, path):
 # -- (b) an order-path file changed changes it ---------------------------------------------------------------
 
 @pytest.mark.parametrize("path", [
-    "src/openinterests/research/momentum_breakout/trader.py",
-    "src/openinterests/research/momentum_breakout/testnet.py",
-    "src/openinterests/research/machine/execution.py",
+    "src/openinterests/execution/trader.py",
+    "src/openinterests/execution/testnet.py",
+    "src/openinterests/execution/execution.py",
     "src/openinterests/app/web_decide.py",
-    "src/openinterests/research/strategies/template.py",
-    "src/openinterests/research/momentum_breakout/targets.py",
+    "src/openinterests/ideas/strategies/template.py",
+    "src/openinterests/ideas/targets.py",
     #: the recommendations' notifier's module, which seals the proposal a Confirm authorizes (in place of the
     #: detection's, off the order path since its units were retired — timeframe mandate §5, lot 6)
-    "src/openinterests/research/recommendations_telegram.py",
+    "src/openinterests/notify/recommendations.py",
     "src/openinterests/account/risk.py",
     "scripts/machine/momentum_trader.py",
     "scripts/machine/approval.py",
@@ -243,12 +243,12 @@ def test_the_renderers_are_the_registry_s_page_modules_that_no_order_module_load
     assert set(campaign.RENDERERS) == _page_modules() - loaded
 
 
-SENDERS = ("research/momentum_breakout/trader.py", "research/momentum_breakout/testnet.py",
-           "research/momentum_breakout/campaign.py", "research/momentum_breakout/intention.py",
-           "account/risk.py", "research/momentum_breakout/margin.py",
-           "orders/quotes.py", "research/machine/execution.py",
-           "research/machine/hl_transport.py", "research/machine/wiring.py", "research/machine/prelive.py",
-           "research/machine/l4/approved_order.py")
+SENDERS = ("execution/trader.py", "execution/testnet.py",
+           "execution/campaign.py", "execution/plan_intention.py",
+           "account/risk.py", "execution/margin.py",
+           "orders/quotes.py", "execution/execution.py",
+           "execution/hl_transport.py", "execution/wiring.py", "execution/prelive.py",
+           "execution/l4/approved_order.py")
 
 
 @pytest.mark.parametrize("sender", SENDERS)

@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
 from openinterests.orders import quotes
 from tests.in_service_scene import in_service
 from tests.profile_scene import allocated_at, set_profile
@@ -45,7 +45,7 @@ class WaitTN:
     def authorise(self):
         """The service's own paths: the figures shown then CONFIRMED (`coter`, which dates Confirm), and the decision
         recorded by its own writer — the page of a wait, which has no Telegram card, is lot P4's."""
-        from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
+        from openinterests.execution.l4.approval_click import DECISION_APPROUVEE
         svc, line = self.tn.sc.service, self.line
         assert svc.coter(line, "show")["ok"]
         svc._decideur.enregistrer({"verdict": DECISION_APPROUVEE, "proposition": line})
@@ -257,7 +257,7 @@ def test_a_second_confirm_counts_the_first_authorisation_s_margin(tmp_path, sdk_
 
 
 def test_a_send_counts_the_other_authorisations_margin(tmp_path, sdk_types):
-    from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
+    from openinterests.execution.l4.approval_click import DECISION_APPROUVEE
     s = WaitTN(tmp_path)
     s.authorise()
     engaged = quotes.engaged_margin(s.tn.sc.approval, root=s.tn.sc.root)

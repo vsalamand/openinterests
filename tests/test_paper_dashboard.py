@@ -20,8 +20,7 @@ from pathlib import Path
 
 from openinterests.app import dashboard
 from openinterests.simulation import fixtures
-from openinterests.research.paper.model import (APPROVED, EXPIRED, REJECTED,
-                                                D, driver_path, fmt_r, fmt_usd)
+from openinterests.simulation.model import APPROVED, EXPIRED, REJECTED, D, driver_path, fmt_r, fmt_usd
 from tests.paper_scene import Scene, closes_target
 
 BRUT = driver_path().read_bytes()

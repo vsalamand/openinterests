@@ -20,10 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.machine.hl_transport import (
-    HyperliquidTransport)
-from openinterests.research.machine.wiring import (
-    _CloidSigner, _SignedTransport)
+from openinterests.execution.hl_transport import HyperliquidTransport
+from openinterests.execution.wiring import _CloidSigner, _SignedTransport
 from tests.exchange_double import SdkShapedSigner
 
 CLOID = "0xa8108366abfe8754513380d8517d0a1f"
@@ -226,7 +224,7 @@ def test_everything_else_is_the_object_itself(frontiere):
 # ============================================================================
 
 _PRODUCTION = ("src", "scripts", "analysis", "deploy")
-_FRONTIERE = Path("src/openinterests/research/machine/wiring.py")
+_FRONTIERE = Path("src/openinterests/execution/wiring.py")
 
 
 def _repo() -> Path:

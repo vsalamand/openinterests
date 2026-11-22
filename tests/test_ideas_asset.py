@@ -9,8 +9,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.app import asset_page
-from openinterests.research.momentum_breakout import idea_card
-from openinterests.research.strategies import evaluate as ev
+from openinterests.app import idea_card
+from openinterests.ideas.strategies import evaluate as ev
 from openinterests.market import markets_facts as mf
 
 H, DAY = 3_600_000, 86_400_000

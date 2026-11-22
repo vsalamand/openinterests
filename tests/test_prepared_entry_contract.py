@@ -12,7 +12,7 @@ import copy
 
 import pytest
 
-from openinterests.research.machine.l4 import intention as I
+from openinterests.execution.l4 import intention as I
 from tests.test_l4_intention import REFERENCE
 
 AFTER = {"timeframe": "1h", "configuration": "brk-ETH-1h-1792440000000"}
@@ -84,8 +84,8 @@ def test_a_fourth_field_stays_outside_the_whitelist(fiche):
 def test_a_prepared_sheet_is_read_back_whole_where_the_sheet_is_verified(fiche, extra):
     """The places that recompute the sheet's hash read the prepared fields too: a sealed prepared sheet is not
     refused as altered, and an altered prepared field is."""
-    from openinterests.research.machine.l4 import rendering
-    from openinterests.research.machine.execution import ExecutionRefusal
+    from openinterests.execution.l4 import rendering
+    from openinterests.execution.execution import ExecutionRefusal
     proposee = {**I.sealed(_with(fiche, **extra)), "strategy_id": "momentum-breakout-swing"}
     shown = rendering._verifiee(proposee)
     assert shown["intention_id"] == fiche["intention_id"]

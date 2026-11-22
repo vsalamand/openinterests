@@ -35,13 +35,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from exchange_double import ExchangeDouble, EVENTS                # noqa: E402
-from openinterests.research.machine import probe as R             # noqa: E402
-from openinterests.research.machine import probe_port as PO       # noqa: E402
-from openinterests.research.machine import transcript as T        # noqa: E402
-from openinterests.research.machine.execution import (            # noqa: E402
-    Executor, ExecutionRefusal, Journal)
-from openinterests.research.machine.safety import Safety          # noqa: E402
-from openinterests.research.machine.wiring import Wiring          # noqa: E402
+from openinterests.execution import probe as R  # noqa: E402
+from openinterests.execution import probe_port as PO  # noqa: E402
+from openinterests.execution import transcript as T  # noqa: E402
+# noqa: E402
+from openinterests.execution.execution import Executor, ExecutionRefusal, Journal
+from openinterests.execution.safety import Safety  # noqa: E402
+from openinterests.execution.wiring import Wiring  # noqa: E402
 
 COMPTE = "0x00000000000000000000000000000000000000c2"
 CAND = "M1-C1-V2"
@@ -420,8 +420,7 @@ def test_every_shape_the_double_returns_is_read_by_the_frozen_readers():
     """§3 H2 — une forme que L1 ne lit pas n'existe pas dans la doublure.
     Il n'y a pas de seconde description de l'API : il y a le code gelé, et
     une doublure qui ne sait produire que ce qu'il accepte."""
-    from openinterests.research.machine.hl_transport import (
-        ORDER, read_order_answer, read_status_answer)
+    from openinterests.execution.hl_transport import ORDER, read_order_answer, read_status_answer
     from exchange_double import _resting, filled
 
     assert read_order_answer(_resting(7), verb=ORDER)["outcome"] == "accepted"
@@ -929,8 +928,7 @@ def test_a_failure_before_the_send_never_consumes_the_identity(tmp_path):
     tenue. Les deux règles ne se contredisent pas — elles se séparent
     exactement là où la certitude s'arrête.
     """
-    from openinterests.research.machine.hl_transport import (
-        TransportUnavailable)
+    from openinterests.execution.hl_transport import TransportUnavailable
 
     for role, borne in (("resting", R.SCENARIOS.index("repos-annule")),
                         ("reduce_only", R.SCENARIOS.index("remplissage-clos"))):

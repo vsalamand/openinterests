@@ -11,7 +11,8 @@ import json
 
 import pytest
 
-from openinterests.research import manual, recommendations as recs
+from openinterests.orders import manual
+from openinterests.ideas import recommendations as recs
 from tests.test_asset_page import _confirmed, scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -236,7 +237,7 @@ def test_a_proposals_register_whole_but_without_the_trade_s_proposal_proves_noth
     """Its own guard: the proposals' register whole but older — restored from a copy before the trade's proposal —, the
     confirmed order unseen by the decisions' and the trader's reads. No proposal read is no preparation proved."""
     from pathlib import Path
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     s = scene(tmp_path)
     plan = _page_confirmed(s)
     path = Path(s.desk.service.repondeur._intentions)

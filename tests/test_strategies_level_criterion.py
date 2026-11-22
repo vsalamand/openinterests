@@ -8,9 +8,9 @@ from datetime import datetime, timezone
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import words
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import words
 
 HERE = Path(__file__).parent / "fixtures" / "strategies" / "momentum"
 CANDLES = json.loads(gzip.open(HERE / "inputs.json.gz").read())["candles"]

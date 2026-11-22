@@ -56,7 +56,7 @@ def test_from_ideas_the_list_comes_with_the_page_as_before(tmp_path, sdk_types):
 @pytest.mark.render
 @pytest.mark.journey
 def test_the_page_shows_at_once_then_its_column_which_works_as_before(tmp_path, sdk_types, browser):
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     s = scene(tmp_path)
     _kept_columns(s.root)
     srv = Served(s, tmp_path)

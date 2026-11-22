@@ -51,7 +51,7 @@ def protective_stop(fiche: dict) -> Decimal:
 
 def position(fiche: dict) -> Decimal:
     """The Mainnet position's risk still open at the stop, or 0."""
-    from openinterests.research.momentum_breakout import record
+    from openinterests.orders import record
     ex = fiche["execution"]
     if not record.measured(fiche) or (fiche["trade_result"] or {}).get("exit") is not None:
         return D(0)
@@ -66,14 +66,14 @@ def on_testnet(fiche: dict, testnet=frozenset()) -> bool:
 
 
 def _price_venue() -> str:
-    from openinterests.research.momentum_breakout import record
+    from openinterests.orders import record
     return record.PRICE_VENUE
 
 
 def waiting(fiche: dict, testnet=frozenset()) -> Decimal:
     """The planned risk of an approved plan still open, not executed on
     Mainnet — never a Testnet trade's."""
-    from openinterests.research.momentum_breakout import record
+    from openinterests.orders import record
     if record.measured(fiche) or on_testnet(fiche, testnet):
         return D(0)
     if fiche["decision"]["choice"] == "approved" and fiche["status"] == "active":

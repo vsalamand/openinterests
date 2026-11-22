@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.momentum_breakout import chart
+from openinterests.notify import recommendations as rt
+from openinterests.market import chart
 from tests.test_recommendations_telegram import CHAT, ETH, JETON, NOW_S, SOL, URL, Scene
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -246,4 +246,4 @@ def test_every_pass_draws_the_pictures_before_the_notifier_can_list():
 def test_the_card_still_draws_its_own_picture_within_sixty_seconds():
     assert chart.DRAW_WAIT_S == 60 and chart.PICTURES_UNIT == "openinterests-momentum-charts.service"
     assert re.search(r"def draw_now\(\*, run=None, timeout_s: int = DRAW_WAIT_S\)", (
-        ROOT / "src" / "openinterests" / "research" / "momentum_breakout" / "chart.py").read_text())
+        ROOT / "src" / "openinterests" / "market" / "chart.py").read_text())

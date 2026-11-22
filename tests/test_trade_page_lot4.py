@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import order_funding, telegram as tg, trade_view
+from openinterests.orders import funding as order_funding
+from openinterests.notify import momentum_texts as tg
+from openinterests.app import trade_view
 from openinterests.app import ui
 from tests.test_trade_page_signal import NOW, TTTTT, io
 from tests.test_trade_page_v6 import text
@@ -87,7 +89,7 @@ def test_an_open_position_without_its_fees_read_says_unknown():
 
 
 def _closed(net):
-    from openinterests.research.strategies import trade_top
+    from openinterests.ideas.strategies import trade_top
     f = io()
     f["approval"] = {"intention_id": "x", "number": 76}
     return text(trade_view.closed_page(

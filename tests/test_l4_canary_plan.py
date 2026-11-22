@@ -9,8 +9,8 @@ from decimal import Decimal
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import canary_plan as CP
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import canary_plan as CP
 
 LU = "2026-09-17T10:00:00Z"
 AVANT, PENDANT, APRES = (1789639200.0 - 1, 1789639200.0 + 60,

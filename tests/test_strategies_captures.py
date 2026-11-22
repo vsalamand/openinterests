@@ -9,8 +9,8 @@ import json
 from decimal import Decimal as D
 
 from openinterests.market import capture
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import momentum, preview
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import momentum, preview
 
 T = 1791374400000 + 9_000                    # 2026-10-07 12:00:09 UTC
 STEP, HOUR = 300_000, 3_600_000

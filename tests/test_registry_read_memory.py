@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import tracemalloc
 
-from openinterests.research.machine.l4 import registry
+from openinterests.execution.l4 import registry
 
 
 def _journal(path, n):

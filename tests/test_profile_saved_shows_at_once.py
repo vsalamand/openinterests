@@ -115,7 +115,7 @@ OPERATOR = "0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7"
 
 def _operator_s_root(tmp_path, operator_file=None):
     from openinterests.account import files as af
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution import trader
     state = trader.paths(tmp_path)["state"]
     state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text(json.dumps({"account": OPERATOR}))
@@ -156,7 +156,7 @@ def test_the_desk_renders_risk_from_the_profile_saved_now(tmp_path):
     from openinterests.app import web_decide as W
     service = types.SimpleNamespace(_momentum=tmp_path, _now=lambda: "2026-11-10T10:00:00Z", _verrou=threading.Lock())
     desk = W.Desk(service, W.Sessions(tmp_path / "s.json"))
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution import trader
     state = trader.paths(tmp_path)["state"]
     state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text(json.dumps({"account": "0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7"}))

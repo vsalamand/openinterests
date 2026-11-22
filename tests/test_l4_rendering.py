@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import intention as I
-from openinterests.research.machine.l4 import rendering as REND
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import intention as I
+from openinterests.execution.l4 import rendering as REND
 
 NB, NA = "2026-09-16T08:12:00Z", "2026-09-16T08:22:00Z"
 COMPTE = "0x" + "c2" * 20
@@ -360,7 +360,7 @@ def test_the_renderer_imports_no_registry_writer_and_nothing_forbidden():
               "eth_account", "runner")
     code = ("import importlib, sys;"
             "importlib.import_module("
-            "'openinterests.research.machine.l4.rendering');"
+            "'openinterests.execution.l4.rendering');"
             f"interdits=[m for m in sys.modules if any(x in m for x in "
             f"{ecrivains + autres!r})];"
             "print(interdits)")

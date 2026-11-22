@@ -12,13 +12,13 @@ import json
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import canary_entry as E
-from openinterests.research.machine.l4 import canary_plan as CP
-from openinterests.research.machine.l4 import canary_run as RUN
-from openinterests.research.machine.l4 import registry as R
-from openinterests.research.machine.l4.publication import Publisher
-from openinterests.research.machine.wiring import _SignedTransport
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import canary_entry as E
+from openinterests.execution.l4 import canary_plan as CP
+from openinterests.execution.l4 import canary_run as RUN
+from openinterests.execution.l4 import registry as R
+from openinterests.execution.l4.publication import Publisher
+from openinterests.execution.wiring import _SignedTransport
 from tests.exchange_double import ExchangeDouble
 from tests.l4_verrou import construction_bornee
 from tests.test_l4_canary_run import COMPTE, LU, OPERATEUR, REFUS, qualifie  # noqa: F401
@@ -398,7 +398,7 @@ def test_a_telegram_emitter_proposes_on_the_runs_writer_in_the_safe_order(
     proposition est alors celle que le récepteur saura reconnaître
     (condition *(iv)*), et l'attente se termine sur la fenêtre, comme pour
     toute fiche non décidée."""
-    from openinterests.research.machine.l4.emission import Emetteur
+    from openinterests.execution.l4.emission import Emetteur
     from tests.l4_telegram_double import TelegramDouble
     carnet = Carnet()
     run, horloge = _ouvert(tmp_path, Carnet(), plan=_plan("telegram:12345"))
@@ -428,7 +428,7 @@ def test_a_telegram_emitter_proposes_on_the_runs_writer_in_the_safe_order(
 
 def test_an_emitter_that_cannot_send_is_a_named_end_not_an_incident(
         tmp_path, qualifie):
-    from openinterests.research.machine.l4.emission import Emetteur
+    from openinterests.execution.l4.emission import Emetteur
     from tests.l4_telegram_double import TelegramDouble
     run, horloge = _ouvert(tmp_path, Carnet(), plan=_plan("telegram:12345"))
     double = TelegramDouble(jeton="j", chat=7,

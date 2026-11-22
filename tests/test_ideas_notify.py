@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research import ideas, recaps
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.ideas import recaps
 from tests.test_ideas_judge import C, H4, _born
 from tests.test_ideas_judge import NOW as NOW_ISO
 from tests.account_scene import mine
@@ -38,7 +39,7 @@ def test_a_strategy_unfollowed_is_never_sent_a_former_left_out_list_no_longer_re
     """Was « a strategy left out of the recaps is never sent »: Follow is the one setting (Vincent,
     2026-11-14: « Unfollow retire du Playbook et coupe les notifications »). A per-strategy list saved before is not read; Unfollow cuts."""
     import json
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     (mine(root) / "profile.json").write_text(json.dumps({"notifications": dict(recaps.DEFAULT,
                                                                          excluded=["short-build-up-breakdown"])}))
     store.unfollow(root, "spot-bid-breakout", now=NOW_ISO)
@@ -92,7 +93,7 @@ def test_telegram_carries_another_owner_s_strategy_only_while_the_operator_follo
     """Plan A4, lot 2 (mandate §1 ter, point 2): a strategy in service of another owner is in no recap until the
     operator's Follow; archived by its owner after, it leaves the recaps — never one the operator did not choose."""
     import json
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     path = root / store.ROOT_NAME / "short-build-up-breakdown" / "strategy.json"
     path.write_text(json.dumps(dict(json.loads(path.read_text()), owner="someone-else")))
     store.unfollow(root, "short-build-up-breakdown", now=NOW_ISO)

@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import rendering as R
-from openinterests.research.machine.l4.intention import sealed
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import rendering as R
+from openinterests.execution.l4.intention import sealed
 from openinterests.simulation import derive as dv
 from openinterests.simulation import engine
-from openinterests.research.paper import telegram_text as tt
-from openinterests.research.paper.model import driver
+from openinterests.simulation import telegram_text as tt
+from openinterests.simulation.model import driver
 
 T = 1_790_078_460                                   # 2026-09-22 14:01 Paris
 FRAIS = {"rate": "0.00045", "source": "userFees.userCrossRate",

@@ -11,8 +11,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.momentum_breakout import testnet
+from openinterests.notify import recommendations as rt
+from openinterests.execution import testnet
 from openinterests.app import ui, web
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -49,7 +49,7 @@ def test_a_sentence_true_on_testnet_only_is_not_said_on_mainnet(monkeypatch):
 def test_the_drift_alert_is_testnet_s_own_rule(net, read, monkeypatch):
     """An open trade's drift from Mainnet's price is watched on Testnet only: on Mainnet there is one price."""
     from types import SimpleNamespace
-    from openinterests.research.momentum_breakout import trader as T
+    from openinterests.execution import trader as T
     monkeypatch.setenv("OI_NETWORK", net)
     asked = []
     me = SimpleNamespace(_mainnet_mid=lambda coin: asked.append(coin))

@@ -14,7 +14,8 @@ import urllib.request
 import pytest
 
 from openinterests.account import request as R
-from openinterests.research import ideas, manual
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.orders import manual
 from openinterests.account import files as af, profile
 from openinterests.app import pages, ui, web_decide as W
 from openinterests.app import playbook
@@ -82,8 +83,8 @@ def test_another_account_s_follows_never_disclose_the_trader_s(scene):
     the strategies the trader put in service (the register) —; a follow of a strategy it may not see (unsaved, another
     account's draft) is never said back. The trader's default is unchanged."""
     from pathlib import Path
-    from openinterests.research import activations
-    from openinterests.research.strategies import store
+    from openinterests.ideas import activations
+    from openinterests.ideas.strategies import store
     root = scene.tn.sc.root
     assert activations.observed(root)                                    # strategies in service, by the trader
     (af.account_root(root, B) / "strategies" / "following.json").unlink()
@@ -125,8 +126,9 @@ def test_single_mode_the_trader_s_part_is_what_the_minute_s_render_writes_today(
     """The chip's bytes, Markets' setting and words, Ideas' follows and Library's marks as the trader's readers give
     them — the render's own until the pages became everybody's (plan A3, lot 2), the part's since; taken as its readers
     take it (`pages.trade_ideas`, `ideas_page.read`)."""
-    from openinterests.research.momentum_breakout import columns, network
-    from openinterests.research.strategies import ideas_page, library
+    from openinterests.app import columns
+    from openinterests.execution import network
+    from openinterests.ideas.strategies import ideas_page, library
     root, approval = scene.tn.sc.root, scene.tn.sc.approval
     now_ms = scene.tn.sc.t * 1000
     monkeypatch.setenv(R.MODE_ENV, R.SINGLE)

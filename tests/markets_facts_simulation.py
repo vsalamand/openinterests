@@ -8,8 +8,8 @@ import re
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import candles as cd
-from openinterests.research.momentum_breakout import columns
+from openinterests.market import candles as cd
+from openinterests.app import columns
 from openinterests.market import daily_cache
 from openinterests.market import markets_facts as mf
 

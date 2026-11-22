@@ -21,7 +21,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import fees
+from openinterests.orders import fees
 
 
 def test_the_first_market_keeps_the_taker_convention_and_is_confirmed():
@@ -59,7 +59,8 @@ import copy  # noqa: E402
 import json  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-from openinterests.research.momentum_breakout import follow, record  # noqa: E402
+from openinterests.ideas import follow  # noqa: E402
+from openinterests.orders import record  # noqa: E402
 
 EXAMPLE = json.loads((Path(__file__).parent / "fixtures" / "momentum" /
                       "plan_example.json").read_text())

@@ -12,9 +12,9 @@ import re
 
 import pytest
 
-from openinterests.research import manual
-from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import idea_card
+from openinterests.orders import manual
+from openinterests.ideas import recommendations as recs
+from openinterests.app import idea_card
 from openinterests.app import ui
 from tests.test_asset_page import scene
 from tests.test_ideas_asset import _idea
@@ -179,7 +179,7 @@ def test_a_slow_price_service_never_holds_the_cycle_the_send_waits_for_the_next(
     not made this cycle (said once), the management of another trade happens in the same cycle; read in time, it leaves."""
     import time
     from decimal import Decimal as D
-    from openinterests.research.momentum_breakout import idea_dead
+    from openinterests.ideas import idea_dead
     s, h0 = _scene(tmp_path)
     free = {k: v for k, v in _plan(s, h0).items() if k != "origin"}
     _pid, got = _confirm(s, free)                       # another trade, AVAX, resting
@@ -215,7 +215,7 @@ def test_a_slow_price_service_never_holds_the_cycle_the_send_waits_for_the_next(
 def test_reads_each_in_time_but_late_together_are_unread(tmp_path, monkeypatch):
     """The whole guard's deadline, apart from each read's timeout: two reads of 0.15 s, each under 0.2 s, past 0.25 s."""
     import time
-    from openinterests.research.momentum_breakout import idea_dead
+    from openinterests.ideas import idea_dead
     from tests.momentum_testnet_double import Mainnet
     monkeypatch.setattr(idea_dead, "READ_S", 0.2)
     monkeypatch.setattr(idea_dead, "DEADLINE_S", 0.25)

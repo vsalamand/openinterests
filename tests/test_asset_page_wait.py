@@ -17,7 +17,7 @@ import re
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart
+from openinterests.market import chart
 from openinterests.app import ui
 from tests.test_asset_page import browser  # noqa: F401
 from tests.test_asset_page_references import states

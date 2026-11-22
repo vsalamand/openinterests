@@ -18,7 +18,7 @@ NIGHTLY = ROOT / ".github" / "workflows" / "browser-nightly.yml"
 #: THE EXACT LIST, each with a path of its own perimeter
 HEAVY = {
     "tests/test_mutation_reprise.py": "scripts/mutate_execution.py",
-    "tests/test_mutation_frontier.py": "src/openinterests/research/machine/execution.py",
+    "tests/test_mutation_frontier.py": "src/openinterests/execution/execution.py",
     "tests/test_markets_facts_heavy_hour.py": "scripts/machine/markets_facts.py",
     "tests/test_markets_facts_daily_first.py": "src/openinterests/market/markets_facts.py",
     "tests/test_load_charge.py": "src/openinterests/orders/relay.py",
@@ -65,7 +65,7 @@ def test_a_pr_touching_a_perimeter_runs_its_heavy_tests_and_only_its_group():
         assert "tests/test_load_charge.py" in _selected([path]), path
     #: A PURELY VISUAL CHANGE STAYS OUT OF IT: the pages, their shell and style
     for path in ("src/openinterests/app/asset_page.py", "src/openinterests/app/ui.py",
-                 "src/openinterests/research/momentum_breakout/markets_filters.py"):
+                 "src/openinterests/app/markets_filters.py"):
         assert _selected([path]) == set(), path
 
 

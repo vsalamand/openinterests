@@ -14,7 +14,7 @@ import pytest
 
 from openinterests.market import capture as cap
 from openinterests.app import pages, ui
-from openinterests.research.momentum_breakout.record import ms
+from openinterests.orders.record import ms
 
 DATA = Path(__file__).parent / "fixtures" / "momentum" / "web" / "data"
 AAVE = json.loads((DATA / "mbs-AAVE-2026100308-2026100316.json").read_text())

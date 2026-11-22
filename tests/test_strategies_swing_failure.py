@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.strategies import catalogue, composer, document as doc, engine
-from openinterests.research.strategies import evaluate as ev, momentum, store, words
+from openinterests.ideas.strategies import catalogue, composer, document as doc, engine
+from openinterests.ideas.strategies import evaluate as ev, momentum, store, words
 from tests.test_strategies_builder_v4 import page  # noqa: F401 — the Builder served, as its own tests serve it
 from tests.profile_scene import allocated_at as _allocated_at
 from tests.account_scene import mine
@@ -254,7 +254,7 @@ def test_the_level_condition_s_new_parameters_and_their_refusals():
 def _saved(root, criteria, comp=SIGNAL_PLAN):
     """A version written before the timeframe mandate — the 4h clock and its composition of then — as the store keeps
     them: the sweep's 4h guard is theirs."""
-    from openinterests.research.strategies import editor as edmod
+    from openinterests.ideas.strategies import editor as edmod
     store.seed(root)
     rules = json.loads(json.dumps(edmod.NEW_RULES))
     rules["clock"] = "4h-close"
@@ -365,7 +365,7 @@ def test_a_disabled_choice_does_not_look_choosable():
 # -- the replay's findings, decided by Vincent (2026-10-12) ------------------------------------------------
 
 def _activate(root, ident, at_ms):
-    from openinterests.research import activations
+    from openinterests.ideas import activations
     p = Path(root) / activations.PATH
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("a") as f:
@@ -405,7 +405,7 @@ def test_without_a_readable_activation_no_rejection_is_issued(tmp_path, at):
     a newly activated strategy never issues an old rejection."""
     _allocated_at(tmp_path, "500", "2026-10-02T10:00:00.000Z")
     if at is not None:
-        from openinterests.research import activations
+        from openinterests.ideas import activations
         p = Path(tmp_path) / activations.PATH
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"strategy": "sfp", "version": 1, "event": "activate", "sha256": "x", "at": at}) + "\n")

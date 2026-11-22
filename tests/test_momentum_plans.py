@@ -16,7 +16,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import plans, record as rec
+from openinterests.ideas import plans
+from openinterests.orders import record as rec
 
 DAY = 86_400_000
 BREAKOUT_DAY = rec.ms("2026-10-01T00:00:00.000Z")
@@ -112,7 +113,7 @@ def test_the_price_step_follows_five_significant_figures(tmp_path):
 
 def test_every_plan_state_candidate_becomes_a_plan_seven_included(tmp_path):
     """Vincent, 2026-10-08: no cap — `rank` marks every one a plan, `issue` issues all."""
-    from openinterests.research.momentum_breakout import scan as sc
+    from openinterests.ideas import scan as sc
     cands = [dict(candidate(coin=c), day_notional=D(1), score=dict(candidate(coin=c).get("score") or {}, total_unrounded=D(10 - i)))
              for i, c in enumerate(["A1", "A2", "A3", "A4", "A5", "A6", "A7"])]
     out = plans.issue(scan(*sc.rank(cands)), store=rec.Store(tmp_path), capital=CAPITAL,

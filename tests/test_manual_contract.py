@@ -8,12 +8,12 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import manual
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.machine.l4.approved_order import millisecondes
+from openinterests.orders import manual
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
+from openinterests.execution.l4.approved_order import millisecondes
 from openinterests.account import profile
-from openinterests.research.momentum_breakout import trader
+from openinterests.execution import trader
 from tests.profile_scene import set_profile
 from tests.account_scene import mine
 
@@ -85,7 +85,7 @@ def test_admissible_two_branches(tmp_path):
 
 
 def test_the_approval_service_reads_the_same_rule_before_confirm(tmp_path):
-    from openinterests.research.machine.l4.service import Service
+    from openinterests.execution.l4.service import Service
     m = _make(tmp_path)
     svc = Service.__new__(Service)
     svc._momentum = tmp_path
@@ -159,7 +159,7 @@ def test_a_market_sheet_is_today_s_immediate_entry_at_the_cap(tmp_path):
 
 
 def test_no_strategy_can_take_the_manual_key(tmp_path):
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     assert rt.MANUAL_KEY == rt.strategy_key("manual")
     with pytest.raises(store.StoreRefusal, match="reserved"):
         store.create(tmp_path, ident="manual", name="Manual", rules={}, now="2026-11-01T00:00:00Z")

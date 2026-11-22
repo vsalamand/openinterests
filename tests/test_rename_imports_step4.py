@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("rename_step4", ROOT / "scripts" / "rename_imports_step4.py")
 R = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(R)
+_spec5 = importlib.util.spec_from_file_location("rename_step5_for_step4", ROOT / "scripts" / "rename_imports_step5.py")
+_STEP5 = importlib.util.module_from_spec(_spec5)
+_spec5.loader.exec_module(_STEP5)
 
 MB = ROOT / "src" / "openinterests" / "research" / "momentum_breakout"
 ORDERS = ROOT / "src" / "openinterests" / "orders"
@@ -26,7 +29,8 @@ def test_every_moved_module_exists_under_its_new_name_and_no_longer_under_its_ol
         assert (ROOT / "src" / Path(*new.split("."))).with_suffix(".py").is_file(), new
         assert not (ROOT / "src" / Path(*old.split("."))).with_suffix(".py").exists(), old
     for old, (new, names) in R.SPLITS.items():
-        kept, moved = importlib.import_module(old), importlib.import_module(new)
+        #: the module that kept the rest is where step 5 put it since (docs/machine/ORG-STEP-5.md)
+        kept, moved = importlib.import_module(_STEP5.step4.base.new_name(old) or old), importlib.import_module(new)
         assert all(hasattr(moved, n) for n in names), sorted(n for n in names if not hasattr(moved, n))
         #: none defined twice: the old module holds at most the new one's, imported for its own use
         twice = sorted(n for n in names if n in vars(kept) and vars(kept)[n] is not getattr(moved, n))

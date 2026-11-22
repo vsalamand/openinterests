@@ -10,7 +10,7 @@ import copy
 
 import pytest
 
-from openinterests.research.strategies import document as doc, evaluate as ev, momentum, roles
+from openinterests.ideas.strategies import document as doc, evaluate as ev, momentum, roles
 from tests.test_strategies_evaluate import crit, reading
 
 #: Momentum v6's fingerprint, as the production store and every v6 recommendation hold it (2026-10-14)
@@ -98,7 +98,7 @@ def test_an_abstain_criterion_undecidable_blocks_as_unknown_never_as_a_pass():
     (crit("m.adx", "below", "25", window="1D"), "ADX D ≥ 25"),
     (crit("m.funding", "below", "0.0003", window="24h avg"), "Funding 24h avg ≥ 0.03%/h")])
 def test_an_abstention_reads_as_the_exact_complement_of_what_is_stored(c, said):
-    from openinterests.research.strategies import trade_top
+    from openinterests.ideas.strategies import trade_top
     assert "abstain" in roles.allowed(c) and trade_top.abstains_when(c) == said
     assert roles.flip(roles.flip(c)) == c                                       # the author's form ↔ the stored one
 

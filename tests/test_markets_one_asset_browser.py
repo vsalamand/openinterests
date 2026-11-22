@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 from openinterests.app import ui
-from openinterests.research.momentum_breakout import columns
+from openinterests.app import columns
 from tests.test_asset_page import browser  # noqa: F401
 from tests.test_markets_default_view import HIP3
 from tests.test_markets_views import BASES, FACTS

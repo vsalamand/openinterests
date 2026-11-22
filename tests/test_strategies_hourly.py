@@ -6,9 +6,9 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import levels as lv
-from openinterests.research.strategies import momentum, preview
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import levels as lv
+from openinterests.ideas.strategies import momentum, preview
 from tests.test_strategies_divergence import NOON, at, candles as golden, deltas as golden_deltas
 from tests.test_strategies_timeframes import F, _k, reading
 

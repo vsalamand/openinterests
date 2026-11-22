@@ -61,4 +61,9 @@ def test_an_empty_label_never_borrows_the_next_one_s_words():
 def test_the_idea_cards_and_filters_are_seen():
     """Codex review of a129f33b: drawn into the app's pages."""
     for f in ("idea_card.py", "idea_list.py", "markets_filters.py"):
-        assert "Journeys" in P.needed([f"src/openinterests/research/momentum_breakout/{f}"])
+        assert "Journeys" in P.needed([f"src/openinterests/app/{f}"])
+    #: and the trader's and the strategies' former packages, wherever step 5 put them (docs/machine/ORG-STEP-5.md)
+    for path in ("src/openinterests/execution/trader.py", "src/openinterests/ideas/strategies/engine.py",
+                 "src/openinterests/ideas/plans.py", "src/openinterests/market/chart.py",
+                 "src/openinterests/orders/record.py", "src/openinterests/notify/momentum_texts.py"):
+        assert "Journeys" in P.needed([path]), path

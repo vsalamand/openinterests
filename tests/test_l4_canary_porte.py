@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research.machine import prelive as P
-from openinterests.research.machine.wiring import _SignedTransport
+from openinterests.execution import prelive as P
+from openinterests.execution.wiring import _SignedTransport
 from tests.test_l4_canary_rehearsal import COMMANDE
 
 COMPTE = "0x" + "c2" * 20

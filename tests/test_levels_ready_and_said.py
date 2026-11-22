@@ -13,7 +13,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 
 
 def test_a_market_without_candles_says_so_in_its_windows(tmp_path, sdk_types):
-    from openinterests.research.strategies import manual_assist
+    from openinterests.ideas.strategies import manual_assist
     s = scene(tmp_path)
     real = s.desk.service._testnet_info
     def info(body):
@@ -118,7 +118,7 @@ def test_a_change_of_side_empties_the_prices_of_the_other_side(tmp_path, sdk_typ
     """Vincent, 2026-11-06 (HYPE: a short's stop and Target kept under « Market buy », the chart drawing a short): « tu
     resets les champs quand on passe de Long à Short ». A limit's entry, the stop and the Target belong to one side:
     changing side empties them, their origins with them; choosing the same side again keeps them."""
-    from openinterests.research import manual
+    from openinterests.orders import manual
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"direction": "short", "kind": "limit", "entry": "10.8", "stop": "11", "stop_from": "Swing high · 4H",
                             "target": "9"})
@@ -359,7 +359,7 @@ def test_a_market_not_traded_draws_no_plan(tmp_path, sdk_types):
 def test_a_level_touched_is_taken_then_confirm_sets_it_with_its_move(tmp_path, sdk_types, browser):
     """R5, R10, R2: a level touched goes in the field, ticked, its distance and its RR said; « Confirm » sets it with
     its origin — a Fib's with its move —; a price typed is drawn while it is typed, its distance in the field."""
-    from openinterests.research import manual
+    from openinterests.orders import manual
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "stop": "9.5", "target": "11.1"})
     _candles(s)
@@ -424,7 +424,7 @@ def test_a_fib_chosen_keeps_its_ends_marked_when_the_candles_come_late(tmp_path,
 def test_a_one_candle_move_says_its_candle():
     """Mock-up m2, validated: « one-candle move · Sep 30 22:00 » — the candle, so the trader sees it on the chart."""
     from tests.test_manual_assisted_prices import H4, candles
-    from openinterests.research.strategies import entry_options as eo
+    from openinterests.ideas.strategies import entry_options as eo
     cs = candles()
     for k in cs[201:]:
         k["h"] = min(k["h"], 89.4)
@@ -467,7 +467,7 @@ def test_a_move_explored_then_confirm_keeps_the_fib_s_origin(tmp_path, sdk_types
     """GPT review of bad4cbd5 (IMPORTANT, reproduced): a Fib set, its window reopened, another move chosen, then Confirm
     with no level taken nor price typed — the price stayed, its origin and its move were erased, the assisted price
     turned typed in silence. With nothing new taken or typed, Confirm keeps the price set and its origin."""
-    from openinterests.research import manual
+    from openinterests.orders import manual
     s = scene(tmp_path)
     t = 1_790_000_000_000
     move = {"low": "9.6", "high": "10.6", "t_low": t, "t_high": t + 14_400_000 * 3, "unit": "4h"}
@@ -638,7 +638,7 @@ def test_a_data_row_says_its_value_on_the_right_its_detail_before_it(tmp_path, s
 def test_leaving_never_touches_a_trade_under_way(tmp_path, sdk_types):
     """The preparation dropped on leaving — never a manual trade under way: its order on the book stays, the desk says
     it did nothing."""
-    from openinterests.research import manual
+    from openinterests.orders import manual
     from tests.test_asset_page import _confirmed
     s = scene(tmp_path)
     _confirmed(s)

@@ -97,7 +97,7 @@ def test_the_render_writes_the_pages_and_the_former_pages(tmp_path):
 
 
 def test_no_in_app_link_leads_to_a_former_address():
-    src = ROOT / "src" / "openinterests" / "research"
+    src = ROOT / "src" / "openinterests" / "ideas"
     #: with the modules the code organisation's step 2 moved out of both folders (docs/machine/ORG-STEP-2.md)
     moved = [src.parent / "market" / f for f in ("capture.py", "ws.py", "volume.py", "daily_cache.py",
                                                  "markets_facts.py", "markets_sources.py", "binance.py")]
@@ -105,7 +105,10 @@ def test_no_in_app_link_leads_to_a_former_address():
     moved += sorted((src.parent / "orders").glob("*.py")) + sorted((src.parent / "account").glob("*.py"))
     #: and the pages step 3 moved to `app/` (docs/machine/ORG-STEP-3.md)
     moved += sorted((src.parent / "app").glob("*.py"))
-    for f in list((src / "momentum_breakout").glob("*.py")) + list((src / "strategies").glob("*.py")) + moved:
+    #: and the rest of `momentum_breakout/` and `strategies/`, wherever step 5 put them (docs/machine/ORG-STEP-5.md)
+    moved += [f for d in ("execution", "ideas", "notify") for f in sorted((src.parent / d).rglob("*.py"))]
+    moved += [src.parent / "market" / f for f in ("candles.py", "chart.py", "metrics.py", "readings.py")]
+    for f in moved:
         text = f.read_text()
         #: `watchlist/` is the library since lot 4, no longer a former address
         assert not re.search(r'href="(positions|journal|performance)\.html"|, "journal\.html", f\)'

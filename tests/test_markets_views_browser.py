@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns
+from openinterests.app import columns
 from openinterests.app import ui
 from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, _settled, browser  # noqa: F401
 

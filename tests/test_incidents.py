@@ -30,7 +30,7 @@ def test_the_trader_watch_records_an_incident_and_sends_nothing(tmp_path):
     m = _load("momentum_trader_watch")
     sent = []
     env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_ALERT_STATE": str(tmp_path / "alerts"), "OI_NETWORK": "testnet"}
-    import openinterests.research.momentum_breakout.watch as W
+    import openinterests.execution.watch as W
     orig = W.run
     W.run = lambda root, *, read, send, now_ms: (send("⚠️ <b>Testnet trader not answering</b> · BTC held"), "x")[1]
     try:
@@ -78,7 +78,7 @@ def test_on_mainnet_the_trader_watch_still_says_it_on_telegram(tmp_path):
     m = _load("momentum_trader_watch")
     sent = []
     env = {"OI_MOMENTUM_DIR": str(tmp_path), "OI_NETWORK": "mainnet", "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "1"}
-    import openinterests.research.momentum_breakout.watch as W
+    import openinterests.execution.watch as W
     orig = W.run
     W.run = lambda root, *, read, send, now_ms: (send("⚠️ <b>Trader not answering</b>"), "x")[1]
     try:

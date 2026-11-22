@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import order_funding as of
+from openinterests.orders import funding as of
 
 
 def test_a_long_pays_a_positive_rate_per_day_at_the_24h_average():

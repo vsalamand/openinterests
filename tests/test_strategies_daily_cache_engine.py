@@ -11,9 +11,9 @@ import sys
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import candles as cd
+from openinterests.market import candles as cd
 from openinterests.market import daily_cache
-from openinterests.research.strategies import engine, store
+from openinterests.ideas.strategies import engine, store
 from tests.momentum_register import in_service
 from tests.test_strategies_preview import CTX, INPUTS, NOW, _k, oi_at
 from tests.profile_scene import allocated_at as _allocated_at

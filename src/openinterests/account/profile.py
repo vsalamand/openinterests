@@ -24,7 +24,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from .files import mine
-from openinterests.research.momentum_breakout.record import iso
+from openinterests.orders.record import iso
 
 D = Decimal
 PROFILE = "profile.json"
@@ -81,7 +81,7 @@ def dated(doc: dict, key: str) -> "str | None":
 # -- the allocated capital -------------------------------------------------------------------
 
 def _positive(text, what: str) -> D:
-    from openinterests.research.typed import plain
+    from openinterests.app.typed import plain
     try:
         #: THE ONE RULE OF A TYPED NUMBER (`typed.plain`): « 0,40 » is $0.40, never $40
         value = D(plain(text))
@@ -307,7 +307,7 @@ def fraction_of(plan: dict) -> "D | None":
     if plan.get("risk_fraction"):
         return D(str(plan["risk_fraction"]))
     if plan.get("scan_at"):
-        from openinterests.research.momentum_breakout.plans import RISK_FRACTION_V3
+        from openinterests.ideas.plans import RISK_FRACTION_V3
         return RISK_FRACTION_V3
     return None
 
@@ -315,7 +315,7 @@ def fraction_of(plan: dict) -> "D | None":
 def _volatility(root, coin: str, *, now_ms: int):
     """THE ASSET'S DAILY VOLATILITY FOR ITS SIZE (R6 §2.2): the kept Mainnet Daily candles' (`chart.volatility_1d`) —
     the one seam the test scenes replace (`tests/conftest.py`)."""
-    from openinterests.research.momentum_breakout.chart import volatility_1d
+    from openinterests.market.chart import volatility_1d
     return volatility_1d(root, coin, now_ms=now_ms)
 
 

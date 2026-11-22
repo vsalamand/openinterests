@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 
 from openinterests.app import pages
-from openinterests.research.momentum_breakout import record
+from openinterests.orders import record
 from openinterests.app import dashboard
 from openinterests.simulation import fixtures
 

@@ -24,8 +24,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.machine.execution import (      # noqa: E402
-    ExecutionRefusal, Journal)
+# noqa: E402
+from openinterests.execution.execution import ExecutionRefusal, Journal
 
 
 def unblock(*, journal_path, candidate, run, why) -> dict:

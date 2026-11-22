@@ -3,10 +3,10 @@ slow one (e.g. EMA 21 above EMA 50), both periods free 2–300, on any timeframe
 candles; each EMA the engine's (`indicators.ema_last`, equal to TradingView's `ta.ema`)."""
 from __future__ import annotations
 
-from openinterests.research.momentum_breakout import indicators
-from openinterests.research.strategies import catalogue, registry, words
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas import indicators
+from openinterests.ideas.strategies import catalogue, registry, words
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import evaluate as ev
 from tests.test_strategies_evaluate import crit, reading
 from tests.test_strategies_timeframes import reading as recorded
 
@@ -47,7 +47,7 @@ def test_a_period_beyond_the_history_cannot_be_judged():
 def test_the_document_takes_it_with_no_value_and_the_builder_s_default_saves():
     """Found by the presets test (2026-10-09): « above »/« below » take one value — EMA against EMA
     has its own comparisons, with none, so its default and every preset validate and save."""
-    from openinterests.research.strategies import editor as ed, store
+    from openinterests.ideas.strategies import editor as ed, store
     import tempfile
     from pathlib import Path
     for cmp in ("fast_above", "fast_below"):

@@ -21,11 +21,13 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import recommendations as recs
+from openinterests.ideas import recommendations as recs
 from openinterests.market import capture as cap
-from openinterests.research.momentum_breakout import chart, trade_view, trader
+from openinterests.market import chart
+from openinterests.app import trade_view
+from openinterests.execution import trader
 from openinterests.app import market_page as market, ui
-from openinterests.research.strategies import trade_top
+from openinterests.ideas.strategies import trade_top
 from tests import test_trade_page_conditions_reference as ref
 from tests.test_recommendations_surfaces import rec
 from tests.test_trade_page_signal import H4, NOW

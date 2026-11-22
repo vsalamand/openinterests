@@ -219,8 +219,9 @@ def test_what_the_exchange_would_misread_is_refused_before_any_action(call):
 
 #: THE ORDERS' FIGURES, NO BUILDER (code organisation, step 4: docs/machine/ORG-STEP-4.md): the sizes and prices, the
 #: quotes, the RR at entry, the gestures' checks, a prepared entry's state — moved from `momentum_breakout/`, read by the
-#: trader and the pages as before; importing one wires nothing to the signed trading
-FIGURES = {"sizing", "quotes", "entry_rr", "moves", "prepared"}
+#: trader and the pages as before; importing one wires nothing to the signed trading. Step 5 (docs/machine/ORG-STEP-5.md)
+#: brought the plan's fiche (`record`), its reference fees, the funding before the order and a manual trade's record
+FIGURES = {"sizing", "quotes", "entry_rr", "moves", "prepared", "record", "fees", "funding", "manual"}
 _FIGURES = {f"openinterests.orders.{m}" for m in FIGURES}
 
 
@@ -249,17 +250,17 @@ def test_the_wiring_guard_sees_every_form_of_import():
     for source, module in (("import openinterests.orders.actions as a", "x"),
                            ("from openinterests import (\n    orders as builders,\n)", "x"),
                            ("from openinterests.orders import actions", "x"),
-                           ("from ..orders import actions", "openinterests.research.manual"),
-                           ("from .. import orders", "openinterests.research.manual"),
+                           ("from ..orders import actions", "openinterests.ideas.trade_ideas"),
+                           ("from .. import orders", "openinterests.ideas.trade_ideas"),
                            ("from . import orders", "openinterests.__init__")):
         assert _imports_orders(source, module), source
-    assert not _imports_orders("from openinterests.research import manual", "x")
+    assert not _imports_orders("from openinterests.ideas import trade_ideas", "x")
     # the orders' figures are not the signed trading; a builder beside one still is
     assert not _imports_orders("from openinterests.orders import quotes, sizing", "x")
     assert not _imports_orders("from openinterests.orders.sizing import size_at", "x")
     assert _imports_orders("from openinterests.orders import quotes, relay", "x")
     assert _imports_orders("from . import actions", "openinterests.orders.quotes")
-    assert not _imports_orders("from . import orders", "openinterests.research.__init__")
+    assert not _imports_orders("from . import orders", "openinterests.ideas.__init__")
 
 
 #: WIRED THROUGH ONE DOOR (trading plan, lot L1): the decisions service's routes (`orders.relay`), and the command that
@@ -271,7 +272,7 @@ def test_the_wiring_guard_sees_every_form_of_import():
 #: the simulated load (`scripts/load/serve.py`, mandate §11.3.4): the Mac's Testnet scene behind the bench's guard, its
 #: Hyperliquid the fake on loopback — no key, nothing beyond loopback
 WIRED = {"openinterests.app.web_decide", "scripts.wallet.serve_local",
-         "openinterests.research.machine.l4.service", "openinterests.app.pages",
+         "openinterests.execution.l4.service", "openinterests.app.pages",
          "openinterests.app.portfolio_page", "scripts.machine.signer_server", "scripts.load.serve"}
 
 

@@ -16,7 +16,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.simulation import engine
-from openinterests.research.paper import telegram_text as tt
+from openinterests.simulation import telegram_text as tt
 from openinterests.specialists import families, preview, store
 from openinterests.specialists import value_pullback as VP
 from openinterests.specialists.admin import Admin

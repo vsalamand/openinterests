@@ -15,8 +15,8 @@ import pytest
 
 from openinterests.app import dashboard
 from openinterests.simulation import derive as dv
-from openinterests.research.paper import telegram_text as tt
-from openinterests.research.paper.model import fmt_int, local_time
+from openinterests.simulation import telegram_text as tt
+from openinterests.simulation.model import fmt_int, local_time
 from openinterests.specialists import range_reclaim as RR
 from openinterests.specialists import store
 from openinterests.specialists.admin import Admin

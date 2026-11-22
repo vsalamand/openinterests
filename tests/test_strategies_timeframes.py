@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import indicators as ind
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import momentum, preview
+from openinterests.ideas import indicators as ind
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import momentum, preview
 
 F = json.loads(gzip.open(Path(__file__).parent / "fixtures" / "strategies" / "timeframes.json.gz").read())
 TFS = ("15m", "1h", "4h", "12h", "1D", "1W")

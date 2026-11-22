@@ -20,7 +20,7 @@ from decimal import ROUND_HALF_EVEN, Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import follow as fw
+from openinterests.ideas import follow as fw
 
 S, MIN, H, H4, DAY = 1_000, 60_000, 3_600_000, 14_400_000, 86_400_000
 E = 1_790_899_231_000                     # 2026-10-02 00:00:31.000 UTC, the entry
@@ -316,7 +316,8 @@ def test_a_trade_declared_in_the_plans_own_minute_starts_at_the_plans_entry():
     import copy
     import json
     from pathlib import Path
-    from openinterests.research.momentum_breakout import follow as fo, record as rec
+    from openinterests.ideas import follow as fo
+    from openinterests.orders import record as rec
     f = json.loads((Path(__file__).parent / "fixtures" / "momentum" /
                     "plan_example.json").read_text())
     f["execution"] = {"state": "declared", "suggested": f["execution"]["suggested"],
@@ -334,7 +335,8 @@ def test_a_trade_declared_after_the_plans_entry_starts_at_its_declared_time():
     import copy
     import json
     from pathlib import Path
-    from openinterests.research.momentum_breakout import follow as fo, record as rec
+    from openinterests.ideas import follow as fo
+    from openinterests.orders import record as rec
     f = json.loads((Path(__file__).parent / "fixtures" / "momentum" /
                     "plan_example.json").read_text())
     f["execution"] = {"state": "declared", "suggested": f["execution"]["suggested"],

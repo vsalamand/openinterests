@@ -9,10 +9,10 @@ import copy
 
 import pytest
 
-from openinterests.research.strategies import composition
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import momentum, store
+from openinterests.ideas.strategies import composition
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import momentum, store
 from tests.momentum_register import in_service
 
 NOW = "2026-10-09T15:00:00.000Z"
@@ -50,7 +50,7 @@ def saved(root, ident, mutate=None, *, before=False):
 def test_an_empty_register_puts_nothing_in_service_and_momentum_v6_runs_from_its_line(tmp_path):
     """Timeframe mandate §5, lot 6: the register alone says what is in service — no constant stands for Momentum's
     v6 before any entry; its line, the register's first, puts it in service."""
-    from openinterests.research import activations
+    from openinterests.ideas import activations
     store.seed(tmp_path)
     assert not hasattr(activations, "IN_SERVICE_BEFORE_THE_REGISTER") and not hasattr(store, "IN_SERVICE_BEFORE_THE_REGISTER")
     assert store.running(tmp_path) == {} and store.register(tmp_path) == []

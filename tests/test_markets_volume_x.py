@@ -12,7 +12,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.market import binance
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas.strategies import evaluate as ev
 from openinterests.market import markets_facts as mf
 
 H, DAY = 3_600_000, 86_400_000

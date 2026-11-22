@@ -21,17 +21,18 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.machine.execution import Executor, Journal
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4 import service as S
-from openinterests.research.machine.prelive import REFUSED_PERMISSION
-from openinterests.research.machine.wiring import _CloidSigner, _SignedTransport
-from openinterests.research.momentum_breakout import campaign, network, notify
-from openinterests.research.momentum_breakout import record as rec
+from openinterests.execution.execution import Executor, Journal
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4 import service as S
+from openinterests.execution.prelive import REFUSED_PERMISSION
+from openinterests.execution.wiring import _CloidSigner, _SignedTransport
+from openinterests.execution import campaign, network
+from openinterests.notify import momentum as notify
+from openinterests.orders import record as rec
 from openinterests.account import risk
-from openinterests.research.momentum_breakout import telegram as tg
-from openinterests.research.momentum_breakout import trader as T
-from openinterests.research.paper.model import utc
+from openinterests.notify import momentum_texts as tg
+from openinterests.execution import trader as T
+from openinterests.simulation.model import utc
 from tests.momentum_testnet_double import ACCOUNT, AGENT, Book, Mainnet
 from tests.momentum_v3_example import PID, v3_fiche
 from tests.test_momentum_notify import CHAT, JETON, Scene
@@ -351,7 +352,7 @@ def test_a_second_approval_during_an_active_trade_creates_no_order(tmp_path, sdk
     assert "one trade per market · #1 open on COINA" in out["reponse"]
     #: EVEN A DECISION THAT REACHED THE REGISTRY sends nothing: the trader reads
     #: the account and the journal again before any order.
-    from openinterests.research.machine.l4 import publication as P
+    from openinterests.execution.l4 import publication as P
     tn.sc.service.fermer()                             # the service holds the decisions' lock
     prop = next(l for l in tn.lines("intentions.jsonl") if l.get("event") == "proposée"
                 and other in l["objective"])
@@ -633,7 +634,7 @@ def test_a_triggered_stop_read_after_a_restart_ends_the_trade_once(tmp_path, sdk
 
 # -- each reason to send nothing, alone ---------------------------------------------------
 
-from openinterests.research.momentum_breakout import testnet as TNM
+from openinterests.execution import testnet as TNM
 from openinterests.orders import sizing  # noqa: E402
 
 QUIET = dict(mark="3.45", positions=[], open_orders=[], undetermined=False, in_flight=[],
@@ -728,7 +729,7 @@ def test_the_process_refuses_to_start_without_its_account(tmp_path):
 def test_the_plan_page_shows_what_testnet_did_apart_from_the_mainnet_levels(tmp_path,
                                                                           sdk_types):
     from openinterests.app import pages
-    from openinterests.research.momentum_breakout import testnet
+    from openinterests.execution import testnet
     tn = opened(tmp_path)
     tn.tick("3.17")
     tn.cycle()
@@ -752,7 +753,7 @@ def test_a_confirmation_during_the_detection_s_priority_is_sent_without_waiting(
     minutes); the trader's few Mainnet reads are COUNTED in that budget but
     never wait on it: an order confirmed then leaves at once, and the open
     trades stay managed."""
-    from openinterests.research.momentum_breakout import candles as cd
+    from openinterests.market import candles as cd
 
     def no_sleep(_s):
         raise NoSleep()
@@ -772,7 +773,7 @@ def test_a_confirmation_during_the_detection_s_priority_is_sent_without_waiting(
 
 # -- a reboot of the VPS: the key is gone from /run, the trader stays stopped -----------
 
-from openinterests.research.momentum_breakout import watch as W  # noqa: E402
+from openinterests.execution import watch as W  # noqa: E402
 
 
 def look(tn, said):
@@ -855,7 +856,7 @@ def test_the_card_opens_as_its_4h_chart_and_its_screens_follow_in_its_caption(tm
     """With its picture drawn (`momentum_charts.py` after the detection), the
     card is a photo whose caption is the card; Approve, the confirmation and
     the decision rewrite that caption."""
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     tn = TN(tmp_path)
     tn.notify()
     picture = chart.picture_path(tn.sc.root, PID)

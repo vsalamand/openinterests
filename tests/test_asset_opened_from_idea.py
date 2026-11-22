@@ -15,7 +15,7 @@ import re
 
 from openinterests.account import files as af
 from openinterests.app import asset_page
-from openinterests.research.momentum_breakout import columns, idea_card
+from openinterests.app import columns, idea_card
 from tests.test_asset_idea_list import LIVE, NOW, STRATS, _desk_scene
 from tests.test_ideas_asset import _idea
 from tests.test_markets_columns import BASES, CAP, FACTS
@@ -44,7 +44,7 @@ def test_a_blank_ticket_opened_from_a_short_idea_is_a_short_at_market(tmp_path, 
     #: the same with its ideas asked, as every later view asks it
     assert _side(s.desk.asset_view("AVAX", idea="avax-short", ideas=True)["panel"]) == "short"
     #: nothing saved by a view
-    from openinterests.research import manual
+    from openinterests.orders import manual
     assert manual.draft(s.root, "AVAX") is None
 
 

@@ -4,7 +4,7 @@ reads, no key; outside the campaign's GO footprint since 2026-10-15 (the digest 
 no candle source."""
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import campaign
+from openinterests.execution import campaign
 
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 

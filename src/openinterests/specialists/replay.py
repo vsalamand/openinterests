@@ -4,7 +4,7 @@ A loop, not an engine: the served 1h candles and the Hyperliquid funding are
 read ONCE with the existing market reader; for each chosen version, at each
 of its family's decision hours, the family's `evaluate()` is asked; for each
 setup found while no trade is open (one position at a time, as in the
-product), the product's outcome engine (`research/paper/engine.simulate`)
+product), the product's outcome engine (`simulation/engine.simulate`)
 follows the plan's levels from the setup close.
 
 Assumptions, the same for every version of a pass: the fee rate is DECLARED
@@ -158,7 +158,7 @@ def passes_dir(root, agent_id) -> Path:
 def run_pass(root, agent_id, versions, *, market, now) -> dict:
     """One pass over the chosen versions of one agent, stored once."""
     from . import families, store  # noqa: F401 — lazy: the sandbox copies this module alone
-    from ..research.paper.model import agent_constants
+    from openinterests.simulation.model import agent_constants
     inputs = read_inputs(market, int(now))
     ident = store.agent(root, agent_id)
     module = families.get(ident["family"])
@@ -217,7 +217,7 @@ def explain(trade: dict, inputs: dict) -> dict:
     the size, the exit price for its cause, the fees at the declared rate,
     one funding line per hour held, and the net result — which must equal
     the recorded one to the cent (`matches`)."""
-    from ..research.paper.model import ENTRY_SLIP, RISK_USD, STOP_SLIP, px, size, usd
+    from openinterests.simulation.model import ENTRY_SLIP, RISK_USD, STOP_SLIP, px, size, usd
     side, plan = trade["side"], trade["plan"]
     bougies = {t: (Decimal(o), Decimal(h), Decimal(l), Decimal(c))
                for t, o, h, l, c, _v in inputs["closed"]}

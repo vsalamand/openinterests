@@ -12,8 +12,8 @@ from datetime import datetime, timezone
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import indicators, pivot4h
-from openinterests.research.strategies import divergence as dv
+from openinterests.ideas import indicators, pivot4h
+from openinterests.ideas.strategies import divergence as dv
 
 F = json.loads(gzip.open(Path(__file__).parent / "fixtures" / "strategies" / "divergence.json.gz").read())
 SYMBOL = {"TAO": "TAOUSDT", "AVAX": "AVAXUSDT", "SUI": "SUIUSDT"}
@@ -139,7 +139,7 @@ def test_tao_s_golden_divergence_extends_the_alert_fired_the_day_before():
 def test_the_rsi_series_survives_fourteen_moves_one_way():
     """Found building the Weekly (2026-10-08): fourteen rises first left the average loss an
     int divided into a float, and the next fall mixed float and Decimal — a crash."""
-    from openinterests.research.strategies import divergence as dv
+    from openinterests.ideas.strategies import divergence as dv
     closes = [D(100 + i) for i in range(16)] + [D(110)]
     out = dv.rsi_series(closes)
     assert out[14] == D(100) and out[-1] is not None and isinstance(out[-1], D)

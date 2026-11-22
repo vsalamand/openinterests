@@ -14,10 +14,10 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import decision as D
-from openinterests.research.machine.l4 import recording as REC
-from openinterests.research.machine.l4 import registry as R
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import decision as D
+from openinterests.execution.l4 import recording as REC
+from openinterests.execution.l4 import registry as R
 from tests.l4_verrou import lancer_borne
 
 SECOND = Path(__file__).resolve().parent / "l4_second_writer.py"

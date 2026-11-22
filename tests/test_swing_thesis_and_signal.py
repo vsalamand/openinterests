@@ -3,8 +3,8 @@ of its rule's unit, the engine writes « thesis_checked » for an open trade who
 absence; and the price a recommendation was sent at is noted once, the « since signal » of its trade."""
 from __future__ import annotations
 
-from openinterests.research import recommendations as recs
-from openinterests.research.strategies import engine
+from openinterests.ideas import recommendations as recs
+from openinterests.ideas.strategies import engine
 from tests.test_after_fill_engine import H4, RULE, START, _k, invalid, record, root, watch  # noqa: F401 — the fixture
 
 

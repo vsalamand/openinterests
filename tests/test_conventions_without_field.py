@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import copy
 
-from openinterests.research.strategies import arming
-from openinterests.research.strategies import configuration as cf
+from openinterests.ideas.strategies import arming
+from openinterests.ideas.strategies import configuration as cf
 from tests.test_strategies_arming import CONF, DAY, H, b_doc, daily, hourly, reading
 
 

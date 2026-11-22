@@ -17,8 +17,7 @@ Frozen rules exercised (ROADMAP-V5.2 parties 6, 8):
 """
 import math
 
-from openinterests.research.exp1.engine import (
-    ATR_LEN, FEE_RT, SLIP, STOP_SLIP, resolve_trade)
+from openinterests.simulation.exp1.engine import ATR_LEN, FEE_RT, SLIP, STOP_SLIP, resolve_trade
 
 BAR = dict(o=100.0, h=101.0, l=99.0, c=100.0)
 T0 = 1700000000 - (1700000000 % 14400)  # aligned 4h grid

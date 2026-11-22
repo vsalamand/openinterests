@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import consumable as C
-from openinterests.research.machine.l4 import expiry as EX
-from openinterests.research.machine.l4 import lifecycle as LC
-from openinterests.research.machine.l4 import registry as R
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import consumable as C
+from openinterests.execution.l4 import expiry as EX
+from openinterests.execution.l4 import lifecycle as LC
+from openinterests.execution.l4 import registry as R
 from tests.test_l4_consumable import (NA, QUAND, _chemins, _decider,
                                       _ecrire_intentions, _fiche)
 from tests.test_l4_proposal import _evenements, _proposer

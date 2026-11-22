@@ -57,7 +57,7 @@ _ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 
 def public_info(body: dict, *, pause_s: float = 0.2):
     """One read of Hyperliquid Testnet's public `/info` — paced: the flat check reads every dex."""
-    from openinterests.research.machine.hl_transport import ENDPOINTS
+    from openinterests.execution.hl_transport import ENDPOINTS
     time.sleep(pause_s)
     req = urllib.request.Request(ENDPOINTS[NET] + "/info", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
@@ -127,7 +127,7 @@ def check_flat(address: str, info) -> str:
 #: THE ACCOUNT MODES SERVED, AS `userAbstraction` NAMES THEM: those `orders/relay.py` `free()` reads its free margin in
 #: (unified: the spot USDC; standard: the perps `withdrawable`). Any other — portfolio margin, DEX abstraction, a value
 #: unknown — is refused: an unknown mode is never accepted. The relay's own list (`margin.SERVED_MODES`), never a copy.
-from openinterests.research.momentum_breakout.margin import SERVED_MODES  # noqa: E402
+from openinterests.execution.margin import SERVED_MODES  # noqa: E402
 
 
 def check_mode(address: str, info) -> str:

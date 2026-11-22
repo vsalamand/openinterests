@@ -11,9 +11,9 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import exit_rules as xr
-from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import testnet as tn
+from openinterests.ideas import exit_rules as xr
+from openinterests.ideas import recommendations as recs
+from openinterests.execution import testnet as tn
 from tests import test_recommendations_trader as rtt
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 

@@ -9,7 +9,7 @@ import re
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import history_figures as hf
+from openinterests.app import history_figures as hf
 from openinterests.app import portfolio_page as pf
 from tests.portfolio_figures import given as _given
 

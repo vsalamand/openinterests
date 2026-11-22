@@ -12,11 +12,12 @@ from html import unescape
 
 import pytest
 
-from openinterests.research import ideas
+from openinterests.ideas import trade_ideas as ideas
 from openinterests.market import capture
-from openinterests.research.momentum_breakout import idea_card
+from openinterests.app import idea_card
 from openinterests.app import ui
-from openinterests.research.strategies import ideas_page, store
+from openinterests.ideas.strategies import ideas_page
+from openinterests.ideas.strategies import store
 from openinterests.app import strategy_pages as pages, playbook
 from tests.test_ideas_asset import _idea
 from tests.account_scene import mine

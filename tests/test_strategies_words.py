@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import copy
 
-from openinterests.research.strategies import momentum
-from openinterests.research.strategies import words as w
+from openinterests.ideas.strategies import momentum
+from openinterests.ideas.strategies import words as w
 
 
 def test_v4_reads_as_the_mock_up_s_version_screen():

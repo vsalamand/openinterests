@@ -41,13 +41,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_probe_pilot as PP                                     # noqa: E402
 from exchange_double import ExchangeDouble                        # noqa: E402
-from openinterests.research.machine import identity_check as IC   # noqa: E402
-from openinterests.research.machine import probe as R             # noqa: E402
-from openinterests.research.machine import probe_pilot as PL      # noqa: E402
-from openinterests.research.machine import probe_run as PRUN      # noqa: E402
-from openinterests.research.machine import recovery as REC        # noqa: E402
-from openinterests.research.machine import transcript as T        # noqa: E402
-from openinterests.research.machine.wiring import Wiring          # noqa: E402
+from openinterests.execution import identity_check as IC  # noqa: E402
+from openinterests.execution import probe as R  # noqa: E402
+from openinterests.execution import probe_pilot as PL  # noqa: E402
+from openinterests.execution import probe_run as PRUN  # noqa: E402
+from openinterests.execution import recovery as REC  # noqa: E402
+from openinterests.execution import transcript as T  # noqa: E402
+from openinterests.execution.wiring import Wiring  # noqa: E402
 
 #: Une clé factice, en clair, qui n'ouvre rien. Elle sert à prouver qu'elle
 #: NE SORT PAS — c'est la seule raison de sa présence.

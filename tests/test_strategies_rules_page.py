@@ -33,7 +33,7 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from openinterests.app import builder_page
-from openinterests.research.strategies import document as doc, editor as ed, momentum, store
+from openinterests.ideas.strategies import document as doc, editor as ed, momentum, store
 from tests.test_strategies_builder_page import _serve, converted
 from tests.test_strategies_configuration import crit, route_a
 from tests.test_strategies_edit_page import _dashboard
@@ -561,7 +561,7 @@ def test_a_limit_plan_s_preview_row_says_its_limit_and_the_block_its_refusal(v2_
             ["Stop", "8.9999", ""], ["Target", "15.633", "2 R"], ["Risk-reward", "2.3 R", "at the limit"],
             ["Size", "2.51", "AVAX · at the limit"], ["Loss at the stop", "$4.99", ""],
             ["Execution", "Not executable today", "stop 18.1 % from the limit — the trader's limit is 10 %"]]
-    from openinterests.research.strategies import preview as pv
+    from openinterests.ideas.strategies import preview as pv
     store.record_preview(root, ID, {"at_ms": 0, "on": "v1", "fingerprint": doc.fingerprint(store.load(root, ID, 1)), "coins": ["AVAX"],
                                     "result": {"instruments": [{"coin": "AVAX", "selected": True, "verdicts": [], "plan_rows": rows,
                                                "trade": pv.trade_block(rows, "AVAX"),

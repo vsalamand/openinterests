@@ -11,7 +11,7 @@ from decimal import ROUND_DOWN, Decimal as D
 
 import pytest
 
-from openinterests.research import manual
+from openinterests.orders import manual
 from openinterests.account import profile
 from tests.test_asset_page import Served, browser, scene, text  # noqa: F401 — the browser fixture
 from tests.test_portfolio_trade_block import prepared
@@ -122,7 +122,7 @@ def test_without_a_risk_set_a_size_typed_sizes_the_order(tmp_path, sdk_types):
 def test_the_size_typed_is_kept_through_approve_and_every_later_quote(tmp_path, monkeypatch, sdk_types):
     """Codex adversarial (2026-11-19): Approve kept only the risk, and the confirmation's requote divided it by a new
     distance (25 AVAX became 21.52). The record keeps the size; every quote sizes it, its risk at that limit."""
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     from openinterests.orders import sizing
     s = scene(tmp_path)                                                        # max loss $50, capital $10,000
     s.desk.prepare("AVAX", {"kind": "market", "stop": "10", "target": "12", "size": "25"})

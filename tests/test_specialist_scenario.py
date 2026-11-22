@@ -14,11 +14,11 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4 import service as S
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4 import service as S
 from openinterests.simulation import derive as dv
 from openinterests.market.hl_info import Market
-from openinterests.research.paper.model import utc
+from openinterests.simulation.model import utc
 from openinterests.simulation.pilot import Pilot
 from openinterests.specialists import range_reclaim as RR
 from openinterests.specialists import scenario, store

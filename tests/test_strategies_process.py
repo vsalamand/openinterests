@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import momentum, store
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import momentum, store
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
 from tests.profile_scene import allocated_at as _allocated_at
 
@@ -121,7 +121,7 @@ def avax(coin, interval, start, end, pacer=None):
 
 def test_the_level_picker_reads_the_mandate_s_avax_table_at_noon(root):
     from tests.test_strategies_levels import NOON, TABLE
-    from openinterests.research.strategies import levels as lv
+    from openinterests.ideas.strategies import levels as lv
     run = PROCESS.matrix(root, clock=lambda: NOON / 1000, read=avax)
     out = run({"coin": "AVAX"})
     assert (out["coin"], out["at_ms"], out["names"]) == ("AVAX", NOON, lv.NAMES)
@@ -170,7 +170,7 @@ def test_the_levels_route_answers_behind_the_press_header_only(root):
 
 
 def test_the_account_is_read_by_its_public_address_dated_or_not_at_all(root):
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution import trader
     asked, spent = [], []
 
     class Pacer:

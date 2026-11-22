@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.wiring import _CloidSigner
+from openinterests.execution.wiring import _CloidSigner
 
 pytestmark = pytest.mark.sdk_contract
 
@@ -261,9 +261,8 @@ ENFANT = "0x" + "b7" * 16
 def _port_approuve(reel, *, groupe=False):
     """Le port de l'ordre approuvé sur le VRAI `Exchange`, enveloppé comme
     en production et injecté dans le vrai transport signé."""
-    from openinterests.research.machine.l4.approved_order import (
-        ApprovedOrderPort)
-    from openinterests.research.machine.wiring import _SignedTransport
+    from openinterests.execution.l4.approved_order import ApprovedOrderPort
+    from openinterests.execution.wiring import _SignedTransport
 
     frontiere, envoye, exchange = reel
     transport = _SignedTransport("testnet", account_address=COMPTE,
@@ -287,7 +286,7 @@ def test_a_real_approved_order_signs_its_expiry_then_clears_it(reel, groupe):
     `not_after` 2100 d'une proposition sans durée), le prix de la fiche et
     son type — `Ioc`, ou la limite `Gtc` et son stop groupés ; après
     l'appel, l'objet réel n'en porte plus, ni l'appel suivant."""
-    from openinterests.research.machine.l4.approved_order import SIGNED_REQUEST_WINDOW_MS
+    from openinterests.execution.l4.approved_order import SIGNED_REQUEST_WINDOW_MS
     port, envoye, exchange = _port_approuve(reel, groupe=groupe)
     rendu = port.place({"cloid": CLOID, "coin": COIN, "side": 1,
                         "qty": 0.0079, "reduce_only": False})
@@ -328,7 +327,7 @@ def test_a_real_isolated_leverage_setting_leaves_as_update_leverage_not_cross(re
     """The transport's verb, through the wrapper, on the real `Exchange`: the
     signed action is `updateLeverage`, `isCross` false, the leverage whole,
     the asset resolved by the SDK."""
-    from openinterests.research.machine.hl_transport import HyperliquidTransport
+    from openinterests.execution.hl_transport import HyperliquidTransport
 
     frontiere, envoye, _ = reel
     tx = HyperliquidTransport("testnet", account_address=COMPTE, signer=frontiere)

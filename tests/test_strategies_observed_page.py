@@ -11,10 +11,10 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from openinterests.research import observed as obs
+from openinterests.ideas import observed as obs
 from openinterests.app import builder_page, strategy_pages as pages
-from openinterests.research.strategies import store
-from openinterests.research.strategies import editor as ed
+from openinterests.ideas.strategies import store
+from openinterests.ideas.strategies import editor as ed
 from tests.test_strategies_activation import NOW, saved
 from tests.test_strategies_edit_page import _dashboard
 

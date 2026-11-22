@@ -145,7 +145,7 @@ class SeedWriter:
     pilot's own `run` then appends through production's writer, which folds the whole chain again."""
 
     def __init__(self, writer):
-        from openinterests.research.machine.l4 import registry
+        from openinterests.execution.l4 import registry
         self._registry, self._writer = registry, writer
         state = registry.fold(writer.path)
         if state["verdict"] not in (registry.INTACT, registry.ABSENT):

@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import ideas
-from openinterests.research.momentum_breakout import campaign
-from openinterests.research.strategies import composer, document as doc, engine, evaluate as ev
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.execution import campaign
+from openinterests.ideas.strategies import composer, document as doc, engine, evaluate as ev
 from openinterests.market import markets_facts as mf
-from openinterests.research.strategies import starting, store
+from openinterests.ideas.strategies import starting, store
 
 H, H4 = 3_600_000, 4 * 3_600_000
 C = 1_762_948_800_000                                  # a 4h close, 12:00 UTC
@@ -228,7 +228,7 @@ def test_no_module_of_the_order_path_imports_the_ideas_or_names_their_folder():
     import ast
     package = Path(campaign.__file__).resolve().parents[2]
     closure = campaign.order_path_closure()
-    assert "research/strategies/engine.py" in closure and "research/ideas.py" not in closure
+    assert "ideas/strategies/engine.py" in closure and "ideas/trade_ideas.py" not in closure
     naming = []
     for m in closure:
         for node in ast.walk(ast.parse((package / m).read_text(encoding="utf-8"))):
@@ -264,7 +264,7 @@ def test_the_former_builder_never_opens_a_simple_strategy_and_its_pages_stay(tmp
     """A simple strategy opens in the Builder of its four parts (lot F) — never the former one, which refuses it with
     its reason; every page of before is unchanged but the Playbook and Notifications, which now list it."""
     from openinterests.app import ui
-    from openinterests.research.strategies import editor
+    from openinterests.ideas.strategies import editor
     from openinterests.app import notifications_page, strategy_pages as pages
     monkeypatch.setenv("OI_NETWORK", "testnet")
     empty, full = tmp_path / "empty", tmp_path / "full"

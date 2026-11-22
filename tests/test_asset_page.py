@@ -15,11 +15,11 @@ from urllib.parse import urlparse
 
 import pytest
 
-from openinterests.research import manual
+from openinterests.orders import manual
 from openinterests.market import capture
-from openinterests.research.momentum_breakout import chart
+from openinterests.market import chart
 from openinterests.app import ui
-from openinterests.research.momentum_breakout.chart import H4_MS
+from openinterests.market.chart import H4_MS
 from tests.manual_scene import Manual
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -47,7 +47,7 @@ def test_any_market_of_the_capture_has_its_page_and_no_other(tmp_path, sdk_types
 
 
 def test_the_origin_column_on_the_left_its_row_marked(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     s = scene(tmp_path)
     #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): a profile that kept nothing opens on Overview, Price % first
     #: (Vincent, 2026-11-21: Explore one gesture away)
@@ -143,7 +143,7 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     stale = panel()
     assert "63.5" not in text(stale) and "hourly data to" not in text(stale) and "Updated" in text(stale)
     #: MARKETS' TIMEFRAME OPENS IT, never written by it
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     columns.save_scope(s.root, {"tf": "4h", "types": [], "where": []}, at_ms=s.now_ms())
     assert '<div class="clist dlist" data-period="4h">' in panel()
 
@@ -192,7 +192,7 @@ class Served:
                         page = desk.asset_page(m.group(1), q.get("from"), q.get("trade"), q.get("idea"), q.get("closed"))
                     return self._send(200, page, "text/html")
                 if u.path == "/api/markets/columns":                 # the setting kept, as the desk's route
-                    from openinterests.research.momentum_breakout import columns as _cl
+                    from openinterests.app import columns as _cl
                     return self._send(200, {"ok": True, **_cl.load(s.root)})
                 if u.path == "/api/asset/pane":
                     q = dict(x.split("=") for x in u.query.split("&") if x)
@@ -480,7 +480,7 @@ def test_data_says_not_available_when_a_read_fails_or_its_windows_differ(tmp_pat
 
 def columns_kept(s) -> bool:
     """Markets' setting as a profile that never saved one has it: the band wrote nothing."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     return "scope_v" not in columns.load(s.root) and "views_v" not in columns.load(s.root)
 
 
@@ -602,7 +602,7 @@ def test_a_position_its_block_and_a_stop_moved_in_place(tmp_path, sdk_types, bro
 def _moves_written(s, more_than=0, wait_s=5.0):
     """The position's requests, once the page's press has written more than `more_than`."""
     import time
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     lines = []
     for _ in range(max(1, int(wait_s * 20))):
         lines = registry.read(s.desk._moves_path()).get("lines") or []
@@ -776,7 +776,7 @@ def test_the_assisted_prices_on_the_chart_s_unit_from_the_order_s_network(tmp_pa
     """LOT 2b: the strategy editor's process (`manual_assist`, never the order path) reads the candles of the network
     the order goes to; a level chosen sets its price and keeps its origin for the menu; Entry and Target stay where
     they were."""
-    from openinterests.research.strategies import manual_assist
+    from openinterests.ideas.strategies import manual_assist
     s = scene(tmp_path)
     H4 = 14_400_000
     t0 = s.now_ms() // H4 * H4 - 300 * H4
@@ -884,9 +884,9 @@ def test_a_preparation_or_a_manual_trade_awaiting_confirm_is_never_tagged(tmp_pa
 def kept_closed(s, *, risk="250", net_usd=None, r_net=None) -> int:
     """THE SCENE'S CLOSED TRADE AS PORTFOLIO KEEPS IT (D2, 2026-11-13): the account's fills — 250 AVAX bought at
     10.2, sold at 11.99 — and the minute's render's match of the app's record; its close instant."""
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     from openinterests.account import history as account_history
-    from openinterests.research.momentum_breakout import network, trader
+    from openinterests.execution import network, trader
     from openinterests.app import trades
     line = next(l for l in registry.read(trader.paths(s.root)["trades"])["lines"] if l.get("event") == "closed")
     at = int(line["at_ms"])
@@ -904,8 +904,8 @@ def kept_closed(s, *, risk="250", net_usd=None, r_net=None) -> int:
 
 
 def registry_ident(s) -> str:
-    from openinterests.research.machine.l4 import registry
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution.l4 import registry
+    from openinterests.execution import trader
     return next(l["intention_id"] for l in registry.read(trader.paths(s.root)["trades"])["lines"] if l.get("event") == "closed")
 
 
@@ -945,7 +945,7 @@ def _venue(s, low=9, moving=False):
 
 
 def _moves(s):
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     return registry.read(s.desk._moves_path())["lines"]
 
 
@@ -983,7 +983,7 @@ def test_close_chooses_its_part_first_and_a_part_is_the_existing_reduce(tmp_path
 def test_move_stop_offers_a_typed_price_or_an_assisted_level_with_its_at_the_stop(tmp_path, sdk_types, browser):
     """Objection 6 (UX-M1 t6): Move stop's first step — a price typed, or a level of the chart's unit from the price
     now, at its level (R7), each with its At the stop for this position; the wrong side folded under its reason."""
-    from openinterests.research.strategies import manual_assist
+    from openinterests.ideas.strategies import manual_assist
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
@@ -1023,8 +1023,8 @@ def test_an_assisted_price_taken_never_moves_and_its_side_is_checked_at_each_clo
     keeps its origin and ITS PRICE — never recomputed at its unit's closes, though its level moved —; at each close of
     its unit its side is checked (Approve and Confirm wait for that check, as before); the order carries the price
     taken."""
-    from openinterests.research import manual
-    from openinterests.research.strategies import manual_assist
+    from openinterests.orders import manual
+    from openinterests.ideas.strategies import manual_assist
     H4 = 14_400_000
     s = scene(tmp_path, mark="11.2")                                 # the price above its EMAs: they are admissible
     s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
@@ -1058,8 +1058,8 @@ def test_an_assisted_price_taken_never_moves_and_its_side_is_checked_at_each_clo
 def test_the_page_checks_an_assisted_price_older_than_its_close_and_keeps_it(tmp_path, sdk_types, browser):
     """R2 in the browser: the Entry taken in its window (a level touched, then Confirm, R5, R10) keeps its option; the
     page read after its unit's next close checks it on that unit — its price kept, its check's close written."""
-    from openinterests.research import manual
-    from openinterests.research.strategies import manual_assist
+    from openinterests.orders import manual
+    from openinterests.ideas.strategies import manual_assist
     H4 = 14_400_000
     s = scene(tmp_path, mark="11.2")
     s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
@@ -1099,8 +1099,8 @@ def test_an_assisted_price_on_the_wrong_side_at_the_next_close_keeps_its_choice_
     """Independent review of UX-M2, point 1, under R2: an Entry chosen in its window that sits on the wrong side of the
     price at its unit's next close keeps its choice and its price, and says why — never turned into a typed price:
     Approve waits until it serves again, or the trader types a price or chooses another level."""
-    from openinterests.research import manual
-    from openinterests.research.strategies import manual_assist
+    from openinterests.orders import manual
+    from openinterests.ideas.strategies import manual_assist
     H4 = 14_400_000
     s = scene(tmp_path, mark="11.2")
     s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
@@ -1134,7 +1134,7 @@ def test_an_assisted_price_on_the_wrong_side_at_the_next_close_keeps_its_choice_
 
 def test_a_price_typed_over_an_unusable_choice_is_the_trader_s_explicit_choice(tmp_path, sdk_types):
     """Point 1: the typed price stays possible — chosen explicitly, it replaces the option and its why."""
-    from openinterests.research import manual
+    from openinterests.orders import manual
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12",
                             "entry_from": "EMA 50 · 4H", "entry_opt": {"name": "EMA 50 · 4H", "unit": "4h",
@@ -1153,8 +1153,8 @@ def test_the_page_says_why_an_assisted_price_is_unusable_and_does_not_type_it(tm
     """Point 1 in the browser, under R2: read after a close where the price fell under the Entry taken, the page keeps
     the choice, says why, keeps Place order closed — and does not write again and again."""
     from datetime import datetime, timezone
-    from openinterests.research import manual
-    from openinterests.research.strategies import manual_assist
+    from openinterests.orders import manual
+    from openinterests.ideas.strategies import manual_assist
     H4 = 14_400_000
     s = scene(tmp_path, mark="11.2")
     s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
@@ -1309,7 +1309,7 @@ def test_an_anomaly_shows_while_it_holds_in_its_own_words(tmp_path, sdk_types, m
     page naming the trade and the network already, the alert's own words."""
     import json as _json
     from openinterests.app import market_page as market
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution import trader
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
@@ -1400,6 +1400,6 @@ def test_the_browser_judges_the_spot_floor_on_the_volume_as_it_shows_it(tmp_path
     p.goto(srv.url())
     got = p.evaluate("[oiSpot.money(999949), oiSpot.money(999950), oiSpot.money(2412345), oiSpot.msig(999950)]")
     assert got == [999900, 1000000, 2400000, "+$1.0M"]
-    from openinterests.research.momentum_breakout import readings as rd
+    from openinterests.market import readings as rd
     assert got[0] < rd.spot_floor() <= got[1]
     srv.server.shutdown()

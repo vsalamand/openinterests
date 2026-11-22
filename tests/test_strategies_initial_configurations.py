@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.strategies import after_fill, registry, roles, store
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas.strategies import after_fill, registry, roles, store
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import evaluate as ev
 from tests.test_strategies_timeframes import reading as recorded
 
 CONFIGS = Path(__file__).resolve().parents[1] / "docs" / "strategies" / "configs"

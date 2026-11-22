@@ -33,8 +33,8 @@ from __future__ import annotations
 import secrets
 from decimal import ROUND_FLOOR, Decimal as D
 
-from openinterests.research.machine.execution import ACCEPTED, REJECTED
-from openinterests.research.machine.hl_transport import SLIPPAGE
+from openinterests.execution.execution import ACCEPTED, REJECTED
+from openinterests.execution.hl_transport import SLIPPAGE
 
 from . import actions as A
 
@@ -366,7 +366,7 @@ def action(seq: dict, f: dict, *, expires_after: int) -> tuple:
         return A.cancel(a, (_rest(seq, f) or leftover(seq, f))[0], expires_after=expires_after), seq
     #: A CLOSE, ON THE POSITION READ NOW (`execution.close_position`): its size and side from that read only, its limit
     #: the trader's bound past the mid (`intention.representable_price`, rounded inside the bound); A REDUCE, its part
-    from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+    from openinterests.execution.l4.intention import BUY, SELL, representable_price
     held = f["position"]
     px = representable_price(float(f["mark"]), side=BUY if held < 0 else SELL, sz_decimals=f["szd"],
                              ecart=D(str(SLIPPAGE))) if f.get("mark") else None

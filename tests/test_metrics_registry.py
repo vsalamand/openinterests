@@ -7,8 +7,8 @@ import copy
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns
-from openinterests.research.momentum_breakout import metrics as reg
+from openinterests.app import columns
+from openinterests.market import metrics as reg
 
 
 def test_the_registry_holds_every_metric_with_a_complete_sheet_in_one_family():

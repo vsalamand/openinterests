@@ -12,7 +12,7 @@ import re
 import pytest
 
 from openinterests.market import capture
-from openinterests.research.momentum_breakout import columns
+from openinterests.app import columns
 from openinterests.app import ui
 from openinterests.app import strategy_pages as spages
 from tests.test_asset_page import browser  # noqa: F401

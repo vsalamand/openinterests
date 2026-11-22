@@ -11,7 +11,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 
 
 def _ask(s, plan_id, request="r1", **change):
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     from openinterests.orders import moves as mv
     f = s.desk._plan(plan_id)
     registry.Writer(s.desk._moves_path()).append({
@@ -29,7 +29,7 @@ def _log(s, event):
 
 
 def test_a_stop_changed_modifies_the_limit_and_its_stop_together_at_the_profile_s_size(tmp_path, sdk_types):
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     s = scene(tmp_path)
     plan_id = _confirmed(s)
     before = _book(s)
@@ -51,8 +51,8 @@ def test_a_stop_changed_modifies_the_limit_and_its_stop_together_at_the_profile_
 
 def _record(s, plan_id):
     import json
-    from openinterests.research import recommendations as recs
-    from openinterests.research.recommendations_telegram import rec_id_of
+    from openinterests.ideas import recommendations as recs
+    from openinterests.notify.recommendations import rec_id_of
     f = s.desk._plan(plan_id)
     rid = plan_id
     r = json.loads(recs.path_of(s.root, rid).read_text())

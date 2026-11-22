@@ -17,8 +17,8 @@ from pathlib import Path
 import pytest
 from decimal import Decimal
 
-from openinterests.research.momentum_breakout import record as rec
-from openinterests.research.momentum_breakout import telegram as tg
+from openinterests.orders import record as rec
+from openinterests.notify import momentum_texts as tg
 from tests.profile_scene import budgeted
 
 EXAMPLE = json.loads((Path(__file__).parent / "fixtures" / "momentum" /

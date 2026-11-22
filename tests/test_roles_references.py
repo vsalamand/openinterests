@@ -9,7 +9,7 @@ from __future__ import annotations
 import copy
 import json
 
-from openinterests.research.strategies import trade_top
+from openinterests.ideas.strategies import trade_top
 from tests import test_trade_page_conditions_reference as ref
 from tests.test_parcours_common import pinned
 from tests.test_recommendations_telegram import ETH, SOL, Scene

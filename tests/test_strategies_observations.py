@@ -14,9 +14,10 @@ from pathlib import Path
 import pytest
 
 from openinterests.account import request as R
-from openinterests.research import activations, ideas
+from openinterests.ideas import activations, trade_ideas as ideas
 from openinterests.account import files as af
-from openinterests.research.strategies import library, momentum, starting, store
+from openinterests.ideas.strategies import library
+from openinterests.ideas.strategies import momentum, starting, store
 from tests.momentum_register import in_service
 
 A, B = "0x" + "a1" * 20, "0x" + "b7" * 20
@@ -48,7 +49,7 @@ def _register(root) -> bytes:
 
 def test_every_act_of_another_account_leaves_the_register_byte_for_byte(root):
     before = _register(root)
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     (root / ideas.DIR).mkdir(parents=True, exist_ok=True)
     (root / ideas.DIR / ideas.PRODUCED).write_text("[]")         # the ledger begun before this account's acts
     with af.serving(B):
@@ -110,7 +111,7 @@ def test_a_line_naming_the_operator_s_or_none_is_never_judged(root):
 def test_a_line_the_register_holds_for_another_account_stays_removable(root):
     """A register line from before, naming a strategy now another account's (a hand-edited identity — no code wrote
     another owner before lot 1): its owner can still take it out; a removal never puts anything in service."""
-    from openinterests.research.strategies import editor as ed
+    from openinterests.ideas.strategies import editor as ed
     p = Path(root) / activations.PATH
     p.write_text(p.read_text() + json.dumps({"strategy": "b-simple", "version": 1, "event": "observe"}) + "\n")
     with af.serving(B):
@@ -127,7 +128,7 @@ def test_a_line_the_register_holds_for_another_account_stays_removable(root):
 def test_an_account_s_unreadable_version_never_stops_the_judges_nor_reaches_the_engine(root):
     """Codex adversarial review of 07ba8e90: one account's version unreadable is skipped by the ideas' judge, never the
     pass; the engine whose plans go to the order circuit reads the register's observations alone."""
-    from openinterests.research.strategies import editor as ed, engine
+    from openinterests.ideas.strategies import editor as ed, engine
     with af.serving(B):
         store.observe(root, "b-simple", now=NOW)
         ed.Editor(root).create("b-comp", "B composed")
@@ -145,7 +146,7 @@ def test_an_account_s_active_strategy_gives_ideas_and_they_leave_with_its_archiv
     """Plan A6, lot 4: another account's active strategy is judged for everybody (`summaries`, every page's ideas);
     archived, its ideas leave with it — an ended one too: out of Ideas' « Ended », its card « Idea not found »."""
     from openinterests.app import pages
-    from openinterests.research.strategies import ideas_page
+    from openinterests.ideas.strategies import ideas_page
     from tests.test_ideas_judge import C, _doc, _reading, _spot_bid
     with af.serving(B):
         store.observe(root, "b-simple", now=NOW)

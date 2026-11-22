@@ -26,35 +26,35 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
-from openinterests.research.strategies import document as sdoc  # noqa: E402
-from openinterests.research.strategies import editor as ed  # noqa: E402
-from openinterests.research.strategies import preview as pv  # noqa: E402
-from openinterests.research.strategies import store  # noqa: E402
+from openinterests.market import candles as cd  # noqa: E402
+from openinterests.ideas.strategies import document as sdoc  # noqa: E402
+from openinterests.ideas.strategies import editor as ed  # noqa: E402
+from openinterests.ideas.strategies import preview as pv  # noqa: E402
+from openinterests.ideas.strategies import store  # noqa: E402
 
 
 def _said() -> str:
     """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
     plan, M1)."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.label(network.current())
 
 
 def _shown() -> "str | None":
     """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.shown()
 
 
 def _where() -> str:
     """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.where()
 
 
 def _pre() -> str:
     """« Testnet » before a noun on Testnet, nothing on Mainnet."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.prefix()
 
 log = logging.getLogger("strategy-editor")
@@ -63,7 +63,7 @@ log = logging.getLogger("strategy-editor")
 def _testnet(body: dict) -> dict:
     """The circuit's network's public `info`, through THE ONE READER and its kept connections (2026-11-04: a proposed
     prices' opening paid a new TLS connection each time)."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.reader(timeout=5)(body)
 
 
@@ -96,7 +96,7 @@ def account(root, *, pacer=None, post=_testnet, clock=time.time) -> "dict | None
     read; None when unread, and then no size is guessed."""
     import json
     from decimal import Decimal
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution import trader
     try:
         address = json.loads(trader.paths(root)["state"].read_text()).get("account")
     except (OSError, ValueError):
@@ -171,11 +171,11 @@ def checker(root, *, clock=time.time, check=None):
     """THE BUILDER'S CHECK OF A SIMPLE STRATEGY, FOR ANY ACCOUNT (plan A6, lot 9): on the data the facts pass keeps —
     nothing read from the network, nothing saved, nothing switched on —; never refused for another Check (Vincent,
     2026-11-18: the « one at a time » lock dropped, the Check a filter over the pass's table, #1411)."""
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     run = check or (lambda body, now_ms: ideas.check(root, body, now_ms=now_ms))
 
     def go(body: dict) -> dict:
-        from openinterests.research.momentum_breakout import idea_list
+        from openinterests.app import idea_list
         #: A STRATEGY IT MAY NOT READ IS NONE (plan A6, lot 9; Codex adversarial review of the opening): another's
         #: archived or never-saved id lends no production, answered as an id that does not exist
         if body.get("id") is not None and body.get("id") not in idea_list.allowed(root):
@@ -186,7 +186,7 @@ def checker(root, *, clock=time.time, check=None):
 
 def matrix(root, *, clock=time.time, pacer=None, read=cd.read):
     """The key-level matrix of one contract now (mandate §5.2), for the level picker."""
-    from openinterests.research.strategies import levels as lv
+    from openinterests.ideas.strategies import levels as lv
 
     def run(body: dict) -> dict:
         coin = str(body.get("coin") or "")
@@ -218,7 +218,7 @@ def main(argv=None) -> int:
     #: THE STORE IS NEVER SEEDED IN SERVICE (timeframe mandate §5, lot 6): Momentum's v1–v6 are in it already
     log.info("strategy store at %s", root / store.ROOT_NAME)
     pacer = cd.pacer_for(root, "strategy-editor")
-    from openinterests.research.strategies import manual_assist
+    from openinterests.ideas.strategies import manual_assist
     api = ed.handler(ed.Editor(root), preview=previewer(root, pacer=pacer), levels=matrix(root, pacer=pacer),
                      assisted=profiled(manual_assist.assisted(root, post=_testnet, pacer=pacer)),
                      #: THE BUILDER'S CHECK OF A SIMPLE STRATEGY (D4, 2026-11-13): its Conditions → Trigger now, and the

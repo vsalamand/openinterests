@@ -6,15 +6,15 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.machine.l4 import registry
-from openinterests.research.strategies import engine, store
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
+from openinterests.execution.l4 import registry
+from openinterests.ideas.strategies import engine, store
 
 
 def short_exchange(T):
     """The Short mirror scene (`tests/test_strategies_preview_order`): its Daily A′–B′–C′, close 9.6, C′ 11.0."""
-    from openinterests.research.momentum_breakout import candles as cd
+    from openinterests.market import candles as cd
     from tests.test_strategies_arming import hourly
     from tests.test_strategies_preview_order import _short_daily
 
@@ -108,7 +108,7 @@ class OnTheDouble:
 
     # -- a wait: proposed, its figures shown then confirmed, approved — the service's own paths ---------------------
     def authorise_wait(self):
-        from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
+        from openinterests.execution.l4.approval_click import DECISION_APPROUVEE
         from openinterests.orders import quotes
         from tests.test_momentum_testnet_trader import ACCOUNT
         sc, w = self.tn.sc, self.wait()

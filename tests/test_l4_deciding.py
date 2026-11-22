@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine import execution
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import approval_click as AC
-from openinterests.research.machine.l4 import deciding as DEC
-from openinterests.research.machine.l4 import publication as P
-from openinterests.research.machine.l4 import registry as R
+from openinterests.execution import execution
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import approval_click as AC
+from openinterests.execution.l4 import deciding as DEC
+from openinterests.execution.l4 import publication as P
+from openinterests.execution.l4 import registry as R
 from tests.l4_fs_double import LEVE, FsyncDouble
 from tests.test_l4_publication import QUAND, REFERENCE, _journal, _publiees
 

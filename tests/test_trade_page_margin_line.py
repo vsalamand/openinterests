@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import margin as mg
+from openinterests.execution import margin as mg
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 

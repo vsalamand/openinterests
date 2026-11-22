@@ -12,10 +12,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4 import service as S
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4 import service as S
 from openinterests.market.hl_info import Market
-from openinterests.research.paper.model import HOUR_S, utc
+from openinterests.simulation.model import HOUR_S, utc
 from openinterests.simulation.pilot import Pilot
 from tests.l4_telegram_double import TelegramDouble
 

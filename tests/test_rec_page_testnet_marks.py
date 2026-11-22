@@ -19,7 +19,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import follow
+from openinterests.ideas import follow
 from openinterests.app import pages as mpages, ui, web
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -52,7 +52,7 @@ def _production(tmp_path, monkeypatch):
 def _render(s, fiches, reads):
     """The minute's render, as `scripts/machine/paper.py` builds it."""
     from scripts.machine import paper
-    from openinterests.research.strategies import trade_top
+    from openinterests.ideas.strategies import trade_top
     live = paper.momentum_live(fiches, now_ms=s.tn.sc.t * 1000)
     files = mpages.render_live(live["root"], live["fiches"], rendered_ms=s.tn.sc.t * 1000, marks=live["marks"],
                                top=trade_top.tops)
@@ -79,7 +79,7 @@ def test_the_render_reads_testnet_s_marks_for_an_open_recommendation_once(tmp_pa
 def test_unread_marks_never_write_not_listed_into_the_page(tmp_path, sdk_types, monkeypatch):
     """Even when Testnet's marks could not be read (`{}`), the page leaves the listing to the desk."""
     s, fiches, _reads = _production(tmp_path, monkeypatch)
-    from openinterests.research.strategies import trade_top
+    from openinterests.ideas.strategies import trade_top
     files = mpages.render_live(s.tn.sc.root, fiches, rendered_ms=s.tn.sc.t * 1000, marks={}, top=trade_top.tops)
     for which in ("momentum", "other"):
         assert _block(_page_of(s, files, s.recs[which])) == ""
@@ -94,7 +94,7 @@ def test_nothing_that_needs_them_reads_no_marks(tmp_path):
 
 
 def test_an_open_recommendation_not_yet_proposed_needs_the_marks(tmp_path):
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     from tests.test_parcours_common import a_rec
     root = tmp_path / "momentum"
     (root / recs.DIR).mkdir(parents=True)
@@ -105,7 +105,7 @@ def test_an_open_recommendation_not_yet_proposed_needs_the_marks(tmp_path):
 
 
 def test_an_attempt_in_flight_needs_the_marks(tmp_path):
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     root, approval = tmp_path / "momentum", tmp_path / "approval"
     root.mkdir()
     approval.mkdir()
@@ -120,7 +120,7 @@ def test_an_attempt_in_flight_needs_the_marks(tmp_path):
 
 
 def test_an_unreadable_need_reads_the_marks(tmp_path, monkeypatch):
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
 
     def broken(*_a, **_k):
         raise OSError("unreadable")
@@ -129,7 +129,7 @@ def test_an_unreadable_need_reads_the_marks(tmp_path, monkeypatch):
 
 
 def test_the_page_s_own_block_is_only_what_no_read_can_change():
-    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.app import trade_view
     xyz = {"instrument": "xyz:SPCX", "signal_expires_at": "2026-10-16T00:00:00Z", "rec_signal": None}
     main = dict(xyz, instrument="PYTH")
     assert trade_view.own_block(xyz, top={}) == "not listed on Testnet"    # a builder's market: legitimate

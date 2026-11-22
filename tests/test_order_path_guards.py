@@ -13,7 +13,7 @@ from decimal import Decimal as D
 
 from openinterests.account import profile
 from openinterests.orders import quotes
-from openinterests.research.momentum_breakout import trader as T
+from openinterests.execution import trader as T
 from tests.momentum_testnet_double import NO_MATCH, _error
 from tests.test_momentum_testnet_trader import TN, opened
 from tests.test_recommendations_trader import RecTN

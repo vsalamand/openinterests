@@ -7,7 +7,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.machine.l4 import registry
+from openinterests.execution.l4 import registry
 from openinterests.orders import moves as mv
 from tests.momentum_v3_example import PID
 from tests.test_momentum_testnet_trader import opened

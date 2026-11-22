@@ -5,10 +5,10 @@ page and its sealed sheet say no « Valid until » and no « left »; the trader
 version saved before keeps its validity, said as before (§ 4)."""
 from __future__ import annotations
 
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.momentum_breakout import trade_view
-from openinterests.research.strategies import engine
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
+from openinterests.app import trade_view
+from openinterests.ideas.strategies import engine
 from tests.test_contract_ends import contract
 from tests.test_strategies_arming import BREAK, CONF
 from tests.test_strategies_hourly_engine import pass_at, put_in_service, root  # noqa: F401 - fixture

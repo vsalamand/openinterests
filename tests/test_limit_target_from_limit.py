@@ -12,11 +12,11 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.momentum_breakout import telegram
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
+from openinterests.notify import momentum_texts as telegram
 from openinterests.app import ui
-from openinterests.research.strategies import composer, engine, store
+from openinterests.ideas.strategies import composer, engine, store
 from tests.test_strategies_arming import BREAK, CONF, b_doc
 from tests.test_strategies_hourly_engine import pass_at, put_in_service, root  # noqa: F401 - fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture

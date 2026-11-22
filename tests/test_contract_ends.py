@@ -9,10 +9,10 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.strategies import configuration as cf
-from openinterests.research.strategies import engine
+from openinterests.ideas import recommendations as recs
+from openinterests.notify import recommendations as rt
+from openinterests.ideas.strategies import configuration as cf
+from openinterests.ideas.strategies import engine
 from tests.test_strategies_arming import BREAK, CONF, H, b_doc
 from tests.test_strategies_hourly_engine import pass_at, put_in_service, root  # noqa: F401 - fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
@@ -54,7 +54,7 @@ def test_a_version_before_records_no_contract(root):
 
 
 def test_a_divergence_setup_fails_beyond_its_second_pivot():
-    from openinterests.research.strategies import evaluate as ev
+    from openinterests.ideas.strategies import evaluate as ev
     rec = {"direction": "long", "trigger": {"pivots_timeframe": "Daily",
                                             "pivots": [{"price": "3.1"}, {"price": "3.05"}]}}
     d = contract()
@@ -273,7 +273,7 @@ def test_a_proposal_withdrawn_leaves_the_markets_list(js):
 def test_the_engine_withdrawal_past_the_stop_cancels_the_order_resting_in_its_words(js):
     """#1131 through to the order (independent review of the closure): the engine's pass writes the withdrawal, the
     trader then cancels the limit still resting, in the engine's words, and a new Approve is refused."""
-    from openinterests.research.momentum_breakout.record import ms
+    from openinterests.orders.record import ms
     rid = _rested(js)
     issued = ms(json.loads(recs.path_of(js.sc.root, rid).read_text())["close"])
     hours = [{"t": issued + i * H, "o": "3.4", "h": "3.5", "l": lo, "c": "3.4"} for i, lo in enumerate(("3.3", "3.17"))]

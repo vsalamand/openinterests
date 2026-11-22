@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import wallet
+from openinterests.app import wallet
 from tests.account_signin_table import TableSignIn
 from tests.fake_wallet import FAKE_WALLET_JS
 from tests.test_asset_page import browser  # noqa: F401

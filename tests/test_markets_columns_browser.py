@@ -13,7 +13,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns
+from openinterests.app import columns
 from openinterests.app import ui
 from tests.test_markets_columns import BASES, CAP, FACTS
 

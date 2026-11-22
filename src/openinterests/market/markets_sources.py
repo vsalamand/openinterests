@@ -20,7 +20,7 @@ from openinterests.data.adapters import binance as bn
 from openinterests.data.adapters import coinbase as cb
 
 from . import binance as usdm
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas.strategies import evaluate as ev
 
 H = 3_600_000
 STEP = {"1h": H, "4h": 4 * H, "1d": 24 * H}
@@ -34,7 +34,7 @@ GIVES = {
 OI_WINDOWS = {"1h": 1, "4h": 4, "24h": 24, "7d": 168}
 #: HOW MANY CANDLES EACH UNIT IS READ FOR: the judge's own minimum (`indicators.MIN_CANDLES`) on every unit, as the
 #: engine's reads — a 30-day change on Daily candles, a 24h volume change on 1h ones
-from openinterests.research.momentum_breakout.indicators import MIN_CANDLES  # noqa: E402
+from openinterests.ideas.indicators import MIN_CANDLES  # noqa: E402
 #: the 1h over two weeks and some: a 7d volume change compares two (D5, lot L3) — one request, under Binance's 1 500
 DEPTH = {"1h": 2 * 168 + 5, "4h": MIN_CANDLES + 5, "1d": MIN_CANDLES + 5}
 

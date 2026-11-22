@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal, client_id
-from openinterests.research.machine.l4 import approved_order as AO
+from openinterests.execution.execution import ExecutionRefusal, client_id
+from openinterests.execution.l4 import approved_order as AO
 from tests.l4_signer_double import StrictSigner, transport
 from tests.test_l4_approved_order import (CLOID, COIN, FRONTIERE, ID, NA_MS, OUVERTURE, PRIX, QUANTITE, STRATEGIE,
                                           _accord, _fiche_ordre, _runner)

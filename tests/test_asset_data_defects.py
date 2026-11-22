@@ -14,7 +14,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.market import capture
-from openinterests.research.momentum_breakout import columns
+from openinterests.app import columns
 from tests.test_asset_page import browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -57,7 +57,7 @@ def test_the_desk_serves_testnet_s_previous_day_prices_from_its_display_read_onl
     assert svc.display_prev_day() is None                          # nothing read yet: none, and no read made for it
     s.desk.asset_page("avax")
     assert svc.display_prev_day() == {"AVAX": "10"}
-    from openinterests.research.machine.l4 import service as l4
+    from openinterests.execution.l4 import service as l4
     s.tn.sc.t += l4.TESTNET_FRESH_MS / 1000 + 1                   # too old for the page, as its mids (#1467: 15 s)
     assert svc.display_prev_day() is None
 
@@ -94,7 +94,7 @@ def test_the_asset_page_s_markets_column_carries_mainnet_s_prices_beside_mainnet
 
 def test_markets_on_testnet_names_its_mainnet_prices_never_on_mainnet(monkeypatch):
     """The same rows on Markets, the same foot; on Mainnet one network: nothing named."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     f = {"type": "Crypto", "mark": D(1), "price_change": {"24h": D("2")}, "volume": D(5), "oi": D(1), "funding": None}
     spec = {"metric": "price_change", "window": "24h", "order": "highest"}
     for net, said in ((network.TESTNET, True), (network.MAINNET, False)):

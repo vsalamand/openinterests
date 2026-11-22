@@ -32,7 +32,7 @@ def _http(port, path, data=None, headers=None):
 def test_the_scene_serves_the_pages_the_desk_and_its_events_labelled(tmp_path, sdk_types):
     js = JourneyScene(tmp_path)
     #: A VIEW THAT RANKS EVERY MARKET (Explore opens a profile that kept nothing, Trade Ideas mandate §4.1)
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     columns.save_view(js.sc.root, "overview")
     port, api = _free(), _free()
     server = serve(js, port, api)

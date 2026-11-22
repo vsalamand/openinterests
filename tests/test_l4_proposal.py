@@ -11,12 +11,11 @@ import itertools
 
 import pytest
 
-from openinterests.research.machine.execution import (ExecutionRefusal,
-                                                       client_id)
-from openinterests.research.machine.l4 import consumable as C
-from openinterests.research.machine.l4 import consumption as CS
-from openinterests.research.machine.l4 import proposal as PR
-from openinterests.research.machine.l4 import registry as R
+from openinterests.execution.execution import ExecutionRefusal, client_id
+from openinterests.execution.l4 import consumable as C
+from openinterests.execution.l4 import consumption as CS
+from openinterests.execution.l4 import proposal as PR
+from openinterests.execution.l4 import registry as R
 from tests.l4_verrou import construction_bornee
 from tests.test_l4_consumable import (QUAND, _chemins, _decider,
                                       _ecrire_intentions, _fiche)

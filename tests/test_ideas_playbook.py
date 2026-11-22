@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import ideas
-from openinterests.research.strategies import editor, starting, store
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.ideas.strategies import editor, starting, store
 from openinterests.app import playbook
 
 NOW = "2026-11-12T12:00:00.000Z"
@@ -32,7 +32,7 @@ def root(tmp_path):
 def test_the_library_lists_the_simple_strategies_then_the_former_greyed_the_playbook_those_followed(root):
     """Since lot 4 (framing 61 §4): the library lists every published strategy — the former ones after, greyed, their
     former Builder kept —; the Playbook only those followed, no creation there."""
-    from openinterests.research.strategies import library
+    from openinterests.ideas.strategies import library
     store.unfollow(root, "volume-spike-breakout", now=NOW)
     html = library.page(root).split('class="slib" data-list="archived"')[0]
     assert re.findall(r'class="slr[^"]*" data-sid="([^"]+)"', html) == [
@@ -47,7 +47,7 @@ def test_the_fiche_its_three_parts_by_question_its_size_and_not_evaluated(root):
     html = playbook.fiche(root, "short-build-up-breakdown")
     import html as _html
     text = _html.unescape(re.sub(r"<[^>]+>", "|", html))
-    from openinterests.research.momentum_breakout import readings
+    from openinterests.market import readings
     for words in ("Conditions|", f"{readings.family_name('positioning')}|", "Price ↓ · OI ↑ · 24h", "Price|",
                   "Price % · 7d < 0",
                   "Trigger|", "Unit|", "4H", "Breakdown|", "Close below the 20-candle low", "Plan|", "Entry|",
@@ -192,7 +192,7 @@ def test_the_builder_of_the_validated_components_adds_a_measure_of_data_and_a_st
             p.goto(f"http://127.0.0.1:{srv.server_address[1]}/watchlist/{mine}/simple/")
             #: ONE PART, « CONDITIONS » (Vincent, 2026-11-13): its « + Add », Data's families in Data's order and words
             #: SINCE LOT 4, THE SCREENER: a period and a threshold on each row, « + »
-            from openinterests.research.strategies import picker
+            from openinterests.ideas.strategies import picker
             fams = [q["name"] for q in picker.catalogue()]
             p.click('[data-addto="context"]')
             assert p.locator("#blayer .pkg > span:first-child").all_text_contents() == fams

@@ -17,11 +17,11 @@ from __future__ import annotations
 
 import re
 
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4 import service as S
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4 import service as S
 from openinterests.simulation import derive as dv
 from openinterests.market.hl_info import Market
-from openinterests.research.paper.model import D, fmt_int, local_time, px, utc
+from openinterests.simulation.model import D, fmt_int, local_time, px, utc
 from openinterests.simulation.pilot import Pilot
 from openinterests.specialists import store
 from openinterests.specialists import value_pullback as VP

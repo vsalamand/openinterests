@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import approved_order as AO
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4 import service as S
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import approved_order as AO
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4 import service as S
 from openinterests.market.hl_info import Market
-from openinterests.research.paper.model import fmt_int, px, utc
+from openinterests.simulation.model import fmt_int, px, utc
 from openinterests.simulation.pilot import Pilot
 from openinterests.specialists import preview, store
 from openinterests.specialists import value_pullback as VP

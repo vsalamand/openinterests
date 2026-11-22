@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.strategies import catalogue
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import momentum
+from openinterests.ideas.strategies import catalogue
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import momentum
 
 
 def _metric(e: str) -> dict:

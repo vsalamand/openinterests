@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research.machine.l4 import registry
-from openinterests.research.momentum_breakout import notify
+from openinterests.execution.l4 import registry
+from openinterests.notify import momentum as notify
 from openinterests.app import web_decide as W
-from openinterests.research.paper.model import signal_number
+from openinterests.simulation.model import signal_number
 from tests.momentum_v3_example import PID
 from tests.test_momentum_testnet_trader import TN, Crash
 from tests.test_momentum_web_decide import desk

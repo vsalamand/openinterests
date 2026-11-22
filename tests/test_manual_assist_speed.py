@@ -4,7 +4,7 @@ Now one read of the market per opening, and the candles kept until their unit's 
 change before it."""
 from __future__ import annotations
 
-from openinterests.research.strategies import manual_assist
+from openinterests.ideas.strategies import manual_assist
 from tests.test_asset_page import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 

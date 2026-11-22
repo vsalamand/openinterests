@@ -17,7 +17,7 @@ from openinterests.account import request as R
 from openinterests.account import files as af, profile
 from openinterests.app import pages
 from openinterests.app import playbook
-from openinterests.research.strategies import store
+from openinterests.ideas.strategies import store
 from tests.momentum_testnet_double import ACCOUNT as A
 from tests.test_account_part import NOW, scene  # noqa: F401 — A's and B's own files over the desk's scene
 from tests.test_account_routes import B, _dashboard_module, desk_scene, editor_scene  # noqa: F401
@@ -151,7 +151,7 @@ def _get(port, path, cookie=None):
 def test_a_strategy_s_page_is_never_kept_by_the_browser_the_library_revalidated(editor_scene, tmp_path):
     """At the address the browser opens, through the dashboard: a strategy's page (its Follow, its owner's actions) the
     editor answers « no-store », relayed and never overwritten; the library everybody's, « no-cache »."""
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     with af.account(A):
         ident = sorted(ideas.install(editor_scene.base, now_iso=NOW))[0]
     site = tmp_path / "site"

@@ -17,9 +17,9 @@ from __future__ import annotations
 import copy
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import candles as cd
-from openinterests.research.momentum_breakout import record as rec
-from openinterests.research.strategies import armed, engine
+from openinterests.market import candles as cd
+from openinterests.orders import record as rec
+from openinterests.ideas.strategies import armed, engine
 from tests.test_strategies_abc_any_unit import PAD, T0, series
 from tests.test_strategies_armed_markets import FLAT
 from tests.test_strategies_arming import BREAK, CONF, H, _k, b_doc, daily

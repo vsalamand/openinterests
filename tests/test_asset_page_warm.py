@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import threading
 
-from openinterests.research.machine.l4 import service as S
+from openinterests.execution.l4 import service as S
 from tests.test_asset_page import browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -198,7 +198,7 @@ def test_the_left_pane_s_figures_are_computed_once_while_their_inputs_hold(tmp_p
     """Profiled on the VPS (2026-11-04): a warm asset page spent 0.15 s of its 0.35 s computing the left pane — every
     market's facts and each value's text — from the capture, the minute's bases and the facts file, none of which had
     changed. They are kept while those hold; the page is the same."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     s = scene(tmp_path)
     counted = {"facts": 0, "per_market": 0}
     for name in counted:

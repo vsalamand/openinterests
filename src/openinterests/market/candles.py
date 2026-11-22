@@ -1,0 +1,363 @@
+"""HYPERLIQUID CANDLES FOR MOMENTUM BREAKOUT SWING — read, checked, paced.
+
+Mandate §3bis. `read` returns the CLOSED candles of one instrument and
+interval as `{t, o, h, l, c, v}` Decimals, oldest first; a candle is closed
+when its close stamp `T` is before the read instant. An answer that is not
+understood is `Unavailable`, never a partial list.
+
+`require_last_daily` and `require_contiguous` turn the freshness rules
+into named failures (`NotServed`, `Gap`) that the scan maps to its
+exclusions.
+
+THE QUOTA. `candleSnapshot` weighs 20 plus 1 per 60 items returned, out of
+1 200 per minute per IP address. `Pacer` holds a rolling minute under its
+budget (900 by default, leaving room for anything else on the VPS); the
+follow uses the WebSocket feed and spends none of it.
+"""
+from __future__ import annotations
+
+import fcntl
+import json
+import math
+import os
+import time
+from collections import deque
+from pathlib import Path
+from decimal import Decimal, InvalidOperation
+
+from openinterests.market.hl_info import Unavailable, post_json
+
+INTERVAL_MS = {"1m": 60_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "12h": 43_200_000,
+               "1d": 86_400_000}
+BASE_WEIGHT = 20
+DEFAULT_BUDGET = 900
+
+
+class NotServed(Exception):
+    """The candle a rule needs is not served closed yet."""
+
+
+class Gap(Exception):
+    """A candle is missing inside the history."""
+
+
+def weight(items: int) -> int:
+    return BASE_WEIGHT + math.ceil(items / 60)
+
+
+class Pacer:
+    """Waits so that the weight spent over any rolling minute stays under budget."""
+
+    def __init__(self, budget_per_min: int = DEFAULT_BUDGET, *, clock=time.time,
+                 sleep=time.sleep):
+        self.budget, self.clock, self.sleep = budget_per_min, clock, sleep
+        self.spends = deque()
+        self.total = 0
+
+    def spent_in_last_minute(self) -> int:
+        now = self.clock()
+        while self.spends and self.spends[0][0] <= now - 60:
+            self.spends.popleft()
+        return sum(w for _, w in self.spends)
+
+    def spend(self, w: int) -> None:
+        while self.spends and self.spent_in_last_minute() + w > self.budget:
+            self.sleep(max(self.spends[0][0] + 60 - self.clock(), 0.05))
+        self.spends.append((self.clock(), w))
+        self.total += w
+
+
+class SharedPacer(Pacer):
+    """THE VPS'S ONE READ BUDGET (rules v3, 2026-10-01): every Momentum reader —
+    the scans, the 4h detection, the captures, the follow — spends from the
+    same rolling minute, kept in a file under an exclusive lock, so that their
+    sum stays under `budget` whatever runs at the same time. Each spend is
+    also appended to the day's ledger (`reads-YYYY-MM-DD.jsonl`: instant,
+    weight, reader), from which the per-minute load is measured; seven days
+    of ledger are kept."""
+
+    LEDGER_DAYS = 7
+    #: THE ALERT'S PRIORITY (measured 2026-10-02 00:00 UTC: next to the Asia
+    #: scan, the detection finished 127.5 s after the close). While a priority
+    #: reader holds it, the others wait (at most YIELD_S), and it may spend up
+    #: to PRIORITY_BUDGET a minute — under Hyperliquid's 1 200, with room for
+    #: the paper pilot's reads (about 80 a minute), which are outside.
+    PRIORITY_BUDGET = 1050
+    HOLD_S = 120
+    YIELD_S = 300
+
+    def __init__(self, folder, who: str, budget_per_min: int = DEFAULT_BUDGET, *,
+                 clock=time.time, sleep=time.sleep, priority: bool = False, share: "int | None" = None):
+        super().__init__(budget_per_min, clock=clock, sleep=sleep)
+        #: ITS OWN SHARE OF THE MINUTE (the read budget, `orders.budget`: the hourly pass, the pages), whatever the others
+        #: leave — the spends written with their reader's name
+        self.folder, self.who, self.share = Path(folder), who, share
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.window = self.folder / "window.json"
+        self.priority = priority
+        self.flag = self.folder / "priority.json"
+        self.holding = False
+        self.yielded = 0.0
+
+    def hold(self) -> None:
+        """Take the priority until `release` (or HOLD_S after the last spend)."""
+        self.holding = True
+        self._mark()
+
+    def release(self) -> None:
+        self.holding = False
+        try:
+            self.flag.unlink()
+        except FileNotFoundError:
+            pass
+
+    def _mark(self) -> None:
+        #: ONE TEMPORARY FILE PER WRITER: two holders of the same folder wrote
+        #: through one name and the second replace failed (VPS, 2026-10-02
+        #: 16:00:05 UTC). The flag itself is still replaced atomically.
+        tmp = self.flag.with_name(f"priority.json.{os.getpid()}.{id(self)}.tmp")
+        tmp.write_text(json.dumps({"who": self.who, "until": self.clock() + self.HOLD_S}))
+        os.replace(tmp, self.flag)
+
+    def _held_by_another(self) -> bool:
+        if self.holding:
+            return False
+        try:
+            return json.loads(self.flag.read_text())["until"] > self.clock()
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+
+    def _try(self, w: int) -> "float | None":
+        """Spend `w` now if the shared minute allows it; else the seconds to wait."""
+        with open(self.folder / "window.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                now = self.clock()
+                try:
+                    spends = [s for s in json.loads(self.window.read_text())
+                              if s[0] > now - 60]
+                except (OSError, ValueError):
+                    spends = []
+                if self._held_by_another() and self.yielded < self.YIELD_S:
+                    return 1.0
+                budget = self.PRIORITY_BUDGET if self.holding else self.budget
+                if spends and sum(s[1] for s in spends) + w > budget:
+                    return max(spends[0][0] + 60 - now, 0.05)
+                wait = self._over_share(spends, w, now)
+                if wait is not None:
+                    return wait
+                spends.append([now, w, self.who])
+                tmp = self.window.with_name("window.json.tmp")
+                tmp.write_text(json.dumps(spends))
+                os.replace(tmp, self.window)
+                day = time.strftime("%Y-%m-%d", time.gmtime(now))
+                with open(self.folder / f"reads-{day}.jsonl", "a") as ledger:
+                    ledger.write(json.dumps({"t": round(now, 3), "w": w, "who": self.who})
+                                 + "\n")
+                return None
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def count(self, w: int, *, wait: bool = True) -> None:
+        """COUNTED, NEVER WAITED FOR: the reads of an order's path (the Testnet
+        trader, a few weight units a minute) are written in the shared minute
+        and the ledger, so every other reader sees them, but never wait on a
+        priority or the budget — an order confirmed during the detection
+        leaves at once (Momentum Testnet, 2026-10-02). `wait=False` (a page's
+        read, plan A3 lot 4a): not even for the window's lock — held, the
+        day's ledger alone says it."""
+        with open(self.folder / "window.lock", "a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                now = self.clock()
+                with open(self.folder / f"reads-{time.strftime('%Y-%m-%d', time.gmtime(now))}.jsonl", "a") as ledger:
+                    ledger.write(json.dumps({"t": round(now, 3), "w": w, "who": self.who}) + "\n")
+                self.total += w
+                return
+            try:
+                now = self.clock()
+                try:
+                    spends = [x for x in json.loads(self.window.read_text()) if x[0] > now - 60]
+                except (OSError, ValueError):
+                    spends = []
+                spends.append([now, w, self.who])
+                tmp = self.window.with_name("window.json.tmp")
+                tmp.write_text(json.dumps(spends))
+                os.replace(tmp, self.window)
+                day = time.strftime("%Y-%m-%d", time.gmtime(now))
+                with open(self.folder / f"reads-{day}.jsonl", "a") as ledger:
+                    ledger.write(json.dumps({"t": round(now, 3), "w": w, "who": self.who})
+                                 + "\n")
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+        self.total += w
+
+    def take(self, w: int, ceiling: int, at: "float | None" = None, *, shared: bool = True) -> "float | None":
+        """WRITTEN ONLY WITHIN `ceiling` (the gestures' read budget, `orders.budget`): `w` written in the shared minute
+        and the ledger when the minute's sum stays within `ceiling` — None —, else nothing written and the seconds until
+        enough of the minute has passed for it. Never yields to a priority: a gesture's turn is its budget's. `at`: the
+        instant it is written under (a hold given back under its own, so that both leave the minute together).
+        `shared` False: written whatever its own share (`share`) — what an answer added, already spent."""
+        with open(self.folder / "window.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                now = self.clock()
+                try:
+                    spends = [s for s in json.loads(self.window.read_text()) if s[0] > now - 60]
+                except (OSError, ValueError):
+                    spends = []
+                over = sum(s[1] for s in spends) + w - ceiling
+                for at, x, *_who in spends if over > 0 else ():
+                    over -= x
+                    if over <= 0:
+                        return max(at + 60 - now, 0.05)
+                if over > 0:
+                    return 60.0
+                wait = self._over_share(spends, w, now) if shared else None
+                if wait is not None:
+                    return wait
+                spends.append([now if at is None else at, w, self.who])
+                tmp = self.window.with_name(f"window.json.{os.getpid()}.tmp")
+                tmp.write_text(json.dumps(spends))
+                os.replace(tmp, self.window)
+                with open(self.folder / f"reads-{time.strftime('%Y-%m-%d', time.gmtime(now))}.jsonl", "a") as ledger:
+                    ledger.write(json.dumps({"t": round(now, 3), "w": w, "who": self.who}) + "\n")
+                self.total += w
+                return None
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def _over_share(self, spends, w: int, now: float) -> "float | None":
+        """Past its own share (`share`): the seconds until enough of its own spends leave the minute; else None."""
+        if self.share is None:
+            return None
+        mine = [s for s in spends if len(s) > 2 and s[2] == self.who]
+        over = sum(s[1] for s in mine) + w - self.share
+        for s in mine if over > 0 else ():
+            over -= s[1]
+            if over <= 0:
+                return max(s[0] + 60 - now, 0.05)
+        return 60.0 if over > 0 else None
+
+    def spend(self, w: int) -> None:
+        while True:
+            wait = self._try(w)
+            if wait is None:
+                self.total += w
+                self.yielded = 0.0
+                if self.holding:
+                    self._mark()
+                return
+            self.yielded += wait
+            self.sleep(wait)
+
+    def prune(self) -> list:
+        oldest = time.strftime("%Y-%m-%d", time.gmtime(self.clock() - self.LEDGER_DAYS * 86400))
+        removed = []
+        for path in sorted(self.folder.glob("reads-*.jsonl")):
+            if path.stem[len("reads-"):] < oldest:
+                path.unlink()
+                removed.append(path.name)
+        return removed
+
+
+#: THE SHARES OF THE MACHINE'S MINUTE UNDER THE ENTRIES' LINE (`orders.budget`): the hourly pass's own, the pages' own
+PASS_SHARE, PAGES_SHARE = 300, 150
+
+
+def pacer_for(root, who: str, **kwargs) -> Pacer:
+    """The shared pacer of a Momentum data folder (`<root>/reads/`)."""
+    return SharedPacer(Path(root) / "reads", who, **kwargs)
+
+
+#: THE PAGES' READS, COUNTED PER NETWORK (plan A3, lot 4a): every Hyperliquid read made for a page — the desk's display
+#: reads, those `/api/warm` keeps warm, the book's — counted (`count`, never waited for) in its network's own window,
+#: `<root>/reads/<network>/`, never in the one the capture, the engine and the facts spend from: a page never waits and
+#: never makes them wait. No ceiling yet (lot 4b, on this measure). Hyperliquid's documented weights: 2 these, 20 others
+LIGHT_INFO = ("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotClearinghouseState", "exchangeStatus")
+
+
+def page_read(root, body: dict, source: str) -> None:
+    """One page read counted under `source` in its network's window; never raises — a count never fails a read."""
+    from openinterests.execution import network
+    w = 2 if body.get("type") in LIGHT_INFO else 20
+    try:
+        SharedPacer(Path(root) / "reads" / network.current(), source).count(w, wait=False)
+    except Exception:                                   # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).warning("a page read not counted", exc_info=True)
+
+
+def page_reads(root, net: str, day: str) -> dict:
+    """THE PAGES' UNITS PER MINUTE over a day's ledger, by source and all together — `{source: {median, peak,
+    minutes}}`, over the minutes it read in."""
+    import statistics
+    from collections import Counter, defaultdict
+    per: dict = defaultdict(Counter)
+    ledger = Path(root) / "reads" / net / f"reads-{day}.jsonl"
+    if not ledger.exists():
+        return {}                                   # no page read that day on that network: nothing to report
+    for line in ledger.read_text().splitlines():
+        x = json.loads(line)
+        for who in (x["who"], "all"):
+            per[who][int(x["t"] // 60)] += x["w"]
+    return {who: {"median": statistics.median(m.values()), "peak": max(m.values()), "minutes": len(m)}
+            for who, m in per.items()}
+
+
+def _num(text, what):
+    try:
+        value = Decimal(text)
+    except (InvalidOperation, TypeError):
+        raise Unavailable(f"candleSnapshot: {what} unreadable {text!r}") from None
+    if not value.is_finite():
+        raise Unavailable(f"candleSnapshot: {what} non-finite")
+    return value
+
+
+def read(coin: str, interval: str, start_ms: int, now_ms: int, *, post=post_json,
+         pacer: "Pacer | None" = None) -> list:
+    step = INTERVAL_MS[interval]
+    if pacer is not None:
+        pacer.spend(weight(max(0, (now_ms - start_ms) // step + 1)))
+    try:
+        answer = post({"type": "candleSnapshot", "req": {
+            "coin": coin, "interval": interval, "startTime": start_ms, "endTime": now_ms}})
+    except Unavailable:
+        raise
+    except Exception as exc:                            # noqa: BLE001
+        raise Unavailable(f"candleSnapshot: {type(exc).__name__}") from None
+    if not isinstance(answer, list):
+        raise Unavailable("candleSnapshot: answer is not a list")
+    closed = []
+    for k in answer:
+        if not isinstance(k, dict) or k.get("s") != coin or k.get("i") != interval:
+            raise Unavailable(f"candleSnapshot: unexpected candle for {coin} {interval}")
+        t, end = k.get("t"), k.get("T")
+        if not isinstance(t, int) or isinstance(t, bool) or t % step:
+            raise Unavailable(f"candleSnapshot: opening {t!r} off the {interval} grid")
+        if end != t + step - 1:
+            raise Unavailable(f"candleSnapshot: close stamp {end!r} for opening {t}")
+        o, h, l, c, v = (_num(k.get(f), f) for f in "ohlcv")
+        if not (l <= min(o, c) and max(o, c) <= h) or v < 0:
+            raise Unavailable(f"candleSnapshot: candle {t} is not a candle")
+        if end < now_ms:
+            closed.append({"t": t, "o": o, "h": h, "l": l, "c": c, "v": v})
+    closed.sort(key=lambda k: k["t"])
+    return closed
+
+
+def require_last_daily(candles: list, *, now_ms: int) -> None:
+    """The Daily candle closing at the latest 00:00 UTC before `now_ms` is served."""
+    day = INTERVAL_MS["1d"]
+    expected = now_ms // day * day - day
+    if not candles or candles[-1]["t"] != expected:
+        raise NotServed(f"Daily candle opening {expected} not served closed")
+
+
+def require_contiguous(candles: list, interval: str) -> None:
+    step = INTERVAL_MS[interval]
+    for a, b in zip(candles, candles[1:]):
+        if b["t"] - a["t"] != step:
+            raise Gap(f"{interval} gap between {a['t']} and {b['t']}")

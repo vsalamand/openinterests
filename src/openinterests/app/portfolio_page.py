@@ -169,7 +169,7 @@ def reads(root, address, *, now_ms: int, read=None, state=TRADER_STATE) -> dict:
     """The account's reads for Portfolio (`account_history`, each at most once a minute) and the trader's state — or
     `state`, the account's own; any failure None — an unknown, never a figure, never an authorisation."""
     from openinterests.account import history as account_history
-    from openinterests.research.momentum_breakout import network, trader
+    from openinterests.execution import network, trader
     net, out = network.current(), {}
     for key, fn in () if not address else (("portfolio", account_history.portfolio), ("fills", account_history.account_fills),
                     ("funding", account_history.funding), ("spot", account_history.spot)):
@@ -234,7 +234,7 @@ def scope(root, address, *, now_ms: int, read=None, state=TRADER_STATE):
     if root:
         r = reads(root, address, now_ms=now_ms, read=read, state=state)
         known = _known(r["portfolio"], now_ms)
-        from openinterests.research.momentum_breakout import history_figures
+        from openinterests.app import history_figures
         values.update(
             HEAD=head(r["portfolio"], r["state"], now_ms=now_ms),
             STATS=stats(r["portfolio"] if known else None, r["fills"], r["funding"]),
@@ -262,7 +262,7 @@ PARTS = (("Trades", "trades", 1), ("Fees", "fees", -1), ("Funding", "funding", 1
 def stats(pf, fills, funding) -> str:
     """STATS, EACH PERIOD'S (§1.4): Trades · Fees · Funding · Open P&L change, the parts shown adding up to the result
     shown (`history_figures.shown`); a part not read « — », never 0. The portfolio unread or stale: loading."""
-    from openinterests.research.momentum_breakout import history_figures as hf
+    from openinterests.app import history_figures as hf
     out = ""
     for chip, p, _w in PERIODS:
         figs = hf.period_figures(pf, p, fills, funding, None) if pf else None
@@ -428,7 +428,7 @@ def balances(book, spot) -> "list | None":
     value not read None, never 0; None without a book (no account, no read)."""
     if not book:
         return None
-    from openinterests.research.momentum_breakout import margin
+    from openinterests.execution import margin
     out = []
     #: A UNIFIED ACCOUNT HAS ONE USDC BALANCE (beta Mainnet mandate §8; Hyperliquid's account abstraction modes: its
     #: perps dexes' states « are not meaningful »): no perps line, its free margin said on its USDC — the book's, one

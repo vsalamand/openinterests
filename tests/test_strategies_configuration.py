@@ -12,9 +12,9 @@ import copy
 
 import pytest
 
-from openinterests.research.strategies import configuration as cf
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import momentum, store, words
+from openinterests.ideas.strategies import configuration as cf
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import momentum, store, words
 from tests.test_strategies_initial_configurations import configs
 
 
@@ -187,7 +187,7 @@ def test_a_wait_and_a_validity_read_as_durations():
 def test_a_version_before_s_conversion_says_what_it_changes_in_its_behaviour(tmp_path):
     """Playbook v15 review: the conversion at a version before's first edit is never silent — its behaviour's changes,
     said by the dry run of that edit, and by the draft Save adopts; a version in the new form converts nothing."""
-    from openinterests.research.strategies import editor as ed
+    from openinterests.ideas.strategies import editor as ed
     store.seed(tmp_path)
     v6 = store.load(tmp_path, momentum.ID, 6)
     assert cf.upgrade_effects(v6) == [
@@ -202,7 +202,7 @@ def test_a_version_before_s_conversion_says_what_it_changes_in_its_behaviour(tmp
 
 
 def test_a_dry_run_refuses_what_its_edit_would_refuse(tmp_path):
-    from openinterests.research.strategies import editor as ed
+    from openinterests.ideas.strategies import editor as ed
     store.seed(tmp_path)
     e = ed.Editor(tmp_path)
     i = [c["element"] for c in store.load(tmp_path, momentum.ID, 6)["selection"]["criteria"]].index("daily.rsi")
@@ -217,8 +217,8 @@ def test_every_version_saved_from_now_on_is_in_the_contract_s_form_said_before_s
     the marker). A version on its units' closes saved before R1 converts at its first edit: its plan gains « ends:
     contract », said before Save; the version itself is never rewritten, and a version already in the form converts
     nothing."""
-    from openinterests.research.strategies import composition as cp
-    from openinterests.research.strategies import editor as ed
+    from openinterests.ideas.strategies import composition as cp
+    from openinterests.ideas.strategies import editor as ed
     b = route_b()
     assert "ends" not in cp.read(b) and cf.upgrade_effects(b) == [cf.R1_WORDS, cf.NO_WAIT_WORDS, cf.NO_TIME_EXIT_WORDS]
     up = dict(b, **cf.upgrade(doc.rules(b)))

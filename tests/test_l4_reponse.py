@@ -11,15 +11,15 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import approval_click as AC
-from openinterests.research.machine.l4 import emission as EM
-from openinterests.research.machine.l4 import publication as PUB
-from openinterests.research.machine.l4 import registry as REG
-from openinterests.research.machine.l4 import rendering as REND
-from openinterests.research.machine.l4.deciding import Decideur
-from openinterests.research.machine.l4.proposal import Proposer
-from openinterests.research.machine.l4.reponse import Repondeur
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import approval_click as AC
+from openinterests.execution.l4 import emission as EM
+from openinterests.execution.l4 import publication as PUB
+from openinterests.execution.l4 import registry as REG
+from openinterests.execution.l4 import rendering as REND
+from openinterests.execution.l4.deciding import Decideur
+from openinterests.execution.l4.proposal import Proposer
+from openinterests.execution.l4.reponse import Repondeur
 from tests.l4_telegram_double import PanneTelegram, TelegramDouble
 from tests.test_l4_emission import (CHAT, FRONTIERE, JETON, NB, STRATEGIE,
                                     _fiche)
@@ -306,7 +306,7 @@ def test_the_responder_imports_nothing_forbidden(tmp_path):
                  "eth_account", "runner")
     code = ("import importlib, sys;"
             "importlib.import_module("
-            "'openinterests.research.machine.l4.reponse');"
+            "'openinterests.execution.l4.reponse');"
             f"print([m for m in sys.modules if any(x in m for x in "
             f"{interdits!r})])")
     sortie = subprocess.run([sys.executable, "-B", "-c", code],
@@ -381,7 +381,7 @@ def test_a_rearming_that_cannot_reach_the_service_names_its_failure(tmp_path):
 def test_the_confirmation_says_its_effect_place_order_or_prepare_trade():
     """Arbitrage H (Vincent's grouped validation of UX-M2, 2026-11-02): the second screen's act says its effect — « Place
     order » sends the order, « Prepare trade » authorises a wait (`send_after`) that sends nothing yet."""
-    from openinterests.research.machine.l4.reponse import _clavier_confirmation
+    from openinterests.execution.l4.reponse import _clavier_confirmation
     words = lambda kb: [b["text"] for b in kb["inline_keyboard"][0]]       # noqa: E731
     assert words(_clavier_confirmation("n")) == ["Place order", "Reject"]
     assert words(_clavier_confirmation("n", {"send_after": {"timeframe": "4h"}})) == ["Prepare trade", "Reject"]

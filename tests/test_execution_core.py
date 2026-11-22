@@ -44,7 +44,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from openinterests.research.machine import execution as X   # noqa: E402
+from openinterests.execution import execution as X  # noqa: E402
 from tests.crash_harness import crash_after, every_crash_point  # noqa: E402
 
 CAND = "M1-C1-V2"
@@ -969,9 +969,9 @@ def test_a_mutated_file_is_named_by_its_path_under_machine():
     import mutate_execution
 
     assert mutate_execution.canonical(
-        "src/openinterests/research/machine/execution.py") == "execution.py"
+        "src/openinterests/execution/execution.py") == "execution.py"
     assert mutate_execution.canonical(
-        "src/openinterests/research/machine/l4/intention.py") \
+        "src/openinterests/execution/l4/intention.py") \
         == "l4/intention.py"
     # Un fichier hors de `machine/` garde son chemin de dépôt : on ne le
     # renomme pas pour le faire entrer dans une convention étrangère.
@@ -989,7 +989,7 @@ def test_two_files_sharing_a_basename_never_share_a_key():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import mutate_execution
 
-    machine = "src/openinterests/research/machine"
+    machine = "src/openinterests/execution"
     cles = {mutate_execution.canonical(f"{machine}/{p}")
             for p in ("intention.py", "l4/intention.py", "l5/intention.py")}
     assert len(cles) == 3, cles
@@ -1002,7 +1002,7 @@ def test_every_canonical_key_resolves_to_a_file_that_exists():
     import mutate_execution
 
     repo = Path(__file__).resolve().parents[1]
-    machine = repo / "src/openinterests/research/machine"
+    machine = repo / "src/openinterests/execution"
     for mutation in mutate_execution.MUTATIONS:
         nom = mutate_execution.canonical(mutation["file"])
         #: a file outside `machine/` keeps its repository path (`canonical`)

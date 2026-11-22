@@ -26,7 +26,7 @@ DEADLINE_S = 54 * 60
 
 
 def main() -> int:
-    from openinterests.research.momentum_breakout import candles as cd
+    from openinterests.market import candles as cd
     from openinterests.market import capture
     from openinterests.market import daily_cache, markets_facts as mf
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -50,7 +50,7 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     #: THE ENGINE FIRST (review of 2026-11-02): no read while it has read in the last minute, its pass or a scan
     read = mf.yielding(lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer),
                        busy=lambda: mf.engine_reading(root, now_s=time.time()), sleep=time.sleep, stop=stop)
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     rows = _rows(root)
     judge = _ideas(root, now_ms=now_ms, pacer=pacer, rows=rows)
     #: THE BUILDER CHECK'S TABLE (2026-11-18), whether a strategy is active or not: the Check filters it
@@ -90,9 +90,9 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
 
 def _rows(root):
     """Each market's row of Markets' facts, built once for the Check's table and the trade ideas' judge."""
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     return ideas.Rows(latest=lambda t: capture.latest(root, now_ms=t),
                       bases_at=lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()})
 
@@ -100,7 +100,7 @@ def _rows(root):
 def _table(root, coins, *, rows):
     """THE BUILDER CHECK'S TABLE (`ideas.Table`), written as the markets are valued and at the pass's end, or None when
     it cannot start. A failure here is logged and never stops the facts pass nor the trade ideas."""
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     try:
         t = ideas.Table(root, coins, rows=rows)
     except Exception:                                   # noqa: BLE001 — the facts pass goes on without the table
@@ -127,12 +127,12 @@ def _ideas(root, *, now_ms: int, pacer, rows=None):
     strategies installed and switched on once; each market valued then judged by every active simple strategy. A
     failure here is logged and never stops the facts pass."""
     import datetime as dt
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     from openinterests.market import capture
     try:
         now_iso = dt.datetime.fromtimestamp(now_ms / 1000, dt.timezone.utc).isoformat(timespec="milliseconds")
         ideas.install(root, now_iso=now_iso.replace("+00:00", "Z"))
-        from openinterests.research.strategies import store
+        from openinterests.ideas.strategies import store
         held = set(store.observed(root))                # before its strategies: a Delete meanwhile never escapes
         docs = ideas.active(root)
     except Exception:                                   # noqa: BLE001 — the facts pass goes on without ideas

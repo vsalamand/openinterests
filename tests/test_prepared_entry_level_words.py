@@ -8,7 +8,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.strategies import armed
+from openinterests.ideas.strategies import armed
 from tests.test_prepared_entry_identifiable_levels import level_doc
 from tests.test_strategies_arming import b_doc
 
@@ -57,7 +57,7 @@ def test_a_wait_s_page_names_its_sealed_level_in_the_chart_never_a_second_price_
         return json.loads(re.search(r'"keys":(\[[^\]]*\])', html).group(1)), re.search(r'"named":(\[[^\]]*\])', html)
     keys, named = payload()
     assert named is None                                                             # a mobile family: no line
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     recs.write_waiting(s.tn.sc.root, dict(s.w, waiting=dict(s.w["waiting"], sealed=True, kind="b", name="B",
                                                              origin_ms=now, index=1, words="1H close > B")))
     after, named = payload()
@@ -68,7 +68,7 @@ def test_a_wait_s_page_names_its_sealed_level_in_the_chart_never_a_second_price_
 
 def test_the_conditions_never_repeat_an_identifiable_level_s_trigger():
     """Found on N3's screens: « Level · close above B — — » under Conditions — the trigger, said by Entry and Why."""
-    from openinterests.research.strategies import trade_top
+    from openinterests.ideas.strategies import trade_top
     f = {"plan_id": "p", "instrument": "AVAX", "rec_signal": {"verdicts": []}}
     for d in (level_doc(kind="b"), level_doc(kind="period", period="Weekly", level="prev_high"),
               level_doc(kind="pivot", side="high", strength="2")):
@@ -77,7 +77,7 @@ def test_the_conditions_never_repeat_an_identifiable_level_s_trigger():
 
 def test_the_builder_s_card_and_why_name_the_trigger_as_its_choice():
     """Found on N3's screens: « Level · close above B » — the choice reads « Close above B », its rule the same."""
-    from openinterests.research.strategies import words
+    from openinterests.ideas.strategies import words
     crit = lambda **p: level_doc(**p)["selection"]["criteria"][1]                         # noqa: E731
     assert words.rule_name(crit(kind="b")) == "Close above B"
     assert words.rule_name(crit(kind="pivot", side="high", strength="2")) == "Close above the last swing high"
@@ -95,8 +95,8 @@ def test_the_chart_frames_and_names_the_trigger_once_and_hides_a_name_out_of_its
     a configuration's level out of the frame keeps its name hidden."""
     import re
     playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.research import recommendations as recs
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.ideas import recommendations as recs
+    from openinterests.market import chart
     from openinterests.app import market_page as market, web
     from tests.test_recommendations_trader import a_rec
     close = 1_790_000_000_000 // 14_400_000 * 14_400_000
@@ -133,7 +133,8 @@ def test_a_trigger_says_a_fixed_threshold_by_its_price_a_mobile_one_by_its_rule(
     """Reviews of 86252c6a: a trigger on B reads its threshold — « 1H close > $12.000 » —, B stays the chart's mark of
     the structure; a fixed level its name and its price; an N-candle high or an EMA its rule alone — it moves, it is
     no fixed threshold (the cap is the figure fixed at Confirm). Page and Telegram alike."""
-    from openinterests.research.momentum_breakout import telegram as tg, trade_view
+    from openinterests.notify import momentum_texts as tg
+    from openinterests.app import trade_view
     mobile = {"words": "1H close > 6-candle high", "level": "3.45"}
     b = {"words": "1H close > B", "level": "12", "sealed": True, "kind": "b"}
     week = {"words": "1H close > Weekly high of 21 Sep", "level": "3.5", "sealed": True, "kind": "period"}
@@ -150,7 +151,7 @@ def test_a_trigger_says_a_fixed_threshold_by_its_price_a_mobile_one_by_its_rule(
 
 def test_a_prepared_entry_s_card_never_repeats_its_trigger_in_its_roles(tmp_path, sdk_types):
     """Review of 86252c6a: after « Trigger », the card's foot repeated « Entry · 1H · Close above B »."""
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.notify import recommendations as rt
     from tests.test_prepared_entry_wait_page import a_wait
     s = a_wait(tmp_path)
     roles = [["Setup", ["Daily · Pullback A-B-C"]], ["Entry", ["1H · Close above B"]]]
@@ -163,9 +164,9 @@ def test_a_prepared_entry_s_card_never_repeats_its_trigger_in_its_roles(tmp_path
 
 def test_a_wait_on_b_reads_its_threshold_from_its_own_record(tmp_path, sdk_types):
     """Found on the demonstration's card: its record's view carried the seal, not the level's kind."""
-    from openinterests.research import recommendations as recs
-    from openinterests.research import recommendations_telegram as rt
-    from openinterests.research.momentum_breakout import trade_view
+    from openinterests.ideas import recommendations as recs
+    from openinterests.notify import recommendations as rt
+    from openinterests.app import trade_view
     from tests.test_prepared_entry_wait_page import a_wait
     s = a_wait(tmp_path)
     w = dict(s.w, waiting=dict(s.w["waiting"], words="1H close > B", level="3.45", sealed=True, kind="b", index=1))

@@ -3,8 +3,8 @@ the order the engine judges them, their thresholds read from its constants, and 
 fingerprints pinned — a change of the engine changes them, and this test says so."""
 from __future__ import annotations
 
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import momentum as mom
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import momentum as mom
 
 V3_ORDER = ["daily.close_vs_ema", "daily.rsi", "daily.adx", "daily.relative_strength_7d",
             "4h.structure_abc", "4h.change_24h", "4h.change_7d", "ctx.oi_vs_72h", "ctx.funding"]
@@ -71,7 +71,7 @@ def test_v6_is_v4_without_a_limit_on_plans_per_detection(tmp_path):
     assert v4["risk"]["plans_per_detection"] == 6 and "plans_per_detection" not in v6["risk"]
     assert {k: x for k, x in v4["risk"].items() if k != "plans_per_detection"} == v6["risk"]
     assert v4["selection"] == v6["selection"] and v4["result"] == v6["result"] and v6["from_version"] == 4
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     from tests.momentum_register import in_service
     assert not hasattr(store, "IN_SERVICE_BEFORE_THE_REGISTER")
     store.seed(tmp_path)

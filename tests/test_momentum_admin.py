@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import record
+from openinterests.orders import record
 from openinterests.specialists.admin import Admin
 
 FIX = Path(__file__).parent / "fixtures" / "momentum"

@@ -12,7 +12,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the SDK types
 
 
 def test_the_card_s_risk_share_is_of_the_allocated_capital():
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     from tests.momentum_v3_example import v3_fiche
     f = v3_fiche()
     f["risk_budget"] = {"allocated_usd": "400"}
@@ -44,7 +44,7 @@ def test_the_trade_again_sum_is_a_share_of_the_allocated_capital():
 
 
 def test_a_recommendation_s_testnet_proposal_states_the_allocated_capital_and_its_risk(tmp_path):
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.notify import recommendations as rt
     _set(tmp_path, "400", ("pct", "1"))
     r = {"id": "ttttt--ALGO-1", "instrument": "ALGO", "direction": "long", "status": "open", "network": "mainnet",
          "entry": {"how": "the close", "reference_price": "0.12773", "worst_entry": "0.12900"},
@@ -55,7 +55,7 @@ def test_a_recommendation_s_testnet_proposal_states_the_allocated_capital_and_it
                       "b437a04e", "version": 3},
          "valid_until": "2026-10-12T16:00:00.000Z", "valid_until_ms": 1791820800000,
          "issued_at": "2026-10-11T16:02:00.449Z", "verdicts": []}
-    from openinterests.research.momentum_breakout import record
+    from openinterests.orders import record
     (tmp_path / "capital.json").write_text('{"reference_usd": "500", "set_at": "2026-09-29T18:51:36.375Z"}')  # retired
     fiche, why = rt.testnet_proposal(r, 60, NOW // 1000, account="0xabc", sz_decimals=0, root=tmp_path)
     assert why == ""

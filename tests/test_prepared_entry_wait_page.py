@@ -8,10 +8,10 @@ from __future__ import annotations
 import json
 from decimal import Decimal as D
 
-from openinterests.research import recommendations as recs
-from openinterests.research.machine.l4 import registry
+from openinterests.ideas import recommendations as recs
+from openinterests.execution.l4 import registry
 from openinterests.app import pages, ui
-from openinterests.research.momentum_breakout import trade_view
+from openinterests.app import trade_view
 from tests.test_prepared_entry_trigger_send import WaitTN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 
@@ -38,7 +38,7 @@ def fiche_of(s):
 
 def card(s):
     from openinterests.account import profile
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     f = profile.attach(s.tn.sc.root, fiche_of(s))                                   # as the pages attach it
     o = f["wait"].get("order")
     n = tg.numbers(f, price=None if o is None else (D(o["price"]), s.tn.sc.t * 1000))
@@ -202,7 +202,7 @@ def test_c_placed_reads_order_resting_then_cancel_reads_cancelled_nothing_filled
 
 def test_a_s_card_says_its_exact_limit(tmp_path, sdk_types):
     from openinterests.account import profile
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     s = a_wait(tmp_path)
     w = {k: v for k, v in s.w.items() if k not in ("waiting",)}
     f = profile.attach(s.tn.sc.root, recs.as_fiche(dict(w, status="open", order={"kind": "limit", "price": "3.30"}),
@@ -282,7 +282,7 @@ def test_an_unauthorised_wait_and_a_cancelled_one_are_no_order(tmp_path, sdk_typ
 # -- the texts on Telegram (lot P4d): the trade's one message and the wait's card ----------------------------------------
 
 def test_a_limit_s_one_message_reads_order_resting_partly_filled_cancelled(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import testnet as tnm
+    from openinterests.execution import testnet as tnm
     base = {"ask": "3.45", "limit": "3.30", "qty": "416", "tif": "Gtc", "until_ms": 1_800_000_000_000,
             "stop_plan": "3.18", "target": "3.62", "capital": "10000", "page": None}
     sent = tnm.cycle(7, "COINA", dict(base, stage="sent"))
@@ -390,8 +390,8 @@ def test_a_prepared_entry_s_row_carries_its_chevron(tmp_path, sdk_types):
 
 def test_the_sealed_sheet_holds_the_plan_s_cap_whatever_the_price_written(tmp_path, sdk_types):
     import pytest
-    from openinterests.research.machine.execution import ExecutionRefusal
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.execution.execution import ExecutionRefusal
+    from openinterests.notify import recommendations as rt
     from tests.test_momentum_testnet_trader import ACCOUNT
     s = a_wait(tmp_path)
     recs.note(s.tn.sc.root, s.w["id"], {"kind": recs.ENTRY_PRICE, "price": "3.60", "at_ms": 0})
@@ -455,7 +455,7 @@ def test_b_filled_says_its_target_2r_from_the_fill_on_its_page_and_its_message(t
 
 
 def test_a_part_filled_reads_partly_filled_on_its_one_message_until_its_entry_ends(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import testnet as tnm
+    from openinterests.execution import testnet as tnm
     base = {"ask": "3.45", "limit": "3.30", "qty": "416", "tif": "Gtc", "stop_plan": "3.18", "target": "3.62",
             "capital": "10000", "page": None, "avg": "3.30", "filled": "4", "fill_ms": 1_800_000_000_000,
             "stop": "3.18", "target_px": "3.62", "target_qty": "4"}
@@ -544,7 +544,7 @@ def test_a_prepared_page_or_one_choosing_its_entry_puts_its_trade_first_on_a_pho
     a page choosing its entry at the trade, at Market included; a page validated before keeps its own."""
     s = a_wait(tmp_path)
     f = fiche_of(s)
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     page = trade_view.decide_page(f, tg.numbers(f, price=None), top={}, p=None, capture=None,
                                   now_ms=s.tn.sc.t * 1000, perps=None, base=None)
     assert page.startswith(trade_view.PREPARED_PHONE)
@@ -598,7 +598,7 @@ def test_b_s_leverage_is_not_shown_before_its_order_is_sent(tmp_path, sdk_types)
 
 
 def test_the_telegram_list_says_a_limit_s_rr_at_its_limit(tmp_path, sdk_types):
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.notify import recommendations as rt
     s = a_wait(tmp_path)
     r = {k: v for k, v in s.w.items() if k != "waiting"}
     a = dict(r, order={"kind": "limit", "price": "3.30"})
@@ -635,7 +635,7 @@ def test_the_chart_draws_the_plan_at_the_price_applied_before_approve(tmp_path, 
 
 
 def test_the_page_moves_the_plan_s_line_and_box_on_the_price_applied():
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     from openinterests.app import web
     js = web.decide_js("Testnet", prepared=True)
     assert "if (s.plan_entry && window.oiPlanEntry) window.oiPlanEntry(+s.plan_entry);" in js
@@ -660,7 +660,7 @@ def test_a_trigger_row_only_for_a_wait_none_once_triggered_none_on_the_immediate
     assert st["card"]["trigger"] == "1H close > 6-candle high"                  # Prepared: still awaited
     s.trigger(s.tn.sc.t * 1000 + 1000)
     from openinterests.account import profile
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     f = profile.attach(s.tn.sc.root, fiche_of(s))
     assert trade_view.wait_trigger(f) == ""                                               # its fact is Why's now
     assert "<span>Trigger</span>" not in trade_view.decide_card(f, tg.numbers(f, price=None), base=None)
@@ -673,7 +673,7 @@ def test_a_trigger_row_only_for_a_wait_none_once_triggered_none_on_the_immediate
 
 def test_b_s_chart_draws_no_target_before_its_fill_as_its_card_says_2r_from_the_fill(tmp_path, sdk_types):
     import re
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     from openinterests.app import market_page as market
     from openinterests.account import profile
     s = a_wait(tmp_path)
@@ -723,7 +723,7 @@ def test_c_s_telegram_screens_say_its_exact_limit_after_its_condition(tmp_path, 
 
 
 def test_a_short_wait_s_telegram_screens_say_its_floor_its_condition_and_its_target_s_rule(tmp_path, sdk_types):
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.notify import recommendations as rt
     s = a_wait(tmp_path)
     r = dict(s.w, direction="short", initial_stop="3.80", target=dict(s.w["target"], price="3.20"),
              entry=dict(s.w["entry"], worst_entry="3.40"))
@@ -754,8 +754,8 @@ def test_the_telegram_card_says_the_price_set_on_the_page(tmp_path, sdk_types):
 
 def test_a_wait_filled_dates_its_entry_at_its_trigger_close_never_at_its_wait(tmp_path, sdk_types):
     """Found preparing N3's screens: a filled wait's Why said « triggered » at the close its wait was written."""
-    from openinterests.research.strategies import trade_top
-    from openinterests.research.strategies.trade_top import paris_day
+    from openinterests.ideas.strategies import trade_top
+    from openinterests.ideas.strategies.trade_top import paris_day
     s = a_wait(tmp_path)
     authorised(s)
     close = s.tn.sc.t * 1000 + 1000

@@ -262,7 +262,7 @@ def test_the_title_s_word_follows_the_block_in_place_pending_long_and_none(stack
     p.click('#oiprep [data-go="cancel-order"]')
     p.wait_for_function(PLACE + "()", timeout=30000)
     _pill(p, "")
-    from openinterests.research import manual
+    from openinterests.orders import manual
     from openinterests.account import files as af
     from tests.test_orders_enable_journey import B
     with af.account(B):

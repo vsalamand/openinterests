@@ -4,7 +4,8 @@ checked again it is the same criterion; only `enabled: false` is ever written, s
 saved before keeps its fingerprint; rewriting an inactive one keeps it inactive."""
 from __future__ import annotations
 
-from openinterests.research.strategies import document as doc, editor as ed, evaluate as ev, momentum, preview, store, words
+from openinterests.ideas.strategies import (document as doc, editor as ed, evaluate as ev, momentum, preview, store,
+                                            words)
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
 
 

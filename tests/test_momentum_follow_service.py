@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import follow, follow_service as fs, record
+from openinterests.ideas import follow, follow_service as fs
+from openinterests.orders import record
 from openinterests.market import ws
 
 S, H, H4 = 1_000, 3_600_000, 14_400_000

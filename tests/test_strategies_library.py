@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import ideas
-from openinterests.research.strategies import builder_simple, editor, library, picker, starting, store
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.ideas.strategies import builder_simple, library, picker
+from openinterests.ideas.strategies import editor, starting, store
 from openinterests.app import playbook
 from tests.account_scene import mine
 
@@ -36,7 +37,7 @@ def _copy(root, src="spot-bid-breakout") -> str:
 
 def _ledger_begun(root):
     """An installation whose ledger of strategies that produced ideas is already written, empty (`ideas.PRODUCED`)."""
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     (root / ideas.DIR).mkdir(parents=True, exist_ok=True)
     (root / ideas.DIR / ideas.PRODUCED).write_text("[]")
 
@@ -184,8 +185,8 @@ def test_delete_only_without_history_greyed_with_its_reason(root):
 def test_no_action_on_a_strategy_reads_or_touches_an_order_or_a_position(root, monkeypatch):
     """Vincent (framing 61 §4): « aucun effet sur les positions ni les ordres ». Every act of the library, the page and
     the Builder, with the order path poisoned and every file outside the strategy store unchanged."""
-    from openinterests.research.machine import execution
-    from openinterests.research.momentum_breakout import trader
+    from openinterests.execution import execution
+    from openinterests.execution import trader
 
     def poisoned(*_a, **_k):
         raise AssertionError("an order path was reached")
@@ -230,8 +231,8 @@ def test_the_picker_groups_every_measure_of_data_by_data_s_family_its_order_and_
     """The screener, the Builder's groups, the strategy's page and the library group alike: Data's families, in
     `readings.by_family`'s order, under `readings.family_name`'s names (lot 4 review: the Builder sorted Price last on
     its own) — whatever lot 2 makes of them."""
-    from openinterests.research.momentum_breakout import readings
-    from openinterests.research.strategies import document as doc
+    from openinterests.market import readings
+    from openinterests.ideas.strategies import document as doc
     got = picker.catalogue()
     #: EVERY MEASURE PROBED, each family met whatever list it sits in (lot 2 moves the funding to « Book & funding »)
     probe = [{"element": "m.data", "params": {"metric": m}} for ms in readings.MEASURES.values() for m in ms]
@@ -365,7 +366,7 @@ def test_delete_while_it_never_produced_an_idea_then_archive_only_its_reason_see
     strategy that never produced an idea nor a trade — in service or not, since every new one is (decision 7). Its first
     idea is kept for good (`ideas.ever_produced`), beyond the book's 30 days: from then on Archive only, the reason written
     on the page, not in a title a phone never shows."""
-    from openinterests.research import activations, ideas
+    from openinterests.ideas import activations, trade_ideas as ideas
     ident = _unserved(root)
     _ledger_begun(root)                                          # the ledger begun: nothing served before it
     path = root / activations.PATH
@@ -390,7 +391,7 @@ def test_delete_while_it_never_produced_an_idea_then_archive_only_its_reason_see
 def test_a_new_strategy_in_service_is_deleted_out_of_service_moved_aside(root):
     """A STRATEGY SAVED BY MISTAKE: in service from its Save (decision 7), no idea yet — Delete takes it out of service
     and moves it aside, never erased; no order nor position read."""
-    from openinterests.research import activations, ideas
+    from openinterests.ideas import activations, trade_ideas as ideas
     ident = _unserved(root)
     _ledger_begun(root)                                          # the ledger begun: nothing served before it
     path = root / activations.PATH
@@ -494,7 +495,7 @@ def test_the_builder_carries_no_service_switch():
 def test_an_unread_history_refuses_delete_and_is_never_replaced(root):
     """Codex on 769b6f5b: `produced.json` there but unreadable is an unknown history — Delete refused, and the next
     write of the book never replaces it by the book's strategies alone."""
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     ident = _unserved(root)
     f = root / ideas.DIR / ideas.PRODUCED
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -511,7 +512,7 @@ def test_an_unread_history_refuses_delete_and_is_never_replaced(root):
 def test_a_strategy_deleted_during_the_pass_publishes_no_idea(root, monkeypatch):
     """Codex on 769b6f5b: the judge holds its strategies from the pass's start; one deleted (or paused) before its first
     idea is born publishes none — read again at the birth."""
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     ident = _unserved(root)
     born = {"id": f"{ident}-BTC-1", "strategy": ident, "coin": "BTC", "close_ms": 1}
 
@@ -522,7 +523,7 @@ def test_a_strategy_deleted_during_the_pass_publishes_no_idea(root, monkeypatch)
         return {"born": [born["id"]], "ended": [], "why": {}}
     monkeypatch.setattr(ideas, "update", update)
     monkeypatch.setattr(ideas, "recover", lambda _r: {"ideas": {}, "judged": {}, "how": {}})
-    from openinterests.research import activations
+    from openinterests.ideas import activations
     _ledger_begun(root)
     path = root / activations.PATH
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -539,7 +540,7 @@ def test_a_strategy_deleted_during_the_pass_publishes_no_idea(root, monkeypatch)
 def test_an_installation_without_the_ledger_keeps_archive_for_every_strategy_once_in_service(root):
     """Codex on 69e81ccd: before the ledger, a strategy once in service may have produced ideas since forgotten — its
     first write counts it as having produced, the former rule kept for it; one created afterwards is judged by its ideas."""
-    from openinterests.research import activations, ideas
+    from openinterests.ideas import activations, trade_ideas as ideas
     old, new = _unserved(root), _unserved(root)
     path = root / activations.PATH
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -560,7 +561,7 @@ def test_an_installation_without_the_ledger_keeps_archive_for_every_strategy_onc
 def test_an_observation_not_read_begins_no_ledger_and_delete_waits(root):
     """Codex on a1628ae9: the migration reads the observations strictly — a line not read is an incomplete history:
     no ledger begun from it, Delete refused until it is read."""
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     ident = _unserved(root)
     p = store._observations_path(root)
     p.parent.mkdir(parents=True, exist_ok=True)

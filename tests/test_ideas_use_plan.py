@@ -8,9 +8,10 @@ import re
 
 import pytest
 
-from openinterests.research import ideas, manual
-from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import idea_card
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.orders import manual
+from openinterests.ideas import recommendations as recs
+from openinterests.app import idea_card
 from openinterests.app import ui
 from tests.test_ideas_asset import _idea
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

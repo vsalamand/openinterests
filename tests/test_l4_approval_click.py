@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.l4 import approval_click as AC
-from openinterests.research.machine.l4 import registry
+from openinterests.execution.l4 import approval_click as AC
+from openinterests.execution.l4 import registry
 from tests.test_l4_consumable import NA, NB, _chemins, _ecrire_intentions
 from tests.test_l4_restart_expiry import ID, _proposee
 

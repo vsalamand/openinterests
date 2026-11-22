@@ -19,7 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, trade_view as tv
+from openinterests.market import chart
+from openinterests.app import trade_view as tv
 from openinterests.app import ui
 from openinterests.market.spot import live
 

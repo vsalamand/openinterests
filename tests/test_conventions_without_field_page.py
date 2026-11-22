@@ -9,8 +9,8 @@ import os
 import pytest
 
 import tests.test_strategies_builder_v2 as V2
-from openinterests.research.strategies import configuration as cf
-from openinterests.research.strategies import store
+from openinterests.ideas.strategies import configuration as cf
+from openinterests.ideas.strategies import store
 from tests.test_strategies_builder_v2 import ID, page  # noqa: F401 - fixture: the real page on a throwaway store
 
 

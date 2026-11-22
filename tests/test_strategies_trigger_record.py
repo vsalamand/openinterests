@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.strategies import engine, trigger
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas.strategies import engine, trigger
+from openinterests.ideas.strategies import evaluate as ev
 from tests.test_strategies_divergence import NOON, candles, deltas
 from tests.test_strategies_swing_failure import B, H4, composed, passes, root, scene, sweep  # noqa: F401
 

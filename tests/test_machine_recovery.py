@@ -44,14 +44,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from crash_harness import SimulatedCrash, crash_after                # noqa: E402
 from exchange_double import ExchangeDouble                           # noqa: E402
-from openinterests.research.machine import probe as R                # noqa: E402
-from openinterests.research.machine import probe_port as PO          # noqa: E402
-from openinterests.research.machine import recovery as REC           # noqa: E402
-from openinterests.research.machine import transcript as T           # noqa: E402
-from openinterests.research.machine.execution import (               # noqa: E402
-    ExecutionRefusal, Executor, Journal)
-from openinterests.research.machine.safety import Safety             # noqa: E402
-from openinterests.research.machine.wiring import Wiring             # noqa: E402
+from openinterests.execution import probe as R  # noqa: E402
+from openinterests.execution import probe_port as PO  # noqa: E402
+from openinterests.execution import recovery as REC  # noqa: E402
+from openinterests.execution import transcript as T  # noqa: E402
+# noqa: E402
+from openinterests.execution.execution import ExecutionRefusal, Executor, Journal
+from openinterests.execution.safety import Safety  # noqa: E402
+from openinterests.execution.wiring import Wiring  # noqa: E402
 
 COMPTE = "0x00000000000000000000000000000000000000c3"
 CAND = "M1-C1-V2"

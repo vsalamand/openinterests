@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from openinterests.app import edit_page
-from openinterests.research.strategies import editor as ed, momentum, store
+from openinterests.ideas.strategies import editor as ed, momentum, store
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts" / "machine"
 

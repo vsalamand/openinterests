@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, record as rec
+from openinterests.market import chart
+from openinterests.orders import record as rec
 
 HERE = Path(__file__).parent / "fixtures" / "momentum"
 H4 = chart.H4_MS

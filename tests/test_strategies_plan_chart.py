@@ -10,8 +10,8 @@ import json
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import pivot4h
-from openinterests.research.strategies import composer, evaluate as ev, momentum, plan_chart
+from openinterests.ideas import pivot4h
+from openinterests.ideas.strategies import composer, evaluate as ev, momentum, plan_chart
 from tests.test_strategies_composer import CAPITAL, SZ, comp, doc
 from tests.test_strategies_timeframes import reading
 from tests.profile_scene import allocated_at as _allocated_at
@@ -48,7 +48,7 @@ _k = lambda r: {"t": r[0], "o": D(r[1]), "h": D(r[2]), "l": D(r[3]), "c": D(r[4]
 
 
 def ev_iso(ms):
-    from openinterests.research.momentum_breakout import record
+    from openinterests.orders import record
     return record.iso(ms)[:16].replace("T", " ") + " UTC"
 
 
@@ -76,7 +76,7 @@ def test_every_market_with_a_plan_carries_its_chart_and_chart_keeps_one():
     plan carries its chart; « chart » keeps that market's alone, none for a market without a plan."""
     from tests.test_strategies_preview import NOW, contexts, oi_at, read
     from tests.test_strategies_process import PROCESS
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     import tempfile
     root = Path(tempfile.mkdtemp())
     store.seed(root)

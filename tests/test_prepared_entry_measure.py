@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.machine import execution as X
-from openinterests.research.machine.execution import client_id
-from openinterests.research.machine.wiring import Wiring
+from openinterests.execution import execution as X
+from openinterests.execution.execution import client_id
+from openinterests.execution.wiring import Wiring
 
 _spec = importlib.util.spec_from_file_location(
     "measure", Path(__file__).resolve().parents[1] / "scripts" / "machine" / "prepared_entry_measure.py")

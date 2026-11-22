@@ -6,10 +6,11 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import plans, scan, testnet
+from openinterests.ideas import plans, scan
+from openinterests.execution import testnet
 from openinterests.account import risk
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import limits, momentum
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import limits, momentum
 
 
 def test_the_limits_are_the_code_s():

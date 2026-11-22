@@ -11,8 +11,8 @@ import gzip
 import json
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import chart
-from openinterests.research.momentum_breakout import indicators as ind
+from openinterests.market import chart
+from openinterests.ideas import indicators as ind
 
 DAY_MS = 86_400_000
 HOUR_MS = 3_600_000

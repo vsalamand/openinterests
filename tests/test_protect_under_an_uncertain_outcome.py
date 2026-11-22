@@ -15,7 +15,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.machine.execution import UNDETERMINED, UNKNOWN
+from openinterests.execution.execution import UNDETERMINED, UNKNOWN
 from tests import test_recommendations_trader as rtt
 from tests.profile_scene import set_profile
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

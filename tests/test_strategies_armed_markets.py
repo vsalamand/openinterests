@@ -4,8 +4,8 @@ is recorded once each; unknown never disarms. On the hand-derived scene of `test
 A–B–C confirmed at 00:00) beside two markets with no structure (SOL, DOGE)."""
 from __future__ import annotations
 
-from openinterests.research.momentum_breakout import candles as cd
-from openinterests.research.strategies import arming, armed, engine, store
+from openinterests.market import candles as cd
+from openinterests.ideas.strategies import arming, armed, engine, store
 from tests.test_strategies_arming import BREAK, CONF, H, _k, b_doc, daily
 from tests.test_strategies_hourly_engine import hours, put_in_service, root  # noqa: F401 — the fixture
 

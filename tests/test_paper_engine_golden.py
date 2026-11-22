@@ -10,7 +10,7 @@ import hashlib
 import json
 
 from openinterests.simulation import engine
-from openinterests.research.paper.model import D, HOUR_S, LONG, SHORT
+from openinterests.simulation.model import D, HOUR_S, LONG, SHORT
 
 S = 1_789_120_800            # 2026-09-11T08:00:00Z, a full hour
 H = HOUR_S

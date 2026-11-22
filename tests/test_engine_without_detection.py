@@ -3,7 +3,7 @@ never at a pass, nor at the re-reading of the markets with a live recommendation
 that compares nothing (the detection read them at every close, for Momentum)."""
 from __future__ import annotations
 
-from openinterests.research.strategies import engine
+from openinterests.ideas.strategies import engine
 from tests.test_strategies_arming import BREAK, CONF
 from tests.test_strategies_hourly_engine import exchange, put_in_service, root  # noqa: F401 — the fixture
 

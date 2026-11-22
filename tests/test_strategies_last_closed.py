@@ -8,8 +8,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.strategies import composer, document, engine
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas.strategies import composer, document, engine
+from openinterests.ideas.strategies import evaluate as ev
 
 H, H4, DAY = 3_600_000, ev.H4, ev.DAY
 DAY0 = 1_792_195_200_000                                   # 2026-10-17 00:00 UTC

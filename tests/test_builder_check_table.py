@@ -12,8 +12,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import ideas
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.ideas.strategies import evaluate as ev
 from tests.test_ideas_judge import C, PREVIEW, _preview_root
 
 H = 3_600_000
@@ -39,7 +39,7 @@ DRAFTS = (
 
 def _rows(root):
     from openinterests.market import capture
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     return ideas.Rows(latest=lambda t: capture.latest(root, now_ms=t),
                       bases_at=lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()})
 
@@ -164,7 +164,7 @@ def test_the_table_keeps_the_universe_s_markets_and_their_last_line(tmp_path, mo
 
 
 def test_a_market_s_row_reads_back_exactly_as_markets_built_it():
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     from tests.test_markets_views import BASES, CAP, FACTS
     rows = columns.facts(CAP, BASES, FACTS, now_ms=CAP["t_ms"])
     for coin, row in rows.items():
@@ -172,7 +172,7 @@ def test_a_market_s_row_reads_back_exactly_as_markets_built_it():
 
 
 def test_every_condition_the_builder_offers_is_judged_on_the_row_alone():
-    from openinterests.research.strategies import starting
+    from openinterests.ideas.strategies import starting
     d = starting.simple_rules(_fields(context=[{"reading": "Spot bid", "window": "24h"},
                                                {"level": "VWAP 7D", "op": "below", "value": "2"}]))
     conds = [c for c in d["selection"]["criteria"] if c.get("role") != "setup"]

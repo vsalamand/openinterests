@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import momentum
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import momentum
 
 DAY, H4 = ev.DAY, ev.H4
 SIGNAL = 1791374400000 - H4                      # the 08:00 UTC candle of 7 Oct, closed at 12:00

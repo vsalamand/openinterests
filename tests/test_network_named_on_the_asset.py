@@ -16,7 +16,7 @@ import re
 import pytest
 
 from openinterests.app import asset_page, ui
-from openinterests.research.momentum_breakout import idea_card
+from openinterests.app import idea_card
 from tests.test_ideas_use_plan import _idea
 
 
@@ -75,8 +75,8 @@ ONE = dict(_idea(), coin="SOL")
 
 
 def test_each_list_of_ideas_names_its_prices_mainnet_s_on_testnet_and_none_on_mainnet(tmp_path, monkeypatch):
-    from openinterests.research.momentum_breakout import idea_list
-    from openinterests.research.strategies import ideas_page
+    from openinterests.app import idea_list
+    from openinterests.ideas.strategies import ideas_page
     from tests import test_strategies_ideas_page as tp
     tp.real_day(tmp_path)
 

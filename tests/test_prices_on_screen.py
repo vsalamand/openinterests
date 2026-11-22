@@ -86,7 +86,7 @@ def test_a_position_s_lines_are_named_entry_stop_loss_target(tmp_path, sdk_types
 def test_move_target_offers_the_proposed_prices_with_their_gain(tmp_path, sdk_types, browser):
     """Vincent, 2026-11-03: « quand je clique sur Move Target […] je m'attends au moins à avoir les mêmes infos que quand
     je set la target »."""
-    from openinterests.research.strategies import manual_assist
+    from openinterests.ideas.strategies import manual_assist
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")

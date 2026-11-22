@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research import activations
+from openinterests.ideas import activations
 from tests import test_after_fill_trader as aft
 from tests import test_recommendations_trader as rtt
 from tests.test_momentum_testnet_trader import TN

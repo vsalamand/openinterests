@@ -7,7 +7,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import pivot4h as p4
+from openinterests.ideas import pivot4h as p4
 
 H4 = p4.FOUR_HOURS_MS
 

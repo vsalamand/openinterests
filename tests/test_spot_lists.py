@@ -4,7 +4,7 @@ both, and other dexes said « not covered by Binance/Coinbase » — and the spo
 campaign's GO footprint."""
 from __future__ import annotations
 
-from openinterests.research.momentum_breakout import campaign
+from openinterests.execution import campaign
 from openinterests.market.spot import lists as sl
 
 

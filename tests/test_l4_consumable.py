@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine import execution
-from openinterests.research.machine.l4 import consumable as C
-from openinterests.research.machine.l4 import decision as D
-from openinterests.research.machine.l4 import intention as I
-from openinterests.research.machine.l4 import publication as P
-from openinterests.research.machine.l4 import registry as R
+from openinterests.execution import execution
+from openinterests.execution.l4 import consumable as C
+from openinterests.execution.l4 import decision as D
+from openinterests.execution.l4 import intention as I
+from openinterests.execution.l4 import publication as P
+from openinterests.execution.l4 import registry as R
 
 QUAND = "2026-09-15T12:00:00Z"
 NB, NA = "2026-09-15T00:00:00Z", "2026-09-15T23:59:59Z"

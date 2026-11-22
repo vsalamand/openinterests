@@ -13,9 +13,9 @@ import json
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.momentum_breakout import campaign, network
-from openinterests.research.momentum_breakout import telegram as tg
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution import campaign, network
+from openinterests.notify import momentum_texts as tg
 from tests.momentum_testnet_double import ACCOUNT
 from tests.test_momentum_testnet_trader import TN, _unblock
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam

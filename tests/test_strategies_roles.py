@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from openinterests.app import market_page as market
-from openinterests.research.strategies import roles, words
+from openinterests.ideas.strategies import roles, words
 
 
 def test_every_element_and_every_momentum_filter_is_classified():

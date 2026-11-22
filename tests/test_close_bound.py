@@ -10,7 +10,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.machine import hl_transport as HL
+from openinterests.execution import hl_transport as HL
 from tests.test_hl_transport import ACCOUNT, FakeSigner, fake_http
 from tests.test_momentum_close_position import ask_close, closes, until_closed
 from tests.test_momentum_testnet_trader import opened

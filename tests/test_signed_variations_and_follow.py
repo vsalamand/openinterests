@@ -17,10 +17,12 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import ideas, recaps
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.ideas import recaps
 from openinterests.app import asset_page
-from openinterests.research.momentum_breakout import columns, idea_card
-from openinterests.research.strategies import editor, library, store
+from openinterests.app import columns, idea_card
+from openinterests.ideas.strategies import editor, store
+from openinterests.ideas.strategies import library
 from openinterests.app import playbook
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from tests.account_scene import mine

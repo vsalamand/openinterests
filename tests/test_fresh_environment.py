@@ -63,7 +63,7 @@ def test_the_home_page_of_a_journal_that_never_read_a_market(tmp_path):
     """The derivation says no market as None until a candle is read (`derive._market`); a retired driver never reads
     one: the Positions page renders without it, as « Nothing open »."""
     from openinterests.app import dashboard
-    from openinterests.research.paper.model import driver_path
+    from openinterests.simulation.model import driver_path
     from openinterests.simulation import derive as dv
     st = dv.State(driver_path().read_bytes())
     snap = dv.snapshot(st)
@@ -92,8 +92,8 @@ def _notifier_root(tmp_path, *, trader=None, operator=None):
 
 def _named_by_the_run(monkeypatch):
     """The account each step of the run names: the ideas' recap and the recommendations' notifier, both replaced."""
-    from openinterests.research import ideas
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.ideas import trade_ideas as ideas
+    from openinterests.notify import recommendations as rt
     from openinterests.account import files as account_files
     seen = []
     monkeypatch.setattr(ideas, "notify", lambda *a, **kw: seen.append(("ideas", account_files.named())) or [])

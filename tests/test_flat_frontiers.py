@@ -34,8 +34,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from openinterests.research.machine import execution as X        # noqa: E402
-from openinterests.research.machine import safety as S           # noqa: E402
+from openinterests.execution import execution as X  # noqa: E402
+from openinterests.execution import safety as S  # noqa: E402
 from tests.crash_harness import every_crash_point                # noqa: E402
 from tests.test_safety import Clock, FakeExchange                # noqa: E402
 

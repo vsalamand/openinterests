@@ -12,9 +12,9 @@ import json
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import chart
-from openinterests.research.strategies import engine
+from openinterests.ideas import recommendations as recs
+from openinterests.market import chart
+from openinterests.ideas.strategies import engine
 from tests.test_strategies_arming import BREAK, CONF, H, daily
 from tests.test_strategies_hourly_engine import hours, pass_at, put_in_service, root  # noqa: F401 — the fixture
 from tests.profile_scene import allocated_at as _allocated_at
@@ -95,7 +95,7 @@ def test_the_page_s_4h_candles_are_kept_at_the_hour_it_is_issued(tmp_path, monke
     """BREAK is 05:00, no 4h close: the trade page reads kept 4h candles — kept at that pass, never left without a
     chart until 08:00."""
     from tests.test_strategies_hourly_engine import put_in_service as pis
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     import json as _json
     monkeypatch.setattr(store, "cadence", lambda v: None)
     store.seed(tmp_path)

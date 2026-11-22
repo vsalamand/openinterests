@@ -18,11 +18,11 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research.momentum_breakout import candles as cd
-from openinterests.research.momentum_breakout import record as rec
-from openinterests.research.strategies import document as sdoc
-from openinterests.research.strategies import engine, momentum, store
+from openinterests.ideas import recommendations as recs
+from openinterests.market import candles as cd
+from openinterests.orders import record as rec
+from openinterests.ideas.strategies import document as sdoc
+from openinterests.ideas.strategies import engine, momentum, store
 from tests.test_strategies_arming import BREAK, CONF, H, _k, b_doc, daily
 from tests.profile_scene import allocated_at as _allocated_at
 
@@ -109,7 +109,7 @@ def test_armed_at_its_close_then_entered_once_on_the_first_1h_close_above_the_hi
 
 def _decline(approval, rid, n):
     """The approval's registers: the recommendation proposed as the attempt `i{n}`, then declined."""
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     for name, body in (("intentions.jsonl", {"event": "proposée", "intention_id": f"i{n}", "strategy_id": "rec:x",
                                              "objective": f"recommendation {rid} · Pullback v1 abc"}),
                        ("decisions.jsonl", {"event": "refusée", "intention_id": f"i{n}"})):

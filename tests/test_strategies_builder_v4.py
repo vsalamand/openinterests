@@ -11,9 +11,9 @@ import json
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart as mchart
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import momentum, store
+from openinterests.market import chart as mchart
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import momentum, store
 from tests.test_strategies_builder_page import _serve, converted
 from tests.profile_scene import allocated_at as _allocated_at
 

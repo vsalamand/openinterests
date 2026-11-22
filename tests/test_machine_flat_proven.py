@@ -44,11 +44,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_probe_pilot as PP                                     # noqa: E402
 from crash_harness import crash_after                             # noqa: E402
-from openinterests.research.machine import flat_proven as FP      # noqa: E402
-from openinterests.research.machine import probe as R             # noqa: E402
-from openinterests.research.machine import recovery as REC        # noqa: E402
-from openinterests.research.machine import transcript as T        # noqa: E402
-from openinterests.research.machine.wiring import Wiring          # noqa: E402
+from openinterests.execution import flat_proven as FP  # noqa: E402
+from openinterests.execution import probe as R  # noqa: E402
+from openinterests.execution import recovery as REC  # noqa: E402
+from openinterests.execution import transcript as T  # noqa: E402
+from openinterests.execution.wiring import Wiring  # noqa: E402
 
 
 # ============================================================================
@@ -515,7 +515,7 @@ def _window_start(piece) -> int:
 def test_the_final_reader_has_no_window_of_its_own():
     """R9 — une seule définition de la fenêtre : le lecteur final lit
     celle du noyau, il n'en garde aucune copie."""
-    from openinterests.research.machine import execution as X
+    from openinterests.execution import execution as X
     assert not hasattr(FP, "DELTA_MS")
     assert FP.fill_window_start is X.fill_window_start
     assert FP.historical_fill is X.historical_fill

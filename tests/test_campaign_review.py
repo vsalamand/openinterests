@@ -247,7 +247,7 @@ def test_no_key_beside_the_review(tmp_path):
 
 def test_the_review_is_outside_the_gos_fingerprint():
     """The review must never close the running campaign: no file of it is in the GO's digest."""
-    from openinterests.research.momentum_breakout import campaign
+    from openinterests.execution import campaign
     names = set(campaign.modules_digest())
     assert not any("campaign_review" in n for n in names)
 

@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.paper import model
+from openinterests.simulation import model
 from openinterests.simulation import strategy_ema
 from openinterests.market.hl_info import Market, Unavailable
-from openinterests.research.paper.model import D, HOUR_S, LONG, SHORT
+from openinterests.simulation.model import D, HOUR_S, LONG, SHORT
 
 RACINE = Path(__file__).resolve().parents[1]
 LECTURES = json.loads((RACINE / "tests/fixtures/paper/hl-public-reads.json").read_text())

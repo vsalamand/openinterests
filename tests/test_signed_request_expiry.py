@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import approved_order as AO
-from openinterests.research.machine.l4 import lifecycle as LC
-from openinterests.research.machine.l4 import registry as R
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import approved_order as AO
+from openinterests.execution.l4 import lifecycle as LC
+from openinterests.execution.l4 import registry as R
 from tests.l4_signer_double import StrictSigner, transport
 from tests.test_l4_approved_order import (APRES, ID, OUVERTURE, QUAND, _accord, _chemins, _envoyer,
                                           _fiche_ordre)
@@ -109,7 +109,7 @@ def test_an_accepted_gtc_limit_rests_after_its_request_expired_no_cancel_no_chan
     « expires_after will cause actions to be rejected after that timestamp in milliseconds »; docs, exchange
     endpoint: « GTC (good til canceled) orders have no special behavior »). A contract-form limit, accepted, still
     rests hours after its signed request expired: the trader cancels nothing and changes nothing at that moment."""
-    from openinterests.research.paper.model import utc
+    from openinterests.simulation.model import utc
     import tests.test_recommendations_trader as RTT
     base = RTT.a_rec
     monkeypatch.setattr(RTT, "a_rec", lambda t, **o: base(

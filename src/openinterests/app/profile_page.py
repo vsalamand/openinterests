@@ -420,7 +420,7 @@ def now(root, which: str, *, address, now_ms: int, session: "dict | None" = None
     if which == "settings":
         return account_settings(root, address=address, session=session)
     from openinterests.account import history as account_history, profile
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     from openinterests.app import portfolio_page as pf
     try:
         got = account_history.portfolio(root, network.current(), None, now_ms=now_ms)

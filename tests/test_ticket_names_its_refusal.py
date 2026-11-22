@@ -93,7 +93,7 @@ def test_a_quote_s_inputs_refused_are_said(tmp_path, sdk_types):
 
 def test_a_sheet_refused_is_never_dropped(tmp_path, sdk_types, monkeypatch):
     """Whatever refuses the sheet Approve would propose, its reason reaches the block."""
-    from openinterests.research import recommendations_telegram as rt
+    from openinterests.notify import recommendations as rt
     s = _ticket(tmp_path, "0.6")
     monkeypatch.setattr(rt, "prepared_sheet", lambda *a, **k: (None, "the buy limit is not representable on this "
                                                                       "contract"))

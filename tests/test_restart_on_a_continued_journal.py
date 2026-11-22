@@ -26,11 +26,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_probe_pilot as TP                                     # noqa: E402
 from crash_harness import SimulatedCrash                          # noqa: E402
 from exchange_double import ExchangeDouble                        # noqa: E402
-from openinterests.research.machine import flat_proven as FP      # noqa: E402
-from openinterests.research.machine import probe as R             # noqa: E402
-from openinterests.research.machine import probe_pilot as PL      # noqa: E402
-from openinterests.research.machine import recovery as REC        # noqa: E402
-from openinterests.research.machine.wiring import Wiring          # noqa: E402
+from openinterests.execution import flat_proven as FP  # noqa: E402
+from openinterests.execution import probe as R  # noqa: E402
+from openinterests.execution import probe_pilot as PL  # noqa: E402
+from openinterests.execution import recovery as REC  # noqa: E402
+from openinterests.execution.wiring import Wiring  # noqa: E402
 
 RUN = (Path(__file__).resolve().parents[1]
        / "data/probe/testnet/testnet-l3-r9-20260921/tentative-1")

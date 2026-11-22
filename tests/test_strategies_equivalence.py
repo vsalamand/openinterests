@@ -19,8 +19,8 @@ import json
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import indicators, pivot4h
-from openinterests.research.strategies import evaluate as ev, momentum, template
+from openinterests.ideas import indicators, pivot4h
+from openinterests.ideas.strategies import evaluate as ev, momentum, template
 
 HERE = Path(__file__).parent / "fixtures" / "strategies" / "momentum"
 INPUTS = json.loads(gzip.open(HERE / "inputs.json.gz").read())
@@ -141,7 +141,7 @@ def test_every_plan_and_its_numbers_to_the_last_decimal_but_the_named_gap():
 
 
 def ev_iso(ms: int) -> str:
-    from openinterests.research.momentum_breakout import record
+    from openinterests.orders import record
     return record.iso(ms)
 
 

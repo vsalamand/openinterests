@@ -5,9 +5,9 @@ entry's path scene (`tests/prepared_entry_scene.py`): Testnet doubles only."""
 from __future__ import annotations
 
 
-from openinterests.research import recommendations as recs
+from openinterests.ideas import recommendations as recs
 from openinterests.app import pages, ui
-from openinterests.research.momentum_breakout import trade_view
+from openinterests.app import trade_view
 from tests.prepared_entry_scene import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 

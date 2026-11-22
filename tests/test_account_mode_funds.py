@@ -18,7 +18,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.account import files as af
-from openinterests.research.momentum_breakout import margin
+from openinterests.execution import margin
 from openinterests.app import portfolio_page as pf, profile_page, trades
 
 pytestmark = pytest.mark.real_account

@@ -24,9 +24,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from html import escape
 from zoneinfo import ZoneInfo
 
-from openinterests.research.momentum_breakout import chart
+from openinterests.market import chart
 from openinterests.orders import entry_rr
-from openinterests.research.momentum_breakout.record import ms
+from openinterests.orders.record import ms
 
 D = Decimal
 PARIS = ZoneInfo("Europe/Paris")
@@ -1660,7 +1660,7 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
     search and its chip; the tabs at the bottom. A COMMON PAGE (`common`, plan A3, lot 2) — the same bytes for everybody
     — says it waits for its account's part (`data-oi-part`), the chip's place a skeleton."""
     if network is None:
-        from openinterests.research.momentum_breakout import network as net
+        from openinterests.execution import network as net
         network = net.shown()
     names = [t for t, _ in TABS]
     #: SEARCH IS NO TAB: its page keeps Markets lit
@@ -1825,7 +1825,7 @@ def search_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None)
     """THE PALETTE'S TABLE (N4): every market of the capture by 24h volume, as Markets shows it (`columns.facts`, one
     source) — its price, its 24h change (the facts pass's, else Hyperliquid's previous day price), its 24h volume and
     its open interest in dollars, its page; a value not read « — », never 0."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     from openinterests.market.capture import day_change
     facts = columns.facts(capture, bases=bases, extra=extra, now_ms=now_ms)
     rows = []
@@ -1849,11 +1849,11 @@ def tone_of(x) -> str:
 
 
 def assets() -> dict:
-    from openinterests.research import typed
-    from openinterests.research.momentum_breakout import columns, markets_filters
+    from openinterests.app import typed
+    from openinterests.app import columns, markets_filters
     from openinterests.app import market_page as market
     from openinterests.app import asset_page
-    from openinterests.research.momentum_breakout import idea_card, idea_list, wallet
+    from openinterests.app import idea_card, idea_list, wallet
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
             + idea_card.CSS + idea_list.CSS,
             SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS, wallet.FILE: wallet.script()}
@@ -1867,7 +1867,7 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, e
     Telegram and its page. `bases`: the captures a window earlier (`capture.ctx_at`). And the search. Positions is
     `trades.pages`' — one source (2026-10-13). `common` (plan A3, lot 2): Markets and Search for everybody, at the
     product's setting, blurred until the account's part is in place."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     words, hrefs = market_states(fiches, held=held)
     #: EVERY ROW OPENS ITS ASSET'S PAGE — a strategy's trade there too (arbitrages G and L): no other page from Markets
     live, strategies, untraded = ideas or ([], [], frozenset())

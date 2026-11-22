@@ -18,7 +18,8 @@ import pytest
 
 from openinterests.account import request as R
 from openinterests.orders import relay as RL, sequences as S, state as ST
-from openinterests.research import ideas, manual
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.orders import manual
 from openinterests.account import files as af
 from openinterests.app import pages
 from tests.test_account_routes import A, desk_scene, sdk_types  # noqa: F401
@@ -78,7 +79,7 @@ def test_a_signed_session_s_ideas_are_taken_by_its_own_entries_never_the_trader_
 
 
 def test_a_signed_session_reads_no_word_of_the_trader_s_render(desk_scene, signed):
-    from openinterests.research.strategies import ideas_page
+    from openinterests.ideas.strategies import ideas_page
     root = _trader_s_files(desk_scene)
     approval = desk_scene.tn.sc.service.web.service._approval_dir
     with af.serving(A):
@@ -89,7 +90,7 @@ def test_a_signed_session_reads_no_word_of_the_trader_s_render(desk_scene, signe
 
 
 def test_the_trader_s_own_path_reads_both_as_today(desk_scene, monkeypatch):
-    from openinterests.research.strategies import ideas_page
+    from openinterests.ideas.strategies import ideas_page
     monkeypatch.setenv(R.MODE_ENV, R.SESSION)
     monkeypatch.setenv(RL.ENV, "testnet")
     monkeypatch.delenv(R.NO_TRADER_ENV, raising=False)

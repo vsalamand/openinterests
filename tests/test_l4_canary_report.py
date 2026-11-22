@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import canary_report as CR
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import canary_report as CR
 
 TOUS = [c for c in CR.CRITERES if c != "C13"]
 SANS_EXEC = ["C1", "C2", "C3", "C9", "C11", "C12", "C14"]

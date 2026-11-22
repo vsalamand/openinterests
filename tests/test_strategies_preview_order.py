@@ -10,7 +10,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.strategies import evaluate as ev, plan_chart, preview as pv
+from openinterests.ideas.strategies import evaluate as ev, plan_chart, preview as pv
 from tests.test_prepared_entry_version import _a_version
 from tests.test_strategies_abc_any_unit import HAND, T0, series
 from tests.test_strategies_arming import CONF, DAY, _k, b_doc, daily, hourly, reading
@@ -74,7 +74,7 @@ def test_a_long_limit_under_its_stop_has_no_plan():
 
 
 def test_a_limit_on_the_key_level_crossed(monkeypatch):
-    from openinterests.research.strategies import levels as lv
+    from openinterests.ideas.strategies import levels as lv
     from tests.test_key_level import key_doc, refs, with_closes
     from tests.test_prepared_entry_identifiable_levels import reading as arming_reading
     monkeypatch.setattr(lv, "key_references", refs((11.2, "Weekly", "prev_high")))

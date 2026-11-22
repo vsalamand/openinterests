@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.strategies import catalogue, registry, words
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas.strategies import catalogue, registry, words
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import evaluate as ev
 from tests.test_strategies_evaluate import crit, daily, reading
 from tests.test_strategies_timeframes import reading as recorded
 

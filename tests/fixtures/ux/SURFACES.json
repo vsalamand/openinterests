@@ -65,10 +65,10 @@
   "scripts/machine/momentum_unit_alert.py::main": {
    "debt": "a unit's failure alert — no pinned text yet"
   },
-  "src/openinterests/research/machine/l4/emission.py::_void": {
+  "src/openinterests/execution/l4/emission.py::_void": {
    "debt": "a card that could not be recorded is marked void — no pinned text"
   },
-  "src/openinterests/research/machine/l4/emission.py::proposer": {
+  "src/openinterests/execution/l4/emission.py::proposer": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -79,7 +79,7 @@
     }
    ]
   },
-  "src/openinterests/research/machine/l4/reponse.py::_afficher": {
+  "src/openinterests/execution/l4/reponse.py::_afficher": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -90,7 +90,7 @@
     }
    ]
   },
-  "src/openinterests/research/machine/l4/reponse.py::_ouvrir": {
+  "src/openinterests/execution/l4/reponse.py::_ouvrir": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -112,7 +112,7 @@
     }
    ]
   },
-  "src/openinterests/research/machine/l4/reponse.py::_rearmer": {
+  "src/openinterests/execution/l4/reponse.py::_rearmer": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -128,7 +128,7 @@
     }
    ]
   },
-  "src/openinterests/research/machine/l4/reponse.py::repondre": {
+  "src/openinterests/execution/l4/reponse.py::repondre": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -146,7 +146,7 @@
     }
    ]
   },
-  "src/openinterests/research/machine/l4/reponse.py::reprendre": {
+  "src/openinterests/execution/l4/reponse.py::reprendre": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -157,13 +157,13 @@
     }
    ]
   },
-  "src/openinterests/research/machine/l4/service.py::_commande": {
+  "src/openinterests/execution/l4/service.py::_commande": {
    "debt": "the bot's command replies — no pinned text"
   },
-  "src/openinterests/research/machine/l4/service.py::_lien_web": {
+  "src/openinterests/execution/l4/service.py::_lien_web": {
    "debt": "the retired /web pairing link"
   },
-  "src/openinterests/research/momentum_breakout/notify.py::_closed_entries": {
+  "src/openinterests/notify/momentum.py::_closed_entries": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -173,7 +173,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/notify.py::_edit_expired": {
+  "src/openinterests/notify/momentum.py::_edit_expired": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -183,7 +183,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/notify.py::_positions": {
+  "src/openinterests/notify/momentum.py::_positions": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -193,7 +193,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/notify.py::_propose": {
+  "src/openinterests/notify/momentum.py::_propose": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -204,7 +204,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/notify.py::_refresh_lists": {
+  "src/openinterests/notify/momentum.py::_refresh_lists": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -215,7 +215,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/notify.py::_send": {
+  "src/openinterests/notify/momentum.py::_send": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -228,7 +228,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/notify.py::_upgrade": {
+  "src/openinterests/notify/momentum.py::_upgrade": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
@@ -292,7 +292,7 @@
   "src/openinterests/simulation/pilot.py::_send": {
    "debt": "the EMA paper pilot's messages (retired 2026-09-30)"
   },
-  "src/openinterests/research/recommendations_telegram.py::_refresh": {
+  "src/openinterests/notify/recommendations.py::_refresh": {
    "refs": [
     {
      "manifest": "tests/fixtures/strategies/telegram/VALIDATED.json",
@@ -302,7 +302,7 @@
     }
    ]
   },
-  "src/openinterests/research/recommendations_telegram.py::_send_parts": {
+  "src/openinterests/notify/recommendations.py::_send_parts": {
    "refs": [
     {
      "manifest": "tests/fixtures/strategies/telegram/VALIDATED.json",

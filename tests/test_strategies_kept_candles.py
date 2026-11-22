@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import chart
-from openinterests.research.strategies import engine, store
+from openinterests.market import chart
+from openinterests.ideas.strategies import engine, store
 from tests.account_scene import mine
 
 H4 = engine.H4

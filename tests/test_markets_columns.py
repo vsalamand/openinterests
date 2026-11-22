@@ -10,7 +10,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns
+from openinterests.app import columns
 from openinterests.app import ui
 from tests.account_scene import mine
 

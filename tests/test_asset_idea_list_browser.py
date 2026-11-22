@@ -70,7 +70,7 @@ def test_the_list_follows_the_user_s_filters_the_address_s_first(tmp_path, sdk_t
     choice among those followed (`oi.ideas`, the Ideas page's), else the strategies followed; the filter said over the
     list."""
     import json
-    from openinterests.research.momentum_breakout import idea_list
+    from openinterests.app import idea_list
     s, _short = _desk_scene(tmp_path)
     f = mine(s.root).joinpath(*idea_list.FOLLOWING_FILE)
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -208,7 +208,7 @@ def test_the_list_says_no_ideas_when_the_strategies_followed_leave_none(tmp_path
     """Codex on fef4c809: ideas listed, none of a strategy followed, no choice made — every row hidden; the list says
     « No ideas », never an empty pane."""
     import json
-    from openinterests.research.momentum_breakout import idea_list
+    from openinterests.app import idea_list
     s, _short = _desk_scene(tmp_path)
     f = mine(s.root).joinpath(*idea_list.FOLLOWING_FILE)
     f.parent.mkdir(parents=True, exist_ok=True)

@@ -38,9 +38,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from openinterests.research.machine import probe as R              # noqa: E402
-from openinterests.research.machine.execution import \
-    ExecutionRefusal                                               # noqa: E402
+from openinterests.execution import probe as R  # noqa: E402
+from openinterests.execution.execution import ExecutionRefusal  # noqa: E402
 
 CAND = "M1-C1-V2"
 ACCOUNT = "0x00000000000000000000000000000000000000ff"
@@ -52,7 +51,7 @@ CLASS_C = ("repos-annule", "repos-accuse-perdu", "remplissage-clos",
            "concurrence", "flat")
 
 MACHINE = Path(__file__).resolve().parents[1] / \
-    "src/openinterests/research/machine"
+    "src/openinterests/execution"
 
 #: LE FICHIER ENCORE ÉPINGLÉ OCTET POUR OCTET : la politique de retrait,
 #: dont la porte pré-live tire la preuve que la clé d'agent n'est jamais la
@@ -728,7 +727,7 @@ def test_the_execution_layer_stays_under_the_mutation_campaign(name):
 # Tout ce que le rapport publie de la tentative est LU, et se démontre lu
 # parce que modifier le fichier change ce qui est publié.
 
-from openinterests.research.machine import transcript as T          # noqa: E402
+from openinterests.execution import transcript as T  # noqa: E402
 
 PLAN_SHA = "b" * 64
 POLICY_SHA = "c" * 64
@@ -933,7 +932,7 @@ def test_the_offline_stopping_rule_of_this_tranche_holds_end_to_end(tmp_path):
     fois. Une règle d'arrêt dont chaque moitié est prouvée dans un fichier
     différent n'est vérifiée nulle part en tant que règle.
     """
-    from openinterests.research.machine import prelive as P
+    from openinterests.execution import prelive as P
     vide = tmp_path / "vide"
     vide.mkdir()
     report = _probe().report(attempt=vide)

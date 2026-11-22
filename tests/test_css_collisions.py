@@ -15,12 +15,12 @@ import importlib
 import re
 
 #: THE COMMON SHEET, in its order (`ui.assets`): every page loads it
-BUNDLE = (("app.ui", "CSS"), ("app.market_page", "CSS"), ("research.momentum_breakout.columns", "CSS"),
-          ("research.momentum_breakout.columns", "POP_CSS"), ("research.momentum_breakout.markets_filters", "CSS"),
+BUNDLE = (("app.ui", "CSS"), ("app.market_page", "CSS"), ("app.columns", "CSS"),
+          ("app.columns", "POP_CSS"), ("app.markets_filters", "CSS"),
           ("app.asset_page", "CSS"))
 #: A PAGE MODULE'S OWN SHEET, added to the common one on its pages
 #: (`web.CSS` is the former plan page's, served by the paper dashboard's own shell: never with the common sheet)
-PAGE_SHEETS = (("app.profile_page", "CSS"), ("research.momentum_breakout.trade_view", "CSS"),
+PAGE_SHEETS = (("app.profile_page", "CSS"), ("app.trade_view", "CSS"),
                ("app.strategy_pages", "CSS"), ("app.notifications_page", "CSS"))
 #: SHEETS ONE PAGE CARRIES TOGETHER beyond the common one (Notifications: the Profile's and its own)
 TOGETHER = ((("app.profile_page", "CSS"), ("app.notifications_page", "CSS")),)

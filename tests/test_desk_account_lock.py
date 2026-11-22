@@ -81,7 +81,7 @@ def test_an_entry_s_checks_read_hyperliquid_under_no_lock(desk_scene, monkeypatc
     with af.serving(B):
         desk._per_account("shown")["COINA"] = {"q1": ({"qty": "1"}, None, 0)}
         desk._per_account("plans")["q1"] = ({"risk_unset": False}, None)
-        monkeypatch.setattr("openinterests.research.momentum_breakout.idea_dead.why", lambda *a, **k: "")
+        monkeypatch.setattr("openinterests.ideas.idea_dead.why", lambda *a, **k: "")
         monkeypatch.setattr("openinterests.account.profile.attach", lambda root, rec: rec)
         monkeypatch.setattr("openinterests.account.profile.allocated", lambda root: None)
         assert desk.entry_still("COINA", "q1") == "unread"
@@ -121,7 +121,7 @@ def test_the_markets_column_shared_by_every_page_is_computed_once_when_many_ask_
         t.start()
     for t in threads:
         t.join(10)
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     assert errors == [] and len(calls) == len(columns.WINDOW_MS)    # once per window, not once per page
 
 

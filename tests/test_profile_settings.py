@@ -12,10 +12,10 @@ import time
 
 import pytest
 
-from openinterests.research import recaps
+from openinterests.ideas import recaps
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import columns
+from openinterests.app import columns
 from openinterests.account import profile
 from tests.account_scene import mine
 from tests.conftest import SCENE_ACCOUNT

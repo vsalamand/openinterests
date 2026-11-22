@@ -10,10 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns, readings
-from openinterests.research.strategies import catalogue, configuration as cf, document as doc
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import starting, store
+from openinterests.app import columns
+from openinterests.market import readings
+from openinterests.ideas.strategies import catalogue, configuration as cf, document as doc
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import starting, store
 
 NOW = "2026-11-12T12:00:00.000Z"
 
@@ -171,8 +172,8 @@ def test_context_and_setup_read_every_family_measure_and_level_of_data():
     measure Data shows by family, read in its own unit (RSI and ADX on the period's candles, Funding per hour, the day's
     volatility), the price against a level of Data in %, a card switched off kept but never read."""
     from decimal import Decimal as D
-    from openinterests.research.momentum_breakout import metrics, readings
-    from openinterests.research.strategies import evaluate as ev, starting
+    from openinterests.market import metrics, readings
+    from openinterests.ideas.strategies import evaluate as ev, starting
     shown = {m for f in metrics.FAMILIES for m in f["metrics"]} - {"ob_depth"}          # the book: the browser's, live
     assert set(doc.DATA_METRICS) == shown and set(readings.MEASURES) == {f["id"] for f in metrics.FAMILIES}
     row = {"rsi": {"1D": D("72")}, "funding": D("0.0001"), "volatility": {"1D": D("3.1")}, "mark": D("110"),
@@ -203,7 +204,7 @@ def test_context_and_setup_read_every_family_measure_and_level_of_data():
 def test_the_builder_s_stop_and_target_are_the_plan_of_section_6_4(stop, target, want_stop, want_target):
     """§6.4: the Stop beyond the trigger candle, N candles' extreme, a key level or a share; the Target in R or at a key
     level — written plainly (« 10 », never « 1E+1 ») and valid as rules."""
-    from openinterests.research.strategies import starting
+    from openinterests.ideas.strategies import starting
     rules = starting.simple_rules({"direction": "long", "unit": "4h", "n": "20", "stop": stop, "target": target,
                                    "context": [{"reading": "Spot bid", "window": "24h"}]})
     comp = rules["result"]["composition"]
@@ -217,8 +218,8 @@ def test_a_stop_in_percent_names_the_trigger_close_it_is_computed_from():
     entry bound 101, stop 3 % → 97 —, so the fiche, the Builder's summary and its sheet name the trigger close, never
     the entry."""
     from decimal import Decimal as D
-    from openinterests.research import ideas
-    from openinterests.research.strategies import builder_simple
+    from openinterests.ideas import trade_ideas as ideas
+    from openinterests.ideas.strategies import builder_simple
     from openinterests.app import playbook
     p = ideas.plan_of(True, "100", {"l": "98", "h": "100.5"}, max_over="0.01", sz=2, stop={"kind": "share", "share": "0.03"},
                       target={"kind": "r_multiple", "r": "2"})

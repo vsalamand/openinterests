@@ -37,7 +37,7 @@ def _stops(s):
 
 
 def _requests(s):
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
     return [l for l in registry.read(s.desk._moves_path()).get("lines", ())]
 
 

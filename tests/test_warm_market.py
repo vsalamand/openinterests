@@ -77,7 +77,7 @@ def test_a_market_not_listed_warms_what_no_coin_warms(desk_scene, asked, coin):
 
 
 def test_the_warm_cache_and_its_jobs_are_bounded(desk_scene, monkeypatch):
-    from openinterests.research.machine.l4 import service as sv
+    from openinterests.execution.l4 import service as sv
     s = desk_scene.tn.sc.service
     monkeypatch.setattr(s, "_testnet_info", lambda body: {"ok": True})
     jobs = [s.warm_job(body={"type": "l2Book", "coin": f"C{i}"}) for i in range(sv.WARM_JOBS + 5)]

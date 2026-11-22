@@ -64,25 +64,25 @@ from openinterests.account.files import mine
 def _said() -> str:
     """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
     plan, M1)."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.label(network.current())
 
 
 def _shown() -> "str | None":
     """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.shown()
 
 
 def _where() -> str:
     """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.where()
 
 
 def _pre() -> str:
     """« Testnet » before a noun on Testnet, nothing on Mainnet."""
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     return network.prefix()
 
 log = logging.getLogger(__name__)
@@ -273,7 +273,7 @@ DIVERGENCE = D("0.01")
 
 
 def _seconds(text) -> int:
-    from openinterests.research.paper.model import parse_utc
+    from openinterests.simulation.model import parse_utc
     return parse_utc(text)
 
 
@@ -433,7 +433,7 @@ def close_estimates(facts: dict, part: Decimal) -> list:
 
 
 def recs_plan(m: dict) -> dict:
-    from openinterests.research import recommendations as recs
+    from openinterests.ideas import recommendations as recs
     return recs.as_plan(m)
 
 
@@ -483,7 +483,7 @@ def stops_after(desk, f, q) -> str:
     plus this trade from its limit to its stop. None other: nothing (Risk says this trade). One without a stop or
     partly protected: said beside the sum. A DEX unread: « Not read » — never a guess."""
     from openinterests.orders import moves as mv
-    from openinterests.research.momentum_breakout import testnet as tn
+    from openinterests.execution import testnet as tn
     from openinterests.app import trades
     from openinterests.orders import sizing
     from openinterests.app.market_page import money
@@ -612,7 +612,7 @@ class Desk:
     # -- reading ------------------------------------------------------------------------
 
     def _plan(self, plan_id):
-        from openinterests.research.momentum_breakout import record
+        from openinterests.orders import record
         try:
             return record.Store(self.service._momentum).load(plan_id)
         except (OSError, ValueError, KeyError):
@@ -630,10 +630,10 @@ class Desk:
         """A RECOMMENDATION'S DECISION, on the page (execution mandate lot 3): its plan view, read from
         its record at each request, with its latest proposal as its approval; or None."""
         import json as _json
-        from openinterests.research import recommendations as recs
-        from openinterests.research import recommendations_telegram as rt
-        from openinterests.research.machine.l4 import registry
-        from openinterests.research.paper.model import signal_number
+        from openinterests.ideas import recommendations as recs
+        from openinterests.notify import recommendations as rt
+        from openinterests.execution.l4 import registry
+        from openinterests.simulation.model import signal_number
         root = Path(self.service._momentum)
         try:
             r = _json.loads(recs.path_of(root, rec_id).read_text())     # a wait (M3) where it is kept
@@ -678,7 +678,7 @@ class Desk:
         return v
 
     def _proposal(self, f):
-        from openinterests.research.machine.l4 import registry
+        from openinterests.execution.l4 import registry
         approval = f.get("approval") or {}
         ident = approval.get("intention_id")
         lines = registry.read(self.service.repondeur._intentions).get("lines", ())
@@ -686,7 +686,7 @@ class Desk:
                      and l.get("intention_id") == ident), None)
 
     def _decided(self, ident):
-        from openinterests.research.machine.l4 import registry
+        from openinterests.execution.l4 import registry
         path = Path(self.service.repondeur._intentions).with_name("decisions.jsonl")
         for l in reversed(registry.read(path).get("lines", ())):
             if l.get("intention_id") == ident and l.get("event") in ("approuvée", "refusée"):
@@ -699,7 +699,7 @@ class Desk:
         the contract on Testnet, its price against the plan's levels and
         against Mainnet's (Vincent, 2026-10-04: « affiche clairement pourquoi
         Testnet refuse l'exécution »)."""
-        from openinterests.research.momentum_breakout import testnet as tn
+        from openinterests.execution import testnet as tn
         from openinterests.orders import sizing
         s = self.service
         busy = s._testnet_busy(proposition) or s._not_in_service(f)
@@ -725,7 +725,7 @@ class Desk:
         first (lasting), then the trader's state, then the reason it was proposed
         with (CRV, 2026-10-05: sealed « the campaign is not open », still shown
         once the campaign had reopened)."""
-        from openinterests.research.momentum_breakout import telegram as tg
+        from openinterests.notify import momentum_texts as tg
         s = self.service
         try:
             listed = s._prix_testnet(f["instrument"]) is not None
@@ -737,7 +737,7 @@ class Desk:
 
     def _testnet_price_refusal(self, f) -> "str | None":
         """Testnet's own price against the plan's levels, said plainly."""
-        from openinterests.research.momentum_breakout import testnet as tn
+        from openinterests.execution import testnet as tn
         from openinterests.orders import sizing
         s = self.service
         try:
@@ -769,15 +769,15 @@ class Desk:
         return got
 
     def _withdrawn(self, plan_id) -> "str | None":
-        from openinterests.research import recommendations as recs
+        from openinterests.ideas import recommendations as recs
         return recs.setup_refusal(self._plan(plan_id))
 
     def _state(self, plan_id) -> dict:
         from openinterests.orders import entry_rr
-        from openinterests.research.momentum_breakout import testnet as tn
+        from openinterests.execution import testnet as tn
         from openinterests.orders import sizing
-        from openinterests.research.momentum_breakout import telegram as tg
-        from openinterests.research.machine.l4.rendering import refus_d_entree
+        from openinterests.notify import momentum_texts as tg
+        from openinterests.execution.l4.rendering import refus_d_entree
         s = self.service
         f = self._plan(plan_id)
         if f is None or not f.get("entry_window"):
@@ -805,7 +805,7 @@ class Desk:
             if got.get("close") == "confirming":
                 facts = self._move_facts(f)
                 #: ITS PRICE BOUND, AS EXECUTION APPLIES IT (review, 2026-10-18): an IOC limit 1 % from the mid
-                from openinterests.research.machine.hl_transport import SLIPPAGE
+                from openinterests.execution.hl_transport import SLIPPAGE
                 bound = f"limit {Decimal(str(SLIPPAGE)) * 100:.0f}% from mid"
                 got["close_rows"] = ([["Close", f"{abs(facts['qty']).normalize():f} {ui_short(facts['coin'])} · "
                                        f"{'Short' if facts['short'] else 'Long'} · {bound}", ""]]
@@ -855,7 +855,7 @@ class Desk:
             return got
         if f["status"] == "closed" or f["entry_window"]["state"] in tg.CLOSED_WHY:
             return {**out, "panel": "closed", "say": tg.approval_refusal(f, None) or "Closed."}
-        from openinterests.research.machine.l4.rendering import est_testnet
+        from openinterests.execution.l4.rendering import est_testnet
         if not est_testnet(proposition):
             #: THE REASON NOW, not the one written when it was proposed (BRENTOIL,
             #: proposed while the campaign was closed, 2026-10-04).
@@ -883,7 +883,7 @@ class Desk:
         #: at Confirm, exactly the figures Approve showed — those Confirm submits
         view = self._quote_view(f, proposition, "shown" if pending else "peek")
         #: THE MARGIN REFUSAL BEFORE THE PRESS, IN ONE LINE (Vincent, 2026-10-13): the rule's own figures
-        from openinterests.research.momentum_breakout import margin as mg
+        from openinterests.execution import margin as mg
         why = view.get("quote_why")
         #: and the quote refused at its exact limit by the strategy's minimum RR at entry, like the margin's
         refusal = refusal or mg.short_line(why) or (why if entry_rr.is_rr_refusal(why) else None)
@@ -912,7 +912,8 @@ class Desk:
         """THE CHOOSER'S PART OF A PAGE'S STATE (Builder cadrage 42): the options and the one chosen — none once
         Approve was pressed, the entry is then the one confirmed —, and the card's Target and RR at the entry's
         price; a limit's leverage, the margin rule's at its price."""
-        from openinterests.research.momentum_breakout import margin as mg, trade_view
+        from openinterests.execution import margin as mg
+        from openinterests.app import trade_view
         from openinterests.app import ui
         out = {} if frozen else {"entry": self._entry_view(f)}
         if card is not None:
@@ -936,9 +937,9 @@ class Desk:
             return False
         if self._decided(proposition["intention_id"]) is not None:
             return True
-        from openinterests.research import recommendations_telegram as rt
-        from openinterests.research.machine.l4 import registry
-        from openinterests.research.machine.l4.lifecycle import VIVANTE, fin_locale
+        from openinterests.notify import recommendations as rt
+        from openinterests.execution.l4 import registry
+        from openinterests.execution.l4.lifecycle import VIVANTE, fin_locale
         if fin_locale(registry.read(self.service.repondeur._intentions), proposition["intention_id"])["fin"] != VIVANTE:
             return False
         got = self._wait_circuit(f)
@@ -951,7 +952,7 @@ class Desk:
         """THE MARKETS THE ORDER'S NETWORK TRADES (D1, Vincent 2026-11-07): on Testnet, its listing less the markets it
         retired (`isDelisted`, ZEC) — one absent (XRP) is not in it; every market on Mainnet (None); None also when the
         listing is not read: never taken for « not traded »."""
-        from openinterests.research.momentum_breakout import network
+        from openinterests.execution import network
         if not network.shown():
             return None
         try:
@@ -964,7 +965,7 @@ class Desk:
         """What an order on `coin` is written with now — the trader's account, the contract's size decimals — or why
         it cannot be, in the notifier's words and order: orders off, the campaign closed, Testnet unread, the market
         not listed."""
-        from openinterests.research.momentum_breakout import trader
+        from openinterests.execution import trader
         s = self.service
         #: A BETA ACCOUNT'S ORDERS ARE ITS OWN, SIGNED (trading plan, lot L2): no trader's state to read
         state = {"account": self._account(), "open": True} if self._signed() else \
@@ -988,8 +989,8 @@ class Desk:
     def _manual_figures(self, m: dict, price: Decimal, szd: int) -> dict:
         """THE PREPARATION'S FIGURES, its record's (`manual.build`) at `price`: RR, Risk — the effective risk, size ×
         |entry − stop| (§1.2) —, At the stops after, Size, Leverage; or why there is no size."""
-        from openinterests.research import recommendations as recs
-        from openinterests.research.momentum_breakout import margin as mg, testnet as tn
+        from openinterests.ideas import recommendations as recs
+        from openinterests.execution import margin as mg, testnet as tn
         from openinterests.app import ui
         from openinterests.account import profile
         from openinterests.orders import sizing
@@ -1034,7 +1035,7 @@ class Desk:
         """THE LEVERAGE LINE'S FIGURES: in force (`lev`) — the one chosen for this trade, else the margin rule's —, the
         margin rule's (`lev_auto`: the highest whose liquidation is beyond the stop) and the asset's maximum on
         Hyperliquid (`lev_max`, never one of ours: Vincent, 2026-11-10), the Leverage sheet's bound. Nothing unread."""
-        from openinterests.research.momentum_breakout import margin as mg
+        from openinterests.execution import margin as mg
         top = self._max_leverage(m["instrument"])
         if not top:
             return {}
@@ -1048,13 +1049,13 @@ class Desk:
         refuses, if any. A figure not computable yet is « — » (arbitrage C)."""
         if self._signed():
             return self._signed_asset(coin)
-        from openinterests.research import manual
+        from openinterests.orders import manual
         root = Path(self.service._momentum)
         m = manual.live(root, coin, self.service._approval_dir)
         if m is not None:
             from . import ui
             #: AS LAST MODIFIED ON THE BOOK (§0decies): its limit, its stop, its Target
-            from openinterests.research import recommendations as recs
+            from openinterests.ideas import recommendations as recs
             m = recs.modified(m, recs.events_of(root, m["id"]))
             plan = recs_plan(m)
             limit = (m.get("order") or {}).get("price")
@@ -1077,7 +1078,7 @@ class Desk:
 
     def _preparation(self, coin) -> dict:
         """AN ASSET'S PREPARATION, ITS FIGURES AND WHY ITS PRESS WAITS (`asset`), the trader's and a beta account's."""
-        from openinterests.research import manual
+        from openinterests.orders import manual
         root = Path(self.service._momentum)
         d = manual.draft(root, coin)
         #: A BLANK TICKET OPENED FROM AN IDEA TAKES ITS SIDE (Vincent, 2026-11-21: « Oui sur un ticket vierge, sans écraser
@@ -1120,9 +1121,9 @@ class Desk:
         if isinstance(circuit, str):
             #: NEW ORDERS PAUSED, OR TESTNET UNREAD: the trade's own figures stay — its RR, its leverage (Portfolio mandate
             #: rev. 3 §1.6: the Leverage line stays) —, no size and no order
-            from openinterests.research.momentum_breakout import margin as mg
+            from openinterests.execution import margin as mg
             from openinterests.app import ui
-            from openinterests.research import recommendations as recs
+            from openinterests.ideas import recommendations as recs
             short, stop = rec["direction"] == "short", Decimal(rec["stop"])
             fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **self._leverages(rec, price, stop, short)}
             return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
@@ -1132,7 +1133,7 @@ class Desk:
             #: the price now, its ticket « 2.0 » at the bound): A LIMIT THE PRICE ALREADY REACHES FILLS AT ONCE all the
             #: same — its RR estimated at that price, « ≈ », as the card (`idea_card.rr_now`) and the quote's own rule below;
             #: one past its stop, the bound's, the quote refusing it when a size comes
-            from openinterests.research import recommendations as recs
+            from openinterests.ideas import recommendations as recs
             from openinterests.app import ui
             short, lim, stop = d["direction"] == "short", Decimal(d["entry"]), Decimal(rec["stop"])
             if ((now >= lim) if short else (now <= lim)) and not ((now >= stop) if short else (now <= stop)):
@@ -1140,7 +1141,7 @@ class Desk:
         if fig.get("qty"):
             #: THE BLOCK SHOWS ITS QUOTE (manual trade mandate §0septies.2, §0octies): the trader's own rule at the book
             #: read for the page — what one press sends, as it is, or nothing
-            from openinterests.research.momentum_breakout import testnet as tn
+            from openinterests.execution import testnet as tn
             from openinterests.orders import sizing
             q, refused = self._draft_quote(coin, rec, d)
             if d.get("size"):
@@ -1163,7 +1164,7 @@ class Desk:
                 #: limit's, as any limit's; the fill itself read on the position
                 short = d["direction"] == "short"
                 if d.get("kind") == "limit" and ((est >= lim) if short else (est <= lim)):
-                    from openinterests.research import recommendations as recs
+                    from openinterests.ideas import recommendations as recs
                     from . import ui
                     stop = Decimal(rec["stop"])
                     if (est >= stop) if short else (est <= stop):
@@ -1192,7 +1193,8 @@ class Desk:
         under its id for the press; `(None, why)` when it cannot be computed — the rule's refusal, the free margin short
         among them, said by the block's button —, nothing kept."""
         import uuid
-        from openinterests.research import recommendations as recs, recommendations_telegram as rt
+        from openinterests.ideas import recommendations as recs
+        from openinterests.notify import recommendations as rt
         from openinterests.account import profile
         from openinterests.orders import quotes
         root = Path(self.service._momentum)
@@ -1252,7 +1254,7 @@ class Desk:
         they are while they can be (`quotes.sendable`, at Confirm); else nothing is sent and the new figures are shown,
         for the next press. A quote not known — older, another preparation's, the service restarted — sends nothing:
         the block shows its figures again. A trade already live is never sent twice."""
-        from openinterests.research import manual
+        from openinterests.orders import manual
         from openinterests.orders import quotes
         root = Path(self.service._momentum)
         if not isinstance(coin, str) or not coin:
@@ -1342,7 +1344,7 @@ class Desk:
     def _signed_asset(self, coin) -> dict:
         """A BETA ACCOUNT'S ASSET: its position as Hyperliquid holds it, read now; else its preparation as today's, its
         press « Enable trading » until the account's agent is approved and alive."""
-        from openinterests.research.momentum_breakout import margin
+        from openinterests.execution import margin
         account = self._account()
         #: ITS POSITION AND ORDERS READ AT ONCE, EACH ONCE FOR THE WHOLE VIEW (L3 + L4 scene, 2026-11-18: read three
         #: times, one after another — the block's, the position's, the pause's)
@@ -1358,7 +1360,7 @@ class Desk:
 
     def _signed_asset_read(self, coin, account) -> dict:
         from openinterests.app import asset_page
-        from openinterests.research.momentum_breakout import margin
+        from openinterests.execution import margin
         book =[o for o in self.trading._info(margin.orders_query(account, coin)) if o.get("coin") == coin]
         #: ITS LIMIT RESTING (lot L3), by the cloid its entry recorded: the order on the book (08), or the rest of a part
         #: filled (09)
@@ -1427,7 +1429,7 @@ class Desk:
         from openinterests.orders import journal
         from openinterests.account import history as account_history
         from openinterests.app import market_page as market
-        from openinterests.research.momentum_breakout import testnet
+        from openinterests.execution import testnet
         from openinterests.orders import sizing
         cloid = opened.get("cloid") or (opened.get("cloids") or {}).get("entry")
         if not cloid or not opened.get("at"):
@@ -1466,7 +1468,7 @@ class Desk:
         its stop and Target as they rest (the position's TP/SL, its whole size) —, drawn by today's renderers
         (`_held_view`; mockup 07, « no change »). Its initial stop the entry's (`orders.state`), else the stop resting.
         Its fees and funding so far read (`_signed_net`). None flat."""
-        from openinterests.research.momentum_breakout import margin
+        from openinterests.execution import margin
         from openinterests.app import market_page as market, web
         account, read = self._account(), self.trading._info
         hl = market.parse_account(read(margin.state_query(account, coin)))["positions"].get(coin)
@@ -1512,7 +1514,7 @@ class Desk:
             held["held"]["risk"] = "0"
             held["rows"][0][1] = re.sub(r"<span data-r>.*?</span>", "<span data-r></span>", held["rows"][0][1])
         facts = {"qty": hl["size"], "coin": coin, "short": short, "mark": pos["mark"], "entry": hl["entry"]}
-        from openinterests.research.machine.hl_transport import SLIPPAGE
+        from openinterests.execution.hl_transport import SLIPPAGE
         return {"coin": coin, "panel": "filled", "signed": True, "plan_id": "", "held": held, "guarded": bool(stops),
                 **({"said": said} if said else {}),
                 "trade": {"direction": fiche["direction"]}, "cancel": "Cancel" if resting is not None else None,
@@ -1542,8 +1544,8 @@ class Desk:
         """THE FIGURES THE TICKET SHOWED, AS AN ENTRY'S (`orders.relay`): the quote it named — this account's, of its
         preparation unchanged, within its time —, a Market or a limit resting until cancelled (`gtc`, lot L3), its stop
         and Target as Hyperliquid takes them. `(plan, "")` or `(None, why)`."""
-        from openinterests.research import manual
-        from openinterests.research.momentum_breakout import testnet as tn
+        from openinterests.orders import manual
+        from openinterests.execution import testnet as tn
         from openinterests.orders import sizing
         d = manual.draft(Path(self.service._momentum), coin) or {}
         got = (self._per_account("shown").get(coin) or {}).get(quote_id) if isinstance(quote_id, str) else None
@@ -1578,7 +1580,8 @@ class Desk:
         """`entry_still`'s checks: `(why, again)` — `again` when a quote of now may be shown instead (`entry_press`):
         the figures no longer the ticket's or no longer sendable as they are; never an idea ended, a market not traded
         or a read failed."""
-        from openinterests.research.momentum_breakout import idea_dead, network
+        from openinterests.ideas import idea_dead
+        from openinterests.execution import network
         from openinterests.account import profile
         from openinterests.orders import quotes
         #: ITS QUOTE AND ITS PLAN COPIED UNDER ITS ACCOUNT'S LOCK (lot L2): a view of the same account prunes them under it —
@@ -1626,7 +1629,7 @@ class Desk:
             #: admitted under what it costs
             trading.budget.spend(w + 1)
         else:
-            from openinterests.research.momentum_breakout import candles as cd
+            from openinterests.market import candles as cd
             cd.pacer_for(self.service._momentum, "confirm").count(w)
 
     def entry_press(self, coin, quote_id) -> tuple:
@@ -1639,7 +1642,7 @@ class Desk:
         other figures, NOTHING IS SENT — they are what the block shows (`_requoted`), the former struck, for ONE press,
         which judges them again: one quote a press, never a loop. `(quote id to send, "")` or `(None, why)`. The relay
         replays every check at the entry's own step (`entry_still`, defence in depth)."""
-        from openinterests.research import manual
+        from openinterests.orders import manual
         kept = self._per_account("requoted")
         why, again = self._entry_check(coin, quote_id)
         if not why:
@@ -1670,7 +1673,7 @@ class Desk:
         """THE NEW PRICE A PRESS SHOWED (`entry_press`), as the trader's Confirm shows new figures (§0septies.2,
         `asset_page._confirm_block`): the quote of the press in full, the one the block showed before, Vincent's words —
         while that quote may be sent (its preparation unchanged, within its time); else forgotten, the ticket back."""
-        from openinterests.research import manual
+        from openinterests.orders import manual
         memo = self._per_account("requoted").get(coin)
         if memo is None:
             return None
@@ -1708,9 +1711,9 @@ class Desk:
         Cancelled or Filled, a part filled said with it."""
         if self._signed():
             return self._signed_orders(coin)            # the trader's registers: never a beta account's
-        from openinterests.research import recommendations_telegram as rt
-        from openinterests.research.machine.l4 import registry
-        from openinterests.research.momentum_breakout import testnet as tn, trader
+        from openinterests.notify import recommendations as rt
+        from openinterests.execution.l4 import registry
+        from openinterests.execution import testnet as tn, trader
         from openinterests.app import ui
         from openinterests.orders import sizing
         root = Path(self.service._momentum)
@@ -1771,7 +1774,7 @@ class Desk:
         ceux passés sur Hyperliquid »), as Hyperliquid states them on its dex — the view's own read (`_signed_asset`):
         each order, its own limit's stop and Target the record's; one the app did not place « Not managed », no gesture
         of ours on it. A protection (reduce-only) is its position's, never listed here. Newest first."""
-        from openinterests.research.momentum_breakout import margin
+        from openinterests.execution import margin
         from openinterests.app import ui
         account = self._account()
         rec = self.trading.opened(account, coin) or {}
@@ -1796,7 +1799,7 @@ class Desk:
 
     def _record_target(self, plan_id) -> "str | None":
         """A record's own Target, as written — before any change on the book."""
-        from openinterests.research import recommendations as recs
+        from openinterests.ideas import recommendations as recs
         try:
             return str(json.loads(recs.path_of(Path(self.service._momentum), plan_id).read_text())["target"]["price"])
         except (OSError, ValueError, KeyError, TypeError):
@@ -1806,7 +1809,7 @@ class Desk:
         """AN ASSET'S CLOSED TRADES, the Journal's (D2): read by the renderer (`asset_page.closed_of`), never here — a
         beta account's its own, its Journal's (Testnet switch, lot P2: every Journal line opens its trade here)."""
         from openinterests.app import asset_page
-        from openinterests.research.momentum_breakout import network
+        from openinterests.execution import network
         return asset_page.closed_of(Path(self.service._momentum), coin, network.current())
 
     def _background(self, job) -> None:
@@ -1906,7 +1909,7 @@ class Desk:
         as recorded, read back at Hyperliquid by its approval (`orders.relay`)."""
         from openinterests.account import request
         from openinterests.orders import relay
-        from openinterests.research.momentum_breakout import network
+        from openinterests.execution import network
         if request.mode() != request.SESSION:
             return None
         t, who = self.trading, self._account()
@@ -1939,7 +1942,9 @@ class Desk:
     def _asset_page(self, coin, root, origin, trade, idea=None, closed=None) -> str:
         from openinterests.market.spot import lists
         from openinterests.app import asset_page
-        from openinterests.research.momentum_breakout import chart, columns, idea_list, network
+        from openinterests.market import chart
+        from openinterests.app import columns, idea_list
+        from openinterests.execution import network
         now_ms = int(self.clock() * 1000)
         cap, bases, extra, left = self._left_table(root, now_ms, per=False)
         try:
@@ -1970,7 +1975,7 @@ class Desk:
         with _lap("orders"):
             orders = self._orders(coin)
         with _lap("state"):
-            from openinterests.research.momentum_breakout import idea_card
+            from openinterests.app import idea_card
             #: OPENED FROM AN IDEA, A BLANK TICKET ON ITS SIDE (Vincent, 2026-11-21)
             with idea_side(idea_card.named(ideas[0], coin, idea)):
                 state = self.asset(coin)
@@ -1996,7 +2001,9 @@ class Desk:
         and inert until the account's view fills them. Nothing of an account read: no personal file, no account's read."""
         from openinterests.market.spot import lists
         from openinterests.app import asset_page
-        from openinterests.research.momentum_breakout import chart, columns, network
+        from openinterests.market import chart
+        from openinterests.app import columns
+        from openinterests.execution import network
         now_ms = int(self.clock() * 1000)
         cap, bases, extra, left = self._left_table(root, now_ms, per=False)
         books = " ".join(f"{v}:{pair}" for v, (pair, _scale) in sorted(lists.sources(coin).items()))
@@ -2013,7 +2020,7 @@ class Desk:
             candles = chart.load_candles(root, coin)
         #: A PREPARATION'S PLACE, nobody's: the ticket a page opens on, its figures unread — opened from an idea, on its
         #: side (Vincent, 2026-11-21), as the account's view draws it (`_preparation`)
-        from openinterests.research.momentum_breakout import idea_card
+        from openinterests.app import idea_card
         side = (idea_card.named(ideas[0], coin, idea) or {}).get("direction")
         state = {"coin": coin, "panel": "prepare", "draft": {"coin": coin, "direction": side or "long", "kind": "market"},
                  "rev": 0, "now": None, "figures": None, "why": None,
@@ -2041,7 +2048,7 @@ class Desk:
 
     def _asset_pane(self, coin, origin) -> dict:
         from openinterests.app import asset_page
-        from openinterests.research.momentum_breakout import columns
+        from openinterests.app import columns
         root = Path(self.service._momentum)
         #: BY THE PAGE'S OWN ADDRESS (`ui.slug`; Codex's review: a builder market's `xyz:BRENTOIL` read as an address)
         coin = self.coin_of(coin) if coin else None
@@ -2071,7 +2078,7 @@ class Desk:
         """THE ORDER NETWORK'S MIDS JUST READ FOR THIS PAGE, dated (`Service.display_mids`) — on Testnet only, where the
         page's prices are the order network's; on Mainnet the page keeps its own (Vincent, 2026-11-15: « issu du bon
         réseau »). Never a read of its own."""
-        from openinterests.research.momentum_breakout import network
+        from openinterests.execution import network
         if not network.shown():
             return None
         #: NONE READ YOUNG ENOUGH, STILL THE DESK'S TIME (Codex's adversarial review of 5da09c8d): a price a redraw brings
@@ -2082,7 +2089,7 @@ class Desk:
     def _now_prev_day(self, coin) -> "dict | None":
         """THE ORDER NETWORK'S PREVIOUS DAY PRICES, FROM THE READ ITS MIDS COME FROM (`Service.display_prev_day`): the
         base of the 24h change beside Testnet's mark — on Testnet only, never a read of its own."""
-        from openinterests.research.momentum_breakout import network
+        from openinterests.execution import network
         if not network.shown():
             return None
         return self.service.display_prev_day(coin.split(":", 1)[0] if ":" in coin else None)
@@ -2106,7 +2113,7 @@ class Desk:
             return self._left_table_kept(root, now_ms, per=per)
 
     def _left_table_kept(self, root, now_ms: int, *, per: bool = True) -> tuple:
-        from openinterests.research.momentum_breakout import columns
+        from openinterests.app import columns
         #: THE LAST CAPTURE KEPT WHILE ITS FILE IS UNCHANGED (2026-11-04: 0.16 s of a warm page decompressing it twice)
         with _lap("capture"):
             seen, cap = self.service._capture_snapshot(now_ms)
@@ -2146,7 +2153,7 @@ class Desk:
     def markets_facts(self) -> dict:
         """MARKETS' FACTS WHOLE, AS AN ASSET'S PANE DRAWS FROM THEM (`asset_page.FACTS_PATH`): the kept left table's
         (`_left_table`), read when the pane is about to change — its page carries its column's only."""
-        from openinterests.research.momentum_breakout import columns
+        from openinterests.app import columns
         _cap, _bases, _extra, (table, per) = self._left_table(Path(self.service._momentum), int(self.clock() * 1000))
         return {"facts": per if per is not None else columns.per_market(table)}
 
@@ -2165,7 +2172,8 @@ class Desk:
                 st["pending"] = pending
         if st.get("panel") == "prepared" and proposition is not None:
             from openinterests.app import market_page as market
-            from openinterests.research.momentum_breakout import trade_view, trader
+            from openinterests.app import trade_view
+            from openinterests.execution import trader
             from openinterests.orders import quotes
             q = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
             #: AS LAST MODIFIED ON THE BOOK (§0decies): its limit, its size and its stop, the figures the book holds
@@ -2185,7 +2193,7 @@ class Desk:
                     st["was"] = shown[-2]
         #: ITS LAST ANOMALY, DATED (manual trade mandate §0septies.6): what Telegram no longer says
         if proposition is not None:
-            from openinterests.research.momentum_breakout import trader
+            from openinterests.execution import trader
             seen = trader.anomalies(Path(self.service._momentum)).get(proposition["intention_id"])
             #: WHILE IT HOLDS (independent review of C2): a protection the exchange accepted since — a stop, a Target —
             #: ends it; the block then says what rests, never an old alert beside a ✓
@@ -2196,7 +2204,7 @@ class Desk:
     def _protected_since(self, f, at_ms) -> bool:
         """Whether a protection of this trade — a stop, a Target's sale — was accepted by the exchange after `at_ms`."""
         from openinterests.app import market_page as market
-        from openinterests.research.momentum_breakout import trader
+        from openinterests.execution import trader
         n = (f.get("approval") or {}).get("number")
         if n is None:
             return False
@@ -2288,7 +2296,7 @@ class Desk:
 
     def _stale_manual(self, plan_id) -> "tuple | None":
         """`(coin, unit)` when `plan_id` is a manual trade whose assisted price is older than its unit's last close."""
-        from openinterests.research import manual
+        from openinterests.orders import manual
         path = manual.folder(Path(self.service._momentum)) / f"{plan_id}.json"
         try:
             m = json.loads(path.read_text())
@@ -2302,7 +2310,7 @@ class Desk:
         (`manual.create`, refused in its own words), proposed and shown as a prepared entry is — the fresh quote, the
         figures Confirm then submits —, without any Telegram message (arbitrage A); the preparation then lives in the
         record."""
-        from openinterests.research import manual
+        from openinterests.orders import manual
         root = Path(self.service._momentum)
         m = manual.live(root, coin, self.service._approval_dir)
         sp = self._strategy_plan(coin) if m is None else None
@@ -2345,7 +2353,8 @@ class Desk:
         """CANCEL BEFORE CONFIRM (lot 2): the manual trade approved but not confirmed is withdrawn — its proposal
         rejected, its record revoked — and its preparation given back as it was; after Confirm, Cancel order is the
         order's own gesture (`cancel`)."""
-        from openinterests.research import manual, recommendations as recs
+        from openinterests.orders import manual
+        from openinterests.ideas import recommendations as recs
         root = Path(self.service._momentum)
         m = manual.live(root, coin, self.service._approval_dir)
         if m is None or self.state(m["id"]).get("panel") not in _PREPARING:
@@ -2356,7 +2365,7 @@ class Desk:
     def _withdraw(self, m) -> None:
         """A MANUAL TRADE NOT CONFIRMED, WITHDRAWN — Cancel's own act: its record revoked FIRST (the trader never sends
         a revoked trade; failed, nothing changed — independent review of #1243), then its proposal rejected if pressed."""
-        from openinterests.research import recommendations as recs
+        from openinterests.ideas import recommendations as recs
         pressed = self.state(m["id"]).get("panel") == "confirming"
         recs.revoke(Path(self.service._momentum), m["id"], at_ms=int(self.clock() * 1000))
         if pressed:
@@ -2367,9 +2376,9 @@ class Desk:
         broken read a confirmed order « to decide », and a visit cancelled it): every register read whole — the
         proposals, the decisions, the trader's —, its proposal read, no decision on it, nothing from the trader for it.
         Unread or absent is never « a preparation »: the state is kept, Cancel stays its gesture."""
-        from openinterests.research import recommendations_telegram as rt
-        from openinterests.research.machine.l4 import registry
-        from openinterests.research.momentum_breakout import trader
+        from openinterests.notify import recommendations as rt
+        from openinterests.execution.l4 import registry
+        from openinterests.execution import trader
         try:
             reads = [registry.read(Path(self.service.repondeur._intentions)),
                      registry.read(Path(self.service.repondeur._intentions).with_name("decisions.jsonl")),
@@ -2389,7 +2398,8 @@ class Desk:
     def _give_back(self, m) -> None:
         """A MANUAL TRADE NOT CONFIRMED, WITHDRAWN: its proposal rejected if pressed, its record revoked, its preparation
         given back as it was — each assisted price with its origin (recomputed at the page's next read)."""
-        from openinterests.research import manual, recommendations as recs
+        from openinterests.orders import manual
+        from openinterests.ideas import recommendations as recs
         root = Path(self.service._momentum)
         self._withdraw(m)
         limit = (m.get("order") or {}).get("price")
@@ -2415,13 +2425,13 @@ class Desk:
         Hyperliquid's, never a manual record — none read as its own."""
         if self._signed():
             return None
-        from openinterests.research import manual
+        from openinterests.orders import manual
         return manual.live(Path(self.service._momentum), coin, self.service._approval_dir)
 
     def prepare(self, coin, changes) -> dict:
         """THE PREPARATION KEPT AS THE PAGE LEAVES IT (`manual.save_draft`), then the asset's state; a manual trade
         under way is not prepared again; a price refused is said, nothing written."""
-        from openinterests.research import manual
+        from openinterests.orders import manual
         root = Path(self.service._momentum)
         #: ANY CHANGE OF THE PREPARATION — the signed « Cancel » of a new price its own (`ui.SIGNED_JS`) — forgets the new
         #: price a press showed (`entry_press`): the ticket back
@@ -2438,7 +2448,7 @@ class Desk:
     def leave(self, coin, base=None) -> dict:
         """AN ASSET'S NEW VISIT (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset »): its
         preparation dropped before any change in it — never a manual trade under way, its order or its position."""
-        from openinterests.research import manual
+        from openinterests.orders import manual
         root = Path(self.service._momentum)
         if not isinstance(coin, str) or not coin:
             return {"ok": False}
@@ -2487,7 +2497,9 @@ class Desk:
         draws them; an action's answer, which knows no address, says nothing of them. `listing`, the page opened from
         Ideas: its list on the left read again too."""
         from openinterests.app import asset_page
-        from openinterests.research.momentum_breakout import chart, idea_card, network
+        from openinterests.market import chart
+        from openinterests.app import idea_card
+        from openinterests.execution import network
         #: THE WHOLE VIEW IS A DISPLAY (2026-11-03): its history and its tabs read with its state, each answer once
         with self.service.display_reads():
             with _lap("view.prime"):
@@ -2510,7 +2522,7 @@ class Desk:
                                          "main")
         said = {}
         if ideas:
-            from openinterests.research.momentum_breakout import idea_card
+            from openinterests.app import idea_card
             #: READ AS THE VIEW'S DISPLAY (the Testnet rehearsal of 2026-11-18: Testnet's markets read afresh for the
             #: cards' mark, 1.2 s of each view after a gesture) — `_order_mark`'s own rule, the display's few seconds
             with _lap("view.ideas"), self.service.display_reads():
@@ -2527,7 +2539,7 @@ class Desk:
         hist = asset_page.history_tab(history, chosen=chosen)
         #: WHAT THE PAGE FOR NOBODY TAKES AT ITS OPENING (plan A3, lot 3), as the account's page drew it: the chip and its
         #: dot, the header's word, the strategy's line, the tab it opens on, Data's period — the account's setting
-        from openinterests.research.momentum_breakout import columns
+        from openinterests.app import columns
         from openinterests.app import ui
         try:
             word = None if account_files.signs(root) else (
@@ -2565,7 +2577,7 @@ class Desk:
         """THE LIVE IDEA OF `coin` THE PAGE'S ADDRESS NAMES (`idea_card.named`), read as the page reads its ideas
         (`asset_page.trade_ideas`, the network's listing the desk keeps); unread, none — the page as before."""
         from openinterests.app import asset_page
-        from openinterests.research.momentum_breakout import idea_card
+        from openinterests.app import idea_card
         live = self._traded_here()
         got = asset_page.trade_ideas(Path(self.service._momentum), int(self.clock() * 1000),
                                      listing=lambda _r, _n: live)
@@ -2575,7 +2587,7 @@ class Desk:
         """The asset's ideas as its page draws them (`asset_page.ideas_html`), read now, and its list from Ideas when
         `listing` (`idea_list.section`): `(html, the idea open, the list or None)`."""
         from openinterests.app import asset_page
-        from openinterests.research.momentum_breakout import columns, idea_list
+        from openinterests.app import columns, idea_list
         root = Path(self.service._momentum)
         cap, bases, extra, (table, _per) = self._left_table(root, now_ms)
         centre = columns.facts(cap, bases, extra) if columns.is_stale(cap, now_ms) else table
@@ -2598,8 +2610,8 @@ class Desk:
     def _wait_circuit(self, f):
         """What a wait's proposal is written with — its record, the trader's account, the contract's size decimals —
         or why it cannot be now, in the notifier's words and order."""
-        from openinterests.research import recommendations as recs
-        from openinterests.research.momentum_breakout import trader
+        from openinterests.ideas import recommendations as recs
+        from openinterests.execution import trader
         s = self.service
         try:
             w = json.loads(recs.path_of(Path(s._momentum), f["plan_id"]).read_text())
@@ -2634,10 +2646,10 @@ class Desk:
         and armed as the responder opens a card (`Repondeur._ouvrir`); the card recorded is what a press is judged
         on (`approval_click.juger_appui`), so a press on Telegram decides it as one here. A card that did not leave
         is sent at the next Approve. `(proposal, "")` or `(None, why)`."""
-        from openinterests.research import recommendations_telegram as rt
-        from openinterests.research.machine.l4 import registry
-        from openinterests.research.machine.l4.cards import cartes_ouvertes
-        from openinterests.research.machine.l4.emission import _identifiant
+        from openinterests.notify import recommendations as rt
+        from openinterests.execution.l4 import registry
+        from openinterests.execution.l4.cards import cartes_ouvertes
+        from openinterests.execution.l4.emission import _identifiant
         s, r = self.service, self.service.repondeur
         line = self._proposal(f)
         if not self._wait_live(f, line):
@@ -2670,7 +2682,7 @@ class Desk:
         (a position, `prepared.held`) or a fill declared: their own views."""
         from html import escape
         from openinterests.orders import prepared, quotes
-        from openinterests.research.momentum_breakout import trade_view
+        from openinterests.app import trade_view
         s = prepared.state(self.service._momentum, self.service._approval_dir, f, proposition)
         if s is None or s["state"] in (prepared.SENDING, prepared.PARTLY):
             return None
@@ -2729,10 +2741,10 @@ class Desk:
         """EVERY CARD THIS PROPOSAL REPLACED, FOLDED AND DISARMED (independent review, 2026-10-20): its text the number
         that replaced it, its buttons gone — the proposer invalidated it already, so a press on it is refused anyway; a
         card that cannot be edited now stays refused, never actionable."""
-        from openinterests.research.machine.l4 import registry
-        from openinterests.research.machine.l4.cards import cartes_ouvertes
-        from openinterests.research.paper.model import signal_number
-        from openinterests.research.momentum_breakout import testnet
+        from openinterests.execution.l4 import registry
+        from openinterests.execution.l4.cards import cartes_ouvertes
+        from openinterests.simulation.model import signal_number
+        from openinterests.execution import testnet
         from openinterests.orders import sizing
         s, r = self.service, self.service.repondeur
         lines = registry.read(Path(r._intentions)).get("lines") or ()
@@ -2752,10 +2764,10 @@ class Desk:
     def _card_cancelled(self, proposition) -> None:
         """Its card folded to « cancelled » (M3, lot P4) — before its trigger nothing was placed; a card that cannot be
         edited now keeps its state, the page says it."""
-        from openinterests.research.machine.l4 import registry
-        from openinterests.research.machine.l4.cards import cartes_ouvertes
-        from openinterests.research.paper.model import signal_number
-        from openinterests.research.momentum_breakout import testnet
+        from openinterests.execution.l4 import registry
+        from openinterests.execution.l4.cards import cartes_ouvertes
+        from openinterests.simulation.model import signal_number
+        from openinterests.execution import testnet
         from openinterests.orders import sizing
         s, r = self.service, self.service.repondeur
         mid = cartes_ouvertes(registry.read(s._cartes.path)).get(proposition["intention_id"]) \
@@ -2771,7 +2783,7 @@ class Desk:
     def _entry_facts(self, f):
         """What this trade's price is judged on: its plan with the Profile, the contract's size decimals, the price
         it has now — the one set on its page, else its rule's (C's and A's limit, B's cap); or why not."""
-        from openinterests.research import recommendations as recs
+        from openinterests.ideas import recommendations as recs
         from openinterests.account import profile
         got = self._wait_circuit(f)
         if isinstance(got, str):
@@ -2788,7 +2800,8 @@ class Desk:
         new, the risk and the size it gives, its RR — C's and A's; B's Target is its rule —; the bounds checked, their
         reason said only on a refusal: beyond the stop, within the plan's cap, the strategy's minimum RR."""
         from openinterests.orders import entry_rr
-        from openinterests.research.momentum_breakout import testnet as tn, trade_view
+        from openinterests.execution import testnet as tn
+        from openinterests.app import trade_view
         from openinterests.app import ui
         from openinterests.orders import sizing
         from openinterests.app.market_page import money
@@ -2820,7 +2833,8 @@ class Desk:
 
     def _entry_card(self, f) -> dict:
         """A prepared entry's card at the price it has now — set on its page, else its rule's (M3, lot P4)."""
-        from openinterests.research.momentum_breakout import testnet as tn, trade_view
+        from openinterests.execution import testnet as tn
+        from openinterests.app import trade_view
         from openinterests.app import ui
         from openinterests.orders import sizing
         x = self._entry_facts(f)
@@ -2848,10 +2862,11 @@ class Desk:
         and leverage — or why it cannot live by its own ends now (§ 2, admissibility): under the stop, at or beyond the
         price now (that is Market), the Target passed or not beyond it, the strategy's minimum RR, the size or the
         leverage refused."""
-        from openinterests.research import recommendations as recs
-        from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+        from openinterests.ideas import recommendations as recs
+        from openinterests.execution.l4.intention import BUY, SELL, representable_price
         from openinterests.orders import entry_rr
-        from openinterests.research.momentum_breakout import margin as mg, testnet as tn, trade_view
+        from openinterests.execution import margin as mg, testnet as tn
+        from openinterests.app import trade_view
         from openinterests.app import ui
         from openinterests.account import profile
         from openinterests.orders import sizing
@@ -2895,8 +2910,8 @@ class Desk:
         """THE ENTRY CHOSEN AT THE TRADE ON ITS PAGE: Market, or a limit among those the engine priced, each with its
         price and RR now — greyed with its reason when it cannot live — and the one chosen; None for a page without
         them (a wait, a strategy's own limit, a Momentum plan)."""
-        from openinterests.research import recommendations as recs
-        from openinterests.research.momentum_breakout import trade_view
+        from openinterests.ideas import recommendations as recs
+        from openinterests.app import trade_view
         if f.get("entry_options") is None:
             return None
         got = self._wait_circuit(f)
@@ -2917,8 +2932,8 @@ class Desk:
     def _ends(self, f) -> dict:
         """A LIMIT CHOSEN AT THE TRADE, WHAT ENDS IT NOT FILLED (`recommendations_telegram.cancelled_if`): `{"ends"}`, or
         {} for any other entry."""
-        from openinterests.research import recommendations as recs
-        from openinterests.research import recommendations_telegram as rt
+        from openinterests.ideas import recommendations as recs
+        from openinterests.notify import recommendations as rt
         if not (f.get("limit_order") or {}).get("chosen"):
             return {}
         try:
@@ -2947,7 +2962,7 @@ class Desk:
         """THE ENTRY CHOSEN (Builder cadrage 42, § 1): « Market », or a limit the engine priced — judged now by its own
         ends, written beside the recommendation at the contract's step with the Target it was judged with; before
         Approve only. Approve then proposes the order it gives."""
-        from openinterests.research import recommendations as recs
+        from openinterests.ideas import recommendations as recs
         f = self._plan(plan_id)
         if f is None or f.get("entry_options") is None:
             return {"ok": False, "say": "This trade's entry is its strategy's.", "state": self.state(plan_id)}
@@ -2983,7 +2998,7 @@ class Desk:
     def entry(self, plan_id, gesture, value) -> dict:
         """THE ENTRY SHEET (M3, lot P4): `entry_price` shows a price's figures; `entry_use` writes it — this trade's
         price, beside the recommendation —, before Approve only; Approve then proposes the sheet at that price."""
-        from openinterests.research import recommendations as recs
+        from openinterests.ideas import recommendations as recs
         f = self._plan(plan_id)
         #: AN ENTRY CHOSEN AT THE TRADE IS NEVER A PRICE TYPED (Builder cadrage 42, Vincent: no number to type)
         if f is None or not (f.get("wait") or f.get("limit_order")) or f.get("entry_options") is not None \
@@ -2991,7 +3006,7 @@ class Desk:
                 or self._wait_live(f, self._proposal(f)) and self._decided(self._proposal(f)["intention_id"]):
             return {"ok": False, "say": "This trade's price is decided.", "state": self.state(plan_id)}
         #: A PRICE AS IT IS SHOWN IS READ (« 76,541 », manual trade mandate §0septies.1)
-        from openinterests.research import manual
+        from openinterests.orders import manual
         price = manual.read_price(value)
         if price is None:
             return {"ok": False, "say": "Give a price.", "state": self.state(plan_id)}
@@ -3008,7 +3023,7 @@ class Desk:
     def dismiss(self, plan_id) -> dict:
         """DISMISS, ONE PRESS (Builder cadrage 42, § 1): a Setup watched without a Confirmation yet — its watching ends,
         written once beside it; the engine never enters it and no longer lists it."""
-        from openinterests.research import recommendations as recs
+        from openinterests.ideas import recommendations as recs
         f = self._plan(plan_id)
         if f is None or not (f.get("wait") or {}).get("watch_only"):
             return {"ok": False, "say": "Nothing watched.", "state": self.state(plan_id)}
@@ -3019,7 +3034,7 @@ class Desk:
         at = int(self.clock() * 1000)
         with self.service._verrou:
             w["status"] = "ended"
-            from openinterests.research.momentum_breakout import record as rec_
+            from openinterests.orders import record as rec_
             w["events"] += [{"at": rec_.iso(at), "kind": recs.DISMISSED}, {"at": rec_.iso(at), "kind": "ended",
                                                                            "why": "dismissed by you"}]
             recs.write_waiting(root, w)
@@ -3029,7 +3044,7 @@ class Desk:
     def cancel(self, plan_id) -> dict:
         """CANCEL, ONE PRESS (M3, lot P4): a prepared entry's authorisation revoked — written once beside the
         recommendation; the trader sends nothing before its trigger, or cancels its order resting, verified."""
-        from openinterests.research import recommendations as recs
+        from openinterests.ideas import recommendations as recs
         f = self._plan(plan_id)
         proposition = self._proposal(f) if f else None
         seen = self.state(plan_id)
@@ -3061,7 +3076,7 @@ class Desk:
             if q is None:
                 return {}
         view = dict(f, reference_capital_usd=q.get("base") or f["reference_capital_usd"])
-        from openinterests.research.momentum_breakout import trade_view
+        from openinterests.app import trade_view
         card = trade_view.quote_figures(f, q)
         card["after"] = stops_after(self, f, q)
         return {"rows": market.quote_rows(view, q), "limit": q["limit_px"], "card": card,
@@ -3076,8 +3091,8 @@ class Desk:
         """ORDER, STOP, TARGET as they stand: from the trader's journal (sent, acknowledged, filled) and — for
         the two protections — resting on Testnet now. Protected only when both are."""
         from openinterests.app import market_page as market
-        from openinterests.research.momentum_breakout import trader
-        from openinterests.research.paper.model import signal_number
+        from openinterests.execution import trader
+        from openinterests.simulation.model import signal_number
         root, coin = self.service._momentum, f["instrument"]
         ident = proposition["intention_id"]
         number = signal_number(ident)
@@ -3113,11 +3128,11 @@ class Desk:
         """WHAT A POSITION IS READ FROM, once for its card and its asset's page: its fiche (a recommendation's or a
         manual trade's, its part filled), the position at Testnet's price now, Hyperliquid's own figures, its orders,
         the trader's journal; None without a position."""
-        from openinterests.research import recommendations as recs
+        from openinterests.ideas import recommendations as recs
         from openinterests.app import market_page as market, web
-        from openinterests.research.momentum_breakout import testnet, trader
+        from openinterests.execution import testnet, trader
         from openinterests.orders import sizing
-        from openinterests.research.paper.model import signal_number
+        from openinterests.simulation.model import signal_number
         root, coin, ident = Path(self.service._momentum), f["instrument"], proposition["intention_id"]
         fiche = f
         if f.get("is_recommendation"):
@@ -3142,7 +3157,7 @@ class Desk:
     def _hl_account(self, coin) -> "dict | None":
         """THE ACCOUNT ON THE MARKET'S OWN DEX (Vincent, 2026-11-13, on HIP-3): an xyz: position is xyz's — read on the main
         DEX alone it had none of Hyperliquid's figures, its P&L not D1's (`margin.state_query`, the order path's)."""
-        from openinterests.research.momentum_breakout import margin
+        from openinterests.execution import margin
         from openinterests.app import market_page as market
         try:                                                #: through the service's reader, as every read here
             return market.parse_account(self.service._testnet_info(margin.state_query(self._account(), coin)))
@@ -3153,14 +3168,14 @@ class Desk:
         """THE ASSET PAGE'S POSITION (lot 2): its rows (`trade_view.position_figures`, the trade page's card's own),
         what the live P&L is computed from, its chart lines; None without a position."""
         from openinterests.app import market_page as market
-        from openinterests.research.momentum_breakout import trade_view
+        from openinterests.app import trade_view
         from . import trades as tr
         got = self._held(f, proposition)
         if got is None:
             return None
         fiche, pos, hl, orders = got["fiche"], got["pos"], got["hl"], got["orders"]
         net = market.provisional_net(pos, hl, orders, tr.fills(Path(self.service._momentum), None, got["journal"]))
-        from openinterests.research.momentum_breakout import trader as tr_
+        from openinterests.execution import trader as tr_
         moved = [l for l in market.read_lines(tr_.paths(Path(self.service._momentum))["trades"])
                  if l.get("event") == "target_level" and l.get("intention_id") == proposition["intention_id"]]
         return self._held_view(fiche, pos, hl, orders, net, Decimal(str(moved[-1]["target"])) if moved else None)
@@ -3169,7 +3184,7 @@ class Desk:
         """A POSITION'S ROWS, FACTS AND LINES (`_asset_position`), the trader's and a beta account's alike (lot L2:
         mockup 07, « no change »)."""
         from openinterests.app import market_page as market
-        from openinterests.research.momentum_breakout import trade_view
+        from openinterests.app import trade_view
         rows, held = trade_view.position_figures(fiche, pos, hl, orders, net=net, now_ms=int(self.clock() * 1000))
         #: THE TRADE BLOCK'S FACTS (manual trade mandate §0octies): the stop and Target as they stand — a Target moved on
         #: the page, the trader's own —, each stop order resting, the Target's sale, the leverage Hyperliquid holds
@@ -3192,7 +3207,7 @@ class Desk:
         Momentum plan's page by `market.position_block` — and its chart lines. ITS OWN KEYS (NIL, 2026-10-16: under
         `block`, the decision header's status reason, the page wrote the position's HTML as the reason)."""
         from openinterests.app import market_page as market
-        from openinterests.research.momentum_breakout import trade_view
+        from openinterests.app import trade_view
         from . import trades as tr
         got = self._held(f, proposition)
         if got is None:
@@ -3211,16 +3226,16 @@ class Desk:
     # -- deciding again -----------------------------------------------------------------
 
     def _again_path(self) -> Path:
-        from openinterests.research.momentum_breakout.notify import AGAIN
+        from openinterests.notify.momentum import AGAIN
         return Path(self.service.repondeur._intentions).with_name(AGAIN)
 
     def _again_view(self, f, ident, decided, proposition) -> dict:
         """Whether the plan can be proposed again, and what the page says."""
         if f.get("is_recommendation"):
             return self._again_view_rec(f, ident, decided)
-        from openinterests.research.machine.l4 import registry
-        from openinterests.research.momentum_breakout import notify
-        from openinterests.research.momentum_breakout import trader as T
+        from openinterests.execution.l4 import registry
+        from openinterests.notify import momentum as notify
+        from openinterests.execution import trader as T
         root = self.service._momentum
         now_ms = int(self.clock() * 1000)
         trades = registry.read(T.paths(root)["trades"]).get("lines") or ()
@@ -3258,10 +3273,10 @@ class Desk:
         """A RECOMMENDATION'S ATTEMPTS (execution mandate §3.5): the same view as a plan's, by the
         attempts' rule — never after a fill, never while the outcome is unknown."""
         import json as _json
-        from openinterests.research import recommendations as recs
-        from openinterests.research import recommendations_telegram as rt
-        from openinterests.research.machine.l4 import registry
-        from openinterests.research.momentum_breakout import trader as T
+        from openinterests.ideas import recommendations as recs
+        from openinterests.notify import recommendations as rt
+        from openinterests.execution.l4 import registry
+        from openinterests.execution import trader as T
         root = Path(self.service._momentum)
         now_ms = int(self.clock() * 1000)
         trades = registry.read(T.paths(root)["trades"]).get("lines") or ()
@@ -3291,7 +3306,7 @@ class Desk:
 
     def again(self, plan_id) -> dict:
         """One press: the plan proposed again under a new number, within a minute."""
-        from openinterests.research.machine.l4 import registry
+        from openinterests.execution.l4 import registry
         f = self._plan(plan_id)
         proposition = self._proposal(f) if f else None
         if proposition is None:
@@ -3322,12 +3337,12 @@ class Desk:
     def _move_facts(self, f) -> "dict | None":
         """WHAT A GESTURE'S SHEET READS (lot 4): the position's size, entry and side, the price now (Testnet's), the
         stop and the Target resting, the initial risk and the risk per trade the order used. None without a position."""
-        from openinterests.research import recommendations as recs
+        from openinterests.ideas import recommendations as recs
         from openinterests.app import market_page as market, web
-        from openinterests.research.momentum_breakout import testnet, trader
+        from openinterests.execution import testnet, trader
         from openinterests.orders import quotes
         from openinterests.orders import sizing
-        from openinterests.research.paper.model import signal_number
+        from openinterests.simulation.model import signal_number
         proposition = self._proposal(f)
         if proposition is None:
             return None
@@ -3408,7 +3423,7 @@ class Desk:
         changed since, nothing sent and its new figures shown) and against the sheet's own refusals; the request's id
         given back for the page to follow (`move_status`). Reduce — and a move from a page without `shown` — keeps its
         sheet: chosen, then Confirm within a minute; Keep sends nothing."""
-        from openinterests.research.machine.l4 import registry
+        from openinterests.execution.l4 import registry
         from openinterests.orders import moves as mv
         f = self._plan(plan_id)
         if f is None or f["execution"]["state"] != "declared" or not (f.get("approval") or {}).get("intention_id"):
@@ -3420,7 +3435,7 @@ class Desk:
                 return {"ok": False, "say": "Not now: the position is being closed.", "state": self.state(plan_id)}
             if gesture in ("move_stop", "move_target") and shown is not None:
                 #: A PRICE AS IT IS SHOWN IS READ (« 76,541 », manual trade mandate §0septies.1)
-                from openinterests.research import manual
+                from openinterests.orders import manual
                 value = manual.read_price(value)
                 if value is None:
                     return {"ok": False, "say": "Give a price.", "state": self.state(plan_id)}
@@ -3440,7 +3455,7 @@ class Desk:
             if gesture in MOVE_KINDS:
                 #: THE SHEET FIRST (Reduce; Move stop and Move Target where a page shows no quantity: the plan's page)
                 if gesture != "reduce":
-                    from openinterests.research import manual
+                    from openinterests.orders import manual
                     value = manual.read_price(value)
                     if value is None:
                         return {"ok": False, "say": "Give a price.", "state": self.state(plan_id)}
@@ -3467,7 +3482,7 @@ class Desk:
 
     def _ask_move(self, plan_id, ident, kind, value, now) -> dict:
         """The request written for the trader, its id given back."""
-        from openinterests.research.machine.l4 import registry
+        from openinterests.execution.l4 import registry
         from openinterests.orders import moves as mv
         if self._moves is None:
             self._moves = registry.Writer(self._moves_path())
@@ -3482,7 +3497,7 @@ class Desk:
     def _move_unanswered(self, ident, now) -> bool:
         """A stop or Target move of this trade the trader has neither set nor refused, asked less than two minutes ago."""
         from openinterests.app import market_page as market
-        from openinterests.research.momentum_breakout import trader
+        from openinterests.execution import trader
         asks = [l for l in market.read_lines(self._moves_path()) if l.get("intention_id") == ident
                 and ("stop" in l or "target" in l) and now * 1000 - int(l.get("at_ms") or 0) < 120_000]
         if not asks:
@@ -3498,7 +3513,7 @@ class Desk:
         reduce-only limit at the new Target —, its price given back; else « pending » (independent review of #1225:
         never the trader's own line, never any sale resting)."""
         from openinterests.app import market_page as market
-        from openinterests.research.momentum_breakout import testnet as tn, trader
+        from openinterests.execution import testnet as tn, trader
         from openinterests.orders import sizing
         f = self._plan(plan_id)
         if f is None or not request:
@@ -3541,9 +3556,9 @@ class Desk:
         """AN ORDER ON THE BOOK, AS IT STANDS: its proposal, its plan (as modified), its limit and size as the book holds
         them, the contract's size decimals — or why it cannot be modified now."""
         from openinterests.app import market_page as market
-        from openinterests.research.momentum_breakout import trader
+        from openinterests.execution import trader
         from openinterests.orders import prepared
-        from openinterests.research.momentum_breakout import testnet as tn
+        from openinterests.execution import testnet as tn
         from openinterests.orders import sizing
         f = self._plan(plan_id)
         proposition = self._proposal(f) if f else None
@@ -3564,7 +3579,7 @@ class Desk:
                 "short": sizing.is_short(plan), "coin": f["instrument"]}
 
     def _modified_prices(self, o, key, value) -> "tuple | str":
-        from openinterests.research import manual
+        from openinterests.orders import manual
         px = manual.read_price(value)
         if px is None or key not in ("entry", "stop", "target"):
             return "Give a price."
@@ -3579,7 +3594,7 @@ class Desk:
     def _beyond_liquidation(self, o, limit, stop) -> "str | None":
         """THE ORDER'S LEVERAGE MUST KEEP THE LIQUIDATION BEYOND THE NEW STOP (consolidated review of lot B, BLOCKER;
         §0decies M2): the leverage set at the send — the trader's « margin » line —, the contract's maximum read."""
-        from openinterests.research.momentum_breakout import margin as mg, trader
+        from openinterests.execution import margin as mg, trader
         from openinterests.app import market_page as market
         held = next((int(l["leverage"]) for l in reversed(market.read_lines(trader.paths(
             Path(self.service._momentum))["trades"])) if l.get("event") == "margin"
@@ -3597,7 +3612,8 @@ class Desk:
     def modify_preview(self, plan_id, key, value) -> dict:
         """THE ORDER AT A NEW PRICE, BEFORE CONFIRM (§0decies, M1–M2): the size the Profile gives there — the trader's
         own sizing, at the send —, its value, the RR; or why not."""
-        from openinterests.research.momentum_breakout import testnet as tn, trade_view
+        from openinterests.execution import testnet as tn
+        from openinterests.app import trade_view
         from openinterests.app import ui
         from openinterests.orders import sizing
         o = self._order_on_book(plan_id)
@@ -3626,7 +3642,7 @@ class Desk:
     def modify_order(self, plan_id, key, value) -> dict:
         """THE CHANGE ASKED (§0decies, M1): checked as its preview, one at a time; written for the trader, which checks it
         again and sends it; its id given back for the page to follow (`modify_status`)."""
-        from openinterests.research.machine.l4 import registry
+        from openinterests.execution.l4 import registry
         from openinterests.orders import moves as mv
         pre = self.modify_preview(plan_id, key, value)
         if not pre["ok"]:
@@ -3647,7 +3663,7 @@ class Desk:
 
     def _modify_unanswered(self, ident, now) -> bool:
         from openinterests.app import market_page as market
-        from openinterests.research.momentum_breakout import trader
+        from openinterests.execution import trader
         from openinterests.orders import moves as mv
         asks = [l for l in market.read_lines(self._moves_path()) if l.get("event") == mv.ORDER_MODIFY
                 and l.get("intention_id") == ident and now * 1000 - int(l.get("at_ms") or 0) < 120_000]
@@ -3660,8 +3676,8 @@ class Desk:
         the new order — the limit at its price and size, its stop at the new trigger (as the exchange rounds it) —, its
         line for the toast; else « pending » (« answered » once the trader sent it)."""
         from openinterests.app import market_page as market, ui
-        from openinterests.research.momentum_breakout import trader
-        from openinterests.research.momentum_breakout import testnet as tn
+        from openinterests.execution import trader
+        from openinterests.execution import testnet as tn
         from openinterests.orders import sizing
         f = self._plan(plan_id)
         if f is None or not request:
@@ -3699,19 +3715,19 @@ class Desk:
                 "line": f"{name} {ui.price_text(px)}" + ("" if key == "target" else f" · {qty.normalize():f} {ui.short(coin)}")}
 
     def _closes_path(self) -> Path:
-        from openinterests.research.momentum_breakout.trader import CLOSES
+        from openinterests.execution.trader import CLOSES
         return Path(self.service.repondeur._intentions).with_name(CLOSES)
 
     def _requests(self, ident) -> list:
-        from openinterests.research.machine.l4 import registry
+        from openinterests.execution.l4 import registry
         return [l for l in registry.read(self._closes_path()).get("lines", ())
                 if l.get("event") == "close_requested" and l.get("intention_id") == ident]
 
     def _close_view(self, f) -> dict:
         """The close of the plan's trade, as the page shows it: `close` is
         open, confirming, closing, partly, unknown, stalled or closed."""
-        from openinterests.research.machine.l4 import registry
-        from openinterests.research.momentum_breakout import trader as T
+        from openinterests.execution.l4 import registry
+        from openinterests.execution import trader as T
         ident = (f.get("approval") or {}).get("intention_id")
         if not ident:
             return {}
@@ -3759,7 +3775,7 @@ class Desk:
 
     def close(self, plan_id, gesture) -> dict:
         """One of the close's presses; the page's new state with it."""
-        from openinterests.research.machine.l4 import registry
+        from openinterests.execution.l4 import registry
         f = self._plan(plan_id)
         if f is None or f["execution"]["state"] != "declared" \
                 or not (f.get("approval") or {}).get("intention_id"):
@@ -3817,8 +3833,8 @@ class Desk:
     def _card(self, proposition, muted) -> "int | None":
         """The plan's Telegram card, opened now — without a notification — if
         it was not: every web press lands on it, so Telegram shows it too."""
-        from openinterests.research.machine.l4 import registry
-        from openinterests.research.machine.l4.cards import cartes_ouvertes
+        from openinterests.execution.l4 import registry
+        from openinterests.execution.l4.cards import cartes_ouvertes
         s = self.service
         ident = proposition["intention_id"]
         card = cartes_ouvertes(registry.read(s._cartes.path)).get(ident)
@@ -3869,7 +3885,7 @@ class Desk:
     def set_notifications(self, body) -> tuple:
         """PROFILE › NOTIFICATIONS (Notifications framing, rev 2.1): when the opportunity recaps leave — written to
         `profile.json` and nowhere else; no order, card or alert reads it, no strategy's activation either."""
-        from openinterests.research import recaps
+        from openinterests.ideas import recaps
         try:
             doc = recaps.write(self.service._momentum, body if isinstance(body, dict) else {},
                                at_ms=int(self.clock() * 1000))
@@ -3880,7 +3896,7 @@ class Desk:
     def set_columns(self, body) -> tuple:
         """MARKETS' COLUMNS (manual trade process mandate, revision 6, §0quinquies.5): the user's configuration,
         written to `profile.json` and nowhere else — no order, card or strategy reads it."""
-        from openinterests.research.momentum_breakout import columns
+        from openinterests.app import columns
         try:
             doc = columns.save(self.service._momentum, body if isinstance(body, dict) else {},
                                at_ms=int(self.clock() * 1000))
@@ -3893,7 +3909,7 @@ class Desk:
     def set_scope(self, body) -> tuple:
         """MARKETS' GLOBAL FILTERS (lot L1): the scope — timeframe, asset types, criteria —, written to `profile.json`
         beside the columns and nowhere else; refused when built on an older version (409, the setting kept returned)."""
-        from openinterests.research.momentum_breakout import columns
+        from openinterests.app import columns
         try:
             doc = columns.save_scope(self.service._momentum, body if isinstance(body, dict) else {},
                                      at_ms=int(self.clock() * 1000))
@@ -3906,7 +3922,7 @@ class Desk:
     def press(self, plan_id, gesture, *, quote_at=None, value=None, shown=None) -> dict:
         """One press, as on the Telegram card; the page's new state with it. A Confirm names the figures the
         page showed (`quote_at`): others shown since are shown here first (review 2026-10-12)."""
-        from openinterests.research.momentum_breakout import testnet as tn
+        from openinterests.execution import testnet as tn
         from openinterests.orders import sizing
         if gesture == AGAIN_GESTURE:
             return self.again(plan_id)
@@ -3947,7 +3963,7 @@ class Desk:
         proposition = self._proposal(f) if f else None
         if proposition is None:
             return {"ok": False, "say": "This plan has nothing to decide."}
-        from openinterests.research.machine.l4.rendering import est_testnet
+        from openinterests.execution.l4.rendering import est_testnet
         if not est_testnet(proposition):
             #: MAINNET IS OUT OF THIS MANDATE, and a recommendation sends nothing.
             return {"ok": False, "say": "Recommendation only: no order can be sent from here."}
@@ -3964,7 +3980,7 @@ class Desk:
                 self.service.web_quote = None
         say = muted.answers[-1] if muted.answers else verdict.get("reponse", "")
         log.info("web %s on %s: %s", gesture, plan_id, verdict.get("verdict"))
-        from openinterests.research.machine.l4.approval_click import REFUSE
+        from openinterests.execution.l4.approval_click import REFUSE
         return {"ok": verdict.get("verdict") != REFUSE, "verdict": verdict.get("verdict"),
                 "say": say, "state": self.state(plan_id)}
 
@@ -4048,7 +4064,7 @@ def _handler(desk: Desk):
             self.send_header("Cache-Control", "no-store")
             if signs:
                 #: A PAGE THAT CARRIES THE SIGNER (trading plan, lot L6): its policy enforced, its inline scripts ours
-                from openinterests.research.momentum_breakout import policy
+                from openinterests.app import policy
                 self.send_header("Content-Security-Policy", policy.strict(text, desk.trading and desk.trading.signer))
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -4171,7 +4187,7 @@ def _handler(desk: Desk):
             #: MARKETS' SETTING AS KEPT (Vincent, 2026-11-09: a column changed, back from an asset, shown as before): a
             #: page served before a save asks it at its opening and adopts it when newer
             if url.path == COLUMNS_PATH:
-                from openinterests.research.momentum_breakout import columns
+                from openinterests.app import columns
                 return self._send(200, {"ok": True, **columns.load(desk.service._momentum)})
             if url.path == asset_page_facts_path():
                 return self._send(200, desk.markets_facts())

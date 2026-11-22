@@ -18,8 +18,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research import recommendations as recs
-from openinterests.research.strategies import arming, document as doc, engine, levels as lv
+from openinterests.ideas import recommendations as recs
+from openinterests.ideas.strategies import arming, document as doc, engine, levels as lv
 from tests.test_prepared_entry_identifiable_levels import level_doc, reading as arming_reading
 from tests.test_prepared_entry_levels_scenes import pass_at
 from tests.test_prepared_entry_waiting_engine import _approve
@@ -249,8 +249,9 @@ def test_ahead_it_prepares_crossed_unauthorised_it_proposes_the_limit_on_the_lev
 
 
 def test_the_level_shown_is_the_level_confirmed_and_sent(root, tmp_path_factory, monkeypatch):
-    from openinterests.research import recommendations_telegram as rt
-    from openinterests.research.momentum_breakout import telegram, trade_view
+    from openinterests.notify import recommendations as rt
+    from openinterests.notify import momentum_texts as telegram
+    from openinterests.app import trade_view
     from tests.profile_scene import set_profile
     approval = tmp_path_factory.mktemp("approval")
     scene(monkeypatch, root)

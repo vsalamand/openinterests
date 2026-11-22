@@ -231,7 +231,7 @@ def test_a_reopened_position_no_close_can_fill_is_tried_five_times_then_alerted_
                                                                                               short):
     """A thin market (Testnet PYTH had no trade for 243 of ~770 hours): the close of what the remainder reopened finds
     no match. It is sent `MAX_CLOSE_ATTEMPTS` times, never once every cycle forever, then said once — under its stop."""
-    from openinterests.research.momentum_breakout import trader as T
+    from openinterests.execution import trader as T
     s, entry = _partly(tmp_path, short=short)
     s.tn.book.cancel_noop.add(entry)
     s.tn.tick("3.75" if short else "3.10")
@@ -255,7 +255,7 @@ def test_a_reopened_position_no_close_can_fill_is_tried_five_times_then_alerted_
 def test_after_the_flat_reading_the_crossed_level_close_never_bypasses_the_budget(tmp_path, sdk_types, short):
     """A reopened position, its new stop refused and the level crossed, no close ever filling: the crossed-level close
     of `_protect` used to send every cycle on its own; every close after the flat reading shares one budget."""
-    from openinterests.research.momentum_breakout import trader as T
+    from openinterests.execution import trader as T
     s, entry = _partly(tmp_path, short=short)
     s.tn.book.cancel_noop.add(entry)
     s.tn.tick("3.75" if short else "3.10")
@@ -311,8 +311,8 @@ def test_close_pressed_while_a_reopen_is_exited_never_rewrites_the_exit_reason(t
 def test_refusals_before_sending_alternating_with_unfilled_closes_still_end_at_the_budget(tmp_path, sdk_types, short):
     """Codex adversarial review, second pass: a refused attempt's boundary was handed out again, and the send that then
     left under it was excused from the budget with the refusal — alternating refusals and unfilled sends never ended."""
-    from openinterests.research.machine.execution import ExecutionRefusal
-    from openinterests.research.momentum_breakout import trader as T
+    from openinterests.execution.execution import ExecutionRefusal
+    from openinterests.execution import trader as T
     s, entry = _partly(tmp_path, short=short)
     s.tn.book.cancel_noop.add(entry)
     s.tn.tick("3.75" if short else "3.10")

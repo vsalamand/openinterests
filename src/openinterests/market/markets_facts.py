@@ -20,11 +20,11 @@ import os
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import candles as cd
-from openinterests.research.momentum_breakout import indicators
+from openinterests.market import candles as cd
+from openinterests.ideas import indicators
 
 from . import binance
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas.strategies import evaluate as ev
 
 FILE = "markets-facts.json"
 #: THE CANDLES KEPT PER MARKET AND INTERVAL, enough for the Builder's indicators (`indicators.WINDOW`, 300) and for
@@ -93,7 +93,7 @@ PERPS_WINDOWS = {"4h": ("1h", 4), "24h": ("1h", 24)}
 # -- the candles kept ----------------------------------------------------------------------------------------------
 
 def _path(root, coin: str, interval: str) -> Path:
-    from openinterests.research.momentum_breakout.chart import _safe
+    from openinterests.market.chart import _safe
     return Path(root) / CACHE / interval / f"{_safe(coin)}.json.gz"
 
 
@@ -497,7 +497,7 @@ def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance
 
 def asked(config: dict) -> dict:
     """`{source: {metric, …}}`: the other sources Markets' columns ask (§0quinquies.12) — nothing else is read."""
-    from openinterests.research.momentum_breakout import columns
+    from openinterests.app import columns
     out = {}
     #: « MY COLUMNS » AND EVERY PROPOSED VIEW CHANGED (metrics mandate §1.5): what any view shows is read
     views = [col for v in ((config or {}).get("custom") or {}).values() for col in (v or {}).get("columns") or ()]

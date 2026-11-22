@@ -9,7 +9,7 @@ from decimal import Decimal as D
 from pathlib import Path
 
 from openinterests.app import trades
-from openinterests.research.momentum_breakout.record import ms
+from openinterests.orders.record import ms
 
 DATA = Path(__file__).parent / "fixtures" / "momentum" / "web" / "data"
 AAVE = json.loads((DATA / "mbs-AAVE-2026100308-2026100316.json").read_text())
@@ -169,7 +169,7 @@ def test_a_plan_closed_by_its_target_before_any_entry_ends_then_not_at_its_expir
 def test_a_plan_not_taken_s_chart_is_framed_from_its_issuance_to_its_end(tmp_path):
     """Found on the VPS's real data (AVAX #25): with its candles kept, the ended plan's
     chart raised « a chart before the trade needs the moment it is sent »."""
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     root = a_root(tmp_path)
     doc = json.loads((DATA / "candles-AAVE.json").read_text())
     chart.save_candles(root, {"AAVE": [{"t": t, "o": o, "h": hi, "l": lo, "c": c}

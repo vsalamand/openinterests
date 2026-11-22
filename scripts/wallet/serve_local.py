@@ -69,7 +69,8 @@ def prepare(data: Path, origin: str) -> Path:
     """The scratch folder, emptied, the synthetic day in it and its pages rendered; returns the site's folder."""
     from openinterests.market import capture
     from openinterests.account import files as account_files
-    from openinterests.research.momentum_breakout import columns, network
+    from openinterests.app import columns
+    from openinterests.execution import network
     from openinterests.app import ui
     from openinterests.app import strategy_pages as spages
     from tests.test_strategies_ideas_page import NOW, real_day
@@ -85,7 +86,7 @@ def prepare(data: Path, origin: str) -> Path:
     cap = capture.latest(root, now_ms=NOW)
     with account_files.common():
         files = ui.pages([], capture=cap, now_ms=NOW, held={}, config=columns.default(), common=True)
-    from openinterests.research.momentum_breakout import chart
+    from openinterests.market import chart
     files[chart.LIBRARY_FILE] = chart.library()                 # the chart's library, as `common_pages` serves it (#1416)
     with account_files.account(NOBODY):                     # Ideas and Library: the trader no one, nothing personal
         files.update(spages.render(root, now_ms=NOW))
@@ -141,7 +142,7 @@ def proposed_prices(root, port: int) -> int:
     import threading
     from http.server import ThreadingHTTPServer
     from openinterests.orders import relay
-    from openinterests.research.strategies import editor as ed, manual_assist
+    from openinterests.ideas.strategies import editor as ed, manual_assist
     editor = ed.handler(ed.Editor(Path(root)), assisted=manual_assist.assisted(Path(root),
                                                                            post=relay.Hyperliquid("testnet").info))
 

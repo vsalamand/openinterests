@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns, markets_filters
+from openinterests.app import columns, markets_filters
 from openinterests.app import pages as mpages
 from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
 from tests.account_scene import mine
@@ -155,7 +155,7 @@ def test_the_phone_s_bar_holds_on_one_line():
 
 
 def test_the_ideas_read_for_the_pages_outside_the_order_path(tmp_path, monkeypatch):
-    from openinterests.research import ideas
+    from openinterests.ideas import trade_ideas as ideas
     ideas.install(tmp_path, now_iso="2026-11-12T12:00:00.000Z")
     book = {"ideas": {i["id"]: dict(i, end=None) for i in [
         _idea("SOL", "spot-bid-breakout", "long", 2 * H4), _idea("xyz:GOLD", "short-build-up-breakdown", "short", H4),
@@ -174,7 +174,8 @@ def test_the_ideas_read_for_the_pages_outside_the_order_path(tmp_path, monkeypat
 
 def test_a_former_setup_saved_keeps_its_period_and_order_when_it_becomes_the_answer():
     """CODEX ON a053415b: « Long build-up » saved on 7d, lowest, came back 24h, highest — the user's settings reset."""
-    from openinterests.research.momentum_breakout import columns, readings
+    from openinterests.app import columns
+    from openinterests.market import readings
     saved = dict(readings.column("Long build-up"), name="Long build-up", reading="Long build-up", window="7d",
                  order="lowest")
     col = columns.clean_columns({"columns": [saved]})["columns"][0]

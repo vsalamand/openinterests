@@ -12,12 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.machine import prelive
-from openinterests.research.machine.execution import ExecutionRefusal, Journal
-from openinterests.research.machine.l4 import canary_plan as CP
-from openinterests.research.machine.l4 import canary_run as RUN
-from openinterests.research.machine.l4 import registry as R
-from openinterests.research.machine.wiring import _SignedTransport
+from openinterests.execution import prelive
+from openinterests.execution.execution import ExecutionRefusal, Journal
+from openinterests.execution.l4 import canary_plan as CP
+from openinterests.execution.l4 import canary_run as RUN
+from openinterests.execution.l4 import registry as R
+from openinterests.execution.wiring import _SignedTransport
 
 _spec = importlib.util.spec_from_file_location(
     "probe_unblock_canary",

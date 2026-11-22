@@ -7,7 +7,7 @@ from __future__ import annotations
 from decimal import Decimal as D
 
 from openinterests.simulation.strategy_ema import ema
-from openinterests.research.strategies import entry_options as eo
+from openinterests.ideas.strategies import entry_options as eo
 
 H4 = 14_400_000
 T0 = 1_790_000_000_000 // H4 * H4
@@ -80,7 +80,7 @@ def test_every_price_is_one_the_contract_can_send_and_a_position_s_reference_is_
     """UX-M2 pass (2026-11-02): an EMA or a Fib is no price an order can carry — each option at the contract's grid, as
     the Builder's own (`representable_price`: a buy rounded down, a sell up); a position's Move stop greys what sits on
     the wrong side of the price now, said so."""
-    from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+    from openinterests.execution.l4.intention import BUY, SELL, representable_price
     _cs, got = run(entry="100.123456", sz=2)
     sides = {"entry": BUY, "stop": SELL, "target": SELL}
     for key, side in sides.items():

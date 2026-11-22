@@ -10,8 +10,8 @@ import copy
 from decimal import ROUND_DOWN, ROUND_UP
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import plans
-from openinterests.research.strategies import composer, composition as cp, evaluate as ev, momentum
+from openinterests.ideas import plans
+from openinterests.ideas.strategies import composer, composition as cp, evaluate as ev, momentum
 from tests.test_strategies_timeframes import reading
 
 SZ, CAPITAL = 2, D(500)
@@ -106,7 +106,7 @@ def test_a_short_has_no_key_level_rule_and_says_so():
 
 
 def test_a_level_of_the_matrix_as_a_stop():
-    from openinterests.research.strategies import levels as lv
+    from openinterests.ideas.strategies import levels as lv
     r = reading("AVAX")
     c = comp(stop={"kind": "level", "level": "prev_low", "period": "Weekly"})
     got = composer.plan(doc(c), r, sz=SZ, capital_usd=CAPITAL, daily_full=r.daily)
@@ -123,7 +123,7 @@ def test_a_level_of_the_matrix_as_a_stop():
 def test_momentum_long_s_composition_is_the_template_in_service(tmp_path):
     """§4.5 (a): the Momentum composition, stored as a composed plan with v4's criteria, gives
     in the preview the very numbers v4's template gives — 11.295, 10.933, 12.019 on AVAX."""
-    from openinterests.research.strategies import preview
+    from openinterests.ideas.strategies import preview
     from tests.test_strategies_preview import ACCOUNT, NOW, REFERENCE, contexts, oi_at, read
     v4 = {k: v for k, v in momentum.version(4).items() if k != "sha256"}
     long = {"direction": "long", "entry": {"kind": "structure"}, "stop": {"kind": "c"},
@@ -144,7 +144,7 @@ def test_momentum_long_s_composition_is_the_template_in_service(tmp_path):
 def test_an_unread_capital_base_sizes_no_composed_plan(tmp_path):
     """Found by the browser test (2026-10-08): a composed plan with its capital base unread
     raised in the preview; it now reads, like the template's, « … not read: no size »."""
-    from openinterests.research.strategies import preview
+    from openinterests.ideas.strategies import preview
     from tests.test_strategies_preview import NOW, contexts, oi_at, read
     v4 = {k: v for k, v in momentum.version(4).items() if k != "sha256"}
     composed = dict(v4, result={"kind": "plan:composed", "template": {}, "composition": comp(direction="short")})

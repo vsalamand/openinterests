@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research.momentum_breakout import columns
+from openinterests.app import columns
 from openinterests.market import markets_facts as mf
 from tests.test_markets_facts import NOW, Reader, perps_rows, spot_rows
 
@@ -58,7 +58,7 @@ def test_a_complete_pass_covers_every_market(tmp_path):
 
 
 def test_a_value_really_unavailable_is_read_with_its_reason_not_pending(tmp_path):
-    from openinterests.research.momentum_breakout import candles as cd
+    from openinterests.market import candles as cd
 
     class Failing(Reader):
         def __call__(self, coin, interval, start, now, **_k):

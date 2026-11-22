@@ -146,7 +146,7 @@ def test_the_desk_s_table_is_every_route_its_handler_dispatches_and_each_has_its
 
 
 def test_the_editor_s_table_is_every_route_its_handler_dispatches_and_each_has_its_line():
-    from openinterests.research.strategies import editor as ed
+    from openinterests.ideas.strategies import editor as ed
     got = _dispatched(ed, ed.handler, {"_get": GET, "_post": POST}, path=_is("path"), verb=_is("m['verb']"),
                       prefix=lambda v: "/api/strategies" if v is None else "/api/strategies/<id>/" + v)
     #: a GET's verb None is the catalogue without an id, a strategy's draft with one
@@ -239,7 +239,7 @@ def test_each_desk_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(desk_
     #: B: the trader's routes refused; its own and the market's answered — nothing of A in them, nothing of A written;
     #: the read counters — the pages' (plan A3, lot 4a), the machine's (`orders.budget`): units and a source, no account
     #: — aside
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     if path == W.ASSET_PAGE_PATH:                       # the market the page names, captured (plan A3, lot 3)
         from openinterests.market import capture
         capture.append(s.tn.sc.root, {"t_ms": s.tn.sc.t * 1000 - 60_000,
@@ -348,7 +348,7 @@ def test_two_sessions_at_once_on_the_same_route_each_get_their_own_account(desk_
 # -- per-account memory ----------------------------------------------------------------------------------------------
 
 def _bare_desk(root):
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     (root / network.current()).mkdir(parents=True, exist_ok=True)
     (root / network.current() / "state.json").write_text(json.dumps({"account": A}))       # the trader's account
     desk = W.Desk.__new__(W.Desk)
@@ -383,7 +383,7 @@ def test_the_desk_s_memory_is_the_account_it_serves_whoever_names_it(tmp_path):
 
 def test_a_web_confirm_s_figures_are_its_request_s_own():
     """`Service.web_quote` is set for one press: another thread — a Telegram press, another request — never sees it."""
-    from openinterests.research.machine.l4.service import Service
+    from openinterests.execution.l4.service import Service
     svc, seen = Service.__new__(Service), {}
     svc.web_quote = ("i1", "q1")
     t = threading.Thread(target=lambda: seen.__setitem__("other", svc.web_quote))
@@ -396,8 +396,8 @@ def test_a_web_confirm_s_figures_are_its_request_s_own():
 
 @pytest.fixture
 def editor_scene(tmp_path, monkeypatch):
-    from openinterests.research.momentum_breakout import network
-    from openinterests.research.strategies import editor as ed, momentum, store
+    from openinterests.execution import network
+    from openinterests.ideas.strategies import editor as ed, momentum, store
     from tests.momentum_register import in_service
     store.seed(tmp_path)
     in_service(tmp_path)
@@ -431,7 +431,7 @@ def test_each_editor_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(edi
 
 
 def test_b_follows_for_itself_and_sees_no_owner_s_act(editor_scene):
-    from openinterests.research.strategies import starting, store
+    from openinterests.ideas.strategies import starting, store
     s = editor_scene
     with af.serving(A):                                 # one of the catalogue (plan A4, lot 1)
         store.create(s.base, ident="a-saved", name="A saved", rules=starting.simple_rules(SIMPLE), now=A4)
@@ -441,7 +441,7 @@ def test_b_follows_for_itself_and_sees_no_owner_s_act(editor_scene):
     assert got == ["a-saved"]
     a = json.loads((af.account_root(s.base, A) / "strategies" / "following.json").read_text())["following"]
     assert a == ["a-only-strategy"]
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     with af.serving(B):
         assert not store.owns(s.base, s.ident)
     with af.serving(A):
@@ -453,7 +453,7 @@ def test_b_follows_for_itself_and_sees_no_owner_s_act(editor_scene):
 def test_the_store_fails_closed_for_any_request_but_the_trader_s(editor_scene, who):
     """Security review of ff222f8c: the strategies of today are the configured account's. A request naming another
     account, or none, reads no draft, no unsaved strategy, and changes nothing — every path through one gate."""
-    from openinterests.research.strategies import editor as ed, momentum, store
+    from openinterests.ideas.strategies import editor as ed, momentum, store
     with af.serving(A):
         store.edit(editor_scene.base, momentum.ID, rules=store.load(editor_scene.base, momentum.ID, 6), now="2026-11-16T00:00:00.000Z")
         assert store.draft(editor_scene.base, momentum.ID) is not None
@@ -487,7 +487,7 @@ L1 = "2026-11-18T00:00:00.000Z"
 def test_a_strategy_another_account_makes_is_its_own_and_its_draft_its_alone(editor_scene):
     """Plan A6, lot 1: the owner is the account that made the strategy — `"user"` for the operator, else its address —;
     only its owner writes it, and its draft is its alone. The operator owns nothing of B's, nobody owns anything."""
-    from openinterests.research.strategies import starting, store
+    from openinterests.ideas.strategies import starting, store
     root = editor_scene.base
     with af.serving(B):
         store.create(root, ident="b-own", name="B own", rules=starting.simple_rules(SIMPLE), now=L1)
@@ -517,7 +517,7 @@ def test_a_strategy_another_account_makes_is_its_own_and_its_draft_its_alone(edi
 def test_the_operator_is_the_account_operator_json_names_not_the_trader_s(editor_scene):
     """Plan A6, lot 1: in « session » mode the `"user"` strategies are the operator's (`<root>/operator.json`), one
     source with the notifier's (plan A4) — not the trader's account when another is named there; none named, nobody's."""
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     root = editor_scene.base
     (root / af.OPERATOR).write_text(json.dumps({"address": B}))
     with af.serving(B):
@@ -534,7 +534,7 @@ def test_a_trader_who_is_not_the_operator_learns_nothing_of_the_operator_s_priva
     """Codex adversarial review of 74749e88: the trader's routes passed another account than the operator to the editor,
     which listed every strategy and refused a hidden one otherwise than an absent one. The catalogue is the public one
     and the account's own; a write on a strategy never saved, or archived, of another is answered as on none."""
-    from openinterests.research.strategies import starting, store
+    from openinterests.ideas.strategies import starting, store
     root = editor_scene.base
     with af.serving(A):
         store.create(root, ident="op-unsaved", name="Op unsaved", rules=starting.simple_rules(SIMPLE), now=L1)
@@ -561,7 +561,7 @@ def test_the_editor_reads_a_strategy_for_its_owner_alone_whoever_the_owner_is(ed
     """Plan A6, lot 2: the editor's reads of a strategy — its draft, what it produced, its scans — and its owner's acts
     are decided strategy by strategy: another account's own strategy is its; the operator's, or another's, is not found
     for it — a public one's acts « only its owner can … », a hidden one's as none."""
-    from openinterests.research.strategies import editor as ed, starting, store
+    from openinterests.ideas.strategies import editor as ed, starting, store
     root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
     with af.serving(B):
         e.create("b-comp", "B composed")
@@ -591,7 +591,7 @@ def test_a_name_or_an_id_another_account_took_answers_as_a_free_one(editor_scene
     with the name and the id of A's strategy never saved gets the answer of a free name, its id the server's; a name
     is unique among one's own only — B may take the name of A's public strategy, never twice its own."""
     import re
-    from openinterests.research.strategies import editor as ed, starting, store
+    from openinterests.ideas.strategies import editor as ed, starting, store
     root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
     with af.serving(A):
         store.create(root, ident="a-hidden", name="A hidden", rules=starting.simple_rules(SIMPLE), now=L1)
@@ -618,7 +618,7 @@ def test_a_name_or_an_id_another_account_took_answers_as_a_free_one(editor_scene
 def test_a_new_id_is_a_valid_one_whatever_the_name(tmp_path, name):
     """Codex code review of 6389301b: a name of digits cut after « s- » left a hyphen at the cut — an id the store
     refuses (`--`)."""
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     got = store.new_id(tmp_path, name)
     assert store._dir(tmp_path, got) and len(got) <= 40
 
@@ -627,7 +627,8 @@ def test_another_s_strategy_page_is_the_explicit_list_and_any_other_address_answ
     """Plan A6, lot 10: the page of another's strategy is served for its saved, not archived ones — Follow and Duplicate,
     none of the owner's acts —; another's archived or never-saved one, a deleted one, and for a visitor `new/` and a
     copy's Builder, answer the same as an address that never was. A visitor's page holds no account value."""
-    from openinterests.research.strategies import editor as ed, library, starting, store
+    from openinterests.ideas.strategies import editor as ed, starting, store
+    from openinterests.ideas.strategies import library
     from openinterests.app import playbook
     root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
     with af.serving(A):
@@ -669,7 +670,8 @@ def test_another_s_strategy_says_whose_it_is_by_its_wallet(editor_scene):
     strategy says « by 0xb7b7…b7b7 » on its page, after its trades, and on its Library row, under its state — never the
     operator's catalogue, never the reader's own."""
     import re
-    from openinterests.research.strategies import library, starting, store
+    from openinterests.ideas.strategies import library
+    from openinterests.ideas.strategies import starting, store
     from openinterests.app import playbook
     root, short = editor_scene.base, profile.short_address(B.lower())
     with af.serving(B):
@@ -691,8 +693,8 @@ def test_after_the_opening_b_makes_runs_and_archives_its_own_through_the_routes_
     """Plan A6, lot 9: through the editor's routes, B's session creates a simple strategy (its own, its id the
     server's), switches it on (observed apart, the order path's register untouched), renames, archives and restores it;
     A's strategy refuses each of B's acts, nothing written; a visitor reads B's page, and a hidden one as none."""
-    from openinterests.research import activations
-    from openinterests.research.strategies import store
+    from openinterests.ideas import activations
+    from openinterests.ideas.strategies import store
     s, register = editor_scene, (editor_scene.base / activations.PATH).read_bytes()
 
     def post(path, body=None, who="B"):
@@ -725,7 +727,8 @@ def test_an_archived_strategy_is_its_owner_s_alone_and_a_copy_the_copier_s(edito
     """Plan A6, lot 5 (amendment 3.3: an archived strategy is its owner's alone; Codex adversarial review of 8ea263f6):
     never in the Library everybody reads nor in another's catalogue; its row given to its owner with its catalogue. A copy
     of another's public strategy is the copier's, its name unique among its own; only the owner archives or deletes."""
-    from openinterests.research.strategies import editor as ed, library, starting, store
+    from openinterests.ideas.strategies import editor as ed, starting, store
+    from openinterests.ideas.strategies import library
     from openinterests.app import playbook
     root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
     with af.serving(A):
@@ -760,8 +763,8 @@ def test_an_archived_strategy_is_its_owner_s_alone_and_a_copy_the_copier_s(edito
 def test_the_starting_strategies_are_installed_under_the_operator(tmp_path, monkeypatch):
     """Plan A6, lot 1: installed for the operator whichever account the process names — none in « session » mode
     without `operator.json`: refused, and the facts pass says it at ERROR."""
-    from openinterests.research import activations, ideas
-    from openinterests.research.strategies import store
+    from openinterests.ideas import activations, trade_ideas as ideas
+    from openinterests.ideas.strategies import store
     monkeypatch.setenv(R.MODE_ENV, R.SESSION)
     with pytest.raises(store.StoreRefusal):
         ideas.install(tmp_path, now_iso=L1)
@@ -774,7 +777,7 @@ def test_the_starting_strategies_are_installed_under_the_operator(tmp_path, monk
 
 def test_an_unsaved_strategy_is_never_in_another_account_s_catalogue(editor_scene):
     """Codex adversarial review of ff222f8c: the catalogue listed every identity — an unsaved strategy's id and name."""
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     with af.serving(A):
         store.create(editor_scene.base, ident="a-plain-unsaved", name="A plain unsaved", now="2026-11-16T00:00:00.000Z",
                      rules=store.load(editor_scene.base, editor_scene.ident, 6))
@@ -1041,7 +1044,7 @@ def test_another_account_s_page_by_session_is_never_the_minute_s_file_without_th
 @pytest.mark.parametrize("which", ("portfolio", "journal"))
 def test_b_s_portfolio_asked_of_the_desk_gives_nothing_of_a_and_writes_only_b_s(desk_scene, which):
     s = desk_scene
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads",
            s.base / "reads")
     before = _tree(s.base, but=but)
@@ -1092,7 +1095,7 @@ def test_settings_is_each_account_s_own_rendered_now_by_its_session(dashboard, d
 
 def test_b_s_settings_asked_of_the_desk_gives_nothing_of_a_and_writes_nothing(desk_scene):
     s = desk_scene
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     but = (s.base / "sessions", af.account_root(s.tn.sc.root, B), s.tn.sc.root / "reads",
            s.base / "reads")
     before = _tree(s.base, but=but)
@@ -1140,7 +1143,7 @@ def test_a_route_the_table_does_not_name_is_not_found(desk_scene, monkeypatch):
 
 
 def test_a_request_naming_no_account_is_never_given_the_trader_s(tmp_path):
-    from openinterests.research.momentum_breakout import network
+    from openinterests.execution import network
     (tmp_path / network.current()).mkdir(parents=True)
     (tmp_path / network.current() / "state.json").write_text(json.dumps({"account": A}))
     assert af.asking(tmp_path) == A                         # the process's own call: the configured account
@@ -1211,7 +1214,7 @@ def test_a_strategy_page_through_the_dashboard_is_rendered_for_the_request_s_acc
 def test_an_owner_s_unsaved_strategy_is_never_rendered_for_another_account(editor_scene):
     """Codex adversarial review of 4b18a813: a strategy created and not yet saved — or whose first save failed — has
     only its draft; the library, its page and its copy rendered it for any account. Only its owner sees it."""
-    from openinterests.research.strategies import starting, store
+    from openinterests.ideas.strategies import starting, store
     fields = {"direction": "short", "unit": "4h", "context": [{"reading": "Short covering", "window": "24h"}],
               "setup": [{"metric": "price_change", "window": "7d", "op": "below", "value": "0"}], "n": "55",
               "entry_pct": "0.5", "r": "3", "candles": "4"}
@@ -1242,7 +1245,7 @@ SIMPLE = {"direction": "short", "unit": "4h", "context": [{"reading": "Short cov
 def gate_scene(editor_scene):
     """In A's store (the trader's): a strategy never saved, one archived, one saved with a draft, one B followed before A
     archived it, a classic one archived, and one saved by another owner."""
-    from openinterests.research.strategies import momentum, starting, store
+    from openinterests.ideas.strategies import momentum, starting, store
     s = editor_scene
 
     def made(ident, *, save=True):
@@ -1298,8 +1301,9 @@ def test_b_follows_the_catalogue_saved_with_a_draft_and_another_owner_s(gate_sce
 
 def test_library_lists_the_simple_public_strategies_of_every_owner(gate_scene):
     """Fable's review I4: Library, everybody's, is the simple public strategies, on their latest saved version."""
-    from openinterests.research.momentum_breakout import idea_list
-    from openinterests.research.strategies import library, store
+    from openinterests.app import idea_list
+    from openinterests.ideas.strategies import library
+    from openinterests.ideas.strategies import store
     s = gate_scene
     with af.serving(None):
         published = {x["id"] for x, _ in library.published(s.base)}
@@ -1311,8 +1315,8 @@ def test_library_lists_the_simple_public_strategies_of_every_owner(gate_scene):
 
 def test_nothing_a_does_makes_b_follow(editor_scene):
     """Mandate §1 ter, point 2: a strategy created, saved and put in service by another is followed by nobody."""
-    from openinterests.research.momentum_breakout import idea_list
-    from openinterests.research.strategies import starting, store
+    from openinterests.app import idea_list
+    from openinterests.ideas.strategies import starting, store
     s = editor_scene
     with af.serving(A):
         store.create(s.base, ident="a-new", name="A new", rules=starting.simple_rules(SIMPLE), now=A4)

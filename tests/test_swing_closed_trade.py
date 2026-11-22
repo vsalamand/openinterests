@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import trade_view
+from openinterests.app import trade_view
 from openinterests.app import trades
 
 

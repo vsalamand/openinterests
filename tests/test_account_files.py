@@ -19,11 +19,13 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import manual, recommendations as recs
+from openinterests.orders import manual
+from openinterests.ideas import recommendations as recs
 from openinterests.account import files as af, history as account_history, profile
-from openinterests.research.momentum_breakout import columns, trader
+from openinterests.app import columns
+from openinterests.execution import trader
 from openinterests.app import trades
-from openinterests.research.strategies import store
+from openinterests.ideas.strategies import store
 
 pytestmark = pytest.mark.real_account
 REPO = Path(__file__).resolve().parents[1]
@@ -99,8 +101,8 @@ def test_every_personal_file_resolves_under_the_account_never_at_the_bare_root(t
 
 #: THE DEFINITIONS OF THE PERSONAL FILES' NAMES: no other line of the code names one, so none is joined to a bare root
 DEFINED = {*{("account/profile.py", n) for n in ("PROFILE", "LOCK")},
-           ("research/strategies/store.py", "FOLLOWING"), ("research/momentum_breakout/idea_list.py", "FOLLOWING_FILE"),
-           ("research/recommendations.py", "EVENTS"),
+           ("ideas/strategies/store.py", "FOLLOWING"), ("app/idea_list.py", "FOLLOWING_FILE"),
+           ("ideas/recommendations.py", "EVENTS"),
            *{("app/trades.py", n) for n in ("FILLS_FILE", "FUNDING_FILE", "MARGIN_FILE")},
            *{("account/history.py", n)
              for n in ("PORTFOLIO_FILE", "LEDGER_FILE", "FILLS_FILE", "SPOT_FILE")}}

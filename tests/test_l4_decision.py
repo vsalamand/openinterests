@@ -11,7 +11,7 @@ import copy
 
 import pytest
 
-from openinterests.research.machine.l4 import decision as D
+from openinterests.execution.l4 import decision as D
 
 #: LA DÉFINITION DE RÉFÉRENCE, unique. Aucun test ne la reçoit : la
 #: fixture en rend une instance NEUVE. Une constante partagée a déjà laissé

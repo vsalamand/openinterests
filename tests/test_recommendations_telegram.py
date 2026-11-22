@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.machine.l4 import registry
-from openinterests.research.machine.l4 import rendering as REND
-from openinterests.research.machine.l4 import service as S
-from openinterests.research.paper.model import utc
+from openinterests.notify import recommendations as rt
+from openinterests.execution.l4 import registry
+from openinterests.execution.l4 import rendering as REND
+from openinterests.execution.l4 import service as S
+from openinterests.simulation.model import utc
 from tests.l4_telegram_double import TelegramDouble
 
 JETON, CHAT = "jeton-rec", 424242
@@ -141,8 +141,8 @@ def test_the_card_says_the_strategy_s_own_risk_and_a_short_s_side():
 
 
 def test_no_other_file_beside_the_records_is_ever_read_as_one(tmp_path):
-    from openinterests.research import recommendations as recs
-    from openinterests.research.strategies import engine
+    from openinterests.ideas import recommendations as recs
+    from openinterests.ideas.strategies import engine
     d = tmp_path / "recommendations"
     d.mkdir()
     (d / "telegram-lists.json").write_text(json.dumps({"x": {"message_id": 1}}))
@@ -160,7 +160,7 @@ def test_the_list_s_no_order_line_only_when_no_recommendation_of_it_is_an_order(
 
 
 def test_a_criterion_s_value_reads_without_a_float_s_tail():
-    from openinterests.research.recommendations import readable
+    from openinterests.ideas.recommendations import readable
     assert readable("68.029470215305613") == "68.0295" and readable("-0.0546757712") == "-0.05468"
     assert readable("2085700.540000 vs 1616793.42") == "2,085,701 vs 1,616,793"
     assert readable("A 1.6457 · B 2.1726") == "A 1.6457 · B 2.1726"

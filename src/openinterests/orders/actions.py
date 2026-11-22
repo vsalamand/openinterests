@@ -6,7 +6,7 @@ Pure functions: each returns the action a signer hashes (msgpack, then the nonce
 shapes are the official SDK's (`hyperliquid-python-sdk` 0.24.0, `utils/signing.py`: `order_request_to_order_wire`,
 `order_type_to_wire`, `float_to_wire`; `exchange.py`: `bulk_orders`, `bulk_modify_orders_new`, `bulk_cancel`,
 `bulk_cancel_by_cloid`, `update_leverage`), key order included, since msgpack keeps it; the tests hold the hash of
-every action byte for byte against that SDK. The conventions are the trader's (`research/machine/hl_transport.py`,
+every action byte for byte against that SDK. The conventions are the trader's (`execution/hl_transport.py`,
 `l4/approved_order.py`): a stop is a reduce-only trigger at market whose limit is its trigger; the window of a signed
 request is `SIGNED_REQUEST_WINDOW_MS`.
 
@@ -22,7 +22,7 @@ import re
 from decimal import Decimal, InvalidOperation
 from typing import NamedTuple
 
-from openinterests.research.machine.l4.approved_order import SIGNED_REQUEST_WINDOW_MS
+from openinterests.execution.l4.approved_order import SIGNED_REQUEST_WINDOW_MS
 
 GROUPINGS = ("na", "normalTpsl", "positionTpsl")
 TIFS = ("Gtc", "Ioc", "Alo")

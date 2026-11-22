@@ -13,7 +13,7 @@ import pytest
 
 from openinterests.simulation import derive as dv
 from openinterests.simulation import engine
-from openinterests.research.paper.model import agent_identity
+from openinterests.simulation.model import agent_identity
 from openinterests.specialists import range_reclaim as RR
 from openinterests.specialists.family import exit_text
 

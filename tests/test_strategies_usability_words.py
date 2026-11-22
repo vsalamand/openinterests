@@ -5,8 +5,8 @@ untouched. And the funding criterion's failure reason follows its comparison: a 
 asking for a funding ABOVE a value never fails with « funding above threshold »."""
 from __future__ import annotations
 
-from openinterests.research.strategies import catalogue, words
-from openinterests.research.strategies import evaluate as ev
+from openinterests.ideas.strategies import catalogue, words
+from openinterests.ideas.strategies import evaluate as ev
 from tests.test_strategies_evaluate import crit, reading
 
 

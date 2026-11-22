@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.machine.execution import ExecutionRefusal
-from openinterests.research.machine.l4 import rendering
-from openinterests.research.momentum_breakout import campaign, network
-from openinterests.research.momentum_breakout import testnet as tn_mod
-from openinterests.research.momentum_breakout import trader as T
+from openinterests.execution.execution import ExecutionRefusal
+from openinterests.execution.l4 import rendering
+from openinterests.execution import campaign, network
+from openinterests.execution import testnet as tn_mod
+from openinterests.execution import trader as T
 from tests.test_momentum_close_position import ask_close, closes, until_closed
 from tests.test_momentum_testnet_trader import (ACCOUNT, Book, _CloidSigner, opened, utc)
 from tests.test_swing_move_stop import ask, stops

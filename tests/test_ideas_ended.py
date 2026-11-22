@@ -8,11 +8,12 @@ import re
 
 import pytest
 
-from openinterests.research import ideas, manual
-from openinterests.research.momentum_breakout import idea_card
+from openinterests.ideas import trade_ideas as ideas
+from openinterests.orders import manual
+from openinterests.app import idea_card
 from openinterests.app import ui
 from openinterests.app import pages as mpages
-from openinterests.research.strategies import ideas_page
+from openinterests.ideas.strategies import ideas_page
 from tests.test_asset_idea_list import _desk_scene, _opened, _page, _text
 from tests.test_strategies_ideas_page import CLOSE, H, NOW, an_idea, scene, text
 from tests.test_asset_page import browser  # noqa: F401 — the fixture
@@ -105,7 +106,7 @@ def test_a_strategy_switched_off_before_its_book_says_so_the_hour_the_register_k
     """« Strategy off » not yet written by a pass: its hour is the register's — the moment the strategy left service —,
     in the section and on the card alike; never a guessed one. Unknown, « Strategy off » alone."""
     from datetime import datetime, timezone
-    from openinterests.research.strategies import store
+    from openinterests.ideas.strategies import store
     root = scene(tmp_path, [an_idea("ARB", level="0.14189")])
     off = NOW - 2 * H + 25 * 60_000
     store.unobserve(root, "short-build-up-breakdown", now=datetime.fromtimestamp(off / 1000, timezone.utc).isoformat())

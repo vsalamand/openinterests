@@ -9,9 +9,9 @@ import html as _h
 import re
 from decimal import Decimal as D
 
-from openinterests.research import recommendations_telegram as rt
-from openinterests.research.momentum_breakout import trade_view
-from openinterests.research.strategies import trade_top
+from openinterests.notify import recommendations as rt
+from openinterests.app import trade_view
+from openinterests.ideas.strategies import trade_top
 from tests.test_recommendations_surfaces import rec
 from tests.test_strategies_criterion_roles import V6_ROLES
 from tests.test_strategies_engine import copy_of_momentum, root, run  # noqa: F401 — the fixture
@@ -75,7 +75,7 @@ def test_the_engine_records_the_groups_of_a_version_with_roles_only(root):  # no
     copy_of_momentum(root, "plain")
     copy_of_momentum(root, "roled", mutate=roled)
     run(root)
-    from openinterests.research.strategies import engine
+    from openinterests.ideas.strategies import engine
     got = {r["strategy"]["id"]: r for r in engine.recommendations(root)}
     assert "roles" not in got["plain"]
     assert got["roled"]["roles"] == [

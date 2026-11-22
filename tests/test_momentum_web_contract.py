@@ -20,7 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import chart, testnet
+from openinterests.market import chart
+from openinterests.execution import testnet
 from openinterests.app import market_page as market, pages, trades, ui, web
 from openinterests.app import dashboard
 
@@ -85,7 +86,7 @@ def _ctx():
                                                                 screener=True)
 
 
-from openinterests.research.momentum_breakout import columns  # noqa: E402
+from openinterests.app import columns  # noqa: E402
 
 #: OVERVIEW, THE VIEW THESE REFERENCES WERE VALIDATED ON — Explore, a new profile's (Trade Ideas mandate §4.1), has its own
 OVER = dict(columns.default(), view="overview")

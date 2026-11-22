@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from openinterests.research.paper.model import EMA_FAST, EMA_SLOW, HOUR_S, LONG, SHORT, WINDOW
+from openinterests.simulation.model import EMA_FAST, EMA_SLOW, HOUR_S, LONG, SHORT, WINDOW
 
 _Q = Decimal("0.000001")
 

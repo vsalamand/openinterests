@@ -9,8 +9,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import levels as lv
-from openinterests.research.momentum_breakout import record as rec
+from openinterests.ideas import plan_levels as lv
+from openinterests.orders import record as rec
 
 DAY = 86_400_000
 MONDAY = int(datetime(2026, 6, 1, tzinfo=timezone.utc).timestamp() * 1000)   # a Monday

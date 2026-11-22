@@ -10,11 +10,11 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.market import binance
-from openinterests.research.strategies import catalogue
-from openinterests.research.strategies import divergence as dv
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import momentum, preview
+from openinterests.ideas.strategies import catalogue
+from openinterests.ideas.strategies import divergence as dv
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import evaluate as ev
+from openinterests.ideas.strategies import momentum, preview
 
 H = 3_600_000
 T = 1_792_195_200_000 + 11 * H                            # 2026-10-17 11:00 UTC, a 1h close
@@ -115,7 +115,7 @@ def test_a_divergence_added_now_reads_its_cvd_on_binance_spot_one_saved_before_o
 
 def test_the_trade_page_says_the_spot_cvd_signed_and_its_source():
     """Maquette j3: « Spot CVD · 24h net buying » in the conditions, its value « +$1.2M · Binance spot »."""
-    from openinterests.research.strategies import trade_top
+    from openinterests.ideas.strategies import trade_top
     assert trade_top._value({"element": "m.spot_cvd"}, "1200000", short=False) == "+$1.2M · Binance spot"
     assert trade_top._value({"element": "m.spot_cvd"}, "-35000", short=False) == "−$35.0K · Binance spot"
     assert trade_top.SHORT["m.spot_cvd"] == "Spot CVD"

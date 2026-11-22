@@ -25,9 +25,13 @@ ALWAYS = ("Result", "Risk", "Proof")
 CODE = re.compile(r"^(src/|scripts/)")
 #: WHAT A USER SEES OR DOES: the pages, their shared shell, script and style; the trader's and the signer's pages; the
 #: references Vincent validated
-#: — the whole of the trader's and the strategies' packages (Codex review of a129f33b: their idea cards, lists and filters
-#: are drawn into the app's pages); a change there with nothing to see says so (« **Journeys.** None visible: … »)
-SEEN = re.compile(r"^(src/openinterests/app/|src/openinterests/research/(momentum_breakout|strategies)/|tests/fixtures/)")
+#: — the whole of the trader's and the strategies' former packages (Codex review of a129f33b: their idea cards, lists and
+#: filters are drawn into the app's pages), wherever step 5 put them (docs/machine/ORG-STEP-5.md): the execution, the
+#: ideas, and the chart, the candles, the metrics, the readings, the plan's fiche, fees and funding, Momentum's Telegram
+#: texts; a change there with nothing to see says so (« **Journeys.** None visible: … »)
+SEEN = re.compile(r"^(src/openinterests/(app|execution|ideas)/|src/openinterests/market/(candles|chart|metrics|readings)\.py"
+                  r"|src/openinterests/orders/(record|fees|funding)\.py|src/openinterests/notify/momentum(_texts)?\.py"
+                  r"|tests/fixtures/)")
 DOCS = re.compile(r"^(docs/|memory/|[^/]+\.md$)")
 #: AT LEAST A FEW WORDS AFTER ITS LABEL — never the label alone
 SAID = 12

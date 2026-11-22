@@ -32,7 +32,7 @@ import threading
 import time
 from pathlib import Path
 
-from openinterests.research.momentum_breakout.candles import PAGES_SHARE, PASS_SHARE
+from openinterests.market.candles import PAGES_SHARE, PASS_SHARE
 
 #: HYPERLIQUID'S MINUTE FOR ONE ADDRESS, and its documented weights (« Rate limits and user limits », read 2026-11-20):
 #: these 2, `userRole` 60, every other info request 20; these add one per 20 items returned, candles one per 60; an
@@ -153,7 +153,7 @@ class Budget:
     def pages(self):
         """The pages' own share of the same minute (PAGES)."""
         if getattr(self, "_pages", None) is None:
-            from openinterests.research.momentum_breakout.candles import SharedPacer
+            from openinterests.market.candles import SharedPacer
             self._pages = SharedPacer(self.folder, "pages", clock=self.clock, sleep=self.sleep, share=PAGES)
         return self._pages
 
@@ -161,7 +161,7 @@ class Budget:
     def pages_warm(self):
         """The same share as the pages' (`who` "pages", the same spends), VIEW_ROOM short: the reads kept warm stop there."""
         if getattr(self, "_pages_warm", None) is None:
-            from openinterests.research.momentum_breakout.candles import SharedPacer
+            from openinterests.market.candles import SharedPacer
             self._pages_warm = SharedPacer(self.folder, "pages", clock=self.clock, sleep=self.sleep,
                                            share=PAGES - VIEW_ROOM)
         return self._pages_warm
@@ -169,7 +169,7 @@ class Budget:
     @property
     def pacer(self):
         if self._pacer is None:
-            from openinterests.research.momentum_breakout.candles import SharedPacer
+            from openinterests.market.candles import SharedPacer
             self._pacer = SharedPacer(self.folder, self.who, clock=self.clock, sleep=self.sleep)
         return self._pacer
 

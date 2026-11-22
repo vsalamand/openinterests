@@ -33,8 +33,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from openinterests.research.machine import execution as X        # noqa: E402
-from openinterests.research.machine import hl_transport as HL    # noqa: E402
+from openinterests.execution import execution as X  # noqa: E402
+from openinterests.execution import hl_transport as HL  # noqa: E402
 
 #: Une chaîne qui RESSEMBLE à une clé et n'en est pas une. Elle ne sert
 #: qu'à vérifier qu'elle ne ressort nulle part.
@@ -490,7 +490,7 @@ class _Levier:
     (_Levier("?"), {"outcome": "unknown", "why": "unexpected answer shape"}),
 ], ids=["ok", "err", "exception", "shape"])
 def test_an_isolated_leverage_setting_has_three_outcomes(signer, want):
-    from openinterests.research.machine.hl_transport import HyperliquidTransport
+    from openinterests.execution.hl_transport import HyperliquidTransport
     tx = HyperliquidTransport("testnet", account_address="0x" + "c2" * 20, signer=signer)
     assert tx.set_isolated_leverage("AVAX", 4) == want
     assert signer.calls == [(4, "AVAX", False)]

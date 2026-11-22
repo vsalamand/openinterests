@@ -84,8 +84,7 @@ def installer_types_sdk() -> None:
 
 def transport(signataire):
     """Le vrai transport signé, signataire enveloppé, aucune lecture."""
-    from openinterests.research.machine.wiring import (_CloidSigner,
-                                                        _SignedTransport)
+    from openinterests.execution.wiring import _CloidSigner, _SignedTransport
 
     def interdit(body):
         raise AssertionError(f"lecture non attendue : {body!r}")
@@ -97,8 +96,8 @@ def transport(signataire):
 def main(argv) -> int:
     sys.path.insert(0, str(RACINE / "src"))
     installer_types_sdk()
-    from openinterests.research.machine.execution import ExecutionRefusal
-    from openinterests.research.machine.l4 import approved_order
+    from openinterests.execution.execution import ExecutionRefusal
+    from openinterests.execution.l4 import approved_order
 
     intentions, decisions, journal, ident, frontiere, maintenant, appels \
         = argv[:7]

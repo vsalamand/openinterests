@@ -10,9 +10,9 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import editor as ed
-from openinterests.research.strategies import momentum, store
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import editor as ed
+from openinterests.ideas.strategies import momentum, store
 from tests.momentum_register import in_service
 
 T0 = 1791400000.0
@@ -68,7 +68,7 @@ def test_a_watch_needs_no_structure_and_moves_keep_the_order(editor):
 def test_a_new_strategy_starts_as_a_composed_plan_draft(editor):
     """Builder v3 §8.7: every new strategy aims at a trade plan — composed, from the
     exploration defaults; never a Watchlist. On its units' closes (timeframe mandate §6)."""
-    from openinterests.research.strategies import configuration
+    from openinterests.ideas.strategies import configuration
     d = editor.create("rsi-cvd-divergence", "RSI · CVD divergence 4h")["draft"]
     assert (d["version"], d["result"]["kind"], d["selection"]["criteria"]) == (1, "plan:composed", [])
     assert d["result"]["composition"] == configuration.DEFAULTS and doc.last_closed(d)

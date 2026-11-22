@@ -21,11 +21,11 @@ from openinterests.specialists import families
 from openinterests.specialists.availability import decide
 from openinterests.specialists.family import CARD_VALIDITY
 from . import engine, strategy_ema
-from openinterests.research.paper import telegram_text as tt
-from openinterests.research.paper.model import (APPROVED, COIN, DECISION_LABELS, DEMO, DISPLAY, DRIVER_V1, EXPIRED,
-                                                HOUR_S, INVALIDATED, L4_SIDES, L4_STRATEGY, LIVE, LOST, MARKET,
-                                                NETWORK, PENDING, REJECTED, SIDES, TEST, WON, D, floor_hour, fmt_cash,
-                                                fmt_int, fmt_usd, intention_id, is_agent, label, local_time, usd, utc)
+from openinterests.simulation import telegram_text as tt
+from openinterests.simulation.model import (APPROVED, COIN, DECISION_LABELS, DEMO, DISPLAY, DRIVER_V1, EXPIRED, HOUR_S,
+                                            INVALIDATED, L4_SIDES, L4_STRATEGY, LIVE, LOST, MARKET, NETWORK, PENDING,
+                                            REJECTED, SIDES, TEST, WON, D, floor_hour, fmt_cash, fmt_int, fmt_usd,
+                                            intention_id, is_agent, label, local_time, usd, utc)
 
 SCHEMA = "paper-snapshot/1"
 #: THE DERIVATION THAT WROTE A CHECKPOINT. A checkpoint is the sha256 of the
@@ -766,7 +766,7 @@ def fiche_of(sig: dict, *, now_ts: int, fees: "dict | None",
     included (Vincent, 2026-09-23). A card can arrive while a position is
     open, and the decision needs that number before it is taken.
     """
-    from openinterests.research.machine.execution import client_id
+    from openinterests.execution.execution import client_id
     if sig.get("plan") is not None:
         demo = sig["source"] == DEMO
         return _fiche_agent(sig, now_ts=now_ts, fees=fees,
@@ -815,7 +815,7 @@ def _fiche_agent(sig: dict, *, now_ts: int, fees, open_positions=(),
     whole: `reason` holds the specialist, its observed facts and its
     labelled reading, line by line; `objective` the fixed target, the entry
     zone and the exits; `stop_rule` the stop level. No field is added."""
-    from openinterests.research.machine.execution import client_id
+    from openinterests.execution.execution import client_id
     d, plan, side = sig["driver"], sig["plan"], sig["side"]
     #: A DRAFT'S CARD (mandate T3 §3.3) comes with its texts as data, in a
     #: stand-in: the draft's code is never loaded here.
@@ -879,7 +879,7 @@ def replay(lines, driver_bytes: bytes, *, dashboard_url=None) -> dict:
     journal (inputs copied, checkpoints recomputed, chain rebuilt) must end
     on the same hash as the original.
     """
-    from openinterests.research.machine.l4 import registry
+    from openinterests.execution.l4 import registry
 
     st = State(driver_bytes)
     #: THE ADDRESS THE PILOT PUT IN ITS LINKS is read from the journal

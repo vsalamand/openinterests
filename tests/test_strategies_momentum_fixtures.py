@@ -9,7 +9,8 @@ import json
 from decimal import Decimal as D
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import candles as cd, pivot4h
+from openinterests.market import candles as cd
+from openinterests.ideas import pivot4h
 
 HERE = Path(__file__).parent / "fixtures" / "strategies" / "momentum"
 INPUTS = json.loads(gzip.open(HERE / "inputs.json.gz").read())

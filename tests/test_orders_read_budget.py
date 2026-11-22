@@ -14,7 +14,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.orders import budget as B, relay as RL
-from openinterests.research.momentum_breakout import candles as cd
+from openinterests.market import candles as cd
 from tests.test_orders_relay import A, call, fetch, sign, t  # noqa: F401 — the fixture
 from tests.test_orders_sequences import Desk, own, run, step  # noqa: F401
 

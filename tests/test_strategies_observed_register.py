@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research import activations
-from openinterests.research.strategies import document as doc
-from openinterests.research.strategies import momentum, store
+from openinterests.ideas import activations
+from openinterests.ideas.strategies import document as doc
+from openinterests.ideas.strategies import momentum, store
 from tests.test_strategies_activation import NOW, root, saved  # noqa: F401 — the activation fixtures
 
 LATER = "2026-10-09T19:00:00.000Z"
@@ -83,7 +83,7 @@ def test_the_editor_api_observes_behind_the_press_header(root):
     import json
     import threading
     from http.server import ThreadingHTTPServer
-    from openinterests.research.strategies import editor as ed
+    from openinterests.ideas.strategies import editor as ed
     saved(root, "fade")
     server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root, clock=lambda: 1791950400.0)))
     threading.Thread(target=server.serve_forever, daemon=True).start()

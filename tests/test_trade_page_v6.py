@@ -9,8 +9,8 @@ import re
 from decimal import Decimal as D
 
 from openinterests.app import market_page as market, ui
-from openinterests.research.momentum_breakout import trade_view
-from openinterests.research.strategies import trade_top
+from openinterests.app import trade_view
+from openinterests.ideas.strategies import trade_top
 from tests.test_trade_page_signal import H4, NOW, TTTTT, io, zro
 
 
@@ -144,7 +144,7 @@ def test_a_rule_s_bound_reads_without_a_trailing_zero_and_the_card_s_figures_kee
 
 
 def test_the_rr_is_at_the_price_shown_and_a_dash_once_the_stop_is_crossed():
-    from openinterests.research.momentum_breakout import telegram as tg
+    from openinterests.notify import momentum_texts as tg
     f = io()
     n = tg.numbers(f, price=(D("0.165"), NOW))
     assert ">2.4</b>" in trade_view.decide_card(f, n, base=D(500), price=D("0.165"))

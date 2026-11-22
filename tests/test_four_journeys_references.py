@@ -91,7 +91,7 @@ def test_c_reads_its_fixed_threshold_from_its_wait_to_its_fill_on_real_scene_can
     showed the close it waited for. Its Why now names B; its 1H candles stay under 3.50 until the trigger's close above
     it, and its order and fills sit in the candle forming then, which reaches the limit."""
     from openinterests.app import pages
-    from openinterests.research.strategies import trade_top
+    from openinterests.ideas.strategies import trade_top
     js = JourneyScene(tmp_path)
     d, ids = js.desk, js.ids
     below = js.hourly("COINC")

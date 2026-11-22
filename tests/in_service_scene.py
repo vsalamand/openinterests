@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from openinterests.research import activations
+from openinterests.ideas import activations
 
 
 def in_service(root, strategy: dict, *, direction: str = "long", document=True) -> None:
