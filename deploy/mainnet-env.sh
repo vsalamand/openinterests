@@ -24,6 +24,9 @@
 # HOW IT IS REACHED: by its public name only (the wallet signs that origin). The SSH tunnel stays Testnet's and the
 # admin's (deploy/dashboard-tunnel.sh); 127.0.0.1:9787 answers on the machine, for checks.
 set -euo pipefail
+#: NO PYTHON RUN BY THIS SCRIPT WRITES BYTECODE (Codex adversarial review of 1bb6f63e): the release is root's and the
+#: Mainnet GO's check refuses a cache in it — the settings' check, run as root after the build, wrote some
+export PYTHONDONTWRITEBYTECODE=1
 OI_HOME="${OI_HOME:-/root/openinterests}"
 SRV="${OI_MAINNET_SRV:-/srv/openinterests-mainnet}"
 DATA="${OI_MAINNET_DATA:-/var/lib/openinterests-mainnet}"

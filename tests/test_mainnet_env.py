@@ -256,6 +256,7 @@ esac
 '''
 
 FAKE_PYTHON3 = r'''#!/bin/sh
+echo "python3 bytecode=${PYTHONDONTWRITEBYTECODE:-written}" >> "$FAKE_LOG"
 if [ "$1" = -m ] && [ "$2" = venv ]; then
   mkdir -p "$3/bin" "$3/lib/python3.12/site-packages/pip/__pycache__"
   : > "$3/lib/python3.12/site-packages/pip/__pycache__/__init__.cpython-312.pyc"   # as `venv` installs pip: compiled
@@ -342,7 +343,8 @@ def box(tmp_path):
             return self.log.read_text().splitlines() if self.log.exists() else []
 
         def changes(self):
-            return [c for c in self.calls() if not re.match(r"(systemctl (is-active|show)|caddy validate|git |pip )", c)]
+            return [c for c in self.calls()
+                    if not re.match(r"(systemctl (is-active|show)|caddy validate|git |pip |python3 bytecode=)", c)]
 
         def mainnet_units(self):
             return sorted(p.name for p in units.iterdir() if p.name.startswith("openinterests-mainnet"))
@@ -505,3 +507,11 @@ def test_the_release_carries_its_manifest_every_file_of_src_and_scripts_by_its_b
     #: (src/ and scripts/ are links to this repository in the fixture: only the venv is built here)
     assert not list((rel / ".venv").rglob("__pycache__"))
     assert not [f for f in manifest["files"] if f.startswith(".venv/") and f.endswith(".pyc")]
+
+
+def test_no_python_run_by_the_script_writes_bytecode_into_the_release(box):
+    """Codex adversarial review of 1bb6f63e: the settings' check, run as root after the build's cleanup, wrote caches the
+    Mainnet GO's check refuses. Every Python the script runs, prepare and apply, writes none."""
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    runs = [c for c in box.calls() if c.startswith("python3 bytecode=")]
+    assert runs and set(runs) == {"python3 bytecode=1"}, runs
