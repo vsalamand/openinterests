@@ -138,6 +138,9 @@ stage_and_validate() {
   sed "s#/etc/caddy/#$stage/#g; s#/var/log/caddy/#$stage/#g" "$CADDY_ETC/Caddyfile" > "$stage/Caddyfile"
   cp "$CADDY_ETC/oi/testnet.caddy" "$REL/deploy/mainnet/mainnet.caddy" "$stage/oi/"
   cp "$CADDY_ETC/oi-gate.users" "$stage/oi-gate.users"
+  #: THE GATE'S COOKIE (#1460), IMPORTED BY ITS CADDYFILE (Codex adversarial review of fbd81596): staged too, its token
+  #: kept to root as on the machine
+  install -m 600 "$CADDY_ETC/oi-gate.caddy" "$stage/oi-gate.caddy"
   if "$CADDY" validate --adapter caddyfile --config "$stage/Caddyfile" >/dev/null 2>&1; then
     ok "caddy: the gate's configuration with mainnet.caddy validates (staged)"; rm -rf "$stage"
   else no "caddy: the gate's configuration with mainnet.caddy does not validate (staged in $stage, kept)"; fi

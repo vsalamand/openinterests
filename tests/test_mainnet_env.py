@@ -215,6 +215,25 @@ import os, sys
 a = sys.argv[1:]
 open(os.environ["FAKE_LOG"], "a").write("caddy " + a[0] + "\n")
 if a[0] == "validate":
+    #: AS CADDY READS IT (Codex adversarial review of fbd81596): every file the configuration imports by its absolute
+    #: path, a glob of site files included, must exist — a missing import is a configuration that does not load
+    import glob, re
+    config = a[a.index("--config") + 1]
+    seen, todo = set(), [config]
+    while todo:
+        f = todo.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        for path in re.findall(r"^\s*import\s+(/\S+)", open(f).read(), re.M):
+            #: the machine's /etc/caddy/ is the test's caddy folder, as the script reads it (`OI_CADDY_ETC`)
+            if path.startswith("/etc/caddy/") and os.environ.get("OI_CADDY_ETC"):
+                path = os.environ["OI_CADDY_ETC"] + path[len("/etc/caddy"):]
+            found = glob.glob(path)
+            if not found:
+                sys.stderr.write("import missing: " + path + "\n")
+                sys.exit(1)
+            todo += found
     sys.exit(int(os.environ.get("FAKE_INVALID", "0")))
 '''
 
@@ -293,6 +312,9 @@ def box(tmp_path):
     (caddy / "Caddyfile").write_bytes((DEPLOY / "gate" / "Caddyfile").read_bytes())
     (caddy / "oi" / "testnet.caddy").write_bytes((DEPLOY / "gate" / "testnet.caddy").read_bytes())
     (caddy / "oi-gate.users").write_text("vincent $2a$14$x\n")
+    #: THE GATE'S COOKIE, ITS TOKEN APART (#1460): imported by the gate's Caddyfile
+    (caddy / "oi-gate.caddy").write_text("(oi_gate_passed) {\n}\n(oi_gate_set) {\n}\n")
+    (caddy / "oi-gate.caddy").chmod(0o600)
     for u in ("openinterests-approval.service", "openinterests-admin.service", "openinterests-alert@.service"):
         (units / u).write_bytes((DEPLOY / u).read_bytes())
     (state / "openinterests-admin.service").write_text("inactive")
