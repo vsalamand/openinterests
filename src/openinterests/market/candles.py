@@ -291,10 +291,6 @@ class SharedPacer(Pacer):
             return (None if have + take >= w else max(next((x for x in leaving if x > 0), 0.05), 0.05)), lines
         return self._locked(change)
 
-    def held(self, rid: str) -> int:
-        """What reservation `rid` still holds in the minute (0: none, or gone)."""
-        return self._locked(lambda spends, now: (next((s[1] for s in spends if len(s) > 3 and s[3] == rid), 0), ()))
-
     def draw(self, rid: str, w: int, ceiling: "int | None" = None) -> "float | None":
         """`w` SPENT NOW BY THE HOLDER OF RESERVATION `rid`: taken off it while it holds that much in the minute — None,
         never refused. Past it, or gone from the minute (security review of e464bf44: draws unbounded, a client looping

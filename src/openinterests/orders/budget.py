@@ -72,12 +72,13 @@ _SAME = object()
 #: reservation counted as an exit's, never refused (security review of 3b480f92)
 _BACKS: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_draw_back", default=False)
 #: A PRESS NOT ADMITTED WAITS THIS LONG AT MOST FOR ROOM BEFORE « Busy » IS SAID — before anything is placed; never after
-#: it: what follows draws from its reservation. A LONE USER'S WORST CASE (Codex adversarial review of 19d36b7e, the fit):
-#: the hourly pass and the pages at their whole shares (300 + 150), its own first leverage set (81), its reservation (Testnet
-#: 315, Mainnet 336 with 11 builder dexes; `perpDexs`, 20, once an hour): up to 87 over the line. What it claims, and what
-#: it still waits for (`candles._pending`), holds the pass (its ceiling of 600 for the whole machine), the pages and the
-#: other entries (the line) back — never an exit —, so what leaves the minute is its own: the pass's and the pages' reads
-#: spread over their minute free 450 / 60 = 7.5 a second — 87 within 12 s. Past this, a burst of presses: « Busy »
+#: it: what follows draws from its reservation. What it claims, and what it still waits for (`candles._pending`), holds
+#: the pass (its ceiling of 600 for the whole machine), the pages and the other entries (the line) back — never an exit —,
+#: so what leaves the minute is its own: the pass's and the pages' reads spread over their minute free 450 / 60 = 7.5 a
+#: second, 90 within 12 s. A LONE USER'S WORST MINUTE (Codex adversarial reviews of 19d36b7e and 07901860), the pass and
+#: the pages at their whole shares (300 + 150): Mainnet (11 builder dexes) its 336 fits; Testnet its discovery (40) and
+#: its 354 pass the line by 44 — 6 s; with its first leverage set in the same minute (81) and `perpDexs` (20) by 145 —
+#: 19 s, past this: « Busy » at its press, only while the hourly pass reads (:20–:50). Past this, a burst of presses
 PRESS_WAIT_S = 12.0
 
 
@@ -283,16 +284,14 @@ class Budget:
             pass                                        # an exit's or a page's read never fails on its count
         self.count(w)
 
-    def reservation(self, w: int, rid: "str | None" = None, *, more: bool = False) -> str:
+    def reservation(self, w: int, rid: "str | None" = None, *, waited: float = 0.0) -> str:
         """AN ENTRY'S WHOLE COST WRITTEN IN THE MINUTE AT ITS PRESS, under the entries' line (MINUTE - RESERVE) — its id
         (`rid`, or a new one), what its reads and sends draw from (`low`'s `draw`), never refused by us after it. Not all
         of it fits: what fits claimed, the rest waited for as the minute's spends leave, at most PRESS_WAIT_S — never all
         of it within that time (a burst of presses), `Busy` at once, nothing kept, nothing placed. Hyperliquid's 429 held
-        back the same way (`hot`). `more`: `w` added to what reservation `rid` holds now (its cost known once read)."""
+        back the same way (`hot`). `waited`: the seconds its press already waited (its discovery, `relay`)."""
         import secrets
-        rid, waited = rid or secrets.token_hex(8), 0.0
-        if more:
-            w += self.pacer.held(rid)
+        rid = rid or secrets.token_hex(8)
         while True:
             hot = getattr(self, "_hot", 0.0) - self.clock()
             if hot > 0 and waited + hot > PRESS_WAIT_S:

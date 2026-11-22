@@ -124,10 +124,19 @@ def test_the_entry_of_2026_11_22_is_placed_the_minute_filled_by_others_after_its
     assert s.hl_.position == D("1.5") and len(s.hl_.resting) == 2 and raised == []
 
 
-def _reserved(s) -> int:
-    """What a press on AVAX reserves, the account trading no builder's dex."""
-    names = s.perp_dexes()
-    return s._entry_base("AVAX") + (0 if names is None else RL.PAUSE_PER_DEX * len(names))
+def _discovery(s) -> int:
+    """What Testnet's discovery at the press costs, before its reservation (`_press_discovery`), no rows: 40."""
+    return 40 if s.perp_dexes() is None else 0
+
+
+def _reserved(s, n=0, fills=0, funding=0) -> int:
+    """What a press on AVAX reserves: its `n` builders' dexes, the rows its discovery read (Testnet's path)."""
+    import math
+    names, base = s.perp_dexes(), RL.ENTRY_RESERVE + RL.ASKED_AGAIN
+    if names is not None:
+        return base + RL.PAUSE_PER_DEX * len(names)
+    return base + RL.PAUSE_BOOKS * n + RL.CHECKS_AFTER * (
+        40 + math.ceil((fills + RL.ROWS_MORE) / 20) + math.ceil((funding + RL.ROWS_MORE) / 20))
 
 
 def _reservations(s) -> list:
@@ -203,7 +212,8 @@ def test_the_reservation_is_given_back_when_the_entry_ends_and_written_only_whil
     assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
     assert _reservations(s) == [] and own(s).sequence() is None and raised == []
     assert window(s) == sum(x["w"] for x in _ledger(s)[first:])          # the ledger and the minute agree
-    assert window(s) <= _reserved(s) + 20                     # its perpDexs, read once an hour, beside it
+    #: ITS PERPDEXS, READ ONCE AN HOUR, AND TESTNET'S DISCOVERY AT ITS PRESS (`_press_discovery`), BESIDE IT
+    assert window(s) <= _reserved(s) + 20 + _discovery(s)
 
 
 @pytest.mark.parametrize("why", ("position", "paused", "requoted"))
@@ -243,10 +253,11 @@ def test_two_tabs_pressing_together_hold_one_reservation(s):
     assert rsv[3] == own(s).sequence()["rsv"]
 
 
-def test_another_account_never_draws_from_an_account_s_reservation(s):
+def test_another_account_never_draws_from_an_account_s_reservation(s, monkeypatch):
     """Two accounts: each its own reservation, under its own id kept in its own state — the other's reads never take from
     it."""
     from openinterests.orders import state as ST
+    monkeypatch.setattr(RL, "ASKED_AGAIN", 0)                # both within the line at once
     assert step(s, "enter")[0] == 200
     (mine,) = _reservations(s)
     other = ST.State(s.root, ACCOUNT_B, "testnet")
@@ -309,7 +320,7 @@ def test_a_legitimate_entry_never_reaches_its_bound(s):
     SQT.call, was = twice, SQT.call
     try:
         s.perp_dexes()
-        others(s, orders=B.MINUTE - B.RESERVE - window(s) - _reserved(s))  # the line, its reservation in
+        others(s, orders=B.MINUTE - B.RESERVE - window(s) - _reserved(s) - _discovery(s))  # the line, all of it in
         assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
     finally:
         SQT.call = was
@@ -329,8 +340,8 @@ def test_the_exits_keep_their_reserve_beside_a_reservation(s):
 
 
 def _foreign(s, held):
-    """A builder's dex `dx3` the account traded elsewhere — named by its fills —, a position held there without a stop
-    once `held` is set."""
+    """A builder's dex `dx3`, unknown to the account until `held` is set: then a position held there without a stop, its
+    fills naming it."""
     info = s.hl_.info
 
     def answer(body):
@@ -338,27 +349,38 @@ def _foreign(s, held):
             s.reads_.append(body["type"] + "@dx3")
             if body["type"] == "clearinghouseState":
                 return {"withdrawable": "0", "assetPositions": [{"type": "oneWay", "position": {
-                    "coin": "dx3:FOO", "szi": "1" if held[0] else "0", "entryPx": "5"}}] if held[0] else []}
+                    "coin": "dx3:FOO", "szi": "1", "entryPx": "5"}}] if held[0] else []}
             return []
         got = info(body)
-        return got + [{"coin": "dx3:FOO", "px": "5", "sz": "1"}] if body["type"] == "userFillsByTime" else got
+        return got + [{"coin": "dx3:FOO", "px": "5", "sz": "1"}] if body["type"] == "userFillsByTime" and held[0] \
+            else got
     s.hl_.info = answer
 
 
-def test_the_pause_finds_the_account_s_dexes_once_a_gesture_and_reads_each_again_at_every_step(s):
-    """Testnet's path (B1): the account's fills and funding — 40, and 125 held for their rows, at each of an entry's
-    three checks — read once a gesture; its dexes' positions and orders read again at every check. A position opened
-    without a stop on a dex its fills found, after the press: its entry refused, what it placed removed."""
+@pytest.mark.parametrize("when", ("before the fetch", "between the fetch and the relay"))
+def test_a_dex_opened_unprotected_after_the_press_is_found_at_the_entry_s_checks(s, when):
+    """Codex adversarial review of 07901860, [medium]: the press's discovery kept for the gesture (B1, 60 s) — a position
+    opened without a stop on a dex its fills had not named yet, between the fetch and the relay, went unseen: the entry
+    sent. Each of the entry's checks discovers again: refused, what it placed removed, the pause said."""
     if s.path_ != "testnet":
         pytest.skip("Mainnet reads every dex's state at each check")
-    held = [False]
+    held, gid = [False], "c" * 32
     _foreign(s, held)
-    assert step(s, "enter")[0] == 200 and step(s, "enter")[0] == 200       # the leverage, the protections
-    assert s.reads_.count("userFunding") == 1 and s.reads_.count("clearinghouseState@dx3") == 1
-    held[0] = True                                          # opened elsewhere, no stop
-    status, out = run(s, "enter", gid="c" * 32)
+    assert step(s, "enter", gid=gid)[0] == 200 and step(s, "enter", gid=gid)[0] == 200    # leverage, protections
+    assert s.reads_.count("clearinghouseState@dx3") == 0                                   # unknown at the press
+    x = s.pending_.pop(gid)
+    if when == "before the fetch":
+        held[0] = True
+        assert fetch(s, x["id"])[0] == 404                                                 # never given to sign
+    else:
+        assert fetch(s, x["id"])[0] == 200
+        held[0] = True                                                                     # opened elsewhere, no stop
+        sent = len(s.hl_.sent)
+        r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+        assert r["next"] and len(s.hl_.sent) == sent                                       # not sent
+        s.clock_.t += 27
+    status, out = run(s, "enter", gid=gid)
     assert (status, out) == (200, {"done": True, "say": RL.PAUSED}) and s.hl_.position == 0 and s.hl_.resting == {}
-    assert s.reads_.count("userFunding") == 1 and s.reads_.count("clearinghouseState@dx3") >= 2
 
 
 def test_a_view_reads_the_account_s_fills_and_funding_each_time(s):
@@ -416,9 +438,12 @@ def test_the_reservation_covers_a_whole_entry_and_fits_beside_the_shares(s):
         assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
     finally:
         cd.SharedPacer.draw = draw
-    spent = window(s) - before
+    spent = window(s) - before - _discovery(s)
     assert sum(beyond) == 0 and spent <= reserved, (spent, reserved)
-    assert B.PASS + B.PAGES + reserved <= B.MINUTE - B.RESERVE, reserved
+    #: BESIDE THE PASS'S AND THE PAGES' WHOLE SHARES: Mainnet (11 dexes) 336 fits; Testnet's discovery at the press and
+    #: its 354 pass the line by 44 — what its press waits for (`test_a_lone_user_s_worst_minute_waits_at_its_press`)
+    over = B.PASS + B.PAGES + _discovery(s) + reserved - (B.MINUTE - B.RESERVE)
+    assert over == (44 if s.path_ == "testnet" else -14) and over <= 7.5 * B.PRESS_WAIT_S
 
 
 def _round(s, n, after=0):
@@ -447,8 +472,9 @@ def test_the_press_reads_in_one_round_the_desk_s_book_after_its_balance(s):
     the pause's first reads and the desk's balance all in flight together; the desk's book read after its balance is
     answered (Codex adversarial re-pass on 69f34794), as ever."""
     s.perp_dexes()
-    n = 8 if s.path_ == "testnet" else 6 + len(MAINNET_DEXES) - 1
-    seen = _round(s, n)
+    #: TESTNET: ITS DISCOVERY FIRST, AT THE LINE (`_press_discovery`), THEN ONE ROUND
+    n, after = (6, 2) if s.path_ == "testnet" else (6 + len(MAINNET_DEXES) - 1, 0)
+    seen = _round(s, n, after)
     assert step(s, "enter")[0] == 200
     books = [i for i, x in enumerate(seen) if x == ("asked", "l2Book")]
     assert len(books) >= 2 and books[1] > seen.index(("answered", "spotClearinghouseState"))
@@ -529,9 +555,10 @@ def test_the_reservation_is_sized_on_the_dexes_its_fills_found_never_busy_after_
     if s.path_ != "testnet":
         pytest.skip("the discovery is Testnet's path")
     _builders(s, n)
-    raised, cost = _busy_watch(s), _reserved(s) + RL.PAUSE_BOOKS * n
+    import math
+    raised, cost = _busy_watch(s), _reserved(s, n, fills=n)                  # its fills name its n dexes
     if near and cost <= B.MINUTE - B.RESERVE:
-        others(s, orders=B.MINUTE - B.RESERVE - window(s) - cost)      # the line reached with its reservation
+        others(s, orders=B.MINUTE - B.RESERVE - window(s) - cost - _discovery(s) - math.ceil(n / 20))  # at the line
     status, out = run(s, "enter", gid="c" * 32)
     if cost <= B.MINUTE - B.RESERVE:
         assert (status, out) == (200, {"done": True, "say": None}) and s.hl_.position == D("1.5")
@@ -542,19 +569,24 @@ def test_the_reservation_is_sized_on_the_dexes_its_fills_found_never_busy_after_
     assert raised == []
 
 
-def test_a_lone_user_s_worst_minute_waits_at_its_press_never_busy(s):
-    """Codex adversarial review of 19d36b7e (the fit, no share touched): the hourly pass and the pages at their whole
-    shares, their reads spread over the minute as they are made, the user's own first leverage set just before (81) —
-    its reservation then passes the line. Its press claims what fits, holds the pass (its ceiling of 600) and the pages
-    (the line, beyond what it still needs) back while it waits, takes what leaves: admitted within PRESS_WAIT_S, placed,
-    never « Busy »."""
+@pytest.mark.parametrize("leverage", (True, False))
+def test_a_lone_user_s_worst_minute_waits_at_its_press(s, leverage):
+    """Codex adversarial reviews of 19d36b7e and 07901860 (the fit, no share touched): the hourly pass and the pages at
+    their whole shares, their reads spread over the minute as they are made, perhaps the user's own first leverage set
+    just before (81) — its reservation then passes the line. Its press claims what fits, holds the pass (its ceiling of
+    600) and the pages (the line, beyond what it still needs) back while it waits, takes what leaves (7.5 a second):
+    admitted within PRESS_WAIT_S and placed, never « Busy » after its press. MEASURED LIMIT: Testnet's path with its
+    leverage set in the same minute passes the line by 145 — 19 s at that rate, past PRESS_WAIT_S: « Busy » at its press,
+    nothing placed (only while the hourly pass reads, :20–:50)."""
     s.perp_dexes()
     now, cd_ = s.clock_(), cd.pacer_for(s.root, "markets-facts", clock=s.clock_)
     for i in range(15):                                     # a spend every 4 s, the oldest leaving in 2 s
         cd_.take(20, 1 << 62, at=now - 58 + 4 * i)
         cd.SharedPacer(s.root / "reads", "pages", clock=s.clock_).take(10, 1 << 62, at=now - 57 + 4 * i, shared=False)
-    lone = _lone_leverage(s)
-    assert lone == 81 and window(s) + _reserved(s) > B.MINUTE - B.RESERVE
+    if leverage:
+        assert _lone_leverage(s) == 81
+    over = window(s) + _discovery(s) + _reserved(s) - (B.MINUTE - B.RESERVE)
+    assert over > 0
     passing = cd.pacer_for(s.root, "markets-facts", clock=s.clock_, budget_per_min=600, share=B.PASS)
     page, admitted, sleep = B.Budget(s.root, clock=s.clock_), [], s.budget.sleep
 
@@ -568,7 +600,42 @@ def test_a_lone_user_s_worst_minute_waits_at_its_press_never_busy(s):
             except B.Yielded:
                 pass
     s.budget.sleep, raised, t0 = meanwhile, _busy_watch(s), s.clock_.t
+    if s.path_ == "testnet" and leverage:
+        assert over == 145
+        status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
+                                                "price": None})[:2]
+        assert status == 409 and out["say"].startswith("Busy") and own(s).sequence() is None
+        assert _reservations(s) == [] and [p["action"]["type"] for p in s.hl_.sent] == ["updateLeverage"]
+        return
     assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
     #: THE PASS NEVER READS WHILE THE PRESS WAITS; A PAGE ONLY WITH WHAT THE PRESS NO LONGER NEEDS
     assert 0 < s.clock_.t - t0 <= B.PRESS_WAIT_S and raised == [] and ("pass", True) not in admitted, admitted
     assert s.hl_.position == D("1.5")
+
+
+@pytest.mark.parametrize("before", (0, 485))
+def test_near_cap_discovery_answers_are_reserved_never_busy_after_the_press(s, before):
+    """Codex adversarial review of 07901860, [medium]: the discovery reserved 45 but cost 40 and up to 125 for valid
+    answers below the caps — 1 999 fills, 499 funding rows, 485 in the minute: admitted, protections placed, then « Busy »
+    at the entry, its protections removed. The press's discovery is read at the line, its answers' most held until
+    answered; the reservation sized on the rows it read, for the entry's two checks that read it again: placed when the
+    minute holds it all, else « Busy » at the press — nothing placed, never after."""
+    if s.path_ != "testnet":
+        pytest.skip("the discovery is Testnet's path")
+    info = s.hl_.info
+
+    def heavy(body):
+        got = info(body)
+        if body["type"] == "userFillsByTime" and body["startTime"] % RL.HOUR_MS == 0:      # the pause's, not the entry's
+            return got + [{"coin": "BTC", "px": "1", "sz": "1"}] * 1998
+        return [{"delta": {"coin": "BTC"}}] * 499 if body["type"] == "userFunding" else got
+    s.hl_.info = heavy
+    s.perp_dexes()
+    others(s, orders=max(0, before - window(s)))            # the minute at `before`, its perpDexs in
+    raised = _busy_watch(s)
+    status, out = run(s, "enter", gid="c" * 32)
+    if before == 0:
+        assert (status, out) == (200, {"done": True, "say": None}) and s.hl_.position == D("1.5") and raised == []
+    else:
+        assert status == 409 and out["say"].startswith("Busy") and s.hl_.sent == [] and own(s).sequence() is None
+        assert _reservations(s) == []
