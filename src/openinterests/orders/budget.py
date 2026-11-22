@@ -76,6 +76,46 @@ _BACKS: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_r
 PRESS_WAIT_S = 3.0
 
 
+#: A STEP'S CHECKS AT ITS RELAY, ITS OWN CHECKS' READS AT ITS SIGNER'S FETCH SERVED AGAIN (`replaying`), under a second
+#: old (`relay.REUSE_MS`); what those read, kept (`recording`)
+_REPLAY: "contextvars.ContextVar[dict | None]" = contextvars.ContextVar("openinterests_read_replay", default=None)
+_RECORD: "contextvars.ContextVar[dict | None]" = contextvars.ContextVar("openinterests_read_record", default=None)
+
+
+@contextlib.contextmanager
+def recording():
+    """The answers read within, kept by body (`recorded`): the dict yielded."""
+    got = {}
+    token = _RECORD.set(got)
+    try:
+        yield got
+    finally:
+        _RECORD.reset(token)
+
+
+@contextlib.contextmanager
+def replaying(answers: "dict | None"):
+    """Within, a read of a body `answers` holds is served from it — never read, never counted."""
+    token = _REPLAY.set(answers)
+    try:
+        yield
+    finally:
+        _REPLAY.reset(token)
+
+
+def replayed(key: str):
+    """`(True, answer)` when the read of `key` (its body as JSON, keys sorted) is served again (`replaying`)."""
+    got = _REPLAY.get()
+    return (True, got[key]) if got is not None and key in got else (False, None)
+
+
+def recorded(key: str, answer) -> None:
+    """The answer of `key` kept, while `recording`."""
+    got = _RECORD.get()
+    if got is not None:
+        got[key] = answer
+
+
 #: A PAGE'S READ, made by the server outside any gesture (`background`): yields at the entries' line
 _BACK: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_back", default=False)
 _WARM: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_warm", default=False)
@@ -355,9 +395,15 @@ class Budget:
         """`read` (`body → answer`), each request written before it is sent: a page's counted, a ticket's refused at the
         reserve (`low`)."""
         def charged(body):
+            import json
+            key = json.dumps(body, sort_keys=True)
+            again, got = replayed(key)
+            if again:
+                return got
             held = self.charge([body])[0]
             got = read(body)                            # failed, its hold kept: its answer may have been weighed
             self.answered(body, got, held)
+            recorded(key, got)
             return got
         charged.budget, charged.__wrapped__ = self, read
         return charged

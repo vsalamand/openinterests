@@ -144,6 +144,7 @@ def test_an_entry_s_leverage_and_protections_are_never_sent_once_a_position_is_h
     else:
         assert fetch(t, x["id"])[0] == 200
         t.hl_.position, t.hl_.entry = D("1"), D("10.5")
+        t.clock_.t += RL.REUSE_MS / 1000                    #: past REUSE_MS: its checks read again at its relay (B2 reuses them under a second)
         assert call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})[1]["wait"] > 0
         t.clock_.t += 27
     from openinterests.execution.testnet import ONE_PER_MARKET
@@ -165,7 +166,8 @@ def test_an_entry_s_protections_are_read_back_by_their_cloids(t):  # noqa: F811
     reads.clear()
     r = call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})[1]
     assert r.get("id") and r["step"] == "entry"             # read back resting as the position's: the entry next
-    assert sorted(reads) == ["clearinghouseState", "clearinghouseState", "l2Book", "orderStatus", "orderStatus"]
+    #: its position's check at the fetch reused at the relay (B2, under REUSE_MS); then its read-back
+    assert sorted(reads) == ["clearinghouseState", "l2Book", "orderStatus", "orderStatus"]
 
 
 #: EVERY GESTURE ON A POSITION, NOT CLOSE AND MOVE STOP ALONE (Codex adversarial review of 8e90c1ee: a long of 2 at 10.5

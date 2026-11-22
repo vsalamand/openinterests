@@ -152,6 +152,7 @@ def _given_then(s, between):
     assert x["step"] == SQ.ENTRY
     given = fetch(s, x["id"])[1]
     between(s, given)
+    s.clock_.t += RL.REUSE_MS / 1000                        #: past REUSE_MS: its checks read again at its relay (B2 reuses them under a second)
     r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
     s.clock_.t += 27
     return stop, r, run(s, "enter", gid=gid)
