@@ -254,6 +254,8 @@ CARRIED = [
 #: helpers they import, the suite-wide guards (`tests/conftest.py`: the network sealed, the circuit's network) and
 #: the fixtures.
 ORDER_PATH_SUITES = [
+    #: AN EXIT'S OUTCOME UNKNOWN SETTLED BY A NOOP ON ITS OWN NONCE, NEVER CONCLUDED ON ITS REFUSAL (2026-11-22)
+    "tests/test_exit_settle.py",
     #: « PLACE ORDER » NEVER REFUSED BY OUR BUDGET AFTER ITS PRESS, ITS DRAWS BOUNDED (Testnet, 2026-11-22)
     "tests/test_orders_entry_reservation.py",
     #: MAINNET TRADING ONLY ON VINCENT'S GO, FOR THE CODE INSTALLED (2026-11-22)
@@ -7633,7 +7635,19 @@ def this_trade"""},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/market/candles.py', 'what': "a corrupt shared minute read as an empty one: admitted, written over",
      'old': '        except (ValueError, TypeError) as exc:              # UnicodeDecodeError among them\n            raise Unreadable(f"{self.window}: {exc}") from exc', 'new': '        except (ValueError, TypeError) as exc:              # UnicodeDecodeError among them\n            return []'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/market/candles.py', 'what': "a spend with NaN, an infinite or a missing weight read as a spend",
-     'old': '            if not isinstance(got, list) or not all(_spend_ok(s) for s in got):', 'new': '            if not isinstance(got, list):'},
+     'old': '            if not isinstance(got, list) or not all(_spend_ok(s, now) for s in got):', 'new': '            if not isinstance(got, list):'},
+    {'property': 'Exit-settle', 'file': 'src/openinterests/orders/relay.py', 'what': "a noop's refusal taken for its nonce spent: an exit decided before its action can no longer land",
+     'old': '        spent = isinstance(answer, dict) and answer.get("status") == "ok" and isinstance(answer.get("response"), dict) \\\n            and answer["response"].get("type") == "default"', 'new': '        spent = isinstance(answer, dict)'},
+    {'property': 'Exit-settle', 'file': 'src/openinterests/orders/relay.py', 'what': "a noop offered to an agent other than the one that signed the step: another key's nonce spent",
+     'old': '                or not mine or mine.get("address") != signed.get("agent")\n', 'new': '                or not mine\n'},
+    {'property': 'Exit-settle', 'file': 'src/openinterests/orders/relay.py', 'what': "a noop offered while this process's relay may still send the step: the user's own exit cancelled",
+     'old': '                and bool(signed.get("unsure") or signed.get("boot") != self._boot))', 'new': '                and True)'},
+    {'property': 'Exit-settle', 'file': 'src/openinterests/orders/relay.py', 'what': "an entry's step settled by a noop",
+     'old': '        if (not seq.get("sent") or self._entering(seq) or signed.get("prep") != seq.get("prep") or n >= SETTLE_MAX', 'new': '        if (not seq.get("sent") or signed.get("prep") != seq.get("prep") or n >= SETTLE_MAX'},
+    {'property': 'Exit-settle', 'file': 'src/openinterests/orders/relay.py', 'what': "a step's noops unbounded",
+     'old': 'signed.get("prep") != seq.get("prep") or n >= SETTLE_MAX', 'new': 'signed.get("prep") != seq.get("prep") or n >= 99'},
+    {'property': 'Exit-settle', 'file': 'src/openinterests/orders/relay.py', 'what': 'a step landed before a restart not read by its cloid: its expiry waited for',
+     'old': '            return self._landed(account, seq["step"], signed.get("action") or {})', 'new': '            return False'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"
