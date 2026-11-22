@@ -11,7 +11,8 @@ the editor already spend from (`candles.SharedPacer`, `<root>/reads/`). Three ki
   placed removed, the read-back of any action sent): may use the whole minute — full, it waits for room at most
   EXIT_WAIT_S, then is read anyway: never refused by us, only Hyperliquid may refuse it.
 - AN ENTRY OR A TICKET (`low`): refused once the minute would pass MINUTE - RESERVE — nothing read, nothing sent —,
-  `Busy`, said « Busy — try again in N s ».
+  `Busy`, said « Busy — try again in N s ». AN ENTRY'S PRESS RESERVES ITS WHOLE COST AT ONCE (`Budget.reservation`,
+  Testnet 2026-11-22): its steps then draw from it, never refused by us; what it does not use is given back at its end.
 - A PAGE'S READ (`background`: a view, a ticket drawn, a display read kept warm — the server's reads outside any
   gesture; Vincent's objection to #1445, O1, and the architecture review of 2026-11-20, G1: yielding only at the
   entries' line, they could keep every entry « Busy »): its own fixed share, PAGES a minute, and never past the entries'
@@ -62,6 +63,14 @@ MOST = {"userFunding": 25, "candleSnapshot": 84}
 #: entries' 800 in the minute)
 _ROOM = threading.Lock()
 _LOW: "contextvars.ContextVar[list | None]" = contextvars.ContextVar("openinterests_read_low", default=None)
+#: AN ENTRY'S RESERVATION (`Budget.reservation`), what its reads and sends draw from (`low`'s `draw`): the Testnet entry of
+#: 2026-11-22, admitted at its press, refused « Busy » at its last relay — the room « kept » at the press was a check, not
+#: a reservation, and the hourly pass and the pages spent into it
+_DRAW: "contextvars.ContextVar[str | None]" = contextvars.ContextVar("openinterests_read_draw", default=None)
+_SAME = object()
+#: A PRESS NOT ADMITTED WAITS THIS LONG AT MOST FOR ROOM BEFORE « Busy » IS SAID (a burst of accounts' presses) — before
+#: anything is read; never after it: what follows draws from its reservation
+PRESS_WAIT_S = 3.0
 
 
 #: A PAGE'S READ, made by the server outside any gesture (`background`): yields at the entries' line
@@ -131,14 +140,22 @@ def entering() -> bool:
     return _LOW.get() is not None
 
 
+def drawing() -> "str | None":
+    """The reservation the reads within draw from (`low`'s `draw`), else None."""
+    return _DRAW.get()
+
+
 @contextlib.contextmanager
-def low(on: bool = True, room: int = 0):
-    """The reads within are an entry's or a ticket's (`on`): refused at the reserve, `room` more kept."""
+def low(on: bool = True, room: int = 0, draw=_SAME):
+    """The reads within are an entry's or a ticket's (`on`): refused at the reserve, `room` more kept — or, drawn from the
+    reservation `draw` (an entry's, `Budget.reservation`; by default the one already drawn from), NEVER REFUSED by us."""
     #: ITS PARALLEL READS (a prime's pool copies the context) SHARE THE ROOM, ONE AT A TIME (`_ROOM`)
     token = _LOW.set([room, False] if on else None)
+    drawn = _DRAW.set((_DRAW.get() if draw is _SAME else draw) if on else None)
     try:
         yield
     finally:
+        _DRAW.reset(drawn)
         _LOW.reset(token)
 
 
@@ -183,6 +200,12 @@ class Budget:
         these written with the most its answer may add (Codex adversarial reviews of d23f1241 and c7993c26: admitted at
         its base weight, or that most only checked, an entry's fills — two at once — passed the line): what each holds,
         given back to `answered` once its answer is counted — never on a failure, its answer perhaps weighed."""
+        rid = _DRAW.get()
+        if rid is not None:
+            #: DRAWN FROM AN ENTRY'S RESERVATION, NEVER REFUSED NOR WAITED FOR — its read-backs' too: nothing held for an
+            #: answer's most — what it adds is drawn as it is counted (`answered`)
+            at = self.spend(sum(weight(b) for b in bodies))
+            return [(0, at, self.who, rid) for _b in bodies]
         #: A PAGE'S TOO, IN THE PAGES' SHARE (Codex adversarial review of b4b69db3: a page's fills, their rows counted
         #: outside it, passed it and the entries' line)
         page = not urgent and _LOW.get() is None and _BACK.get()
@@ -200,6 +223,11 @@ class Budget:
         """`w` written now; an entry's or a ticket's at the reserve — the instant it is written under returned."""
         if not w:
             return None
+        rid = _DRAW.get()
+        if rid is not None:
+            at = self.clock()
+            self.draw(rid, w)
+            return at
         held = _LOW.get()
         hot = getattr(self, "_hot", 0.0) - self.clock()
         if not urgent and hot > 0 and (held is not None or _BACK.get()):
@@ -232,6 +260,43 @@ class Budget:
             pass                                        # an exit's or a page's read never fails on its count
         self.count(w)
 
+    def reservation(self, w: int) -> str:
+        """AN ENTRY'S WHOLE COST WRITTEN IN THE MINUTE AT ITS PRESS, under the entries' line (MINUTE - RESERVE) — its id,
+        what its reads and sends draw from (`low`'s `draw`), never refused by us after it. No room: waited for at most
+        PRESS_WAIT_S (a burst of presses), else `Busy` — nothing written, nothing read. Hyperliquid's 429 held back the
+        same way (`hot`)."""
+        import secrets
+        rid, waited = secrets.token_hex(8), 0.0
+        while True:
+            hot = getattr(self, "_hot", 0.0) - self.clock()
+            wait = hot if hot > 0 else self.pacer.reserve(rid, w, self.minute - self.reserve)
+            if wait is None:
+                return rid
+            if waited + wait > PRESS_WAIT_S:
+                raise Busy(wait)
+            self.sleep(wait)
+            waited += wait
+
+    def draw(self, rid: str, w: int) -> None:
+        """`w` spent by the holder of reservation `rid`: taken off it while any is left in the minute, else counted —
+        never waited for, never refused; a draw that cannot be written is logged, the read made."""
+        try:
+            if w:
+                self.pacer.draw(rid, w)
+        except OSError:
+            import logging
+            logging.getLogger(__name__).warning("a read not counted", exc_info=True)
+
+    def release(self, rid: "str | None") -> int:
+        """What is left of reservation `rid` given back to the minute (its sequence ended, undone, or never begun) — how
+        much; 0 when none is left or it already left the minute."""
+        try:
+            return self.pacer.unreserve(rid) if rid else 0
+        except OSError:
+            import logging
+            logging.getLogger(__name__).warning("a reservation not given back", exc_info=True)
+            return 0
+
     def count(self, w: int) -> None:
         """Counted, never waited for, never refused — a count that cannot be written is logged, the read made; a hold
         given back negative."""
@@ -245,6 +310,9 @@ class Budget:
     def answered(self, body: dict, answer, hold=None) -> None:
         """What an answer adds, counted now — a page's in the pages' share —; what its request held for it (`charge`) given
         back."""
+        if hold and len(hold) > 3:
+            self.draw(hold[3], extra(body, answer))     # an entry's, drawn from its reservation
+            return
         if hold and hold[2:] == ("pages",):
             try:
                 self.pages.take(extra(body, answer), 1 << 62, shared=False)

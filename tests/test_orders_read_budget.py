@@ -80,13 +80,17 @@ def test_a_close_reads_its_position_at_each_checkpoint_its_book_where_priced_its
 
 
 def test_an_entry_past_the_exits_reserve_is_refused_and_said_nothing_read_nothing_sent(s):
-    """§4.3: at saturation an entry is refused and said. The minute at its line (MINUTE - RESERVE, less the room an
-    entry needs, `ENTRY_REST`): « Place order » refused at once, its wait said, nothing read, nothing begun."""
-    spend(s, B.MINUTE - B.RESERVE - RL.ENTRY_REST)
+    """§4.3: at saturation an entry is refused and said. The minute with no room for the entry's reservation under its
+    line (MINUTE - RESERVE, `ENTRY_RESERVE`) for a minute: « Place order » refused at once, its wait said, nothing
+    read, nothing begun, nothing kept in the minute."""
+    s.perp_dexes()                                          # the builders' dexes, kept an hour (`_entry_reserve`)
+    s.reads_.clear(), (s.root / "reads" / "window.json").unlink()
+    spend(s, B.MINUTE - B.RESERVE - RL.ENTRY_RESERVE + 1)
     status, out = call(s, RL.PREPARE_PATH, ENTER)[:2]
     assert status == 409 and out["say"].startswith("Busy — try again in ") and out["say"].endswith(" s")
     assert 1 <= int(out["say"].split()[-2]) <= 60
     assert s.reads_ == [] and s.hl_.sent == [] and own(s).sequence() is None
+    assert window(s) == B.MINUTE - B.RESERVE - RL.ENTRY_RESERVE + 1
 
 
 def test_a_close_at_the_full_minute_is_never_refused_by_the_budget(s):
@@ -123,37 +127,33 @@ def test_a_close_whose_minute_never_frees_is_sent_anyway(s):
     assert 0 < sum(waits) <= B.EXIT_WAIT_S * 3 + 1e-9
 
 
-def test_an_entry_refused_at_its_checks_removes_what_it_placed_and_says_the_minute(s):
-    """Begun, its protections resting, the minute full when its entry's checks are read: nothing sent, what it placed
-    removed — the removal an exit's, never refused —, the wait said."""
+def test_an_entry_begun_is_never_refused_by_the_minute_its_checks_and_sends_drawn_from_its_reservation(s):
+    """Testnet, 2026-11-22 (was: « refused at its checks, what it placed removed, the minute said »): begun, its
+    protections resting, the minute then filled to Hyperliquid's whole 1 200 by others — its checks and its entry drawn
+    from the reservation its press wrote: placed, nothing refused by us."""
     step(s, "enter"), step(s, "enter")                       # the leverage, the protections
     assert len(s.hl_.resting) == 2
-    x = call(s, RL.PREPARE_PATH, ENTER)[1]
-    spend(s, B.MINUTE - B.RESERVE)
-    assert fetch(s, x["id"])[0] == 404                       # its checks refused: never given to sign
-    status, out = run(s, "enter", gid="c" * 32)
-    assert status == 200 and out["say"].startswith("Busy — try again in ")
-    assert s.hl_.position == 0 and s.hl_.resting == {} and [p["action"]["type"] for p in s.hl_.sent][-1] == "cancel"
+    spend(s, B.MINUTE - window(s))
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
+    assert s.hl_.position == D("1.5") and len(s.hl_.resting) == 2
 
 
 @pytest.mark.parametrize("at", ("leverage", "protect", "entry"))
-def test_an_entry_s_send_is_admitted_at_the_reserve_too(s, at):
+def test_an_entry_s_send_is_drawn_from_its_reservation_never_past_the_line_by_its_own(s, at):
     """Codex adversarial review of f38f1cc0: the entry's checks admitted, its send counted after them — the minute filled
-    between the two, the entry left past the line; its leverage and protections, read nothing at their relay, never
-    checked at all. Each step's send admitted at the reserve: the minute at the line, nothing sent, the wait said,
-    what was placed removed."""
+    between the two, the entry left past the line. Each step's send is drawn from the reservation its press wrote under
+    the line: the minute filled to the line by others after its checks, it is sent — and the entry's own reads and sends,
+    its reservation's, never take the minute past the line."""
     for _ in range(("leverage", "protect", "entry").index(at)):
         step(s, "enter")
     x = call(s, RL.PREPARE_PATH, ENTER)[1]
     assert x["step"] == at and fetch(s, x["id"])[0] == 200
     spend(s, B.MINUTE - B.RESERVE - window(s))              # the minute at the line after its checks
     before = len(s.hl_.sent)
-    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
-    assert r["next"] and r["wait"] > 0 and len(s.hl_.sent) == before
-    s.clock_.t += 61                                         # past its expiry, the minute passed
-    status, out = run(s, "enter", gid="c" * 32)
-    assert status == 200 and out["say"].startswith("Busy — try again in ")
-    assert s.hl_.position == 0 and s.hl_.resting == {}
+    call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
+    assert len(s.hl_.sent) == before + 1 and window(s) <= B.MINUTE - B.RESERVE
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
+    assert s.hl_.position == D("1.5") and window(s) <= B.MINUTE - B.RESERVE
 
 
 def _lost_but_known(s) -> None:

@@ -316,6 +316,7 @@ def test_each_order_of_a_send_is_read_alone_and_an_envelope_unread_is_nothing_kn
 def test_the_free_margin_is_read_as_the_account_s_mode_states_it(s, unified):
     s.hl_.mode, s.hl_.withdrawable, s.hl_.spot = ("unifiedAccount", "0.0", "29.501094") if unified else ("default", "12.5", "0")
     assert s.free(A) == D("29.501094" if unified else "12.5")
+    s.clock_.t += RL.MODE_MS / 1000 + 1                    # its mode kept a minute (`MODE_MS`), then read again
     s.hl_.mode = "portfolioMargin"
     with pytest.raises(ValueError):
         s.free(A)
