@@ -81,6 +81,8 @@ CASES = {
     "cancel_by_cloid": (A.cancel_by_cloid(SUI, C3, expires_after=E), lambda ex, c: ex.cancel_by_cloid("SUI", c(C3))),
     "update_leverage": (A.update_leverage(ETH, 3, expires_after=E),
                         lambda ex, c: ex.update_leverage(3, "ETH", is_cross=False)),
+    #: AN EXIT'S OUTCOME UNKNOWN, ITS NONCE MARKED USED (« Invalidate Pending Nonce », `relay._settle`)
+    "noop": (A.noop(expires_after=E), lambda ex, c: ex.noop(E - 15_000)),
 }
 
 _T = '"t":{"trigger":{"isMarket":%s,"triggerPx":"%s","tpsl":"%s"}}'
@@ -115,6 +117,7 @@ GOLDEN = {
     "cancel": '{"type":"cancel","cancels":[{"a":1,"o":987654321}]}',
     "cancel_by_cloid": '{"type":"cancelByCloid","cancels":[{"asset":2,"cloid":"%s"}]}' % C3,
     "update_leverage": '{"type":"updateLeverage","asset":1,"isCross":false,"leverage":3}',
+    "noop": '{"type":"noop"}',
 }
 
 
@@ -162,7 +165,7 @@ def test_the_expiry_is_required_and_must_be_a_positive_millisecond():
              lambda **k: A.orders([A.limit_order(ETH, is_buy=True, size="1", limit_px="1")], **k),
              lambda **k: A.modify(1, A.limit_order(ETH, is_buy=True, size="1", limit_px="1"), **k),
              lambda **k: A.cancel(ETH, 1, **k), lambda **k: A.cancel_by_cloid(ETH, C1, **k),
-             lambda **k: A.update_leverage(ETH, 2, **k)]
+             lambda **k: A.update_leverage(ETH, 2, **k), lambda **k: A.noop(**k)]
     for call in calls:
         with pytest.raises(TypeError):
             call()

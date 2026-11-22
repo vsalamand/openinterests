@@ -452,6 +452,20 @@
    }
   },
   {
+   "name": "noop",
+   "action": {
+    "type": "noop"
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x1f2961f725489ea0191f97a614a9b8e28463c9464a9291ac3bb4d656e09d8c51",
+   "signature": {
+    "r": "0xd6f62f50b738904c3ceb35ee5207934b08b7687b9080a1a7ba388bfc6a283e74",
+    "s": "0x7f9cb7ea2f38f207d2c6a281a3e4da9fadaaf9d18a73dab3e190b9e3da367138",
+    "v": 28
+   }
+  },
+  {
    "name": "leverage_isolated",
    "action": {
     "type": "updateLeverage",

@@ -12,7 +12,8 @@
 //   sign {account, prep, shown} fetches THE ACTION OUR SERVER PREPARED under `prep` (given once, 30 s, the live
 //                              session's, its checks passed), checks it, computes its hash itself and signs: {r, s, v}
 //   erase {account}            at « Disable trading » (lot L6), once the agent is replaced: this browser's key forgotten
-// What it signs, nothing else: an order, a cancel, a modify, a leverage — of exactly the shape built by
+// What it signs, nothing else: an order, a cancel, a modify, a leverage, a noop (Hyperliquid's « Invalidate Pending
+// Nonce »: the nonce of an exit whose outcome is unknown marked used, `orders/relay.py` `_settle`) — of exactly the shape built by
 // `orders/actions.py`, on a perpetual market — Hyperliquid's own or a builder dex's (HIP-3) — never spot (M2); for this
 // account and its agent; on the network it is served for; expiring at most 30 s after ITS OWN clock, with a nonce of
 // now. WHAT `shown` PROVES (security review 2026-11-18, I2): the market, side, size, prices and reduce-only of the action
@@ -96,6 +97,7 @@ function summary(a) {
   if (a.type === "updateLeverage" && keys(a, ["type", "asset", "isCross", "leverage"]) && isInt(a.asset) &&
       typeof a.isCross === "boolean" && isInt(a.leverage) && a.leverage >= 1)
     return [a.type, perp(a.asset), a.leverage, a.isCross];
+  if (a.type === "noop" && keys(a, ["type"])) return [a.type];
   throw new Error("action type not allowed");
 }
 
