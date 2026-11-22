@@ -118,6 +118,9 @@ class Hyperliquid:
         elif a["type"] == "cancel":
             oid = a["cancels"][0]["o"]
             gone = self.resting.pop(oid, None)
+            if gone:                                            # as Hyperliquid's `orderStatus` says it since: cancelled
+                self.ended = getattr(self, "ended", {})
+                self.ended[oid] = {"status": "order", "order": {"order": self._row(oid, gone), "status": "canceled"}}
             if gone and gone.get("orig") == gone.get("sz"):     # a limit unfilled takes its attached Target with it
                 self.resting = {k: v for k, v in self.resting.items() if v.get("parent") != oid}
             return {"status": "ok", "response": {"type": "cancel", "data": {"statuses": [
