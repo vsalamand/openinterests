@@ -103,3 +103,38 @@ def test_a_cancel_whose_answer_is_lost_is_decided_at_once_once_its_order_is_no_l
     end, waited = _played(s, "cancel")
     assert end == (200, {"done": True, "say": "Cancelled"}) and waited == 0, end
     assert not [v for v in s.hl_.resting.values() if "orig" in v]
+
+
+CLOID = "0x" + "ab" * 16
+
+
+def _modify(size="3", trigger="12"):
+    return {"type": "batchModify", "modifies": [{"oid": 5, "order": {
+        "a": 0, "b": False, "p": "10.8", "s": size, "r": True, "c": CLOID,
+        "t": {"trigger": {"isMarket": True, "triggerPx": trigger, "tpsl": "tp"}}}}]}
+
+
+def _found(t, size="1.5", trigger="12"):
+    """`orderStatus` by the cloid: the order as Hyperliquid holds it now."""
+    answer = [{"status": "order", "order": {"status": "open", "order": {
+        "cloid": CLOID, "triggerPx": trigger, "sz": size, "origSz": size, "limitPx": "10.8"}}}]
+    t._read = lambda bodies, urgent=False: (lambda: answer)
+
+
+def test_a_target_resized_at_the_same_trigger_is_not_taken_for_landed_on_its_old_size(t):
+    """Codex adversarial review of fbd81596: `modify_plan` resizes an attached Target keeping its cloid and its trigger;
+    its answer lost before Hyperliquid ran it, the old order (1.5) read at the same trigger was taken for the new (3) —
+    the account released while the signed change could still run. Its size, too, must be the one asked."""
+    _found(t, size="1.5")
+    assert t._landed("0xa", "modify", _modify(size="3")) is False
+    _found(t, size="3")
+    assert t._landed("0xa", "modify", _modify(size="3")) is True
+
+
+def test_a_modification_is_landed_only_at_its_new_trigger_and_size(t):
+    _found(t, trigger="11.5", size="3")
+    assert t._landed("0xa", "modify", _modify(size="3", trigger="12")) is False
+    _found(t, trigger="12", size="3")
+    assert t._landed("0xa", "modify", _modify(size="3", trigger="12")) is True
+    _found(t, trigger="12", size="0.0")                     # a position's protection: its size the position's
+    assert t._landed("0xa", "modify", _modify(size="0", trigger="12")) is True
