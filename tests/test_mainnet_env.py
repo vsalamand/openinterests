@@ -257,7 +257,8 @@ esac
 
 FAKE_PYTHON3 = r'''#!/bin/sh
 if [ "$1" = -m ] && [ "$2" = venv ]; then
-  mkdir -p "$3/bin"
+  mkdir -p "$3/bin" "$3/lib/python3.12/site-packages/pip/__pycache__"
+  : > "$3/lib/python3.12/site-packages/pip/__pycache__/__init__.cpython-312.pyc"   # as `venv` installs pip: compiled
   printf '#!/bin/sh\nexec %s "$@"\n' "{py}" > "$3/bin/python"
   printf '#!/bin/sh\necho "pip $*" >> "$FAKE_LOG"\n' > "$3/bin/pip"
   chmod +x "$3/bin/python" "$3/bin/pip"
@@ -500,3 +501,7 @@ def test_the_release_carries_its_manifest_every_file_of_src_and_scripts_by_its_b
     manifest = json.loads((rel / G.MANIFEST).read_text())
     assert manifest == G.manifest_of(rel, SHA)
     assert manifest["commit"] == SHA and "src/openinterests/orders/mainnet_go.py" in manifest["files"]
+    #: Codex adversarial review of d7fffeb4: `venv` installs pip compiled — no cache left in the release, none listed
+    #: (src/ and scripts/ are links to this repository in the fixture: only the venv is built here)
+    assert not list((rel / ".venv").rglob("__pycache__"))
+    assert not [f for f in manifest["files"] if f.startswith(".venv/") and f.endswith(".pyc")]

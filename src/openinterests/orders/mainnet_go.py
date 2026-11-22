@@ -103,16 +103,21 @@ def installed(root=None, *, owner: int = 0, trusted_above=None) -> str:
     _guarded(root, owner, "the release")
     _guarded(manifest, owner, "the release's manifest")
     for rel, link, folder in _walk(root):
+        if "__pycache__" in Path(rel).parts or rel.endswith((".pyc", ".pyo")):
+            raise NotAuthorized(f"a bytecode cache in the release: {rel}")
         if link:
             target = (root / rel).resolve()
-            if target == root.resolve() or root.resolve() in target.parents:
-                continue                                  # inside the release (the venv's `lib64` → `lib`): checked there
+            inside = root.resolve() in target.parents
+            if inside and target.relative_to(root.resolve()).parts[0] in TREES and target.exists():
+                continue                                  # into the trees checked here (the venv's `lib64` → `lib`)
+            if inside:
+                #: Codex adversarial review of d7fffeb4: a link into the release but out of its checked trees (its data)
+                #: would run code no manifest names, in a folder no guard reads
+                raise NotAuthorized(f"a link in the release out of its checked trees: {rel}")
             if not _INTERPRETER.fullmatch(rel):
                 raise NotAuthorized(f"a link in the release: {rel}")
             _guarded(target, owner, "the venv's interpreter")
             continue
-        if "__pycache__" in Path(rel).parts or rel.endswith((".pyc", ".pyo")):
-            raise NotAuthorized(f"a bytecode cache in the release: {rel}")
         _guarded(root / rel, owner, "the release")
     try:
         m = json.loads(manifest.read_text())

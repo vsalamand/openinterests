@@ -255,3 +255,21 @@ def test_a_link_inside_the_release_is_checked_where_it_points(release):
     (venv / "lib64").symlink_to(venv / "lib")
     _locked(venv)
     assert G.installed(release, owner=ME, trusted_above=release.parents[1]) == COMMIT
+
+
+@pytest.mark.parametrize("case", ["out of the checked trees", "named as bytecode"])
+def test_a_link_inside_the_release_must_point_into_its_checked_trees_and_never_be_bytecode(release, case):
+    """Codex adversarial review of d7fffeb4: a link to the release's data (no manifest, no guard), or a link named .pyc."""
+    pkg = release / "src" / "openinterests"
+    _unlocked(release, pkg)
+    if case == "out of the checked trees":
+        (release / "data").mkdir()
+        (release / "data" / "extra.py").write_text("x = 1\n")
+        (pkg / "extra.py").symlink_to(release / "data" / "extra.py")
+        why = "out of its checked trees"
+    else:
+        (pkg / "relay.cpython-312.pyc").symlink_to(pkg / "relay.py")
+        why = "bytecode"
+    _locked(release, pkg)
+    with pytest.raises(G.NotAuthorized, match=why):
+        G.installed(release, owner=ME, trusted_above=release.parents[1])
