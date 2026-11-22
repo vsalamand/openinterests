@@ -364,6 +364,7 @@ def test_the_free_margin_s_reads_are_sent_together(s):
         return info(body)
     s.hl_.info, s.hl_.mode, s.hl_.spot = together, "unifiedAccount", "42.5"
     assert s.free(A) == D("42.5")
+    s.clock_.t += RL.MODE_MS / 1000 + 1                    # its mode kept a minute (`MODE_MS`), then read again
     s.hl_.mode = "default"
     assert s.free(A) == D("100.0")
 

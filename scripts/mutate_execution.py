@@ -254,6 +254,8 @@ CARRIED = [
 #: helpers they import, the suite-wide guards (`tests/conftest.py`: the network sealed, the circuit's network) and
 #: the fixtures.
 ORDER_PATH_SUITES = [
+    #: « PLACE ORDER » NEVER REFUSED BY OUR BUDGET AFTER ITS PRESS, ITS DRAWS BOUNDED (Testnet, 2026-11-22)
+    "tests/test_orders_entry_reservation.py",
     #: MAINNET TRADING ONLY ON VINCENT'S GO, FOR THE CODE INSTALLED (2026-11-22)
     "tests/test_mainnet_go.py",
     "tests/test_mainnet_go_relay.py",
@@ -7606,6 +7608,32 @@ def this_trade"""},
     {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "the trading service starts on a release not proven",
      'old': '                    first = mainnet_go.started(root=release)\n',
      'new': '                    first = {"commit": "0" * 40, "origin": ""}\n'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': "an entry's press reserves nothing: its later steps refused « Busy » after its stop is placed",
+     'old': 'rid = self.budget.reservation(R0_EXACT if self.perp_dexes() is not None else R0_DISCOVERY)', 'new': 'rid = None and self.budget.reservation(R0_EXACT if self.perp_dexes() is not None else R0_DISCOVERY)'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': "an entry's reservation never given back when its sequence ends",
+     'old': '        if rid and not (new and new.get("rsv") == rid and self._entering(new)):\n            self.budget.release(rid)', 'new': '        if rid and not (new and new.get("rsv") == rid and self._entering(new)):\n            pass'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': "draws past the reservation read for free past the entries' line",
+     'old': 'wait = self.pacer.draw(rid, w, pool=COMPLETION, minute=self.minute)', 'new': 'wait = self.pacer.draw(rid, w)'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': 'a read-back drawn past the reservation is refused « Busy »',
+     'old': '            if urgent or _BACKS.get():', 'new': '            if urgent:'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': 'an account mode its browser gave is kept for its gestures',
+     'old': '        if ours:\n            with self._lock:\n                self._modes[account]', 'new': '        if True:\n            with self._lock:\n                self._modes[account]'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/market/candles.py', 'what': 'a press waiting for room lets the pass and the pages take it back',
+     'old': '    return sum(max(0, s[4] - s[1]) for s in spends if len(s) > 4 and s[3] != but)', 'new': '    return 0'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': "the rest of an entry never priced on its press's reads: no top-up (rule 2)",
+     'old': '            self.budget.top_up(rsv, self._entry_need(account, coin, desk[0]))', 'new': '            pass'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': 'a draw past its reservation waits for room, then reads (rule 1, T4)',
+     'old': '            if wait is not None:\n                import logging', 'new': '            if wait is not None:\n                self.sleep(1.0)\n                wait = self.pacer.draw(rid, w, pool=COMPLETION, minute=self.minute)\n            if wait is not None:\n                import logging'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': 'the GO not asked again last, before the post (rule 5)',
+     'old': '        if not why:\n            why = self._go_last(p, seq)[0]', 'new': '        if not why:\n            why = ""'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': "an entry's read holds nothing for its answer's rows: drawn unrestricted past the line",
+     'old': '            held = [0 if back else most(b) for b in bodies]', 'new': '            held = [0 for b in bodies]'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': "an entry's draw that cannot be written taken for admitted",
+     'old': '                raise Busy(1) from exc', 'new': '                return at'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/market/candles.py', 'what': "a corrupt shared minute read as an empty one: admitted, written over",
+     'old': '        except (ValueError, TypeError) as exc:              # UnicodeDecodeError among them\n            raise Unreadable(f"{self.window}: {exc}") from exc', 'new': '        except (ValueError, TypeError) as exc:              # UnicodeDecodeError among them\n            return []'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/market/candles.py', 'what': "a spend with NaN, an infinite or a missing weight read as a spend",
+     'old': '            if not isinstance(got, list) or not all(_spend_ok(s, now) for s in got):', 'new': '            if not isinstance(got, list):'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"

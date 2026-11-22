@@ -50,10 +50,11 @@ def test_the_pages_and_the_pass_keep_to_their_shares_under_the_entries_line_an_e
     assert got.value.keep_shown
     passing.spend(B.PASS)                                   # the pass's share, whole
     assert passing._try(2) is not None                      # past it: it waits, whatever the minute leaves
-    with B.low(room=RL.ENTRY_REST):
-        b.spend(20)                                         # an entry admitted, room for all of it
-    b.spend(B.MINUTE - _window(tmp_path) - RL.ENTRY_REST, urgent=True)
-    assert _window(tmp_path) <= B.MINUTE - RL.ENTRY_REST
+    rid = b.reservation(RL.R0_EXACT)                        # an entry admitted, its press's reservation written
+    with B.low(draw=rid):
+        b.spend(20)
+    assert _window(tmp_path) == B.PAGES + B.PASS + RL.R0_EXACT <= B.MINUTE - B.RESERVE
+    b.spend(B.RESERVE, urgent=True)                         # the exits keep their reserve, whole
 
 
 def test_a_page_s_read_never_passes_the_entries_line_either(tmp_path):

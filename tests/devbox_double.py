@@ -140,6 +140,7 @@ def mac(tmp_path, monkeypatch):
         fichier.chmod(0o755)
     monkeypatch.setenv("PATH", f"{binaire}:{os.environ['PATH']}")
     monkeypatch.setenv("OI_DEV_STATE", str(etat))
+    monkeypatch.setenv("OI_DEV_SANS_SEANCE", "scène de test")   # la séance réelle : `test_devbox_seance.py`
     monkeypatch.setenv("OI_FAKE_LOG", str(tmp_path / "scw.log"))
     monkeypatch.setenv("OI_ETAT", str(tmp_path / "scaleway"))
     monkeypatch.setenv("OI_SSH_LOG", str(tmp_path / "ssh.log"))

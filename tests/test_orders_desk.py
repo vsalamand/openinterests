@@ -262,7 +262,8 @@ def test_an_entry_s_checks_read_its_balance_together_the_markets_kept_and_the_bo
     s.hl.info = lambda body: (seen.append(body["type"]), info(body))[1]
     assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""
     assert "meta" not in seen and "metaAndAssetCtxs" not in seen
-    assert seen.index("l2Book") > max(seen.index(k) for k in ("userAbstraction", "spotClearinghouseState"))
+    #: ITS MODE KEPT A MINUTE (`relay.MODE_MS`): read by the view just before, its balances read again
+    assert "userAbstraction" not in seen and seen.index("l2Book") > seen.index("spotClearinghouseState")
 
 
 def test_the_view_of_a_beta_account_reads_its_last_read_back(tmp_path, monkeypatch, sdk_types):
@@ -324,7 +325,7 @@ def test_an_entry_s_book_is_read_after_its_balance_never_before_it(tmp_path, mon
     s.desk.service._reader = lambda body: (read.set() if body["type"] == "l2Book" else None, reader(body))[1]
 
     def slow_balance(body):
-        if body["type"] == "userAbstraction":
+        if body["type"] == "spotClearinghouseState":       # its mode kept a minute (`relay.MODE_MS`), its balance read
             read.wait(1)                                     # a book read meanwhile, if any
             s.tn.book.tick("AVAX", D("9.9"))                 # the market past the stop while the balance is read
         return info(body)

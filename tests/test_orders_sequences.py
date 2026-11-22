@@ -53,7 +53,7 @@ def step(t, gesture, *, who="A", coin="AVAX", quote="q1", gid="c" * 32, price=No
     if x is None:
         status, x, _ = call(t, RL.PREPARE_PATH, {"coin": coin, "gesture": gesture, "quote": quote, "gid": gid,
                                                  "price": price}, who=who)
-        if status != 200 or x.get("done") or x.get("wait"):
+        if status != 200 or x.get("done") or "wait" in x:
             return status, x
     status, got, _h = fetch(t, x["id"])
     if status != 200:
@@ -73,8 +73,8 @@ def run(t, gesture, **k):
         status, r = step(t, gesture, **k)
         if status != 200 or r.get("done"):
             return status, r
-        if r.get("wait"):
-            t.clock_.t += r["wait"] / 1000
+        if "wait" in r:
+            t.clock_.t += max(r["wait"], 1) / 1000
     raise AssertionError("no end")
 
 
@@ -316,6 +316,7 @@ def test_each_order_of_a_send_is_read_alone_and_an_envelope_unread_is_nothing_kn
 def test_the_free_margin_is_read_as_the_account_s_mode_states_it(s, unified):
     s.hl_.mode, s.hl_.withdrawable, s.hl_.spot = ("unifiedAccount", "0.0", "29.501094") if unified else ("default", "12.5", "0")
     assert s.free(A) == D("29.501094" if unified else "12.5")
+    s.clock_.t += RL.MODE_MS / 1000 + 1                    # its mode kept a minute (`MODE_MS`), then read again
     s.hl_.mode = "portfolioMargin"
     with pytest.raises(ValueError):
         s.free(A)
