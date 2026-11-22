@@ -140,7 +140,7 @@ def _capital(root, d: dict):
     Profile's allocated capital (Vincent, 2026-10-19: the economic parameters are the Profile's; the admin's
     reference capital is retired — Mainnet readiness plan, M1b)."""
     if d["risk"]["capital_base"] != "reference":
-        return None, "the account value is not read for Mainnet recommendations yet"
+        return None, "the account value is not read for recommendations yet"
     from openinterests.account import profile
     cap = profile.allocated(root)
     if not cap:

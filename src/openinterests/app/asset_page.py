@@ -92,16 +92,14 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
         #: THE CHART'S NETWORK NAMED WITH ITS PRICE (Vincent, 2026-11-14; independent review: the legend alone said it):
         #: « Testnet mark » while the page reads Testnet's — a market Testnet does not trade keeps « Mark », Mainnet's
         said = "Testnet mark" if live_mark else "Mark"
-        from openinterests.execution import network
+        #: MAINNET IS NEVER SHOWN (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit »), which retires
+        #: the « Market data · Mainnet » line of 2026-11-14
         stats = (f'<div class="kst"><div><em>{said}</em><b class="big">{mark} {chg}</b></div>'
                  f'<div><em>24h volume</em><b>{h(ui.money_short(f["volume"]))}</b></div>'
                  f'<div><em>Open interest</em><b>{h(ui.money_short(f["oi"]))}</b></div>'
                  f'<div><em>Funding</em><b>{fund}</b></div>'
                  f'<div><em>Next funding</em><b data-funding>—</b></div>'
-                 #: ITS MARKET DATA, MAINNET'S, SAID ONCE BESIDE « TESTNET MARK » (Vincent, 2026-11-14: « une seule mention
-                 #: discrète « Market data · Mainnet » regroupant volume, open interest et Funding »), on Testnet only
-                 + ('<div class="kmd">Market data · Mainnet</div>' if live_mark and network.two_networks() else "")
-                 + '</div>')
+                 '</div>')
     return (f'<div class="dh pf"><div class="hrow">{ui.logo(coin)}<div class="nm"><div class="name">'
             f'{ui.name(coin)}-USD{pill_}</div></div>{stats}</div></div>')
 
@@ -612,10 +610,8 @@ def funding_row(rate, fig: dict, direction) -> str:
     day = D(str(rate)) * 24 * value
     pays = (day > 0) == (direction == "long") and day != 0
     usd = abs(day).quantize(D("0.01"))
-    #: ITS RATE IS MAINNET'S, NAMED ON TESTNET (Vincent's objection on 2e975c87: read as the Testnet trade's cost)
-    from openinterests.execution import network
-    return _hr("Mainnet funding" if network.two_networks() else "Funding", f'{"−" if pays else "+"}${usd:,}/day',
-               "neg" if pays else "pos")
+    #: « FUNDING » ON BOTH NETWORKS (Vincent, 2026-11-22: « Le champ Mainnet Funding doit s'appeler seulement Funding »)
+    return _hr("Funding", f'{"−" if pays else "+"}${usd:,}/day', "neg" if pays else "pos")
 
 
 #: THE ⓘ OF A LIMIT BORN FROM AN IDEA (framing 61 §5.2, §5.7, C1): its written limits, in the ticket

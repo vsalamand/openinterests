@@ -77,7 +77,7 @@ def parse_declaration(fiche, at_text: str, price_text: str, size_text: str, *,
     or Mainnet, chosen in the form (Vincent's Mainnet path, 2026-10-02)."""
     venue = (venue_text or "").strip() or record.EXECUTION_VENUE
     if venue not in record.VENUES:
-        raise Refused("The venue is Hyperliquid Testnet or Hyperliquid Mainnet.")
+        raise Refused("The venue is Hyperliquid Testnet or Hyperliquid.")
     try:
         local = datetime.strptime(at_text.strip(), "%Y-%m-%d %H:%M").replace(tzinfo=PARIS)
     except ValueError:
@@ -239,8 +239,9 @@ class MomentumSection:
                   f'<label for="size">Size ({h(fiche["instrument"])})</label>'
                   f'<input id="size" name="size" value="{h(v["size"])}" inputmode="decimal">'
                   f'<label for="venue">Executed on</label><select id="venue" name="venue">'
-                  + "".join(f'<option{" selected" if x == v.get("venue", record.EXECUTION_VENUE) else ""}>'
-                            f'{h(x)}</option>' for x in record.VENUES) + '</select>')
+                  #: THE RECORDED VALUE POSTED, MAINNET NEVER SHOWN (Vincent, 2026-11-22: `record.venue_shown`)
+                  + "".join(f'<option value="{h(x)}"{" selected" if x == v.get("venue", record.EXECUTION_VENUE) else ""}>'
+                            f'{h(record.venue_shown(x))}</option>' for x in record.VENUES) + '</select>')
         corps = (f'<div class="card"><p>{h(fiche["instrument"])} LONG · entry '
                  f'{h(fiche["entry"]["price"])} · stop {h(fiche["initial_stop"])} · '
                  f'{h(_decided(fiche))}</p>'
@@ -251,7 +252,7 @@ class MomentumSection:
         a = self.admin
         hidden = "".join(f'<input type="hidden" name="{k}" value="{h(raw[k])}">'
                          for k in ("at", "entry_price", "size", "venue"))
-        corps = (f'<div class="card"><p>Executed on <b>{h(values["venue"])}</b>, '
+        corps = (f'<div class="card"><p>Executed on <b>{h(record.venue_shown(values["venue"]))}</b>, '
                  f'{h(paris_text(values["at_ms"]))} · '
                  f'{h(values["entry_price"])} × {h(values["size"])} '
                  f'{h(fiche["instrument"])}</p>'
@@ -313,7 +314,7 @@ class MomentumSection:
         x = risk.with_fill(self.store.all(), fiche, values["risk_taken_usd"])
         if not x["over"]:
             return ""
-        return (f'<p><b>Mainnet risk alert</b>: {h("; ".join(x["over"]))} — an estimate at the '
+        return (f'<p><b>Risk alert</b>: {h("; ".join(x["over"]))} — an estimate at the '
                 f'stops, not a maximum loss. Nothing bounds a manual fill; it is recorded as '
                 f'declared.</p>')
 

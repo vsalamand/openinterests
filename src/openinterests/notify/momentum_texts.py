@@ -352,11 +352,10 @@ def approval_refusal(fiche: dict, price, *, testnet: bool = False) -> "str | Non
     if testnet and (mark <= Decimal(fiche["initial_stop"]) or (t and mark >= Decimal(t["price"]))):
         #: TESTNET'S PRICE, NOT THE PLAN'S (Vincent, 2026-10-04, BRENTOIL): the
         #: plan's levels are Mainnet's; a Testnet price outside them refuses the
-        #: Testnet order without saying the plan is over.
+        #: Testnet order without saying the plan is over; Mainnet never named (Vincent, 2026-11-22).
         side = (f"at or under the plan's stop {fiche['initial_stop']}"
                 if mark <= Decimal(fiche["initial_stop"]) else f"at or over the Target {t['price']}")
-        return (f"Not executable now: the price here, {mark}, is {side} — the plan's "
-                f"levels are Mainnet's.")
+        return f"Not executable now: the price here, {mark}, is {side}."
     if mark <= Decimal(fiche["initial_stop"]):
         return f"Price {mark} at or under the stop {fiche['initial_stop']}: invalidated."
     if t and mark >= Decimal(t["price"]):
@@ -542,24 +541,16 @@ def rr_line(fiche: dict, n: dict) -> str:
     return f"RR {_b(esc(str(rr)) if rr is not None else '—')}" + where
 
 
-def _names_mainnet() -> bool:
-    """A Testnet circuit may name Mainnet — its prices are Mainnet's —; a Mainnet one never names itself (Vincent,
-    2026-10-19)."""
-    from openinterests.execution import network as net
-    return net.shown() is not None
-
-
 def trade_lines(fiche: dict, n: dict, *, network: "str | None", live_rr: bool = False) -> list:
-    """The slots, in their order. `network` names the price's source when the
-    header does not already say it. `live_rr`: the RR at the price shown (`rr_line`), every strategy's on the
+    """The slots, in their order. `network`, the price's source when it is not the order's (a recommendation's) — never
+    shown, it only drops « set at Confirm ». `live_rr`: the RR at the price shown (`rr_line`), every strategy's on the
     common path; without it, a former Momentum plan's own RR (`targets.plan_rr`)."""
     coin = fiche["instrument"]
     out = []
     if "price" in n:
-        out.append(f"Price {_b(px(n['price']))} "
-                   #: the price's source named on Testnet only: Mainnet is never named on Mainnet (Vincent, 2026-10-19)
-                   + esc(f"· {local_time(n['at_ms'] // 1000)}" + (f" · {network}" if network and _names_mainnet()
-                                                                    else "")))
+        #: the price's source never named: Mainnet is never shown (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet"
+        #: dans le produit »)
+        out.append(f"Price {_b(px(n['price']))} " + esc(f"· {local_time(n['at_ms'] // 1000)}"))
     else:
         out.append(esc("Price unavailable"))
     if fiche.get("wait") or fiche.get("limit_order"):
@@ -699,9 +690,8 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=No
     lines += trade_lines(fiche, n, network=None if testnet else "Mainnet", live_rr=live_rr)
     x = fiche.get("exposure_at_press")
     if x and x["over"]:
-        #: THE MAINNET BENCHMARKS ALERT, NEVER REFUSE — shown only when gone over.
-        lines.append(_b(("⚠️ Mainnet risk alert: " if _names_mainnet() else "⚠️ Risk alert: ")
-                        + esc(" · ".join(x["over"]))))
+        #: THE BENCHMARKS ALERT, NEVER REFUSE — shown only when gone over; Mainnet never named (Vincent, 2026-11-22)
+        lines.append(_b("⚠️ Risk alert: " + esc(" · ".join(x["over"]))))
     if page_url:
         lines += ["", f'<a href="{esc(page_url)}">Plan ›</a>']
     return "\n".join(lines)
@@ -784,7 +774,7 @@ def position_view(fiche: dict, number: int, *, journal_url=None) -> str:
     #: THE CARD'S GRAMMAR (Vincent, 2026-10-06): a label, its figure in bold
     rr = (f" · RR <b>{esc(targets.plan_rr(fiche)['rr'])}</b>"
           if fiche.get("target") and fiche.get("entry_window") else "")
-    lines = [_b(f"{label(number)} {fiche['instrument']} · Position open") + esc(f" · {d['venue']}"), "",
+    lines = [_b(f"{label(number)} {fiche['instrument']} · Position open") + esc(f" · {rec.venue_shown(d['venue'])}"), "",
              f"Entry <b>{esc(d['entry_price'])}</b> · size <b>{esc(d['size'])}</b>{rr}"]
     if journal_url:
         lines += ["", f'<a href="{esc(journal_url)}">View position ›</a>']

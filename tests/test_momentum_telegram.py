@@ -185,7 +185,7 @@ def test_the_card_never_shows_the_size_a_score_or_a_fixed_width_block():
 def test_a_declared_execution_turns_the_card_into_its_position():
     f = closed()
     assert tg.position_view(f, 21, journal_url="http://h/fiche-p.html") == (
-        "<b>#21 COINA · Position open</b> · Hyperliquid Mainnet\n\n"
+        "<b>#21 COINA · Position open</b> · Hyperliquid\n\n"
         "Entry <b>3.512</b> · size <b>250.00</b>\n\n"
         '<a href="http://h/fiche-p.html">View position ›</a>')
 

@@ -100,11 +100,11 @@ def test_a_manual_mainnet_fill_larger_than_planned_is_recorded_and_its_risk_said
     fields = dict(at="2026-10-02 02:09", entry_price="3.52", size="600")
     #: Testnet (today's venue): the Mainnet counter does not move, nothing is said
     _status, page = a.post(f"/momentum/{PID}/review", {}, form(a, **fields))
-    assert "Mainnet risk" not in page
+    assert "Risk alert" not in page and "over the 1.5 %" not in page
     status, page = a.post(f"/momentum/{PID}/review", {}, form(a, **fields,
                                                              venue="Hyperliquid Mainnet"))
     #: (3.52 − 3.180) × 600 = $204 on a $10 000 reference: 2.04 % > the 1.5 % per instrument
-    assert status == 200 and "COINA 2.04 % over the 1.5 % per-instrument benchmark" in page
+    assert status == 200 and "<b>Risk alert</b>: COINA 2.04 % over the 1.5 % per-instrument benchmark" in page
     assert "not a maximum loss" in page
 
 
@@ -151,7 +151,7 @@ def test_an_execution_declared_on_mainnet_is_recorded_measured_and_counted(tmp_p
     fields = dict(at="2026-10-02 02:09", entry_price="3.512", size="200",
                   venue="Hyperliquid Mainnet")
     status, page = a.post(f"/momentum/{PID}/review", {}, form(a, **fields))
-    assert status == 200 and "Executed on <b>Hyperliquid Mainnet</b>" in page
+    assert status == 200 and "Executed on <b>Hyperliquid</b>" in page
     assert a.post(f"/momentum/{PID}/confirm", {}, form(a, **fields))[0] == 303
     g = store.load(PID)
     assert g["execution"]["declared"]["venue"] == "Hyperliquid Mainnet"
@@ -167,7 +167,7 @@ def test_the_venue_defaults_to_testnet_and_an_unknown_one_is_refused(tmp_path):
     a, store, _r = admin(tmp_path, f)
     status, page = a.post(f"/momentum/{PID}/review", {}, form(
         a, at="2026-10-02 02:09", entry_price="3.512", size="200", venue="Binance"))
-    assert status == 400 and "The venue is Hyperliquid Testnet or Hyperliquid Mainnet." in page
+    assert status == 400 and "The venue is Hyperliquid Testnet or Hyperliquid." in page
     assert a.post(f"/momentum/{PID}/confirm", {}, form(
         a, at="2026-10-02 02:09", entry_price="3.512", size="200"))[0] == 303
     assert store.load(PID)["execution"]["declared"]["venue"] == "Hyperliquid Testnet"

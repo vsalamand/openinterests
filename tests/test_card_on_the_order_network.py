@@ -1,8 +1,9 @@
 """THE CARD JUDGES AT THE ORDER NETWORK'S PRICE (Ideas mandate §5.4, ratified; Vincent's objection, 2026-11-14, on
 2e975c87: « le RR de la carte et « Use this plan » utilisent Mainnet contrairement au §5.4 » — the card offered a Long
 the ticket refused at once). The order network's price decides the card's RR and whether « Use this plan » shows, as the
-ticket's quote and bound do; the card's « Mainnet price » row stays the idea's own. No price read on the order network:
-« — » and no button — never Mainnet's in its place. And the ticket's Funding, Mainnet's rate, says so on Testnet."""
+ticket's quote and bound do; the card's « Price » row stays the idea's own. No price read on the order network:
+« — » and no button — never Mainnet's in its place. And the ticket's Funding is « Funding » on both networks (Vincent,
+2026-11-22: « Le champ Mainnet Funding doit s'appeler seulement Funding aussi sur mainnet »)."""
 from __future__ import annotations
 
 import re
@@ -24,7 +25,7 @@ def _card(idea, *, mainnet, order):
     html, _ = asset_page.ideas_html("AVAX", ([idea], [], frozenset()), {"mark": mainnet}, idea=idea["id"], asked=None,
                                     prepare=True, mark=order)
     rr = re.search(r"<span>RR · gross</span><b>([^<]*)</b>", html).group(1)
-    price = re.search(r"<span>Mainnet price</span><b><span data-px>([^<]*)</span>", html).group(1)
+    price = re.search(r"<span>Price</span><b><span data-px>([^<]*)</span>", html).group(1)
     return rr, "data-use=" in html, price
 
 
@@ -60,22 +61,22 @@ ORIG = tap.scene
 
 def test_the_page_and_its_redraw_offer_the_long_only_where_its_ticket_can_take_it(tmp_path, sdk_types, monkeypatch):
     """The desk end to end: the page and its in-place redraw read the order network's price — Testnet's 9.625 — for
-    the card, Mainnet's 10.500 for its « Mainnet price »; the Long's plan is not offered, the Short's is."""
+    the card, Mainnet's 10.500 for its « Price »; the Long's plan is not offered, the Short's is."""
     monkeypatch.setattr(tap, "scene", _apart)
     s, _short = _desk_scene(tmp_path)
     for html in (s.desk.asset_page("avax", origin="ideas", idea="avax-long"),
                  s.desk.asset_view("AVAX", idea="avax-long", ideas=True)["ideas"]["html"]):
         card = re.search(r'<div class="idea"><button[^>]*data-idea="avax-long".*?</details></div></div>', html, re.S).group(0)
-        assert "<span>Mainnet price</span><b><span data-px>$10.500</span>" in card
+        assert "<span>Price</span><b><span data-px>$10.500</span>" in card
         assert "<span>RR · gross</span><b>—</b>" in card and "data-use=" not in card
     short = s.desk.asset_page("avax", origin="ideas", idea="avax-short")
     assert 'data-use="avax-short"' in short
 
 
-def test_the_ticket_s_funding_names_its_rate_mainnet_s_on_testnet(monkeypatch):
+@pytest.mark.parametrize("net", ["testnet", "mainnet"])
+def test_the_ticket_s_funding_is_said_funding_on_both_networks(monkeypatch, net):
     fig = {"qty": "84.6", "value": "$307"}
-    assert "<span>Mainnet funding</span>" in asset_page.funding_row("0.000683", fig, "long")
-    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    monkeypatch.setenv("OI_NETWORK", net)
     row = asset_page.funding_row("0.000683", fig, "long")
     assert "<span>Funding</span>" in row and "Mainnet" not in row
 

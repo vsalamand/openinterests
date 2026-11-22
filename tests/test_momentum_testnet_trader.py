@@ -549,7 +549,7 @@ def test_testnet_and_mainnet_prices_apart_send_nothing(tmp_path, sdk_types):
     tn.confirm()
     tn.cycle(dt=2)
     assert tn.book.calls == []
-    assert "away from Mainnet's 3.40" in tn.log("no_trade")[-1]["why"]
+    assert "away from the plan's price 3.40" in tn.log("no_trade")[-1]["why"]
 
 
 def test_an_open_trade_drifting_from_mainnet_raises_one_alert(tmp_path, sdk_types):
@@ -557,7 +557,7 @@ def test_an_open_trade_drifting_from_mainnet_raises_one_alert(tmp_path, sdk_type
     tn.tick("3.45", main="3.30")
     tn.cycle()
     tn.cycle()
-    assert sum("away from Mainnet's 3.30" in t for t in tn.sent) == 1
+    assert sum("away from the plan's price 3.30" in t for t in tn.sent) == 1
 
 
 # -- the campaign, and the Mainnet risk -------------------------------------------------------
@@ -651,8 +651,8 @@ QUIET = dict(mark="3.45", positions=[], open_orders=[], undetermined=False, in_f
     ({"mark": None}, "no price could be read"),
     ({"mark": "3.18"}, "at or under the stop"),
     ({"mark": "3.62"}, "is already reached"),
-    ({"mainnet": None}, "no Mainnet price"),
-    ({"mainnet": "3.40"}, "away from Mainnet's"),
+    ({"mainnet": None}, "the plan's price could not be read"),
+    ({"mainnet": "3.40"}, "away from the plan's price"),
     ({"positions": [{"coin": "COINB", "net": 5.0}]}, None),
 ], ids=["sent", "position", "live-order", "undetermined", "in-flight", "unlisted",
         "no-price", "stop", "target", "no-mainnet", "apart", "other-contract"])
@@ -737,7 +737,7 @@ def test_the_plan_page_shows_what_testnet_did_apart_from_the_mainnet_levels(tmp_
     done = testnet.summary(tn.log())
     f = dict(tn.sc.store.load(PID), testnet_trade=done[PID])
     page = pages.render_plan(f, rendered_ms=tn.sc.t * 1000)
-    assert "Testnet trade" in page and "the levels above are computed on Mainnet" in page
+    assert "Testnet trade" in page and "computed on Mainnet" not in page
     assert "361 at 3.45" in page and "Messages</" in page and "all delivered" in page
 
 

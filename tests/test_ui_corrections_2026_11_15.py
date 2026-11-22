@@ -1,8 +1,8 @@
 """THE INTERFACE CORRECTIONS QUEUED ON 2026-11-14/15 (Vincent: « une seule mention discrète « Market data · Mainnet »
 regroupant volume, open interest et Funding, distincte de « Testnet mark » […] sans nouvelle refonte »; « go pour les
 correctifs », 2026-11-15):
-- the asset's header says once that its volume, open interest and funding are Mainnet's, on Testnet only;
-- the idea card's funding, Mainnet's, says so on Testnet, as the ticket's « Mainnet funding »;
+- the asset's header and the idea card's funding name no network (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet"
+  dans le produit », which retires « Market data · Mainnet » and « Mainnet funding »);
 - the position's table at 1 280 px breaks each figure where it reads (entry, then « → mark »; P&L, then its R and ROE;
   stop, then Target), never in the middle of one; wide, one line;
 - the chart's legend on a phone keeps the close and its change, never three lines over the price lines;
@@ -29,22 +29,21 @@ from decimal import Decimal as D
 F = {"mark": D("10.5"), "volume": D("1000000"), "oi": D("1000000"), "funding": D("0.0001"), "price_change": {}}
 
 
-def test_the_header_says_once_its_market_data_are_mainnet_s_on_testnet(monkeypatch):
-    monkeypatch.setenv("OI_NETWORK", "testnet")
-    head = asset_page.head("SOL", F, live_mark=True)
-    assert head.count("Market data · Mainnet") == 1 and "<em>Testnet mark</em>" in head
-    assert "Market data" not in asset_page.head("SOL", F, live_mark=False)        # a market Testnet does not trade
-    monkeypatch.setenv("OI_NETWORK", "mainnet")
-    assert "Market data" not in asset_page.head("SOL", F, live_mark=True)          # on Mainnet, nothing is named
+@pytest.mark.parametrize("net", ["testnet", "mainnet"])
+def test_the_header_never_names_mainnet(monkeypatch, net):
+    monkeypatch.setenv("OI_NETWORK", net)
+    for live in (True, False):
+        head = asset_page.head("SOL", F, live_mark=live)
+        assert "Mainnet" not in head and "Market data" not in head
 
 
-def test_the_card_s_funding_says_it_is_mainnet_s_on_testnet(monkeypatch):
+@pytest.mark.parametrize("net", ["testnet", "mainnet"])
+def test_the_card_s_funding_is_said_funding_on_both_networks(monkeypatch, net):
     long = _idea(direction="long")
     rate = "0.01"                                                                 # a long pays: shown
-    monkeypatch.setenv("OI_NETWORK", "testnet")
-    assert "<span>Mainnet funding</span>" in idea_card._funding(long, rate)
-    monkeypatch.setenv("OI_NETWORK", "mainnet")
-    assert "<span>Funding</span>" in idea_card._funding(long, rate)
+    monkeypatch.setenv("OI_NETWORK", net)
+    row = idea_card._funding(long, rate)
+    assert "<span>Funding</span>" in row and "Mainnet" not in row
 
 
 def _position(tmp_path):

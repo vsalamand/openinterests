@@ -13,7 +13,6 @@ import json
 from html import escape as h
 from pathlib import Path
 
-from openinterests.execution import network
 from openinterests.app import ui
 
 from openinterests.ideas.strategies import store
@@ -218,9 +217,8 @@ def page(root, *, now_ms: int) -> str:
     #: NO FILTERS' BAR (Vincent, 2026-11-15: « c'est chargé en terme d'UI, 2 blocs de filtres »): each column's own; its
     #: caption on the title's line
     return ('<div class="spg sideas"><div class="stop"><h1>Watchlist</h1>' + selector("Ideas") +
-            #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT LISTS ANY (Vincent, 2026-11-14) — on a phone too, without the hour
-            f'<span class="icap">{"<span class=inet>Mainnet prices<i> · </i></span>" if got["listed"] and network.two_networks() else ""}'
-            f'<span class="iupd">Updated {ui.at(now_ms)}</span></span></div>'
+            #: NO « MAINNET PRICES » BESIDE IT (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit »)
+            f'<span class="icap"><span class="iupd">Updated {ui.at(now_ms)}</span></span></div>'
             f'<div id="sideas"{wait}><div class="itabs" role="tablist">{tabs}</div><div class="icols">{cols}</div>'
             '<div class="inone" data-state="none" hidden><b>You follow no strategy</b>'
             '<a class="btn" href="watchlist/library/">Browse Library</a></div>'
@@ -287,8 +285,6 @@ function apply(){var none=!choice("long").length&&!choice("short").length&&!D.fo
     f.hidden=!off;f.querySelector("[data-n]").textContent=off;
     var b=c.querySelector("[data-f]");c.querySelector("[data-said]").textContent=said(side);b.classList.toggle("on",choice(side).length>0);
     var t=R.querySelector('.itabs [data-tab="'+side+'"] [data-n]');if(t)t.textContent=n;});
-  //: ITS PRICES NAMED ONLY OVER PRICES SHOWN
-  var nt=document.querySelector(".icap .inet");if(nt)nt.hidden=none;
   R.querySelector(".icols").hidden=none;R.querySelector(".itabs").hidden=none;R.querySelector('[data-state="none"]').hidden=!none;
   //: AN END, ITS STRATEGY MAYBE SWITCHED OFF SINCE (« Strategy off », Codex on fef4c809): the column's choice or the
   //: follows, never the strategies in service

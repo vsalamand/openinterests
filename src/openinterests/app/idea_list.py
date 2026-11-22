@@ -175,11 +175,9 @@ def section(live, table: dict, *, strategies, states: dict, untraded=frozenset()
     #: AND THE FOLLOWS ITS FILTERS READ: a change of them alone redraws it, its filters applied again
     sig = ("|".join(i["id"] for i in listed) + f"/{opened or ''}/{len(off)}"
            + ("/f:*" if follows is None else "/f:" + ",".join(sorted(follows))))
-    #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT LISTS ANY (Vincent, 2026-11-14), beside the page's Testnet chart and ticket
-    from openinterests.execution import network
-    net = '<span class="grow"></span><span class="cnet">Mainnet prices</span>' if listed and network.two_networks() else ""
+    #: NO « MAINNET PRICES » OVER IT (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit »)
     return (f'<section class="rd ilist" id="oilist" data-sig="{h(sig)}"><div class="chd"><span class="ctitle"><span class="ctn">Ideas</span>'
-            f'</span>{net}</div><div class="cdsc" data-said>Followed</div>'
+            f'</span></div><div class="cdsc" data-said>Followed</div>'
             f'<div class="irows">{rows}</div>'
             f'<div class="cempty" data-empty="none"{"" if not listed else " hidden"}><b>No ideas</b>'
             f'<span class="sub">Next close {ui.at(nxt)}</span></div>'

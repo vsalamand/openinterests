@@ -79,7 +79,7 @@ def test_an_idea_s_card_says_its_conditions_by_family_a_former_idea_included():
     from tests.test_ideas_asset import ROW, _idea
     html = idea_card.card(_idea(), ROW, mark=None, open_=True, use=False)
     why = html.split('class="iwhy"')[1]
-    assert re.findall(r'<div class="ig">([^<]+)</div>', why) == ["Conditions", "Trigger · Mainnet"]
+    assert re.findall(r'<div class="ig">([^<]+)</div>', why) == ["Conditions", "Trigger"]
     assert '<div class="if">' in why and ">Context<" not in why and ">Setup<" not in why
     #: ITS FAMILY ALONE, THEN THE CONDITION IN ITS MEASURES' WORDS (lot 4 review, round 5): never a setup's name as if it
     #: were a reading (« Positioning · Short build-up » before)

@@ -42,7 +42,7 @@ def test_a_sentence_true_on_testnet_only_is_not_said_on_mainnet(monkeypatch):
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     assert "Mainnet is never decided here" not in web.pair_page(0)
     monkeypatch.setenv("OI_NETWORK", "testnet")
-    assert "Testnet orders only: Mainnet is never decided here." in web.pair_page(0)
+    assert "Testnet orders only.</p>" in web.pair_page(0) and "Mainnet" not in web.pair_page(0)
 
 
 @pytest.mark.parametrize("net, read", [("testnet", True), ("mainnet", False)])

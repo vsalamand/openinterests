@@ -68,10 +68,8 @@ def _funding(idea: dict, rate) -> str:
     if x == 0 or (x > 0) != long or bound == stop:
         return ""
     r = (abs(x) * 24 * bound / abs(bound - stop)).quantize(D("0.1"))
-    #: MAINNET'S RATE, SAID SO ON TESTNET as the ticket's « Mainnet funding » (Vincent, 2026-11-14)
-    from openinterests.execution import network
-    said = "Mainnet funding" if network.two_networks() else "Funding"
-    return _row(said, f"−{r}R/day", "neg") if r >= FUNDING_SHOWN else ""
+    #: « FUNDING », as the ticket says it (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit »)
+    return _row("Funding", f"−{r}R/day", "neg") if r >= FUNDING_SHOWN else ""
 
 
 def _row(name: str, value: str, cls: str = "") -> str:
@@ -136,7 +134,7 @@ def _chev() -> str:
 
 def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> str:
     """ONE IDEA: its row, and when open its card (§5.2). `mark`, the order network's price, judges its RR and its plan
-    (§5.4); `price`, Mainnet's, its « Mainnet price » row."""
+    (§5.4); `price`, Mainnet's, its « Price » row on Testnet."""
     long = idea["direction"] == "long"
     side = f'<span class="{"pos" if long else "neg"}">{"Long" if long else "Short"}</span>'
     head = (f'<button type="button" class="ih" data-idea="{h(idea["id"])}" aria-expanded="{"true" if open_ else "false"}">'
@@ -144,12 +142,12 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> 
     if not open_:
         return f'<div class="idea shut">{head}</div>'
     rr = rr_now(idea, mark)
-    #: ITS PRICE, MAINNET'S, NAMED ON TESTNET (Vincent, 2026-11-14: « identifier explicitement le prix et les observations
-    #: Mainnet de l'idée »): the price its RR is read at, live on Mainnet's stream — beside the ticket's « Testnet price »
+    #: ITS PRICE, MAINNET'S, ON TESTNET (Vincent, 2026-11-14): the price its RR is read at, live on Mainnet's stream —
+    #: beside the ticket's « Testnet price »; said « Price », Mainnet never shown (Vincent, 2026-11-22)
     from openinterests.execution import network
     two = network.two_networks()
     price = (f'<div data-net="main" data-coin="{h(idea["coin"])}">'
-             + _row("Mainnet price", f'<span data-px>{h(ui.price_text(price))}</span>' if price is not None
+             + _row("Price", f'<span data-px>{h(ui.price_text(price))}</span>' if price is not None
                     else ui.skeleton("span", attrs=" data-px")) + "</div>") if two else ""
     plan = (price + _levels(idea)
             + _row("RR · gross", ("≈ " if rr and rr[1] else "") + h(rr[0]) if rr else "—")
@@ -173,10 +171,9 @@ def _levels(idea: dict) -> str:
 
 
 def _why(idea: dict, row: dict, live: bool = True) -> str:
-    """ITS WHY, FOLDED: its conditions by data's family, its trigger — on Testnet, « Trigger · Mainnet »; an idea ended,
-    its values at the trigger only (independent review of fef4c809: a value now beside a dead signal reads as a result)."""
-    from openinterests.execution import network
-    long, two = idea["direction"] == "long", network.two_networks()
+    """ITS WHY, FOLDED: its conditions by data's family, its trigger; an idea ended, its values at the trigger only
+    (independent review of fef4c809: a value now beside a dead signal reads as a result)."""
+    long = idea["direction"] == "long"
     t = idea["trigger"]
     #: ITS CONDITIONS BY DATA'S FAMILY (Vincent, 2026-11-13: Context and Setup one part, « Conditions ») — an idea born
     #: before reads the same: its values keep their roles, both are conditions
@@ -190,7 +187,7 @@ def _why(idea: dict, row: dict, live: bool = True) -> str:
             f'<small>{"above" if long else "below"} the {h(t["n"])}-candle {"high" if long else "low"}</small></span>'
             f'<b>{h(ui.price_text(t["close"]))}<small>{"&gt;" if long else "&lt;"} {h(ui.price_text(t["level"]))}</small></b></div>')
     return (f'<details class="iwhy"><summary><span>Why</span><b>{_trigger_words(idea)}</b></summary>'
-            f'<div class="ig">Conditions</div>{cond}<div class="ig">Trigger{" · Mainnet" if two else ""}</div>{trig}</details>')
+            f'<div class="ig">Conditions</div>{cond}<div class="ig">Trigger</div>{trig}</details>')
 
 
 #: AN IDEA'S END IN A SIGNAL'S WORDS (Strategies › Ideas mandate §3.5); its result, in R only, beside it (`result_of`,

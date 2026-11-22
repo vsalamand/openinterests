@@ -1131,8 +1131,9 @@ class Trader:
             self._note("diverged", intention_id=t["ident"], gap=str(gap))
             n = sum(1 for l in episodes if l["event"] == "diverged") + 1
             self._say(f"{t['ident']}:diverged:{n}", tn.alert(t["number"], t["coin"], (
+                #: Mainnet's price said « the plan's price » (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" »)
                 f"Testnet price {mark} is {(gap * 100).quantize(D('0.1'))} % away from "
-                f"Mainnet's {main}: the plan's levels stay, Testnet executes them on its "
+                f"the plan's price {main}: the plan's levels stay, Testnet executes them on its "
                 f"own prices")), alert=True)
         elif gap <= ALERT_DIVERGENCE and apart:
             self._note("converged", intention_id=t["ident"], gap=str(gap))

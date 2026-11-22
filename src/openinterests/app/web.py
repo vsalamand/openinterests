@@ -220,7 +220,7 @@ def _chart_block(f, candles, *, now_ms) -> str:
 
 
 def _decision_lines(f, mark, now_ms, network=None) -> list:
-    """Before the trade: the card's own lines, the price's network named."""
+    """Before the trade: the card's own lines."""
     n = tg.numbers(f, price=None if mark is None else (mark, now_ms))
     return tg.trade_lines(f, n, network=network)
 
@@ -726,7 +726,8 @@ def pair_page(rendered_ms: int) -> str:
     from . import pages
     body = (pages.UI + '<div class="hero"><h1>Decide on the dashboard</h1></div>'
             '<p class="note">No sign-in is needed: every browser that opens the dashboard '
-            + ('decides there. Testnet orders only: Mainnet is never decided here.</p>' if _said() == "Testnet"
+            #: MAINNET NEVER SHOWN (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit »)
+            + ('decides there. Testnet orders only.</p>' if _said() == "Testnet"
                else 'decides there.</p>')
             + f'<a class="back sec" href="{ui.MARKETS}">Positions ›</a><div class="tail"></div>')
     return pages.shell("Sign in", body, rendered_ms)
