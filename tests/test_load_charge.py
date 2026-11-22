@@ -96,6 +96,25 @@ def test_an_agent_approved_trades_for_its_account_and_every_nonce_is_used_once(t
     assert counts["expired"] == 1 and counts["unknown_agent"] == 1
 
 
+def test_a_noop_marks_its_nonce_used_as_hyperliquid_documents_it(tmp_path):
+    """« Invalidate Pending Nonce » (exchange endpoint): on a nonce unused, `ok` and the nonce used — the action later
+    signed with it refused, nothing applied; on a nonce used, refused. Neither is « a nonce sent twice » by the service.
+    `noop_refused` (an agent not allowed, undocumented): refused, nothing marked — the action still applies."""
+    ex = _ex(tmp_path)
+    _approve(ex)
+    n = int(time.time() * 1000)
+    assert _send(ex, {"type": "noop"}, nonce=n)[0] == {"status": "ok", "response": {"type": "default"}}
+    assert _send(ex, _ioc(cloid="0x" + "03" * 16), nonce=n)[0]["status"] == "err"
+    assert ex.truth(A)["positions"] == {}
+    assert _send(ex, _ioc(cloid="0x" + "04" * 16), nonce=n + 1)[0]["status"] == "ok"
+    assert _send(ex, {"type": "noop"}, nonce=n + 1)[0]["status"] == "err"         # used by its action: refused
+    ex.faults.set(noop_refused=True)
+    assert _send(ex, {"type": "noop"}, nonce=n + 2)[0]["status"] == "err"
+    assert _send(ex, _ioc(size="1", cloid="0x" + "05" * 16), nonce=n + 2)[0]["status"] == "ok"
+    counts = ex.report()["audit_counts"]
+    assert "nonce_twice" not in counts and counts["after_noop"] == 1 and counts["noop_on_used"] == 1
+
+
 def test_a_cloid_twice_and_a_second_entry_on_a_market_held_are_audited(tmp_path):
     ex = _ex(tmp_path)
     _approve(ex)
@@ -237,9 +256,12 @@ def _headers(cookie=None, origin=None, site=None):
     return m
 
 
-def test_the_real_relay_closes_a_position_through_the_fake(tmp_path, monkeypatch):
+@pytest.mark.parametrize("relay_once", ("sends", "refuses its first send"))
+def test_the_real_relay_closes_a_position_through_the_fake(tmp_path, monkeypatch, relay_once):
     """THE FAKE'S SHAPES ARE THE RELAY'S: « Enable trading » and « Close » through `Trading.answer`, its recoveries the
-    bench's (`serve.table_crypto`), the fake's book the truth."""
+    bench's (`serve.table_crypto`), the fake's book the truth. Its relay refusing its first send (« Changed. », the
+    page holding its signature: under a full suite's load, the book moved between its fetch and its relay), the noop on
+    its nonce is offered, signed and relayed as the page does it, the close prepared again: « Closed » all the same."""
     from openinterests.account import sessions as S
     from openinterests.orders import relay as RL
     monkeypatch.setenv("OI_NETWORK", "testnet")
@@ -265,13 +287,33 @@ def test_the_real_relay_closes_a_position_through_the_fake(tmp_path, monkeypatch
                  "signature": b.sign_l1(action, n, n + 25_000)})
     assert ex.truth(b.address)["positions"] == {"AVAX": "10"}
     gid = hashlib.sha256(b"close").hexdigest()[:32]
+    if relay_once != "sends":
+        refusal, refused = t._refusal, []
+
+        def once(p, seq):
+            if p["step"] == "close" and len(refused) < 2:    # at its signer's fetch, given; at its relay, refused
+                refused.append(p["step"])
+                return ("", None) if len(refused) == 1 else ("Changed.", None)
+            return refusal(p, seq)
+        t._refusal = once
     status, step, _ = call(RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "close", "gid": gid})
     assert status == 200 and step.get("id"), step
-    status, p, _ = t.answer("GET", RL.PREPARED_PATH, {"id": [step["id"]]}, {}, _headers(origin=signer), store)
-    assert status == 200, p
-    status, out, _ = call(RL.RELAY_PATH, {"id": step["id"], "signature": b.sign_l1(p["action"], p["nonce"],
-                                                                                   p["expiresAfter"])})
-    assert status == 200 and out == {"done": True, "say": "Closed"}, out
+    #: EACH STEP THE RELAY OFFERS FOLLOWED AS THE PAGE FOLLOWS IT (`wallet.js`, `clients.Browser.run`): fetched by the
+    #: signer, signed by the agent, relayed — a noop on an exit's nonce when its answer came too late (`relay.SETTLE`;
+    #: under a full suite's load, an answer past `EXIT_ANSWER_S`) among them. Its end, whatever the path: « Closed »
+    kinds = []
+    for _ in range(6):
+        status, p, _ = t.answer("GET", RL.PREPARED_PATH, {"id": [step["id"]]}, {}, _headers(origin=signer), store)
+        assert status == 200, p
+        kinds.append(p["action"]["type"])
+        status, out, _ = call(RL.RELAY_PATH, {"id": step["id"], "signature": b.sign_l1(p["action"], p["nonce"],
+                                                                                       p["expiresAfter"])})
+        assert status == 200, out
+        if not out.get("id"):
+            break
+        step = out
+    assert out == {"done": True, "say": "Closed"}, (out, kinds)
+    assert kinds == (["order"] if relay_once == "sends" else ["order", "noop", "order"]), kinds
     assert ex.truth(b.address)["positions"] == {}
     assert not ex.report()["audit_counts"]
 

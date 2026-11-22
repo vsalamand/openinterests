@@ -8,7 +8,9 @@ protections), leverage per market, fills, the agents approved. What it applies, 
   - the per-IP weight of « Rate limits and user limits » (read 2026-11-17, `fake.weight`: 1 200 a minute, `info` 2/20/60,
     `exchange` 1 + one per 40 orders) — over it, 429 and nothing applied; the service's IP (no `X-Sim-IP`) is « vps »,
     each simulated browser its own;
-  - nonces: each signer's used once, within its window; an action past its `expiresAfter` refused;
+  - nonces: each signer's used once, within its window; an action past its `expiresAfter` refused; a `noop`
+    (« Invalidate Pending Nonce ») on a nonce unused marks it used — `ok`, a later action with it refused, nothing
+    applied —; on a nonce used, refused (`noop_refused`: every noop refused, nothing marked — an agent not allowed);
   - the agent's signature recovered (`Signatures`), its account the one that approved it.
 What it injects (`Faults`, changeable while it runs, `POST /sim/faults`): latencies, errors (500, nothing applied),
 partial fills of an immediate order, UNCERTAIN outcomes (applied, the answer never given in time), « slow » and
@@ -61,7 +63,7 @@ class Faults:
 
     FIELDS = {"latency_ms": 250.0, "jitter": 0.35, "exchange_ms": 350.0, "error_rate": 0.0, "uncertain_rate": 0.0,
               "uncertain_s": 12.0, "partial_rate": 0.0, "mode": "normal", "slow_s": 4.0, "silent_s": 12.0,
-              "hold_orders": 0, "hold_s": 0.0}
+              "hold_orders": 0, "hold_s": 0.0, "noop_refused": False}
 
     def __init__(self, seed: int = 7, **over):
         self.rng, self.lock = random.Random(seed), threading.Lock()
@@ -169,6 +171,8 @@ class Exchange:
         self.szd = {c: 2 for c in self.mids}
         self.oid = 1000
         self.nonces = defaultdict(set)
+        #: THE NONCES A NOOP MARKED USED, per signer
+        self.voided = set()
         self.cloids = defaultdict(set)
         self.ips = defaultdict(deque)            # ip -> deque[(t, weight)]
         self.audit = defaultdict(list)           # kind -> rows
@@ -452,8 +456,14 @@ class Exchange:
                 if user is None:
                     self.audit["unknown_agent"].append({"signer": signer, "type": kind, "t": now})
                     return {"status": "err", "response": f"User or API Wallet {signer} does not exist."}, None
+            if kind == "noop" and self.faults.noop_refused:
+                return {"status": "err", "response": "noop not allowed"}, user
             if nonce in self.nonces[signer]:
-                self.audit["nonce_twice"].append({"signer": signer, "nonce": nonce, "type": kind, "t": now})
+                #: A NOOP ON A NONCE USED, OR AN ACTION ON A NONCE A NOOP USED: by design (`relay._settle`), never « a
+                #: nonce sent twice » by the service
+                voided = (signer, nonce) in self.voided
+                self.audit["noop_on_used" if kind == "noop" else "after_noop" if voided else "nonce_twice"].append(
+                    {"signer": signer, "nonce": nonce, "type": kind, "t": now})
                 return {"status": "err", "response": "Invalid nonce: duplicate nonce"}, user
             if not isinstance(nonce, int) or not now - NONCE_PAST_MS < nonce < now + NONCE_FUTURE_MS:
                 self.audit["nonce_window"].append({"signer": signer, "nonce": nonce, "t": now})
@@ -463,6 +473,10 @@ class Exchange:
                 self.audit["expired"].append({"user": user, "type": kind, "t": now, "late_ms": now - int(exp)})
                 return {"status": "err", "response": "Action expired"}, user
             self.nonces[signer].add(nonce)
+            if kind == "noop":
+                self.voided.add((signer, nonce))
+                self.counts["exchange:noop"] += 1
+                return {"status": "ok", "response": {"type": "default"}}, user
             a = self.accounts[user]
             self.counts[f"exchange:{kind}"] += 1
             if kind == "approveAgent":

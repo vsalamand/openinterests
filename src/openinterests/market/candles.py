@@ -67,6 +67,43 @@ class Pacer:
         self.total += w
 
 
+def _number(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+#: THE MOST A SPEND OR A CLAIM'S TARGET WEIGHS, EITHER WAY, AND HOW FAR FROM NOW ITS INSTANT MAY BE (Codex adversarial
+#: review of acd6b511: finite rows of ±1e308 summed to NaN, a reservation admitted and the window rewritten)
+SPEND_CAP, SPEND_SPAN_S = 100_000, 2 * 86_400
+
+
+def _spend_ok(s, now: float) -> bool:
+    """A SPEND AS THE WINDOW WRITES ONE (Codex adversarial reviews of ca138579 and acd6b511: NaN, a row without its
+    weight, ±1e308 read as spends): `[instant, weight, reader]`, a reservation's or a pool's tag fourth (its id, `OVER`),
+    a claim's target fifth — instant finite and at most SPEND_SPAN_S ahead of now, weight and target finite and within
+    ±SPEND_CAP, reader and tag strings. AN INSTANT IN THE PAST IS NEVER CORRUPT (automated security review of fd76a6f6:
+    the window is pruned only when written, so a service stopped longer than the span left rows every capped writer
+    refused forever and nothing could rewrite): it has merely left the minute."""
+    return (isinstance(s, list) and 3 <= len(s) <= 5 and _number(s[0]) and s[0] <= now + SPEND_SPAN_S
+            and _number(s[1]) and abs(s[1]) <= SPEND_CAP and isinstance(s[2], str)
+            and (len(s) < 4 or isinstance(s[3], str)) and (len(s) < 5 or _number(s[4]) and abs(s[4]) <= SPEND_CAP))
+
+
+class Unreadable(OSError):
+    """THE SHARED MINUTE'S FILE THERE BUT NOT READ — unreadable, or not a list of spends (Codex adversarial review of
+    c63cc94f: read as an empty minute, a reservation admitted and the window overwritten — 330 shown for 1 100 spent).
+    A reader under a ceiling refuses; a count is written to the ledger only; the window never rewritten from it."""
+
+
+#: AN ENTRY'S SPEND PAST ITS RESERVATION, WRITTEN AGAINST THE MACHINE'S POOL (`SharedPacer.draw`'s `pool`): its tag
+OVER = "over"
+
+
+def _pending(spends, but=None) -> int:
+    """WHAT A PRESS STILL WAITS FOR (`SharedPacer.reserve`, a claim not complete: its target fifth): counted against every
+    reader that yields — the pass, the pages, the entries — never against an exit."""
+    return sum(max(0, s[4] - s[1]) for s in spends if len(s) > 4 and s[3] != but)
+
+
 class SharedPacer(Pacer):
     """THE VPS'S ONE READ BUDGET (rules v3, 2026-10-01): every Momentum reader —
     the scans, the 4h detection, the captures, the follow — spends from the
@@ -119,6 +156,33 @@ class SharedPacer(Pacer):
         tmp.write_text(json.dumps({"who": self.who, "until": self.clock() + self.HOLD_S}))
         os.replace(tmp, self.flag)
 
+    def _minute(self, now: float) -> list:
+        """The spends of the last minute: none when the window was never written; `Unreadable` when it is there and
+        cannot be read as spends — never an empty minute for a minute unread."""
+        try:
+            raw = self.window.read_bytes()
+        except FileNotFoundError:
+            return []
+        except OSError as exc:
+            raise Unreadable(f"{self.window}: {exc}") from exc
+        try:
+            got = json.loads(raw.decode("utf-8"))
+            if not isinstance(got, list) or not all(_spend_ok(s, now) for s in got):
+                raise TypeError("not a list of spends")
+            if not math.isfinite(sum(s[1] for s in got) + _pending(got)):
+                raise ValueError("its total not a number")
+        except (ValueError, TypeError) as exc:              # UnicodeDecodeError among them
+            raise Unreadable(f"{self.window}: {exc}") from exc
+        return [s for s in got if s[0] > now - 60]
+
+    def _ledger_only(self, now: float, w: int) -> None:
+        """A COUNT WHOSE WINDOW IS UNREADABLE: the day's ledger alone says it, the window left as it is (never rewritten
+        from a minute unread)."""
+        import logging
+        logging.getLogger(__name__).warning("the shared minute unreadable: %s counted in the ledger only", w)
+        with open(self.folder / f"reads-{time.strftime('%Y-%m-%d', time.gmtime(now))}.jsonl", "a") as ledger:
+            ledger.write(json.dumps({"t": round(now, 3), "w": w, "who": self.who}) + "\n")
+
     def _held_by_another(self) -> bool:
         if self.holding:
             return False
@@ -134,14 +198,13 @@ class SharedPacer(Pacer):
             try:
                 now = self.clock()
                 try:
-                    spends = [s for s in json.loads(self.window.read_text())
-                              if s[0] > now - 60]
-                except (OSError, ValueError):
-                    spends = []
+                    spends = self._minute(now)
+                except Unreadable:
+                    return 1.0                          # unread: never read past it, never written over
                 if self._held_by_another() and self.yielded < self.YIELD_S:
                     return 1.0
                 budget = self.PRIORITY_BUDGET if self.holding else self.budget
-                if spends and sum(s[1] for s in spends) + w > budget:
+                if spends and sum(s[1] for s in spends) + _pending(spends) + w > budget:
                     return max(spends[0][0] + 60 - now, 0.05)
                 wait = self._over_share(spends, w, now)
                 if wait is not None:
@@ -178,9 +241,11 @@ class SharedPacer(Pacer):
             try:
                 now = self.clock()
                 try:
-                    spends = [x for x in json.loads(self.window.read_text()) if x[0] > now - 60]
-                except (OSError, ValueError):
-                    spends = []
+                    spends = self._minute(now)
+                except Unreadable:
+                    self._ledger_only(now, w)           # counted, never refused, the window never written over
+                    self.total += w
+                    return
                 spends.append([now, w, self.who])
                 tmp = self.window.with_name("window.json.tmp")
                 tmp.write_text(json.dumps(spends))
@@ -193,7 +258,8 @@ class SharedPacer(Pacer):
                 fcntl.flock(lock, fcntl.LOCK_UN)
         self.total += w
 
-    def take(self, w: int, ceiling: int, at: "float | None" = None, *, shared: bool = True) -> "float | None":
+    def take(self, w: int, ceiling: int, at: "float | None" = None, *, shared: bool = True,
+             exits: bool = False) -> "float | None":
         """WRITTEN ONLY WITHIN `ceiling` (the gestures' read budget, `orders.budget`): `w` written in the shared minute
         and the ledger when the minute's sum stays within `ceiling` — None —, else nothing written and the seconds until
         enough of the minute has passed for it. Never yields to a priority: a gesture's turn is its budget's. `at`: the
@@ -204,10 +270,15 @@ class SharedPacer(Pacer):
             try:
                 now = self.clock()
                 try:
-                    spends = [s for s in json.loads(self.window.read_text()) if s[0] > now - 60]
-                except (OSError, ValueError):
-                    spends = []
-                over = sum(s[1] for s in spends) + w - ceiling
+                    spends = self._minute(now)
+                except Unreadable:
+                    #: AN EXIT'S OR A COUNT'S: counted in the ledger, admitted; UNDER A CEILING: refused — never written
+                    if exits or ceiling >= 1 << 62:
+                        self._ledger_only(now, w)
+                        self.total += w
+                        return None
+                    return 1.0
+                over = sum(s[1] for s in spends) + w - ceiling + (0 if exits or ceiling >= 1 << 62 else _pending(spends))
                 for at, x, *_who in spends if over > 0 else ():
                     over -= x
                     if over <= 0:
@@ -227,6 +298,110 @@ class SharedPacer(Pacer):
                 return None
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def _locked(self, change):
+        """`change(spends, now)` under the window's lock, on the minute's spends: the window replaced and the ledger lines
+        it returns written when there are any — its own result returned."""
+        with open(self.folder / "window.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                now = self.clock()
+                spends = self._minute(now)              # unreadable: `Unreadable`, nothing written
+                got, lines = change(spends, now)
+                if lines:
+                    tmp = self.window.with_name(f"window.json.{os.getpid()}.tmp")
+                    tmp.write_text(json.dumps(spends))
+                    os.replace(tmp, self.window)
+                    with open(self.folder / f"reads-{time.strftime('%Y-%m-%d', time.gmtime(now))}.jsonl",
+                              "a") as ledger:
+                        ledger.write("".join(json.dumps(x) + "\n" for x in lines))
+                return got
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def reserve(self, rid: str, w: int, ceiling: int, within: float = 0.0) -> "float | None":
+        """A RESERVATION (`orders.budget`, an entry's press): `w` written in the minute under its id `rid`, as any spend,
+        within `ceiling` — None once it holds all of it. NOT ALL OF IT YET: what fits now is CLAIMED, written under its id
+        (the hourly pass, under its own ceiling of 600 for the whole machine, and the pages, at the entries' line, then
+        wait — they never take back what leaves the minute meanwhile), the rest asked again — the seconds until the next
+        spend leaves returned. NEVER WITHIN `within` seconds (what leaves the minute by then too little): nothing claimed,
+        what was claimed given back — `-1.0`. Drawn from by `draw`, given back by `unreserve`; left alone, it leaves the
+        minute 60 s after its last claim, as any spend."""
+        def change(spends, now):
+            mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
+            have, others = (mine[1] if mine else 0), [s for s in spends if s is not mine]
+            if mine is not None and have >= w:
+                return None, ()
+            room = ceiling - sum(s[1] for s in spends) - _pending(spends, but=rid)
+            leaving = sorted(s[0] + 60 - now for s in others)
+            freed = room + sum(s[1] for s in others if s[0] + 60 - now <= within)
+            if have + freed < w:
+                if mine is None:
+                    return -1.0, ()
+                spends.remove(mine)
+                return -1.0, [{"t": round(mine[0], 3), "w": -have, "who": self.who, "rsv": rid}]
+            take = max(0, min(w - have, room))
+            if not take:
+                return max(leaving[0] if leaving else 0.05, 0.05), ()
+            lines = [{"t": round(mine[0], 3), "w": -have, "who": self.who, "rsv": rid}] if mine else []
+            if mine:
+                spends.remove(mine)
+            #: NOT COMPLETE: ITS TARGET KEPT BESIDE IT (`_pending`), what the pass, the pages and the entries leave it
+            spends.append([now, have + take, self.who, rid] + ([w] if have + take < w else []))
+            lines.append({"t": round(now, 3), "w": have + take, "who": self.who, "rsv": rid})
+            return (None if have + take >= w else max(next((x for x in leaving if x > 0), 0.05), 0.05)), lines
+        return self._locked(change)
+
+    def draw(self, rid: str, w: int, *, pool: "int | None" = None, minute: int = 1200) -> "float | None":
+        """`w` SPENT NOW BY THE HOLDER OF RESERVATION `rid`: taken off it while it holds that much in the minute — None,
+        never refused, never waited for. `pool` None: past it, counted whatever the minute (an exit's, an answer's rows).
+        A `pool` (an entry's read, `orders.budget.COMPLETION`): past it, written tagged (`OVER`) only while the minute's
+        tagged spends stay within `pool` AND the whole minute within `minute` — else nothing written, the seconds its
+        oldest spend has left to stay returned (security review of e464bf44: draws unbounded, a client looping its step
+        read for free past the line)."""
+        def change(spends, now):
+            mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
+            d = min(w, mine[1]) if mine is not None and w > 0 else 0
+            rest = w - d
+            if pool is not None and rest > 0 and (
+                    sum(s[1] for s in spends if len(s) > 3 and s[3] == OVER) + rest > pool
+                    or sum(s[1] for s in spends) + rest > minute):
+                return max(min((s[0] for s in spends), default=now) + 60 - now, 0.05), ()
+            lines = [{"t": round(now, 3), "w": w, "who": self.who}]
+            if d:
+                mine[1] -= d
+                lines.append({"t": round(mine[0], 3), "w": -d, "who": self.who, "rsv": rid})
+            spends.append([now, d, self.who]) if d else None
+            if rest:
+                spends.append([now, rest, self.who] + ([OVER] if pool is not None else []))
+            return None, lines
+        got = self._locked(change)
+        if got is None:
+            self.total += w
+        return got
+
+    def refund(self, rid: str, w: int, at: float) -> None:
+        """`w` drawn at `at` under reservation `rid` and not used (an answer's most, held, `orders.budget.answered`) put
+        back in it — or, the reservation gone from the minute, given back to the minute under that instant."""
+        def change(spends, now):
+            mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
+            if mine is not None:
+                mine[1] += w
+            spends.append([at, -w, self.who])
+            return None, [{"t": round(at, 3), "w": -w, "who": self.who}] + (
+                [{"t": round(mine[0], 3), "w": w, "who": self.who, "rsv": rid}] if mine is not None else [])
+        self._locked(change)
+
+    def unreserve(self, rid: str) -> int:
+        """Reservation `rid` removed from the minute, what is left of it given back — that much returned (0: none left,
+        or gone already)."""
+        def change(spends, now):
+            mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
+            if mine is None:
+                return 0, ()
+            spends.remove(mine)
+            return mine[1], [{"t": round(mine[0], 3), "w": -mine[1], "who": self.who, "rsv": rid}]
+        return self._locked(change)
 
     def _over_share(self, spends, w: int, now: float) -> "float | None":
         """Past its own share (`share`): the seconds until enough of its own spends leave the minute; else None."""

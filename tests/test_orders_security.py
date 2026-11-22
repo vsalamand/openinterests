@@ -15,7 +15,7 @@ import pytest
 from openinterests.orders import relay as RL
 from openinterests.orders import sequences as SQ
 from openinterests.orders import signer as SG
-from tests.test_orders_relay import SIGNER as RS, A, KEY_A, call, fetch, sign, t  # noqa: F401 — the fixture
+from tests.test_orders_relay import SIGNER as RS, A, KEY_A, call, fetch, sign, t, unsettled  # noqa: F401 — the fixture
 from tests.test_orders_sequences import own, run, s, step  # noqa: F401 — the fixture
 
 GID = "c" * 32
@@ -169,7 +169,7 @@ def test_i1_a_close_stale_at_its_relay_is_not_posted_and_never_sent_on_another_p
     x = call(s, RL.PREPARE_PATH, dict(ENTER, gesture="close", gid="e" * 32))[1]
     assert fetch(s, x["id"])[0] == 200
     s.hl_.position = D("0.4")                                  # sold elsewhere between the fetch and the relay
-    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0 and s.hl_.sent == []
+    assert unsettled(call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]) and s.hl_.sent == []
     s.clock_.t += 27
     assert run(s, "close", gid="e" * 32) == (200, {"done": True, "say": SQ.POSITION_CHANGED})
     assert s.hl_.sent == [] and s.hl_.position == D("0.4")

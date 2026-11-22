@@ -108,12 +108,31 @@ sweeper_ok() {
     || die "dernier passage du balayeur '$state' (run $passage) — lire ses journaux, ou attendre le passage suivant"
 }
 
+# LA SÉANCE RÉELLE AVANT LA MACHINE (Vincent, 2026-11-22 : « pourquoi tu n'attends pas ces tests avant de lancer la
+# machine ? ») : le geste réel d'un utilisateur seul sur Testnet — dix minutes, aucune dépense — passe avant toute
+# qualification payante. Une machine ne se crée que si la tête de main a sa preuve datée, écrite après la séance
+# (`$STATE/seances/<sha>`), ou si `OI_DEV_SANS_SEANCE` dit pourquoi elle n'en a pas besoin (un essai d'outil, pas une
+# qualification) — motif gardé dans `$STATE/sans-seance.log`, jamais silencieux.
+seance_reelle() {
+  local head
+  head=$(git -C "$REPO" rev-parse origin/main 2>/dev/null) || die "origin/main illisible : la séance réelle est invérifiable"
+  if [ -s "$STATE/seances/$head" ]; then
+    echo "oi-dev: séance réelle de ${head:0:8} : $(head -1 "$STATE/seances/$head")"
+  elif [ -n "${OI_DEV_SANS_SEANCE:-}" ]; then
+    echo "$(date -u +%FT%TZ) ${head:0:8} $OI_DEV_SANS_SEANCE" >> "$STATE/sans-seance.log"
+    echo "oi-dev: sans séance réelle — motif : $OI_DEV_SANS_SEANCE"
+  else
+    die "aucune séance réelle sur ${head:0:8} ($STATE/seances/$head) : le geste réel sur Testnet passe avant la machine payante — ou OI_DEV_SANS_SEANCE=<motif> pour un essai d'outil"
+  fi
+}
+
 up() {
   local minutes=${1:-}
   [ -n "$minutes" ] || minutes=$(LEDGER defaut -) \
     || die "le registre n'a pas rendu le bail par défaut"
   [ "$minutes" -le 240 ] || die "a lease above 240 min is refused"
   sweeper_ok
+  seance_reelle
   # UNE SESSION ENCORE OUVERTE NE S'EFFACE PAS : `ouvrir` écrasait son
   # histoire, campagne interrompue comprise.
   # `OI_DEV_NO_REUSE=1` est le RETOUR ARRIÈRE : il rend le comportement

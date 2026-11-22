@@ -14,7 +14,7 @@ import pytest
 from openinterests.orders import relay as RL
 from openinterests.orders import sequences as SQ
 from tests.test_orders_manage import held, play, resting, s  # noqa: F401 — the fixture
-from tests.test_orders_relay import call, fetch, sign, t  # noqa: F401 — the fixture
+from tests.test_orders_relay import call, fetch, sign, t, unsettled  # noqa: F401 — the fixture
 
 GID = "f" * 32
 CLOSE = {"coin": "AVAX", "gesture": "close", "gid": GID}
@@ -45,7 +45,7 @@ def _played(s, body, case, when) -> tuple:
         assert fetch(s, x["id"])[0] == 200
         _changed_elsewhere(s, case)
         r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
-        assert r["wait"] > 0                                # not posted by us: in flight until its expiry
+        assert unsettled(r)                                  # not posted by us: in flight until its expiry
         s.clock_.t += 27
     return call(s, RL.PREPARE_PATH, body)[:2], [p["action"]["type"] for p in s.hl_.sent]
 
@@ -103,7 +103,7 @@ def test_a_position_closed_and_opened_again_at_another_entry_price_is_told_apart
     else:
         assert fetch(s, x["id"])[0] == 200
         s.hl_.entry = D("10.7")
-        assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0
+        assert unsettled(call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1])
         s.clock_.t += 27
     assert call(s, RL.PREPARE_PATH, CLOSE)[:2] == (200, {"done": True, "say": SQ.POSITION_CHANGED})
     assert s.hl_.sent == []
@@ -144,7 +144,7 @@ def test_an_entry_s_leverage_and_protections_are_never_sent_once_a_position_is_h
     else:
         assert fetch(t, x["id"])[0] == 200
         t.hl_.position, t.hl_.entry = D("1"), D("10.5")
-        assert call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})[1]["wait"] > 0
+        assert unsettled(call(t, RL.RELAY_PATH, {"id": x["id"], "signature": sign(t, x["id"])})[1])
         t.clock_.t += 27
     from openinterests.execution.testnet import ONE_PER_MARKET
     status, out = call(t, RL.PREPARE_PATH, ENTER)[:2]
@@ -194,7 +194,7 @@ def test_every_gesture_on_a_position_acts_only_on_the_one_its_press_confirmed(s,
         else:
             assert fetch(s, x["id"])[0] == 200
             s.hl_.entry = D("10.8")
-            assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0
+            assert unsettled(call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1])
             s.clock_.t += 27
         end, sent = call(s, RL.PREPARE_PATH, body)[:2], [p["action"]["type"] for p in s.hl_.sent]
     else:
@@ -222,7 +222,7 @@ def test_a_set_stop_refused_at_its_relay_but_posted_by_the_page_leaves_no_stop_o
     status, got, _h = fetch(s, x["id"])
     assert status == 200
     s.hl_.position = D("0")                                 # closed elsewhere
-    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0
+    assert unsettled(call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1])
     s.hl_.exchange({"action": got["action"], "nonce": got["nonce"], "signature": sign(s, x["id"]),
                     "vaultAddress": None, "expiresAfter": got["expiresAfter"]})
     assert resting(s, "sl")                                 # placed by the page, beside the relay
@@ -242,7 +242,7 @@ def test_a_stop_placed_by_set_stop_is_never_removed_once_it_protects_a_position_
     status, got, _h = fetch(s, x["id"])
     assert status == 200
     s.hl_.position = D("0")
-    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0
+    assert unsettled(call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1])
     s.hl_.exchange({"action": got["action"], "nonce": got["nonce"], "signature": sign(s, x["id"]),
                     "vaultAddress": None, "expiresAfter": got["expiresAfter"]})
     s.clock_.t += 27
@@ -276,7 +276,7 @@ def test_a_set_stop_never_says_stop_set_for_a_position_reopened_on_the_other_sid
     status, got, _h = fetch(s, x["id"])
     assert status == 200
     s.hl_.position = D("0")
-    assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] > 0
+    assert unsettled(call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1])
     s.hl_.exchange({"action": got["action"], "nonce": got["nonce"], "signature": sign(s, x["id"]),
                     "vaultAddress": None, "expiresAfter": got["expiresAfter"]})
     (ours,) = resting(s, "sl")
