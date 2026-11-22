@@ -267,20 +267,32 @@ class SharedPacer(Pacer):
             return None, [{"t": round(now, 3), "w": w, "who": self.who, "rsv": rid}]
         return self._locked(change)
 
-    def draw(self, rid: str, w: int) -> None:
-        """`w` SPENT NOW BY THE HOLDER OF RESERVATION `rid`, NEVER REFUSED: written at its instant, and as much taken off
-        the reservation while any of it is left in the minute — beyond it, or none left, simply counted."""
+    def draw(self, rid: str, w: int, ceiling: "int | None" = None) -> "float | None":
+        """`w` SPENT NOW BY THE HOLDER OF RESERVATION `rid`: taken off it while it holds that much in the minute — None,
+        never refused. Past it, or gone from the minute (security review of e464bf44: draws unbounded, a client looping
+        its step read for free): what it still holds taken, the rest written within `ceiling` only — else nothing
+        written and the seconds until room; `ceiling` None, counted whatever the minute (an exit's, an answer's rows)."""
         def change(spends, now):
-            lines = [{"t": round(now, 3), "w": w, "who": self.who}]
             mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
             d = min(w, mine[1]) if mine is not None and w > 0 else 0
+            if ceiling is not None and w - d > 0:
+                over = sum(s[1] for s in spends) + w - d - ceiling
+                for at, x, *_rest in spends if over > 0 else ():
+                    over -= x
+                    if over <= 0:
+                        return max(at + 60 - now, 0.05), ()
+                if over > 0:
+                    return 60.0, ()
+            lines = [{"t": round(now, 3), "w": w, "who": self.who}]
             if d:
                 mine[1] -= d
                 lines.append({"t": round(mine[0], 3), "w": -d, "who": self.who, "rsv": rid})
             spends.append([now, w, self.who])
             return None, lines
-        self._locked(change)
-        self.total += w
+        got = self._locked(change)
+        if got is None:
+            self.total += w
+        return got
 
     def unreserve(self, rid: str) -> int:
         """Reservation `rid` removed from the minute, what is left of it given back — that much returned (0: none left,

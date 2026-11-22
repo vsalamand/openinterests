@@ -148,7 +148,8 @@ def drawing() -> "str | None":
 @contextlib.contextmanager
 def low(on: bool = True, room: int = 0, draw=_SAME):
     """The reads within are an entry's or a ticket's (`on`): refused at the reserve, `room` more kept — or, drawn from the
-    reservation `draw` (an entry's, `Budget.reservation`; by default the one already drawn from), NEVER REFUSED by us."""
+    reservation `draw` (an entry's, `Budget.reservation`; by default the one already drawn from), never refused by us
+    within it — past it, or once it left the minute, admitted at the line as any entry's read."""
     #: ITS PARALLEL READS (a prime's pool copies the context) SHARE THE ROOM, ONE AT A TIME (`_ROOM`)
     token = _LOW.set([room, False] if on else None)
     drawn = _DRAW.set((_DRAW.get() if draw is _SAME else draw) if on else None)
@@ -225,8 +226,19 @@ class Budget:
             return None
         rid = _DRAW.get()
         if rid is not None:
+            #: DRAWN FROM ITS ENTRY'S RESERVATION — PAST IT, OR ONCE IT LEFT THE MINUTE, AN ENTRY'S READ ADMITTED AT THE
+            #: ENTRIES' LINE AS ANY OTHER (security review of e464bf44: unbounded, a client looping its step read for free
+            #: past the line); an exit's (a read-back) counted, never refused
             at = self.clock()
-            self.draw(rid, w)
+            if urgent:
+                self.draw(rid, w)
+                return at
+            try:
+                wait = self.pacer.draw(rid, w, self.minute - self.reserve)
+            except OSError:
+                return at                                   # unwritable: as `count`, the read made
+            if wait is not None:
+                raise Busy(wait)
             return at
         held = _LOW.get()
         hot = getattr(self, "_hot", 0.0) - self.clock()
@@ -278,8 +290,8 @@ class Budget:
             waited += wait
 
     def draw(self, rid: str, w: int) -> None:
-        """`w` spent by the holder of reservation `rid`: taken off it while any is left in the minute, else counted —
-        never waited for, never refused; a draw that cannot be written is logged, the read made."""
+        """`w` spent by the holder of reservation `rid` that is never refused (a read-back, an answer's rows): taken off it
+        while any is left in the minute, else counted; a draw that cannot be written is logged, the read made."""
         try:
             if w:
                 self.pacer.draw(rid, w)

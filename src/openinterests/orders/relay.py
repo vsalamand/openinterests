@@ -116,8 +116,10 @@ KEPT_MS = 3_000
 #: « Place order », its leverage set, its reads' rows included — 236 without the pause's dexes): this, and the pause's —
 #: Testnet's discovery by the account's fills and funding, once a gesture (40 and their rows), or Mainnet's 2 for each
 #: builder's dex at each of its three checks —, and the markets or dexes read again when no longer kept. What it does not
-#: use is given back when its sequence ends; what passes it is counted, never refused
-ENTRY_RESERVE, DISCOVERY_RESERVE, PAUSE_PER_DEX = 240, 45, 6
+#: use is given back when its sequence ends. IT BOUNDS ITS DRAWS (security review of e464bf44): past it, an entry's read is
+#: admitted at the line as any other — so it keeps room for the page asking each step once again (`oiWallet.run`: a step
+#: not given to sign is asked again), measured 24 more
+ENTRY_RESERVE, ASKED_AGAIN, DISCOVERY_RESERVE, PAUSE_PER_DEX = 240, 30, 45, 6
 ONE_AT_A_TIME = "One order at a time"
 #: A BUILDER'S MARKET (HIP-3, `dex:COIN`; lot H3): its id 110000 + 10000 × its dex's rank among the builders' dexes
 #: (`perpDexs`, Hyperliquid's own first and unnamed) + its index in its dex's own `meta` — official SDK 0.24.0,
@@ -1609,7 +1611,7 @@ class Trading:
         network's path — the builders' dexes read first when no longer kept (`perp_dexes`, 20 an hour, counted beside
         it) —, its dex's markets when they are to be read again."""
         names = self.perp_dexes()
-        w = ENTRY_RESERVE + (0 if self._known(coin) else 20 * len(self._meta_bodies(coin)))
+        w = ENTRY_RESERVE + ASKED_AGAIN + (0 if self._known(coin) else 20 * len(self._meta_bodies(coin)))
         return w + (DISCOVERY_RESERVE if names is None else PAUSE_PER_DEX * len(names))
 
     def _low(self, seq: dict):

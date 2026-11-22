@@ -265,10 +265,49 @@ def test_a_reservation_left_by_a_dead_process_leaves_the_minute_with_its_instant
     s.clock_.t += 0.2
     assert _reservations(s) == [] and window(s) == 0
     restarted = B.Budget(s.root, clock=s.clock_)
-    others(s, orders=B.MINUTE)
+    others(s, orders=B.MINUTE - B.RESERVE)
+    with B.low(draw=rsv[3]), pytest.raises(B.Busy):
+        restarted.spend(24)                                 # gone from the minute: admitted at the line, as any entry's
     with B.low(draw=rsv[3]):
-        restarted.spend(24)                                 # counted beyond it, never refused
-    assert restarted.release(rsv[3]) == 0 and window(s) == B.MINUTE + 24
+        restarted.spend(4, urgent=True)                     # a read-back: an exit's, never refused
+    assert restarted.release(rsv[3]) == 0 and window(s) == B.MINUTE - B.RESERVE + 4
+
+
+def test_a_client_looping_its_step_never_takes_the_minute_past_the_line(s):
+    """Security review of e464bf44 (MEDIUM): draws were unbounded — a page asking its live step again and again read for
+    free past its reservation, the pages' and the pass's shares eaten, then Hyperliquid's own minute, exits included.
+    Draws are bounded by the reservation: past it, an entry's read is admitted at the entries' line as any other —
+    refused there, its sequence untouched. The minute held at the line by others, looping « prepare » never takes it past."""
+    assert step(s, "enter")[0] == 200                       # the press, its leverage set: its protections next
+    others(s, orders=B.MINUTE - B.RESERVE - window(s))
+    line, refused = B.MINUTE - B.RESERVE, 0
+    for _ in range(200):
+        status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
+                                                "price": None})[:2]
+        refused += status == 409 and out["say"].startswith("Busy")
+        assert window(s) <= line
+    assert refused and s.hl_.sent[-1]["action"]["type"] == "updateLeverage" and own(s).sequence()["step"] == "protect"
+
+
+def test_a_legitimate_entry_never_reaches_its_bound(s):
+    """The bound sized so that a whole « Place order » — its leverage set, its page asking each step twice (a step not
+    given to sign is asked again, `oiWallet.run`) — draws within it: never refused after its press."""
+    raised = _busy_watch(s)
+    call_ = call
+
+    def twice(t, path, body=None, **k):
+        if path == RL.PREPARE_PATH and body.get("gesture"):
+            call_(t, path, body, **k)
+        return call_(t, path, body, **k)
+    import tests.test_orders_sequences as SQT
+    SQT.call, was = twice, SQT.call
+    try:
+        s.perp_dexes()
+        others(s, orders=B.MINUTE - B.RESERVE - window(s) - s._entry_reserve("AVAX"))  # the line, its reservation in
+        assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
+    finally:
+        SQT.call = was
+    assert raised == [] and s.hl_.position == D("1.5")
 
 
 def test_the_exits_keep_their_reserve_beside_a_reservation(s):
@@ -362,10 +401,10 @@ def test_the_reservation_covers_a_whole_entry_and_fits_beside_the_shares(s):
     beyond = []
     draw = cd.SharedPacer.draw
 
-    def watched(self, rid, w):
+    def watched(self, rid, w, ceiling=None):
         mine = [x for x in json.loads(self.window.read_text()) if len(x) > 3 and x[3] == rid]
         beyond.append(max(0, w - (mine[0][1] if mine else 0)))
-        return draw(self, rid, w)
+        return draw(self, rid, w, ceiling)
     cd.SharedPacer.draw = watched
     try:
         assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
