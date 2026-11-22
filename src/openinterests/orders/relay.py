@@ -131,6 +131,8 @@ KEPT_MS = 3_000
 #: `budget.PRESS_WAIT_S`. An account changed elsewhere during the gesture past these: its step waits for room
 #: (`budget.DRAW_WAIT_S`), at worst refused — not sent, what it placed removed, nothing left unprotected
 ENTRY_RESERVE, ASKED_AGAIN, PAUSE_BOOKS, PAUSE_PER_DEX, PAUSE_HELD = 240, 30, 3 * 22, 2 * 2, 3 * 20
+#: A STEP'S CHECKS STARTED AGAIN AT MOST THIS MANY TIMES AFTER A WAIT FOR ROOM (`Trading._checks`)
+RECHECKS = 3
 #: TESTNET'S DISCOVERY AT AN ENTRY'S TWO CHECKS AFTER ITS PRESS (Codex adversarial review of 07901860: kept from the press,
 #: a dex opened unprotected meanwhile went unseen — read again at each, the account's fills and funding, 20 each and a
 #: unit per 20 rows): sized on the rows the press's own discovery read, and a page more of each (ROWS_MORE)
@@ -1729,7 +1731,7 @@ class Trading:
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return "Refused."
         with self._low(seq):
-            why, become = self._refusal(p, seq)
+            why, become = self._checks(p, seq)
         if why:
             if become is not None:
                 new, say, f = become
@@ -1738,6 +1740,20 @@ class Trading:
         if not own.put(dict(seq, sent=True), was=seq):
             return ONE_AT_A_TIME
         return ""
+
+    def _checks(self, p, seq) -> tuple:
+        """`_refusal`, ITS CHECKS ALL READ WITH NO WAIT BETWEEN THEM (Codex adversarial review of f071a103: a read past the
+        reservation waited for room mid-check, then the step went on facts read before the wait — a stop cancelled, the
+        GO ended meanwhile, unseen). A read that had to wait (`budget.Recheck`) is not made: everything the request read
+        forgotten, every check — the GO, the desk's, protections, position, leverage, the pause — started again, at most
+        RECHECKS times; still waiting, the step is refused (`Busy`): not sent, what it placed removed."""
+        for _ in range(RECHECKS):
+            try:
+                with B.rechecking():
+                    return self._refusal(p, seq)
+            except B.Recheck:
+                self._forget()
+        raise B.Busy(1)
 
     def _refusal(self, p, seq) -> tuple:
         """`(why, what the sequence becomes)`: why the step may not go now — "" when it may —, and then `(new, say, f)`,
@@ -1987,7 +2003,7 @@ class Trading:
             return 409, {"say": "Refused."}, []
         try:
             with self._low(seq):
-                why, _become = self._refusal(p, seq)
+                why, _become = self._checks(p, seq)
         except (OSError, KeyError, TypeError) as exc:
             #: AN ENTRY'S CHECKS UNREAD — Hyperliquid's minute full, down —: not posted by us, its reason kept (the
             #: simulated load, 2026-11-20: read back after its expiry it was said « Not filled », never sent); its

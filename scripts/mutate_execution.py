@@ -7629,7 +7629,9 @@ def this_trade"""},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': "positions opened in Hyperliquid's own app not reserved: « Busy » after the press",
      'old': 'w += PAUSE_PER_DEX * len(names) + PAUSE_HELD * len(set(known) | set(found))', 'new': 'w += PAUSE_PER_DEX * len(names) + PAUSE_HELD * len(known)'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': "a step past its reservation refused at once, never waiting for room",
-     'old': '                    self.reservation(w, rid, step=True)', 'new': '                    pass'},
+     'old': '                    if self._claim(w + (drawn[0] + RECHECK_ROWS if drawn else 0), rid, 0.0, step=True) and drawn:', 'new': '                    if False:'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': "a step's check that waited for room resumes on facts read before the wait",
+     'old': '                        raise Recheck()', 'new': '                        pass'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"

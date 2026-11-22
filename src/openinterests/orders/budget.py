@@ -90,6 +90,27 @@ PRESS_WAIT_S = 12.0
 #: reservation waits for room under the entries' line — the pass and the pages held back, never the exits' reserve — at
 #: most this long, and at worst is refused: its entry not sent, what it placed removed, nothing left unprotected
 DRAW_WAIT_S = 10.0
+#: A STEP'S CHECKS AFTER SUCH A WAIT (Codex adversarial review of f071a103: the wait resumed mid-check, on facts read before
+#: it — a stop cancelled, the GO ended meanwhile, never seen): within `rechecking`, a read that had to wait is not made —
+#: `Recheck` raised — and the step's checks all start again from scratch; the room waited for, kept in the reservation, is
+#: what the checks drew until then and that read (`[drawn]`), and a few rows more (RECHECK_ROWS): all of them again
+_RECHECK: "contextvars.ContextVar[list | None]" = contextvars.ContextVar("openinterests_read_recheck", default=None)
+RECHECK_ROWS = 10
+
+
+class Recheck(Exception):
+    """A STEP'S CHECK READ HAD TO WAIT FOR ROOM (`rechecking`): nothing of it read; every check of the step read again
+    (`relay.Trading._checks`). Not an `OSError`: never taken for a read refused."""
+
+
+@contextlib.contextmanager
+def rechecking():
+    """The reads within are a step's checks: one that waits for room raises `Recheck` once the room is claimed."""
+    token = _RECHECK.set([0])
+    try:
+        yield
+    finally:
+        _RECHECK.reset(token)
 
 
 #: A PAGE'S READ, made by the server outside any gesture (`background`): yields at the entries' line
@@ -260,7 +281,10 @@ class Budget:
             try:
                 wait = self.pacer.draw(rid, w, self.minute - self.reserve)
                 if wait is not None:
-                    self.reservation(w, rid, step=True)  # what it lacks claimed as it leaves the minute
+                    #: WHAT IT LACKS CLAIMED AS IT LEAVES THE MINUTE; waited, a step's checks start again (`rechecking`)
+                    drawn = _RECHECK.get()
+                    if self._claim(w + (drawn[0] + RECHECK_ROWS if drawn else 0), rid, 0.0, step=True) and drawn:
+                        raise Recheck()
                     wait = self.pacer.draw(rid, w, self.minute - self.reserve)
             except Busy:
                 raise
@@ -268,6 +292,9 @@ class Budget:
                 return at                                   # unwritable: as `count`, the read made
             if wait is not None:
                 raise Busy(wait)
+            drawn = _RECHECK.get()
+            if drawn:
+                drawn[0] += w
             return at
         held = _LOW.get()
         hot = getattr(self, "_hot", 0.0) - self.clock()
@@ -301,21 +328,26 @@ class Budget:
             pass                                        # an exit's or a page's read never fails on its count
         self.count(w)
 
-    def reservation(self, w: int, rid: "str | None" = None, *, waited: float = 0.0, step: bool = False) -> str:
+    def reservation(self, w: int, rid: "str | None" = None, *, waited: float = 0.0) -> str:
         """AN ENTRY'S WHOLE COST WRITTEN IN THE MINUTE AT ITS PRESS, under the entries' line (MINUTE - RESERVE) — its id
         (`rid`, or a new one), what its reads and sends draw from (`low`'s `draw`). Not all of it fits: what fits claimed,
         the rest waited for as the minute's spends leave (the pass and the pages held back, `candles._pending`), at most
         PRESS_WAIT_S — never all of it within that time (a burst of presses), `Busy`, nothing kept, nothing placed.
-        Hyperliquid's 429 held back the same way (`hot`). `waited`: the seconds its press already waited (its discovery).
-        `step`: A STEP'S READ PAST ITS RESERVATION (`spend`), its reservation brought to `w`, at most DRAW_WAIT_S — never
-        in time, `Busy`, what the reservation held kept for the rest of its gesture."""
+        Hyperliquid's 429 held back the same way (`hot`). `waited`: the seconds its press already waited (its discovery)."""
         import secrets
-        rid, bound = rid or secrets.token_hex(8), DRAW_WAIT_S if step else PRESS_WAIT_S
+        rid = rid or secrets.token_hex(8)
+        self._claim(w, rid, waited)
+        return rid
+
+    def _claim(self, w: int, rid: str, waited: float, *, step: bool = False) -> float:
+        """Reservation `rid` brought to `w`, waited for at most PRESS_WAIT_S — `step`, A STEP'S READ PAST ITS RESERVATION
+        (`spend`), at most DRAW_WAIT_S, what it held kept whatever happens —, else `Busy`. The seconds it waited."""
+        bound, start = DRAW_WAIT_S if step else PRESS_WAIT_S, waited
         while True:
             hot = getattr(self, "_hot", 0.0) - self.clock()
             wait = hot if hot > 0 else self.pacer.reserve(rid, w, self.minute - self.reserve, bound - waited, keep=step)
             if wait is None:
-                return rid
+                return waited - start
             if wait < 0 or waited + wait > bound:
                 #: NEVER IN TIME: a press's claim given back whole; a step's, only what it still waited for
                 self.pacer.settle(rid) if step else self.release(rid)

@@ -689,7 +689,8 @@ def test_positions_held_elsewhere_on_several_dexes_are_reserved_never_busy_after
 def test_an_account_changed_elsewhere_mid_gesture_waits_then_places_or_refuses_safely(s, room):
     """Codex adversarial review of 674b3bd4, [medium]: dexes found after the press — seven flat ones named by fills made
     elsewhere once the protections rest — read past any reservation sized at the press. Past it, the step WAITS for room
-    under the entries' line (the pass and the pages held back), at most DRAW_WAIT_S: the minute freeing, placed; never,
+    under the entries' line (the pass and the pages held back), at most DRAW_WAIT_S, then reads ALL its checks again
+    (`relay.Trading._checks`): the minute freeing, placed; never,
     refused — the entry not sent, its protections removed, said. The entry's reads never take the minute past the line:
     the exits keep their 400."""
     if s.path_ != "testnet":
@@ -716,11 +717,8 @@ def test_an_account_changed_elsewhere_mid_gesture_waits_then_places_or_refuses_s
         assert step(s, "enter", gid=gid)[0] == 200 and step(s, "enter", gid=gid)[0] == 200      # protections rest
         assert len(s.hl_.resting) == 2
         named[0] = True                                     # seven dexes traded elsewhere since
-        if room == "spread":                                # the minute at the line, what holds it leaving within 8 s
-            for i in range(8):
-                others(s, orders=0)
-                cd.pacer_for(s.root, "markets-facts", clock=s.clock_).take(
-                    (line - window(s)) // (8 - i), 1 << 62, at=s.clock_() - 59 + i)
+        if room == "spread":                                # the minute at the line, what holds it leaving in 3 s
+            cd.pacer_for(s.root, "markets-facts", clock=s.clock_).take(line - window(s), 1 << 62, at=s.clock_() - 57)
         elif room == "stuck":                               # the minute at the line for the whole minute
             others(s, orders=line - window(s))
         t0 = s.clock_.t
@@ -733,3 +731,53 @@ def test_an_account_changed_elsewhere_mid_gesture_waits_then_places_or_refuses_s
     else:
         assert (status, out) == (200, {"done": True, "say": None}) and s.hl_.position == D("1.5")
         assert s.clock_.t - t0 <= B.DRAW_WAIT_S * 2 + 1
+
+
+@pytest.mark.parametrize("meanwhile", ("the stop cancelled", "the GO ended"))
+def test_a_change_during_a_step_s_wait_for_room_is_read_by_its_checks_started_again(s, meanwhile):
+    """Codex adversarial review of f071a103, [high]: the wait for room resumed mid-check, on facts read before it — the
+    entry's protections and leverage checked, then the pause's read waited; the stop cancelled (or the GO ended) during
+    that wait, the relay sent on the earlier facts. A check read that waits is never made: every check of the step starts
+    again from scratch after it (`Trading._checks`) — the change seen, the entry never sent, what it placed removed."""
+    if s.path_ != "testnet":
+        pytest.skip("the discovery is Testnet's path")
+    from openinterests.orders import mainnet_go
+    ended = [False]
+
+    def go():
+        if ended[0]:
+            raise mainnet_go.NotAuthorized("the GO ended")
+        return {"accounts": None, "max_order_usd": None}
+    if meanwhile == "the GO ended":
+        s._go = go
+    named, info, line, gid = [False], s.hl_.info, B.MINUTE - B.RESERVE, "c" * 32
+
+    def answer(body):
+        got = info(body)
+        if body["type"] == "userFillsByTime" and named[0]:
+            return got + [{"coin": f"dx{i}:FOO", "px": "5", "sz": "1"} for i in range(7)]
+        return got
+    s.hl_.info = answer
+    assert step(s, "enter", gid=gid)[0] == 200 and step(s, "enter", gid=gid)[0] == 200      # protections rest
+    named[0] = True                                         # seven dexes traded elsewhere: its checks past its reservation
+    cd.pacer_for(s.root, "markets-facts", clock=s.clock_).take(line - window(s), 1 << 62, at=s.clock_() - 57)
+    sleep, waits = s.budget.sleep, []
+
+    def during(dt):                                         # while its check waits for room
+        waits.append(dt)
+        if meanwhile == "the stop cancelled":
+            s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v.get("tpsl") != "sl"}
+        else:
+            ended[0] = True
+        sleep(dt)
+    s.budget.sleep = during
+    status, out = run(s, "enter", gid=gid)
+    assert waits                                            # it did wait
+    assert not any(p["action"]["type"] == "order" and p["action"].get("grouping") == "na" for p in s.hl_.sent)
+    if meanwhile == "the GO ended":
+        #: REFUSED BY THE GO, ITS REMOVAL DUE: « enter » itself no longer prepared once the GO ended (`_not_open`,
+        #: unchanged here) — its protections removed by the next gesture, no position held
+        assert (status, out) == (403, {"say": "Trading is not open."}) and s.hl_.position == 0
+        assert own(s).sequence()["step"] == "unprotect"
+        return
+    assert status == 200 and out["done"] and out["say"] is not None and s.hl_.position == 0 and s.hl_.resting == {}
