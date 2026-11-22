@@ -79,9 +79,11 @@ SPEND_CAP, SPEND_SPAN_S = 100_000, 2 * 86_400
 def _spend_ok(s, now: float) -> bool:
     """A SPEND AS THE WINDOW WRITES ONE (Codex adversarial reviews of ca138579 and acd6b511: NaN, a row without its
     weight, ±1e308 read as spends): `[instant, weight, reader]`, a reservation's or a pool's tag fourth (its id, `OVER`),
-    a claim's target fifth — instant within SPEND_SPAN_S of now, weight and target finite and within ±SPEND_CAP, reader
-    and tag strings."""
-    return (isinstance(s, list) and 3 <= len(s) <= 5 and _number(s[0]) and abs(s[0] - now) <= SPEND_SPAN_S
+    a claim's target fifth — instant finite and at most SPEND_SPAN_S ahead of now, weight and target finite and within
+    ±SPEND_CAP, reader and tag strings. AN INSTANT IN THE PAST IS NEVER CORRUPT (automated security review of fd76a6f6:
+    the window is pruned only when written, so a service stopped longer than the span left rows every capped writer
+    refused forever and nothing could rewrite): it has merely left the minute."""
+    return (isinstance(s, list) and 3 <= len(s) <= 5 and _number(s[0]) and s[0] <= now + SPEND_SPAN_S
             and _number(s[1]) and abs(s[1]) <= SPEND_CAP and isinstance(s[2], str)
             and (len(s) < 4 or isinstance(s[3], str)) and (len(s) < 5 or _number(s[4]) and abs(s[4]) <= SPEND_CAP))
 
