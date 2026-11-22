@@ -255,7 +255,13 @@ case "$VERB" in
       "$USERADD" --system --user-group --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin "$MUSER"
     fi
     #: ITS ROOT, ITS USER'S ALONE — the folders it writes, created and given one by one, never recursively
+    #: NEVER THROUGH A LINK (security review of 43ee711f): kept across a rollback, these folders are its user's — a link
+    #: put in its place would have root set the mode of what it points to. Each one checked before root touches it, in
+    #: order, so a parent is checked before its child
     for d in "" /momentum-breakout /approval /alerts /spot /paper /paper/site /agents; do
+      if [ -L "$DATA$d" ] || { [ -e "$DATA$d" ] && [ ! -d "$DATA$d" ]; }; then
+        refuse "$DATA$d is a link or not a folder: nothing under it is created or given"
+      fi
       install -d -m 700 "$DATA$d"
       "$CHOWN" -h "$MUSER:$MUSER" "$DATA$d"
     done

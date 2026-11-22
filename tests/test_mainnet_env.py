@@ -447,3 +447,22 @@ def test_rollback_stops_the_jobs_their_triggers_started_before_removing_anything
     done = box.run("rollback")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "systemctl stop openinterests-mainnet-markets-facts.service" in box.calls()
+
+
+@pytest.mark.parametrize("where", ["", "/approval", "/paper/site"])
+def test_a_link_in_place_of_a_data_folder_is_refused_and_its_target_never_touched(box, where):
+    """Security review of 43ee711f: the data folders are kept across a rollback and are their user's; a link put in place
+    of one would have root `install -d -m 700` what it points to. Refused, the target left as it was."""
+    assert box.run("prepare", SHA).returncode == 0
+    victim = box.path / "victim"
+    victim.mkdir()
+    victim.chmod(0o755)
+    data = box.path / "data"
+    if where:
+        (data / where.strip("/")).parent.mkdir(parents=True, exist_ok=True)
+        (data / where.strip("/")).symlink_to(victim)
+    else:
+        data.symlink_to(victim)
+    done = box.run("apply", SHA)
+    assert done.returncode == 1 and "is a link or not a folder" in done.stderr, done.stdout + done.stderr
+    assert stat.S_IMODE(victim.stat().st_mode) == 0o755
