@@ -68,6 +68,32 @@ LIFE_MS = 25_000
 APPROVAL_MS = 300_000
 #: AN ANSWER UNREAD IS DECIDED ON WHAT HYPERLIQUID HOLDS ONLY THIS LONG AFTER THE ACTION'S OWN EXPIRY
 GRACE_MS = 1_000
+#: HOW LONG A SIGNED ACTION'S ANSWER IS WAITED FOR: an entry's, as before; AN EXIT'S OR A PROTECTION'S, A SHORT WHILE
+#: (mandate §11.4, the five seconds — track P2 of the analysis, `57-beta-mainnet-cadrage/SEUIL-5S-ANALYSE.md`; simulated
+#: load on 025d6e10, 2026-11-22: an answer kept back cost a close 12.7 s, 10 of them waited here). Past it, the exit is
+#: decided at once on what Hyperliquid already holds (`_landed`), else at its expiry as any answer unread. Provisional:
+#: Hyperliquid's real answer times on Testnet, read in the signed campaign, confirm it — an answer slower than this
+#: is never lost, only decided on what was read
+ANSWER_S = 10.0
+EXIT_ANSWER_S = 3.0
+#: THE WAIT OF THE ACTION THIS THREAD SENDS (`answer_within`), read by Hyperliquid's client alone
+_ANSWER = threading.local()
+
+
+@contextlib.contextmanager
+def answer_within(seconds: float):
+    """The `/exchange` sends made in this block wait this long for their answer."""
+    before = getattr(_ANSWER, "s", None)
+    _ANSWER.s = seconds
+    try:
+        yield
+    finally:
+        _ANSWER.s = before
+
+
+def answer_wait() -> float:
+    """How long an `/exchange` send made now, in this thread, waits for its answer."""
+    return getattr(_ANSWER, "s", None) or ANSWER_S
 #: HYPERLIQUID'S MARKETS (`meta`, 466 ms on Testnet, 2026-11-18), KEPT AN HOUR — read again at once for a market they do
 #: not name (listed since)
 META_MS = 3_600_000
@@ -191,12 +217,12 @@ class Hyperliquid:
     def __init__(self, net: str):
         self.base = ENDPOINTS[net]
 
-    def _post(self, path: str, body: dict):
+    def _post(self, path: str, body: dict, wait_s: float = ANSWER_S):
         import urllib.error
         req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         try:
-            answer = urllib.request.urlopen(req, timeout=10)
+            answer = urllib.request.urlopen(req, timeout=wait_s)
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
                 raise B.RateLimited(HOT_S) from None     # its minute full: nothing done, never an unknown
@@ -211,7 +237,7 @@ class Hyperliquid:
         return self._post("/info", body)
 
     def exchange(self, payload: dict):
-        return self._post("/exchange", payload)
+        return self._post("/exchange", payload, answer_wait())
 
 
 _stop = P.is_stop
@@ -630,7 +656,7 @@ class Trading:
         if memo is not None:
             memo.clear()
 
-    def _exchange(self, payload: dict, account: str, *, admitted: bool = False):
+    def _exchange(self, payload: dict, account: str, *, admitted: bool = False, wait_s: float = ANSWER_S):
         """A SIGNED ACTION SENT, every read the request kept forgotten first — its read-back is read after it; the
         account's last read-back no longer what a view draws (`reading`)."""
         self._forget()
@@ -643,7 +669,8 @@ class Trading:
         kind = str(a.get("type"))
         with self._phase("exchange", kind):
             try:
-                answer = self.hl.exchange(payload)
+                with answer_within(wait_s):
+                    answer = self.hl.exchange(payload)
             except B.RateLimited:
                 self.budget.hot(HOT_S)
                 raise
@@ -1751,7 +1778,7 @@ class Trading:
         except OSError:
             got = None
         if got is None or any(o["outcome"] not in ("accepted", "rejected") for o in got):
-            if not self._landed(account, p["step"], a):
+            if not self._landed(account, p["step"], a, entering=self._entering(seq)):
                 return 200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, []
             got = None                                  # landed: decided on what Hyperliquid holds, as past its expiry
         with self._tagged("readback"):
@@ -1780,7 +1807,8 @@ class Trading:
             try:
                 return self._exchange({"action": p["action"], "nonce": p["nonce"], "signature": sig,
                                        "vaultAddress": None, "expiresAfter": p["end"]}, account,
-                                      admitted=self._entering(seq))
+                                      admitted=self._entering(seq),
+                                      wait_s=ANSWER_S if self._entering(seq) else EXIT_ANSWER_S)
             except B.RateLimited as busy:
                 if self._entering(seq) or self._ms() + 2_000 >= p["end"]:
                     raise
@@ -1792,20 +1820,37 @@ class Trading:
                 if why:
                     raise _Changed(why) from None
 
-    def _landed(self, account: str, step: str, a: dict) -> bool:
-        """AN ORDER WHOSE ANSWER WAS LOST, KNOWN BY ITS CLOIDS (`orderStatus`, 2 each; the simulated load, L3: a lost answer
-        cost the action's whole 25 s): every order of a close, a reduce or an entry known to Hyperliquid — the action
-        landed, its nonce spent, nothing of it can land later —, decided now on what Hyperliquid holds, as past its
-        expiry. Any unknown (« unknownOid »: not landed yet, or never), unread, or another step: False — its expiry
-        waited for."""
-        cloids = [w.get("c") for w in a.get("orders") or ()]
-        if step not in (S.CLOSE, S.REDUCE, S.ENTRY) or a.get("type") != "order" or not cloids or not all(cloids):
-            return False
+    def _landed(self, account: str, step: str, a: dict, *, entering: bool = False) -> bool:
+        """AN ACTION WHOSE ANSWER WAS LOST, KNOWN TO HYPERLIQUID AS DONE — it landed, its nonce spent, nothing of it can
+        land later —, decided now on what Hyperliquid holds, as past its expiry (the simulated load, L3: a lost answer
+        cost the action's whole 25 s; P2, 2026-11-22: an exit decided within seconds):
+        - the orders of a close, a reduce, an entry, or a protection set on a position held (« Set stop »; an entry's own
+          protections keep waiting for their expiry, as before), every one known by its cloid (`orderStatus`, 2 each);
+        - a cancel, its order known and NO LONGER OPEN — cancelled, filled or triggered, a cancel landing later changes
+          nothing.
+        Any unknown (« unknownOid »: not landed yet, or never), an order still open, unread, another action — A STOP OR
+        A TARGET MOVED among them: False, its expiry waited for. A modification keeps the order's cloid, so an order found
+        at the asked trigger and size does not prove THIS signed change ran (Codex adversarial reviews of fbd81596 and
+        60af4ed2: another client may have set the same; this one, still valid, could run later over a newer change)."""
+        kind = a.get("type")
         try:
-            got = self._read([{"type": "orderStatus", "user": account, "oid": c} for c in cloids], urgent=True)()
+            if kind == "order":
+                cloids = [w.get("c") for w in a.get("orders") or ()]
+                steps = (S.CLOSE, S.REDUCE, S.ENTRY) + (() if entering else (S.PROTECT,))
+                if step not in steps or not cloids or not all(cloids):
+                    return False
+                got = self._read([{"type": "orderStatus", "user": account, "oid": c} for c in cloids], urgent=True)()
+                return all(isinstance(x, dict) and x.get("status") == "order" for x in got)
+            if kind == "cancel":
+                oids = [c.get("o") for c in a.get("cancels") or ()]
+                if not oids or not all(isinstance(o, int) and not isinstance(o, bool) for o in oids):
+                    return False
+                got = self._read([{"type": "orderStatus", "user": account, "oid": o} for o in oids], urgent=True)()
+                return all(isinstance(x, dict) and x.get("status") == "order"
+                           and (x.get("order") or {}).get("status") not in (None, "open") for x in got)
         except (OSError, KeyError, TypeError):
             return False
-        return all(isinstance(x, dict) and x.get("status") == "order" for x in got)
+        return False
 
     def _keep_read_back(self, account: str, coin: str) -> None:
         """The account's position and orders as this relay read them back — on the market's dex —, for the view asked

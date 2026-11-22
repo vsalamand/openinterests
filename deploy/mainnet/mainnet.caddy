@@ -1,0 +1,17 @@
+# THE MAINNET ENVIRONMENT ON ITS PUBLIC NAMES (deploy/mainnet-env.sh) — installed as /etc/caddy/oi/mainnet.caddy beside
+# the gate's testnet.caddy, with the gate's snippets (deploy/gate/Caddyfile). The app closed by the same password until
+# Vincent's GO to open names it open (mandate §12, « Ouverture de l'adresse »). Its names are those of mainnet.env and
+# its ports those of the rendered units (deploy/mainnet/units.py: Testnet's plus 1000), compared by
+# tests/test_mainnet_env.py. Its signer answers only once trading is on (502 until then).
+openinterests.trade {
+	import oi_app 9787
+}
+
+www.openinterests.trade {
+	import oi_common
+	redir https://openinterests.trade{uri} permanent
+}
+
+sign.openinterests.trade {
+	import oi_signer 9791
+}

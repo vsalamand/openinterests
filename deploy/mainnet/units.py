@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""THE MAINNET ENVIRONMENT'S UNITS, RENDERED FROM THE TESTNET ONES (beta Mainnet mandate §9.2: « les deux environnements ne
+partagent rien qui s'écrive »). Run by `deploy/mainnet-env.sh prepare` from the frozen release's own `deploy/`, never
+edited by hand: a unit changed on `main` reaches Mainnet only with the release that carries it.
+
+    python3 deploy/mainnet/units.py --deploy RELEASE/deploy --out DIR
+
+Each rendered unit is its Testnet unit with: the name `openinterests-mainnet-…`; the code of the frozen release
+(`/srv/openinterests-mainnet/current`), its data root, its settings folder; `OI_NETWORK=mainnet`; the ports plus 1000
+(the second environment's, as the load bench's `scripts/load/units.py`); its own system user, `oi-mainnet`, in its own
+slice, the Testnet paths inaccessible and nothing writable outside its root — the bench's sandbox, with which the code
+ran its units without one Testnet path (A8 L1, 2026-11-17). The hourly Markets pass moves to :50 — the bench's
+recommendation, the two passes otherwise sharing the machine's Hyperliquid read budget (1 200 a minute per address).
+
+NO TRADING: the switch is `/etc/openinterests-mainnet/trading.env`, read if present — and nothing in this repository
+writes it (the capital contract asks Vincent's explicit Mainnet GO; `orders.relay.network` refuses `mainnet` until then).
+The signer's page starts only once it exists. Pure: the standard library, no network, no write outside `--out`."""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+ENV = "mainnet"
+CODE, DATA, ETC = "/srv/openinterests-mainnet/current", "/var/lib/openinterests-mainnet", "/etc/openinterests-mainnet"
+USER = "oi-mainnet"
+SLICE = "openinterests-mainnet.slice"
+#: THE TESTNET PATHS, mapped (the first that matches wins: the venv's Python before the code)
+PATHS = (("/root/openinterests", CODE), ("/var/lib/openinterests", DATA), ("/etc/openinterests", ETC))
+#: AND MADE INACCESSIBLE to every Mainnet unit: a default the code still writes in falls closed, never on Testnet's data
+TESTNET_PATHS = ("/var/lib/openinterests", "/etc/openinterests", "/root/openinterests", "/run/openinterests-momentum")
+#: THE PERMANENT SERVICES' PORTS (dashboard, decisions, editor, signer): Testnet's plus 1000
+PORTS, OFFSET = (8787, 8789, 8790, 8791), 1000
+SETTINGS, TRADING = f"{ETC}/mainnet.env", f"{ETC}/trading.env"
+
+#: WHAT MAINNET RUNS — the product a visitor and an account use, by its session (parity with the Testnet copy, §2)
+RENDERED = {
+    "openinterests-approval.service": "the decisions service: the pages' API, the sign-in, the relay (no trading yet)",
+    "openinterests-strategy-editor.service": "the Builder's API",
+    "openinterests-dashboard.service": "the pages, and /api/ forwarded: the one door Caddy reaches",
+    "openinterests-signer.service": "the signer's page: starts only once trading.env exists (Vincent's Mainnet GO)",
+    "openinterests-paper.service": "the minute's render of the pages",
+    "openinterests-paper.timer": "",
+    "openinterests-markets-facts.service": "the hourly pass that judges the strategies (Markets, Ideas)",
+    "openinterests-markets-facts.timer": "moved to :50",
+    "openinterests-momentum-capture.service": "the market captures, every five minutes",
+    "openinterests-momentum-capture.timer": "",
+    "openinterests-spot-trades.service": "the spot trades collector",
+    "openinterests-spot-trades.timer": "",
+    "openinterests-strategies-scan.service": "the Builder's « Scan now »",
+    "openinterests-strategies-scan.path": "",
+}
+#: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
+LEFT_OUT = {
+    "openinterests-momentum-trader.service": "no trader on Mainnet: no automatism (capital contract, R7 in preparation)",
+    "openinterests-momentum-follow.service": "the trader's feed",
+    "openinterests-momentum-watch.service": "the trader's watch",
+    "openinterests-momentum-watch.timer": "the trader's watch",
+    "openinterests-admin.service": "the specialists' admin, Testnet's internal tool, never public",
+    "openinterests-momentum-charts.service": "Telegram cards' pictures (Chromium, 600M): Telegram per account comes after "
+                                             "Mainnet (Vincent, 2026-11-18)",
+    "openinterests-recommendations-notify.service": "Telegram notifications: per account, after Mainnet",
+    "openinterests-recommendations-notify.timer": "Telegram notifications: per account, after Mainnet",
+    "openinterests-strategies-engine.service": "the strategies' engine, in pause in the journey (2026-11-03)",
+    "openinterests-strategies-engine.timer": "the strategies' engine, in pause in the journey",
+    "openinterests-heartbeat.service": "one external signal per machine",
+    "openinterests-heartbeat.timer": "one external signal per machine",
+    "openinterests-alert@.service": "shared: the machine's alert to Vincent, named by each unit's OnFailure=",
+}
+#: THE SERVICES THAT READ THE SETTINGS (the switch's four on Testnet), and those the OOM killer spares before Testnet's
+SESSION_UNITS = ("approval", "strategy-editor", "dashboard", "signer")
+PERMANENT = ("approval", "strategy-editor", "dashboard", "signer")
+
+
+def name(filename: str) -> str:
+    return filename.replace("openinterests-", f"openinterests-{ENV}-", 1)
+
+
+def short(filename: str) -> str:
+    return re.sub(r"^openinterests-|\.(service|timer|path)$", "", filename)
+
+
+def classify(deploy: Path) -> dict:
+    """{unit file: rendered?} for every unit of `deploy/`; one in neither list stops the rendering."""
+    out = {}
+    for p in sorted(deploy.glob("openinterests-*.*")):
+        if p.name not in RENDERED and p.name not in LEFT_OUT:
+            raise ValueError(f"{p.name}: neither rendered for Mainnet nor left out — decide, with its reason")
+        out[p.name] = p.name in RENDERED
+    return out
+
+
+def _sandbox(unit: str) -> list:
+    s = short(unit)
+    lines = [f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
+             f"ReadWritePaths={DATA}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in TESTNET_PATHS),
+             "PrivateTmp=yes", "NoNewPrivileges=yes",
+             f"Environment=HOME={DATA} OI_MOMENTUM_DIR={DATA}/momentum-breakout OI_APPROVAL_DIR={DATA}/approval "
+             f"OI_ALERT_STATE={DATA}/alerts OI_SPOT_DIR={DATA}/spot"]
+    if s in SESSION_UNITS:
+        lines += [f"EnvironmentFile={SETTINGS}", f"EnvironmentFile=-{TRADING}"]
+    if s in PERMANENT:
+        lines.append("OOMScoreAdjust=-200")
+    return lines
+
+
+def render(filename: str, text: str) -> str:
+    """One Testnet unit, as Mainnet runs it — or ValueError if a Testnet path or network is left in it."""
+    left = {name(f) for f in LEFT_OUT if not f.startswith("openinterests-alert@")}
+    out = []
+    for line in text.splitlines():
+        if line.startswith("ExecStartPost=") and any(short(f) in line for f in LEFT_OUT):
+            continue                                       # a unit Mainnet does not run, never started by one it does
+        #: A UNIT'S NAME (never a path's), then the paths
+        line = re.sub(r"(?<![/\w-])openinterests-(?!alert@)(?=[a-z-]+\.(?:service|timer|path)\b)",
+                      f"openinterests-{ENV}-", line)
+        for testnet, mainnet in PATHS:
+            line = re.sub(rf"{re.escape(testnet)}(?![\w-])", mainnet, line)
+        line = line.replace(f"{ETC}/session.env", SETTINGS)
+        if line.startswith("EnvironmentFile=") and line in out:
+            continue                                       # the settings, already read from the sandbox's lines
+        line = re.sub(r"^Environment=OI_NETWORK=testnet$", f"Environment=OI_NETWORK={ENV}", line)
+        line = re.sub(r"^Description=OpenInterests - ", "Description=OpenInterests Mainnet - ", line)
+        for port in PORTS:
+            line = re.sub(rf"\b{port}\b", str(port + OFFSET), line)
+        if short(filename) == "signer" and line.startswith("ConditionPathExists="):
+            line = f"ConditionPathExists={TRADING}"
+        if short(filename) == "markets-facts" and line.startswith("OnCalendar="):
+            line = line.replace("*:20:00", "*:50:00")
+        out.append(line)
+        if line.strip() == "[Service]":
+            out += _sandbox(filename)
+    text = "\n".join(out) + "\n"
+    code = "\n".join(x for x in out if not x.startswith(("#", "InaccessiblePaths=")))
+    stray = [p for p in TESTNET_PATHS if re.search(rf"{re.escape(p)}(?![\w-])", code)]
+    if stray or re.search(r"OI_NETWORK=testnet|OI_TRADING=", code) or any(u in code for u in left):
+        raise ValueError(f"{filename}: rendered for Mainnet, still names Testnet's {stray or 'network or units'}")
+    return text
+
+
+SLICE_TEXT = f"""[Unit]
+Description=OpenInterests Mainnet - its services' slice (deploy/mainnet-env.sh)
+
+[Slice]
+# THE MEMORY THE KERNEL RECLAIMS LAST: Mainnet's permanent services and a render measured at ~200 MiB together
+# (A8 L1 and the VPS, 2026-11-17); Testnet's pages are reclaimed first
+MemoryLow=200M
+"""
+
+
+def units(deploy: Path) -> dict:
+    """{installed name: text} of every Mainnet unit and its slice."""
+    out = {SLICE: SLICE_TEXT}
+    for f, rendered in classify(deploy).items():
+        if rendered:
+            out[name(f)] = render(f, (deploy / f).read_text())
+    return out
+
+
+def main(argv=None) -> int:
+    a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    a.add_argument("--deploy", type=Path, required=True)
+    a.add_argument("--out", type=Path, required=True)
+    o = a.parse_args(argv)
+    try:
+        got = units(o.deploy)
+    except ValueError as exc:
+        print(f"units: REFUSED — {exc}", file=sys.stderr)
+        return 1
+    o.out.mkdir(parents=True, exist_ok=True)
+    for n, text in got.items():
+        (o.out / n).write_text(text)
+        print(f"units: {n}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
