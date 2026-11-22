@@ -67,6 +67,12 @@ class Pacer:
         self.total += w
 
 
+class Unreadable(OSError):
+    """THE SHARED MINUTE'S FILE THERE BUT NOT READ — unreadable, or not a list of spends (Codex adversarial review of
+    c63cc94f: read as an empty minute, a reservation admitted and the window overwritten — 330 shown for 1 100 spent).
+    A reader under a ceiling refuses; a count is written to the ledger only; the window never rewritten from it."""
+
+
 #: AN ENTRY'S SPEND PAST ITS RESERVATION, WRITTEN AGAINST THE MACHINE'S POOL (`SharedPacer.draw`'s `pool`): its tag
 OVER = "over"
 
@@ -129,6 +135,31 @@ class SharedPacer(Pacer):
         tmp.write_text(json.dumps({"who": self.who, "until": self.clock() + self.HOLD_S}))
         os.replace(tmp, self.flag)
 
+    def _minute(self, now: float) -> list:
+        """The spends of the last minute: none when the window was never written; `Unreadable` when it is there and
+        cannot be read as spends — never an empty minute for a minute unread."""
+        try:
+            text = self.window.read_text()
+        except FileNotFoundError:
+            return []
+        except OSError as exc:
+            raise Unreadable(f"{self.window}: {exc}") from exc
+        try:
+            got = json.loads(text)
+            if not isinstance(got, list):
+                raise TypeError("not a list")
+            return [s for s in got if s[0] > now - 60]
+        except (ValueError, TypeError, IndexError, KeyError) as exc:
+            raise Unreadable(f"{self.window}: {exc}") from exc
+
+    def _ledger_only(self, now: float, w: int) -> None:
+        """A COUNT WHOSE WINDOW IS UNREADABLE: the day's ledger alone says it, the window left as it is (never rewritten
+        from a minute unread)."""
+        import logging
+        logging.getLogger(__name__).warning("the shared minute unreadable: %s counted in the ledger only", w)
+        with open(self.folder / f"reads-{time.strftime('%Y-%m-%d', time.gmtime(now))}.jsonl", "a") as ledger:
+            ledger.write(json.dumps({"t": round(now, 3), "w": w, "who": self.who}) + "\n")
+
     def _held_by_another(self) -> bool:
         if self.holding:
             return False
@@ -144,10 +175,9 @@ class SharedPacer(Pacer):
             try:
                 now = self.clock()
                 try:
-                    spends = [s for s in json.loads(self.window.read_text())
-                              if s[0] > now - 60]
-                except (OSError, ValueError):
-                    spends = []
+                    spends = self._minute(now)
+                except Unreadable:
+                    return 1.0                          # unread: never read past it, never written over
                 if self._held_by_another() and self.yielded < self.YIELD_S:
                     return 1.0
                 budget = self.PRIORITY_BUDGET if self.holding else self.budget
@@ -188,9 +218,11 @@ class SharedPacer(Pacer):
             try:
                 now = self.clock()
                 try:
-                    spends = [x for x in json.loads(self.window.read_text()) if x[0] > now - 60]
-                except (OSError, ValueError):
-                    spends = []
+                    spends = self._minute(now)
+                except Unreadable:
+                    self._ledger_only(now, w)           # counted, never refused, the window never written over
+                    self.total += w
+                    return
                 spends.append([now, w, self.who])
                 tmp = self.window.with_name("window.json.tmp")
                 tmp.write_text(json.dumps(spends))
@@ -215,9 +247,14 @@ class SharedPacer(Pacer):
             try:
                 now = self.clock()
                 try:
-                    spends = [s for s in json.loads(self.window.read_text()) if s[0] > now - 60]
-                except (OSError, ValueError):
-                    spends = []
+                    spends = self._minute(now)
+                except Unreadable:
+                    #: AN EXIT'S OR A COUNT'S: counted in the ledger, admitted; UNDER A CEILING: refused — never written
+                    if exits or ceiling >= 1 << 62:
+                        self._ledger_only(now, w)
+                        self.total += w
+                        return None
+                    return 1.0
                 over = sum(s[1] for s in spends) + w - ceiling + (0 if exits or ceiling >= 1 << 62 else _pending(spends))
                 for at, x, *_who in spends if over > 0 else ():
                     over -= x
@@ -246,10 +283,7 @@ class SharedPacer(Pacer):
             fcntl.flock(lock, fcntl.LOCK_EX)
             try:
                 now = self.clock()
-                try:
-                    spends = [s for s in json.loads(self.window.read_text()) if s[0] > now - 60]
-                except (OSError, ValueError):
-                    spends = []
+                spends = self._minute(now)              # unreadable: `Unreadable`, nothing written
                 got, lines = change(spends, now)
                 if lines:
                     tmp = self.window.with_name(f"window.json.{os.getpid()}.tmp")

@@ -951,3 +951,56 @@ def test_an_entry_whose_accounting_cannot_be_written_is_refused_an_exit_still_se
         assert run(s, "close")[1] == {"done": True, "say": "Closed"} and s.hl_.position == 0
     finally:
         cd.SharedPacer._locked = locked
+
+
+@pytest.mark.parametrize("window_file", ("unreadable", "corrupt", "missing"))
+def test_a_shared_minute_unread_refuses_entries_never_written_over_an_exit_still_sent(s, window_file, monkeypatch):
+    """Codex adversarial review of c63cc94f, [high]: the shared minute's file unreadable (a permission, a disk error) or
+    corrupt was read as an empty minute — a reservation admitted, the window overwritten with its own spends (330 shown
+    for 1 100 spent). There but unread: an entry refused at its press, nothing read, the window left byte for byte; a
+    close still read and sent, counted in the day's ledger. Never written yet: an empty minute, the entry placed."""
+    import pathlib
+    path = s.root / "reads" / "window.json"
+    others(s, orders=770)
+    if window_file == "missing":
+        path.unlink()
+        assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None}) and s.hl_.position == D("1.5")
+        return
+    if window_file == "corrupt":
+        path.write_text('[[1800000000.0, 770, "orders"')
+    else:
+        read = pathlib.Path.read_text
+
+        def denied(self, *a, **k):
+            if self.name == "window.json":
+                raise PermissionError(13, "Permission denied", str(self))
+            return read(self, *a, **k)
+        monkeypatch.setattr(pathlib.Path, "read_text", denied)
+    before, sent = path.read_bytes(), len(s.hl_.sent)
+    status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
+                                            "price": None})[:2]
+    assert status != 200 and own(s).sequence() is None and len(s.hl_.sent) == sent
+    assert path.read_bytes() == before                                  # never written over
+    s.hl_.position, s.hl_.entry = D("2"), D("10.5")                     # an exit, the minute still unread
+    assert run(s, "close")[1] == {"done": True, "say": "Closed"} and s.hl_.position == 0
+    assert path.read_bytes() == before
+
+
+def test_a_corrupt_minute_holds_the_pass_and_the_pages_back_and_counts_never_write_over_it(tmp_path):
+    """The same family on `main`'s own readers (Codex adversarial review of c63cc94f): the pass under its ceiling and a
+    page under the line refused while the minute is unread; a count (an exit's) written to the ledger only — the window
+    never rewritten from a minute unread."""
+    t = [1_800_000_000.0]
+    b = B.Budget(tmp_path, clock=lambda: t[0])
+    b.count(10)
+    path = b.folder / "window.json"
+    path.write_text("{corrupt")
+    passing = cd.pacer_for(tmp_path, "markets-facts", clock=lambda: t[0], budget_per_min=600, share=B.PASS)
+    assert passing._try(20) is not None
+    with B.background(), pytest.raises(B.Yielded):
+        b.spend(2)
+    b.spend(4, urgent=True)                                 # an exit's: counted, never refused
+    b.count(3)
+    assert path.read_text() == "{corrupt"
+    ledger = [json.loads(x) for f in b.folder.glob("reads-*.jsonl") for x in f.read_text().splitlines()]
+    assert [x["w"] for x in ledger][-2:] == [4, 3]

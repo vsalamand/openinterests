@@ -7630,6 +7630,8 @@ def this_trade"""},
      'old': '            held = [0 if back else most(b) for b in bodies]', 'new': '            held = [0 for b in bodies]'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': "an entry's draw that cannot be written taken for admitted",
      'old': '                raise Busy(1) from exc', 'new': '                return at'},
+    {'property': 'Entry-reservation', 'file': 'src/openinterests/market/candles.py', 'what': "a corrupt shared minute read as an empty one: admitted, written over",
+     'old': '        except (ValueError, TypeError, IndexError, KeyError) as exc:\n            raise Unreadable(f"{self.window}: {exc}") from exc', 'new': '        except (ValueError, TypeError, IndexError, KeyError) as exc:\n            return []'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"
