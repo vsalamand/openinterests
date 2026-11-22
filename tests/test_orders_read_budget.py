@@ -15,7 +15,7 @@ import pytest
 
 from openinterests.orders import budget as B, relay as RL
 from openinterests.market import candles as cd
-from tests.test_orders_relay import A, call, fetch, sign, t  # noqa: F401 — the fixture
+from tests.test_orders_relay import A, call, fetch, sign, t, unsettled  # noqa: F401 — the fixture
 from tests.test_orders_sequences import Desk, own, run, step  # noqa: F401
 
 #: HYPERLIQUID'S DOCUMENTED WEIGHTS (« Rate limits and user limits », read 2026-11-20), written here by hand
@@ -198,7 +198,7 @@ def test_a_close_lost_and_unknown_by_its_cloid_waits_for_its_expiry(s):
     x = call(s, RL.PREPARE_PATH, CLOSE)[1]
     assert fetch(s, x["id"])[0] == 200
     r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
-    assert r["next"] and 0 < r["wait"] <= 26_000 and "done" not in r
+    assert r["next"] and unsettled(r) and r.get("wait", 0) <= 26_000 and "done" not in r
     s.clock_.t += 27
     assert run(s, "close", gid="e" * 32) == (200, {"done": True, "say": "Closed"})
 
@@ -323,7 +323,7 @@ def test_a_close_sent_again_after_a_429_is_checked_again_never_sent_on_a_positio
     x = call(s, RL.PREPARE_PATH, CLOSE)[1]
     assert fetch(s, x["id"])[0] == 200
     r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
-    assert r["wait"] >= 0 and len(seen) == 1                 # never sent again
+    assert unsettled(r, strict=False) and len(seen) == 1                 # never sent again
     s.hl_.exchange, s.clock_.t = real, s.clock_.t + 27
     assert call(s, RL.PREPARE_PATH, CLOSE)[:2] == (200, {"done": True, "say": "Position changed - confirm again"})
     assert s.hl_.position == D("3") and s.hl_.sent == []
@@ -368,7 +368,7 @@ def test_a_close_that_found_the_position_flat_never_closes_another_opened_after(
             s.clock_.t += dt
             s.hl_.position = D(0)                           # closed elsewhere during the wait
         s.sleep = wait
-        assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["wait"] >= 0
+        assert unsettled(call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1], strict=False)
         s.hl_.exchange = real
         s.hl_.position, s.hl_.entry = D("3"), D("10.8")      # then opened again elsewhere
         s.clock_.t += 27
@@ -401,7 +401,7 @@ def test_every_gesture_on_a_position_sent_again_after_a_429_is_never_sent_on_a_p
     x = call(s, RL.PREPARE_PATH, body)[1]
     assert fetch(s, x["id"])[0] == 200
     r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
-    assert r["wait"] >= 0 and len(seen) == 1                 # never sent again
+    assert unsettled(r, strict=False) and len(seen) == 1                 # never sent again
     s.hl_.exchange, s.clock_.t = real, s.clock_.t + 27
     assert call(s, RL.PREPARE_PATH, body)[:2] == (200, {"done": True, "say": "Position changed - confirm again"})
     assert s.hl_.position == D("3") and s.hl_.sent == []

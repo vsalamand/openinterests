@@ -55,6 +55,8 @@ def shown(a):
         return [t, [[c["a"], c["o"]] for c in a["cancels"]]]
     if t == "cancelByCloid":
         return [t, [[c["asset"], c["cloid"]] for c in a["cancels"]]]
+    if t == "noop":
+        return [t]
     return [t, a["asset"], a["leverage"], a["isCross"]]
 
 

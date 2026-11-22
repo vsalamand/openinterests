@@ -163,6 +163,12 @@ def cancel_by_cloid(asset, cloid, *, expires_after) -> Prepared:
                     _expires(expires_after))
 
 
+def noop(*, expires_after) -> Prepared:
+    """Hyperliquid's « Invalidate Pending Nonce » (exchange endpoint): signed with a nonce, it marks that nonce used — an
+    action signed by the same key with it can never apply after it (`orders.relay._settle`)."""
+    return Prepared({"type": "noop"}, _expires(expires_after))
+
+
 def update_leverage(asset, leverage, *, expires_after, cross=False) -> Prepared:
     """The next opening's leverage; isolated unless said (Vincent, 2026-10-08: every new position is isolated)."""
     if isinstance(leverage, bool) or not isinstance(leverage, int) or leverage < 1:

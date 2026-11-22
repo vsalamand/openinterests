@@ -34,12 +34,16 @@ class Hyperliquid:
     """The exchange's double: AVAX the market of index 1 (mid `mid`), its leverage held, the agents listed, every payload
     kept (lot L2: the account's AVAX position and its TP/SL resting, as Hyperliquid states them — an `Ioc` fills `fill`
     of its size, all by default, against `mid`; a position at zero takes its TP/SL with it; `refuse_tpsl` the kinds of
-    trigger refused, `lose` the action types applied but whose answer is lost)."""
+    trigger refused, `lose` the action types applied but whose answer is lost; `drop` those lost on their way, never
+    applied). ITS NONCES (« Invalidate Pending Nonce », Hyperliquid's exchange endpoint): a `noop` on a nonce no action
+    used marks it used — `ok`, and an action later signed with it refused, nothing applied —; on a nonce used, refused;
+    `noop_refused`, every noop refused, nothing marked (an agent not allowed to send one)."""
 
     def __init__(self):
         self.sent, self.agents, self.leverage, self.refuse, self.down = [], [], {"type": "cross", "value": 5}, False, False
         self.position, self.mid, self.entry, self.fill, self.resting, self.oid = D(0), D("10.5"), D(0), None, {}, 100
         self.mode, self.withdrawable, self.spot, self.refuse_tpsl, self.lose = "default", "100.0", "0", set(), set()
+        self.drop, self.spent, self.voided, self.noop_refused = set(), set(), set(), False
 
     def info(self, body):
         if self.down:
@@ -100,10 +104,26 @@ class Hyperliquid:
         if self.down:
             raise OSError("down")
         self.sent.append(payload)
-        a = payload["action"]
+        a, nonce = payload["action"], payload.get("nonce")
+        if a["type"] in self.drop:
+            raise OSError("lost on its way")                    # never reached the exchange: nothing applied
+        if a["type"] == "noop":
+            if self.noop_refused:
+                return {"status": "err", "response": "noop not allowed"}
+            if nonce is not None and (nonce in self.spent or nonce in self.voided):
+                return {"status": "err", "response": "Invalid nonce: already used"}
+            if nonce is not None:
+                self.voided.add(nonce)
+            if "noop" in self.lose:
+                raise OSError("answer lost")
+            return {"status": "ok", "response": {"type": "default"}}
+        if nonce is not None and nonce in self.voided:
+            return {"status": "err", "response": "Invalid nonce: already used"}
         if self.refuse or a["type"] in getattr(self, "refuse_types", ()):
             return {"status": "err", "response": "refused"}
         got = self._apply(a)
+        if nonce is not None:
+            self.spent.add(nonce)
         if a["type"] in self.lose:
             raise OSError("answer lost")
         return got
@@ -329,6 +349,15 @@ def prepared(t, who="A"):
     status, out, _ = call(t, RL.PREPARE_PATH, {"coin": "AVAX"}, who=who)
     assert status == 200, out
     return out
+
+
+def unsettled(r, *, strict=True) -> bool:
+    """A RELAY THAT LEAVES ITS STEP'S OUTCOME UNKNOWN (not posted by us, or unanswered): its expiry waited for — or, an
+    exit's, the noop on its nonce offered to sign (`relay.SETTLE`, `tests/test_exit_settle.py`), left unsigned here, so
+    that its expiry still decides."""
+    if r.get("step") == RL.SETTLE and r.get("id"):
+        return True
+    return r.get("wait", -1) > 0 if strict else r.get("wait", -1) >= 0
 
 
 def fetch(t, ident, origin=SIGNER):

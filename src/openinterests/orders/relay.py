@@ -76,6 +76,14 @@ GRACE_MS = 1_000
 #: is never lost, only decided on what was read
 ANSWER_S = 10.0
 EXIT_ANSWER_S = 3.0
+#: AN EXIT'S OUTCOME UNKNOWN, SETTLED BY A NOOP ON ITS OWN NONCE (option H of the « Place order » diagnosis, lot 3;
+#: simulated load on a773ca86, 2026-11-22: close/protect p95 16.7 s, its slow exits all waiting for their action's
+#: expiry). Hyperliquid's exchange endpoint, « Invalidate Pending Nonce »: `{"type": "noop"}` signed with a nonce
+#: « causes the nonce to be marked as used » — answered `ok`, the action signed with that nonce by that agent can never
+#: apply: decided at once on what Hyperliquid holds, as past its expiry. Any other answer — refused, the nonce already
+#: used, unread — decides nothing: the expiry waited for, as before. A step's noops at most SETTLE_MAX; none offered
+#: with less than SETTLE_MARGIN_MS of the action's life left (signed and sent in about a second)
+SETTLE, SETTLE_MAX, SETTLE_MARGIN_MS = "settle", 2, 1_500
 #: THE WAIT OF THE ACTION THIS THREAD SENDS (`answer_within`), read by Hyperliquid's client alone
 _ANSWER = threading.local()
 
@@ -464,6 +472,9 @@ class Trading:
         self.budget, self._given = B.Budget(root, clock=clock), {}
         #: EACH ACCOUNT'S MODE (`MODE_MS`)
         self._modes = {}
+        #: THIS PROCESS, NAMED (`_unsure`): a step given to sign by another — before a restart — has no relay here that
+        #: may still send it
+        self._boot = secrets.token_hex(8)
 
     # -- Hyperliquid read: at once, each body once a request, never across a send ---------------------------------------
 
@@ -1510,33 +1521,15 @@ class Trading:
         now = self._ms()
         seq = own.sequence()
         if seq and seq.get("sent"):
-            if now <= seq["until"] + GRACE_MS:
-                return 200, {"wait": seq["until"] + GRACE_MS - now}, []
-            if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] != "stop":
-                #: REFUSED AT ITS RELAY ON WHAT THE PRESS CONFIRMED (`_confirmed`): never sent by us — the gesture ends,
-                #: said; never sent again on what is held now (O2)
-                return self._put(own, None, seq, seq["why"])
-            with self._low(seq, back=True):
-                f = self._facts(account, seq["coin"], urgent=True)
-                self._attribute(account, seq, None, f)
-                new, say = S.after(seq, None, f)
-            if seq.get("why") in S.CONFIRM_AGAIN:
-                #: « SET STOP » REFUSED AT ITS RELAY, ITS SIGNATURE PERHAPS POSTED BY THE PAGE (Codex adversarial review of
-                #: 08039892): what Hyperliquid holds decides — a stop placed on an account flat since, removed; one placed
-                #: on a position held, kept and said; none placed, the refusal said
-                if new is not None and new["step"] == S.UNPROTECT:
-                    new = dict(new, say=seq["why"])
-                elif new is None and say != S.STOP_SET:
-                    say = seq["why"]
-            elif seq.get("why") and (seq["kind"] == "entry" and seq["step"] in (S.LEVERAGE, S.PROTECT, S.ENTRY)
-                                     or seq["why"].startswith(B.BUSY)):
-                #: AN ENTRY REFUSED AT ITS RELAY, NEVER POSTED BY US (`_relay_step`): not placed, its reason said — never
-                #: « Not filled »; placed after all (its signature posted by the page), what Hyperliquid holds
-                if new is not None and new["step"] == S.UNPROTECT:
-                    new = dict(new, say=seq["why"])
-                elif new is None and say not in S.PLACED:
-                    say = seq["why"]
-            status, out, _h = self._put(own, new, seq, say, f)
+            #: ITS NONCE PROVED SPENT BY OUR NOOP (`_settle`, kept on disk): decided now, never another noop, never the wait
+            spent = self._spent(seq)
+            if now <= seq["until"] + GRACE_MS and not spent and not self._landed_since(account, seq):
+                #: AN EXIT'S OUTCOME UNKNOWN — its relay unanswered, or a restart since it was given to sign —: the noop
+                #: on its nonce offered (`_settle_offer`); else, or a relay of this process that may still send it,
+                #: its expiry waited for
+                offer = self._settle_offer(key, account, own, seq, mine) if self._unsure(seq) else None
+                return offer or (200, {"wait": seq["until"] + GRACE_MS - now}, [])
+            status, out, _h = self._decide(account, seq, own)[0]
             if status != 200 or out.get("done"):
                 return status, out, []
             return self._step(key, account, mine, coin, gesture, quote, own, gid)   # the recovered state, dispatched anew
@@ -1587,6 +1580,131 @@ class Trading:
         with self._tagged("facts"), self._low(seq):
             f = self._facts(account, seq["coin"])
             return self._next(key, account, mine, seq, f, own)
+
+    def _decide(self, account: str, seq: dict, own) -> tuple:
+        """`(the answer, the facts read or None)`: A STEP SENT DECIDED ON WHAT HYPERLIQUID HOLDS NOW — past its expiry, or
+        once nothing of it can land any more (its order landed, `_landed_since`; its nonce spent by our noop, `_settle`):
+        no late arrival can change it."""
+        if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] != "stop":
+            #: REFUSED AT ITS RELAY ON WHAT THE PRESS CONFIRMED (`_confirmed`): never sent by us — the gesture ends,
+            #: said; never sent again on what is held now (O2)
+            return self._put(own, None, seq, seq["why"]), None
+        with self._low(seq, back=True):
+            f = self._facts(account, seq["coin"], urgent=True)
+            self._attribute(account, seq, None, f)
+            new, say = S.after(seq, None, f)
+        if seq.get("why") in S.CONFIRM_AGAIN:
+            #: « SET STOP » REFUSED AT ITS RELAY, ITS SIGNATURE PERHAPS POSTED BY THE PAGE (Codex adversarial review of
+            #: 08039892): what Hyperliquid holds decides — a stop placed on an account flat since, removed; one placed
+            #: on a position held, kept and said; none placed, the refusal said
+            if new is not None and new["step"] == S.UNPROTECT:
+                new = dict(new, say=seq["why"])
+            elif new is None and say != S.STOP_SET:
+                say = seq["why"]
+        elif seq.get("why") and (seq["kind"] == "entry" and seq["step"] in (S.LEVERAGE, S.PROTECT, S.ENTRY)
+                                 or seq["why"].startswith(B.BUSY)):
+            #: AN ENTRY REFUSED AT ITS RELAY, NEVER POSTED BY US (`_relay_step`): not placed, its reason said — never
+            #: « Not filled »; placed after all (its signature posted by the page), what Hyperliquid holds
+            if new is not None and new["step"] == S.UNPROTECT:
+                new = dict(new, say=seq["why"])
+            elif new is None and say not in S.PLACED:
+                say = seq["why"]
+        return self._put(own, new, seq, say, f), f
+
+    def _unsure(self, seq: dict) -> bool:
+        """AN EXIT'S STEP SENT WHOSE OUTCOME NO RELAY OF THIS PROCESS WILL READ: its relay answered unknown, or refused to
+        post it (its signature the page's), or the service started again since it was given to sign (`_boot`) — never
+        a step whose relay may still send it (a second tab, the page between its signature and its relay: a noop then
+        would cancel the user's own exit). An entry's steps: never (its GO, its reservation — out of this lot)."""
+        signed = seq.get("signed") or {}
+        return (bool(seq.get("sent")) and not self._entering(seq) and signed.get("prep") == seq.get("prep")
+                and bool(signed.get("unsure") or signed.get("boot") != self._boot))
+
+    def _landed_since(self, account: str, seq: dict) -> bool:
+        """A STEP GIVEN TO SIGN BEFORE A RESTART, LANDED (P2, `_landed`: its orders known by their cloids, its cancel's
+        order no longer open) — its answer never read by the relay that sent it: decided now, as that relay would
+        have. Only after a restart: a relay that answered has read it already."""
+        signed = seq.get("signed") or {}
+        if not self._unsure(seq) or signed.get("unsure"):
+            return False
+        with self._low(seq, back=True):
+            return self._landed(account, seq["step"], signed.get("action") or {})
+
+    def _settle_offer(self, key, account, own, seq, mine) -> "tuple | None":
+        """THE NOOP ON THE NONCE OF `seq`'S STEP, PREPARED FOR THE PAGE TO SIGN (`SETTLE`) — by the agent that signed the
+        step, nonces being each signer's own —, the step marked unsure; None when none may be: an entry's step, another
+        agent recorded since, SETTLE_MAX given already, too little of its life left."""
+        signed = seq.get("signed") or {}
+        n = int(seq.get("settle") or 0)
+        if (not seq.get("sent") or self._entering(seq) or signed.get("prep") != seq.get("prep") or n >= SETTLE_MAX
+                or self._spent(seq)
+                or not mine or mine.get("address") != signed.get("agent")
+                or self._ms() + SETTLE_MARGIN_MS >= int(signed.get("end") or 0)):
+            return None
+        made, ident = actions.noop(expires_after=int(signed["end"])), secrets.token_hex(16)
+        if not own.put(dict(seq, signed=dict(signed, unsure=True), settle=n + 1, settling=ident), was=seq):
+            return None
+        with self._lock:
+            self._preps[ident] = {"key": key, "account": account, "agent": signed["agent"], "coin": seq["coin"],
+                                  "action": made.action, "nonce": signed["nonce"], "end": made.expires_after,
+                                  "seq": seq["id"], "step": seq["step"], "ident": ident, "noop": seq["prep"]}
+        self._step_named(SETTLE, seq["kind"])
+        return 200, {"id": ident, "shown": S.shown(made.action), "step": SETTLE}, []
+
+    @staticmethod
+    def _spent(seq: dict) -> bool:
+        """THE NONCE OF `seq`'S CURRENT STEP PROVED SPENT BY OUR NOOP (`State.mark_spent`): only that very step, sent —
+        never an earlier step's mark carried over to its retry (Codex adversarial review of 7d501563)."""
+        signed = seq.get("signed") or {}
+        return bool(seq.get("sent") and signed.get("spent") and signed.get("prep") == seq.get("prep"))
+
+    @staticmethod
+    def _settling(seq, p) -> bool:
+        """`seq` still at the step whose noop `p` is, sent, that noop its last offered."""
+        return bool(seq) and bool(seq.get("sent")) and (seq["id"], seq["step"], seq.get("prep"), seq.get("settling")) == (
+            p["seq"], p["step"], p["noop"], p["ident"])
+
+    def _settle(self, p, sig, account, own, key, mine) -> tuple:
+        """THE NOOP RELAYED (`_settle_offer`): answered `ok` — `{"status": "ok", "response": {"type": "default"}}`, as
+        Hyperliquid documents it —, the step's nonce is spent by it: its action can never apply, decided now on what
+        Hyperliquid holds (`_decide`), its next step prepared. Any other answer, or none: nothing concluded — never
+        « applied » from a refusal (the nonce may be used for another reason, or the noop not allowed) —, no other noop
+        for the step, its expiry waited for as before. An exit's: counted in the machine's minute, never refused."""
+        seq = own.sequence()
+        self._step_named(SETTLE, seq and seq["kind"])
+        if not self._settling(seq, p):
+            return 409, {"say": "Refused."}, []
+        if self._spent(seq):
+            #: ANOTHER NOOP ALREADY SPENT THE NONCE (another tab's): not sent again — decided from that evidence
+            put, f = self._decide(account, seq, own)
+            return self._then(key, account, mine, put, f, own) if f is not None else put
+        try:
+            with self._low(seq, back=True):
+                answer = self._exchange({"action": p["action"], "nonce": p["nonce"], "signature": sig,
+                                         "vaultAddress": None, "expiresAfter": p["end"]}, account, wait_s=EXIT_ANSWER_S)
+        except OSError:
+            answer = None
+        spent = isinstance(answer, dict) and answer.get("status") == "ok" and isinstance(answer.get("response"), dict) \
+            and answer["response"].get("type") == "default"
+        if not spent:
+            _log.info("orders %s settle %s: nothing concluded (%s), its expiry waited for", account[:10], seq["kind"],
+                      "unanswered" if answer is None else refusal_said(answer) or "answered")
+            own.put(dict(seq, settle=SETTLE_MAX), was=seq)
+            return 200, {"next": True, "wait": max(int(seq["until"]) + GRACE_MS - self._ms(), 0)}, []
+        _log.info("orders %s settle %s: its nonce spent, decided now", account[:10], seq["kind"])
+        #: THE EVIDENCE WRITTEN FIRST, ON THE STEP'S OWN RECORD (Codex adversarial review of 5c43f22e: another tab's noop
+        #: offered meanwhile replaced `settling`, this one's decision failed its compare-and-swap and the next noop, its
+        #: nonce used, sent the exit to its expiry; a read-back failing after the `ok` lost it): whatever happens next,
+        #: the next ask decides from it at once (`_step`)
+        marked = own.mark_spent(p["seq"], p["noop"], p["nonce"])
+        if marked is None:
+            #: A LATE `ok` — its step recovered at its expiry and its retry prepared meanwhile (Codex adversarial review
+            #: of 7d501563): dropped, decides nothing; the retry has its own nonce, and its own noop if it is unsure
+            _log.info("orders %s settle %s: its step no longer the one sent, the noop's ok dropped", account[:10],
+                      seq["kind"])
+            return 409, {"say": "Refused."}, []
+        put, f = self._decide(account, marked, own)
+        return self._then(key, account, mine, put, f, own) if f is not None else put
 
     @staticmethod
     def _entering(seq: dict) -> bool:
@@ -1688,6 +1806,11 @@ class Trading:
         leaves: a step prepared again waits for its expiry and its read-back (`_step`)."""
         own = self._state(p["account"])
         seq = own.sequence()
+        if p.get("noop"):
+            #: A NOOP ON THE STEP'S NONCE (`_settle_offer`): no check — it engages nothing, adds no exposure (never the
+            #: GO's) —, given while its step is still the one sent and it is its last offered
+            self._step_named(SETTLE, seq and seq["kind"])
+            return "" if self._settling(seq, p) and not self._spent(seq) else "Refused."
         self._step_named(p["step"], seq and seq["kind"])
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return "Refused."
@@ -1700,7 +1823,11 @@ class Trading:
                 new, say, f = become
                 self._put(own, new, seq, say, f)
             return why
-        if not own.put(dict(seq, sent=True), was=seq):
+        #: WHAT SETTLES IT IF ITS OUTCOME IS NEVER READ (`_settle_offer`, `_landed_since`), kept with it on disk: its nonce,
+        #: its agent, its expiry, its action, this process — a step's own, never the last step's
+        signed = {"prep": p["ident"], "nonce": p["nonce"], "agent": p["agent"], "end": p["end"], "action": p["action"],
+                  "boot": self._boot}
+        if not own.put(dict(seq, sent=True, signed=signed, settle=0, settling=None), was=seq):
             return ONE_AT_A_TIME
         return ""
 
@@ -1992,7 +2119,7 @@ class Trading:
         if why:
             _log.info("orders %s relay %s: not posted, %s", account[:10], seq["kind"], why)
             own.put(dict(seq, why=why), was=seq)
-            return 200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, []
+            return self._unsettled(key, account, own, mine, p)
         sent = seq
         a = p["action"]
         try:
@@ -2015,7 +2142,7 @@ class Trading:
             got = None
         if got is None or any(o["outcome"] not in ("accepted", "rejected") for o in got):
             if not self._landed(account, p["step"], a, entering=self._entering(seq)):
-                return 200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, []
+                return self._unsettled(key, account, own, mine, p)
             got = None                                  # landed: decided on what Hyperliquid holds, as past its expiry
         with self._tagged("readback"), self._low(sent, back=True):
             #: ITS READS SENT IN ONE ROUND (Testnet, 2026-11-22: the facts, then the orders by their cloids, 0.57 s): the
@@ -2036,6 +2163,15 @@ class Trading:
             new, say = S.after(sent, got, f)                # its lazy reads (the leverage) the read-back's too
         self._keep_read_back(account, p["coin"])
         return self._then(key, account, mine, self._put(own, new, sent, say, f), f, own)
+
+    def _unsettled(self, key, account, own, mine, p) -> tuple:
+        """A RELAYED STEP WHOSE OUTCOME IS UNKNOWN — unanswered, or not posted by us while the page holds its signature
+        —: an exit's, the noop on its nonce prepared at once (`_settle_offer`); else its expiry waited for."""
+        seq = own.sequence()
+        ours = seq and (seq["id"], seq["step"], seq.get("prep")) == (p["seq"], p["step"], p["ident"])
+        offer = self._settle_offer(key, account, own, seq, mine) if ours else None
+        return (200, {"next": True, **offer[1]}, []) if offer else (
+            200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, [])
 
     @staticmethod
     def _read_back_bodies(account: str, p, sent: dict, got) -> list:
@@ -2182,6 +2318,8 @@ class Trading:
             signer = self._recover_l1(p, sig)
         if signer != p["agent"]:
             return 401, {"say": "Enable trading."}, []
+        if p.get("noop"):
+            return self._settle(p, sig, account, own, key, mine)
         if "seq" in p:
             return self._relay_step(p, sig, account, own, key, mine)
         #: THE LEVERAGE STILL THE ONE PREPARED (Codex adversarial review of 567ebbce): one changed meanwhile — another tab,

@@ -478,4 +478,6 @@ def shown(action: dict) -> list:
         return [t, [[m["oid"], *row(m["order"])] for m in action["modifies"]]]
     if t == "cancel":
         return [t, [[x["a"], x["o"]] for x in action["cancels"]]]
+    if t == "noop":
+        return [t]
     return [t, action["asset"], action["leverage"], action["isCross"]]
