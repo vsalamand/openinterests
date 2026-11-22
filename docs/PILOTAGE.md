@@ -160,48 +160,47 @@ validation, versions 4 et 5), réépinglées sous ses mots ; #1466 et R7 ratifi�
 aucune suite ; sur ce Mac, seulement les tests ciblés (un hook refuse une suite entière) ; la dépense Actions dite à
 chaque session et à chaque merge.
 
-**Le candidat à l'ouverture.** Le code candidat est `main` `c2c51f18` ; le candidat d'ouverture sera le commit de `main`
-qui porte aussi l'arrêt de Testnet à l'ouverture (point 3 ci-dessous). **La charge, la campagne de mutations et la revue
-adverse nomment ce même commit**, et le dossier des risques est relu sur lui avant toute acceptation.
+**Fait le 2026-11-22** : la charge à 30 comptes sur la machine éphémère (`025d6e10` ; rapport
+`57-beta-mainnet-cadrage/charge-results/2026-11-22-devbox-025d6e10/`) ; l'étape 5 de la réorganisation (#1488,
+ratifiée : `research/` vidé, l'organisation cible du §10.3 en place), avec la mémoire du banc corrigée (le cache de
+l'empreinte du code : 145 → 10,5 Mo) et l'outil de mutations vérifié avant d'être payé ; l'essai de l'outil sur
+`495608e0` (8/8 tuées, 0 erreur ; la campagne complète projetée à 13,9 h à six travailleurs).
 
-**À construire et prouver par Claude (Opus)**, dans cet ordre — le périmètre de l'amendement 3.6 :
-1. **La campagne d'essais signés réduite** (§11.5, point 3), sur l'adresse publique de Testnet, D2, dans le GO borné
-   du 2026-11-18 : entrée, limite et annulation, gestes de gestion, clôture, une interruption par geste, une réponse
-   perdue. Chaque bouton qui envoie un ordre est pressé par Vincent ; Claude prépare et vérifie chaque surface contre
-   Hyperliquid. Environ 45 minutes, à planifier avec lui.
-2. **La charge à trente comptes sur une machine de la taille du VPS** (§11.4, point 2), seuils inchangés — **cinq
-   secondes comprises, non tenues aujourd'hui sur une réponse perdue (environ 15 s)** —, **et la campagne complète de
-   mutations** (1 384 mutations au catalogue, chemin des ordres de la bêta compris) sur le candidat, avec la revue
-   adverse (§11.8) : sur la machine de développement éphémère (`docs/DEVBOX.md`), dès l'accord de dépense.
-3. **L'arrêt de la copie Testnet publique à l'ouverture** (point 5, `deploy/`), avec l'environnement Mainnet de #1443.
-4. **Le dossier des risques à jour sur le candidat** (`57-beta-mainnet-cadrage/RISQUES-A-ACCEPTER-MAINNET.md` : il cite
-   encore R6 et des états du 2026-11-18).
+**La convergence vers la bêta fermée** (Vincent, 2026-11-22 : « une phase de convergence […] sans nouveau chantier
+produit ou d'outillage. Fige le périmètre ») — la liste finie des blocages, le reste fermé ou reporté :
 
-**Ouverts, suivis jusqu'à explication** : le seuil de cinq secondes sur une réponse perdue (critère inchangé, non
-tenu) ; #1480 (une fenêtre de clôture vide, deux fois en CI) ; la vitesse de la page d'un actif pour un compte connecté,
-à mesurer sur des vues réelles.
+| # | Blocage | État |
+|---|---|---|
+| 1 | **Le seuil de cinq secondes des sorties** (critère inchangé) | Démontré non tenu sur `025d6e10` (charge à 30 comptes, R2b : 8,1 s ; une réponse retenue + l'attente de 10 s du relais = 12,7 s). Corrigé par la piste P2 (`orders/relay.py` : 3 s d'attente pour une sortie, puis ce que Hyperliquid tient déjà) dans la PR de convergence ; à prouver par la charge finale |
+| 2 | **L'environnement Mainnet** (#1443 : utilisateur dédié, `ProtectSystem=strict` — la condition « hors root » de A3) | Dans la PR de convergence, un constat de sécurité corrigé (un lien à la place d'un dossier de données) |
+| 3 | **L'arrêt de Testnet à l'ouverture** | Script fusionné (#1486), appliqué le jour de l'ouverture |
+| 4 | **La campagne d'essais signés réduite** (Vincent presse les boutons, ~45 min) | Sur le candidat ; elle lit aussi les temps de réponse réels de Hyperliquid qui confirment les 3 s de P2 |
+| 5 | **La qualification finale** sur le candidat : charge à 30 comptes (R2b), campagne complète de mutations (outil éprouvé, ~14 h, ≤ 3,92 € TTC), revue adverse, dossier des risques relu | Après 1 à 4, sur la fenêtre de dépense de Vincent |
 
-**Décisions de Vincent** (mandat §12) :
-- **la dépense de la machine de développement** (charge et mutations) : PRO2-S à 0,234 € HT l'heure entamée ; une
-  session de 4 à 6 h attendue, **plafond proposé 12 h (2,81 € HT, 3,37 € TTC)**, une reprise comprise après un
-  correctif ; l'enveloppe `docs/DEVBOX.md` (cible 0 – 5 €/mois, plafond 10 €/mois) a servi une session en novembre (le
-  17, 4 h, 1,12 € TTC au relevé local ; la facture Scaleway n'est pas lisible avec le profil de lecture) : **disponible
-  3,88 € sous la cible, 8,88 € sous le plafond** ;
-- l'arrêt de Testnet à l'ouverture, avec son changement de `deploy/` ;
-- la surveillance externe : créer le contrôle chez le service extérieur, ou son accord ;
-- son propre trade Mainnet par la page publique, après la campagne complète : les preuves du §11.9 ;
-- l'acceptation des risques Mainnet, ligne par ligne, sur le dossier relu sur le candidat — sans effet sur le seuil de
-  cinq secondes ;
-- le GO d'ouverture, nommant le commit et le nom ; la porte reste fermée jusque-là.
+**Hypothèses tranchées par la qualification, sans essai de plus** : la mémoire du service (226 Mo mesurés sur le banc,
+~166 Mo du banc lui-même, corrigé par #1488) ; les quatre « Not placed » de la charge (le journal du service désormais
+gardé) ; #1480 (ouvert jusqu'à explication) ; une instabilité de parcours de la CI (3/3 localement).
+**Fermés comme invalides** : les fils sans contexte de compte (`orders/relay.py`, `orders/journal.py` — lectures
+publiques au budget de la machine, passe horaire qui nomme chaque compte) ; deux fermetures « Busy » en fin de charge
+(aucune position, annulations faites) ; la première charge du 2026-11-22 (mesure vide, remplacée par R2b) ; l'arrêt au
+premier échec de l'outil de mutations (il ferait passer pour pannes des mutations tuées : non retenu, l'outil éprouvé
+gardé).
 
-**Durée estimée** (2026-11-20 au soir, périmètre de l'amendement 3.6) : 4 à 6 jours de travail pour la liste de Claude —
-une ouverture possible vers le 27 novembre – 2 décembre, si les décisions de Vincent arrivent dans la journée où elles
-sont demandées. Ce qui peut l'allonger : ce que trouveront la charge et la campagne complète de mutations, et les
-boucles de revue adverse du chemin des ordres.
+**Le candidat à l'ouverture** : le commit de `main` qui porte la PR de convergence ; la charge, la campagne de mutations
+et la revue adverse le nomment, et le dossier des risques est relu sur lui.
+
+**Planning** (2026-11-22) : PR de convergence ratifiée le 23 ; déploiement Testnet et campagne signée le 24 ;
+qualification le 24–25 ; bilan final le 25–26. Un défaut trouvé par la qualification se corrige et se rejoue (un jour
+par boucle) ; aucune garantie réduite pour tenir la date.
+
+**Décisions de Vincent** (mandat §12) : la ratification de la PR de convergence ; la fenêtre de dépense de la
+qualification (≤ 14 h facturées, 3,92 € TTC) ; la surveillance externe ; son propre trade Mainnet par la page publique,
+après la qualification (§11.9) ; l'acceptation des risques ligne par ligne, sur le dossier relu sur le candidat — sans
+effet sur le seuil de cinq secondes ; le GO d'ouverture, nommant le commit et le nom.
 
 **Ouverts, sans urgence, hors de la bêta** — chacun une décision de Vincent : la taille minimale du Short A-B-C ; la
 définition du swing failure ; le sort de Momentum dans le Builder ; l'arrêt des services de l'ancien produit (sonde,
-canary, pilote paper, spécialistes) ; le renommage de `research` et `momentum_breakout`.
+canary, pilote paper, spécialistes).
 
 ## 5 · Qui agit
 
