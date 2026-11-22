@@ -475,3 +475,24 @@ def test_a_read_back_drawn_past_its_reservation_is_an_exit_s_never_refused(s):
     with s.reading(), s._low(seq, back=True):
         s._read([{"type": "orderStatus", "user": A, "oid": 1}])()
     assert window(s) == B.MINUTE + 6
+
+
+@pytest.mark.parametrize("change", ("the stop cancelled", "a position opened", "the leverage changed"))
+def test_a_change_between_the_fetch_and_the_relay_is_read_at_the_relay_however_soon(s, change):
+    """Codex adversarial review of 19d36b7e, [high] (B2 dropped): its checks replayed at the relay under a second sent an
+    entry whose stop was cancelled meanwhile. The relay reads them afresh, however soon after the fetch: the change seen,
+    the entry not sent — what it placed removed after its expiry, never a position without its stop by our doing."""
+    gid = "c" * 32
+    assert step(s, "enter", gid=gid)[0] == 200 and step(s, "enter", gid=gid)[0] == 200
+    x = s.pending_.pop(gid)
+    assert x["step"] == "entry" and fetch(s, x["id"])[0] == 200
+    if change == "the stop cancelled":
+        s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v.get("tpsl") != "sl"}
+    elif change == "a position opened":
+        s.hl_.position, s.hl_.entry = D("1"), D("10.5")
+    else:
+        s.hl_.leverage = {"type": "isolated", "value": 5}
+    sent = len(s.hl_.sent)
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]   # the same instant: no time passed
+    assert r.get("next") and r["wait"] > 0 and len(s.hl_.sent) == sent                 # not sent
+    assert not any(p["action"]["type"] == "order" and p["action"].get("grouping") == "na" for p in s.hl_.sent)
