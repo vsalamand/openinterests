@@ -7986,6 +7986,11 @@ def _suite(root: Path, timeout: float = DELAI_SUITE, scope: str = "machine") -> 
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     fallen = sorted({_node_id(line) for line in sortie.splitlines()
                      if line.startswith(("FAILED ", "ERROR "))})
+    #: TUÉE, ERREUR, SURVIVANTE (Vincent, 2026-11-22) : un test qui ÉCHOUE n'est pas une suite qui ne s'installe pas.
+    #: Le 2026-11-22, une limite de fichiers ouverts a fait tomber la suite sur des erreurs seules — comptées en
+    #: « détectées », elles auraient passé une panne d'outil pour des mutants tués.
+    failed = sorted({_node_id(line) for line in sortie.splitlines() if line.startswith("FAILED ")})
+    errors = sorted({_node_id(line) for line in sortie.splitlines() if line.startswith("ERROR ")})
     tail = [ln for ln in sortie.splitlines()
             if " passed" in ln or " failed" in ln or " error" in ln]
     summary = tail[-1].strip() if tail else sortie[-200:].strip()
@@ -7999,7 +8004,17 @@ def _suite(root: Path, timeout: float = DELAI_SUITE, scope: str = "machine") -> 
             f"VERDICT ILLISIBLE : le résumé annonce {annonce} chute(s) et la "
             f"liste en nomme {len(fallen)}. Une campagne qui ne sait pas lire "
             f"sa propre sortie ne mesure rien.\n  résumé : {summary!r}")
-    return {"fallen": fallen, "summary": summary, "secondes": round(secondes, 1)}
+    return {"fallen": fallen, "failed": failed, "errors": errors, "summary": summary,
+            "secondes": round(secondes, 1)}
+
+
+def issue_of(out: dict) -> str:
+    """« tuée » : un test a échoué ; « erreur » : rien n'a échoué, des tests ne se sont pas installés (collecte,
+    préparation) — une mutation qui casse un import, ou l'outil ; « survivante » : rien n'est tombé."""
+    #: une suite qui ne sépare pas ses chutes (une doublure) les compte comme des échecs, comme avant
+    if out.get("failed", out.get("fallen")):
+        return "tuée"
+    return "erreur" if out.get("fallen") else "survivante"
 
 
 def _announced_falls(summary: str):
@@ -8183,6 +8198,11 @@ def _suivi(faites: int, total: int, depart: float, actifs: int = 0) -> str:
 #: de cœurs, et un plafond qui se discute à chaque lancement n'en est pas un.
 TRAVAILLEURS_MAX = 6
 
+#: UNE PANNE D'OUTIL SE VOIT SANS ATTENDRE LA FIN (Vincent, 2026-11-22) : autant de mutants de suite, dans des fichiers
+#: différents, qui ne font tomber que des erreurs — l'outil, pas les mutations (une mutation qui casse l'import de son
+#: module fait errer les tests qui l'importent, mais dans UN fichier). La campagne s'arrête, indéterminée.
+PANNE_ERREURS = 5
+
 
 def _mesurer(mutation: dict, root: Path, timeout: float,
              attendu: "str | None" = None) -> dict:
@@ -8231,6 +8251,8 @@ def _mesurer(mutation: dict, root: Path, timeout: float,
         "mutation": mutation["what"],
         "file": canonical(mutation["file"]),
         "detected": bool(out["fallen"]),
+        "issue": issue_of(out),
+        "scope": mutation.get("scope", "machine"),
         # LA LISTE ENTIÈRE. La tronquer faisait annoncer « 13 failed » à
         # côté de six tests nommés : un dossier de preuve qui ne nomme pas
         # ce qui a détecté la mutation.
@@ -8268,6 +8290,7 @@ def _repartir(au_programme: list, racines: list, timeout: float,
     total = len(au_programme) - len(deja)
     resultats = [deja.get(rang) for rang in range(len(au_programme))]
     premiere_panne = []
+    recentes = []                       # (issue, fichier) dans l'ordre d'achèvement
     arret = threading.Event()
     faits = itertools.count(1)
     verrou = threading.Lock()
@@ -8296,9 +8319,18 @@ def _repartir(au_programme: list, racines: list, timeout: float,
                 return
             resultats[rang] = resultat
             with verrou:
+                recentes.append((resultat.get("issue"), resultat["file"]))
+                derniers = recentes[-PANNE_ERREURS:]
+                if (len(derniers) == PANNE_ERREURS and all(i == "erreur" for i, _ in derniers)
+                        and len({f for _, f in derniers}) > 1 and not premiere_panne):
+                    premiere_panne.append(CampagneIndeterminee(
+                        f"panne d'outillage probable : {PANNE_ERREURS} mutants de suite, dans "
+                        f"{len({f for _, f in derniers})} fichiers, n'ont fait tomber que des erreurs "
+                        f"({resultat['result']}) — l'arbre ou l'environnement, pas les mutations"))
+                    arret.set()
                 n = next(faits)
                 print(f"  {mutation['property']}  "
-                      f"{'vue' if resultat['detected'] else 'SURVÉCUE':9} "
+                      f"{resultat.get('issue', 'vue' if resultat['detected'] else 'SURVÉCUE'):10} "
                       f"{_suivi(n, total, depart, len(racines))}  "
                       f"{mutation['what']}")
 
@@ -8445,7 +8477,10 @@ def reprendre(chemin: Path, ident: dict, au_programme: list):
             valide = False
         if not valide:
             return {}, [f"ligne {numero} du journal invalide"]
-        deja[rang] = r
+        #: UNE ERREUR N'EST JAMAIS REPRISE : elle peut venir de l'outil, que la reprise a pu corriger hors de ce que la
+        #: clé couvre (une limite du système) — elle est mesurée à nouveau
+        if r.get("issue") != "erreur":
+            deja[rang] = r
     return deja, []
 
 
@@ -8489,8 +8524,84 @@ class Journal:
         self._sortie.close()
 
 
+def representatif(mutations: list, par_portee: int) -> list:
+    """UN ÉCHANTILLON COURT ET RÉPARTI (Vincent, 2026-11-22 : « une sélection représentative […] réellement court ») :
+    par portée, `par_portee` fichiers mutés pris à pas réguliers sur toute la liste, et la première mutation de
+    chacun. Toujours le même, dans l'ordre du catalogue ; il mesure l'outil et sa durée, jamais une campagne."""
+    choisis = []
+    for scope in SCOPES:
+        fichiers = list(dict.fromkeys(m["file"] for m in mutations if m.get("scope", "machine") == scope))
+        if not fichiers:
+            continue
+        pas = len(fichiers) / min(par_portee, len(fichiers))
+        retenus = {fichiers[int(i * pas)] for i in range(min(par_portee, len(fichiers)))}
+        premiers = {}
+        for m in mutations:
+            if m.get("scope", "machine") == scope and m["file"] in retenus:
+                premiers.setdefault(m["file"], m)
+        choisis += premiers.values()
+    return sorted(choisis, key=lambda m: next(i for i, x in enumerate(mutations) if x is m))
+
+
+def projection(resultats: list, catalogue: list, travailleurs: int, socle_secondes: float) -> dict:
+    """LA DURÉE DE LA CAMPAGNE COMPLÈTE, TIRÉE DE L'ÉCHANTILLON : par portée, la durée moyenne d'une mutation mesurée
+    fois le nombre de mutations du catalogue, sur les travailleurs, plus les socles. Chaque mutation rejoue toute la
+    suite de sa portée : la moyenne de l'échantillon vaut pour les autres."""
+    par = {}
+    for scope in SCOPES:
+        vues = [r["secondes"] for r in resultats if r.get("scope", "machine") == scope]
+        n = sum(1 for m in catalogue if m.get("scope", "machine") == scope)
+        if vues and n:
+            par[scope] = {"mutations": n, "secondes_moyennes": round(sum(vues) / len(vues), 1)}
+    secondes = socle_secondes + sum(p["mutations"] * p["secondes_moyennes"] for p in par.values()) / travailleurs
+    return {"par_portee": par, "travailleurs": travailleurs, "socle_secondes": round(socle_secondes, 1),
+            "secondes": round(secondes, 1), "heures": round(secondes / 3600, 2)}
+
+
+def _socles(racines: list, timeout: float) -> dict:
+    """LES SOCLES, CÔTE À CÔTE : chaque arbre vert avant mutation, dans ses deux portées. En série, six arbres
+    coûtaient près d'une heure avant la première mutation (dev box, 2026-11-22 : 9 min 30 par arbre) ; le contrôle est
+    le même, sa durée celle d'un arbre. Rend le résultat de la portée « machine » de l'arbre 0 et la durée."""
+    sorties, pannes = [None] * len(racines), [None] * len(racines)
+    depart = time.monotonic()
+
+    def un(numero: int, root: Path) -> None:
+        try:
+            #: UN SOCLE PAR PORTÉE : la suite d'une mutation du chemin d'ordre est verte avant elle, elle aussi
+            vert = _suite(root, timeout=timeout, scope="order_path")
+            if vert["fallen"]:
+                raise SystemExit(f"l'arbre {numero} n'est pas vert AVANT mutation (chemin d'ordre) : "
+                                 f"{vert['fallen']}")
+            sorties[numero] = _suite(root, timeout=timeout)
+            if sorties[numero]["fallen"]:
+                raise SystemExit(
+                    f"l'arbre {numero} n'est pas vert AVANT mutation — une "
+                    f"campagne sur un rouge ne mesure rien : "
+                    f"{sorties[numero]['fallen']}")
+        except CampagneIndeterminee as exc:
+            #: LE SOCLE, PAS UNE MUTATION. Dire « la mutation n'est ni
+            #: tuée ni survivante » ici serait faux d'un mot dans le
+            #: fichier même qui sert de diagnostic : aucune mutation
+            #: n'a été appliquée.
+            pannes[numero] = CampagneIndeterminee(
+                f"la suite de RÉFÉRENCE n'a pas pu être mesurée sur "
+                f"l'arbre {numero} — {exc}. Aucune mutation n'a été "
+                f"appliquée : la campagne n'a rien commencé")
+        except BaseException as exc:                     # noqa: BLE001
+            pannes[numero] = exc
+    fils = [threading.Thread(target=un, args=(n, r), daemon=True) for n, r in enumerate(racines)]
+    for f in fils:
+        f.start()
+    for f in fils:
+        f.join()
+    for panne in pannes:
+        if panne is not None:
+            raise panne
+    return {"clean": sorties[0], "secondes": time.monotonic() - depart}
+
+
 def run(timeout: float = DELAI_SUITE, echantillon: int = 0,
-        travailleurs: int = 1, journal: "Path | None" = None) -> dict:
+        travailleurs: int = 1, journal: "Path | None" = None, par_portee: int = 0) -> dict:
     problems = stale_anchors()
     if problems:
         raise SystemExit("ANCRES PÉRIMÉES :\n  " + "\n  ".join(problems))
@@ -8501,39 +8612,20 @@ def run(timeout: float = DELAI_SUITE, echantillon: int = 0,
 
     with tempfile.TemporaryDirectory() as tmp:
         racines = [_tree(Path(tmp) / f"t{n}") for n in range(travailleurs)]
-        #: L'ÉCHANTILLON : les PREMIÈRES, dans l'ordre — essais comparables.
-        au_programme = MUTATIONS[:echantillon] if echantillon else MUTATIONS
+        #: L'ÉCHANTILLON : les PREMIÈRES, dans l'ordre — essais comparables ; ou RÉPARTI sur les fichiers des deux
+        #: portées (`--per-scope`), pour valider l'outil et chiffrer la campagne complète
+        au_programme = (representatif(MUTATIONS, par_portee) if par_portee
+                        else MUTATIONS[:echantillon] if echantillon else MUTATIONS)
         #: LA CLÉ AVANT LE SOCLE : la suite de référence peut écrire dans
         #: l'arbre, et c'est l'arbre tel que copié qui est exécuté.
-        ident = identite(racines, au_programme, timeout, echantillon,
-                         travailleurs)
+        ident = identite(racines, au_programme, timeout,
+                         f"par_portee:{par_portee}" if par_portee else echantillon, travailleurs)
         #: LE SOCLE EST VÉRIFIÉ PAR ARBRE. Un arbre qui ne serait pas vert
         #: invaliderait tout ce que son travailleur mesure, et rien ne le
         #: dirait : ses mutations tomberaient toutes, et elles passeraient
         #: pour détectées.
-        clean = None
-        for numero, root in enumerate(racines):
-            try:
-                #: UN SOCLE PAR PORTÉE : la suite d'une mutation du chemin d'ordre est verte avant elle, elle aussi
-                clean = _suite(root, timeout=timeout, scope="order_path")
-                if clean["fallen"]:
-                    raise SystemExit(f"l'arbre {numero} n'est pas vert AVANT mutation (chemin d'ordre) : "
-                                     f"{clean['fallen']}")
-                clean = _suite(root, timeout=timeout)
-            except CampagneIndeterminee as exc:
-                #: LE SOCLE, PAS UNE MUTATION. Dire « la mutation n'est ni
-                #: tuée ni survivante » ici serait faux d'un mot dans le
-                #: fichier même qui sert de diagnostic : aucune mutation
-                #: n'a été appliquée.
-                raise CampagneIndeterminee(
-                    f"la suite de RÉFÉRENCE n'a pas pu être mesurée sur "
-                    f"l'arbre {numero} — {exc}. Aucune mutation n'a été "
-                    f"appliquée : la campagne n'a rien commencé") from exc
-            if clean["fallen"]:
-                raise SystemExit(
-                    f"l'arbre {numero} n'est pas vert AVANT mutation — une "
-                    f"campagne sur un rouge ne mesure rien : "
-                    f"{clean['fallen']}")
+        socles = _socles(racines, timeout)
+        clean = socles["clean"]
 
         deja, ecrivain = {}, None
         if journal is not None:
@@ -8605,7 +8697,11 @@ def run(timeout: float = DELAI_SUITE, echantillon: int = 0,
             "mode": "séquentiel" if travailleurs == 1
                     else f"{travailleurs} travailleurs",
             "travailleurs": travailleurs,
-            "echantillon": echantillon or None,
+            "echantillon": (f"{par_portee} fichier(s) par portée" if par_portee else echantillon) or None,
+            #: TUÉES, ERREURS, SURVIVANTES — comptées à part ; une erreur n'est pas une preuve de détection
+            "issues": {i: sum(1 for r in results if r.get("issue") == i) for i in ("tuée", "erreur", "survivante")},
+            #: LA CAMPAGNE COMPLÈTE, CHIFFRÉE DEPUIS CE QUI VIENT D'ÊTRE MESURÉ
+            "projection": projection(results, MUTATIONS, travailleurs, socles["secondes"]),
             "environnement": environnement(),
             "mutations": len(results),
             "survivors": len(survivors),
@@ -8661,6 +8757,9 @@ def main() -> int:
                         help="délai maximal d'UNE suite (défaut : "
                              f"{DELAI_SUITE} s). Le dépasser rend la "
                              "campagne INDÉTERMINÉE, jamais un verdict")
+    parser.add_argument("--per-scope", type=int, default=0, metavar="N",
+                        help="un ESSAI réparti : N fichiers mutés par portée, la première mutation de chacun — "
+                             "valide l'outil et chiffre la campagne complète ; il ne publie pas l'officiel")
     parser.add_argument("--sample", type=int, default=0, metavar="N",
                         help="ne mesurer que les N PREMIÈRES mutations du "
                              "catalogue, dans l'ordre. Un essai, jamais "
@@ -8689,17 +8788,19 @@ def main() -> int:
     #: qu'on possède, et le fichier ne dirait pas qu'il a rétréci. Le refus
     #: est ici, avant la mesure, pas après — découvrir qu'on ne peut pas
     #: publier après une heure de campagne serait une heure perdue.
-    if args.sample and args.out is None:
-        print("REFUS : --sample est un ESSAI, il ne publie pas l'artefact "
+    if (args.sample or args.per_scope) and args.out is None:
+        print("REFUS : --sample et --per-scope sont des ESSAIS, ils ne publient pas l'artefact "
               "officiel. Nommer une sortie avec --out.", file=sys.stderr)
         return 2
+    if args.sample and args.per_scope:
+        parser.error("--sample ou --per-scope, pas les deux")
     destination = args.out or ARTEFACT
 
     journal = journal_de(destination)
     try:
         report = run(timeout=args.timeout_seconds,
                      echantillon=args.sample,
-                     travailleurs=args.workers, journal=journal)
+                     travailleurs=args.workers, journal=journal, par_portee=args.per_scope)
     except CampagneIndeterminee as exc:
         #: L'ARTEFACT OFFICIEL N'EST PAS TOUCHÉ, ET SON FORMAT NON PLUS.
         #:

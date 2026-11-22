@@ -334,7 +334,7 @@ campagne() {
     git clone -q --shared /root/openinterests /root/campagnes/$nom
     find /root/campagnes/$nom -name __pycache__ -prune -exec rm -rf {} +
     mkdir -p /tmp/oi-campagne-$nom
-    cd /root/campagnes/$nom && TMPDIR=/tmp/oi-campagne-$nom $*" || issue=echec
+    cd /root/campagnes/$nom && ulimit -n 65536 && TMPDIR=/tmp/oi-campagne-$nom $*" || issue=echec
   arreter_battement
   # LES CAUSES S'AJOUTENT, ELLES NE S'ÉCRASENT PAS : un échec de campagne
   # recouvert par une panne d'infrastructure ferait chercher au mauvais

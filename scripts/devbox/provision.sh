@@ -34,6 +34,12 @@ uv python install 3.12
 [ -x /root/venv-campagne/bin/python ] || uv venv -q --python 3.12 /root/venv-campagne
 uv pip install -q --python /root/venv-campagne/bin/python pytest pyyaml
 
+# The simulated load's interpreter (`scripts/load/charge.py`): the pinned exchange SDK and the signing libraries it
+# needs, beside the test runner its scenes import — never the campaign's (2026-11-22: made by hand, then lost).
+[ -x /root/venv-charge/bin/python ] || uv venv -q --python 3.12 /root/venv-charge
+uv pip install -q --python /root/venv-charge/bin/python -r /root/openinterests/deploy/probe-requirements.txt \
+  pytest pyyaml anthropic 'pydantic>=2'
+
 # Ubuntu's `chromium` is a snap shim; Playwright's build, with its system
 # libraries, is a real binary. The version is the one CI pins.
 uv tool run --python 3.12 --from playwright==1.62.0 \
