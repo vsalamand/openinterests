@@ -1199,6 +1199,11 @@ class Trading:
             opened = (was["coin"], S.kept(own.opened(was["coin"]), was, f))
         if seq is None and was.get("over") and say == S.CANCELLED:
             say = was["over"]                           # a change filled meanwhile: its rest cancelled, the change not
+        if seq is None and was["kind"] == "entry" and say == S.NOT_FILLED and was["cloids"].get("entry") \
+                and self._rest_filled(own.account, was, was["cloids"]["entry"]) == "filled":
+            #: « NOT FILLED » READ FLAT, ITS ORDER FILLED ALL THE SAME — closed (its stop) before its outcome was read: said
+            #: as it happened, « Filled »; the trade in History from its fills (rule 7)
+            say = S.FILLED
         if seq is None and was.get("then"):
             #: « MODIFY ORDER »'S CANCEL ENDED (the decision of 2026-11-23): flat, its old order gone whole — its limit
             #: placed again at the new figures, an entry's sequence under the same press and reservation; filled in

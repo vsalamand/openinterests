@@ -45,6 +45,9 @@ LEVERAGE, PROTECT, ENTRY, UNPROTECT, CLOSE, REST = "leverage", "protect", "entry
 MAX_CLOSES = 3
 #: WHAT THE PAGE SAYS AT THE END (none when the position is open: the page shows it)
 NOT_PLACED, STOP_REFUSED, NOT_FILLED = "Not placed", "Stop not placed", "Not filled"
+#: AN ENTRY'S ORDER FILLED, ITS POSITION ALREADY GONE WHEN ITS OUTCOME WAS READ (review of 94ec11d4): what happened as far
+#: as it is known — the Orders tab's own word for that order (`web_decide.order_status`), never « Not filled »
+FILLED = "Filled"
 CLOSED, NOT_CLOSED = "Closed", "Not closed"
 CANCELLED, NOT_CANCELLED, NO_TARGET, STOP_SET = "Cancelled", "Not cancelled", "Target not placed", "Stop set"
 NOTHING = "Nothing to protect"
