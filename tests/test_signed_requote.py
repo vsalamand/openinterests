@@ -269,6 +269,24 @@ def test_a_new_price_at_the_entry_s_step_removes_its_protections_in_one_cancel_a
     assert f'data-go="place" data-quote="{new["id"]}">Place order</button>' in v["panel"]
 
 
+def test_a_price_past_the_limit_then_back_during_the_requote_still_asks_to_confirm_again(tmp_path, monkeypatch, sdk_types):
+    """Codex adversarial review of 53f47239 [medium]: the ask past the limit at the entry's check, then back to the figures
+    confirmed while the ticket is quoted again (`same_order`) — the gesture still ends on « New price - confirm again »,
+    the ticket of now kept to be confirmed, never the raw « above the confirmed limit »."""
+    s, q = _ready(tmp_path, monkeypatch)
+    s.tn.book.tick("AVAX", D("10.6"))                        # past the limit at the entry's check
+    preparation = s.desk._preparation
+
+    def back(coin):
+        s.tn.book.tick("AVAX", D("10.5"))                    # back while the ticket is quoted again
+        return preparation(coin)
+    monkeypatch.setattr(s.desk, "_preparation", back)
+    assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == WORDS
+    v = _as_b(s, s.desk.asset_view, "AVAX")
+    assert f'<div class="why">{WORDS}</div>' in v["panel"] and v["state"]["quote_full"]["id"] != q["id"]
+    assert f'data-go="place" data-quote="{v["state"]["quote_full"]["id"]}">Place order</button>' in v["panel"]
+
+
 def test_a_cancel_of_both_protections_refused_in_part_removes_the_rest_next(tmp_path, monkeypatch, sdk_types):
     """Framing 65's rule, kept (framing 66, revision 3: « Retrait en une annulation dont une partie échoue »): read back,
     what one cancel left is removed by the next — never an orphan protection."""

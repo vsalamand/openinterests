@@ -1580,12 +1580,13 @@ class Desk:
         THE BOOK PAST THE CONFIRMED LIMIT AT THE ENTRY'S OWN STEP, ITS PROTECTIONS PLACED (framing 66, revision 3: « la
         page dit « New price - confirm again » et redessine le ticket aux prix du moment »): refused all the same — the
         ticket quoted again on the book read now and shown for one press, as at the press (`entry_press`), and
-        `NEW_PRICE` said; no quote of now, its own reason."""
+        `NEW_PRICE` said — EVEN WHEN ITS FIGURES CAME BACK THE SAME MEANWHILE (Codex adversarial review of 53f47239:
+        past the limit at this check, back while quoted again, the raw « above the confirmed limit » was said): its
+        protections are being removed, the ticket of now is confirmed again; no quote of now, its own reason."""
         why, again, past = self._entry_check(coin, quote_id)
         if not past:
             return why
-        fresh, said = self._requote(coin, quote_id, why)
-        return said if fresh is None else why
+        return self._requote(coin, quote_id, why, always=True)[1]
 
     def _entry_check(self, coin, quote_id) -> "tuple[str, bool, bool]":
         """`entry_still`'s checks: `(why, again, past)` — `again` when a quote of now may be shown instead
@@ -1670,11 +1671,12 @@ class Desk:
         kept.pop(coin, None)
         return fresh, ""
 
-    def _requote(self, coin, quote_id, why) -> tuple:
+    def _requote(self, coin, quote_id, why, *, always: bool = False) -> tuple:
         """THE TICKET QUOTED AGAIN ON THE BOOK READ NOW (`_preparation`, its own rule and refusals), the figures `quote_id`
         named refused for `why`: the same order's figures (`same_order` — the one shown only timed out), `(its quote id,
         "")`; other figures, `(None, NEW_PRICE)` — kept as what the block shows (`_requoted`), the former struck, for
-        ONE press; no quote of now, `(None, the preparation's own reason)` — else `why`."""
+        ONE press — the same figures too when `always` (an entry's own step, `entry_still`); no quote of now, `(None,
+        the preparation's own reason)` — else `why`."""
         from openinterests.orders import manual
         kept = self._per_account("requoted")
         with self.lock():
@@ -1687,7 +1689,7 @@ class Desk:
             if fresh is None or st.get("why"):
                 kept.pop(coin, None)
                 return None, st.get("why") or why
-            if was is None or not same_order(was, fresh):
+            if always or was is None or not same_order(was, fresh):
                 kept[coin] = {"id": fresh["id"], "was": was}
                 return None, NEW_PRICE
         return fresh["id"], ""
