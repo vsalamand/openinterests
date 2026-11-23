@@ -423,7 +423,8 @@ def test_set_stop_on_a_position_without_one_by_the_stop_s_window(stack, browser)
 def test_a_limit_filled_in_part_then_cancel_the_rest_keeps_the_stop_and_the_position_s_target(stack, browser, width):
     """Trading plan, lot L3 (UX-B1 09), the case Testnet's bots do not let a scene show (BILAN §3): the limit filled in
     part — « Long · partly filled », its stop waiting for the entry's end, its Target for the full fill, « Cancel the
-    rest »; pressed: the rest cancelled, the position's Target placed, the attached one removed — the stop kept."""
+    rest »; pressed: the rest cancelled — its attached Target with it (H1) —, the position's Target placed — the stop
+    kept."""
     from decimal import Decimal as D
     p = _trading(stack, browser, width, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'"
@@ -441,7 +442,9 @@ def test_a_limit_filled_in_part_then_cancel_the_rest_keeps_the_stop_and_the_posi
     p.click('#oiprep [data-wz="cancel-rest"]')
     _said(p, "Cancelled", timeout=30000)
     _head(p, "Long")
-    assert [x["action"].get("grouping") or x["action"]["type"] for x in stack.hl.sent] == ["cancel", "positionTpsl", "cancel"]
+    #: THE ATTACHED TARGET GONE WITH ITS PARENT (H1, signed trials of 2026-11-16, cancel-keeps-protected-SUI: a parent
+    #: filled in part too; the double aligned in 00be4580) — nothing left to remove after the position's Target
+    assert [x["action"].get("grouping") or x["action"]["type"] for x in stack.hl.sent] == ["cancel", "positionTpsl"]
     assert sorted((v["tpsl"], v["pos"]) for v in stack.hl.resting.values()) == [("sl", True), ("tp", True)]
     assert stack.hl.position == D("2")
 
