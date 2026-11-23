@@ -55,19 +55,60 @@ VIEW_ROOM = 60
 #: changement de la réserve des sorties, de la ligne des entrées ni des contrôles de sécurité. » A background reader — the
 #: Markets pass, the editor (`candles.BACKGROUND`), a page's prices kept warm (`warming`) — waits once its read would
 #: leave under the entries' line less than this: its path's R0 (`relay.R0_EXACT` on Mainnet's, `R0_DISCOVERY` on
-#: Testnet's — any network unread, the larger) and its ticket's reads (VIEW_ROOM). A ticket's own reads are never held
-#: back for it
+#: Testnet's — any network unread, the larger) and its COLD TICKET'S READS (`ticket_bodies`). A ticket's own reads are
+#: never held back for it
+
+
+def ticket_bodies(net: "str | None", builder: bool) -> tuple:
+    """THE READS OF A COLD TICKET — its page's first view and its quote, nothing kept yet (Codex adversarial review of
+    5e6bc776: a cold builder's ticket on Testnet read 82 and more where VIEW_ROOM kept 60) —, as `(the desk's, its
+    trading's)`, each as many times as its reader reads it: the desk's market and book (`Desk._page_bodies`) and, on
+    Testnet, the network's listing — its own markets, and a builder's dexes (`Desk._traded_here`, `_Listing`, kept a
+    minute) —; its trading's markets of the dex (`Trading._meta_bodies`: a builder's numbered on `perpDexs`), the
+    network's builders' dexes (`Trading.perp_dexes`, its pause's path) and the account's free margin the quote is sized
+    on (`Trading.free`: its mode and balances — the view's own account reads are its browser's, never these). `net`
+    None: Testnet's, the larger. Measured against the real preparation: `tests/test_entry_precedence_ticket.py`."""
+    dex = {"dex": "builder"} if builder else {}
+    desk = [{"type": "metaAndAssetCtxs", **dex}, {"type": "l2Book", "coin": "x"}]
+    if net != "mainnet":
+        desk += ([{"type": "metaAndAssetCtxs"}, {"type": "perpDexs"}] if builder else [])
+    trading = [{"type": "meta", **dex}] + ([{"type": "perpDexs"}] if builder else []) + [
+        {"type": "perpDexs"}, {"type": "userAbstraction", "user": "x"}, {"type": "spotClearinghouseState", "user": "x"},
+        {"type": "clearinghouseState", "user": "x", **dex}]
+    return desk, trading
+
+
+def ticket_room(net: "str | None") -> int:
+    """A cold ticket's reads at their documented weights (`ticket_bodies`), its dearer market's — a builder's."""
+    return max(sum(weight(b) for side in ticket_bodies(net, builder) for b in side) for builder in (False, True))
+
+
+def _net() -> "str | None":
+    from openinterests.execution import network
+    try:
+        return network.current()
+    except Exception:                                       # noqa: BLE001 — unread: none, the larger room
+        return None
+
+
+def builder_room(net: "str | None") -> int:
+    """WHAT AN ENTRY ON A BUILDER'S MARKET READS BEYOND ITS R0 ON TESTNET'S DISCOVERY PATH (Codex adversarial review of
+    5e6bc776: its press priced 445 more on 379 left — 575 in all for R0_DISCOVERY's 509): its dex among the account's
+    (`State.dexes`), its state and its orders read at its press and at each of its two checks (`relay._check_bodies`,
+    `pause_reads`). Mainnet's exact path reads every dex's state at its press already: none."""
+    if net == "mainnet":
+        return 0
+    dex = [{"type": "clearinghouseState", "user": "x", "dex": "builder"},
+           {"type": "frontendOpenOrders", "user": "x", "dex": "builder"}]
+    return 3 * sum(weight(b) for b in dex)
 
 
 def entry_room() -> int:
-    """One entry's room under the entries' line: its path's R0 and its ticket's reads (VIEW_ROOM)."""
-    from openinterests.execution import network
+    """One entry's room under the entries' line: its path's R0, what a builder's market adds to it (`builder_room`) and
+    its cold ticket's reads (`ticket_room`)."""
     from openinterests.orders import relay
-    try:
-        net = network.current()
-    except Exception:                                       # noqa: BLE001 — unread: the larger room
-        net = None
-    return (relay.R0_EXACT if net == network.MAINNET else relay.R0_DISCOVERY) + VIEW_ROOM
+    net = _net()
+    return (relay.R0_EXACT if net == "mainnet" else relay.R0_DISCOVERY) + builder_room(net) + ticket_room(net)
 
 
 def background_line() -> int:
@@ -251,11 +292,12 @@ class Budget:
 
     @property
     def pages_warm(self):
-        """The same share as the pages' (`who` "pages", the same spends), VIEW_ROOM short: the reads kept warm stop there."""
+        """The same share as the pages' (`who` "pages", the same spends), VIEW_ROOM short — AND A COLD TICKET'S READS
+        (`ticket_room`), the more: the reads kept warm stop there, a ticket's are never left without its room."""
         if getattr(self, "_pages_warm", None) is None:
             from openinterests.market.candles import SharedPacer
             self._pages_warm = SharedPacer(self.folder, "pages", clock=self.clock, sleep=self.sleep,
-                                           share=PAGES - VIEW_ROOM)
+                                           share=PAGES - max(VIEW_ROOM, ticket_room(_net())))
         return self._pages_warm
 
     @property

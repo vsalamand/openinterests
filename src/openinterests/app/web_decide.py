@@ -959,7 +959,23 @@ class Desk:
             uni = self.service._testnet_info({"type": "metaAndAssetCtxs"})[0]["universe"]
         except Exception:                                   # noqa: BLE001 — unread: unknown, never « not traded »
             return None
-        return _Listing((a["name"] for a in uni if not a.get("isDelisted")), self.service._testnet_info)
+        return _Listing((a["name"] for a in uni if not a.get("isDelisted")), self._listing_info)
+
+    #: THE NETWORK'S BUILDERS' DEXES (`perpDexs`, 20), KEPT A MINUTE FOR EVERY LISTING (Codex adversarial review of
+    #: 5e6bc776: a cold ticket on a builder's market read them four times, one `_Listing` each — 80 of its 162)
+    PERP_DEXES_KEPT_S = 60
+    #: ONE READ OF THEM AT A TIME (a page's first reads asked together, `_prime`)
+    _PERP_DEXES_LOCK = threading.Lock()
+
+    def _listing_info(self, body):
+        """`_Listing`'s reads: the builders' dexes kept PERP_DEXES_KEPT_S, the rest as the service reads them."""
+        if body != {"type": "perpDexs"}:
+            return self.service._testnet_info(body)
+        with self._PERP_DEXES_LOCK:
+            kept = self.__dict__.get("_perp_dexes")
+            if kept is None or self.clock() - kept[0] > self.PERP_DEXES_KEPT_S:
+                kept = self.__dict__["_perp_dexes"] = (self.clock(), self.service._testnet_info(body))
+            return kept[1]
 
     def _circuit(self, coin):
         """What an order on `coin` is written with now — the trader's account, the contract's size decimals — or why

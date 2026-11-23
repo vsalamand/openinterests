@@ -122,14 +122,21 @@ def test_the_background_deferred_goes_on_once_the_room_is_back_nothing_lost(s, m
     _meanwhile(s, bg)
     assert run(s, "enter", gid="c" * 32)[1] == {"done": True, "say": None}
     assert sum(bg.deferred[k] for k in ("markets-facts", "strategy-editor", "warm")) > 0      # some waited
-    before, owed = dict(bg.done), {k: bg.owed[k] for k in ("markets-facts", "strategy-editor", "warm")}
+    #: THE MARKETS PASS AND THE EDITOR: their reads owed made later, none lost — at the pace one entry's room leaves them
+    #: (on Testnet 79 a minute: R0 509, a builder's market 66, a cold ticket 146 — `budget.entry_room`). A PAGE'S PRICES
+    #: KEPT WARM: within a share that leaves a cold ticket its room (`Budget.pages_warm`) — the page reads them on its
+    #: next view otherwise
+    readers = ("markets-facts", "strategy-editor")
+    before, owed = dict(bg.done), {k: bg.owed[k] for k in readers}
     assert sum(owed.values()) > 0                           # owed when the entry ended
-    for _ in range(360):
+    end = s.clock_()
+    for _ in range(2400):
         bg.tick(0.5, asking=False)
-    #: READ LATER, NONE LOST: each background reader's reads owed all made since
-    assert all(bg.done[k] - before[k] == owed[k] for k in owed) and not any(bg.owed.values()), (owed, bg.done, before)
-    #: AND IT KEEPS ROOM FOR ONE ENTRY UNDER THE LINE, WHATEVER IT ASKS
-    assert window(s) <= B.MINUTE - B.RESERVE - _r0(s)
+        #: ONE ENTRY'S ROOM KEPT UNDER THE LINE, WHATEVER IT ASKS — once the entry's own reads left the minute
+        assert s.clock_() <= end + 60 or window(s) <= B.background_line()
+        if not any(bg.owed[k] for k in readers):
+            break
+    assert all(bg.done[k] - before[k] == owed[k] for k in owed) and not any(bg.owed[k] for k in readers), (owed, bg.done)
 
 
 def test_the_exits_keep_their_reserve_under_the_same_load(s, monkeypatch):

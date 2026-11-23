@@ -101,13 +101,26 @@ OVER = "over"
 #: THE BACKGROUND READERS OF THE MACHINE'S MINUTE (framing 66, « Décision du 2026-11-23, 18h »): the Markets pass
 #: (`scripts/machine/markets_facts.py`) and the strategy editor (`scripts/machine/strategy_editor.py`) — with a page's
 #: prices kept warm (`orders.budget.warming`), they wait while their read would leave under the entries' line less than
-#: one entry's room (`orders.budget.background_line`)
+#: one entry's room (`_background_line`)
 BACKGROUND = frozenset(("markets-facts", "strategy-editor"))
 
 
+#: THE ENTRIES' LINE (`orders.budget`: MINUTE - RESERVE) AND ONE ENTRY'S ROOM UNDER IT BY NETWORK — its path's R0, a
+#: builder's market's reads beyond it, its cold ticket's (`orders.budget.entry_room`, priced on the bodies they read) —,
+#: written here because nothing of the Markets pass's or the editor's imports the signed trading
+#: (`tests/test_orders_actions.py`, WIRED); equal by test (`tests/test_entry_precedence_ticket.py`). A network unread:
+#: Testnet's, the larger
+ENTRIES_LINE, ENTRY_ROOM = 800, {"mainnet": 436, "testnet": 721}
+
+
 def _background_line() -> int:
-    from openinterests.orders import budget
-    return budget.background_line()
+    """What a background reader may fill the minute to: the entries' line less one entry's room on its network."""
+    from openinterests.execution import network
+    try:
+        net = network.current()
+    except Exception:                                       # noqa: BLE001 — unread: the larger room
+        net = None
+    return ENTRIES_LINE - ENTRY_ROOM.get(net, max(ENTRY_ROOM.values()))
 
 
 def _pending(spends, but=None) -> int:
