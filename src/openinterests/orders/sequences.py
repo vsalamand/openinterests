@@ -447,7 +447,10 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         ok = not f["position"] or protects(seq, f) and f.get("continuous", True)
         if (c["entry"] in ours or accepted) and ok:
             return None, None if c["target"] in ours or (got and got[1]["outcome"] == ACCEPTED) else NO_TARGET
-        return _undo(dict(seq, placed=sorted(set(seq["placed"]) | ({c["target"]} & ours))), NOT_PLACED)
+        #: ITS REST ON THE BOOK REMOVED TOO, FIRST (contract R7; the framing's « Entrée limite défaite quand la position ne
+        #: se prouve pas la sienne »: undone with its rest left, an order rested without a stop) — its attached Target with
+        #: it; what filled keeps the stop that covers it (`covers`)
+        return _undo(dict(seq, placed=sorted(set(seq["placed"]) | ({c["entry"], c["target"]} & ours))), NOT_PLACED)
     if step == ENTRY:
         #: THE POSITION DECIDES, read after the answer (or past the expiry): open BY ITS ORDER — its answer accepted, else
         #: its order filled (`f["ours"]`) —, it is protected — placed; a position opened elsewhere is not its own, NOR ONE

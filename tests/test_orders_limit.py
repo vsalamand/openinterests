@@ -298,3 +298,22 @@ def test_a_stop_attached_to_a_limit_filled_in_part_elsewhere_protects_nothing(s)
     assert run(s, "stop", price="9") == (200, {"done": True, "say": "Stop set"}) and s.paused(A) == ""
     s.hl_.resting = {8: s.hl_.resting[8]}                   # no entry resting: an ordinary stop protects
     assert s.paused(A) == ""
+
+
+def test_a_limit_undone_when_its_position_is_not_proven_its_own_never_leaves_its_rest_without_a_stop(s):
+    """THE FRAMING'S ROW (« Entrée limite défaite quand la position ne se prouve pas la sienne », contract R7): a limit
+    accepted and filled in part at once — that fill not named by its order, the position not proven the limit's own
+    (`relay._continuous`) —: undone, never left with its rest on the book; the rest cancelled with its attached
+    Target, what filled keeping the stop that covers it (`sequences.covers`); « Not placed »."""
+    exchange = s.hl_.exchange
+
+    def filling(payload):
+        got = exchange(payload)
+        if payload["action"].get("grouping") == "normalTpsl":
+            s.hl_.fill_rest(D("0.5"))                           # recorded without its order's cloid
+        return got
+    s.hl_.exchange = filling
+    assert run(s, "enter") == (200, {"done": True, "say": "Not placed"})
+    assert not [v for v in s.hl_.resting.values() if "orig" in v]           # no rest on the book
+    assert s.hl_.position == D("0.5") and [(v["tpsl"], v["pos"]) for v in s.hl_.resting.values()] == [("sl", True)]
+    assert own(s).opened("AVAX") is None and own(s).sequence() is None
