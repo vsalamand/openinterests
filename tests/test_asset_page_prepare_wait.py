@@ -37,6 +37,10 @@ class Waiting(Served):
         self.at.append((self.kind(r.request.url), time.monotonic()))
         if self.kind(r.request.url) == "prepare":
             self.asked.append("prepare")
+            if self.then == "drawn":                        # drawn around a read refused, its wait said
+                body = dict(self.api["/api/asset/view"], ok=True, wait=1)
+                body.pop("ideas", None)
+                return r.fulfill(status=200, body=json.dumps(body), content_type="application/json")
             if self.then and self.asked.count("prepare") > 1:
                 if self.then == "lost":
                     return r.abort()
@@ -109,3 +113,22 @@ def test_a_later_change_failing_while_its_view_is_asked_never_gives_back_the_for
     s.release("view", "ideas")
     p.wait_for_function("(() => { const b = document.querySelector('#oiprep .go'); return b && !b.disabled; })()",
                         timeout=8000)
+
+
+def test_a_ticket_drawn_around_a_read_refused_asks_its_view_again_after_its_wait(tmp_path, sdk_types, browser):
+    """A change answered with its ticket drawn around a read the desk refused (« could not be read », its `wait`): the
+    page draws it and asks its view again after the wait — before, nothing was asked again."""
+    s = Waiting(browser, states(tmp_path)["asset-prepared"], 1280)
+    s.then = "drawn"
+    p = s.p
+    p.wait_for_function(f"!({WAITING})", timeout=8000)
+    p.wait_for_timeout(300)
+    p.click('[data-set="kind"][data-v="market"]')
+    asked = None
+    for _ in range(40):
+        p.wait_for_timeout(100)
+        kinds = [k for k, _t in s.at]
+        if "prepare" in kinds and any(k in ("view", "ideas") for k in kinds[kinds.index("prepare") + 1:]):
+            asked = [t for k, t in s.at if k in ("view", "ideas")][-1] - [t for k, t in s.at if k == "prepare"][0]
+            break
+    assert asked is not None and 0.8 < asked < 3.0, s.at

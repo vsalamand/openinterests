@@ -148,30 +148,26 @@ def _watched(s) -> list:
 
 def _view(s):
     """The page's view loop (`ui.oiOwnRead`): the reads the server names made by the browser at Hyperliquid, given
-    back — a read refused anywhere in it (`budget.yields`), refused as the web service refuses it (`web_decide._view`:
-    503 and the wait)."""
+    back — drawn around a read refused anywhere in it (`budget.yields`), its wait said as the web service says it
+    (`web_decide._view`)."""
     from tests.test_orders_desk import _as_b
     reads = []
     for _ in range(5):
         with B.background(), B.yields() as yielded:
             out = _as_b(s, s.desk.shown_view, s.coin, reads=reads)
         if "reads" not in out:
-            if yielded[0]:
-                raise B.Yielded(yielded[0])
-            return out
+            return dict(out, wait=yielded[0]) if yielded[0] else out
         reads = reads + [[b, s.hl.info(b)] for b in out["reads"]]
     raise AssertionError("never drawn")
 
 
 def _prepare(s, changes) -> dict:
     """A change of the ticket, as its page sends it: a page's reads (`PAGE_ROUTES`) — a read refused anywhere in it
-    (`budget.yields`), refused as the web service refuses it (`web_decide._pressed`: the change kept, the wait)."""
+    (`budget.yields`) said with its wait as the web service says it (`web_decide._pressed`)."""
     from tests.test_orders_desk import _as_b
     with B.background(), B.yields() as yielded:
         out = _as_b(s, s.desk.prepare, s.coin, changes)
-    if yielded[0] and out.get("ok"):
-        raise B.Yielded(yielded[0])
-    return out
+    return dict(out, wait=yielded[0]) if yielded[0] and out.get("ok") else out
 
 
 def _cold_ticket(s) -> dict:
@@ -317,24 +313,19 @@ def test_the_first_entry_s_journey_with_the_background_and_the_visitors_at_their
 def test_testnet_a_builder_s_cold_ticket_drawn_in_two_answers_at_most_then_its_entry_placed(tmp_path, monkeypatch,
                                                                                             sdk_types):
     """Testnet, a builder's market (its cold ticket 146, past the signed sessions' 110 beside the visitors' 40): its
-    first answer refused — never drawn around its read as « could not be read », its button unusable with nothing asked
-    again —, the page's view asked after the wait drawn with its prices and its button (the reads made kept); then its
-    entry admitted at once and placed, the compartments full."""
+    first answer drawn around a read refused — « could not be read », no quote — WITH ITS WAIT (before: nothing asked
+    again, its button unusable until the next change); the page's view asked after it drawn with its prices and its
+    button (the reads made kept); then its entry admitted at once and placed, the compartments full."""
     s = _signed_scene(tmp_path, monkeypatch, "testnet", "builder")
     _open(s)
     _background_full(s)
     _visitors_full(s)
     made = _watched(s)
-    answers, out = 1, None
-    try:
-        _view(s)
-        out = _prepare(s, {"kind": "market", "stop": "10", "target": "12"})
-    except B.Yielded as refused:
-        answers += 1
-        s.tn.sc.t += refused.seconds
-        out = dict(_view(s), ok=True)
-    assert answers == 2 and made
-    quote = _usable(out)
+    _view(s)
+    first = _prepare(s, {"kind": "market", "stop": "10", "target": "12"})
+    assert first["ok"] and first["wait"] > 0 and "quote" not in first["state"]["figures"] and made
+    s.tn.sc.t += first["wait"]
+    quote = _usable(dict(_view(s), ok=True))                # the second answer
     got, _answers = _press(s, quote)
     assert got == {"done": True, "say": None} and s.waited == [] and s.hl.position > 0
 

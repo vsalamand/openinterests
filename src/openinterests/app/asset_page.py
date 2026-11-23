@@ -1742,6 +1742,11 @@ var WAIT=0,RETRY=null,HELDW=false;
 //: adversarial review of 6ff22e7f: a later change refused, or its request failed, gave back the former quote's button);
 //: still held, its view asked again (the one asked before the change outnumbered by it, never drawn)
 function unheld(fresh){if(fresh)HELDW=false;if(!HELDW)hold(false);else waited(1);}
+//: A VIEW OR A TICKET DRAWN AROUND A READ THE DESK REFUSED FOR WANT OF THE PAGES' SHARE (its answer's `wait`; framing 67:
+//: « could not be read », nothing asked again): its view asked again then — one timer, never holding another read
+var AGAIN=null;
+function again_in(s){if(typeof s!=="number")return;if(AGAIN)clearTimeout(AGAIN);
+  AGAIN=setTimeout(function(){AGAIN=null;view();},1000*Math.min(60,Math.max(1,s)));}
 function waited(s){WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,s)));
   if(!RETRY)RETRY=setTimeout(function tick(){var left=WAIT-Date.now();if(left>0){RETRY=setTimeout(tick,left);return;}
     RETRY=null;WAIT=0;view();},WAIT-Date.now());}
@@ -1772,7 +1777,7 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
       waited(j.wait);});
     if(!r.ok)throw r.status;
     return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
-      if(HELDW){HELDW=false;hold(false);}live(j);drawn();
+      if(HELDW){HELDW=false;hold(false);}again_in(j.wait);live(j);drawn();
       if(one){filled();view();}}});})
   .catch(function(){if(!FILLED||!IDEAS)again();else if((DRAWN||STALE)&&my===gen)setTimeout(view,later_ms());});}
 function after(){if(later){later=false;view();}}
@@ -1889,7 +1894,8 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
     //: quote's « Place order » pressed meanwhile spent an entry's reads on a ticket no longer shown); a change goes on
     if(!j.panel&&typeof j.wait==="number"&&/^Busy/.test(j.say||"")){ds.forEach(function(d){try{d();}catch(e){}});
       HELDW=true;waited(j.wait);return after();}
-    ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);LV={};warm();unheld(latest&&!!j.panel);after();})
+    ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);LV={};warm();unheld(latest&&!!j.panel);
+    if(latest)again_in(j.wait);after();})
   .catch(function(){inflight=false;pending={};dones=[];unheld(false);tell("Not saved");later=false;view();});}
 function choose(btn){var v=btn.dataset.v;
   //: A SHORT'S ORDER TYPE RED AT ONCE, never green until the desk answers (independent review of #1223)

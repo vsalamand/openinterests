@@ -1237,12 +1237,7 @@ class Desk:
             book, szd, top, free = got
             q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=fiche["limit_px"], free=free,
                                    max_leverage=top, sealed_qty=fiche.get("quantity"), prepared=fiche.get("tif"))
-        except Exception as exc:                            # noqa: BLE001 — no quote, nothing kept, nothing sent
-            #: NOT READ FOR WANT OF THE PAGES' SHARE (`budget.Yielded`; framing 67, « États »: a cold ticket on a
-            #: builder's market of Testnet drawn without its quote, its button unusable until the next change): raised
-            #: to the request — its page keeps what it shows and asks again after the wait said
-            if getattr(exc, "keep_shown", False):
-                raise
+        except Exception:                                   # noqa: BLE001 — no quote, nothing kept, nothing sent
             return None, unread
         if q is None:
             return None, why or unread
@@ -4300,11 +4295,11 @@ def _handler(desk: Desk):
                         with budget.yields() as yielded:
                             out = desk.shown_view(coin, reads=reads, held="held" in q, **kept)
                         clock.add("view", start)
-                        #: A READ OF ITS VIEW REFUSED AND DRAWN AROUND BY ITS READER (framing 67, « États »: a cold
-                        #: ticket's market read, « could not be read », nothing asked again): as refused — its page keeps
-                        #: what it shows and asks again after the wait; a round naming its browser's reads goes on
+                        #: DRAWN AROUND A READ REFUSED FOR WANT OF THE PAGES' SHARE (framing 67, « États »: a cold
+                        #: ticket's market read, « could not be read », nothing asked again): the view as drawn, and the
+                        #: wait — its page asks it again then; a round naming its browser's reads goes on
                         if yielded[0] and "reads" not in out:
-                            raise budget.Yielded(yielded[0])
+                            out = dict(out, wait=yielded[0])
                 log.info("asset view timing %s %s | laps %s", coin, clock.line(),
                          " ".join(f"{k}={v:.0f}" for k, v in lap.items()))
                 return self._send(200, out)
@@ -4387,10 +4382,10 @@ def _handler(desk: Desk):
                 try:
                     with desk.lock(), budget.yields() as yielded:
                         out = desk.prepare(body.get("coin"), body.get("changes"))
-                    if not (yielded[0] and out.get("ok")):
-                        return self._send(200, out)
-                    #: A READ OF ITS TICKET REFUSED AND DRAWN AROUND BY ITS READER (« could not be read »): as refused
-                    raise budget.Yielded(yielded[0])
+                    #: DRAWN AROUND A READ REFUSED FOR WANT OF THE PAGES' SHARE (framing 67, « États »: a cold ticket on a
+                    #: builder's market of Testnet without its quote, « could not be read », nothing asked again): the
+                    #: ticket as drawn, and the wait — its page asks its view again then
+                    return self._send(200, dict(out, wait=yielded[0]) if yielded[0] and out.get("ok") else out)
                 except budget.Yielded as busy:
                     #: ITS TICKET NOT READ, THE PAGES' SHARE SPENT, THE CHANGE KEPT (framing 67, « États »: « ok » alone
                     #: left the button unusable until the next change): the page asks its view, which draws the ticket —
