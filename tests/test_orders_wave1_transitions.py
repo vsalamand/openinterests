@@ -1,0 +1,231 @@
+"""THE SENSITIVE TRANSITIONS OF THE TESTNET SESSION OF 2026-11-23'S DEFECT FAMILIES, EACH WITH ITS EXPECTED RESULT AS
+THE CONTRACT STATES IT, AND THE TESTS THAT HOLD IT. Not an engine over every combination (the owner, 2026-11-23: an
+oracle that contradicted the contract — the account held while an outcome is uncertain, a position's stop kept on
+purpose — would degrade safety): the rows of wave 1, the contract's own words, the tests over the existing double.
+
+Sources, at adb8f032: the beta Mainnet mandate (`docs/machine/BETA-MAINNET-MANDATE.md`, « M »), the code's own
+contract (`src/openinterests/orders/sequences.py` « S », `relay.py` « R »), the decision of 2026-11-23 on « Modify
+order » (« Cancel », then the limit placed again — the mandate's §6.4 batchModify ordering rule is superseded by it).
+
+| # | Transition | Expected (the contract) | Source | Tests |
+|---|---|---|---|---|
+| 1 | « Modify order » of a limit stopped at any step — refused by Hyperliquid, by our budget, by the pause; interrupted; a step past its expiry | The old order WHOLE, or NO order of the change; never a protection sized for another order; said: « Order updated » only once the new order rests, « Order not updated » with the old one whole, « Cancelled — not placed again · <why> » with none; the account free once it ended | S module docstring l. 19–24 (« stopped anywhere, the old order whole or no order of the change »); M §6.4 « "Order updated" ne s'affiche que lorsque tout est relu au plan demandé »; M §6.2 « L'entrée refusée … après des protections acceptées : elles sont retirées dans la même séquence » | test_orders_manage: test_modify_order_interrupted_after_any_step_leaves_the_old_order_or_none_never_a_mismatch[x9], test_a_placement_refused_after_its_cancel_landed_leaves_no_order_and_says_it[x2], test_an_interrupted_placement_says_its_old_order_is_gone; test_orders_entry_reservation: test_a_change_refused_past_its_reservation_ends_and_is_said[x4], test_no_wait_under_a_changes_draw[x2]; HERE: test_row1_a_limit_change_stopped_at_any_step_leaves_the_old_order_whole_or_none (step × event) |
+| 2 | The limit filled in part before or while its change cancels it | Never placed again; the rest cancelled as « Cancel » does — the position's stop kept, the position's Target placed —; « Cancelled — not placed again · Filled in part » | M §6.4, « Annuler un ordre » (« Rempli en partie : annuler le reste — le stop de position reste et couvre la part tenue — puis poser la prise de profit de la position ») and « Remplissage pendant une modification » (« le reste de l'entrée est annulé »); R `_put` l. 1181–1205 | test_orders_manage: test_a_limit_filled_in_part_before_its_cancel_is_never_placed_again, test_a_limit_filled_then_stopped_out_during_its_cancel_is_never_placed_again[x2]; HERE: test_row2_a_limit_filled_between_its_cancel_s_fetch_and_relay_is_never_placed_again |
+| 3 | The stop changed elsewhere between an entry's protections and its entry — at the entry's fetch, at its relay; the entry landed (the page posted it) or not | Not landed: nothing placed, what was placed removed, « Stop changed - confirm again » (Modify's placement: « Cancelled — not placed again · … »). Landed: what Hyperliquid holds — recorded, said placed, cancellable | M §6.4, « Contrôles … rejoués au relais … une action devenue inadmissible n'est pas relayée … si ses chiffres ont changé, une nouvelle confirmation est demandée »; M §6.2 (protections removed); M §6.5 « Lu chez Hyperliquid, jamais déduit »; R `_entry_refusal` l. 2326–2336, `_decide` l. 1778–1788 | test_orders_manage: test_an_entry_whose_stop_was_modified_elsewhere_after_its_protect_step_is_never_placed[limit, market], test_modify_order_s_placement_whose_stop_was_modified_elsewhere_is_never_placed, test_a_stop_changed_between_the_entry_s_fetch_and_its_relay_is_undone_and_said[x3], test_an_entry_posted_by_its_page_after_its_stop_changed_is_recorded_and_said_placed[limit, modify]; HERE: test_row3_a_market_entry_posted_by_its_page_after_its_stop_changed_is_recorded_and_said_placed |
+| 4 | A gesture pressed during a live change; while one of its steps' outcome is uncertain; right after a refused one; « Close » during it | Another press: « One order at a time » while the change lives; HELD while an outcome is uncertain, until it is read (expected, never a failure); free once it ended — a refused change ends at once. « Close » always offered: it takes over, cancels the rest first and ends flat | M §6.6 (« une issue incertaine bloque le marché jusqu'à la relecture … jamais par le temps »; « Les sorties et les protections restent toujours possibles »); M §6.4 (« "Close" reste toujours disponible »; Fermer: « annuler d'abord le reste d'une entrée »); R `_step` l. 1660–1672, the « One order at a time » branch; R `_ended_on_busy` l. 1899 | test_orders_manage: test_cancel_during_a_live_change_is_one_order_at_a_time, test_cancel_right_after_a_change_refused_answers_at_once, test_one_gesture_at_a_time_and_none_on_a_market_without_its_order; HERE: test_row4_a_gesture_while_a_change_s_outcome_is_uncertain_is_held_then_free, test_row4_close_during_a_change_takes_over_and_ends_flat_with_no_order |
+| 5 | « Move stop » read back when its cloid answers the order it replaced | « Stop updated » — the stop found among the open orders by its cloid, never « Stop not updated » for a stop moved | M §6.4 « Après une modification, l'ordre porte un nouvel identifiant chez Hyperliquid : c'est lui qui est suivi »; R `_relay_step` l. 2426 (« A STOP MOVED READ BACK BY ITS CLOID ») | test_orders_exit_confirmed: test_a_stop_moved_is_said_updated_when_its_cloid_answers_the_order_it_replaced, test_a_stop_moved_twice_is_found_by_its_cloid_even_when_it_answers_the_order_it_replaced |
+| 6 | The relay's read-back against the page's own reads, and against a gesture's checks | A view: the read-back fills only what the page did not give, within KEPT_MS, never across another send. A gesture: always its own fresh reads — never the read-back, never the page's | M §4.3 (« Le serveur ne lit un compte que pour contrôler un geste, sur une lecture fraîche »); R `reading` l. 498, `given` l. 566 (« never for a gesture ») | test_orders_relay: test_a_read_back_serves_every_round_of_its_view, test_a_read_back_never_overrides_what_the_page_gave, test_a_read_back_is_gone_after_kept_ms_and_after_a_send[x2], test_a_gesture_within_the_read_back_s_kept_ms_reads_its_checks_anew; test_orders_speed: test_the_view_after_a_gesture_is_drawn_from_its_last_read_back_a_moment_only |
+
+Pruned, row 1: our budget refuses only an entry's reads and sends (`orders.budget`: an exit's never) — at the change's
+cancel steps (0, 1) it cannot refuse; the pause stops entries only — before a cancel step it acts at the placement, which
+the row's expected result covers whatever the step."""
+from __future__ import annotations
+
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.orders import budget as B, relay as RL, sequences as SQ
+from tests.test_orders_manage import (NOT_AGAIN, _handed_over, _stop_moved_elsewhere, go, placed, play,  # noqa: F401
+                                      resting, s)
+from tests.test_orders_relay import call, fetch, sign, t  # noqa: F401 — the fixture
+from tests.test_orders_sequences import Desk, own
+
+OLD = ("10.2", "1.5", "10", "1.5")                          # the limit placed: price, size, its stop, its Target's size
+CHANGE = {"key": "stop", "price": "9.9"}                    # its stop moved away: the limit at 10.2 for 1, stop 9.9
+NEW = ("10.2", "1", "9.9", "1")
+GID = "d" * 32
+
+
+def _order(s):
+    """`(limit price, its size, the stop's trigger, the attached Target's size)` as Hyperliquid holds them, or None."""
+    lim = next((v for v in s.hl_.resting.values() if "orig" in v), None)
+    if lim is None:
+        return None
+    stops, tps = resting(s, "sl"), [v for v in resting(s, "tp") if not v.get("pos")]
+    return lim["px"], lim["sz"], stops[0]["px"] if stops else None, tps[0]["sz"] if tps else None
+
+
+def _busy_when(s):
+    """Our budget refusing an entry's reads and sends while `s.busy_` is set (never an exit's, never a read-back's)."""
+    spend = s.budget.spend
+
+    def refusing(w, urgent=False):
+        if getattr(s, "busy_", False) and not urgent and (B.entering() or B.drawing()) and not B._BACKS.get():
+            raise B.Busy(5)
+        return spend(w, urgent=urgent)
+    s.budget.spend = refusing
+
+
+def _drive(s, gesture, body, hook, gid=GID):
+    """The page's loop (`oiWallet.run`) to the gesture's end — `hook(k, phase)` before each prepare, fetch and relay of
+    the k-th step relayed; waits passed on the clock. `(status, the last answer)`."""
+    k, x = 0, None
+    for _ in range(40):
+        if x is None:
+            hook(k, "prepare")
+            status, x, _h = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": gesture, "gid": gid, **body})
+            if status != 200 or x.get("done"):
+                return status, x
+            if x.get("wait"):
+                s.clock_.t += x["wait"] / 1000 + 0.001
+                x = None
+                continue
+        hook(k, "fetch")
+        if fetch(s, x["id"])[0] != 200:
+            x = None
+            s.clock_.t += 0.5
+            continue
+        hook(k, "relay")
+        status, r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
+        hook(k, "after")
+        k += 1
+        if status != 200:
+            x, s.clock_.t = None, s.clock_.t + 1
+            continue
+        if r.get("done"):
+            return status, r
+        if r.get("wait"):
+            s.clock_.t += r["wait"] / 1000 + 0.001
+        x = r if r.get("id") else None
+    raise AssertionError("no end")
+
+
+def _event(s, name, at):
+    """The hook doing `name` at the step `at`."""
+    def hook(k, phase):
+        if phase == "after":
+            s.hl_.refuse, s.hl_.lose, s.busy_ = False, set(), False
+        if k != at:
+            return
+        if name == "refused by Hyperliquid" and phase == "relay":
+            s.hl_.refuse = True
+        elif name == "answer lost" and phase == "relay":
+            s.hl_.lose = {"cancel", "order", "batchModify"}  # applied, its answer and its status unread
+        elif name == "refused by our budget" and phase == "relay":
+            s.busy_ = True
+        elif name == "the pause" and phase == "fetch":
+            s.paused = lambda account: RL.PAUSED
+        elif name == "past its expiry" and phase == "relay":
+            s.clock_.t += 30
+    return hook
+
+
+ROW1 = [(k, e) for k in range(4) for e in ("refused by Hyperliquid", "answer lost", "refused by our budget",
+                                            "the pause", "past its expiry")
+        if not (e == "refused by our budget" and k < 2)]
+
+
+@pytest.mark.parametrize("at,event", ROW1, ids=[f"step{k}-{e.replace(' ', '_')}" for k, e in ROW1])
+def test_row1_a_limit_change_stopped_at_any_step_leaves_the_old_order_whole_or_none(s, at, event):
+    """ROW 1: « Modify order » (its stop moved away) — its steps the limit's rest cancelled (0), its stop removed (1), the
+    new stop placed (2), the new limit with its Target (3) —, one transition at one step: ended, the old order whole
+    with « Order not updated », or none of the change with « Cancelled — not placed again · … », or the new order whole
+    with « Order updated »; the account free at once."""
+    placed(s)
+    _busy_when(s)
+    status, r = _drive(s, "modify", CHANGE, _event(s, event, at))
+    said = r.get("say")
+    got = _order(s)
+    assert status == 200 and r.get("done"), r
+    if said == "Order updated":
+        assert got == NEW, (said, got)
+    elif said == SQ.MOVED["order"][1]:
+        assert got == OLD, (said, got)
+    else:
+        assert said.startswith(NOT_AGAIN) and got is None, (said, got)
+        assert not [v for v in s.hl_.resting.values() if not v.get("pos") or v.get("tpsl") == "tp"], s.hl_.resting
+    assert own(s).sequence() is None
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "7" * 32})[1] != {"say": RL.ONE_AT_A_TIME}
+
+
+def test_row2_a_limit_filled_between_its_cancel_s_fetch_and_relay_is_never_placed_again(s):
+    """ROW 2, the transition no other test drives: the limit filled in part after its cancel was given to sign, before its
+    relay — the rest cancelled, never placed again, the position's stop kept and its Target placed."""
+    placed(s)
+
+    def hook(k, phase):
+        if (k, phase) == (0, "relay"):
+            s.hl_.fill_rest(D("0.4"))
+    status, r = _drive(s, "modify", CHANGE, hook)
+    assert (status, r) == (200, {"done": True, "say": NOT_AGAIN + "Filled in part"}), r
+    assert s.hl_.position == D("0.4") and _order(s) is None
+    assert sorted((v["tpsl"], v["pos"]) for v in s.hl_.resting.values()) == [("sl", True), ("tp", True)]
+
+
+def test_row3_a_market_entry_posted_by_its_page_after_its_stop_changed_is_recorded_and_said_placed(s):
+    """ROW 3, the market entry's landed variant: refused at its relay (its stop changed), posted by the page all the
+    same and filled — what Hyperliquid holds: the position recorded, said placed (None), « Close » closing it."""
+    s.desk = Desk()
+    gid = "e" * 32
+    for _ in range(6):
+        x = getattr(s, "pending_", {}).get(gid)
+        if x and x["step"] == "entry":
+            break
+        go(s, "enter", gid=gid, quote="q1")
+    x = s.pending_.pop(gid)
+    status, given, _h = fetch(s, x["id"])
+    assert status == 200
+    _stop_moved_elsewhere(s)
+    s.hl_._apply(given["action"])                           # the page posts its signature itself
+    call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
+    assert play(s, "enter", gid=gid, quote="q1") == (200, {"done": True, "say": None})
+    assert s.hl_.position == D("1.5") and own(s).opened("AVAX") is not None
+    assert play(s, "close", gid="7" * 32) == (200, {"done": True, "say": "Closed"}) and s.hl_.position == 0
+
+
+HELD = ("One order at a time", "a wait", "the step's noop settlement")
+
+
+def _held(answer) -> "str | None":
+    """How another press was held by a change still under way — « One order at a time », a wait, or the noop that settles
+    an exit step's unknown outcome, offered to whoever asks (P2, `relay._settle_offer`: it engages nothing) —; None when
+    it was given a step of its own gesture, or anything else."""
+    status, out = answer
+    if (status, out) == (409, {"say": RL.ONE_AT_A_TIME}):
+        return HELD[0]
+    if status == 200 and "wait" in out and "id" not in out:
+        return HELD[1]
+    if status == 200 and out.get("step") == RL.SETTLE:
+        return HELD[2]
+    return None
+
+
+@pytest.mark.parametrize("at", range(4))
+def test_row4_a_gesture_while_a_change_s_outcome_is_uncertain_is_held_then_free(s, at):
+    """ROW 4: a step of the change applied at Hyperliquid, its answer lost and its orders' status unread — while the
+    change lives, another press is held (`HELD`) — never given a step of its own; once the outcome is read (by the
+    orders' cloids at once when they can be read, else past the step's expiry), the change ends as row 1 says; the
+    account free after."""
+    placed(s)
+    held = []
+
+    def hook(k, phase):
+        if phase == "after":
+            s.hl_.lose = set()
+            if k == at:
+                live = own(s).sequence() is not None
+                held.append((live, call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "reduce", "gid": "8" * 32,
+                                                              "part": "0.25", "shown": "1"})[:2]))
+        elif (k, phase) == (at, "relay"):
+            s.hl_.lose = {"cancel", "order", "batchModify"}
+    status, r = _drive(s, "modify", CHANGE, hook)
+    assert held and all(_held(a) for live, a in held if live), held
+    assert all(a != (409, {"say": RL.ONE_AT_A_TIME}) for live, a in held if not live), held
+    assert status == 200 and r.get("done") and own(s).sequence() is None, r
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "7" * 32})[1] != {"say": RL.ONE_AT_A_TIME}
+
+
+@pytest.mark.parametrize("at", range(4))
+def test_row4_close_during_a_change_takes_over_and_ends_flat_with_no_order(s, at):
+    """ROW 4: « Close » pressed during the change, before its step `at` is given to sign — always offered, it takes over:
+    the rest cancelled first, flat, « Closed »; no order of the change left, its stop removed; the account free."""
+    placed(s)
+    closed = []
+
+    def hook(k, phase):
+        if (k, phase) == (at, "fetch") and not closed:
+            closed.append(play(s, "close", gid="9" * 32))
+    _drive(s, "modify", CHANGE, hook)
+    assert closed and closed[0] == (200, {"done": True, "say": "Closed"}), closed
+    assert s.hl_.position == 0 and s.hl_.resting == {} and own(s).sequence() is None
