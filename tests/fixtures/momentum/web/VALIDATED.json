@@ -242,8 +242,8 @@
   "profile-notifications-close": "765cd2e73b87355f9ee77b686cca1416a0d4601868279d77f870dde0def6f9f6",
   "profile-notifications-times": "7a754523bc691d6316fc7671f77857693875652aedefe49742947114a778b11e",
   "scan-0600": "db605177e9f1f9a139634f9f6bf804cd58ea5dc49730a08d1b3746882c7b5ce6",
-  "screener-0601": "0675ec81b38774ccc40bb9f8c4a969576625f9b8482e67865caeede2f244f347",
-  "screener": "71c5b9c695df1f59fd30d76a0824017a4a55947397672e1b57e8695fbd724085",
+  "screener-0601": "833da2c5147a020806e0923cf74d3137d3925f6be52876099a9d73c0ae4c0e8f",
+  "screener": "d1047f6d63211de0d4afd234d959be3ee1ffee50d7e7c87de9873d93b2e9646b",
   "search": "8a751239bd738a8a1fd116be2afb690b290656d436dc9bb9cb26e737f0cf8414",
   "trade-closed": "19a83ab5f888e47b011fd121e20c9e547026f9b22624decb95ca607538bc39c6"
  },
@@ -920,5 +920,17 @@
   "from": "PR #1476, #1477, #1478 (validation page of 2026-11-21, versions 4 and 5)",
   "head": "3c410586 c83b0295 53539611",
   "status": "validated by Vincent, 2026-11-21"
+ },
+ "no-mainnet-label": {
+  "at": "2026-11-23",
+  "by": "Vincent",
+  "words": "« Ok pour les écrans sans mainnet. »",
+  "pages": [
+   "screener",
+   "screener-0601"
+  ],
+  "from": "fix/no-mainnet-label, page Séance du 23 novembre (claude.ai/artifact/V3huaCfkW5tzwCwntjjGPc), reviews 63-sans-mainnet",
+  "head": "759afcae",
+  "status": "validated by Vincent, 2026-11-23"
  }
 }

@@ -77,7 +77,7 @@ def test_an_unreadable_capital_base_gives_no_recommendation(root):
     _allocated_at(root, "500", "2026-10-02T10:00:00.000Z")
     copy_of_momentum(root, "acct", lambda r: r["risk"].update(capital_base="hyperliquid_account_value"))
     out = run(root, NOW + H4)
-    assert out["not_issued"]["acct"]["AVAX"] == "the account value is not read for Mainnet recommendations yet"
+    assert out["not_issued"]["acct"]["AVAX"] == "the account value is not read for recommendations yet"
     assert not any(r["strategy"]["id"] == "acct" for r in engine.recommendations(root))
 
 

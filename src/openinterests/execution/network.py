@@ -53,8 +53,8 @@ def label(network: str) -> str:
 
 #: THE NETWORK A SCREEN NAMES (Vincent, 2026-10-19, a global rule): « Testnet » only — it says the trade is not real —;
 #: Mainnet is never named in a journey, on a page, a button, a message or the account menu. A sentence that named the
-#: network says where the order goes instead (« Hyperliquid ») or drops the word. ONE EXCEPTION, ON TESTNET ONLY (Vincent,
-#: 2026-11-14): an idea's prices, Mainnet's, are named beside the order's, Testnet's (`two_networks`).
+#: network says where the order goes instead (« Hyperliquid ») or drops the word. NO EXCEPTION (Vincent, 2026-11-22:
+#: « On n'affiche jamais "Mainnet" dans le produit »), which retires the one of 2026-11-14 on Testnet (`two_networks`).
 VENUE = "Hyperliquid"
 
 
@@ -63,9 +63,9 @@ def shown(network: "str | None" = None) -> "str | None":
     return LABELS[TESTNET] if (network or current()) == TESTNET else None
 
 
-#: TWO NETWORKS ON ONE PAGE, EACH NAMED (Vincent, 2026-11-14): on Testnet an idea's price and observations are Mainnet's
-#: — its candles judge it, framing 61 §5.2 — while the chart and the order ticket are Testnet's; each says its network
-#: where its prices are (« Mainnet price », « Testnet price »). On Mainnet they are one network's: nothing is named.
+#: TWO NETWORKS ON ONE PAGE (Vincent, 2026-11-14): on Testnet an idea's price and observations are Mainnet's — its
+#: candles judge it, framing 61 §5.2 — while the chart and the order ticket are Testnet's: the ticket says « Testnet
+#: price », the idea « Price » — Mainnet is never shown (Vincent, 2026-11-22). On Mainnet they are one network's.
 def two_networks() -> bool:
     """True on Testnet, where an idea's prices (Mainnet's) and the order's (Testnet's) differ; False on Mainnet and when
     no network is declared — a label is never guessed."""

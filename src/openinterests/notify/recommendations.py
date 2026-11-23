@@ -194,7 +194,7 @@ def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None,
     lines.append("")
     if price is not None:
         lines.append(f"Price {_b(tg.px(price[0]))} "
-                     + esc(f"· {local_time(price[1] // 1000)}" + ("" if testnet or not _shown() else " · Mainnet")))
+                     + esc(f"· {local_time(price[1] // 1000)}"))
     else:
         lines.append(esc("Price unavailable"))
     if view.get("wait") or view.get("limit_order"):
@@ -236,7 +236,7 @@ def trade_lines(r: dict, price=None, *, testnet: bool = False, quote: "dict | No
     lines = []
     if price is not None:
         lines.append(f"Price {_b(tg.px(price[0]))} "
-                     + esc(f"· {local_time(price[1] // 1000)}" + ("" if testnet or not _shown() else " · Mainnet")))
+                     + esc(f"· {local_time(price[1] // 1000)}"))
     else:
         lines.append(esc("Price unavailable"))
     lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.px(n['limit'])))}")

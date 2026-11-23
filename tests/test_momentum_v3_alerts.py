@@ -63,7 +63,7 @@ def test_the_card_shows_the_mainnet_alert_only_when_a_benchmark_is_gone_over(tmp
     sc.run()
     sc.open(PID)
     text = sc.double.envoyes[sc.card(PID)]["text"]
-    assert "⚠️ Mainnet risk alert: COINA 2.25 % over the 1.5 % per-instrument benchmark" in text
+    assert "⚠️ Risk alert: COINA 2.25 % over the 1.5 % per-instrument benchmark" in text
     sc2 = scene(tmp_path / "quiet", mark="3.450")
     sc2.run()
     sc2.open(PID)

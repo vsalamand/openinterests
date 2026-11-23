@@ -70,7 +70,7 @@ CARD = """<b>#1 COINA · 🟢 Long</b> · recommendation
 ⏰ Valid until <b>Sun 4 Oct, 02:00</b>
 <b>⛔ No order can be sent: Testnet orders are off.</b>
 
-Price <b>3.4500</b> · 02:00 · Mainnet
+Price <b>3.4500</b> · 02:00
 Entry <b>≤ 3.5333</b>
 Stop loss <b>3.1800</b> · −7.8%
 Target <b>3.6200</b> · weekly swing high

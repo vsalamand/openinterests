@@ -178,13 +178,15 @@ def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
             return f"the price {m} is at or under the stop {plan['initial_stop']}"
         if t and m >= D(t["price"]):
             return f"the Target {t['price']} is already reached (price {m})"
+    #: MAINNET'S PRICE SAID « THE PLAN'S PRICE », Mainnet never shown (Vincent, 2026-11-22: « On n'affiche jamais
+    #: "Mainnet" dans le produit »)
     if divergence is not None:
         if mainnet is None:
-            return "no Mainnet price could be read: the plan's levels cannot be matched"
+            return "the plan's price could not be read: its levels cannot be matched"
         gap = abs(m / D(str(mainnet)) - 1)
         if gap > divergence:
             return (f"the price {m} is {(gap * 100).quantize(D('0.1'))} % away from "
-                    f"Mainnet's {mainnet}: the plan's levels do not apply to it")
+                    f"the plan's price {mainnet}: the plan's levels do not apply to it")
     #: THE STRATEGY'S MINIMUM RR AT ENTRY, at this price (Vincent, 2026-10-16); the confirmed quote's exact limit is
     #: checked too, at the send (`quotes.sendable`)
     return entry_rr.rr_refusal(plan, m)

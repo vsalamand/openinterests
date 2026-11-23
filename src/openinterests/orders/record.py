@@ -64,6 +64,14 @@ EXECUTION_VENUE = "Hyperliquid Testnet"
 #: The follow reads Mainnet mark prices: only a trade executed there has a
 #: result it can measure. A Testnet trade's R is never computed nor shown.
 PRICE_VENUE = "Hyperliquid Mainnet"
+
+
+def venue_shown(venue: str) -> str:
+    """A DECLARED VENUE AS A PAGE OR A MESSAGE SAYS IT (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le
+    produit »): the recorded value stays exact; Mainnet's is said « Hyperliquid »."""
+    return "Hyperliquid" if venue == PRICE_VENUE else venue
+
+
 CHOICES = ("pending", "approved", "rejected", "expired")
 EXECUTION_STATES = ("not entered", "declared")
 EXIT_REASONS = ("initial stop", "trailing stop", "stop crossed during interruption",

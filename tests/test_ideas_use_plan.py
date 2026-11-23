@@ -193,7 +193,7 @@ def test_the_ticket_s_funding_line_is_kept_when_the_ticket_is_drawn_again_in_pla
     idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
                  plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"}, **_living(s))
     s.desk.prepare("AVAX", idea_card.plan_of(idea))
-    row = re.search(r'<div class="hr"><span>Mainnet funding</span>.*?</div>', s.desk.asset_page("avax")).group(0)
+    row = re.search(r'<div class="hr"><span>Funding</span>.*?</div>', s.desk.asset_page("avax")).group(0)
     assert "/day</b>" in row
     assert row in s.desk.asset_view("AVAX")["panel"]
 

@@ -676,7 +676,7 @@ def test_a_declared_execution_turns_the_card_into_its_position_once(tmp_path):
     out = scene.run()
     assert out["positions"] == [EXAMPLE["plan_id"]]
     card = scene.double.envoyes[scene.card()]
-    assert card["text"].startswith("<b>#1 COINA · Position open</b> · Hyperliquid Mainnet\n\n"
+    assert card["text"].startswith("<b>#1 COINA · Position open</b> · Hyperliquid\n\n"
                                    "Entry <b>3.512</b> · size <b>250.00</b>")
     assert card["text"].endswith(
         '<a href="http://h:8787/trade/1">View position ›</a>')

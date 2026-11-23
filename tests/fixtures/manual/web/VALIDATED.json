@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "b8c66e16cf74cad762ac786189b4723e654f6872b9f83767b52dfadbc561ae6e",
-  "asset-empty": "b8c66e16cf74cad762ac786189b4723e654f6872b9f83767b52dfadbc561ae6e",
-  "asset-history": "1091e55a618ef5df5e02f7d703b8146ff3368178ef56b225895eb34d45652fa7",
-  "asset-order-on-the-book": "dc043dbaa9593971b6619efc15a6f26eb97c80652c181775cbe804f2ccd6f1c8",
-  "asset-position": "a06257f82fad5ef420e972d32775992bef99bf179ff5becf95d97670f493e472",
-  "asset-prepared": "b8c66e16cf74cad762ac786189b4723e654f6872b9f83767b52dfadbc561ae6e"
+  "asset-confirm": "af99a7a9c685c8ad7d9f8f31d17218b537b0fc98c7d18d86cd61557a0bca8570",
+  "asset-empty": "af99a7a9c685c8ad7d9f8f31d17218b537b0fc98c7d18d86cd61557a0bca8570",
+  "asset-history": "6f684aa53d6cff6485e93a85014417d798dd2027c09d2abee85a8024a871fe76",
+  "asset-order-on-the-book": "ed89ddcfa5683801a0bd15d459cc484ca54c996be3213c7b6f14cb5a15328c8c",
+  "asset-position": "30d14ca467acac663cd1b62cd876e9a213ee0c0d83352a7fdf7861f48a146d10",
+  "asset-prepared": "af99a7a9c685c8ad7d9f8f31d17218b537b0fc98c7d18d86cd61557a0bca8570"
  },
  "validated": {
   "by": "Vincent",
@@ -619,5 +619,21 @@
   "from": "PR #1476, #1477, #1478 (validation page of 2026-11-21, versions 4 and 5)",
   "head": "3c410586 c83b0295 53539611",
   "status": "validated by Vincent, 2026-11-21"
+ },
+ "no-mainnet-label": {
+  "at": "2026-11-23",
+  "by": "Vincent",
+  "words": "« Ok pour les écrans sans mainnet. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "fix/no-mainnet-label, page Séance du 23 novembre (claude.ai/artifact/V3huaCfkW5tzwCwntjjGPc), reviews 63-sans-mainnet",
+  "head": "759afcae",
+  "status": "validated by Vincent, 2026-11-23"
  }
 }

@@ -1,8 +1,8 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "e2a0e31268bcf00f7375b97b65c960b3f6b1c980b09bed251083ea162f59404c",
-  "strategies-ideas": "4373cfdf1675d1f975662a1f07962020d17015755888871fca93d260889cb1f8",
+  "strategies-ideas-empty": "84c2b648fe4ac7d12ce6ff43622345f91df8de1ef21763cad9be81b914499a0f",
+  "strategies-ideas": "e07464a7f967c09cdc43977922b8d0f9af4df5be5ca62851001e77794b75c05d",
   "strategies-library": "ad7a1b2d6c8e50c9681fdc51920deeab5e80129d4e324ba8773182e457771de7",
   "watchlist-profile": "506fc2f6e07d0acf2f09dea6b9d60d3e121ca17e8a6867bd450fd3af9a458969"
  },
@@ -184,5 +184,17 @@
   "from": "PR #1476, #1477, #1478 (validation page of 2026-11-21, versions 4 and 5)",
   "head": "3c410586 c83b0295 53539611",
   "status": "validated by Vincent, 2026-11-21"
+ },
+ "no-mainnet-label": {
+  "at": "2026-11-23",
+  "by": "Vincent",
+  "words": "« Ok pour les écrans sans mainnet. »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty"
+  ],
+  "from": "fix/no-mainnet-label, page Séance du 23 novembre (claude.ai/artifact/V3huaCfkW5tzwCwntjjGPc), reviews 63-sans-mainnet",
+  "head": "759afcae",
+  "status": "validated by Vincent, 2026-11-23"
  }
 }

@@ -34,12 +34,6 @@ PARIS = ZoneInfo("Europe/Paris")
 from openinterests.orders.record import RULES_VERSION as _RULES_V
 
 
-def _names_mainnet() -> bool:
-    """A Testnet circuit may name Mainnet; a Mainnet one never names itself (Vincent, 2026-10-19)."""
-    from openinterests.execution import network as net
-    return net.shown() is not None
-
-
 #: The version of the rules in force; each scan and plan names its own.
 RULES_VERSION = f"Rules v{_RULES_V}"
 
@@ -629,7 +623,7 @@ def page_strategy_v3(rendered_ms) -> str:
             ("Shown while it runs", "time held and funding paid so far")]),
         _rules("Risk", [
             ("At the stop", "1% of allocated capital, at most the max risk · 1R, after the size is rounded down"),
-            ("Mainnet risk alerts" if _names_mainnet() else "Risk alerts",
+            ("Risk alerts",
              "1.5% per instrument, 3% overall — benchmarks, never a "
                                     "refusal; positions and plans waiting shown apart")],
             note="That is the risk at the stop before fees, funding and gaps; "
@@ -1693,8 +1687,8 @@ def render_plan(f, *, rendered_ms: int, root=None, marks=None) -> str:
         from openinterests.app import web
         mark, network = (marks or {}).get(coin), None
         if root is not None and f["execution"]["state"] != "declared":
-            #: BEFORE THE TRADE, THE PLAN'S OWN PRICE — Mainnet's, from the follow,
-            #: named: the plan's levels are Mainnet's; Testnet's own price is said
+            #: BEFORE THE TRADE, THE PLAN'S OWN PRICE — Mainnet's, from the follow; its network is never shown
+            #: (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit »); Testnet's own price is said
             #: in the decision panel when it refuses (BRENTOIL, 2026-10-04).
             got = record.current_mark(root, coin, now_ms=rendered_ms)
             if got is not None:
@@ -1743,9 +1737,8 @@ def _testnet_rows(f) -> list:
     t = f.get("testnet_trade")
     if not t:
         return []
-    rows = ['<div class="group">Testnet trade</div>',
-            '<p class="note">Executed on Hyperliquid Testnet, at Testnet prices; the levels '
-            'above are computed on Mainnet.</p>']
+    #: NO NOTE NAMING MAINNET (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit »)
+    rows = ['<div class="group">Testnet trade</div>']
     if t["no_trade"]:
         rows.append(kv("Order", "none sent — " + t["no_trade"]))
     if t["sent_ms"]:
@@ -1795,7 +1788,7 @@ def journal_row(f) -> str:
     kind = journal_kind(f)
     if kind == "taken" and not record.measured(f):
         value, cls = "—", "neu"
-        state = "Traded · " + f["execution"]["declared"]["venue"]
+        state = "Traded · " + record.venue_shown(f["execution"]["declared"]["venue"])
         below = NOT_MEASURED
     elif kind == "taken":
         value, cls = _result_value(f["trade_result"])
@@ -1890,10 +1883,11 @@ def fiche_page(f, snap, ctx) -> str:
                     f'{_link(ADMIN_URL + "/momentum/" + f["plan_id"] + "/declare", "Declare execution ›")}'
                     f'</p>')
     else:
+        from openinterests.orders import record
         d = ex["declared"]
         body.append(kv("Execution declared", f'{at(d["at"])} · {d["entry_price"]} · '
                                              f'{d["size"]} {coin}'))
-        body.append(kv("Venue", d["venue"]))
+        body.append(kv("Venue", record.venue_shown(d["venue"])))
         body.append(kv("Risk taken at stop", f'{ex["risk_taken_pct"]}% of allocated capital · '
                                              f'${_d(ex["risk_taken_usd"]):,.2f}, {BEFORE_FEES}'))
         stop = _d(f["initial_stop"])
@@ -1918,12 +1912,10 @@ def fiche_page(f, snap, ctx) -> str:
             body.append(kv("Off-plan", '<span class="warn">' + h("; ".join(d["off_plan"]))
                            + '</span>', raw=True))
         body += _running_rows(f, "trade", "Trade")
-        from openinterests.orders import record
         if not record.measured(f):
+            #: NO NOTE NAMING MAINNET (Vincent, 2026-11-22: « On n'affiche jamais "Mainnet" dans le produit »)
             body.append(kv("Result", NOT_MEASURED + (" for what is still held" if ex.get("sales")
                                                      else "")))
-            body.append('<p class="note">The follow reads Mainnet prices; a Testnet trade has '
-                        'no result it can measure, and none enters any performance figure.</p>')
         else:
             tv, tcls = _result_value(f["trade_result"])
             body.append(kv("Result", f'<span class="{tcls}">{h(tv)}</span>', raw=True))

@@ -198,7 +198,7 @@ def test_the_idea_cards_share_the_ticket_s_edges_never_the_screen_s(tmp_path, sd
     assert len(cards) == 2 and all(c == tb for c in cards), (cards, tb)
     if width < 900:
         assert tb == [16, width - 16]
-    assert p.inner_text(".idea:not(.shut) .ib .cr >> nth=0").split("\n")[0] == "Mainnet price"
+    assert p.inner_text(".idea:not(.shut) .ib .cr >> nth=0").split("\n")[0] == "Price"
     assert p.inner_text("#oiprep .hr >> nth=0").split("\n")[0] == "Testnet price"
     _shot(p, f"c-network-{width}.png")
     srv.server.shutdown()
