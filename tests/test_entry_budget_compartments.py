@@ -632,17 +632,95 @@ def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monke
         return [json.loads(x) for p in sorted((tmp_path / "reads").glob("reads-*.jsonl"))
                 for x in p.read_text().splitlines()]
     run = manual_assist.assisted(tmp_path, post=post, clock=lambda: now[0], pacer=pacer)
-    run({"coin": "AVAX", "unit": "1h"})
+    #: A COLD PRELOAD'S 102 PAST ITS 86: DEFERRED, THE SERIES READ KEPT, ITS REST READ WHEN ASKED AGAIN (Codex
+    #: adversarial review of fbefbab2: waited for inside the request, up to the proxy's 120 s)
+    got, answers = run({"coin": "AVAX", "unit": "1h"}), 1
+    while "wait" in got:
+        assert sum(waits) <= 2 * cd.PAGES_WITHIN_S and got["wait"] >= 1      # never held past its bound
+        waits.clear()
+        now[0] += got["wait"]
+        got, answers = run({"coin": "AVAX", "unit": "1h"}), answers + 1
+    assert answers == 2 and {"entry", "stop", "target"} <= set(got)
     rows = ledger()
-    assert sorted(x["w"] for x in rows) == [20, 22, 26, 34] and {x["who"] for x in rows} == {"pages"}
-    #: NEVER PAST ITS SHARE IN ANY MINUTE: the 102 of a cold preload in two minutes (the prices and the button first)
-    assert waits and all(sum(y["w"] for y in rows if x["t"] - 60 < y["t"] <= x["t"]) <= B.PAGES - cd.TICKET_ROOM
-                         for x in rows)
+    assert sorted(x["w"] for x in rows if x["w"] != 20) == [22, 26, 34] and {x["who"] for x in rows} == {"pages"}
+    assert sent.count("candleSnapshot") == 3                 # each series read once
+    #: NEVER PAST ITS SHARE IN ANY MINUTE (the prices and the button first)
+    assert all(sum(y["w"] for y in rows if x["t"] - 60 < y["t"] <= x["t"]) <= B.PAGES - cd.TICKET_ROOM for x in rows)
     #: REFRESHES ONLY, EACH ITS MARKET READ AGAIN ONCE ITS FEW SECONDS PASSED: each spent
+    markets = sent.count("metaAndAssetCtxs")
     for _ in range(2):
         now[0] += manual_assist.MARKET_KEEP_S + 1
         run({"coin": "AVAX", "unit": "1h", "refresh": True})
-    assert [x["w"] for x in ledger()][4:] == [20, 20] and sent.count("metaAndAssetCtxs") == 3
+    assert sent.count("metaAndAssetCtxs") == markets + 2 == [x["w"] for x in ledger()].count(20)
+
+
+def test_the_proposed_prices_through_the_dashboard_s_proxy_deferred_before_its_deadline_then_read(tmp_path, monkeypatch):
+    """Codex adversarial review of fbefbab2: the proposed prices' ceiling held by blocking their request — 120 s with
+    the pages' share freshly taken, the dashboard's proxy (`_forward`, 120 s) answered 502 and the options never came.
+    Through the real proxy and the real editor: deferred within its bound, the series it read kept, its rest read when
+    the page asks again — the options at last."""
+    import functools
+    import importlib.util
+    import threading
+    import time as _time
+    import http.client
+    from http.server import ThreadingHTTPServer
+    from pathlib import Path
+    from openinterests.ideas.strategies import editor as ed, manual_assist
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    root, site = tmp_path / "root", tmp_path / "site"
+    (root / "testnet").mkdir(parents=True)
+    site.mkdir()
+    (root / "testnet" / "state.json").write_text(json.dumps({"account": "0x" + "a1" * 20}))
+    now, waits = [1_800_000_000.0], []
+
+    def sleep(dt):
+        waits.append(dt)
+        now[0] += dt
+    sent = []
+
+    def post(body):
+        sent.append(body["type"])
+        if body["type"] == "metaAndAssetCtxs":
+            return [{"universe": [{"name": "AVAX", "szDecimals": 2}]}, [{"midPx": "10", "markPx": "10"}]]
+        return []
+    pacer = _editor().assisted_pacer(root, clock=lambda: now[0], sleep=sleep)
+    api = ed.handler(ed.Editor(root), assisted=manual_assist.assisted(root, post=post, clock=lambda: now[0],
+                                                                      pacer=pacer))
+    editor = ThreadingHTTPServer(("127.0.0.1", 0), api)
+    spec = importlib.util.spec_from_file_location("dashboard_server",
+                                                  Path(__file__).parents[1] / "scripts" / "machine" / "dashboard_server.py")
+    dash = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dash)
+    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], 9
+    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
+    for x in (editor, front):
+        threading.Thread(target=x.serve_forever, daemon=True).start()
+
+    def ask():
+        c = http.client.HTTPConnection("127.0.0.1", front.server_address[1], timeout=30)
+        t0 = _time.monotonic()
+        c.request("POST", "/api/strategies/assisted", body=json.dumps({
+            "coin": "AVAX", "unit": "1h", "reference": "price", "direction": "long"}),
+            headers={"Content-Type": "application/json", "X-OI-Decide": "1"})
+        r = c.getresponse()
+        assert r.status == 200, (r.status, r.read())
+        return json.loads(r.read()), _time.monotonic() - t0
+    try:
+        #: THE PAGES' SHARE FRESHLY TAKEN: a cold ticket (86) and the visitors' 40
+        cd.SharedPacer(root / "reads", "pages", clock=lambda: now[0]).take(126, 1 << 62, shared=False)
+        answers = []
+        got, took = ask()
+        while "wait" in got:
+            assert took < 30 and sum(waits) <= 2 * cd.PAGES_WITHIN_S, (took, waits)
+            answers.append(got["wait"])
+            waits.clear()
+            now[0] += got["wait"]
+            got, took = ask()
+        assert answers and {"entry", "stop", "target"} <= set(got) and sent.count("candleSnapshot") == 3
+    finally:
+        front.shutdown()
+        editor.shutdown()
 
 
 @pytest.mark.parametrize("full", (False, True))

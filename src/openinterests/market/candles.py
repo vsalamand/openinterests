@@ -88,6 +88,14 @@ def _spend_ok(s, now: float) -> bool:
             and (len(s) < 4 or isinstance(s[3], str)) and (len(s) < 5 or _number(s[4]) and abs(s[4]) <= SPEND_CAP))
 
 
+class Deferred(Exception):
+    """A SPEND NOT MADE WITHIN ITS PACER'S BOUND (`SharedPacer.within`): nothing written — the seconds still to wait."""
+
+    def __init__(self, seconds: float):
+        self.seconds = max(1, math.ceil(seconds))
+        super().__init__(f"deferred {self.seconds} s")
+
+
 class Unreadable(OSError):
     """THE SHARED MINUTE'S FILE THERE BUT NOT READ — unreadable, or not a list of spends (Codex adversarial review of
     c63cc94f: read as an empty minute, a reservation admitted and the window overwritten — 330 shown for 1 100 spent).
@@ -124,8 +132,11 @@ class SharedPacer(Pacer):
     YIELD_S = 300
 
     def __init__(self, folder, who: str, budget_per_min: int = DEFAULT_BUDGET, *,
-                 clock=time.time, sleep=time.sleep, priority: bool = False, share: "int | None" = None):
+                 clock=time.time, sleep=time.sleep, priority: bool = False, share: "int | None" = None,
+                 within: "float | None" = None):
         super().__init__(budget_per_min, clock=clock, sleep=sleep)
+        #: THE MOST A SPEND WAITS (`Deferred` past it), None: as long as it takes
+        self.within = within
         #: ITS OWN SHARE OF THE MINUTE (the read budget, `orders.budget`: the hourly pass, the pages), whatever the others
         #: leave — the spends written with their reader's name
         self.folder, self.who, self.share = Path(folder), who, share
@@ -459,6 +470,7 @@ class SharedPacer(Pacer):
         return False
 
     def spend(self, w: int) -> None:
+        waited = 0.0
         while True:
             wait = self._try(w)
             if wait is None:
@@ -467,8 +479,11 @@ class SharedPacer(Pacer):
                 if self.holding:
                     self._mark()
                 return
+            if self.within is not None and waited + wait > self.within:
+                raise Deferred(wait)                    # its bound reached: nothing written, the wait said
             self.yielded += wait
             self.sleep(wait)
+            waited += wait
 
     def prune(self) -> list:
         oldest = time.strftime("%Y-%m-%d", time.gmtime(self.clock() - self.LEDGER_DAYS * 86400))
@@ -567,6 +582,11 @@ def pacer_for(root, who: str, **kwargs) -> Pacer:
 #: its free margin — 44 on Hyperliquid's own market, 64 on a builder's), measured on the real preparation
 #: (`tests/test_entry_budget_compartments.py`): left in the pages' share by its proposed prices (`pages_pacer`)
 TICKET_ROOM = 64
+#: THE MOST A PROPOSED PRICES' SPEND WAITS INSIDE ITS REQUEST (Codex adversarial review of fbefbab2: their ceiling held
+#: by blocking, a cold request waited 120 s and the dashboard's proxy, `_forward`, answered 502 at 120): past it, deferred
+#: (`Deferred`) — its request answers the wait, its page asks again; a request's market read, then its series together,
+#: hold it 2 × PAGES_WITHIN_S at most, far under the proxy's deadline
+PAGES_WITHIN_S = 10.0
 
 
 def pages_pacer(root, **kwargs) -> Pacer:
@@ -575,7 +595,8 @@ def pages_pacer(root, **kwargs) -> Pacer:
     own share (the same spends as the web's) and under the entries' line, waited for — never the background's. AND
     TICKET_ROOM SHORT OF IT (Codex adversarial review of 72df03e2: preloaded at the page's first view, they took the room
     its Target's quote needed, its button unusable a minute): the prices and the button first, the options after."""
-    return pacer_for(root, "pages", budget_per_min=ENTRIES_LINE, share=PAGES_SHARE - TICKET_ROOM, **kwargs)
+    return pacer_for(root, "pages", budget_per_min=ENTRIES_LINE, share=PAGES_SHARE - TICKET_ROOM,
+                     within=PAGES_WITHIN_S, **kwargs)
 
 
 #: THE PAGES' READS, COUNTED PER NETWORK (plan A3, lot 4a): every Hyperliquid read made for a page — the desk's display

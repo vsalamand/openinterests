@@ -1937,8 +1937,13 @@ var LV={};function mvNow(){
 function lv(u,mv){var k=u+"|"+(mv.direction||"")+"|"+(mv.reference||"")+"|"+(mv.entry||"")+"|"+(mv.stop||"")+"|"+(mv.target||""),h=LV[k];
   //: A POSITION'S LEVELS ARE JUDGED FROM THE PRICE NOW: kept a few seconds only (independent review, 2026-11-07)
   if(h&&Date.now()-h.t<(mv.reference==="price"?5000:60000))return h.p;
-  var q=fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  //: DEFERRED (`wait`: the pages' share spent — Codex adversarial review of fbefbab2, its request no longer held until
+  //: the proxy's deadline): asked again after the wait, the series the editor read kept there, until the options come
+  function ask(){return fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify(Object.assign({coin:coin,unit:u},mv))}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+    .then(function(j){return j&&typeof j.wait==="number"?new Promise(function(ok){
+      setTimeout(ok,1000*Math.min(60,Math.max(1,j.wait)));}).then(ask):j;});}
+  var q=ask()
     //: A FAILURE IS NEVER KEPT: the next window asks again
     .then(function(j){if(j&&j.unknown&&j.unknown["*"]&&LV[k]&&LV[k].p===q)delete LV[k];return j;});
   q.catch(function(){if(LV[k]&&LV[k].p===q)delete LV[k];});LV[k]={t:Date.now(),p:q};return q;}

@@ -27,6 +27,8 @@ class Waiting(Served):
     def kind(self, url: str) -> "str | None":
         if url[len(SITE):].split("?")[0] == "api/asset/prepare":
             return "prepare"
+        if url[len(SITE):].split("?")[0] == "api/strategies/assisted":
+            return "assisted"
         return super().kind(url)
 
     #: WHAT A LATER CHANGE GETS: None, NOT_READ again; « refused », the desk's 500; « lost », no answer
@@ -35,6 +37,12 @@ class Waiting(Served):
     def route(self, r):
         self.at = getattr(self, "at", [])
         self.at.append((self.kind(r.request.url), time.monotonic()))
+        if self.kind(r.request.url) == "assisted":
+            #: THE PROPOSED PRICES: deferred at first (the editor's `wait`), then answered
+            self.asked.append("assisted")
+            first = self.asked.count("assisted") == 1
+            body = {"unit": "1h", "entry": [], "stop": [], "target": [], **({"wait": 1} if first else {})}
+            return r.fulfill(status=200, body=json.dumps(body), content_type="application/json")
         if self.kind(r.request.url) == "prepare":
             self.asked.append("prepare")
             self.bodies = getattr(self, "bodies", []) + [json.loads(r.request.post_data or "{}")]
@@ -187,3 +195,17 @@ def test_a_change_saved_undrawn_then_a_queued_change_refused_never_gives_back_th
     s.release("view", "ideas")
     p.wait_for_function("(() => { const b = document.querySelector('#oiprep .go'); return b && !b.disabled; })()",
                         timeout=8000)
+
+
+def test_the_proposed_prices_deferred_are_asked_again_after_their_wait(tmp_path, sdk_types, browser):
+    """Codex adversarial review of fbefbab2: the proposed prices' request no longer held until the proxy's deadline —
+    deferred, its answer says the wait; the page asks again then, until the options come."""
+    s = Waiting(browser, states(tmp_path)["asset-prepared"], 1280)
+    p = s.p
+    p.wait_for_function(f"!({WAITING})", timeout=8000)
+    for _ in range(40):
+        p.wait_for_timeout(100)
+        if s.asked.count("assisted") >= 2:
+            break
+    at = [t for k, t in s.at if k == "assisted"]
+    assert len(at) == 2 and 0.8 < at[1] - at[0] < 3.0, s.at
