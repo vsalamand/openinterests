@@ -170,6 +170,22 @@ def stopped(seq: dict) -> tuple:
     return None, NOT_FINISHED if seq["i"] and seq.get("order") else seq["says"][1]
 
 
+def cut_short(seq: dict) -> tuple:
+    """« MODIFY ORDER » STOPPED BEFORE ITS END — a step refused by the read budget (`relay` A3), by Hyperliquid, or no
+    longer within the risk confirmed (`bounded`) — NEVER ENDS WITH ITS TARGET SIZED FOR ANOTHER ORDER THAN THE ONE RESTING
+    (Codex adversarial review of 8c38d1d7: the limit at 2.25, its Target left at 1.5): the limit changed already by an
+    earlier step, its Target's step kept — a protection's, never refused by our budget — sized for that limit; else ended
+    where it stands (`stopped`), as when the step refused is the Target's own. Said « Order not finished »."""
+    i, mods = seq["i"], seq["mods"]
+    if not seq.get("order") or i >= len(mods) or mods[i]["role"] == "target":
+        return stopped(seq)
+    done = [m for m in mods[:i] if m["role"] == "entry"]
+    t = next((m for m in mods[i:] if m["role"] == "target"), None)
+    if not done or t is None:
+        return stopped(seq)
+    return dict(seq, mods=mods[:i] + [dict(t, sz=done[-1]["sz"])], says=[NOT_FINISHED, NOT_FINISHED]), None
+
+
 def _filled(seq: dict, f: dict) -> dict:
     """FILLED DURING THE CHANGE (§6.4, `trader.py:1407`): it stops; the rest cancelled as « Cancel » does — the stop kept,
     the position's Target placed at the attached one's price, that one removed; its end said « Order not updated »."""
@@ -445,7 +461,7 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
             return _filled(seq, f), None
         if (got is None or got[0]["outcome"] == ACCEPTED) and _holds(seq, f):
             return dict(seq, i=seq["i"] + 1), None            # its end said by `ready`, once past the last
-        return stopped(seq)
+        return cut_short(seq)
     if step == REDUCE:
         return None, REDUCED if abs(f["position"]) < D(seq["held"]) else NOT_REDUCED
     if step == UNPROTECT:

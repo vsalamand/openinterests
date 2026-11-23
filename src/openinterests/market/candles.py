@@ -392,6 +392,21 @@ class SharedPacer(Pacer):
                 [{"t": round(mine[0], 3), "w": w, "who": self.who, "rsv": rid}] if mine is not None else [])
         self._locked(change)
 
+    def renew(self, rid: str) -> bool:
+        """RESERVATION `rid` WRITTEN AGAIN AT NOW, WHAT IS LEFT OF IT (`orders.budget.Budget.renew`; Codex adversarial
+        review of 8c38d1d7: drawn from, never renewed, it left the minute 60 s after its claim while its gesture's steps
+        were still valid): it holds the same room 60 s more — never more room, never a spend given back. False when it
+        already left the minute."""
+        def change(spends, now):
+            mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
+            if mine is None:
+                return False, ()
+            lines = [{"t": round(mine[0], 3), "w": -mine[1], "who": self.who, "rsv": rid},
+                     {"t": round(now, 3), "w": mine[1], "who": self.who, "rsv": rid}]
+            mine[0] = now
+            return True, lines
+        return self._locked(change)
+
     def unreserve(self, rid: str) -> int:
         """Reservation `rid` removed from the minute, what is left of it given back — that much returned (0: none left,
         or gone already)."""

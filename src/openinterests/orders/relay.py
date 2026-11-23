@@ -143,6 +143,12 @@ R0_EXACT, R0_DISCOVERY, STEPS = 330, 509, 100
 #: one-step change for an account holding nothing elsewhere, no top-up then: 66 + 117, 84 + 153 + 125; a second limit
 #: step (the record's risk above what its order risks now) topped up at the press (`budget.top_up`)
 R0_MODIFY_EXACT, R0_MODIFY_DISCOVERY = 183, 362
+#: A RESERVATION'S LEASE (Codex adversarial review of 8c38d1d7: drawn from, never renewed, it left the minute 60 s after
+#: its press while its gesture's steps — 25 s each — were still valid; the third step of a change refused « Busy » on an
+#: empty minute): written again at each step prepared or given to sign (`budget.renew`), while its sequence is within
+#: this long of its press — its steps' lives end to end, an entry's three, a change's four, and its press's wait. A client
+#: asking its step again and again never holds the entries' room past it
+LEASE_MS = 4 * (LIFE_MS + GRACE_MS) + int(B.PRESS_WAIT_S * 1000)
 ONE_AT_A_TIME = "One order at a time"
 #: A BUILDER'S MARKET (HIP-3, `dex:COIN`; lot H3): its id 110000 + 10000 × its dex's rank among the builders' dexes
 #: (`perpDexs`, Hyperliquid's own first and unnamed) + its index in its dex's own `meta` — official SDK 0.24.0,
@@ -1675,8 +1681,16 @@ class Trading:
                 if not self._ended_on_busy(seq):
                     raise
                 #: A LIMIT'S STEP REFUSED AT ITS PREPARATION ENDS ITS CHANGE, SAID (A3, as at its signer's fetch) —
-                #: nothing written before its reads: `_next` writes only once they are made
-                return self._put(own, None, seq, S.stopped(seq)[1])
+                #: nothing written before its reads: `_next` writes only once they are made. ITS TARGET SIZED FOR THE
+                #: LIMIT RESTING FIRST (`sequences.cut_short`): that step a protection's, read as an exit's
+                new, say = S.cut_short(seq)
+                if new is None:
+                    return self._put(own, None, seq, say)
+            if not own.put(new, was=seq):
+                return 409, {"say": ONE_AT_A_TIME}, []
+            self._released(seq, new)
+            with B.low(False):
+                return self._next(key, account, mine, new, self._facts(account, new["coin"]), own)
 
     def _decide(self, account: str, seq: dict, own) -> tuple:
         """`(the answer, the facts read or None)`: A STEP SENT DECIDED ON WHAT HYPERLIQUID HOLDS NOW — past its expiry, or
@@ -1908,6 +1922,11 @@ class Trading:
         mods, i = seq.get("mods") or (), seq.get("i", 0)
         return seq["kind"] == "modify" and bool(seq.get("order")) and any(m["role"] == "entry" for m in mods[i:])
 
+    def _renew(self, seq: dict) -> None:
+        """ITS RESERVATION KEPT 60 s MORE (`LEASE_MS`): a sequence that still draws from it, within its lease."""
+        if seq.get("rsv") and self._reserving(seq) and self._ms() - int(seq.get("at") or 0) <= LEASE_MS:
+            self.budget.renew(seq["rsv"])
+
     def _released(self, was: "dict | None", new: "dict | None") -> None:
         """A RESERVATION GIVEN BACK once its sequence no longer needs it — an entry placed, undone, ended, given way to a
         close; a limit's change past its limit's last step, ended, taken over —: what it did not use, at once (else it
@@ -1933,6 +1952,7 @@ class Trading:
         if not own.put(dict(new, until=made.expires_after, sent=False, prep=ident), was=seq):
             return 409, {"say": ONE_AT_A_TIME}, []
         self._released(seq, new)
+        self._renew(new)
         with self._lock:
             self._preps[ident] = {"key": key, "account": account, "agent": mine["address"], "coin": seq["coin"],
                                   "action": made.action, "nonce": own.nonce(mine["address"], now),
@@ -1969,6 +1989,7 @@ class Trading:
         self._step_named(p["step"], seq and seq["kind"])
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return "Refused."
+        self._renew(seq)
         with self._low(seq):
             try:
                 why, become = self._refusal(p, seq)
@@ -1977,8 +1998,9 @@ class Trading:
                     raise
                 #: A LIMIT'S STEP THE BUDGET REFUSES ENDS ITS CHANGE, SAID — NOTHING IN FLIGHT (`sent` still false):
                 #: never left live for the page to ask again (Testnet session of 2026-11-23: six asks in four seconds,
-                #: each writing the change live for 25 s, « Cancel » refused meanwhile), as an entry's is undone
-                new, say = S.stopped(seq)
+                #: each writing the change live for 25 s, « Cancel » refused meanwhile), as an entry's is undone — ITS
+                #: TARGET SIZED FOR THE LIMIT RESTING FIRST (`sequences.cut_short`), its next ask preparing that step
+                new, say = S.cut_short(seq)
                 why, become = str(busy), (new, say, None)
         if not why:
             why, become = self._go_last(p, seq)
@@ -2043,7 +2065,7 @@ class Trading:
                 new, say = S.ready(seq, f)
                 return "Filled meanwhile", (new, say, f)
             if seq["mods"][seq["i"]]["role"] != "target" and not S.bounded(seq, f):
-                new, say = S.stopped(seq)
+                new, say = S.cut_short(seq)
                 return say or "Stopped", (new, say, f)
         if seq["kind"] == "entry" and p["step"] in (S.LEVERAGE, S.PROTECT):
             #: AN ENTRY'S LEVERAGE AND PROTECTIONS (the architecture review of 2026-11-20, G-h): they engage nothing while no

@@ -1129,11 +1129,14 @@ def test_a_move_stop_press_is_never_refused_at_the_line(s):
 
 @pytest.mark.parametrize("at", ("fetch", "prepare"))
 def test_a_change_refused_past_its_reservation_ends_and_is_said(s, at):
-    """A LIMIT'S STEP REFUSED BY THE BUDGET ENDS ITS SEQUENCE, SAID (the session's « not given → asked again », each ask
-    writing the sequence live again for 25 s, « Cancel » refused meanwhile): a change with two limit steps — the record's
-    risk 0.45, the stop moved closer: the limit at 2.25, the stop, the limit at 4.5, the Target —, its first two relayed,
-    then what it reserved gone and the minute at the line: its third step refused at its signer's fetch or at its
-    preparation — nothing in flight —, the sequence ended « Order not finished », the next ask told so."""
+    """A LIMIT'S STEP REFUSED BY THE BUDGET ENDS ITS CHANGE, SAID — ITS TARGET SIZED FOR THE LIMIT RESTING (the session's
+    « not given → asked again », each ask writing the sequence live again for 25 s, « Cancel » refused meanwhile; Codex
+    adversarial review of 8c38d1d7: ended there, the limit at 2.25 kept a Target of 1.5): a change with two limit steps —
+    the record's risk 0.45, the stop moved closer: the limit at 2.25, the stop, the limit at 4.5, the Target —, its first
+    two relayed, then what it reserved gone and the minute at the line: its third step refused at its signer's fetch or at
+    its preparation — nothing in flight —, never sent; its Target's step, a protection's, sized for the 2.25 resting;
+    « Order not finished », the next ask told so."""
+    from tests.test_orders_manage import play
     from tests.test_orders_manage import go
     _resting_limit(s, risk="0.45")
     gid = "d" * 32
@@ -1150,12 +1153,72 @@ def test_a_change_refused_past_its_reservation_ends_and_is_said(s, at):
     else:
         status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
                                                 "gid": gid})[:2]
-        assert (status, out) == (200, {"done": True, "say": "Order not finished"}), out
+        assert status == 200 and out.get("id") and out["shown"][1][0][6] == "12", out      # the Target's step
         assert fetch(s, x["id"])[0] == 404
+        s.pending_ = {gid: out}
+    assert play(s, "modify", key="stop", price="10.1", gid=gid) == (200, {"done": True, "say": "Order not finished"})
     assert own(s).sequence() is None and own(s).ended(gid) == (True, "Order not finished")
     assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
                                      "gid": gid})[:2] == (200, {"done": True, "say": "Order not finished"})
-    assert [m["action"]["modifies"][0]["order"]["s"] for m in s.hl_.sent] == ["2.25", "0"]
+    assert [m["action"]["modifies"][0]["order"]["s"] for m in s.hl_.sent] == ["2.25", "0", "2.25"]
+    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
+    (tp,) = [v for v in s.hl_.resting.values() if v.get("tpsl") == "tp"]
+    assert D(lim["sz"]) == D(tp["sz"]) == D("2.25")
+
+
+def _steps_a_minute_apart(s, gesture, gid, **body):
+    """THE GESTURE'S STEPS PLAYED SLOWLY, EACH WITHIN ITS OWN LIFE (25 s), THE WHOLE PAST A MINUTE (Codex adversarial
+    review of 8c38d1d7): its press, then each step fetched and relayed about 20 s after it was prepared — the
+    reservation's claim older than 60 s by the last one. Every `Busy` raised kept."""
+    raised = _busy_watch(s)
+    status, x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": gesture, "gid": gid, **body})[:2]
+    assert status == 200 and x.get("id") and own(s).sequence().get("rsv"), x
+    t0 = s.clock_.t
+    for _ in range(6):
+        s.clock_.t += 21
+        assert fetch(s, x["id"])[0] == 200, (s.clock_.t - t0, raised)
+        status, r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
+        if r.get("done"):
+            return r, s.clock_.t - t0, raised
+        assert status == 200 and r.get("id"), r
+        x = r
+    raise AssertionError("no end")
+
+
+def test_a_limits_change_keeps_its_reservation_across_its_steps_past_a_minute(s):
+    """THE CHANGE'S RESERVATION RENEWED AT EACH OF ITS STEPS, WHILE IT LIVES (Codex adversarial review of 8c38d1d7: drawn
+    from, never renewed, it left the minute 60 s after the press — the third step's draw refused « Busy » on an empty
+    minute, the change ended, the limit at 2.25 and its Target at 1.5): the four steps a minute and more apart, nothing
+    else reading — « Order updated », the limit and its Target the same size."""
+    _resting_limit(s, risk="0.45")
+    r, took, raised = _steps_a_minute_apart(s, "modify", "d" * 32, key="stop", price="10.1")
+    assert took > 60 and r == {"done": True, "say": "Order updated"} and raised == []
+    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
+    (tp,) = [v for v in s.hl_.resting.values() if v.get("tpsl") == "tp"]
+    assert D(lim["sz"]) == D(tp["sz"]) == D("4.5")
+
+
+def test_an_entry_keeps_its_reservation_across_its_steps_past_a_minute(s):
+    """THE SAME HOLE IN « PLACE ORDER » (#1492's reservation): its leverage, protections and entry each relayed about
+    20 s after they were prepared — its entry's checks drawn past 60 s after its press, placed, never « Busy »."""
+    r, took, raised = _steps_a_minute_apart(s, "enter", "c" * 32, quote="q1", price=None)
+    assert took > 60 and r == {"done": True, "say": None} and raised == []
+    assert s.hl_.position == D("1.5") and len(s.hl_.resting) == 2
+
+
+def test_a_lease_is_bounded_by_its_sequence_s_own_life(s):
+    """A RESERVATION RENEWED ONLY WITHIN ITS SEQUENCE'S BOUNDED LIFE (`relay.LEASE_MS`): a client asking its step again
+    and again never holds the entries' room for ever — past it, renewed no more, it leaves the minute."""
+    _resting_limit(s)
+    gid = "d" * 32
+    status, x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1",
+                                          "gid": gid})[:2]
+    rid = own(s).sequence()["rsv"]
+    t0 = s.clock_.t
+    while s.clock_.t - t0 < RL.LEASE_MS / 1000 + 61:
+        s.clock_.t += 20
+        call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1", "gid": gid})
+    assert not [r for r in _reservations(s) if r[3] == rid]
 
 
 CHANGES = {"the limit moved": ("entry", "10.1", None), "two limit steps": ("stop", "10.1", "0.45")}
