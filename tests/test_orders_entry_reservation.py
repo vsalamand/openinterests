@@ -843,6 +843,51 @@ def test_t9_a_lone_user_s_fit(s, leverage):
     assert not any(admitted)
 
 
+#: THE MINUTE OF THE TESTNET SESSION OF 2026-11-23 (D2, framing 66): the pages 112, the capture 80 besides the entry;
+#: the account's fills of the last hours, its funding — the entry then weighed 330 to 341
+MEASURED = {"pages": 112, "capture": 80, "fills": 60, "funding": 10}
+
+
+@pytest.mark.parametrize("leverage", ("held", "set"))
+def test_t11_the_first_entry_of_a_minute_never_exhausts_its_own_reservation(s, leverage):
+    """The normal entry (Vincent, 2026-11-23: « l'entrée normale […] peut épuiser son propre budget »; framing 66 rev. 3:
+    « Première entrée d'une minute (hors passe horaire) : jamais « Busy » »): in the measured minute, with the measured
+    weights — its press, its leverage when it sets one, its protections, its entry, every check and read-back —, not
+    one read or send of it drawn past what its press reserved and topped up (R0_EXACT on Mainnet's path, R0_DISCOVERY on
+    Testnet's): placed, never `Busy`, never a unit taken past its reservation, an exit's read-back included. MEASURED
+    HERE (2026-11-23): Testnet 339 of its 509 — 368 with its leverage set —, its top-up priced at 409; Mainnet 273 of its
+    330 — 302 with its leverage set —, its top-up 240 (the press's own 90 drawn before it)."""
+    if s.path_ == "testnet":
+        _named(s, [], MEASURED["fills"], MEASURED["funding"])
+    if leverage == "held":
+        s.hl_.leverage = {"type": "isolated", "value": 3}
+    s.perp_dexes()
+    others(s, pages=MEASURED["pages"], orders=MEASURED["capture"])
+    raised, draw, reserve, past, held = _busy_watch(s), cd.SharedPacer.draw, cd.SharedPacer.reserve, [], []
+
+    def drawn(self, rid, w, **k):
+        left = sum(x[1] for x in _reservations(s) if x[3] == rid)
+        if w > left:
+            past.append((w, left))
+        return draw(self, rid, w, **k)
+
+    def reserved(self, rid, w, *a, **k):
+        held.append(w)                                      # R0 at its press, then its top-up's target
+        return reserve(self, rid, w, *a, **k)
+    cd.SharedPacer.draw, cd.SharedPacer.reserve = drawn, reserved
+    first = len(_ledger(s))
+    try:
+        status, out = run(s, "enter", gid="c" * 32)
+    finally:
+        cd.SharedPacer.draw, cd.SharedPacer.reserve = draw, reserve
+    #: WHAT THE ENTRY SPENT, AS THE LEDGER WRITES IT: its reads and sends, never its reservation's own lines
+    used = sum(x["w"] for x in _ledger(s)[first:] if "rsv" not in x)
+    assert (status, out) == (200, {"done": True, "say": None}) and s.hl_.position == D("1.5")
+    #: NOTHING PAST ITS RESERVATION — its whole consumption within what its press reserved, with its top-up
+    assert raised == [] and past == [] and _over(s) == 0 and held[0] == _r0(s), (past, used, held)
+    assert used <= max(held) and _reservations(s) == [], (used, held)
+
+
 @pytest.mark.parametrize("at", ("the press", "the fetch", "the relay"))
 def test_t10_a_pause_read_unanswered_is_never_not_paused(s, at):
     """T10 (UNKNOWN is never FLAT, kept from `main`): a dex's state answered `null` at the press, the entry's fetch or its
