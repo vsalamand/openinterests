@@ -155,6 +155,77 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
     assert _me(p) == B.lower() and len(stack.hl.sent) == 2              # nothing more sent by the reload
 
 
+#: EVERY MOMENT THE SESSION'S MASK IS ON (`wallet.py`, `html.oi-closed`: the whole page hidden), seen as it is set — a
+#: MutationObserver on <html>'s class, so a mask lifted before the next frame is seen too
+MASKS = """(() => { window.__mask = []; const H = document.documentElement;
+  new MutationObserver(() => { if (H.classList.contains('oi-closed')) window.__mask.push(performance.now() | 0); })
+    .observe(H, {attributes: true, attributeFilter: ['class']}); })()"""
+
+
+def test_enable_trading_reads_the_page_again_without_ever_masking_it(stack, browser):
+    """Defect seen on Testnet's journey (2026-11-23): « Enable trading » reads the page again 0, 2 and 6 s after it
+    (`ui.SIGNED_JS`, `again`) by a `pageshow` it dispatches itself; the session's watch took it for the page restored
+    from the browser's cache (`wallet.py`, `recheck`) — the whole page hidden until /api/account/me answered, three
+    times, the session unchanged. Now never masked; the page still read again (its 6 s read)."""
+    p = _open(browser, stack, 1280)
+    p.goto(stack.origin + "/asset/avax/")
+    p.wait_for_selector(PRESS)
+    p.wait_for_function("() => window.oiWallet !== undefined", timeout=10000)
+    p.wait_for_timeout(1300)                                    # the session's watch set (`test_wallet_window._watched`)
+    p.evaluate(MASKS)
+    views = []
+    p.on("request", lambda r: views.append(time.monotonic()) if "/api/asset/view" in r.url else None)
+    p.click(PRESS)
+    p.click(".oien .eg")
+    for _ in range(100):
+        if len(stack.hl.sent) == 2:
+            break
+        p.wait_for_timeout(100)
+    t = time.monotonic()
+    p.wait_for_timeout(7500)
+    assert p.evaluate("window.__mask") == []
+    assert any(t + 4.5 < v < t + 7.5 for v in views), [round(v - t, 2) for v in views]
+
+
+@pytest.fixture
+def cached_browser():
+    """A browser that keeps a page left in its back/forward cache (Playwright turns it off; its headless shell never
+    restores one: Chromium's own headless here)."""
+    pw_ = pytest.importorskip("playwright.sync_api")
+    with pw_.sync_playwright() as pw:
+        b = pw.chromium.launch(ignore_default_args=["--disable-back-forward-cache"],
+                               **({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM")
+                                  else {"channel": "chromium"}))
+        yield b
+        b.close()
+
+
+def test_a_page_restored_from_the_browser_s_cache_is_still_masked_until_its_session_is_asked(stack, cached_browser):
+    """The protection the fix above keeps (plan A5 §5, lot L3): the page shown again from the back/forward cache — a
+    `pageshow` the browser makes — is masked at once and asks its session before showing an account's figure."""
+    p = _open(cached_browser, stack, 1280)
+
+    def cacheable(route):                       # the product's pages say `no-store`: never kept in that cache otherwise
+        r = route.fetch()
+        route.fulfill(response=r, headers={k: v for k, v in r.headers.items() if k.lower() != "cache-control"})
+    p.context.route(stack.origin + "/**", cacheable)
+    p.goto(stack.origin + "/asset/avax/")
+    p.wait_for_selector(PRESS)
+    p.wait_for_function("() => window.oiWallet !== undefined", timeout=10000)
+    p.wait_for_timeout(1300)
+    p.evaluate(MASKS + "; window.__shown = []; window.addEventListener('pageshow', "
+               "e => window.__shown.push([e.persisted, e.isTrusted]))")
+    p.evaluate("location.href = '/markets/'")
+    p.wait_for_url("**/markets/")
+    asked = []
+    p.on("request", lambda r: asked.append(r.url) if "/api/account/me" in r.url else None)
+    p.go_back(wait_until="commit")
+    p.wait_for_function("() => window.__shown && window.__shown.length > 0", timeout=10000)
+    assert p.evaluate("window.__shown") == [[True, True]]                 # restored from the cache, by the browser
+    assert p.evaluate("window.__mask") != [] and asked                    # masked, its session asked
+    p.wait_for_function("() => !document.documentElement.classList.contains('oi-closed')", timeout=10000)
+    assert p.inner_text(PRESS) == "Enable trading"
+
 ENABLED = (f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Enable trading' && "
            "b.dataset.go === 'enable' && !b.disabled; })")
 DEV = ("no key", "another agent", "signer", "status ")
