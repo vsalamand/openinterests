@@ -468,13 +468,12 @@ def test_a_stop_changed_between_the_entry_s_fetch_and_its_relay_is_undone_and_sa
     assert s.hl_.resting == {} and s.hl_.position == 0 and own(s).opened("AVAX") is None
 
 
-@pytest.mark.parametrize("kind", ("limit", "modify"))
-def test_an_entry_posted_by_its_page_after_its_stop_changed_is_recorded_and_said_placed(s, kind):
-    """REVIEW OF 1e44dbb6 (pass 7, reproduced by the reviewer's probe): the stop changed after the entry was given to
-    sign, the relay refusing it — but the page posted its signature itself, the limit landed. Decided past its expiry:
-    what Hyperliquid holds decides — the limit recorded and said placed (« Order updated » for « Modify order »'s
-    placement), « Cancel » then cancelling it; never « not placed » over a limit resting unrecorded."""
+def _landed_after_its_stop_changed(s, kind, fill=None):
+    """The entry step given to sign, the stop then moved to 9.5 elsewhere, the page posting the entry itself — refused at
+    our relay, landed at Hyperliquid; `fill` of the limit filled at once. The gesture played to its end."""
     gid, body = "e" * 32, {"quote": "q1"}
+    if kind == "market":
+        s.desk = Desk()
     if kind == "modify":
         placed(s)
         gid, body = "d" * 32, {"key": "stop", "price": "9.9"}
@@ -490,12 +489,38 @@ def test_an_entry_posted_by_its_page_after_its_stop_changed_is_recorded_and_said
     assert x["step"] == "entry" and status == 200
     _stop_moved_elsewhere(s)
     s.hl_._apply(given["action"])                           # the page posts its signature itself
+    if fill:
+        lim = next(v for v in s.hl_.resting.values() if "orig" in v)
+        s.hl_.fill_rest(D(fill))
+        s.hl_.fills[-1]["cloid"] = lim["c"]                  # its fill named by its order, as Hyperliquid names it
     call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
-    status, r = play(s, gesture, gid=gid, **body)
-    assert (status, r) == (200, {"done": True, "say": "Order updated" if kind == "modify" else None}), r
-    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
-    assert own(s).opened("AVAX")["cloids"]["entry"] == lim["c"]
-    assert play(s, "cancel", gid="7" * 32) == (200, {"done": True, "say": "Cancelled"}) and s.hl_.resting == {}
+    return play(s, gesture, gid=gid, **body)
+
+
+@pytest.mark.parametrize("kind", ("limit", "modify"))
+def test_an_entry_resting_after_its_page_posted_it_on_a_changed_stop_is_cancelled_and_said(s, kind):
+    """CODEX ADVERSARIAL REVIEW OF 556c77f6 AGAINST THE FRAMING (high; contract R7): the stop moved 10 → 9.5 after the
+    limit was given to sign, the relay refusing it, the page posting it all the same — a limit of 1.5 at 10.2 resting
+    at a risk of 1.05 for 0.3 confirmed. Its part on the book no longer has the confirmed risk: cancelled, by the
+    existing « Cancel » — its stop removed with it, nothing left —, the reason said (« Stop changed - confirm again »,
+    « Cancelled — not placed again · Stop changed - confirm again » for « Modify order »'s placement)."""
+    status, r = _landed_after_its_stop_changed(s, kind)
+    say = (NOT_AGAIN if kind == "modify" else "") + SQ.STOP_CHANGED
+    assert (status, r) == (200, {"done": True, "say": say}), r
+    assert s.hl_.resting == {} and s.hl_.position == 0 and own(s).opened("AVAX") is None and own(s).sequence() is None
+
+
+@pytest.mark.parametrize("kind,fill", (("market", None), ("limit", "0.5")))
+def test_an_entry_filled_after_its_page_posted_it_on_a_changed_stop_is_recorded_with_the_stop_resting(s, kind, fill):
+    """The same, filled — a market entry, or a part of the limit: what filled is the user's position, never closed on our
+    own (a close no one confirmed); recorded with the stop actually resting (9.5), the limit's rest cancelled as
+    « Cancel » does (its stop kept, the position's Target placed); the reason said."""
+    status, r = _landed_after_its_stop_changed(s, kind, fill)
+    assert (status, r) == (200, {"done": True, "say": SQ.STOP_CHANGED}), r
+    held = D("1.5") if kind == "market" else D(fill)
+    assert s.hl_.position == held and not [v for v in s.hl_.resting.values() if "orig" in v]
+    assert own(s).opened("AVAX")["stop"] == "9.5" and resting(s, "sl")[0]["px"] == "9.5"
+    assert play(s, "close", gid="7" * 32) == (200, {"done": True, "say": "Closed"}) and s.hl_.position == 0
 
 
 def test_modify_order_without_margin_for_its_new_size_is_refused_at_its_press_the_old_order_whole(s):

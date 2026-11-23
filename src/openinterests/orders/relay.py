@@ -1769,6 +1769,8 @@ class Trading:
             f = self._facts(account, seq["coin"], urgent=True)
             self._attribute(account, seq, None, f)
             new, say = S.after(seq, None, f)
+        if seq["kind"] == "entry" and seq.get("why") in S.CONFIRM_AGAIN and new is None and say in S.PLACED:
+            return self._landed_unconfirmed(own, seq, f), f
         if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] != "entry":
             #: « SET STOP » REFUSED AT ITS RELAY, ITS SIGNATURE PERHAPS POSTED BY THE PAGE (Codex adversarial review of
             #: 08039892): what Hyperliquid holds decides — a stop placed on an account flat since, removed; one placed
@@ -1787,6 +1789,33 @@ class Trading:
             elif new is None and say not in S.PLACED:
                 say = seq["why"]
         return self._put(own, new, seq, say, f), f
+
+    def _landed_unconfirmed(self, own, seq: dict, f: dict) -> tuple:
+        """AN ENTRY REFUSED AT ITS RELAY ON WHAT IT CONFIRMED (its stop changed elsewhere), LANDED ALL THE SAME — its page
+        posted its signature (Codex adversarial review of 556c77f6 against the framing; contract R7: never more than the
+        risk confirmed): ITS PART ON THE BOOK CANCELLED — it no longer has the confirmed risk —, by the existing
+        « Cancel » (`sequences.cancel`: flat, its stop removed with it; filled in part, its stop kept and the position's
+        Target placed); WHAT FILLED KEPT, never closed on our own (a close no one confirmed), recorded with the stop
+        actually resting; the reason said — « Cancelled — not placed again · … » for « Modify order »'s placement."""
+        coin, why = seq["coin"], seq["why"]
+        said = f"{NOT_AGAIN} · {why}" if seq.get("replaces") else why
+        rec = opened_record(seq)
+        stop = S.find(f, "stop")
+        if stop is not None:
+            rec = dict(rec, stop=f"{D(stop[1]['px']).normalize():f}")
+        resting = seq.get("gtc") and seq["cloids"]["entry"] in {o.get("cloid") for o in f["listed"].values()}
+        if resting:
+            new = dict(S.cancel(coin, rec, self._ms()), gid=seq.get("gid"), over=said)
+            written = dict(new, sent=False, until=self._ms() + LIFE_MS)
+            if not own.put(written, was=seq, opened=(coin, rec)):
+                return 409, {"say": ONE_AT_A_TIME}, []
+            self._released(seq, written)
+            self._tl.written = written
+            return 200, {"next": True}, []
+        if not own.put(None, was=seq, say=said, opened=(coin, rec)):
+            return 409, {"say": ONE_AT_A_TIME}, []
+        self._released(seq, None)
+        return 200, {"done": True, "say": said}, []
 
     def _unsure(self, seq: dict) -> bool:
         """AN EXIT'S STEP SENT WHOSE OUTCOME NO RELAY OF THIS PROCESS WILL READ: its relay answered unknown, or refused to
