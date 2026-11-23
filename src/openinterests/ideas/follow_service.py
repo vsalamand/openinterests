@@ -322,9 +322,16 @@ class FollowService:
         first = from_ms // MINUTE_MS * MINUTE_MS
         out = None
         try:
-            #: COUNTED, NEVER WAITED FOR: a wait here would hold the stream's thread and
-            #: open the very gaps it judges (`SharedPacer.count`)
-            getattr(self.pacer, "count", self.pacer.spend)(cd.BASE_WEIGHT + 1)
+            #: NEVER WAITED FOR: a wait here would hold the stream's thread and open the
+            #: very gaps it judges. WITHIN THE BACKGROUND'S CEILING (framing 67; Codex
+            #: adversarial review of 5f181104: counted, four markets' gaps passed it):
+            #: not admitted now, not read — the gap stays unproved, as a read failed
+            admit = getattr(self.pacer, "admit", None)
+            if admit is not None:
+                if not admit(cd.BASE_WEIGHT + 1):
+                    raise OSError("the background's minute full: the gap's candles not read")
+            else:
+                getattr(self.pacer, "count", self.pacer.spend)(cd.BASE_WEIGHT + 1)
             rows = self.post({"type": "candleSnapshot", "req": {
                 "coin": coin, "interval": "1m", "startTime": first, "endTime": to_ms}})
             seen, low, high = set(), None, None

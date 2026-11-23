@@ -76,6 +76,10 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             #: seconds (2026-11-04)
             seen = cache.get("market")
             if seen is None or clock() - seen[0] > MARKET_KEEP_S:
+                #: SPENT AS ITS CANDLES ARE (Codex adversarial review of 5f181104: read outside every share, 20 each
+                #: time its few seconds passed — 200 in a minute of refreshes): Hyperliquid's weight, 20
+                if pacer is not None:
+                    pacer.spend(cd.BASE_WEIGHT)
                 seen = (clock(), post({"type": "metaAndAssetCtxs"}))
                 cache["market"] = seen
             meta, ctxs = seen[1]

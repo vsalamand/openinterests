@@ -141,9 +141,32 @@ class Busy(OSError):
 
 class Yielded(Busy):
     """A PAGE'S READ NOT MADE, THE MINUTE AT THE ENTRIES' LINE (`background`): what the page last showed is kept
-    (`keep_shown`) — never a read of the exits' reserve."""
+    (`keep_shown`) — never a read of the exits' reserve. Said to the request's `yields` cell, wherever it is caught."""
 
     keep_shown = True
+
+    def __init__(self, seconds: float):
+        super().__init__(seconds)
+        got = _YIELDS.get()
+        if got is not None:
+            got[0] = max(got[0], self.seconds)
+
+
+#: A REQUEST'S READS NOT MADE FOR WANT OF THE PAGES' SHARE (`yields`), even those a reader caught and drew around
+_YIELDS: "contextvars.ContextVar[list | None]" = contextvars.ContextVar("openinterests_read_yields", default=None)
+
+
+@contextlib.contextmanager
+def yields():
+    """THE LONGEST WAIT A PAGE'S READ WAS REFUSED WITHIN (`Yielded`), in its one cell — 0, none (framing 67, « États »: a
+    cold ticket's market read refused and drawn around, « could not be read », its button unusable until the next
+    change, nothing asked again)."""
+    got = [0]
+    token = _YIELDS.set(got)
+    try:
+        yield got
+    finally:
+        _YIELDS.reset(token)
 
 
 class RateLimited(Busy):

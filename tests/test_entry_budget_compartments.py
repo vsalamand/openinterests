@@ -148,23 +148,30 @@ def _watched(s) -> list:
 
 def _view(s):
     """The page's view loop (`ui.oiOwnRead`): the reads the server names made by the browser at Hyperliquid, given
-    back."""
+    back — a read refused anywhere in it (`budget.yields`), refused as the web service refuses it (`web_decide._view`:
+    503 and the wait)."""
     from tests.test_orders_desk import _as_b
     reads = []
     for _ in range(5):
-        with B.background():
+        with B.background(), B.yields() as yielded:
             out = _as_b(s, s.desk.shown_view, s.coin, reads=reads)
         if "reads" not in out:
+            if yielded[0]:
+                raise B.Yielded(yielded[0])
             return out
         reads = reads + [[b, s.hl.info(b)] for b in out["reads"]]
     raise AssertionError("never drawn")
 
 
 def _prepare(s, changes) -> dict:
-    """A change of the ticket, as its page sends it: a page's reads (`PAGE_ROUTES`)."""
+    """A change of the ticket, as its page sends it: a page's reads (`PAGE_ROUTES`) — a read refused anywhere in it
+    (`budget.yields`), refused as the web service refuses it (`web_decide._pressed`: the change kept, the wait)."""
     from tests.test_orders_desk import _as_b
-    with B.background():
-        return _as_b(s, s.desk.prepare, s.coin, changes)
+    with B.background(), B.yields() as yielded:
+        out = _as_b(s, s.desk.prepare, s.coin, changes)
+    if yielded[0] and out.get("ok"):
+        raise B.Yielded(yielded[0])
+    return out
 
 
 def _cold_ticket(s) -> dict:
@@ -307,6 +314,48 @@ def test_the_first_entry_s_journey_with_the_background_and_the_visitors_at_their
     _journey(s)
 
 
+def test_testnet_a_builder_s_cold_ticket_drawn_in_two_answers_at_most_then_its_entry_placed(tmp_path, monkeypatch,
+                                                                                            sdk_types):
+    """Testnet, a builder's market (its cold ticket 146, past the signed sessions' 110 beside the visitors' 40): its
+    first answer refused — never drawn around its read as « could not be read », its button unusable with nothing asked
+    again —, the page's view asked after the wait drawn with its prices and its button (the reads made kept); then its
+    entry admitted at once and placed, the compartments full."""
+    s = _signed_scene(tmp_path, monkeypatch, "testnet", "builder")
+    _open(s)
+    _background_full(s)
+    _visitors_full(s)
+    made = _watched(s)
+    answers, out = 1, None
+    try:
+        _view(s)
+        out = _prepare(s, {"kind": "market", "stop": "10", "target": "12"})
+    except B.Yielded as refused:
+        answers += 1
+        s.tn.sc.t += refused.seconds
+        out = dict(_view(s), ok=True)
+    assert answers == 2 and made
+    quote = _usable(out)
+    got, _answers = _press(s, quote)
+    assert got == {"done": True, "say": None} and s.waited == [] and s.hl.position > 0
+
+
+def test_testnet_an_account_on_two_builders_dexes_is_past_the_addition_said_busy_nothing_placed(tmp_path, monkeypatch,
+                                                                                               sdk_types):
+    """OUTSIDE THE ADDITION, SAID (Codex adversarial review of 5f181104): on Testnet each builder's dex the account's
+    fills or funding name adds its state and orders to the press and its two checks — 66 more, the entry 644 with two —;
+    the compartments full, its top-up finds no room: « Busy » before anything is begun, nothing placed."""
+    s = _signed_scene(tmp_path, monkeypatch, "testnet", "builder")
+    s.hl.funded.append(dict(s.hl.funded[0], delta=dict(s.hl.funded[0]["delta"], coin="t1:FOO")))
+    _open(s)
+    quote = _usable(_cold_ticket(s))
+    _background_full(s)
+    _visitors_full(s)
+    got = _reserved(s, monkeypatch)
+    out, _answers = _press(s, quote)
+    assert out.get("say", "").startswith("Busy — try again in") and not s.hl.position and s.hl.sent == [], out
+    assert max(got) <= LINE - B.PAGES - cd.BACKGROUND_SHARE["testnet"][1] < 644
+
+
 # -- 3. the background goes on by itself -------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("net", NETS)
@@ -422,9 +471,10 @@ def test_a_ticket_changed_past_its_page_s_minute_is_drawn_by_its_view_never_froz
 
 
 def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monkeypatch):
-    """The proposed prices (`manual_assist.assisted`, served by the strategy editor's process): its three candle
+    """The proposed prices (`manual_assist.assisted`, served by the strategy editor's process): its market's read (20,
+    each time its few seconds passed — Codex adversarial review of 5f181104: outside every share) and its three candle
     series — 26 + 34 + 22 on the 1h unit — written under « pages », in the pages' share; that share full, they wait
-    (deferred, never an error) — never under « strategy-editor », the background's."""
+    (deferred, never an error) — never under « strategy-editor », the background's. Each request sent is spent."""
     import importlib.util
     from pathlib import Path
     from openinterests.ideas.strategies import manual_assist
@@ -439,19 +489,58 @@ def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monke
                                                                                      now.__setitem__(0, now[0] + dt)))
     assert (pacer.who, pacer.share, pacer.budget) == ("pages", B.PAGES, LINE)
 
+    sent = []
+
     def post(body):
+        sent.append(body["type"])
         if body["type"] == "metaAndAssetCtxs":
             return [{"universe": [{"name": "AVAX", "szDecimals": 2}]}, [{"midPx": "10", "markPx": "10"}]]
         return []
     run = manual_assist.assisted(tmp_path, post=post, clock=lambda: now[0], pacer=pacer)
     run({"coin": "AVAX", "unit": "1h"})
     rows = json.loads((tmp_path / "reads" / "window.json").read_text())
-    assert sorted(x[1] for x in rows) == [22, 26, 34] and {x[2] for x in rows} == {"pages"} and waits == []
+    assert sorted(x[1] for x in rows) == [20, 22, 26, 34] and {x[2] for x in rows} == {"pages"} and waits == []
+    #: REFRESHES ONLY, EACH ITS MARKET READ AGAIN ONCE ITS FEW SECONDS PASSED: each spent
+    for _ in range(2):
+        now[0] += manual_assist.MARKET_KEEP_S + 1
+        run({"coin": "AVAX", "unit": "1h", "refresh": True})
+    spent = [x[1] for x in json.loads((tmp_path / "reads" / "window.json").read_text()) if x[2] == "pages"]
+    assert sum(spent) == 82 + 20 + 2 * 20 and sent.count("metaAndAssetCtxs") == 3 and waits == []
     #: THE PAGES' SHARE FULL: they wait for it, then read
+    now[0] += 61
     cd.SharedPacer(tmp_path / "reads", "pages", clock=lambda: now[0]).take(B.PAGES - 82, 1 << 62, shared=False)
     run({"coin": "AVAX", "unit": "4h"})
     assert waits and sum(x[1] for x in json.loads((tmp_path / "reads" / "window.json").read_text())
                          if x[0] > now[0] - 60 and x[2] == "pages") <= B.PAGES
+
+
+@pytest.mark.parametrize("full", (False, True))
+def test_the_follow_s_gap_evidence_is_read_within_the_background_s_ceiling_never_waited_for(tmp_path, monkeypatch, full):
+    """Codex adversarial review of 5f181104: the follow's candles over a stream's gap were counted, never checked — four
+    markets' gaps (84) passed the background's ceiling. Now admitted within it, never waited for (the stream's thread
+    never held): the background at its ceiling, not read — the gap stays unproved, as a read failed."""
+    from openinterests.ideas import follow_service as fs
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    now = [1_800_000_000.0]
+    cd.touch_present(tmp_path / "reads", now[0])                            # a signed asset page open: 72
+    if full:
+        cd.pacer_for(tmp_path, "markets-facts", clock=lambda: now[0]).take(cd.BACKGROUND_SHARE["testnet"][1], 1 << 62)
+    sent = []
+
+    def post(body):
+        sent.append(body)
+        t0 = body["req"]["startTime"]
+        return [{"s": "AVAX", "i": "1m", "t": t, "l": "9", "h": "11"} for t in range(t0, body["req"]["endTime"] + 1,
+                                                                                       60_000)]
+    svc = fs.FollowService(tmp_path, post=post, clock=lambda: now[0])
+    t1 = int(now[0] * 1000) // 60_000 * 60_000
+    got = svc._gap_evidence("AVAX", t1 - 5 * 60_000, t1)
+    rows = json.loads((tmp_path / "reads" / "window.json").read_text()) if (tmp_path / "reads" / "window.json").exists() \
+        else []
+    if full:
+        assert got is None and sent == [] and not [x for x in rows if x[2] == "follow"]
+    else:
+        assert got is not None and len(sent) == 1 and [x[1] for x in rows if x[2] == "follow"] == [cd.BASE_WEIGHT + 1]
 
 
 # -- the background's ceiling and the presence ---------------------------------------------------------------------------

@@ -447,6 +447,15 @@ class SharedPacer(Pacer):
                 return max(s[0] + 60 - now, 0.05)
         return 1.0 if over > 0 and ours else None
 
+    def admit(self, w: int) -> bool:
+        """`w` WRITTEN NOW IF EVERY CHECK OF `spend` ALLOWS IT — the budget, a press waiting, its share, the background's
+        ceiling, a priority held —, else nothing written and False: never waited for (a reader that must not wait,
+        `FollowService._gap_evidence`; Codex adversarial review of 5f181104: counted, it passed the background's ceiling)."""
+        if self._try(w) is None:
+            self.total += w
+            return True
+        return False
+
     def spend(self, w: int) -> None:
         while True:
             wait = self._try(w)
