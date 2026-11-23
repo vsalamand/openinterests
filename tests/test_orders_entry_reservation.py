@@ -563,6 +563,16 @@ def test_t1_exits_are_never_refused_and_entries_never_pass_the_line(s):
             peak[0] = max(peak[0], window(s))
         return got
     cd.SharedPacer.draw = watched
+    #: THE MINUTE HELD AT THE LINE AS THE REMOVAL IS SENT (its stop and Target in one cancel since framing 66 rev. 3:
+    #: what the refused entry did not use given back, its removal alone would no longer reach the line)
+    exchange, at_cancel = s.hl_.exchange, []
+
+    def held_at_the_line(p):
+        if p["action"]["type"] == "cancel":
+            others(s, orders=max(0, line - window(s)))
+            at_cancel.append(window(s))
+        return exchange(p)
+    s.hl_.exchange = held_at_the_line
     try:
         assert step(s, "enter")[0] == 200 and step(s, "enter")[0] == 200                     # protections rest
         dexes += [f"dx{i}" for i in range(7)]
@@ -571,7 +581,7 @@ def test_t1_exits_are_never_refused_and_entries_never_pass_the_line(s):
     finally:
         cd.SharedPacer.draw = draw
     assert _no_entry_sent(s) and peak[0] <= line + B.COMPLETION and s.hl_.resting == {}
-    assert out["done"] and out["say"].startswith("Busy") and window(s) > line                # the removal passed it
+    assert out["done"] and out["say"].startswith("Busy") and at_cancel and window(s) > line   # the removal passed it
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")                                         # a position, same minute
     assert run(s, "stop", price="10")[1] == {"done": True, "say": "Stop set"}
     assert run(s, "close")[1] == {"done": True, "say": "Closed"} and s.hl_.position == 0
@@ -831,6 +841,94 @@ def test_t9_a_lone_user_s_fit(s, leverage):
         return
     assert (status, out) == (200, {"done": True, "say": None}) and s.clock_.t - t0 <= B.PRESS_WAIT_S
     assert not any(admitted)
+
+
+#: THE MINUTE OF THE TESTNET SESSION OF 2026-11-23 (D2, framing 66): the pages 112, the capture 80 besides the entry;
+#: the account's fills of the last hours, its funding — the entry then weighed 330 to 341
+MEASURED = {"pages": 112, "capture": 80, "fills": 60, "funding": 10}
+
+
+def _first_entry(s, minute: bool = True) -> tuple:
+    """One « Place order », the first of a minute — in the measured minute (`minute`), else an empty one —, every draw of
+    its reservation watched: `(status, answer, what it spent, what its reservation held in all — R0 at its press, and
+    what its top-up added —, its draws past its reservation)`, no `Busy` raised after its press."""
+    s.perp_dexes()
+    if minute:
+        others(s, pages=MEASURED["pages"], orders=MEASURED["capture"])
+    raised, draw, reserve, past, held = _busy_watch(s), cd.SharedPacer.draw, cd.SharedPacer.reserve, [], []
+
+    def drawn(self, rid, w, **k):
+        left = sum(x[1] for x in _reservations(s) if x[3] == rid)
+        if w > left:
+            past.append((w, left))
+        return draw(self, rid, w, **k)
+
+    def reserved(self, rid, w, *a, **k):
+        #: R0 AT ITS PRESS, THEN WHAT ITS TOP-UP ADDS to what is left of it (`Budget.top_up`: brought to hold `w`)
+        held.append(max(0, w - sum(x[1] for x in _reservations(s) if x[3] == rid)))
+        return reserve(self, rid, w, *a, **k)
+    cd.SharedPacer.draw, cd.SharedPacer.reserve = drawn, reserved
+    first = len(_ledger(s))
+    try:
+        status, out = run(s, "enter", gid="c" * 32)
+    finally:
+        cd.SharedPacer.draw, cd.SharedPacer.reserve = draw, reserve
+    #: WHAT THE ENTRY SPENT, AS THE LEDGER WRITES IT: its reads and sends, never its reservation's own lines
+    used = sum(x["w"] for x in _ledger(s)[first:] if "rsv" not in x)
+    assert raised == [] and held and held[0] == _r0(s), (raised, held)
+    return status, out, used, sum(held), past
+
+
+@pytest.mark.parametrize("leverage", ("held", "set"))
+def test_t11_the_first_entry_of_a_minute_never_exhausts_its_own_reservation(s, leverage):
+    """The normal entry (Vincent, 2026-11-23: « l'entrée normale […] peut épuiser son propre budget »; framing 66 rev. 3:
+    « Première entrée d'une minute (hors passe horaire) : jamais « Busy » »): in the measured minute, with the measured
+    weights — its press, its leverage when it sets one, its protections, its entry, every check and read-back —, not
+    one read or send of it drawn past what its press reserved and topped up (R0_EXACT on Mainnet's path, every one of
+    its 11 builders' dexes' state read, flat; R0_DISCOVERY on Testnet's, its fills naming no builder's dex): placed,
+    never `Busy`, never a unit taken past its reservation, an exit's read-back included. MEASURED HERE (2026-11-23):
+    Testnet 339 of its 509 — 368 with its leverage set —, its top-up priced at 409; Mainnet 273 of its 330 — 302 with
+    its leverage set —, its top-up 240 (the press's own 90 drawn before it)."""
+    if s.path_ == "testnet":
+        _named(s, [], MEASURED["fills"], MEASURED["funding"])
+    if leverage == "held":
+        s.hl_.leverage = {"type": "isolated", "value": 3}
+    status, out, used, held, past = _first_entry(s)
+    assert (status, out) == (200, {"done": True, "say": None}) and s.hl_.position == D("1.5")
+    #: NOTHING PAST ITS RESERVATION — its whole consumption within what its press reserved, with its top-up
+    assert past == [] and _over(s) == 0 and used <= held and _reservations(s) == [], (past, used, held)
+
+
+#: THE FIRST ENTRY'S OWN LIMIT, MEASURED (Codex adversarial review of 53f47239, [medium]: T11 assumed no builder's dex) —
+#: from this many builders' dexes its checks read it is « Busy » AT ITS PRESS, nothing read past it, nothing placed: on
+#: Mainnet's exact path, positions held on that many of its 11 dexes (each one's orders read, 20, at the press and at
+#: both checks — a dex merely listed, or traded before and flat, costs its state alone, 2: T11); on Testnet's discovery
+#: path, that many dexes its fills or funding of the last hours name (each one's state and orders, 22, three times).
+#: Its minute empty, or the measured one (pages 112, capture 80). A STATED LIMIT, NOT A GUARANTEE: R0, the shares and
+#: the checks are unchanged (Vincent's to decide)
+SELF_BLOCK = {("mainnet", "empty"): 8, ("mainnet", "measured"): 5, ("testnet", "empty"): 4, ("testnet", "measured"): 1}
+
+
+@pytest.mark.parametrize("minute", ("empty", "measured"))
+@pytest.mark.parametrize("n", (0, 1, 3, 4, 5, 7, 8, 11))
+def test_t12_the_first_entry_s_builders_dexes_admitted_within_its_reservation_or_busy_at_its_press(s, minute, n):
+    """Codex adversarial review of 53f47239 [medium]: Mainnet's exact path, `n` of its 11 builders' dexes holding a
+    position (protected); Testnet's discovery, `n` dexes its fills name (5 traded within the hour: +110 at the press,
+    +220 at the checks). Below SELF_BLOCK: placed, never `Busy`, nothing drawn past its reservation. From it: « Busy »
+    at its press — nothing placed, nothing drawn past its reservation, its reservation given back."""
+    names = [f"{'mx' if s.path_ == 'mainnet' else 'dx'}{d}" for d in range(n)]
+    if s.path_ == "mainnet":
+        _held_on(s, names)
+    else:
+        _named(s, names, MEASURED["fills"], MEASURED["funding"])
+    s.hl_.leverage = {"type": "isolated", "value": 3}
+    status, out, used, held, past = _first_entry(s, minute == "measured")
+    assert past == [] and _over(s) == 0 and _reservations(s) == [], (past, used, held)
+    if n < SELF_BLOCK[(s.path_, minute)]:
+        assert (status, out) == (200, {"done": True, "say": None}) and used <= held, (status, out, used, held)
+    else:
+        assert status == 409 and out["say"].startswith("Busy"), (status, out, used, held)
+        assert s.hl_.sent == [] and own(s).sequence() is None
 
 
 @pytest.mark.parametrize("at", ("the press", "the fetch", "the relay"))

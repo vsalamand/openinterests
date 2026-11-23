@@ -1576,13 +1576,23 @@ class Desk:
         """AN ENTRY'S CHECKS REPLAYED AT ITS RELAY (mandate §6.4), as Confirm replays them (`Service.coter`): the same
         figures (`entry_plan`), its idea alive (`idea_dead`), the order still sendable as it is on the book read now —
         never opened past its stop (`quotes.sendable`, on the quote's frozen volatility) under the Profile AS IT IS NOW
-        (Codex adversarial review of 4a3b40a6: a capital or a max risk lowered since is applied). "" or why not."""
-        return self._entry_check(coin, quote_id)[0]
+        (Codex adversarial review of 4a3b40a6: a capital or a max risk lowered since is applied). "" or why not.
+        THE BOOK PAST THE CONFIRMED LIMIT AT THE ENTRY'S OWN STEP, ITS PROTECTIONS PLACED (framing 66, revision 3: « la
+        page dit « New price - confirm again » et redessine le ticket aux prix du moment »): refused all the same — the
+        ticket quoted again on the book read now and shown for one press, as at the press (`entry_press`), and
+        `NEW_PRICE` said — EVEN WHEN ITS FIGURES CAME BACK THE SAME MEANWHILE (Codex adversarial review of 53f47239:
+        past the limit at this check, back while quoted again, the raw « above the confirmed limit » was said): its
+        protections are being removed, the ticket of now is confirmed again; no quote of now, its own reason."""
+        why, again, past = self._entry_check(coin, quote_id)
+        if not past:
+            return why
+        return self._requote(coin, quote_id, why, always=True)[1]
 
-    def _entry_check(self, coin, quote_id) -> "tuple[str, bool]":
-        """`entry_still`'s checks: `(why, again)` — `again` when a quote of now may be shown instead (`entry_press`):
-        the figures no longer the ticket's or no longer sendable as they are; never an idea ended, a market not traded
-        or a read failed."""
+    def _entry_check(self, coin, quote_id) -> "tuple[str, bool, bool]":
+        """`entry_still`'s checks: `(why, again, past)` — `again` when a quote of now may be shown instead
+        (`entry_press`): the figures no longer the ticket's or no longer sendable as they are; never an idea ended, a
+        market not traded or a read failed; `past` when the reason is the book past the confirmed limit
+        (`quotes.past_limit`)."""
         from openinterests.ideas import idea_dead
         from openinterests.execution import network
         from openinterests.account import profile
@@ -1592,11 +1602,11 @@ class Desk:
         with self.lock():
             plan, why = self.entry_plan(coin, quote_id)
             if plan is None:
-                return why, why == NEW_FIGURES
+                return why, why == NEW_FIGURES, False
             got = (self._per_account("shown").get(coin) or {}).get(quote_id)
             kept = self._per_account("plans").get(quote_id)
             if got is None or kept is None:
-                return NEW_FIGURES, True
+                return NEW_FIGURES, True, False
             (q, _key, _at), (rec, sealed) = got, kept
         root = self.service._momentum
         cap, rec = profile.allocated(root), dict(rec)
@@ -1604,23 +1614,23 @@ class Desk:
             rec["reference_capital_usd"] = cap["amount"]
         rec = profile.attach(root, rec)
         if rec.get("risk_unset"):
-            return NEW_FIGURES, True
+            return NEW_FIGURES, True, False
         #: THE IDEA CHECKED BEFORE THE BOOK IS READ (Codex adversarial review of ed181fac: read beside it, a slow idea
         #: check approved an entry on a book read before it, the market past the stop meanwhile)
         dead = idea_dead.why(root, rec, coin, clock=lambda: int(self.clock() * 1000),
                              mainnet=lambda body, timeout: network.reader(network.MAINNET, timeout=timeout)(body),
                              count=self._idea_count)
         if dead:
-            return (dead if dead == idea_dead.UNREAD else f"Not placed — {dead}"), False
+            return (dead if dead == idea_dead.UNREAD else f"Not placed — {dead}"), False, False
         #: HYPERLIQUID READ UNDER NO LOCK (lot L2): its book and balance, this account's alone — `_quote_inputs` changes
         #: nothing of the desk's
         got = self._quote_inputs(coin, rec)
         if isinstance(got, str):
-            return got, False
+            return got, False, False
         book, szd, top, free = got
         why = quotes.sendable(q, quotes.frozen(rec, q), book=book, sz_decimals=szd, free=free, max_leverage=top,
                               sealed_qty=sealed)
-        return why[:1].upper() + why[1:], bool(why)
+        return why[:1].upper() + why[1:], bool(why), bool(why) and quotes.past_limit(q, book)
 
     def _idea_count(self, w: int) -> None:
         """AN IDEA'S PRICES, READ FOR AN ENTRY'S CHECKS, IN THE MACHINE'S MINUTE BEFORE THEY ARE READ (Codex adversarial
@@ -1645,14 +1655,30 @@ class Desk:
         other figures, NOTHING IS SENT — they are what the block shows (`_requoted`), the former struck, for ONE press,
         which judges them again: one quote a press, never a loop. `(quote id to send, "")` or `(None, why)`. The relay
         replays every check at the entry's own step (`entry_still`, defence in depth)."""
-        from openinterests.orders import manual
         kept = self._per_account("requoted")
-        why, again = self._entry_check(coin, quote_id)
+        why, again, _past = self._entry_check(coin, quote_id)
         if not why:
             kept.pop(coin, None)
             return quote_id, ""
         if not again:
             return None, why
+        fresh, why = self._requote(coin, quote_id, why)
+        if fresh is None:
+            return None, why
+        why = self._entry_check(coin, fresh)[0]
+        if why:
+            return None, why
+        kept.pop(coin, None)
+        return fresh, ""
+
+    def _requote(self, coin, quote_id, why, *, always: bool = False) -> tuple:
+        """THE TICKET QUOTED AGAIN ON THE BOOK READ NOW (`_preparation`, its own rule and refusals), the figures `quote_id`
+        named refused for `why`: the same order's figures (`same_order` — the one shown only timed out), `(its quote id,
+        "")`; other figures, `(None, NEW_PRICE)` — kept as what the block shows (`_requoted`), the former struck, for
+        ONE press — the same figures too when `always` (an entry's own step, `entry_still`); no quote of now, `(None,
+        the preparation's own reason)` — else `why`."""
+        from openinterests.orders import manual
+        kept = self._per_account("requoted")
         with self.lock():
             d = manual.draft(Path(self.service._momentum), coin) or {}
             #: THE FIGURES THE BLOCK SHOWED, read before the new quote prunes those timed out: its preparation's only
@@ -1663,13 +1689,9 @@ class Desk:
             if fresh is None or st.get("why"):
                 kept.pop(coin, None)
                 return None, st.get("why") or why
-            if was is None or not same_order(was, fresh):
+            if always or was is None or not same_order(was, fresh):
                 kept[coin] = {"id": fresh["id"], "was": was}
                 return None, NEW_PRICE
-        why, _again = self._entry_check(coin, fresh["id"])
-        if why:
-            return None, why
-        kept.pop(coin, None)
         return fresh["id"], ""
 
     def _requoted(self, coin) -> "dict | None":

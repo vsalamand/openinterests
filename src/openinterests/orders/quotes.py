@@ -152,6 +152,15 @@ def frozen(plan: dict, q: "dict | None") -> dict:
     return dict(plan, vol_1d=q["vol_1d"])
 
 
+def past_limit(q: dict, book) -> bool:
+    """THE BOOK PAST THE QUOTE'S CONFIRMED LIMIT — the ask above it for a long, the bid under it for a short: an IOC there
+    would not fill (`sendable`). A prepared order (`tif`: a limit rests, or B waits its trigger) has no book bound (M3)."""
+    if q.get("tif"):
+        return False
+    lim = float(q["limit_px"])
+    return float(book) < lim if q.get("side") == "short" else float(book) > lim
+
+
 def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage, sealed_qty=None) -> str:
     """"" when the quote can be sent AS IT IS now, else why not: the RR at its limit is under the strategy's minimum
     at entry, or the book has moved past its limit
@@ -173,13 +182,9 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage,
         if (float(book) >= float(stop)) if short else (float(book) <= float(stop)):
             return (f"the {_pre()}{'bid' if short else 'ask'} {tn._px(book)} is "
                     f"{'at or above' if short else 'at or under'} the stop {tn._px(stop)}")
-    if q.get("tif"):
-        pass                                        # prepared: a limit rests, or B waits its trigger — no book bound (M3)
-    elif q.get("side") == "short":
-        if float(book) < lim:
-            return f"the {_pre()}bid {tn._px(book)} is under the confirmed limit {tn._px(lim)}"
-    elif float(book) > lim:
-        return f"the {_pre()}ask {tn._px(book)} is above the confirmed limit {tn._px(lim)}"
+    if past_limit(q, book):
+        return (f"the {_pre()}bid {tn._px(book)} is under the confirmed limit {tn._px(lim)}" if q.get("side") == "short"
+                else f"the {_pre()}ask {tn._px(book)} is above the confirmed limit {tn._px(lim)}")
     size, why = sizing.size_at(plan, lim, sz_decimals)
     if size is None:
         return why

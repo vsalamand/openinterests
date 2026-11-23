@@ -3,7 +3,8 @@
 « Place order », an immediate entry: (1) the market's leverage, isolated, read back; (2) the POSITION's stop and Target
 together (`positionTpsl`, size 0, the Target at market — Vincent, 2026-11-17), read back listed by their cloids; (3) the
 entry, `Ioc` at the quote's limit. A protection refused or not listed, the entry refused or filled not at all: what was
-placed is cancelled within the same sequence, each cancel read back. « Close »: reduce-only `Ioc` sized on a fresh read
+placed is cancelled within the same sequence — its stop and Target in one cancel (framing 66, revision 3) —, read back.
+« Close »: reduce-only `Ioc` sized on a fresh read
 of the position, read again, sent again while some remains (three at most); « Closed » once the position reads zero and
 nothing of the sequence rests — the sequence then ended, nothing pending.
 
@@ -459,7 +460,13 @@ def action(seq: dict, f: dict, *, expires_after: int) -> tuple:
     if step in (UNPROTECT, REST):
         #: A REST STILL RESTING IS REMOVED BEFORE ANY PROTECTION: never a stop gone while it can still fill — a limit's
         #: record's, or an entry's own limit (`recover`, rule 3)
-        return A.cancel(a, (_rest(seq, f) or leftover(seq, f))[0], expires_after=expires_after), seq
+        rest = _rest(seq, f)
+        if step == UNPROTECT and seq["kind"] == "entry" and not rest:
+            #: AN ENTRY'S PROTECTIONS REMOVED IN ONE CANCEL, its stop and its Target together (framing 66, revision 3:
+            #: « retirées en une seule annulation » — two cancels, 2 s each, after a price past the limit): nothing of
+            #: it rests on the book any more; each read back gone (`ready`), what one cancel left removed by the next
+            return A.cancel(a, leftover(seq, f), expires_after=expires_after), seq
+        return A.cancel(a, (rest or leftover(seq, f))[0], expires_after=expires_after), seq
     #: A CLOSE, ON THE POSITION READ NOW (`execution.close_position`): its size and side from that read only, its limit
     #: the trader's bound past the mid (`intention.representable_price`, rounded inside the bound); A REDUCE, its part
     from openinterests.execution.l4.intention import BUY, SELL, representable_price

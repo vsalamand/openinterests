@@ -136,19 +136,23 @@ class Hyperliquid:
         elif a["type"] == "updateLeverage":
             self.leverage = {"type": "cross" if a["isCross"] else "isolated", "value": a["leverage"]}
         elif a["type"] == "cancel":
-            oid = a["cancels"][0]["o"]
-            gone = self.resting.pop(oid, None)
-            if gone:                                            # as Hyperliquid's `orderStatus` says it since: cancelled
-                self.ended = getattr(self, "ended", {})
-                self.ended[oid] = {"status": "order", "order": {"order": self._row(oid, gone), "status": "canceled"}}
-                if gone.get("c"):                               # by its cloid too, its size left and its first size
-                    self.ended[gone["c"]] = self.ended[oid]
-            if gone and "orig" in gone:                         # a limit, filled in part or not, takes its attached
-                #: children with it (H1: signed trials of 2026-11-16, cancel-keeps-protected-SUI — the parent cancelled at
-                #: 6.9 of 23.5, its child stop and child Target cancelled)
-                self.resting = {k: v for k, v in self.resting.items() if v.get("parent") != oid}
-            return {"status": "ok", "response": {"type": "cancel", "data": {"statuses": [
-                "success" if gone else {"error": "Order was never placed, already canceled, or filled."}]}}}
+            #: EACH ORDER OF THE ACTION ITS OWN OUTCOME, IN ORDER (Hyperliquid's `cancel`: one status per cancel);
+            #: `keep_cancel` the oids it refuses to cancel (still resting)
+            statuses = []
+            for c in a["cancels"]:
+                oid = c["o"]
+                gone = None if oid in getattr(self, "keep_cancel", ()) else self.resting.pop(oid, None)
+                if gone:                                        # as Hyperliquid's `orderStatus` says it since: cancelled
+                    self.ended = getattr(self, "ended", {})
+                    self.ended[oid] = {"status": "order", "order": {"order": self._row(oid, gone), "status": "canceled"}}
+                    if gone.get("c"):                           # by its cloid too, its size left and its first size
+                        self.ended[gone["c"]] = self.ended[oid]
+                if gone and "orig" in gone:                     # a limit, filled in part or not, takes its attached
+                    #: children with it (H1: signed trials of 2026-11-16, cancel-keeps-protected-SUI — the parent
+                    #: cancelled at 6.9 of 23.5, its child stop and child Target cancelled)
+                    self.resting = {k: v for k, v in self.resting.items() if v.get("parent") != oid}
+                statuses.append("success" if gone else {"error": "Order was never placed, already canceled, or filled."})
+            return {"status": "ok", "response": {"type": "cancel", "data": {"statuses": statuses}}}
         elif a["type"] == "order":
             return {"status": "ok", "response": {"type": "order", "data": {"statuses": [
                 self._order(w, a["grouping"]) for w in a["orders"]]}}}

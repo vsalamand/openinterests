@@ -15,6 +15,8 @@ import secrets
 from decimal import Decimal as D
 from email.message import Message
 
+import pytest
+
 from openinterests.account import sessions as SS
 from openinterests.orders import relay as RL
 from openinterests.account import files as af
@@ -175,3 +177,131 @@ def test_the_trader_s_confirm_block_is_unchanged(tmp_path, monkeypatch, sdk_type
     html = asset_page.confirm_panel(state)
     assert f'data-go="confirm" data-quote="{q["id"]}">Place order</button>' in html
     assert "data-signed" not in html and 'class="why"' not in html
+
+
+# -- a new price at the entry's own step, its protections placed (framing 66, revision 3) --------------------------------
+
+
+class _Page:
+    """THE PAGE'S LOOP AS `oiWallet.run` RUNS IT, by B's one session: the next step — the one its last relay answered
+    prepared, else prepared now —, fetched by the signer (refused: asked again), signed, relayed; a wait, waited."""
+
+    def __init__(self, s):
+        self.s, self.store = s, SS.SessionStore(s.root / "page-sessions.json")
+        self.cookie = Message()
+        self.cookie["Cookie"] = f"{SS.COOKIE_NAME}={self.store.open(B, chain_id=42161)}"
+        self.gid, self.pending = secrets.token_hex(16), None
+        s.desk.trading._recover_l1 = lambda p, sig: p["agent"]          # the signer's signature, its agent's
+
+    def post(self, path, body):
+        with af.serving(B):
+            return self.s.desk.trading.answer("POST", path, {}, body, self.cookie, self.store)[:2]
+
+    def prepare(self, quote):
+        return self.post(RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": quote, "gid": self.gid})[1]
+
+    def fetch(self, ident):
+        origin = Message()
+        origin["Origin"] = self.s.desk.trading.signer
+        return self.s.desk.trading.answer("GET", RL.PREPARED_PATH, {"id": [ident]}, {}, origin, self.store)[0]
+
+    def relay(self, ident):
+        return self.post(RL.RELAY_PATH, {"id": ident, "signature": {"r": "0x1", "s": "0x1", "v": 27}})[1]
+
+    def until(self, quote, step=None, before_relay=None):
+        """The loop until the gesture ends — or until its step `step` is prepared, kept for the next call."""
+        x = self.pending or self.prepare(quote)
+        self.pending = None
+        for _ in range(24):
+            if x.get("done") or not (x.get("id") or x.get("wait")):
+                return x
+            if x.get("wait"):
+                self.s.tn.sc.t += x["wait"] / 1000 + 1
+                x = self.prepare(quote)
+                continue
+            if step and x.get("step") == step:
+                self.pending = x
+                return x
+            if self.fetch(x["id"]) != 200:
+                x = self.prepare(quote)
+                continue
+            if before_relay:
+                before_relay()
+                before_relay = None
+            r = self.relay(x["id"])
+            x = r if r.get("id") or r.get("done") or r.get("wait") else self.prepare(quote)
+        raise AssertionError("no end")
+
+
+def _cancels(s):
+    return [p["action"]["cancels"] for p in s.hl.sent if p["action"]["type"] == "cancel"]
+
+
+@pytest.mark.parametrize("at", ("the signer's fetch", "the relay"))
+def test_a_new_price_at_the_entry_s_step_removes_its_protections_in_one_cancel_and_shows_the_new_figures(
+        tmp_path, monkeypatch, sdk_types, at):
+    """Framing 66, revision 3 (Testnet, 2026-11-23: « The Testnet ask 7.0365 is above the confirmed limit 7.0352 »,
+    12.5 s, two removals of 2 s each): the ask past the confirmed limit between the protections and the IOC — the IOC never
+    sent; the stop and the Target the sequence placed removed in ONE cancel, read back gone; the gesture ends on « New price
+    - confirm again », the ticket quoted again on the book of now (`Desk._requoted`), never an orphan protection."""
+    from openinterests.orders import state as ST
+    s, q = _ready(tmp_path, monkeypatch)
+    page = _Page(s)
+    x = page.until(q["id"], step="entry")                    # the leverage, then its stop and Target, placed
+    assert sorted(o["tpsl"] for o in s.hl.resting.values()) == ["sl", "tp"]
+
+    def moved():
+        s.tn.book.tick("AVAX", D("10.6"))                    # the ask above the limit (10.5 × 1.002)
+    if at == "the signer's fetch":
+        moved()
+        out = page.until(q["id"])
+    else:
+        out = page.until(q["id"], before_relay=moved)
+    assert x["step"] == "entry" and out == {"done": True, "say": WORDS}
+    assert not any(p["action"]["type"] == "order" and p["action"]["grouping"] == "na" for p in s.hl.sent)
+    (cancel,) = _cancels(s)
+    assert len(cancel) == 2 and s.hl.resting == {} and s.hl.position == 0
+    assert ST.State(s.root, B, "testnet").sequence() is None
+    #: THE TICKET REDRAWN AT THE PRICE OF NOW, AS AT THE PRESS: its new figures, their one press
+    v = _as_b(s, s.desk.asset_view, "AVAX")
+    new = v["state"]["quote_full"]
+    assert f'<div class="why">{WORDS}</div>' in v["panel"] and D(new["limit_px"]) > D(q["limit_px"])
+    assert f'data-go="place" data-quote="{new["id"]}">Place order</button>' in v["panel"]
+
+
+def test_a_price_past_the_limit_then_back_during_the_requote_still_asks_to_confirm_again(tmp_path, monkeypatch, sdk_types):
+    """Codex adversarial review of 53f47239 [medium]: the ask past the limit at the entry's check, then back to the figures
+    confirmed while the ticket is quoted again (`same_order`) — the gesture still ends on « New price - confirm again »,
+    the ticket of now kept to be confirmed, never the raw « above the confirmed limit »."""
+    s, q = _ready(tmp_path, monkeypatch)
+    s.tn.book.tick("AVAX", D("10.6"))                        # past the limit at the entry's check
+    preparation = s.desk._preparation
+
+    def back(coin):
+        s.tn.book.tick("AVAX", D("10.5"))                    # back while the ticket is quoted again
+        return preparation(coin)
+    monkeypatch.setattr(s.desk, "_preparation", back)
+    assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == WORDS
+    v = _as_b(s, s.desk.asset_view, "AVAX")
+    assert f'<div class="why">{WORDS}</div>' in v["panel"] and v["state"]["quote_full"]["id"] != q["id"]
+    assert f'data-go="place" data-quote="{v["state"]["quote_full"]["id"]}">Place order</button>' in v["panel"]
+
+
+def test_a_cancel_of_both_protections_refused_in_part_removes_the_rest_next(tmp_path, monkeypatch, sdk_types):
+    """Framing 65's rule, kept (framing 66, revision 3: « Retrait en une annulation dont une partie échoue »): read back,
+    what one cancel left is removed by the next — never an orphan protection."""
+    s, q = _ready(tmp_path, monkeypatch)
+    page = _Page(s)
+    page.until(q["id"], step="entry")
+    s.hl.keep_cancel = {next(k for k, o in s.hl.resting.items() if o["tpsl"] == "tp")}
+    exchange = s.hl.exchange
+
+    def once(p):
+        got = exchange(p)
+        if p["action"]["type"] == "cancel":
+            s.hl.keep_cancel = set()                         # refused once, the next one goes through
+        return got
+    s.hl.exchange = once
+    s.tn.book.tick("AVAX", D("10.6"))
+    assert page.until(q["id"]) == {"done": True, "say": WORDS}
+    assert [len(c) for c in _cancels(s)] == [2, 1] and s.hl.resting == {} and s.hl.position == 0

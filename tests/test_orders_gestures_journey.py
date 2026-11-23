@@ -122,6 +122,39 @@ def test_modify_order_closes_its_window_at_once_its_row_carries_the_wait_then_th
     p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$9.9000') >= 0", timeout=5000)
 
 
+def test_a_new_price_at_the_entry_s_step_shows_the_new_figures_its_protections_removed_in_one_cancel(stack, browser):
+    """Framing 66, revision 3: the ask past the confirmed limit once the stop and the Target are placed — the IOC never
+    sent, both removed in one cancel; the page as at a press's new price (`AGAIN`): the block's « New price - confirm
+    again » with the figures of now and their one « Place order », no toast besides."""
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    moved, exchange, reader = [False], stack.hl.exchange, stack.desk.service._reader
+
+    def protections_then_the_ask_moves(pl):
+        got = exchange(pl)
+        if pl["action"].get("grouping") == "positionTpsl":
+            moved[0] = True
+        return got
+
+    def book(body):
+        got = reader(body)
+        if moved[0] and body.get("type") == "l2Book":       # the ask above the limit (10.5 × 1.002)
+            got = dict(got, levels=[[dict(got["levels"][0][0], px="10.59")], [dict(got["levels"][1][0], px="10.6")]])
+        return got
+    stack.hl.exchange, stack.desk.service._reader = protections_then_the_ask_moves, book
+    p.evaluate(RECORD)
+    p.click(GO)
+    p.wait_for_function("(() => { const y = document.querySelector('#oiprep .why'); return y && y.textContent === "
+                        "'New price - confirm again'; })", timeout=30000)
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep [aria-busy=true]')", timeout=10000)
+    p.wait_for_timeout(500)
+    kinds = [x["action"].get("grouping") or x["action"]["type"] for x in stack.hl.sent]
+    assert kinds[-2:] == ["positionTpsl", "cancel"] and "na" not in kinds, kinds                 # the IOC never sent
+    assert len(stack.hl.sent[-1]["action"]["cancels"]) == 2
+    assert stack.hl.resting == {} and stack.hl.position == 0
+    assert not [s for s in states(p) if s.get("toast")], states(p)             # the block says it, no toast
+
+
 def test_cancel_order_says_cancelled_once_the_ticket_is_back(stack, browser):
     p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)

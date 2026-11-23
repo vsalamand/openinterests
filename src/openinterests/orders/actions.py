@@ -153,9 +153,12 @@ def modify(oid, order, *, expires_after) -> Prepared:
 
 
 def cancel(asset, oid, *, expires_after) -> Prepared:
-    if isinstance(oid, bool) or not isinstance(oid, int) or oid < 0:
+    """`cancel` of one order by its oid — or of SEVERAL ON ONE MARKET in one action (`oid` a list: an entry's stop and
+    Target removed together, the normal entry's speed, Vincent 2026-11-23), each with its own outcome."""
+    oids = list(oid) if isinstance(oid, (list, tuple)) else [oid]
+    if not oids or any(isinstance(o, bool) or not isinstance(o, int) or o < 0 for o in oids) or len(set(oids)) < len(oids):
         raise ValueError(f"oid {oid!r}")
-    return Prepared({"type": "cancel", "cancels": [{"a": _asset(asset), "o": oid}]}, _expires(expires_after))
+    return Prepared({"type": "cancel", "cancels": [{"a": _asset(asset), "o": o} for o in oids]}, _expires(expires_after))
 
 
 def cancel_by_cloid(asset, cloid, *, expires_after) -> Prepared:

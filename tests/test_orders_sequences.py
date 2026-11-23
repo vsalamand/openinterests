@@ -125,9 +125,10 @@ def test_what_an_entry_refused_placed_is_removed_and_read_back(s, case):
     else:
         s.desk.why = "The ask $11 is above the confirmed limit $10.6"
     status, out = run(s, "enter")
+    #: ITS STOP AND TARGET REMOVED IN ONE CANCEL (framing 66, revision 3), read back gone
     expected = {"target refused": (["updateLeverage", "order/positionTpsl", "cancel"], "Stop not placed"),
-                "entry not filled": (["updateLeverage", "order/positionTpsl", "order/na", "cancel", "cancel"], "Not filled"),
-                "entry refused at the relay": (["updateLeverage", "order/positionTpsl", "cancel", "cancel"], s.desk.why),
+                "entry not filled": (["updateLeverage", "order/positionTpsl", "order/na", "cancel"], "Not filled"),
+                "entry refused at the relay": (["updateLeverage", "order/positionTpsl", "cancel"], s.desk.why),
                 "leverage refused": (["updateLeverage"], "Not placed")}[case]
     assert (kinds(s), out["say"], status) == (*expected, 200)
     assert s.hl_.resting == {} and s.hl_.position == 0 and own(s).sequence() is None and own(s).opened("AVAX") is None
@@ -187,7 +188,8 @@ def test_an_unread_answer_holds_the_account_until_hyperliquid_is_read_past_its_e
     s.hl_.lose = set()
     restarted.clock_.t += 27
     assert run(restarted, "enter") == (200, {"done": True, "say": "Not placed"})   # listed: removed, never sent on
-    assert kinds(s) == ["updateLeverage", "order/positionTpsl", "cancel", "cancel"] and s.hl_.resting == {}
+    assert kinds(s) == ["updateLeverage", "order/positionTpsl", "cancel"] and s.hl_.resting == {}
+    assert [len(p["action"]["cancels"]) for p in s.hl_.sent[2:]] == [2]       # its stop and Target together
 
 
 def test_an_entry_whose_answer_is_lost_but_filled_is_a_position(s):
@@ -253,7 +255,8 @@ def test_an_entry_interrupted_after_its_protections_has_them_removed_before_any_
     s.clock_.t += 60                                        # the browser gone: no step asked within its life
     assert s.sending(A, "AVAX")["resume"] is True             # said, « Continue » removes them (UX-B1, 11)
     assert run(s, "enter", coin="BTC") == (200, {"done": True, "say": "Not placed"})
-    assert kinds(s)[2:] == ["cancel", "cancel"] and s.hl_.resting == {} and own(s).sequence() is None
+    assert kinds(s)[2:] == ["cancel"] and s.hl_.resting == {} and own(s).sequence() is None
+    assert len(s.hl_.sent[2]["action"]["cancels"]) == 2                       # its stop and Target together
 
 
 def test_an_account_s_sequence_is_its_own(s):
