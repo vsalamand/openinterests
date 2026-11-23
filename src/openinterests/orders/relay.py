@@ -2017,8 +2017,20 @@ class Trading:
         """THE ORDERS NAMED BY `ids` (an oid, or a cloid) AS HYPERLIQUID STATES THEM NOW (`orderStatus`, 2 each), those
         still open, as `facts` lists them (`_listed`)."""
         got = self._read([{"type": "orderStatus", "user": account, "oid": i} for i in ids])()
-        return self._listed([x["order"]["order"] for x in got if isinstance(x, dict) and x.get("status") == "order"
-                             and (x.get("order") or {}).get("status") == "open"], coin)
+        open_ = [x["order"]["order"] for x in got if isinstance(x, dict) and x.get("status") == "order"
+                 and (x.get("order") or {}).get("status") == "open"]
+        #: A CLOID ANSWERED BY THE ORDER IT REPLACED (Testnet, 2026-11-23 09:01: « Move stop » applied, said « Stop not
+        #: updated »): a modify cancels the order and rests its replacement under the same cloid, both at one
+        #: `statusTimestamp`, and `orderStatus` by that cloid may answer the cancelled one — those cloids not answered
+        #: open looked for among the open orders (`frontendOpenOrders`, 20), never said gone on that answer alone
+        unsure = {i for i, x in zip(ids, got) if isinstance(i, str) and not (
+            isinstance(x, dict) and (x.get("order") or {}).get("status") == "open")}
+        if unsure:
+            listed = self._read([{"type": "frontendOpenOrders", "user": account, **_on(dex_of(coin))}])()[0]
+            if not isinstance(listed, list):
+                raise TypeError("frontendOpenOrders malformed")
+            open_ += [o for o in listed if isinstance(o, dict) and o.get("cloid") in unsure]
+        return self._listed(open_, coin)
 
     def _confirmed(self, account: str, p, seq) -> str:
         """"" when the step acts on what its press confirmed, read now; else why not. A CLOSE: the position its order
