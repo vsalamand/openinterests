@@ -86,7 +86,12 @@ def close(coin: str, now_ms: int, prior: "dict | None" = None, rest: "dict | Non
     prior = prior or {}
     entry = prior["cloids"].get("entry") if prior.get("kind") == "entry" and prior.get("gtc") else None
     rest_cloid = rest["cloids"]["entry"] if rest else entry
-    placed = set(prior.get("placed") or ()) | set((rest or {}).get("cloids", {}).values()) | ({entry} if entry else set())
+    #: EVERY ORDER OF THE SEQUENCE IT TAKES OVER (the framing's rule 6; Codex adversarial review of 78610d8a: a recovery
+    #: keeping a fill removes its rest alone — copied, Close could say « Closed » with a Target of it resting): its
+    #: entry's, its stop's, its Target's cloids — « Closed » only once none of them rests (`leftover`)
+    placed = (set(prior.get("placed") or ()) | set((rest or {}).get("cloids", {}).values())
+              | (set(prior.get("cloids", {}).values()) if prior.get("kind") == "entry" else set())
+              | ({entry} if entry else set()))
     return _new("close", REST if rest_cloid else CLOSE, coin, now_ms, placed=sorted(placed),
                 cloids={"rest": rest_cloid} if rest_cloid else {})
 

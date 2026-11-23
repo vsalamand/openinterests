@@ -411,3 +411,40 @@ def test_rule4_a_fill_kept_without_a_valid_stop_is_recorded_without_a_stop(s):
     got = journal.reconcile(s.root, A, "testnet", now_ms=s._ms() + 10 * 60_000, read=s._info)
     (t,) = [t for t in got.values() if t.get("coin") == "AVAX"]
     assert t.get("r") is None and t.get("r_net") is None, t
+
+
+def test_rule6_close_takes_every_order_of_the_sequence_it_takes_over(s):
+    """CODEX ADVERSARIAL REVIEW OF 78610d8a (the framing's rule 6): the recovery of an entry whose fill is its own removes
+    only its rest — Close, taking it over, copied that reduced set and could say « Closed » with a Target of the entry
+    still resting. Close carries every cloid of the sequence (its entry, its stop, its Target), so that « Closed » is said
+    only once none of them rests."""
+    entry = SQ.entry({"coin": "AVAX", "long": True, "qty": "1.5", "limit": "10.2", "stop": "10", "target": "12",
+                      "leverage": 3, "quote": "q1", "gtc": True}, 0)
+    recovering = dict(entry, step=SQ.UNPROTECT, placed=[entry["cloids"]["entry"]], keep=True)
+    close = SQ.close("AVAX", 1, prior=recovering)
+    assert set(entry["cloids"].values()) <= set(close["placed"]), close["placed"]
+    assert close["cloids"]["rest"] == entry["cloids"]["entry"] and close["step"] == SQ.REST
+
+
+def test_rule6_close_during_a_recovery_of_an_own_fill_leaves_nothing_of_the_sequence(s):
+    """The reviewer's case on the double: a limit refused at its relay, posted by its page, filled 0.5 — its own (named by
+    its order) — its recovery keeping that fill, its rest to remove; « Close » pressed then: its rest cancelled, the
+    position closed, « Closed » with nothing of the sequence resting."""
+    from tests.test_orders_limit import LimitDesk
+    from tests.test_orders_sequences import step
+    s.desk = LimitDesk()
+    gid = "d" * 32
+    step(s, "enter", gid=gid), step(s, "enter", gid=gid)
+    x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid})[1]
+    given = fetch(s, x["id"])[1]
+    s.desk.why = "Refused at its relay"
+    s.hl_._apply(given["action"])                           # posted all the same
+    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
+    s.hl_.fill_rest(D("0.5"))
+    s.hl_.fills[-1]["cloid"] = lim["c"]                      # its own fill
+    call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
+    s.clock_.t += 27
+    status, r = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid})[:2]
+    assert own(s).sequence().get("keep"), (status, r)       # its recovery keeps the fill, its rest to remove
+    assert play(s, "close", gid="9" * 32) == (200, {"done": True, "say": "Closed"})
+    assert s.hl_.position == 0 and s.hl_.resting == {} and own(s).sequence() is None
