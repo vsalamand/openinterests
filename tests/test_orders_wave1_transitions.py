@@ -367,3 +367,20 @@ def test_rule5_a_fill_during_the_cleanup_is_attributed_and_recorded(s, after):
     from openinterests.orders import state as ST
     entries, _live = ST.State(s.root, A, "testnet").journaled()
     assert any(k.startswith("AVAX@") for k in entries)
+
+
+@pytest.mark.parametrize("at", ("before its first step", "after its rest's cancel"))
+def test_rule6_close_during_a_recovery_takes_over_and_closes(s, at):
+    """CODEX ADVERSARIAL REVIEW OF a2eaeca9 (high; the framing's rule 6): « Close » pressed during an entry's recovery,
+    a position held — absorbed by the cleanup, « done » with the entry's reason, the position still open. Close takes
+    the recovery over: the entry's rest cancelled, the position closed, the protections cleaned — « Closed », flat,
+    nothing resting."""
+    from tests.test_orders_sequences import step
+    gid = "d" * 32
+    x = _refused_posted_resting(s, gid)
+    s.hl_.fill_rest(D("0.5"))                               # a position held during the recovery
+    if at == "after its rest's cancel":
+        assert fetch(s, x["id"])[0] == 200
+        call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
+    assert play(s, "close", gid="9" * 32) == (200, {"done": True, "say": "Closed"})
+    assert s.hl_.position == 0 and s.hl_.resting == {} and own(s).sequence() is None

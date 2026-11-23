@@ -81,9 +81,14 @@ def entry(plan: dict, now_ms: int) -> dict:
 def close(coin: str, now_ms: int, prior: "dict | None" = None, rest: "dict | None" = None) -> dict:
     """« Close » — always offered: an entry under way on the market gives way, what it placed cancelled after; a limit's
     record `rest` (`state.opened`), its rest cancelled first (§6.4), its orders removed once flat."""
-    placed = set((prior or {}).get("placed") or ()) | set((rest or {}).get("cloids", {}).values())
-    return _new("close", REST if rest else CLOSE, coin, now_ms, placed=sorted(placed),
-                cloids={"rest": rest["cloids"]["entry"]} if rest else {})
+    #: AN ENTRY UNDER WAY OR IN ITS RECOVERY (the framing's rule 6): ITS OWN LIMIT'S REST CANCELLED FIRST, as a record's —
+    #: never a position closed while a limit of the entry can still fill
+    prior = prior or {}
+    entry = prior["cloids"].get("entry") if prior.get("kind") == "entry" and prior.get("gtc") else None
+    rest_cloid = rest["cloids"]["entry"] if rest else entry
+    placed = set(prior.get("placed") or ()) | set((rest or {}).get("cloids", {}).values()) | ({entry} if entry else set())
+    return _new("close", REST if rest_cloid else CLOSE, coin, now_ms, placed=sorted(placed),
+                cloids={"rest": rest_cloid} if rest_cloid else {})
 
 
 def cancel(coin: str, rest: dict, now_ms: int) -> dict:

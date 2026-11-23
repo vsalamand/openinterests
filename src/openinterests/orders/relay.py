@@ -1732,8 +1732,11 @@ class Trading:
                     self.budget.release(rid)
             if seq is None:
                 return 409, {"say": why}, []
-        elif seq["step"] == S.UNPROTECT and not seq.get("then"):
-            pass                                        # what a sequence placed is removed before any other gesture
+        elif seq["step"] == S.UNPROTECT and not seq.get("then") and gesture != "close":
+            #: WHAT A SEQUENCE PLACED IS REMOVED BEFORE ANY OTHER GESTURE — « CLOSE » ASIDE (the framing's rule 6; Codex
+            #: adversarial review of a2eaeca9: absorbed by an entry's recovery, « done » with its reason, the position
+            #: still open): it takes the recovery over below
+            pass
         elif seq["coin"] != coin or (gesture != "close" and seq.get("gid") != gid and (
                 seq["kind"] in ("modify", "reduce") or seq.get("then") or seq.get("replaces")
                 or seq["kind"] != KINDS.get(gesture, gesture))):
