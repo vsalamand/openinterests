@@ -374,7 +374,11 @@ def test_a_dex_opened_unprotected_after_the_press_is_found_at_the_entry_s_checks
     x = s.pending_.pop(gid)
     if when == "before the fetch":
         held[0] = True
-        assert fetch(s, x["id"])[0] == 404                                                 # never given to sign
+        assert fetch(s, x["id"])[0] == 200                                                 # lever A: unchecked
+        sent = len(s.hl_.sent)
+        r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+        assert r["next"] and len(s.hl_.sent) == sent                                       # refused at its relay
+        s.clock_.t += 27
     else:
         assert fetch(s, x["id"])[0] == 200
         held[0] = True                                                                     # opened elsewhere, no stop
@@ -547,9 +551,14 @@ def _over(s) -> int:
     return sum(x[1] for x in json.loads(path.read_text()) if len(x) > 3 and x[3] == cd.OVER and x[0] > s.clock_() - 60)
 
 
+#: AN ACCOUNT CHANGED AFTER ITS PROTECTIONS, PAST WHAT ITS RESERVATION HOLDS — its entry's one check (lever A): Testnet,
+#: this many dexes its fills name since its press; Mainnet, positions held on this many dexes since
+DEXES_FOUND, DEXES_HELD = 16, 11
+
+
 def test_t1_exits_are_never_refused_and_entries_never_pass_the_line(s):
-    """T1: the minute held at the line by the line's writers, an entry whose account changed after its press (seven dexes
-    found: its checks past its reservation) — its entry's spends never pass 800 + COMPLETION; refused, its unprotect (an
+    """T1: the minute held at the line by the line's writers, an entry whose account changed after its press (DEXES_FOUND
+    found — its one check since lever A, at its relay — past its reservation) — its entry's spends never pass 800 + COMPLETION; refused, its unprotect (an
     exit) read and sent past the line; then, the same minute, a position held is closed and a stop set: read and sent."""
     if s.path_ != "testnet":
         pytest.skip("the discovery is Testnet's path")
@@ -575,7 +584,7 @@ def test_t1_exits_are_never_refused_and_entries_never_pass_the_line(s):
     s.hl_.exchange = held_at_the_line
     try:
         assert step(s, "enter")[0] == 200 and step(s, "enter")[0] == 200                     # protections rest
-        dexes += [f"dx{i}" for i in range(7)]
+        dexes += [f"dx{i}" for i in range(DEXES_FOUND)]
         others(s, orders=line - window(s))
         status, out = run(s, "enter", gid="c" * 32)
     finally:
@@ -624,7 +633,7 @@ def test_t3_a_refusal_at_any_charge_never_leaves_a_position_without_its_stop(s, 
 def test_t4_no_wait_after_a_read(s, changed):
     """T4: no budget wait between a gesture's reads — its press's wait the only one, before any read. `Budget.sleep`
     replaced by a function that raises: a whole gesture past its press, the minute filled to the full 1 200 before each
-    step, never calls it — placed; its account changed (seven dexes found after its protections, the minute at the line):
+    step, never calls it — placed; its account changed (DEXES_FOUND found after its protections, the minute at the line):
     refused at once, never a wait."""
     if changed and s.path_ != "testnet":
         pytest.skip("the discovery is Testnet's path")
@@ -637,7 +646,7 @@ def test_t4_no_wait_after_a_read(s, changed):
     s.budget.sleep = never
     if changed:
         assert step(s, "enter")[0] == 200
-        dexes += [f"dx{i}" for i in range(7)]
+        dexes += [f"dx{i}" for i in range(DEXES_FOUND)]
         #: THE MINUTE AT THE LINE, WHAT HOLDS IT LEAVING IN 3 S: a wait would find room — none is made
         cd.pacer_for(s.root, "markets-facts", clock=s.clock_).take(B.MINUTE - B.RESERVE - window(s), 1 << 62,
                                                                    at=s.clock_() - 57)
@@ -652,12 +661,12 @@ def test_t4_no_wait_after_a_read(s, changed):
 
 @pytest.mark.parametrize("change", ("the stop cancelled", "a position opened", "the leverage changed",
                                     "a dex left unprotected", "the GO ended"))
-@pytest.mark.parametrize("when", ("after the fetch's desk", "between the fetch and the relay", "after the relay's desk"))
+@pytest.mark.parametrize("when", ("before the fetch", "between the fetch and the relay", "after the relay's desk"))
 def test_t5_a_change_between_the_check_reads_is_never_given_nor_posted(s, change, when):
-    """T5 (Codex adversarial reviews of bf7fd6fa, 07901860, f071a103): a change at Hyperliquid — or the GO ending — after
-    the desk's reads of the entry's fetch, between its fetch and its relay, after the desk's reads of its relay: the
-    fetch and the relay read everything again, the GO asked last, locally — the entry never given nor posted, what it
-    placed removed."""
+    """T5 (Codex adversarial reviews of bf7fd6fa, 07901860, f071a103): a change at Hyperliquid — or the GO ending — before
+    the entry's fetch, between its fetch and its relay, after the desk's reads of its relay: the relay reads everything
+    again, the GO asked last, locally — the entry never posted, what it placed removed. LEVER A (Vincent, 2026-11-23,
+    « ok pour A »): the entry's step is given to sign unchecked, its desk asked at its relay only — the relay decides."""
     from openinterests.orders import mainnet_go
     ended, dexes, gid = [False], [], "c" * 32
 
@@ -689,11 +698,14 @@ def test_t5_a_change_between_the_check_reads_is_never_given_nor_posted(s, change
     def desk(coin, quote):
         got = still(coin, quote)
         calls[0] += 1
-        if (when == "after the fetch's desk" and calls[0] == 1) or (when == "after the relay's desk" and calls[0] == 2):
+        if when == "after the relay's desk" and calls[0] == 1:
             act()
         return got
     s.desk.entry_still = desk
+    if when == "before the fetch":
+        act()
     given = fetch(s, x["id"])[0] == 200
+    assert calls[0] == 0                                    # never the desk's checks at the fetch (lever A)
     if given:
         if when == "between the fetch and the relay":
             act()
@@ -745,8 +757,8 @@ def test_t6_an_unchanged_account_is_priced_exactly_admitted_or_refused_with_noth
 
 
 def test_t7_the_checks_read_what_the_press_priced(s):
-    """T7: the bodies the entry's fetch and relay send to the exchange are among the press's, and every one of
-    `_check_bodies` (its mode kept a minute) is read at each."""
+    """T7: every one of `_check_bodies` (its mode kept a minute) read at the entry's relay — none at its fetch (lever A,
+    Vincent 2026-11-23: its checks its relay's alone)."""
     seen, info = [], s.hl_.info
     s.hl_.info = lambda body: (seen.append(json.dumps(body, sort_keys=True)), info(body))[1]
     gid = "c" * 32
@@ -760,18 +772,15 @@ def test_t7_the_checks_read_what_the_press_priced(s):
     x = s.pending_.pop(gid)
     seen.clear()
     assert fetch(s, x["id"])[0] == 200
-    fetched = set(seen)
-    seen.clear()
+    assert seen == []                                       # lever A: nothing read at the entry's fetch
     assert call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]["done"]
-    relayed = set(seen[:len(fetched)])                      # its checks, before its read-back
-    assert fetched <= press and checks <= fetched and checks <= set(seen)
-    assert relayed <= press
+    assert checks <= set(seen)
 
 
 @pytest.mark.parametrize("pool", (0, 100))
 def test_t8_an_account_changed_after_its_protections(s, pool, monkeypatch, caplog):
-    """T8 (Mainnet's path): protected positions appear on two other dexes after the entry's protections are placed —
-    their orders read at both checks, past what the reservation holds. COMPLETION 0: not sent, its protections removed,
+    """T8 (Mainnet's path): protected positions appear on DEXES_HELD other dexes after the entry's protections are placed —
+    their orders read at its check (its relay's alone since lever A), past what the reservation holds. COMPLETION 0: not sent, its protections removed,
     the refusal logged with its weight; COMPLETION 100: placed, the pool debited; the pool spent by others in the minute:
     the next such gesture refused, nothing left."""
     if s.path_ != "mainnet":
@@ -781,7 +790,7 @@ def test_t8_an_account_changed_after_its_protections(s, pool, monkeypatch, caplo
     dexes = []
     _held_on(s, dexes)
     assert step(s, "enter")[0] == 200 and step(s, "enter")[0] == 200                       # protections rest
-    dexes += ["mx0", "mx1"]
+    dexes += [f"mx{i}" for i in range(DEXES_HELD)]
     with caplog.at_level(logging.WARNING, logger="openinterests.orders.budget"):
         status, out = run(s, "enter", gid="c" * 32)
     if pool == 0:
@@ -796,7 +805,7 @@ def test_t8_an_account_changed_after_its_protections(s, pool, monkeypatch, caplo
     monkeypatch.setattr(RL, "R0_EXACT", 300), monkeypatch.setattr(RL, "STEPS", 20)          # its press fits the minute
     assert step(s, "enter", gid="d" * 32)[0] == 200          # its leverage already set: its protections rest
     sent = len(s.hl_.sent)
-    dexes += ["mx2", "mx3"]
+    dexes += [f"mx{i}" for i in range(DEXES_HELD)]
     status, out = run(s, "enter", gid="d" * 32)
     assert out["done"] and out["say"].startswith("Busy") and s.hl_.position == 0 and s.hl_.resting == {}
     assert not any(p["action"]["type"] == "order" and p["action"].get("grouping") == "na" for p in s.hl_.sent[sent:])
@@ -955,7 +964,8 @@ def test_t10_a_pause_read_unanswered_is_never_not_paused(s, at):
     x = s.pending_.pop(gid)
     if at == "the fetch":
         broken[0] = True
-        assert fetch(s, x["id"])[0] == 404
+        assert fetch(s, x["id"])[0] == 200                  # lever A: given unchecked, refused at its relay
+        call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
     else:
         assert fetch(s, x["id"])[0] == 200
         broken[0] = True

@@ -4,7 +4,10 @@ each finding a test that fails without its fix, over Hyperliquid's double (`test
 I1 — an action is in flight once the signer has fetched it: its prepared id is served ONCE, the step's checks — an
 entry's: the idea alive, sendable, one trade per market, the pause, its protections resting, its leverage — run BEFORE
 it is served, the step marked sent before the action leaves; a step prepared again waits for the former one's expiry and
-its read-back. A page script that signs what it is given and posts it to Hyperliquid itself gets ONE entry, checked."""
+its read-back. A page script that signs what it is given and posts it to Hyperliquid itself gets ONE entry. LEVER A
+(Vincent, 2026-11-23, « ok pour A »; framing 66): an entry's own step excepted — given to sign without its market's
+checks, all of them replayed at its relay, which alone decides the send (H7: the product's page never posts to
+Hyperliquid); its protections' step and every exit keep their checks at the fetch."""
 from __future__ import annotations
 
 import json
@@ -29,7 +32,7 @@ def _direct(s, ident, got):
                     "vaultAddress": None, "expiresAfter": got["expiresAfter"]})
 
 
-def test_i1_entries_prepared_again_and_again_give_one_entry_to_sign_its_checks_asked_first(s):
+def test_i1_entries_prepared_again_and_again_give_one_entry_to_sign(s):
     step(s, "enter"), step(s, "enter")                         # the leverage, the protections: relayed as the page does
     ids = []
     for _ in range(4):                                         # the entry prepared four times, none fetched yet
@@ -42,7 +45,8 @@ def test_i1_entries_prepared_again_and_again_give_one_entry_to_sign_its_checks_a
         if status == 200:
             _direct(s, i, got)
     assert [st for _i, (st, _g, _h) in served].count(200) == 1
-    assert s.hl_.position == D("1.5") and s.desk.asked == [("AVAX", "q1")]
+    #: ITS CHECKS ITS RELAY'S (lever A): none asked at the fetch — a page posting it itself gets one entry, unchecked
+    assert s.hl_.position == D("1.5") and s.desk.asked == []
 
 
 def test_i1_an_entry_fetched_is_in_flight_a_page_looping_prepare_sign_post_gets_one(s):
@@ -54,7 +58,7 @@ def test_i1_an_entry_fetched_is_in_flight_a_page_looping_prepare_sign_post_gets_
             got = fetch(s, x["id"])
             if got[0] == 200:
                 _direct(s, x["id"], got[1])
-    assert s.hl_.position == D("1.5") and s.desk.asked == [("AVAX", "q1")]
+    assert s.hl_.position == D("1.5") and s.desk.asked == []          # lever A: its checks its relay's
     status, x, _h = call(s, RL.PREPARE_PATH, ENTER)
     assert status == 200 and 0 < x["wait"] <= 26_000          # in flight: waited for, never prepared again
     s.clock_.t += 27                                           # past its expiry: read back — the position placed
@@ -102,11 +106,11 @@ def test_i1_nothing_is_relayed_that_its_signer_was_not_given(s):
 
 
 @pytest.mark.parametrize("case", ("the stop gone", "a position opened elsewhere", "another market unprotected"))
-def test_i1_an_entry_checked_at_its_fetch_is_checked_again_at_its_relay_never_posted_by_us_once_refused(s, case):
+def test_i1_an_entry_is_checked_at_its_relay_never_posted_by_us_once_refused(s, case):
     """Codex adversarial review of bf7fd6fa: the checks moved to the fetch, a stop removed or a position opened between
-    the signer's fetch and the relay was posted. Checked again at the relay (the desk's checks too, asked at the fetch
-    and at the relay): refused, nothing posted by us — the signature is the page's, so the step stays in
-    flight until its expiry, then is read back: what was placed removed, its reason said."""
+    the signer's fetch and the relay was posted. Checked at the relay (the desk's checks too — at the relay alone since
+    lever A): refused, nothing posted by us — the signature is the page's, so the step stays in flight until its
+    expiry, then is read back: what was placed removed, its reason said."""
     step(s, "enter"), step(s, "enter")
     x = call(s, RL.PREPARE_PATH, ENTER)[1]
     assert fetch(s, x["id"])[0] == 200
@@ -118,7 +122,7 @@ def test_i1_an_entry_checked_at_its_fetch_is_checked_again_at_its_relay_never_po
         s.paused = lambda account: RL.PAUSED
     s.hl_.sent.clear()
     status, r, _h = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
-    assert status == 200 and 0 < r["wait"] <= 26_000 and s.hl_.sent == [] and s.desk.asked == [("AVAX", "q1")] * 2
+    assert status == 200 and 0 < r["wait"] <= 26_000 and s.hl_.sent == [] and s.desk.asked == [("AVAX", "q1")]
     if case == "a position opened elsewhere":
         return                                                 # read back: a position — never said « not placed »
     s.clock_.t += 27
@@ -142,7 +146,7 @@ def test_i1_the_desk_s_checks_are_replayed_at_the_relay_too(s, why):
     s.hl_.sent.clear()
     status, r, _h = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
     assert status == 200 and 0 < r["wait"] <= 26_000 and s.hl_.sent == []
-    assert s.desk.asked == [("AVAX", "q1")] * 2                # before it was given, and at the relay
+    assert s.desk.asked == [("AVAX", "q1")]                    # at the relay (lever A: never at the fetch)
     s.clock_.t += 27
     assert run(s, "enter", gid=GID) == (200, {"done": True, "say": why})
     assert s.hl_.position == 0 and s.hl_.resting == {}
@@ -152,8 +156,9 @@ def test_i1_a_read_failing_before_a_step_is_given_is_not_given_and_the_page_asks
     """Codex code review of 0da60ac1: a Hyperliquid read failing while a step's checks run before it is given escaped
     the route — the signer got a network error, which the page's loop does not take as « ask again ». Not given, said
     to the signer as any refusal (its CORS answer); the step asked again goes on once Hyperliquid answers."""
-    step(s, "enter"), step(s, "enter")
+    step(s, "enter")                                           # the leverage: the protections' step, checked here
     x = call(s, RL.PREPARE_PATH, ENTER)[1]
+    assert x["step"] == SQ.PROTECT
     s.hl_.down = True
     status, got, headers = fetch(s, x["id"])
     assert status == 404 and "action" not in got and ("Access-Control-Allow-Origin", RS) in headers
@@ -247,12 +252,17 @@ def test_i1_a_standalone_leverage_relayed_frees_the_account_at_once(s):
     assert status == 200 and x.get("id") and not x.get("wait")
 
 
-def test_i1_an_entry_whose_checks_fail_is_never_given_to_sign_what_was_placed_removed(s):
+def test_i1_an_entry_whose_checks_fail_is_given_to_sign_never_posted_what_was_placed_removed(s):
+    """Lever A: its checks failing, the entry's step is given to sign all the same — its relay refuses it, nothing posted
+    by us; past its expiry, what was placed removed, its reason said."""
     step(s, "enter"), step(s, "enter")
     s.desk.why = "Not placed — the idea ended"
     status, x, _h = call(s, RL.PREPARE_PATH, ENTER)
     status, got, _h = fetch(s, x["id"])
-    assert status == 404 and "action" not in got and s.desk.asked == [("AVAX", "q1")]
+    assert status == 200 and s.desk.asked == []
+    status, r, _h = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
+    assert status == 200 and 0 < r["wait"] <= 26_000 and s.desk.asked == [("AVAX", "q1")]
+    s.clock_.t += 27
     assert run(s, "enter", gid=GID) == (200, {"done": True, "say": "Not placed — the idea ended"})
     assert "order/na" not in [p["action"]["type"] + "/" + p["action"].get("grouping", "") for p in s.hl_.sent]
     assert s.hl_.position == 0 and s.hl_.resting == {}
@@ -260,10 +270,10 @@ def test_i1_an_entry_whose_checks_fail_is_never_given_to_sign_what_was_placed_re
 
 def test_i1_the_page_s_loop_still_places_an_entry_each_step_next_prepared_by_the_relay(s):
     """The speed-ups kept (L4 speed): each relay's answer carries the next step prepared; it is fetched, checked and
-    relayed as any other — three sends, the desk asked before the entry is given and again at its relay."""
+    relayed as any other — three sends, the desk asked at the entry's relay (lever A: never at its fetch)."""
     assert run(s, "enter") == (200, {"done": True, "say": None})
     assert [p["action"]["type"] for p in s.hl_.sent] == ["updateLeverage", "order", "order"]
-    assert s.hl_.position == D("1.5") and s.desk.asked == [("AVAX", "q1")] * 2
+    assert s.hl_.position == D("1.5") and s.desk.asked == [("AVAX", "q1")]
     assert SQ.ENTRY == "entry"
 
 
