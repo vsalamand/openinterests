@@ -704,7 +704,9 @@ class Trading:
                                                                                                          held.get(i))
                 out.append(got)
                 if shown is not None and shown["fill"] and i in miss and bodies[i] in lost:
-                    shown["filled"][keys[i]] = got          # `fill`: read here, kept as its page's (`shown`)
+                    #: `fill`: read here, kept as its page's (`shown`) — a view's context made without the cell gets one
+                    #: (tests/test_orders_relay_retires.py: a KeyError escaped the read itself)
+                    shown.setdefault("filled", {})[keys[i]] = got
                 if i not in had:
                     took.append(f"{bodies[i]['type']}={dt * 1000:.0f}")
             if clock is not None:
