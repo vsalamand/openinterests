@@ -442,21 +442,66 @@ def test_a_ticket_s_free_margin_read_by_the_server_is_kept_as_its_page_s_reads(t
     assert not [b for b in made if b["type"] in ACCOUNT_READS]
 
 
+def _rev(s) -> int:
+    from pathlib import Path
+    from openinterests.account import files as af
+    from openinterests.orders import manual
+    from tests.test_orders_desk import B as ACCOUNT
+    with af.serving(ACCOUNT):
+        return manual.revision(Path(s.desk.service._momentum), s.coin)
+
+
+def _draft(s) -> dict:
+    from pathlib import Path
+    from openinterests.account import files as af
+    from openinterests.orders import manual
+    from tests.test_orders_desk import B as ACCOUNT
+    with af.serving(ACCOUNT):
+        return manual.draft(Path(s.desk.service._momentum), s.coin) or {}
+
+
+@pytest.mark.parametrize("net", NETS)
+def test_two_changes_while_the_pages_share_is_full_are_both_saved_their_revision_said_never_a_false_ok(
+        tmp_path, monkeypatch, sdk_types, net):
+    """Codex adversarial review of 72df03e2 against framing 67: a change saved and its ticket not read answered « ok »
+    with no revision — the page's next change, on its former revision, refused « changed in another page », and that
+    refusal, its drawing refused too, answered « ok » again: the Target never saved. Now each answer says the revision
+    saved, drawn or not; a refused change stays refused, its drawing refused or not."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
+    _view(s)
+    rev0 = _rev(s)
+    cd.SharedPacer(s.root / "reads", "pages", clock=_clock(s)).take(B.PAGES, 1 << 62, shared=False)   # the share full
+    stop = _prepare(s, {"stop": "10", "base": rev0, "page": True})
+    assert stop["ok"] and stop["rev"] == _rev(s) > rev0, stop
+    target = _prepare(s, {"target": "12", "base": stop["rev"], "page": True})
+    assert target["ok"] and target["rev"] == _rev(s) > stop["rev"], target
+    assert (_draft(s).get("stop"), _draft(s).get("target")) == ("10", "12")
+    #: ITS DRAWING REFUSED OUTRIGHT (`Yielded` out of the ticket's view): saved, said with its revision, no panel
+    def refused(_coin):
+        raise B.Yielded(30)
+    monkeypatch.setattr(s.desk, "_answer_view", refused)
+    again = _prepare(s, {"target": "12.5", "base": target["rev"], "page": True})
+    assert again["ok"] and "panel" not in again and again["wait"] and again["rev"] == _rev(s) > target["rev"], again
+    assert _draft(s).get("target") == "12.5"
+    stale = _prepare(s, {"target": "13", "base": rev0, "page": True})            # a former revision: refused
+    assert stale["ok"] is False and "another page" in stale["say"] and stale["rev"] == _rev(s), stale
+    assert _draft(s).get("target") == "12.5"
+
+
 @pytest.mark.parametrize("net", NETS)
 def test_a_ticket_changed_past_its_page_s_minute_is_drawn_by_its_view_never_frozen(tmp_path, monkeypatch, sdk_types,
                                                                                    net):
     """Its page's reads older than GIVEN_MS (a ticket left a minute, then changed): the ticket drawn after the change
     would read its account's whole view at once — past the pages' share (187 on Testnet's path) —, not read
-    (`Yielded`, the web service's answer the wait, `web_decide`): the change kept; the page's view, asked then, draws
-    it from its browser's reads, its button usable."""
+    (`Yielded`): answered saved, its revision and its wait (`Desk.prepare`); the page's view, asked then, draws it from
+    its browser's reads, its button usable."""
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
     _usable(_cold_ticket(s))
     s.tn.sc.t += RL.GIVEN_MS / 1000 + 1
-    try:
-        out = _prepare(s, {"stop": "9.8"})              # Mainnet's path: drawn at once
-        assert net == "mainnet"
-    except B.Yielded:
-        assert net == "testnet"
+    out = _prepare(s, {"stop": "9.8"})
+    if net == "testnet":                                # Mainnet's path: drawn at once
+        assert out["ok"] and "panel" not in out and out["wait"] and out["rev"] == _rev(s), out
+        assert _draft(s).get("stop") == "9.8"
         out = _view(s)
     assert _usable(dict(out, ok=True)) and "9.8" in out["panel"]
 

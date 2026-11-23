@@ -2470,11 +2470,26 @@ class Desk:
             self._per_account("requoted").pop(coin, None)
         if not isinstance(coin, str) or not coin or self._manual_live(coin) is not None:
             return {"ok": False, "say": "Nothing to prepare.", "state": self.asset(coin) if coin else {}}
+        from openinterests.orders import budget
+        #: THE SAVE'S OUTCOME AND ITS REVISION SAID APART FROM ITS DRAWING (Codex adversarial review of 72df03e2 against
+        #: framing 67: a change saved and its ticket not read answered « ok » with no revision — the page's next change,
+        #: on its former revision, refused « changed in another page », and that refusal, its drawing refused too,
+        #: answered « ok »): the page takes its next change's base from `rev`, drawn or not; a refusal stays one
         try:
             manual.save_draft(root, coin, changes if isinstance(changes, dict) else {}, now_ms=int(self.clock() * 1000))
         except manual.Refused as exc:
-            return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], **self._answer_view(coin)}
-        return {"ok": True, **self._answer_view(coin)}
+            said = {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "rev": manual.revision(root, coin)}
+            try:
+                return {**said, **self._answer_view(coin)}
+            except budget.Yielded:
+                return said
+        saved = {"ok": True, "rev": manual.revision(root, coin)}
+        try:
+            return {**saved, **self._answer_view(coin)}
+        except budget.Yielded as busy:
+            #: ITS TICKET NOT READ, THE PAGES' SHARE SPENT: its page asks its view (`PREPARE_WAIT_S`), which draws it
+            log.info("web prepare %s: %s", coin, busy)
+            return {**saved, "say": str(busy), "wait": PREPARE_WAIT_S}
 
     def leave(self, coin, base=None) -> dict:
         """AN ASSET'S NEW VISIT (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset »): its
@@ -4385,15 +4400,14 @@ def _handler(desk: Desk):
                     #: DRAWN AROUND A READ REFUSED FOR WANT OF THE PAGES' SHARE (framing 67, « États »: a cold ticket on a
                     #: builder's market of Testnet without its quote, « could not be read », nothing asked again): the
                     #: ticket as drawn, and the wait — its page asks its view again then
-                    return self._send(200, dict(out, wait=yielded[0]) if yielded[0] and out.get("ok") else out)
+                    #: (NOT READ AT ALL, `Desk.prepare` says its own wait, saved or not, with its revision)
+                    drawn = yielded[0] and out.get("ok") and "panel" in out
+                    return self._send(200, dict(out, wait=yielded[0]) if drawn else out)
                 except budget.Yielded as busy:
-                    #: ITS TICKET NOT READ, THE PAGES' SHARE SPENT, THE CHANGE KEPT (framing 67, « États »: « ok » alone
-                    #: left the button unusable until the next change): the page asks its view, which draws the ticket —
-                    #: AT ONCE, the view saying its own wait (`_view`): its reads are not the preparation's — its account's
-                    #: its browser's, where a ticket drawn after a change whose page's reads are past GIVEN_MS reads them
-                    #: all at once (187 on Testnet's path, never within the pages' share)
+                    #: REFUSED BEFORE ITS CHANGE WAS SAVED (`Desk.prepare` answers a refused drawing itself, with the
+                    #: revision saved): nothing saved — never « ok » (Codex adversarial review of 72df03e2)
                     log.info("web prepare %s: %s", body.get("coin"), busy)
-                    return self._send(200, {"ok": True, "say": str(busy), "wait": PREPARE_WAIT_S})
+                    return self._send(200, {"ok": False, "say": str(busy), "wait": PREPARE_WAIT_S})
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web prepare %s", body.get("coin"))
                     return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})

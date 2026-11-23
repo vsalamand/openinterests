@@ -18,7 +18,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401
 
 pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.part_unwaited]
 #: THE DESK'S ANSWER (`web_decide._pressed`, PREPARE_PATH): the change kept, its ticket not read
-NOT_READ = {"ok": True, "say": "Busy — try again in 60 s", "wait": 1}
+NOT_READ = {"ok": True, "rev": 7, "say": "Busy — try again in 60 s", "wait": 1}
 
 
 class Waiting(Served):
@@ -37,6 +37,7 @@ class Waiting(Served):
         self.at.append((self.kind(r.request.url), time.monotonic()))
         if self.kind(r.request.url) == "prepare":
             self.asked.append("prepare")
+            self.bodies = getattr(self, "bodies", []) + [json.loads(r.request.post_data or "{}")]
             if self.then == "drawn":                        # drawn around a read refused, its wait said
                 body = dict(self.api["/api/asset/view"], ok=True, wait=1)
                 body.pop("ideas", None)
@@ -132,3 +133,24 @@ def test_a_ticket_drawn_around_a_read_refused_asks_its_view_again_after_its_wait
             asked = [t for k, t in s.at if k in ("view", "ideas")][-1] - [t for k, t in s.at if k == "prepare"][0]
             break
     assert asked is not None and 0.8 < asked < 3.0, s.at
+
+
+def test_the_next_change_names_the_revision_a_change_not_drawn_was_saved_under(tmp_path, sdk_types, browser):
+    """Codex adversarial review of 72df03e2: a change saved and not drawn said no revision, the page's next change named
+    its former one — refused « changed in another page », the Target lost. The revision said is the next one's base."""
+    s = Waiting(browser, states(tmp_path)["asset-prepared"], 1280)
+    p = s.p
+    p.wait_for_function(f"!({WAITING})", timeout=8000)
+    p.wait_for_timeout(300)
+    p.click('[data-set="kind"][data-v="market"]')
+    for _ in range(30):
+        p.wait_for_timeout(100)
+        if s.asked.count("prepare") == 1:
+            break
+    p.wait_for_timeout(300)
+    p.click('[data-set="kind"][data-v="limit"]')
+    for _ in range(30):
+        p.wait_for_timeout(100)
+        if s.asked.count("prepare") == 2:
+            break
+    assert [b["changes"].get("base") for b in s.bodies][1] == "7", s.bodies

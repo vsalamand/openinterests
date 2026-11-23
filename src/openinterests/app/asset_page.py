@@ -1884,7 +1884,9 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
   fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
     //: THE REVISION THE DESK NOW HOLDS: the next change names it, even before the panel is drawn again
-    var rv=/data-rev="(\d+)"/.exec(j.panel||"");if(rv)BASE=rv[1];
+    //: — SAID BY THE ANSWER ITSELF, DRAWN OR NOT (`rev`; Codex adversarial review of 72df03e2: a change saved and not
+    //: drawn left the next one on its former revision, refused « changed in another page »)
+    var rv=/data-rev="(\d+)"/.exec(j.panel||"");if(j.rev!=null)BASE=String(j.rev);else if(rv)BASE=rv[1];
     if(Object.keys(pending).length){if(!j.ok)tell(j.say||"Not saved");return send();}
     inflight=false;var ds=dones;dones=[];var latest=my===gen;
     if(!j.ok){if(j.panel&&latest)apply(j);unheld(!!(j.panel&&latest));tell(j.say||"Not saved");return after();}

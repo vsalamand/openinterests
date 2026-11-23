@@ -86,7 +86,8 @@ def test_a_ticket_past_the_pages_share_is_not_read_its_change_kept_its_page_asks
     desk, read = s.tn.sc.service.web, []
     monkeypatch.setattr(desk.service, "_reader", desk.trading.budget.reader(lambda body: read.append(body) or {}))
     ticket = {"type": "userAbstraction", "user": "0x" + "a1" * 20}           # what the ticket reads of the account
-    monkeypatch.setattr(desk, "prepare", lambda coin, changes: desk.service._reader(ticket))
+    #: THE CHANGE SAVED FOR REAL, ITS TICKET'S DRAWING READING (`Desk._answer_view`)
+    monkeypatch.setattr(desk, "_answer_view", lambda coin: desk.service._reader(ticket))
     if full == "the entries' line":
         cd.pacer_for(s.base, "markets-facts", clock=desk.trading.clock).take(B.MINUTE - B.RESERVE, 1 << 62)
     else:
@@ -95,6 +96,14 @@ def test_a_ticket_past_the_pages_share_is_not_read_its_change_kept_its_page_asks
                                                                                      "changes": {"kind": "market"}})
     got = json.loads(text)
     assert (status, read, got["ok"], got["wait"]) == (200, [], True, W.PREPARE_WAIT_S) and got["say"].startswith("Busy")
+    #: SAVED, ITS REVISION SAID (Codex adversarial review of 72df03e2: none said, the page's next change on its former
+    #: revision refused « changed in another page »); a change on a former revision refused — never « ok » because its
+    #: drawing was refused too
+    assert isinstance(got["rev"], int) and got["rev"] > 0
+    status, text = _call(s.port, POST, W.PREPARE_PATH, cookie=s.cookies["A"], body={"coin": "COINA", "changes": {
+        "stop": "1", "base": got["rev"] - 1, "page": True}})
+    stale = json.loads(text)
+    assert (status, stale["ok"], stale["rev"]) == (200, False, got["rev"]) and "another page" in stale["say"]
 
 
 def _page_reads(desk, monkeypatch) -> list:
