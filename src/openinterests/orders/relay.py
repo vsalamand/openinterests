@@ -4,8 +4,7 @@ The server holds no key and signs nothing. It PREPARES each action (`orders.acti
 bound to the exact session that asked and to the account's agent, alive until the action's own `expiresAfter` (25 s
 ahead, under the signer's 30 s); the signer fetches the action itself by that id, from its own origin, without cookie
 (`PREPARED_PATH`): it is given only while THAT session is live, and ONCE — given, it is in flight, its checks run
-before (security review 2026-11-18, I1) — AN ENTRY'S OWN STEP EXCEPTED, its checks run at its relay alone (lever A,
-Vincent 2026-11-23; H7: the product's page never posts to Hyperliquid, only the relay sends). The page brings the signature back (`RELAY_PATH`) WITH
+before (security review 2026-11-18, I1). The page brings the signature back (`RELAY_PATH`) WITH
 THAT SESSION'S COOKIE; the server checks it is the account's agent's, sends it to Hyperliquid and reads the outcome
 back. Nonces are given here, per agent key (`state.State.nonce`). « Enable trading » is the main wallet's approval
 (`account.agent`) of the agent its signer registered itself (`REGISTER_PATH`, I3), checked and relayed the same way,
@@ -2102,12 +2101,10 @@ class Trading:
         """A STEP GIVEN TO SIGN — "" — OR WHY NOT (security review 2026-11-18, I1: the checks lived at the relay only, and
         a page script that signed what it was given and posted it to Hyperliquid itself went around them, again and
         again). An action given to sign is in flight, whatever the page does with its signature: still its sequence's
-        current step, never given before; AN ENTRY'S OWN STEP AN EXCEPTION (lever A, Vincent 2026-11-23; H7: the
-        product's page never posts to Hyperliquid) — given without its market's checks, all of them replayed at its relay
-        (§6.4: the idea alive, the order sendable on the book now, the figures unchanged, still no position nor order on
-        the market, its protections resting, its leverage set, the account's entries not paused), the GO asked here
-        still —; an entry's leverage and protections, and a change of the order on the book, checked; every other step
-        read again — what is held now calls for this very action, else nothing is given (the
+        current step, never given before; an entry's checks replayed now (§6.4: the idea alive, the order sendable on the
+        book now, the figures unchanged, still no position nor order on the market, its protections resting, its leverage
+        set, the account's entries not paused) — refused, what was placed is removed —; a change of the order on the book
+        likewise; every other step read again — what is held now calls for this very action, else nothing is given (the
         page asks its next step again, prepared on what is read then). Passed, the sequence marked sent BEFORE the action
         leaves: a step prepared again waits for its expiry and its read-back (`_step`)."""
         own = self._state(p["account"])
@@ -2121,17 +2118,18 @@ class Trading:
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return "Refused."
         self._renew(seq)
-        if seq["kind"] == "entry" and p["step"] == S.ENTRY:
-            #: LEVER A (Vincent, 2026-11-23: « ok pour A » — « retirer le re-contrôle au moment où le signataire récupère
-            #: l'étape d'entrée ; le contrôle à l'envoi reste »; framing 66): THE ENTRY'S STEP — the IOC, a limit, « Modify
-            #: order »'s placement — GIVEN TO SIGN WITHOUT ITS MARKET'S CHECKS (`_entry_refusal`, ≈ 0.8 s and ≈ 100 reads):
-            #: its relay replays every one of them and alone decides the send (H7: the product's page never posts to
-            #: Hyperliquid, only the relay sends). The GO stays asked here (`_go_last`, local, nothing read); its session,
-            #: its agent, its life and its one service are the fetch's (`_prepared`). An exception to I1 for this step
-            #: alone: the protections' step and every exit keep their checks here
-            why, become = "", None
-        else:
-            why, become = self._fetch_refusal(p, seq)
+        with self._low(seq):
+            try:
+                why, become = self._refusal(p, seq)
+            except B.Busy as busy:
+                if not self._ended_on_busy(seq):
+                    raise
+                #: A LIMIT'S STEP THE BUDGET REFUSES ENDS ITS CHANGE, SAID — NOTHING IN FLIGHT (`sent` still false):
+                #: never left live for the page to ask again (Testnet session of 2026-11-23: six asks in four seconds,
+                #: each writing the change live for 25 s, « Cancel » refused meanwhile), as an entry's is undone: what it
+                #: placed removed, its next ask preparing that removal
+                new, say = S.undo(seq, {"listed": {}}, str(busy))
+                why, become = str(busy), (new, say or str(busy), None)
         if not why:
             why, become = self._go_last(p, seq)
         if why:
@@ -2146,22 +2144,6 @@ class Trading:
         if not own.put(dict(seq, sent=True, signed=signed, settle=0, settling=None), was=seq):
             return ONE_AT_A_TIME
         return ""
-
-    def _fetch_refusal(self, p, seq) -> tuple:
-        """A STEP'S CHECKS AT ITS SIGNER'S FETCH (`_refusal`), its budget's refusal of a limit's step ending its change."""
-        with self._low(seq):
-            try:
-                why, become = self._refusal(p, seq)
-            except B.Busy as busy:
-                if not self._ended_on_busy(seq):
-                    raise
-                #: A LIMIT'S STEP THE BUDGET REFUSES ENDS ITS CHANGE, SAID — NOTHING IN FLIGHT (`sent` still false):
-                #: never left live for the page to ask again (Testnet session of 2026-11-23: six asks in four seconds,
-                #: each writing the change live for 25 s, « Cancel » refused meanwhile), as an entry's is undone: what it
-                #: placed removed, its next ask preparing that removal
-                new, say = S.undo(seq, {"listed": {}}, str(busy))
-                why, become = str(busy), (new, say or str(busy), None)
-        return why, become
 
     def _go_last(self, p, seq) -> tuple:
         """THE GO ASKED AGAIN LAST (Fable's design, rule 5; Codex adversarial review of f071a103: it ended while the checks
@@ -2613,8 +2595,7 @@ class Trading:
     def _prepared(self, ident, headers, store) -> tuple:
         """THE ACTION, TO THE SIGNER ONLY (its `Origin`), while the session that asked for it is live — ONCE (security
         review 2026-11-18, I1): an action given to sign is in flight, whatever the page does with its signature. A
-        sequence's step only once its checks passed now — an entry's own step excepted, checked at its relay (lever A;
-        H7) —, its sequence marked sent (`_serve_step`)."""
+        sequence's step only once its checks passed now, its sequence marked sent (`_serve_step`)."""
         if headers.get_all("Origin") != [self.signer]:
             return 403, {"say": "Refused."}, []
         cors = [("Access-Control-Allow-Origin", self.signer), ("Vary", "Origin")]

@@ -144,9 +144,8 @@ def test_a_new_price_at_the_entry_s_step_shows_the_new_figures_its_protections_r
     stack.hl.exchange, stack.desk.service._reader = protections_then_the_ask_moves, book
     p.evaluate(RECORD)
     p.click(GO)
-    #: REFUSED AT ITS RELAY SINCE LEVER A (its fetch unchecked): its signature waited out (≈ 26 s) before its removal
     p.wait_for_function("(() => { const y = document.querySelector('#oiprep .why'); return y && y.textContent === "
-                        "'New price - confirm again'; })", timeout=60000)
+                        "'New price - confirm again'; })", timeout=30000)
     p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep [aria-busy=true]')", timeout=10000)
     p.wait_for_timeout(500)
     kinds = [x["action"].get("grouping") or x["action"]["type"] for x in stack.hl.sent]

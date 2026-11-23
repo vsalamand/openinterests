@@ -137,10 +137,10 @@ def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_sen
     s.reads_.clear()
     status, r = _relay(s, x)
     assert (status, r) == (200, {"done": True, "say": None}) and s.hl_.position > 0
-    #: at the relay (the facts and the pause after the desk's checks — never at the fetch since lever A), then the
-    #: read-back — its position decides (the read budget)
+    #: at the fetch (the facts and the pause after the desk's checks), again at the relay, then the read-back — its
+    #: position decides (the read budget)
     #: AND ITS FILL'S CONTINUITY ONCE FILLED (Vincent, 2026-11-21, objection to #1466): the account's fills, one read
-    assert sorted(s.reads_) == sorted(list(FACTS) + FIRST + PAUSE + ["userFillsByTime"])
+    assert sorted(s.reads_) == sorted(list(FACTS) * 2 + FIRST + PAUSE * 2 + ["userFillsByTime"])
 
 
 def test_an_entry_is_never_sent_once_another_market_lost_its_stop_during_the_desk_s_checks(s):
@@ -174,43 +174,6 @@ def test_an_entry_is_never_sent_once_another_market_lost_its_stop_during_the_des
     s.hl_.sent.clear()
     _relay(s, x)
     assert all(p["action"].get("grouping") != "na" for p in s.hl_.sent) and s.hl_.position == 0
-
-
-def _to_entry(s):
-    """« Place order » up to its entry's step, prepared (its protections' relay answers it): its id."""
-    x = _prepare(s, "enter", quote="q1")[1]
-    for _ in range(3):
-        if x.get("step") == "entry":
-            return x
-        x = _relay(s, x)[1]
-    raise AssertionError("no entry step")
-
-
-def test_lever_a_the_entry_s_step_is_given_to_sign_without_its_checks_its_relay_checks_them_all(s):
-    """Vincent, 2026-11-23, lever A (« ok pour A »: « retirer le re-contrôle au moment où le signataire récupère l'étape
-    d'entrée ; le contrôle à l'envoi reste »): the signer's fetch of the entry's step reads nothing at Hyperliquid and asks
-    nothing of the desk; its relay replays every check — the desk's, the facts and the pause — before it sends."""
-    s.desk = Desk()
-    x = _to_entry(s)
-    s.reads_.clear()
-    asked = len(s.desk.asked)
-    status, _got, _h = fetch(s, x["id"])
-    assert status == 200 and s.reads_ == [] and len(s.desk.asked) == asked
-    status, r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
-    assert (status, r) == (200, {"done": True, "say": None}) and len(s.desk.asked) == asked + 1
-    assert {"clearinghouseState", "frontendOpenOrders", "activeAssetData", "l2Book"} <= set(s.reads_)
-
-
-def test_lever_a_a_protections_step_is_still_checked_at_its_fetch(s):
-    """Lever A is the entry's step only: the protections' step keeps its check when the signer fetches it — a position
-    opened meanwhile, never given to sign."""
-    s.desk = Desk()
-    s.hl_.leverage = {"type": "isolated", "value": 3}
-    x = _prepare(s, "enter", quote="q1")[1]
-    assert x["step"] == "protect"
-    s.hl_.position, s.hl_.entry = D("1"), D("10.5")         # opened elsewhere
-    s.reads_.clear()
-    assert fetch(s, x["id"])[0] == 404 and "clearinghouseState" in s.reads_ and s.hl_.sent == []
 
 
 def test_one_gesture_at_a_time_holds_with_the_reads_sent_together(s):
@@ -296,12 +259,11 @@ def test_an_entry_s_relay_times_the_desk_s_checks_beside_its_reads(s, caplog):
     _relay(s, x)
     served, line = _timings(caplog)
     assert TIMING.match(served) and " prepared entry step=entry 200 given " in served
-    #: GIVEN WITHOUT ITS CHECKS (lever A, Vincent 2026-11-23): all of them at its relay, before its send
-    assert "desk.entry_still@" not in served and "read:" not in served, served
+    for phase in ("desk.entry_still@", "read:checks@", "read:pause@"):          # before it is given to sign (I1)
+        assert phase in served, (phase, served)
     assert TIMING.match(line) and " relay entry step=entry 200 done " in line
-    for phase in ("desk.entry_still@", "read:checks@", "read:pause@", "exchange@", "read:readback@"):
+    for phase in ("exchange@", "read:readback@"):
         assert phase in line, (phase, line)
-    assert line.index("desk.entry_still@") < line.index("read:checks@") < line.index("exchange@")
 
 
 # -- the cuts of the Testnet rehearsal (2026-11-18: allMids 650–870 ms, a send ≈ 1 s, a limit placed in 10.7 s) ---------
