@@ -314,3 +314,43 @@ def test_a_set_stop_sent_as_the_position_turns_to_the_other_side_is_not_said_set
     end = play(s, "stop", price="10", gid=GID)
     assert end == (200, {"done": True, "say": SQ.POSITION_CHANGED}), end
     assert resting(s, "sl") == [SHORT_OWN]
+
+
+def test_a_stop_moved_is_said_updated_when_its_cloid_answers_the_order_it_replaced(s):
+    """Testnet, 2026-11-23 09:01 (D2, AVAX): « Move stop » 6.62 → 6.65 applied — Hyperliquid held the new stop, its cloid
+    kept — yet the page was told « Stop not updated ». A modify cancels the order and rests its replacement under the same
+    cloid, both at one `statusTimestamp`; `orderStatus` by that cloid may answer the cancelled one. The read-back then
+    finds the moved stop among the open orders, never says a stop held not updated."""
+    held(s)
+    (oid,) = [k for k, v in s.hl_.resting.items() if v.get("tpsl") == "sl"]
+    was, info = dict(s.hl_.resting[oid]), s.hl_.info
+
+    def replaced_first(body):
+        if body["type"] == "orderStatus" and body["oid"] == was["c"] and oid not in s.hl_.resting:
+            return {"status": "order", "order": {"order": s.hl_._row(oid, was), "status": "canceled",
+                                                 "statusTimestamp": 0}}
+        return info(body)
+
+    s.hl_.info = replaced_first
+    assert play(s, "move_stop", price="10.2") == (200, {"done": True, "say": "Stop updated"})
+    assert [v["px"] for v in resting(s, "sl")] == ["10.2"]
+
+
+def test_a_stop_moved_twice_is_found_by_its_cloid_even_when_it_answers_the_order_it_replaced(s):
+    """The same answer at the second move's checks (its press confirmed the stop moved once): the stop it confirmed is
+    the one open under that cloid — never « Stop changed » for a stop nobody touched."""
+    held(s)
+    (oid,) = [k for k, v in s.hl_.resting.items() if v.get("tpsl") == "sl"]
+    was, info = dict(s.hl_.resting[oid]), s.hl_.info
+
+    def replaced_first(body):
+        if body["type"] == "orderStatus" and body["oid"] == was["c"] and oid not in s.hl_.resting:
+            return {"status": "order", "order": {"order": s.hl_._row(oid, was), "status": "canceled",
+                                                 "statusTimestamp": 0}}
+        return info(body)
+
+    s.hl_.info = replaced_first
+    assert play(s, "move_stop", price="10.2") == (200, {"done": True, "say": "Stop updated"})
+    s.clock_.t += 2
+    assert play(s, "move_stop", price="10.3") == (200, {"done": True, "say": "Stop updated"})
+    assert [v["px"] for v in resting(s, "sl")] == ["10.3"]

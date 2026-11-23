@@ -132,6 +132,15 @@ KEPT_MS = 3_000
 #: (STEPS); R0 the whole of it for an account holding nothing elsewhere, no top-up then: 90 + 2 × 70 + 100, 108 + 2 × 88
 #: + 100 + the 125 Testnet's discovery holds while it is answered (its fills' and funding's most, `budget.charge`)
 R0_EXACT, R0_DISCOVERY, STEPS = 330, 509, 100
+#: A RESERVATION'S LEASE (Codex adversarial review of 8c38d1d7: drawn from, never renewed, it left the minute 60 s after
+#: its press while its gesture's steps — 25 s each — were still valid; the third step of a change refused « Busy » on an
+#: empty minute): written again at each step prepared or given to sign (`budget.renew`), while its sequence is within
+#: this long of its press — its steps' lives end to end, an entry's three, « Modify order »'s cancel and placement six, and
+#: its press's wait. A client asking its step again and again never holds the entries' room past it
+LEASE_MS = 6 * (LIFE_MS + GRACE_MS) + int(B.PRESS_WAIT_S * 1000)
+#: « MODIFY ORDER » ON A RESTING LIMIT IS « CANCEL » THEN « PLACE ORDER » AT THE NEW FIGURES (Codex adversarial reviews of
+#: 8c38d1d7 and 8204fb1b, the decision of 2026-11-23): its placement refused after its cancel landed, said so — with why
+NOT_AGAIN = "Cancelled — not placed again"
 ONE_AT_A_TIME = "One order at a time"
 #: A BUILDER'S MARKET (HIP-3, `dex:COIN`; lot H3): its id 110000 + 10000 × its dex's rank among the builders' dexes
 #: (`perpDexs`, Hyperliquid's own first and unnamed) + its index in its dex's own `meta` — official SDK 0.24.0,
@@ -370,6 +379,11 @@ class _Timed:
         return timed
 
 
+def _kind(seq: dict) -> str:
+    """A SEQUENCE'S GESTURE AS ITS LOG LINES NAME IT: « Modify order »'s cancel and placement « modify »."""
+    return "modify" if seq.get("then") or seq.get("replaces") else seq["kind"]
+
+
 def opened_record(was: dict) -> dict:
     """WHAT AN ENTRY PLACED KEEPS WHILE ITS POSITION LIVES (`state.opened`), from its sequence `was`: its stop, Target,
     instant and side; a limit's orders, size, price and leverage (lot L3); the risk confirmed (lot L4); its stop's cloid,
@@ -475,6 +489,8 @@ class Trading:
         #: THIS PROCESS, NAMED (`_unsure`): a step given to sign by another — before a restart — has no relay here that
         #: may still send it
         self._boot = secrets.token_hex(8)
+        #: THE ACCOUNTS WHOSE JOURNAL IS BEING RECONCILED (`reconcile_soon`): one pass at a time each
+        self._reconciling = set()
 
     # -- Hyperliquid read: at once, each body once a request, never across a send ---------------------------------------
 
@@ -483,15 +499,21 @@ class Trading:
         """A REQUEST'S READS, EACH BODY READ ONCE (the pause beside the facts, a view's position and orders): kept until
         the request ends, forgotten at every send (`_exchange`) — a read-back is never a read made before its action.
         `account`: a view's — its position and orders as the account's last relay read them back, within KEPT_MS and
-        no send of it since (`_keep_read_back`)."""
-        outer = getattr(self._tl, "memo", None)
-        kept = self._kept.pop(account, None) if account else None
+        no send of it since (`_keep_read_back`) — FOR EVERY ROUND OF THE VIEW WITHIN IT, NEVER ITS FIRST ONLY (Testnet
+        session of 2026-11-23, 08:14:32: the first round after a close, lacking the pause's reads, asked its page to
+        read again and took the read-back away; the next round drew the position its page still gave): dropped by its
+        age and by the account's next send (`_exchange`), never by a round that does not draw."""
+        outer, back = getattr(self._tl, "memo", None), getattr(self._tl, "back", None)
+        kept = self._kept.get(account) if account else None
         fresh = dict(kept[1]) if kept and self._ms() - kept[0] <= KEPT_MS else {}
         self._tl.memo = fresh if outer is None else outer
+        #: WHAT THE PAGE GIVES IN THE SAME REQUEST, READ AFTER IT, IS THE VIEW'S (a page reloaded within KEPT_MS, the
+        #: position changed meanwhile): the read-back fills only the bodies it does not give (`_read`)
+        self._tl.back = set(fresh) if outer is None else back
         try:
             yield
         finally:
-            self._tl.memo = outer
+            self._tl.memo, self._tl.back = outer, back
 
     @contextlib.contextmanager
     def shown(self, account: str, reads, *, fill: bool = False, kept: "dict | None" = None, once=()):
@@ -628,14 +650,16 @@ class Trading:
         memo, clock = getattr(self._tl, "memo", None), getattr(self._tl, "clock", None)
         keys = [json.dumps(b, sort_keys=True) for b in bodies]
         start, tag = time.perf_counter(), clock and clock.tag
-        #: EACH READ KEPT AS IT IS SENT (the desk's balance joins the relay's checks still in flight), never twice
-        had = {i: memo[k] for i, k in enumerate(keys) if memo is not None and k in memo}
+        #: EACH READ KEPT AS IT IS SENT (the desk's balance joins the relay's checks still in flight), never twice — the
+        #: relay's read-back never over what the view's page gave (`reading`)
+        shown, back = getattr(self._tl, "shown", None), getattr(self._tl, "back", None) or ()
+        had = {i: memo[k] for i, k in enumerate(keys) if memo is not None and k in memo
+               and not (k in back and shown is not None and k in shown["given"])}
         #: THE SAME BODY TWICE IN ONE BATCH, READ ONCE (the weights of 2026-11-20: a view's position and orders beside the
         #: pause's same two, each read twice by the server and by the page)
         first = {}
         same = {i: first.setdefault(k, i) for i, k in enumerate(keys) if i not in had}
         same = {i: j for i, j in same.items() if i != j}
-        shown = getattr(self._tl, "shown", None)
         if shown is not None:
             #: A VIEW'S READ OF ITS ACCOUNT: the browser's (`shown`), else named to it — never made here
             ours = [i for i in range(len(keys)) if bodies[i].get("user") == shown["account"]]
@@ -1139,14 +1163,36 @@ class Trading:
         page. Live, the page has the life of an action to ask its next step (`live`); an entry ended placed keeps what it
         opened (`state.opened`); a close ended « Closed » forgets it; a change, read in `f`, keeps what Hyperliquid now
         holds (`sequences.kept`)."""
-        opened = None
-        if seq is None and was["kind"] == "entry" and say in S.PLACED:
+        opened, keep = None, bool(was.get("keep"))
+        if seq is None and was["kind"] == "entry" and was["step"] == S.UNPROTECT and was.get("gtc") and not keep \
+                and was.get("flat") and f is not None and was["cloids"].get("entry") in (was.get("placed") or ()):
+            #: A FILL DURING THE CLEANUP (the framing's rule 5; Codex adversarial review of a2eaeca9: the limit filled in
+            #: part before its cancel, its stop kept over the position, the fill never attributed — held, unrecorded):
+            #: its rest's removal confirmed, the cleanup ending — its own fill read by its cloid and kept as rule 4 says,
+            #: recorded with the stop resting, even flat again (the Journal)
+            #: — ITS OWN: flat when the cleanup began, its order filled, and the position held now its fill's (`_continuous`)
+            keep = self._rest_filled(own.account, was, was["cloids"]["entry"]) == "filled" and (
+                not f["position"] or self._proven(own.account, dict(was, step=S.ENTRY), f))
+        if seq is None and keep:
+            #: WHAT FILLED AS ITS OWN, KEPT WHEN ITS ENTRY WAS DECIDED OFF ITS HAPPY PATH (`sequences.recover`, rule 4):
+            #: recorded with THE STOP OBSERVED at the cleanup's end — never the one confirmed in its place (Codex adversarial
+            #: review of a2eaeca9: a stop absent recorded as the planned 10, the Journal's R computed on it) —; none resting,
+            #: recorded WITHOUT a stop (the « no stop » banner says it; never one put back by us); its reason said
+            #: — or, flat at the end (its stop gone with the position, or removed by this cleanup as covering nothing), the
+            #: one observed at its re-read; a position still held with no stop resting: none (`covers` keeps a covering one)
+            seen = (S.observed_stop(was, f) if f is not None else None) or (
+                was.get("keep_stop") if f is None or not f["position"] else None)
+            opened = (was["coin"], dict(opened_record(was), stop=seen, **({} if seen else {"stop_cloid": None})))
+        elif seq is None and was["kind"] == "entry" and say in S.PLACED:
             #: A LIMIT'S RECORD, ITS ORDERS NAMED (lot L3): what the page shows while it rests, what « Cancel » removes
             #: THE RISK CONFIRMED, KEPT (lot L4): the ticket's, else what the order sent risks to its stop — what « Move
             #: stop » and « Modify order » are bounded by, never the risk left after a change
             #: ITS STOP'S CLOID, WHAT A STOP TRIGGERED IS READ BY (lot L5, UX-B1 20)
             opened = (was["coin"], opened_record(was))
-        elif seq is None and (say == S.CLOSED or say == S.CANCELLED and (was.get("flat") or was["step"] == S.REST)):
+        elif seq is None and (say == S.CLOSED or say == S.CANCELLED and (
+                was.get("flat") or was["step"] == S.REST or f is not None and not f["position"])):
+            #: « CANCELLED », READ FLAT — the attached Target gone with its parent (H1), nothing left to remove after the
+            #: position's stop executed: its record forgotten as when the cleanup ran
             opened = (was["coin"], None)
         elif seq is None and say == S.STOP_SET and own.opened(was["coin"]):
             opened = (was["coin"], dict(own.opened(was["coin"]), stop_cloid=was["cloids"]["stop"]))
@@ -1154,12 +1200,112 @@ class Trading:
             opened = (was["coin"], S.kept(own.opened(was["coin"]), was, f))
         if seq is None and was.get("over") and say == S.CANCELLED:
             say = was["over"]                           # a change filled meanwhile: its rest cancelled, the change not
+        if seq is None and was["kind"] == "entry" and say == S.NOT_FILLED and was["cloids"].get("entry") \
+                and self._rest_filled(own.account, was, was["cloids"]["entry"]) == "filled":
+            #: « NOT FILLED » READ FLAT, ITS ORDER FILLED ALL THE SAME — closed (its stop) before its outcome was read: said
+            #: as it happened, « Filled »; the trade in History from its fills (rule 7)
+            say = S.FILLED
+        if seq is None and was.get("then"):
+            #: « MODIFY ORDER »'S CANCEL ENDED (the decision of 2026-11-23): flat, its old order gone whole — its limit
+            #: placed again at the new figures, an entry's sequence under the same press and reservation; filled in
+            #: part meanwhile, never placed again (its rest cancelled as « Cancel » does, the position's protections
+            #: kept); not cancelled, the old order whole
+            #: NEVER ONCE ITS LIMIT FILLED, WHATEVER THE POSITION NOW (Codex adversarial review of 498e828a: filled in
+            #: part during the cancel, then stopped out — flat at its end, a stopped-out trade reopened at full size):
+            #: a fill seen at any step (`filled`), else the original order's own fill read by its cloid — unread, never
+            #: placed (UNKNOWN is never FLAT)
+            fill = "filled" if was.get("filled") else self._rest_filled(own.account, was) if say == S.CANCELLED \
+                and f is not None and not f["position"] else None
+            if say == S.CANCELLED and f is not None and not f["position"] and fill == "none":
+                seq = dict(S.entry(dict(was["then"], coin=was["coin"]), self._ms()), gid=was.get("gid"), replaces=True,
+                           **{k: was[k] for k in ("rsv", "lease") if was.get(k)})
+                opened, say = (was["coin"], None), None
+            elif say == S.CANCELLED and fill == "unread":
+                say = f"{NOT_AGAIN} · Not placed"
+            elif say == S.NOT_CANCELLED:
+                say = S.MOVED["order"][1]
+            else:
+                say = f"{NOT_AGAIN} · " + ("Filled in part" if say == S.CANCELLED else say or "Not placed")
+        elif seq is None and was.get("replaces"):
+            #: ITS PLACEMENT ENDED: « Order updated » once placed — else nothing of the change rests, said with why
+            say = (S.MOVED["order"][0] + (f" · {say}" if say else "")) if say in S.PLACED else f"{NOT_AGAIN} · {say}"
+        if seq is not None and seq.get("then") and f is not None and f["position"]:
+            seq = dict(seq, filled=True)                # « Modify order »'s limit filled: never placed again
         written = seq and dict(seq, sent=False, until=self._ms() + LIFE_MS)
         if not own.put(written, was=was, say=say, opened=opened):
             return 409, {"say": ONE_AT_A_TIME}, []
         self._released(was, written)
+        if seq is None and was["kind"] in ("close", "reduce", "cancel") and f is not None and not f["position"]:
+            #: ENDED FLAT: THE ACCOUNT'S HISTORY RECONCILED NOW, BEFORE THE RELAY ANSWERS (C1)
+            self.reconcile_soon(own.account)
+        elif seq is None and was["kind"] == "entry" and say not in S.PLACED:
+            #: AN ENTRY ENDED ABNORMALLY, RECORD OR NOT: ITS ACCOUNT'S FILLS COLLECTED (the framing's rule 7) — whatever
+            #: it filled is in History, from Hyperliquid's fills, without its R when unattributed
+            self.reconcile_soon(own.account, fills=True)
         self._tl.written = written
         return 200, ({"next": True} if seq else {"done": True, "say": say}), []
+
+    # -- the account's History, reconciled when it changed (Fable's design of 2026-11-23, C1) --------------------------
+
+    def later(self, job) -> threading.Thread:
+        """A job off the request's thread, in the request's context (its account's files): never waited for here."""
+        import contextvars
+        thread = threading.Thread(target=contextvars.copy_context().run, args=(job,), daemon=True, name="reconcile")
+        thread.start()
+        return thread
+
+    def reconcile_soon(self, account: str, fills: bool = False) -> None:
+        """THE RECONCILIATION PORTFOLIO RUNS (`journal.reconcile`), STARTED NOW IN THE BACKGROUND — Testnet session of
+        2026-11-23: the morning's trades missing from the asset's History, its fills file (`account_history.kept_fills`)
+        written only by a visit of Portfolio or the Journal. Started when a relay ends a sequence flat and when a signed
+        view finds its market flat with a trade of it not yet final (`reconcile_unfinished`); one pass at a time an
+        account. A PAGE'S READS (`budget.background`), in the pages' share — refused there (`Yielded`), nothing read,
+        started again by the next view —; its fills and funding read at most once a minute each, incrementally
+        (`account_history`, its own EVERY_MS). Never a gesture's reads: whatever the request held, not inherited.
+        `fills`: THE ACCOUNT'S FILLS COLLECTED TOO, whatever the journal holds (the framing's rule 7; Codex adversarial
+        review of 94ec11d4: an entry ended abnormally without a record left `journal.reconcile` nothing to read — History,
+        which reads the fills kept, missed the trade)."""
+        account = str(account).lower()
+        with self._lock:
+            if account in self._reconciling:
+                return
+            self._reconciling.add(account)
+
+        def job():
+            from openinterests.orders import journal
+            try:
+                with B.low(False), B.background():
+                    journal.reconcile(self.root, account, self.net, now_ms=self._ms(), read=self._info)
+                    if fills:
+                        from openinterests.account import files as account_files, history as account_history
+                        with account_files.account(account):
+                            account_history.account_fills(self.root, self.net, account, now_ms=self._ms(),
+                                                          read=self._info)
+            except Exception as exc:                        # noqa: BLE001 — History as kept; the next event again
+                _log.info("orders %s: history not reconciled (%s: %s)", account[:10], type(exc).__name__, exc)
+            finally:
+                with self._lock:
+                    self._reconciling.discard(account)
+        try:
+            self.later(job)
+        except Exception:                                   # noqa: BLE001 — never a relay's nor a view's failure
+            with self._lock:
+                self._reconciling.discard(account)
+
+    def reconcile_unfinished(self, account: str, coin: str) -> None:
+        """A SIGNED VIEW FINDING `coin` FLAT — no position, no limit resting —: its History reconciled when the account's
+        journal holds a trade of it not yet final (a stop or a Target triggered at Hyperliquid, a close made elsewhere) —
+        decided on the account's own files, nothing read; false once the trade is reconciled, so an idle page reads
+        nothing."""
+        from openinterests.orders import journal
+        try:
+            entries, _live = self._state(account).journaled()
+            got = journal.trades(self.root, str(account).lower(), self.net)
+            if any(rec.get("coin") == coin and (got.get(k) or {}).get("status") not in journal.FINAL
+                   for k, rec in entries.items()):
+                self.reconcile_soon(account)
+        except Exception as exc:                            # noqa: BLE001 — a view is never refused by it
+            _log.info("orders %s: history not checked (%s: %s)", str(account)[:10], type(exc).__name__, exc)
 
     # -- what the desk reads of an account's signed trading -------------------------------------------------------
 
@@ -1342,6 +1488,9 @@ class Trading:
             seq, why = self._manage(account, f, rec, rest, gesture, quote, coin, now)
             if seq is None:
                 return None, why
+            if rsv and seq.get("then"):
+                #: « MODIFY ORDER » OWNS ITS PRESS'S RESERVATION, ITS PLACEMENT TO COME (A2)
+                seq = dict(seq, rsv=rsv)
         else:
             if self.desk is None:
                 return None, "Not available"
@@ -1368,10 +1517,15 @@ class Trading:
             #: ITS RESERVATION, ITS OWN (`rsv`): what its steps draw from, given back when it no longer enters
             seq = dict(S.entry(dict(plan, coin=coin), now), **({"rsv": rsv} if rsv else {}))
         seq = dict(seq, gid=gid)
-        if rsv:
+        if rsv and seq.get("rsv") == rsv:
+            #: ITS LEASE'S BOUND, THE PRESS'S, CARRIED ACROSS « Modify order »'s handoff (Codex adversarial review of
+            #: 498e828a: the placement's own instant restarted it)
+            seq = dict(seq, lease=now + LEASE_MS)
             #: RULE 2: THE REST OF IT PRICED ON WHAT ITS PRESS JUST READ — one top-up, never waited for; no room, `Busy`
             #: before anything is begun
-            self.budget.top_up(rsv, self._entry_need(account, coin, desk[0]))
+            #: « MODIFY ORDER »'S PLACEMENT: AN ENTRY'S CHECKS WITHOUT THE DESK'S (no ticket, no free margin read)
+            self.budget.top_up(rsv, self._entry_need(account, coin, desk[0]) if seq["kind"] == "entry" else
+                               self._entry_need(account, coin, 0))
         return (seq, "") if own.begin(seq, now) else (None, ONE_AT_A_TIME)
 
     def _retire_if_gone(self, account, coin, rec, f, own):
@@ -1493,26 +1647,51 @@ class Trading:
             return None, S.MOVED["order"][1]
         lim, qty, stop = D(e[1]["px"]), D(e[1]["sz"]), D(s[1]["px"])
         risk = D(str(rest.get("risk") or qty * abs(lim - stop)))
-        mods, why = S.modify_plan(long=long, limit=lim, qty=qty, stop=stop, key=k, px=px, szd=szd, risk=risk,
-                                  target=D(t[1]["px"]) if t else D(rest["target"]), tsz=D(t[1]["sz"]) if t else None)
-        if mods is None:
+        target = D(t[1]["px"]) if t else D(rest["target"])
+        if k == "target":
+            #: ITS TARGET ALONE: one modification of the attached Target, a protection's (lot L4)
+            mods, why = S.modify_plan(long=long, limit=lim, qty=qty, stop=stop, key=k, px=px, szd=szd, risk=risk,
+                                      target=target, tsz=D(t[1]["sz"]) if t else None)
+            if mods is None:
+                return None, why
+            if self.paused(account):
+                return None, PAUSED
+            return S.change(coin, long, mods, now, says=S.MOVED["order"], order=rest, risk=risk), ""
+        #: ITS LIMIT OR ITS STOP: « CANCEL », THEN THE LIMIT PLACED AGAIN AT THE NEW FIGURES — ITS STOP, THEN THE LIMIT AND
+        #: ITS ATTACHED TARGET IN ONE `order`, as « Place order » sends a limit (Codex adversarial reviews of 8c38d1d7 and
+        #: 8204fb1b: `batchModify` steps stopped half-way left a Target sized for another order; Hyperliquid cancels an
+        #: unfilled limit's attached Target with it, signed trials of 2026-11-16): stopped anywhere, the old order whole or
+        #: no order of the change. Its size the risk confirmed at the new prices, never more
+        figures, why = S.replaced(long=long, limit=lim, stop=stop, target=target, key=k, px=px, risk=risk, szd=szd)
+        if figures is None:
             return None, why
-        entry = D(next((m["px"] for m in mods if m["role"] == "entry"), lim))
-        new_stop = D(next((m["px"] for m in mods if m["role"] == "stop"), stop))
-        sizes = [D(m["sz"]) for m in mods if m["role"] == "entry"] or [qty]
-        lev, allowed = f["leverage"][0], margin.leverage(float(entry), new_stop, f.get("top"), short=not long)
+        entry, new_stop, size = D(figures["limit"]), D(figures["stop"]), D(figures["qty"])
+        #: AT THE LEVERAGE ITS PLACEMENT SETS — the order's own, its record's — never the account's now (review of
+        #: 1e44dbb6: changed elsewhere, the liquidation was judged at a leverage the placement does not send)
+        lev = int(rest.get("leverage") or f["leverage"][0])
         if entry >= f["mark"] if long else entry <= f["mark"]:
             return None, "The entry is past the price"
-        if min(sizes) * entry < 10:
+        if size * entry < 10:
             return None, S.MIN_TEN
         cap = self._cap()
-        if cap is not None and max(sizes) * entry > cap:
+        if cap is not None and size * entry > cap:
             return None, f"Above ${cap} an order"
-        if allowed is None or lev > allowed:
+        #: ITS LIQUIDATION AND ITS MARGIN JUDGED BEFORE ANYTHING IS CANCELLED, AS « PLACE ORDER »'S (`margin.choose`;
+        #: review of 1e44dbb6: the old limit cancelled, then the new one refused for want of margin): the new size at that
+        #: leverage, against the account's free margin and what the old order holds — given back by its cancel
+        #: THAT GIVEN BACK ESTIMATED AT THE MOST PRUDENT OF THE ORDER'S LEVERAGE AND THE ACCOUNT'S NOW (Codex adversarial
+        #: review of 556c77f6; the framing's H6, open: the margin of an order on the book after a leverage changed)
+        free = self.free(account, coin) + qty * lim / max(lev, int(f["leverage"][0]))
+        got, why = margin.choose(notional=size * entry, limit=entry, stop=new_stop, short=not long, free=free,
+                                 max_leverage=f.get("top"), at_most=lev)
+        if got is None and margin.figures(why) is not None:
+            return None, "Insufficient margin"
+        if got is None:
             return None, f"Beyond the liquidation at the order's {lev}× leverage — cancel the order and place a new one."
         if self.paused(account):
             return None, PAUSED
-        return S.change(coin, long, mods, now, says=S.MOVED["order"], order=rest, risk=risk), ""
+        plan = dict(figures, long=long, leverage=lev, gtc=True, quote=None, risk=f"{risk}")
+        return dict(S.cancel(coin, rest, now), then=plan), ""
 
     def _step(self, key, account, mine, coin, gesture, quote, own, gid) -> tuple:
         """THE NEXT STEP OF THE ACCOUNT'S SEQUENCE, prepared — begun if none —, or where it ended. A step relayed whose
@@ -1528,18 +1707,29 @@ class Trading:
                 #: on its nonce offered (`_settle_offer`); else, or a relay of this process that may still send it,
                 #: its expiry waited for
                 offer = self._settle_offer(key, account, own, seq, mine) if self._unsure(seq) else None
-                return offer or (200, {"wait": seq["until"] + GRACE_MS - now}, [])
+                #: NEVER A WAIT OF 0 (the page reads 0 as no wait, and would sign a step it was not given)
+                return offer or (200, {"wait": max(seq["until"] + GRACE_MS - now, 1)}, [])
             status, out, _h = self._decide(account, seq, own)[0]
             if status != 200 or out.get("done"):
                 return status, out, []
             return self._step(key, account, mine, coin, gesture, quote, own, gid)   # the recovered state, dispatched anew
+        elif seq and not self.live(seq) and seq.get("then") and seq["step"] == S.UNPROTECT:
+            #: « MODIFY ORDER » INTERRUPTED IN ITS CANCEL, ITS LIMIT'S REST GONE: that cancel finished by the next gesture,
+            #: nothing placed again (its page gone)
+            new = {k: v for k, v in seq.items() if k != "then"}
+            if not own.put(new, was=seq):
+                return 409, {"say": ONE_AT_A_TIME}, []
+            self._released(seq, new)
+            seq = new
         elif seq and not self.live(seq) and seq["step"] != S.UNPROTECT:
             #: AN INTERRUPTED ENTRY'S PROTECTIONS REMOVED; ANY OTHER GESTURE INTERRUPTED IS OVER — never undone: a cancel's
             #: or a « Set stop »'s orders protect what is held
             new, _say = (None, None) if seq["kind"] != "entry" else \
                 S.undo(seq, self._facts(account, seq["coin"], urgent=True), S.NOT_PLACED)
             new = new and dict(new, until=now + LIFE_MS)
-            if not own.put(new, was=seq):
+            #: « MODIFY ORDER »'S PLACEMENT INTERRUPTED: ITS END SAID (review of 1e44dbb6) — its old order is gone
+            said = f"{NOT_AGAIN} · {S.NOT_PLACED}" if seq.get("replaces") and new is None else None
+            if not own.put(new, was=seq, say=said):
                 return 409, {"say": ONE_AT_A_TIME}, []
             self._released(seq, new)
             seq = new
@@ -1552,22 +1742,35 @@ class Trading:
             #: hour, names the network's path): no room within a few seconds, `Busy` — nothing read, nothing placed —; its
             #: press's reads drawn from it, and what it does not use given back at once when nothing begins. A change of
             #: the limit within the entries' share (`budget`)
-            rid = self.budget.reservation(R0_EXACT if self.perp_dexes() is not None else R0_DISCOVERY) \
-                if gesture == "enter" else None
+            #: A LIMIT'S CHANGE LIKEWISE (Fable's design of 2026-11-23, A2; the session's change admitted read by read
+            #: against a minute its own entry had just filled, refused half-way): its class decided before any read,
+            #: from the account's own record — a limit resting there, its change not of the Target alone (a protection's);
+            #: else « Modify order » finds nothing to modify, read as an exit's
+            exact = None if gesture not in ("enter", "modify") else self.perp_dexes() is not None
+            changing = gesture == "modify" and quote.get("key") != "target" and bool((own.opened(coin) or {}).get("gtc"))
+            rid = self.budget.reservation(R0_EXACT if exact else R0_DISCOVERY) if gesture == "enter" or changing \
+                else None
             try:
-                with B.low(gesture in ("enter", "modify"), draw=rid):
+                with B.low(gesture == "enter" or changing, draw=rid):
                     seq, why = self._begin(account, coin, gesture, quote, own, now, gid, rid)
             finally:
                 if rid and (seq or {}).get("rsv") != rid:
                     self.budget.release(rid)
             if seq is None:
                 return 409, {"say": why}, []
-        elif seq["step"] == S.UNPROTECT:
-            pass                                        # what a sequence placed is removed before any other gesture
+        elif seq["step"] == S.UNPROTECT and not seq.get("then") and gesture != "close":
+            #: WHAT A SEQUENCE PLACED IS REMOVED BEFORE ANY OTHER GESTURE — « CLOSE » ASIDE (the framing's rule 6; Codex
+            #: adversarial review of a2eaeca9: absorbed by an entry's recovery, « done » with its reason, the position
+            #: still open): it takes the recovery over below
+            pass
         elif seq["coin"] != coin or (gesture != "close" and seq.get("gid") != gid and (
-                seq["kind"] in ("modify", "reduce") or seq["kind"] != KINDS.get(gesture, gesture))):
+                seq["kind"] in ("modify", "reduce") or seq.get("then") or seq.get("replaces")
+                or seq["kind"] != KINDS.get(gesture, gesture))):
             #: ANOTHER GESTURE UNDER WAY: its own press only continues it — a change or a reduce, by its own id only (lot
-            #: L4; Codex adversarial review of 6e8b1a89: a second tab's Reduce never takes the first one's part)
+            #: L4; Codex adversarial review of 6e8b1a89: a second tab's Reduce never takes the first one's part) —
+            #: « MODIFY ORDER »'S CANCEL AND ITS PLACEMENT TOO (Codex adversarial reviews of 14fc8481 and 3e294f1f: a
+            #: Cancel taking them over could lead to an order placed; the decision of 2026-11-23: « One order at a
+            #: time » for every other gesture, « Close » aside, as before this branch)
             return 409, {"say": ONE_AT_A_TIME}, []
         elif gesture == "close" and seq["kind"] != "close":
             rec = own.opened(coin) or {}
@@ -1578,22 +1781,45 @@ class Trading:
             seq = new
         #: READ NOW — a step begun in this request reads nothing twice (`reading`)
         with self._tagged("facts"), self._low(seq):
-            f = self._facts(account, seq["coin"])
-            return self._next(key, account, mine, seq, f, own)
+            try:
+                f = self._facts(account, seq["coin"])
+                return self._next(key, account, mine, seq, f, own)      # its orders read there, when asked
+            except B.Busy as busy:
+                if not self._ended_on_busy(seq):
+                    raise
+                #: « MODIFY ORDER »'S PLACEMENT REFUSED AT A STEP'S PREPARATION: UNDONE, SAID (A3, as at its signer's
+                #: fetch) — nothing written before its reads: `_next` writes only once they are made; what it placed
+                #: removed by the steps that follow, an exit's
+                new, say = S.undo(seq, {"listed": {}}, str(busy))
+                if new is None:
+                    return self._put(own, None, seq, say)
+            if not own.put(new, was=seq):
+                return 409, {"say": ONE_AT_A_TIME}, []
+            self._released(seq, new)
+            with B.low(False):
+                return self._next(key, account, mine, new, self._facts(account, new["coin"]), own)
 
     def _decide(self, account: str, seq: dict, own) -> tuple:
         """`(the answer, the facts read or None)`: A STEP SENT DECIDED ON WHAT HYPERLIQUID HOLDS NOW — past its expiry, or
         once nothing of it can land any more (its order landed, `_landed_since`; its nonce spent by our noop, `_settle`):
         no late arrival can change it."""
-        if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] != "stop":
+        if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] not in ("stop", "entry"):
             #: REFUSED AT ITS RELAY ON WHAT THE PRESS CONFIRMED (`_confirmed`): never sent by us — the gesture ends,
-            #: said; never sent again on what is held now (O2)
+            #: said; never sent again on what is held now (O2). AN ENTRY'S NEVER (Codex adversarial review of 3e294f1f:
+            #: its stop changed between its fetch and its relay — ended there, its protections left resting): its undo
+            #: below, what it placed removed, its reason said
             return self._put(own, None, seq, seq["why"]), None
         with self._low(seq, back=True):
             f = self._facts(account, seq["coin"], urgent=True)
             self._attribute(account, seq, None, f)
             new, say = S.after(seq, None, f)
-        if seq.get("why") in S.CONFIRM_AGAIN:
+        if seq["kind"] == "entry" and seq["step"] == S.ENTRY:
+            #: AN ENTRY DECIDED PAST ITS EXPIRY — refused at its relay for any reason, its answer lost, posted by its page
+            #: despite a refusal —: THE ONE RULE (`sequences.recover`; the framing's « Règle de remise en ordre d'une
+            #: entrée »), re-read against its plan; its own position by its order (`_attribute`) or its limit resting
+            new, say = self._recovered(seq, f, seq.get("why"), new, say)
+            return self._put(own, new, seq, say, f), f
+        if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] != "entry":
             #: « SET STOP » REFUSED AT ITS RELAY, ITS SIGNATURE PERHAPS POSTED BY THE PAGE (Codex adversarial review of
             #: 08039892): what Hyperliquid holds decides — a stop placed on an account flat since, removed; one placed
             #: on a position held, kept and said; none placed, the refusal said
@@ -1604,12 +1830,25 @@ class Trading:
         elif seq.get("why") and (seq["kind"] == "entry" and seq["step"] in (S.LEVERAGE, S.PROTECT, S.ENTRY)
                                  or seq["why"].startswith(B.BUSY)):
             #: AN ENTRY REFUSED AT ITS RELAY, NEVER POSTED BY US (`_relay_step`): not placed, its reason said — never
-            #: « Not filled »; placed after all (its signature posted by the page), what Hyperliquid holds
+            #: « Not filled »; placed after all (its signature posted by the page), what Hyperliquid holds — its stop
+            #: changed included (review of 1e44dbb6: said « not placed » over a limit landed, left unrecorded)
             if new is not None and new["step"] == S.UNPROTECT:
                 new = dict(new, say=seq["why"])
             elif new is None and say not in S.PLACED:
                 say = seq["why"]
         return self._put(own, new, seq, say, f), f
+
+    @staticmethod
+    def _recovered(seq: dict, f: dict, why, new, say) -> tuple:
+        """AN ENTRY DECIDED OFF ITS HAPPY PATH — refused for any reason (`why`), its answer lost, posted by its page
+        despite a refusal —: THE ONE RULE (`sequences.recover`; the framing's « Règle de remise en ordre d'une entrée »)
+        over what `after` decided — re-read against its plan, its own position by its order (`_attribute`) or its limit
+        resting. Nothing refused and placed as planned: `after`'s answer stands."""
+        if not why and not (new is None and say in S.PLACED):
+            return new, say
+        listed = {o.get("cloid") for o in f["listed"].values()}
+        got = S.recover(seq, f, why, own=bool(f.get("ours")) or seq["cloids"].get("entry") in listed)
+        return got or (new, say)
 
     def _unsure(self, seq: dict) -> bool:
         """AN EXIT'S STEP SENT WHOSE OUTCOME NO RELAY OF THIS PROCESS WILL READ: its relay answered unknown, or refused to
@@ -1648,7 +1887,7 @@ class Trading:
             self._preps[ident] = {"key": key, "account": account, "agent": signed["agent"], "coin": seq["coin"],
                                   "action": made.action, "nonce": signed["nonce"], "end": made.expires_after,
                                   "seq": seq["id"], "step": seq["step"], "ident": ident, "noop": seq["prep"]}
-        self._step_named(SETTLE, seq["kind"])
+        self._step_named(SETTLE, _kind(seq))
         return 200, {"id": ident, "shown": S.shown(made.action), "step": SETTLE}, []
 
     @staticmethod
@@ -1671,7 +1910,7 @@ class Trading:
         « applied » from a refusal (the nonce may be used for another reason, or the noop not allowed) —, no other noop
         for the step, its expiry waited for as before. An exit's: counted in the machine's minute, never refused."""
         seq = own.sequence()
-        self._step_named(SETTLE, seq and seq["kind"])
+        self._step_named(SETTLE, seq and _kind(seq))
         if not self._settling(seq, p):
             return 409, {"say": "Refused."}, []
         if self._spent(seq):
@@ -1708,11 +1947,24 @@ class Trading:
 
     @staticmethod
     def _entering(seq: dict) -> bool:
-        """AN ENTRY'S STEP — its leverage, protections, entry — or a change of the limit at the book: its reads refused at
-        the read budget's reserve (`orders.budget`); every other step an exit's or a protection's, never refused."""
-        return seq["kind"] == "entry" and seq["step"] != S.UNPROTECT or seq["kind"] == "modify" and bool(seq.get("order"))
+        """AN ENTRY'S STEP — its leverage, protections, entry — or, IN A CHANGE OF THE LIMIT, THE LIMIT'S OWN STEP (what
+        can fill): its reads refused at the read budget's reserve (`orders.budget`); every other step an exit's or a
+        protection's, never refused. A STEP IS CLASSED BY WHAT IT DOES, NEVER BY ITS SEQUENCE (Testnet session of
+        2026-11-23, 08:05:25: « Modify order »'s second step, the attached Target resized, read at the entries' line and
+        refused « Busy », the change stopped half-way — the budget's own text puts « a Target moved » among the
+        protections): a stop's or a Target's step in a limit's change is a protection's."""
+        if seq["kind"] == "entry":
+            return seq["step"] != S.UNPROTECT
+        mods, i = seq.get("mods") or (), seq.get("i", 0)
+        return seq["kind"] == "modify" and bool(seq.get("order")) and i < len(mods) and mods[i]["role"] == "entry"
 
-    def _check_bodies(self, account: str, coin: str) -> list:
+    def _ended_on_busy(self, seq: dict) -> bool:
+        """A STEP WHOSE `Busy` ENDS ITS SEQUENCE, NOTHING IN FLIGHT (Fable's design of 2026-11-23, A3): « Modify order »'s
+        placement, at any of its steps — undone, what it placed removed, said (`NOT_AGAIN`); never left live for the page
+        to ask again while the account holds nothing of it. An exit's are never ours."""
+        return seq["kind"] == "entry" and bool(seq.get("replaces")) and self._entering(seq) and not seq.get("sent")
+
+    def _check_bodies(self, account: str, coin: str, free: bool = True) -> list:
         """THE BODIES AN ENTRY'S CHECK READS ON HYPERLIQUID, IN ONE PLACE (Fable's design, rule 2): its market's facts —
         position, book, orders, leverage (`_facts`, `full`) —, the pause's first reads on every dex (`pause_reads`) and the
         desk's free margin (`_free_bodies`). The press reads them (`_press_reads`), the entry's checks too
@@ -1720,17 +1972,24 @@ class Trading:
         on = _on(dex_of(coin))
         return [{"type": "clearinghouseState", "user": account, **on}, {"type": "l2Book", "coin": coin},
                 {"type": "frontendOpenOrders", "user": account, **on},
-                {"type": "activeAssetData", "user": account, "coin": coin}] + self.pause_reads(account) + \
-            self._free_bodies(account, coin)
+                {"type": "activeAssetData", "user": account, "coin": coin}] + self.pause_reads(account) + (
+            self._free_bodies(account, coin) if free else [])
 
-    def _entry_need(self, account: str, coin: str, desk: int) -> int:
+    def _entry_need(self, account: str, coin: str, desk: int, free: bool = True) -> int:
         """WHAT THE REST OF AN ENTRY COSTS, PRICED ON ITS PRESS'S OWN READS (Fable's design, rule 2): its check set as just
         answered — each body `_check_bodies` names, the orders (Mainnet) or the state and orders (Testnet) of every dex
         its pause's answers name, at their documented weight and the rows they returned —, and `desk`, the desk's own
         reads at the press (its book, its idea's prices); twice — the entry's fetch and its relay —, STEPS, and the most
         their answers may add, held one round at a time (Testnet's discovery: 125). One the
         press no longer holds (read again after a record retired, `_retire_if_gone`): read now — never priced on a guess."""
-        bodies = self._check_bodies(account, coin)
+        check, most = self._priced(account, self._check_bodies(account, coin, free))
+        return STEPS + 2 * (check + desk) + most
+
+    def _priced(self, account: str, bodies: list) -> "tuple[int, int]":
+        """`(what a check reading `bodies` costs, the most its answers may add)`, PRICED ON THEM AS JUST ANSWERED (Fable's
+        design, rule 2): each body at its documented weight and the rows it returned, with the orders (Mainnet) or the
+        state and orders (Testnet) of every dex its pause's answers name. One the request no longer holds: read now —
+        never priced on a guess."""
         missing = [b for b in bodies if self.held(b) is None]
         if missing:
             self._read(missing)()
@@ -1747,18 +2006,58 @@ class Trading:
         check = sum(B.weight(b) + B.extra(b, a) for b, a in got.values())
         #: AND THE MOST ITS ANSWERS MAY ADD, HELD WHILE A CHECK'S ROUND IS ANSWERED (Codex adversarial review of
         #: 84288d76; `budget.charge`): given back after it — the peak, one round at a time, never a sum
-        return STEPS + 2 * (check + desk) + sum(B.most(b) for b, _a in got.values())
+        return check, sum(B.most(b) for b, _a in got.values())
 
     def _low(self, seq: dict, back: bool = False):
-        """THE READS AND SENDS OF `seq`'S STEP: an entry's drawn from the reservation of its press (`rsv`), never refused by
-        us; a change of the limit at the reserve (`budget.low`); any other step's an exit's."""
-        return B.low(self._entering(seq), draw=seq.get("rsv") if seq["kind"] == "entry" else None, back=back)
+        """THE READS AND SENDS OF `seq`'S STEP: an entry's, or a limit's step in a change, drawn from the reservation of
+        its press (`rsv`), never refused by us; any other step's an exit's."""
+        return B.low(self._entering(seq), draw=seq.get("rsv"), back=back)
+
+    @staticmethod
+    def _reserving(seq: dict) -> bool:
+        """A SEQUENCE WHOSE RESERVATION STILL SERVES: an entry still entering; « Modify order »'s cancel, its placement to
+        come — kept across the cancel's steps, an exit's, never drawn."""
+        if seq.get("then"):
+            return True                                 # « Modify order »'s cancel: its placement to come
+        return seq["kind"] == "entry" and seq["step"] != S.UNPROTECT
+
+    def _proven(self, account: str, seq: dict, f: dict) -> bool:
+        """THE POSITION HELD NOW PROVEN THE ENTRY'S FILL (`_continuous`) — ITS READ FAILED OR MALFORMED: NOT PROVEN (the
+        framing's rule 7; Codex adversarial review of 94ec11d4: it raised out of `_put`, the cleanup never ended): the
+        cleanup ends as an attribution unproven — no record, no R, the stop covering the position kept; the trade in
+        History all the same, from Hyperliquid's fills."""
+        try:
+            return self._continuous(account, seq, f)
+        except (OSError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
+            _log.info("orders %s: a fill's continuity unread (%s: %s), not proven", account[:10], type(exc).__name__, exc)
+            return False
+
+    def _rest_filled(self, account: str, was: dict, cloid: "str | None" = None) -> str:
+        """A LIMIT'S OWN FILL READ BY ITS CLOID (`orderStatus`, 2) once its cancel ended — « Modify order »'s original
+        limit (`cloids.rest`), or an entry's own (`cloid`): "none" — read, nothing of it filled —, "filled", or
+        "unread"."""
+        try:
+            got = self._info({"type": "orderStatus", "user": account, "oid": cloid or was["cloids"]["rest"]},
+                             urgent=True)
+            o = got["order"]
+            whole, left = D(str(o["order"]["origSz"])), D(str(o["order"]["sz"]))
+            return "filled" if o.get("status") == "filled" or whole != left else "none"
+        except (OSError, KeyError, TypeError, ArithmeticError, ValueError):
+            return "unread"
+
+    def _renew(self, seq: dict) -> None:
+        """ITS RESERVATION KEPT 60 s MORE (`LEASE_MS`): a sequence that still draws from it, within its lease."""
+        deadline = int(seq.get("lease") or int(seq.get("at") or 0) + LEASE_MS)
+        if seq.get("rsv") and self._reserving(seq) and self._ms() <= deadline:
+            #: AN ABSOLUTE EXPIRY, THE PRESS'S DEADLINE (Codex adversarial review of 556c77f6): gone from the minute then
+            self.budget.renew(seq["rsv"], until=deadline / 1000)
 
     def _released(self, was: "dict | None", new: "dict | None") -> None:
-        """AN ENTRY'S RESERVATION GIVEN BACK once its sequence no longer enters — placed, undone, ended, given way to a
-        close —: what it did not use, at once (else it leaves the minute with its instant)."""
+        """A RESERVATION GIVEN BACK once its sequence no longer needs it — an entry placed, undone, ended, given way to a
+        close; a limit's change past its limit's last step, ended, taken over —: what it did not use, at once (else it
+        leaves the minute with its instant)."""
         rid = (was or {}).get("rsv")
-        if rid and not (new and new.get("rsv") == rid and self._entering(new)):
+        if rid and not (new and new.get("rsv") == rid and self._reserving(new)):
             self.budget.release(rid)
 
     def _next(self, key, account, mine, seq, f, own) -> tuple:
@@ -1769,15 +2068,19 @@ class Trading:
         now = self._ms()
         new, say = S.ready(seq, f)
         if new is None:
-            return self._put(own, None, seq, say, f)
+            #: « MODIFY ORDER »'S CANCEL ENDED: ITS PLACEMENT BEGUN THERE (`_put`), ITS FIRST STEP PREPARED AT ONCE
+            return self._then(key, account, mine, self._put(own, None, seq, say, f), f, own)
         if new["step"] == S.CLOSE and not S.remains(new, f):
             return self._put(own, None, seq, S.POSITION_CHANGED, f)
         made, new = S.action(new, f, expires_after=now + LIFE_MS)
-        self._step_named(new["step"], new["kind"])
+        if new.get("then") and f["position"]:
+            new = dict(new, filled=True)                # « Modify order »'s limit filled: never placed again
+        self._step_named(new["step"], _kind(new))
         ident = secrets.token_hex(16)
         if not own.put(dict(new, until=made.expires_after, sent=False, prep=ident), was=seq):
             return 409, {"say": ONE_AT_A_TIME}, []
         self._released(seq, new)
+        self._renew(new)
         with self._lock:
             self._preps[ident] = {"key": key, "account": account, "agent": mine["address"], "coin": seq["coin"],
                                   "action": made.action, "nonce": own.nonce(mine["address"], now),
@@ -1789,8 +2092,8 @@ class Trading:
     def _then(self, key, account, mine, put: tuple, f, own) -> tuple:
         """A RELAY'S ANSWER: its sequence written (`_put`) — ended, said; else its next step prepared on `f`."""
         status, out, _h = put
-        if status != 200 or not out.get("next"):
-            return put
+        if status != 200 or not out.get("next") or out.get("id"):
+            return put                                  # ended, refused — or its next step prepared already
         status, out, h = self._next(key, account, mine, self._tl.written, f, own)
         return status, ({"next": True, **out} if status == 200 and out.get("id") else out), h
 
@@ -1809,13 +2112,24 @@ class Trading:
         if p.get("noop"):
             #: A NOOP ON THE STEP'S NONCE (`_settle_offer`): no check — it engages nothing, adds no exposure (never the
             #: GO's) —, given while its step is still the one sent and it is its last offered
-            self._step_named(SETTLE, seq and seq["kind"])
+            self._step_named(SETTLE, seq and _kind(seq))
             return "" if self._settling(seq, p) and not self._spent(seq) else "Refused."
-        self._step_named(p["step"], seq and seq["kind"])
+        self._step_named(p["step"], seq and _kind(seq))
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return "Refused."
+        self._renew(seq)
         with self._low(seq):
-            why, become = self._refusal(p, seq)
+            try:
+                why, become = self._refusal(p, seq)
+            except B.Busy as busy:
+                if not self._ended_on_busy(seq):
+                    raise
+                #: A LIMIT'S STEP THE BUDGET REFUSES ENDS ITS CHANGE, SAID — NOTHING IN FLIGHT (`sent` still false):
+                #: never left live for the page to ask again (Testnet session of 2026-11-23: six asks in four seconds,
+                #: each writing the change live for 25 s, « Cancel » refused meanwhile), as an entry's is undone: what it
+                #: placed removed, its next ask preparing that removal
+                new, say = S.undo(seq, {"listed": {}}, str(busy))
+                why, become = str(busy), (new, say or str(busy), None)
         if not why:
             why, become = self._go_last(p, seq)
         if why:
@@ -2017,8 +2331,20 @@ class Trading:
         """THE ORDERS NAMED BY `ids` (an oid, or a cloid) AS HYPERLIQUID STATES THEM NOW (`orderStatus`, 2 each), those
         still open, as `facts` lists them (`_listed`)."""
         got = self._read([{"type": "orderStatus", "user": account, "oid": i} for i in ids])()
-        return self._listed([x["order"]["order"] for x in got if isinstance(x, dict) and x.get("status") == "order"
-                             and (x.get("order") or {}).get("status") == "open"], coin)
+        open_ = [x["order"]["order"] for x in got if isinstance(x, dict) and x.get("status") == "order"
+                 and (x.get("order") or {}).get("status") == "open"]
+        #: A CLOID ANSWERED BY THE ORDER IT REPLACED (Testnet, 2026-11-23 09:01: « Move stop » applied, said « Stop not
+        #: updated »): a modify cancels the order and rests its replacement under the same cloid, both at one
+        #: `statusTimestamp`, and `orderStatus` by that cloid may answer the cancelled one — those cloids not answered
+        #: open looked for among the open orders (`frontendOpenOrders`, 20), never said gone on that answer alone
+        unsure = {i for i, x in zip(ids, got) if isinstance(i, str) and not (
+            isinstance(x, dict) and (x.get("order") or {}).get("status") == "open")}
+        if unsure:
+            listed = self._read([{"type": "frontendOpenOrders", "user": account, **_on(dex_of(coin))}])()[0]
+            if not isinstance(listed, list):
+                raise TypeError("frontendOpenOrders malformed")
+            open_ += [o for o in listed if isinstance(o, dict) and o.get("cloid") in unsure]
+        return self._listed(open_, coin)
 
     def _confirmed(self, account: str, p, seq) -> str:
         """"" when the step acts on what its press confirmed, read now; else why not. A CLOSE: the position its order
@@ -2053,7 +2379,10 @@ class Trading:
         from openinterests.execution.testnet import ONE_PER_MARKET
         account = p["account"]
         with self._phase("desk.entry_still"):
-            why = self.desk.entry_still(p["coin"], seq["quote"]) if self.desk is not None else "Not available"
+            #: « MODIFY ORDER »'S PLACEMENT: NO TICKET OF THE DESK'S — ITS FIGURES ITS PRESS'S (`_manage`), judged again
+            #: on the book read below (its limit never past the price)
+            why = "" if seq.get("replaces") else self.desk.entry_still(p["coin"], seq["quote"]) \
+                if self.desk is not None else "Not available"
         #: ITS FACTS AND THE PAUSE READ TOGETHER, AFTER THE DESK'S CHECKS (Codex adversarial review of 757451ef: another
         #: market's stop gone while the desk replayed its checks) — the position and orders read once for both
         self._forget()
@@ -2063,12 +2392,21 @@ class Trading:
             if pause:
                 pause()
         listed = {o["cloid"]: o for o in f["listed"].values()}
+        if not why and seq.get("replaces") and (f["mark"] is None or (
+                D(seq["limit"]) >= f["mark"] if seq["long"] else D(seq["limit"]) <= f["mark"])):
+            why = "The entry is past the price"
         #: ITS STOP AND TARGET STILL RESTING AS THE POSITION'S, ITS LEVERAGE STILL THE ONE SET (Codex adversarial review
         #: of 4a3b40a6: a protection gone since its read-back never lets an unprotected entry leave) — a limit's, its
         #: stop alone (lot L3); THE ACCOUNT'S ENTRIES NOT PAUSED SINCE (§6.6), read now on every market
         if not why and (not all((listed.get(seq["cloids"][k]) or {}).get("pos") for k in S.guard(seq))
                         or f["leverage"] != (int(seq["leverage"]), False)):
             why = S.NOT_PLACED
+        elif not why and not all(S.as_planned(listed.get(seq["cloids"][k]), seq, k) for k in S.guard(seq)):
+            #: EACH PROTECTION THE PLANNED ONE, NOT ONLY ITS CLOID (Codex adversarial review of c726a7ce: the stop moved
+            #: under its cloid by another client between the protections' step and the entry's — bought at 10.2, the
+            #: risk confirmed 0.3, the stop at 9.5: 0.7): its trigger the one confirmed, on the side that closes the
+            #: position, the position's own, its size the position's (0) — else nothing placed, what was placed removed
+            why = S.STOP_CHANGED
         elif not why and (f["position"] or set(listed) - set(seq["placed"])):
             why = f"{ONE_PER_MARKET} · an order is live on {p['coin']}"
         elif not why:
@@ -2085,7 +2423,7 @@ class Trading:
         until its expiry, then is decided on what Hyperliquid holds (`_step`), its reason kept; else posted, each order's
         outcome read."""
         seq = own.sequence()
-        self._step_named(p["step"], seq and seq["kind"])
+        self._step_named(p["step"], seq and _kind(seq))
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) \
                 or not seq.get("sent"):
             return 409, {"say": "Refused."}, []
@@ -2161,6 +2499,9 @@ class Trading:
                 f["listed"] = self._stops(account, p["coin"], [sent["cloids"][k] for k in S.guard(sent)])
             self._attribute(account, sent, got, f)
             new, say = S.after(sent, got, f)                # its lazy reads (the leverage) the read-back's too
+            if got is None and sent["kind"] == "entry" and p["step"] == S.ENTRY:
+                #: ITS ANSWER LOST, LANDED (`_landed`): decided off its happy path — the one rule (`_recovered`)
+                new, say = self._recovered(sent, f, None, new, say)
         self._keep_read_back(account, p["coin"])
         return self._then(key, account, mine, self._put(own, new, sent, say, f), f, own)
 

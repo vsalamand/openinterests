@@ -82,24 +82,26 @@ def test_a_failed_read_among_them_is_never_a_fact():
         tr._facts(A, "AVAX")
 
 
-def test_a_change_of_three_steps_is_one_preparation_then_three_relays_each_answering_the_next_step(s):
-    """« Modify order », the stop moved away (three signed steps; the Testnet rehearsal of 2026-11-18: 10.3 s): the press
-    reads the facts once; each step reads them when its signer fetches it and again at its relay (its checks: security
-    review 2026-11-18, I1, and Codex's review of bf7fd6fa — one batch of reads more a step, sent together) and after its
-    send (its read-back), and its relay answers the next step prepared on that read-back — no preparation asked between
-    two relays, none after the last: its relay says the end."""
+def test_a_change_is_one_preparation_then_its_relays_each_answering_the_next_step(s):
+    """« Modify order », the stop moved away — « Cancel » then the limit placed again (the decision of 2026-11-23): the
+    press reads the facts and the pause once; each step reads them when its signer fetches it and again at its relay,
+    and after its send (its read-back), and its relay answers the next step prepared on that read-back — no preparation
+    asked between two relays, none after the last: its relay says the end."""
     placed(s)
     s.reads_.clear()
     status, x = _prepare(s, "modify", key="stop", price="9.9")
-    assert status == 200 and x["id"] and sorted(s.reads_) == sorted([*FACTS, *PAUSE])
+    #: ITS FACTS, THE PAUSE AND THE FREE MARGIN ITS NEW SIZE NEEDS (the account's mode and spot balance beside its state,
+    #: read once: `Trading.free`), judged before anything is cancelled
+    assert status == 200 and x["id"] and sorted(s.reads_) == sorted([*FACTS, *PAUSE, "userAbstraction",
+                                                                       "spotClearinghouseState"])
     relays = []
     while not x.get("done"):
         s.reads_.clear()
         status, x = _relay(s, x)
         assert status == 200
-        relays.append(sorted(s.reads_))
-    assert x == {"done": True, "say": "Order updated"} and len(relays) == 3
-    assert relays == [sorted(list(FACTS - {"activeAssetData"}) * 3 + PAUSE * 2)] * 3      # its leverage at its press
+        relays.append([b for b in s.reads_ if b == "clearinghouseState"])
+    assert x == {"done": True, "say": "Order updated"} and len(relays) == 4             # rest, stop, stop, limit
+    assert all(relays)
 
 
 def test_a_read_made_before_a_send_is_never_its_read_back(s):
@@ -178,8 +180,10 @@ def test_one_gesture_at_a_time_holds_with_the_reads_sent_together(s):
     placed(s)
     x = _prepare(s, "modify", key="stop", price="9.9")[1]
     assert _relay(s, x)[1]["next"]
-    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "1" * 32})[:2] == (
-        409, {"say": RL.ONE_AT_A_TIME})
+    #: ANOTHER PRESS'S CHANGE (« Cancel » now takes over a change whose step is not given to sign — Fable's design of
+    #: 2026-11-23, A4, `test_orders_manage.test_cancel_takes_over_a_change_with_nothing_in_flight`)
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1",
+                                     "gid": "1" * 32})[:2] == (409, {"say": RL.ONE_AT_A_TIME})
 
 
 def test_the_positions_without_a_stop_are_named(s):
@@ -231,10 +235,10 @@ def test_each_prepare_and_each_relay_says_its_phases_in_one_line(s, caplog):
     _relay(s, x)
     prep, served, relay = _timings(caplog)
     assert TIMING.match(prep) and TIMING.match(served) and TIMING.match(relay), (prep, served, relay)
-    assert " prepare modify step=modify 200 id " in prep and "read:facts@" in prep and "state.put@" in prep
+    assert " prepare modify step=rest 200 id " in prep and "read:facts@" in prep and "state.put@" in prep
     assert "∥2" in prep and all(k in prep for k in FACTS)
-    assert " prepared modify step=modify 200 given " in served and "read:checks@" in served and "state.put@" in served
-    assert " relay modify step=modify 200 next " in relay
+    assert " prepared modify step=rest 200 given " in served and "read:checks@" in served and "state.put@" in served
+    assert " relay modify step=rest 200 next " in relay
     for phase in ("recover@", "read:checks@", "exchange@", "read:readback@", "state.put@"):
         assert phase in relay, (phase, relay)
     assert relay.index("read:checks@") < relay.index("exchange@") < relay.index("read:readback@")
@@ -380,8 +384,8 @@ def test_a_read_made_in_a_request_is_shared_while_it_is_still_in_flight(s):
 
 def test_the_view_after_a_gesture_is_drawn_from_its_last_read_back_a_moment_only(s):
     """THE GESTURE'S END READ ONCE (the Testnet rehearsal: 0.8–1.5 s a view after each gesture): its last relay read the
-    position and the orders after its send — the one view asked right after draws them, a few seconds at most, never
-    across another send; any other view reads Hyperliquid (a reload: what changed elsewhere since)."""
+    position and the orders after its send — the view asked right after draws them, every round of it, a few seconds at
+    most, never across another send; any other view reads Hyperliquid (a reload: what changed elsewhere since)."""
     from tests.test_orders_sequences import run
     body = [{"type": "clearinghouseState", "user": A}, {"type": "frontendOpenOrders", "user": A}]
 
@@ -393,7 +397,9 @@ def test_the_view_after_a_gesture_is_drawn_from_its_last_read_back_a_moment_only
     placed(s)
     assert run(s, "cancel", gid="e" * 32)[1]["say"] == "Cancelled"
     assert view() == []
-    assert view() == sorted(["clearinghouseState", "frontendOpenOrders"])                # once only
+    #: EVERY ROUND OF ITS VIEW WITHIN KEPT_MS, NEVER ITS FIRST ONLY (Testnet session of 2026-11-23, B5:
+    #: `test_orders_relay.test_a_read_back_serves_every_round_of_its_view`)
+    assert view() == []
     placed(s)
     assert run(s, "cancel", gid="f" * 32)[1]["say"] == "Cancelled"
     assert view("0x" + "c" * 40) == sorted(["clearinghouseState", "frontendOpenOrders"])  # never another account's

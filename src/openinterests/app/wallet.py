@@ -300,8 +300,9 @@ function run(coin,gesture,quote,price,extra){var n=0,gid=Array.prototype.map.cal
       if(/^(no key|another agent)$/.test(e&&e.message))throw nokey();
       //: NOT GIVEN TO SIGN (security review 2026-11-18, I1): the step's checks, run when the signer fetches it, refused
       //: it — what was placed removed —, or another step is due: nothing signed, the next step asked of the server
+      //: HALF A SECOND LATER (Testnet session of 2026-11-23: six rounds of reads in four seconds, each refused)
       if((e&&e.message)==="not prepared")return null;
-      throw e;}).then(function(sig){if(sig===null){timing(k+"not given → asked again");return step();}t2=performance.now();
+      throw e;}).then(function(sig){if(sig===null){timing(k+"not given → asked again");return sleep(500).then(step);}t2=performance.now();
       k+="sign "+since(t1)+" ms · relay ";
       return post("/api/orders/relay",{id:x.id,signature:sig}).then(answer).then(function(r){
         timing(k+since(t2)+" ms → "+(r.done?"done":r.wait?"wait "+r.wait+" ms":r.id?"next prepared":"next"));

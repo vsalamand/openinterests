@@ -41,6 +41,14 @@ def test_the_wagmi_bundle_is_the_one_built_and_noted():
     assert "eval(" not in wallet.VENDOR.read_text() and "new Function" not in wallet.VENDOR.read_text()
 
 
+def test_a_step_not_given_is_asked_again_after_a_pause_never_at_once():
+    """THE PAGE'S LOOP BOUNDED (Testnet session of 2026-11-23, 08:05:25–08:05:29: a change's step not given, asked again
+    at once, six rounds of reads in four seconds): « not given → asked again » waits half a second before it asks."""
+    js = wallet.WALLET_JS
+    at = js.index('timing(k+"not given → asked again")')
+    assert js[at:at + 90].split(";")[1].startswith("return sleep(500).then(step)"), js[at:at + 90]
+
+
 def _serve_local():
     spec = importlib.util.spec_from_file_location("serve_local", REPO / "scripts/wallet/serve_local.py")
     sl = importlib.util.module_from_spec(spec)
