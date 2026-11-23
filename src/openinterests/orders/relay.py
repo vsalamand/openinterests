@@ -132,6 +132,17 @@ KEPT_MS = 3_000
 #: (STEPS); R0 the whole of it for an account holding nothing elsewhere, no top-up then: 90 + 2 × 70 + 100, 108 + 2 × 88
 #: + 100 + the 125 Testnet's discovery holds while it is answered (its fills' and funding's most, `budget.charge`)
 R0_EXACT, R0_DISCOVERY, STEPS = 330, 509, 100
+#: « MODIFY ORDER » ON A RESTING LIMIT RESERVES AT ITS PRESS THE SAME WAY (Fable's design of 2026-11-23, A2; Testnet
+#: session of 2026-11-23, 08:05:22: no reservation, each read admitted at the line against a minute the user's own entry
+#: had just filled, its second step refused). PRICED FROM THE DOCUMENTED WEIGHTS OF WHAT IT READS, as R0_EXACT was
+#: (`_change_bodies`, `_change_need`; the press's reads `_manage`'s): its press — the position and book (2 + 2), its
+#: orders and leverage (20 + 20), the pause's first reads: Mainnet every dex's state (11 builders' dexes, 22 more),
+#: Testnet's discovery the account's fills and funding (20 + 20) — 66 or 84; one limit step — its check at its signer's
+#: fetch and again at its relay (46 or 64: position, book, orders and the pause), its send (1), its read-back (24) — 117
+#: or 153; and on Testnet the 125 its fills' and funding's answers may add while a round is answered. R0 the whole of a
+#: one-step change for an account holding nothing elsewhere, no top-up then: 66 + 117, 84 + 153 + 125; a second limit
+#: step (the record's risk above what its order risks now) topped up at the press (`budget.top_up`)
+R0_MODIFY_EXACT, R0_MODIFY_DISCOVERY = 183, 362
 ONE_AT_A_TIME = "One order at a time"
 #: A BUILDER'S MARKET (HIP-3, `dex:COIN`; lot H3): its id 110000 + 10000 × its dex's rank among the builders' dexes
 #: (`perpDexs`, Hyperliquid's own first and unnamed) + its index in its dex's own `meta` — official SDK 0.24.0,
@@ -1342,6 +1353,9 @@ class Trading:
             seq, why = self._manage(account, f, rec, rest, gesture, quote, coin, now)
             if seq is None:
                 return None, why
+            if rsv and seq.get("order") and any(m["role"] == "entry" for m in seq["mods"]):
+                #: A LIMIT'S CHANGE OWNS ITS PRESS'S RESERVATION WHILE A STEP OF ITS LIMIT IS TO COME (A2)
+                seq = dict(seq, rsv=rsv)
         else:
             if self.desk is None:
                 return None, "Not available"
@@ -1368,10 +1382,11 @@ class Trading:
             #: ITS RESERVATION, ITS OWN (`rsv`): what its steps draw from, given back when it no longer enters
             seq = dict(S.entry(dict(plan, coin=coin), now), **({"rsv": rsv} if rsv else {}))
         seq = dict(seq, gid=gid)
-        if rsv:
+        if rsv and seq.get("rsv") == rsv:
             #: RULE 2: THE REST OF IT PRICED ON WHAT ITS PRESS JUST READ — one top-up, never waited for; no room, `Busy`
             #: before anything is begun
-            self.budget.top_up(rsv, self._entry_need(account, coin, desk[0]))
+            self.budget.top_up(rsv, self._entry_need(account, coin, desk[0]) if seq["kind"] == "entry" else
+                               self._change_need(account, coin, seq))
         return (seq, "") if own.begin(seq, now) else (None, ONE_AT_A_TIME)
 
     def _retire_if_gone(self, account, coin, rec, f, own):
@@ -1559,10 +1574,16 @@ class Trading:
             #: hour, names the network's path): no room within a few seconds, `Busy` — nothing read, nothing placed —; its
             #: press's reads drawn from it, and what it does not use given back at once when nothing begins. A change of
             #: the limit within the entries' share (`budget`)
-            rid = self.budget.reservation(R0_EXACT if self.perp_dexes() is not None else R0_DISCOVERY) \
-                if gesture == "enter" else None
+            #: A LIMIT'S CHANGE LIKEWISE (Fable's design of 2026-11-23, A2; the session's change admitted read by read
+            #: against a minute its own entry had just filled, refused half-way): its class decided before any read,
+            #: from the account's own record — a limit resting there, its change not of the Target alone (a protection's);
+            #: else « Modify order » finds nothing to modify, read as an exit's
+            exact = None if gesture not in ("enter", "modify") else self.perp_dexes() is not None
+            changing = gesture == "modify" and quote.get("key") != "target" and bool((own.opened(coin) or {}).get("gtc"))
+            rid = self.budget.reservation(R0_EXACT if exact else R0_DISCOVERY) if gesture == "enter" else \
+                self.budget.reservation(R0_MODIFY_EXACT if exact else R0_MODIFY_DISCOVERY) if changing else None
             try:
-                with B.low(gesture in ("enter", "modify"), draw=rid):
+                with B.low(gesture == "enter" or changing, draw=rid):
                     seq, why = self._begin(account, coin, gesture, quote, own, now, gid, rid)
             finally:
                 if rid and (seq or {}).get("rsv") != rid:
@@ -1766,7 +1787,14 @@ class Trading:
         reads at the press (its book, its idea's prices); twice — the entry's fetch and its relay —, STEPS, and the most
         their answers may add, held one round at a time (Testnet's discovery: 125). One the
         press no longer holds (read again after a record retired, `_retire_if_gone`): read now — never priced on a guess."""
-        bodies = self._check_bodies(account, coin)
+        check, most = self._priced(account, self._check_bodies(account, coin))
+        return STEPS + 2 * (check + desk) + most
+
+    def _priced(self, account: str, bodies: list) -> "tuple[int, int]":
+        """`(what a check reading `bodies` costs, the most its answers may add)`, PRICED ON THEM AS JUST ANSWERED (Fable's
+        design, rule 2): each body at its documented weight and the rows it returned, with the orders (Mainnet) or the
+        state and orders (Testnet) of every dex its pause's answers name. One the request no longer holds: read now —
+        never priced on a guess."""
         missing = [b for b in bodies if self.held(b) is None]
         if missing:
             self._read(missing)()
@@ -1783,18 +1811,47 @@ class Trading:
         check = sum(B.weight(b) + B.extra(b, a) for b, a in got.values())
         #: AND THE MOST ITS ANSWERS MAY ADD, HELD WHILE A CHECK'S ROUND IS ANSWERED (Codex adversarial review of
         #: 84288d76; `budget.charge`): given back after it — the peak, one round at a time, never a sum
-        return STEPS + 2 * (check + desk) + sum(B.most(b) for b, _a in got.values())
+        return check, sum(B.most(b) for b, _a in got.values())
+
+    def _change_bodies(self, account: str, coin: str) -> list:
+        """THE BODIES A LIMIT'S CHANGE READS AT EACH CHECK OF ITS LIMIT'S STEP, IN ONE PLACE (Fable's design of
+        2026-11-23, A2; `_refusal`): its market's position and book, its orders, the pause's first reads — what its press
+        reads too (`_manage`), and what its reservation is priced on (`_change_need`). The first three are its read-back's."""
+        on = _on(dex_of(coin))
+        return [{"type": "clearinghouseState", "user": account, **on}, {"type": "l2Book", "coin": coin},
+                {"type": "frontendOpenOrders", "user": account, **on}] + self.pause_reads(account)
+
+    def _change_need(self, account: str, coin: str, seq: dict) -> int:
+        """WHAT THE REST OF A LIMIT'S CHANGE COSTS, PRICED ON ITS PRESS'S OWN READS (A2, rule 2 of the entry's design):
+        each of its limit's steps checked twice — its signer's fetch and its relay —, sent (1) and read back (its
+        position, book and orders); the most the check's answers may add, held one round at a time. Its stop's and
+        Target's steps are a protection's (`_entering`): never drawn, never priced here."""
+        n = sum(m["role"] == "entry" for m in seq["mods"])
+        bodies = self._change_bodies(account, coin)
+        check, most = self._priced(account, bodies)
+        back = sum(B.weight(b) + B.extra(b, self.held(b)) for b in bodies[:3])
+        return n * (2 * check + 1 + back) + most
 
     def _low(self, seq: dict, back: bool = False):
-        """THE READS AND SENDS OF `seq`'S STEP: an entry's drawn from the reservation of its press (`rsv`), never refused by
-        us; a change of the limit at the reserve (`budget.low`); any other step's an exit's."""
-        return B.low(self._entering(seq), draw=seq.get("rsv") if seq["kind"] == "entry" else None, back=back)
+        """THE READS AND SENDS OF `seq`'S STEP: an entry's, or a limit's step in a change, drawn from the reservation of
+        its press (`rsv`), never refused by us; any other step's an exit's."""
+        return B.low(self._entering(seq), draw=seq.get("rsv"), back=back)
+
+    @staticmethod
+    def _reserving(seq: dict) -> bool:
+        """A SEQUENCE WHOSE RESERVATION STILL SERVES: an entry still entering; a limit's change with a step of its limit
+        still to come (« stop moved closer »: the stop, then the limit grown — kept across its stop's step)."""
+        if seq["kind"] == "entry":
+            return seq["step"] != S.UNPROTECT
+        mods, i = seq.get("mods") or (), seq.get("i", 0)
+        return seq["kind"] == "modify" and bool(seq.get("order")) and any(m["role"] == "entry" for m in mods[i:])
 
     def _released(self, was: "dict | None", new: "dict | None") -> None:
-        """AN ENTRY'S RESERVATION GIVEN BACK once its sequence no longer enters — placed, undone, ended, given way to a
-        close —: what it did not use, at once (else it leaves the minute with its instant)."""
+        """A RESERVATION GIVEN BACK once its sequence no longer needs it — an entry placed, undone, ended, given way to a
+        close; a limit's change past its limit's last step, ended, taken over —: what it did not use, at once (else it
+        leaves the minute with its instant)."""
         rid = (was or {}).get("rsv")
-        if rid and not (new and new.get("rsv") == rid and self._entering(new)):
+        if rid and not (new and new.get("rsv") == rid and self._reserving(new)):
             self.budget.release(rid)
 
     def _next(self, key, account, mine, seq, f, own) -> tuple:

@@ -1156,3 +1156,81 @@ def test_a_change_refused_past_its_reservation_ends_and_is_said(s, at):
     assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
                                      "gid": gid})[:2] == (200, {"done": True, "say": "Order not finished"})
     assert [m["action"]["modifies"][0]["order"]["s"] for m in s.hl_.sent] == ["2.25", "0"]
+
+
+CHANGES = {"the limit moved": ("entry", "10.1", None), "two limit steps": ("stop", "10.1", "0.45")}
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_a_limits_change_reserves_at_its_press(s, change):
+    """« MODIFY ORDER » RESERVES AT ITS PRESS, AS « PLACE ORDER » DOES (Fable's design of 2026-11-23, A2; the session's
+    change admitted read by read against a minute its own entry had just filled): admitted at its press, the minute then
+    filled to the entries' line by others — every later step of it fetched and relayed, never « Busy », « Order
+    updated »; its reservation given back at its end."""
+    from tests.test_orders_manage import go, play
+    key, price, risk = CHANGES[change]
+    _resting_limit(s, risk=risk)
+    raised, gid = _busy_watch(s), "d" * 32
+    others(s, orders=100)                                   # Testnet's two limit steps: 84 + 2 × 153 + 125 at its press
+    status, x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": key, "price": price,
+                                          "gid": gid})[:2]
+    assert status == 200 and x.get("id"), x
+    assert own(s).sequence().get("rsv") and _reservations(s)
+    s.pending_ = {gid: x}
+    others(s, orders=B.MINUTE - B.RESERVE - window(s))
+    assert play(s, "modify", key=key, price=price, gid=gid) == (200, {"done": True, "say": "Order updated"})
+    assert raised == [] and _reservations(s) == [] and own(s).sequence() is None
+
+
+def test_a_limits_change_without_room_is_refused_at_its_press_nothing_read(s):
+    """No room for its reservation within PRESS_WAIT_S: « Busy » at its press, nothing of the account read, nothing begun,
+    nothing kept in the minute — never refused between two of its reads."""
+    _resting_limit(s)
+    s.perp_dexes()                                          # the builders' dexes, kept an hour
+    s.reads_.clear()
+    others(s, orders=B.MINUTE - B.RESERVE - 10 - window(s))
+    before, t0 = window(s), s.clock_.t
+    status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1",
+                                            "gid": "d" * 32})[:2]
+    assert status == 409 and out["say"].startswith("Busy — try again in ") and s.clock_.t == t0, out
+    assert s.reads_ == [] and own(s).sequence() is None and _reservations(s) == [] and window(s) == before
+
+
+def test_no_wait_under_a_changes_draw(s):
+    """A LIMIT'S STEP DRAWS, IT NEVER WAITS (rule 3 of the entry's design, reused): its reservation gone and the minute
+    full at its signer's fetch — refused at once, its change ended, said; the budget's wait never called."""
+    _resting_limit(s)
+    gid = "d" * 32
+    status, x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1",
+                                          "gid": gid})[:2]
+    assert status == 200 and own(s).sequence().get("rsv"), x
+    s.budget.release(own(s).sequence()["rsv"])
+    others(s, orders=B.MINUTE - window(s))
+
+    def never(dt):
+        raise AssertionError(f"a wait of {dt} s under a change's draw")
+    s.budget.sleep = never
+    assert fetch(s, x["id"])[0] == 404
+    assert own(s).sequence() is None and own(s).ended(gid) == (True, "Order not updated") and s.hl_.sent == []
+
+
+def test_a_target_only_change_of_a_limit_is_a_protection_at_its_press(s):
+    """« Modify order » on the Target alone changes nothing that can fill: its press an exit's, nothing reserved — never
+    « Busy » at the entries' line."""
+    from tests.test_orders_manage import play
+    _resting_limit(s)
+    others(s, orders=B.MINUTE - B.RESERVE - window(s))
+    assert play(s, "modify", key="target", price="12.5", gid="d" * 32) == (200, {"done": True, "say": "Order updated"})
+
+
+def test_a_limits_change_r0_is_its_whole_cost_for_an_account_holding_nothing_elsewhere(s):
+    """R0_MODIFY_* AS PRICED (A2): a one-step change of an account holding nothing elsewhere, its press's reads drawn —
+    what is left of its reservation is exactly what its rest is priced at (`_change_need`): no top-up, nothing short."""
+    _resting_limit(s)
+    status, x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1",
+                                          "gid": "d" * 32})[:2]
+    assert status == 200 and x.get("id"), x
+    seq = own(s).sequence()
+    (left,) = [r[1] for r in _reservations(s) if r[3] == seq["rsv"]]
+    with s.reading():
+        assert left == s._change_need(A, "AVAX", seq)
