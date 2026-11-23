@@ -535,12 +535,14 @@ def test_the_follow_s_gap_evidence_is_read_within_the_background_s_ceiling_never
     svc = fs.FollowService(tmp_path, post=post, clock=lambda: now[0])
     t1 = int(now[0] * 1000) // 60_000 * 60_000
     got = svc._gap_evidence("AVAX", t1 - 5 * 60_000, t1)
+    later = svc._gap_evidence("AVAX", t1 - 120 * 60_000, t1 - 60_000)     # two hours: 120 minutes, at their weight
     rows = json.loads((tmp_path / "reads" / "window.json").read_text()) if (tmp_path / "reads" / "window.json").exists() \
         else []
     if full:
-        assert got is None and sent == [] and not [x for x in rows if x[2] == "follow"]
+        assert got is None and later is None and sent == [] and not [x for x in rows if x[2] == "follow"]
     else:
-        assert got is not None and len(sent) == 1 and [x[1] for x in rows if x[2] == "follow"] == [cd.BASE_WEIGHT + 1]
+        assert got is not None and later is not None and len(sent) == 2
+        assert [x[1] for x in rows if x[2] == "follow"] == [cd.weight(6), cd.weight(120)] == [21, 22]
 
 
 # -- the background's ceiling and the presence ---------------------------------------------------------------------------
@@ -564,13 +566,17 @@ def test_each_background_reader_waits_at_the_one_ceiling(tmp_path, monkeypatch, 
     assert p._try(10) is None
 
 
-def test_a_read_alone_heavier_than_the_ceiling_passes_an_empty_background_minute(tmp_path, monkeypatch):
-    """Never a reader waiting forever: a candle series of 5 000 (104) alone in the background's minute passes."""
+def test_a_read_heavier_than_the_lower_level_waits_for_the_page_closed_never_past_the_ceiling(tmp_path, monkeypatch):
+    """Codex adversarial review of 80b7ba3e: a lone read of a candle series of 5 000 (104) passed Testnet's 72 — the
+    first entry's room taken. Never past the ceiling, not even alone: it waits while a signed asset page is open, and
+    reads once it closed (PRESENT_S), at the level at rest."""
     monkeypatch.setenv("OI_NETWORK", "testnet")
     now = [1_800_000_000.0]
     cd.touch_present(tmp_path / "reads", now[0])
-    p = cd.pacer_for(tmp_path, "markets-facts", clock=lambda: now[0], budget_per_min=600, share=cd.PASS_SHARE)
-    assert p._try(104) is None and p._try(2) is not None
+    p = cd.pacer_for(tmp_path, "strategies", clock=lambda: now[0])
+    assert p._try(104) is not None and p._try(72) is None
+    now[0] += cd.PRESENT_S
+    assert p._try(104) is None
 
 
 @pytest.mark.parametrize("net,rest,opened", (("testnet", 200, 72), ("mainnet", 250, 250)))

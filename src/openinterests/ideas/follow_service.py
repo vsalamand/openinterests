@@ -326,9 +326,10 @@ class FollowService:
             #: very gaps it judges. WITHIN THE BACKGROUND'S CEILING (framing 67; Codex
             #: adversarial review of 5f181104: counted, four markets' gaps passed it):
             #: not admitted now, not read — the gap stays unproved, as a read failed
+            #: AT ITS WEIGHT, THE GAP'S MINUTES (Codex adversarial review of 80b7ba3e: 21 charged for a two-hour gap's 121)
             admit = getattr(self.pacer, "admit", None)
             if admit is not None:
-                if not admit(cd.BASE_WEIGHT + 1):
+                if not admit(cd.weight((to_ms - first) // MINUTE_MS + 1)):
                     raise OSError("the background's minute full: the gap's candles not read")
             else:
                 getattr(self.pacer, "count", self.pacer.spend)(cd.BASE_WEIGHT + 1)

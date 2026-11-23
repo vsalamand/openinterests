@@ -1737,7 +1737,7 @@ function later_ms(){var ms=Math.min(2000*Math.pow(2,FAILS),30000);FAILS++;
   return Math.max(ms,window.oiReadHold?window.oiReadHold():0);}
 //: ONE WAIT AT A TIME (Codex adversarial review of 43af1586: each refusal its own timer, live polling asking meanwhile):
 //: until the time the desk said, no trigger asks the view; one timer asks it then
-var WAIT=0,RETRY=null;
+var WAIT=0,RETRY=null,HELDW=false;
 function waited(s){WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,s)));
   if(!RETRY)RETRY=setTimeout(function tick(){var left=WAIT-Date.now();if(left>0){RETRY=setTimeout(tick,left);return;}
     RETRY=null;WAIT=0;view();},WAIT-Date.now());}
@@ -1767,7 +1767,8 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
       //: refusals in flight, the first one's timer cleared the second one's longer wait)
       waited(j.wait);});
     if(!r.ok)throw r.status;
-    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);live(j);drawn();
+    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
+      if(HELDW){HELDW=false;hold(false);}live(j);drawn();
       if(one){filled();view();}}});})
   .catch(function(){if(!FILLED||!IDEAS)again();else if((DRAWN||STALE)&&my===gen)setTimeout(view,later_ms());});}
 function after(){if(later){later=false;view();}}
@@ -1880,8 +1881,10 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
     if(!j.ok){if(j.panel&&latest)apply(j);hold(false);tell(j.say||"Not saved");return after();}
     //: THE CHANGE KEPT, ITS TICKET NOT READ — THE PAGES' SHARE SPENT (framing 67, « États »: « ok » alone left the button
     //: unusable until the next change): the view asked again after the seconds the desk says, which draws the ticket
+    //: ITS BUTTONS HELD UNTIL A VIEW IS DRAWN (Codex adversarial review of 80b7ba3e: given back at once, the former
+    //: quote's « Place order » pressed meanwhile spent an entry's reads on a ticket no longer shown); a change goes on
     if(!j.panel&&typeof j.wait==="number"&&/^Busy/.test(j.say||"")){ds.forEach(function(d){try{d();}catch(e){}});
-      hold(false);waited(j.wait);return after();}
+      HELDW=true;waited(j.wait);return after();}
     ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);LV={};warm();hold(false);after();})
   .catch(function(){inflight=false;pending={};dones=[];hold(false);tell("Not saved");later=false;view();});}
 function choose(btn){var v=btn.dataset.v;

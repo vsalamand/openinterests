@@ -38,12 +38,26 @@ class Waiting(Served):
         return super().route(r)
 
 
+GO = """() => { const b = document.querySelector('#oiprep .go'); return b ? !b.disabled : null; }"""
+
+
 def test_a_change_not_read_asks_the_view_which_draws_the_ticket_its_button_usable(tmp_path, sdk_types, browser):
+    """And until that view is drawn the ticket's button stays held (Codex adversarial review of 80b7ba3e: given back at
+    once, the former quote's « Place order » could be pressed meanwhile)."""
     s = Waiting(browser, states(tmp_path)["asset-prepared"], 1280)
     p = s.p
     p.wait_for_function(f"!({WAITING})", timeout=8000)
     p.wait_for_timeout(300)
+    assert p.evaluate(GO) is True
+    s.hold |= {"view", "ideas"}                            # the view asked after the change: not answered yet
     p.click('[data-set="kind"][data-v="market"]')
+    for _ in range(30):
+        p.wait_for_timeout(100)
+        if s.held:
+            break
+    assert s.held and "prepare" in [k for k, _t in s.at]   # the change answered NOT_READ, its view asked, pending
+    assert p.evaluate(GO) is False                          # held meanwhile: no press on the former quote
+    s.release("view", "ideas")
     asked = None
     for _ in range(40):
         p.wait_for_timeout(100)

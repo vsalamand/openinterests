@@ -437,15 +437,17 @@ class SharedPacer(Pacer):
 
     def _over_background(self, spends, w: int, now: float) -> "float | None":
         """PAST THE BACKGROUND'S ONE CEILING (`background_share`, framing 67): the seconds until enough of the background's
-        spends — every reader of `BACKGROUND`, its own and the others' — leave the minute; else None. A read alone in an
-        empty background minute passes whatever it weighs: never a reader waiting forever."""
+        spends — every reader of `BACKGROUND`, its own and the others' — leave the minute; else None. NEVER PAST IT, NOT
+        EVEN ALONE (Codex adversarial review of 80b7ba3e: a lone read of 104 passed Testnet's 72): a read heavier than the
+        ceiling now waits for the higher one — the signed asset page closed —, every read of these readers far under
+        the lowest level at rest (a candle series 104 at most, 200 at rest)."""
         ours = [s for s in spends if len(s) > 2 and s[2] in BACKGROUND]
         over = sum(s[1] for s in ours) + w - background_share(self.folder, now)
         for s in ours if over > 0 else ():
             over -= s[1]
             if over <= 0:
                 return max(s[0] + 60 - now, 0.05)
-        return 1.0 if over > 0 and ours else None
+        return 1.0 if over > 0 else None
 
     def admit(self, w: int) -> bool:
         """`w` WRITTEN NOW IF EVERY CHECK OF `spend` ALLOWS IT — the budget, a press waiting, its share, the background's
