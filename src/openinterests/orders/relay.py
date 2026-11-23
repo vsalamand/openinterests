@@ -1178,9 +1178,10 @@ class Trading:
             #: recorded with THE STOP OBSERVED at the cleanup's end — never the one confirmed in its place (Codex adversarial
             #: review of a2eaeca9: a stop absent recorded as the planned 10, the Journal's R computed on it) —; none resting,
             #: recorded WITHOUT a stop (the « no stop » banner says it; never one put back by us); its reason said
-            #: — or, removed by this very cleanup (covering nothing, flat again), the one observed at its re-read
+            #: — or, flat at the end (its stop gone with the position, or removed by this cleanup as covering nothing), the
+            #: one observed at its re-read; a position still held with no stop resting: none (`covers` keeps a covering one)
             seen = (S.observed_stop(was, f) if f is not None else None) or (
-                was.get("keep_stop") if f is None or was["cloids"].get("stop") in (was.get("placed") or ()) else None)
+                was.get("keep_stop") if f is None or not f["position"] else None)
             opened = (was["coin"], dict(opened_record(was), stop=seen, **({} if seen else {"stop_cloid": None})))
         elif seq is None and was["kind"] == "entry" and say in S.PLACED:
             #: A LIMIT'S RECORD, ITS ORDERS NAMED (lot L3): what the page shows while it rests, what « Cancel » removes

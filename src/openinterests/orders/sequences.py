@@ -238,10 +238,14 @@ def covers(seq: dict, f: dict) -> set:
     stop, held = seq["cloids"].get("stop"), f["position"]
     if seq["kind"] != "entry" or not stop or not held:
         return set()
+    #: A FILL KEPT AS ITS OWN (`recover`, `keep`): ITS POSITION'S TARGET TOO, while it covers it (a market entry's,
+    #: placed with its stop) — the position keeps its protections, never more than the ones that cover it
+    target = seq["cloids"].get("target") if seq.get("keep") else None
     #: ITS SIDE AS HYPERLIQUID LISTS IT NOW, never the plan's (Codex adversarial review of bd5fdd70: a stop modified
     #: elsewhere keeps its cloid) — a long's stop sells, a short's buys
     return {oid for oid, o in f["listed"].items()
-            if o.get("cloid") == stop and o.get("sl") and o.get("pos") and o.get("b") is (held < 0)}
+            if o.get("pos") and o.get("b") is (held < 0) and (
+                o.get("cloid") == stop and o.get("sl") or target and o.get("cloid") == target and o.get("tp"))}
 
 
 def _rest(seq: dict, f: dict) -> list:
@@ -312,7 +316,10 @@ def recover(seq: dict, f: dict, why: "str | None", *, own: bool = False) -> "tup
     seen = observed_stop(seq, f)
     if held:
         keep = {"keep": True, **({"keep_stop": seen} if seen else {})}
-        return dict(seq, step=UNPROTECT, say=reason, placed=[c["entry"]] if rest else [], **keep), None
+        #: EVERY CLOID OF THE SEQUENCE IN WHAT ITS CLEANUP REMOVES (Codex adversarial review of f91ba37c: its limit alone,
+        #: the position closed elsewhere before its rest's cancel left its stop behind): what still covers a position
+        #: held is kept by `covers`, read at each step — never more
+        return dict(seq, step=UNPROTECT, say=reason, placed=sorted(set(seq["placed"]) | set(c.values())), **keep), None
     #: FLAT AT THIS RE-READ (`flat`): a fill of its limit before its rest's cancel is attributed at the cleanup's end
     #: (rule 5, `relay._put`) — never a position held now and not proven its own
     #: ITS STOP AS OBSERVED NOW (`keep_stop`): the one a fill during its cleanup is recorded with when that cleanup removes
