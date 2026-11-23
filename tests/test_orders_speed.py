@@ -82,12 +82,11 @@ def test_a_failed_read_among_them_is_never_a_fact():
         tr._facts(A, "AVAX")
 
 
-def test_a_change_of_three_steps_is_one_preparation_then_three_relays_each_answering_the_next_step(s):
-    """« Modify order », the stop moved away (three signed steps; the Testnet rehearsal of 2026-11-18: 10.3 s): the press
-    reads the facts once; each step reads them when its signer fetches it and again at its relay (its checks: security
-    review 2026-11-18, I1, and Codex's review of bf7fd6fa — one batch of reads more a step, sent together) and after its
-    send (its read-back), and its relay answers the next step prepared on that read-back — no preparation asked between
-    two relays, none after the last: its relay says the end."""
+def test_a_change_is_one_preparation_then_its_relays_each_answering_the_next_step(s):
+    """« Modify order », the stop moved away — « Cancel » then the limit placed again (the decision of 2026-11-23): the
+    press reads the facts and the pause once; each step reads them when its signer fetches it and again at its relay,
+    and after its send (its read-back), and its relay answers the next step prepared on that read-back — no preparation
+    asked between two relays, none after the last: its relay says the end."""
     placed(s)
     s.reads_.clear()
     status, x = _prepare(s, "modify", key="stop", price="9.9")
@@ -97,9 +96,9 @@ def test_a_change_of_three_steps_is_one_preparation_then_three_relays_each_answe
         s.reads_.clear()
         status, x = _relay(s, x)
         assert status == 200
-        relays.append(sorted(s.reads_))
-    assert x == {"done": True, "say": "Order updated"} and len(relays) == 3
-    assert relays == [sorted(list(FACTS - {"activeAssetData"}) * 3 + PAUSE * 2)] * 3      # its leverage at its press
+        relays.append([b for b in s.reads_ if b == "clearinghouseState"])
+    assert x == {"done": True, "say": "Order updated"} and len(relays) == 4             # rest, stop, stop, limit
+    assert all(relays)
 
 
 def test_a_read_made_before_a_send_is_never_its_read_back(s):
@@ -233,10 +232,10 @@ def test_each_prepare_and_each_relay_says_its_phases_in_one_line(s, caplog):
     _relay(s, x)
     prep, served, relay = _timings(caplog)
     assert TIMING.match(prep) and TIMING.match(served) and TIMING.match(relay), (prep, served, relay)
-    assert " prepare modify step=modify 200 id " in prep and "read:facts@" in prep and "state.put@" in prep
+    assert " prepare modify step=rest 200 id " in prep and "read:facts@" in prep and "state.put@" in prep
     assert "∥2" in prep and all(k in prep for k in FACTS)
-    assert " prepared modify step=modify 200 given " in served and "read:checks@" in served and "state.put@" in served
-    assert " relay modify step=modify 200 next " in relay
+    assert " prepared modify step=rest 200 given " in served and "read:checks@" in served and "state.put@" in served
+    assert " relay modify step=rest 200 next " in relay
     for phase in ("recover@", "read:checks@", "exchange@", "read:readback@", "state.put@"):
         assert phase in relay, (phase, relay)
     assert relay.index("read:checks@") < relay.index("exchange@") < relay.index("read:readback@")

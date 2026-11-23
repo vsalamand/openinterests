@@ -16,9 +16,12 @@ the position's stop alone, on a position without one — offered while new entri
 
 THE MANAGEMENT GESTURES (lot L4, §6.4), each a sequence of `batchModify` on the orders as Hyperliquid lists them (the
 same cloid kept: the feasibility found a moved position stop again by it): « Move stop » the position's stop, « Move
-target » the position's Target or the one attached to the limit, « Modify order » the limit, its stop and its attached
-Target in the order of `modify_plan` — at every step what can fill stays within the risk confirmed; a step refused stops
-it where it stands (« Order not finished »), a fill meanwhile stops it and cancels the rest as « Cancel » does.
+target » the position's Target or the one attached to the limit, « Modify order » of the Target alone its attached
+Target. « MODIFY ORDER » OF THE LIMIT'S PRICE OR ITS STOP (the decision of 2026-11-23, after Codex adversarial reviews
+of 8c38d1d7 and 8204fb1b: `batchModify` steps stopped half-way left a Target sized for another order): « Cancel », then
+the limit placed again at the new figures (`replaced`) — its stop, then the limit and its attached Target in one
+`order`, as « Place order » sends a limit (`relay._put`): stopped anywhere, the old order whole or no order of the
+change.
 « Reduce »: one reduce-only `Ioc` of the part, the position's stop following by itself.
 
 Pure: the relay reads the facts, posts, writes the sequence (`orders.state`); this module decides. Each step is decided
@@ -143,6 +146,22 @@ def modify_plan(*, long, limit, qty, stop, target, key, px, risk, szd, tsz=None)
     return (mods, "") if mods else (None, MOVED["order"][1])
 
 
+def replaced(*, long, limit, stop, target, key, px, risk, szd) -> tuple:
+    """« MODIFY ORDER » OF A LIMIT'S PRICE OR ITS STOP (the decision of 2026-11-23: « Cancel », then the limit placed
+    again), `(its new figures, "")` or `(None, why)`: the limit at `px` (`key` « entry ») or its stop at `px` (« stop »),
+    its Target as it rests, its size THE RISK CONFIRMED AT THE NEW PRICES — never more —, on Hyperliquid's size step."""
+    e, s = (px, stop) if key == "entry" else (limit, px)
+    side = 1 if long else -1
+    if side * (s - e) >= 0 or side * (target - e) <= 0:
+        return None, "The stop and the Target must be either side of the entry."
+    if (e, s) == (limit, stop):
+        return None, MOVED["order"][1]
+    qty = (risk / abs(e - s)).quantize(D(1).scaleb(-int(szd)), ROUND_FLOOR)
+    if qty <= 0:
+        return None, MIN_TEN
+    return {"limit": _plain(e), "stop": _plain(s), "target": _plain(target), "qty": _plain(qty)}, ""
+
+
 def _plain(x) -> str:
     return f"{D(x).normalize():f}"
 
@@ -168,22 +187,6 @@ def _holds(seq: dict, f: dict) -> bool:
 
 def stopped(seq: dict) -> tuple:
     return None, NOT_FINISHED if seq["i"] and seq.get("order") else seq["says"][1]
-
-
-def cut_short(seq: dict) -> tuple:
-    """« MODIFY ORDER » STOPPED BEFORE ITS END — a step refused by the read budget (`relay` A3), by Hyperliquid, or no
-    longer within the risk confirmed (`bounded`) — NEVER ENDS WITH ITS TARGET SIZED FOR ANOTHER ORDER THAN THE ONE RESTING
-    (Codex adversarial review of 8c38d1d7: the limit at 2.25, its Target left at 1.5): the limit changed already by an
-    earlier step, its Target's step kept — a protection's, never refused by our budget — sized for that limit; else ended
-    where it stands (`stopped`), as when the step refused is the Target's own. Said « Order not finished »."""
-    i, mods = seq["i"], seq["mods"]
-    if not seq.get("order") or i >= len(mods) or mods[i]["role"] == "target":
-        return stopped(seq)
-    done = [m for m in mods[:i] if m["role"] == "entry"]
-    t = next((m for m in mods[i:] if m["role"] == "target"), None)
-    if not done or t is None:
-        return stopped(seq)
-    return dict(seq, mods=mods[:i] + [dict(t, sz=done[-1]["sz"])], says=[NOT_FINISHED, NOT_FINISHED]), None
 
 
 def _filled(seq: dict, f: dict) -> dict:
@@ -461,7 +464,7 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
             return _filled(seq, f), None
         if (got is None or got[0]["outcome"] == ACCEPTED) and _holds(seq, f):
             return dict(seq, i=seq["i"] + 1), None            # its end said by `ready`, once past the last
-        return cut_short(seq)
+        return stopped(seq)
     if step == REDUCE:
         return None, REDUCED if abs(f["position"]) < D(seq["held"]) else NOT_REDUCED
     if step == UNPROTECT:

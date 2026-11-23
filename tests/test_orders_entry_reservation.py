@@ -1099,21 +1099,36 @@ def _resting_limit(s, risk=None):
     s.hl_.sent.clear()
 
 
+def _cancelled_phase(s, gid, key="stop", price="10.1"):
+    """« Modify order » pressed, its cancel's two steps — the limit's rest, then its stop — relayed: the placement next."""
+    from tests.test_orders_manage import go
+    for _ in range(2):
+        status, r = go(s, "modify", key=key, price=price, gid=gid)
+        assert status == 200 and r.get("id"), r
+    seq = own(s).sequence()
+    assert seq["kind"] == "entry" and seq.get("replaces") and seq.get("rsv"), seq
+    assert not [v for v in s.hl_.resting.values() if "orig" in v]
+
+
+def _sizes(s):
+    """The limit resting and its attached Target, their sizes."""
+    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
+    (tp,) = [v for v in s.hl_.resting.values() if v.get("tpsl") == "tp"]
+    return D(lim["sz"]), D(tp["sz"])
+
+
 def test_a_limits_change_target_step_is_never_refused_at_the_line(s):
-    """THE SESSION'S CHANGE, REPLAYED (lines 88–89 of its log): the limit moved to 10.1 — its first step the limit at 3,
-    its second the attached Target at 3. The first relayed, the minute then at the entries' line: the Target's step is a
-    protection's — counted, never refused —, given, relayed, « Order updated », the Target at the limit's size."""
-    from tests.test_orders_manage import go, play
+    """THE SESSION'S CHANGE, REPLAYED (lines 88–89 of its log: its second step read at the entries' line, refused): the
+    limit moved to 10.1 — cancelled, then placed again at 3 with its Target attached; the minute at the entries' line
+    once its cancel landed — its placement drawn from the reservation of its press, never refused: « Order updated »,
+    the Target at the limit's size."""
+    from tests.test_orders_manage import play
     _resting_limit(s)
     raised, gid = _busy_watch(s), "d" * 32
-    status, r = go(s, "modify", key="entry", price="10.1", gid=gid)
-    assert status == 200 and r.get("next") and r.get("id"), r
-    seq = own(s).sequence()
-    assert seq["mods"][seq["i"]]["role"] == "target"
+    _cancelled_phase(s, gid, key="entry", price="10.1")
     others(s, orders=B.MINUTE - B.RESERVE - 5 - window(s))
     assert play(s, "modify", key="entry", price="10.1", gid=gid) == (200, {"done": True, "say": "Order updated"})
-    (tp,) = [v for v in s.hl_.resting.values() if v.get("tpsl") == "tp"]
-    assert D(tp["sz"]) == 3 and raised == []
+    assert _sizes(s) == (D(3), D(3)) and raised == []
 
 
 def test_a_move_stop_press_is_never_refused_at_the_line(s):
@@ -1129,41 +1144,29 @@ def test_a_move_stop_press_is_never_refused_at_the_line(s):
 
 @pytest.mark.parametrize("at", ("fetch", "prepare"))
 def test_a_change_refused_past_its_reservation_ends_and_is_said(s, at):
-    """A LIMIT'S STEP REFUSED BY THE BUDGET ENDS ITS CHANGE, SAID — ITS TARGET SIZED FOR THE LIMIT RESTING (the session's
-    « not given → asked again », each ask writing the sequence live again for 25 s, « Cancel » refused meanwhile; Codex
-    adversarial review of 8c38d1d7: ended there, the limit at 2.25 kept a Target of 1.5): a change with two limit steps —
-    the record's risk 0.45, the stop moved closer: the limit at 2.25, the stop, the limit at 4.5, the Target —, its first
-    two relayed, then what it reserved gone and the minute at the line: its third step refused at its signer's fetch or at
-    its preparation — nothing in flight —, never sent; its Target's step, a protection's, sized for the 2.25 resting;
-    « Order not finished », the next ask told so."""
+    """A PLACEMENT THE BUDGET REFUSES AFTER ITS CANCEL LANDED: no order of the change left, said (the session's « not given
+    → asked again »; Codex adversarial reviews of 8c38d1d7 and 8204fb1b: a change stopped half-way, its Target sized for
+    another order). Its cancel relayed, what it reserved gone and the minute at the line: its placement's step refused at
+    its signer's fetch or at its preparation — nothing in flight —, undone: « Cancelled — not placed again » and the
+    wait; the next ask told so."""
     from tests.test_orders_manage import play
-    from tests.test_orders_manage import go
     _resting_limit(s, risk="0.45")
     gid = "d" * 32
-    for _ in range(2):
-        status, r = go(s, "modify", key="stop", price="10.1", gid=gid)
-        assert status == 200 and r.get("id"), r
-    seq = own(s).sequence()
-    assert [m["role"] for m in seq["mods"]] == ["entry", "stop", "entry", "target"] and seq["i"] == 2
-    s.budget.release(seq.get("rsv"))
+    _cancelled_phase(s, gid)
+    s.budget.release(own(s).sequence().get("rsv"))
     others(s, orders=B.MINUTE - B.RESERVE - 5 - window(s))
     x = s.pending_.pop(gid)
     if at == "fetch":
         assert fetch(s, x["id"])[0] == 404
+        status, out = play(s, "modify", key="stop", price="10.1", gid=gid)
     else:
         status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
                                                 "gid": gid})[:2]
-        assert status == 200 and out.get("id") and out["shown"][1][0][6] == "12", out      # the Target's step
         assert fetch(s, x["id"])[0] == 404
-        s.pending_ = {gid: out}
-    assert play(s, "modify", key="stop", price="10.1", gid=gid) == (200, {"done": True, "say": "Order not finished"})
-    assert own(s).sequence() is None and own(s).ended(gid) == (True, "Order not finished")
+    assert status == 200 and out.get("done") and out["say"].startswith("Cancelled — not placed again · Busy — try again"), out
+    assert own(s).sequence() is None and s.hl_.resting == {} and own(s).opened("AVAX") is None
     assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
-                                     "gid": gid})[:2] == (200, {"done": True, "say": "Order not finished"})
-    assert [m["action"]["modifies"][0]["order"]["s"] for m in s.hl_.sent] == ["2.25", "0", "2.25"]
-    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
-    (tp,) = [v for v in s.hl_.resting.values() if v.get("tpsl") == "tp"]
-    assert D(lim["sz"]) == D(tp["sz"]) == D("2.25")
+                                     "gid": gid})[:2] == (200, out)
 
 
 def _steps_a_minute_apart(s, gesture, gid, **body):
@@ -1187,15 +1190,13 @@ def _steps_a_minute_apart(s, gesture, gid, **body):
 
 def test_a_limits_change_keeps_its_reservation_across_its_steps_past_a_minute(s):
     """THE CHANGE'S RESERVATION RENEWED AT EACH OF ITS STEPS, WHILE IT LIVES (Codex adversarial review of 8c38d1d7: drawn
-    from, never renewed, it left the minute 60 s after the press — the third step's draw refused « Busy » on an empty
-    minute, the change ended, the limit at 2.25 and its Target at 1.5): the four steps a minute and more apart, nothing
-    else reading — « Order updated », the limit and its Target the same size."""
+    from, never renewed, it left the minute 60 s after the press — a later step's draw refused « Busy » on an empty
+    minute): its cancel's and its placement's steps a minute and more apart, nothing else reading — « Order updated »,
+    the limit and its Target the same size."""
     _resting_limit(s, risk="0.45")
     r, took, raised = _steps_a_minute_apart(s, "modify", "d" * 32, key="stop", price="10.1")
     assert took > 60 and r == {"done": True, "say": "Order updated"} and raised == []
-    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
-    (tp,) = [v for v in s.hl_.resting.values() if v.get("tpsl") == "tp"]
-    assert D(lim["sz"]) == D(tp["sz"]) == D("4.5")
+    assert _sizes(s) == (D("4.5"), D("4.5"))
 
 
 def test_an_entry_keeps_its_reservation_across_its_steps_past_a_minute(s):
@@ -1221,20 +1222,20 @@ def test_a_lease_is_bounded_by_its_sequence_s_own_life(s):
     assert not [r for r in _reservations(s) if r[3] == rid]
 
 
-CHANGES = {"the limit moved": ("entry", "10.1", None), "two limit steps": ("stop", "10.1", "0.45")}
+CHANGES = {"the limit moved": ("entry", "10.1", None), "the stop moved, the risk kept larger": ("stop", "10.1", "0.45")}
 
 
 @pytest.mark.parametrize("change", CHANGES)
 def test_a_limits_change_reserves_at_its_press(s, change):
-    """« MODIFY ORDER » RESERVES AT ITS PRESS, AS « PLACE ORDER » DOES (Fable's design of 2026-11-23, A2; the session's
-    change admitted read by read against a minute its own entry had just filled): admitted at its press, the minute then
-    filled to the entries' line by others — every later step of it fetched and relayed, never « Busy », « Order
+    """« MODIFY ORDER » RESERVES ITS PLACEMENT AT ITS PRESS, AS « PLACE ORDER » DOES (Fable's design of 2026-11-23, A2;
+    the session's change admitted read by read against a minute its own entry had just filled): admitted at its press,
+    the minute then filled to the entries' line by others — its cancel and its placement never « Busy », « Order
     updated »; its reservation given back at its end."""
-    from tests.test_orders_manage import go, play
+    from tests.test_orders_manage import play
     key, price, risk = CHANGES[change]
     _resting_limit(s, risk=risk)
     raised, gid = _busy_watch(s), "d" * 32
-    others(s, orders=100)                                   # Testnet's two limit steps: 84 + 2 × 153 + 125 at its press
+    others(s, orders=100)
     status, x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": key, "price": price,
                                           "gid": gid})[:2]
     assert status == 200 and x.get("id"), x
@@ -1260,21 +1261,21 @@ def test_a_limits_change_without_room_is_refused_at_its_press_nothing_read(s):
 
 
 def test_no_wait_under_a_changes_draw(s):
-    """A LIMIT'S STEP DRAWS, IT NEVER WAITS (rule 3 of the entry's design, reused): its reservation gone and the minute
-    full at its signer's fetch — refused at once, its change ended, said; the budget's wait never called."""
+    """A PLACEMENT DRAWS, IT NEVER WAITS (rule 3 of the entry's design, reused): its cancel landed, its reservation gone and
+    the minute full at its next step's fetch — refused at once, undone, said; the budget's wait never called."""
     _resting_limit(s)
     gid = "d" * 32
-    status, x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1",
-                                          "gid": gid})[:2]
-    assert status == 200 and own(s).sequence().get("rsv"), x
+    _cancelled_phase(s, gid, key="entry", price="10.1")
     s.budget.release(own(s).sequence()["rsv"])
     others(s, orders=B.MINUTE - window(s))
 
     def never(dt):
         raise AssertionError(f"a wait of {dt} s under a change's draw")
     s.budget.sleep = never
+    x = s.pending_.pop(gid)
     assert fetch(s, x["id"])[0] == 404
-    assert own(s).sequence() is None and own(s).ended(gid) == (True, "Order not updated") and s.hl_.sent == []
+    done, say = own(s).ended(gid)
+    assert done and say.startswith("Cancelled — not placed again · Busy") and s.hl_.resting == {}
 
 
 def test_a_target_only_change_of_a_limit_is_a_protection_at_its_press(s):
@@ -1286,14 +1287,3 @@ def test_a_target_only_change_of_a_limit_is_a_protection_at_its_press(s):
     assert play(s, "modify", key="target", price="12.5", gid="d" * 32) == (200, {"done": True, "say": "Order updated"})
 
 
-def test_a_limits_change_r0_is_its_whole_cost_for_an_account_holding_nothing_elsewhere(s):
-    """R0_MODIFY_* AS PRICED (A2): a one-step change of an account holding nothing elsewhere, its press's reads drawn —
-    what is left of its reservation is exactly what its rest is priced at (`_change_need`): no top-up, nothing short."""
-    _resting_limit(s)
-    status, x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1",
-                                          "gid": "d" * 32})[:2]
-    assert status == 200 and x.get("id"), x
-    seq = own(s).sequence()
-    (left,) = [r[1] for r in _reservations(s) if r[3] == seq["rsv"]]
-    with s.reading():
-        assert left == s._change_need(A, "AVAX", seq)
