@@ -344,11 +344,20 @@ class Journey:
 
     def wait_ready(self, headed: bool) -> dict:
         """Signed in as the account and trading enabled in this browser — else, headed, the human is waited for."""
-        t0, told, waited = time.monotonic(), None, False
+        t0, told, waited, primed = time.monotonic(), None, False, False
         while True:
             r = self.account_check()
-            ok = (r.get("me") or "").lower() == self.account and r.get("signed") and r.get("drawn") and \
-                r.get("keyed") and not r.get("enable") and not r.get("masked")
+            base = (r.get("me") or "").lower() == self.account and r.get("signed") and r.get("drawn") and \
+                not r.get("masked")
+            #: THIS BROWSER'S KEY ASKED THROUGH THE PAGE'S OWN CHECK (first real run, 2026-11-23: the page asks it only
+            #: once its ticket can be placed, which no human should have to fill): absent, a provisional ticket filled
+            #: — nothing pressed — so that « Enable trading » shows, for the human's one approval
+            key = self.key_held() if base else None
+            if base and key is False and not r.get("enable") and not primed:
+                self.prime()
+                primed = True
+                continue
+            ok = base and key is True and not r.get("enable")
             if ok and not waited:
                 #: READY AS DRAWN, ASKED AGAIN A FEW SECONDS LATER: just enabled, its first signed action (the
                 #: market's leverage) ends first; a key check answered late changes it back to « Enable trading »
@@ -372,6 +381,22 @@ class Journey:
             if self.human:
                 self.human(self.page, r)
             self.page.wait_for_timeout(2000)
+
+    def key_held(self) -> "bool | None":
+        """The page's own check of this browser's trading key (`oiWallet.keyed`): True, False, or None unread."""
+        try:
+            return self.page.evaluate("""() => new Promise(res => { const t = setTimeout(() => res(null), 10000);
+              const done = v => { clearTimeout(t); res(v); };
+              if (!window.oiWalletLoad) return done(null);
+              window.oiWalletLoad(() => window.oiWallet.keyed().then(v => done(!!v), () => done(null)), () => done(null)); })""")
+        except Exception:
+            return None
+
+    def prime(self):
+        """A market ticket filled with this run's own figures — never pressed — so that the page shows its key's button."""
+        szd, mid = self.decimals(), self.mid()
+        stop, target = tick(mid * D("0.98"), szd), tick(mid * D("1.025"), szd)
+        self.ticket("market", stop, target, cents((sum(AIM) / 2) * (mid - stop) / mid))
 
     def settle(self, timeout=20000):
         self.page.wait_for_function("() => { const P = document.querySelector('#oiprep'); return P && "
@@ -399,6 +424,16 @@ class Journey:
         """`clicks` made; the time from the last click to the page's final message. A press whose wait ends without
         a message (« New price - confirm again »: the block drawn with new figures) is `retry`'d once."""
         p = self.page
+        #: THIS BROWSER'S TRADING KEY, CHECKED BY THE PAGE ONCE ITS TICKET CAN BE PLACED: known within 15 s; « Enable
+        #: trading » shown instead → stopped, nothing sent (the wallet is a human's, never this script's)
+        try:
+            p.wait_for_function("() => document.documentElement.classList.contains('oi-keyed') || "
+                                "!!document.querySelector('#oiprep [data-go=\"enable\"]')", timeout=15000)
+        except Exception:
+            pass
+        if p.query_selector('#oiprep [data-go="enable"]'):
+            raise Stop("trading is not enabled in this profile: press « Enable trading » once on the AVAX page in "
+                       "this profile's Chrome and approve it in the wallet, then run again — nothing sent")
         mark = p.evaluate("window.__oj.toasts.length")
         clicks()
         pressed = p.evaluate("window.__oj.pressed")
