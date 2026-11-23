@@ -116,7 +116,10 @@ def test_modify_order_closes_its_window_at_once_its_row_carries_the_wait_then_th
     toast = next(i for i, s in enumerate(seen) if s.get("toast"))
     drawn = [s for s in seen[:toast] if "head" in s and not s["busy"]]
     assert drawn and all("$9.9000" in s["rows"] for s in drawn), seen                # never the old stop once waiting
-    assert "$9.9000" in p.inner_text("#oiprep")
+    #: WAITED FOR, NEVER READ AT AN INSTANT: « Enable trading » reads the page again 0, 2 and 6 s after it (`ui.SIGNED_JS`,
+    #: `again`, a `pageshow`), and the session's check masks the whole page meanwhile (`wallet.py`, `recheck`) — its 2 s
+    #: one lands with this toast, a few ms in which `innerText` is empty (seen on 90f1b001 as on its successors)
+    p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$9.9000') >= 0", timeout=5000)
 
 
 def test_cancel_order_says_cancelled_once_the_ticket_is_back(stack, browser):
