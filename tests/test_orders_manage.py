@@ -510,3 +510,16 @@ def test_modify_order_s_liquidation_is_judged_at_the_leverage_its_placement_sets
     s.hl_.leverage = {"type": "isolated", "value": 10}
     assert play(s, "modify", key="stop", price="9.1") == (200, {"done": True, "say": "Order updated"})
     assert s.hl_.leverage == {"type": "isolated", "value": 3}
+
+
+def test_an_interrupted_placement_says_its_old_order_is_gone(s):
+    """REVIEW OF 1e44dbb6 (pass 7): « Modify order »'s placement interrupted (its page gone) and undone by the next
+    gesture ended without a word — its page, back, told nothing while the old order is gone: « Cancelled — not placed
+    again »."""
+    placed(s)
+    gid = "d" * 32
+    _handed_over(s, gid)
+    s.clock_.t += 60
+    play(s, "cancel", gid="7" * 32)
+    done, say = own(s).ended(gid)
+    assert done and say and say.startswith(NOT_AGAIN), say

@@ -1686,7 +1686,9 @@ class Trading:
             new, _say = (None, None) if seq["kind"] != "entry" else \
                 S.undo(seq, self._facts(account, seq["coin"], urgent=True), S.NOT_PLACED)
             new = new and dict(new, until=now + LIFE_MS)
-            if not own.put(new, was=seq):
+            #: « MODIFY ORDER »'S PLACEMENT INTERRUPTED: ITS END SAID (review of 1e44dbb6) — its old order is gone
+            said = f"{NOT_AGAIN} · {S.NOT_PLACED}" if seq.get("replaces") and new is None else None
+            if not own.put(new, was=seq, say=said):
                 return 409, {"say": ONE_AT_A_TIME}, []
             self._released(seq, new)
             seq = new
