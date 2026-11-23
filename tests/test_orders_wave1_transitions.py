@@ -510,3 +510,32 @@ def test_rule7_an_entry_filled_and_closed_before_its_first_recovery_read_is_in_h
     assert s.hl_.position == 0 and s.hl_.resting == {} and own(s).opened("AVAX") is None and own(s).sequence() is None
     (trip,) = _history_of(s)
     assert D(str(trip["size"])) == D("1.5")
+
+
+@pytest.mark.parametrize("how", ("unavailable", "malformed"))
+def test_rule7_a_failed_continuity_read_ends_the_cleanup_as_unproven(s, how):
+    """CODEX ADVERSARIAL REVIEW OF 94ec11d4 (high; the framing's rule 7): the fill during the cleanup confirmed by its
+    order, then the read that proves the position its own (`_continuous`, the account's fills) unavailable or malformed —
+    it raised out of `_put` before the write that ends the sequence: the cleanup stuck, the account held. A failed final
+    read ENDS the cleanup as an unproven attribution: no record (no R), the stop covering the position kept, the account
+    free, no crash."""
+    from tests.test_orders_sequences import run
+    gid = "d" * 32
+    _refused_posted_resting(s, gid)
+    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
+    s.hl_.fill_rest(D("0.5"))
+    s.hl_.fills[-1]["cloid"] = lim["c"]
+    info = s.hl_.info
+
+    def failing(body):
+        if body["type"] == "userFillsByTime":
+            if how == "unavailable":
+                raise OSError("its fills unread")
+            return {"not": "a list"}
+        return info(body)
+    s.hl_.info = failing
+    status, r = run(s, "enter", gid=gid, quote="q1")
+    assert (status, r) == (200, {"done": True, "say": "Refused at its relay"}), r
+    assert own(s).sequence() is None and own(s).opened("AVAX") is None
+    assert s.hl_.position == D("0.5") and [(v["tpsl"], v["pos"]) for v in s.hl_.resting.values()] == [("sl", True)]
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "7" * 32})[1] != {"say": RL.ONE_AT_A_TIME}

@@ -1172,7 +1172,7 @@ class Trading:
             #: recorded with the stop resting, even flat again (the Journal)
             #: — ITS OWN: flat when the cleanup began, its order filled, and the position held now its fill's (`_continuous`)
             keep = self._rest_filled(own.account, was, was["cloids"]["entry"]) == "filled" and (
-                not f["position"] or self._continuous(own.account, dict(was, step=S.ENTRY), f))
+                not f["position"] or self._proven(own.account, dict(was, step=S.ENTRY), f))
         if seq is None and keep:
             #: WHAT FILLED AS ITS OWN, KEPT WHEN ITS ENTRY WAS DECIDED OFF ITS HAPPY PATH (`sequences.recover`, rule 4):
             #: recorded with THE STOP OBSERVED at the cleanup's end — never the one confirmed in its place (Codex adversarial
@@ -2002,6 +2002,17 @@ class Trading:
         if seq.get("then"):
             return True                                 # « Modify order »'s cancel: its placement to come
         return seq["kind"] == "entry" and seq["step"] != S.UNPROTECT
+
+    def _proven(self, account: str, seq: dict, f: dict) -> bool:
+        """THE POSITION HELD NOW PROVEN THE ENTRY'S FILL (`_continuous`) — ITS READ FAILED OR MALFORMED: NOT PROVEN (the
+        framing's rule 7; Codex adversarial review of 94ec11d4: it raised out of `_put`, the cleanup never ended): the
+        cleanup ends as an attribution unproven — no record, no R, the stop covering the position kept; the trade in
+        History all the same, from Hyperliquid's fills."""
+        try:
+            return self._continuous(account, seq, f)
+        except (OSError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
+            _log.info("orders %s: a fill's continuity unread (%s: %s), not proven", account[:10], type(exc).__name__, exc)
+            return False
 
     def _rest_filled(self, account: str, was: dict, cloid: "str | None" = None) -> str:
         """A LIMIT'S OWN FILL READ BY ITS CLOID (`orderStatus`, 2) once its cancel ended — « Modify order »'s original
