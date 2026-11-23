@@ -445,3 +445,42 @@ def test_cancel_while_the_placement_s_step_is_in_flight_is_never_taken_over(s):
     assert own(s).sequence().get("replaces")
     status, r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
     assert status == 200 and resting(s, "sl"), r
+
+
+def _stop_moved_elsewhere(s, px="9.5"):
+    """Another client modifies the stop just placed, under the same cloid: its trigger moved to `px`."""
+    (stop,) = [v for v in s.hl_.resting.values() if v.get("tpsl") == "sl"]
+    stop["px"] = px
+
+
+@pytest.mark.parametrize("kind", ("limit", "market"))
+def test_an_entry_whose_stop_was_modified_elsewhere_after_its_protect_step_is_never_placed(s, kind):
+    """CODEX ADVERSARIAL REVIEW OF c726a7ce (high): between the protections' step and the entry's, another client moved
+    the stop under the same cloid — only its cloid and its kind were checked: bought at 10.2 with a risk confirmed of 0.3
+    against a stop now at 9.5 (0.7). The live stop must be the planned one — its trigger, its closing side, the
+    position's, its size the position's own —, else nothing placed, the protections removed, « Stop changed - confirm
+    again »."""
+    if kind == "market":
+        s.desk = Desk()
+    gid = "e" * 32
+    for _ in range(6):
+        status, r = go(s, "enter", quote="q1", gid=gid)
+        if resting(s, "sl"):
+            break
+    assert resting(s, "sl") and not s.hl_.position and not [v for v in s.hl_.resting.values() if "orig" in v]
+    _stop_moved_elsewhere(s)
+    status, r = play(s, "enter", quote="q1", gid=gid)
+    assert (status, r) == (200, {"done": True, "say": SQ.STOP_CHANGED}), r
+    assert s.hl_.resting == {} and s.hl_.position == 0 and own(s).opened("AVAX") is None
+
+
+def test_modify_order_s_placement_whose_stop_was_modified_elsewhere_is_never_placed(s):
+    placed(s)
+    gid = "d" * 32
+    s.pending_ = {gid: _handed_over(s, gid)}
+    status, r = go(s, "modify", key="stop", price="9.9", gid=gid)      # the placement's stop
+    assert status == 200 and r.get("id") and resting(s, "sl"), r
+    _stop_moved_elsewhere(s, "9.5")
+    status, r = play(s, "modify", key="stop", price="9.9", gid=gid)
+    assert (status, r["say"]) == (200, NOT_AGAIN + SQ.STOP_CHANGED), r
+    assert s.hl_.resting == {} and own(s).opened("AVAX") is None

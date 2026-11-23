@@ -2356,6 +2356,12 @@ class Trading:
         if not why and (not all((listed.get(seq["cloids"][k]) or {}).get("pos") for k in S.guard(seq))
                         or f["leverage"] != (int(seq["leverage"]), False)):
             why = S.NOT_PLACED
+        elif not why and not all(self._as_planned(listed.get(seq["cloids"][k]), seq, k) for k in S.guard(seq)):
+            #: EACH PROTECTION THE PLANNED ONE, NOT ONLY ITS CLOID (Codex adversarial review of c726a7ce: the stop moved
+            #: under its cloid by another client between the protections' step and the entry's — bought at 10.2, the
+            #: risk confirmed 0.3, the stop at 9.5: 0.7): its trigger the one confirmed, on the side that closes the
+            #: position, the position's own, its size the position's (0) — else nothing placed, what was placed removed
+            why = S.STOP_CHANGED
         elif not why and (f["position"] or set(listed) - set(seq["placed"])):
             why = f"{ONE_PER_MARKET} · an order is live on {p['coin']}"
         elif not why:
@@ -2364,6 +2370,16 @@ class Trading:
             new, say = S.undo(seq, f, why)
             return why, (new, say or why, f)
         return "", None
+
+    @staticmethod
+    def _as_planned(o: "dict | None", seq: dict, k: str) -> bool:
+        """THE PROTECTION `k` (« stop », « target ») LISTED AS ITS ENTRY PLANNED IT: the position's, of its kind, closing
+        the side entered, at the trigger confirmed, of size 0 (the whole position)."""
+        try:
+            return bool(o) and bool(o.get("pos")) and bool(o.get("sl") if k == "stop" else o.get("tp")) \
+                and o.get("b") is (not seq["long"]) and D(str(o["px"])) == D(str(seq[k])) and not D(str(o["sz"]))
+        except (KeyError, TypeError, ArithmeticError, ValueError):
+            return False
 
     def _relay_step(self, p, sig, account, own, key, mine) -> tuple:
         """A STEP RELAYED: in flight since its signer fetched it (`_serve_step`: its checks passed then, the sequence
