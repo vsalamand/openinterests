@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from openinterests.market import candle_feed as cf
 from openinterests.market import candle_tails as ct
 from openinterests.market import candles as cd
 from openinterests.market import markets_facts as mf
@@ -39,7 +40,7 @@ def rest(t, o, h, l, c, v):
 def play(root, events):
     """Feed the collector's judgment (`Tails`) with timed events — `open`, `drop`, a message, `tick` — and write its
     lines where the collector writes them."""
-    store, tails = ct.Store(root), ct.Tails()
+    store, tails = ct.Store(root), cf.Tails()
     for at, e in events:
         if e == "open":
             store.session(tails.opened(f"s{at}", at))
@@ -126,7 +127,7 @@ def test_a_quiet_market_is_none_compared_never_served_and_a_last_quiet_candle_cl
     play(tmp_path, [(H0 - 2 * H, "open"), (H0 - 2 * H + 1, ack("DOGE")), (H0 - 2 * H + 2, ack("ARB")),
                     (H0 - H + 40 * M, candle("ARB", H0 - H, "0.5", "0.5", "0.5", "0.5", "10")),
                     *[(H0 - H + i * 5 * M, {"channel": "pong"}) for i in range(1, 50)],
-                    (H0 + H + ct.GRACE_MS, "tick")])
+                    (H0 + H + cf.GRACE_MS, "tick")])
     now = H0 + H + 20 * M
     #: NOTHING TRADED: REST has no candle either — the same, but never served (a feed silent while the pongs flow
     #: looks the same)
@@ -142,27 +143,27 @@ def test_a_quiet_market_is_none_compared_never_served_and_a_last_quiet_candle_cl
 
 
 def test_no_hour_is_closed_on_a_silent_connection():
-    tails = ct.Tails()
+    tails = cf.Tails()
     tails.opened("s", H0 - H)
     tails.message(ack("BTC"), H0 - H + 1)
     tails.message(candle("BTC", H0, "1", "1", "1", "1", "1"), H0 + 10 * M)
     #: THE LAST MESSAGE OR PONG LONGER AGO THAN `SILENT_S`: not alive — nothing closed, nothing quiet
-    assert tails.tick(H0 + H + ct.GRACE_MS) == []
-    tails.message({"channel": "pong"}, H0 + H + ct.GRACE_MS)
-    assert [x["by"] for x in tails.tick(H0 + H + ct.GRACE_MS) if x["k"] == "c"] == ["clock"]
+    assert tails.tick(H0 + H + cf.GRACE_MS) == []
+    tails.message({"channel": "pong"}, H0 + H + cf.GRACE_MS)
+    assert [x["by"] for x in tails.tick(H0 + H + cf.GRACE_MS) if x["k"] == "c"] == ["clock"]
 
 
 # -- the subscriptions: an explicit ceiling, paced, bounded ---------------------------------------------------------
 
 def test_the_ceiling_counts_the_follow_the_tickets_and_a_margin_under_hyperliquid_s_thousand():
-    assert ct.PER_IP_SUBSCRIPTIONS == 1000 and ct.PER_IP_CONNECTIONS == 10
-    assert ct.CEILING + ct.FOLLOW_RESERVED + ct.TICKETS_RESERVED + ct.MARGIN == ct.PER_IP_SUBSCRIPTIONS
-    assert ct.ceiling(0) == ct.CEILING == 600
-    assert ct.ceiling(250) == 450 and ct.ceiling(10_000) == 0
+    assert cf.PER_IP_SUBSCRIPTIONS == 1000 and cf.PER_IP_CONNECTIONS == 10
+    assert cf.CEILING + cf.FOLLOW_RESERVED + cf.TICKETS_RESERVED + cf.MARGIN == cf.PER_IP_SUBSCRIPTIONS
+    assert cf.ceiling(0) == cf.CEILING == 600
+    assert cf.ceiling(250) == 450 and cf.ceiling(10_000) == 0
     #: ITS SENDS: subscriptions and pings under the 2 000 messages a minute
-    assert ct.SENDS_PER_MIN + 60 // ct.PING_S < ct.PER_IP_SENDS_PER_MIN
+    assert cf.SENDS_PER_MIN + 60 // cf.PING_S < cf.PER_IP_SENDS_PER_MIN
     #: ITS RECONNECTIONS: never more than the 30 new connections a minute, the follow's beside it
-    assert 60 // ct.BACKOFF_S[0] <= ct.PER_IP_NEW_CONNECTIONS_PER_MIN // 2
+    assert 60 // cf.BACKOFF_S[0] <= cf.PER_IP_NEW_CONNECTIONS_PER_MIN // 2
 
 
 class Conn:
@@ -221,7 +222,7 @@ def collector(tmp_path, coins, *, follow=0, conns=None, make=Conn):
         c = conns.pop(0) if conns else make()
         made.append(c)
         return c
-    c = ct.Collector(tmp_path, connect=connect, clock=clock, sleep=clock.sleep, universe=lambda _now: coins,
+    c = cf.Collector(tmp_path, connect=connect, clock=clock, sleep=clock.sleep, universe=lambda _now: coins,
                      follow=lambda: follow)
     return c, clock, made
 
@@ -240,7 +241,7 @@ def test_the_collector_holds_at_most_its_ceiling_paced_and_leaves_the_rest_to_re
         c.step()
         clock.t += 0.1
     subs = [x for x in made[0].sent if x[0] == "sub"]
-    assert len(subs) == ct.ceiling(150) == 550 and len(c.subscribed) == 550
+    assert len(subs) == cf.ceiling(150) == 550 and len(c.subscribed) == 550
     assert c.left_out == coins[550:]
     status = json.loads((tmp_path / ct.FOLDER / "status.json").read_text())
     assert status["ceiling"] == 550 and status["follow"] == 150 and status["subscribed"] == 550
@@ -259,7 +260,7 @@ def test_a_reconnection_waits_its_backoff_then_resubscribes_at_the_same_pace(tmp
     assert len(made) == 1                                             # not before its backoff
     while len(made) < 2:
         c.step()
-    assert clock.t - t_drop >= ct.BACKOFF_S[0]
+    assert clock.t - t_drop >= cf.BACKOFF_S[0]
     for _ in range(5):
         c.step()
         clock.t += 1
@@ -284,10 +285,10 @@ def test_only_the_market_whose_subscription_closes_the_connection_is_left_out(tm
         if "BAD" in c.left_out and c.conn is not None and len(c.tails.initialised) == 2:
             break
     assert c.left_out == ["BAD"] and c.wanted == ["V1", "V2"]
-    assert c.strikes["BAD"] == ct.STRIKES and c.strikes["V1"] == c.strikes["V2"] == 0
+    assert c.strikes["BAD"] == cf.STRIKES and c.strikes["V1"] == c.strikes["V2"] == 0
     assert set(c.tails.initialised) == {"V1", "V2"} and c.suspects == set()
     #: THE FIRST BURST, then one connection per strike
-    assert c.drops == 1 + ct.STRIKES
+    assert c.drops == 1 + cf.STRIKES
 
 
 def test_a_market_answered_is_never_left_out_and_its_strikes_forgotten(tmp_path):
@@ -304,7 +305,7 @@ def test_a_market_answered_is_never_left_out_and_its_strikes_forgotten(tmp_path)
     #: ANSWERED: no longer suspect, its strike forgotten
     assert set(c.tails.initialised) == {"X", "Y"} and c.suspects == set() and not +c.strikes and c.left_out == []
     #: AND ANSWERED MARKETS LOST WITH THE CONNECTION, again and again, are never struck
-    for _ in range(ct.STRIKES + 1):
+    for _ in range(cf.STRIKES + 1):
         c.conn.inbox.append(ws.Dropped("closed"))
         n = len(made)
         while len(made) == n or len(c.tails.initialised) < 2:
@@ -326,7 +327,7 @@ def test_a_suspect_never_answered_holds_the_others_back_only_for_a_while(tmp_pat
         c.step()
         clock.t += 0.5
     #: NEITHER ANSWERED NOR CLOSED: dropped after `SUSPECT_S`, struck as alone in flight
-    assert clock.t - t_sent >= ct.SUSPECT_S and c.strikes["X"] == 1
+    assert clock.t - t_sent >= cf.SUSPECT_S and c.strikes["X"] == 1
     assert [x for x in made[1].sent if x[0] == "sub"] == [("sub", "X")]
 
 
@@ -335,8 +336,8 @@ def test_the_universe_is_the_capture_s_markets_well_named():
     that could not be one is never subscribed."""
     doc = {"ctx": {"BTC": [], "xyz:TSLA": [], "flx:GOLD": [], "kPEPE": [], "": [], "a b": [], ":X": [], "x:": [],
                    "a:b:c": []}}
-    assert ct.universe_of(doc) == ["BTC", "flx:GOLD", "kPEPE", "xyz:TSLA"]
-    assert ct.universe_of(None) == [] and ct.universe_of({}) == []
+    assert cf.universe_of(doc) == ["BTC", "flx:GOLD", "kPEPE", "xyz:TSLA"]
+    assert cf.universe_of(None) == [] and cf.universe_of({}) == []
 
 
 def test_the_status_tells_alive_initialised_and_the_last_close_received_apart(tmp_path):
@@ -358,9 +359,9 @@ def test_the_status_tells_alive_initialised_and_the_last_close_received_apart(tm
     #: ALIVE (a message within `SILENT_S`), BOTH INITIALISED, ONE CLOSE RECEIVED: A's hour, by its next one
     assert s["connected"] and s["alive"] and s["initialised"] == 2 and s["closed_last_hour"] == 1
     #: B, QUIET THE WHOLE HOUR, INITIALISED BEFORE IT: its close taken a minute after, the connection alive
-    s = at(H0 + H + ct.GRACE_MS + 1_000, {"channel": "pong"})
+    s = at(H0 + H + cf.GRACE_MS + 1_000, {"channel": "pong"})
     assert s["alive"] and s["closed_last_hour"] == 2
-    s = at(H0 + H + ct.GRACE_MS + (ct.SILENT_S + 2) * 1000)          # nothing more: silent, dropped
+    s = at(H0 + H + cf.GRACE_MS + (cf.SILENT_S + 2) * 1000)          # nothing more: silent, dropped
     assert not s["connected"] and not s["alive"] and s["initialised"] == 0
 
 

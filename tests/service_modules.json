@@ -656,6 +656,7 @@
    "ideas/trade_ideas.py",
    "market/__init__.py",
    "market/binance.py",
+   "market/candle_tails.py",
    "market/candles.py",
    "market/capture.py",
    "market/chart.py",

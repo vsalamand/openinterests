@@ -49,9 +49,10 @@ def main(argv=None, environ=None) -> int:
         signal.signal(signal.SIGTERM, lambda *_a: stopping.append(1))
     except ValueError:                                  # not the main thread (tests)
         pass
+    from openinterests.market import candle_feed
     logging.info("markets ws: collecting the 1h candles under %s, ceiling %s subscriptions", root,
-                 candle_tails.ceiling(candle_tails.follow_subscriptions(root)))
-    candle_tails.Collector(root).run(stop=lambda: bool(stopping))
+                 candle_feed.ceiling(candle_feed.follow_subscriptions(root)))
+    candle_feed.Collector(root).run(stop=lambda: bool(stopping))
     return 0
 
 
