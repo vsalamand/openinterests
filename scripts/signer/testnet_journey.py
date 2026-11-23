@@ -60,8 +60,42 @@ INFO = "https://api.hyperliquid-testnet.xyz/info"
 #: notional this journey aims at, inside them
 CAP_USD, MIN_USD, BAND = D("20"), D("10"), D("0.03")
 AIM = (D("12"), D("18"))
-#: THE EXITS AND THEIR CRITERION (never relaxed): from the press to the page's final message
-EXITS, EXIT_S = ("close", "reduce", "cancel"), 5.0
+#: THE GESTURES JUDGED ON THE 5 S CRITERION (never relaxed), from the press to the page's final message: the exits and
+#: the moves of a position's stop and Target (Vincent, 2026-11-23: « il exclut actuellement les déplacements de stop
+#: et de Target »)
+EXITS, EXIT_S = ("close", "reduce", "cancel", "move"), 5.0
+#: WHAT A RUN PROVES, GUARANTEE BY GUARANTEE (Vincent, 2026-11-23: « Distingue aussi les gestes sautés des garanties
+#: réellement éprouvées »): each is proven only when every gesture it needs passed; a skipped or absent one leaves it
+#: unproven, and a run with any unproven guarantee is PARTIAL — never a full qualification
+GUARANTEES = (
+    ("an immediate entry is placed with its stop and Target, the page as Hyperliquid holds it", ("1",)),
+    ("a position's stop moves within 5 s, said as it is", ("2a",)),
+    ("a position's Target moves within 5 s, said as it is", ("2b",)),
+    ("a reduce is done within 5 s", ("3",)),
+    ("a close is done within 5 s, the account flat after it", ("4",)),
+    ("a limit is placed with its stop and Target", ("5a",)),
+    ("a limit's change ends with the new order, never half-way", ("5b",)),
+    ("a limit's cancel is done within 5 s", ("5c",)),
+    ("an entry interrupted by a closed tab leaves nothing unconfirmed", ("6a",)),
+)
+
+#: WHAT NO GESTURE OF THIS JOURNEY CAN PROVE — said in every report, never counted
+NOT_COVERED = ("the 5 s of an exit whose answer is lost (the noop's real answer, H4 of the framing)",
+               "Reduce within the GO's 20 $ cap: its part and its rest cannot both reach Hyperliquid's 10 $")
+
+
+def proven(gestures) -> list:
+    """`[{guarantee, status, gestures}]`: proven when each gesture it needs PASSED; failed when one FAILED; else
+    unproven (skipped, or never reached)."""
+    by = {g["n"]: g for g in gestures}
+    out = []
+    for text, ns in GUARANTEES:
+        v = [by.get(n, {}).get("verdict") for n in ns]
+        out.append({"guarantee": text, "gestures": list(ns),
+                    "status": "failed" if "FAIL" in v else "proven" if all(x == "PASS" for x in v) else "unproven",
+                    "why": "; ".join(f"{n}: {by[n]['skipped']}" for n in ns if by.get(n, {}).get("skipped"))
+                    or ("never reached" if any(x is None for x in v) else "")})
+    return out
 #: HOW LONG A HUMAN IS WAITED FOR, AND A PAGE'S FINAL MESSAGE
 HUMAN_S, SAID_S = 600, int(os.environ.get("OI_JOURNEY_SAID_S") or 60)
 
@@ -752,9 +786,12 @@ class Journey:
             self.log("!" * 78)
         verdicts = [r["verdict"] for r in self.results]
         ok = stopped is None and final.get("flat") is True and "FAIL" not in verdicts
+        guarantees = proven(self.results)
+        whole = ok and all(g["status"] == "proven" for g in guarantees)
         return plain({"journey": "testnet", "app": self.origin, "account": self.account, "coin": COIN,
                       "started": started, "ended": _utc(), "commit": _commit(), "stopped": stopped,
-                      "gestures": self.results, "final": final, "verdict": "PASS" if ok else "FAIL",
+                      "gestures": self.results, "final": final, "guarantees": guarantees,
+                      "verdict": "PASS" if whole else "PARTIAL" if ok else "FAIL",
                       "bounds": {"cap_usd": CAP_USD, "min_usd": MIN_USD, "band": BAND, "aim": list(AIM),
                                  "exit_s": EXIT_S}})
 
@@ -785,6 +822,11 @@ def write_report(report: dict, where: Path, stem: str = "journey") -> "tuple[Pat
         lines.append(f"{g['n']:>3} {g['gesture']:<34} {g['verdict']:<7} {g.get('message') or g.get('skipped') or ''!s:<28}"
                      f" {timing}{five}")
         lines += [f"      ✗ {p}" for p in g.get("problems") or ()]
+    lines.append("GUARANTEES — proven only by gestures that passed; skipped is not proven:")
+    for g in report.get("guarantees") or ():
+        mark = {"proven": "✓ proven  ", "failed": "✗ FAILED  ", "unproven": "· unproven"}[g["status"]]
+        lines.append(f"  {mark} {g['guarantee']}" + (f" — {g['why']}" if g.get("why") else ""))
+    lines += ["NOT COVERED by this journey:"] + [f"  · {x}" for x in NOT_COVERED]
     f = report["final"]
     lines.append("END: flat, no order ✓" if f.get("flat") is True else
                  f"END: NOT FLAT OR NOT READ ✗ — positions {f.get('positions')}, orders {len(f.get('orders') or ())}"
@@ -820,7 +862,8 @@ def test_testnet_journey(chrome):
         ctx.close()
     write_report(report, REPORTS)
     assert report["final"].get("flat") is True, "THE ACCOUNT IS NOT FLAT, OR NOT READ — see the report"
-    assert report["verdict"] == "PASS", [(g["n"], g["problems"]) for g in report["gestures"] if g["verdict"] == "FAIL"]
+    assert report["verdict"] != "FAIL", [(g["n"], g["problems"]) for g in report["gestures"] if g["verdict"] == "FAIL"]
+    #: PARTIAL is said, never taken for a full qualification: the guarantees left unproven are in the report
 
 
 # -- its proof without any order: the local stack over Hyperliquid's double ---------------------------------------------
@@ -893,6 +936,11 @@ def test_dry_journey_on_the_local_stack(stack, chrome, tmp_path):  # noqa: F811
         assert by[n]["mismatches"] == [], (n, by[n]["mismatches"])
     assert by["3"]["verdict"] == "SKIPPED" and "minimum" in by["3"]["skipped"]
     assert by["4"]["within_5_s"] is True and by["5c"]["within_5_s"] is True
+    assert by["2a"]["within_5_s"] is True and by["2b"]["within_5_s"] is True      # the moves judged on 5 s too
+    #: REDUCE SKIPPED WITHIN THE GO'S 20 $: its guarantee unproven, the run PARTIAL — never a full qualification
+    st = {g["gestures"][0]: g["status"] for g in report["guarantees"]}
+    assert st["3"] == "unproven" and "minimum" in next(g["why"] for g in report["guarantees"] if g["gestures"] == ["3"])
+    assert report["verdict"] == "PARTIAL" and "unproven" in t.read_text()
     assert "6a" in by and "6b" in by                            # what the reopened page showed: reported, judged
     #: EVERY ORDER THE PAGE SENT WITHIN THE GO: each entry's size × the double's mid ≤ 20 $ and ≥ 10 $
     mid = stack.hl.mid
