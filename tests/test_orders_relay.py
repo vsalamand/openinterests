@@ -143,7 +143,9 @@ class Hyperliquid:
                 self.ended[oid] = {"status": "order", "order": {"order": self._row(oid, gone), "status": "canceled"}}
                 if gone.get("c"):                               # by its cloid too, its size left and its first size
                     self.ended[gone["c"]] = self.ended[oid]
-            if gone and gone.get("orig") == gone.get("sz"):     # a limit unfilled takes its attached Target with it
+            if gone and "orig" in gone:                         # a limit, filled in part or not, takes its attached
+                #: children with it (H1: signed trials of 2026-11-16, cancel-keeps-protected-SUI — the parent cancelled at
+                #: 6.9 of 23.5, its child stop and child Target cancelled)
                 self.resting = {k: v for k, v in self.resting.items() if v.get("parent") != oid}
             return {"status": "ok", "response": {"type": "cancel", "data": {"statuses": [
                 "success" if gone else {"error": "Order was never placed, already canceled, or filled."}]}}}
@@ -717,3 +719,20 @@ def test_a_gesture_within_the_read_back_s_kept_ms_reads_its_checks_anew(t):
     t.clock_.t += 0.4
     t.hl_.position, t.hl_.entry = D("1"), D("10.5")
     assert run(t, "close") == (200, {"done": True, "say": "Closed"}) and t.hl_.position == 0
+
+
+def test_the_double_cancels_a_limit_s_attached_children_filled_in_part_or_not(t):
+    """THE DOUBLE AS HYPERLIQUID (the framing's H1, verified by the signed trials of 2026-11-16,
+    cancel-keeps-protected-SUI): cancelling a parent limit — filled in part or not — cancels its attached (normalTpsl)
+    children; before, the double kept them for a parent filled in part (the « orphan Target » of review 78610d8a)."""
+    for part in (D(0), D("0.5")):
+        hl = Hyperliquid()
+        limit = {"a": 1, "b": True, "p": "10.2", "s": "1.5", "r": False, "t": {"limit": {"tif": "Gtc"}}, "c": "0x1"}
+        target = {"a": 1, "b": False, "p": "12", "s": "1.5", "r": True,
+                  "t": {"trigger": {"isMarket": True, "triggerPx": "12", "tpsl": "tp"}}, "c": "0x2"}
+        hl._apply({"type": "order", "grouping": "normalTpsl", "orders": [limit, target]})
+        if part:
+            hl.fill_rest(part)
+        oid = next(k for k, v in hl.resting.items() if "orig" in v)
+        hl._apply({"type": "cancel", "cancels": [{"a": 1, "o": oid}]})
+        assert hl.resting == {}, (part, hl.resting)

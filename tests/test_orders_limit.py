@@ -69,7 +69,9 @@ def test_cancel_filled_in_part_keeps_the_stop_places_the_position_s_target_then_
     s.hl_.fill_rest(D("0.5"))
     attached = next(k for k, v in s.hl_.resting.items() if v.get("tpsl") == "tp")
     assert run(s, "cancel") == (200, {"done": True, "say": "Cancelled"})
-    assert kinds(s) == ["cancel", "order/positionTpsl", "cancel"] and _kinds_cancelled(s)[1] == attached
+    #: THE ATTACHED TARGET GONE WITH ITS PARENT (H1, signed trials of 2026-11-16: a parent filled in part too) — nothing
+    #: left to remove after the position's Target
+    assert kinds(s) == ["cancel", "order/positionTpsl"] and attached not in s.hl_.resting
     (tp,) = s.hl_.sent[1]["action"]["orders"]
     assert (tp["s"], tp["t"]["trigger"]["tpsl"], tp["t"]["trigger"]["triggerPx"]) == ("0", "tp", "12")
     assert sorted((v["tpsl"], v["pos"]) for v in s.hl_.resting.values()) == [("sl", True), ("tp", True)]
@@ -189,13 +191,14 @@ def test_nothing_to_cancel_once_the_limit_filled_whole(s):
 
 
 def test_a_cancel_in_part_interrupted_is_over_never_undone(s):
-    """The browser gone after the rest's cancel: the next gesture never removes the attached Target nor the stop."""
+    """The browser gone after the rest's cancel: the next gesture never removes the stop (its attached Target went with
+    its parent, H1)."""
     placed(s)
     s.hl_.fill_rest(D("0.5"))
     step(s, "cancel")                                       # the rest cancelled; the position's Target not placed yet
     s.clock_.t += 60
     assert run(s, "enter", quote="q2")[0] == 409
-    assert sorted(v["tpsl"] for v in s.hl_.resting.values()) == ["sl", "tp"] and kinds(s) == ["cancel"]
+    assert sorted(v["tpsl"] for v in s.hl_.resting.values()) == ["sl"] and kinds(s) == ["cancel"]
 
 
 def test_close_pressed_during_a_cancel_cancels_the_rest_first(s):

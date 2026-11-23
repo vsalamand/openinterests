@@ -1188,7 +1188,10 @@ class Trading:
             #: stop » and « Modify order » are bounded by, never the risk left after a change
             #: ITS STOP'S CLOID, WHAT A STOP TRIGGERED IS READ BY (lot L5, UX-B1 20)
             opened = (was["coin"], opened_record(was))
-        elif seq is None and (say == S.CLOSED or say == S.CANCELLED and (was.get("flat") or was["step"] == S.REST)):
+        elif seq is None and (say == S.CLOSED or say == S.CANCELLED and (
+                was.get("flat") or was["step"] == S.REST or f is not None and not f["position"])):
+            #: « CANCELLED », READ FLAT — the attached Target gone with its parent (H1), nothing left to remove after the
+            #: position's stop executed: its record forgotten as when the cleanup ran
             opened = (was["coin"], None)
         elif seq is None and say == S.STOP_SET and own.opened(was["coin"]):
             opened = (was["coin"], dict(own.opened(was["coin"]), stop_cloid=was["cloids"]["stop"]))
