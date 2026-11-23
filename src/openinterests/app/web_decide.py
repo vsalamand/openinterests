@@ -204,6 +204,12 @@ PART_PATH = "/api/account/part"
 #: A PAGE'S ROUTES, THE SERVER'S READS OUTSIDE ANY GESTURE (Vincent's objection to #1445, O1): within the pages' share of
 #: the minute (`orders.budget.background`), never the entries' nor the exits'
 PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, "/api/orders/nostop")
+#: A SIGNED ASSET PAGE OPEN (framing 67, « Recommandation » 2): a signed session's request on an asset's page, its view or
+#: its preparation says so (`budget.Budget.present`) — on Testnet the background then reads at its lower level, so that an
+#: entry's whole reservation fits beside it. A visitor's never
+PRESENT_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH)
+#: A PREPARATION NOT READ FOR WANT OF THE PAGES' SHARE: its page asks its view this many seconds later (`_pressed`)
+PREPARE_WAIT_S = 1
 #: EVERY PRESS ON A PLAN'S PAGE, AT /api/<press>
 PRESSES = (*GESTURES, AGAIN_GESTURE, *CLOSE_GESTURES, *MOVE_GESTURES, CANCEL_GESTURE, DISMISS_GESTURE, *ENTRY_GESTURES)
 
@@ -4041,8 +4047,19 @@ def _handler(desk: Desk):
                     from . import ui
                     return self._html(refused, ui.connect_page() if refused == 401 else refused_page(refused, say))
                 return self._send(refused, {"say": say})
-            with account_files.serving(who):
+            with account_files.serving(who), self._whose(path, who):
                 return run()
+
+        @contextmanager
+        def _whose(self, path, who):
+            """A PAGE'S READS BY WHO ASKS (framing 67, « Recommandation » 2 and 3): a VISITOR'S (no session) with the reads
+            kept warm (`budget.warming`), VIEW_ROOM short of the pages' share — the signed sessions keep that room —; a
+            SIGNED SESSION'S on an asset's page says it is open (`PRESENT_ROUTES`)."""
+            from openinterests.orders import budget
+            if who is not None and path in PRESENT_ROUTES and getattr(desk, "trading", None) is not None:
+                desk.trading.budget.present()
+            with budget.warming() if who is None and path in PAGE_ROUTES else nullcontext():
+                yield
 
         def do_GET(self):
             with self._page():
@@ -4359,8 +4376,14 @@ def _handler(desk: Desk):
                 try:
                     with desk.lock():
                         return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
-                except budget.Yielded:
-                    return self._send(200, {"ok": True})
+                except budget.Yielded as busy:
+                    #: ITS TICKET NOT READ, THE PAGES' SHARE SPENT, THE CHANGE KEPT (framing 67, « États »: « ok » alone
+                    #: left the button unusable until the next change): the page asks its view, which draws the ticket —
+                    #: AT ONCE, the view saying its own wait (`_view`): its reads are not the preparation's — its account's
+                    #: its browser's, where a ticket drawn after a change whose page's reads are past GIVEN_MS reads them
+                    #: all at once (187 on Testnet's path, never within the pages' share)
+                    log.info("web prepare %s: %s", body.get("coin"), busy)
+                    return self._send(200, {"ok": True, "say": str(busy), "wait": PREPARE_WAIT_S})
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web prepare %s", body.get("coin"))
                     return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})

@@ -1738,6 +1738,9 @@ function later_ms(){var ms=Math.min(2000*Math.pow(2,FAILS),30000);FAILS++;
 //: ONE WAIT AT A TIME (Codex adversarial review of 43af1586: each refusal its own timer, live polling asking meanwhile):
 //: until the time the desk said, no trigger asks the view; one timer asks it then
 var WAIT=0,RETRY=null;
+function waited(s){WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,s)));
+  if(!RETRY)RETRY=setTimeout(function tick(){var left=WAIT-Date.now();if(left>0){RETRY=setTimeout(tick,left);return;}
+    RETRY=null;WAIT=0;view();},WAIT-Date.now());}
 function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: ITS ACCOUNT'S READS NEED THE PAGE'S SCRIPT (`oi.js`, after this one): the first view waits for it
   if(!window.oiOwnRead&&document.readyState==="loading")return new Promise(function(ok){
@@ -1762,9 +1765,7 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
       if(!j||typeof j.wait!=="number"||!/^Busy/.test(j.say||""))throw 503;
       //: THE LATEST DEADLINE KEPT, THE TIMER CHECKING IT WHEN IT FIRES (Codex adversarial review of c9176d4f: two
       //: refusals in flight, the first one's timer cleared the second one's longer wait)
-      WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,j.wait)));
-      if(!RETRY)RETRY=setTimeout(function tick(){var left=WAIT-Date.now();if(left>0){RETRY=setTimeout(tick,left);return;}
-        RETRY=null;WAIT=0;view();},WAIT-Date.now());});
+      waited(j.wait);});
     if(!r.ok)throw r.status;
     return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);live(j);drawn();
       if(one){filled();view();}}});})
@@ -1877,6 +1878,10 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
     if(Object.keys(pending).length){if(!j.ok)tell(j.say||"Not saved");return send();}
     inflight=false;var ds=dones;dones=[];var latest=my===gen;
     if(!j.ok){if(j.panel&&latest)apply(j);hold(false);tell(j.say||"Not saved");return after();}
+    //: THE CHANGE KEPT, ITS TICKET NOT READ — THE PAGES' SHARE SPENT (framing 67, « États »: « ok » alone left the button
+    //: unusable until the next change): the view asked again after the seconds the desk says, which draws the ticket
+    if(!j.panel&&typeof j.wait==="number"&&/^Busy/.test(j.say||"")){ds.forEach(function(d){try{d();}catch(e){}});
+      hold(false);waited(j.wait);return after();}
     ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);LV={};warm();hold(false);after();})
   .catch(function(){inflight=false;pending={};dones=[];hold(false);tell("Not saved");later=false;view();});}
 function choose(btn){var v=btn.dataset.v;

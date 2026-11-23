@@ -536,12 +536,17 @@ class Trading:
             given[json.dumps(pair[0], sort_keys=True)] = pair[1]
         outer = getattr(self._tl, "shown", None)
         self._tl.shown = got = {"account": account, "given": given, "wanted": [], "used": [], "fill": fill,
-                                "kept": kept or {}, "once": set(once), "took": set()}
+                                "kept": kept or {}, "once": set(once), "took": set(), "filled": {}}
         try:
             yield got
             if not fill:
                 #: ONLY WHAT THE VIEW TOOK OF THEM (security review of 12abc8c6): never a body the page sent unasked
                 self._keep_given(account, {k: given[k] for k in got["took"] if k in given})
+            else:
+                #: WHAT A TICKET DRAWN AFTER A CHANGE READ HERE, KEPT AS ITS PAGE'S READS ARE (framing 67, « Recommandation »
+                #: 4a: its free margin read again for each change — 24 a change — when its page had not given it within
+                #: GIVEN_MS): its next change draws it — a display, GIVEN_MS at most, dropped by the account's next send
+                self._keep_given(account, got["filled"])
         finally:
             self._tl.shown = outer
 
@@ -698,6 +703,8 @@ class Trading:
                 got, dt = (had.get(i) or sent[i]).result() if i in had or i in sent else self._info_timed(bodies[i],
                                                                                                          held.get(i))
                 out.append(got)
+                if shown is not None and shown["fill"] and i in miss and bodies[i] in lost:
+                    shown["filled"][keys[i]] = got          # `fill`: read here, kept as its page's (`shown`)
                 if i not in had:
                     took.append(f"{bodies[i]['type']}={dt * 1000:.0f}")
             if clock is not None:
