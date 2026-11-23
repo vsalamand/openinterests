@@ -1635,6 +1635,10 @@ function toClosed(){var q=new URLSearchParams(location.search),r=document.queryS
     r.scrollIntoView({block:"center"});}
 //: THE PAGE FOR NOBODY WAITS FOR ITS ACCOUNT'S VIEW (plan A3, lot 3: `<html data-oi-view>`): both run once it is in
 var VIEWING=document.documentElement.hasAttribute("data-oi-view");
+//: THE BANNER OF POSITIONS WITHOUT A STOP DRAWN FROM THIS PAGE'S VIEW, WHICH CARRIES THEM (`nostop`, `oiNoStopDraw`):
+//: never read again on its own route here (Testnet session of 2026-11-23: the same reads at Hyperliquid twice a minute
+//: and after each gesture, `ui.LIVE_JS`)
+window.oiNoStopByView=true;
 if(!VIEWING){phoneData();toClosed();}
 //: ONE IDEA OPEN AT A TIME (Trade Ideas mandate §5.1): another one opened is the page of that idea — its card and its
 //: lines on the chart
@@ -1712,10 +1716,25 @@ function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.datase
 //: then what Hyperliquid holds, never an older state. ITS END WAITS FOR A VIEW DRAWN (Codex adversarial review of
 //: 757451ef: the end's read outnumbered by the minute's, or failed, said « Cancelled » over the order still drawn): the
 //: first view drawn after it — its own or a newer one —; a read failed meanwhile asked again
-var SIGNING=false,DRAWN=null;
+//: OR END_WAIT_MS AFTER IT, WHATEVER THE VIEW DOES (Testnet session of 2026-11-23, 08:14:32–08:16:33: the close relayed
+//: « Closed », every read of the page at Hyperliquid failed, « Closing… » on its button for two minutes): its outcome is
+//: the relay's answer, said then; what the gesture changed — the block, its Position and Orders, the title's word — no
+//: longer shown as it stood before it: in the page's loading blur (`oi-view`, its first state) until a view is drawn,
+//: its views asked again meanwhile
+var SIGNING=false,DRAWN=null,END_WAIT_MS=4000,STALE=false;
 window.oiSigned={start:function(){SIGNING=true;++gen;},
-  end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;view();});}};
-function drawn(){if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
+  end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;
+    setTimeout(function(){if(DRAWN!==ok)return;DRAWN=null;unknown(true);ok();},END_WAIT_MS);view();});}};
+function unknown(on){STALE=on;[].forEach.call(document.querySelectorAll('#oiprep,.bpanel[data-panel="Position"],'+
+    '.bpanel[data-panel="Orders"],.dh .name .pill'),function(e){e.classList.toggle("oi-view",on);
+    if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});}
+function drawn(){FAILS=0;if(STALE)unknown(false);if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
+//: A FAILED VIEW ASKED AGAIN LATER AND LATER (Testnet session of 2026-11-23: every 2 s while a gesture's end waited —
+//: 105 reads in 30 s against Hyperliquid's 429 on the browser's address): 2, 4, 8, 16, then every 30 s, never before
+//: Hyperliquid's own hold is over (`oiOwnRead`); the first view drawn starts again from 2 s
+var FAILS=0;
+function later_ms(){var ms=Math.min(2000*Math.pow(2,FAILS),30000);FAILS++;
+  return Math.max(ms,window.oiReadHold?window.oiReadHold():0);}
 //: ONE WAIT AT A TIME (Codex adversarial review of 43af1586: each refusal its own timer, live polling asking meanwhile):
 //: until the time the desk said, no trigger asks the view; one timer asks it then
 var WAIT=0,RETRY=null;
@@ -1749,7 +1768,7 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
     if(!r.ok)throw r.status;
     return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);live(j);drawn();
       if(one){filled();view();}}});})
-  .catch(function(){if(!FILLED||!IDEAS)again();else if(DRAWN&&my===gen)setTimeout(view,2000);});}
+  .catch(function(){if(!FILLED||!IDEAS)again();else if((DRAWN||STALE)&&my===gen)setTimeout(view,later_ms());});}
 function after(){if(later){later=false;view();}}
 //: A SIGNED POSITION OR ORDER FOLLOWED EVERY FEW SECONDS, ITS ACCOUNT READ BY THIS BROWSER (trading plan, lot L5; §4.3,
 //: `ui.LIVE_JS`): the banner drawn from the same reads; its stop triggered said once (UX-B1 20)
@@ -2326,7 +2345,11 @@ P.addEventListener("click",function(e){var t=e.target;if(!FILLED||NOBODY)return;
 //: A REAL TAP OUTSIDE CLOSES A MENU — never a click the chart's redraw makes itself (its unit's button)
 document.addEventListener("click",function(e){if(M&&e.isTrusted&&!M.contains(e.target))close();});
 //: THE PAGE READS ITSELF EACH MINUTE, IN PLACE (the lists' reload no longer reaches it)
-setInterval(function(){view();noStop();var el=document.getElementById("oichart");if(el&&el.oiFresh)el.oiFresh();},60000);
+//: ITS VIEW ONLY WHILE THE TAB IS SHOWN AND NOT ALREADY FOLLOWED EVERY 15 s (Testnet session of 2026-11-23: the same reads
+//: twice); a tab shown again reads at once
+setInterval(function(){if(document.visibilityState==="visible"&&!LIVE)view();
+  var el=document.getElementById("oichart");if(el&&el.oiFresh)el.oiFresh();},60000);
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&FILLED&&!NOBODY)view();});
 setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible")view();},10000);
 //: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
 //: candles read once at the page's opening, so that the menu opens on them
