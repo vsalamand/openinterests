@@ -1712,10 +1712,19 @@ function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.datase
 //: then what Hyperliquid holds, never an older state. ITS END WAITS FOR A VIEW DRAWN (Codex adversarial review of
 //: 757451ef: the end's read outnumbered by the minute's, or failed, said « Cancelled » over the order still drawn): the
 //: first view drawn after it — its own or a newer one —; a read failed meanwhile asked again
-var SIGNING=false,DRAWN=null;
+//: OR END_WAIT_MS AFTER IT, WHATEVER THE VIEW DOES (Testnet session of 2026-11-23, 08:14:32–08:16:33: the close relayed
+//: « Closed », every read of the page at Hyperliquid failed, « Closing… » on its button for two minutes): its outcome is
+//: the relay's answer, said then; what the gesture changed — the block, its Position and Orders, the title's word — no
+//: longer shown as it stood before it: in the page's loading blur (`oi-view`, its first state) until a view is drawn,
+//: its views asked again meanwhile
+var SIGNING=false,DRAWN=null,END_WAIT_MS=4000,STALE=false;
 window.oiSigned={start:function(){SIGNING=true;++gen;},
-  end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;view();});}};
-function drawn(){if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
+  end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;
+    setTimeout(function(){if(DRAWN!==ok)return;DRAWN=null;unknown(true);ok();},END_WAIT_MS);view();});}};
+function unknown(on){STALE=on;[].forEach.call(document.querySelectorAll('#oiprep,.bpanel[data-panel="Position"],'+
+    '.bpanel[data-panel="Orders"],.dh .name .pill'),function(e){e.classList.toggle("oi-view",on);
+    if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});}
+function drawn(){if(STALE)unknown(false);if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
 //: ONE WAIT AT A TIME (Codex adversarial review of 43af1586: each refusal its own timer, live polling asking meanwhile):
 //: until the time the desk said, no trigger asks the view; one timer asks it then
 var WAIT=0,RETRY=null;
@@ -1749,7 +1758,7 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
     if(!r.ok)throw r.status;
     return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);live(j);drawn();
       if(one){filled();view();}}});})
-  .catch(function(){if(!FILLED||!IDEAS)again();else if(DRAWN&&my===gen)setTimeout(view,2000);});}
+  .catch(function(){if(!FILLED||!IDEAS)again();else if((DRAWN||STALE)&&my===gen)setTimeout(view,2000);});}
 function after(){if(later){later=false;view();}}
 //: A SIGNED POSITION OR ORDER FOLLOWED EVERY FEW SECONDS, ITS ACCOUNT READ BY THIS BROWSER (trading plan, lot L5; §4.3,
 //: `ui.LIVE_JS`): the banner drawn from the same reads; its stop triggered said once (UX-B1 20)

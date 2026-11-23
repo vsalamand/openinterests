@@ -143,7 +143,8 @@ def test_cancel_order_says_cancelled_once_the_ticket_is_back(stack, browser):
 
 def test_the_end_is_said_only_once_a_view_read_after_it_is_drawn_never_on_a_failed_or_outnumbered_one(stack, browser):
     """Codex adversarial review of 757451ef: the end's own read failed, then outnumbered by a newer read — « Cancelled »
-    never said over the order still drawn; the wait kept until a view read after the end is drawn."""
+    never said over the order still drawn; the wait kept until a view read after the end is drawn, or END_WAIT_MS — then
+    said, the block in the page's loading blur until a view is drawn (Testnet session of 2026-11-23)."""
     p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
     p.click(GO)
@@ -164,7 +165,10 @@ def test_the_end_is_said_only_once_a_view_read_after_it_is_drawn_never_on_a_fail
     h.count = 0
     h.release(2)
     _toasted(p, "Cancelled")
-    assert p.evaluate(PLACE + "()")                             # the ticket drawn before it was said
+    #: SAID BY THE RELAY'S ANSWER WITHIN ITS BOUND (Testnet session of 2026-11-23: `oiSigned`'s END_WAIT_MS), NEVER OVER
+    #: THE ORDER STILL DRAWN: the ticket drawn by then, or the block in the page's loading blur until it is
+    assert p.evaluate(PLACE + "()") or p.evaluate("!!document.querySelector('#oiprep').closest('.oi-view')")
+    p.wait_for_function(PLACE + "()", timeout=10000)
 
 
 def test_a_press_whose_wallet_module_does_not_load_is_given_back_and_the_next_one_places(stack, browser):
@@ -411,3 +415,59 @@ def test_a_stop_triggered_in_part_is_said_once_its_account_read_by_the_page_a_la
     assert "Set stop" in p.inner_text("#oiprep [data-row=stop]")
     assert p.evaluate("window.__t.filter(t => t.indexOf('Stop triggered') >= 0).length") == 1
     assert [x for x in server if b in json.dumps(x)] == [] and any(b in json.dumps(x) for x in stack.browser_reads)
+
+
+#: THE POSITION SHOWN OPEN: the block of a position held, readable (not in the page's loading blur, `oi-view`)
+SHOWN_OPEN = ("(() => { const P = document.querySelector('#oiprep'); return !!P && P.dataset.kind === 'held' && "
+              "!P.closest('.oi-view'); })()")
+
+
+@pytest.mark.parametrize("how", ("429", "aborted"))
+def test_a_gesture_end_is_said_when_no_view_can_be_drawn(stack, browser, how):
+    """THE GESTURE'S OUTCOME IS THE RELAY'S ANSWER (Testnet session of 2026-11-23, 08:14:32–08:16:33: the close relayed
+    « Closed », then no view drawn for two minutes — every read of the page at Hyperliquid failing — and « Closing… » on
+    its button all that time): the page's reads at Hyperliquid refused from the Confirm on; within 5 s of the close at
+    Hyperliquid, « Closed » said, the button no longer « Closing… », the position no longer shown open."""
+    from tests.test_orders_enable_journey import INFO
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long")
+    p.click('#oiprep [data-go="close"]')
+    p.wait_for_selector(".wz .cl")
+    cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type"}
+    p.route(INFO, (lambda r: r.fulfill(status=429, headers=cors, body="")) if how == "429" else (lambda r: r.abort()))
+    p.click(".wz .cl")
+    for _ in range(300):
+        if not stack.hl.position:
+            break
+        p.wait_for_timeout(20)
+    assert not stack.hl.position
+    _toasted_within = ("[...document.querySelectorAll('.oitoast')].some(t => t.innerText.indexOf('Closed') >= 0) && "
+                       "!document.querySelector('#oiprep [aria-busy=true]') && !" + SHOWN_OPEN)
+    p.wait_for_function(_toasted_within, timeout=5000)
+    assert "Closing…" not in p.inner_text("#oiprep")
+
+
+def test_a_read_older_than_the_outcome_landing_after_it_never_shows_the_position_again(stack, browser):
+    """A VIEW ASKED BEFORE THE CLOSE, ANSWERED AFTER « Closed »: its answer — the position as it stood — is never drawn
+    over the outcome. The page's reads at Hyperliquid refused from the Confirm on; « Closed » said; the old view then
+    lands: the position still not shown open."""
+    from tests.test_orders_enable_journey import INFO
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long")
+    p.click('#oiprep [data-go="close"]')
+    p.wait_for_selector(".wz .cl")
+    old = Held(p, "**/api/asset/view*", count=1)
+    p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")     # asked before
+    old.wait(p)
+    cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type"}
+    p.route(INFO, lambda r: r.fulfill(status=429, headers=cors, body=""))
+    p.click(".wz .cl")
+    p.wait_for_function("[...document.querySelectorAll('.oitoast')].some(t => t.innerText.indexOf('Closed') >= 0) && !"
+                        + SHOWN_OPEN, timeout=8000)
+    old.release(0)                                              # the old read lands, the position as it stood
+    p.wait_for_timeout(1500)
+    assert not p.evaluate(SHOWN_OPEN)
