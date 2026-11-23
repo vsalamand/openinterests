@@ -162,8 +162,6 @@ function apply(){var none=!choice("long").length&&!choice("short").length&&!D.fo
     f.hidden=!off;f.querySelector("[data-n]").textContent=off;
     var b=c.querySelector("[data-f]");c.querySelector("[data-said]").textContent=said(side);b.classList.toggle("on",choice(side).length>0);
     var t=R.querySelector('.itabs [data-tab="'+side+'"] [data-n]');if(t)t.textContent=n;});
-  //: ITS PRICES NAMED ONLY OVER PRICES SHOWN
-  var nt=document.querySelector(".icap .inet");if(nt)nt.hidden=none;
   R.querySelector(".icols").hidden=none;R.querySelector(".itabs").hidden=none;R.querySelector('[data-state="none"]').hidden=!none;
   //: AN END, ITS STRATEGY MAYBE SWITCHED OFF SINCE (« Strategy off », Codex on fef4c809): the column's choice or the
   //: follows, never the strategies in service

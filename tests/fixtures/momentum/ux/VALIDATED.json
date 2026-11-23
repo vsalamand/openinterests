@@ -6,18 +6,18 @@
   "alert-rule-exit-no-stop": "c6d7d3a86c28e66bde48b2b12bd5aa90d412156c1c9f9fc5c1453ba4a386b0e7",
   "alert-rule-exit-stop-resting": "13798080eebd4eeae044736aaf7df6ea427086a3e61fb7be5d3dcedd13b3b182",
   "btc-card-order-possible": "3df665860f75615f3cd359c04450684f9817d6648bf781f16a628b3629145eb7",
-  "btc-card-orders-off": "d5d25a4f0d15bd8229c0a4acc9394f1cd165df517e1d05677eb903e31f276ce1",
+  "btc-card-orders-off": "6a8884e755dbc7d4bf257f1127e0be68baf55f492aba5b63989fcce3ce8d0606",
   "btc-confirmation": "23afd8f513b109755b6b61eb95968bca2d61424cdd4ffe585310fd53b7573863",
   "btc-list-orders-on": "866428f383458b4cefb13005caa9d5c1118aec7f168310cd19495ea7af4c356f",
   "card-above-max-price": "9bc038114c61d65112cb92130c48f595ccffba26e316922e43258923d334361a",
   "card-contract-busy": "4c30ff8dea16542bf21f27e8b65fe508f3403103f510f53b13dfde966919525e",
   "card-no-price": "19537ee005ec2e1973c02a12625123b7ca5bcc557cc99f8befc419a6f6f7c605",
   "card-order-possible": "1a90daf096525ef92f418e6cd39336f5f826d6eb455e72606a6a280e893225a3",
-  "card-orders-off": "d248fb816a14ab631dffef5c8b92a21d630dea94c43fe53f5f5fe79eaeb6677c",
+  "card-orders-off": "2dce8df06003b8bc5c4b97409200830b02dba295cd535a305782b31e161175bb",
   "card-plan-closed": "1494ec89defb7bf45653e7a9dbcb3739372cf3c3db48a56d19e55704ea467495",
   "card-plan-withdrawn": "87e4f9c8ed4d669f0ac0a9bdd9c6706d400bcc3608c1073e92ae9a7869a972fe",
   "card-replaced": "ae1d3ba031b8e43e66727087d2721b5f11594bb776641655def3eb2685b00f1a",
-  "card-testnet-refuses": "ef9f363e4a585f4ff41cead5ac77177600b88b7ebb04e4ac406c872020e926f8",
+  "card-testnet-refuses": "cfafe52b76ef88ab88441fceb39b1de214fde2e919d4dd74aebd4b530f666669",
   "confirmation": "e0c872eaa3b75a29e0b093b2b226187dcff7008efc97d882148f45359ea7d85e",
   "cycle-closed": "b45ecb0d12fa7fa327450eb38ce1d29d0a38ac7b8c91acb26f04f1480c0c8033",
   "cycle-filled": "dee096693801006b2b388af29cbaffcce928c9066637fbfae934eb3e5e8d4ec6",
@@ -120,5 +120,18 @@
   "from": "Vincent's decisions of 2026-11-13, PR #1298: a simple strategy in three parts — Conditions grouped by Data's families, Trigger, Plan — on the Builder, the fiche and the idea card; the Builder's Check (Conditions → Trigger at any time, the ideas really produced by the rules in service); Telegram's close message with History's net and R, the funding apart",
   "head": "c834429e",
   "status": "validated by Vincent, 2026-11-13"
+ },
+ "no-mainnet-label": {
+  "at": "2026-11-23",
+  "by": "Vincent",
+  "words": "« Ok pour les écrans sans mainnet. »",
+  "pages": [
+   "btc-card-orders-off",
+   "card-orders-off",
+   "card-testnet-refuses"
+  ],
+  "from": "fix/no-mainnet-label, page Séance du 23 novembre (claude.ai/artifact/V3huaCfkW5tzwCwntjjGPc), reviews 63-sans-mainnet",
+  "head": "759afcae",
+  "status": "validated by Vincent, 2026-11-23"
  }
 }
