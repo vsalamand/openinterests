@@ -1,0 +1,563 @@
+"""THE ENTRIES' LINE IN THREE BOUNDED COMPARTMENTS — framing 67 (« Recommandation », « États », « Bilan chiffré »,
+« Preuves ciblées »); Vincent, 2026-11-23: build and deliver it on Testnet within the mandate.
+
+Measured on Testnet on 2026-11-23 (198032b3): at 14:06 the first entry refused for its price after its protections, its
+second press « Busy 36 s »; at 17:05 the Markets pass 294, the pages 130, the strategy editor 82 (a ticket's proposed
+prices, counted in no share) — 506 under the entries' line of 800 —, the ticket « market » without its prices for 20 s,
+the entry's R0 509 « Busy 27 s ». The line was promised several times: the pass 300, the pages 150, the capture, the
+editor, the follow and the engine in no share, and an entry's whole reservation — 1 121 at worst on Testnet, 942 on
+Mainnet. Now, under the line: the pages PAGES (a ticket, its corrections, its proposed prices; the visitors and the warm
+prices together within PAGES - VIEW_ROOM = 40), the background one ceiling (Mainnet 250; Testnet 200 at rest, 72 while a
+signed asset page is open), and an entry's whole reservation at its press — their sum at most the line. The exits'
+reserve (400), the minute (1 200), the line (800), R0, the press's 12 s and every check unchanged.
+
+Each on BOTH paths: Testnet's discovery (R0 509, a builder's market 578) and Mainnet's exact one (330)."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from openinterests.market import candles as cd
+from openinterests.orders import budget as B
+from openinterests.orders import relay as RL
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+LINE = B.MINUTE - B.RESERVE
+NETS = ("testnet", "mainnet")
+#: EACH NETWORK'S PATH: Testnet's 287 builders' dexes found by the account's fills (R0_DISCOVERY), Mainnet's 11 read one
+#: by one (R0_EXACT)
+PATH = {"testnet": "testnet", "mainnet": "exact"}
+#: THE BACKGROUND'S READERS AND THE WEIGHT OF ONE OF THEIR READS (a candle series: 20 and one per 60 candles)
+READERS = {"markets-facts": 21, "capture": 20, "strategy-editor": 22, "follow": 20, "strategies": 20}
+ACCOUNT_READS = ("userAbstraction", "spotClearinghouseState", "clearinghouseState")
+
+
+def _signed_scene(tmp_path, monkeypatch, path, market, net="testnet"):
+    """The signed asset page of account B over the trading double, its desk's reads in the machine's budget as `serve`
+    wires them, on Testnet's discovery path (R0 509) or the exact one (330); `market` Hyperliquid's own (AVAX) or a
+    builder's (`scpe:SHAU`). (From #1505's tests, superseded.)"""
+    from tests.test_orders_desk import _enabled, _signed_in
+    from tests.test_orders_hip3 import COIN, DEXES, Builder
+    monkeypatch.setenv("OI_NETWORK", net)
+    if market == "builder":
+        from openinterests.app.web_decide import Desk, Sessions
+        from openinterests.market import capture
+        from tests.manual_scene import Manual
+        s = Manual(tmp_path, mark="10.5", coin=COIN)
+        s.tn.book.max_leverage[COIN] = 3
+        capture.append(s.root, {"t_ms": s.now_ms() - 60_000, "ctx": {COIN: ["2000000", "10.5", "10.5", "-0.00001",
+                                                                          "5e7"]}, "prev_day": {COIN: "10"}})
+        s.desk = Desk(s.tn.sc.service, Sessions(s.root / "sessions.json", clock=lambda: s.tn.sc.t))
+        _signed_in(s, monkeypatch)
+        s.hl = s.desk.trading.hl = Builder()
+        s.hl.withdrawable, s.hl.main = "1000.0", "0.0"
+        s.hl.testnet_dexes = path == "testnet"
+        #: THE ACCOUNT HAS TRADED IT: its funding names its dex — found by the discovery, read at the press and its two
+        #: checks (Testnet's 575: R0 509 + 3 × 22)
+        s.hl.funded = [{"time": int(s.tn.sc.t * 1000) - 60_000, "hash": "0x" + "0" * 64, "delta": {
+            "type": "funding", "coin": COIN, "usdc": "-0.01", "szi": "0", "fundingRate": "0.0001"}}]
+        s.coin, listed = COIN, DEXES
+    else:
+        from tests.test_asset_page import scene
+        s = _signed_in(scene(tmp_path), monkeypatch)
+        s.coin, listed = "AVAX", [None]
+        if path == "testnet":                                   # Testnet's 287 builders' dexes: found by the fills
+            info = s.hl.info
+
+            def testnet(body):
+                if body["type"] == "perpDexs":
+                    return [None] + [{"name": f"t{i}"} for i in range(300)]
+                if body.get("dex"):
+                    return {"withdrawable": "0", "assetPositions": []} if body["type"] == "clearinghouseState" else []
+                return info(body)
+            s.hl.info = testnet
+    _enabled(s)
+    reader = s.desk.service._reader                             # the scene's Testnet double knows no `perpDexs`
+    s.desk.service._reader = s.desk.trading.budget.reader(
+        lambda body: list(listed) if body["type"] == "perpDexs" else reader(body))
+    s.desk.trading.budget.minute = B.MINUTE
+    s.waited = []
+    s.desk.trading.budget.sleep = lambda dt: (s.waited.append(dt), setattr(s.tn.sc, "t", s.tn.sc.t + dt))
+    s.net = net
+    return s
+
+
+def _clock(s):
+    return lambda: s.tn.sc.t
+
+
+def _spends(s) -> list:
+    path = s.root / "reads" / "window.json"
+    return [x for x in json.loads(path.read_text()) if x[0] > s.tn.sc.t - 60] if path.exists() else []
+
+
+def _spent(s, who=None) -> int:
+    return sum(x[1] for x in _spends(s) if who is None or (x[2] in who if isinstance(who, frozenset) else x[2] == who))
+
+
+def _open(s) -> None:
+    """A signed session's request on the asset's page, as the web service says it (`web_decide.PRESENT_ROUTES`)."""
+    s.desk.trading.budget.present()
+
+
+def _background_full(s) -> dict:
+    """Every background reader through its own pacer, as its process makes it (`pacer_for`, the pass with its ceiling
+    and its share), each in turn, until each waits."""
+    pacers = {who: cd.pacer_for(s.root, who, clock=_clock(s), **(
+        {"budget_per_min": 600, "share": cd.PASS_SHARE} if who == "markets-facts" else {})) for who in READERS}
+    going = True
+    while going:
+        going = False
+        for who, w in READERS.items():
+            going = pacers[who]._try(w) is None or going
+    return pacers
+
+
+def _visitors_full(s) -> None:
+    """The prices kept warm (`metaAndAssetCtxs`, 20 a read) and visitors' pages (2 a read) at their ceiling: both
+    `warming`, as the web service reads them (`web_decide._whose`)."""
+    pages = B.Budget(s.root, clock=_clock(s))
+    for w in (20, 2):
+        with B.background(), B.warming():
+            try:
+                while True:
+                    pages.spend(w)
+            except B.Yielded:
+                pass
+
+
+def _bounded(s) -> None:
+    """AT EVERY INSTANT: the pages within their share, the background within its ceiling (a signed asset page open),
+    the whole minute under the entries' line — the exits' reserve whole."""
+    pages, back = _spent(s, "pages"), _spent(s, cd.BACKGROUND)
+    assert pages <= B.PAGES and back <= cd.BACKGROUND_SHARE[s.net][1] and _spent(s) <= LINE, (pages, back, _spent(s))
+
+
+def _watched(s) -> list:
+    """Each read made at Hyperliquid, the compartments checked before it."""
+    made, info = [], s.hl.info
+
+    def read(body):
+        _bounded(s)
+        made.append(body)
+        return info(body)
+    s.hl.info = read
+    return made
+
+
+def _view(s):
+    """The page's view loop (`ui.oiOwnRead`): the reads the server names made by the browser at Hyperliquid, given
+    back."""
+    from tests.test_orders_desk import _as_b
+    reads = []
+    for _ in range(5):
+        with B.background():
+            out = _as_b(s, s.desk.shown_view, s.coin, reads=reads)
+        if "reads" not in out:
+            return out
+        reads = reads + [[b, s.hl.info(b)] for b in out["reads"]]
+    raise AssertionError("never drawn")
+
+
+def _prepare(s, changes) -> dict:
+    """A change of the ticket, as its page sends it: a page's reads (`PAGE_ROUTES`)."""
+    from tests.test_orders_desk import _as_b
+    with B.background():
+        return _as_b(s, s.desk.prepare, s.coin, changes)
+
+
+def _cold_ticket(s) -> dict:
+    """THE REAL COLD TICKET, AS ITS PAGE MAKES IT: the page's first view — its account's own reads its browser's —,
+    then its ticket, quoted. Its answer, the ticket drawn."""
+    _view(s)
+    return _prepare(s, {"kind": "market", "stop": "10", "target": "12"} if s.coin == "AVAX"
+                    else {"kind": "market", "stop": "10", "target": "12"})
+
+
+def _usable(out) -> str:
+    """Its prices shown and its « Place order » usable: the quote it presses."""
+    assert out["ok"] and "reads" not in out and "wait" not in out, out
+    q = out["state"]["figures"]["quote"]
+    assert f'data-go="place" data-quote="{q["id"]}">Place order</button>' in out["panel"]
+    return q["id"]
+
+
+def _page(s):
+    from tests.test_signed_requote import _Page
+    page = _Page(s)
+    page.prepare = lambda quote: page.post(RL.PREPARE_PATH, {"coin": s.coin, "gesture": "enter", "quote": quote,
+                                                             "gid": page.gid})[1]
+    return page
+
+
+def _press(s, quote) -> dict:
+    """« Place order », its page's loop until the gesture ends — each answer kept."""
+    page, answers = _page(s), []
+    asked = page.prepare
+    page.prepare = lambda q: answers.append(asked(q)) or answers[-1]
+    out = page.until(quote)
+    return out, answers
+
+
+def _reserved(s, monkeypatch) -> list:
+    """AN ENTRY'S WHOLE COST, AS ITS PRESS HOLDS IT IN THE MINUTE: its compartment (`orders`, its reservation and what
+    it drew) after its reservation and after its top-up (`Budget.reservation`, `Budget.top_up`) — R0, then what its
+    reads priced beyond what it had left."""
+    got, reservation, top_up = [], B.Budget.reservation, B.Budget.top_up
+
+    def reserved(self, w, rid=None):
+        out = reservation(self, w, rid)
+        got.append(_spent(s, "orders"))
+        return out
+
+    def topped(self, rid, w):
+        top_up(self, rid, w)
+        got.append(_spent(s, "orders"))
+    monkeypatch.setattr(B.Budget, "reservation", reserved)
+    monkeypatch.setattr(B.Budget, "top_up", topped)
+    return got
+
+
+# -- 1. the addition ---------------------------------------------------------------------------------------------------
+
+def test_the_line_and_the_background_said_by_the_readers_are_the_budget_s():
+    """The background's readers import nothing of the signed trading: the line they keep is the budget's."""
+    assert cd.ENTRIES_LINE == LINE and B.PAGES == cd.PAGES_SHARE and B.PASS == cd.PASS_SHARE
+    assert B.BACKGROUND_SHARE is cd.BACKGROUND_SHARE
+    assert {"markets-facts", "capture", "strategy-editor", "follow", "strategies"} <= cd.BACKGROUND
+    assert "pages" not in cd.BACKGROUND and "orders" not in cd.BACKGROUND
+
+
+#: WHAT A PRESS HOLDS AT MOST, BY NETWORK AND MARKET (`relay.R0_*`; on a builder's market of Testnet its top-up adds its
+#: dex's state and orders at its press and its two checks: 578 measured here, the framing's 575 « 509 + 3 × 22 » and the
+#: 3 its answers' rows add)
+ENTRY = {("testnet", "own"): 509, ("testnet", "builder"): 578, ("mainnet", "own"): 330, ("mainnet", "builder"): 330}
+#: A COLD TICKET'S READS, BY NETWORK AND MARKET (framing 67, cause 3: 86, 106, 146)
+TICKET = {("testnet", "own"): 86, ("testnet", "builder"): 146, ("mainnet", "own"): 86, ("mainnet", "builder"): 106}
+
+
+@pytest.mark.parametrize("market", ("own", "builder"))
+@pytest.mark.parametrize("net", NETS)
+def test_the_addition_closes_under_the_line_entry_read_on_a_real_press_view_room_on_the_real_preparation(
+        tmp_path, monkeypatch, sdk_types, net, market):
+    """PAGES + BACKGROUND(network, a signed asset page open) + ENTRY(network) ≤ the entries' line: ENTRY what a real
+    press reserves and tops up to, on Hyperliquid's own market and a builder's (Testnet's 575 the dearer); VIEW_ROOM at
+    least the cold ticket on Hyperliquid's own market, read on the real preparation (86), and a builder's on Mainnet
+    (106). Falls if a constant moves."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
+    before = _spent(s)
+    quote = _usable(_cold_ticket(s))
+    ticket = _spent(s) - before
+    got = _reserved(s, monkeypatch)
+    out, _answers = _press(s, quote)
+    assert out == {"done": True, "say": None} and s.hl.position, out
+    assert (max(got), ticket) == (ENTRY[net, market], TICKET[net, market])
+    assert B.PAGES + cd.BACKGROUND_SHARE[net][1] + max(got) <= LINE
+    #: THE COLD TICKET ON THE REAL PREPARATION: Hyperliquid's own market within the signed sessions' room on both
+    #: networks, a builder's too on Mainnet — Testnet's (146) drawn in two answers beside the visitors' 40
+    if market == "own" or net == "mainnet":
+        assert B.VIEW_ROOM >= ticket
+    assert B.PAGES - B.VIEW_ROOM == 40
+
+
+# -- 2. the whole journey ----------------------------------------------------------------------------------------------
+
+def _journey(s) -> dict:
+    """The first entry's whole journey, the background and the visitors at their ceilings: its cold ticket drawn with
+    its prices and its button at the first answer; its stop, its Target, then a correction, each apart; its press
+    admitted at once and placed — the compartments checked before every read."""
+    _open(s)                                                # its asset page asked by its signed session
+    _background_full(s)
+    _visitors_full(s)
+    _bounded(s)
+    assert _spent(s, cd.BACKGROUND) > cd.BACKGROUND_SHARE[s.net][1] - max(READERS.values())    # at its ceiling
+    assert _spent(s, "pages") > B.PAGES - B.VIEW_ROOM - 20                                      # theirs too
+    made = _watched(s)
+    _usable(_cold_ticket(s))
+    for change in ({"stop": "9.9"}, {"target": "12.5"}, {"stop": "9.8"}):
+        quote = _usable(_prepare(s, change))
+    before, raised = _spent(s), []
+    budget = s.desk.trading.budget
+    spend = budget.spend
+
+    def watched(w, **k):
+        try:
+            return spend(w, **k)
+        except B.Busy as exc:
+            raised.append(str(exc))
+            raise
+    budget.spend = watched
+    out, answers = _press(s, quote)
+    assert out == {"done": True, "say": None}, out
+    assert s.waited == [] and raised == [] and not any(a.get("wait") for a in answers), (s.waited, raised, answers)
+    assert s.hl.position > 0
+    #: WHAT IT DID NOT USE GIVEN BACK: no reservation left in the minute, what it spent less than what it reserved
+    assert not [x for x in _spends(s) if len(x) > 3 and x[3] not in (cd.OVER,)]
+    r0 = RL.R0_EXACT if s.net == "mainnet" else RL.R0_DISCOVERY
+    assert 0 < _spent(s) - before < r0
+    _bounded(s)
+    return {"made": made, "end": s.tn.sc.t}
+
+
+@pytest.mark.parametrize("net", NETS)
+def test_the_first_entry_s_journey_with_the_background_and_the_visitors_at_their_ceilings(tmp_path, monkeypatch,
+                                                                                         sdk_types, net):
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
+    _journey(s)
+
+
+# -- 3. the background goes on by itself -------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("net", NETS)
+def test_the_background_deferred_goes_on_by_itself_after_the_entry(tmp_path, monkeypatch, sdk_types, net):
+    """Deferred, never lost: after the entry the pass reads again (on Testnet at its lower level while the page is
+    open, at its own again PRESENT_S after the last signed request), a real warm job of `metaAndAssetCtxs` reads again,
+    a request of the editor is served."""
+    import threading
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
+    _journey(s)
+    passing = cd.pacer_for(s.root, "markets-facts", clock=_clock(s), budget_per_min=600, share=cd.PASS_SHARE)
+    editor = cd.pacer_for(s.root, "strategy-editor", clock=_clock(s))
+    assert passing._try(21) is not None                     # at its ceiling: it waits, nothing lost
+    s.tn.sc.t += 61                                         # the minute's reads left it
+    assert editor._try(22) is None                          # the editor's request served
+    n = 1
+    while passing._try(21) is None:
+        n += 1
+    rest, opened = cd.BACKGROUND_SHARE[net]
+    assert opened - 42 < _spent(s, cd.BACKGROUND) <= opened
+    #: THE PAGE CLOSED — no signed request for PRESENT_S —: the background back to its level at rest
+    s.tn.sc.t += cd.PRESENT_S
+    while passing._try(21) is None:
+        n += 1
+    assert rest - 21 < _spent(s, cd.BACKGROUND) <= rest and n > 2
+    #: THE PRICES KEPT WARM, A REAL WARM JOB: read again
+    svc = s.desk.service
+    svc.warm_lock = threading.Lock()
+    read, reader = [], svc._reader
+
+    def made(body):
+        got = reader(body)
+        read.append(body["type"])
+        return got
+    svc._reader = made
+    svc.warm_job()()
+    assert read == ["metaAndAssetCtxs"]
+
+
+# -- 4. the visitors ----------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("net", NETS)
+def test_two_hundred_visitors_read_forty_the_signed_ticket_and_the_entry_still_pass(tmp_path, monkeypatch, sdk_types,
+                                                                                   net):
+    """200 visitors' requests in the minute — their pages' reads (2) and the prices kept warm (20), `warming` as the web
+    service reads them —: at most PAGES - VIEW_ROOM = 40 read, the presence never written; then a signed cold ticket
+    drawn at its first answer and its entry admitted at once."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
+    pages, read = B.Budget(s.root, clock=_clock(s)), 0
+    for i in range(200):
+        with B.background(), B.warming():
+            try:
+                pages.spend(20 if i % 2 else 2)
+                read += 20 if i % 2 else 2
+            except B.Yielded:
+                pass
+        s.tn.sc.t += 0.25
+    assert read == _spent(s, "pages") <= B.PAGES - B.VIEW_ROOM
+    assert not (s.root / "reads" / cd.PRESENT).exists()
+    _open(s)
+    quote = _usable(_cold_ticket(s))
+    out, answers = _press(s, quote)
+    assert out == {"done": True, "say": None} and s.waited == [] and not any(a.get("wait") for a in answers)
+
+
+# -- 5. the corrections ------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("net", NETS)
+def test_ten_corrections_in_a_minute_read_the_account_once(tmp_path, monkeypatch, sdk_types, net):
+    """Ten preparations of an account in a minute: its free margin, read by the server for the ticket drawn after a
+    change when its page had not given it, kept GIVEN_MS as its page's reads are — at most 24 of its account's reads
+    in the minute (24 each before)."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
+    _usable(_cold_ticket(s))
+    made = _watched(s)
+    for i in range(10):
+        _usable(_prepare(s, {"stop": f"9.{9 - i}"}))
+        s.tn.sc.t += 5
+    account = [b for b in made if b["type"] in ACCOUNT_READS]
+    assert sum(B.weight(b) for b in account) <= 24, account
+
+
+def test_a_ticket_s_free_margin_read_by_the_server_is_kept_as_its_page_s_reads(tmp_path, monkeypatch, sdk_types):
+    """The free margin the server read for the cold ticket (its page never gave it: `Trading.shown`'s `fill`), kept as
+    its page's reads are (`Trading.given`, a display): the next change reads none of it."""
+    s = _signed_scene(tmp_path, monkeypatch, "testnet", "own")
+    _usable(_cold_ticket(s))
+    from tests.test_orders_desk import B as ACCOUNT
+    kept = s.desk.trading.given(ACCOUNT)
+    assert {json.loads(k)["type"] for k in kept} >= set(ACCOUNT_READS)
+    made = _watched(s)
+    _usable(_prepare(s, {"stop": "9.9"}))
+    assert not [b for b in made if b["type"] in ACCOUNT_READS]
+
+
+@pytest.mark.parametrize("net", NETS)
+def test_a_ticket_changed_past_its_page_s_minute_is_drawn_by_its_view_never_frozen(tmp_path, monkeypatch, sdk_types,
+                                                                                   net):
+    """Its page's reads older than GIVEN_MS (a ticket left a minute, then changed): the ticket drawn after the change
+    would read its account's whole view at once — past the pages' share (187 on Testnet's path) —, not read
+    (`Yielded`, the web service's answer the wait, `web_decide`): the change kept; the page's view, asked then, draws
+    it from its browser's reads, its button usable."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
+    _usable(_cold_ticket(s))
+    s.tn.sc.t += RL.GIVEN_MS / 1000 + 1
+    try:
+        out = _prepare(s, {"stop": "9.8"})              # Mainnet's path: drawn at once
+        assert net == "mainnet"
+    except B.Yielded:
+        assert net == "testnet"
+        out = _view(s)
+    assert _usable(dict(out, ok=True)) and "9.8" in out["panel"]
+
+
+def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monkeypatch):
+    """The proposed prices (`manual_assist.assisted`, served by the strategy editor's process): its three candle
+    series — 26 + 34 + 22 on the 1h unit — written under « pages », in the pages' share; that share full, they wait
+    (deferred, never an error) — never under « strategy-editor », the background's."""
+    import importlib.util
+    from pathlib import Path
+    from openinterests.ideas.strategies import manual_assist
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    spec = importlib.util.spec_from_file_location(
+        "strategy_editor", Path(__file__).parents[1] / "scripts" / "machine" / "strategy_editor.py")
+    editor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(editor)
+    now = [1_800_000_000.0]
+    waits = []
+    pacer = editor.assisted_pacer(tmp_path, clock=lambda: now[0], sleep=lambda dt: (waits.append(dt),
+                                                                                     now.__setitem__(0, now[0] + dt)))
+    assert (pacer.who, pacer.share, pacer.budget) == ("pages", B.PAGES, LINE)
+
+    def post(body):
+        if body["type"] == "metaAndAssetCtxs":
+            return [{"universe": [{"name": "AVAX", "szDecimals": 2}]}, [{"midPx": "10", "markPx": "10"}]]
+        return []
+    run = manual_assist.assisted(tmp_path, post=post, clock=lambda: now[0], pacer=pacer)
+    run({"coin": "AVAX", "unit": "1h"})
+    rows = json.loads((tmp_path / "reads" / "window.json").read_text())
+    assert sorted(x[1] for x in rows) == [22, 26, 34] and {x[2] for x in rows} == {"pages"} and waits == []
+    #: THE PAGES' SHARE FULL: they wait for it, then read
+    cd.SharedPacer(tmp_path / "reads", "pages", clock=lambda: now[0]).take(B.PAGES - 82, 1 << 62, shared=False)
+    run({"coin": "AVAX", "unit": "4h"})
+    assert waits and sum(x[1] for x in json.loads((tmp_path / "reads" / "window.json").read_text())
+                         if x[0] > now[0] - 60 and x[2] == "pages") <= B.PAGES
+
+
+# -- the background's ceiling and the presence ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("who", sorted(READERS))
+@pytest.mark.parametrize("net", NETS)
+def test_each_background_reader_waits_at_the_one_ceiling(tmp_path, monkeypatch, net, who):
+    """The pass, the capture, the editor, the follow, the engine: their reads together within the background's ceiling
+    — each one alone stops there, whatever the others read; past it, it waits (deferred) and reads again once its
+    spends leave the minute."""
+    monkeypatch.setenv("OI_NETWORK", net)
+    now = [1_800_000_000.0]
+    others = [x for x in READERS if x != who][0]
+    cd.pacer_for(tmp_path, others, clock=lambda: now[0]).take(100, 1 << 62)
+    p = cd.pacer_for(tmp_path, who, clock=lambda: now[0])
+    n = 0
+    while p._try(10) is None:
+        n += 1
+    assert 100 + 10 * n == cd.BACKGROUND_SHARE[net][0]
+    now[0] += 61
+    assert p._try(10) is None
+
+
+def test_a_read_alone_heavier_than_the_ceiling_passes_an_empty_background_minute(tmp_path, monkeypatch):
+    """Never a reader waiting forever: a candle series of 5 000 (104) alone in the background's minute passes."""
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    now = [1_800_000_000.0]
+    cd.touch_present(tmp_path / "reads", now[0])
+    p = cd.pacer_for(tmp_path, "markets-facts", clock=lambda: now[0], budget_per_min=600, share=cd.PASS_SHARE)
+    assert p._try(104) is None and p._try(2) is not None
+
+
+@pytest.mark.parametrize("net,rest,opened", (("testnet", 200, 72), ("mainnet", 250, 250)))
+def test_the_ceiling_by_network_and_presence(tmp_path, monkeypatch, net, rest, opened):
+    """Testnet's two levels by the presence of a signed asset page — open while touched within PRESENT_S, never
+    written closed, there and unreadable open (the careful sense) —; Mainnet's one level, no file read; a network
+    unread, the lowest."""
+    folder, now = tmp_path / "reads", 1_800_000_000.0
+    assert cd.background_share(folder, now, net) == rest                    # never written: closed
+    cd.touch_present(folder, now)
+    assert cd.background_share(folder, now + cd.PRESENT_S - 1, net) == opened
+    assert cd.background_share(folder, now + cd.PRESENT_S + 1, net) == rest
+    (folder / cd.PRESENT).write_text("not an instant")
+    assert cd.background_share(folder, now, net) == opened                  # unreadable: open
+    (folder / cd.PRESENT).write_bytes(b"\xff\xfe")
+    assert cd.background_share(folder, now, net) == opened
+    (folder / cd.PRESENT).write_text("nan")
+    assert cd.background_share(folder, now, net) == opened
+    monkeypatch.delenv("OI_NETWORK", raising=False)
+    assert cd.background_share(folder, now) == 72
+
+
+def test_the_presence_is_written_at_most_every_ten_seconds(tmp_path):
+    folder, now = tmp_path / "reads", 1_800_000_000.0
+    cd.touch_present(folder, now)
+    cd.touch_present(folder, now + cd.PRESENT_EVERY_S - 1)
+    assert float((folder / cd.PRESENT).read_text()) == now
+    cd.touch_present(folder, now + cd.PRESENT_EVERY_S)
+    assert float((folder / cd.PRESENT).read_text()) == now + cd.PRESENT_EVERY_S
+
+
+# -- 7. the bounds said ------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("net", NETS)
+def test_a_second_entry_in_the_minute_waits_then_says_busy_nothing_read_nothing_placed(tmp_path, monkeypatch, sdk_types,
+                                                                                       net):
+    """Outside the envelope, said: the minute as a first entry left it — its reads (≈ 327 on Testnet, 273 on Mainnet),
+    the pages and the background at their ceilings —, a second press waits PRESS_WAIT_S at most, then « Busy — try
+    again in N s »: nothing read, nothing placed."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
+    _open(s)
+    quote = _usable(_cold_ticket(s))
+    _background_full(s)
+    _visitors_full(s)
+    cd.SharedPacer(s.root / "reads", "orders", clock=_clock(s)).take(327 if net == "testnet" else 273, 1 << 62)
+    made = _watched(s)
+    out, _answers = _press(s, quote)
+    assert out.get("say", "").startswith("Busy — try again in"), out
+    assert sum(s.waited) <= B.PRESS_WAIT_S and not s.hl.position
+    assert made == [] and s.hl.sent == []                   # nothing read, nothing sent
+
+
+@pytest.mark.parametrize("after,admitted,waits", ((0, False, False), (10, True, True), (30, True, False)))
+def test_testnet_a_press_seconds_after_the_page_opened_the_background_at_rest_before(tmp_path, monkeypatch, sdk_types,
+                                                                                    after, admitted, waits):
+    """Testnet, the background at rest having read its 200 evenly over the minute, the page opened at T0 (its pages'
+    150 spent then): what the background read leaves the minute as it goes, nothing new read meanwhile (its lower
+    level). An entry pressed at T0 + 0 s says « Busy » (509 do not fit within its 12 s), at T0 + 10 s it is admitted
+    after a few seconds' wait, at T0 + 30 s at once — the delay the framing computed (~6 s on Hyperliquid's own
+    market)."""
+    s = _signed_scene(tmp_path, monkeypatch, "testnet", "own")
+    quote = _usable(_cold_ticket(s))
+    s.tn.sc.t += 61                                         # the ticket's reads gone: the minute as the scene sets it
+    t0 = s.tn.sc.t
+    (s.root / "reads" / "window.json").unlink()
+    facts = cd.SharedPacer(s.root / "reads", "markets-facts", clock=_clock(s))
+    for k in range(10):
+        facts.take(20, 1 << 62, at=t0 - 57 + 6 * k)
+    _open(s)
+    cd.SharedPacer(s.root / "reads", "pages", clock=_clock(s)).take(B.PAGES, 1 << 62, shared=False)
+    s.tn.sc.t += after
+    passing = cd.pacer_for(s.root, "markets-facts", clock=_clock(s), budget_per_min=600, share=cd.PASS_SHARE)
+    assert passing._try(21) is not None                     # the lower level: the background reads nothing new
+    out, _answers = _press(s, quote)
+    if admitted:
+        assert out == {"done": True, "say": None} and s.hl.position > 0, out
+        assert bool(s.waited) is waits and sum(s.waited) <= B.PRESS_WAIT_S, s.waited
+    else:
+        assert out.get("say", "").startswith("Busy — try again in") and not s.hl.position, out
