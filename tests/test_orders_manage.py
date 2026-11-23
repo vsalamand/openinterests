@@ -426,3 +426,34 @@ def test_modify_order_s_placement_whose_stop_was_modified_elsewhere_is_never_pla
     status, r = play(s, "modify", key="stop", price="9.9", gid=gid)
     assert (status, r["say"]) == (200, NOT_AGAIN + SQ.STOP_CHANGED), r
     assert s.hl_.resting == {} and own(s).opened("AVAX") is None
+
+
+@pytest.mark.parametrize("kind", ("limit", "market", "modify"))
+def test_a_stop_changed_between_the_entry_s_fetch_and_its_relay_is_undone_and_said(s, kind):
+    """CODEX ADVERSARIAL REVIEW OF 3e294f1f (high): the stop moved elsewhere after the entry step was given to sign,
+    before its relay — refused there (`STOP_CHANGED`), then decided past its expiry through the exits' « confirm
+    again » shortcut: ended said, its protections left resting. An entry's refusal goes through the entry's undo: no
+    protection of it left, « Stop changed - confirm again » (« Modify order »'s placement: « Cancelled — not placed
+    again · Stop changed - confirm again »)."""
+    gid, body = "e" * 32, {"quote": "q1"}
+    if kind == "market":
+        s.desk = Desk()
+    if kind == "modify":
+        placed(s)
+        gid, body = "d" * 32, {"key": "stop", "price": "9.9"}
+        s.pending_ = {gid: _handed_over(s, gid)}
+    gesture = "modify" if kind == "modify" else "enter"
+    for _ in range(6):
+        x = getattr(s, "pending_", {}).get(gid)
+        if x and x["step"] == "entry":
+            break
+        go(s, gesture, gid=gid, **body)
+    x = s.pending_.pop(gid)
+    assert x["step"] == "entry" and fetch(s, x["id"])[0] == 200
+    _stop_moved_elsewhere(s)
+    status, r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
+    assert status == 200 and not r.get("done"), r
+    status, r = play(s, gesture, gid=gid, **body)
+    say = (NOT_AGAIN if kind == "modify" else "") + SQ.STOP_CHANGED
+    assert (status, r) == (200, {"done": True, "say": say}), r
+    assert s.hl_.resting == {} and s.hl_.position == 0 and own(s).opened("AVAX") is None

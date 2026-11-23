@@ -1747,9 +1747,11 @@ class Trading:
         """`(the answer, the facts read or None)`: A STEP SENT DECIDED ON WHAT HYPERLIQUID HOLDS NOW — past its expiry, or
         once nothing of it can land any more (its order landed, `_landed_since`; its nonce spent by our noop, `_settle`):
         no late arrival can change it."""
-        if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] != "stop":
+        if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] not in ("stop", "entry"):
             #: REFUSED AT ITS RELAY ON WHAT THE PRESS CONFIRMED (`_confirmed`): never sent by us — the gesture ends,
-            #: said; never sent again on what is held now (O2)
+            #: said; never sent again on what is held now (O2). AN ENTRY'S NEVER (Codex adversarial review of 3e294f1f:
+            #: its stop changed between its fetch and its relay — ended there, its protections left resting): its undo
+            #: below, what it placed removed, its reason said
             return self._put(own, None, seq, seq["why"]), None
         with self._low(seq, back=True):
             f = self._facts(account, seq["coin"], urgent=True)
