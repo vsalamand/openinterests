@@ -49,6 +49,32 @@ PAGES, PASS = PAGES_SHARE, PASS_SHARE
 #: « State unreadable » five times and stayed blurred): the reads kept warm (`warming`) stop at PAGES - VIEW_ROOM, what a
 #: page waits for — its view, its ticket, its column — keeps this much at least. The share itself is unchanged
 VIEW_ROOM = 60
+#: ONE ENTRY'S ROOM, KEPT FROM THE BACKGROUND (framing 66, « Décision du 2026-11-23, 18h »: Testnet at 17:05 UTC, the
+#: Markets pass 294, the pages 130, the editor 82 — 506 under the line, the entry's R0 509: the first entry « Busy », its
+#: ticket without its prices). Vincent: « J'autorise la priorité du parcours d'entrée sur les tâches de fond, sans
+#: changement de la réserve des sorties, de la ligne des entrées ni des contrôles de sécurité. » A background reader — the
+#: Markets pass, the editor (`candles.BACKGROUND`), a page's prices kept warm (`warming`) — waits once its read would
+#: leave under the entries' line less than this: its path's R0 (`relay.R0_EXACT` on Mainnet's, `R0_DISCOVERY` on
+#: Testnet's — any network unread, the larger) and its ticket's reads (VIEW_ROOM). A ticket's own reads are never held
+#: back for it
+
+
+def entry_room() -> int:
+    """One entry's room under the entries' line: its path's R0 and its ticket's reads (VIEW_ROOM)."""
+    from openinterests.execution import network
+    from openinterests.orders import relay
+    try:
+        net = network.current()
+    except Exception:                                       # noqa: BLE001 — unread: the larger room
+        net = None
+    return (relay.R0_EXACT if net == network.MAINNET else relay.R0_DISCOVERY) + VIEW_ROOM
+
+
+def background_line() -> int:
+    """What the background may fill the minute to: the entries' line less one entry's room (`entry_room`)."""
+    return MINUTE - RESERVE - entry_room()
+
+
 LIGHT = frozenset(("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotClearinghouseState", "exchangeStatus"))
 PER_20 = frozenset(("recentTrades", "historicalOrders", "userFills", "userFillsByTime", "fundingHistory", "userFunding",
                     "nonUserFundingUpdates", "twapHistory", "userTwapSliceFills", "userTwapSliceFillsByTime"))
@@ -314,7 +340,12 @@ class Budget:
             return at
         if not urgent and _BACK.get():
             at = self.clock()
-            wait = (self.pages_warm if _WARM.get() else self.pages).take(w, self.minute - self.reserve, at=at)
+            #: KEPT WARM, A BACKGROUND READ: under the line less one entry's room (`background_line`), else deferred —
+            #: the page keeps what it showed; A PAGE'S OWN VIEW — ITS TICKET'S PRICES, WHAT MAKES ITS BUTTON USABLE —
+            #: within its share and the line, NEVER HELD BACK TO KEEP THAT ROOM (Vincent, 2026-11-23: « Ne bloque pas ces
+            #: lectures pour préserver une réservation qu'on ne pourrait ensuite jamais utiliser »)
+            wait = self.pages_warm.take(w, self.minute - self.reserve - entry_room(), at=at) if _WARM.get() else \
+                self.pages.take(w, self.minute - self.reserve, at=at)
             if wait is not None:
                 raise Yielded(wait)
             return at
