@@ -178,8 +178,11 @@ function recheck(){if(ENDING)return;mask();fetch("/api/account/me",{cache:"no-st
   .then(function(me){if(me.address!==SHOWN)return location.replace(location.href);if(!ENDING&&!FAILED&&!LK)unmask();})
   .catch(function(){});}
 //: ONLY THE PAGE ON TOP LISTENS (plan A5 §5, I7): a frame of ours (Strategies' sheet) is masked and reloaded with it
+//: RESTORED BY THE BROWSER ONLY (`isTrusted`; Testnet journey of 2026-11-23): the `pageshow` the page dispatches itself
+//: to read its parts again (`ui.SIGNED_JS`, `again`: 0, 2 and 6 s after « Enable trading ») restores nothing — it
+//: masked the whole page three times, the session unchanged
 function watch(address){if(SHOWN||window!==window.top)return;SHOWN=String(address||"").toLowerCase();if(!SHOWN)return;
-  if(CH)CH.onmessage=recheck;window.addEventListener("pageshow",function(e){if(e.persisted)recheck();});
+  if(CH)CH.onmessage=recheck;window.addEventListener("pageshow",function(e){if(e.persisted&&e.isTrusted)recheck();});
   //: THE WALLET RETAINED, LOOKED FOR EACH HALF SECOND AMONG THE ANNOUNCEMENTS; still gone after three: the session closed
   var tries=0;cfg();setTimeout(function look(){var id=kept(),c=W.getConnectors(cfg()).filter(function(x){return x.id===id;})[0];
     if(!c&&++tries<6)return setTimeout(look,500);
