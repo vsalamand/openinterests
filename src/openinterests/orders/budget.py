@@ -20,10 +20,15 @@ the editor already spend from (`candles.SharedPacer`, `<root>/reads/`). Three ki
 - ANYTHING ELSE: counted, never waited for, never refused.
 
 THE RESERVE AND THE SHARES (measured by `scripts/load/charge.py`'s `weights` scene, 2026-11-20, after this lot): a close
-costs 33, a stop moved 39, a « Place order » 255, a ticket changed on an open page 0 (its browser's reads). RESERVE = 400
-leaves the exits at least ten stops moved or twelve closes in any minute whatever else read; under the entries' line,
-the pages and the hourly pass each keep to their own share (PAGES, PASS), the entries keep the rest — one « Place
-order » a minute at least, three with nothing else reading."""
+costs 33, a stop moved 39. RESERVE = 400 leaves the exits at least ten stops moved or twelve closes in any minute whatever
+else read. UNDER THE ENTRIES' LINE, THREE BOUNDED COMPARTMENTS (framing 67, « Recommandation »: the line was promised
+several times — 1 121 at worst on Testnet, 942 on Mainnet — and the first entry « Busy » at 14:06 and 17:05 UTC on
+2026-11-23): the pages PAGES (a ticket, its corrections and its proposed prices among them), the background one common
+ceiling (`candles.BACKGROUND_SHARE`: the hourly pass, the capture, the editor, the follow, the engine), and an entry's
+whole reservation at its press (`relay.R0_*`, 578 on a builder's market of Testnet) — their sum at most the line by
+construction (`tests/test_entry_budget_compartments.py`): ONE « Place order » A MINUTE FOR THE WHOLE MACHINE, THE
+BACKGROUND READING — on Testnet once a signed asset page has been open long enough for the background's earlier reads to
+leave the minute. A second entry in the same minute waits PRESS_WAIT_S at most, then « Busy »."""
 from __future__ import annotations
 
 import contextlib
@@ -33,22 +38,27 @@ import threading
 import time
 from pathlib import Path
 
-from openinterests.market.candles import PAGES_SHARE, PASS_SHARE
+from openinterests.market.candles import BACKGROUND_SHARE, ENTRIES_LINE, PAGES_SHARE, PASS_SHARE  # noqa: F401 — said here
 
 #: HYPERLIQUID'S MINUTE FOR ONE ADDRESS, and its documented weights (« Rate limits and user limits », read 2026-11-20):
 #: these 2, `userRole` 60, every other info request 20; these add one per 20 items returned, candles one per 60; an
 #: action 1 + one per 40 orders
 MINUTE, RESERVE, EXIT_WAIT_S = 1200, 400, 10.0
-#: THE SHARES UNDER THE ENTRIES' LINE (MINUTE - RESERVE = 800), each its reader's own whatever the others leave: the pages
-#: (warm reads, views, tickets drawn) PAGES; the hourly pass PASS (`scripts/machine/markets_facts.py`, under its own
-#: ceiling of 600 for the whole machine too). What is left — 350 at least, less the capture's and the follow's few — is the
-#: entries' and the tickets' share, guaranteed: they are admitted while the minute stays under the line
+#: THE SHARES UNDER THE ENTRIES' LINE (MINUTE - RESERVE = 800, `candles.ENTRIES_LINE`), each its readers' own whatever
+#: the others leave: the pages (views, tickets drawn and changed, their proposed prices, warm reads) PAGES; the background
+#: (`candles.BACKGROUND`: the hourly pass — its own share PASS its most —, the capture, the editor, the follow, the engine)
+#: BACKGROUND_SHARE by network, at rest and while a signed asset page is open. What is left — 426 on Mainnet (an early
+#: reconfirmation's press, 96 at most, and its R0 330), 578 on Testnet with a signed asset page open — is an entry's whole
+#: reservation at its press (`relay.R0_*`), guaranteed
 PAGES, PASS = PAGES_SHARE, PASS_SHARE
-#: THE VIEWS' ROOM IN THE PAGES' SHARE (Testnet, 2026-11-20 21:23 UTC: one signed page kept its prices warm every 3 s —
-#: `metaAndAssetCtxs`, 20 a read — and spent the pages' whole share; its own account's view, its one read refused, said
-#: « State unreadable » five times and stayed blurred): the reads kept warm (`warming`) stop at PAGES - VIEW_ROOM, what a
-#: page waits for — its view, its ticket, its column — keeps this much at least. The share itself is unchanged
-VIEW_ROOM = 60
+#: THE SIGNED SESSIONS' ROOM IN THE PAGES' SHARE (Testnet, 2026-11-20 21:23 UTC: one signed page kept its prices warm every
+#: 3 s — `metaAndAssetCtxs`, 20 a read — and spent the pages' whole share; its own account's view, its one read refused,
+#: said « State unreadable » five times and stayed blurred): the reads kept warm AND A VISITOR'S PAGE (`warming`, the web
+#: service's requests without a session) stop together at PAGES - VIEW_ROOM = 40; a signed page's view, its ticket and its
+#: proposed prices keep this much at least. AT LEAST A COLD TICKET ON HYPERLIQUID'S OWN MARKET (framing 67: 86 read on
+#: Testnet, 106 on a builder's market of Mainnet — 60 before, so that a cold ticket was never drawn in one answer beside
+#: warm prices), proved on the real preparation (`tests/test_entry_budget_compartments.py`). The share itself is unchanged
+VIEW_ROOM = 110
 LIGHT = frozenset(("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotClearinghouseState", "exchangeStatus"))
 PER_20 = frozenset(("recentTrades", "historicalOrders", "userFills", "userFillsByTime", "fundingHistory", "userFunding",
                     "nonUserFundingUpdates", "twapHistory", "userTwapSliceFills", "userTwapSliceFillsByTime"))
@@ -132,9 +142,32 @@ class Busy(OSError):
 
 class Yielded(Busy):
     """A PAGE'S READ NOT MADE, THE MINUTE AT THE ENTRIES' LINE (`background`): what the page last showed is kept
-    (`keep_shown`) — never a read of the exits' reserve."""
+    (`keep_shown`) — never a read of the exits' reserve. Said to the request's `yields` cell, wherever it is caught."""
 
     keep_shown = True
+
+    def __init__(self, seconds: float):
+        super().__init__(seconds)
+        got = _YIELDS.get()
+        if got is not None:
+            got[0] = max(got[0], self.seconds)
+
+
+#: A REQUEST'S READS NOT MADE FOR WANT OF THE PAGES' SHARE (`yields`), even those a reader caught and drew around
+_YIELDS: "contextvars.ContextVar[list | None]" = contextvars.ContextVar("openinterests_read_yields", default=None)
+
+
+@contextlib.contextmanager
+def yields():
+    """THE LONGEST WAIT A PAGE'S READ WAS REFUSED WITHIN (`Yielded`), in its one cell — 0, none (framing 67, « États »: a
+    cold ticket's market read refused and drawn around, « could not be read », its button unusable until the next
+    change, nothing asked again)."""
+    got = [0]
+    token = _YIELDS.set(got)
+    try:
+        yield got
+    finally:
+        _YIELDS.reset(token)
 
 
 class RateLimited(Busy):
@@ -172,7 +205,8 @@ def background(on: bool = True):
 
 @contextlib.contextmanager
 def warming(on: bool = True):
-    """The reads within keep a page's prices warm (`Desk.warm`): a page's, and stopped VIEW_ROOM short of its share."""
+    """The reads within keep a page's prices warm (`Desk.warm`) or are a visitor's page's (no session): a page's, and
+    stopped VIEW_ROOM short of its share."""
     token = _WARM.set(on)
     try:
         yield
@@ -238,6 +272,12 @@ class Budget:
             from openinterests.market.candles import SharedPacer
             self._pacer = SharedPacer(self.folder, self.who, clock=self.clock, sleep=self.sleep)
         return self._pacer
+
+    def present(self) -> None:
+        """A SIGNED SESSION'S REQUEST ON AN ASSET'S PAGE (`candles.touch_present`): on Testnet the background reads at its
+        lower level while it is recent (`candles.BACKGROUND_SHARE`), so that an entry's whole reservation fits beside it."""
+        from openinterests.market.candles import touch_present
+        touch_present(self.folder, self.clock())
 
     def hot(self, seconds: float) -> None:
         """HYPERLIQUID ANSWERED 429 (the architecture review of 2026-11-20, G8: our minute and its own may differ): the

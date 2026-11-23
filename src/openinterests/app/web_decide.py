@@ -204,6 +204,12 @@ PART_PATH = "/api/account/part"
 #: A PAGE'S ROUTES, THE SERVER'S READS OUTSIDE ANY GESTURE (Vincent's objection to #1445, O1): within the pages' share of
 #: the minute (`orders.budget.background`), never the entries' nor the exits'
 PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, "/api/orders/nostop")
+#: A SIGNED ASSET PAGE OPEN (framing 67, « Recommandation » 2): a signed session's request on an asset's page, its view or
+#: its preparation says so (`budget.Budget.present`) — on Testnet the background then reads at its lower level, so that an
+#: entry's whole reservation fits beside it. A visitor's never
+PRESENT_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH)
+#: A PREPARATION NOT READ FOR WANT OF THE PAGES' SHARE: its page asks its view this many seconds later (`_pressed`)
+PREPARE_WAIT_S = 1
 #: EVERY PRESS ON A PLAN'S PAGE, AT /api/<press>
 PRESSES = (*GESTURES, AGAIN_GESTURE, *CLOSE_GESTURES, *MOVE_GESTURES, CANCEL_GESTURE, DISMISS_GESTURE, *ENTRY_GESTURES)
 
@@ -2464,11 +2470,26 @@ class Desk:
             self._per_account("requoted").pop(coin, None)
         if not isinstance(coin, str) or not coin or self._manual_live(coin) is not None:
             return {"ok": False, "say": "Nothing to prepare.", "state": self.asset(coin) if coin else {}}
+        from openinterests.orders import budget
+        #: THE SAVE'S OUTCOME AND ITS REVISION SAID APART FROM ITS DRAWING (Codex adversarial review of 72df03e2 against
+        #: framing 67: a change saved and its ticket not read answered « ok » with no revision — the page's next change,
+        #: on its former revision, refused « changed in another page », and that refusal, its drawing refused too,
+        #: answered « ok »): the page takes its next change's base from `rev`, drawn or not; a refusal stays one
         try:
             manual.save_draft(root, coin, changes if isinstance(changes, dict) else {}, now_ms=int(self.clock() * 1000))
         except manual.Refused as exc:
-            return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], **self._answer_view(coin)}
-        return {"ok": True, **self._answer_view(coin)}
+            said = {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "rev": manual.revision(root, coin)}
+            try:
+                return {**said, **self._answer_view(coin)}
+            except budget.Yielded:
+                return said
+        saved = {"ok": True, "rev": manual.revision(root, coin)}
+        try:
+            return {**saved, **self._answer_view(coin)}
+        except budget.Yielded as busy:
+            #: ITS TICKET NOT READ, THE PAGES' SHARE SPENT: its page asks its view (`PREPARE_WAIT_S`), which draws it
+            log.info("web prepare %s: %s", coin, busy)
+            return {**saved, "say": str(busy), "wait": PREPARE_WAIT_S}
 
     def leave(self, coin, base=None) -> dict:
         """AN ASSET'S NEW VISIT (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset »): its
@@ -4041,8 +4062,19 @@ def _handler(desk: Desk):
                     from . import ui
                     return self._html(refused, ui.connect_page() if refused == 401 else refused_page(refused, say))
                 return self._send(refused, {"say": say})
-            with account_files.serving(who):
+            with account_files.serving(who), self._whose(path, who):
                 return run()
+
+        @contextmanager
+        def _whose(self, path, who):
+            """A PAGE'S READS BY WHO ASKS (framing 67, « Recommandation » 2 and 3): a VISITOR'S (no session) with the reads
+            kept warm (`budget.warming`), VIEW_ROOM short of the pages' share — the signed sessions keep that room —; a
+            SIGNED SESSION'S on an asset's page says it is open (`PRESENT_ROUTES`)."""
+            from openinterests.orders import budget
+            if who is not None and path in PRESENT_ROUTES and getattr(desk, "trading", None) is not None:
+                desk.trading.budget.present()
+            with budget.warming() if who is None and path in PAGE_ROUTES else nullcontext():
+                yield
 
         def do_GET(self):
             with self._page():
@@ -4275,8 +4307,14 @@ def _handler(desk: Desk):
                             return self._send(200, _profiled(f"asset view {coin}",
                                                              lambda: desk.shown_view(coin, reads=reads, **kept)))
                         start = time.perf_counter()
-                        out = desk.shown_view(coin, reads=reads, held="held" in q, **kept)
+                        with budget.yields() as yielded:
+                            out = desk.shown_view(coin, reads=reads, held="held" in q, **kept)
                         clock.add("view", start)
+                        #: DRAWN AROUND A READ REFUSED FOR WANT OF THE PAGES' SHARE (framing 67, « États »: a cold
+                        #: ticket's market read, « could not be read », nothing asked again): the view as drawn, and the
+                        #: wait — its page asks it again then; a round naming its browser's reads goes on
+                        if yielded[0] and "reads" not in out:
+                            out = dict(out, wait=yielded[0])
                 log.info("asset view timing %s %s | laps %s", coin, clock.line(),
                          " ".join(f"{k}={v:.0f}" for k, v in lap.items()))
                 return self._send(200, out)
@@ -4357,10 +4395,19 @@ def _handler(desk: Desk):
                 #: A READ FAILED IS ANSWERED, NEVER A CONNECTION CLOSED WITHOUT ONE (the simulated load, 2026-11-20:
                 #: Hyperliquid's 429 escaped this handler) — said as an asset's view says it (`_view`)
                 try:
-                    with desk.lock():
-                        return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
-                except budget.Yielded:
-                    return self._send(200, {"ok": True})
+                    with desk.lock(), budget.yields() as yielded:
+                        out = desk.prepare(body.get("coin"), body.get("changes"))
+                    #: DRAWN AROUND A READ REFUSED FOR WANT OF THE PAGES' SHARE (framing 67, « États »: a cold ticket on a
+                    #: builder's market of Testnet without its quote, « could not be read », nothing asked again): the
+                    #: ticket as drawn, and the wait — its page asks its view again then
+                    #: (NOT READ AT ALL, `Desk.prepare` says its own wait, saved or not, with its revision)
+                    drawn = yielded[0] and out.get("ok") and "panel" in out
+                    return self._send(200, dict(out, wait=yielded[0]) if drawn else out)
+                except budget.Yielded as busy:
+                    #: REFUSED BEFORE ITS CHANGE WAS SAVED (`Desk.prepare` answers a refused drawing itself, with the
+                    #: revision saved): nothing saved — never « ok » (Codex adversarial review of 72df03e2)
+                    log.info("web prepare %s: %s", body.get("coin"), busy)
+                    return self._send(200, {"ok": False, "say": str(busy), "wait": PREPARE_WAIT_S})
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web prepare %s", body.get("coin"))
                     return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})

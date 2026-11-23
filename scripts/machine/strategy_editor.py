@@ -207,6 +207,11 @@ def matrix(root, *, clock=time.time, pacer=None, read=cd.read):
     return run
 
 
+def assisted_pacer(root, **kwargs):
+    """What a ticket's proposed prices spend from (`manual_assist.assisted`): the pages' share."""
+    return cd.pages_pacer(root, **kwargs)
+
+
 def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     a = argparse.ArgumentParser()
@@ -220,7 +225,10 @@ def main(argv=None) -> int:
     pacer = cd.pacer_for(root, "strategy-editor")
     from openinterests.ideas.strategies import manual_assist
     api = ed.handler(ed.Editor(root), preview=previewer(root, pacer=pacer), levels=matrix(root, pacer=pacer),
-                     assisted=profiled(manual_assist.assisted(root, post=_testnet, pacer=pacer)),
+                     #: A TICKET'S PROPOSED PRICES ARE A PAGE'S READS (framing 67, « Recommandation » 4b: counted outside
+                     #: any share as « strategy-editor », 82 at 17:05:11 on 2026-11-23 — 26 + 34 + 22, one call): within
+                     #: the pages' share, never the background's ceiling (`candles.pages_pacer`)
+                     assisted=profiled(manual_assist.assisted(root, post=_testnet, pacer=assisted_pacer(root))),
                      #: THE BUILDER'S CHECK OF A SIMPLE STRATEGY (D4, 2026-11-13): its Conditions → Trigger now, and the
                      #: ideas its rules in service produced at the last close — for any account, what it may read (A6, lot 9)
                      ideas_preview=checker(root))
