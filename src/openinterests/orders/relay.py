@@ -486,6 +486,8 @@ class Trading:
         #: THIS PROCESS, NAMED (`_unsure`): a step given to sign by another — before a restart — has no relay here that
         #: may still send it
         self._boot = secrets.token_hex(8)
+        #: THE ACCOUNTS WHOSE JOURNAL IS BEING RECONCILED (`reconcile_soon`): one pass at a time each
+        self._reconciling = set()
 
     # -- Hyperliquid read: at once, each body once a request, never across a send ---------------------------------------
 
@@ -494,9 +496,12 @@ class Trading:
         """A REQUEST'S READS, EACH BODY READ ONCE (the pause beside the facts, a view's position and orders): kept until
         the request ends, forgotten at every send (`_exchange`) — a read-back is never a read made before its action.
         `account`: a view's — its position and orders as the account's last relay read them back, within KEPT_MS and
-        no send of it since (`_keep_read_back`)."""
+        no send of it since (`_keep_read_back`) — FOR EVERY ROUND OF THE VIEW WITHIN IT, NEVER ITS FIRST ONLY (Testnet
+        session of 2026-11-23, 08:14:32: the first round after a close, lacking the pause's reads, asked its page to
+        read again and took the read-back away; the next round drew the position its page still gave): dropped by its
+        age and by the account's next send (`_exchange`), never by a round that does not draw."""
         outer = getattr(self._tl, "memo", None)
-        kept = self._kept.pop(account, None) if account else None
+        kept = self._kept.get(account) if account else None
         fresh = dict(kept[1]) if kept and self._ms() - kept[0] <= KEPT_MS else {}
         self._tl.memo = fresh if outer is None else outer
         try:
@@ -1169,8 +1174,65 @@ class Trading:
         if not own.put(written, was=was, say=say, opened=opened):
             return 409, {"say": ONE_AT_A_TIME}, []
         self._released(was, written)
+        if seq is None and was["kind"] in ("close", "reduce", "cancel") and f is not None and not f["position"]:
+            #: ENDED FLAT: THE ACCOUNT'S HISTORY RECONCILED NOW, BEFORE THE RELAY ANSWERS (C1)
+            self.reconcile_soon(own.account)
         self._tl.written = written
         return 200, ({"next": True} if seq else {"done": True, "say": say}), []
+
+    # -- the account's History, reconciled when it changed (Fable's design of 2026-11-23, C1) --------------------------
+
+    def later(self, job) -> threading.Thread:
+        """A job off the request's thread, in the request's context (its account's files): never waited for here."""
+        import contextvars
+        thread = threading.Thread(target=contextvars.copy_context().run, args=(job,), daemon=True, name="reconcile")
+        thread.start()
+        return thread
+
+    def reconcile_soon(self, account: str) -> None:
+        """THE RECONCILIATION PORTFOLIO RUNS (`journal.reconcile`), STARTED NOW IN THE BACKGROUND — Testnet session of
+        2026-11-23: the morning's trades missing from the asset's History, its fills file (`account_history.kept_fills`)
+        written only by a visit of Portfolio or the Journal. Started when a relay ends a sequence flat and when a signed
+        view finds its market flat with a trade of it not yet final (`reconcile_unfinished`); one pass at a time an
+        account. A PAGE'S READS (`budget.background`), in the pages' share — refused there (`Yielded`), nothing read,
+        started again by the next view —; its fills and funding read at most once a minute each, incrementally
+        (`account_history`, its own EVERY_MS). Never a gesture's reads: whatever the request held, not inherited."""
+        account = str(account).lower()
+        with self._lock:
+            if account in self._reconciling:
+                return
+            self._reconciling.add(account)
+
+        def job():
+            from openinterests.orders import journal
+            try:
+                with B.low(False), B.background():
+                    journal.reconcile(self.root, account, self.net, now_ms=self._ms(), read=self._info)
+            except Exception as exc:                        # noqa: BLE001 — History as kept; the next event again
+                _log.info("orders %s: history not reconciled (%s: %s)", account[:10], type(exc).__name__, exc)
+            finally:
+                with self._lock:
+                    self._reconciling.discard(account)
+        try:
+            self.later(job)
+        except Exception:                                   # noqa: BLE001 — never a relay's nor a view's failure
+            with self._lock:
+                self._reconciling.discard(account)
+
+    def reconcile_unfinished(self, account: str, coin: str) -> None:
+        """A SIGNED VIEW FINDING `coin` FLAT — no position, no limit resting —: its History reconciled when the account's
+        journal holds a trade of it not yet final (a stop or a Target triggered at Hyperliquid, a close made elsewhere) —
+        decided on the account's own files, nothing read; false once the trade is reconciled, so an idle page reads
+        nothing."""
+        from openinterests.orders import journal
+        try:
+            entries, _live = self._state(account).journaled()
+            got = journal.trades(self.root, str(account).lower(), self.net)
+            if any(rec.get("coin") == coin and (got.get(k) or {}).get("status") not in journal.FINAL
+                   for k, rec in entries.items()):
+                self.reconcile_soon(account)
+        except Exception as exc:                            # noqa: BLE001 — a view is never refused by it
+            _log.info("orders %s: history not checked (%s: %s)", str(account)[:10], type(exc).__name__, exc)
 
     # -- what the desk reads of an account's signed trading -------------------------------------------------------
 

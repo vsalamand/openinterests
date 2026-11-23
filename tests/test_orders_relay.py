@@ -227,6 +227,9 @@ def t(tmp_path):
     hl = Hyperliquid()
     tr = RL.Trading(tmp_path, net="testnet", signer=SIGNER, hl=hl, clock=clock)
     tr.budget.minute = 10 ** 9                          # the double's minute is not Hyperliquid's: `test_orders_read_budget`
+    #: THE HISTORY'S RECONCILIATION A CLOSE STARTS, IN ITS OWN THREAD (`Trading.reconcile_soon`), NOT RUN HERE: these
+    #: tests count the gestures' own reads; it is tested with its page (`test_orders_history`, `test_read_budget_pages`)
+    tr.later = lambda job: None
     tr.typed_signed, tr.l1_signed = {}, {}
     tr._recover_typed = lambda typed, sig: tr.typed_signed[(repr(typed), sig["r"])]
     tr._recover_l1 = lambda p, sig: tr.l1_signed[(p["nonce"], sig["r"])]
@@ -652,3 +655,53 @@ def test_an_approval_hyperliquid_refuses_logs_its_answer(t, caplog):
 ])
 def test_hyperliquid_s_refusal_in_its_own_words(answer, said):
     assert RL.refusal_said(answer) == said
+
+
+def _closed_with_its_read_back(t):
+    """A position of 2 closed by « Close », its relay's read-back kept for the view asked after it (`_keep_read_back`)."""
+    from tests.test_orders_sequences import Desk, run
+    t.desk = Desk()
+    enable(t)
+    t.hl_.position, t.hl_.entry = D("2"), D("10.5")
+    assert run(t, "close") == (200, {"done": True, "say": "Closed"})
+    return {"type": "clearinghouseState", "user": A}, {"withdrawable": "100.0", "assetPositions": [
+        {"type": "oneWay", "position": {"coin": "AVAX", "szi": "2", "entryPx": "10.5"}}]}
+
+
+def test_a_read_back_serves_every_round_of_its_view(t):
+    """THE RELAY'S READ-BACK KEPT FOR ITS KEPT_MS, NOT FOR ITS FIRST ROUND (Testnet session of 2026-11-23, 08:14:32: a
+    position closed, the views after it asked their page to read again — the first round, lacking the pause's reads,
+    took the read-back away; the next drew what the page gave): a first round that draws nothing, then a second 400 ms
+    later whose page still gives the position — flat, as the relay read it back."""
+    body, stale = _closed_with_its_read_back(t)
+    with t.reading(A), t.shown(A, None):
+        with pytest.raises(RL.Wanted):
+            t._info({"type": "userFunding", "user": A, "startTime": 0})
+    t.clock_.t += 0.4
+    with t.reading(A), t.shown(A, [[body, stale]]):
+        assert t._info(body)["assetPositions"] == []
+
+
+@pytest.mark.parametrize("after", ("its KEPT_MS", "another send"))
+def test_a_read_back_is_gone_after_kept_ms_and_after_a_send(t, after):
+    """A guard for the rule above: past KEPT_MS, or once the account sent another action, the view draws its page's
+    reads — never a read-back older than either."""
+    body, stale = _closed_with_its_read_back(t)
+    if after == "its KEPT_MS":
+        t.clock_.t += RL.KEPT_MS / 1000 + 0.1
+    else:
+        t._exchange({"action": {"type": "noop"}, "nonce": 1, "signature": {}, "vaultAddress": None}, A)
+    with t.reading(A), t.shown(A, [[body, stale]]):
+        assert t._info(body)["assetPositions"][0]["position"]["szi"] == "2"
+
+
+def test_a_gesture_within_the_read_back_s_kept_ms_reads_its_checks_anew(t):
+    """THE READ-BACK KEPT FOR KEPT_MS SERVES A VIEW ONLY, NEVER A GESTURE'S CHECKS: a position opened again elsewhere
+    400 ms after « Closed » — the next « Close » pressed within those 3 s reads Hyperliquid itself, finds it, and closes
+    it (the read-back, flat, would have said « Nothing to close »)."""
+    from tests.test_orders_sequences import run
+    _closed_with_its_read_back(t)
+    assert A in t._kept
+    t.clock_.t += 0.4
+    t.hl_.position, t.hl_.entry = D("1"), D("10.5")
+    assert run(t, "close") == (200, {"done": True, "say": "Closed"}) and t.hl_.position == 0

@@ -247,3 +247,48 @@ def test_what_a_page_gives_is_kept_only_as_asked_bounded_and_aged_per_read(tmp_p
     for n in range(200):
         tr._keep_given(f"0x{n:040x}", {f'{{"n": {n}}}': [{"x": "y" * 100_000}]})
     assert sum(len(RL.json.dumps(row[1])) for rows in tr._given.values() for row in rows.values()) <= RL.GIVEN_BYTES
+
+
+def _reconciling(tmp_path, monkeypatch):
+    """A signed account whose position's stop triggered at Hyperliquid (`test_orders_history`), the reconciliation a
+    view starts run at once and counted (`Trading.later`)."""
+    from tests.test_orders_history import _signed_scene, _stopped_out
+    s = _signed_scene(tmp_path, monkeypatch)
+    _held_position(s)
+    _page(s)
+    _stopped_out(s)
+    s.started_ = []
+    later = s.desk.trading.later
+    s.desk.trading.later = lambda job: (s.started_.append(1), later(job).join())[1]
+    return s
+
+
+def test_a_flat_asset_page_with_nothing_to_reconcile_reads_nothing(tmp_path, monkeypatch, sdk_types):
+    """A guard for the History's reconciliation (Fable's design of 2026-11-23, C1): once the trade is final, ten views of
+    the flat market start nothing and read nothing of the account's history — no read a minute."""
+    s = _reconciling(tmp_path, monkeypatch)
+    s.tn.sc.t += 600                                        # past its funding's settling: final at its next pass
+    _page(s)
+    assert s.started_
+    from openinterests.orders import journal
+    assert {t["status"] for t in journal.trades(s.root, ACCOUNT, "testnet").values()} <= set(journal.FINAL)
+    s.started_.clear()
+    s.asked_.clear()
+    for _ in range(10):
+        s.tn.sc.t += 61
+        _page(s)
+    assert s.started_ == [] and not [b for b in s.asked_ if b["type"] in ("userFills", "userFunding")]
+
+
+def test_the_reconciliation_started_by_a_view_stays_in_the_pages_share(tmp_path, monkeypatch, sdk_types):
+    """The pages' share spent: the reconciliation a view starts reads nothing (`Yielded`), the view drawn all the same;
+    the next view with room starts it again and History has the trade."""
+    s = _reconciling(tmp_path, monkeypatch)
+    cd.SharedPacer(s.root / "reads", "pages", clock=s.desk.clock).take(B.PAGES, 1 << 62, shared=False)
+    s.asked_.clear()
+    out, _read = _page(s)
+    assert s.started_ and out["counts"]["History"] == 0
+    assert not [b for b in s.asked_ if b["type"] in ("userFills", "userFillsByTime", "userFunding")]
+    s.tn.sc.t += 61
+    _page(s)
+    assert _page(s)[0]["counts"]["History"] == 1

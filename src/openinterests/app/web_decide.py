@@ -1390,6 +1390,9 @@ class Desk:
                               "target": px(target), "rr": asset_page._rr_text(lim, stop, target)},
                     "risk": asset_page._usd(qty * abs(lim - stop)),
                     "size": f"{qty.normalize():f} {ui_short(coin)} · ${(qty * lim).quantize(Decimal(1)):,}"}
+        #: FLAT, NOTHING RESTING: ITS HISTORY RECONCILED WHEN A TRADE OF IT IS NOT YET FINAL (Fable's design of
+        #: 2026-11-23, C1 — a stop triggered at Hyperliquid, a close made elsewhere; nothing read otherwise)
+        self.trading.reconcile_unfinished(account, coin)
         #: A NEW PRICE AT THE PRESS (Vincent, 2026-11-19: « New price - confirm again »): its block until pressed or
         #: cancelled — while the account trades here, its entries not paused
         again = self._requoted(coin)

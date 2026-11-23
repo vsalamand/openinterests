@@ -23,7 +23,7 @@ _LOCK = threading.Lock()
 
 class State:
     def __init__(self, root, account: str, network: str):
-        self.path = account_files.account_root(root, account, network) / FILE
+        self.account, self.path = account, account_files.account_root(root, account, network) / FILE
 
     def _load(self) -> dict:
         try:

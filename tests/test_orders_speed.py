@@ -382,8 +382,8 @@ def test_a_read_made_in_a_request_is_shared_while_it_is_still_in_flight(s):
 
 def test_the_view_after_a_gesture_is_drawn_from_its_last_read_back_a_moment_only(s):
     """THE GESTURE'S END READ ONCE (the Testnet rehearsal: 0.8–1.5 s a view after each gesture): its last relay read the
-    position and the orders after its send — the one view asked right after draws them, a few seconds at most, never
-    across another send; any other view reads Hyperliquid (a reload: what changed elsewhere since)."""
+    position and the orders after its send — the view asked right after draws them, every round of it, a few seconds at
+    most, never across another send; any other view reads Hyperliquid (a reload: what changed elsewhere since)."""
     from tests.test_orders_sequences import run
     body = [{"type": "clearinghouseState", "user": A}, {"type": "frontendOpenOrders", "user": A}]
 
@@ -395,7 +395,9 @@ def test_the_view_after_a_gesture_is_drawn_from_its_last_read_back_a_moment_only
     placed(s)
     assert run(s, "cancel", gid="e" * 32)[1]["say"] == "Cancelled"
     assert view() == []
-    assert view() == sorted(["clearinghouseState", "frontendOpenOrders"])                # once only
+    #: EVERY ROUND OF ITS VIEW WITHIN KEPT_MS, NEVER ITS FIRST ONLY (Testnet session of 2026-11-23, B5:
+    #: `test_orders_relay.test_a_read_back_serves_every_round_of_its_view`)
+    assert view() == []
     placed(s)
     assert run(s, "cancel", gid="f" * 32)[1]["say"] == "Cancelled"
     assert view("0x" + "c" * 40) == sorted(["clearinghouseState", "frontendOpenOrders"])  # never another account's
