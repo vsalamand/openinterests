@@ -65,7 +65,11 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     t0, valued = time.monotonic(), []
     stop = lambda: time.monotonic() - t0 > DEADLINE_S                                         # noqa: E731
     #: THE ENGINE FIRST (review of 2026-11-02): no read while it has read in the last minute, its pass or a scan
-    read = mf.yielding(lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer),
+    #: THE 1H TAILS IN SHADOW (framing 68, step A, first slice): each 1h read compared with the WebSocket collector's
+    #: tails when it runs, REST answering as before (`candle_tails`; its switch off)
+    from openinterests.market import candle_tails
+    rest = lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer)               # noqa: E731
+    read = mf.yielding(candle_tails.shadowed(root, rest),
                        busy=lambda: mf.engine_reading(root, now_s=time.time()), sleep=time.sleep, stop=stop)
     from openinterests.app import columns
     rows = _rows(root)
