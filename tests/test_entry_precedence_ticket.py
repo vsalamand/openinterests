@@ -14,13 +14,13 @@ from openinterests.orders import relay as RL
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
-def _signed_scene(tmp_path, monkeypatch, path, market):
+def _signed_scene(tmp_path, monkeypatch, path, market, net="testnet"):
     """The signed asset page of account B over the trading double, its desk's reads in the machine's budget as `serve`
     wires them, on Testnet's discovery path (R0 509) or the exact one (330); `market` Hyperliquid's own (AVAX) or a
     builder's (`scpe:SHAU`)."""
     from tests.test_orders_desk import _enabled, _signed_in
     from tests.test_orders_hip3 import COIN, DEXES, Builder
-    monkeypatch.setenv("OI_NETWORK", "testnet")
+    monkeypatch.setenv("OI_NETWORK", net)
     if market == "builder":
         from openinterests.app.web_decide import Desk, Sessions
         from openinterests.market import capture
@@ -60,7 +60,8 @@ def _signed_scene(tmp_path, monkeypatch, path, market):
 
 
 def _filled(s):
-    """The background at its allowance: the Markets pass, the editor and the prices kept warm read until each waits."""
+    """The background at its allowance — the Markets pass and the editor read until each waits — and the prices kept
+    warm at theirs (`metaAndAssetCtxs`, 20 a read)."""
     clock = lambda: s.tn.sc.t                                   # noqa: E731
     passing = cd.pacer_for(s.root, "markets-facts", budget_per_min=600, share=cd.PASS_SHARE, clock=clock)
     editor = cd.pacer_for(s.root, "strategy-editor", clock=clock)
@@ -72,7 +73,7 @@ def _filled(s):
     with B.background(), B.warming():
         try:
             while True:
-                pages.spend(2)
+                pages.spend(20)
         except B.Yielded:
             pass
     return passing
@@ -81,10 +82,11 @@ def _filled(s):
 def _cold_ticket(s) -> dict:
     """THE REAL COLD TICKET, AS ITS PAGE MAKES IT: the page's first view — the account's own reads its browser's, given
     back (`ui.oiOwnRead`) —, then its ticket (stop, Target), quoted on them; the server's reads a page's
-    (`budget.background`, as `PAGE_ROUTES`). Its answer, the ticket drawn."""
+    (`budget.background`, as `PAGE_ROUTES`) — a ticket's (`budget.ticket`, as `TICKET_ROUTES`). Its answer, the ticket
+    drawn."""
     from tests.test_orders_desk import _as_b
     from tests.test_read_budget_pages import _browser
-    with B.background():
+    with B.background(), B.ticket():
         _browser(s, s.coin)
         out = _as_b(s, s.desk.prepare, s.coin, {"kind": "market", "stop": "10", "target": "12"})
     assert out["ok"] and "reads" not in out, out
@@ -156,3 +158,43 @@ def test_the_background_readers_keep_the_room_the_budget_prices(net, monkeypatch
     monkeypatch.setenv("OI_NETWORK", net)
     assert cd.ENTRIES_LINE == B.MINUTE - B.RESERVE and cd.ENTRY_ROOM[net] == B.entry_room()
     assert cd._background_line() == B.background_line()
+
+
+@pytest.mark.parametrize("net", ("testnet", "mainnet"))
+def test_a_page_s_prices_kept_warm_read_again_once_the_minute_clears(tmp_path, monkeypatch, sdk_types, net):
+    """Codex adversarial review of 316a9b50: the warm prices' share left 4 on Testnet — a `metaAndAssetCtxs` kept warm
+    (20) never read again. The real warm job: deferred while the minute is full, read again once it clears."""
+    import threading
+    s = _signed_scene(tmp_path, monkeypatch, "testnet", "own", net=net)
+    svc = s.desk.service
+    svc.warm_lock = threading.Lock()
+    read, reader = [], svc._reader
+    def made(body):                                         # a read made: admitted by the budget, then answered
+        got = reader(body)
+        read.append(body["type"])
+        return got
+    svc._reader = made
+    cd.SharedPacer(s.root / "reads", "orders", clock=lambda: s.tn.sc.t).take(B.MINUTE - B.RESERVE, 1 << 62)
+    job = svc.warm_job()
+    job()
+    assert read == []                                       # deferred, the page keeps what it showed
+    s.tn.sc.t += 61                                         # the minute clears
+    svc.warm_job()()
+    assert read == ["metaAndAssetCtxs"]
+
+
+def test_a_ticket_s_reads_pass_the_pages_share_full_bounded_by_the_line_only(tmp_path, monkeypatch, sdk_types):
+    """Framing 66, after the second pass on this mechanism: a ticket's reads — its prices, what makes its button usable,
+    the page's and its trading's — are bounded by the entries' line only, never by the pages' share: the pages' share
+    full of other views, the cold ticket read whole, its « Place order » usable."""
+    s = _signed_scene(tmp_path, monkeypatch, "testnet", "builder")
+    pages = B.Budget(s.root, clock=lambda: s.tn.sc.t)
+    with B.background():                                    # other pages' views: the share full
+        try:
+            while True:
+                pages.spend(2)
+        except B.Yielded:
+            pass
+    v = _cold_ticket(s)
+    q = v["state"]["figures"]["quote"]
+    assert f'data-go="place" data-quote="{q["id"]}">Place order</button>' in v["panel"]

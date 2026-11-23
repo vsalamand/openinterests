@@ -237,6 +237,22 @@ def background(on: bool = True):
         _BACK.reset(token)
 
 
+#: A TICKET'S READS (`ticket`): its page's view of a market, its preparation — bounded by the entries' line only
+_TICKET: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_ticket", default=False)
+
+
+@contextlib.contextmanager
+def ticket(on: bool = True):
+    """The page's reads within are a ticket's (its prices, what makes its button usable — the page's and its
+    trading's): bounded by the entries' line only, never by the pages' share (framing 66, « Décision du 2026-11-23,
+    18h », after the second pass on this mechanism)."""
+    token = _TICKET.set(on)
+    try:
+        yield
+    finally:
+        _TICKET.reset(token)
+
+
 @contextlib.contextmanager
 def warming(on: bool = True):
     """The reads within keep a page's prices warm (`Desk.warm`): a page's, and stopped VIEW_ROOM short of its share."""
@@ -292,12 +308,11 @@ class Budget:
 
     @property
     def pages_warm(self):
-        """The same share as the pages' (`who` "pages", the same spends), VIEW_ROOM short — AND A COLD TICKET'S READS
-        (`ticket_room`), the more: the reads kept warm stop there, a ticket's are never left without its room."""
+        """The same share as the pages' (`who` "pages", the same spends), VIEW_ROOM short: the reads kept warm stop there."""
         if getattr(self, "_pages_warm", None) is None:
             from openinterests.market.candles import SharedPacer
             self._pages_warm = SharedPacer(self.folder, "pages", clock=self.clock, sleep=self.sleep,
-                                           share=PAGES - max(VIEW_ROOM, ticket_room(_net())))
+                                           share=PAGES - VIEW_ROOM)
         return self._pages_warm
 
     @property
@@ -382,12 +397,15 @@ class Budget:
             return at
         if not urgent and _BACK.get():
             at = self.clock()
-            #: KEPT WARM, A BACKGROUND READ: under the line less one entry's room (`background_line`), else deferred —
-            #: the page keeps what it showed; A PAGE'S OWN VIEW — ITS TICKET'S PRICES, WHAT MAKES ITS BUTTON USABLE —
-            #: within its share and the line, NEVER HELD BACK TO KEEP THAT ROOM (Vincent, 2026-11-23: « Ne bloque pas ces
-            #: lectures pour préserver une réservation qu'on ne pourrait ensuite jamais utiliser »)
-            wait = self.pages_warm.take(w, self.minute - self.reserve - entry_room(), at=at) if _WARM.get() else \
-                self.pages.take(w, self.minute - self.reserve, at=at)
+            #: KEPT WARM, A BACKGROUND READ: within its share (PAGES - VIEW_ROOM) and under the line less one entry's
+            #: room (`entry_room`), else deferred — the page keeps what it showed, and reads again once the minute
+            #: clears; A TICKET'S READS (`ticket`: its prices, what makes its button usable, the page's and its trading's)
+            #: BOUNDED BY THE ENTRIES' LINE ONLY, never by the pages' share — they always pass first (framing 66, after
+            #: the second pass on this mechanism; Vincent, 2026-11-23: « Ne bloque pas ces lectures pour préserver une
+            #: réservation qu'on ne pourrait ensuite jamais utiliser »); ANY OTHER VIEW within the pages' share and the line
+            line = self.minute - self.reserve
+            wait = self.pages_warm.take(w, line - entry_room(), at=at) if _WARM.get() else \
+                self.pages.take(w, line, at=at, shared=not _TICKET.get())
             if wait is not None:
                 raise Yielded(wait)
             return at

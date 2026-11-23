@@ -204,6 +204,9 @@ PART_PATH = "/api/account/part"
 #: A PAGE'S ROUTES, THE SERVER'S READS OUTSIDE ANY GESTURE (Vincent's objection to #1445, O1): within the pages' share of
 #: the minute (`orders.budget.background`), never the entries' nor the exits'
 PAGE_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH, WARM_PATH, PANE_PATH, "/api/orders/nostop")
+#: A TICKET'S ROUTES (framing 66, « Décision du 2026-11-23, 18h »): an asset's page, its view and its preparation — their
+#: reads, the page's and its trading's, bounded by the entries' line only, never by the pages' share (`budget.ticket`)
+TICKET_ROUTES = (ASSET_PAGE_PATH, ASSET_VIEW_PATH, PREPARE_PATH)
 #: EVERY PRESS ON A PLAN'S PAGE, AT /api/<press>
 PRESSES = (*GESTURES, AGAIN_GESTURE, *CLOSE_GESTURES, *MOVE_GESTURES, CANCEL_GESTURE, DISMISS_GESTURE, *ENTRY_GESTURES)
 
@@ -4075,7 +4078,9 @@ def _handler(desk: Desk):
             kept warm — and what it starts in the background, in its context."""
             from openinterests.orders import budget
             scope = getattr(desk.service, "page_reads", None)
-            with scope("page") if scope else nullcontext(), budget.background(urlparse(self.path).path in PAGE_ROUTES):
+            path = urlparse(self.path).path
+            with scope("page") if scope else nullcontext(), budget.background(path in PAGE_ROUTES), \
+                    budget.ticket(path in TICKET_ROUTES):
                 yield
 
         def _send(self, code, body):

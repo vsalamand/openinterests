@@ -38,19 +38,19 @@ def _spent(budget, w, **ctx):
 
 @pytest.mark.parametrize("net", ("testnet", "mainnet"))
 def test_the_reads_kept_warm_stop_view_room_short_of_the_pages_share_and_a_view_still_reads(tmp_path, net, monkeypatch):
-    """The reads kept warm stop VIEW_ROOM short of the pages' share — AND A COLD TICKET'S READS SHORT, the more (Codex
-    adversarial review of 5e6bc776; `budget.ticket_room`: 146 on Testnet, 106 on Mainnet): a view, its ticket, reads."""
+    """The reads kept warm stop VIEW_ROOM short of the pages' share — and, a background read, one entry's room short of
+    the entries' line (`budget.entry_room`: 721 on Testnet, the line less it 79; 436 on Mainnet): a view still reads."""
     monkeypatch.setenv("OI_NETWORK", net)
-    room = max(B.VIEW_ROOM, B.ticket_room(net))
+    stop = min(B.PAGES - B.VIEW_ROOM, B.background_line())
     budget = B.Budget(tmp_path, clock=_Clock())
     warm = 0
-    while _spent(budget, 2, warm=True):
-        warm += 2
-    assert warm <= B.PAGES - room and warm + 2 > B.PAGES - room
+    while _spent(budget, 20, warm=True):
+        warm += 20
+    assert warm <= stop and warm + 20 > stop
     view = 0
-    while _spent(budget, 2):
-        view += 2
-    assert view >= room - 2 and warm + view <= B.PAGES               # the view's room, and the share unchanged
+    while _spent(budget, 20):
+        view += 20
+    assert view >= B.VIEW_ROOM - 20 and warm + view <= B.PAGES       # the view's room, and the share unchanged
 
 
 def test_every_warm_job_reads_as_a_read_kept_warm_whoever_started_it(desk_scene, monkeypatch):
