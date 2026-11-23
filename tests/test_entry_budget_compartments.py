@@ -489,6 +489,27 @@ def test_two_changes_while_the_pages_share_is_full_are_both_saved_their_revision
 
 
 @pytest.mark.parametrize("net", NETS)
+def test_a_press_on_the_quote_of_a_ticket_since_changed_and_never_drawn_is_never_placed(tmp_path, monkeypatch,
+                                                                                        sdk_types, net):
+    """Codex adversarial review of fbefbab2 (the page's side held since): a « Place order » on the quote the page showed,
+    the preparation changed since and its ticket never drawn (its drawing refused), is never placed with figures the
+    page did not show — nothing sent, no position."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
+    quote = _usable(_cold_ticket(s))
+
+    def refused(_coin):
+        raise B.Yielded(30)
+    with monkeypatch.context() as m:
+        m.setattr(s.desk, "_answer_view", refused)
+        changed = _prepare(s, {"stop": "9.5"})
+    assert changed["ok"] and "panel" not in changed and _draft(s).get("stop") == "9.5"
+    out, _answers = _press(s, quote)
+    assert not s.hl.position and not [x for x in s.hl.sent if (x.get("action") or {}).get("type") == "order"], out
+    from openinterests.app import web_decide as W
+    assert out == {"say": W.NEW_PRICE}, out                # its new figures shown for one press, nothing sent
+
+
+@pytest.mark.parametrize("net", NETS)
 def test_a_ticket_changed_past_its_page_s_minute_is_drawn_by_its_view_never_frozen(tmp_path, monkeypatch, sdk_types,
                                                                                    net):
     """Its page's reads older than GIVEN_MS (a ticket left a minute, then changed): the ticket drawn after the change

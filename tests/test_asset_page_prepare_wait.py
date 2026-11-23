@@ -38,6 +38,9 @@ class Waiting(Served):
         if self.kind(r.request.url) == "prepare":
             self.asked.append("prepare")
             self.bodies = getattr(self, "bodies", []) + [json.loads(r.request.post_data or "{}")]
+            if self.then == "queued" and self.asked.count("prepare") == 1:
+                self.first = r                              # answered by the test, once a second change is queued
+                return None
             if self.then == "drawn":                        # drawn around a read refused, its wait said
                 body = dict(self.api["/api/asset/view"], ok=True, wait=1)
                 body.pop("ideas", None)
@@ -154,3 +157,33 @@ def test_the_next_change_names_the_revision_a_change_not_drawn_was_saved_under(t
         if s.asked.count("prepare") == 2:
             break
     assert [b["changes"].get("base") for b in s.bodies][1] == "7", s.bodies
+
+
+def test_a_change_saved_undrawn_then_a_queued_change_refused_never_gives_back_the_former_button(tmp_path, sdk_types,
+                                                                                               browser):
+    """Codex adversarial review of fbefbab2: a second change queued while the first was in flight — the first saved and
+    answered without a panel (its ticket not read), the second refused without one: the former quote's button was given
+    back, the first change never displayed. Held until a current panel is drawn."""
+    s = Waiting(browser, states(tmp_path)["asset-prepared"], 1280)
+    s.then = "queued"
+    p = s.p
+    p.wait_for_function(f"!({WAITING})", timeout=8000)
+    p.wait_for_timeout(300)
+    s.hold |= {"view", "ideas"}
+    p.click('[data-set="kind"][data-v="market"]')          # the first change: in flight
+    for _ in range(30):
+        p.wait_for_timeout(100)
+        if getattr(s, "first", None):
+            break
+    p.click('[data-set="kind"][data-v="limit"]')           # the second: queued behind it
+    p.wait_for_timeout(200)
+    s.first.fulfill(status=200, body=json.dumps(NOT_READ), content_type="application/json")
+    for _ in range(30):
+        p.wait_for_timeout(100)
+        if s.asked.count("prepare") == 2:
+            break
+    p.wait_for_timeout(500)
+    assert s.asked.count("prepare") == 2 and p.evaluate(GO) is False      # the second refused: still held
+    s.release("view", "ideas")
+    p.wait_for_function("(() => { const b = document.querySelector('#oiprep .go'); return b && !b.disabled; })()",
+                        timeout=8000)

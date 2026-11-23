@@ -1887,6 +1887,9 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
     //: — SAID BY THE ANSWER ITSELF, DRAWN OR NOT (`rev`; Codex adversarial review of 72df03e2: a change saved and not
     //: drawn left the next one on its former revision, refused « changed in another page »)
     var rv=/data-rev="(\d+)"/.exec(j.panel||"");if(j.rev!=null)BASE=String(j.rev);else if(rv)BASE=rv[1];
+    //: A CHANGE SAVED AND NOT DRAWN, ITS BUTTONS HELD — SAID BEFORE A QUEUED CHANGE GOES (Codex adversarial review of
+    //: fbefbab2: the queued one refused without a panel gave the former quote's button back, the saved one never shown)
+    if(j.ok&&!j.panel)HELDW=true;
     if(Object.keys(pending).length){if(!j.ok)tell(j.say||"Not saved");return send();}
     inflight=false;var ds=dones;dones=[];var latest=my===gen;
     if(!j.ok){if(j.panel&&latest)apply(j);unheld(!!(j.panel&&latest));tell(j.say||"Not saved");return after();}
