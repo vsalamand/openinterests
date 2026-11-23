@@ -16,7 +16,7 @@ import pytest
 from openinterests.orders import relay as RL
 from tests.test_orders_limit import LimitDesk, placed
 from tests.test_orders_relay import A, call, enable, fetch, sign, t  # noqa: F401 — the fixture
-from tests.test_orders_sequences import Desk
+from tests.test_orders_sequences import Desk, run
 
 FACTS = {"clearinghouseState", "frontendOpenOrders", "activeAssetData", "l2Book"}
 #: WHAT A STEP READS AT ONCE (the read budget, `test_orders_read_budget`): its position and book; its orders and its
@@ -199,6 +199,36 @@ def test_lever_a_the_entry_s_step_is_given_to_sign_without_its_checks_its_relay_
     status, r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
     assert (status, r) == (200, {"done": True, "say": None}) and len(s.desk.asked) == asked + 1
     assert {"clearinghouseState", "frontendOpenOrders", "activeAssetData", "l2Book"} <= set(s.reads_)
+
+
+@pytest.mark.parametrize("case", ("the GO withdrawn", "the account out of the GO", "above the GO's bound"))
+def test_lever_a_an_entry_s_step_is_never_given_to_sign_once_the_go_no_longer_covers_it(s, case):
+    """The security review of lever A (HIGH, « fail-open check placement »: the signature is the page's, a hostile script
+    in it could post the entry itself): only the checks that read Hyperliquid leave the entry's fetch — the Mainnet GO,
+    read locally, is asked there still. Withdrawn after the press, its account no longer named, the order above its
+    bound: not given to sign, nothing posted, what was placed removed."""
+    from openinterests.orders import mainnet_go
+    go = {"ended": False, "accounts": None, "max": None}
+
+    def read_go():
+        if go["ended"]:
+            raise mainnet_go.NotAuthorized("withdrawn")
+        return {"accounts": go["accounts"], "max_order_usd": go["max"]}
+    s._go, s.desk = read_go, Desk()
+    x = _to_entry(s)
+    if case == "the GO withdrawn":
+        go["ended"] = True
+    elif case == "the account out of the GO":
+        go["accounts"] = {"0x" + "b7" * 20}
+    else:
+        go["max"] = D("1")
+    s.hl_.sent.clear()
+    s.reads_.clear()
+    assert fetch(s, x["id"])[0] == 404 and s.hl_.sent == [] and s.reads_ == []
+    go.update(ended=False, accounts=None, max=None)
+    s._go = None                                            # its removal, an exit, whatever the GO
+    assert run(s, "enter", gid="e" * 32)[1]["done"] and s.hl_.position == 0 and s.hl_.resting == {}
+    assert not any(p["action"].get("grouping") == "na" for p in s.hl_.sent)
 
 
 def test_lever_a_a_protections_step_is_still_checked_at_its_fetch(s):

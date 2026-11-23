@@ -4,9 +4,10 @@ The server holds no key and signs nothing. It PREPARES each action (`orders.acti
 bound to the exact session that asked and to the account's agent, alive until the action's own `expiresAfter` (25 s
 ahead, under the signer's 30 s); the signer fetches the action itself by that id, from its own origin, without cookie
 (`PREPARED_PATH`): it is given only while THAT session is live, and ONCE — given, it is in flight, its checks run
-before (security review 2026-11-18, I1) — AN ENTRY'S OWN STEP EXCEPTED, its checks run at its relay alone (lever A,
-Vincent 2026-11-23; H7: the product's page never posts to Hyperliquid, only the relay sends). The page brings the signature back (`RELAY_PATH`) WITH
-THAT SESSION'S COOKIE; the server checks it is the account's agent's, sends it to Hyperliquid and reads the outcome
+before (security review 2026-11-18, I1) — AN ENTRY'S OWN STEP EXCEPTED for the checks that read Hyperliquid, run
+at its relay alone (lever A, Vincent 2026-11-23; H7: the product's page never posts to Hyperliquid, only the relay
+sends); those that read nothing, the Mainnet GO among them, run before it is given still. The page brings the
+signature back (`RELAY_PATH`) WITH THAT SESSION'S COOKIE; the server checks it is the account's agent's, sends it to Hyperliquid and reads the outcome
 back. Nonces are given here, per agent key (`state.State.nonce`). « Enable trading » is the main wallet's approval
 (`account.agent`) of the agent its signer registered itself (`REGISTER_PATH`, I3), checked and relayed the same way,
 read back in Hyperliquid's list of agents. « Disable trading » (lot L6, mandate §5): the main wallet approves under the
@@ -2103,10 +2104,10 @@ class Trading:
         a page script that signed what it was given and posted it to Hyperliquid itself went around them, again and
         again). An action given to sign is in flight, whatever the page does with its signature: still its sequence's
         current step, never given before; AN ENTRY'S OWN STEP AN EXCEPTION (lever A, Vincent 2026-11-23; H7: the
-        product's page never posts to Hyperliquid) — given without its market's checks, all of them replayed at its relay
-        (§6.4: the idea alive, the order sendable on the book now, the figures unchanged, still no position nor order on
-        the market, its protections resting, its leverage set, the account's entries not paused), the GO asked here
-        still —; an entry's leverage and protections, and a change of the order on the book, checked; every other step
+        product's page never posts to Hyperliquid) — given without the checks that read Hyperliquid, all of them
+        replayed at its relay (§6.4: the idea alive, the order sendable on the book now, the figures unchanged, still no
+        position nor order on the market, its protections resting, its leverage set, the account's entries not paused);
+        those that read nothing — the Mainnet GO, its accounts and its bound — asked here still —; an entry's leverage and protections, and a change of the order on the book, checked; every other step
         read again — what is held now calls for this very action, else nothing is given (the
         page asks its next step again, prepared on what is read then). Passed, the sequence marked sent BEFORE the action
         leaves: a step prepared again waits for its expiry and its read-back (`_step`)."""
@@ -2124,11 +2125,14 @@ class Trading:
         if seq["kind"] == "entry" and p["step"] == S.ENTRY:
             #: LEVER A (Vincent, 2026-11-23: « ok pour A » — « retirer le re-contrôle au moment où le signataire récupère
             #: l'étape d'entrée ; le contrôle à l'envoi reste »; framing 66): THE ENTRY'S STEP — the IOC, a limit, « Modify
-            #: order »'s placement — GIVEN TO SIGN WITHOUT ITS MARKET'S CHECKS (`_entry_refusal`, ≈ 0.8 s and ≈ 100 reads):
-            #: its relay replays every one of them and alone decides the send (H7: the product's page never posts to
-            #: Hyperliquid, only the relay sends). The GO stays asked here (`_go_last`, local, nothing read); its session,
-            #: its agent, its life and its one service are the fetch's (`_prepared`). An exception to I1 for this step
-            #: alone: the protections' step and every exit keep their checks here
+            #: order »'s placement — GIVEN TO SIGN WITHOUT THE CHECKS THAT READ HYPERLIQUID (`_entry_refusal`: the desk's
+            #: book and margin, the pause, its protections as planned, its leverage, one per market — ≈ 0.8 s and ≈ 100
+            #: reads): its relay replays every one of them and alone decides the send (H7: the product's page never posts
+            #: to Hyperliquid, only the relay sends). ONLY THOSE (the security review of lever A, HIGH, « fail-open check
+            #: placement »: the signature is the page's, a hostile script in it could post the entry itself): every check
+            #: that reads nothing stays here — the Mainnet GO, its accounts and its bound (`_go_last`, read locally), its
+            #: sequence's state and step, and the fetch's own (`_prepared`: the session, the agent, served once, alive).
+            #: An exception to I1 for this step alone: the protections' step and every exit keep all their checks here
             why, become = "", None
         else:
             why, become = self._fetch_refusal(p, seq)
@@ -2613,8 +2617,8 @@ class Trading:
     def _prepared(self, ident, headers, store) -> tuple:
         """THE ACTION, TO THE SIGNER ONLY (its `Origin`), while the session that asked for it is live — ONCE (security
         review 2026-11-18, I1): an action given to sign is in flight, whatever the page does with its signature. A
-        sequence's step only once its checks passed now — an entry's own step excepted, checked at its relay (lever A;
-        H7) —, its sequence marked sent (`_serve_step`)."""
+        sequence's step only once its checks passed now — an entry's own step, its checks that read Hyperliquid at its
+        relay (lever A; H7), the GO here still —, its sequence marked sent (`_serve_step`)."""
         if headers.get_all("Origin") != [self.signer]:
             return 403, {"say": "Refused."}, []
         cors = [("Access-Control-Allow-Origin", self.signer), ("Vary", "Origin")]
