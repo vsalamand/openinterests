@@ -34,11 +34,17 @@ def _window(root) -> int:
     return sum(x[1] for x in json.loads(path.read_text())) if path.exists() else 0
 
 
-def test_the_pages_and_the_pass_keep_to_their_shares_under_the_entries_line_an_entry_still_admitted(tmp_path):
+@pytest.mark.parametrize("net", ("mainnet", "testnet"))
+def test_the_pages_and_the_pass_keep_to_their_shares_under_the_entries_line_an_entry_still_admitted(tmp_path, net,
+                                                                                                    monkeypatch):
     """The architecture review of 2026-11-20, G1: yielding only at the entries' line, the pages and the hourly pass could
     keep every entry « Busy ». Each has its own share under the line — the pages PAGES, the pass PASS — whatever the
-    others leave: both full, an entry is admitted with all the room its reads need, and the exits keep their reserve."""
+    others leave; AND THE PASS, A BACKGROUND READER, LEAVES ONE ENTRY'S ROOM UNDER THE LINE (framing 66, « Décision du
+    2026-11-23, 18h »: Testnet's R0 509 did not fit beside the pass, the pages and the editor): the pages full, the pass
+    stops there — then an entry is admitted with all the room its reads need, and the exits keep their reserve."""
     from openinterests.orders import relay as RL
+    monkeypatch.setenv("OI_NETWORK", net)
+    r0 = RL.R0_EXACT if net == "mainnet" else RL.R0_DISCOVERY
     clock = Clock()
     b = B.Budget(tmp_path, clock=clock, sleep=lambda dt: pytest.fail("an exit waited"))
     passing = cd.pacer_for(tmp_path, "markets-facts", clock=clock, budget_per_min=600, share=B.PASS,
@@ -48,12 +54,14 @@ def test_the_pages_and_the_pass_keep_to_their_shares_under_the_entries_line_an_e
         with pytest.raises(B.Yielded) as got:
             b.spend(2)                                      # past it: not made, not written
     assert got.value.keep_shown
-    passing.spend(B.PASS)                                   # the pass's share, whole
+    room = min(B.PASS, B.background_line() - B.PAGES)        # the pass, up to one entry's room left
+    if room > 0:
+        passing.spend(room)
     assert passing._try(2) is not None                      # past it: it waits, whatever the minute leaves
-    rid = b.reservation(RL.R0_EXACT)                        # an entry admitted, its press's reservation written
+    rid = b.reservation(r0)                                 # an entry admitted at once, its press's reservation written
     with B.low(draw=rid):
         b.spend(20)
-    assert _window(tmp_path) == B.PAGES + B.PASS + RL.R0_EXACT <= B.MINUTE - B.RESERVE
+    assert _window(tmp_path) == B.PAGES + max(room, 0) + r0 <= B.MINUTE - B.RESERVE
     b.spend(B.RESERVE, urgent=True)                         # the exits keep their reserve, whole
 
 

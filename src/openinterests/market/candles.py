@@ -98,6 +98,31 @@ class Unreadable(OSError):
 OVER = "over"
 
 
+#: THE BACKGROUND READERS OF THE MACHINE'S MINUTE (framing 66, « Décision du 2026-11-23, 18h »): the Markets pass
+#: (`scripts/machine/markets_facts.py`) and the strategy editor (`scripts/machine/strategy_editor.py`) — with a page's
+#: prices kept warm (`orders.budget.warming`), they wait while their read would leave under the entries' line less than
+#: one entry's room (`_background_line`)
+BACKGROUND = frozenset(("markets-facts", "strategy-editor"))
+
+
+#: THE ENTRIES' LINE (`orders.budget`: MINUTE - RESERVE) AND ONE ENTRY'S ROOM UNDER IT BY NETWORK — its path's R0, a
+#: builder's market's reads beyond it, its cold ticket's (`orders.budget.entry_room`, priced on the bodies they read) —,
+#: written here because nothing of the Markets pass's or the editor's imports the signed trading
+#: (`tests/test_orders_actions.py`, WIRED); equal by test (`tests/test_entry_precedence_ticket.py`). A network unread:
+#: Testnet's, the larger
+ENTRIES_LINE, ENTRY_ROOM = 800, {"mainnet": 436, "testnet": 721}
+
+
+def _background_line() -> int:
+    """What a background reader may fill the minute to: the entries' line less one entry's room on its network."""
+    from openinterests.execution import network
+    try:
+        net = network.current()
+    except Exception:                                       # noqa: BLE001 — unread: the larger room
+        net = None
+    return ENTRIES_LINE - ENTRY_ROOM.get(net, max(ENTRY_ROOM.values()))
+
+
 def _pending(spends, but=None) -> int:
     """WHAT A PRESS STILL WAITS FOR (`SharedPacer.reserve`, a claim not complete: its target fifth): counted against every
     reader that yields — the pass, the pages, the entries — never against an exit."""
@@ -206,6 +231,17 @@ class SharedPacer(Pacer):
                 budget = self.PRIORITY_BUDGET if self.holding else self.budget
                 if spends and sum(s[1] for s in spends) + _pending(spends) + w > budget:
                     return max(spends[0][0] + 60 - now, 0.05)
+                if self.who in BACKGROUND:
+                    #: A BACKGROUND READER LEAVES ONE ENTRY'S ROOM UNDER THE ENTRIES' LINE (`orders.budget.entry_room`;
+                    #: framing 66, « Décision du 2026-11-23, 18h »): else it waits — deferred, never an error — until
+                    #: enough of the minute has left
+                    over = sum(s[1] for s in spends) + _pending(spends) + w - _background_line()
+                    for at, x, *_who in spends if over > 0 else ():
+                        over -= x
+                        if over <= 0:
+                            return max(at + 60 - now, 0.05)
+                    if over > 0:
+                        return 1.0
                 wait = self._over_share(spends, w, now)
                 if wait is not None:
                     return wait

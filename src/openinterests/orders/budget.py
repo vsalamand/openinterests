@@ -49,6 +49,73 @@ PAGES, PASS = PAGES_SHARE, PASS_SHARE
 #: « State unreadable » five times and stayed blurred): the reads kept warm (`warming`) stop at PAGES - VIEW_ROOM, what a
 #: page waits for — its view, its ticket, its column — keeps this much at least. The share itself is unchanged
 VIEW_ROOM = 60
+#: ONE ENTRY'S ROOM, KEPT FROM THE BACKGROUND (framing 66, « Décision du 2026-11-23, 18h »: Testnet at 17:05 UTC, the
+#: Markets pass 294, the pages 130, the editor 82 — 506 under the line, the entry's R0 509: the first entry « Busy », its
+#: ticket without its prices). Vincent: « J'autorise la priorité du parcours d'entrée sur les tâches de fond, sans
+#: changement de la réserve des sorties, de la ligne des entrées ni des contrôles de sécurité. » A background reader — the
+#: Markets pass, the editor (`candles.BACKGROUND`), a page's prices kept warm (`warming`) — waits once its read would
+#: leave under the entries' line less than this: its path's R0 (`relay.R0_EXACT` on Mainnet's, `R0_DISCOVERY` on
+#: Testnet's — any network unread, the larger) and its COLD TICKET'S READS (`ticket_bodies`). A ticket's own reads are
+#: never held back for it
+
+
+def ticket_bodies(net: "str | None", builder: bool) -> tuple:
+    """THE READS OF A COLD TICKET — its page's first view and its quote, nothing kept yet (Codex adversarial review of
+    5e6bc776: a cold builder's ticket on Testnet read 82 and more where VIEW_ROOM kept 60) —, as `(the desk's, its
+    trading's)`, each as many times as its reader reads it: the desk's market and book (`Desk._page_bodies`) and, on
+    Testnet, the network's listing — its own markets, and a builder's dexes (`Desk._traded_here`, `_Listing`, kept a
+    minute) —; its trading's markets of the dex (`Trading._meta_bodies`: a builder's numbered on `perpDexs`), the
+    network's builders' dexes (`Trading.perp_dexes`, its pause's path) and the account's free margin the quote is sized
+    on (`Trading.free`: its mode and balances — the view's own account reads are its browser's, never these). `net`
+    None: Testnet's, the larger. Measured against the real preparation: `tests/test_entry_precedence_ticket.py`."""
+    dex = {"dex": "builder"} if builder else {}
+    desk = [{"type": "metaAndAssetCtxs", **dex}, {"type": "l2Book", "coin": "x"}]
+    if net != "mainnet":
+        desk += ([{"type": "metaAndAssetCtxs"}, {"type": "perpDexs"}] if builder else [])
+    trading = [{"type": "meta", **dex}] + ([{"type": "perpDexs"}] if builder else []) + [
+        {"type": "perpDexs"}, {"type": "userAbstraction", "user": "x"}, {"type": "spotClearinghouseState", "user": "x"},
+        {"type": "clearinghouseState", "user": "x", **dex}]
+    return desk, trading
+
+
+def ticket_room(net: "str | None") -> int:
+    """A cold ticket's reads at their documented weights (`ticket_bodies`), its dearer market's — a builder's."""
+    return max(sum(weight(b) for side in ticket_bodies(net, builder) for b in side) for builder in (False, True))
+
+
+def _net() -> "str | None":
+    from openinterests.execution import network
+    try:
+        return network.current()
+    except Exception:                                       # noqa: BLE001 — unread: none, the larger room
+        return None
+
+
+def builder_room(net: "str | None") -> int:
+    """WHAT AN ENTRY ON A BUILDER'S MARKET READS BEYOND ITS R0 ON TESTNET'S DISCOVERY PATH (Codex adversarial review of
+    5e6bc776: its press priced 445 more on 379 left — 575 in all for R0_DISCOVERY's 509): its dex among the account's
+    (`State.dexes`), its state and its orders read at its press and at each of its two checks (`relay._check_bodies`,
+    `pause_reads`). Mainnet's exact path reads every dex's state at its press already: none."""
+    if net == "mainnet":
+        return 0
+    dex = [{"type": "clearinghouseState", "user": "x", "dex": "builder"},
+           {"type": "frontendOpenOrders", "user": "x", "dex": "builder"}]
+    return 3 * sum(weight(b) for b in dex)
+
+
+def entry_room() -> int:
+    """One entry's room under the entries' line: its path's R0, what a builder's market adds to it (`builder_room`) and
+    its cold ticket's reads (`ticket_room`)."""
+    from openinterests.orders import relay
+    net = _net()
+    return (relay.R0_EXACT if net == "mainnet" else relay.R0_DISCOVERY) + builder_room(net) + ticket_room(net)
+
+
+def background_line() -> int:
+    """What the background may fill the minute to: the entries' line less one entry's room (`entry_room`)."""
+    return MINUTE - RESERVE - entry_room()
+
+
 LIGHT = frozenset(("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotClearinghouseState", "exchangeStatus"))
 PER_20 = frozenset(("recentTrades", "historicalOrders", "userFills", "userFillsByTime", "fundingHistory", "userFunding",
                     "nonUserFundingUpdates", "twapHistory", "userTwapSliceFills", "userTwapSliceFillsByTime"))
@@ -168,6 +235,22 @@ def background(on: bool = True):
         yield
     finally:
         _BACK.reset(token)
+
+
+#: A TICKET'S READS (`ticket`): its page's view of a market, its preparation — bounded by the entries' line only
+_TICKET: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_ticket", default=False)
+
+
+@contextlib.contextmanager
+def ticket(on: bool = True):
+    """The page's reads within are a ticket's (its prices, what makes its button usable — the page's and its
+    trading's): bounded by the entries' line only, never by the pages' share (framing 66, « Décision du 2026-11-23,
+    18h », after the second pass on this mechanism)."""
+    token = _TICKET.set(on)
+    try:
+        yield
+    finally:
+        _TICKET.reset(token)
 
 
 @contextlib.contextmanager
@@ -314,7 +397,15 @@ class Budget:
             return at
         if not urgent and _BACK.get():
             at = self.clock()
-            wait = (self.pages_warm if _WARM.get() else self.pages).take(w, self.minute - self.reserve, at=at)
+            #: KEPT WARM, A BACKGROUND READ: within its share (PAGES - VIEW_ROOM) and under the line less one entry's
+            #: room (`entry_room`), else deferred — the page keeps what it showed, and reads again once the minute
+            #: clears; A TICKET'S READS (`ticket`: its prices, what makes its button usable, the page's and its trading's)
+            #: BOUNDED BY THE ENTRIES' LINE ONLY, never by the pages' share — they always pass first (framing 66, after
+            #: the second pass on this mechanism; Vincent, 2026-11-23: « Ne bloque pas ces lectures pour préserver une
+            #: réservation qu'on ne pourrait ensuite jamais utiliser »); ANY OTHER VIEW within the pages' share and the line
+            line = self.minute - self.reserve
+            wait = self.pages_warm.take(w, line - entry_room(), at=at) if _WARM.get() else \
+                self.pages.take(w, line, at=at, shared=not _TICKET.get())
             if wait is not None:
                 raise Yielded(wait)
             return at

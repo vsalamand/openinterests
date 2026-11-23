@@ -73,11 +73,12 @@ def test_a_preparation_whose_read_fails_is_answered(desk_scene, monkeypatch):
 
 
 @pytest.mark.parametrize("full", ("the entries' line", "the pages' share"))
-def test_a_ticket_past_the_pages_share_is_not_read_its_change_kept_the_page_keeping_its_ticket(desk_scene, monkeypatch,
-                                                                                              full):
+def test_a_ticket_past_the_entries_line_is_not_read_past_the_pages_share_it_is(desk_scene, monkeypatch, full):
     """§4.3, the read budget (`orders.budget`; the simulated load, L1: 25 tickets filled the minute alone; Vincent's
-    objection to #1445, O1, and the architecture review's G1): a ticket's reads are a page's — within the pages' own
-    share and under the entries' line, else not read: answered, nothing drawn, the page keeping the ticket it shows."""
+    objection to #1445, O1, and the architecture review's G1): a ticket's reads are a page's — under the entries' line,
+    else not read: answered, nothing drawn, the page keeping the ticket it shows. NEVER BOUNDED BY THE PAGES' SHARE
+    (framing 66, « Décision du 2026-11-23, 18h », after the second pass on this mechanism: « les lectures d'un ticket ne
+    sont bornées que par la ligne des entrées, jamais par la part des pages »): that share full, the ticket read."""
     from openinterests.orders import budget as B
     from openinterests.market import candles as cd
     s = desk_scene
@@ -93,7 +94,10 @@ def test_a_ticket_past_the_pages_share_is_not_read_its_change_kept_the_page_keep
         desk.trading.budget.pages.take(B.PAGES, 1 << 62)
     status, text = _call(s.port, POST, W.PREPARE_PATH, cookie=s.cookies["A"], body={"coin": "COINA",
                                                                                      "changes": {"kind": "market"}})
-    assert (status, json.loads(text), read) == (200, {"ok": True}, [])
+    if full == "the entries' line":                        # not read: answered, nothing drawn
+        assert (status, json.loads(text), read) == (200, {"ok": True}, [])
+    else:                                                   # read (its answer, the stub's)
+        assert status == 200 and ticket in read
 
 
 def test_an_idea_s_prices_read_for_an_entry_are_admitted_at_the_reserve(desk_scene):

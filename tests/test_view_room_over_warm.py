@@ -36,12 +36,17 @@ def _spent(budget, w, **ctx):
         return False
 
 
-def test_the_reads_kept_warm_stop_view_room_short_of_the_pages_share_and_a_view_still_reads(tmp_path):
+@pytest.mark.parametrize("net", ("testnet", "mainnet"))
+def test_the_reads_kept_warm_stop_view_room_short_of_the_pages_share_and_a_view_still_reads(tmp_path, net, monkeypatch):
+    """The reads kept warm stop VIEW_ROOM short of the pages' share — and, a background read, one entry's room short of
+    the entries' line (`budget.entry_room`: 721 on Testnet, the line less it 79; 436 on Mainnet): a view still reads."""
+    monkeypatch.setenv("OI_NETWORK", net)
+    stop = min(B.PAGES - B.VIEW_ROOM, B.background_line())
     budget = B.Budget(tmp_path, clock=_Clock())
     warm = 0
     while _spent(budget, 20, warm=True):
         warm += 20
-    assert warm <= B.PAGES - B.VIEW_ROOM and warm + 20 > B.PAGES - B.VIEW_ROOM
+    assert warm <= stop and warm + 20 > stop
     view = 0
     while _spent(budget, 20):
         view += 20
