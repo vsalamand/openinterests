@@ -415,6 +415,30 @@
    }
   },
   {
+   "name": "cancel_two",
+   "action": {
+    "type": "cancel",
+    "cancels": [
+     {
+      "a": 1,
+      "o": 987654321
+     },
+     {
+      "a": 1,
+      "o": 987654322
+     }
+    ]
+   },
+   "nonce": 1800000015000,
+   "expiresAfter": 1800000030000,
+   "hash": "0x6863c10ede6f48a881871bd321169065332678bc52af406c2ada6ba1ae6506fb",
+   "signature": {
+    "r": "0x6b540615d97444a49973251a9b2fbeccd5e53fda9a8ed356f4aa55c023929e5b",
+    "s": "0x3e3d39d3b6e52c4c7cc8803610636d8281b78170359515162a50d20215f886f2",
+    "v": 27
+   }
+  },
+  {
    "name": "cancel_by_cloid",
    "action": {
     "type": "cancelByCloid",

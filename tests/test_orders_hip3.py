@@ -338,7 +338,9 @@ def test_a_builder_s_position_opened_while_an_entry_goes_is_seen_before_it_leave
         return entry_still(coin, quote)
     s.desk.entry_still = opened_elsewhere
     assert play(s, "enter")[1]["say"] == RL.PAUSED
-    assert kinds(s) == ["order/positionTpsl", "cancel", "cancel"] and s.hl_.position == 0 and s.hl_.wrong == []
+    #: ITS STOP AND TARGET IN ONE CANCEL (framing 66, revision 3)
+    assert kinds(s) == ["order/positionTpsl", "cancel"] and s.hl_.position == 0 and s.hl_.wrong == []
+    assert len(s.hl_.sent[1]["action"]["cancels"]) == 2
 
 
 @pytest.mark.parametrize("cut", ("fills", "funding"))

@@ -51,13 +51,15 @@ def test_a_long_held_elsewhere_keeps_the_interrupted_entry_s_stop_its_target_rem
 def test_a_short_held_elsewhere_is_not_protected_by_a_long_s_stop_both_removed(s):
     _protected_then_held(s, "-2")
     assert run(s, "enter", coin="BTC") == (200, {"done": True, "say": "Not placed"})
-    assert kinds(s)[2:] == ["cancel", "cancel"] and s.hl_.resting == {} and own(s).opened("AVAX") is None
+    #: ITS STOP AND TARGET IN ONE CANCEL (framing 66, revision 3)
+    assert kinds(s)[2:] == ["cancel"] and s.hl_.resting == {} and own(s).opened("AVAX") is None
+    assert len(s.hl_.sent[2]["action"]["cancels"]) == 2
 
 
 def test_flat_both_removed_as_before(s):
     _protected_then_held(s, "0")
     assert run(s, "enter", coin="BTC") == (200, {"done": True, "say": "Not placed"})
-    assert kinds(s)[2:] == ["cancel", "cancel"] and s.hl_.resting == {}
+    assert kinds(s)[2:] == ["cancel"] and s.hl_.resting == {} and len(s.hl_.sent[2]["action"]["cancels"]) == 2
 
 
 def test_an_entry_refused_at_its_relay_over_a_position_opened_meanwhile_keeps_its_stop(s):

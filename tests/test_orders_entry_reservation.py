@@ -563,6 +563,16 @@ def test_t1_exits_are_never_refused_and_entries_never_pass_the_line(s):
             peak[0] = max(peak[0], window(s))
         return got
     cd.SharedPacer.draw = watched
+    #: THE MINUTE HELD AT THE LINE AS THE REMOVAL IS SENT (its stop and Target in one cancel since framing 66 rev. 3:
+    #: what the refused entry did not use given back, its removal alone would no longer reach the line)
+    exchange, at_cancel = s.hl_.exchange, []
+
+    def held_at_the_line(p):
+        if p["action"]["type"] == "cancel":
+            others(s, orders=max(0, line - window(s)))
+            at_cancel.append(window(s))
+        return exchange(p)
+    s.hl_.exchange = held_at_the_line
     try:
         assert step(s, "enter")[0] == 200 and step(s, "enter")[0] == 200                     # protections rest
         dexes += [f"dx{i}" for i in range(7)]
@@ -571,7 +581,7 @@ def test_t1_exits_are_never_refused_and_entries_never_pass_the_line(s):
     finally:
         cd.SharedPacer.draw = draw
     assert _no_entry_sent(s) and peak[0] <= line + B.COMPLETION and s.hl_.resting == {}
-    assert out["done"] and out["say"].startswith("Busy") and window(s) > line                # the removal passed it
+    assert out["done"] and out["say"].startswith("Busy") and at_cancel and window(s) > line   # the removal passed it
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")                                         # a position, same minute
     assert run(s, "stop", price="10")[1] == {"done": True, "say": "Stop set"}
     assert run(s, "close")[1] == {"done": True, "say": "Closed"} and s.hl_.position == 0

@@ -1292,8 +1292,9 @@ function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),
           ms(t0,t2)+" ms");back();
         if(t&&t.enable){if(W)W.drop();return toEnable(P.dataset.coin);}
         //: A NEW PRICE AT THE PRESS (Vincent, 2026-11-19): nothing sent — the block drawn says it, its new figures and
-        //: their one press (`Desk.entry_press`); no toast besides
-        if(t&&t.no===AGAIN){if(W)W.drop();return;}
+        //: their one press (`Desk.entry_press`); no toast besides. AT THE ENTRY'S OWN STEP TOO (framing 66, revision 3:
+        //: its protections removed, the gesture ended on those words, `Desk.entry_still`): the same block, no toast
+        if(t&&(t.no===AGAIN||t===AGAIN)){if(W)W.drop();return;}
         say(t&&t.no?t.no:t||(gesture==="enter"?"Order placed":""),W);if(window.oiNoStop)window.oiNoStop();});},
     function(){if(W)W.drop();back();if(S)S.end();});
   function back(){P.removeAttribute("aria-busy");

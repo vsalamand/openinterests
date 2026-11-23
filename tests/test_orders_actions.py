@@ -78,6 +78,9 @@ CASES = {
                         lambda ex, c: ex.bulk_modify_orders_new([{"oid": c(C2), "order": _trig(
                             "SUI", False, 4.5, 3.95, "tp", c(C2))}])),
     "cancel": (A.cancel(ETH, 987654321, expires_after=E), lambda ex, c: ex.cancel("ETH", 987654321)),
+    #: AN ENTRY'S STOP AND TARGET REMOVED IN ONE CANCEL (framing 66, revision 3): the SDK's `bulk_cancel`
+    "cancel_two": (A.cancel(ETH, [987654321, 987654322], expires_after=E),
+                   lambda ex, c: ex.bulk_cancel([{"coin": "ETH", "oid": 987654321}, {"coin": "ETH", "oid": 987654322}])),
     "cancel_by_cloid": (A.cancel_by_cloid(SUI, C3, expires_after=E), lambda ex, c: ex.cancel_by_cloid("SUI", c(C3))),
     "update_leverage": (A.update_leverage(ETH, 3, expires_after=E),
                         lambda ex, c: ex.update_leverage(3, "ETH", is_cross=False)),
@@ -115,6 +118,7 @@ GOLDEN = {
     "modify_by_cloid": '{"type":"batchModify","modifies":[{"oid":"%s","order":{"a":2,"b":false,"p":"3.95",' % C2
                        + '"s":"4.5","r":true,' + _T % ("true", "3.95", "tp") + ',"c":"%s"}}]}' % C2,
     "cancel": '{"type":"cancel","cancels":[{"a":1,"o":987654321}]}',
+    "cancel_two": '{"type":"cancel","cancels":[{"a":1,"o":987654321},{"a":1,"o":987654322}]}',
     "cancel_by_cloid": '{"type":"cancelByCloid","cancels":[{"asset":2,"cloid":"%s"}]}' % C3,
     "update_leverage": '{"type":"updateLeverage","asset":1,"isCross":false,"leverage":3}',
     "noop": '{"type":"noop"}',
