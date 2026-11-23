@@ -539,3 +539,50 @@ def test_rule7_a_failed_continuity_read_ends_the_cleanup_as_unproven(s, how):
     assert own(s).sequence() is None and own(s).opened("AVAX") is None
     assert s.hl_.position == D("0.5") and [(v["tpsl"], v["pos"]) for v in s.hl_.resting.values()] == [("sl", True)]
     assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "7" * 32})[1] != {"say": RL.ONE_AT_A_TIME}
+
+
+def test_rule7_an_entry_ended_without_a_record_has_its_trade_collected_into_history(s):
+    """CODEX ADVERSARIAL REVIEW OF 94ec11d4 (medium; rule 7): an entry ending abnormally without a record never started a
+    collection of the account's fills — History reads the fills kept (`account_history.kept_fills`), so the trade was
+    missing. Every abnormal end of an entry starts the background collection (the pages' share), record or not: History
+    (`asset_page.closed_of`, what the asset's page draws), its cache older than the trade and no app record, has it."""
+    import threading
+    from openinterests.account import files as af, history as AH
+    from openinterests.app import asset_page
+    from tests.test_orders_history import _dir
+    from tests.test_orders_sequences import Desk, run
+    info = s.hl_.info
+
+    def answering(body):
+        if body["type"] in ("userFills", "userFillsByTime") and not body.get("startTime"):
+            return [dict(x, dir=_dir(x)) for x in getattr(s.hl_, "fills", ())]
+        if body["type"] == "userFillsByTime":
+            return [dict(x, dir=_dir(x)) for x in getattr(s.hl_, "fills", ()) if int(x["time"]) >= body["startTime"]]
+        return info(body)
+    s.hl_.info = answering
+    with af.account(A):                                     # History's cache, read a while before the trade
+        AH.account_fills(s.root, "testnet", A, now_ms=s._ms() - 120_000, read=s._info)
+
+    def joined(job):
+        thread = threading.Thread(target=job)
+        thread.start()
+        thread.join()
+    s.later = joined
+    s.desk = Desk()
+    exchange = s.hl_.exchange
+
+    def lost(payload):
+        if payload["action"].get("grouping") == "na":
+            s.hl_.lose = {"order"}
+            try:
+                return exchange(payload)
+            finally:
+                s.hl_.lose = set()
+                s.hl_._fill(-s.hl_.position, reduce=True)   # its stop executed before any read of it
+        return exchange(payload)
+    s.hl_.exchange = lost
+    status, r = run(s, "enter", quote="q1")
+    assert status == 200 and r.get("done") and own(s).opened("AVAX") is None, r
+    with af.serving(A):
+        trips, _numbers = asset_page.closed_of(s.root, "AVAX", "testnet")
+    assert len(trips) == 1, trips

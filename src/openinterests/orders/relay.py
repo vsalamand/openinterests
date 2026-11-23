@@ -1232,6 +1232,10 @@ class Trading:
         if seq is None and was["kind"] in ("close", "reduce", "cancel") and f is not None and not f["position"]:
             #: ENDED FLAT: THE ACCOUNT'S HISTORY RECONCILED NOW, BEFORE THE RELAY ANSWERS (C1)
             self.reconcile_soon(own.account)
+        elif seq is None and was["kind"] == "entry" and say not in S.PLACED:
+            #: AN ENTRY ENDED ABNORMALLY, RECORD OR NOT: ITS ACCOUNT'S FILLS COLLECTED (the framing's rule 7) — whatever
+            #: it filled is in History, from Hyperliquid's fills, without its R when unattributed
+            self.reconcile_soon(own.account, fills=True)
         self._tl.written = written
         return 200, ({"next": True} if seq else {"done": True, "say": say}), []
 
@@ -1244,14 +1248,17 @@ class Trading:
         thread.start()
         return thread
 
-    def reconcile_soon(self, account: str) -> None:
+    def reconcile_soon(self, account: str, fills: bool = False) -> None:
         """THE RECONCILIATION PORTFOLIO RUNS (`journal.reconcile`), STARTED NOW IN THE BACKGROUND — Testnet session of
         2026-11-23: the morning's trades missing from the asset's History, its fills file (`account_history.kept_fills`)
         written only by a visit of Portfolio or the Journal. Started when a relay ends a sequence flat and when a signed
         view finds its market flat with a trade of it not yet final (`reconcile_unfinished`); one pass at a time an
         account. A PAGE'S READS (`budget.background`), in the pages' share — refused there (`Yielded`), nothing read,
         started again by the next view —; its fills and funding read at most once a minute each, incrementally
-        (`account_history`, its own EVERY_MS). Never a gesture's reads: whatever the request held, not inherited."""
+        (`account_history`, its own EVERY_MS). Never a gesture's reads: whatever the request held, not inherited.
+        `fills`: THE ACCOUNT'S FILLS COLLECTED TOO, whatever the journal holds (the framing's rule 7; Codex adversarial
+        review of 94ec11d4: an entry ended abnormally without a record left `journal.reconcile` nothing to read — History,
+        which reads the fills kept, missed the trade)."""
         account = str(account).lower()
         with self._lock:
             if account in self._reconciling:
@@ -1263,6 +1270,11 @@ class Trading:
             try:
                 with B.low(False), B.background():
                     journal.reconcile(self.root, account, self.net, now_ms=self._ms(), read=self._info)
+                    if fills:
+                        from openinterests.account import files as account_files, history as account_history
+                        with account_files.account(account):
+                            account_history.account_fills(self.root, self.net, account, now_ms=self._ms(),
+                                                          read=self._info)
             except Exception as exc:                        # noqa: BLE001 — History as kept; the next event again
                 _log.info("orders %s: history not reconciled (%s: %s)", account[:10], type(exc).__name__, exc)
             finally:
