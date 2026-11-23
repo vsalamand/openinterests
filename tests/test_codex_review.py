@@ -122,3 +122,80 @@ def test_a_setup_that_hangs_is_a_time_out_said_never_a_traceback(fake, capsys, m
     out = tmp_path / "out.md"
     assert go({"setup_sleep": 3}, "code", "--cwd", str(repo), "--base", "main", "--out", str(out)) == cr.TIMEOUT
     assert "CODEX REVIEW: FAILED (timed out)" in out.read_text()
+
+
+#: TWO EARLIER PASSES AS THE REVIEW FOLDER KEEPS THEM (the shape of reviews 65-seance-23, 2026-11-23)
+PASS = """tool: Codex (codex@openai-codex, its runtime), mode: adversarial, folder: /x, head: {head}, base: b, 100 s
+
+# Codex Adversarial Review
+Verdict: needs-attention
+
+Findings:
+- [high] {title} (src/openinterests/orders/{file}:{lines})
+  text
+
+CODEX REVIEW: OK
+"""
+
+
+def _folder(tmp_path, passes):
+    d = tmp_path / "65-x"
+    d.mkdir()
+    for i, (file, lines) in enumerate(passes):
+        (d / f"codex-adversarial-h{i}.md").write_text(PASS.format(head=f"h{i}", title=f"t{i}", file=file, lines=lines))
+    return d
+
+
+def test_the_third_pass_or_a_recurring_place_says_return_to_the_framing_before_any_fix(fake, capsys, tmp_path):
+    """Vincent, 2026-11-23: the rule « at the second finding on one mechanism, redesign » lived in memory and was read at
+    a session's start; the decision is taken when a pass's result arrives. The script run at that moment says the
+    folder's passes, where their findings fell, and — third pass, or a place found again — to return to the framing."""
+    go, repo, _ = fake
+    d = _folder(tmp_path, [("relay.py", "1903-1917"), ("relay.py", "1186-1189")])
+    framing = d / "CADRAGE.md"
+    framing.write_text("# model\n")
+    import os
+    os.utime(framing, (1, 1))                               # written before the passes that judged it
+    assert go({}, "adversarial", "--cwd", str(repo), "--base", "main", "--focus", "g", "--framing", str(framing),
+              "--out", str(d / "codex-adversarial-h2.md")) == cr.DONE
+    out = capsys.readouterr().out
+    assert "pass 3 in" in out and "relay.py" in out and "RETURN TO THE FRAMING" in out and str(framing) in out
+
+
+def test_the_framing_is_given_to_the_reviewer_with_the_guarantees(fake, capsys, tmp_path):
+    go, repo, _ = fake
+    framing = tmp_path / "CADRAGE.md"
+    framing.write_text("STATES: a change stopped leaves the old order whole or none\n")
+    assert go({}, "adversarial", "--cwd", str(repo), "--base", "main", "--focus", "the stop always rests",
+              "--framing", str(framing)) == cr.DONE
+    out = capsys.readouterr().out
+    assert "the stop always rests" in out and "a change stopped leaves the old order whole or none" in out
+
+
+def test_the_passes_are_said_even_when_codex_fails_and_a_first_pass_says_nothing_of_it(fake, capsys, tmp_path):
+    go, repo, _ = fake
+    d = _folder(tmp_path, [("relay.py", "1"), ("sequences.py", "2"), ("budget.py", "3")])
+    assert go({"rc": 1}, "adversarial", "--cwd", str(repo), "--base", "main",
+              "--out", str(d / "codex-adversarial-h3.md")) == cr.UNUSABLE
+    out = capsys.readouterr().out
+    assert "pass 4 in" in out and "RETURN TO THE FRAMING" in out and "no framing given" in out
+    e = tmp_path / "66-y"
+    e.mkdir()
+    assert go({}, "adversarial", "--cwd", str(repo), "--base", "main", "--out", str(e / "codex-adversarial-a.md")) == cr.DONE
+    assert "RETURN TO THE FRAMING" not in capsys.readouterr().out
+
+
+def test_the_framing_updated_since_starts_the_count_again(fake, capsys, tmp_path):
+    """A redesign is written in the framing: the passes before it judged another model — they no longer count."""
+    import os
+    go, repo, _ = fake
+    d = _folder(tmp_path, [("relay.py", "1"), ("relay.py", "2"), ("relay.py", "3")])
+    for i, f in enumerate(sorted(d.glob("*.md"))):
+        os.utime(f, (1000 + i, 1000 + i))
+    framing = d / "CADRAGE.md"
+    framing.write_text("# the model redesigned\n")
+    os.utime(framing, (2000, 2000))
+    assert go({}, "adversarial", "--cwd", str(repo), "--base", "main", "--framing", str(framing),
+              "--out", str(d / "codex-adversarial-h9.md")) == cr.DONE
+    out = capsys.readouterr().out
+    assert "RETURN TO THE FRAMING" not in out
