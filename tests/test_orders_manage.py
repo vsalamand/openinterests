@@ -558,3 +558,17 @@ def test_an_interrupted_placement_says_its_old_order_is_gone(s):
     play(s, "cancel", gid="7" * 32)
     done, say = own(s).ended(gid)
     assert done and say and say.startswith(NOT_AGAIN), say
+
+
+def test_modify_order_credits_the_old_order_s_margin_at_the_most_prudent_leverage(s):
+    """CODEX ADVERSARIAL REVIEW OF 556c77f6 (high; the framing's H6 open — the margin of an order on the book after the
+    account's leverage changed): the margin the old order's cancel gives back was estimated at the order's own leverage
+    (3×, its record's) while the account's is now 10× — 5.10 credited where 1.53 may be all it frees. Estimated at the
+    most prudent of the two, its notional / max(recorded, current): the new limit (3 at 10.2, 3×: 10.20) refused at the
+    press with 6.00 free, nothing sent, the old order whole."""
+    placed(s)
+    before = dict(s.hl_.resting)
+    s.hl_.withdrawable = "6.0"
+    s.hl_.leverage = {"type": "isolated", "value": 10}
+    status, out = play(s, "modify", key="stop", price="10.1")
+    assert (status, out) == (409, {"say": "Insufficient margin"}) and s.hl_.sent == [] and s.hl_.resting == before

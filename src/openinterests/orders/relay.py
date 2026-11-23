@@ -1640,7 +1640,9 @@ class Trading:
         #: ITS LIQUIDATION AND ITS MARGIN JUDGED BEFORE ANYTHING IS CANCELLED, AS « PLACE ORDER »'S (`margin.choose`;
         #: review of 1e44dbb6: the old limit cancelled, then the new one refused for want of margin): the new size at that
         #: leverage, against the account's free margin and what the old order holds — given back by its cancel
-        free = self.free(account, coin) + qty * lim / lev
+        #: THAT GIVEN BACK ESTIMATED AT THE MOST PRUDENT OF THE ORDER'S LEVERAGE AND THE ACCOUNT'S NOW (Codex adversarial
+        #: review of 556c77f6; the framing's H6, open: the margin of an order on the book after a leverage changed)
+        free = self.free(account, coin) + qty * lim / max(lev, int(f["leverage"][0]))
         got, why = margin.choose(notional=size * entry, limit=entry, stop=new_stop, short=not long, free=free,
                                  max_leverage=f.get("top"), at_most=lev)
         if got is None and margin.figures(why) is not None:
