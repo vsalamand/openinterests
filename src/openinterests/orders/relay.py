@@ -1543,6 +1543,13 @@ class Trading:
                 return 409, {"say": ONE_AT_A_TIME}, []
             self._released(seq, new)
             seq = new
+        elif seq and self._takes_over(seq, gesture, coin, gid, own):
+            #: THE CHANGE OR THE REDUCE ENDED WHERE IT STANDS, SAID TO ITS OWN PAGE (`ended`); the cancel begun after it
+            say = S.stopped(seq)[1] if seq["kind"] == "modify" else S.NOT_REDUCED
+            if not own.put(None, was=seq, say=say):
+                return 409, {"say": ONE_AT_A_TIME}, []
+            self._released(seq, None)
+            seq = None
         held = own.lone(now) if seq is None else 0
         if held:
             #: A FIRST LEVERAGE GIVEN TO SIGN, ITS SIGNATURE ALIVE (`hold_lone`): the gesture waits for the last of them
@@ -1578,8 +1585,15 @@ class Trading:
             seq = new
         #: READ NOW — a step begun in this request reads nothing twice (`reading`)
         with self._tagged("facts"), self._low(seq):
-            f = self._facts(account, seq["coin"])
-            return self._next(key, account, mine, seq, f, own)
+            try:
+                f = self._facts(account, seq["coin"])
+                return self._next(key, account, mine, seq, f, own)      # its orders read there, when asked
+            except B.Busy:
+                if not self._ended_on_busy(seq):
+                    raise
+                #: A LIMIT'S STEP REFUSED AT ITS PREPARATION ENDS ITS CHANGE, SAID (A3, as at its signer's fetch) —
+                #: nothing written before its reads: `_next` writes only once they are made
+                return self._put(own, None, seq, S.stopped(seq)[1])
 
     def _decide(self, account: str, seq: dict, own) -> tuple:
         """`(the answer, the facts read or None)`: A STEP SENT DECIDED ON WHAT HYPERLIQUID HOLDS NOW — past its expiry, or
@@ -1708,9 +1722,31 @@ class Trading:
 
     @staticmethod
     def _entering(seq: dict) -> bool:
-        """AN ENTRY'S STEP — its leverage, protections, entry — or a change of the limit at the book: its reads refused at
-        the read budget's reserve (`orders.budget`); every other step an exit's or a protection's, never refused."""
-        return seq["kind"] == "entry" and seq["step"] != S.UNPROTECT or seq["kind"] == "modify" and bool(seq.get("order"))
+        """AN ENTRY'S STEP — its leverage, protections, entry — or, IN A CHANGE OF THE LIMIT, THE LIMIT'S OWN STEP (what
+        can fill): its reads refused at the read budget's reserve (`orders.budget`); every other step an exit's or a
+        protection's, never refused. A STEP IS CLASSED BY WHAT IT DOES, NEVER BY ITS SEQUENCE (Testnet session of
+        2026-11-23, 08:05:25: « Modify order »'s second step, the attached Target resized, read at the entries' line and
+        refused « Busy », the change stopped half-way — the budget's own text puts « a Target moved » among the
+        protections): a stop's or a Target's step in a limit's change is a protection's."""
+        if seq["kind"] == "entry":
+            return seq["step"] != S.UNPROTECT
+        mods, i = seq.get("mods") or (), seq.get("i", 0)
+        return seq["kind"] == "modify" and bool(seq.get("order")) and i < len(mods) and mods[i]["role"] == "entry"
+
+    def _ended_on_busy(self, seq: dict) -> bool:
+        """A STEP WHOSE `Busy` ENDS ITS SEQUENCE (Fable's design of 2026-11-23, A3): a limit's step in a change, not in
+        flight — an entry's own refusals undo it (`_refusal`), an exit's are never ours."""
+        return seq["kind"] == "modify" and self._entering(seq) and not seq.get("sent")
+
+    @staticmethod
+    def _takes_over(seq: dict, gesture: str, coin: str, gid: str, own) -> bool:
+        """« CANCEL » TAKES OVER A CHANGE OR A REDUCE WITH NOTHING IN FLIGHT (Fable's design of 2026-11-23, A4; the session's
+        « Cancel » refused « One order at a time » at 08:05:42 and 08:05:52 while a change the budget refused held the
+        account), as « Close » takes over any sequence: on its market, another press's, its step not given to sign
+        (`sent`: a step given dies with its sequence — `_serve_step` compares its id), and a limit resting there to
+        cancel — never a change ended for a « Nothing to cancel »."""
+        return (gesture == "cancel" and seq["coin"] == coin and seq.get("gid") != gid and not seq.get("sent")
+                and seq["kind"] in ("modify", "reduce") and bool((own.opened(coin) or {}).get("gtc")))
 
     def _check_bodies(self, account: str, coin: str) -> list:
         """THE BODIES AN ENTRY'S CHECK READS ON HYPERLIQUID, IN ONE PLACE (Fable's design, rule 2): its market's facts —
@@ -1815,7 +1851,16 @@ class Trading:
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return "Refused."
         with self._low(seq):
-            why, become = self._refusal(p, seq)
+            try:
+                why, become = self._refusal(p, seq)
+            except B.Busy as busy:
+                if not self._ended_on_busy(seq):
+                    raise
+                #: A LIMIT'S STEP THE BUDGET REFUSES ENDS ITS CHANGE, SAID — NOTHING IN FLIGHT (`sent` still false):
+                #: never left live for the page to ask again (Testnet session of 2026-11-23: six asks in four seconds,
+                #: each writing the change live for 25 s, « Cancel » refused meanwhile), as an entry's is undone
+                new, say = S.stopped(seq)
+                why, become = str(busy), (new, say, None)
         if not why:
             why, become = self._go_last(p, seq)
         if why:

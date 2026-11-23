@@ -178,8 +178,10 @@ def test_one_gesture_at_a_time_holds_with_the_reads_sent_together(s):
     placed(s)
     x = _prepare(s, "modify", key="stop", price="9.9")[1]
     assert _relay(s, x)[1]["next"]
-    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "1" * 32})[:2] == (
-        409, {"say": RL.ONE_AT_A_TIME})
+    #: ANOTHER PRESS'S CHANGE (« Cancel » now takes over a change whose step is not given to sign — Fable's design of
+    #: 2026-11-23, A4, `test_orders_manage.test_cancel_takes_over_a_change_with_nothing_in_flight`)
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1",
+                                     "gid": "1" * 32})[:2] == (409, {"say": RL.ONE_AT_A_TIME})
 
 
 def test_the_positions_without_a_stop_are_named(s):

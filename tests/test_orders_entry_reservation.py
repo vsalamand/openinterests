@@ -1073,3 +1073,86 @@ def test_a_window_left_by_a_long_stop_is_an_old_minute_never_an_unread_one(s):
     before = path.read_bytes()
     assert pacer.take(330, 800) is not None
     assert path.read_bytes() == before
+
+
+# -- « MODIFY ORDER » ON A RESTING LIMIT AND THE READ BUDGET (Testnet session of 2026-11-23, 08:05:22–08:06:35: an entry
+# -- placed, then « Modify order » 25 s later — its first step, the limit, relayed; its second, the attached Target, read
+# -- at the entries' line and refused « Busy » six times, its sequence kept live by each ask, « Cancel » refused
+# -- « One order at a time » for 50 s; the Target left at 2.5 for a limit of 3) -------------------------------------
+
+class ReadingLimitDesk(ReadingDesk):
+    """The desk reading as the real one, its ticket a resting limit (`tests/test_orders_limit.LIMIT`)."""
+
+    def entry_plan(self, coin, quote):
+        from tests.test_orders_limit import LIMIT
+        return (dict(LIMIT), "") if quote == "q1" else (None, "New figures — confirm again.")
+
+
+def _resting_limit(s, risk=None):
+    """A limit placed — 1.5 at 10.2, its stop 10, its Target 12 attached — its reads gone from the minute; `risk` the risk
+    its record keeps, when another than the ticket's."""
+    s.desk = ReadingLimitDesk(s)
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
+    if risk is not None:
+        own(s).set_opened("AVAX", dict(own(s).opened("AVAX"), risk=risk))
+    s.clock_.t += 61
+    s.hl_.sent.clear()
+
+
+def test_a_limits_change_target_step_is_never_refused_at_the_line(s):
+    """THE SESSION'S CHANGE, REPLAYED (lines 88–89 of its log): the limit moved to 10.1 — its first step the limit at 3,
+    its second the attached Target at 3. The first relayed, the minute then at the entries' line: the Target's step is a
+    protection's — counted, never refused —, given, relayed, « Order updated », the Target at the limit's size."""
+    from tests.test_orders_manage import go, play
+    _resting_limit(s)
+    raised, gid = _busy_watch(s), "d" * 32
+    status, r = go(s, "modify", key="entry", price="10.1", gid=gid)
+    assert status == 200 and r.get("next") and r.get("id"), r
+    seq = own(s).sequence()
+    assert seq["mods"][seq["i"]]["role"] == "target"
+    others(s, orders=B.MINUTE - B.RESERVE - 5 - window(s))
+    assert play(s, "modify", key="entry", price="10.1", gid=gid) == (200, {"done": True, "say": "Order updated"})
+    (tp,) = [v for v in s.hl_.resting.values() if v.get("tpsl") == "tp"]
+    assert D(tp["sz"]) == 3 and raised == []
+
+
+def test_a_move_stop_press_is_never_refused_at_the_line(s):
+    """« Move stop » on a position, the minute at the entries' line: its press is an exit's, never refused « Busy » — a
+    guard (Fable's design of 2026-11-23, §1.3, feared its press read as an entry's: its gesture is `move_stop`, never
+    `modify`, and passes today)."""
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
+    s.clock_.t += 61
+    others(s, orders=B.MINUTE - B.RESERVE - window(s))
+    status, x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "move_stop", "gid": "e" * 32, "price": "10.2"})[:2]
+    assert status == 200 and x.get("id"), x
+
+
+@pytest.mark.parametrize("at", ("fetch", "prepare"))
+def test_a_change_refused_past_its_reservation_ends_and_is_said(s, at):
+    """A LIMIT'S STEP REFUSED BY THE BUDGET ENDS ITS SEQUENCE, SAID (the session's « not given → asked again », each ask
+    writing the sequence live again for 25 s, « Cancel » refused meanwhile): a change with two limit steps — the record's
+    risk 0.45, the stop moved closer: the limit at 2.25, the stop, the limit at 4.5, the Target —, its first two relayed,
+    then what it reserved gone and the minute at the line: its third step refused at its signer's fetch or at its
+    preparation — nothing in flight —, the sequence ended « Order not finished », the next ask told so."""
+    from tests.test_orders_manage import go
+    _resting_limit(s, risk="0.45")
+    gid = "d" * 32
+    for _ in range(2):
+        status, r = go(s, "modify", key="stop", price="10.1", gid=gid)
+        assert status == 200 and r.get("id"), r
+    seq = own(s).sequence()
+    assert [m["role"] for m in seq["mods"]] == ["entry", "stop", "entry", "target"] and seq["i"] == 2
+    s.budget.release(seq.get("rsv"))
+    others(s, orders=B.MINUTE - B.RESERVE - 5 - window(s))
+    x = s.pending_.pop(gid)
+    if at == "fetch":
+        assert fetch(s, x["id"])[0] == 404
+    else:
+        status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
+                                                "gid": gid})[:2]
+        assert (status, out) == (200, {"done": True, "say": "Order not finished"}), out
+        assert fetch(s, x["id"])[0] == 404
+    assert own(s).sequence() is None and own(s).ended(gid) == (True, "Order not finished")
+    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "10.1",
+                                     "gid": gid})[:2] == (200, {"done": True, "say": "Order not finished"})
+    assert [m["action"]["modifies"][0]["order"]["s"] for m in s.hl_.sent] == ["2.25", "0"]

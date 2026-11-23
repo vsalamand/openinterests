@@ -359,3 +359,33 @@ def test_a_gesture_refused_at_its_press_says_why_in_the_service_s_log(s, caplog)
     lines = [r.getMessage() for r in caplog.records]
     assert any("prepare modify: 409 The entry is past the price" in x for x in lines), lines
     assert any("modify: 200 Order updated" in x for x in lines) and not any("0x" + "c3" * 4 in x for x in lines)
+
+
+MODIFY = {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1", "gid": "1" * 32}
+
+
+def test_cancel_takes_over_a_change_with_nothing_in_flight(s):
+    """« CANCEL » OVER A CHANGE WAITING TO BE SIGNED (Testnet session of 2026-11-23, 08:05:42 and 08:05:52: « Cancel »
+    refused « One order at a time » while the change, refused by the budget, held the account): its step prepared, not
+    given to sign — the change ended where it stands, said; the cancel's own sequence prepared and run; the change's step
+    never given after."""
+    placed(s)
+    status, x, _ = call(s, RL.PREPARE_PATH, MODIFY)
+    assert status == 200 and x.get("id"), x
+    assert play(s, "cancel", gid="2" * 32) == (200, {"done": True, "say": "Cancelled"})
+    assert fetch(s, x["id"])[0] == 404
+    assert call(s, RL.PREPARE_PATH, MODIFY)[:2] == (200, {"done": True, "say": "Order not updated"})
+    assert kinds(s) == ["cancel", "cancel"] and s.hl_.resting == {} and own(s).opened("AVAX") is None
+
+
+def test_cancel_never_takes_over_a_step_in_flight(s):
+    """A guard for the rule above: the change's step given to sign (`sent`) is in flight — « Cancel » waits for it or is
+    refused, never takes it over; the step relays as it was given."""
+    placed(s)
+    status, x, _ = call(s, RL.PREPARE_PATH, MODIFY)
+    assert fetch(s, x["id"])[0] == 200
+    status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "2" * 32})[:2]
+    assert (status, out) == (409, {"say": RL.ONE_AT_A_TIME}) or status == 200 and "wait" in out, out
+    assert own(s).sequence()["kind"] == "modify"
+    status, r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
+    assert status == 200 and kinds(s) == ["batchModify"], r
