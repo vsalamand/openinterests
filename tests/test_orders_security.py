@@ -5,11 +5,9 @@ I1 — an action is in flight once the signer has fetched it: its prepared id is
 entry's: the idea alive, sendable, one trade per market, the pause, its protections resting, its leverage — run BEFORE
 it is served, the step marked sent before the action leaves; a step prepared again waits for the former one's expiry and
 its read-back. A page script that signs what it is given and posts it to Hyperliquid itself gets ONE entry. LEVER A
-(Vincent, 2026-11-23, « ok pour A »; framing 66): an entry's own step excepted — given to sign without the checks that
-read Hyperliquid, all of them replayed at its relay, which alone decides the send (H7: the product's page never posts to
-Hyperliquid); those that read nothing — the Mainnet GO — asked at its fetch still (the security review of lever A,
-`test_orders_speed.test_lever_a_an_entry_s_step_is_never_given_to_sign_once_the_go_no_longer_covers_it`); its
-protections' step and every exit keep all their checks at the fetch."""
+(Vincent, 2026-11-23, « ok pour A »; framing 66): an entry's own step excepted — given to sign without its market's
+checks, all of them replayed at its relay, which alone decides the send (H7: the product's page never posts to
+Hyperliquid); its protections' step and every exit keep their checks at the fetch."""
 from __future__ import annotations
 
 import json
