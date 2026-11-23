@@ -187,17 +187,25 @@ def test_modify_order_cancels_then_places_the_limit_at_the_new_figures_its_targe
 @pytest.mark.parametrize("case", CASES)
 @pytest.mark.parametrize("after", (1, 2, 3))
 def test_modify_order_interrupted_after_any_step_leaves_the_old_order_or_none_never_a_mismatch(s, case, after):
+    """After each step, and once the next gesture finished what an interrupted change left: the old order WHOLE — its
+    limit, its stop and its attached Target of the limit's size, as placed — or no order of the change at all (no
+    limit, no attached Target); never a part of one beside a part of the other (review of 1e44dbb6, pass 7: the check
+    was vacuous)."""
     key, px, _figures = CASES[case]
     placed(s)
+    old = _order(s)
+
+    def whole_or_none():
+        got = _order(s)
+        return got == old or got is None and not [v for v in resting(s, "tp") if not v.get("pos")]
     for _ in range(after):
         go(s, "modify", key=key, price=px)
-    got = _order(s)
-    assert got is None or got[1] == got[3]                      # no order, or its Target its own size
+        assert whole_or_none(), (_order(s), s.hl_.resting)
     s.clock_.t += 60                                        # the browser gone: the change is over where it stands
     #: THE NEXT GESTURE FINISHES WHAT THE CHANGE LEFT: its cancel, or the removal of a placement begun — nothing of it left
     assert play(s, "cancel") in ((200, {"done": True, "say": "Cancelled"}), (409, {"say": "Nothing to cancel"}),
                                  (200, {"done": True, "say": NOT_AGAIN + "Not placed"}))
-    assert _order(s) is None and own(s).sequence() is None and s.hl_.resting == {}
+    assert whole_or_none() and _order(s) is None and own(s).sequence() is None and s.hl_.resting == {}
 
 
 @pytest.mark.parametrize("by", ("hyperliquid", "the pause"))
