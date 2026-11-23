@@ -502,7 +502,9 @@ def test_modify_order_without_margin_for_its_new_size_is_refused_at_its_press_th
     """REVIEW OF 1e44dbb6 (pass 7): « Modify order » cancelled the old limit before anything judged the new one's margin.
     The press judges it as « Place order » does — the new size, at the leverage the placement sets, against the free
     margin and what the old order holds —: the stop moved closer tripling the size without margin, refused at the press,
-    nothing sent, the old order whole."""
+    nothing sent, the old order whole. THE MARGIN A RESTING ORDER HOLDS, CONFIRMED BY THE SESSION'S OWN READS (Testnet,
+    2026-11-23 08:05:43 UTC, account D2 with only the limit resting, no position): accountValue 2.024, withdrawable
+    0.020 — Hyperliquid holds margin for a resting order; its cancel gives it back."""
     placed(s)
     before = dict(s.hl_.resting)
     s.hl_.withdrawable = "4.0"
