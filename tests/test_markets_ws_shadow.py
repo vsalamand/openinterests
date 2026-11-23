@@ -166,13 +166,20 @@ def test_the_ceiling_counts_the_follow_the_tickets_and_a_margin_under_hyperliqui
 
 
 class Conn:
-    """A connection that answers pongs when it has nothing else to say — alive — unless `silent`."""
+    """A connection as Hyperliquid's: each subscription answered (unless `acks` is off), a coin of `bad` closing it at
+    once — the answers not yet read lost with it (measured 2026-11-23) —, pongs when it has nothing else to say, unless
+    `silent`."""
 
-    def __init__(self, inbox=(), *, silent=False):
+    def __init__(self, inbox=(), *, silent=False, acks=True, bad=()):
         self.sent, self.inbox, self.closed, self.silent = [], list(inbox), False, silent
+        self.acks, self.bad, self.dead = acks, set(bad), False
 
     def subscribe_to(self, sub):
         self.sent.append(("sub", sub["coin"]))
+        if sub["coin"] in self.bad:
+            self.dead = True
+        elif self.acks:
+            self.inbox.append(ack(sub["coin"]))
 
     def unsubscribe_from(self, sub):
         self.sent.append(("unsub", sub["coin"]))
@@ -181,6 +188,8 @@ class Conn:
         self.sent.append(("ping", None))
 
     def recv(self, timeout=1.0):
+        if self.dead:
+            raise ws.Dropped("closed")
         if self.inbox:
             m = self.inbox.pop(0)
             if isinstance(m, Exception):
@@ -203,13 +212,13 @@ class Clock:
         self.t += s
 
 
-def collector(tmp_path, coins, *, follow=0, conns=None):
+def collector(tmp_path, coins, *, follow=0, conns=None, make=Conn):
     clock = Clock(H0 / 1000)
     conns = conns if conns is not None else []
     made = []
 
     def connect():
-        c = conns.pop(0) if conns else Conn()
+        c = conns.pop(0) if conns else make()
         made.append(c)
         return c
     c = ct.Collector(tmp_path, connect=connect, clock=clock, sleep=clock.sleep, universe=lambda _now: coins,
@@ -239,12 +248,12 @@ def test_the_collector_holds_at_most_its_ceiling_paced_and_leaves_the_rest_to_re
 
 
 def test_a_reconnection_waits_its_backoff_then_resubscribes_at_the_same_pace(tmp_path):
-    first = Conn([ack("A"), ack("B"), ws.Dropped("closed")])
+    first = Conn([ack("A"), ack("B"), ws.Dropped("closed")], acks=False)
     c, clock, made = collector(tmp_path, ["A", "B", "C"], conns=[first])
     for _ in range(4):
         c.step()
-    #: C's subscription pending at the drop: one strike
-    assert first.closed and c.conn is None and c.strikes["C"] == 1 and c.strikes["A"] == 0
+    #: C's subscription pending at the drop, with others sent with it: suspect, not struck
+    assert first.closed and c.conn is None and c.suspects == {"C"} and not +c.strikes
     t_drop = clock.t
     c.step()
     assert len(made) == 1                                             # not before its backoff
@@ -254,25 +263,67 @@ def test_a_reconnection_waits_its_backoff_then_resubscribes_at_the_same_pace(tmp
     for _ in range(5):
         c.step()
         clock.t += 1
-    assert [x for x in made[1].sent if x[0] == "sub"] == [("sub", "A"), ("sub", "B"), ("sub", "C")]
+    #: THE SUSPECT ALONE FIRST, the others once it is answered
+    assert [x for x in made[1].sent if x[0] == "sub"] == [("sub", "C"), ("sub", "A"), ("sub", "B")]
+    assert c.suspects == set()
     c.last_status = -1e18
     c.step()
     status = json.loads((tmp_path / ct.FOLDER / "status.json").read_text())
     assert status["drops"] == 1 and status["connects"] == 2
 
 
-def test_a_market_whose_subscription_drops_the_connection_is_left_out_after_its_strikes(tmp_path):
-    """Measured 2026-11-23: a subscription to a coin Hyperliquid does not know closes the connection."""
-    conns = [Conn([ack("A"), ws.Dropped("closed")]) for _ in range(ct.STRIKES)]
-    c, clock, made = collector(tmp_path, ["A", "NOPE"], conns=conns)
-    while c.strikes["NOPE"] < ct.STRIKES:
+def test_only_the_market_whose_subscription_closes_the_connection_is_left_out(tmp_path):
+    """Measured 2026-11-23: a subscription to a coin Hyperliquid does not know closes the connection, the answers to
+    the subscriptions sent with it lost. Codex's review of 03ede470: every subscription pending at the drop was struck,
+    and BAD, VALID1 and VALID2 all left out after three reconnections. The suspects now go one at a time: only the one
+    alone in flight at the close is struck."""
+    c, clock, made = collector(tmp_path, ["V1", "BAD", "V2"], make=lambda: Conn(bad={"BAD"}))
+    for _ in range(2000):
         c.step()
-        clock.t += 1
-    assert c.strikes["A"] == 0 and c.wanted == ["A"] and c.left_out == ["NOPE"]
+        clock.t += 0.5
+        if "BAD" in c.left_out and c.conn is not None and len(c.tails.initialised) == 2:
+            break
+    assert c.left_out == ["BAD"] and c.wanted == ["V1", "V2"]
+    assert c.strikes["BAD"] == ct.STRIKES and c.strikes["V1"] == c.strikes["V2"] == 0
+    assert set(c.tails.initialised) == {"V1", "V2"} and c.suspects == set()
+    #: THE FIRST BURST, then one connection per strike
+    assert c.drops == 1 + ct.STRIKES
+
+
+def test_a_market_answered_is_never_left_out_and_its_strikes_forgotten(tmp_path):
+    #: X AND Y SENT TOGETHER, THE CONNECTION LOST: both suspect; then X alone at the next loss: one strike
+    conns = [Conn([ws.Dropped("closed")], acks=False), Conn([ws.Dropped("closed")], acks=False)]
+    c, clock, made = collector(tmp_path, ["X", "Y"], conns=conns)
+    while len(made) < 3:
+        c.step()
+        clock.t += 0.5
+    assert c.strikes["X"] == 1 and c.strikes["Y"] == 0 and c.suspects == {"X", "Y"}
+    for _ in range(10):
+        c.step()
+        clock.t += 0.5
+    #: ANSWERED: no longer suspect, its strike forgotten
+    assert set(c.tails.initialised) == {"X", "Y"} and c.suspects == set() and not +c.strikes and c.left_out == []
+    #: AND ANSWERED MARKETS LOST WITH THE CONNECTION, again and again, are never struck
+    for _ in range(ct.STRIKES + 1):
+        c.conn.inbox.append(ws.Dropped("closed"))
+        n = len(made)
+        while len(made) == n or len(c.tails.initialised) < 2:
+            c.step()
+            clock.t += 0.5
+    assert not +c.strikes and c.left_out == []
+
+
+def test_the_universe_is_the_capture_s_markets_well_named():
+    """The capture keeps only the markets Hyperliquid lists, its delisted ones dropped (`capture._market`); a name
+    that could not be one is never subscribed."""
+    doc = {"ctx": {"BTC": [], "xyz:TSLA": [], "flx:GOLD": [], "kPEPE": [], "": [], "a b": [], ":X": [], "x:": [],
+                   "a:b:c": []}}
+    assert ct.universe_of(doc) == ["BTC", "flx:GOLD", "kPEPE", "xyz:TSLA"]
+    assert ct.universe_of(None) == [] and ct.universe_of({}) == []
 
 
 def test_the_status_tells_alive_initialised_and_the_last_close_received_apart(tmp_path):
-    conn = Conn([ack("A"), ack("B")], silent=True)
+    conn = Conn([ack("A"), ack("B")], silent=True, acks=False)
     c, clock, made = collector(tmp_path, ["A", "B"], conns=[conn])
     clock.t = (H0 - H) / 1000
     for _ in range(3):
