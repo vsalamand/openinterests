@@ -1486,7 +1486,7 @@ class Trading:
             #: before anything is begun
             #: « MODIFY ORDER »'S PLACEMENT: AN ENTRY'S CHECKS WITHOUT THE DESK'S (no ticket, no free margin read)
             self.budget.top_up(rsv, self._entry_need(account, coin, desk[0]) if seq["kind"] == "entry" else
-                               self._entry_need(account, coin, 0, free=False))
+                               self._entry_need(account, coin, 0))
         return (seq, "") if own.begin(seq, now) else (None, ONE_AT_A_TIME)
 
     def _retire_if_gone(self, account, coin, rec, f, own):
@@ -1627,7 +1627,9 @@ class Trading:
         if figures is None:
             return None, why
         entry, new_stop, size = D(figures["limit"]), D(figures["stop"]), D(figures["qty"])
-        lev, allowed = f["leverage"][0], margin.leverage(float(entry), new_stop, f.get("top"), short=not long)
+        #: AT THE LEVERAGE ITS PLACEMENT SETS — the order's own, its record's — never the account's now (review of
+        #: 1e44dbb6: changed elsewhere, the liquidation was judged at a leverage the placement does not send)
+        lev = int(rest.get("leverage") or f["leverage"][0])
         if entry >= f["mark"] if long else entry <= f["mark"]:
             return None, "The entry is past the price"
         if size * entry < 10:
@@ -1635,11 +1637,19 @@ class Trading:
         cap = self._cap()
         if cap is not None and size * entry > cap:
             return None, f"Above ${cap} an order"
-        if allowed is None or lev > allowed:
+        #: ITS LIQUIDATION AND ITS MARGIN JUDGED BEFORE ANYTHING IS CANCELLED, AS « PLACE ORDER »'S (`margin.choose`;
+        #: review of 1e44dbb6: the old limit cancelled, then the new one refused for want of margin): the new size at that
+        #: leverage, against the account's free margin and what the old order holds — given back by its cancel
+        free = self.free(account, coin) + qty * lim / lev
+        got, why = margin.choose(notional=size * entry, limit=entry, stop=new_stop, short=not long, free=free,
+                                 max_leverage=f.get("top"), at_most=lev)
+        if got is None and margin.figures(why) is not None:
+            return None, "Insufficient margin"
+        if got is None:
             return None, f"Beyond the liquidation at the order's {lev}× leverage — cancel the order and place a new one."
         if self.paused(account):
             return None, PAUSED
-        plan = dict(figures, long=long, leverage=int(rest.get("leverage") or lev), gtc=True, quote=None, risk=f"{risk}")
+        plan = dict(figures, long=long, leverage=lev, gtc=True, quote=None, risk=f"{risk}")
         return dict(S.cancel(coin, rest, now), then=plan), ""
 
     def _step(self, key, account, mine, coin, gesture, quote, own, gid) -> tuple:

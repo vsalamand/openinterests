@@ -252,7 +252,8 @@ def test_modify_order_refuses_an_entry_past_the_price_or_past_its_stop(s, price,
 def test_modify_order_refuses_a_size_under_10_dollars_and_a_liquidation_short_of_the_stop(s):
     placed(s)
     assert play(s, "modify", key="stop", price="9.5")[1]["say"] == SQ.MIN_TEN          # 0.42 × 10.2
-    own(s).set_opened("AVAX", dict(own(s).opened("AVAX"), risk="3"))                   # the risk confirmed: $3
+    #: THE RISK CONFIRMED $3, THE ORDER'S OWN LEVERAGE 10× (its record's: what its placement sets)
+    own(s).set_opened("AVAX", dict(own(s).opened("AVAX"), risk="3", leverage=10))
     s.hl_.leverage = {"type": "isolated", "value": 10}
     assert play(s, "modify", key="stop", price="9.1")[1]["say"].startswith("Beyond the liquidation at the order's 10×")
 
@@ -487,3 +488,25 @@ def test_an_entry_posted_by_its_page_after_its_stop_changed_is_recorded_and_said
     lim = next(v for v in s.hl_.resting.values() if "orig" in v)
     assert own(s).opened("AVAX")["cloids"]["entry"] == lim["c"]
     assert play(s, "cancel", gid="7" * 32) == (200, {"done": True, "say": "Cancelled"}) and s.hl_.resting == {}
+
+
+def test_modify_order_without_margin_for_its_new_size_is_refused_at_its_press_the_old_order_whole(s):
+    """REVIEW OF 1e44dbb6 (pass 7): « Modify order » cancelled the old limit before anything judged the new one's margin.
+    The press judges it as « Place order » does — the new size, at the leverage the placement sets, against the free
+    margin and what the old order holds —: the stop moved closer tripling the size without margin, refused at the press,
+    nothing sent, the old order whole."""
+    placed(s)
+    before = dict(s.hl_.resting)
+    s.hl_.withdrawable = "4.0"
+    status, out = play(s, "modify", key="stop", price="10.1")
+    assert (status, out) == (409, {"say": "Insufficient margin"}) and s.hl_.sent == [] and s.hl_.resting == before
+
+
+def test_modify_order_s_liquidation_is_judged_at_the_leverage_its_placement_sets(s):
+    """REVIEW OF 1e44dbb6 (pass 7): the account's leverage changed elsewhere to 10× — the placement sets the order's own
+    (3×, its record's): judged there, accepted, placed at 3× isolated."""
+    placed(s)
+    own(s).set_opened("AVAX", dict(own(s).opened("AVAX"), risk="3"))
+    s.hl_.leverage = {"type": "isolated", "value": 10}
+    assert play(s, "modify", key="stop", price="9.1") == (200, {"done": True, "say": "Order updated"})
+    assert s.hl_.leverage == {"type": "isolated", "value": 3}
