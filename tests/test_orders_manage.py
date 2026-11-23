@@ -457,3 +457,33 @@ def test_a_stop_changed_between_the_entry_s_fetch_and_its_relay_is_undone_and_sa
     say = (NOT_AGAIN if kind == "modify" else "") + SQ.STOP_CHANGED
     assert (status, r) == (200, {"done": True, "say": say}), r
     assert s.hl_.resting == {} and s.hl_.position == 0 and own(s).opened("AVAX") is None
+
+
+@pytest.mark.parametrize("kind", ("limit", "modify"))
+def test_an_entry_posted_by_its_page_after_its_stop_changed_is_recorded_and_said_placed(s, kind):
+    """REVIEW OF 1e44dbb6 (pass 7, reproduced by the reviewer's probe): the stop changed after the entry was given to
+    sign, the relay refusing it — but the page posted its signature itself, the limit landed. Decided past its expiry:
+    what Hyperliquid holds decides — the limit recorded and said placed (« Order updated » for « Modify order »'s
+    placement), « Cancel » then cancelling it; never « not placed » over a limit resting unrecorded."""
+    gid, body = "e" * 32, {"quote": "q1"}
+    if kind == "modify":
+        placed(s)
+        gid, body = "d" * 32, {"key": "stop", "price": "9.9"}
+        s.pending_ = {gid: _handed_over(s, gid)}
+    gesture = "modify" if kind == "modify" else "enter"
+    for _ in range(6):
+        x = getattr(s, "pending_", {}).get(gid)
+        if x and x["step"] == "entry":
+            break
+        go(s, gesture, gid=gid, **body)
+    x = s.pending_.pop(gid)
+    status, given, _h = fetch(s, x["id"])
+    assert x["step"] == "entry" and status == 200
+    _stop_moved_elsewhere(s)
+    s.hl_._apply(given["action"])                           # the page posts its signature itself
+    call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
+    status, r = play(s, gesture, gid=gid, **body)
+    assert (status, r) == (200, {"done": True, "say": "Order updated" if kind == "modify" else None}), r
+    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
+    assert own(s).opened("AVAX")["cloids"]["entry"] == lim["c"]
+    assert play(s, "cancel", gid="7" * 32) == (200, {"done": True, "say": "Cancelled"}) and s.hl_.resting == {}

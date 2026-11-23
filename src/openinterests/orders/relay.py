@@ -1757,7 +1757,7 @@ class Trading:
             f = self._facts(account, seq["coin"], urgent=True)
             self._attribute(account, seq, None, f)
             new, say = S.after(seq, None, f)
-        if seq.get("why") in S.CONFIRM_AGAIN:
+        if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] != "entry":
             #: « SET STOP » REFUSED AT ITS RELAY, ITS SIGNATURE PERHAPS POSTED BY THE PAGE (Codex adversarial review of
             #: 08039892): what Hyperliquid holds decides — a stop placed on an account flat since, removed; one placed
             #: on a position held, kept and said; none placed, the refusal said
@@ -1768,7 +1768,8 @@ class Trading:
         elif seq.get("why") and (seq["kind"] == "entry" and seq["step"] in (S.LEVERAGE, S.PROTECT, S.ENTRY)
                                  or seq["why"].startswith(B.BUSY)):
             #: AN ENTRY REFUSED AT ITS RELAY, NEVER POSTED BY US (`_relay_step`): not placed, its reason said — never
-            #: « Not filled »; placed after all (its signature posted by the page), what Hyperliquid holds
+            #: « Not filled »; placed after all (its signature posted by the page), what Hyperliquid holds — its stop
+            #: changed included (review of 1e44dbb6: said « not placed » over a limit landed, left unrecorded)
             if new is not None and new["step"] == S.UNPROTECT:
                 new = dict(new, say=seq["why"])
             elif new is None and say not in S.PLACED:
