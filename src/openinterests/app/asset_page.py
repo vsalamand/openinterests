@@ -1738,6 +1738,10 @@ function later_ms(){var ms=Math.min(2000*Math.pow(2,FAILS),30000);FAILS++;
 //: ONE WAIT AT A TIME (Codex adversarial review of 43af1586: each refusal its own timer, live polling asking meanwhile):
 //: until the time the desk said, no trigger asks the view; one timer asks it then
 var WAIT=0,RETRY=null,HELDW=false;
+//: A TICKET'S BUTTONS GIVEN BACK — NEVER WHILE A CHANGE ANSWERED WITH ITS WAIT HAS NO PANEL DRAWN SINCE (`HELDW`; Codex
+//: adversarial review of 6ff22e7f: a later change refused, or its request failed, gave back the former quote's button);
+//: still held, its view asked again (the one asked before the change outnumbered by it, never drawn)
+function unheld(fresh){if(fresh)HELDW=false;if(!HELDW)hold(false);else waited(1);}
 function waited(s){WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,s)));
   if(!RETRY)RETRY=setTimeout(function tick(){var left=WAIT-Date.now();if(left>0){RETRY=setTimeout(tick,left);return;}
     RETRY=null;WAIT=0;view();},WAIT-Date.now());}
@@ -1878,15 +1882,15 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
     var rv=/data-rev="(\d+)"/.exec(j.panel||"");if(rv)BASE=rv[1];
     if(Object.keys(pending).length){if(!j.ok)tell(j.say||"Not saved");return send();}
     inflight=false;var ds=dones;dones=[];var latest=my===gen;
-    if(!j.ok){if(j.panel&&latest)apply(j);hold(false);tell(j.say||"Not saved");return after();}
+    if(!j.ok){if(j.panel&&latest)apply(j);unheld(!!(j.panel&&latest));tell(j.say||"Not saved");return after();}
     //: THE CHANGE KEPT, ITS TICKET NOT READ — THE PAGES' SHARE SPENT (framing 67, « États »: « ok » alone left the button
     //: unusable until the next change): the view asked again after the seconds the desk says, which draws the ticket
     //: ITS BUTTONS HELD UNTIL A VIEW IS DRAWN (Codex adversarial review of 80b7ba3e: given back at once, the former
     //: quote's « Place order » pressed meanwhile spent an entry's reads on a ticket no longer shown); a change goes on
     if(!j.panel&&typeof j.wait==="number"&&/^Busy/.test(j.say||"")){ds.forEach(function(d){try{d();}catch(e){}});
       HELDW=true;waited(j.wait);return after();}
-    ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);LV={};warm();hold(false);after();})
-  .catch(function(){inflight=false;pending={};dones=[];hold(false);tell("Not saved");later=false;view();});}
+    ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);LV={};warm();unheld(latest&&!!j.panel);after();})
+  .catch(function(){inflight=false;pending={};dones=[];unheld(false);tell("Not saved");later=false;view();});}
 function choose(btn){var v=btn.dataset.v;
   //: A SHORT'S ORDER TYPE RED AT ONCE, never green until the desk answers (independent review of #1223)
   if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");}

@@ -29,11 +29,19 @@ class Waiting(Served):
             return "prepare"
         return super().kind(url)
 
+    #: WHAT A LATER CHANGE GETS: None, NOT_READ again; « refused », the desk's 500; « lost », no answer
+    then = None
+
     def route(self, r):
         self.at = getattr(self, "at", [])
         self.at.append((self.kind(r.request.url), time.monotonic()))
         if self.kind(r.request.url) == "prepare":
             self.asked.append("prepare")
+            if self.then and self.asked.count("prepare") > 1:
+                if self.then == "lost":
+                    return r.abort()
+                return r.fulfill(status=500, body=json.dumps({"say": "State unreadable (OSError)."}),
+                                 content_type="application/json")
             return r.fulfill(status=200, body=json.dumps(NOT_READ), content_type="application/json")
         return super().route(r)
 
@@ -72,3 +80,32 @@ def test_a_change_not_read_asks_the_view_which_draws_the_ticket_its_button_usabl
     assert "Not saved" not in ticket and "Busy" not in ticket
     assert p.evaluate("""() => { const b = document.querySelector('#oiprep .go');
                                  return !!b && !b.disabled && !document.getElementById('oiprep').hasAttribute('aria-busy'); }""")
+
+
+@pytest.mark.parametrize("then", ("refused", "lost"))
+def test_a_later_change_failing_while_its_view_is_asked_never_gives_back_the_former_button(tmp_path, sdk_types, browser,
+                                                                                         then):
+    """Codex adversarial review of 6ff22e7f: after a change answered with the wait, a later change refused by the desk
+    (500) or never answered gave the former quote's button back before any view was drawn. Held until one is."""
+    s = Waiting(browser, states(tmp_path)["asset-prepared"], 1280)
+    s.then = then
+    p = s.p
+    p.wait_for_function(f"!({WAITING})", timeout=8000)
+    p.wait_for_timeout(300)
+    s.hold |= {"view", "ideas"}
+    p.click('[data-set="kind"][data-v="market"]')
+    for _ in range(30):
+        p.wait_for_timeout(100)
+        if s.held:
+            break
+    assert s.held and p.evaluate(GO) is False
+    p.click('[data-set="kind"][data-v="limit"]')            # a later change, failing
+    for _ in range(30):
+        p.wait_for_timeout(100)
+        if s.asked.count("prepare") > 1:
+            break
+    p.wait_for_timeout(400)
+    assert s.asked.count("prepare") == 2 and p.evaluate(GO) is False
+    s.release("view", "ideas")
+    p.wait_for_function("(() => { const b = document.querySelector('#oiprep .go'); return b && !b.disabled; })()",
+                        timeout=8000)
