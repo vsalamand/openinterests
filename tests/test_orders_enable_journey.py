@@ -500,8 +500,9 @@ def test_move_stop_move_target_and_reduce_on_a_signed_position_by_today_s_window
 
 
 def test_modify_order_by_the_stop_s_window_of_the_order_on_the_book(stack, browser):
-    """Trading plan, lot L4 (§6.4): the order on the book, its stop moved away by its window — the limit shrunk first,
-    then the stop, then its attached Target to the new size —; « Order updated », the new figures read back."""
+    """Trading plan, lot L4 (§6.4): the order on the book, its stop moved away by its window — « Cancel », then the limit
+    placed again at the new figures, its stop first, then the limit and its attached Target in one `order` (the decision
+    of 2026-11-23) —; « Order updated », the new figures read back."""
     p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     p.wait_for_function(PLACE, timeout=15000)
     p.click(GO)
@@ -511,8 +512,10 @@ def test_modify_order_by_the_stop_s_window_of_the_order_on_the_book(stack, brows
     p.fill(".pm .pin", "9,9")
     p.click(".pm .pmt .pgo")
     _said(p, "Order updated")
-    roles = [("trigger" in m["order"]["t"], m["order"]["s"]) for m in (x["action"]["modifies"][0] for x in stack.hl.sent)]
-    assert [r[0] for r in roles] == [False, True, True] and roles[0][1] == roles[2][1] and roles[1][1] == "0"
+    assert [x["action"]["type"] + "/" + x["action"].get("grouping", "") for x in stack.hl.sent] == [
+        "cancel/", "cancel/", "order/positionTpsl", "order/normalTpsl"]
+    limit, target = stack.hl.sent[-1]["action"]["orders"]
+    assert limit["s"] == target["s"] and stack.hl.sent[2]["action"]["orders"][0]["t"]["trigger"]["triggerPx"] == "9.9"
     p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$9.9000') >= 0", timeout=15000)
 
 
