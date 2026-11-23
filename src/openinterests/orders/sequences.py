@@ -270,6 +270,13 @@ def as_planned(o: "dict | None", seq: dict, k: str) -> bool:
         return False
 
 
+def observed_stop(seq: dict, f: dict) -> "str | None":
+    """THE STOP AN ENTRY PLACED, AS HYPERLIQUID LISTS IT NOW — its trigger, a stop of the position on the side that closes
+    it —, or None: none resting (the framing's rule 4: the stop observed, never the one confirmed in its place)."""
+    o = next((o for o in f["listed"].values() if o.get("cloid") and o.get("cloid") == seq["cloids"].get("stop")), None)
+    return _plain(o["px"]) if o and o.get("sl") and o.get("pos") and o.get("b") is (not seq["long"]) else None
+
+
 def recover(seq: dict, f: dict, why: "str | None", *, own: bool = False) -> "tuple | None":
     """THE ONE RULE OF AN ENTRY DECIDED OFF ITS HAPPY PATH (the framing's « Règle de remise en ordre d'une entrée »; Codex
     adversarial reviews of 556c77f6 and 8a7fc502: one case at a time, a stop removed before a resting entry, an entry
@@ -294,13 +301,17 @@ def recover(seq: dict, f: dict, why: "str | None", *, own: bool = False) -> "tup
         return None
     stop = listed.get(c.get("stop"))
     reason = why or (STOP_CHANGED if stop is not None and not valid else NOT_PLACED)
+    seen = observed_stop(seq, f)
     if held:
-        keep = {"keep": True, **({"keep_stop": _plain(stop["px"])} if stop is not None and stop.get("sl") else {})}
+        keep = {"keep": True, **({"keep_stop": seen} if seen else {})}
         return dict(seq, step=UNPROTECT, say=reason, placed=[c["entry"]] if rest else [], **keep), None
     #: FLAT AT THIS RE-READ (`flat`): a fill of its limit before its rest's cancel is attributed at the cleanup's end
     #: (rule 5, `relay._put`) — never a position held now and not proven its own
+    #: ITS STOP AS OBSERVED NOW (`keep_stop`): the one a fill during its cleanup is recorded with when that cleanup removes
+    #: it itself — covering nothing once flat again (rule 5)
     return _undo(dict(seq, placed=sorted(set(seq["placed"]) | (set(c.values()) & set(listed))),
-                      **({"flat": True} if not f.get("position") else {})), reason)
+                      **({"flat": True} if not f.get("position") else {}), **({"keep_stop": seen} if seen else {})),
+                 reason)
 
 
 def ready(seq: dict, f: dict) -> tuple:

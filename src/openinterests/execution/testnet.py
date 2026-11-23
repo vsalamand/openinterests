@@ -210,14 +210,16 @@ def result(fills: list, *, stop, short: bool = False) -> dict:
         #: A SHORT: sold first, bought back — the entry is the sale, the exit the buy
         avg = proceeds / sold if sold else None
         pnl = proceeds * (bought / sold if sold else 0) - cost - fees
-        risk = sold * (D(str(stop)) - avg) if avg is not None else None
+        #: NO STOP RECORDED (an entry kept without a valid stop resting, the framing's rule 4): no risk, no R — never one
+        #: computed on a stop that was not there
+        risk = sold * (D(str(stop)) - avg) if avg is not None and stop is not None else None
         return {"bought": bought, "sold": sold, "avg_entry": avg,
                 "avg_exit": cost / bought if bought else None,
                 "pnl_usd": pnl.quantize(D("0.01")), "fees_usd": fees.quantize(D("0.0001")),
                 "r": (pnl / risk).quantize(D("0.01")) if risk and risk > 0 else None}
     avg = cost / bought if bought else None
     pnl = proceeds - cost * (sold / bought if bought else 0) - fees
-    risk = bought * (avg - D(str(stop))) if avg is not None else None
+    risk = bought * (avg - D(str(stop))) if avg is not None and stop is not None else None
     return {"bought": bought, "sold": sold, "avg_entry": avg,
             "avg_exit": proceeds / sold if sold else None,
             "pnl_usd": pnl.quantize(D("0.01")), "fees_usd": fees.quantize(D("0.0001")),
@@ -244,7 +246,7 @@ def net_result(fills: list, funding: "list | None", *, coin: str, stop, short: b
     entries = [int(f["time"]) for f in fills if f["side"] == entry_side]
     exits = [int(f["time"]) for f in fills if f["side"] == exit_side]
     qty, avg = (res["sold"] if short else res["bought"]), res["avg_entry"]
-    risk = qty * abs(avg - D(str(stop))) if avg is not None else None
+    risk = qty * abs(avg - D(str(stop))) if avg is not None and stop is not None else None
     paid = (None if funding is None or not entries
             else funding_between(funding, coin, min(entries), max(exits or entries)))
     gross = D(res["pnl_usd"])
