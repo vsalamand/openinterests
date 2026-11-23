@@ -1648,6 +1648,15 @@ class Trading:
         removal comes before any other gesture, whatever its market; an interrupted close is over."""
         now = self._ms()
         seq = own.sequence()
+        if seq and seq.get("sent") and gesture == "cancel" and seq.get("then") and seq.get("gid") != gid:
+            #: « CANCEL » PRESSED WHILE « MODIFY ORDER »'S CANCEL HAS A STEP IN FLIGHT: its intent kept across that step's
+            #: recovery (Codex adversarial review of 14fc8481: decided under the Cancel press, the cancel ended flat and
+            #: began the placement, then refused that Cancel) — that cancel finished, nothing placed again
+            new = {k: v for k, v in seq.items() if k != "then"}
+            if not own.put(new, was=seq):
+                return 409, {"say": ONE_AT_A_TIME}, []
+            self._released(seq, new)
+            seq = new
         if seq and seq.get("sent"):
             #: ITS NONCE PROVED SPENT BY OUR NOOP (`_settle`, kept on disk): decided now, never another noop, never the wait
             spent = self._spent(seq)
@@ -1679,6 +1688,22 @@ class Trading:
             if not own.put(new, was=seq):
                 return 409, {"say": ONE_AT_A_TIME}, []
             self._released(seq, new)
+            seq = new
+        elif seq and gesture == "cancel" and seq.get("replaces") and seq["coin"] == coin and seq.get("gid") != gid \
+                and not seq.get("sent"):
+            #: « CANCEL » PRESSED ON « MODIFY ORDER »'S PLACEMENT, NOTHING IN FLIGHT (Codex adversarial review of 14fc8481:
+            #: refused « One order at a time », no limit record left to cancel, the change's page then placing it): the
+            #: placement ended where it stands, said « Cancelled » to the change's page; what it placed removed under
+            #: the Cancel's own press, « Cancelled » at its end
+            new, _say = S.undo(seq, {"listed": {}}, S.CANCELLED)
+            if not own.put(None, was=seq, say=S.CANCELLED):
+                return 409, {"say": ONE_AT_A_TIME}, []
+            self._released(seq, None)
+            if new is None:
+                return 200, {"done": True, "say": S.CANCELLED}, []
+            new = dict({k: v for k, v in new.items() if k not in ("replaces", "rsv", "lease")}, gid=gid)
+            if not own.begin(new, now):
+                return 409, {"say": ONE_AT_A_TIME}, []
             seq = new
         elif seq and self._takes_over(seq, gesture, coin, gid, own):
             #: THE CHANGE OR THE REDUCE ENDED WHERE IT STANDS, SAID TO ITS OWN PAGE (`ended`); the cancel begun after it
