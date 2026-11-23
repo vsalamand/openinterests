@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 from collections import Counter, deque
 from decimal import Decimal, InvalidOperation
@@ -64,9 +65,15 @@ PING_S, SILENT_S = 5, 15
 #: A RECONNECTION WAITS, doubling, then once the connection held `HEALTHY_S` from the first again
 BACKOFF_S = (5, 10, 20, 40, 80, 160, 300)
 HEALTHY_S = 600
-#: A MARKET WHOSE SUBSCRIPTION WAS PENDING AT THIS MANY DROPS IS LEFT OUT (measured 2026-11-23: a coin Hyperliquid does
-#: not know closes the connection) — its tails stay REST's
+#: A MARKET WHOSE SUBSCRIPTION CLOSED THE CONNECTION THIS MANY TIMES IS LEFT OUT, its tails REST's (measured 2026-11-23:
+#: a coin Hyperliquid does not know closes the connection, the answers to the subscriptions sent with it lost). The
+#: subscriptions pending at a drop are only suspects; a suspect is then sent alone, nothing before it answered, nothing
+#: after it until answered; struck only when the connection closes on it alone (Codex's review of 03ede470: the whole
+#: batch was struck, valid markets left out with the culprit). An answer forgets its strikes
 STRIKES = 3
+#: A SUSPECT NEITHER ANSWERED NOR CLOSING THE CONNECTION HOLDS THE OTHERS BACK THIS LONG AT MOST: the connection is then
+#: dropped, the suspect struck (answers come within a second, measured 2026-11-23)
+SUSPECT_S = 10
 #: THE UNIVERSE READ AGAIN (the latest capture, a file: no weight) this often
 UNIVERSE_S = 600
 #: AN HOUR'S CLOSE TAKEN AS RECEIVED, the market quiet, this long after it on a connection alive
@@ -95,6 +102,16 @@ def follow_subscriptions(root) -> int:
         return int(json.loads((Path(root) / "follow" / "heartbeat.json").read_text()).get("followed") or 0)
     except (OSError, ValueError, TypeError, AttributeError):
         return 0
+
+
+#: A NAME THAT CAN BE A MARKET'S: the first dex's `BTC`, a builder dex's `xyz:TSLA`
+NAME = re.compile(r"[^\s:]+(:[^\s:]+)?")
+
+
+def universe_of(capture_doc) -> list:
+    """THE MARKETS MARKETS SHOWS, those of the latest capture — Hyperliquid's listing, its delisted ones dropped
+    (`capture._market`) —, a name that cannot be a market's never subscribed (it would close the connection)."""
+    return sorted(c for c in ((capture_doc or {}).get("ctx") or {}) if isinstance(c, str) and NAME.fullmatch(c))
 
 
 def subscription(coin: str) -> dict:
@@ -175,7 +192,8 @@ def _numbers(k: dict) -> bool:
 class Tails:
     """THE HOURS HELD, from the messages of one connection at a time (`opened` … `dropped`): `message` and `tick` return
     the lines to write — an hour closed (`k: "c"`, `by` next or clock), a quiet hour (`none`), a candle updated after
-    its close (`late`, a correction). A drop loses the hours still open: unknown, never closed on what was seen before."""
+    its close (`late`, a correction). A drop loses the hours still open: unknown, never closed on what was seen
+    before."""
 
     def __init__(self):
         self.session = None
@@ -300,11 +318,10 @@ class Collector:
         from openinterests.market import capture
         self.root, self.store, self.tails = Path(root), Store(root), Tails()
         self.connect, self.clock, self.sleep = connect, clock, sleep
-        self.universe = universe or (lambda now_ms: sorted((capture.latest(root, now_ms=now_ms) or {}).get("ctx")
-                                                           or {}))
+        self.universe = universe or (lambda now_ms: universe_of(capture.latest(root, now_ms=now_ms)))
         self.follow = follow or (lambda: follow_subscriptions(root))
         self.sends = Sends(clock)
-        self.conn, self.subscribed, self.strikes = None, {}, Counter()
+        self.conn, self.subscribed, self.strikes, self.suspects = None, {}, Counter(), set()
         self.wanted, self.left_out, self.limit, self.followed = [], [], 0, 0
         self.attempt, self.retry_at, self.connected_at = 0, 0.0, None
         self.last_plan = self.last_status = self.last_prune = self.last_tick = -1e18
@@ -327,6 +344,7 @@ class Collector:
         kept = [c for c in coins if self.strikes[c] < STRIKES]
         self.wanted = kept[:self.limit]
         self.left_out = [c for c in coins if c not in set(self.wanted)]
+        self.suspects &= set(self.wanted)
         self.dirty = True
 
     def sync(self) -> None:
@@ -340,14 +358,36 @@ class Collector:
                 return
             self.conn.unsubscribe_from(subscription(coin))
             del self.subscribed[coin]
-        for coin in self.wanted:
+        pending = self._pending()
+        #: A SUSPECT IN FLIGHT GOES ALONE: nothing else sent until it is answered, `SUSPECT_S` at most
+        for coin in pending:
+            if coin in self.suspects:
+                if self.now_ms() - self.subscribed[coin] > SUSPECT_S * 1000:
+                    raise ws.Dropped(f"{coin}: its subscription not answered")
+                return
+        for coin in sorted(self.suspects & wanted, key=self.wanted.index) + self.wanted:
             if coin in self.subscribed:
                 continue
+            if coin in self.suspects and pending:
+                return                                  # alone: once what is in flight is answered
             if len(self.subscribed) >= self.limit or not self.sends.take():
                 return
             self.conn.subscribe_to(subscription(coin))
             self.subscribed[coin] = self.now_ms()
+            if coin in self.suspects:
+                return
+            pending.append(coin)
         self.dirty = len(self.subscribed) < min(self.limit, len(self.wanted))
+
+    def _pending(self) -> list:
+        """The subscriptions sent on this connection and not answered yet."""
+        return [c for c in self.subscribed if c not in self.tails.initialised]
+
+    def _answered(self) -> None:
+        """A suspect answered is no longer one, its strikes forgotten."""
+        for coin in [c for c in self.suspects if c in self.tails.initialised]:
+            self.suspects.discard(coin)
+            self.strikes.pop(coin, None)
 
     def _open(self) -> None:
         if self.clock() < self.retry_at:
@@ -372,9 +412,12 @@ class Collector:
         log.warning("markets ws: %s; next connection in %s s", why, delay)
 
     def _drop(self, why: str) -> None:
-        #: A SUBSCRIPTION PENDING AT A DROP IS SUSPECT (a coin unknown closes the connection): after `STRIKES`, left out
-        for coin in [c for c in self.subscribed if c not in self.tails.initialised]:
-            self.strikes[coin] += 1
+        #: STRUCK ONLY ALONE IN FLIGHT (`STRIKES`); pending with others, only suspect
+        pending = self._pending()
+        if len(pending) == 1 and pending[0] in self.suspects:
+            self.strikes[pending[0]] += 1
+        else:
+            self.suspects.update(pending)
         self.store.session(self.tails.dropped(self.now_ms(), why))
         self.drops += 1
         if self.conn is not None:
@@ -404,6 +447,8 @@ class Collector:
                     if isinstance(message, dict) and message.get("channel") == "error":
                         log.warning("markets ws: %s", str(message.get("data"))[:200])
                     self.store.hours(self.tails.message(message, self.now_ms()))
+                    if self.suspects:
+                        self._answered()
                 elif self.clock() - self.last_message > SILENT_S:
                     raise ws.Dropped("silent")
             except ws.Dropped as exc:
@@ -425,6 +470,7 @@ class Collector:
                 "alive": alive, "subscribed": len(self.subscribed), "initialised": len(self.tails.initialised),
                 "closed_last_hour": self.tails.closed(_last_closed(now)), "universe": len(self.wanted)
                 + len(self.left_out), "ceiling": self.limit, "follow": self.followed, "left_out": self.left_out,
+                "suspects": sorted(self.suspects),
                 "connects": self.connects, "drops": self.drops}
 
     def run(self, *, stop=lambda: False) -> None:
@@ -675,5 +721,5 @@ def lines(r: dict) -> list:
                    f"{'alive' if st.get('alive') else 'NOT alive'}, {st.get('subscribed')} subscribed of ceiling "
                    f"{st.get('ceiling')} (follow {st.get('follow')}), {st.get('initialised')} initialised, "
                    f"{st.get('closed_last_hour')} with the last hour closed, universe {st.get('universe')}, "
-                   f"left out {len(st.get('left_out') or [])}")
+                   f"left out {len(st.get('left_out') or [])}, suspects {len(st.get('suspects') or [])}")
     return out

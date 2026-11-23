@@ -313,6 +313,23 @@ def test_a_market_answered_is_never_left_out_and_its_strikes_forgotten(tmp_path)
     assert not +c.strikes and c.left_out == []
 
 
+def test_a_suspect_never_answered_holds_the_others_back_only_for_a_while(tmp_path):
+    conns = [Conn([ws.Dropped("closed")], acks=False), Conn(acks=False)]
+    c, clock, made = collector(tmp_path, ["X", "Y"], conns=conns)
+    while len(made) < 2 or not made[1].sent or c.conn is not made[1]:
+        c.step()
+        clock.t += 0.5
+    t_sent = clock.t
+    for _ in range(1000):
+        if c.conn is not made[1]:
+            break
+        c.step()
+        clock.t += 0.5
+    #: NEITHER ANSWERED NOR CLOSED: dropped after `SUSPECT_S`, struck as alone in flight
+    assert clock.t - t_sent >= ct.SUSPECT_S and c.strikes["X"] == 1
+    assert [x for x in made[1].sent if x[0] == "sub"] == [("sub", "X")]
+
+
 def test_the_universe_is_the_capture_s_markets_well_named():
     """The capture keeps only the markets Hyperliquid lists, its delisted ones dropped (`capture._market`); a name
     that could not be one is never subscribed."""
