@@ -846,6 +846,25 @@ def chrome():
         yield pw
 
 
+#: THE SITE'S GATE (deploy/gate/Caddyfile, `basic_auth`): a browser driven by the script never reuses the password
+#: typed by hand in its profile. Its user from OI_JOURNEY_GATE_USER, its password from this Mac's keychain — stored once
+#: by its owner (`security add-generic-password -s openinterests-testnet-gate -a <user> -w`), never in a file, an
+#: environment variable or a conversation, never printed
+GATE_SERVICE = "openinterests-testnet-gate"
+
+
+def gate_credentials() -> dict:
+    user = os.environ.get("OI_JOURNEY_GATE_USER")
+    if not user:
+        return {}
+    got = subprocess.run(["security", "find-generic-password", "-s", GATE_SERVICE, "-a", user, "-w"],
+                         capture_output=True, text=True, timeout=30)
+    if got.returncode != 0 or not got.stdout.strip():
+        pytest.fail(f"no keychain item {GATE_SERVICE!r} for {user!r}: add it once with "
+                    f"`security add-generic-password -s {GATE_SERVICE} -a {user} -w` (it asks for the password)")
+    return {"http_credentials": {"username": user, "password": got.stdout.rstrip("\n"), "send": "always"}}
+
+
 @pytest.mark.skipif(not (APP and GO) or DRY, reason="OI_JOURNEY_APP names the app; OI_JOURNEY_GO=1 is required to send anything")
 def test_testnet_journey(chrome):
     u = urlsplit(APP)
@@ -855,7 +874,8 @@ def test_testnet_journey(chrome):
     #: THE WALLET'S EXTENSION MAY RUN IN THIS PROFILE: Playwright's default `--disable-extensions` left out
     ctx = chrome.chromium.launch_persistent_context(str(PROFILE), channel="chrome", headless=not HEADED,
                                                     ignore_default_args=["--disable-extensions"],
-                                                    viewport={"width": 1280, "height": 900})
+                                                    viewport={"width": 1280, "height": 900},
+                                                    **gate_credentials())
     try:
         report = Journey(ctx, APP, D2, public_read).run(HEADED)
     finally:
