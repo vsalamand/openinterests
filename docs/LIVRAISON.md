@@ -315,6 +315,28 @@ réelle de plus.
 terminée** : ce qui manque se dit. Seuls les arbitrages matériels et les
 blocages réels remontent à Vincent.
 
+## Décider et avancer
+
+*Décision Vincent 2026-11-23 (« J'attends de toi une recommandation assumée et un résultat livré, pas une succession de
+choix à faire à ta place » ; « et que cela soit ancré automatiquement, à travers les sessions et le projet »). Le hook
+de démarrage (`scripts/session_rules.py`) injecte cette section, son texte même, à chaque session et après chaque
+résumé.*
+
+- **Comparer avant un travail important** : le résultat utile, le temps total jusqu'à la livraison, le coût, la
+  complexité ajoutée et les garanties conservées. Privilégier la réutilisation et la correction la plus simple qui
+  résout réellement le problème.
+- **Vérifier vite l'hypothèse** qui pourrait invalider un gros chantier, avant de le construire — sans faire de cette
+  vérification un nouveau chantier.
+- **Choisir soi-même, annoncer, avancer** : une ligne « Approche retenue : …, parce que … », puis l'exécution, sans
+  attendre de réponse. Jamais un menu d'options à trancher à la place de l'agent.
+- **Solliciter Vincent seulement** si la décision change matériellement le périmètre, le risque ou le contrat, dépasse
+  le budget autorisé, ou exige un geste humain réservé. Une correction ordinaire n'attend jamais son accord, même
+  au-delà d'une heure.
+- **Un test réel se prépare** : chaque geste demandé à un humain a d'abord été joué par l'agent, ses chiffres vérifiés
+  contre les bornes ; un cas technique (réponse perdue, refus, panne) se provoque par un test automatique, jamais par une
+  manipulation demandée à Vincent.
+- **Une seule présentation consolidée** à la livraison ; pas de nouvelle validation du plan entre-temps.
+
 ## Avant de présenter à Vincent — la liste
 
 *Décision Vincent 2026-11-15 (« je veux surtout que cette règle soit complètement intégrée et durable […] ça vaut pour

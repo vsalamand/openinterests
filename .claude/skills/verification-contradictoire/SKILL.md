@@ -48,7 +48,8 @@ Chercher dans le code le chemin qui produit chaque issue, pas seulement le test 
 Pour chaque repli, écrire l'état où il laisse l'utilisateur : exposition, protection, ordres au carnet, message reçu.
 S'il laisse moins de protection qu'annoncé, une autre taille, ou une action que l'utilisateur n'a pas demandée, ce
 n'est pas une finition : le ramener à un état sûr conforme au mandat ; si le mandat ne tranche pas, c'est un
-changement matériel, présenté à Vincent. Un résultat partiel ne s'annonce jamais comme un succès.
+changement matériel, présenté à Vincent. Un résultat partiel ne s'annonce jamais comme un succès. Tout le reste se
+tranche sans lui (`docs/LIVRAISON.md`, « Décider et avancer »).
 
 ## 4. Vérifier que la preuve établit la garantie
 

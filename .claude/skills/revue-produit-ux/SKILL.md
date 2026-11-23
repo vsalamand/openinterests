@@ -214,7 +214,9 @@ les écrans :
   vaut une preuve »). Ne pas la rouvrir sous une autre forme ; ne pas rouvrir une surface validée sans conséquence
   démontrée.
 - **Un seul bilan au checkpoint prévu.** Solliciter Vincent entre-temps seulement pour une décision réservée :
-  changement matériel de parcours ou de contrat, règle économique, budget, autorisation indispensable.
+  changement matériel de parcours ou de contrat, règle économique, budget, autorisation indispensable. Le reste se
+  tranche selon `docs/LIVRAISON.md`, « Décider et avancer » : comparer, choisir soi-même, annoncer en une ligne,
+  avancer — jamais un menu d'options à trancher.
 
 ## 8. Revue indépendante avant présentation
 
