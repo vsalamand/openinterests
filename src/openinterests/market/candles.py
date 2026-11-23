@@ -510,11 +510,53 @@ ENTRIES_LINE = 800
 #: its own loop and goes on by itself: deferred, never an error, nothing lost. The pass's own share (PASS_SHARE) stays its
 #: most
 BACKGROUND = frozenset(("markets-facts", "capture", "strategy-editor", "follow", "strategies"))
-#: ITS CEILING A MINUTE BY NETWORK — (at rest, while a signed asset page is open): Mainnet's fixed — its entry's R0 330
-#: beside the pages' 150 leaves 320, 70 of margin —; Testnet's 200 at rest, 72 while a signed asset page is open (its
-#: entry's R0 509, 578 at most on a builder's market as a real press holds it: 150 + 72 + 578 = 800; the framing's 75
-#: priced it 575). A network unread: the lowest
-BACKGROUND_SHARE = {"mainnet": (250, 250), "testnet": (200, 72)}
+#: THE FIRST ENTRY'S WHOLE JOURNEY, SIZED ONCE (framing 67; the owner, 2026-11-23: « the review loop keeps finding one
+#: more missing term » — sized here, the background's ceilings derived from it, `tests/test_entry_budget_compartments.py`
+#: measuring each term on the real paths and asserting this table): per network and market,
+#: - `ticket`, `completion`, `correction`, `proposed`: its page's reads — a cold ticket, the change completing it (stop,
+#:   then Target), a later correction (its free margin kept: 0), its proposed prices (at most PAGES_SHARE - TICKET_ROOM)
+#:   — all within the pages' share, `pages` (their sum may pass it: then deferred, the prices and the button first);
+#: - `early`: a first press answered « New price - confirm again » before placing anything, what it leaves in the minute
+#:   once its unused reservation is given back (Codex adversarial review of 0781bfbb);
+#: - `entry`: the reconfirmation's whole reservation at its press (`relay.R0_*`, a builder's top-up on Testnet).
+#: The line's remainder, line - pages - early - entry, less LINE_MARGIN of it, is what the background may read
+#: (`sized`). A network without a builder's market in its envelope is sized on both all the same
+ENTRY_JOURNEY = {
+    ("mainnet", "own"): {"ticket": 86, "completion": 44, "correction": 0, "proposed": 102, "pages": 150, "early": 92,
+                         "entry": 330},
+    ("mainnet", "builder"): {"ticket": 106, "completion": 64, "correction": 0, "proposed": 102, "pages": 150,
+                             "early": 96, "entry": 330},
+    ("testnet", "own"): {"ticket": 86, "completion": 44, "correction": 0, "proposed": 102, "pages": 150, "early": 152,
+                         "entry": 509},
+    ("testnet", "builder"): {"ticket": 146, "completion": 64, "correction": 0, "proposed": 102, "pages": 150,
+                             "early": 215, "entry": 578},
+}
+#: THE MARGIN KEPT, A SHARE OF THE LINE'S REMAINDER (the owner's method: 15 % at least)
+LINE_MARGIN = 0.15
+
+
+def sized(net: str, market: str, *, early: bool = True) -> dict:
+    """ONE JOURNEY'S ADDITION (`ENTRY_JOURNEY`): its line's remainder after the pages, the early reconfirmation's press
+    (unless `early` is False: a first entry alone) and the reconfirmation's reservation; the margin kept of it; what
+    is left to the background — NEGATIVE when the journey does not fit under the line whatever the background."""
+    j = ENTRY_JOURNEY[net, market]
+    rest = ENTRIES_LINE - j["pages"] - (j["early"] if early else 0) - j["entry"]
+    margin = math.ceil(LINE_MARGIN * max(rest, 0))
+    return {"rest": rest, "margin": margin, "background": rest - margin}
+
+
+def _ceiling(net: str, *, early: bool = True) -> int:
+    return min(sized(net, m, early=early)["background"] for _n, m in ENTRY_JOURNEY if _n == net)
+
+
+#: THE BACKGROUND'S CEILING A MINUTE BY NETWORK — (at rest, while a signed asset page is open), DERIVED FROM THE
+#: JOURNEY'S SIZING: Mainnet's 190 (its early reconfirmation within the line: 150 + 96 + 330, 224 left, 34 kept); Testnet's
+#: 200 at rest, while a signed asset page is open its first entry ALONE (150 + 578, 72 left, 11 kept: 61) — its early
+#: reconfirmation does not fit whatever the background (150 + 152 + 509 = 811, `sized` negative): outside the
+#: addition, said by its test. A network unread: the lowest
+TESTNET_AT_REST = 200
+BACKGROUND_SHARE = {"mainnet": (_ceiling("mainnet"), _ceiling("mainnet")),
+                    "testnet": (TESTNET_AT_REST, _ceiling("testnet", early=False))}
 #: A SIGNED ASSET PAGE OPEN (Testnet's second level): the web service writes the instant of a signed session's request on
 #: an asset's page, view or preparation in `<reads>/PRESENT`, at most every PRESENT_EVERY_S; open while it is younger
 #: than PRESENT_S. A visitor never writes it

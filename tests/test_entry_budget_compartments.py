@@ -7,7 +7,7 @@ prices, counted in no share) — 506 under the entries' line of 800 —, the tic
 the entry's R0 509 « Busy 27 s ». The line was promised several times: the pass 300, the pages 150, the capture, the
 editor, the follow and the engine in no share, and an entry's whole reservation — 1 121 at worst on Testnet, 942 on
 Mainnet. Now, under the line: the pages PAGES (a ticket, its corrections, its proposed prices; the visitors and the warm
-prices together within PAGES - VIEW_ROOM = 40), the background one ceiling (Mainnet 250; Testnet 200 at rest, 72 while a
+prices together within PAGES - VIEW_ROOM = 40), the background one ceiling (Mainnet 190; Testnet 200 at rest, 61 while a
 signed asset page is open), and an entry's whole reservation at its press — their sum at most the line. The exits'
 reserve (400), the minute (1 200), the line (800), R0, the press's 12 s and every check unchanged.
 
@@ -232,12 +232,34 @@ def test_the_line_and_the_background_said_by_the_readers_are_the_budget_s():
     assert "pages" not in cd.BACKGROUND and "orders" not in cd.BACKGROUND
 
 
-#: WHAT A PRESS HOLDS AT MOST, BY NETWORK AND MARKET (`relay.R0_*`; on a builder's market of Testnet its top-up adds its
-#: dex's state and orders at its press and its two checks: 578 measured here, the framing's 575 « 509 + 3 × 22 » and the
-#: 3 its answers' rows add)
-ENTRY = {("testnet", "own"): 509, ("testnet", "builder"): 578, ("mainnet", "own"): 330, ("mainnet", "builder"): 330}
-#: A COLD TICKET'S READS, BY NETWORK AND MARKET (framing 67, cause 3: 86, 106, 146)
-TICKET = {("testnet", "own"): 86, ("testnet", "builder"): 146, ("mainnet", "own"): 86, ("mainnet", "builder"): 106}
+#: THE JOURNEY'S TERMS, SIZED ONCE (`candles.ENTRY_JOURNEY`), each measured here on the real paths: what a press holds
+#: at most (`relay.R0_*`; on a builder's market of Testnet its top-up: 578 measured, the framing's 575 « 509 + 3 × 22 »
+#: and the 3 its answers' rows add), a cold ticket's reads (86, 106, 146), an early reconfirmation's press's
+ENTRY = {k: j["entry"] for k, j in cd.ENTRY_JOURNEY.items()}
+TICKET = {k: j["ticket"] for k, j in cd.ENTRY_JOURNEY.items()}
+
+
+@pytest.mark.parametrize("market", ("own", "builder"))
+@pytest.mark.parametrize("net", NETS)
+def test_the_journey_s_sizing_derives_the_background_s_ceilings_with_their_margin(net, market):
+    """ONE PLACE (`candles.ENTRY_JOURNEY`, `sized`): the pages' share, the early reconfirmation's press and the
+    reconfirmation's reservation, the line's remainder less LINE_MARGIN (15 %) of it — the background's ceiling while a
+    signed asset page is open is what it leaves, the margin kept. Mainnet: the whole journey. Testnet: its first entry
+    alone — its early reconfirmation past the line whatever the background (`sized` negative), said."""
+    j, line = cd.ENTRY_JOURNEY[net, market], cd.ENTRIES_LINE
+    assert j["pages"] == B.PAGES and line == LINE and cd.LINE_MARGIN >= 0.15
+    assert j["completion"] <= cd.TICKET_ROOM and j["proposed"] <= 102 and j["correction"] == 0
+    whole, alone = cd.sized(net, market), cd.sized(net, market, early=False)
+    ceiling = cd.BACKGROUND_SHARE[net][1]
+    if net == "mainnet":
+        assert whole["background"] >= ceiling and whole["margin"] >= 0.15 * whole["rest"]
+        assert j["pages"] + ceiling + j["early"] + j["entry"] + whole["margin"] <= line
+    else:
+        assert whole["background"] < 0                    # past the line whatever the background
+        assert alone["background"] >= ceiling and alone["margin"] >= 0.15 * alone["rest"]
+        assert j["pages"] + ceiling + j["entry"] + alone["margin"] <= line
+    assert cd.BACKGROUND_SHARE["mainnet"][0] == cd.BACKGROUND_SHARE["mainnet"][1] == 190
+    assert cd.BACKGROUND_SHARE["testnet"] == (200, 61)
 
 
 @pytest.mark.parametrize("market", ("own", "builder"))
@@ -308,6 +330,69 @@ def test_the_first_entry_s_journey_with_the_background_and_the_visitors_at_their
                                                                                          sdk_types, net):
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
     _journey(s)
+
+
+#: AN EARLY RECONFIRMATION (Codex adversarial review of 0781bfbb): what a press answered « New price - confirm again »
+#: before placing anything keeps in the minute once its unused reservation is given back — measured on the real press
+EARLY = {k: j["early"] for k, j in cd.ENTRY_JOURNEY.items()}
+
+
+def _early_requote(s) -> tuple:
+    """The ticket's price moved past its limit before its press: « New price - confirm again », nothing placed — the
+    press's reads left in the minute, and the new quote the block now shows."""
+    from decimal import Decimal as D
+    from tests.test_orders_desk import _as_b
+    from openinterests.app import web_decide as W
+    quote = _usable(_cold_ticket(s))
+    before = _spent(s)
+    s.tn.book.tick(s.coin, D("10.6") if s.coin == "AVAX" else D("11.2"))
+    assert _page(s).prepare(quote) == {"say": W.NEW_PRICE} and not s.hl.position
+    again = _as_b(s, lambda: s.desk._per_account("requoted"))[s.coin]["id"]
+    return _spent(s) - before, again
+
+
+@pytest.mark.parametrize("market", ("own", "builder"))
+@pytest.mark.parametrize("net", NETS)
+def test_an_early_reconfirmation_s_reads_in_the_addition(tmp_path, monkeypatch, sdk_types, net, market):
+    """Mainnet: PAGES + background + the early press's reads + R0 ≤ the line — its reconfirmation fits beside the
+    compartments at their ceilings. Testnet: past the line whatever the background (150 + 152 + 509 = 811 on
+    Hyperliquid's own market, 943 on a builder's): outside the addition, said."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
+    early, _again = _early_requote(s)
+    assert early == EARLY[net, market]
+    if net == "mainnet":
+        assert B.PAGES + cd.BACKGROUND_SHARE[net][1] + early + ENTRY[net, market] <= LINE
+    else:
+        assert B.PAGES + early + ENTRY[net, market] > LINE
+
+
+@pytest.mark.parametrize("market", ("own", "builder"))
+@pytest.mark.parametrize("net", NETS)
+def test_an_early_reconfirmation_with_the_compartments_burst_filled(tmp_path, monkeypatch, sdk_types, net, market):
+    """Codex adversarial review of 0781bfbb: the press answered « New price - confirm again » before placing anything,
+    the background and the pages read to their ceilings in a burst just before, then the reconfirmation at once.
+    Mainnet: admitted without waiting, placed. Testnet: outside the addition — waits PRESS_WAIT_S at most, then « Busy »,
+    nothing placed."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
+    _open(s)
+    _early_requote_scene = _early_requote(s)
+    _background_full(s)
+    _visitors_full(s)
+    pages = B.Budget(s.root, clock=_clock(s))
+    with B.background():                                    # other signed pages: the pages' share whole
+        try:
+            while True:
+                pages.spend(2)
+        except B.Yielded:
+            pass
+    _bounded(s)
+    out, answers = _press(s, _early_requote_scene[1])
+    if net == "mainnet":
+        assert out == {"done": True, "say": None} and s.waited == [] and not any(a.get("wait") for a in answers), out
+        assert s.hl.position > 0
+    else:
+        assert out.get("say", "").startswith("Busy — try again in") and not s.hl.position, out
+        assert sum(s.waited) <= B.PRESS_WAIT_S
 
 
 def test_testnet_a_builder_s_cold_ticket_drawn_in_two_answers_at_most_then_its_entry_placed(tmp_path, monkeypatch,
@@ -539,7 +624,7 @@ def test_the_room_a_ticket_still_needs_to_complete_is_what_its_real_preparation_
     _prepare(s, {"stop": "10"})
     before = _spent(s, "pages")
     _usable(_prepare(s, {"target": "12"}))
-    assert _spent(s, "pages") - before == (44 if market == "own" else cd.TICKET_ROOM) <= cd.TICKET_ROOM
+    assert _spent(s, "pages") - before == cd.ENTRY_JOURNEY[net, market]["completion"] <= cd.TICKET_ROOM
 
 
 def _editor():
@@ -643,6 +728,7 @@ def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monke
     assert answers == 2 and {"entry", "stop", "target"} <= set(got)
     rows = ledger()
     assert sorted(x["w"] for x in rows if x["w"] != 20) == [22, 26, 34] and {x["who"] for x in rows} == {"pages"}
+    assert 20 + 22 + 26 + 34 == cd.ENTRY_JOURNEY["testnet", "own"]["proposed"]          # the journey's sizing
     assert sent.count("candleSnapshot") == 3                 # each series read once
     #: NEVER PAST ITS SHARE IN ANY MINUTE (the prices and the button first)
     assert all(sum(y["w"] for y in rows if x["t"] - 60 < y["t"] <= x["t"]) <= B.PAGES - cd.TICKET_ROOM for x in rows)
@@ -731,7 +817,7 @@ def test_the_follow_s_gap_evidence_is_read_within_the_background_s_ceiling_never
     from openinterests.ideas import follow_service as fs
     monkeypatch.setenv("OI_NETWORK", "testnet")
     now = [1_800_000_000.0]
-    cd.touch_present(tmp_path / "reads", now[0])                            # a signed asset page open: 72
+    cd.touch_present(tmp_path / "reads", now[0])                            # a signed asset page open: 61
     if full:
         cd.pacer_for(tmp_path, "markets-facts", clock=lambda: now[0]).take(cd.BACKGROUND_SHARE["testnet"][1], 1 << 62)
     sent = []
@@ -783,12 +869,12 @@ def test_a_read_heavier_than_the_lower_level_waits_for_the_page_closed_never_pas
     now = [1_800_000_000.0]
     cd.touch_present(tmp_path / "reads", now[0])
     p = cd.pacer_for(tmp_path, "strategies", clock=lambda: now[0])
-    assert p._try(104) is not None and p._try(72) is None
+    assert p._try(104) is not None and p._try(cd.BACKGROUND_SHARE["testnet"][1]) is None
     now[0] += cd.PRESENT_S
     assert p._try(104) is None
 
 
-@pytest.mark.parametrize("net,rest,opened", (("testnet", 200, 72), ("mainnet", 250, 250)))
+@pytest.mark.parametrize("net,rest,opened", (("testnet", 200, 61), ("mainnet", 190, 190)))
 def test_the_ceiling_by_network_and_presence(tmp_path, monkeypatch, net, rest, opened):
     """Testnet's two levels by the presence of a signed asset page — open while touched within PRESENT_S, never
     written closed, there and unreadable open (the careful sense) —; Mainnet's one level, no file read; a network
@@ -805,7 +891,7 @@ def test_the_ceiling_by_network_and_presence(tmp_path, monkeypatch, net, rest, o
     (folder / cd.PRESENT).write_text("nan")
     assert cd.background_share(folder, now, net) == opened
     monkeypatch.delenv("OI_NETWORK", raising=False)
-    assert cd.background_share(folder, now) == 72
+    assert cd.background_share(folder, now) == 61
 
 
 def test_the_presence_is_written_at_most_every_ten_seconds(tmp_path):

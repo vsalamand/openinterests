@@ -688,7 +688,7 @@ def load(root) -> dict:
 
 def freshness(doc: dict, *, now_ms: int, listed=None) -> dict:
     """MARKETS' FRESHNESS, READ ONLY FROM WHAT THE PASS WROTE (`FILE`; framing 67, compromise 1: the background's one
-    ceiling slows the pass — on Testnet to 72 a minute while a signed asset page is open): the pass it is from (`t_ms`,
+    ceiling slows the pass — on Testnet to 61 a minute while a signed asset page is open): the pass it is from (`t_ms`,
     `complete`), the markets listed (`listed`, else the pass's universe), those with data (valued, `at`), those fresh
     (FRESH_MS), and the age of the newest and the oldest market's data, in seconds — None before any pass."""
     at = {c: int(t) for c, t in (doc.get("at") or {}).items() if isinstance(t, (int, float))}

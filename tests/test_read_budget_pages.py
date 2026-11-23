@@ -39,7 +39,7 @@ def test_the_pages_and_the_pass_keep_to_their_shares_under_the_entries_line_an_e
                                                                                                     monkeypatch):
     """The architecture review of 2026-11-20, G1: yielding only at the entries' line, the pages and the hourly pass could
     keep every entry « Busy ». Each has its own share under the line — the pages PAGES, the pass within the background's
-    one ceiling (framing 67: Mainnet 250; Testnet 72 while a signed asset page is open) — whatever the others leave:
+    one ceiling (framing 67: Mainnet 190; Testnet 61 while a signed asset page is open) — whatever the others leave:
     both full, an entry is admitted with all the room its reads need, and the exits keep their reserve."""
     from openinterests.orders import relay as RL
     monkeypatch.setenv("OI_NETWORK", net)
@@ -56,8 +56,8 @@ def test_the_pages_and_the_pass_keep_to_their_shares_under_the_entries_line_an_e
             b.spend(2)                                      # past it: not made, not written
     assert got.value.keep_shown
     passed = 0
-    while passing._try(2) is None:                          # the pass, up to the background's ceiling
-        passed += 2
+    while passing._try(1) is None:                          # the pass, up to the background's ceiling
+        passed += 1
     assert passed == cd.BACKGROUND_SHARE[net][1] <= B.PASS  # past it: it waits, whatever the minute leaves
     rid = b.reservation(r0)                                 # an entry admitted, its press's reservation written
     with B.low(draw=rid):

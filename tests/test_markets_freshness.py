@@ -1,5 +1,5 @@
 """MARKETS' FRESHNESS, READ ONLY (framing 67, compromise 1: the background's one ceiling slows the hourly pass — on
-Testnet to 72 a minute while a signed asset page is open). What the pass wrote (`markets-facts.json`) says the age of
+Testnet to 61 a minute while a signed asset page is open). What the pass wrote (`markets-facts.json`) says the age of
 the newest and the oldest market's data and the coverage; samples taken over time say whether the lag is stable or
 growing across passes. Run on the VPS before and while a signed asset page is open:
 `python3 scripts/machine/markets_facts.py --freshness --every 300 --times 24`."""
@@ -74,7 +74,7 @@ def test_the_probe_says_a_line_a_sample_and_the_trend_writing_nothing(tmp_path, 
                                say=said.append) == 0
     assert {p.name: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
     first = said[0]
-    for part in ("markets 2/4 with data (50%)", "newest 30 s", "oldest 2 h 00 min", "background 41/72 a minute",
+    for part in ("markets 2/4 with data (50%)", "newest 30 s", "oldest 2 h 00 min", f"background 41/{cd.BACKGROUND_SHARE['testnet'][1]} a minute",
                  "(signed asset page open)", "pass read 1260 in the last hour", "complete"):
         assert part in first, (part, first)
     assert said[-1] == "lag across passes: one pass seen" and len(said) == 3
