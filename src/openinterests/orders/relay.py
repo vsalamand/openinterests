@@ -503,14 +503,17 @@ class Trading:
         session of 2026-11-23, 08:14:32: the first round after a close, lacking the pause's reads, asked its page to
         read again and took the read-back away; the next round drew the position its page still gave): dropped by its
         age and by the account's next send (`_exchange`), never by a round that does not draw."""
-        outer = getattr(self._tl, "memo", None)
+        outer, back = getattr(self._tl, "memo", None), getattr(self._tl, "back", None)
         kept = self._kept.get(account) if account else None
         fresh = dict(kept[1]) if kept and self._ms() - kept[0] <= KEPT_MS else {}
         self._tl.memo = fresh if outer is None else outer
+        #: WHAT THE PAGE GIVES IN THE SAME REQUEST, READ AFTER IT, IS THE VIEW'S (a page reloaded within KEPT_MS, the
+        #: position changed meanwhile): the read-back fills only the bodies it does not give (`_read`)
+        self._tl.back = set(fresh) if outer is None else back
         try:
             yield
         finally:
-            self._tl.memo = outer
+            self._tl.memo, self._tl.back = outer, back
 
     @contextlib.contextmanager
     def shown(self, account: str, reads, *, fill: bool = False, kept: "dict | None" = None, once=()):
@@ -647,14 +650,16 @@ class Trading:
         memo, clock = getattr(self._tl, "memo", None), getattr(self._tl, "clock", None)
         keys = [json.dumps(b, sort_keys=True) for b in bodies]
         start, tag = time.perf_counter(), clock and clock.tag
-        #: EACH READ KEPT AS IT IS SENT (the desk's balance joins the relay's checks still in flight), never twice
-        had = {i: memo[k] for i, k in enumerate(keys) if memo is not None and k in memo}
+        #: EACH READ KEPT AS IT IS SENT (the desk's balance joins the relay's checks still in flight), never twice — the
+        #: relay's read-back never over what the view's page gave (`reading`)
+        shown, back = getattr(self._tl, "shown", None), getattr(self._tl, "back", None) or ()
+        had = {i: memo[k] for i, k in enumerate(keys) if memo is not None and k in memo
+               and not (k in back and shown is not None and k in shown["given"])}
         #: THE SAME BODY TWICE IN ONE BATCH, READ ONCE (the weights of 2026-11-20: a view's position and orders beside the
         #: pause's same two, each read twice by the server and by the page)
         first = {}
         same = {i: first.setdefault(k, i) for i, k in enumerate(keys) if i not in had}
         same = {i: j for i, j in same.items() if i != j}
-        shown = getattr(self._tl, "shown", None)
         if shown is not None:
             #: A VIEW'S READ OF ITS ACCOUNT: the browser's (`shown`), else named to it — never made here
             ours = [i for i in range(len(keys)) if bodies[i].get("user") == shown["account"]]

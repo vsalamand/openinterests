@@ -671,15 +671,25 @@ def _closed_with_its_read_back(t):
 def test_a_read_back_serves_every_round_of_its_view(t):
     """THE RELAY'S READ-BACK KEPT FOR ITS KEPT_MS, NOT FOR ITS FIRST ROUND (Testnet session of 2026-11-23, 08:14:32: a
     position closed, the views after it asked their page to read again — the first round, lacking the pause's reads,
-    took the read-back away; the next drew what the page gave): a first round that draws nothing, then a second 400 ms
-    later whose page still gives the position — flat, as the relay read it back."""
-    body, stale = _closed_with_its_read_back(t)
+    took the read-back away): a first round that draws nothing, then a second 400 ms later — the position and orders
+    its page did not give still the relay's, flat."""
+    body, _stale = _closed_with_its_read_back(t)
     with t.reading(A), t.shown(A, None):
+        assert t._info(body)["assetPositions"] == []
         with pytest.raises(RL.Wanted):
             t._info({"type": "userFunding", "user": A, "startTime": 0})
     t.clock_.t += 0.4
-    with t.reading(A), t.shown(A, [[body, stale]]):
+    with t.reading(A), t.shown(A, None):
         assert t._info(body)["assetPositions"] == []
+
+
+def test_a_read_back_never_overrides_what_the_page_gave(t):
+    """WHAT THE PAGE GAVE IN THIS REQUEST, READ AFTER THE RELAY'S READ-BACK, IS THE VIEW'S (a page reloaded within KEPT_MS
+    of a « Move target », the position changed meanwhile: its own read drawn, never the read-back's older one)."""
+    body, given = _closed_with_its_read_back(t)
+    t.clock_.t += 0.4
+    with t.reading(A), t.shown(A, [[body, given]]):
+        assert t._info(body)["assetPositions"][0]["position"]["szi"] == "2"
 
 
 @pytest.mark.parametrize("after", ("its KEPT_MS", "another send"))
