@@ -392,18 +392,21 @@ class SharedPacer(Pacer):
                 [{"t": round(mine[0], 3), "w": w, "who": self.who, "rsv": rid}] if mine is not None else [])
         self._locked(change)
 
-    def renew(self, rid: str) -> bool:
+    def renew(self, rid: str, until: "float | None" = None) -> bool:
         """RESERVATION `rid` WRITTEN AGAIN AT NOW, WHAT IS LEFT OF IT (`orders.budget.Budget.renew`; Codex adversarial
         review of 8c38d1d7: drawn from, never renewed, it left the minute 60 s after its claim while its gesture's steps
-        were still valid): it holds the same room 60 s more — never more room, never a spend given back. False when it
-        already left the minute."""
+        were still valid): it holds the same room 60 s more — never more room, never a spend given back. NEVER PAST
+        `until` (Codex adversarial review of 556c77f6: renewed at its deadline's edge it outlived it by a minute): written
+        at `until` - 60 s at most, so that it leaves the minute at `until` whatever reads it, no request needed. False
+        when it already left the minute, or would not be renewed."""
         def change(spends, now):
             mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
-            if mine is None:
+            at = now if until is None else min(now, until - 60)
+            if mine is None or at <= mine[0]:
                 return False, ()
             lines = [{"t": round(mine[0], 3), "w": -mine[1], "who": self.who, "rsv": rid},
-                     {"t": round(now, 3), "w": mine[1], "who": self.who, "rsv": rid}]
-            mine[0] = now
+                     {"t": round(at, 3), "w": mine[1], "who": self.who, "rsv": rid}]
+            mine[0] = at
             return True, lines
         return self._locked(change)
 

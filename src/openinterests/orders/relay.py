@@ -2003,9 +2003,10 @@ class Trading:
 
     def _renew(self, seq: dict) -> None:
         """ITS RESERVATION KEPT 60 s MORE (`LEASE_MS`): a sequence that still draws from it, within its lease."""
-        if seq.get("rsv") and self._reserving(seq) and self._ms() <= int(seq.get("lease") or
-                                                                          int(seq.get("at") or 0) + LEASE_MS):
-            self.budget.renew(seq["rsv"])
+        deadline = int(seq.get("lease") or int(seq.get("at") or 0) + LEASE_MS)
+        if seq.get("rsv") and self._reserving(seq) and self._ms() <= deadline:
+            #: AN ABSOLUTE EXPIRY, THE PRESS'S DEADLINE (Codex adversarial review of 556c77f6): gone from the minute then
+            self.budget.renew(seq["rsv"], until=deadline / 1000)
 
     def _released(self, was: "dict | None", new: "dict | None") -> None:
         """A RESERVATION GIVEN BACK once its sequence no longer needs it — an entry placed, undone, ended, given way to a

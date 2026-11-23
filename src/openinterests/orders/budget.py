@@ -392,12 +392,13 @@ class Budget:
             import logging
             logging.getLogger(__name__).warning("a read not counted", exc_info=True)
 
-    def renew(self, rid: "str | None") -> bool:
+    def renew(self, rid: "str | None", until: "float | None" = None) -> bool:
         """RESERVATION `rid` KEPT 60 s MORE FROM NOW, what is left of it (`SharedPacer.renew`): a gesture whose steps are
         still valid keeps the room its press reserved — bounded by its caller (`relay.LEASE_MS`). False when it already
-        left the minute, or cannot be written (its next draw then refused, as past its reservation)."""
+        left the minute, or cannot be written (its next draw then refused, as past its reservation). Never past `until`
+        (the press's deadline, seconds): it leaves the minute then, renewed or not."""
         try:
-            return bool(rid) and bool(self.pacer.renew(rid))
+            return bool(rid) and bool(self.pacer.renew(rid, until))
         except Exception:                                   # noqa: BLE001 — never blocks a step: its draws decide
             import logging
             logging.getLogger(__name__).warning("a reservation not renewed", exc_info=True)

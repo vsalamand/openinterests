@@ -1312,3 +1312,27 @@ def test_a_lease_is_bounded_by_its_press_across_the_cancel_to_placement_handoff(
         s.clock_.t += 20
         call(s, RL.PREPARE_PATH, body)
     assert not [r for r in _reservations(s) if r[3] == rid]
+
+
+@pytest.mark.parametrize("gesture", ("enter", "modify"))
+def test_a_reservation_is_gone_at_its_press_s_deadline_renewed_or_not(s, gesture):
+    """CODEX ADVERSARIAL REVIEW OF 556c77f6 (medium; the framing's guarantee: « une réservation n'existe plus 168 s après
+    l'appui, renouvelée ou non »): the lease only bounded renewals — one at press + 167 s held the room until + 227 s.
+    An absolute expiry, the press's deadline (LEASE_MS): renewed every 20 s until just before it, the reservation is
+    gone from the shared minute at the deadline itself, read without any request."""
+    body = {"coin": "AVAX", "gesture": gesture, "gid": "d" * 32}
+    if gesture == "modify":
+        _resting_limit(s)
+        body.update(key="entry", price="10.1")
+    else:
+        body.update(quote="q1", price=None)
+    t0 = s.clock_.t
+    status, x = call(s, RL.PREPARE_PATH, body)[:2]
+    assert status == 200 and x.get("id"), x
+    rid = own(s).sequence()["rsv"]
+    while s.clock_.t < t0 + RL.LEASE_MS / 1000 - 3:
+        s.clock_.t = min(s.clock_.t + 20, t0 + RL.LEASE_MS / 1000 - 1)     # its step asked again, never given
+        call(s, RL.PREPARE_PATH, body)
+    assert [r for r in _reservations(s) if r[3] == rid]                    # renewed: still held just before
+    s.clock_.t = t0 + RL.LEASE_MS / 1000 + 0.01
+    assert not [r for r in _reservations(s) if r[3] == rid]
