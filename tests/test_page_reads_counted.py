@@ -68,7 +68,8 @@ def test_a_page_read_never_waits_nor_makes_the_capture_wait(tmp_path, monkeypatc
 
     def waited(s):
         raise AssertionError(f"the capture waited {s} s for the pages")
-    cd.pacer_for(tmp_path, "capture", sleep=waited).spend(900)
+    #: THE CAPTURE'S WHOLE ROOM, the background's ceiling at rest (framing 67) — never the pages' 1 020
+    cd.pacer_for(tmp_path, "capture", sleep=waited).spend(cd.BACKGROUND_SHARE[network.TESTNET][0])
     assert _ledger(tmp_path, network.TESTNET) == {"warm": 1020}
 
 

@@ -139,7 +139,19 @@ function later_ms(){var ms=Math.min(2000*Math.pow(2,FAILS),30000);FAILS++;
   return Math.max(ms,window.oiReadHold?window.oiReadHold():0);}
 //: ONE WAIT AT A TIME (Codex adversarial review of 43af1586: each refusal its own timer, live polling asking meanwhile):
 //: until the time the desk said, no trigger asks the view; one timer asks it then
-var WAIT=0,RETRY=null;
+var WAIT=0,RETRY=null,HELDW=false;
+//: A TICKET'S BUTTONS GIVEN BACK — NEVER WHILE A CHANGE ANSWERED WITH ITS WAIT HAS NO PANEL DRAWN SINCE (`HELDW`; Codex
+//: adversarial review of 6ff22e7f: a later change refused, or its request failed, gave back the former quote's button);
+//: still held, its view asked again (the one asked before the change outnumbered by it, never drawn)
+function unheld(fresh){if(fresh)HELDW=false;if(!HELDW)hold(false);else waited(1);}
+//: A VIEW OR A TICKET DRAWN AROUND A READ THE DESK REFUSED FOR WANT OF THE PAGES' SHARE (its answer's `wait`; framing 67:
+//: « could not be read », nothing asked again): its view asked again then — one timer, never holding another read
+var AGAIN=null;
+function again_in(s){if(typeof s!=="number")return;if(AGAIN)clearTimeout(AGAIN);
+  AGAIN=setTimeout(function(){AGAIN=null;view();},1000*Math.min(60,Math.max(1,s)));}
+function waited(s){WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,s)));
+  if(!RETRY)RETRY=setTimeout(function tick(){var left=WAIT-Date.now();if(left>0){RETRY=setTimeout(tick,left);return;}
+    RETRY=null;WAIT=0;view();},WAIT-Date.now());}
 function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: ITS ACCOUNT'S READS NEED THE PAGE'S SCRIPT (`oi.js`, after this one): the first view waits for it
   if(!window.oiOwnRead&&document.readyState==="loading")return new Promise(function(ok){
@@ -164,11 +176,10 @@ function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight
       if(!j||typeof j.wait!=="number"||!/^Busy/.test(j.say||""))throw 503;
       //: THE LATEST DEADLINE KEPT, THE TIMER CHECKING IT WHEN IT FIRES (Codex adversarial review of c9176d4f: two
       //: refusals in flight, the first one's timer cleared the second one's longer wait)
-      WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,j.wait)));
-      if(!RETRY)RETRY=setTimeout(function tick(){var left=WAIT-Date.now();if(left>0){RETRY=setTimeout(tick,left);return;}
-        RETRY=null;WAIT=0;view();},WAIT-Date.now());});
+      waited(j.wait);});
     if(!r.ok)throw r.status;
-    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);live(j);drawn();
+    return r.json().then(function(j){if(my===gen&&!inflight){var one=!FILLED;if(one)fill(j);apply(j,true);
+      if(HELDW){HELDW=false;hold(false);}again_in(j.wait);live(j);drawn();
       if(one){filled();view();}}});})
   .catch(function(){if(!FILLED||!IDEAS)again();else if((DRAWN||STALE)&&my===gen)setTimeout(view,later_ms());});}
 function after(){if(later){later=false;view();}}
@@ -275,12 +286,24 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;
   fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
     //: THE REVISION THE DESK NOW HOLDS: the next change names it, even before the panel is drawn again
-    var rv=/data-rev="(\d+)"/.exec(j.panel||"");if(rv)BASE=rv[1];
+    //: — SAID BY THE ANSWER ITSELF, DRAWN OR NOT (`rev`; Codex adversarial review of 72df03e2: a change saved and not
+    //: drawn left the next one on its former revision, refused « changed in another page »)
+    var rv=/data-rev="(\d+)"/.exec(j.panel||"");if(j.rev!=null)BASE=String(j.rev);else if(rv)BASE=rv[1];
+    //: A CHANGE SAVED AND NOT DRAWN, ITS BUTTONS HELD — SAID BEFORE A QUEUED CHANGE GOES (Codex adversarial review of
+    //: fbefbab2: the queued one refused without a panel gave the former quote's button back, the saved one never shown)
+    if(j.ok&&!j.panel)HELDW=true;
     if(Object.keys(pending).length){if(!j.ok)tell(j.say||"Not saved");return send();}
     inflight=false;var ds=dones;dones=[];var latest=my===gen;
-    if(!j.ok){if(j.panel&&latest)apply(j);hold(false);tell(j.say||"Not saved");return after();}
-    ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);LV={};warm();hold(false);after();})
-  .catch(function(){inflight=false;pending={};dones=[];hold(false);tell("Not saved");later=false;view();});}
+    if(!j.ok){if(j.panel&&latest)apply(j);unheld(!!(j.panel&&latest));tell(j.say||"Not saved");return after();}
+    //: THE CHANGE KEPT, ITS TICKET NOT READ — THE PAGES' SHARE SPENT (framing 67, « États »: « ok » alone left the button
+    //: unusable until the next change): the view asked again after the seconds the desk says, which draws the ticket
+    //: ITS BUTTONS HELD UNTIL A VIEW IS DRAWN (Codex adversarial review of 80b7ba3e: given back at once, the former
+    //: quote's « Place order » pressed meanwhile spent an entry's reads on a ticket no longer shown); a change goes on
+    if(!j.panel&&typeof j.wait==="number"&&/^Busy/.test(j.say||"")){ds.forEach(function(d){try{d();}catch(e){}});
+      HELDW=true;waited(j.wait);return after();}
+    ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);LV={};warm();unheld(latest&&!!j.panel);
+    if(latest)again_in(j.wait);after();})
+  .catch(function(){inflight=false;pending={};dones=[];unheld(false);tell("Not saved");later=false;view();});}
 function choose(btn){var v=btn.dataset.v;
   //: A SHORT'S ORDER TYPE RED AT ONCE, never green until the desk answers (independent review of #1223)
   if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");}
@@ -316,8 +339,13 @@ var LV={};function mvNow(){
 function lv(u,mv){var k=u+"|"+(mv.direction||"")+"|"+(mv.reference||"")+"|"+(mv.entry||"")+"|"+(mv.stop||"")+"|"+(mv.target||""),h=LV[k];
   //: A POSITION'S LEVELS ARE JUDGED FROM THE PRICE NOW: kept a few seconds only (independent review, 2026-11-07)
   if(h&&Date.now()-h.t<(mv.reference==="price"?5000:60000))return h.p;
-  var q=fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  //: DEFERRED (`wait`: the pages' share spent — Codex adversarial review of fbefbab2, its request no longer held until
+  //: the proxy's deadline): asked again after the wait, the series the editor read kept there, until the options come
+  function ask(){return fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify(Object.assign({coin:coin,unit:u},mv))}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+    .then(function(j){return j&&typeof j.wait==="number"?new Promise(function(ok){
+      setTimeout(ok,1000*Math.min(60,Math.max(1,j.wait)));}).then(ask):j;});}
+  var q=ask()
     //: A FAILURE IS NEVER KEPT: the next window asks again
     .then(function(j){if(j&&j.unknown&&j.unknown["*"]&&LV[k]&&LV[k].p===q)delete LV[k];return j;});
   q.catch(function(){if(LV[k]&&LV[k].p===q)delete LV[k];});LV[k]={t:Date.now(),p:q};return q;}

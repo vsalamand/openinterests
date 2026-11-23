@@ -34,16 +34,31 @@ def assisted(root, *, post, clock=time.time, pacer=None):
         """The options of `unit` for the preparation `d`, each carrying its unit and the close it was computed at."""
         hit = cache.get((coin, unit))
         if hit is None or time.monotonic() - hit[0] > KEEP_S or hit[4] != now_ms // UNIT_MS[unit]:
-            def read(interval, n):
+            #: THE SERIES A DEFERRED REQUEST READ, KEPT TO ITS UNIT'S CLOSE (Codex adversarial review of fbefbab2): asked
+            #: again, it reads only the rest
+            part = cache.setdefault(("part", coin, unit, now_ms // UNIT_MS[unit]), {})
+
+            def read(r):
+                if r in part:
+                    return part[r]
+                interval, n = unit if r[0] == "unit" else r[0], r[1]
                 try:
-                    return cd.read(coin, interval, now_ms - n * cd.INTERVAL_MS[interval], now_ms, post=post, pacer=pacer)
+                    got = cd.read(coin, interval, now_ms - n * cd.INTERVAL_MS[interval], now_ms, post=post, pacer=pacer)
+                except cd.Deferred as later:                # its bound reached: the request answers the wait
+                    return later
                 except Exception as exc:                    # noqa: BLE001 — not read: said, never guessed
                     return f"{interval} candles not read ({type(exc).__name__})"
+                part[r] = got
+                return got
             #: THE THREE SERIES ASKED TOGETHER (2026-11-04: one after the other, 0.38 s each from the VPS)
             from concurrent.futures import ThreadPoolExecutor
             from openinterests.account.files import carried
             with ThreadPoolExecutor(max_workers=len(READS)) as pool:            # each read in the request's context
-                series = list(pool.map(carried(lambda r: read(unit if r[0] == "unit" else r[0], r[1])), READS))
+                series = list(pool.map(carried(read), READS))
+            later = [x for x in series if isinstance(x, cd.Deferred)]
+            if later:
+                raise cd.Deferred(max(x.seconds for x in later))
+            cache.pop(("part", coin, unit, now_ms // UNIT_MS[unit]), None)
             hit = (time.monotonic(), *series, now_ms // UNIT_MS[unit])
             cache[(coin, unit)] = hit
         _t, unit_c, daily, four, _close = hit
@@ -76,12 +91,18 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             #: seconds (2026-11-04)
             seen = cache.get("market")
             if seen is None or clock() - seen[0] > MARKET_KEEP_S:
+                #: SPENT AS ITS CANDLES ARE (Codex adversarial review of 5f181104: read outside every share, 20 each
+                #: time its few seconds passed — 200 in a minute of refreshes): Hyperliquid's weight, 20
+                if pacer is not None:
+                    pacer.spend(cd.BASE_WEIGHT)
                 seen = (clock(), post({"type": "metaAndAssetCtxs"}))
                 cache["market"] = seen
             meta, ctxs = seen[1]
             sizes = {a["name"]: int(a["szDecimals"]) for a in meta["universe"]}
             ctx = next((c for a, c in zip(meta["universe"], ctxs) if a["name"] == coin), {})
             mid = ctx.get("midPx") or ctx.get("markPx")
+        except cd.Deferred as later:                        # past its pacer's bound: asked again after the wait
+            return dict(none, wait=later.seconds)
         except Exception as exc:                            # noqa: BLE001 — not read: said, never guessed
             return dict(none, unknown={"*": f"market not read ({type(exc).__name__})"})
         if coin not in sizes:
@@ -100,7 +121,12 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             d = dict(manual.draft(root, coin) or {"direction": "long"})
         if body.get("refresh"):
             return {"refresh": refresh(coin, d, mid, sizes, now_ms)}
-        out = options(coin, unit, d, mid, sizes, now_ms) if unit in eo.MANUAL_UNITS else dict(none)
+        try:
+            out = options(coin, unit, d, mid, sizes, now_ms) if unit in eo.MANUAL_UNITS else dict(none)
+        except cd.Deferred as later:
+            #: DEFERRED (Codex adversarial review of fbefbab2: held inside the request up to the proxy's 120 s, 502):
+            #: the wait said, the series read kept — its page asks again then
+            return dict(none, unit=unit, wait=later.seconds)
         #: THE PRICES SET, FOR THE FIELD'S RR (R5): a limit's entry, the stop, the Target
         return dict(out, unit=unit,
                     chosen={k: d.get(f"{k}_from") for k in ("entry", "stop", "target") if d.get(f"{k}_from")},

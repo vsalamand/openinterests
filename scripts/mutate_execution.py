@@ -258,6 +258,8 @@ ORDER_PATH_SUITES = [
     "tests/test_exit_settle.py",
     #: « PLACE ORDER » NEVER REFUSED BY OUR BUDGET AFTER ITS PRESS, ITS DRAWS BOUNDED (Testnet, 2026-11-22)
     "tests/test_orders_entry_reservation.py",
+    #: THE ENTRIES' LINE IN THREE BOUNDED COMPARTMENTS, A FIRST ENTRY THE BACKGROUND READING (framing 67, 2026-11-23)
+    "tests/test_entry_budget_compartments.py", "tests/test_web_decide_under_load.py",
     #: MAINNET TRADING ONLY ON VINCENT'S GO, FOR THE CODE INSTALLED (2026-11-22)
     "tests/test_mainnet_go.py",
     "tests/test_mainnet_go_relay.py",
@@ -6630,8 +6632,8 @@ ORDER_PATH_MUTATIONS = [
         return None, 401"""},
     {"property": "TN-permanent", "file": "src/openinterests/app/web_decide.py",
      "what": "L3: the desk serves a request under the trader's account, not the request's",
-     "old": """            with account_files.serving(who):
-                return run()""", "new": """            with account_files.serving(request.trader(desk.service._momentum)):
+     "old": """            with account_files.serving(who), self._whose(path, who):
+                return run()""", "new": """            with account_files.serving(request.trader(desk.service._momentum)), self._whose(path, who):
                 return run()"""},
     {"property": "TN-permanent", "file": "src/openinterests/app/web_decide.py",
      "what": "L3: a desk route outside the table is served as the market's",
@@ -7653,6 +7655,20 @@ def this_trade"""},
      'old': '            spent = self._spent(seq)', 'new': '            spent = False'},
     {'property': 'Exit-settle', 'file': 'src/openinterests/orders/state.py', 'what': "a late noop ok marks the step's retry: the unsent retry decided",
      'old': '            if (not seq or seq.get("id") != seq_id or not seq.get("sent") or seq.get("prep") != prep\n', 'new': '            if (not seq or seq.get("id") != seq_id\n'},
+    # -- framing 67: the entries' line in three bounded compartments (`tests/test_entry_budget_compartments.py`) --
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "the background's ceiling raised: sized without the early reconfirmation, it no longer fits beside it",
+     'old': 'BACKGROUND_SHARE = {"mainnet": (_ceiling("mainnet"), _ceiling("mainnet")),', 'new': 'BACKGROUND_SHARE = {"mainnet": (_ceiling("mainnet", early=False), _ceiling("mainnet", early=False)),'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "the journey sized without its margin: the line closes at its edge",
+     'old': 'LINE_MARGIN = 0.15', 'new': 'LINE_MARGIN = 0.0'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "the capture and the editor out of the background's ceiling: they read in no share again",
+     'old': 'BACKGROUND = frozenset(("markets-facts", "capture", "strategy-editor", "follow", "strategies"))', 'new': 'BACKGROUND = frozenset(("markets-facts", "follow", "strategies"))'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/app/web_decide.py', 'what': "a visitor's page reads outside the warm prices' class: the signed sessions' room taken",
+     'old': '            with budget.warming() if who is None and path in PAGE_ROUTES else nullcontext():', 'new': '            with nullcontext():'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/orders/budget.py', 'what': "the signed sessions' room back at 60: a cold ticket never drawn at its first answer",
+     'old': 'VIEW_ROOM = 110', 'new': 'VIEW_ROOM = 60'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "a presence file unreadable read as no signed asset page open: the background at its level at rest",
+     'old': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return True\n    try:\n        at = float(raw)\n    except ValueError:\n        return True',
+     'new': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return False\n    try:\n        at = float(raw)\n    except ValueError:\n        return False'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"

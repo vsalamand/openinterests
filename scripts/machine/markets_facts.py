@@ -5,6 +5,14 @@ folder. Public reads only, no key, no message. Paced by the shared pacer under a
 the engine always finds its room (A5).
 
     OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout python3 scripts/machine/markets_facts.py
+
+ITS FRESHNESS, READ ONLY (framing 67, compromise 1: the background's one ceiling slows the pass): what the last pass
+wrote, the markets the latest capture lists, the background's ceiling and minute, the pass's reads in the last hour —
+one line a sample, every `--every` seconds `--times` times, then whether the lag is stable or growing across the passes
+seen (`markets_facts.lag_trend`). Nothing written, nothing read at Hyperliquid:
+
+    OI_NETWORK=testnet OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout \\
+        python3 scripts/machine/markets_facts.py --freshness [--every 300 --times 24]
 """
 from __future__ import annotations
 
@@ -25,12 +33,21 @@ CEILING = 600
 DEADLINE_S = 54 * 60
 
 
-def main() -> int:
+def main(argv=None) -> int:
     from openinterests.market import candles as cd
     from openinterests.market import capture
     from openinterests.market import daily_cache, markets_facts as mf
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     root = Path(os.environ.get("OI_MOMENTUM_DIR", "/var/lib/openinterests/momentum-breakout"))
+    args = sys.argv[1:] if argv is None else argv
+    if args[:1] == ["--freshness"]:
+        import argparse
+        a = argparse.ArgumentParser()
+        a.add_argument("--freshness", action="store_true")
+        a.add_argument("--every", type=float, default=0)
+        a.add_argument("--times", type=int, default=1)
+        got = a.parse_args(args)
+        return freshness(root, every=got.every, times=got.times)
     from openinterests.account import files as account_files
     #: ITS SOURCES ARE THE CONFIGURED ACCOUNT'S COLUMNS (plan A2, lot L2), until one fixed set (A3)
     with account_files.acting(root):
@@ -179,6 +196,69 @@ def _ideas(root, *, now_ms: int, pacer, rows=None):
             logging.exception("trade ideas: the book not written at the pass's end")
     hook.born, hook.ended, hook.late, hook.flush = j.born, j.ended, j.late, flush
     return hook
+
+
+def _age(s) -> str:
+    if s is None:
+        return "—"
+    return f"{s} s" if s < 120 else f"{s // 60} min" if s < 7200 else f"{s // 3600} h {s % 3600 // 60:02d} min"
+
+
+def _background(folder: Path, now: float) -> "tuple[int | None, int]":
+    """`(the background's units in the last minute — None unread —, the markets pass's in the last hour)`: from the
+    shared minute (`window.json`) and the day's ledgers, read only."""
+    import json
+    from openinterests.market import candles as cd
+    try:
+        spends = json.loads((folder / "window.json").read_text())
+        minute = sum(s[1] for s in spends if s[0] > now - 60 and s[2] in cd.BACKGROUND)
+    except (OSError, ValueError, TypeError, IndexError):
+        minute = None
+    hour = 0
+    for day in sorted({time.strftime("%Y-%m-%d", time.gmtime(now - 3600)), time.strftime("%Y-%m-%d", time.gmtime(now))}):
+        try:
+            lines = (folder / f"reads-{day}.jsonl").read_text().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                x = json.loads(line)
+            except ValueError:
+                continue
+            if x.get("who") == "markets-facts" and x.get("t", 0) > now - 3600:
+                hour += x.get("w", 0)
+    return minute, hour
+
+
+def freshness(root, *, every: float = 0, times: int = 1, clock=time.time, sleep=time.sleep, say=print) -> int:
+    """MARKETS' FRESHNESS, READ ONLY (`markets_facts.freshness`): a line a sample — the pass, the coverage (markets with
+    data / listed by the latest capture), the age of the newest and the oldest market's data, the background's minute
+    against its ceiling (a signed asset page open or not), the pass's reads in the last hour —, then the lag's trend
+    across the passes seen (`markets_facts.lag_trend`)."""
+    from openinterests.market import candles as cd
+    from openinterests.market import capture
+    from openinterests.market import markets_facts as mf
+    samples, folder = [], Path(root) / "reads"
+    for i in range(max(1, times)):
+        if i:
+            sleep(every)
+        now = clock()
+        now_ms = int(now * 1000)
+        latest = capture.latest(root, now_ms=now_ms)
+        f = mf.freshness(mf.load(root), now_ms=now_ms, listed=sorted(latest["ctx"]) if latest else None)
+        samples.append(f)
+        minute, hour = _background(folder, now)
+        started = time.strftime("%H:%M", time.gmtime(f["pass_ms"] / 1000)) if f["pass_ms"] else "—"
+        share = "" if f["coverage"] is None else " ({:.0f}%)".format(f["coverage"] * 100)
+        say(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now))} pass {started} "
+            f"{'complete' if f['complete'] else 'incomplete'} · markets {f['with_data']}/{f['listed']} with data"
+            f"{share} · fresh {f['fresh']} · "
+            f"newest {_age(f['newest_s'])} · oldest {_age(f['oldest_s'])} · pending {f['pending']} · late {f['late']} · "
+            f"background {'—' if minute is None else minute}/{cd.background_share(folder, now)} a minute "
+            f"({'signed asset page open' if cd.present(folder, now) else 'no signed asset page'}) · "
+            f"pass read {hour} in the last hour")
+    say(f"lag across passes: {mf.lag_trend(samples)}")
+    return 0
 
 
 if __name__ == "__main__":

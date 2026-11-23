@@ -88,6 +88,14 @@ def _spend_ok(s, now: float) -> bool:
             and (len(s) < 4 or isinstance(s[3], str)) and (len(s) < 5 or _number(s[4]) and abs(s[4]) <= SPEND_CAP))
 
 
+class Deferred(Exception):
+    """A SPEND NOT MADE WITHIN ITS PACER'S BOUND (`SharedPacer.within`): nothing written — the seconds still to wait."""
+
+    def __init__(self, seconds: float):
+        self.seconds = max(1, math.ceil(seconds))
+        super().__init__(f"deferred {self.seconds} s")
+
+
 class Unreadable(OSError):
     """THE SHARED MINUTE'S FILE THERE BUT NOT READ — unreadable, or not a list of spends (Codex adversarial review of
     c63cc94f: read as an empty minute, a reservation admitted and the window overwritten — 330 shown for 1 100 spent).
@@ -124,8 +132,11 @@ class SharedPacer(Pacer):
     YIELD_S = 300
 
     def __init__(self, folder, who: str, budget_per_min: int = DEFAULT_BUDGET, *,
-                 clock=time.time, sleep=time.sleep, priority: bool = False, share: "int | None" = None):
+                 clock=time.time, sleep=time.sleep, priority: bool = False, share: "int | None" = None,
+                 within: "float | None" = None):
         super().__init__(budget_per_min, clock=clock, sleep=sleep)
+        #: THE MOST A SPEND WAITS (`Deferred` past it), None: as long as it takes
+        self.within = within
         #: ITS OWN SHARE OF THE MINUTE (the read budget, `orders.budget`: the hourly pass, the pages), whatever the others
         #: leave — the spends written with their reader's name
         self.folder, self.who, self.share = Path(folder), who, share
@@ -207,6 +218,8 @@ class SharedPacer(Pacer):
                 if spends and sum(s[1] for s in spends) + _pending(spends) + w > budget:
                     return max(spends[0][0] + 60 - now, 0.05)
                 wait = self._over_share(spends, w, now)
+                if wait is None and self.who in BACKGROUND:
+                    wait = self._over_background(spends, w, now)
                 if wait is not None:
                     return wait
                 spends.append([now, w, self.who])
@@ -433,7 +446,31 @@ class SharedPacer(Pacer):
                 return max(s[0] + 60 - now, 0.05)
         return 60.0 if over > 0 else None
 
+    def _over_background(self, spends, w: int, now: float) -> "float | None":
+        """PAST THE BACKGROUND'S ONE CEILING (`background_share`, framing 67): the seconds until enough of the background's
+        spends — every reader of `BACKGROUND`, its own and the others' — leave the minute; else None. NEVER PAST IT, NOT
+        EVEN ALONE (Codex adversarial review of 80b7ba3e: a lone read of 104 passed Testnet's 72): a read heavier than the
+        ceiling now waits for the higher one — the signed asset page closed —, every read of these readers far under
+        the lowest level at rest (a candle series 104 at most, 200 at rest)."""
+        ours = [s for s in spends if len(s) > 2 and s[2] in BACKGROUND]
+        over = sum(s[1] for s in ours) + w - background_share(self.folder, now)
+        for s in ours if over > 0 else ():
+            over -= s[1]
+            if over <= 0:
+                return max(s[0] + 60 - now, 0.05)
+        return 1.0 if over > 0 else None
+
+    def admit(self, w: int) -> bool:
+        """`w` WRITTEN NOW IF EVERY CHECK OF `spend` ALLOWS IT — the budget, a press waiting, its share, the background's
+        ceiling, a priority held —, else nothing written and False: never waited for (a reader that must not wait,
+        `FollowService._gap_evidence`; Codex adversarial review of 5f181104: counted, it passed the background's ceiling)."""
+        if self._try(w) is None:
+            self.total += w
+            return True
+        return False
+
     def spend(self, w: int) -> None:
+        waited = 0.0
         while True:
             wait = self._try(w)
             if wait is None:
@@ -442,8 +479,11 @@ class SharedPacer(Pacer):
                 if self.holding:
                     self._mark()
                 return
+            if self.within is not None and waited + wait > self.within:
+                raise Deferred(wait)                    # its bound reached: nothing written, the wait said
             self.yielded += wait
             self.sleep(wait)
+            waited += wait
 
     def prune(self) -> list:
         oldest = time.strftime("%Y-%m-%d", time.gmtime(self.clock() - self.LEDGER_DAYS * 86400))
@@ -457,11 +497,148 @@ class SharedPacer(Pacer):
 
 #: THE SHARES OF THE MACHINE'S MINUTE UNDER THE ENTRIES' LINE (`orders.budget`): the hourly pass's own, the pages' own
 PASS_SHARE, PAGES_SHARE = 300, 150
+#: THE ENTRIES' LINE (`orders.budget`: MINUTE - RESERVE), written here because nothing of the background's readers imports
+#: the signed trading (`tests/test_orders_actions.py`, WIRED) — equal by test (`tests/test_entry_budget_compartments.py`)
+ENTRIES_LINE = 800
+
+#: THE BACKGROUND (framing 67, « Recommandation »: the line was promised several times — the pass 300, the pages 150, the
+#: capture, the editor, the follow and the engine in no share at all, and an entry's whole reservation, 509 on Testnet —,
+#: 1 121 at worst on Testnet, 942 on Mainnet): every reader no signed user waits on — the hourly pass of Markets, the
+#: capture, the strategy editor (its preview, its levels, the Builder's Check; never a ticket's proposed prices, which
+#: are a page's, `pages_pacer`), the follow, the engine — reads within ONE ceiling a minute together (`background_share`),
+#: beside the pages' share and an entry's reservation, so that the three add up under the line. Past it, a reader waits in
+#: its own loop and goes on by itself: deferred, never an error, nothing lost. The pass's own share (PASS_SHARE) stays its
+#: most
+BACKGROUND = frozenset(("markets-facts", "capture", "strategy-editor", "follow", "strategies"))
+#: THE FIRST ENTRY'S WHOLE JOURNEY, SIZED ONCE (framing 67; the owner, 2026-11-23: « the review loop keeps finding one
+#: more missing term » — sized here, the background's ceilings derived from it, `tests/test_entry_budget_compartments.py`
+#: measuring each term on the real paths and asserting this table): per network and market,
+#: - `ticket`, `completion`, `correction`, `proposed`: its page's reads — a cold ticket, the change completing it (stop,
+#:   then Target), a later correction (its free margin kept: 0), its proposed prices (at most PAGES_SHARE - TICKET_ROOM)
+#:   — all within the pages' share, `pages` (their sum may pass it: then deferred, the prices and the button first);
+#: - `early`: a first press answered « New price - confirm again » before placing anything, what it leaves in the minute
+#:   once its unused reservation is given back (Codex adversarial review of 0781bfbb);
+#: - `entry`: the reconfirmation's whole reservation at its press (`relay.R0_*`, a builder's top-up on Testnet).
+#: The line's remainder, line - pages - early - entry, less LINE_MARGIN of it, is what the background may read
+#: (`sized`). A network without a builder's market in its envelope is sized on both all the same
+ENTRY_JOURNEY = {
+    ("mainnet", "own"): {"ticket": 86, "completion": 44, "correction": 0, "proposed": 102, "pages": 150, "early": 92,
+                         "entry": 330},
+    ("mainnet", "builder"): {"ticket": 106, "completion": 64, "correction": 0, "proposed": 102, "pages": 150,
+                             "early": 96, "entry": 330},
+    ("testnet", "own"): {"ticket": 86, "completion": 44, "correction": 0, "proposed": 102, "pages": 150, "early": 152,
+                         "entry": 509},
+    ("testnet", "builder"): {"ticket": 146, "completion": 64, "correction": 0, "proposed": 102, "pages": 150,
+                             "early": 215, "entry": 578},
+}
+#: THE MARGIN KEPT, A SHARE OF THE LINE'S REMAINDER (the owner's method: 15 % at least)
+LINE_MARGIN = 0.15
+
+
+def sized(net: str, market: str, *, early: bool = True) -> dict:
+    """ONE JOURNEY'S ADDITION (`ENTRY_JOURNEY`): its line's remainder after the pages, the early reconfirmation's press
+    (unless `early` is False: a first entry alone) and the reconfirmation's reservation; the margin kept of it; what
+    is left to the background — NEGATIVE when the journey does not fit under the line whatever the background."""
+    j = ENTRY_JOURNEY[net, market]
+    rest = ENTRIES_LINE - j["pages"] - (j["early"] if early else 0) - j["entry"]
+    margin = math.ceil(LINE_MARGIN * max(rest, 0))
+    return {"rest": rest, "margin": margin, "background": rest - margin}
+
+
+def _ceiling(net: str, *, early: bool = True) -> int:
+    return min(sized(net, m, early=early)["background"] for _n, m in ENTRY_JOURNEY if _n == net)
+
+
+#: THE BACKGROUND'S CEILING A MINUTE BY NETWORK — (at rest, while a signed asset page is open), DERIVED FROM THE
+#: JOURNEY'S SIZING: Mainnet's 190 (its early reconfirmation within the line: 150 + 96 + 330, 224 left, 34 kept); Testnet's
+#: 200 at rest, while a signed asset page is open its first entry ALONE (150 + 578, 72 left, 11 kept: 61) — its early
+#: reconfirmation does not fit whatever the background (150 + 152 + 509 = 811, `sized` negative): outside the
+#: addition, said by its test. A network unread: the lowest
+TESTNET_AT_REST = 200
+BACKGROUND_SHARE = {"mainnet": (_ceiling("mainnet"), _ceiling("mainnet")),
+                    "testnet": (TESTNET_AT_REST, _ceiling("testnet", early=False))}
+#: A SIGNED ASSET PAGE OPEN (Testnet's second level): the web service writes the instant of a signed session's request on
+#: an asset's page, view or preparation in `<reads>/PRESENT`, at most every PRESENT_EVERY_S; open while it is younger
+#: than PRESENT_S. A visitor never writes it
+PRESENT, PRESENT_S, PRESENT_EVERY_S = "present", 90.0, 10.0
+_TOUCHED: dict = {}
+
+
+def present(folder, now: float) -> bool:
+    """WHETHER A SIGNED ASSET PAGE IS OPEN (`PRESENT`): written within PRESENT_S — or in the future. NEVER WRITTEN, CLOSED;
+    THERE AND UNREADABLE, OR NOT AN INSTANT: OPEN — the careful sense, the background at its lower level."""
+    try:
+        raw = (Path(folder) / PRESENT).read_text()
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):                       # UnicodeDecodeError among them
+        return True
+    try:
+        at = float(raw)
+    except ValueError:
+        return True
+    return not math.isfinite(at) or now - at < PRESENT_S
+
+
+def touch_present(folder, now: float) -> None:
+    """A SIGNED SESSION'S REQUEST ON AN ASSET'S PAGE (the web service): `now` written in `PRESENT`, at most every
+    PRESENT_EVERY_S by this process; never raises — a presence not written is logged, the request served."""
+    key = str(folder)
+    last = _TOUCHED.get(key)
+    if last is not None and 0 <= now - last < PRESENT_EVERY_S:
+        return
+    try:
+        path = Path(folder) / PRESENT
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{PRESENT}.{os.getpid()}.tmp")
+        tmp.write_text(repr(float(now)))
+        os.replace(tmp, path)
+        _TOUCHED[key] = now
+    except OSError:
+        import logging
+        logging.getLogger(__name__).warning("a signed asset page's presence not written", exc_info=True)
+
+
+def background_share(folder, now: float, net: "str | None" = None) -> int:
+    """THE BACKGROUND'S CEILING NOW (`BACKGROUND_SHARE`): its network's (`net`, else the units' `OI_NETWORK`); on
+    Testnet its lower level while a signed asset page is open (`present`). Mainnet's two levels equal: no file read."""
+    if net is None:
+        from openinterests.execution import network
+        try:
+            net = network.current()
+        except Exception:                                   # noqa: BLE001 — unread: the lowest
+            net = None
+    levels = BACKGROUND_SHARE.get(net)
+    if levels is None:
+        return min(min(x) for x in BACKGROUND_SHARE.values())
+    rest, open_ = levels
+    return rest if rest == open_ else open_ if present(folder, now) else rest
 
 
 def pacer_for(root, who: str, **kwargs) -> Pacer:
     """The shared pacer of a Momentum data folder (`<root>/reads/`)."""
     return SharedPacer(Path(root) / "reads", who, **kwargs)
+
+
+#: WHAT A TICKET STILL READS TO COMPLETE ONCE ITS PAGE HAS DRAWN IT (its Target's quote: its markets, the builders' dexes,
+#: its free margin — 44 on Hyperliquid's own market, 64 on a builder's), measured on the real preparation
+#: (`tests/test_entry_budget_compartments.py`): left in the pages' share by its proposed prices (`pages_pacer`)
+TICKET_ROOM = 64
+#: THE MOST A PROPOSED PRICES' SPEND WAITS INSIDE ITS REQUEST (Codex adversarial review of fbefbab2: their ceiling held
+#: by blocking, a cold request waited 120 s and the dashboard's proxy, `_forward`, answered 502 at 120): past it, deferred
+#: (`Deferred`) — its request answers the wait, its page asks again; a request's market read, then its series together,
+#: hold it 2 × PAGES_WITHIN_S at most, far under the proxy's deadline
+PAGES_WITHIN_S = 10.0
+
+
+def pages_pacer(root, **kwargs) -> Pacer:
+    """A PAGE'S READS SPENT FROM ANOTHER PROCESS (framing 67: a ticket's proposed prices, `manual_assist`, read by the
+    strategy editor's — counted outside any share as « strategy-editor », 82 at 17:05:11 on 2026-11-23): within the pages'
+    own share (the same spends as the web's) and under the entries' line, waited for — never the background's. AND
+    TICKET_ROOM SHORT OF IT (Codex adversarial review of 72df03e2: preloaded at the page's first view, they took the room
+    its Target's quote needed, its button unusable a minute): the prices and the button first, the options after."""
+    return pacer_for(root, "pages", budget_per_min=ENTRIES_LINE, share=PAGES_SHARE - TICKET_ROOM,
+                     within=PAGES_WITHIN_S, **kwargs)
 
 
 #: THE PAGES' READS, COUNTED PER NETWORK (plan A3, lot 4a): every Hyperliquid read made for a page — the desk's display
