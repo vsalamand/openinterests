@@ -1,0 +1,944 @@
+"""THE TRADER'S JOURNEY ON TESTNET, IN GOOGLE CHROME, BY THE PAGE ITSELF (Testnet session of 2026-11-23: the owner's
+gestures found defects a scene did not). The product served on its public name, driven by clicks on its own controls as
+a trader makes them, on the dedicated Testnet account D2 alone, within the signed GO: Testnet only, D2 only, at most
+20 $ of notional per order — computed AFTER any change (a limit moved keeps its risk and grows its size) —, at least
+10 $ per order (Hyperliquid's minimum, a Reduce's part and its rest included), every price within 3 % of the mid.
+
+On AVAX: (1) Market buy, its Risk, Stop and Target computed from the live mid for a notional of 12–18 $; (2) Move stop,
+then Move target; (3) Reduce 50 % only when its part and its rest are both ≥ 10 $ — else skipped and said; (4) Close
+position → Confirm; (5) Limit buy ~1 % under the mid, Modify its price (its notional after the change ≤ 20 $, the Risk
+chosen for it), Cancel; (6) Market buy, the tab closed right after « Place order », opened again 30 s later, then
+whatever is held closed. After each gesture: the time from the press to the page's final message (its toast), the
+page's state against Hyperliquid's read directly (public `info`: `clearinghouseState`, `frontendOpenOrders` — reads
+only), the 5 s criterion of the exits (Close, Reduce, Cancel), never relaxed; a verdict. The account flat with no order
+at the end, else said loudly — nothing is ever sent to flatten it beyond the gestures above. A report:
+`~/.cache/openinterests/trials/reports/journey-<UTC>.{json,txt}`.
+
+ITS PROFILE IS ITS OWN (`OI_JOURNEY_PROFILE`, default `~/.cache/openinterests/trials/journey-profile`): Chrome's
+persistent profile, its extensions allowed — the wallet is installed there once —; the session's cookie and this
+browser's trading key (the signer's storage) are kept there between runs. The first run is headed
+(`OI_JOURNEY_HEADED=1`): the page not signed in, or trading not enabled for D2, it waits up to 10 minutes for the human
+to sign in with their wallet and press « Enable trading », then goes on. Signed in as any other account: it stops before
+anything is sent.
+
+Run by hand, never by the CI (`testpaths` is `tests/`; this module reads the public names and sends real Testnet
+orders), from the repository's root. The first run:
+    OI_JOURNEY_APP=https://testnet.openinterests.trade OI_JOURNEY_GO=1 OI_JOURNEY_HEADED=1 \\
+        nice -n 19 ~/.cache/openinterests/venv312/bin/python -m pytest scripts/signer/testnet_journey.py \\
+        -k testnet_journey -q -s -p no:cacheprovider
+Later runs: the same, `OI_JOURNEY_HEADED=1` kept while the wallet's extension must run (the page's watch closes a
+session whose wallet is not announced, `app/wallet.py`). Without `OI_JOURNEY_GO=1`, nothing is sent: skipped.
+
+ITS PROOF WITHOUT ANY ORDER (`OI_JOURNEY_DRY=1`): the same journey, the same code, against the stack the Testnet scene
+serves locally (`tests/test_orders_enable_journey.stack`: the shipped dashboard's server in « session » mode, the desk's
+real routes, the product's signer on its own origin) over Hyperliquid's double — the fake wallet signing in and
+« Enable trading » pressed by a double of the human, through the same wait:
+    OI_JOURNEY_DRY=1 PYTHONPATH=src:. nice -n 19 ~/.cache/openinterests/venv312/bin/python -m pytest \\
+        scripts/signer/testnet_journey.py -k dry -q -s -p no:cacheprovider
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from decimal import ROUND_DOWN, ROUND_HALF_EVEN, Decimal as D
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+
+#: THE ONE ACCOUNT THIS JOURNEY TRADES (the GO: « D2 only ») — never read from the environment
+D2 = "0x2442F08b7f62113Bc6e93CBDE5F058306a1Fd338"
+COIN = "AVAX"
+INFO = "https://api.hyperliquid-testnet.xyz/info"
+#: THE GO'S BOUNDS: at most 20 $ of notional per order, at least Hyperliquid's 10 $, prices within 3 % of the mid; the
+#: notional this journey aims at, inside them
+CAP_USD, MIN_USD, BAND = D("20"), D("10"), D("0.03")
+AIM = (D("12"), D("18"))
+#: THE EXITS AND THEIR CRITERION (never relaxed): from the press to the page's final message
+EXITS, EXIT_S = ("close", "reduce", "cancel"), 5.0
+#: HOW LONG A HUMAN IS WAITED FOR, AND A PAGE'S FINAL MESSAGE
+HUMAN_S, SAID_S = 600, int(os.environ.get("OI_JOURNEY_SAID_S") or 60)
+
+APP = os.environ.get("OI_JOURNEY_APP")
+PROFILE = Path(os.environ.get("OI_JOURNEY_PROFILE") or "~/.cache/openinterests/trials/journey-profile").expanduser()
+REPORTS = Path("~/.cache/openinterests/trials/reports").expanduser()
+GO = os.environ.get("OI_JOURNEY_GO") == "1"
+HEADED = os.environ.get("OI_JOURNEY_HEADED") == "1"
+DRY = os.environ.get("OI_JOURNEY_DRY") == "1"
+
+
+def say(*words):
+    """Said to the terminal as it happens, whatever pytest captures."""
+    print("[journey]", *words, file=sys.__stderr__, flush=True)
+
+
+class Stop(Exception):
+    """A condition of the GO or of the account not met: nothing more is sent."""
+
+
+# -- what the browser records: every toast as it is seen, and the last press -----------------------------------------
+
+#: ON EVERY PAGE OF THE CONTEXT, FROM ITS FIRST BYTE (the document observed: its root is not there yet): each
+#: toast (its element numbered) as it changes — waiting or said, its title, failure or not —, and the time of the
+#: last click, both on the page's clock
+RECORDER = r"""(() => { if (window.__oj) return; const J = window.__oj = {toasts: [], pressed: 0}; let n = 0;
+  const seen = () => document.querySelectorAll('.oitoast').forEach(t => { if (!t.dataset.ojn) t.dataset.ojn = ++n;
+    const b = t.querySelector('b');
+    const x = {n: +t.dataset.ojn, wait: t.classList.contains('wait'), no: t.classList.contains('no'),
+               title: b ? b.textContent.trim() : '', text: t.innerText.replace(/\s+/g, ' ').trim(), at: performance.now()};
+    const last = J.toasts.filter(y => y.n === x.n).pop();
+    if (!last || last.wait !== x.wait || last.title !== x.title || last.text !== x.text) J.toasts.push(x); });
+  document.addEventListener('click', () => { J.pressed = performance.now(); }, true);
+  new MutationObserver(seen).observe(document, {childList: true, subtree: true, characterData: true,
+                                                                attributes: true, attributeFilter: ['class']}); })()"""
+
+#: THE PAGE'S STATE AS SHOWN: the block (`#oiprep`) — a position (`data-kind="held"`), an order on the book
+#: (`data-order`, or its « Cancel order », as `ui.LIVE_JS` knows a signed one), or the ticket —, its stop, target
+#: and limit as their buttons hold them, its rows' words
+SHOWN = r"""() => { const P = document.querySelector('#oiprep'), H = document.documentElement;
+  if (!P) return {drawn: false, masked: H.classList.contains('oi-closed')};
+  const menu = k => { const b = P.querySelector(`[data-row="${k}"] [data-menu]`); return b && b.dataset.v ? b.dataset.v : null; };
+  const row = name => { for (const r of P.querySelectorAll('.hr')) { const s = r.querySelector(':scope > span');
+      if (s && s.textContent.trim() === name) { const b = r.querySelector(':scope > b');
+        return b ? b.innerText.replace(/\s+/g, ' ').trim() : ''; } } return null; };
+  const go = P.querySelector('.go');
+  return {drawn: !P.classList.contains('twait'), masked: H.classList.contains('oi-closed'),
+          busy: P.getAttribute('aria-busy') === 'true', signed: P.hasAttribute('data-signed'),
+          head: P.querySelector('.sumh') ? P.querySelector('.sumh').textContent.trim() : null,
+          held: P.dataset.kind === 'held', order: !!(P.dataset.order || P.querySelector('[data-go="cancel-order"]')), dir: P.dataset.dir || null,
+          size: P.dataset.size || null, entry: P.dataset.entry || null,
+          stop: menu('stop'), target: menu('target'), limit: menu('entry'),
+          size_row: row('Size'), risk_row: row('Risk'), testnet: row('Testnet price') !== null,
+          go: go ? {text: go.textContent.trim(), act: go.dataset.go || null, disabled: go.disabled} : null,
+          buttons: [...P.querySelectorAll('button[data-go], button[data-wz]')].map(b => (b.dataset.go || b.dataset.wz)
+                                                                                        + ':' + b.textContent.trim())}; }"""
+
+#: WHO THE PAGE IS SIGNED IN AS, AND WHETHER IT MAY TRADE: the session's address (`/api/account/me`), the chip's words,
+#: the ticket's press — « Enable trading » until this browser's key is the agent recorded (`ui.LIVE_JS`, `oi-keyed`)
+READY = r"""async () => { let me = null; try { me = (await (await fetch('/api/account/me', {cache: 'no-store'})).json()).address || null; }
+  catch (e) {} const H = document.documentElement, chip = document.querySelector('.top .achip'), P = document.querySelector('#oiprep');
+  return {me, chip: chip && !chip.hasAttribute('data-oi-connect') ? chip.textContent.trim() : null,
+          connect: !!document.querySelector('[data-oi-connect]'), signed: !!(P && P.hasAttribute('data-signed')),
+          drawn: !!(P && !P.classList.contains('twait')), keyed: H.classList.contains('oi-keyed'),
+          enable: !!document.querySelector('#oiprep [data-go="enable"]'), masked: H.classList.contains('oi-closed'),
+          place: !!document.querySelector('#oiprep[data-signed] [data-go="place"]')}; }"""
+
+
+# -- figures -----------------------------------------------------------------------------------------------------------
+
+def tick(x: D, szd: int) -> D:
+    """A price as Hyperliquid takes it on a perp: at most 5 significant figures and 6 − szDecimals decimals."""
+    places = max(0, min(6 - szd, 4 - x.adjusted()))
+    return x.quantize(D(1).scaleb(-places), rounding=ROUND_HALF_EVEN)
+
+
+def cents(x: D) -> D:
+    return max(x.quantize(D("0.01"), rounding=ROUND_DOWN), D("0.01"))
+
+
+def qty_of(words: "str | None") -> "D | None":
+    """« 1.43 AVAX · $15 » → 1.43."""
+    m = re.match(r"\s*([\d,.]+)\s+[A-Z]", words or "")
+    return D(m.group(1).replace(",", "")) if m else None
+
+
+def usd_of(words: "str | None") -> "D | None":
+    m = re.search(r"\$([\d,.]+)", words or "")
+    return D(m.group(1).replace(",", "")) if m else None
+
+
+def within(px: D, mid: D) -> bool:
+    return abs(px / mid - 1) <= BAND
+
+
+def plain(x):
+    """A report's value: decimals as strings, the rest as it is."""
+    if isinstance(x, D):
+        return format(x, "f")
+    if isinstance(x, dict):
+        return {k: plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [plain(v) for v in x]
+    return x
+
+
+# -- Hyperliquid, read directly -----------------------------------------------------------------------------------------
+
+def public_read(body: dict):
+    """Hyperliquid Testnet's public `info`: a read, never an action."""
+    req = urllib.request.Request(INFO, data=json.dumps(body).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": "openinterests-journey"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read())
+
+
+def _orders(rows) -> list:
+    """Every order listed, its children too when a row carries them as a list (`frontendOpenOrders`)."""
+    out, seen = [], set()
+
+    def add(o):
+        if o.get("oid") in seen:
+            return
+        seen.add(o.get("oid"))
+        t, trig = o.get("orderType") or "", bool(o.get("isTrigger"))
+        kind = ("sl" if "Stop" in t else "tp" if "Take Profit" in t else "trigger") if trig else "limit"
+        out.append({"coin": o.get("coin"), "oid": o.get("oid"), "kind": kind, "type": t,
+                    "px": D(str(o.get("triggerPx") if trig else o.get("limitPx"))), "sz": D(str(o.get("sz") or "0")),
+                    "side": o.get("side"), "reduce_only": bool(o.get("reduceOnly")),
+                    "position_tpsl": bool(o.get("isPositionTpsl"))})
+        for c in o.get("children") or () if isinstance(o.get("children"), list) else ():
+            add(c)
+    for o in rows or ():
+        add(o)
+    return out
+
+
+def hl_state(read, user: str, coin: str = COIN) -> dict:
+    ch = read({"type": "clearinghouseState", "user": user.lower()})
+    rows = read({"type": "frontendOpenOrders", "user": user.lower()})
+    positions = {}
+    for p in (ch or {}).get("assetPositions") or ():
+        q = p.get("position") or {}
+        if q.get("coin") and D(str(q.get("szi") or "0")):
+            positions[q["coin"]] = D(str(q["szi"]))
+    every = _orders(rows)
+    return {"position": positions.get(coin, D(0)), "positions": positions,
+            "orders": [o for o in every if o["coin"] == coin], "all_orders": every}
+
+
+def compare(page: dict, hl: dict) -> list:
+    """What the page shows that Hyperliquid does not hold, and the reverse."""
+    out, pos, orders = [], hl["position"], hl["orders"]
+    sl, tp = [o for o in orders if o["kind"] == "sl"], [o for o in orders if o["kind"] == "tp"]
+    lim = [o for o in orders if o["kind"] == "limit"]
+
+    def trig(name, shown, held):
+        if shown is None:
+            return [f"page shows no {name}, Hyperliquid holds {len(held)}: {[str(o['px']) for o in held]}"] if held else []
+        if len(held) != 1:
+            return [f"page shows the {name} at {shown}, Hyperliquid holds {len(held)}: {[str(o['px']) for o in held]}"]
+        return [] if D(shown) == held[0]["px"] else [f"{name}: page {shown}, Hyperliquid {held[0]['px']}"]
+
+    if page.get("held"):
+        if not pos:
+            out.append("page shows a position, Hyperliquid holds none")
+        else:
+            if page.get("size") is None or abs(pos) != abs(D(page["size"])):
+                out.append(f"size: page {page.get('size')}, Hyperliquid {pos}")
+            if (pos > 0) != (page.get("dir") != "short"):
+                out.append(f"side: page {page.get('dir')}, Hyperliquid {pos}")
+        out += trig("stop", page.get("stop"), sl) + trig("target", page.get("target"), tp)
+        if lim:
+            out.append(f"Hyperliquid holds a limit order the page does not show: {[str(o['px']) for o in lim]}")
+    elif page.get("order"):
+        if pos:
+            out.append(f"page shows an order on the book, Hyperliquid holds a position {pos}")
+        if len(lim) != 1:
+            out.append(f"page shows one order on the book, Hyperliquid holds {len(lim)} limit order(s)")
+        else:
+            if page.get("limit") is None or D(page["limit"]) != lim[0]["px"]:
+                out.append(f"limit: page {page.get('limit')}, Hyperliquid {lim[0]['px']}")
+            if qty_of(page.get("size_row")) != lim[0]["sz"]:
+                out.append(f"size: page {page.get('size_row')}, Hyperliquid {lim[0]['sz']}")
+        out += trig("stop", page.get("stop"), sl) + trig("target", page.get("target"), tp)
+    else:
+        if pos:
+            out.append(f"page shows the ticket (flat), Hyperliquid holds a position {pos}")
+        if orders:
+            out.append(f"page shows the ticket (flat), Hyperliquid holds {len(orders)} order(s): "
+                       f"{[(o['kind'], str(o['px'])) for o in orders]}")
+    return out
+
+
+# -- the journey -----------------------------------------------------------------------------------------------------
+
+class Journey:
+    """The gestures, by the page's own controls; `read` Hyperliquid's `info` (the public one, or the double's)."""
+
+    def __init__(self, ctx, origin: str, account: str, read, *, human=None, reopen_s: float = 30, log=say,
+                 cap: D = CAP_USD):
+        self.ctx, self.origin, self.account, self.read = ctx, origin.rstrip("/"), account.lower(), read
+        #: `cap` THE GO'S 20 $ — another only for the double (`test_dry_reduce_s_path_on_a_wider_position`)
+        self.human, self.reopen_s, self.log, self.cap = human, reopen_s, log, cap
+        self.page, self.results, self.szd = None, [], None
+        ctx.add_init_script(RECORDER)
+
+    # -- Hyperliquid ---------------------------------------------------------------------------------------------------
+    def mid(self) -> D:
+        return D(str(self.read({"type": "allMids"})[COIN]))
+
+    def decimals(self) -> int:
+        if self.szd is None:
+            (a,) = [u for u in self.read({"type": "meta"})["universe"] if u["name"] == COIN]
+            self.szd = int(a["szDecimals"])
+        return self.szd
+
+    def hl(self) -> dict:
+        return hl_state(self.read, self.account)
+
+    # -- the page ------------------------------------------------------------------------------------------------------
+    def open(self):
+        self.page = self.ctx.new_page()
+        self.page.goto(self.origin + f"/asset/{COIN.lower()}/")
+        return self.page
+
+    def shown(self) -> dict:
+        return self.page.evaluate(SHOWN)
+
+    def ready(self) -> dict:
+        for _ in range(5):
+            try:
+                return self.page.evaluate(READY)
+            except Exception:                                   # a navigation under way: asked again
+                self.page.wait_for_timeout(500)
+        return {}
+
+    def account_check(self, r: "dict | None" = None) -> dict:
+        """Signed in as the journey's account, or stopped: never a gesture on another's."""
+        r = r or self.ready()
+        if r.get("me") and r["me"].lower() != self.account:
+            raise Stop(f"signed in as {r['me']}, not {self.account}: stopped, nothing sent")
+        if r.get("chip") and not (self.account[:6] in r["chip"].lower() and self.account[-4:] in r["chip"].lower()):
+            raise Stop(f"the page's chip says {r['chip']!r}, not {self.account}: stopped, nothing sent")
+        return r
+
+    def wait_ready(self, headed: bool) -> dict:
+        """Signed in as the account and trading enabled in this browser — else, headed, the human is waited for."""
+        t0, told, waited = time.monotonic(), None, False
+        while True:
+            r = self.account_check()
+            ok = (r.get("me") or "").lower() == self.account and r.get("signed") and r.get("drawn") and \
+                r.get("keyed") and not r.get("enable") and not r.get("masked")
+            if ok and not waited:
+                #: READY AS DRAWN, ASKED AGAIN A FEW SECONDS LATER: just enabled, its first signed action (the
+                #: market's leverage) ends first; a key check answered late changes it back to « Enable trading »
+                waited = True
+                self.page.wait_for_timeout(4000)
+                continue
+            if ok:
+                return r
+            waited = False
+            what = ("sign in with the wallet holding " + self.account if not r.get("me") else
+                    "press « Enable trading » on the AVAX page and approve it in the wallet" if r.get("enable") else
+                    "nothing: the page is reading the account")
+            #: HEADLESS, NOBODY TO WAIT FOR: the page given 30 s to read the account, then stopped
+            if not headed and not self.human and time.monotonic() - t0 > 30:
+                raise Stop(f"not ready in this profile ({what}): run once with OI_JOURNEY_HEADED=1")
+            if time.monotonic() - t0 > HUMAN_S:
+                raise Stop(f"not ready after {HUMAN_S // 60} minutes ({what}): nothing sent")
+            if what != told and (headed or self.human):
+                self.log("WAITING FOR YOU, in the Chrome window:", what)
+                told = what
+            if self.human:
+                self.human(self.page, r)
+            self.page.wait_for_timeout(2000)
+
+    def settle(self, timeout=20000):
+        self.page.wait_for_function("() => { const P = document.querySelector('#oiprep'); return P && "
+                                    "!P.classList.contains('twait') && P.getAttribute('aria-busy') !== 'true' && "
+                                    "!document.querySelector('.oitoast.wait'); }", timeout=timeout)
+
+    def agree(self, expect=None, timeout_s: float = 12) -> dict:
+        """The page and Hyperliquid read together until they agree (and, with `expect`, hold what was asked), or the
+        time is up: the last of both, their differences, when they first agreed."""
+        t0 = time.monotonic()
+        while True:
+            page, hl = self.shown(), self.hl()
+            diff = compare(page, hl) if page.get("drawn") else ["the page's block is not drawn"]
+            if page.get("masked"):
+                diff.append("the page is masked (the session's watch)")
+            want = expect(page, hl) if expect else []
+            if (not diff and not want) or time.monotonic() - t0 > timeout_s:
+                return {"page": page, "hyperliquid": hl, "mismatches": diff, "unmet": want,
+                        "read_s": round(time.monotonic() - t0, 1)}
+            #: EVERY 2 S: the page's own reads of the account share this address's minute at Hyperliquid
+            self.page.wait_for_timeout(2000)
+
+    # -- presses -------------------------------------------------------------------------------------------------------
+    def press(self, clicks, expected: str, retry=None) -> dict:
+        """`clicks` made; the time from the last click to the page's final message. A press whose wait ends without
+        a message (« New price - confirm again »: the block drawn with new figures) is `retry`'d once."""
+        p = self.page
+        mark = p.evaluate("window.__oj.toasts.length")
+        clicks()
+        pressed = p.evaluate("window.__oj.pressed")
+        t0 = time.monotonic()
+        try:
+            end = p.wait_for_function(
+                """m => { const J = window.__oj, xs = J.toasts.slice(m); if (xs.some(t => !t.wait)) return 'said';
+                  const P = document.querySelector('#oiprep');
+                  if (xs.length && !document.querySelector('.oitoast.wait') && P && P.getAttribute('aria-busy') !== 'true')
+                    return 'dropped'; return false; }""", arg=mark, timeout=SAID_S * 1000).json_value()
+        except Exception as e:
+            seen = p.evaluate("m => ({recorded: window.__oj.toasts.slice(m), now: [...document.querySelectorAll('.oitoast')]"
+                              ".map(t => t.className + ': ' + t.innerText.replace(/\\s+/g, ' ')), busy: (document"
+                              ".querySelector('#oiprep') || {getAttribute: () => null}).getAttribute('aria-busy')})", mark)
+            raise RuntimeError(f"no final message in {SAID_S} s ({type(e).__name__}); seen: {json.dumps(seen)[:600]}")
+        toasts = p.evaluate("m => window.__oj.toasts.slice(m)", mark)
+        if end == "dropped" and retry:
+            self.log("no final message, the block drawn again (a new price?): pressed once more")
+            got = self.press(retry, expected)
+            got["pressed_again"] = True
+            got["first_toasts"] = toasts
+            return got
+        said = next((t for t in toasts if not t["wait"]), None)
+        return {"expected": expected, "message": said["title"] if said else None,
+                "message_text": said["text"] if said else None, "failure_toast": bool(said and said["no"]),
+                "press_to_message_s": round((said["at"] - pressed) / 1000, 2) if said else None,
+                "wall_s": round(time.monotonic() - t0, 2), "toasts": [t["text"] for t in toasts]}
+
+    def _menu(self, key: str, value: D):
+        """A price set in its window (Entry, Stop, Target) on the ticket, its row then holding it."""
+        p = self.page
+        p.click(f'#oiprep [data-menu="{key}"]')
+        p.wait_for_selector(".pm .pin")
+        p.fill(".pm .pin", format(value, "f"))
+        p.click(".pm .pmt .pgo")
+        try:
+            p.wait_for_selector(".pm", state="detached", timeout=10000)
+        except Exception:
+            words = p.evaluate("() => { const s = document.querySelector('.pm .psay'); return s ? s.textContent : ''; }")
+            raise RuntimeError(f"the {key} window stayed open at {value}: {words!r}")
+        p.wait_for_function("([k, v]) => { const b = document.querySelector(`#oiprep [data-row=\"${k}\"] [data-menu]`);"
+                            " return b && b.dataset.v && Math.abs(+b.dataset.v - +v) < 1e-9 && "
+                            "document.querySelector('#oiprep').getAttribute('aria-busy') !== 'true'; }",
+                            arg=[key, format(value, "f")], timeout=15000)
+
+    def _risk(self, risk: D):
+        p = self.page
+        p.click('#oiprep [data-sheet="oirisk"]')
+        p.wait_for_selector(".cpop #oirk")
+        p.fill(".cpop #oirk", format(risk, "f"))
+        ok = p.locator(".cpop .rkok")
+        if ok.is_disabled():
+            words = ok.inner_text()
+            p.keyboard.press("Escape")
+            raise Stop(f"the Risk sheet refuses ${risk}: {words!r} — nothing sent")
+        ok.click()
+        p.wait_for_function("w => { const P = document.querySelector('#oiprep'); if (!P || P.getAttribute('aria-busy') === 'true')"
+                            " return false; for (const r of P.querySelectorAll('.hr')) { const s = r.querySelector(':scope > span');"
+                            " if (s && s.textContent.trim() === 'Risk') return r.innerText.indexOf(w) >= 0; } return false; }",
+                            arg=f"${risk:,.2f}", timeout=15000)
+
+    def ticket(self, kind: str, stop: D, target: D, risk: D, entry: "D | None" = None) -> dict:
+        """The ticket filled as a trader fills it — Long, Market or Limit, its Entry, Stop, Target, then its Risk —
+        and its button « Place order », enabled."""
+        p = self.page
+        if not p.query_selector('#oiprep [data-set="direction"][data-v="long"].l'):
+            p.click('#oiprep [data-set="direction"][data-v="long"]')
+            p.wait_for_selector('#oiprep [data-set="direction"][data-v="long"].l', timeout=15000)
+        if not p.query_selector(f'#oiprep [data-set="kind"][data-v="{kind}"][aria-pressed="true"]'):
+            p.click(f'#oiprep [data-set="kind"][data-v="{kind}"]')
+            p.wait_for_selector(f'#oiprep [data-set="kind"][data-v="{kind}"][aria-pressed="true"]', timeout=15000)
+        if entry is not None:
+            self._menu("entry", entry)
+        self._menu("stop", stop)
+        self._menu("target", target)
+        self._risk(risk)
+        p.wait_for_function("() => { const b = document.querySelector('#oiprep[data-signed] .go'); return b && "
+                            "b.dataset.go === 'place' && !b.disabled && document.querySelector('#oiprep')"
+                            ".getAttribute('aria-busy') !== 'true'; }", timeout=20000)
+        return self.shown()
+
+    def bounded(self, st: dict, px: D, mid: D, prices: dict, low=AIM[0], high=AIM[1]) -> D:
+        """THE GO, CHECKED ON THE TICKET BEFORE ITS PRESS: its size × its price within [low, high], every price within
+        3 % of the mid; else stopped, nothing sent."""
+        qty = qty_of(st.get("size_row"))
+        if qty is None:
+            raise Stop(f"the ticket's size is not read ({st.get('size_row')!r}): nothing sent")
+        notional = qty * max(px, mid)
+        if not low <= notional <= high:
+            raise Stop(f"the ticket's notional {notional:.2f} $ is outside {low}–{high} $: nothing sent")
+        shown = usd_of(st.get("size_row"))
+        if notional > self.cap or (shown is not None and shown > self.cap):
+            raise Stop(f"the ticket says {st.get('size_row')!r}, above the GO's {self.cap} $: nothing sent")
+        far = {k: str(v) for k, v in prices.items() if not within(v, mid)}
+        if far:
+            raise Stop(f"prices beyond 3 % of the mid {mid}: {far}: nothing sent")
+        return notional
+
+    # -- the record ----------------------------------------------------------------------------------------------------
+    def record(self, n: str, name: str, got: "dict | None" = None, state: "dict | None" = None, problems=(),
+               skipped: "str | None" = None, **figures) -> dict:
+        got, state = got or {}, state or {}
+        exit_ = name.split()[0] in EXITS
+        problems = list(problems)
+        if not skipped:
+            if got.get("expected") and got.get("message") != got.get("expected"):
+                problems.append(f"final message {got.get('message')!r}, expected {got.get('expected')!r}")
+            problems += [f"page ≠ Hyperliquid: {m}" for m in state.get("mismatches", [])]
+            problems += state.get("unmet", [])
+        s = got.get("press_to_message_s")
+        five = None if not exit_ or skipped else (s is not None and s <= EXIT_S)
+        if five is False:
+            problems.append(f"exit took {s} s, the criterion is {EXIT_S} s")
+        r = {"n": n, "gesture": name, "verdict": "SKIPPED" if skipped else "PASS" if not problems else "FAIL",
+             "skipped": skipped, "exit": exit_, "within_5_s": five, **got, "figures": figures,
+             "page": state.get("page"), "hyperliquid": state.get("hyperliquid"),
+             "mismatches": state.get("mismatches", []), "problems": problems, "at": _utc()}
+        self.results.append(plain(r))
+        self.log(f"{n} {name}: {r['verdict']}" + (f" — {skipped}" if skipped else "")
+                 + (f" · {got.get('message')!r} in {s} s" if got.get("message") else "")
+                 + ("".join(f"\n      ✗ {x}" for x in problems)))
+        return r
+
+    def guarded(self, n: str, name: str, fn):
+        """A gesture run; any failure of its own recorded, the page opened again for the next one."""
+        try:
+            return fn()
+        except Stop:
+            raise
+        except Exception as e:                                  # a selector, a time-out: said, the journey goes on
+            state = {}
+            try:
+                state = self.agree(timeout_s=3)
+            except Exception:
+                pass
+            self.record(n, name, state=state, problems=[f"{type(e).__name__}: {str(e).splitlines()[0][:300]}"])
+            try:
+                self.page.close()
+            except Exception:
+                pass
+            self.open()
+            self.settle(30000)
+
+    # -- the gestures --------------------------------------------------------------------------------------------------
+    def market_buy(self, n="1", name="market buy", low=AIM[0], high=AIM[1]):
+        szd, mid = self.decimals(), self.mid()
+        stop, target = tick(mid * D("0.98"), szd), tick(mid * D("1.025"), szd)
+        aim = (low + high) / 2
+        risk = cents(aim * (mid - stop) / mid)
+        st = self.ticket("market", stop, target, risk)
+        notional = self.bounded(st, mid, mid, {"stop": stop, "target": target}, low, high)
+        self.log(f"{n} {name}: {st['size_row']} (≈ {notional:.2f} $), stop {stop}, target {target}, risk ${risk}")
+
+        def place():
+            self.page.click("#oiprep[data-signed] .go")
+
+        def again():
+            st2 = self.shown()
+            self.bounded(st2, self.mid(), self.mid(), {"stop": stop, "target": target}, low, high)
+            place()
+        got = self.press(place, "Order placed", retry=again)
+
+        def expect(page, hl):
+            pos, out = hl["position"], []
+            if pos <= 0:
+                return ["Hyperliquid holds no long position"]
+            if not MIN_USD <= abs(pos) * self.mid() <= self.cap:
+                out.append(f"position notional {abs(pos) * self.mid():.2f} $ outside {MIN_USD}–{self.cap} $")
+            out += [f"{k} not resting at {v}" for k, v, kind in (("stop", stop, "sl"), ("target", target, "tp"))
+                    if not any(o["kind"] == kind and o["px"] == v for o in hl["orders"])]
+            return out
+        self.settle()
+        return self.record(n, name, got, self.agree(expect), mid=mid, stop=stop, target=target, risk=risk,
+                           ticket_size=st["size_row"], ticket_notional=round(notional, 2))
+
+    def move(self, key: str, n: str):
+        """Move stop, Move target: the row's window, the new price typed, Confirm."""
+        szd, mid = self.decimals(), self.mid()
+        value = tick(mid * (D("0.985") if key == "stop" else D("1.02")), szd)
+        if not within(value, mid):
+            raise Stop(f"{key} {value} beyond 3 % of the mid {mid}")
+        name = f"move {key}"
+
+        def clicks():
+            p = self.page
+            p.click(f'#oiprep [data-menu="{key}"]')
+            p.wait_for_selector(".pm .pin")
+            p.fill(".pm .pin", format(value, "f"))
+            p.click(".pm .pmt .pgo")
+        got = self.press(clicks, "Stop updated" if key == "stop" else "Target updated")
+        kind = "sl" if key == "stop" else "tp"
+
+        def expect(page, hl):
+            return [] if any(o["kind"] == kind and o["px"] == value for o in hl["orders"]) else \
+                [f"Hyperliquid's {key} is not at {value}"]
+        self.settle()
+        return self.record(n, name, got, self.agree(expect), mid=mid, value=value)
+
+    def reduce(self, n="3"):
+        hl, mid = self.hl(), self.mid()
+        held = abs(hl["position"])
+        part = (held * D("0.5")).quantize(D(1).scaleb(-self.decimals()), rounding=ROUND_DOWN)
+        part_usd, rest_usd = part * mid, (held - part) * mid
+        if part_usd < MIN_USD or rest_usd < MIN_USD:
+            return self.record(n, "reduce 50%", skipped=f"50 % of {held} {COIN} is {part_usd:.2f} $ and leaves "
+                               f"{rest_usd:.2f} $ — Hyperliquid's minimum is {MIN_USD} $ for each", mid=mid, held=held)
+
+        def clicks():
+            p = self.page
+            p.click('#oiprep [data-wz="reduce"]')
+            p.click('.wz .wzp [data-v="0.5"]')
+            p.click(".wz .wzf .go")
+            p.wait_for_selector(".wz .wzf [data-oi-reduce]")
+            p.click(".wz .wzf [data-oi-reduce]")
+        got = self.press(clicks, "Reduced")
+
+        def expect(page, hl2):
+            return [] if 0 < abs(hl2["position"]) < held else [f"Hyperliquid holds {hl2['position']}, before {held}"]
+        self.settle()
+        return self.record(n, "reduce 50%", got, self.agree(expect), mid=mid, held=held, part=part)
+
+    def close(self, n="4", name="close position"):
+        def clicks():
+            p = self.page
+            p.click('#oiprep [data-go="close"]')
+            p.wait_for_selector(".wz .cl")
+            p.click(".wz .cl")
+        got = self.press(clicks, "Closed")
+        self.settle()
+        return self.record(n, name, got, self.agree(lambda page, hl: [] if not hl["position"] and not hl["orders"]
+                                                     else ["Hyperliquid not flat on " + COIN]))
+
+    def limit_modify_cancel(self):
+        szd, mid = self.decimals(), self.mid()
+        e1, e2 = tick(mid * D("0.99"), szd), tick(mid * D("0.988"), szd)
+        stop, target = tick(mid * D("0.975"), szd), tick(mid * D("1.02"), szd)
+        #: THE RISK FOR BOTH PRICES (a limit moved keeps its risk, its size grows): 14 $ at the first price, then
+        #: checked against 20 $ at the second
+        risk = cents(D(14) * (e1 - stop) / e1)
+        step = D(1).scaleb(-szd)
+        after = (risk / (e2 - stop)).quantize(step, rounding=ROUND_DOWN) * e2
+        if not MIN_USD <= after <= self.cap:
+            raise Stop(f"the limit moved to {e2} would be {after:.2f} $: nothing sent")
+        st = self.ticket("limit", stop, target, risk, entry=e1)
+        notional = self.bounded(st, e1, mid, {"entry": e1, "stop": stop, "target": target, "moved to": e2})
+        self.log(f"5 limit buy: {st['size_row']} at {e1} (≈ {notional:.2f} $), then {e2} (≈ {after:.2f} $)")
+
+        def place():
+            self.page.click("#oiprep[data-signed] .go")
+        got = self.press(place, "Order placed", retry=lambda: (self.bounded(self.shown(), e1, self.mid(), {}), place()))
+
+        def resting(px):
+            return lambda page, hl: [] if any(o["kind"] == "limit" and o["px"] == px for o in hl["orders"]) and \
+                not hl["position"] else [f"Hyperliquid's limit is not resting at {px} alone"]
+        self.settle()
+        self.record("5a", "limit buy", got, self.agree(resting(e1)), mid=mid, entry=e1, stop=stop, target=target,
+                    risk=risk, ticket_size=st["size_row"], ticket_notional=round(notional, 2))
+        if not self.shown().get("order"):
+            self.record("5b", "modify order", skipped="no order on the book to modify (see 5a)")
+            if self.shown().get("held"):                        # the limit filled at once: closed by the page
+                return self.close("5c", "close position (the limit filled)")
+            return None
+
+        #: MODIFY: the Entry window of the order on the book, the size it gives said under the field, checked first
+        p = self.page
+        p.click('#oiprep [data-menu="entry"]')
+        p.wait_for_selector(".pm .pin")
+        p.fill(".pm .pin", format(e2, "f"))
+        preview = None
+        try:
+            p.wait_for_function("() => { const l = document.querySelector('.pm .psz'); return l && l.textContent; }",
+                                timeout=8000)
+            preview = p.inner_text(".pm .psz")
+        except Exception:
+            pass
+        shown_qty = qty_of((preview or "").replace("Size ", "", 1))
+        worst = max(after, (shown_qty or D(0)) * e2)
+        if not MIN_USD <= worst <= self.cap:
+            p.click(".pm .pmh .x")
+            raise Stop(f"the order moved to {e2} would be {worst:.2f} $ ({preview!r}): nothing sent")
+        got = self.press(lambda: p.click(".pm .pmt .pgo"), "Order updated")
+        self.settle()
+        self.record("5b", "modify order", got, self.agree(resting(e2)), entry=e2, preview=preview,
+                    notional_after=round(worst, 2))
+
+        got = self.press(lambda: self.page.click('#oiprep [data-go="cancel-order"]'), "Cancelled")
+        self.settle()
+        return self.record("5c", "cancel order", got, self.agree(
+            lambda page, hl: [] if not hl["position"] and not hl["orders"] else ["Hyperliquid not flat on " + COIN]))
+
+    def tab_closed(self):
+        """Market buy, the tab closed right after « Place order », the page opened again `reopen_s` later: what it
+        shows against Hyperliquid; then whatever is held closed by the page."""
+        szd, mid = self.decimals(), self.mid()
+        stop, target = tick(mid * D("0.98"), szd), tick(mid * D("1.025"), szd)
+        risk = cents(D(15) * (mid - stop) / mid)
+        st = self.ticket("market", stop, target, risk)
+        notional = self.bounded(st, mid, mid, {"stop": stop, "target": target})
+        self.log(f"6 market buy, tab closed: {st['size_row']} (≈ {notional:.2f} $)")
+        mark = self.page.evaluate("window.__oj.toasts.length")
+        self.page.click("#oiprep[data-signed] .go")
+        #: RIGHT AFTER THE PRESS, ONCE THE PAGE HAS TAKEN IT (its « Sending to Hyperliquid… »), or 2 s at most
+        try:
+            self.page.wait_for_function("m => window.__oj.toasts.length > m", arg=mark, timeout=2000)
+        except Exception:
+            pass
+        taken = self.page.evaluate("m => window.__oj.toasts.slice(m).map(t => t.title)", mark)
+        self.page.close()
+        self.log(f"6 tab closed (its toasts: {taken}); opened again in {self.reopen_s:.0f} s")
+        time.sleep(self.reopen_s)
+        self.open()
+        self.account_check()
+        self.settle(30000)
+        state = self.agree(timeout_s=20)
+        page = state["page"]
+        found = ("a position" if page.get("held") else "an order on the book" if page.get("order") else "the ticket")
+        self.record("6a", "reopened after the tab closed", state=state, mid=mid, stop=stop, target=target,
+                    risk=risk, ticket_size=st["size_row"], toasts_before_closing=taken, page_shows=found)
+        if page.get("held"):
+            return self.close("6b", "close position after reopening")
+        if page.get("order"):
+            got = self.press(lambda: self.page.click('#oiprep [data-go="cancel-order"]'), "Cancelled")
+            self.settle()
+            return self.record("6b", "cancel order after reopening", got, self.agree(
+                lambda page, hl: [] if not hl["position"] and not hl["orders"] else ["Hyperliquid not flat on " + COIN]))
+        return self.record("6b", "close after reopening", skipped="the page shows nothing held")
+
+    # -- the whole -----------------------------------------------------------------------------------------------------
+    def run(self, headed: bool, gestures=(1, 2, 3, 4, 5, 6), low=AIM[0], high=AIM[1]) -> dict:
+        started, final, stopped = _utc(), None, None
+        try:
+            self.open()
+            r = self.wait_ready(headed)
+            self.log(f"signed in as {r['me']} ({r.get('chip')}), trading enabled in this browser")
+            self.settle(30000)
+            st = self.shown()
+            if not st.get("testnet"):
+                raise Stop("the ticket does not say « Testnet price »: not Testnet, nothing sent")
+            hl = self.hl()
+            if hl["positions"] or hl["all_orders"]:
+                raise Stop(f"the account is not flat at the start (positions {plain(hl['positions'])}, "
+                           f"{len(hl['all_orders'])} order(s)): nothing sent")
+            if 1 in gestures:
+                self.guarded("1", "market buy", lambda: self.market_buy(low=low, high=high))
+            for key, n, g in (("stop", "2a", 2), ("target", "2b", 2)):
+                if g in gestures:
+                    if self.shown().get("held"):
+                        self.guarded(n, f"move {key}", lambda k=key, m=n: self.move(k, m))
+                    else:
+                        self.record(n, f"move {key}", skipped="no position shown (see 1)")
+            if 3 in gestures:
+                if self.shown().get("held"):
+                    self.guarded("3", "reduce 50%", self.reduce)
+                else:
+                    self.record("3", "reduce 50%", skipped="no position shown")
+            if 4 in gestures:
+                if self.shown().get("held"):
+                    self.guarded("4", "close position", self.close)
+                else:
+                    self.record("4", "close position", skipped="no position shown")
+            for g, name, fn in ((5, "limit buy · modify · cancel", self.limit_modify_cancel),
+                                (6, "market buy · tab closed", self.tab_closed)):
+                if g not in gestures:
+                    continue
+                hl = self.hl()
+                if hl["position"] or hl["orders"]:
+                    self.record(str(g), name, skipped=f"the account is not flat on {COIN} (see above)")
+                    continue
+                self.guarded(str(g), name, fn)
+        except Stop as e:
+            stopped = str(e)
+            self.log("STOPPED:", stopped)
+        finally:
+            try:
+                hl = self.hl()
+                final = {"flat": not hl["positions"] and not hl["all_orders"], "positions": hl["positions"],
+                         "orders": hl["all_orders"]}
+            except Exception as e:                              # unread is never flat
+                final = {"flat": None, "error": f"{type(e).__name__}: {e}"}
+        if final.get("flat") is not True:
+            self.log("!" * 78)
+            self.log("!!! THE ACCOUNT IS NOT FLAT, OR NOT READ: positions", plain(final.get("positions")),
+                     "orders", len(final.get("orders") or ()), final.get("error") or "")
+            self.log("!!! NOTHING WAS SENT TO FLATTEN IT: close it by hand on the page or on Hyperliquid")
+            self.log("!" * 78)
+        verdicts = [r["verdict"] for r in self.results]
+        ok = stopped is None and final.get("flat") is True and "FAIL" not in verdicts
+        return plain({"journey": "testnet", "app": self.origin, "account": self.account, "coin": COIN,
+                      "started": started, "ended": _utc(), "commit": _commit(), "stopped": stopped,
+                      "gestures": self.results, "final": final, "verdict": "PASS" if ok else "FAIL",
+                      "bounds": {"cap_usd": CAP_USD, "min_usd": MIN_USD, "band": BAND, "aim": list(AIM),
+                                 "exit_s": EXIT_S}})
+
+
+def _utc() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _commit() -> "str | None":
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5,
+                              cwd=Path(__file__).resolve().parent).stdout.strip() or None
+    except Exception:
+        return None
+
+
+def write_report(report: dict, where: Path, stem: str = "journey") -> "tuple[Path, Path]":
+    where.mkdir(parents=True, exist_ok=True)
+    at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    j, t = where / f"{stem}-{at}.json", where / f"{stem}-{at}.txt"
+    j.write_text(json.dumps(report, indent=1, ensure_ascii=False))
+    lines = [f"{report['journey']} journey · {report['app']} · {report['account']} · {report['started']} → "
+             f"{report['ended']} · commit {report.get('commit')}",
+             f"VERDICT {report['verdict']}" + (f" · STOPPED: {report['stopped']}" if report.get("stopped") else "")]
+    for g in report["gestures"]:
+        timing = f"{g['press_to_message_s']} s" if g.get("press_to_message_s") is not None else "—"
+        five = "" if g.get("within_5_s") is None else (" · ≤ 5 s ✓" if g["within_5_s"] else " · > 5 s ✗")
+        lines.append(f"{g['n']:>3} {g['gesture']:<34} {g['verdict']:<7} {g.get('message') or g.get('skipped') or ''!s:<28}"
+                     f" {timing}{five}")
+        lines += [f"      ✗ {p}" for p in g.get("problems") or ()]
+    f = report["final"]
+    lines.append("END: flat, no order ✓" if f.get("flat") is True else
+                 f"END: NOT FLAT OR NOT READ ✗ — positions {f.get('positions')}, orders {len(f.get('orders') or ())}"
+                 f" {f.get('error') or ''} — nothing was sent to flatten it")
+    t.write_text("\n".join(lines) + "\n")
+    say("report:", j, "·", t)
+    say("\n" + "\n".join(lines))
+    return j, t
+
+
+# -- the run on Testnet ---------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def chrome():
+    pw_ = pytest.importorskip("playwright.sync_api")
+    with pw_.sync_playwright() as pw:
+        yield pw
+
+
+@pytest.mark.skipif(not (APP and GO) or DRY, reason="OI_JOURNEY_APP names the app; OI_JOURNEY_GO=1 is required to send anything")
+def test_testnet_journey(chrome):
+    u = urlsplit(APP)
+    if u.scheme != "https" or not (u.hostname or "").startswith("testnet."):
+        pytest.fail(f"Testnet only: {APP!r} is not a Testnet origin")
+    PROFILE.mkdir(parents=True, exist_ok=True)
+    #: THE WALLET'S EXTENSION MAY RUN IN THIS PROFILE: Playwright's default `--disable-extensions` left out
+    ctx = chrome.chromium.launch_persistent_context(str(PROFILE), channel="chrome", headless=not HEADED,
+                                                    ignore_default_args=["--disable-extensions"],
+                                                    viewport={"width": 1280, "height": 900})
+    try:
+        report = Journey(ctx, APP, D2, public_read).run(HEADED)
+    finally:
+        ctx.close()
+    write_report(report, REPORTS)
+    assert report["final"].get("flat") is True, "THE ACCOUNT IS NOT FLAT, OR NOT READ — see the report"
+    assert report["verdict"] == "PASS", [(g["n"], g["problems"]) for g in report["gestures"] if g["verdict"] == "FAIL"]
+
+
+# -- its proof without any order: the local stack over Hyperliquid's double ---------------------------------------------
+
+if DRY:
+    from tests.test_orders_enable_journey import stack  # noqa: F401 — the local stack, its double of Hyperliquid
+
+
+def _dry_context(pw, s):
+    """A browser as the local trials open one (`tests/test_orders_enable_journey._open`), NOT signed in: the fake
+    wallet announced, every request but the stack's own refused, Hyperliquid's `info` answered by the double."""
+    from tests.fake_wallet import FAKE_WALLET_JS
+    from tests.test_orders_enable_journey import B, INFO as SAME, _hl
+    assert SAME == INFO
+    b = pw.chromium.launch(channel="chrome") if not os.environ.get("OI_CHROMIUM") else \
+        pw.chromium.launch(executable_path=os.environ["OI_CHROMIUM"])
+    c = b.new_context(viewport={"width": 1280, "height": 900})
+    c.add_init_script("if (!localStorage.getItem('fw')) localStorage.setItem('fw', %s);"
+                      % json.dumps(json.dumps({"accounts": [B], "chainId": 42161})))
+    ours = "|".join(re.escape(o) for o in (s.origin, s.signer))
+    c.route(re.compile(rf"^(?!(?:{ours})/).*"), lambda r: r.abort())
+    c.route(INFO, lambda r: _hl(s, r))
+    c.expose_function("oiFakeSign", lambda text, addr: s.table.sign(text, addr))
+    c.expose_function("oiFakeSignTyped", s.sign_typed)
+    c.add_init_script(FAKE_WALLET_JS)
+    return b, c
+
+
+def _dry_human(p, r):
+    """THE HUMAN'S TWO GESTURES, BY A DOUBLE: sign in with the (fake) wallet, then « Enable trading » approved."""
+    from tests.test_wallet_window import _connect
+    if not r.get("me") and r.get("connect"):
+        _connect(p)
+    elif r.get("enable"):
+        p.click('#oiprep [data-go="enable"]')
+        p.wait_for_selector(".oien .eg")
+        p.click(".oien .eg")
+
+
+def _dry(s, chrome, tmp_path, cap=CAP_USD, **run):
+    from openinterests.account import files as af
+    from tests.profile_scene import set_profile
+    from tests.test_orders_enable_journey import B
+    with af.account(B):
+        set_profile(s.root, "10000", risk=("usd", "1"))
+    b, ctx = _dry_context(chrome, s)
+    j = Journey(ctx, s.origin, B, lambda body: type(s.hl).info(s.hl, body), human=_dry_human, cap=cap)
+    try:
+        report = j.run(False, **run)
+        #: SIGNED IN AS ANOTHER ACCOUNT, IT STOPS BEFORE ANYTHING IS SENT
+        other = Journey(ctx, s.origin, D2, j.read)
+        other.page = j.page
+        sent = len(s.hl.sent)
+        with pytest.raises(Stop, match="not " + D2.lower()):
+            other.account_check()
+        assert len(s.hl.sent) == sent
+    finally:
+        b.close()
+    return report, write_report(report, tmp_path / "reports", "journey-dry")
+
+
+@pytest.mark.skipif(not DRY, reason="OI_JOURNEY_DRY=1: the journey against the local stack, no order anywhere")
+def test_dry_journey_on_the_local_stack(stack, chrome, tmp_path):  # noqa: F811
+    report, (j, t) = _dry(stack, chrome, tmp_path)
+    by = {g["n"]: g for g in report["gestures"]}
+    assert j.exists() and t.exists() and report["stopped"] is None, report["stopped"]
+    for n, said in (("1", "Order placed"), ("2a", "Stop updated"), ("2b", "Target updated"), ("4", "Closed"),
+                    ("5a", "Order placed"), ("5b", "Order updated"), ("5c", "Cancelled")):
+        assert by[n]["verdict"] == "PASS" and by[n]["message"] == said, (n, by[n])
+        assert by[n]["mismatches"] == [], (n, by[n]["mismatches"])
+    assert by["3"]["verdict"] == "SKIPPED" and "minimum" in by["3"]["skipped"]
+    assert by["4"]["within_5_s"] is True and by["5c"]["within_5_s"] is True
+    assert "6a" in by and "6b" in by                            # what the reopened page showed: reported, judged
+    #: EVERY ORDER THE PAGE SENT WITHIN THE GO: each entry's size × the double's mid ≤ 20 $ and ≥ 10 $
+    mid = stack.hl.mid
+    for x in stack.hl.sent:
+        for o in x["action"].get("orders") or ():
+            if "limit" in o["t"] and not o["r"]:
+                assert MIN_USD <= D(o["s"]) * mid <= CAP_USD, o
+        for m in x["action"].get("modifies") or ():
+            if "limit" in m["order"]["t"]:
+                assert MIN_USD <= D(m["order"]["s"]) * mid <= CAP_USD, m
+
+
+@pytest.mark.skipif(not DRY, reason="OI_JOURNEY_DRY=1: the journey against the local stack, no order anywhere")
+def test_dry_reduce_s_path_on_a_wider_position(stack, chrome, tmp_path):  # noqa: F811
+    """Reduce's own controls, never reached within the GO's 20 $ (its part and its rest both ≥ 10 $ need 20 $ held):
+    proved on the double alone, the position aimed at 22–28 $."""
+    report, _ = _dry(stack, chrome, tmp_path, gestures=(1, 3, 4), low=D(22), high=D(28), cap=D(30))
+    by = {g["n"]: g for g in report["gestures"]}
+    assert by["3"]["verdict"] == "PASS" and by["3"]["message"] == "Reduced", by["3"]
+    assert by["4"]["verdict"] == "PASS", by["4"]
+
+
+@pytest.mark.skipif(not DRY, reason="OI_JOURNEY_DRY=1: the journey against the local stack, no order anywhere")
+def test_dry_not_signed_in_and_headless_it_stops_with_nothing_sent(stack, chrome):  # noqa: F811
+    from tests.test_orders_enable_journey import B
+    b, ctx = _dry_context(chrome, stack)
+    try:
+        report = Journey(ctx, stack.origin, B, lambda body: type(stack.hl).info(stack.hl, body)).run(False)
+    finally:
+        b.close()
+    assert report["stopped"].startswith("not ready in this profile (sign in") and report["gestures"] == []
+    assert stack.hl.sent == [] and report["final"]["flat"] is True
+
+
+def test_the_go_s_bounds_refuse_a_ticket_before_its_press():
+    """No browser, no network: the checks made on the ticket before « Place order », the price rule, a difference."""
+    j = Journey.__new__(Journey)
+    j.cap, mid = CAP_USD, D("10.5")
+    ok = {"size_row": "1.43 AVAX · $15"}
+    assert j.bounded(ok, mid, mid, {"stop": D("10.29")}) == D("1.43") * mid
+    for st, prices, why in (({"size_row": "2 AVAX · $21"}, {}, "outside"), ({"size_row": "0.9 AVAX · $9"}, {}, "outside"),
+                            ({"size_row": "—"}, {}, "not read"), (ok, {"stop": D("10.1")}, "beyond 3 %")):
+        with pytest.raises(Stop, match=why):
+            j.bounded(st, mid, mid, prices)
+    assert tick(D("10.2375"), 2) == D("10.238") and tick(D("0.726775"), 1) == D("0.72678")
+    assert tick(D("97123.4"), 5) == D("97123")
+    flat = {"drawn": True, "held": False, "order": False}
+    assert compare(flat, {"position": D(0), "orders": [{"kind": "sl", "px": D("10")}]})
+    assert compare(flat, {"position": D(0), "orders": []}) == []
