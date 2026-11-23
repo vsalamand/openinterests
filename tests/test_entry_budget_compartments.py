@@ -506,6 +506,74 @@ def test_a_ticket_changed_past_its_page_s_minute_is_drawn_by_its_view_never_froz
     assert _usable(dict(out, ok=True)) and "9.8" in out["panel"]
 
 
+@pytest.mark.parametrize("market", ("own", "builder"))
+@pytest.mark.parametrize("net", NETS)
+def test_the_room_a_ticket_still_needs_to_complete_is_what_its_real_preparation_reads(tmp_path, monkeypatch, sdk_types,
+                                                                                    net, market):
+    """`candles.TICKET_ROOM`, what the proposed prices leave in the pages' share, is what the change completing a ticket
+    reads on the real preparation after its first view (stop, then Target): its markets, the builders' dexes, its free
+    margin — 44 on Hyperliquid's own market, 64 on a builder's."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
+    _view(s)
+    _prepare(s, {"stop": "10"})
+    before = _spent(s, "pages")
+    _usable(_prepare(s, {"target": "12"}))
+    assert _spent(s, "pages") - before == (44 if market == "own" else cd.TICKET_ROOM) <= cd.TICKET_ROOM
+
+
+def _editor():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        "strategy_editor", Path(__file__).parents[1] / "scripts" / "machine" / "strategy_editor.py")
+    editor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(editor)
+    return editor
+
+
+@pytest.mark.parametrize("net", NETS)
+def test_the_proposed_prices_preloaded_at_the_first_view_leave_the_ticket_its_room(tmp_path, monkeypatch, sdk_types,
+                                                                                  net):
+    """Codex adversarial review of 72df03e2: the proposed prices, preloaded at the page's first view (`filled` →
+    `warm`), took the pages' room the ticket still needed — its Target's quote not read, its button unusable a minute.
+    THE REAL PRELOAD launched after the first view, the visitors at their 40, in its own thread (its reads waiting for
+    room, never refused); then the stop and the Target set apart: the ticket drawn with its button, its entry placed —
+    the pages within their 150."""
+    import threading
+    from openinterests.ideas.strategies import manual_assist
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
+    _open(s)
+    _visitors_full(s)
+    _view(s)
+    parked, release = threading.Event(), threading.Event()
+
+    def sleep(_dt):
+        parked.set()
+        release.wait(30)
+        raise RuntimeError("the test ended")
+    pacer = _editor().assisted_pacer(s.root, clock=_clock(s), sleep=sleep)
+
+    def post(body):
+        if body["type"] == "metaAndAssetCtxs":
+            return [{"universe": [{"name": s.coin, "szDecimals": 2}]}, [{"midPx": "10.5", "markPx": "10.5"}]]
+        return []
+    run = manual_assist.assisted(s.root, post=post, clock=_clock(s), pacer=pacer)
+    preload = threading.Thread(target=lambda: run({"coin": s.coin, "unit": "1h", "reference": "price",
+                                                   "direction": "long"}), daemon=True)
+    preload.start()
+    preload.join(2)
+    __import__("time").sleep(0.3)                           # its parallel series as far as the room lets them
+    try:
+        _prepare(s, {"stop": "10"})
+        quote = _usable(_prepare(s, {"target": "12"}))
+        assert _spent(s, "pages") <= B.PAGES
+        out, answers = _press(s, quote)
+        assert out == {"done": True, "say": None} and s.waited == [] and not any(a.get("wait") for a in answers)
+    finally:
+        release.set()
+        preload.join(5)
+
+
 def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monkeypatch):
     """The proposed prices (`manual_assist.assisted`, served by the strategy editor's process): its market's read (20,
     each time its few seconds passed — Codex adversarial review of 5f181104: outside every share) and its three candle
@@ -521,9 +589,15 @@ def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monke
     spec.loader.exec_module(editor)
     now = [1_800_000_000.0]
     waits = []
-    pacer = editor.assisted_pacer(tmp_path, clock=lambda: now[0], sleep=lambda dt: (waits.append(dt),
-                                                                                     now.__setitem__(0, now[0] + dt)))
-    assert (pacer.who, pacer.share, pacer.budget) == ("pages", B.PAGES, LINE)
+    lock = __import__("threading").Lock()                   # its three series asked together, each its own thread
+
+    def sleep(dt):
+        with lock:
+            waits.append(dt)
+            now[0] += dt
+    pacer = editor.assisted_pacer(tmp_path, clock=lambda: now[0], sleep=sleep)
+    #: THE PAGES' SHARE, THE ROOM A TICKET STILL NEEDS LEFT (Codex adversarial review of 72df03e2)
+    assert (pacer.who, pacer.share, pacer.budget) == ("pages", B.PAGES - cd.TICKET_ROOM, LINE)
 
     sent = []
 
@@ -532,22 +606,22 @@ def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monke
         if body["type"] == "metaAndAssetCtxs":
             return [{"universe": [{"name": "AVAX", "szDecimals": 2}]}, [{"midPx": "10", "markPx": "10"}]]
         return []
+
+    def ledger():
+        return [json.loads(x) for p in sorted((tmp_path / "reads").glob("reads-*.jsonl"))
+                for x in p.read_text().splitlines()]
     run = manual_assist.assisted(tmp_path, post=post, clock=lambda: now[0], pacer=pacer)
     run({"coin": "AVAX", "unit": "1h"})
-    rows = json.loads((tmp_path / "reads" / "window.json").read_text())
-    assert sorted(x[1] for x in rows) == [20, 22, 26, 34] and {x[2] for x in rows} == {"pages"} and waits == []
+    rows = ledger()
+    assert sorted(x["w"] for x in rows) == [20, 22, 26, 34] and {x["who"] for x in rows} == {"pages"}
+    #: NEVER PAST ITS SHARE IN ANY MINUTE: the 102 of a cold preload in two minutes (the prices and the button first)
+    assert waits and all(sum(y["w"] for y in rows if x["t"] - 60 < y["t"] <= x["t"]) <= B.PAGES - cd.TICKET_ROOM
+                         for x in rows)
     #: REFRESHES ONLY, EACH ITS MARKET READ AGAIN ONCE ITS FEW SECONDS PASSED: each spent
     for _ in range(2):
         now[0] += manual_assist.MARKET_KEEP_S + 1
         run({"coin": "AVAX", "unit": "1h", "refresh": True})
-    spent = [x[1] for x in json.loads((tmp_path / "reads" / "window.json").read_text()) if x[2] == "pages"]
-    assert sum(spent) == 82 + 20 + 2 * 20 and sent.count("metaAndAssetCtxs") == 3 and waits == []
-    #: THE PAGES' SHARE FULL: they wait for it, then read
-    now[0] += 61
-    cd.SharedPacer(tmp_path / "reads", "pages", clock=lambda: now[0]).take(B.PAGES - 82, 1 << 62, shared=False)
-    run({"coin": "AVAX", "unit": "4h"})
-    assert waits and sum(x[1] for x in json.loads((tmp_path / "reads" / "window.json").read_text())
-                         if x[0] > now[0] - 60 and x[2] == "pages") <= B.PAGES
+    assert [x["w"] for x in ledger()][4:] == [20, 20] and sent.count("metaAndAssetCtxs") == 3
 
 
 @pytest.mark.parametrize("full", (False, True))

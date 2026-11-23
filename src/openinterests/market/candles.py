@@ -563,12 +563,19 @@ def pacer_for(root, who: str, **kwargs) -> Pacer:
     return SharedPacer(Path(root) / "reads", who, **kwargs)
 
 
+#: WHAT A TICKET STILL READS TO COMPLETE ONCE ITS PAGE HAS DRAWN IT (its Target's quote: its markets, the builders' dexes,
+#: its free margin — 44 on Hyperliquid's own market, 64 on a builder's), measured on the real preparation
+#: (`tests/test_entry_budget_compartments.py`): left in the pages' share by its proposed prices (`pages_pacer`)
+TICKET_ROOM = 64
+
+
 def pages_pacer(root, **kwargs) -> Pacer:
     """A PAGE'S READS SPENT FROM ANOTHER PROCESS (framing 67: a ticket's proposed prices, `manual_assist`, read by the
     strategy editor's — counted outside any share as « strategy-editor », 82 at 17:05:11 on 2026-11-23): within the pages'
-    own share (PAGES_SHARE, the same spends as the web's) and under the entries' line, waited for — never the
-    background's."""
-    return pacer_for(root, "pages", budget_per_min=ENTRIES_LINE, share=PAGES_SHARE, **kwargs)
+    own share (the same spends as the web's) and under the entries' line, waited for — never the background's. AND
+    TICKET_ROOM SHORT OF IT (Codex adversarial review of 72df03e2: preloaded at the page's first view, they took the room
+    its Target's quote needed, its button unusable a minute): the prices and the button first, the options after."""
+    return pacer_for(root, "pages", budget_per_min=ENTRIES_LINE, share=PAGES_SHARE - TICKET_ROOM, **kwargs)
 
 
 #: THE PAGES' READS, COUNTED PER NETWORK (plan A3, lot 4a): every Hyperliquid read made for a page — the desk's display
