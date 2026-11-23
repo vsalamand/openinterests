@@ -1648,15 +1648,6 @@ class Trading:
         removal comes before any other gesture, whatever its market; an interrupted close is over."""
         now = self._ms()
         seq = own.sequence()
-        if seq and seq.get("sent") and gesture == "cancel" and seq.get("then") and seq.get("gid") != gid:
-            #: « CANCEL » PRESSED WHILE « MODIFY ORDER »'S CANCEL HAS A STEP IN FLIGHT: its intent kept across that step's
-            #: recovery (Codex adversarial review of 14fc8481: decided under the Cancel press, the cancel ended flat and
-            #: began the placement, then refused that Cancel) — that cancel finished, nothing placed again
-            new = {k: v for k, v in seq.items() if k != "then"}
-            if not own.put(new, was=seq):
-                return 409, {"say": ONE_AT_A_TIME}, []
-            self._released(seq, new)
-            seq = new
         if seq and seq.get("sent"):
             #: ITS NONCE PROVED SPENT BY OUR NOOP (`_settle`, kept on disk): decided now, never another noop, never the wait
             spent = self._spent(seq)
@@ -1689,36 +1680,6 @@ class Trading:
                 return 409, {"say": ONE_AT_A_TIME}, []
             self._released(seq, new)
             seq = new
-        elif seq and gesture == "cancel" and seq.get("replaces") and seq["coin"] == coin and seq.get("gid") != gid \
-                and not seq.get("sent"):
-            #: « CANCEL » PRESSED ON « MODIFY ORDER »'S PLACEMENT, NOTHING IN FLIGHT (Codex adversarial review of 14fc8481:
-            #: refused « One order at a time », no limit record left to cancel, the change's page then placing it): the
-            #: placement ended where it stands, said « Cancelled » to the change's page; what it placed removed under
-            #: the Cancel's own press, « Cancelled » at its end
-            new, _say = S.undo(seq, {"listed": {}}, S.CANCELLED)
-            if not own.put(None, was=seq, say=S.CANCELLED):
-                return 409, {"say": ONE_AT_A_TIME}, []
-            self._released(seq, None)
-            if new is None:
-                return 200, {"done": True, "say": S.CANCELLED}, []
-            new = dict({k: v for k, v in new.items() if k not in ("replaces", "rsv", "lease")}, gid=gid)
-            if not own.begin(new, now):
-                return 409, {"say": ONE_AT_A_TIME}, []
-            seq = new
-        elif seq and self._takes_over(seq, gesture, coin, gid, own):
-            #: THE CHANGE OR THE REDUCE ENDED WHERE IT STANDS, SAID TO ITS OWN PAGE (`ended`); the cancel begun after it
-            say = S.NOT_REDUCED if seq["kind"] == "reduce" else S.MOVED["order"][1]
-            if not own.put(None, was=seq, say=say):
-                return 409, {"say": ONE_AT_A_TIME}, []
-            self._released(seq, None)
-            seq = None
-        elif seq and gesture == "cancel" and seq.get("then") and seq.get("gid") != gid and not seq.get("sent"):
-            #: « CANCEL » DURING « MODIFY ORDER »'S CANCEL, PAST ITS LIMIT'S REST: that cancel finished, nothing placed again
-            new = {k: v for k, v in seq.items() if k != "then"}
-            if not own.put(new, was=seq):
-                return 409, {"say": ONE_AT_A_TIME}, []
-            self._released(seq, new)
-            seq = new
         held = own.lone(now) if seq is None else 0
         if held:
             #: A FIRST LEVERAGE GIVEN TO SIGN, ITS SIGNATURE ALIVE (`hold_lone`): the gesture waits for the last of them
@@ -1747,9 +1708,13 @@ class Trading:
         elif seq["step"] == S.UNPROTECT and not seq.get("then"):
             pass                                        # what a sequence placed is removed before any other gesture
         elif seq["coin"] != coin or (gesture != "close" and seq.get("gid") != gid and (
-                seq["kind"] in ("modify", "reduce") or seq["kind"] != KINDS.get(gesture, gesture))):
+                seq["kind"] in ("modify", "reduce") or seq.get("then") or seq.get("replaces")
+                or seq["kind"] != KINDS.get(gesture, gesture))):
             #: ANOTHER GESTURE UNDER WAY: its own press only continues it — a change or a reduce, by its own id only (lot
-            #: L4; Codex adversarial review of 6e8b1a89: a second tab's Reduce never takes the first one's part)
+            #: L4; Codex adversarial review of 6e8b1a89: a second tab's Reduce never takes the first one's part) —
+            #: « MODIFY ORDER »'S CANCEL AND ITS PLACEMENT TOO (Codex adversarial reviews of 14fc8481 and 3e294f1f: a
+            #: Cancel taking them over could lead to an order placed; the decision of 2026-11-23: « One order at a
+            #: time » for every other gesture, « Close » aside, as before this branch)
             return 409, {"say": ONE_AT_A_TIME}, []
         elif gesture == "close" and seq["kind"] != "close":
             rec = own.opened(coin) or {}
@@ -1921,17 +1886,6 @@ class Trading:
         placement, at any of its steps — undone, what it placed removed, said (`NOT_AGAIN`); never left live for the page
         to ask again while the account holds nothing of it. An exit's are never ours."""
         return seq["kind"] == "entry" and bool(seq.get("replaces")) and self._entering(seq) and not seq.get("sent")
-
-    @staticmethod
-    def _takes_over(seq: dict, gesture: str, coin: str, gid: str, own) -> bool:
-        """« CANCEL » TAKES OVER A CHANGE OR A REDUCE WITH NOTHING IN FLIGHT (Fable's design of 2026-11-23, A4; the session's
-        « Cancel » refused « One order at a time » at 08:05:42 and 08:05:52 while a change the budget refused held the
-        account), as « Close » takes over any sequence: on its market, another press's, its step not given to sign
-        (`sent`: a step given dies with its sequence — `_serve_step` compares its id), and a limit resting there to
-        cancel — never a change ended for a « Nothing to cancel »."""
-        return (gesture == "cancel" and seq["coin"] == coin and seq.get("gid") != gid and not seq.get("sent")
-                and (seq["kind"] in ("modify", "reduce") or seq.get("then") and seq["step"] == S.REST)
-                and bool((own.opened(coin) or {}).get("gtc")))
 
     def _check_bodies(self, account: str, coin: str, free: bool = True) -> list:
         """THE BODIES AN ENTRY'S CHECK READS ON HYPERLIQUID, IN ONE PLACE (Fable's design, rule 2): its market's facts —

@@ -319,33 +319,36 @@ def test_a_gesture_refused_at_its_press_says_why_in_the_service_s_log(s, caplog)
 MODIFY = {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1", "gid": "1" * 32}
 
 
-def test_cancel_takes_over_a_change_with_nothing_in_flight(s):
-    """« CANCEL » OVER A CHANGE WAITING TO BE SIGNED (Testnet session of 2026-11-23, 08:05:42 and 08:05:52: « Cancel »
-    refused « One order at a time » while the change, refused by the budget, held the account): its step prepared, not
-    given to sign — the change ended where it stands, said; the cancel's own sequence prepared and run; the change's step
-    never given after."""
+def test_cancel_during_a_live_change_is_one_order_at_a_time(s):
+    """THE DECISION OF 2026-11-23 (Codex adversarial reviews of 14fc8481 and 3e294f1f: a Cancel taking over « Modify
+    order » could lead to an order placed): while a change is under way — its cancel's step prepared, given to sign, or
+    its placement begun —, « Cancel » of another press is « One order at a time », or waits for a step in flight; the
+    change goes on as it was."""
     placed(s)
     status, x, _ = call(s, RL.PREPARE_PATH, MODIFY)
     assert status == 200 and x.get("id"), x
-    assert play(s, "cancel", gid="2" * 32) == (200, {"done": True, "say": "Cancelled"})
-    assert fetch(s, x["id"])[0] == 404
-    assert call(s, RL.PREPARE_PATH, MODIFY)[:2] == (200, {"done": True, "say": "Order not updated"})
-    assert kinds(s) == ["cancel", "cancel"] and s.hl_.resting == {} and own(s).opened("AVAX") is None
-
-
-def test_cancel_never_takes_over_a_step_in_flight(s):
-    """A guard for the rule above: the change's step given to sign (`sent`) is in flight — « Cancel » waits for it or is
-    refused, never takes it over; the step relays as it was given."""
-    placed(s)
-    status, x, _ = call(s, RL.PREPARE_PATH, MODIFY)
+    cancel = {"coin": "AVAX", "gesture": "cancel", "gid": "2" * 32}
+    assert call(s, RL.PREPARE_PATH, cancel)[:2] == (409, {"say": RL.ONE_AT_A_TIME})
     assert fetch(s, x["id"])[0] == 200
-    status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "2" * 32})[:2]
+    status, out = call(s, RL.PREPARE_PATH, cancel)[:2]
     assert (status, out) == (409, {"say": RL.ONE_AT_A_TIME}) or status == 200 and "wait" in out, out
-    #: ITS STEP UNTOUCHED, RELAYED AS GIVEN; THE CANCEL'S INTENT KEPT (Codex adversarial review of 14fc8481): the
-    #: change's cancel finishes, its limit never placed again
-    assert own(s).sequence()["kind"] == "cancel" and not own(s).sequence().get("then")
-    status, r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
-    assert status == 200 and kinds(s) == ["cancel"], r                 # the change's first step: its limit's rest
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    s.pending_ = {"1" * 32: r}
+    go(s, "modify", key="entry", price="10.1", gid="1" * 32)            # its stop cancelled: its placement begun
+    assert own(s).sequence().get("replaces")
+    assert call(s, RL.PREPARE_PATH, cancel)[:2] == (409, {"say": RL.ONE_AT_A_TIME})
+    assert play(s, "modify", key="entry", price="10.1", gid="1" * 32) == (200, {"done": True, "say": "Order updated"})
+
+
+def test_cancel_right_after_a_change_refused_answers_at_once(s):
+    """THE SESSION'S 25 s BLOCK (08:05:42, 08:05:52: « Cancel » refused « One order at a time » while a change the budget
+    refused held the account): a change refused at its press frees the account at once — « Cancel » then cancels."""
+    placed(s)
+    s.budget.reservation = lambda *a, **k: (_ for _ in ()).throw(RL.B.Busy(12))
+    assert call(s, RL.PREPARE_PATH, MODIFY)[:2] == (409, {"say": "Busy — try again in 12 s"})
+    del s.budget.reservation
+    assert own(s).sequence() is None
+    assert play(s, "cancel", gid="2" * 32) == (200, {"done": True, "say": "Cancelled"})
 
 
 @pytest.mark.parametrize("when", ("seen by a read-back", "before any read-back"))
@@ -384,67 +387,6 @@ def _handed_over(s, gid):
     seq = own(s).sequence()
     assert seq["kind"] == "entry" and seq.get("replaces") and not seq.get("sent")
     return s.pending_.pop(gid)
-
-
-def test_cancel_right_after_the_handoff_ends_the_placement(s):
-    """CODEX ADVERSARIAL REVIEW OF 14fc8481: « Cancel » pressed once the change's cancel handed over to its placement —
-    refused « One order at a time » (no limit record left to cancel), the change's page then placing the new limit.
-    Now the placement is ended where it stands — nothing of it placed, or what it placed removed — « Cancelled »; the
-    change's step never given after."""
-    placed(s)
-    gid = "d" * 32
-    x = _handed_over(s, gid)
-    assert play(s, "cancel", gid="2" * 32) == (200, {"done": True, "say": "Cancelled"})
-    assert fetch(s, x["id"])[0] == 404
-    assert call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "9.9",
-                                     "gid": gid})[:2] == (200, {"done": True, "say": "Cancelled"})
-    assert s.hl_.resting == {} and own(s).sequence() is None
-    assert not [p for p in s.hl_.sent if p["action"]["type"] == "order"]
-
-
-def test_cancel_after_the_placement_s_stop_ends_it_and_removes_that_stop(s):
-    """The same, its placement's stop already placed: removed, « Cancelled », no limit placed."""
-    placed(s)
-    gid = "d" * 32
-    s.pending_ = {gid: _handed_over(s, gid)}
-    status, r = go(s, "modify", key="stop", price="9.9", gid=gid)      # the placement's stop
-    assert status == 200 and r.get("id") and resting(s, "sl"), r
-    s.pending_ = {}
-    assert play(s, "cancel", gid="2" * 32) == (200, {"done": True, "say": "Cancelled"})
-    assert s.hl_.resting == {} and own(s).sequence() is None
-    assert not [p for p in s.hl_.sent if p["action"].get("grouping") == "normalTpsl"]
-
-
-def test_cancel_arriving_after_the_change_s_last_cancel_step_expired_never_places_it(s):
-    """A Cancel's intent kept across a step's recovery: the change's last cancel step given to sign, never relayed, past
-    its expiry — decided under « Cancel »: its cancel finished, nothing placed again, « Cancelled »."""
-    placed(s)
-    gid = "d" * 32
-    status, r = go(s, "modify", key="stop", price="9.9", gid=gid)      # the rest cancelled; its stop's removal next
-    x = s.pending_.pop(gid)
-    assert x["step"] == "unprotect" and fetch(s, x["id"])[0] == 200
-    s.hl_.lose = {"cancel", "order"}                        # applied at Hyperliquid, its answer and its status lost
-    status, r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
-    assert status == 200 and not r.get("done") and own(s).sequence().get("sent"), r
-    s.hl_.lose = set()
-    s.clock_.t += 30                                        # past its expiry: decided at the next ask
-    assert play(s, "cancel", gid="2" * 32) == (200, {"done": True, "say": "Cancelled"})
-    assert s.hl_.resting == {} and own(s).sequence() is None
-    assert not [p for p in s.hl_.sent if p["action"].get("grouping") in ("positionTpsl", "normalTpsl")]
-
-
-def test_cancel_while_the_placement_s_step_is_in_flight_is_never_taken_over(s):
-    """A guard: the placement's step given to sign (`sent`) — « Cancel » waits for it or is refused, never takes it
-    over; the step relays as given."""
-    placed(s)
-    gid = "d" * 32
-    x = _handed_over(s, gid)
-    assert fetch(s, x["id"])[0] == 200
-    status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "2" * 32})[:2]
-    assert (status, out) == (409, {"say": RL.ONE_AT_A_TIME}) or status == 200 and "wait" in out, out
-    assert own(s).sequence().get("replaces")
-    status, r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
-    assert status == 200 and resting(s, "sl"), r
 
 
 def _stop_moved_elsewhere(s, px="9.5"):
