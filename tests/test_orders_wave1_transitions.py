@@ -14,7 +14,8 @@ order » (« Cancel », then the limit placed again — the mandate's §6.4 batc
 | 3 | AN ENTRY DECIDED OFF ITS HAPPY PATH — refused at its fetch or its relay for any reason (its stop moved or removed elsewhere, the pause, the desk, our budget, the GO), interrupted, decided past its expiry (its answer lost), posted by its page despite a refusal, its position not proven its own | ONE RULE (`sequences.recover`): re-read against its plan — what rests, what filled, the protections really resting; nothing refused and placed as planned: it stands; otherwise its limit's rest on the book is never kept (cancelled), FIRST and read back gone, only then the protections that cover nothing — never a stop removed while an entry of the sequence rests; what filled as its own kept, never closed by us, recorded with the stop actually resting; the reason said (« Cancelled — not placed again · … » for « Modify order »'s placement) | The framing (`65-seance-23/CADRAGE.md`, « Règle de remise en ordre d'une entrée », after Codex adversarial reviews of 556c77f6 and 8a7fc502); contract R7; M §6.2 (an interrupted sequence removes what it placed), §6.4 (checks replayed at the relay), §6.5 (read, never deduced); S `recover`, `_rest`, `action`; R `_recovered` | test_orders_manage: test_an_entry_whose_stop_was_modified_elsewhere_after_its_protect_step_is_never_placed[limit, market], test_modify_order_s_placement_whose_stop_was_modified_elsewhere_is_never_placed, test_a_stop_changed_between_the_entry_s_fetch_and_its_relay_is_undone_and_said[x3], test_an_entry_resting_after_its_page_posted_it_on_a_changed_stop_is_cancelled_and_said[limit, modify], test_an_entry_filled_after_its_page_posted_it_on_a_changed_stop_is_recorded_with_the_stop_resting[market, limit]; test_orders_limit: test_a_limit_undone_when_its_position_is_not_proven_its_own_never_leaves_its_rest_without_a_stop; test_orders_interrupted_held: test_an_entry_posted_by_its_page_after_its_relay_refused_it_and_filled_is_its_own; HERE: test_row3_an_entry_landed_after_its_stop_was_removed_is_cancelled_and_said[limit, modify], test_row3_flat_between_the_attribution_and_the_cleanup_then_interrupted_never_leaves_the_entry_without_its_stop, test_row3_the_cleanup_cancels_the_entry_s_rest_before_any_protection[x3], test_row3_an_entry_whose_answer_was_lost_on_a_moved_stop_is_cancelled_its_rest_first |
 | 3c | (rule 4) What filled kept with no valid stop resting | Recorded WITHOUT a stop — the stop observed, never the one confirmed in its place —; the Journal reconciles it with no R; Portfolio and the Journal drawn; the « no stop » banner says it; never a stop put back by us | The framing, « Règle de remise en ordre d'une entrée », rule 4; S `observed_stop`; R `_put` | HERE: test_rule4_a_fill_kept_without_a_valid_stop_is_recorded_without_a_stop |
 | 3d | (rule 5) The entry filled during its cleanup, the account flat at its re-read | Attributed once its rest's removal is confirmed, before the cleanup ends: recorded with the stop resting — or, flat again, the stop observed at its re-read — and in the Journal; the reason said | The framing, rule 5; R `_put`, `_rest_filled`, `_continuous` | HERE: test_rule5_a_fill_during_the_cleanup_is_attributed_and_recorded[held, flat again] |
-| 3e | (rule 6) « Close » during an entry's recovery | Close takes it over: the entry's rest cancelled first, the position closed, the protections cleaned — « Closed », never a « done » without the close | The framing, rule 6; R `_step` (the cleanup's pass-through « Close » aside); S `close` (an entry's limit as its rest) | HERE: test_rule6_close_during_a_recovery_takes_over_and_closes[before its first step, after its rest's cancel] |
+| 3e | (rule 6) « Close » during an entry's recovery | Close takes it over carrying every order of the sequence (its entry's, stop's, Target's cloids): the entry's rest cancelled first — its attached children with it (H1) —, the position closed, the protections cleaned; « Closed » only once none of them rests, never a « done » without the close | The framing, rule 6 and H1 (signed trials of 2026-11-16, cancel-keeps-protected-SUI); R `_step` (the cleanup's pass-through « Close » aside); S `close` | HERE: test_rule6_close_during_a_recovery_takes_over_and_closes[x2], test_rule6_close_takes_every_order_of_the_sequence_it_takes_over, test_rule6_close_during_a_recovery_of_an_own_fill_leaves_nothing_of_the_sequence |
+| 3f | (rule 7) Attribution in an abnormal path — its final status unread; an entry filled and closed before its first recovery read | Best effort, no pending state: the cleanup ends without a record (no R); the trade is in History and the Journal all the same, rebuilt from Hyperliquid's fills (D2, `history_figures.round_trips`) — never lost | The framing, rule 7 | HERE: test_rule7_an_unread_final_fill_status_ends_the_cleanup_and_the_trade_is_in_history_without_r, test_rule7_an_entry_filled_and_closed_before_its_first_recovery_read_is_in_history_without_r (guards: the code already did it) |
 | 4 | A gesture pressed during a live change; while one of its steps' outcome is uncertain; right after a refused one; « Close » during it | Another press: « One order at a time » while the change lives; HELD while an outcome is uncertain, until it is read (expected, never a failure); free once it ended — a refused change ends at once. « Close » always offered: it takes over, cancels the rest first and ends flat | M §6.6 (« une issue incertaine bloque le marché jusqu'à la relecture … jamais par le temps »; « Les sorties et les protections restent toujours possibles »); M §6.4 (« "Close" reste toujours disponible »; Fermer: « annuler d'abord le reste d'une entrée »); R `_step` l. 1660–1672, the « One order at a time » branch; R `_ended_on_busy` l. 1899 | test_orders_manage: test_cancel_during_a_live_change_is_one_order_at_a_time, test_cancel_right_after_a_change_refused_answers_at_once, test_one_gesture_at_a_time_and_none_on_a_market_without_its_order; HERE: test_row4_a_gesture_while_a_change_s_outcome_is_uncertain_is_held_then_free, test_row4_close_during_a_change_takes_over_and_ends_flat_with_no_order |
 | 5 | « Move stop » read back when its cloid answers the order it replaced | « Stop updated » — the stop found among the open orders by its cloid, never « Stop not updated » for a stop moved | M §6.4 « Après une modification, l'ordre porte un nouvel identifiant chez Hyperliquid : c'est lui qui est suivi »; R `_relay_step` l. 2426 (« A STOP MOVED READ BACK BY ITS CLOID ») | test_orders_exit_confirmed: test_a_stop_moved_is_said_updated_when_its_cloid_answers_the_order_it_replaced, test_a_stop_moved_twice_is_found_by_its_cloid_even_when_it_answers_the_order_it_replaced |
 | 6 | The relay's read-back against the page's own reads, and against a gesture's checks | A view: the read-back fills only what the page did not give, within KEPT_MS, never across another send. A gesture: always its own fresh reads — never the read-back, never the page's | M §4.3 (« Le serveur ne lit un compte que pour contrôler un geste, sur une lecture fraîche »); R `reading` l. 498, `given` l. 566 (« never for a gesture ») | test_orders_relay: test_a_read_back_serves_every_round_of_its_view, test_a_read_back_never_overrides_what_the_page_gave, test_a_read_back_is_gone_after_kept_ms_and_after_a_send[x2], test_a_gesture_within_the_read_back_s_kept_ms_reads_its_checks_anew; test_orders_speed: test_the_view_after_a_gesture_is_drawn_from_its_last_read_back_a_moment_only |
@@ -448,3 +449,64 @@ def test_rule6_close_during_a_recovery_of_an_own_fill_leaves_nothing_of_the_sequ
     assert own(s).sequence().get("keep"), (status, r)       # its recovery keeps the fill, its rest to remove
     assert play(s, "close", gid="9" * 32) == (200, {"done": True, "say": "Closed"})
     assert s.hl_.position == 0 and s.hl_.resting == {} and own(s).sequence() is None
+
+
+def _history_of(s) -> list:
+    """The asset's History as the app draws it: the round trips rebuilt from the account's fills at Hyperliquid
+    (`history_figures.round_trips`, D2) — never from the app's records."""
+    from openinterests.app import history_figures
+    from tests.test_orders_history import _dir
+    fills = [dict(x, dir=x.get("dir") or _dir(x)) for x in getattr(s.hl_, "fills", ())]
+    return [t for t in history_figures.round_trips(fills) if t["coin"] == "AVAX"]
+
+
+def test_rule7_an_unread_final_fill_status_ends_the_cleanup_and_the_trade_is_in_history_without_r(s):
+    """THE FRAMING'S RULE 7 (attribution in an abnormal path is best effort, no pending state): the refused limit filled
+    during its cleanup, then stopped out — and its final status unreadable when the cleanup ends: the cleanup ends, no
+    crash, nothing recorded (no R); the trade is in History all the same, rebuilt from Hyperliquid's fills."""
+    from tests.test_orders_sequences import run
+    gid = "d" * 32
+    _refused_posted_resting(s, gid)
+    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
+    s.hl_.fill_rest(D("0.5"))
+    s.hl_.fills[-1]["cloid"] = lim["c"]
+    s.hl_._fill(-s.hl_.position, reduce=True)               # its stop executed: flat again
+    info = s.hl_.info
+
+    def unread(body):
+        if body["type"] == "orderStatus" and body.get("oid") == lim["c"] and not [
+                v for v in s.hl_.resting.values() if "orig" in v]:
+            s.unread_ += 1
+            raise OSError("its final status unread")
+        return info(body)
+    s.hl_.info = unread
+    s.unread_ = 0
+    status, r = run(s, "enter", gid=gid, quote="q1")
+    assert (status, r) == (200, {"done": True, "say": "Refused at its relay"}), r
+    assert s.unread_ and s.hl_.resting == {} and own(s).sequence() is None and own(s).opened("AVAX") is None
+    (trip,) = _history_of(s)
+    assert D(str(trip["size"])) == D("0.5")
+
+
+def test_rule7_an_entry_filled_and_closed_before_its_first_recovery_read_is_in_history_without_r(s):
+    """RULE 7: a market entry sent, its answer and its status lost, filled — then closed (its stop) before its outcome is
+    read: decided flat, nothing of it to keep (no record, no R); the trade in History all the same, from the fills."""
+    from tests.test_orders_sequences import Desk, run
+    s.desk = Desk()
+    exchange = s.hl_.exchange
+
+    def lost(payload):
+        if payload["action"].get("grouping") == "na":
+            s.hl_.lose = {"order"}
+            try:
+                return exchange(payload)
+            finally:
+                s.hl_.lose = set()
+                s.hl_._fill(-s.hl_.position, reduce=True)   # its stop executed before any read of it
+        return exchange(payload)
+    s.hl_.exchange = lost
+    status, r = run(s, "enter", quote="q1")
+    assert status == 200 and r.get("done"), r
+    assert s.hl_.position == 0 and s.hl_.resting == {} and own(s).opened("AVAX") is None and own(s).sequence() is None
+    (trip,) = _history_of(s)
+    assert D(str(trip["size"])) == D("1.5")
