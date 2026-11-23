@@ -7,7 +7,7 @@ type them. They run the plugin's own runtime, `scripts/codex-companion.mjs`; thi
 read-only, on the folder named, and says whether a result was really obtained.
 
     python3 scripts/codex_review.py code        --cwd <worktree> --base <ref>            [--out FILE]
-    python3 scripts/codex_review.py adversarial --cwd <worktree> --base <ref> --focus "…" [--out FILE]
+    python3 scripts/codex_review.py adversarial --cwd <worktree> --base <ref> --focus "…" [--framing CADRAGE.md] [--out FILE]
     python3 scripts/codex_review.py framing     --cwd <repo>     --dir <folder> --brief <file> [--out FILE]
 
 Nothing is pinned to a version: the plugin is found by Claude Code's own record of its installation
@@ -25,6 +25,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -125,6 +126,56 @@ def state(folder: Path) -> tuple:
     return head.stdout.strip(), tuple(sorted(files))
 
 
+#: THE FRAMING GIVEN WITH THE GUARANTEES: the reviewer checks the code against the model, and the model itself
+FRAMED = ("\n\nCheck the code against this framing — its states, transitions and guarantees; say where the code departs "
+          "from it, and where the framing itself is wrong or silent:\n{framing}")
+#: A FINDING AS A CODEX OUTPUT LISTS IT: « - [high] title (path:12-34) »
+FINDING = re.compile(r"^- \[(\w+)\] .+? \(([^()\s:]+):(\d+)(?:-(\d+))?\)\s*$", re.M)
+NEAR = 60
+
+
+def history(a, include: bool = False) -> "tuple[str, bool]":
+    """THE PASSES ALREADY IN THE REVIEW FOLDER, SAID AT THE MOMENT A PASS'S RESULT IS DECIDED ON (Vincent, 2026-11-23:
+    the rule « at the second finding on one mechanism, redesign » lived in memory, read at a session's start; seven
+    passes later it had been applied twice, late): `(the line said, whether to return to the framing)` — the third pass,
+    or a finding again near one of an earlier pass. Never a gate: said, and the review runs."""
+    if not a.out:
+        return "", False
+    folder, me = Path(a.out).resolve().parent, Path(a.out).name
+    #: THE MODEL'S OWN PASSES are those after the framing was last written; PLACES FOUND AGAIN count across every pass of
+    #: the folder (reviews 65-seance-23: a row added to the framing restarted the count, and a finding six lines from an
+    #: earlier one went unsaid)
+    since = Path(a.framing).stat().st_mtime if a.framing and Path(a.framing).is_file() else 0
+    every = []
+    for f in sorted(folder.glob("*.md"), key=lambda x: x.stat().st_mtime):
+        text = f.read_text(errors="replace") if (f.name != me or include) and (
+            "adversarial" in f.name or "review" in f.name) else ""
+        if text and "CODEX REVIEW: FAILED" not in text:
+            every.append((f.stat().st_mtime > since,
+                          [(m.group(2), int(m.group(3)), int(m.group(4) or m.group(3))) for m in FINDING.finditer(text)]))
+    passes = [found for new, found in every if new]
+    if include and passes:
+        passes = passes[:-1]                            # this pass: counted as « pass N », its findings in the places
+    if not every:
+        return "", False
+    places = [(path, lo, hi, i + 1) for i, (_, found) in enumerate(every) for path, lo, hi in found]
+    fresh = {i + 1 for i, (new, _) in enumerate(every) if new}
+    #: A PLACE FOUND AGAIN: a finding of this model's passes near one of any earlier pass
+    again = sorted({f"{q}:{lo2}" for p, lo, hi, i in places for q, lo2, hi2, j in places
+                    if i < j and j in fresh and p == q and lo2 <= hi + NEAR and lo <= hi2 + NEAR})
+    back = len(passes) + 1 >= 3 or bool(again)
+    said = (f"Review history: pass {len(passes) + 1} in {folder} since the framing was last written "
+            f"({len(every)} in all) — earlier findings: "
+            + (", ".join(f"{p}:{lo} (pass {i})" for p, lo, hi, i in places) or "none listed")
+            + (f"; found again near: {', '.join(again)}" if again else "")
+            + f"; framing: {a.framing or 'no framing given'}.")
+    if back:
+        said += ("\nRETURN TO THE FRAMING before any fix — third pass, or a finding again on one place: redesign the "
+                 "model and update the framing, never a patch on a patch: "
+                 + (str(a.framing) if a.framing else "no framing given — write it in this folder (CADRAGE.md) first") + ".")
+    return said, back
+
+
 def review(a) -> tuple:
     cwd = Path(a.cwd).resolve()
     if not cwd.is_dir():
@@ -142,7 +193,8 @@ def review(a) -> tuple:
     if a.mode == "code":
         args = ["review", "--wait", "--base", a.base, "--scope", "branch"]
     elif a.mode == "adversarial":
-        args = ["adversarial-review", "--wait", "--base", a.base, "--scope", "branch"] + ([a.focus] if a.focus else [])
+        focus = a.focus + (FRAMED.format(framing=Path(a.framing).read_text()) if a.framing else "")
+        args = ["adversarial-review", "--wait", "--base", a.base, "--scope", "branch"] + ([focus] if focus else [])
     else:
         folder = Path(a.dir).resolve()
         args = ["task", FRAMING.format(folder=folder, brief=Path(a.brief).read_text())]   # no --write: read-only sandbox
@@ -170,9 +222,14 @@ def main(argv=None) -> int:
     p.add_argument("--dir", help="the framing folder reviewed (framing)")
     p.add_argument("--brief", help="a file: what the framing review is about (framing)")
     p.add_argument("--out", help="the file the result is written to (stdout otherwise)")
+    p.add_argument("--framing", help="the chantier's framing file (adversarial): the model the code is checked against")
     p.add_argument("--timeout", type=int, default=1800)
     a = p.parse_args(argv)
     t0 = time.time()
+    said, _back = history(a)
+    if said:
+        sys.stdout.write(said + "\n\n")
+        sys.stdout.flush()
     try:
         out, head = review(a)
         code, verdict = DONE, "CODEX REVIEW: OK"
@@ -184,6 +241,10 @@ def main(argv=None) -> int:
             + f", {int(time.time() - t0)} s\n\n{out}\n\n{verdict}\n")
     if a.out:
         Path(a.out).write_text(text)
+        #: THE HISTORY AGAIN, THIS PASS COUNTED (reviews 65-seance-23, a2eaeca9: the decision is taken on this pass's
+        #: findings, which the line said before the review could not hold)
+        said, _back = history(a, include=True)
+    text += f"\n{said}\n" if said else ""
     sys.stdout.write(text)
     return code
 

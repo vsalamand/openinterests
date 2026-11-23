@@ -315,6 +315,28 @@ réelle de plus.
 terminée** : ce qui manque se dit. Seuls les arbitrages matériels et les
 blocages réels remontent à Vincent.
 
+## Décider et avancer
+
+*Décision Vincent 2026-11-23 (« J'attends de toi une recommandation assumée et un résultat livré, pas une succession de
+choix à faire à ta place » ; « et que cela soit ancré automatiquement, à travers les sessions et le projet »). Le hook
+de démarrage (`scripts/session_rules.py`) injecte cette section, son texte même, à chaque session et après chaque
+résumé.*
+
+- **Comparer avant un travail important** : le résultat utile, le temps total jusqu'à la livraison, le coût, la
+  complexité ajoutée et les garanties conservées. Privilégier la réutilisation et la correction la plus simple qui
+  résout réellement le problème.
+- **Vérifier vite l'hypothèse** qui pourrait invalider un gros chantier, avant de le construire — sans faire de cette
+  vérification un nouveau chantier.
+- **Choisir soi-même, annoncer, avancer** : une ligne « Approche retenue : …, parce que … », puis l'exécution, sans
+  attendre de réponse. Jamais un menu d'options à trancher à la place de l'agent.
+- **Solliciter Vincent seulement** si la décision change matériellement le périmètre, le risque ou le contrat, dépasse
+  le budget autorisé, ou exige un geste humain réservé. Une correction ordinaire n'attend jamais son accord, même
+  au-delà d'une heure.
+- **Un test réel se prépare** : chaque geste demandé à un humain a d'abord été joué par l'agent, ses chiffres vérifiés
+  contre les bornes ; un cas technique (réponse perdue, refus, panne) se provoque par un test automatique, jamais par une
+  manipulation demandée à Vincent.
+- **Une seule présentation consolidée** à la livraison ; pas de nouvelle validation du plan entre-temps.
+
 ## Avant de présenter à Vincent — la liste
 
 *Décision Vincent 2026-11-15 (« je veux surtout que cette règle soit complètement intégrée et durable […] ça vaut pour
@@ -364,7 +386,7 @@ réponse ou à chaque commit : chaque livraison prend les contrôles qui s'appli
 | **Cadrage et plan** (choix matériels) | existant compris, besoin de l'utilisateur, parcours, réutilisation, architecture, périmètre, budget, preuves | agents `feature-dev:code-explorer` et `feature-dev:code-architect` (outil Agent, appelés par Claude ; la commande guidée `/feature-dev` impose ses phases et ses questions, elle n'est pas le chemin) ; skill `revue-produit-ux` ; **revue Codex du cadrage**, en lecture seule, sur le dossier nommé : `scripts/codex_review.py framing --cwd <dépôt> --dir <dossier> --brief <fichier>` |
 | **Conception frontend** | cohérence avec les écrans validés, hiérarchie, lisibilité, alignements, téléphone et ordinateur | skill `frontend-design` dans le système visuel existant (jetons `--oi-*`, composants validés) ; son appel ne remplace jamais l'inspection du rendu : captures regardées à 400 et 1 280 px (skill `capture-ecrans`) |
 | **Construction et interactions** | vrais gestes, transitions, rafraîchissements, retours, états utiles ; un même objet garde ses chiffres, son origine et son état | « Les contrôles de parcours, systématiques » ci-dessus ; tests de comportement, voie CI `journeys` |
-| **Revue du code** | correction, régressions, maintenabilité, sur la tête réellement livrée | **revue Codex** : `scripts/codex_review.py code --cwd <worktree> --base origin/main` ; **adverse** quand le risque l'appelle (ordres, capital, autorisations, isolation), ciblée sur les garanties annoncées : `… adversarial --focus "<garanties>"` ; skill `verification-contradictoire` |
+| **Revue du code** | correction, régressions, maintenabilité, sur la tête réellement livrée | **revue Codex** : `scripts/codex_review.py code --cwd <worktree> --base origin/main` ; **adverse** quand le risque l'appelle (ordres, capital, autorisations, isolation), ciblée sur les garanties annoncées et relue contre le cadrage du chantier, rangée dans son dossier : `… adversarial --focus "<garanties>" --framing <dossier>/CADRAGE.md --out <dossier>/codex-adversarial-<tête>.md` — le script dit les passes déjà faites depuis la dernière mise à jour du cadrage et, à la troisième ou quand un constat revient au même endroit, le retour au cadrage avant toute correction ; skill `verification-contradictoire` |
 | **Sécurité** | accès, sessions, données personnelles, clés, permissions, opérations sensibles | plugin `security-guidance`, **automatique** (avertissements à l'édition, revue du diff en fin de tour et au commit) ; et, quand le changement touche l'un de ces sujets, **une revue explicite** : skill intégré `security-review` (appelé par Claude) ou revue Codex adverse ciblée. Les alertes automatiques ne remplacent pas cette revue ; aucune absence d'alerte ne vaut garantie |
 | **Après déploiement** | le produit servi est le résultat validé, parcours relus | skill `deployer-testnet`, puis lecture seule du produit servi |
 | **Pilotage** | les cinq lignes DORA | skill `dora` (section suivante) |

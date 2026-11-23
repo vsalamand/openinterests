@@ -81,6 +81,21 @@ def walked(walks: Path = WALKS) -> str:
             + ". A deployment walks it again (`scripts/deploy_testnet.sh`, exit 3 on anything new).")
 
 
+DECIDE = "Décider et avancer"
+
+
+def section(root, heading: str) -> "str | None":
+    """The body of `## <heading>` in docs/LIVRAISON.md, to the next `## ` — None when there is none. MAIN'S TEXT FIRST
+    (origin/main, as fetched by `report`): a worktree branched before the rule changed hears the rule in force, never
+    its own older copy; outside git, the file here."""
+    doc = _git(root, "show", "origin/main:docs/LIVRAISON.md") or \
+        (Path(root) / "docs" / "LIVRAISON.md").read_text(encoding="utf-8")
+    parts = doc.split(f"\n## {heading}\n", 1)
+    if len(parts) < 2:
+        return None
+    return parts[1].split("\n## ", 1)[0].strip()
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     try:
@@ -101,6 +116,14 @@ def main(argv=None) -> int:
     except Exception as exc:                            # noqa: BLE001
         print(f"GitHub Actions spending not read ({exc}); `python3 scripts/actions_minutes.py` reads it.")
     print(SPARING)
+    #: HOW TO DECIDE AND MOVE ON, ITS TEXT ITSELF (Vincent, 2026-11-23: « J'attends de toi une recommandation assumée et
+    #: un résultat livré » ; « que cela soit ancré automatiquement, à travers les sessions et le projet »)
+    try:
+        body = section(Path(argv[0]) if argv else Path("."), DECIDE)
+        print(f"\n{DECIDE} (docs/LIVRAISON.md):\n{body}" if body else
+              f"\n« {DECIDE} » not found in docs/LIVRAISON.md: read it on main.")
+    except Exception as exc:                            # noqa: BLE001
+        print(f"« {DECIDE} » not read ({exc}): docs/LIVRAISON.md on main.")
     #: THE LIST ITSELF, NOT A POINTER (Vincent, 2026-11-15: « je veux surtout que cette règle soit complètement intégrée
     #: et durable »): this hook runs at each session's start and after each summary of the conversation, which lost the
     #: rules a pointer named

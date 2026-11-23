@@ -74,3 +74,35 @@ def test_each_session_hears_the_actions_spending_and_how_to_spare_it(monkeypatch
     out = capsys.readouterr().out
     assert "GitHub Actions," in out and "billed min" in out
     assert "scripts/local_tests.py" in out and "one integration PR" in out and "`stop`" in out
+
+
+def test_each_session_hears_how_to_decide_and_move_on_read_from_livraison(monkeypatch, capsys, tmp_path):
+    """Vincent, 2026-11-23: « J'attends de toi une recommandation assumée et un résultat livré, pas une succession de
+    choix à faire à ta place » ; « et que cela soit ancré automatiquement, à travers les sessions et le projet » — the
+    section « Décider et avancer » of docs/LIVRAISON.md, its text itself, at each session's start and after each
+    summary; read from the document, never a copy that could drift."""
+    import actions_minutes
+    monkeypatch.setattr(actions_minutes, "collect", lambda budget_s: ({}, True))
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "LIVRAISON.md").write_text((ROOT / "docs" / "LIVRAISON.md").read_text(encoding="utf-8"),
+                                                     encoding="utf-8")
+    sr.main([str(tmp_path)])
+    out = capsys.readouterr().out
+    body = sr.section(tmp_path, "Décider et avancer")
+    assert body and "Approche retenue" in body and "geste humain réservé" in body
+    assert "Décider et avancer" in out and body in out
+
+
+def test_a_missing_section_is_said_never_a_failure(tmp_path, capsys):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "LIVRAISON.md").write_text("## Autre\ntexte\n")
+    assert sr.section(tmp_path, "Décider et avancer") is None
+
+
+def test_a_worktree_older_than_main_hears_main_s_rule_not_its_own(repos):
+    """A worktree branched before the rule changed: the section printed is main's, read from origin/main."""
+    main, old = repos
+    (main / "docs" / "LIVRAISON.md").write_text("rules v3\n\n## Décider et avancer\n\nmain's text\n\n## Next\nx\n")
+    git(main, "commit", "-qam", "v3"); git(main, "push", "-q", "origin", "HEAD:main")
+    git(old, "fetch", "-q", "origin")
+    assert sr.section(old, "Décider et avancer") == "main's text"

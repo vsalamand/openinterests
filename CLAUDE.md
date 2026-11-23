@@ -189,6 +189,10 @@ affirmation  →  observable  →  preuve  →  horodatage
   l'humain) ; seule une sortie obtenue compte comme revue. Chaque session
   commence par `scripts/session_rules.py` (hook de démarrage) : un worktree
   aux instructions plus anciennes que `main` est dit périmé.
+- **Décider et avancer** (décision Vincent 2026-11-23 : « une recommandation assumée et un résultat livré, pas une
+  succession de choix à faire à ta place ») : comparer, choisir soi-même, annoncer en une ligne, avancer ; Vincent
+  sollicité seulement pour le périmètre, le risque, le contrat, le budget ou un geste réservé — texte dans
+  [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Décider et avancer », injecté par le hook de démarrage.
 - **Avant de présenter à Vincent** (décision Vincent 2026-11-15 : « que cette règle soit complètement intégrée et
   durable ») : une liste de neuf points — besoin, sources, recommandation, écrans, servi, preuves, revue, mots,
   limites — dans [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Avant de présenter à Vincent — la liste ». Le hook de
