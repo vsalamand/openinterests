@@ -199,3 +199,22 @@ def test_the_framing_updated_since_starts_the_count_again(fake, capsys, tmp_path
               "--out", str(d / "codex-adversarial-h9.md")) == cr.DONE
     out = capsys.readouterr().out
     assert "RETURN TO THE FRAMING" not in out
+
+
+def test_a_finding_again_near_an_earlier_one_is_said_even_after_the_framing_was_touched(fake, capsys, tmp_path):
+    """Reviews 65-seance-23, 2026-11-23: the framing edited after a pass (a row added) restarted the count, and the next
+    pass's finding at relay.py:1774, beside the earlier one at :1780, was not said. Places found again count across
+    every pass of the folder; only the number of passes starts again from the framing."""
+    import os
+    go, repo, _ = fake
+    d = _folder(tmp_path, [("relay.py", "1780-1788")])
+    os.utime(next(d.glob("*.md")), (1000, 1000))
+    framing = d / "CADRAGE.md"
+    framing.write_text("# a row added\n")
+    os.utime(framing, (2000, 2000))
+    (d / "codex-adversarial-h5.md").write_text(PASS.format(head="h5", title="t", file="relay.py", lines="1774-1775"))
+    os.utime(d / "codex-adversarial-h5.md", (3000, 3000))
+    assert go({}, "adversarial", "--cwd", str(repo), "--base", "main", "--framing", str(framing),
+              "--out", str(d / "codex-adversarial-h6.md")) == cr.DONE
+    out = capsys.readouterr().out
+    assert "found again near" in out and "RETURN TO THE FRAMING" in out

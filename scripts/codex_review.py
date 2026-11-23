@@ -142,20 +142,27 @@ def history(a) -> "tuple[str, bool]":
     if not a.out:
         return "", False
     folder, me = Path(a.out).resolve().parent, Path(a.out).name
-    #: THE MODEL'S OWN PASSES: those after the framing was last written — a redesign written there starts them again
+    #: THE MODEL'S OWN PASSES are those after the framing was last written; PLACES FOUND AGAIN count across every pass of
+    #: the folder (reviews 65-seance-23: a row added to the framing restarted the count, and a finding six lines from an
+    #: earlier one went unsaid)
     since = Path(a.framing).stat().st_mtime if a.framing and Path(a.framing).is_file() else 0
-    passes = []
-    for f in sorted((x for x in folder.glob("*.md") if x.stat().st_mtime > since), key=lambda x: x.stat().st_mtime):
+    every = []
+    for f in sorted(folder.glob("*.md"), key=lambda x: x.stat().st_mtime):
         text = f.read_text(errors="replace") if f.name != me and ("adversarial" in f.name or "review" in f.name) else ""
         if text and "CODEX REVIEW: FAILED" not in text:
-            passes.append([(m.group(2), int(m.group(3)), int(m.group(4) or m.group(3))) for m in FINDING.finditer(text)])
-    if not passes:
+            every.append((f.stat().st_mtime > since,
+                          [(m.group(2), int(m.group(3)), int(m.group(4) or m.group(3))) for m in FINDING.finditer(text)]))
+    passes = [found for new, found in every if new]
+    if not every:
         return "", False
-    places = [(path, lo, hi, i + 1) for i, found in enumerate(passes) for path, lo, hi in found]
-    again = sorted({f"{p}:{lo}" for p, lo, hi, i in places for q, lo2, hi2, j in places
-                    if i < j and p == q and lo2 <= hi + NEAR and lo <= hi2 + NEAR})
+    places = [(path, lo, hi, i + 1) for i, (_, found) in enumerate(every) for path, lo, hi in found]
+    fresh = {i + 1 for i, (new, _) in enumerate(every) if new}
+    #: A PLACE FOUND AGAIN: a finding of this model's passes near one of any earlier pass
+    again = sorted({f"{q}:{lo2}" for p, lo, hi, i in places for q, lo2, hi2, j in places
+                    if i < j and j in fresh and p == q and lo2 <= hi + NEAR and lo <= hi2 + NEAR})
     back = len(passes) + 1 >= 3 or bool(again)
-    said = (f"Review history: pass {len(passes) + 1} in {folder} — earlier findings: "
+    said = (f"Review history: pass {len(passes) + 1} in {folder} since the framing was last written "
+            f"({len(every)} in all) — earlier findings: "
             + (", ".join(f"{p}:{lo} (pass {i})" for p, lo, hi, i in places) or "none listed")
             + (f"; found again near: {', '.join(again)}" if again else "")
             + f"; framing: {a.framing or 'no framing given'}.")
