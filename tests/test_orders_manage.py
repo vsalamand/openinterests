@@ -468,9 +468,10 @@ def test_a_stop_changed_between_the_entry_s_fetch_and_its_relay_is_undone_and_sa
     assert s.hl_.resting == {} and s.hl_.position == 0 and own(s).opened("AVAX") is None
 
 
-def _landed_after_its_stop_changed(s, kind, fill=None):
-    """The entry step given to sign, the stop then moved to 9.5 elsewhere, the page posting the entry itself — refused at
-    our relay, landed at Hyperliquid; `fill` of the limit filled at once. The gesture played to its end."""
+def _landed_after_its_stop_changed(s, kind, fill=None, how="moved"):
+    """The entry step given to sign, the stop then moved to 9.5 elsewhere (`how` « removed »: cancelled elsewhere), the
+    page posting the entry itself — refused at our relay, landed at Hyperliquid; `fill` of the limit filled at once.
+    The gesture played to its end."""
     gid, body = "e" * 32, {"quote": "q1"}
     if kind == "market":
         s.desk = Desk()
@@ -487,7 +488,11 @@ def _landed_after_its_stop_changed(s, kind, fill=None):
     x = s.pending_.pop(gid)
     status, given, _h = fetch(s, x["id"])
     assert x["step"] == "entry" and status == 200
-    _stop_moved_elsewhere(s)
+    if how == "removed":
+        (oid,) = [k for k, v in s.hl_.resting.items() if v.get("tpsl") == "sl"]
+        del s.hl_.resting[oid]
+    else:
+        _stop_moved_elsewhere(s)
     s.hl_._apply(given["action"])                           # the page posts its signature itself
     if fill:
         lim = next(v for v in s.hl_.resting.values() if "orig" in v)

@@ -180,12 +180,13 @@ def test_a_position_opened_elsewhere_before_the_entry_s_relay_is_never_taken_for
 
 def test_an_entry_posted_by_its_page_after_its_relay_refused_it_and_filled_is_its_own(s):
     """The counter-case: refused at the relay, its signature posted to Hyperliquid by the page, filled — its order says
-    so by its cloid: placed, its record written, its protections kept."""
+    so by its cloid: its own, its record written, its protections kept; THE REFUSAL'S REASON SAID (the framing's « Règle
+    de remise en ordre d'une entrée », rule 4: what filled kept, the reason said — never « placed » in silence)."""
     def page_posts(s, given):
         s.desk.why = "Refused at its relay"
         s.hl_._apply(given["action"])
     _stop, r, (status, out) = _given_then(s, page_posts)
-    assert r.get("wait") and (status, out) == (200, {"done": True, "say": None})
+    assert r.get("wait") and (status, out) == (200, {"done": True, "say": "Refused at its relay"})
     assert own(s).opened("AVAX")["stop"] == "10" and len(s.hl_.resting) == 2 and s.hl_.position == D("1.5")
 
 

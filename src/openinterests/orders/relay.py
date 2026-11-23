@@ -1164,7 +1164,11 @@ class Trading:
         opened (`state.opened`); a close ended « Closed » forgets it; a change, read in `f`, keeps what Hyperliquid now
         holds (`sequences.kept`)."""
         opened = None
-        if seq is None and was["kind"] == "entry" and say in S.PLACED:
+        if seq is None and was.get("keep"):
+            #: WHAT FILLED AS ITS OWN, KEPT WHEN ITS ENTRY WAS DECIDED OFF ITS HAPPY PATH (`sequences.recover`, rule 4):
+            #: recorded with the stop actually resting, its reason said
+            opened = (was["coin"], dict(opened_record(was), **({"stop": was["keep_stop"]} if was.get("keep_stop") else {})))
+        elif seq is None and was["kind"] == "entry" and say in S.PLACED:
             #: A LIMIT'S RECORD, ITS ORDERS NAMED (lot L3): what the page shows while it rests, what « Cancel » removes
             #: THE RISK CONFIRMED, KEPT (lot L4): the ticket's, else what the order sent risks to its stop — what « Move
             #: stop » and « Modify order » are bounded by, never the risk left after a change
@@ -1771,8 +1775,12 @@ class Trading:
             f = self._facts(account, seq["coin"], urgent=True)
             self._attribute(account, seq, None, f)
             new, say = S.after(seq, None, f)
-        if seq["kind"] == "entry" and seq.get("why") in S.CONFIRM_AGAIN and new is None and say in S.PLACED:
-            return self._landed_unconfirmed(own, seq, f), f
+        if seq["kind"] == "entry" and seq["step"] == S.ENTRY:
+            #: AN ENTRY DECIDED PAST ITS EXPIRY — refused at its relay for any reason, its answer lost, posted by its page
+            #: despite a refusal —: THE ONE RULE (`sequences.recover`; the framing's « Règle de remise en ordre d'une
+            #: entrée »), re-read against its plan; its own position by its order (`_attribute`) or its limit resting
+            new, say = self._recovered(seq, f, seq.get("why"), new, say)
+            return self._put(own, new, seq, say, f), f
         if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] != "entry":
             #: « SET STOP » REFUSED AT ITS RELAY, ITS SIGNATURE PERHAPS POSTED BY THE PAGE (Codex adversarial review of
             #: 08039892): what Hyperliquid holds decides — a stop placed on an account flat since, removed; one placed
@@ -1792,32 +1800,17 @@ class Trading:
                 say = seq["why"]
         return self._put(own, new, seq, say, f), f
 
-    def _landed_unconfirmed(self, own, seq: dict, f: dict) -> tuple:
-        """AN ENTRY REFUSED AT ITS RELAY ON WHAT IT CONFIRMED (its stop changed elsewhere), LANDED ALL THE SAME — its page
-        posted its signature (Codex adversarial review of 556c77f6 against the framing; contract R7: never more than the
-        risk confirmed): ITS PART ON THE BOOK CANCELLED — it no longer has the confirmed risk —, by the existing
-        « Cancel » (`sequences.cancel`: flat, its stop removed with it; filled in part, its stop kept and the position's
-        Target placed); WHAT FILLED KEPT, never closed on our own (a close no one confirmed), recorded with the stop
-        actually resting; the reason said — « Cancelled — not placed again · … » for « Modify order »'s placement."""
-        coin, why = seq["coin"], seq["why"]
-        said = f"{NOT_AGAIN} · {why}" if seq.get("replaces") else why
-        rec = opened_record(seq)
-        stop = S.find(f, "stop")
-        if stop is not None:
-            rec = dict(rec, stop=f"{D(stop[1]['px']).normalize():f}")
-        resting = seq.get("gtc") and seq["cloids"]["entry"] in {o.get("cloid") for o in f["listed"].values()}
-        if resting:
-            new = dict(S.cancel(coin, rec, self._ms()), gid=seq.get("gid"), over=said)
-            written = dict(new, sent=False, until=self._ms() + LIFE_MS)
-            if not own.put(written, was=seq, opened=(coin, rec)):
-                return 409, {"say": ONE_AT_A_TIME}, []
-            self._released(seq, written)
-            self._tl.written = written
-            return 200, {"next": True}, []
-        if not own.put(None, was=seq, say=said, opened=(coin, rec)):
-            return 409, {"say": ONE_AT_A_TIME}, []
-        self._released(seq, None)
-        return 200, {"done": True, "say": said}, []
+    @staticmethod
+    def _recovered(seq: dict, f: dict, why, new, say) -> tuple:
+        """AN ENTRY DECIDED OFF ITS HAPPY PATH — refused for any reason (`why`), its answer lost, posted by its page
+        despite a refusal —: THE ONE RULE (`sequences.recover`; the framing's « Règle de remise en ordre d'une entrée »)
+        over what `after` decided — re-read against its plan, its own position by its order (`_attribute`) or its limit
+        resting. Nothing refused and placed as planned: `after`'s answer stands."""
+        if not why and not (new is None and say in S.PLACED):
+            return new, say
+        listed = {o.get("cloid") for o in f["listed"].values()}
+        got = S.recover(seq, f, why, own=bool(f.get("ours")) or seq["cloids"].get("entry") in listed)
+        return got or (new, say)
 
     def _unsure(self, seq: dict) -> bool:
         """AN EXIT'S STEP SENT WHOSE OUTCOME NO RELAY OF THIS PROCESS WILL READ: its relay answered unknown, or refused to
@@ -2357,7 +2350,7 @@ class Trading:
         if not why and (not all((listed.get(seq["cloids"][k]) or {}).get("pos") for k in S.guard(seq))
                         or f["leverage"] != (int(seq["leverage"]), False)):
             why = S.NOT_PLACED
-        elif not why and not all(self._as_planned(listed.get(seq["cloids"][k]), seq, k) for k in S.guard(seq)):
+        elif not why and not all(S.as_planned(listed.get(seq["cloids"][k]), seq, k) for k in S.guard(seq)):
             #: EACH PROTECTION THE PLANNED ONE, NOT ONLY ITS CLOID (Codex adversarial review of c726a7ce: the stop moved
             #: under its cloid by another client between the protections' step and the entry's — bought at 10.2, the
             #: risk confirmed 0.3, the stop at 9.5: 0.7): its trigger the one confirmed, on the side that closes the
@@ -2371,16 +2364,6 @@ class Trading:
             new, say = S.undo(seq, f, why)
             return why, (new, say or why, f)
         return "", None
-
-    @staticmethod
-    def _as_planned(o: "dict | None", seq: dict, k: str) -> bool:
-        """THE PROTECTION `k` (« stop », « target ») LISTED AS ITS ENTRY PLANNED IT: the position's, of its kind, closing
-        the side entered, at the trigger confirmed, of size 0 (the whole position)."""
-        try:
-            return bool(o) and bool(o.get("pos")) and bool(o.get("sl") if k == "stop" else o.get("tp")) \
-                and o.get("b") is (not seq["long"]) and D(str(o["px"])) == D(str(seq[k])) and not D(str(o["sz"]))
-        except (KeyError, TypeError, ArithmeticError, ValueError):
-            return False
 
     def _relay_step(self, p, sig, account, own, key, mine) -> tuple:
         """A STEP RELAYED: in flight since its signer fetched it (`_serve_step`: its checks passed then, the sequence
@@ -2465,6 +2448,9 @@ class Trading:
                 f["listed"] = self._stops(account, p["coin"], [sent["cloids"][k] for k in S.guard(sent)])
             self._attribute(account, sent, got, f)
             new, say = S.after(sent, got, f)                # its lazy reads (the leverage) the read-back's too
+            if got is None and sent["kind"] == "entry" and p["step"] == S.ENTRY:
+                #: ITS ANSWER LOST, LANDED (`_landed`): decided off its happy path — the one rule (`_recovered`)
+                new, say = self._recovered(sent, f, None, new, say)
         self._keep_read_back(account, p["coin"])
         return self._then(key, account, mine, self._put(own, new, sent, say, f), f, own)
 
