@@ -323,7 +323,8 @@ de démarrage (`scripts/session_rules.py`) injecte cette section, son texte mêm
 résumé.*
 
 - **Comparer avant un travail important** : le résultat utile, le temps total jusqu'à la livraison, le coût, la
-  complexité ajoutée et les garanties conservées. Privilégier la réutilisation et la correction la plus simple qui
+  complexité ajoutée et les garanties conservées. Pour une architecture ou une tenue en charge : d'abord ce que font les produits de
+  référence à grande échelle et l'enveloppe d'usage visée (« Recherche avant toute proposition »). Privilégier la réutilisation et la correction la plus simple qui
   résout réellement le problème.
 - **Vérifier vite l'hypothèse** qui pourrait invalider un gros chantier, avant de le construire — sans faire de cette
   vérification un nouveau chantier.
@@ -382,7 +383,7 @@ réponse ou à chaque commit : chaque livraison prend les contrôles qui s'appli
 
 | étape | contrôles | outil, et comment il se déclenche |
 |---|---|---|
-| **Recherche avant toute proposition** (avant d'offrir des options à Vincent, de lui demander de trancher, ou de fixer une règle, un libellé, un seuil, un comportement) | ce que font les produits de référence (plateformes et apps de trading, outils d'analyse), ce que définissent les sources primaires et les praticiens, ce que l'utilisateur se demande réellement ; **trancher d'après cette étude** et présenter une recommandation sourcée, jamais une liste d'options nues | agent de recherche (outil Agent, recherche web ; skill `anthropic-skills:deep-research` pour une étude large), appelé par Claude **avant** la question ; notes et sources jointes au dossier du chantier (`openinterests-reviews/<chantier>/`) |
+| **Recherche avant toute proposition** (avant d'offrir des options à Vincent, de lui demander de trancher, ou de fixer une règle, un libellé, un seuil, un comportement — **et avant tout choix d'architecture ou de tenue en charge**) | ce que font les produits de référence (plateformes et apps de trading, outils d'analyse), ce que définissent les sources primaires et les praticiens, ce que l'utilisateur se demande réellement ; **trancher d'après cette étude** et présenter une recommandation sourcée, jamais une liste d'options nues | agent de recherche (outil Agent, recherche web ; skill `anthropic-skills:deep-research` pour une étude large), appelé par Claude **avant** la question ; notes et sources jointes au dossier du chantier (`openinterests-reviews/<chantier>/`) |
 | **Cadrage et plan** (choix matériels) | existant compris, besoin de l'utilisateur, parcours, réutilisation, architecture, périmètre, budget, preuves | agents `feature-dev:code-explorer` et `feature-dev:code-architect` (outil Agent, appelés par Claude ; la commande guidée `/feature-dev` impose ses phases et ses questions, elle n'est pas le chemin) ; skill `revue-produit-ux` ; **revue Codex du cadrage**, en lecture seule, sur le dossier nommé : `scripts/codex_review.py framing --cwd <dépôt> --dir <dossier> --brief <fichier>` |
 | **Conception frontend** | cohérence avec les écrans validés, hiérarchie, lisibilité, alignements, téléphone et ordinateur | skill `frontend-design` dans le système visuel existant (jetons `--oi-*`, composants validés) ; son appel ne remplace jamais l'inspection du rendu : captures regardées à 400 et 1 280 px (skill `capture-ecrans`) |
 | **Construction et interactions** | vrais gestes, transitions, rafraîchissements, retours, états utiles ; un même objet garde ses chiffres, son origine et son état | « Les contrôles de parcours, systématiques » ci-dessus ; tests de comportement, voie CI `journeys` |
@@ -402,6 +403,16 @@ capital, autorisations, changement matériel de parcours) lui arrivent avec cett
 comme des options nues. Exemple d'origine : une lecture « Downtrend · 1D » soumise sans regarder comment TradingView,
 Wilder ou Elder traitent le sens et les unités de temps. Cette recherche n'est pas une revue de plus : elle précède la
 proposition, une fois par sujet.
+
+**L'architecture et la tenue en charge aussi** (décision Vincent, 2026-11-23 : « J'autorise l'extension de la règle de
+recherche à l'architecture et à la tenue en charge dans LIVRAISON. »). Avant de choisir ou d'étendre une architecture —
+qui lit quoi, où, combien de fois, pour combien d'utilisateurs —, le cadrage part de **ce que font les produits de
+référence à grande échelle** (sources citées) et de **l'enveloppe d'usage visée** (utilisateurs simultanés, gestes par
+minute), et dit combien d'utilisateurs le modèle tient. Un manque de capacité est d'abord une question d'architecture,
+avant d'être un réglage. Exemple d'origine : trois jours à répartir le budget de lectures d'une seule adresse IP entre
+les entrées, les pages et les tâches de fond, alors que les applications de trading bâties sur Hyperliquid font lire
+chaque utilisateur depuis son navigateur, partagent les données de marché par abonnement temps réel et s'appuient sur
+des fournisseurs de données sans plafond.
 
 **La note juge la solution pour l'utilisateur, jamais le document** (décision Vincent, 2026-11-14 : « Je me fous
 d'avoir la meilleure note du document. Je veux la meilleure note sur la solution pour l'utilisateur »). Toute revue, de
