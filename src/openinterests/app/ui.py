@@ -1061,19 +1061,26 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
 //: — is asked as before; when the desk names the reads of the account it lacks (`reads`), the page makes them at
 //: Hyperliquid (`info`) and asks again with them — the server never reads the account for a display. The reads the
 //: last answer used are made first the next time; any other answer handed back as it came
-(function(){var USED={},INFO=null;
-function hl(bodies){return Promise.all(bodies.map(function(b){return fetch(INFO,{method:"POST",
-  headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){if(!r.ok)throw r.status;return r.json();})
-  .then(function(a){return [b,a];});}));}
+//: HYPERLIQUID'S MINUTE IS THE BROWSER'S ADDRESS'S, NOT THE SERVER'S (Testnet session of 2026-11-23: its 429 answered
+//: to every read, the reads asked again every 2 s): A 429 HOLDS THIS PAGE'S READS 10 s — none sent meanwhile, the view
+//: refused at once —; A READ UNANSWERED IN 8 s ENDS (aborted); a first batch that fails ends the view, never a second
+(function(){var USED={},INFO=null,HOLD=0;
+window.oiReadHold=function(){return Math.max(HOLD-Date.now(),0);};
+function one(b){var ac=window.AbortController?new AbortController():null,t=ac&&setTimeout(function(){ac.abort();},8000);
+  return fetch(INFO,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b),
+    signal:ac?ac.signal:undefined}).then(function(r){if(t)clearTimeout(t);if(r.status===429)HOLD=Date.now()+10000;
+    if(!r.ok)throw r.status;return r.json();},function(e){if(t)clearTimeout(t);throw e;})
+  .then(function(a){return [b,a];});}
+function hl(bodies){if(Date.now()<HOLD)return Promise.reject(429);return Promise.all(bodies.map(one));}
 window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0;
   function ask(){return fetch(url,got.length?{method:"POST",cache:"no-store",body:JSON.stringify({reads:got}),
       headers:{"Content-Type":"application/json","X-OI-Decide":"1"}}:init).then(function(r){
     if(!r.ok||!/json/.test(r.headers.get("Content-Type")||""))return r;
     return r.clone().json().then(function(j){if(j&&j.used)USED[path]=j.used;if(!j||!j.reads)return r;
       if(++n>3)throw "reads";INFO=j.info;return hl(j.reads).then(function(x){got=got.concat(x);return ask();});});});}
-  return (USED[path]&&INFO?hl(USED[path]).then(function(x){got=x;},function(){}):Promise.resolve()).then(ask);};})();
+  return (USED[path]&&INFO?hl(USED[path]).then(function(x){got=x;}):Promise.resolve()).then(ask);};})();
 (function(){var NS=0;
-window.oiNoStop=function(){var n=++NS;window.oiOwnRead("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
+window.oiNoStop=function(){if(window.oiNoStopByView)return;var n=++NS;window.oiOwnRead("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
   .then(function(j){if(n===NS&&j&&j.coins)draw(j.coins);}).catch(function(){});};
 //: THE SAME POSITIONS AS A SIGNED ASSET'S VIEW READ THEM (`Desk.shown_view`), drawn at once — an older answer outnumbered
 window.oiNoStopDraw=function(coins){++NS;draw(coins);};
