@@ -134,7 +134,7 @@ FINDING = re.compile(r"^- \[(\w+)\] .+? \(([^()\s:]+):(\d+)(?:-(\d+))?\)\s*$", r
 NEAR = 60
 
 
-def history(a) -> "tuple[str, bool]":
+def history(a, include: bool = False) -> "tuple[str, bool]":
     """THE PASSES ALREADY IN THE REVIEW FOLDER, SAID AT THE MOMENT A PASS'S RESULT IS DECIDED ON (Vincent, 2026-11-23:
     the rule « at the second finding on one mechanism, redesign » lived in memory, read at a session's start; seven
     passes later it had been applied twice, late): `(the line said, whether to return to the framing)` — the third pass,
@@ -148,11 +148,14 @@ def history(a) -> "tuple[str, bool]":
     since = Path(a.framing).stat().st_mtime if a.framing and Path(a.framing).is_file() else 0
     every = []
     for f in sorted(folder.glob("*.md"), key=lambda x: x.stat().st_mtime):
-        text = f.read_text(errors="replace") if f.name != me and ("adversarial" in f.name or "review" in f.name) else ""
+        text = f.read_text(errors="replace") if (f.name != me or include) and (
+            "adversarial" in f.name or "review" in f.name) else ""
         if text and "CODEX REVIEW: FAILED" not in text:
             every.append((f.stat().st_mtime > since,
                           [(m.group(2), int(m.group(3)), int(m.group(4) or m.group(3))) for m in FINDING.finditer(text)]))
     passes = [found for new, found in every if new]
+    if include and passes:
+        passes = passes[:-1]                            # this pass: counted as « pass N », its findings in the places
     if not every:
         return "", False
     places = [(path, lo, hi, i + 1) for i, (_, found) in enumerate(every) for path, lo, hi in found]
@@ -235,9 +238,13 @@ def main(argv=None) -> int:
         verdict = f"CODEX REVIEW: FAILED ({WHY[f.code]}) — not a review"
     text = (f"tool: Codex ({PLUGIN}, its runtime), mode: {a.mode}, folder: {Path(a.cwd).resolve()}, head: {head}"
             + (f", base: {a.base}" if a.base else "") + (f", reviewed: {a.dir}" if a.dir else "")
-            + f", {int(time.time() - t0)} s\n\n{out}\n\n{verdict}\n" + (f"\n{said}\n" if said else ""))
+            + f", {int(time.time() - t0)} s\n\n{out}\n\n{verdict}\n")
     if a.out:
         Path(a.out).write_text(text)
+        #: THE HISTORY AGAIN, THIS PASS COUNTED (reviews 65-seance-23, a2eaeca9: the decision is taken on this pass's
+        #: findings, which the line said before the review could not hold)
+        said, _back = history(a, include=True)
+    text += f"\n{said}\n" if said else ""
     sys.stdout.write(text)
     return code
 

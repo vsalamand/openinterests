@@ -218,3 +218,18 @@ def test_a_finding_again_near_an_earlier_one_is_said_even_after_the_framing_was_
               "--out", str(d / "codex-adversarial-h6.md")) == cr.DONE
     out = capsys.readouterr().out
     assert "found again near" in out and "RETURN TO THE FRAMING" in out
+
+
+def test_the_history_said_after_the_review_counts_the_pass_just_obtained(fake, capsys, tmp_path, monkeypatch):
+    """Reviews 65-seance-23, a2eaeca9: the history was said before the review only, without the findings the decision
+    is taken on; relay.py:1726 fell beside :1774 and nothing said it. After the review, the line counts this pass too."""
+    import os
+    go, repo, _ = fake
+    d = _folder(tmp_path, [("relay.py", "1774-1775")])
+    os.utime(next(d.glob("*.md")), (1000, 1000))
+    result = PASS.format(head="h9", title="Close absorbed", file="relay.py", lines="1726-1727").split("\n\n", 1)[1]
+    monkeypatch.setattr(cr, "review", lambda a: (result, "h9"))
+    assert go({}, "adversarial", "--cwd", str(repo), "--base", "main", "--out", str(d / "codex-adversarial-h9.md")) \
+        == cr.DONE
+    after = capsys.readouterr().out.split("CODEX REVIEW: OK", 1)[1]
+    assert "found again near" in after and "relay.py:1726" in after and "RETURN TO THE FRAMING" in after
