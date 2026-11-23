@@ -6121,8 +6121,9 @@ ORDER_PATH_MUTATIONS = [
      "new": '    if False:\n        #: A PREPARED LIMIT'},
     {"property": "M3-envoi", "file": 'src/openinterests/orders/quotes.py',
      "what": 'a resting limit is refused at the send when the book is past it',
-     "old": '    if q.get("tif"):\n        pass',
-     "new": '    if False:\n        pass'},
+     #: RE-ANCHORED (framing 66, rev. 3): the book's bound now `quotes.past_limit`, its prepared case its early False
+     "old": '    if q.get("tif"):\n        return False',
+     "new": '    if False:\n        return False'},
     {"property": "M3-envoi", "file": 'src/openinterests/orders/quotes.py',
      "what": 'a prepared limit is resized under its sealed size',
      "old": '    why = (_not_sealed(size, sealed_qty) if prepared\n           else _above_sealed(size, sealed_qty, capital=sizing.allocated(plan) is not None))',
