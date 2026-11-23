@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "af99a7a9c685c8ad7d9f8f31d17218b537b0fc98c7d18d86cd61557a0bca8570",
-  "asset-empty": "af99a7a9c685c8ad7d9f8f31d17218b537b0fc98c7d18d86cd61557a0bca8570",
-  "asset-history": "6f684aa53d6cff6485e93a85014417d798dd2027c09d2abee85a8024a871fe76",
-  "asset-order-on-the-book": "ed89ddcfa5683801a0bd15d459cc484ca54c996be3213c7b6f14cb5a15328c8c",
-  "asset-position": "30d14ca467acac663cd1b62cd876e9a213ee0c0d83352a7fdf7861f48a146d10",
-  "asset-prepared": "af99a7a9c685c8ad7d9f8f31d17218b537b0fc98c7d18d86cd61557a0bca8570"
+  "asset-confirm": "a0269c81a998bd113909aaaa44dc41c16472f4cf0c1edded19bf1208cbbe9a10",
+  "asset-empty": "a0269c81a998bd113909aaaa44dc41c16472f4cf0c1edded19bf1208cbbe9a10",
+  "asset-history": "d69f7852e948393c1b6a3e5baee5b875525d02fdc11cbc1b54a706c07ea3034f",
+  "asset-order-on-the-book": "eb633fe95fc411543c90c489b8ea8229b42caa91d794508adadb098cf94a62a9",
+  "asset-position": "21effaf7263db5630e75d4aa8b187ab5fc5a042f1dca99721f63897df9a13adc",
+  "asset-prepared": "a0269c81a998bd113909aaaa44dc41c16472f4cf0c1edded19bf1208cbbe9a10"
  },
  "validated": {
   "by": "Vincent",
@@ -634,6 +634,22 @@
   ],
   "from": "fix/no-mainnet-label, page Séance du 23 novembre (claude.ai/artifact/V3huaCfkW5tzwCwntjjGPc), reviews 63-sans-mainnet",
   "head": "759afcae",
+  "status": "validated by Vincent, 2026-11-23"
+ },
+ "pr-1499-asset-page-script": {
+  "at": "2026-11-23",
+  "by": "Vincent",
+  "words": "« Je valide la page d’un actif sans changement visible dans les états de référence, PR #1499 sur 0d48e9cc. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1499, page Livraison du 23 novembre (claude.ai/artifact/51k6ZftYjHwrBLY8mN2VFK), reviews 65-seance-23/page",
+  "head": "0d48e9cc",
   "status": "validated by Vincent, 2026-11-23"
  }
 }
