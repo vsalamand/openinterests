@@ -90,7 +90,10 @@ def test_a_change_is_one_preparation_then_its_relays_each_answering_the_next_ste
     placed(s)
     s.reads_.clear()
     status, x = _prepare(s, "modify", key="stop", price="9.9")
-    assert status == 200 and x["id"] and sorted(s.reads_) == sorted([*FACTS, *PAUSE])
+    #: ITS FACTS, THE PAUSE AND THE FREE MARGIN ITS NEW SIZE NEEDS (the account's mode and spot balance beside its state,
+    #: read once: `Trading.free`), judged before anything is cancelled
+    assert status == 200 and x["id"] and sorted(s.reads_) == sorted([*FACTS, *PAUSE, "userAbstraction",
+                                                                       "spotClearinghouseState"])
     relays = []
     while not x.get("done"):
         s.reads_.clear()
