@@ -684,3 +684,44 @@ def load(root) -> dict:
         return json.loads((Path(root) / FILE).read_text())
     except (OSError, ValueError):
         return {}
+
+
+def freshness(doc: dict, *, now_ms: int, listed=None) -> dict:
+    """MARKETS' FRESHNESS, READ ONLY FROM WHAT THE PASS WROTE (`FILE`; framing 67, compromise 1: the background's one
+    ceiling slows the pass — on Testnet to 72 a minute while a signed asset page is open): the pass it is from (`t_ms`,
+    `complete`), the markets listed (`listed`, else the pass's universe), those with data (valued, `at`), those fresh
+    (FRESH_MS), and the age of the newest and the oldest market's data, in seconds — None before any pass."""
+    at = {c: int(t) for c, t in (doc.get("at") or {}).items() if isinstance(t, (int, float))}
+    names = set(listed) if listed is not None else None
+    universe = len(names) if names is not None else int(doc.get("universe") or 0)
+    held = [c for c in at if names is None or c in names]
+    ages = sorted(now_ms - at[c] for c in held)
+    return {"pass_ms": doc.get("t_ms"), "complete": bool(doc.get("complete")), "listed": universe,
+            "with_data": len(held), "coverage": round(len(held) / universe, 4) if universe else None,
+            "fresh": sum(1 for a in ages if a <= FRESH_MS), "pending": len(doc.get("pending") or []),
+            "late": len(doc.get("late") or []), "newest_s": ages[0] // 1000 if ages else None,
+            "oldest_s": ages[-1] // 1000 if ages else None}
+
+
+#: THE LAG'S TREND ACROSS PASSES: a change of the oldest market's age smaller than this, pass to pass, is stable
+TREND_TOLERANCE_S = 300
+
+
+def lag_trend(samples: list) -> str:
+    """WHETHER MARKETS' LAG IS STABLE OR GROWING ACROSS SUCCESSIVE PASSES, from samples of `freshness` taken over time:
+    for each pass seen (`pass_ms`), the smallest age of its oldest market — what that pass caught up to —; « growing »
+    when it grows by more than TREND_TOLERANCE_S from each pass to the next, « shrinking » when it falls so, « stable »
+    otherwise; « one pass seen » before two."""
+    best: dict = {}
+    for x in samples:
+        if x.get("pass_ms") is not None and x.get("oldest_s") is not None:
+            best[x["pass_ms"]] = min(best.get(x["pass_ms"], x["oldest_s"]), x["oldest_s"])
+    lags = [best[k] for k in sorted(best)]
+    if len(lags) < 2:
+        return "one pass seen"
+    steps = [b - a for a, b in zip(lags, lags[1:])]
+    if all(d > TREND_TOLERANCE_S for d in steps):
+        return "growing"
+    if all(d < -TREND_TOLERANCE_S for d in steps):
+        return "shrinking"
+    return "stable"
