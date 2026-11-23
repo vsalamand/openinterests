@@ -1183,17 +1183,27 @@ class Trading:
             #: placed again at the new figures, an entry's sequence under the same press and reservation; filled in
             #: part meanwhile, never placed again (its rest cancelled as « Cancel » does, the position's protections
             #: kept); not cancelled, the old order whole
-            if say == S.CANCELLED and f is not None and not f["position"]:
+            #: NEVER ONCE ITS LIMIT FILLED, WHATEVER THE POSITION NOW (Codex adversarial review of 498e828a: filled in
+            #: part during the cancel, then stopped out — flat at its end, a stopped-out trade reopened at full size):
+            #: a fill seen at any step (`filled`), else the original order's own fill read by its cloid — unread, never
+            #: placed (UNKNOWN is never FLAT)
+            fill = "filled" if was.get("filled") else self._rest_filled(own.account, was) if say == S.CANCELLED \
+                and f is not None and not f["position"] else None
+            if say == S.CANCELLED and f is not None and not f["position"] and fill == "none":
                 seq = dict(S.entry(dict(was["then"], coin=was["coin"]), self._ms()), gid=was.get("gid"), replaces=True,
-                           **({"rsv": was["rsv"]} if was.get("rsv") else {}))
+                           **{k: was[k] for k in ("rsv", "lease") if was.get(k)})
                 opened, say = (was["coin"], None), None
+            elif say == S.CANCELLED and fill == "unread":
+                say = f"{NOT_AGAIN} · Not placed"
             elif say == S.NOT_CANCELLED:
                 say = S.MOVED["order"][1]
             else:
-                say = f"{NOT_AGAIN} · " + ("Filled in part" if say == S.CANCELLED and f is not None else say or "Not placed")
+                say = f"{NOT_AGAIN} · " + ("Filled in part" if say == S.CANCELLED else say or "Not placed")
         elif seq is None and was.get("replaces"):
             #: ITS PLACEMENT ENDED: « Order updated » once placed — else nothing of the change rests, said with why
             say = (S.MOVED["order"][0] + (f" · {say}" if say else "")) if say in S.PLACED else f"{NOT_AGAIN} · {say}"
+        if seq is not None and seq.get("then") and f is not None and f["position"]:
+            seq = dict(seq, filled=True)                # « Modify order »'s limit filled: never placed again
         written = seq and dict(seq, sent=False, until=self._ms() + LIFE_MS)
         if not own.put(written, was=was, say=say, opened=opened):
             return 409, {"say": ONE_AT_A_TIME}, []
@@ -1469,6 +1479,9 @@ class Trading:
             seq = dict(S.entry(dict(plan, coin=coin), now), **({"rsv": rsv} if rsv else {}))
         seq = dict(seq, gid=gid)
         if rsv and seq.get("rsv") == rsv:
+            #: ITS LEASE'S BOUND, THE PRESS'S, CARRIED ACROSS « Modify order »'s handoff (Codex adversarial review of
+            #: 498e828a: the placement's own instant restarted it)
+            seq = dict(seq, lease=now + LEASE_MS)
             #: RULE 2: THE REST OF IT PRICED ON WHAT ITS PRESS JUST READ — one top-up, never waited for; no room, `Busy`
             #: before anything is begun
             #: « MODIFY ORDER »'S PLACEMENT: AN ENTRY'S CHECKS WITHOUT THE DESK'S (no ticket, no free margin read)
@@ -1952,9 +1965,21 @@ class Trading:
             return True                                 # « Modify order »'s cancel: its placement to come
         return seq["kind"] == "entry" and seq["step"] != S.UNPROTECT
 
+    def _rest_filled(self, account: str, was: dict) -> str:
+        """« MODIFY ORDER »'S ORIGINAL LIMIT, ITS OWN FILL READ BY ITS CLOID (`orderStatus`, 2) once its cancel ended:
+        "none" — read, nothing of it filled —, "filled", or "unread"."""
+        try:
+            got = self._info({"type": "orderStatus", "user": account, "oid": was["cloids"]["rest"]}, urgent=True)
+            o = got["order"]
+            whole, left = D(str(o["order"]["origSz"])), D(str(o["order"]["sz"]))
+            return "filled" if o.get("status") == "filled" or whole != left else "none"
+        except (OSError, KeyError, TypeError, ArithmeticError, ValueError):
+            return "unread"
+
     def _renew(self, seq: dict) -> None:
         """ITS RESERVATION KEPT 60 s MORE (`LEASE_MS`): a sequence that still draws from it, within its lease."""
-        if seq.get("rsv") and self._reserving(seq) and self._ms() - int(seq.get("at") or 0) <= LEASE_MS:
+        if seq.get("rsv") and self._reserving(seq) and self._ms() <= int(seq.get("lease") or
+                                                                          int(seq.get("at") or 0) + LEASE_MS):
             self.budget.renew(seq["rsv"])
 
     def _released(self, was: "dict | None", new: "dict | None") -> None:
@@ -1978,6 +2003,8 @@ class Trading:
         if new["step"] == S.CLOSE and not S.remains(new, f):
             return self._put(own, None, seq, S.POSITION_CHANGED, f)
         made, new = S.action(new, f, expires_after=now + LIFE_MS)
+        if new.get("then") and f["position"]:
+            new = dict(new, filled=True)                # « Modify order »'s limit filled: never placed again
         self._step_named(new["step"], _kind(new))
         ident = secrets.token_hex(16)
         if not own.put(dict(new, until=made.expires_after, sent=False, prep=ident), was=seq):

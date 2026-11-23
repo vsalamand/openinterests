@@ -1287,3 +1287,28 @@ def test_a_target_only_change_of_a_limit_is_a_protection_at_its_press(s):
     assert play(s, "modify", key="target", price="12.5", gid="d" * 32) == (200, {"done": True, "say": "Order updated"})
 
 
+
+
+def test_a_lease_is_bounded_by_its_press_across_the_cancel_to_placement_handoff(s):
+    """CODEX ADVERSARIAL REVIEW OF 498e828a (medium): the placement begun after a slow cancel took the current time as its
+    own, and the lease bound restarted — renewed past the original press's bound. The bound is the press's, carried
+    across the handoff: the cancel asked again for 150 s, then the placement asked again and again — its reservation
+    never renewed past LEASE_MS after the press; gone from the minute 60 s after."""
+    from tests.test_orders_manage import go
+    _resting_limit(s)
+    gid = "d" * 32
+    body = {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1", "gid": gid}
+    status, x = call(s, RL.PREPARE_PATH, body)[:2]
+    rid, t0 = own(s).sequence()["rsv"], s.clock_.t
+    while s.clock_.t - t0 < 150:                                # its cancel's first step asked again, never given
+        s.clock_.t += 20
+        x = call(s, RL.PREPARE_PATH, body)[1]
+    s.pending_ = {gid: x}
+    for _ in range(2):
+        assert go(s, "modify", key="entry", price="10.1", gid=gid)[1].get("id")
+    assert own(s).sequence().get("replaces")
+    s.pending_ = {}
+    while s.clock_.t - t0 < RL.LEASE_MS / 1000 + 61:
+        s.clock_.t += 20
+        call(s, RL.PREPARE_PATH, body)
+    assert not [r for r in _reservations(s) if r[3] == rid]

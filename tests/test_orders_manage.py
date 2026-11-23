@@ -344,3 +344,31 @@ def test_cancel_never_takes_over_a_step_in_flight(s):
     assert own(s).sequence().get("then")                    # the change's cancel, untouched
     status, r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[:2]
     assert status == 200 and kinds(s) == ["cancel"], r                 # the change's first step: its limit's rest
+
+
+@pytest.mark.parametrize("when", ("seen by a read-back", "before any read-back"))
+def test_a_limit_filled_then_stopped_out_during_its_cancel_is_never_placed_again(s, when):
+    """CODEX ADVERSARIAL REVIEW OF 498e828a (high): the limit filled in part during the change's cancel, then its stop
+    executed — the account flat again when the cancel ends: never placed again (a stopped-out trade reopened at full
+    size). Filled once, at any step — seen by a read-back, or only by the original order's own fill read by its cloid
+    before any placement — « Cancelled — not placed again · Filled in part », nothing of the change resting."""
+    placed(s)
+    gid = "d" * 32
+    status, x, _ = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "stop", "price": "9.9",
+                                              "gid": gid})
+    assert status == 200 and x.get("id"), x
+    s.hl_.fill_rest(D("0.4"))
+
+    def stopped_out():
+        s.hl_._fill(-s.hl_.position, reduce=True)             # its stop executed: flat, the position's TP/SL gone
+    if when == "before any read-back":
+        stopped_out()
+    s.pending_ = {gid: x}
+    status, r = go(s, "modify", key="stop", price="9.9", gid=gid)
+    if when == "seen by a read-back":
+        assert s.hl_.position and own(s).sequence().get("then")
+        stopped_out()
+    status, r = play(s, "modify", key="stop", price="9.9", gid=gid)
+    assert (status, r["say"]) == (200, NOT_AGAIN + "Filled in part"), r
+    assert s.hl_.position == 0 and "orig" not in str(s.hl_.resting) and own(s).sequence() is None
+    assert not [p for p in s.hl_.sent if p["action"]["type"] == "order" and p["action"].get("grouping") == "normalTpsl"]
