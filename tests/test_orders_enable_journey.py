@@ -27,6 +27,7 @@ from openinterests.orders import signer as SG
 from openinterests.orders import state as ST
 from tests.account_signin_table import TableSignIn
 from tests.fake_wallet import FAKE_WALLET_JS
+from tests.inplace_harness import Held
 from tests.test_asset_page import browser  # noqa: F401
 from tests.test_orders_relay import Hyperliquid
 from tests.test_wallet_window import REPO, _connect, _free, _me, _serve_local, _signed_in
@@ -156,10 +157,11 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
 
 
 #: EVERY MOMENT THE SESSION'S MASK IS ON (`wallet.py`, `html.oi-closed`: the whole page hidden), seen as it is set — a
-#: MutationObserver on <html>'s class, so a mask lifted before the next frame is seen too
-MASKS = """(() => { window.__mask = []; const H = document.documentElement;
-  new MutationObserver(() => { if (H.classList.contains('oi-closed')) window.__mask.push(performance.now() | 0); })
-    .observe(H, {attributes: true, attributeFilter: ['class']}); })()"""
+#: MutationObserver on <html>'s class and its value before each change, so a mask lifted before the next frame — or in
+#: the same task (Codex adversarial review of 53ab50da) — is seen too
+MASKS = """(() => { window.__mask = []; const H = document.documentElement, on = v => / oi-closed /.test(' ' + (v || '') + ' ');
+  new MutationObserver(ms => ms.forEach(m => { if (on(m.oldValue) || on(H.className)) window.__mask.push(performance.now() | 0); }))
+    .observe(H, {attributes: true, attributeFilter: ['class'], attributeOldValue: true}); })()"""
 
 
 def test_enable_trading_reads_the_page_again_without_ever_masking_it(stack, browser):
@@ -217,12 +219,14 @@ def test_a_page_restored_from_the_browser_s_cache_is_still_masked_until_its_sess
                "e => window.__shown.push([e.persisted, e.isTrusted]))")
     p.evaluate("location.href = '/markets/'")
     p.wait_for_url("**/markets/")
-    asked = []
-    p.on("request", lambda r: asked.append(r.url) if "/api/account/me" in r.url else None)
+    asked = Held(p, "**/api/account/me", count=1)               # its session's answer held: the page masked meanwhile
     p.go_back(wait_until="commit")
     p.wait_for_function("() => window.__shown && window.__shown.length > 0", timeout=10000)
     assert p.evaluate("window.__shown") == [[True, True]]                 # restored from the cache, by the browser
-    assert p.evaluate("window.__mask") != [] and asked                    # masked, its session asked
+    asked.wait(p)
+    p.wait_for_timeout(300)
+    assert p.evaluate("getComputedStyle(document.querySelector('.page')).visibility") == "hidden"
+    asked.release(0)
     p.wait_for_function("() => !document.documentElement.classList.contains('oi-closed')", timeout=10000)
     assert p.inner_text(PRESS) == "Enable trading"
 
