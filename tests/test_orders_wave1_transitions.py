@@ -28,7 +28,7 @@ import pytest
 from openinterests.orders import budget as B, relay as RL, sequences as SQ
 from tests.test_orders_manage import (NOT_AGAIN, _handed_over, _stop_moved_elsewhere, go, placed, play,  # noqa: F401
                                       resting, s)
-from tests.test_orders_relay import call, fetch, sign, t  # noqa: F401 — the fixture
+from tests.test_orders_relay import A, call, fetch, sign, t  # noqa: F401 — the fixture
 from tests.test_orders_sequences import Desk, own
 
 OLD = ("10.2", "1.5", "10", "1.5")                          # the limit placed: price, size, its stop, its Target's size
@@ -323,3 +323,47 @@ def test_row3_an_entry_whose_answer_was_lost_on_a_moved_stop_is_cancelled_its_re
     assert (status, r) == (200, {"done": True, "say": SQ.STOP_CHANGED}), r
     assert _first_cancel_is_the_entry_s_rest(s) and s.hl_.resting == {} and own(s).opened("AVAX") is None
     assert seen == [], seen
+
+
+def _refused_posted_resting(s, gid="d" * 32):
+    """A limit refused at its relay (the desk's checks), posted by its page all the same — resting, the account flat —,
+    decided past its expiry: its cleanup begun (the one rule), its first step (the limit's rest) prepared, unsent."""
+    from tests.test_orders_limit import LimitDesk
+    from tests.test_orders_sequences import step
+    s.desk = LimitDesk()
+    step(s, "enter", gid=gid), step(s, "enter", gid=gid)
+    x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid})[1]
+    assert x["step"] == SQ.ENTRY
+    given = fetch(s, x["id"])[1]
+    s.desk.why = "Refused at its relay"
+    s.hl_._apply(given["action"])                           # the page posts it all the same
+    call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})
+    s.clock_.t += 27
+    status, x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid})[:2]
+    assert status == 200 and x.get("step") == SQ.UNPROTECT, x
+    return x
+
+
+@pytest.mark.parametrize("after", ("held", "flat again"))
+def test_rule5_a_fill_during_the_cleanup_is_attributed_and_recorded(s, after):
+    """CODEX ADVERSARIAL REVIEW OF a2eaeca9 (high; the framing's rule 5): the refused limit resting while the account was
+    flat at its first re-read, then filled 0.5 before its cancel — the cleanup's re-reads kept its stop (it covers the
+    position) but never attributed the fill: 0.5 held, unrecorded. Read and attributed after its rest's removal is
+    confirmed, before the cleanup ends: recorded with the stop resting (« flat again »: recorded all the same, for the
+    Journal); the refusal's reason said."""
+    from tests.test_orders_sequences import run
+    gid = "d" * 32
+    _refused_posted_resting(s, gid)
+    lim = next(v for v in s.hl_.resting.values() if "orig" in v)
+    s.hl_.fill_rest(D("0.5"))                               # filled in part before its cancel
+    s.hl_.fills[-1]["cloid"] = lim["c"]                      # its fill named by its order, as Hyperliquid names it
+    if after == "flat again":
+        s.hl_.position = D(0)
+    status, r = run(s, "enter", gid=gid, quote="q1")
+    assert (status, r) == (200, {"done": True, "say": "Refused at its relay"}), r
+    assert not [v for v in s.hl_.resting.values() if "orig" in v]
+    rec = own(s).opened("AVAX")
+    assert rec is not None and rec["stop"] == "10", rec
+    from openinterests.orders import state as ST
+    entries, _live = ST.State(s.root, A, "testnet").journaled()
+    assert any(k.startswith("AVAX@") for k in entries)

@@ -1163,8 +1163,17 @@ class Trading:
         page. Live, the page has the life of an action to ask its next step (`live`); an entry ended placed keeps what it
         opened (`state.opened`); a close ended « Closed » forgets it; a change, read in `f`, keeps what Hyperliquid now
         holds (`sequences.kept`)."""
-        opened = None
-        if seq is None and was.get("keep"):
+        opened, keep = None, bool(was.get("keep"))
+        if seq is None and was["kind"] == "entry" and was["step"] == S.UNPROTECT and was.get("gtc") and not keep \
+                and was.get("flat") and f is not None and was["cloids"].get("entry") in (was.get("placed") or ()):
+            #: A FILL DURING THE CLEANUP (the framing's rule 5; Codex adversarial review of a2eaeca9: the limit filled in
+            #: part before its cancel, its stop kept over the position, the fill never attributed — held, unrecorded):
+            #: its rest's removal confirmed, the cleanup ending — its own fill read by its cloid and kept as rule 4 says,
+            #: recorded with the stop resting, even flat again (the Journal)
+            #: — ITS OWN: flat when the cleanup began, its order filled, and the position held now its fill's (`_continuous`)
+            keep = self._rest_filled(own.account, was, was["cloids"]["entry"]) == "filled" and (
+                not f["position"] or self._continuous(own.account, dict(was, step=S.ENTRY), f))
+        if seq is None and keep:
             #: WHAT FILLED AS ITS OWN, KEPT WHEN ITS ENTRY WAS DECIDED OFF ITS HAPPY PATH (`sequences.recover`, rule 4):
             #: recorded with the stop actually resting, its reason said
             opened = (was["coin"], dict(opened_record(was), **({"stop": was["keep_stop"]} if was.get("keep_stop") else {})))
@@ -1983,11 +1992,13 @@ class Trading:
             return True                                 # « Modify order »'s cancel: its placement to come
         return seq["kind"] == "entry" and seq["step"] != S.UNPROTECT
 
-    def _rest_filled(self, account: str, was: dict) -> str:
-        """« MODIFY ORDER »'S ORIGINAL LIMIT, ITS OWN FILL READ BY ITS CLOID (`orderStatus`, 2) once its cancel ended:
-        "none" — read, nothing of it filled —, "filled", or "unread"."""
+    def _rest_filled(self, account: str, was: dict, cloid: "str | None" = None) -> str:
+        """A LIMIT'S OWN FILL READ BY ITS CLOID (`orderStatus`, 2) once its cancel ended — « Modify order »'s original
+        limit (`cloids.rest`), or an entry's own (`cloid`): "none" — read, nothing of it filled —, "filled", or
+        "unread"."""
         try:
-            got = self._info({"type": "orderStatus", "user": account, "oid": was["cloids"]["rest"]}, urgent=True)
+            got = self._info({"type": "orderStatus", "user": account, "oid": cloid or was["cloids"]["rest"]},
+                             urgent=True)
             o = got["order"]
             whole, left = D(str(o["order"]["origSz"])), D(str(o["order"]["sz"]))
             return "filled" if o.get("status") == "filled" or whole != left else "none"

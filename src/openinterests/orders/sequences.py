@@ -292,7 +292,10 @@ def recover(seq: dict, f: dict, why: "str | None", *, own: bool = False) -> "tup
     if held:
         keep = {"keep": True, **({"keep_stop": _plain(stop["px"])} if stop is not None and stop.get("sl") else {})}
         return dict(seq, step=UNPROTECT, say=reason, placed=[c["entry"]] if rest else [], **keep), None
-    return _undo(dict(seq, placed=sorted(set(seq["placed"]) | (set(c.values()) & set(listed)))), reason)
+    #: FLAT AT THIS RE-READ (`flat`): a fill of its limit before its rest's cancel is attributed at the cleanup's end
+    #: (rule 5, `relay._put`) — never a position held now and not proven its own
+    return _undo(dict(seq, placed=sorted(set(seq["placed"]) | (set(c.values()) & set(listed))),
+                      **({"flat": True} if not f.get("position") else {})), reason)
 
 
 def ready(seq: dict, f: dict) -> tuple:
