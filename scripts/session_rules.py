@@ -85,8 +85,11 @@ DECIDE = "Décider et avancer"
 
 
 def section(root, heading: str) -> "str | None":
-    """The body of `## <heading>` in docs/LIVRAISON.md, to the next `## ` — None when there is none."""
-    doc = (Path(root) / "docs" / "LIVRAISON.md").read_text(encoding="utf-8")
+    """The body of `## <heading>` in docs/LIVRAISON.md, to the next `## ` — None when there is none. MAIN'S TEXT FIRST
+    (origin/main, as fetched by `report`): a worktree branched before the rule changed hears the rule in force, never
+    its own older copy; outside git, the file here."""
+    doc = _git(root, "show", "origin/main:docs/LIVRAISON.md") or \
+        (Path(root) / "docs" / "LIVRAISON.md").read_text(encoding="utf-8")
     parts = doc.split(f"\n## {heading}\n", 1)
     if len(parts) < 2:
         return None
