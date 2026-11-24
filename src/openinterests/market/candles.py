@@ -203,10 +203,18 @@ class SharedPacer(Pacer):
         holds every reader, a press only loses its rank."""
         try:
             got = json.loads((self.folder / "queue.json").read_text())
-            return {k: [int(v[0]), float(v[1]), float(v[2])] for k, v in got.items()
-                    if isinstance(k, str) and now - float(v[2]) < TICKET_LIFE_S and 0 < int(v[0]) <= SPEND_CAP}
-        except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError):
+        except (OSError, ValueError):
             return {}
+        #: EACH TICKET AS `ticket` WRITES ONE, ELSE NONE (Codex adversarial review of 0fa93b22: a ticket past the line or
+        #: asked « in the future » a permanent head, a target too large for a number an exception on every path): a
+        #: whole target within the line, its asks finite numbers, the first not after the last, the last not ahead of now
+        def ok(k, v):
+            return (isinstance(k, str) and isinstance(v, list) and len(v) == 3
+                    and type(v[0]) is int and 0 < v[0] <= ENTRIES_LINE
+                    and all(type(x) in (int, float) and math.isfinite(x) for x in v[1:])
+                    and v[1] <= v[2] <= now + 1 and now - v[2] < TICKET_LIFE_S)
+        return {k: [v[0], float(v[1]), float(v[2])] for k, v in got.items() if ok(k, v)} \
+            if isinstance(got, dict) else {}
 
     def _save_queue(self, queue: dict) -> None:
         tmp = self.folder / f"queue.json.{os.getpid()}.tmp"
