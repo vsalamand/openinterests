@@ -265,3 +265,27 @@ def test_two_requests_of_a_spread_entry_together_the_winner_keeps_its_reservatio
     monkeypatch.setattr(cd.SharedPacer, "draw", drawn)
     assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None}) and s.hl_.position > 0
     assert during == [(200, {"wait": 1000})] and over == []
+
+
+def test_a_retry_paused_before_the_press_s_guard_never_takes_the_live_entry_s_reservation(t, monkeypatch):  # noqa: F811
+    """Codex adversarial review of a60381d7 [high]: a retry of the same gesture read « no sequence » before it held the
+    account; meanwhile the other request began the entry. It then reused the live entry's reservation, read from it,
+    lost `own.begin` and gave it back. The sequence read again once the account is held: begun meanwhile, the retry
+    told to wait a second — nothing claimed, nothing read —, the live entry's reservation whole, then placed."""
+    from tests.test_orders_sequences import own, step
+    s = _scene(t, 0)
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    room, inner = RL.Trading._press_room, []
+
+    def paused(self, account, exact):
+        if not inner:
+            inner.append(None)
+            inner[0] = step(s, "enter", gid="c" * 32)     # the other request begins the gesture meanwhile
+        return room(self, account, exact)
+    monkeypatch.setattr(RL.Trading, "_press_room", paused)
+    outer = step(s, "enter", gid="c" * 32)
+    assert inner[0][0] == 200 and own(s).sequence() is not None, inner
+    assert outer == (200, {"wait": 1000}), outer
+    held = s.budget.held(own(s).sequence()["rsv"])
+    assert held > 0
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None}) and s.hl_.position > 0
