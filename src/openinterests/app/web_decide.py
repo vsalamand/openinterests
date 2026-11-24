@@ -588,8 +588,8 @@ class Desk:
     signin = None
     #: SIGNED TRADING (trading plan, lot L1), built by `serve` in « session » mode with OI_TRADING; none otherwise
     trading = None
-    #: THE SIGN-IN'S LIMITS PER CLIENT (`openinterests.account.limits`), built by `serve`
-    limits = None
+    #: THE SIGN-IN'S LIMITS PER CLIENT (`openinterests.account.limits`), built by `serve`; and the asset page's renders
+    limits = renders = None
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
@@ -4317,6 +4317,14 @@ def _handler(desk: Desk):
                 if key is None:
                     return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
                 kept = None if profiling else _kept_page(desk, key)
+                if kept is None and not from_machine(self.client_address[0], self.headers):
+                    #: A RENDER ASKED, COUNTED PER ADDRESS (`limits.RENDERS`), before any place in the line: past its
+                    #: share, « Busy » as the line answers — the kept bytes never count, this machine's requests neither
+                    from openinterests.account import limits
+                    try:
+                        desk.renders.take(limits.client_of(self.client_address[0], self.headers))
+                    except limits.Limited:
+                        return self._html(503, BUSY_PAGE)
                 if kept is None:
                     try:
                         status, kept = self._render_page(q, key, profiling)
@@ -4710,6 +4718,9 @@ def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
     if desk.limits is None:
         from openinterests.account import limits
         desk.limits = limits.SignInLimits()
+    if desk.renders is None:
+        from openinterests.account import limits
+        desk.renders = limits.renders()
     if request.mode() == request.SESSION and desk.trading is None:
         from openinterests.orders import relay, signer
         net = relay.network()                                      # OI_TRADING: unset, none; anything but testnet, no start

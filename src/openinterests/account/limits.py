@@ -65,6 +65,12 @@ LIVE = 200
 UNUSED_S = 86400
 #: THE CLIENTS EACH TABLE REMEMBERS
 CLIENTS = 4096
+#: THE ASSET PAGE'S RENDERS ONE ADDRESS MAY ASK (`renders`, `app.web_decide`; on top of one render at a time, #1523: one
+#: address streaming distinct pages took 109 of 169 renders at one page a second): a page that misses the kept bytes
+#: counts, RENDERS in a row then one every RENDERS_WINDOW_S / RENDERS = 10 s — a person opens a few asset pages a minute,
+#: and a page someone opened within 5 s is kept for all. The machine renders at most about 20 a minute (one at a time,
+#: a duty ceiling of a quarter): one address keeps at most some 6 of them, the others the rest
+RENDERS, RENDERS_WINDOW_S = 10, 100
 #: THE WORDS OF A REFUSAL, `orders.budget.Busy`'s
 BUSY = "Busy"
 FORWARDED = "X-Forwarded-For"
@@ -112,6 +118,11 @@ def client_of(peer, headers) -> str:
     if ip.version == 6:
         return str(ipaddress.ip_network(f"{ip}/64", strict=False))
     return str(ip)
+
+
+def renders(clock=time.monotonic) -> "SignInLimits":
+    """THE ASSET PAGE'S RENDERS PER ADDRESS (RENDERS per RENDERS_WINDOW_S), the same bucket and the same client."""
+    return SignInLimits(clock=clock, posts=RENDERS, window_s=RENDERS_WINDOW_S)
 
 
 class SignInLimits:
