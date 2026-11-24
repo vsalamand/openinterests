@@ -1,10 +1,12 @@
 """MARKETS' TAILS SERVED FROM THE COLLECTOR — framing 68, step A, the effective replacement (Vincent 2026-11-24:
 « Distingue clairement le collecteur de comparaison du remplacement effectif des lectures, qui seul réduira leur
 coût »). Every interval the facts pass reads — 1h, 4h, 12h, the Daily — is composed from the collector's closed hours
-(one subscription a market); behind its switch (`OI_MARKETS_WS_<IV>_SERVE`, off), a tail the collector holds whole
-is served and spends nothing; anything else — a gap, a quiet or corrected hour, a market not held, an hour not closed
-yet, a history, the switch off — is read by REST exactly as before. The shadow compares every interval, and says per
-interval its agreement with REST over the closes it saw."""
+(one subscription a market) and compared with REST's. Only the 1h — Hyperliquid's own candle, carried as it is — is
+SERVED, behind its switch: the history replay of 2026-11-24 found the composed volume Hyperliquid's to 1.9e-16 but not
+to the digit, so 4h, 12h and the Daily are compared, never served. A 1h tail the collector holds whole and proven
+closed is served and spends nothing; anything else — a gap, a quiet or corrected hour, a market not held, an hour not
+closed yet, a history, the switch off — is read by REST exactly as before. The shadow says per interval its agreement
+with REST over the closes it saw."""
 from __future__ import annotations
 
 import gzip
@@ -35,6 +37,9 @@ def hour(coin, t):
 
 
 def compose(rows):
+    #: HYPERLIQUID'S OWN RULE (probed 2026-11-24): an hour without a trade — its 1h candle flat at the close before, its
+    #: volume 0.0 — counts for nothing in a longer candle
+    rows = [r for r in rows if r["v"]]
     return {"t": rows[0]["t"], "o": rows[0]["o"], "h": max(r["h"] for r in rows), "l": min(r["l"] for r in rows),
             "c": rows[-1]["c"], "v": sum((r["v"] for r in rows), D(0))}
 
@@ -43,8 +48,8 @@ class Rest:
     """Hyperliquid's `candleSnapshot` as `candles.read` returns it — the closed candles from the one opening on
     `start`'s period — each interval the composition of the hours; the weight each read would spend, counted."""
 
-    def __init__(self, *, quiet=(), differ=None):
-        self.calls, self.weight, self.quiet, self.differ = [], 0, set(quiet), differ
+    def __init__(self, *, quiet=(), differ=None, flat=()):
+        self.calls, self.weight, self.quiet, self.differ, self.flat = [], 0, set(quiet), differ, set(flat)
 
     def __call__(self, coin, interval, start, now, **_k):
         step = cd.INTERVAL_MS[interval]
@@ -52,8 +57,9 @@ class Rest:
         self.weight += cd.weight(max(0, (now - start) // step + 1))
         out = []
         for t in range(start // step * step, now - step + 1, step):
-            hours = [hour(coin, h) for h in range(t, t + step, H) if (coin, h) not in self.quiet]
-            if hours:
+            hours = [flat(coin, h) if (coin, h) in self.flat else hour(coin, h)
+                     for h in range(t, t + step, H) if (coin, h) not in self.quiet]
+            if hours and any(r["v"] for r in hours) or interval == "1h" and hours:
                 k = compose(hours)
                 if self.differ and self.differ(coin, interval, t):
                     k = dict(k, v=k["v"] + 1)
@@ -61,7 +67,13 @@ class Rest:
         return out
 
 
-def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=(), clocked=(), early=()):
+def flat(coin, t):
+    """An hour without a trade as Hyperliquid writes it: flat at the close before, its volume 0.0, `n` 0."""
+    p = hour(coin, t - H)["c"]
+    return {"t": t, "o": p, "h": p, "l": p, "c": p, "v": D("0.0")}
+
+
+def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=(), clocked=(), early=(), flats=()):
     """The collector's lines for every closed hour of `[start, end)`: closed with its candle by the next hour's message
     (`c`, `next`), its last update two seconds before its close — except the hours skipped (not held), quiet (`none`),
     corrected after their close (`late`), off their close stamp, closed by the clock (`clocked`: no message after it on
@@ -74,7 +86,7 @@ def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=(), clock
             if (coin, t) in quiet:
                 lines.append({"k": "none", "coin": coin, "t": t, "s": "s"})
                 continue
-            k = hour(coin, t)
+            k = flat(coin, t) if (coin, t) in flats else hour(coin, t)
             line = {"k": "c", "coin": coin, "t": t, "T": t + H - 1 + (1 if (coin, t) in stamp else 0),
                     **{f: str(k[f]) for f in "ohlcv"}, "n": 1, "s": "s",
                     "at": t + 10 * M if (coin, t) in early else t + H - 2_000,
@@ -87,8 +99,7 @@ def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=(), clock
 
 # -- (a) a served tail spends nothing ---------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("iv,start", [("1h", FOUR - 2 * H), ("4h", FOUR - 8 * H), ("12h", FOUR - 28 * H),
-                                      ("1d", FOUR // DAY * DAY - 3 * DAY)])
+@pytest.mark.parametrize("iv,start", [("1h", FOUR - 2 * H)])
 def test_a_tail_held_whole_is_served_as_rest_would_and_spends_nothing(tmp_path, iv, start):
     held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR)
     rest, pacer = Rest(), cd.Pacer(1_000_000)
@@ -107,6 +118,34 @@ def test_a_tail_held_whole_is_served_as_rest_would_and_spends_nothing(tmp_path, 
     line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()[-1])
     assert line["served"] is True and line["iv"] == iv
     assert line["w"] == cd.weight((now - start) // cd.INTERVAL_MS[iv] + 1)
+
+
+@pytest.mark.parametrize("iv,start", [("4h", FOUR - 8 * H), ("12h", FOUR - 28 * H), ("1d", FOUR // DAY * DAY - 3 * DAY)])
+def test_a_composed_interval_is_compared_never_served_even_switched_on(tmp_path, iv, start):
+    """The history replay of 2026-11-24 (`scripts/markets_ws_replay.py`, 354 markets, 7 days): o, h, l, c and the
+    times Hyperliquid's to the digit once the hours without a trade count for nothing; the volume not — its own sums
+    in floating point, 1.9e-16 apart at most, written otherwise. Data exact first: REST's."""
+    held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR)
+    rest, now = Rest(), FOUR + 20 * M
+    read = ct.shadowed(tmp_path, rest, serve=ALL)
+    assert read.serve == {"1h"}
+    for _ in range(2):
+        assert read("BTC", iv, start, now) == Rest()("BTC", iv, start, now)
+    assert len(rest.calls) == 2
+    line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()[-1])
+    assert "served" not in line and line["serve"] is False and {v for _t, v, _f, _c in line["h"]} == {"equal"}
+
+
+def test_an_hour_without_a_trade_counts_for_nothing_in_a_composed_candle(tmp_path):
+    """Probed 2026-11-24 (GRIFFAIN, HMSTR): Hyperliquid writes an hour without a trade as a flat 1h candle at the close
+    before, volume 0.0; its 4h candle opens on the first trade. Composed with it, the open was the flat price: 953 of
+    22 302 candles differed in the replay."""
+    flats = {("BTC", FOUR - 4 * H), ("BTC", FOUR - 2 * H)}
+    held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR, flats=flats)
+    now = FOUR + 20 * M
+    ct.shadowed(tmp_path, Rest(flat=flats))("BTC", "4h", FOUR - 8 * H, now)
+    line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()[-1])
+    assert [v for _t, v, _f, _c in line["h"]] == ["equal", "equal"]
 
 
 # -- (b) anything less: REST, exactly as before ---------------------------------------------------------------------
@@ -233,22 +272,24 @@ def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp
     assert _tree(tmp_path / "rest") == _tree(tmp_path / "served")
     renewals = mf.RENEW_PER_PASS * (3 * cd.weight(mf.KEEP + 3) + cd.weight(mf.LONG_DAYS + 1))
     assert renewals == 868
-    #: SERVED, THE RENEWALS AND THE SAMPLED CHECKS ALONE (`SAMPLE_EVERY`: the first served tail of each interval, then
-    #: one in so many), each a tail's weight
+    #: SERVED: THE 1H TAILS SPEND NOTHING BUT THEIR SAMPLED CHECKS (`SAMPLE_EVERY`: the first of the pass, then one in so
+    #: many); the renewals and the composed intervals' tails by REST, as before
     sampled = [json.loads(x) for p in (tmp_path / "served" / ct.FOLDER).glob("compare-*.jsonl")
                for x in p.read_text().splitlines() if '"sampled"' in x]
-    intervals = {x["iv"] for x in sampled}
-    assert weights["served"] == renewals + sum(x["w"] for x in sampled)
-    assert intervals == ({"1h", "4h"} if at == FOUR else set(ALL))
-    per_market = (weights["rest"] - renewals) // (len(COINS) - mf.RENEW_PER_PASS)
-    #: THE UNIVERSE (346 markets): served, the renewals and its samples; by REST, every tail
+    assert {x["iv"] for x in sampled} == {"1h"} and len(sampled) == 1
+    tails = len(COINS) - mf.RENEW_PER_PASS
+    per_market = (weights["rest"] - renewals) // tails                       # every tail by REST
+    composed = (weights["served"] - renewals - sampled[0]["w"]) // tails      # the composed intervals' tails alone
+    assert per_market - composed == cd.weight(3)                            # the 1h tail's, saved
+    #: THE UNIVERSE (346 markets)
     tails = 346 - mf.RENEW_PER_PASS
-    samples = len(intervals) * -(-tails // ct.SAMPLE_EVERY) * cd.weight(4)
-    universe = {"served": renewals + samples, "rest": renewals + tails * per_market}
-    print(f"{'4h' if at == FOUR else '1D'} close: the pass's weight by REST {universe['rest']}, served "
-          f"{universe['served']} ({renewals} renewals, {samples} sampled checks; ceiling 200 × 60 = 12 000)")
-    assert universe["served"] <= 12_000 * 0.2
+    samples = -(-tails // ct.SAMPLE_EVERY) * cd.weight(3)
+    universe = {"served": renewals + samples + tails * composed, "rest": renewals + tails * per_market}
+    print(f"{'4h' if at == FOUR else '1D'} close: the pass's weight by REST {universe['rest']}, 1h served "
+          f"{universe['served']} ({renewals} renewals, {samples} sampled checks, {tails * composed} composed tails by "
+          f"REST; ceiling 200 × 60 = 12 000)")
     assert universe["rest"] > 12_000
+    assert (universe["served"] <= 12_000) == (at == FOUR)                   # the Daily close does not fit: said
 
 
 # -- while served: a sampled REST check ------------------------------------------------------------------------------
@@ -257,29 +298,39 @@ def test_while_served_one_tail_in_so_many_is_read_by_rest_too_and_a_difference_s
     """The long comparison while served (Vincent 2026-11-24, « pendant que la comparaison longue continue »): every
     `SAMPLE_EVERY`-th tail served of an interval — its first among them — is read by REST as well; equal, served; a
     difference answers REST's candles and switches that interval's serving off for good (`serve-off-<iv>.json`, removed
-    by hand once understood), the other intervals served still."""
-    held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR)
+    by hand once understood)."""
+    held(tmp_path, ["BTC", "ETH"], FOUR - 5 * DAY, FOUR)
     now = FOUR + 20 * M
     rest = Rest()
     read = ct.shadowed(tmp_path, rest, serve=ALL)
     for _ in range(ct.SAMPLE_EVERY):
         read("BTC", "1h", FOUR - 2 * H, now)
     assert len(rest.calls) == 1                                       # the first sampled, equal: served
-    off = Rest(differ=lambda coin, iv, t: iv == "4h")
+    off = Rest(differ=lambda coin, iv, t: coin == "ETH")
     read = ct.shadowed(tmp_path, off, serve=ALL)
-    got = read("BTC", "4h", FOUR - 8 * H, now)
-    assert got == off("BTC", "4h", FOUR - 8 * H, now) and got != Rest()("BTC", "4h", FOUR - 8 * H, now)
-    assert (tmp_path / ct.FOLDER / "serve-off-4h.json").exists()
-    #: OFF FOR GOOD, A NEW PASS TOO: its 4h read by REST; its 1h served (its first sampled: REST read, equal)
+    got = read("ETH", "1h", FOUR - 2 * H, now)
+    assert got == off("ETH", "1h", FOUR - 2 * H, now) and got != Rest()("ETH", "1h", FOUR - 2 * H, now)
+    assert (tmp_path / ct.FOLDER / "serve-off-1h.json").exists()
+    #: OFF FOR GOOD, A NEW PASS TOO: its 1h read by REST
     again = Rest()
     read = ct.shadowed(tmp_path, again, serve=ALL)
-    assert read.serve == frozenset(ALL) - {"4h"}
-    read("BTC", "4h", FOUR - 8 * H, now)
+    assert read.serve == frozenset()
     assert read("BTC", "1h", FOUR - 2 * H, now) == Rest()("BTC", "1h", FOUR - 2 * H, now)
-    assert [c[1] for c in again.calls] == ["4h", "1h"]
+    assert [c[1] for c in again.calls] == ["1h"]
     r = ct.report(tmp_path, days=1, now_ms=now)
-    assert r["intervals"]["4h"]["reads"]["sample_wrong"] == 1 and r["intervals"]["1h"]["reads"]["sampled"] == 2
-    assert "SERVING OFF: 4h" in "\n".join(ct.lines(r))
+    assert r["intervals"]["1h"]["reads"]["sample_wrong"] == 1 and r["intervals"]["1h"]["reads"]["sampled"] == 2
+    assert "SERVING OFF: 1h" in "\n".join(ct.lines(r))
+
+
+def test_no_trade_on_both_sides_is_no_gap(tmp_path):
+    """The collector saw no trade (`none`); REST writes that hour flat, volume 0.0: both absent, not a candle missing
+    on the stream's side."""
+    t = FOUR - H
+    held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR, quiet={("BTC", t)})
+    now = FOUR + 20 * M
+    ct.shadowed(tmp_path, Rest(flat={("BTC", t)}))("BTC", "1h", t, now)
+    line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()[-1])
+    assert [v for _t, v, _f, _c in line["h"]] == ["both_absent"]
 
 
 def test_the_numbers_are_compared_as_they_are_written_trailing_zeros_included(tmp_path):
