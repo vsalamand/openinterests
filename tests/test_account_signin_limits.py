@@ -334,3 +334,79 @@ def test_the_sessions_ceiling_is_the_store_s_never_reset_by_a_forgotten_client_o
 def test_the_web_service_builds_its_limits_at_its_start(served):
     s = served()
     assert isinstance(s.desk.limits, L.SignInLimits)
+
+
+def test_the_ceiling_bounds_the_sessions_opened_lately_never_the_ones_kept(tmp_path):
+    """Security review: a ceiling on the live sessions would lock a shared address (an office, a carrier's NAT) out for
+    weeks. It counts the sessions a client OPENED within `limits.OPENED_S`: past that, a new one opens, and the ceiling
+    never closes or touches a session already open."""
+    now = [1_000_000.0]
+    store = S.SessionStore(tmp_path / "s.json", clock=lambda: now[0])
+    door = L.SignInLimits(sessions=2)
+    kept = [store.open(A, chain_id=1, **door.ceiling(X)), store.open(B, chain_id=1, **door.ceiling(X))]
+    with pytest.raises(S.Full) as full:
+        store.open("0x" + "c3" * 20, chain_id=1, **door.ceiling(X))
+    assert full.value.seconds == L.OPENED_S
+    assert store.open("0x" + "c3" * 20, chain_id=1, **door.ceiling(Y))            # another client: its own count
+    now[0] += L.OPENED_S - 10
+    with pytest.raises(S.Full) as full:
+        store.open("0x" + "c3" * 20, chain_id=1, **door.ceiling(X))
+    assert full.value.seconds == 10
+    now[0] += 11
+    assert store.open("0x" + "c4" * 20, chain_id=1, **door.ceiling(X))
+    assert [store.resolve(t) for t in kept] == [A, B]
+
+
+class _Held(TableSignIn):
+    """The signature of one message checked only once `go` is set — `entered` set when its check begins."""
+
+    def __init__(self, origin):
+        super().__init__(origin)
+        self.held, self.entered, self.go = None, threading.Event(), threading.Event()
+
+    def _recover(self, message, signature):
+        if message == self.held:
+            self.entered.set()
+            self.go.wait(10)
+        return super()._recover(message, signature)
+
+
+def test_a_browser_signing_in_again_at_the_ceiling_keeps_its_place_against_a_concurrent_sign_in(served):
+    """Codex adversarial review of 2bb9bf0a: the presented session closed before the signature was checked, a
+    concurrent sign-in of the same client took its place, and the browser ended with no session (429, its cookie
+    gone). The presented session is replaced in the store's one lock, after the signature."""
+    s = served(L.SignInLimits(posts=10_000, sessions=2))
+    _, first, _ = _sign_in(s, A, X)
+    _, second, _ = _sign_in(s, B, X)
+    s.desk.signin = held = _Held(ORIGIN)
+    mine = _challenge(s.port, "0x" + "c3" * 20, X)[1]["message"]
+    other = _challenge(s.port, "0x" + "c4" * 20, X)[1]["message"]
+    held.held = mine
+    got = {}
+
+    def again():
+        got["mine"] = _post(s.port, AR.VERIFY_PATH, {"message": mine, "signature": held.sign(mine, "0x" + "c3" * 20)},
+                            client=X, cookie=second)
+    t = threading.Thread(target=again)
+    t.start()
+    assert held.entered.wait(10)
+    competitor = _post(s.port, AR.VERIFY_PATH, {"message": other, "signature": held.sign(other, "0x" + "c4" * 20)},
+                       client=X)
+    held.go.set()
+    t.join(20)
+    status, out, r = got["mine"]
+    assert competitor[0] == 429
+    assert (status, out) == (200, {"address": "0x" + "c3" * 20})
+    assert _me(s.port, r.headers["Set-Cookie"].split(";", 1)[0]) == "0x" + "c3" * 20
+    assert _me(s.port, first) == A and _me(s.port, second) is None
+
+
+def test_a_sign_in_refused_at_the_ceiling_keeps_the_session_it_presented(served):
+    """Nothing opened, nothing closed: a browser whose session another address opened (a phone that moved from Y's
+    network to X's) presents it to X's full count — refused, and its session still serves."""
+    s = served(L.SignInLimits(posts=10_000, sessions=2))
+    _, moved, _ = _sign_in(s, B, Y)
+    _, first, _ = _sign_in(s, A, X)
+    _, other, _ = _sign_in(s, "0x" + "c3" * 20, X)
+    assert _sign_in(s, "0x" + "c4" * 20, X, cookie=moved)[0] == 429
+    assert _me(s.port, moved) == B and _me(s.port, first) == A and _me(s.port, other) == "0x" + "c3" * 20
