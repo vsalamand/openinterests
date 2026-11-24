@@ -393,7 +393,10 @@ def test_the_status_tells_alive_initialised_and_the_last_close_received_apart(tm
     for _ in range(3):
         c.step()
 
-    def at(t_ms, message=None):
+    def at(t_ms, message=None, flowing=True):
+        #: THE TIME BETWEEN TWO STEPS LIVED: a pong a second before (unless the connection fell silent)
+        if flowing:
+            c.last_message = t_ms / 1000 - 1
         clock.t = t_ms / 1000
         if message is not None:
             conn.inbox.append(message)
@@ -407,7 +410,7 @@ def test_the_status_tells_alive_initialised_and_the_last_close_received_apart(tm
     #: B, QUIET THE WHOLE HOUR, INITIALISED BEFORE IT: its close taken a minute after, the connection alive
     s = at(H0 + H + cf.GRACE_MS + 1_000, {"channel": "pong"})
     assert s["alive"] and s["closed_last_hour"] == 2
-    s = at(H0 + H + cf.GRACE_MS + (cf.SILENT_S + 2) * 1000)          # nothing more: silent, dropped
+    s = at(H0 + H + cf.GRACE_MS + (cf.SILENT_S + 2) * 1000, flowing=False)    # nothing more: silent, dropped
     assert not s["connected"] and not s["alive"] and s["initialised"] == 0
 
 

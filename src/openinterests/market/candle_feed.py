@@ -376,6 +376,11 @@ class Collector:
             self._open()
         else:
             try:
+                #: A GAP IN ITS OWN LIFE ENDS THE SESSION BEFORE ANYTHING IS RECEIVED (Codex's review of 3adc73be: a
+                #: collector suspended, its socket holding an old pong and a correction, made its session alive again
+                #: on the pong, the correction still queued): a new session, its hours of before REST's
+                if self.clock() - self.last_message > SILENT_S:
+                    raise ws.Dropped("silent")
                 self.sync()
                 if self.clock() - self.last_ping >= PING_S:
                     self.conn.ping()
