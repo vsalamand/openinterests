@@ -188,3 +188,37 @@ def test_two_presses_at_the_same_instant_keep_their_arrival_order(tmp_path):
         _ask(bud, t, at, "aa")
         _ask(bud, t, at, "zz")
         assert bud.pacer._head(bud.pacer._queue(t[0])) == "zz"
+
+
+@pytest.mark.parametrize("bad", ({"ghost": [801, 0, 1e300]}, {"ghost": [509, 0, 1e300]}, {"ghost": ["1e309", 0, 990]},
+                                 {"ghost": [509, float("nan"), 990]}, {"ghost": [509, 995, 990]}, {"ghost": [509.5, 0, 999]},
+                                 {"ghost": [509, 0]}, ["ghost"], {"ghost": [True, 0, 999]}))
+def test_a_malformed_ticket_is_never_a_head(tmp_path, bad):
+    """Codex adversarial review of 0fa93b22 [medium]: a ticket past the line, asked « in the future », a target too
+    large for a number, a NaN, its last ask before its first, a fraction, the wrong shape — never a head (a permanent one
+    held the background and the pages for ever), never an exception: the press after it admitted, the background read."""
+    import json
+    bud, t = _setup(tmp_path, [])
+    (bud.pacer.folder / "queue.json").write_text(json.dumps(bad))
+    assert bud.pacer._head(bud.pacer._queue(t[0])) is None
+    assert _background(tmp_path, t).admit(21)
+    assert _ask(bud, t, 0, "A")
+
+
+def test_an_admitted_entry_renewing_its_reservation_delays_the_head_to_its_lease_at_most(tmp_path):
+    """Codex adversarial review of 0fa93b22 [high]: an admitted gesture renews its reservation while its steps are
+    prepared (`Trading._renew`, never past its lease): the head behind it waits for it — beyond 60 s, never past the
+    admitted reservation's lease end (LEASE_MS, renewed at most to `until` - 60 s) and its own next ask."""
+    from openinterests.orders import relay as RL
+    bud, t = _setup(tmp_path, [])
+    a = _ask(bud, t, 0, "A")
+    lease = 1000.0 + RL.LEASE_MS / 1000
+    assert _ask(bud, t, 1, "B", 400) is None
+    at, b = 1.0, None
+    while b is None and at < 400:
+        at += 3
+        if at < RL.LEASE_MS / 1000:
+            t[0] = 1000.0 + at
+            bud.pacer.renew(a, until=lease)                   # its steps prepared again and again
+        b = _ask(bud, t, at, "B", 400)
+    assert b and 60 < at <= RL.LEASE_MS / 1000 + 3, at
