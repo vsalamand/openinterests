@@ -117,3 +117,20 @@ def test_a_visitor_s_markets_column_reads_testnet_s_listing_through_the_pages_sh
     for _ in range(5):
         assert _call(s.port, "GET", f"{W.PANE_PATH}?coin=avax&from=0")[0] == 200
     assert 1 <= seen.count("metaAndAssetCtxs") <= 1
+
+
+@pytest.mark.parametrize("query", ("coin=AVAX&profile=1", "coin=AVAX&profile=1&x=;", "coin=AVAX&profile=1&x=%zz"))
+def test_a_signed_account_s_view_asked_profile_through_the_public_door_is_never_profiled(served, monkeypatch, query):
+    """THE PROFILER, AN OPERATOR'S SWITCH ON EVERY ROUTE (amendment 3.7, the public door): the asset page's guard has a
+    sibling here — the view, open to any signed account, and any fresh key signs in. Through Caddy (X-Forwarded-For
+    set), with the queries its matcher let through, the view answers as ever and nothing is profiled; from the machine
+    itself it still is."""
+    calls = []
+    real = W._profiled
+    monkeypatch.setattr(W, "_profiled", lambda what, call: (calls.append(what), real(what, call))[1])
+    s = served
+    status, text = _call(s.port, "GET", f"{W.ASSET_VIEW_PATH}?{query}", cookie=s.cookies["A"],
+                         extra={"X-Forwarded-For": "203.0.113.7"})
+    assert status == 200 and "panel" in json.loads(text) and calls == []
+    assert _call(s.port, "GET", f"{W.ASSET_VIEW_PATH}?{query}", cookie=s.cookies["A"])[0] == 200
+    assert calls == ["asset view AVAX"]
