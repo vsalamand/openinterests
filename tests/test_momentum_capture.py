@@ -286,3 +286,108 @@ def test_a_missing_previous_day_price_leaves_the_change_unknown_not_zero():
     assert sorted(capture["ctx"]) == ["BTC", "ETH", "JUP"]
     assert sorted(capture["prev_day"]) == ["BTC"]
     assert cap.day_change(capture, "ETH") is None and cap.day_change(capture, "JUP") is None
+
+
+def test_a_capture_within_the_hour_reuses_its_markets_and_categories_never_read_again(tmp_path):
+    """Fable's decision of 2026-11-24 (option D, sized on 61 a minute): `perpDexs` and `perpCategories` read once an hour
+    — a capture less than an hour old carries both (`markets`, `categories`): the next one reads its markets only (260 ->
+    220 on Testnet's 11). Past the hour, or none carried: read again."""
+    asked = []
+
+    def post(body):
+        asked.append(body["type"])
+        if body["type"] == "perpDexs":
+            return [None]
+        if body["type"] == "perpCategories":
+            return [["BTC", "crypto"]]
+        return answer()
+    clock, sleep, _slept = _fake_time()
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=clock, sleep=sleep) == 0
+    assert asked.count("perpDexs") == 1 and asked.count("perpCategories") == 1
+    asked.clear()
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post,
+                       clock=lambda: clock() + 300, sleep=sleep) == 0
+    assert "perpDexs" not in asked and "perpCategories" not in asked and asked == ["metaAndAssetCtxs"]
+    latest = cap.latest(tmp_path, now_ms=int((clock() + 300) * 1000))
+    assert latest["categories"] == {"BTC": "crypto"} and latest["markets"] == [cap.FIRST]
+    asked.clear()
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post,
+                       clock=lambda: clock() + 300 + 3601, sleep=sleep) == 0
+    assert asked.count("perpDexs") == 1 and asked.count("perpCategories") == 1
+
+
+def test_a_capture_every_five_minutes_still_reads_its_markets_again_each_hour(tmp_path):
+    """Codex code review of 5b20ff30 [P2]: the hour counted from the latest capture, each one inheriting the markets
+    renewed it — `perpDexs` and `perpCategories` never read again while captures ran. The hour counts from when they
+    were READ (`known_ms`): captures every 5 minutes for 125 minutes read them at 0, 60 and 120 minutes."""
+    asked = []
+
+    def post(body):
+        asked.append(body["type"])
+        if body["type"] == "perpDexs":
+            return [None]
+        if body["type"] == "perpCategories":
+            return [["BTC", "crypto"]]
+        return answer()
+    now = [NOON_MS / 1000]
+    start = now[0]
+
+    def sleep(dt):
+        now[0] += dt
+    for k in range(26):                                     # 0 to 125 minutes
+        now[0] = max(now[0], start + 300 * k)
+        assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=lambda: now[0], sleep=sleep) == 0
+    assert asked.count("perpDexs") == 3 and asked.count("perpCategories") == 3, asked.count("perpDexs")
+
+
+def test_a_day_file_cut_short_never_stops_the_next_capture(tmp_path):
+    """Codex code review of d6761de9 [P2]: the markets taken from the latest capture — a day file cut short by a capture
+    killed mid-write raised (`EOFError`) before anything was read, every capture after it failing. Unreadable: the
+    markets read again, the capture written."""
+    clock, sleep, _slept = _fake_time()
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=first_market_only(), clock=clock, sleep=sleep) == 0
+    (day,) = tmp_path.glob("asset-ctx-*.jsonl.gz")
+    day.write_bytes(day.read_bytes()[:-9])                  # its last write cut short
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=first_market_only(),
+                       clock=lambda: clock() + 300, sleep=sleep) == 0
+
+
+def test_reused_markets_are_never_older_than_an_hour_when_written_whatever_the_capture_s_waits(tmp_path):
+    """Codex adversarial review of ce326595 [medium]: `known_ms` stamped after the market loop, the reuse judged at the
+    start only — a paced capture published names 3 639 s old. Stamped when `perpDexs` is read; reused only while they
+    stay under the hour through the capture's longest run (CAPTURE_RUN_MS), so never older than an hour once written."""
+    asked = []
+
+    def post(body):
+        asked.append(body["type"])
+        if body["type"] == "perpDexs":
+            return [None]
+        if body["type"] == "perpCategories":
+            return [["BTC", "crypto"]]
+        return answer()
+    now = [NOON_MS / 1000]
+
+    def sleep(dt):
+        now[0] += dt
+    real_read = cap.read
+
+    def slow_read(**k):                                     # each request paced 20 s, as at 61 a minute
+        post_ = k["post"]
+
+        def paced(body):
+            now[0] += 20
+            return post_(body)
+        return real_read(**dict(k, post=paced))
+    script.cap.read = slow_read
+    try:
+        assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=lambda: now[0], sleep=sleep) == 0
+        first = cap.latest(tmp_path, now_ms=int(now[0] * 1000))
+        assert first["known_ms"] == NOON_MS + 20_000 and first["known_ms"] < first["t_ms"]   # when perpDexs answered
+        now[0] = first["known_ms"] / 1000 + 3600 - 200      # 200 s left of its hour, a run longer than that
+        asked.clear()
+        assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=lambda: now[0], sleep=sleep) == 0
+        assert asked.count("perpDexs") == 1             # read again: reused, they would be written past the hour
+        last = cap.latest(tmp_path, now_ms=int(now[0] * 1000))
+        assert last["t_ms"] - last["known_ms"] < cap.KNOWN_MS
+    finally:
+        script.cap.read = real_read

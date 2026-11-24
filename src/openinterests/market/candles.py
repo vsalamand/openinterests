@@ -286,6 +286,8 @@ class SharedPacer(Pacer):
                     spends = self._minute(now)
                 except Unreadable:
                     return 1.0                          # unread: never read past it, never written over
+                if self.who == "capture":
+                    touch_capturing(self.folder, now)   # it runs: the other background readers stand aside
                 if self._held_by_another() and self.yielded < self.YIELD_S:
                     return 1.0
                 budget = self.PRIORITY_BUDGET if self.holding else self.budget
@@ -294,6 +296,11 @@ class SharedPacer(Pacer):
                 held = self._head_holds(spends, w, now)
                 if held is not None:
                     return held
+                #: THE CAPTURE'S OWN SLICE OF THE BACKGROUND (Fable's decision of 2026-11-24, option D: 172 captures killed
+                #: at 60 s since #1506, the Markets pass reading the whole ceiling): while one runs (`CAPTURING`), the
+                #: other background readers leave it the ceiling; the capture itself says it runs at each ask
+                if self.who in BACKGROUND and self.who != "capture" and capturing(self.folder, now):
+                    return CAPTURE_ASK_S
                 wait = self._over_share(spends, w, now)
                 if wait is None and self.who in BACKGROUND:
                     wait = self._over_background(spends, w, now)
@@ -563,6 +570,8 @@ class SharedPacer(Pacer):
                 return
             if self.within is not None and waited + wait > self.within:
                 raise Deferred(wait)                    # its bound reached: nothing written, the wait said
+            if self.who == "capture":
+                wait = min(wait, CAPTURE_ASK_S)         # asked again within its marker's life
             self.yielded += wait
             before = self.clock()
             self.sleep(wait)
@@ -656,6 +665,32 @@ BACKGROUND_SHARE = {"mainnet": (_ceiling("mainnet"), _ceiling("mainnet")),
 #: than PRESENT_S. A visitor never writes it
 PRESENT, PRESENT_S, PRESENT_EVERY_S = "present", 90.0, 10.0
 _TOUCHED: dict = {}
+#: A CAPTURE RUNNING (`SharedPacer._try`): the instant of its last ask in `<reads>/CAPTURING`; the other background
+#: readers stand aside while it is younger than CAPTURE_S — a capture killed holds them no longer. Its asks come every
+#: few seconds (its waits bounded by CAPTURE_ASK_S)
+CAPTURING, CAPTURE_S, CAPTURE_ASK_S = "capturing", 20.0, 5.0
+
+
+def capturing(folder, now: float) -> bool:
+    """WHETHER A CAPTURE RUNS: `CAPTURING` written within CAPTURE_S. Absent, unreadable, not an instant or ahead of
+    now: none — a bad file never holds the pass."""
+    try:
+        at = float((Path(folder) / CAPTURING).read_text())
+    except (OSError, ValueError):
+        return False
+    return math.isfinite(at) and 0 <= now - at < CAPTURE_S
+
+
+def touch_capturing(folder, now: float) -> None:
+    """The capture's ask, written under the window's lock (`SharedPacer._try`); never raises."""
+    try:
+        path = Path(folder) / CAPTURING
+        tmp = path.with_name(f"{CAPTURING}.{os.getpid()}.tmp")
+        tmp.write_text(repr(float(now)))
+        os.replace(tmp, path)
+    except OSError:
+        import logging
+        logging.getLogger(__name__).warning("the capture's marker not written", exc_info=True)
 
 
 def present(folder, now: float) -> bool:
