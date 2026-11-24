@@ -37,8 +37,9 @@ import /etc/caddy/oi-gate.caddy
 	}
 }
 
-# AN APP'S HOST, its dashboard on 127.0.0.1:{args[0]}. CLOSED BY PASSWORD until Vincent's GO names it open (mandate
-# §9.1: « pointer le nom n'est pas ouvrir »), with the password of the August gate (OI_WEB_PASSWORD). EXCEPT THE
+# TESTNET'S APP HOST, its dashboard on 127.0.0.1:{args[0]}. CLOSED BY PASSWORD, with the password of the August gate
+# (OI_WEB_PASSWORD) — never the Mainnet app's: no password in front of it at any moment (mandate, amendment 3.7), its
+# host imports `oi_app_open` (deploy/mainnet/mainnet.caddy). EXCEPT THE
 # SIGNER'S TWO CALLS (scripts/signer/signer.src.js): a cross-origin fetch carries no password (`credentials: "omit"`
 # for the prepared action), so the gate would refuse them; each is judged by the decisions service — a 128-bit,
 # single-use, thirty-second preparation id; the session's cookie and the signer's Origin — and serves no page.

@@ -50,6 +50,12 @@ risques. **Restent entiers** : la révision R7 du contrat de capital, la campagn
 indépendante sur le commit candidat, son propre trade Mainnet, l'acceptation des risques et le GO d'ouverture.
 **Aucune acceptation des risques Mainnet.***
 
+*Amendement 3.7 du 2026-11-24, **à ratifier par Vincent** à une tête nommée — la page d'accueil sur le domaine nu,
+l'app sur `app.`, **aucun mot de passe devant l'app Mainnet, à aucun moment** ; le détail est au §1 sexies. Il change
+les §0, §2, §9.1 et §12 là où ils disaient le contraire. **Restent entiers** : le contrat de capital, le seuil de cinq
+secondes des sorties, les conditions du §11, les deux GO (essai privé, puis ouverture), l'arrêt de Testnet à
+l'ouverture. Il n'autorise ni déploiement, ni enregistrement DNS, ni publication, ni ouverture.*
+
 *Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
 l'historique Git de ce fichier), dont elle garde les parcours, les stratégies, l'adresse publique et les portes, et
 dont elle change l'architecture, la signature, les ordres, la capacité et le budget. Sources : l'étude
@@ -71,7 +77,8 @@ signerait sans l'utilisateur ; ce mandat n'en construit aucun.
 
 ## 0 · Le résultat visé
 
-Une personne ouvre l'adresse publique et arrive sur Markets, sans connexion ni page d'accueil (amendement 3.2). Elle
+Une personne ouvre l'app et arrive sur Markets, sans connexion (amendement 3.2) ; le domaine nu présente le produit et
+mène à l'app (amendement 3.7). Elle
 ouvre une idée sur la page de l'actif, connecte le wallet qu'elle possède déjà, active le trading une fois, retrouve la même
 idée, confirme : **son navigateur signe, Hyperliquid tient l'ordre et ses protections, nos pages en montrent l'état et
 la laissent gérer le trade jusqu'à sa clôture** — modifier les protections, réduire, fermer, modifier ou annuler un
@@ -99,6 +106,63 @@ aucune clé et ne décide rien en son absence. La bêta sert à valider la deman
 | *(2026-11-16, UX-B1)* « On arrive sur la page market avec les colonnes » — Markets, pas Strategies › Ideas | §0, §3, §9.1, §1 bis |
 | *(2026-11-16, UX-B1)* Les 14 décisions de la première itération : « OK, c'est bon, je valide » ; dont aucun quota visible et l'aide de la limite réduite à une ligne | §1 bis |
 | *(2026-11-16)* « ok pour wagmi » : notre propre fenêtre de connexion, les wallets du navigateur ; WalletConnect et Privy restent hors de la bêta | §2, §5, §1 bis |
+| *(2026-11-24)* La page d'accueil sur le domaine nu, l'app sur `app.` ; « il ne doit jamais y avoir de mot de passe pour accéder à l'app mainnet » ; la page publique avant le GO d'ouverture, indexable à l'ouverture, l'app hors index ; mentions légales et restrictions d'accès à résoudre séparément, avant l'ouverture | §1 sexies, §9.1, §12 |
+
+## 1 sexies · Amendement 3.7 (2026-11-24) — la page d'accueil, `app.`, aucun mot de passe
+
+**Les mots de Vincent (2026-11-24).** « Amendement du mandat : favorable, pour permettre l'accueil et le sous-domaine
+app. » ; « Indexation : favorable à l'ouverture, avec l'app hors index. » ; « Mentions légales et restrictions
+d'accès : sujet à résoudre séparément, avant l'ouverture. » ; « La page peut etre publique avant le GO d'ouverture de
+la beta mainnet. » ; « il ne doit jamais y avoir de mot de passe pour accéder à l'app mainnet ». Et, en confiant
+l'intégration : « présentation sur `openinterests.trade`, application sur `app.openinterests.trade` ; présentation
+publiable avant l'ouverture du trading ; aucun mot de passe devant l'app Mainnet, avant l'ouverture comprise ;
+présentation hors index avant l'ouverture, indexable à l'ouverture ; app toujours hors index ». Conception de la page
+close : `openinterests-reviews/70-page-presentation/` (version 4, `4ba9b54`).
+
+**Ce que l'amendement remplace.**
+
+| Passage | Avant | Après |
+|---|---|---|
+| §9.1, « Ce que l'adresse ouvre » | « Le domaine principal, sans chemin, ouvre Markets […] pas de page vitrine, pas de page d'accueil » | Le domaine nu sert la page d'accueil et sa sous-page « Beta & risks » — fichiers statiques (`web/landing/`), sans connexion, sans cookie, sans script de l'app ; tout autre chemin redirige (301) vers le même chemin sur `app.`, si bien que les liens directs déjà donnés restent utilisables. L'app est servie sur `app.` ; son entrée reste Markets, lisible sans connexion |
+| §9.1, « La connexion » | « Un seul hôte canonique : le domaine nu ; `www` y redirige et ne sert rien » | L'hôte canonique de l'app est `app.` : le message de connexion, le cookie de session et le contrôle d'origine portent ce nom (`OI_PUBLIC_ORIGIN`, un seul réglage). Le domaine nu ne sert que l'accueil ; `www` y redirige |
+| §9.1, « HTTPS » | « Pointer le nom n'est donc pas ouvrir : la porte reste fermée (mot de passe, comme aujourd'hui) jusqu'au GO d'ouverture » | **Aucun mot de passe devant l'app Mainnet, à aucun moment.** Ce qui ferme le trading avant l'ouverture est le GO, lu par le code à chaque entrée (`docs/machine/MAINNET-GO.md` : « Trading is not open. ») ; les sorties ne sont jamais refusées. Le mot de passe de Testnet n'est pas concerné |
+| §9.1, tableau, « Où vit l'app sous ce nom » | « Sur le domaine nu, puisqu'il n'y a pas de vitrine ; aucun sous-domaine `app.` » | Sur `app.` |
+| §9.1, indexation | Les pages restent hors des moteurs pendant la bêta | L'app reste hors index (l'en-tête `noindex` de chacun de ses hôtes). La page d'accueil et sa sous-page portent `noindex` dans leurs fichiers jusqu'à l'ouverture ; le commit de l'ouverture le retire, et `deploy/mainnet-env.sh landing <sha>` le met en place sans toucher la version qualifiée |
+| §2, ce qui n'entre pas dans la bêta | « un site vitrine et le référencement » | Une page d'accueil entre dans la bêta ; elle ne promet aucune capacité absente de l'app |
+
+**Ce que l'amendement ajoute.**
+1. **La page peut être publique avant le GO d'ouverture**, dans son état d'avant : « Beta · Trading opens soon », « Open
+   app » actif. La rendre publique n'ouvre pas le trading : l'essai privé et l'ouverture gardent chacun leur GO (§12),
+   et l'absence de mot de passe n'élargit ni l'un ni l'autre.
+2. **Le signataire garde son origine** (`sign.`) : personne n'a à refaire « Enable trading » ; la règle qui dit quelle
+   page peut l'encadrer suit `OI_PUBLIC_ORIGIN` d'elle-même.
+3. **Le GO nomme l'origine finale**, `https://app.openinterests.trade` (`docs/machine/MAINNET-GO.md`).
+4. **Les mentions légales et les restrictions d'accès** se résolvent séparément, avant l'ouverture ; la page n'en
+   affirme aucune d'ici là.
+
+**Ce que le mot de passe protégeait d'autre que le trading, et ce qui le remplace** (relevé dans le code le
+2026-11-24, `main` `9b67bc37`). Le mot de passe bornait l'audience aux personnes invitées ; trois mécanismes
+comptaient sur cette borne.
+- **Les sorties sous une charge anonyme.** Le rendu d'une page d'actif prend le verrou des gestes du service (celui
+  d'une sortie), pour chaque visiteur, sans réutiliser le rendu d'un autre. Ce qui le remplace : le rendu gardé quelques
+  secondes par requête exacte, le verrou pris au plus une fois par marché et par fenêtre, quelle que soit
+  l'audience — exigé avant que les noms pointent, construit dans l'intégration des sorties.
+- **La connexion.** Les défis de connexion en attente sont plafonnés pour toute la machine (10 000 pour cinq minutes) :
+  un seul client qui en demande une trentaine par seconde bloque toutes les connexions ; une session s'ouvre avec
+  n'importe quelle clé neuve, sans plafond. Le code le disait : « a limit per client is a condition of the opening, at
+  the public door ». Ce qui le remplace, exigé avant que les noms pointent : une limite par adresse IP des quatre appels
+  de connexion et un plafond de sessions ouvertes par adresse IP, l'adresse lue du relais local seulement.
+- **Le profileur** (`profile=1`) d'une page d'actif, ouvert à tous : refusé depuis l'extérieur (`deploy/mainnet/mainnet.caddy`).
+- **Les lectures avant l'essai** : sans interrupteur de trading, les lectures d'un visiteur sont comptées mais non
+  plafonnées ; dès que l'interrupteur existe (essai privé, ouverture), elles tombent dans la classe plafonnée des
+  visiteurs. Sans enjeu de capital avant l'essai ; une limite dite, pas un changement.
+- **L'exposition avant la qualification** : sans mot de passe, l'app est publique dès que ses noms pointent sur la
+  machine. **Les noms (domaine nu et `app.`) ne pointent qu'une fois les deux premiers remplacements dans le candidat
+  qualifié**, ou acceptés tels quels par Vincent.
+
+**Ce que l'amendement ne change pas.** Le contrat de capital, le seuil de cinq secondes des sorties, les conditions du
+§11, les deux GO, l'arrêt de Testnet à l'ouverture. Le mot « Mainnet » n'apparaît pas sur la page (règle du
+2026-10-19). Les exemples NVDA et GOLD du desk restent dits comme tels.
 
 ## 1 quinquies · Amendement 3.6 (2026-11-20)
 
@@ -295,7 +359,8 @@ pas refaire le trading est au §5 ; le dépôt par carte, le dépôt et le retra
 WalletConnect ; portfolio margin et sous-comptes (refusés avec leur raison) ; un audit externe ; la mesure d'audience
 du produit (« analytics », reportée le 2026-11-12) — **pas** les statistiques et la courbe de Portfolio, qui existent
 et sont conservées pour chaque compte (Trades, Fees, Funding, variation du résultat latent,
-`portfolio_page.py:150-251`) ; les frais de l'app ; un site vitrine et le référencement ; un engagement de disponibilité.
+`portfolio_page.py:150-251`) ; les frais de l'app ; le référencement de l'app (seule la page d'accueil devient
+indexable, à l'ouverture — amendement 3.7) ; un engagement de disponibilité.
 
 ## 3 · Les parcours
 
@@ -769,18 +834,19 @@ du compte affichée (ligne « Solde »).
 
 ### 9.1 L'adresse publique
 
-**Ce que l'adresse ouvre.** Le domaine principal, sans chemin, ouvre Markets, la liste en colonnes (amendement 3.2) :
-pas de page vitrine, pas de page d'accueil, pas de connexion demandée pour lire ; la page déjà livrée, aucune page
-nouvelle.
+**Ce que l'adresse ouvre** (amendement 3.7). Le domaine nu sert la page d'accueil et sa sous-page « Beta & risks »,
+statiques ; tout autre chemin y redirige (301) vers le même chemin sur `app.`, et `www` vers le domaine nu. L'app,
+sur `app.`, ouvre Markets, la liste en colonnes (amendement 3.2), sans connexion demandée pour lire et **sans mot de
+passe, à aucun moment**.
 
 | Sans connexion | Avec connexion |
 |---|---|
 | Strategies › Ideas et Library (catalogue entier), Markets, la page de chaque actif avec son graphique, ses faits et le plan d'une idée | Portfolio et son Journal, Settings, le réglage du risque, « Follow » et « Unfollow », « Copy trade », la préparation et l'envoi d'un ordre |
 
 Sans session, une page personnelle montre l'étape de connexion et rien d'autre ; une action personnelle porte « Connect
-to trade » (parcours 1). Le visiteur est servi par l'application partagée, sans session (§4). Les pages restent hors des
-moteurs de recherche pendant la bêta (l'en-tête `noindex` de la porte actuelle est gardé) : choix du builder, réversible
-en une ligne, que Vincent peut lever à l'ouverture.
+to trade » (parcours 1). Le visiteur est servi par l'application partagée, sans session (§4). L'app reste hors des moteurs de
+recherche (l'en-tête `noindex` de ses hôtes) ; la page d'accueil porte `noindex` dans ses fichiers jusqu'à l'ouverture,
+indexable ensuite (amendement 3.7).
 
 **Aujourd'hui** (relevé du 2026-11-16, lecture seule) : la porte publique (Caddy, TLS) ne sert qu'un dossier statique
 sous mot de passe, à un nom dérivé de l'adresse IP ; les pages de l'app ne répondent que sur 127.0.0.1 et se lisent par
@@ -791,12 +857,14 @@ tunnel SSH. Rien de l'app n'est donc public.
   ou second nom : un second nom évite qu'elle partage un processus du navigateur avec les pages ; à trancher avec le
   nom, avant la configuration finale. Changer cette origine fait refaire « Enable trading » à chacun.
 - **La connexion.** Le message que le wallet signe porte le domaine, et le wallet doit refuser un message dont le
-  domaine n'est pas celui de la page (EIP-4361). La session est un cookie de ce seul hôte. Un seul hôte canonique :
-  le domaine nu ; `www` y redirige et ne sert rien.
+  domaine n'est pas celui de la page (EIP-4361). La session est un cookie de ce seul hôte. Un seul hôte canonique
+  pour l'app : `app.` (amendement 3.7) ; le domaine nu ne sert que la page d'accueil, `www` y redirige.
 - **HTTPS.** Caddy obtient et renouvelle seul le certificat dès que l'enregistrement DNS pointe sur la machine et que
   les ports 80 et 443 répondent. **Tout certificat émis est publié dans des journaux publics** (Let's Encrypt) : le nom
-  devient trouvable à la minute où il est pointé, avant toute annonce. Pointer le nom n'est donc pas ouvrir : la porte
-  reste fermée (mot de passe, comme aujourd'hui) jusqu'au GO d'ouverture.
+  devient trouvable à la minute où il est pointé, avant toute annonce. Pointer le nom n'est pas ouvrir le trading :
+  **aucun mot de passe ne ferme l'app** (amendement 3.7), c'est le GO, lu par le code à chaque entrée, qui ferme le
+  trading ; l'app se lit dès que le nom pointe, d'où l'ordre du §1 sexies (les noms pointés après les protections qui
+  remplacent la porte).
 - **Les liens.** Les liens des pages sont relatifs et suivent le nom. Portent le nom en dur : ce que les utilisateurs
   enregistrent et partagent (une idée, un actif), les liens des messages Telegram de Vincent, et la permission de site
   que chaque wallet mémorise.
@@ -812,7 +880,7 @@ tunnel SSH. Rien de l'app n'est donc public.
 | Choix | Recommandation |
 |---|---|
 | Le nom et son extension | À choisir ensemble avant la configuration finale. Disponibilité non vérifiée à ce stade : une recherche envoie le nom à un service extérieur, elle se fait avec lui |
-| Où vit l'app sous ce nom | Sur le domaine nu, puisqu'il n'y a pas de vitrine ; aucun sous-domaine `app.` |
+| Où vit l'app sous ce nom | ~~Sur le domaine nu, puisqu'il n'y a pas de vitrine ; aucun sous-domaine `app.`~~ — **Décidé par Vincent le 2026-11-24** : sur `app.`, la page d'accueil sur le domaine nu (amendement 3.7) |
 | Titulaire et registrar | Son compte, à son nom, double authentification et renouvellement automatique ; comme la console du VPS, l'agent n'y a pas la main |
 | L'adresse des vérifications Testnet | Aucune adresse publique : la copie Testnet reste lue par tunnel. Si un essai de wallet exige une vraie origine, un sous-domaine fermé par mot de passe, ratifié avec `deploy/` |
 
@@ -1003,7 +1071,8 @@ scripts sont jetables.
 | Contrat de capital, révision R7 | « L'utilisateur » remplace Vincent ; la clé d'agent vit dans son navigateur ; aucun automatisme ; le dépôt et le retrait sont ses gestes. Révision hashée, décidée par lui |
 | Son propre trade Mainnet par la page publique | Après la campagne complète |
 | **Acceptation du risque Mainnet** | Décision explicite avant l'ouverture, sur les résultats du §11 : le §5 en entier ; les cinq écarts du §6.3 et la fenêtre de « Close » (§6.4) ; les pertes du §6.7 ; une seule machine sans astreinte ; aucune épreuve par un tiers |
-| Ouverture de l'adresse | Son GO nommant le commit et le nom ; la porte reste fermée jusque-là |
+| Les noms pointés (domaine nu, `app.`) | Son geste DNS, une fois la limite de connexion par adresse IP et le rendu partagé des pages d'actif dans le candidat qualifié, ou acceptés tels quels par lui ; l'app se lit dès lors sans mot de passe, le trading fermé par le code (amendement 3.7) |
+| Ouverture | Son GO nommant le commit et le nom (`https://app.openinterests.trade`) ; jusque-là, aucun compte n'entre, sauf ceux de l'essai privé dans ses bornes (amendement 3.7 : aucun mot de passe, le GO seul) |
 
 ## 13 · Limites observées, et ce qui reste non vérifié
 

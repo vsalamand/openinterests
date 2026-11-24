@@ -36,7 +36,7 @@ writes it (`tests/test_mainnet_go.py`).
 
 ```json
 {"scope": "trial", "network": "mainnet", "commit": "<the qualified commit, 40 hex>",
- "origin": "https://openinterests.trade",
+ "origin": "https://app.openinterests.trade",
  "not_before": "2026-11-27T08:00:00Z", "not_after": "2026-11-27T12:00:00Z",
  "accounts": ["0x<Vincent's account>"], "max_order_usd": "<his bound per order>"}
 ```
@@ -44,7 +44,7 @@ writes it (`tests/test_mainnet_go.py`).
 **The opening** (`scope: opening`, a GO of its own; no account named; a bound per order optional):
 
 ```json
-{"scope": "opening", "network": "mainnet", "commit": "<the same commit>", "origin": "https://openinterests.trade",
+{"scope": "opening", "network": "mainnet", "commit": "<the same commit>", "origin": "https://app.openinterests.trade",
  "not_before": "…Z", "not_after": "…Z"}
 ```
 
@@ -58,4 +58,7 @@ Any field missing, another value, another commit or name, a window not holding n
 3. To stop new entries at once: remove the GO file (or let its window end). Exits keep working, a restart included.
 4. To stop the service itself (no exit by our pages either, the app of Hyperliquid remaining): remove `trading.env`.
 
-The gate's password stays in front of the site until the opening's own change of `deploy/`.
+**No password in front of the Mainnet app, at any moment** (beta mandate, amendment 3.7, Vincent 2026-11-24: « il ne
+doit jamais y avoir de mot de passe pour accéder à l'app mainnet »). The app at `https://app.openinterests.trade` reads
+without one as soon as its name points at the machine; what keeps trading closed is the GO above, read at every entry,
+never a door — and making the app readable widens neither the trial's GO nor the opening's. Exits are never refused.

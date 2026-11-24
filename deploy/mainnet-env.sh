@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # THE MAINNET ENVIRONMENT BESIDE TESTNET, ON THE SAME VPS — WITHOUT TRADING (beta Mainnet mandate §9.1, §9.2, §11.6).
-# On the VPS, as root, AFTER VINCENT'S RATIFICATION, HIS DECISION ON THE MACHINE (§9.2), HIS THREE DNS RECORDS AND THE
-# MAINNET BOT'S SETTINGS FILE (PORTE-PUBLIQUE.md), with the public gate applied (deploy/public-gate.sh):
+# On the VPS, as root, AFTER VINCENT'S RATIFICATION, HIS DECISION ON THE MACHINE (§9.2), HIS FOUR DNS RECORDS (the bare
+# name, www, app., sign.) AND THE MAINNET BOT'S SETTINGS FILE (PORTE-PUBLIQUE.md), with the public gate applied
+# (deploy/public-gate.sh):
 #
 #     bash deploy/mainnet-env.sh prepare <sha>   # the frozen release built beside, every precondition read; no service
 #     bash deploy/mainnet-env.sh apply <sha>     # its user, root, units, Caddy site, Testnet kept out; starts; check
