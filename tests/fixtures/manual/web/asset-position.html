@@ -336,16 +336,18 @@ var LV={};function mvNow(){
   if(P.dataset.order)return {direction:P.dataset.dir==="short"?"short":"long",reference:"order",entry:P.dataset.entry,
     stop:P.dataset.stop,target:P.dataset.target};
   return P.dataset.plan?{direction:P.dataset.dir==="short"?"short":"long",reference:"price"}:{};}
+//: THE EDITOR'S PROPOSED PRICES, ONE REQUEST FOR THE OPTIONS AND THE REFRESH OF THOSE TAKEN. DEFERRED (`wait`: the
+//: pages' share spent — Codex adversarial review of fbefbab2, its request no longer held until the proxy's deadline):
+//: asked again after the wait, the series the editor read kept there, until it is answered (a deferred refresh was never
+//: asked again: a price taken left unjudged at its unit's close)
+function assisted(body){return fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+  .then(function(j){return j&&typeof j.wait==="number"?new Promise(function(ok){
+    setTimeout(ok,1000*Math.min(60,Math.max(1,j.wait)));}).then(function(){return assisted(body);}):j;});}
 function lv(u,mv){var k=u+"|"+(mv.direction||"")+"|"+(mv.reference||"")+"|"+(mv.entry||"")+"|"+(mv.stop||"")+"|"+(mv.target||""),h=LV[k];
   //: A POSITION'S LEVELS ARE JUDGED FROM THE PRICE NOW: kept a few seconds only (independent review, 2026-11-07)
   if(h&&Date.now()-h.t<(mv.reference==="price"?5000:60000))return h.p;
-  //: DEFERRED (`wait`: the pages' share spent — Codex adversarial review of fbefbab2, its request no longer held until
-  //: the proxy's deadline): asked again after the wait, the series the editor read kept there, until the options come
-  function ask(){return fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify(Object.assign({coin:coin,unit:u},mv))}).then(function(r){if(!r.ok)throw r.status;return r.json();})
-    .then(function(j){return j&&typeof j.wait==="number"?new Promise(function(ok){
-      setTimeout(ok,1000*Math.min(60,Math.max(1,j.wait)));}).then(ask):j;});}
-  var q=ask()
+  var q=assisted(Object.assign({coin:coin,unit:u},mv))
     //: A FAILURE IS NEVER KEPT: the next window asks again
     .then(function(j){if(j&&j.unknown&&j.unknown["*"]&&LV[k]&&LV[k].p===q)delete LV[k];return j;});
   q.catch(function(){if(LV[k]&&LV[k].p===q)delete LV[k];});LV[k]={t:Date.now(),p:q};return q;}
@@ -661,8 +663,7 @@ function act(path,body,btn){if(!FILLED||NOBODY||inflight||acting||Object.keys(pe
 var STEP={"1h":36e5,"4h":144e5,"1d":864e5};
 function opts(){try{return JSON.parse(P.dataset.opts||"{}");}catch(e){return {};}}
 function stale(){var o=opts();return Object.keys(o).some(function(k){var s=STEP[o[k].unit];return Math.floor(Date.now()/s)*s>o[k].close_ms;});}
-function refresh(){return fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({coin:coin,refresh:true})}).then(function(r){return r.json();}).then(function(j){var c={},f=j.refresh||{};
+function refresh(){return assisted({coin:coin,refresh:true}).then(function(j){var c={},f=j.refresh||{};
     var o=opts();
     Object.keys(f).forEach(function(k){if(f[k].price!==undefined){c[k]=f[k].price;c[k+"_from"]=f[k].words;
       c[k+"_opt"]={name:f[k].name,unit:f[k].unit,close_ms:f[k].close_ms};if(f[k].move)c[k+"_opt"].move=f[k].move;}

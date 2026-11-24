@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "d0ffd579c1b19d20bd5a51cd78e002173f6344e1c79e260f3ed6e355a59421f3",
-  "asset-empty": "d0ffd579c1b19d20bd5a51cd78e002173f6344e1c79e260f3ed6e355a59421f3",
-  "asset-history": "0a420d27d55d834881bbff6397b15965c60cdebd17b8e8521c9effbee4b474ad",
-  "asset-order-on-the-book": "a65a0eaf8a3a3a1f2d1120b86ab2fc616c78de709567828980b339c76354dbdc",
-  "asset-position": "928a836d5d93d476bf219afa4dd665bbaae02e612591fa6b5a87c450217f06f7",
-  "asset-prepared": "d0ffd579c1b19d20bd5a51cd78e002173f6344e1c79e260f3ed6e355a59421f3"
+  "asset-confirm": "fcce464e759c266e75908aac61fde2d2319d200abe230c03422a8d0a14e94b32",
+  "asset-empty": "fcce464e759c266e75908aac61fde2d2319d200abe230c03422a8d0a14e94b32",
+  "asset-history": "72a58384c5148f0ec42b3eef972dafb032089b001e088964644bebbf97001e75",
+  "asset-order-on-the-book": "d80112e98ae66a32c7815a5fe0ab2c25db067163ee4464151e6b945acde26afe",
+  "asset-position": "3193c15911f9d58157a2472b86fa8dd1926e5ac52e275965be21988a33ac9eab",
+  "asset-prepared": "fcce464e759c266e75908aac61fde2d2319d200abe230c03422a8d0a14e94b32"
  },
  "validated": {
   "by": "Vincent",
@@ -667,5 +667,21 @@
   "from": "PR #1506, preuve au pixel 24 images 0 différente (reviews 67-budget-entree/page/after-0781bfbb), script de la page inchangé depuis",
   "head": "89221824",
   "status": "validated by Vincent, 2026-11-23"
+ },
+ "pr-1509-asset-page-script": {
+  "at": "2026-11-24",
+  "by": "Vincent",
+  "words": "« je valide la page d’un actif sans changement visible pour #1509, sous réserve des contrôles habituels sur sa tête finale. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1509, preuve au pixel 24 images 0 différente (reviews 67-budget-entree/page/after-flaky-fix)",
+  "head": "c7248882",
+  "status": "validated by Vincent, 2026-11-24"
  }
 }
