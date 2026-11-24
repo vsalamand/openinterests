@@ -189,3 +189,48 @@ def test_testnet_unchanged_its_press_reserves_r0_discovery(t, monkeypatch):  # n
                                                                                  reservation(self, w, rid, **k))[1])
     assert run(t, "enter", gid="e" * 32) == (200, {"done": True, "say": None})
     assert asked == [(RL.R0_DISCOVERY, {"patient": True})]
+
+
+def test_a_press_s_reservation_is_its_account_s_two_accounts_one_gid_never_share_it(t):  # noqa: F811
+    """Codex adversarial review of 443011e1 [high]: the reservation's id was the client's gid alone — two accounts
+    sending the same one shared a reservation, either could draw from it or give it back. Its account's and its gid's."""
+    from tests.test_orders_relay import B as OTHER
+    assert t._press_rid(A, "c" * 32) != t._press_rid(OTHER, "c" * 32) != "press-" + "c" * 32
+    assert t._press_rid(A, "c" * 32) == t._press_rid(A.upper(), "c" * 32)
+
+
+def test_a_second_request_of_the_same_press_waits_never_gives_back_the_first_s_reservation(t, monkeypatch):  # noqa: F811
+    """The same review [high]: two requests of one gesture — a retry, a second tab — entered `_begin` together, the loser
+    of `own.begin` giving back the winner's reservation; its checks then refused after admission. One press of an
+    account at a time: the second told to wait a second, nothing claimed; the first placed within its reservation."""
+    from tests.test_orders_sequences import step
+    s = _scene(t, 3)
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    press, during = s.desk.entry_press, []
+
+    def racing(coin, quote):
+        if not during:
+            during.append(None)
+            during[0] = step(s, "enter", gid="c" * 32)
+        return press(coin, quote)
+    s.desk.entry_press = racing
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None}) and s.hl_.position > 0
+    assert during == [(200, {"wait": 1000})]
+
+
+def test_a_spread_entry_stays_alive_while_its_first_step_is_prepared(t, monkeypatch):  # noqa: F811
+    """The same review [high]: its checks' room claimed, the sequence written without `until` — `live` false while its
+    first step's reads were made, a concurrent prepare took it for interrupted and undid it. Alive from the claim on."""
+    s = _scene(t, 9)
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    _full(s)
+    spread, seen = RL.Trading._spread, []
+
+    def watched(self, own, seq, now):
+        got = spread(self, own, seq, now)
+        if got[0] is not None:
+            seen.append(self.live(own.sequence()))
+        return got
+    monkeypatch.setattr(RL.Trading, "_spread", watched)
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None}) and s.hl_.position > 0
+    assert seen == [True]

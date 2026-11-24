@@ -188,7 +188,7 @@ def test_a_press_without_room_for_longer_is_told_to_wait_nothing_read_its_claim_
     assert status == 200 and 1000 <= out["wait"] <= B.WAIT_ASK_S * 1000
     assert s.reads_ == [] and own(s).sequence() is None
     (claim,) = _reservations(s)
-    assert claim[3] == "press-" + "c" * 32 and 0 < claim[1] <= 100 and len(claim) == 5        # what fits, the rest due
+    assert claim[3] == s._press_rid(A, "c" * 32) and 0 < claim[1] <= 100 and len(claim) == 5     # what fits, the rest due
     assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
 
 
@@ -1463,7 +1463,7 @@ def test_one_waiting_claim_an_account_a_second_press_replaces_it(s):
         status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid,
                                                 "price": None})[:2]
         assert status == 200 and out["wait"] <= cd.PENDING_LAPSE_S * 1000, out
-    assert [x[3] for x in _reservations(s)] == ["press-" + "d" * 32]
+    assert [x[3] for x in _reservations(s)] == [s._press_rid(A, "d" * 32)]
 
 
 def test_an_abandoned_waiting_claim_stops_holding_others_back_within_its_lapse(s):
