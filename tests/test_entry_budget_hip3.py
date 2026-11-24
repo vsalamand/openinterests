@@ -104,7 +104,8 @@ def _waits(monkeypatch) -> list:
 
 
 #: WHAT THE LINE HOLDS OF AN ENTRY IN ONE MINUTE, every other compartment held back by its press (`candles._pending`):
-#: R0_EXACT + HELD_DEX × N, its top-up besides — measured here: 7 other dexes fit (764), 8 do not (824)
+#: R0_EXACT + 60 × N, its top-up besides — measured here: 7 other dexes fit (764), 8 do not (824): from 8 the entry
+#: spreads over two minutes (framing 67, « Décision consolidée », 2026-11-24: « aucun N exclu »)
 FITS = 7
 
 
@@ -112,43 +113,68 @@ FITS = 7
 def test_mainnet_first_entry_with_n_protected_dexes_the_compartments_burst_full(t, monkeypatch, n):  # noqa: F811
     """N dexes holding a position its stop protects, the pages and the background at their ceilings in a burst just
     before the press: N ≤ 1 admitted at once; up to FITS told to wait — what its press claimed kept, the background and
-    the pages held back meanwhile — then placed, never refused; past FITS (8 to 10: the line cannot hold its three
-    rounds of reads in one minute) said « Busy », nothing placed — the open limit (framing 67, « Mainnet : positions
-    protégées sur plusieurs marchés HIP-3 »)."""
+    the pages held back meanwhile — then placed; past FITS (8 to 10: the line cannot hold its three rounds of reads in
+    one minute) SPREAD OVER TWO — its press's reads in the first, its checks' room claimed once they have left it, the
+    wait said —, then placed: never refused, whatever N (framing 67, « Décision consolidée », 2026-11-24)."""
     s = _scene(t, n)
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     waits = _waits(monkeypatch)
     _full(s)
     status, out = run(s, "enter", gid="c" * 32)
-    if n <= FITS:
-        assert (status, out) == (200, {"done": True, "say": None}) and s.hl_.position > 0, (n, out)
-        assert (waits == []) is (n <= 1) and sum(waits) <= 2 * 60_000, (n, waits)
-        assert _held_orders(s) >= 3 * n                    # three reads a dex: its press and the entry's two checks
-    else:
-        assert status == 409 and out["say"].startswith("Busy — try again in") and not s.hl_.position, (n, out)
-        assert not [p for p in s.hl_.sent if p["action"].get("type") == "order"]
+    assert (status, out) == (200, {"done": True, "say": None}) and s.hl_.position > 0, (n, out)
+    print(f"Mainnet N={n}: press -> placed after {sum(waits) / 1000:.0f} s said in {len(waits)} waits")
+    assert (waits == []) is (n <= 1) and sum(waits) <= 3 * 60_000, (n, waits)
+    assert max(waits, default=0) <= B.WAIT_ASK_S * 1000      # its page asks again within its claim's life
+    assert _held_orders(s) >= 3 * n                        # three reads a dex: its press and the entry's two checks
 
 
-@pytest.mark.parametrize("n", (0, 3, 7))
-def test_mainnet_the_press_reserves_for_the_dexes_its_page_shows_before_it_reads(t, monkeypatch, n):  # noqa: F811
-    """The account's page gave its state on each dex (its view, `Trading.given`): its press reserves R0_EXACT + HELD_DEX
-    × N at once, before it reads anything — no top-up short, no wait for it on an empty minute."""
-    s = _scene(t, n)
-    monkeypatch.setenv("OI_NETWORK", "mainnet")
+def _forged_given(s, held: set) -> None:
+    """The account's page « giving » its state on each dex — positions on `held`, whatever it truly holds."""
+    def state(d):
+        return {"withdrawable": "0", "marginSummary": {"accountValue": "0"}, "assetPositions": [
+            {"type": "oneWay", "position": {"coin": f"{d}:X", "szi": "1"}}] if d in held else []}
     bodies = [{"type": "clearinghouseState", "user": A, **({"dex": d} if d else {})} for d in ["", *MAINNET]]
-    s._keep_given(A, {json.dumps(b, sort_keys=True): s.hl_.info(b) for b in bodies})
+    s._keep_given(A, {json.dumps(b, sort_keys=True): state(b.get("dex", "")) for b in bodies})
+
+
+def _asked(monkeypatch) -> list:
     asked, reservation = [], B.Budget.reservation
     monkeypatch.setattr(B.Budget, "reservation", lambda self, w, rid=None, **k: (asked.append(w),
                                                                                  reservation(self, w, rid, **k))[1])
-    waits = _waits(monkeypatch)
+    return asked
+
+
+def test_a_page_s_forged_reads_never_size_a_reservation(t, monkeypatch):  # noqa: F811
+    """Automated security review of the patient press (MEDIUM): the reservation sized on the page's own reads (`given`)
+    — a client inflating its dexes hogged the entries' line. Never: a page « giving » positions on ten dexes while the
+    account holds none, its press reserves R0_EXACT, its entry placed without a wait."""
+    s = _scene(t, 0)
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    _forged_given(s, set(MAINNET))
+    asked, waits = _asked(monkeypatch), _waits(monkeypatch)
     assert run(s, "enter", gid="d" * 32) == (200, {"done": True, "say": None})
-    #: 60 A DEX, MEASURED: its orders (20) read at the press and at both checks (`_held_orders`: three a dex)
-    assert asked[0] == RL.R0_EXACT + 3 * 20 * n and waits == []
+    assert asked == [RL.R0_EXACT] and waits == []
+
+
+@pytest.mark.parametrize("n", (3, 7))
+def test_a_page_hiding_its_dexes_still_leads_to_a_whole_entry_waited_never_refused(t, monkeypatch, n):  # noqa: F811
+    """The same review: a page « giving » no position while the account holds `n` elsewhere — its press reserves
+    R0_EXACT, its own reads price the rest (server-read, `_entry_need`): short, nothing begun, the whole need learnt,
+    its page told to wait; its next press reserves it — sized on what the server read, 60 a dex —, then placed, every
+    held dex's orders read at the press and at both checks (never under-checked)."""
+    s = _scene(t, n)
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    _forged_given(s, set())
+    _full(s)
+    asked, waits = _asked(monkeypatch), _waits(monkeypatch)
+    assert run(s, "enter", gid="d" * 32) == (200, {"done": True, "say": None}) and s.hl_.position > 0
+    assert asked[0] == RL.R0_EXACT and asked[-1] > RL.R0_EXACT and waits
+    assert _held_orders(s) >= 3 * n
 
 
 def test_testnet_unchanged_its_press_reserves_r0_discovery(t, monkeypatch):  # noqa: F811
     """Testnet's discovery path: its press reserves R0_DISCOVERY as before — patient as every entry's (framing 67,
-    « Reprise de conception »), never sized on Mainnet's HELD_DEX."""
+    « Reprise de conception »)."""
     from tests.test_orders_entry_reservation import TESTNET_DEXES, _dexes
     t.desk = ReadingDesk(t)
     enable(t)

@@ -55,9 +55,13 @@ def test_the_pages_and_the_pass_keep_to_their_shares_under_the_entries_line_an_e
         with pytest.raises(B.Yielded) as got:
             b.spend(2)                                      # past it: not made, not written
     assert got.value.keep_shown
-    passed = 0
-    while passing._try(1) is None:                          # the pass, up to the background's ceiling
-        passed += 1
+    passed, t0 = 0, clock.t
+    while clock.t < t0 + 59:                                # the pass's own loop, smoothed, up to the ceiling
+        wait = passing._try(1)
+        if wait is None:
+            passed += 1
+        else:
+            clock.t += min(wait, t0 + 59 - clock.t + 0.01)
     assert passed == cd.BACKGROUND_SHARE[net][1] <= B.PASS  # past it: it waits, whatever the minute leaves
     rid = b.reservation(r0)                                 # an entry admitted, its press's reservation written
     with B.low(draw=rid):

@@ -185,7 +185,7 @@ def test_a_press_without_room_for_longer_is_told_to_wait_nothing_read_its_claim_
     others(s, orders=B.MINUTE - B.RESERVE - 100)
     status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
                                             "price": None})[:2]
-    assert status == 200 and 1000 <= out["wait"] <= 60_000
+    assert status == 200 and 1000 <= out["wait"] <= B.WAIT_ASK_S * 1000
     assert s.reads_ == [] and own(s).sequence() is None
     (claim,) = _reservations(s)
     assert claim[3] == "press-" + "c" * 32 and 0 < claim[1] <= 100 and len(claim) == 5        # what fits, the rest due
@@ -919,19 +919,21 @@ def test_t11_the_first_entry_of_a_minute_never_exhausts_its_own_reservation(s, l
 #: path, that many dexes its fills or funding of the last hours name (each one's state and orders, 22, three times).
 #: Its minute empty, or the measured one (pages 112, capture 80). A STATED LIMIT, NOT A GUARANTEE: R0, the shares and
 #: the checks are unchanged (Vincent's to decide)
-#: SINCE 2026-11-24 (framing 67, « Reprise de conception »; Vincent: « sans exclusion implicite », « ni une première
-#: entrée qui se bloque elle-même »): a press waits for its room, said — the minute's others held back —, so its limit
-#: is the line's own, the same whatever the minute: Mainnet 8 (R0_EXACT + HELD_DEX × 8 past 800), Testnet 5
-SELF_BLOCK = {("mainnet", "empty"): 8, ("mainnet", "measured"): 8, ("testnet", "empty"): 5, ("testnet", "measured"): 5}
+#: SINCE 2026-11-24 (framing 67, « Décision consolidée »; Vincent: « sans exclusion implicite », « ni une première
+#: entrée qui se bloque elle-même »): a press waits for its room, said, the minute's others held back; one the line can
+#: never hold whole (Mainnet 8 dexes and more, Testnet 5 and more) spreads over two minutes — its press's reads in the
+#: first, its two checks in the second. MAINNET: NO LIMIT (its 11 dexes all held: the checks 640). TESTNET: from 9
+#: builders' dexes its fills name within the hour, the two checks alone pass the line (measured here): « Busy » at its press, nothing placed — the stated limit
+SELF_BLOCK = {"mainnet": 12, "testnet": 9}
 
 
 @pytest.mark.parametrize("minute", ("empty", "measured"))
-@pytest.mark.parametrize("n", (0, 1, 3, 4, 5, 7, 8, 11))
+@pytest.mark.parametrize("n", (0, 1, 3, 4, 5, 7, 8, 9, 10, 11))
 def test_t12_the_first_entry_s_builders_dexes_admitted_within_its_reservation_or_busy_at_its_press(s, minute, n):
     """Codex adversarial review of 53f47239 [medium]: Mainnet's exact path, `n` of its 11 builders' dexes holding a
     position (protected); Testnet's discovery, `n` dexes its fills name (5 traded within the hour: +110 at the press,
-    +220 at the checks). Below SELF_BLOCK: placed, never `Busy`, nothing drawn past its reservation. From it: « Busy »
-    at its press — nothing placed, nothing drawn past its reservation, its reservation given back."""
+    +220 at the checks). Below SELF_BLOCK: placed, never `Busy`, nothing drawn past its reservation, its reservation
+    given back at its end. From it (Testnet only): « Busy » at its press — nothing placed, its reservation given back."""
     names = [f"{'mx' if s.path_ == 'mainnet' else 'dx'}{d}" for d in range(n)]
     if s.path_ == "mainnet":
         _held_on(s, names)
@@ -940,7 +942,7 @@ def test_t12_the_first_entry_s_builders_dexes_admitted_within_its_reservation_or
     s.hl_.leverage = {"type": "isolated", "value": 3}
     status, out, used, held, past = _first_entry(s, minute == "measured")
     assert past == [] and _over(s) == 0 and _reservations(s) == [], (past, used, held)
-    if n < SELF_BLOCK[(s.path_, minute)]:
+    if n < SELF_BLOCK[s.path_]:
         assert (status, out) == (200, {"done": True, "say": None}) and used <= held, (status, out, used, held)
     else:
         assert status == 409 and out["say"].startswith("Busy"), (status, out, used, held)
@@ -1450,3 +1452,30 @@ def test_a_reservation_is_gone_at_its_press_s_deadline_renewed_or_not(s, gesture
     assert [r for r in _reservations(s) if r[3] == rid]                    # renewed: still held just before
     s.clock_.t = t0 + RL.LEASE_MS / 1000 + 0.01
     assert not [r for r in _reservations(s) if r[3] == rid]
+
+
+def test_one_waiting_claim_an_account_a_second_press_replaces_it(s):
+    """Automated security review of the patient press (MEDIUM): an account's tabs kept several claims queued, each holding
+    the others back. One waiting claim an account: a second press of it, another gesture's id, takes the same one."""
+    s.perp_dexes()
+    others(s, orders=B.MINUTE - B.RESERVE - 100)
+    for gid in ("c" * 32, "d" * 32):
+        status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid,
+                                                "price": None})[:2]
+        assert status == 200 and out["wait"] <= cd.PENDING_LAPSE_S * 1000, out
+    assert [x[3] for x in _reservations(s)] == ["press-" + "d" * 32]
+
+
+def test_an_abandoned_waiting_claim_stops_holding_others_back_within_its_lapse(s):
+    """The same review: a claim its page no longer asks for lapses — PENDING_LAPSE_S after its last ask, far within the
+    minute —: what it claimed and what it waited for no longer count, another account's entry finds its room."""
+    s.perp_dexes()
+    others(s, orders=B.MINUTE - B.RESERVE - 100)
+    before = B.MINUTE - B.RESERVE - sum(x[1] for x in s.budget.pacer._minute(s.clock_()))
+    status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
+                                            "price": None})[:2]
+    assert status == 200 and out["wait"] and len(_reservations(s)) == 1
+    s.clock_.t += cd.PENDING_LAPSE_S + 1
+    assert [x for x in s.budget.pacer._minute(s.clock_()) if len(x) > 3] == []
+    room = B.MINUTE - B.RESERVE - sum(x[1] for x in s.budget.pacer._minute(s.clock_()))
+    assert room == before > 0 and s.budget.pacer.reserve("other", room, B.MINUTE - B.RESERVE, 0.0) is None
