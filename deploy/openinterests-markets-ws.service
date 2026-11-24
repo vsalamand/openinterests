@@ -7,8 +7,10 @@
 # At most 600 subscriptions of Hyperliquid's 1 000 per IP, one connection of 10 (`candle_feed.ceiling`).
 Description=OpenInterests - Markets candle collector (shadow, compares only)
 OnFailure=openinterests-alert@%n.service
-# A LOOP ENDS FAILED, AND IS SAID (review of 2026-10-15): five failed starts in ten minutes, then the alert
-StartLimitIntervalSec=600
+# A LOOP ENDS FAILED, AND IS SAID (review of 2026-10-15): five failed starts in half an hour, then the alert. The window
+# fits the growing delays below (Codex's review of 0823bfda: in ten minutes, the sixth start at about 695 s was past
+# it, the limit never reached): starts at about 0, 30, 85, 184, 365 and 695 s, the sixth refused
+StartLimitIntervalSec=1800
 StartLimitBurst=5
 After=network-online.target
 Wants=network-online.target

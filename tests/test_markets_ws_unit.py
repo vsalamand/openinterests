@@ -50,3 +50,25 @@ def test_a_testnet_deploy_installs_and_restarts_it_and_mainnet_leaves_it_out():
     assert "systemctl enable openinterests-markets-ws.service" in install
     mainnet = (ROOT / "deploy" / "mainnet" / "units.py").read_text()
     assert '"openinterests-markets-ws.service":' in mainnet.split("LEFT_OUT = {", 1)[1].split("}", 1)[0]
+
+
+def _value(text: str, key: str) -> int:
+    return int(re.search(rf"^{key}=(\d+)", text, re.M).group(1))
+
+
+def test_its_failures_reach_the_start_limit_within_its_window_so_the_alert_fires():
+    """Codex's review of 0823bfda: with the delays growing (RestartSteps), the sixth start came at about 695 s, past a
+    600 s window — the limit never reached, the unit never failed for good, its alert never sent. The attempts' times
+    computed from the unit's own values, as systemd spaces them: from RestartSec to RestartMaxDelaySec in RestartSteps
+    exponential steps; each failed run counted 10 s besides."""
+    text = UNIT.read_text()
+    sec, top, steps = (_value(text, k) for k in ("RestartSec", "RestartMaxDelaySec", "RestartSteps"))
+    window, burst = _value(text, "StartLimitIntervalSec"), _value(text, "StartLimitBurst")
+    starts, t = [0.0], 0.0
+    for n in range(burst):
+        t += 10 + min(top, sec * (top / sec) ** (n / steps))
+        starts.append(t)
+    #: THE START PAST THE BURST, REFUSED: within the window counted from the first
+    assert starts[burst] - starts[0] < window, (starts, window)
+    #: and not so long that a failing collector goes unsaid for more than half an hour
+    assert window <= 1800
