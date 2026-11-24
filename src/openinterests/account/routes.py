@@ -103,17 +103,18 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore,
             #: share of them by its limit above (`limits.POSTS`)
             return 200, {"message": signin.challenge(body.get("address"), body.get("chainId"))}, []
         if path == VERIFY_PATH:
-            #: NO FIXATION: whatever session the request presented ends before any other opens
-            for token in tokens:
-                store.close(token)
-            #: AT MOST `limits.SESSIONS` LIVE SESSIONS OPENED FROM ONE CLIENT — counted after the one presented is closed,
-            #: so a browser signing in again always finds its own place
+            #: NO FIXATION: whatever session the request presented ends before any other opens — in the store's one lock
+            #: with the new one's opening and the client's ceiling (`limits.SESSIONS` opened per `limits.OPENED_S`),
+            #: after the signature (Codex adversarial review of 2bb9bf0a: closed first, a concurrent sign-in of the same
+            #: client took its place). Refused at the ceiling, nothing opened and nothing closed
             try:
                 token, address = siwe.sign_in(signin, store, body.get("message"), body.get("signature"),
-                                              **limits.ceiling(client))
-            except sessions.Full:
-                return _busy(door.Limited(door.WINDOW_S))
+                                              replacing=tokens, **limits.ceiling(client))
+            except sessions.Full as full:
+                return _busy(door.Limited(full.seconds))
             except siwe.Refused as refused:
+                for token in tokens:
+                    store.close(token)
                 log.info("sign-in refused: %s", refused.reason)
                 return 401, {"say": "Not signed in."}, []
             return 200, {"address": address}, [("Set-Cookie", sessions.set_cookie(token))]

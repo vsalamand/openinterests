@@ -4,7 +4,7 @@ The Mainnet app is served with no password in front of it (Vincent's decision): 
 relied on. Two limits take its place, per client, in memory (one process, `ThreadingHTTPServer`, as `siwe.Nonces`):
 
     the four sign-in POSTs (challenge, verify, sign-out, resume)   POSTS per WINDOW_S, a token bucket
-    the live sessions /verify opened from one client              SESSIONS at most
+    the sessions /verify opened from one client                   SESSIONS per OPENED_S
 
 Past either, « Busy — try again in N s » (429, the words of `orders.budget.Busy`). Nothing else is limited: exits,
 orders and reads never pass here, and another client's sessions are never touched.
@@ -13,10 +13,14 @@ THE NUMBERS. A sign-in is three POSTs (a resume tried, a challenge, a verify), a
 minutes is ten sign-ins in a row from one address, then one every half-minute — beyond any user, a household or an
 office behind one address included. A flood held to it keeps at most 60 nonces outstanding per client (a burst of 30,
 then 30 more over a nonce's five minutes), so the cap of 10 000 (`siwe.NONCE_LIMIT`) takes some 170 distinct clients
-instead of one. A browser holds one session (a sign-in over it closes it first, `routes`); SESSIONS = 20 live sessions
-opened from one address is twenty browsers signing in from it. That count is the STORE's — each session's record keeps
-a tag of the client that opened it (`tag`), counted and written under the store's one lock (`SessionStore.open`) —:
-neither a restart nor a table forgetting a client resets it, and two sign-ins never pass it together.
+instead of one. SESSIONS = 30 sessions opened from one address within the hour (OPENED_S): thirty people behind one
+office or carrier address signing in within the same hour — beyond what a beta's shared address sees; a refusal lasts
+until the oldest of them is an hour old, never longer. It bounds the RATE a client fills the session store (a session
+lives 30 days: at most 720 a day per address, where the posts' limit alone allowed some 4 300), never the sessions it
+keeps: none is closed or touched by it — a ceiling on the live ones would lock a shared address out for weeks (security
+review). That count is the STORE's — each session's record keeps a tag of the client that opened it (`tag`), counted and
+written under the store's one lock with the presented session's replacement (`SessionStore.open`) —: neither a restart
+nor a table forgetting a client resets it, and two sign-ins never pass it together.
 
 THE CLIENT (`client_of`): the TCP peer — or, ONLY WHEN THAT PEER IS LOOPBACK (the local proxy), the LAST entry of
 X-Forwarded-For: the address the outermost trusted proxy saw (Caddy sets it, ≥ 2.5 replacing what the client sent,
@@ -42,8 +46,9 @@ from collections import OrderedDict
 #: THE WINDOW AND THE POSTS IT ALLOWS ONE CLIENT — the burst, and the rate it comes back at (POSTS / WINDOW_S)
 WINDOW_S = 300
 POSTS = 30
-#: THE LIVE SESSIONS /verify OPENS FROM ONE CLIENT
-SESSIONS = 20
+#: THE SESSIONS /verify OPENS FROM ONE CLIENT WITHIN AN HOUR — the rate it opens them, never the sessions it keeps
+SESSIONS = 30
+OPENED_S = 3600
 #: THE CLIENTS EACH TABLE REMEMBERS
 CLIENTS = 4096
 #: THE WORDS OF A REFUSAL, `orders.budget.Busy`'s
@@ -122,7 +127,7 @@ class SignInLimits:
 
     def ceiling(self, client: str) -> dict:
         """WHAT `sessions.SessionStore.open` IS GIVEN to keep `client` under its ceiling: its tag and SESSIONS."""
-        return {"client": tag(client), "most": self.sessions}
+        return {"client": tag(client), "most": self.sessions, "within": OPENED_S}
 
     def take(self, client: str) -> None:
         """ONE SIGN-IN POST of `client`, or Limited."""

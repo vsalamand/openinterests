@@ -218,6 +218,7 @@ def _recover(message: str, signature) -> str:
 def sign_in(signin: SignIn, store, message, signature, **opening) -> "tuple[str, str]":
     """THE ONE PATH THAT OPENS A SESSION: (token, address) for a signed challenge that passes every check, the
     session bound to the recovered address and its chain; Refused, and nothing opened, otherwise. `opening`: the
-    client's ceiling (`limits.SignInLimits.ceiling`), `sessions.Full` past it."""
+    client's ceiling (`limits.SignInLimits.ceiling`), `sessions.Full` past it, and the presented sessions it replaces
+    (`replacing`), closed in the store's same lock."""
     address, chain_id = signin.proof(message, signature)
     return store.open(address, chain_id=chain_id, **opening), address

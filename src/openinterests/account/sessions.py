@@ -76,7 +76,12 @@ def digest(token: str) -> str:
 
 
 class Full(Exception):
-    """The client that asks has opened its most sessions still live (`SessionStore.open`, `limits.SESSIONS`)."""
+    """The client that asks has opened its most sessions lately (`SessionStore.open`, `limits.SESSIONS`); `seconds`,
+    until the oldest of them no longer counts."""
+
+    def __init__(self, seconds: float):
+        super().__init__(f"full for {seconds} s")
+        self.seconds = seconds
 
 
 class StoreUnreadable(Exception):
@@ -141,18 +146,26 @@ class SessionStore:
     def _live(self, doc: dict, now: float) -> dict:
         return {h: s for h, s in doc.items() if isinstance(s, dict) and _end(s) > now}
 
-    def open(self, address, *, chain_id: int, client: "str | None" = None, most: "int | None" = None) -> str:
+    def open(self, address, *, chain_id: int, client: "str | None" = None, most: "int | None" = None,
+             within: float = 0, replacing=()) -> str:
         """A new session for `address` (already proved by a signature), its token returned once and never kept.
-        Expired sessions are pruned on the way. `client`, the tag of the client that asks (`limits.tag`), kept in the
-        record; `most`, its ceiling: Full when that many sessions it opened are still there (paused ones too: they
-        hold their place) — counted and written under the one lock, so two never pass it together."""
+        Expired sessions are pruned on the way. `replacing`: the tokens the request presented, closed in the same lock
+        (no fixation) — and only if this one opens. `client`, the tag of the client that asks (`limits.tag`), kept in
+        the record; `most`, its ceiling: Full when that many sessions it opened within the last `within` seconds are
+        still there — the rate it opens them, never the sessions it keeps: none is closed or touched by it. Counted and
+        written under the one lock, so two never pass it together and none takes the place of one being replaced."""
         address = address_of(address)
         token = secrets.token_urlsafe(32)
         with self._locked():
             now = int(self.clock())
             doc = self._live(self._load(), now)
-            if most is not None and sum(1 for s in doc.values() if s.get("client") == client) >= most:
-                raise Full()
+            for presented in replacing:
+                doc.pop(digest(presented), None)
+            if most is not None:
+                lately = sorted(s.get("created", 0) for s in doc.values()
+                                if s.get("client") == client and s.get("created", 0) > now - within)
+                if len(lately) >= most:
+                    raise Full(lately[len(lately) - most] + within - now)
             doc[digest(token)] = {"address": address, "chain_id": int(chain_id), "created": now, "seen": now,
                                   "expires": now + SESSION_S, **({"client": client} if client else {})}
             self._save(doc)
