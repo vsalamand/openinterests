@@ -706,9 +706,11 @@ def engine_reading(root, *, now_s: float, who: str = "strategies", within_s: flo
     return False
 
 
-class Interrupted(Exception):
+class Interrupted(BaseException):
     """The pass's deadline reached while it yielded to the engine: the market being valued is left as it was — never a
-    source unavailable (`cd.Unavailable` is a reason; this is not)."""
+    source unavailable (`cd.Unavailable` is a reason; this is not). NOT AN `Exception` (Codex's review of
+    98f7557b): raised inside another source's reader by its guarded requests, no generic handler of that reader absorbs
+    it."""
 
 
 def yielding(read, *, busy, sleep, stop, every_s: float = 5):

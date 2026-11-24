@@ -266,5 +266,5 @@ def test_each_request_of_another_source_is_guarded_and_its_interruption_never_ab
     readers = script.sources(script.guard(0.0, clock=lambda: clock["t"]))
     clock["t"] = script.LAST_S - 60
     with pytest.raises(mf.Interrupted):
-        readers["Binance"]("BTC", 1_795_406_400_000, {"oi_change", "funding", "rsi"})
+        readers["Binance"]("BTC", 1_795_406_400_000, {"price_change", "oi_change", "funding"})
     assert clock["t"] <= script.LAST_S

@@ -43,6 +43,9 @@ DEADLINE_S = 3540 - CLOSING_S
 #: being valued keeps what was published, the pass publishes and writes (17 s measured) before the unit's limit
 READ_S = 20
 LAST_S = 3540 - 30
+#: THE OTHER SOURCES' REQUESTS (`data.http.get_json`'s timeout): each of them guarded (Codex's review of 98f7557b: a
+#: reader makes up to five, and goes on past their failures)
+SOURCE_READ_S = 25
 
 
 def guard(t0: float, *, clock=time.monotonic):
@@ -62,6 +65,16 @@ def guarded(fn, due):
         due()
         return fn(*a, **k)
     return call
+
+
+def sources(due) -> dict:
+    """THE OTHER SOURCES' READERS (`markets_sources.READERS`), each of their requests guarded with its own timeout —
+    their `getter`, `data.http.get_json` started only when it ends by LAST_S."""
+    from openinterests.data import http
+    from openinterests.market import markets_sources as ms
+    get = guarded(lambda *a, **k: http.get_json(*a, **k), lambda: due(SOURCE_READ_S))
+    return {name: (lambda reader: lambda coin, t, want: reader(coin, t, want, getter=get))(r)
+            for name, r in ms.READERS.items()}
 
 
 def bounded(t0: float, *, sleep=time.sleep, clock=time.monotonic):
@@ -140,7 +153,7 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
                      #: EVERY OUTBOUND READ BY LAST_S: Binance's spot and USDⓈ-M, the other sources too
                      spot_rows=guarded(lambda *a, **k: mf.binance.spot_rows(*a, **k), due),
                      perps_rows=guarded(lambda *a, **k: mf.usdm_rows(*a, **k), due),
-                     readers={k: guarded(v, due) for k, v in _readers().items()})
+                     readers=sources(due))
     finally:
         #: THE BOOK WRITTEN AT THE PASS'S END, whatever ended it: the closes judged since its last write (`ideas.PENDING`)
         if judge is not None:
@@ -156,11 +169,6 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     code, line = mf.verdict(doc, valued=len(valued), seconds=time.monotonic() - t0)
     (logging.error if code else logging.info)("%s; weight %s", line, pacer.total)
     return code
-
-
-def _readers() -> dict:
-    from openinterests.market import markets_sources as ms
-    return ms.READERS
 
 
 def _rows(root):

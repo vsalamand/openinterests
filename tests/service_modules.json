@@ -574,6 +574,7 @@
    "app/wallet.py",
    "app/web.py",
    "app/web_decide.py",
+   "data/__init__.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
