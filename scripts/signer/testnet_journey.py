@@ -4,7 +4,11 @@ a trader makes them, on the dedicated Testnet account D2 alone, within the signe
 20 $ of notional per order — computed AFTER any change (a limit moved keeps its risk and grows its size) —, at least
 10 $ per order (Hyperliquid's minimum, a Reduce's part and its rest included), every price within 3 % of the mid.
 
-On AVAX: (1) Market buy, its Risk, Stop and Target computed from the live mid for a notional of 12–18 $; (2) Move stop,
+First, (0) « H4 noop probe » (framing 65, H4 — Hyperliquid's real answers to a noop, « Invalidate Pending Nonce »):
+three noops signed by THIS BROWSER'S TRADING KEY THROUGH THE PRODUCT'S OWN SIGNER (the page's frame, asked by message as
+the page asks it — the key never leaves it) and sent to Hyperliquid TESTNET'S exchange: a fresh nonce, the same nonce
+again, a fresh nonce whose `expiresAfter` has passed; each answer kept verbatim (HTTP status and body) in the report.
+Only a noop, ever: no order, no exposure. Then on AVAX: (1) Market buy, its Risk, Stop and Target computed from the live mid for a notional of 12–18 $; (2) Move stop,
 then Move target; (3) Reduce 50 % only when its part and its rest are both ≥ 10 $ — else skipped and said; (4) Close
 position → Confirm; (5) Limit buy ~1 % under the mid, Modify its price (its notional after the change ≤ 20 $, the Risk
 chosen for it), Cancel; (6) Market buy, the tab closed right after « Place order », opened again 30 s later, then
@@ -38,13 +42,16 @@ real routes, the product's signer on its own origin) over Hyperliquid's double �
 """
 from __future__ import annotations
 
+import base64
 import datetime
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, Decimal as D
 from pathlib import Path
@@ -68,6 +75,7 @@ EXITS, EXIT_S = ("close", "reduce", "cancel", "move"), 5.0
 #: réellement éprouvées »): each is proven only when every gesture it needs passed; a skipped or absent one leaves it
 #: unproven, and a run with any unproven guarantee is PARTIAL — never a full qualification
 GUARANTEES = (
+    ("Hyperliquid's real answers to a noop — fresh nonce, same nonce again, expired — observed verbatim (H4)", ("0",)),
     ("an immediate entry is placed with its stop and Target, the page as Hyperliquid holds it", ("1",)),
     ("a position's stop moves within 5 s, said as it is", ("2a",)),
     ("a position's Target moves within 5 s, said as it is", ("2b",)),
@@ -80,7 +88,8 @@ GUARANTEES = (
 )
 
 #: WHAT NO GESTURE OF THIS JOURNEY CAN PROVE — said in every report, never counted
-NOT_COVERED = ("the 5 s of an exit whose answer is lost (the noop's real answer, H4 of the framing)",
+NOT_COVERED = ("the 5 s of an exit whose answer is lost: the lost answer itself is never provoked (the noop's real "
+               "answers are observed by gesture 0, not the path that uses them)",
                "Reduce within the GO's 20 $ cap: its part and its rest cannot both reach Hyperliquid's 10 $")
 
 
@@ -290,17 +299,129 @@ def compare(page: dict, hl: dict) -> list:
     return out
 
 
+# -- H4: Hyperliquid's real answers to a noop -----------------------------------------------------------------------
+
+#: THE ONE ACTION THE PROBE EVER SIGNS AND SENDS: Hyperliquid's « Invalidate Pending Nonce » (exchange endpoint) — it
+#: « does not do anything (no operation), but causes the nonce to be marked as used »: no order, no exposure
+NOOP = {"type": "noop"}
+#: WHERE IT IS SENT: Hyperliquid TESTNET's exchange, written here — never read from the environment
+EXCHANGE = "https://api.hyperliquid-testnet.xyz/exchange"
+#: THE ONE ANSWER HYPERLIQUID DOCUMENTS (exchange endpoint, « Invalidate Pending Nonce », 200: OK)
+DOCUMENTED_OK = {"status": "ok", "response": {"type": "default"}}
+#: CASE 3's `expiresAfter`: this far ahead when signed (the signer refuses one already past), the send made this long
+#: after it has passed — room for a clock behind Hyperliquid's
+EXPIRES_SOON_MS, PAST_BY_MS = 3_000, 5_000
+_PAYLOAD_KEYS = {"action", "nonce", "signature", "vaultAddress", "expiresAfter"}
+
+
+def _ms() -> int:
+    return int(time.time() * 1000)
+
+
+def only_noop(payload) -> dict:
+    """The payload, if it is a noop and nothing else — else `Stop`: the probe never sends anything but a noop."""
+    if not isinstance(payload, dict) or set(payload) != _PAYLOAD_KEYS or payload["action"] != NOOP \
+            or payload["vaultAddress"] is not None or not isinstance(payload["nonce"], int) \
+            or not isinstance(payload["expiresAfter"], int) or not isinstance(payload["signature"], dict):
+        raise Stop("the probe sends a noop and nothing else: refused, nothing sent")
+    return payload
+
+
+def noop_payload(nonce: int, expires_after: int, signature: dict) -> dict:
+    return only_noop({"action": dict(NOOP), "nonce": int(nonce), "signature": signature, "vaultAddress": None,
+                      "expiresAfter": int(expires_after)})
+
+
+def _body(raw: bytes) -> dict:
+    """A body as received: its text when it is UTF-8, else its bytes in base64 — never altered."""
+    try:
+        return {"body": raw.decode("utf-8")}
+    except UnicodeDecodeError:
+        return {"body": None, "body_base64": base64.b64encode(raw).decode()}
+
+
+def _read(r, status) -> dict:
+    """The status first, then every byte received — a body cut short kept as far as it came, the cut said."""
+    import http.client
+    try:
+        return {"http": status, **_body(r.read())}
+    except http.client.IncompleteRead as e:
+        return {"http": status, **_body(e.partial), "error": f"IncompleteRead: {len(e.partial)} bytes received"}
+    except OSError as e:
+        return {"http": status, "body": None, "error": f"{type(e).__name__} reading the body: {e}"}
+
+
+def testnet_exchange(payload: dict) -> dict:
+    """ONE NOOP SENT TO HYPERLIQUID TESTNET'S EXCHANGE; its answer as received — the HTTP status and the body, verbatim
+    (Codex adversarial review of 95814c71: a body cut short or not UTF-8 kept as it came) —, or why none was read."""
+    only_noop(payload)
+    req = urllib.request.Request(EXCHANGE, data=json.dumps(payload).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": "openinterests-journey"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return _read(r, r.status)
+    except urllib.error.HTTPError as e:
+        return _read(e, e.code)
+    except OSError as e:
+        return {"http": None, "body": None, "error": f"{type(e).__name__}: {e}"}
+
+
+def parsed(body):
+    try:
+        return json.loads(body) if body is not None else None
+    except ValueError:
+        return None
+
+
+def probe_problems(answers: list) -> list:
+    """What the three answers contradict: the fresh nonce not answered as documented; the same nonce again, or an action
+    past its `expiresAfter`, ANSWERED AS DOCUMENTED FOR A FRESH ONE (the nonce rule or the expiry not held); any unread."""
+    out = []
+    for a in answers:
+        if a.get("http") is None:
+            out.append(f"{a['case']}: unanswered ({a.get('error')})")
+        elif a.get("error"):
+            out.append(f"{a['case']}: HTTP {a['http']}, its body not read whole ({a['error']})")
+        elif a["case"] == "fresh nonce" and parsed(a["body"]) != DOCUMENTED_OK:
+            out.append(f"{a['case']}: not the documented answer — {a['body']!r}")
+        elif a["case"] != "fresh nonce" and parsed(a["body"]) == DOCUMENTED_OK:
+            out.append(f"{a['case']}: accepted as a fresh one — {a['body']!r}")
+    return out
+
+
+#: THE PRODUCT'S SIGNER, ASKED BY MESSAGE AS THE PAGE ASKS IT (`app/wallet.py`, `ask`): its frame, its origin, its
+#: answer to this one message — the key never leaves it
+ASK_SIGNER = r"""async (msg) => { const f = document.querySelector('iframe[title="signer"]');
+  if (!f || !f.src || !f.contentWindow) return {error: 'no signer frame'};
+  const origin = new URL(f.src).origin;
+  return await new Promise(res => {
+    const done = v => { clearTimeout(t); removeEventListener('message', on); res(v); };
+    const t = setTimeout(() => done({error: 'signer unanswered'}), 10000);
+    function on(e) { if (e.origin === origin && e.data && e.data.id === msg.id)
+      done(e.data.ok ? {result: e.data.result} : {error: String(e.data.error)}); }
+    addEventListener('message', on);
+    f.contentWindow.postMessage(msg, origin); }); }"""
+SIGNER_ORIGIN = """() => { const f = document.querySelector('iframe[title="signer"]');
+  return f && f.src ? new URL(f.src).origin : null; }"""
+
+
 # -- the journey -----------------------------------------------------------------------------------------------------
 
 class Journey:
     """The gestures, by the page's own controls; `read` Hyperliquid's `info` (the public one, or the double's)."""
 
     def __init__(self, ctx, origin: str, account: str, read, *, human=None, reopen_s: float = 30, log=say,
-                 cap: D = CAP_USD):
+                 cap: D = CAP_USD, send=None, evidence: "Path | None" = None):
         self.ctx, self.origin, self.account, self.read = ctx, origin.rstrip("/"), account.lower(), read
         #: `cap` THE GO'S 20 $ — another only for the double (`test_dry_reduce_s_path_on_a_wider_position`)
         self.human, self.reopen_s, self.log, self.cap = human, reopen_s, log, cap
         self.page, self.results, self.szd = None, [], None
+        #: `send` WHERE THE PROBE'S NOOPS GO (`testnet_exchange`; the double's in the dry run) — None: the probe skipped
+        self.send = send
+        #: `evidence` THE FILE EACH OF ITS ANSWERS IS APPENDED TO THE MOMENT IT IS RECEIVED (Codex adversarial reviews of
+        #: f5c3f957 and fe922860: kept only in the report, a later failure — of the probe, of the journey after it — lost
+        #: them): one JSON line each, whatever happens next
+        self.evidence = evidence
         ctx.add_init_script(RECORDER)
 
     # -- Hyperliquid ---------------------------------------------------------------------------------------------------
@@ -534,7 +655,7 @@ class Journey:
 
     # -- the record ----------------------------------------------------------------------------------------------------
     def record(self, n: str, name: str, got: "dict | None" = None, state: "dict | None" = None, problems=(),
-               skipped: "str | None" = None, **figures) -> dict:
+               skipped: "str | None" = None, probe: "list | None" = None, **figures) -> dict:
         got, state = got or {}, state or {}
         exit_ = name.split()[0] in EXITS
         problems = list(problems)
@@ -550,7 +671,8 @@ class Journey:
         r = {"n": n, "gesture": name, "verdict": "SKIPPED" if skipped else "PASS" if not problems else "FAIL",
              "skipped": skipped, "exit": exit_, "within_5_s": five, **got, "figures": figures,
              "page": state.get("page"), "hyperliquid": state.get("hyperliquid"),
-             "mismatches": state.get("mismatches", []), "problems": problems, "at": _utc()}
+             "mismatches": state.get("mismatches", []), "problems": problems, "at": _utc(),
+             **({"probe": probe} if probe is not None else {})}
         self.results.append(plain(r))
         self.log(f"{n} {name}: {r['verdict']}" + (f" — {skipped}" if skipped else "")
                  + (f" · {got.get('message')!r} in {s} s" if got.get("message") else "")
@@ -578,6 +700,95 @@ class Journey:
             self.settle(30000)
 
     # -- the gestures --------------------------------------------------------------------------------------------------
+    def _signer(self, msg: dict) -> dict:
+        return self.page.evaluate(ASK_SIGNER, dict(msg, id="oj-" + secrets.token_hex(8)))
+
+    def _sign_noop(self, signer: str, agent: str, nonce: int, expires_after: int) -> dict:
+        """A NOOP SIGNED BY THE PRODUCT'S SIGNER: the action it fetches by its id (`/api/orders/prepared`) answered by THIS
+        BROWSER, for this one id — our server never asked, nothing prepared there —, the noop on Testnet
+        (`isMainnet` false: a Mainnet signer refuses it); the signer checks it as any action and signs it. `{result}`
+        its signature, or `{error}`."""
+        pid = secrets.token_hex(16)
+        url = re.compile("^" + re.escape(f"{self.origin}/api/orders/prepared?id={pid}") + "$")  # this one URL only
+        body = json.dumps({"account": self.account, "agent": agent, "action": dict(NOOP), "nonce": nonce,
+                           "expiresAfter": expires_after, "isMainnet": False})
+
+        def given(route):
+            route.fulfill(status=200, content_type="application/json", body=body,
+                          headers={"Access-Control-Allow-Origin": signer, "Vary": "Origin"})
+        self.ctx.route(url, given)
+        try:
+            return self._signer({"type": "sign", "account": self.account, "prep": pid, "shown": ["noop"]})
+        finally:
+            self.ctx.unroute(url, given)
+
+    def h4_probe(self, n="0", name="H4 noop probe"):
+        """THREE NOOPS FOR THIS ACCOUNT'S AGENT, THEIR ANSWERS VERBATIM (H4): (1) a fresh nonce; (2) the same signed noop
+        again; (3) a fresh nonce, its `expiresAfter` passed when sent. Only a noop (`only_noop`), only Testnet: the page
+        says « Testnet price », the signer is Testnet's (it refuses `isMainnet` false otherwise), the exchange is
+        Testnet's (`EXCHANGE`). A signature refused: nothing sent after it. ITS EVIDENCE FILE OPEN BEFORE ANYTHING IS
+        SENT (Codex adversarial review of 2555b7bd): unavailable, nothing sent; an answer not written, `Stop`."""
+        if self.send is None or self.evidence is None:
+            return self.record(n, name, skipped="no exchange, or no evidence file, given")
+        if not self.shown().get("testnet"):
+            raise Stop("the ticket does not say « Testnet price »: not Testnet, no noop sent")
+        try:
+            self.evidence.parent.mkdir(parents=True, exist_ok=True)
+            kept = self.evidence.open("a")
+        except OSError as e:
+            raise Stop(f"the probe's evidence file {self.evidence} unavailable ({e}): no noop sent") from None
+        try:
+            return self._h4_probe(n, name, kept)
+        finally:
+            kept.close()
+
+    def _h4_probe(self, n, name, kept):
+        signer = self.page.evaluate(SIGNER_ORIGIN)
+        agent = self._signer({"type": "address", "account": self.account}) if signer else {"error": "no signer frame"}
+        if not agent.get("result"):
+            return self.record(n, name, problems=[f"this browser's trading key unread: {agent.get('error')}"], probe=[])
+        agent, answers, problems = agent["result"], [], []
+
+        def one(case, nonce, expires, again=None):
+            if again is None:
+                sig = self._sign_noop(signer, agent, nonce, expires)
+                if not sig.get("result"):
+                    problems.append(f"{case}: the signer refused — {sig.get('error')}")
+                    return None
+                payload = noop_payload(nonce, expires, sig["result"])
+            else:
+                payload = again
+            if case == "expired":
+                while _ms() < expires + PAST_BY_MS:
+                    time.sleep(0.2)
+            at = _ms()
+            got = self.send(only_noop(payload))
+            answers.append({"case": case, "nonce": payload["nonce"], "expiresAfter": payload["expiresAfter"],
+                            "sent_at_ms": at, **got})
+            try:
+                kept.write(json.dumps(dict(answers[-1], agent=agent, account=self.account, at=_utc())) + "\n")
+                kept.flush()
+                os.fsync(kept.fileno())
+            except OSError as e:
+                raise Stop(f"{case}: its answer not written to {self.evidence} ({e}): nothing more sent") from None
+            self.log(f"{n} {name}: {case} → HTTP {got.get('http')} {got.get('body') or got.get('error')}")
+            return payload
+
+        try:
+            first = one("fresh nonce", _ms(), _ms() + 20_000)
+            if first is not None:
+                one("same nonce again", first["nonce"], first["expiresAfter"], again=first)
+                nonce = max(_ms(), first["nonce"] + 1)
+                one("expired", nonce, _ms() + EXPIRES_SOON_MS)
+        except Stop as e:
+            self.record(n, name, problems=problems + [str(e)] + probe_problems(answers), probe=answers, agent=agent)
+            raise
+        except Exception as e:
+            #: THE ANSWERS ALREADY RECEIVED KEPT (Codex adversarial review of f5c3f957: a later step failing — the tab
+            #: navigated — dropped them from the report): the failure said beside them, nothing more sent
+            problems.append(f"{type(e).__name__}: {str(e).splitlines()[0][:300] if str(e) else ''}")
+        return self.record(n, name, problems=problems + probe_problems(answers), probe=answers, agent=agent)
+
     def market_buy(self, n="1", name="market buy", low=AIM[0], high=AIM[1]):
         szd, mid = self.decimals(), self.mid()
         stop, target = tick(mid * D("0.98"), szd), tick(mid * D("1.025"), szd)
@@ -762,7 +973,7 @@ class Journey:
         return self.record("6b", "close after reopening", skipped="the page shows nothing held")
 
     # -- the whole -----------------------------------------------------------------------------------------------------
-    def run(self, headed: bool, gestures=(1, 2, 3, 4, 5, 6), low=AIM[0], high=AIM[1]) -> dict:
+    def run(self, headed: bool, gestures=(0, 1, 2, 3, 4, 5, 6), low=AIM[0], high=AIM[1]) -> dict:
         started, final, stopped = _utc(), None, None
         try:
             self.open()
@@ -776,6 +987,8 @@ class Journey:
             if hl["positions"] or hl["all_orders"]:
                 raise Stop(f"the account is not flat at the start (positions {plain(hl['positions'])}, "
                            f"{len(hl['all_orders'])} order(s)): nothing sent")
+            if 0 in gestures:
+                self.guarded("0", "H4 noop probe", self.h4_probe)
             if 1 in gestures:
                 self.guarded("1", "market buy", lambda: self.market_buy(low=low, high=high))
             for key, n, g in (("stop", "2a", 2), ("target", "2b", 2)):
@@ -857,6 +1070,10 @@ def write_report(report: dict, where: Path, stem: str = "journey") -> "tuple[Pat
         lines.append(f"{g['n']:>3} {g['gesture']:<34} {g['verdict']:<7} {g.get('message') or g.get('skipped') or ''!s:<28}"
                      f" {timing}{five}")
         lines += [f"      ✗ {p}" for p in g.get("problems") or ()]
+        lines += [f"      {a['case']}: nonce {a['nonce']} expiresAfter {a['expiresAfter']} sent {a['sent_at_ms']} → "
+                  f"HTTP {a.get('http')} {a.get('body') or ('base64 ' + a['body_base64'] if a.get('body_base64') else '')}"
+                  f"{' · ' + a['error'] if a.get('error') else ''}"
+                  for a in g.get("probe") or ()]
     lines.append("GUARANTEES — proven only by gestures that passed; skipped is not proven:")
     for g in report.get("guarantees") or ():
         mark = {"proven": "✓ proven  ", "failed": "✗ FAILED  ", "unproven": "· unproven"}[g["status"]]
@@ -912,7 +1129,9 @@ def test_testnet_journey(chrome):
                                                     viewport={"width": 1280, "height": 900},
                                                     **gate_credentials())
     try:
-        report = Journey(ctx, APP, D2, public_read).run(HEADED)
+        evidence = REPORTS / f"h4-noop-{datetime.datetime.now(datetime.timezone.utc):%Y%m%dT%H%M%SZ}.jsonl"
+        say("H4 noop probe: each answer appended as received to", evidence)
+        report = Journey(ctx, APP, D2, public_read, send=testnet_exchange, evidence=evidence).run(HEADED)
     finally:
         ctx.close()
     write_report(report, REPORTS)
@@ -958,6 +1177,21 @@ def _dry_human(p, r):
         p.click(".oien .eg")
 
 
+def _dry_send(s):
+    """THE PROBE'S NOOPS SENT TO HYPERLIQUID'S DOUBLE (`tests/test_orders_relay.Hyperliquid`: its nonces as documented),
+    an action past its `expiresAfter` refused in the bench's own words (`scripts/load/hlsim.py`) — never Hyperliquid's:
+    those are what the Testnet run observes."""
+    def send(payload):
+        only_noop(payload)
+        if payload["expiresAfter"] < _ms():
+            s.hl.sent.append(payload)
+            got = {"status": "err", "response": "Action expired"}
+        else:
+            got = s.hl.exchange(payload)
+        return {"http": 200, "body": json.dumps(got)}
+    return send
+
+
 def _dry(s, chrome, tmp_path, cap=CAP_USD, **run):
     from openinterests.account import files as af
     from tests.profile_scene import set_profile
@@ -965,7 +1199,8 @@ def _dry(s, chrome, tmp_path, cap=CAP_USD, **run):
     with af.account(B):
         set_profile(s.root, "10000", risk=("usd", "1"))
     b, ctx = _dry_context(chrome, s)
-    j = Journey(ctx, s.origin, B, lambda body: type(s.hl).info(s.hl, body), human=_dry_human, cap=cap)
+    j = Journey(ctx, s.origin, B, lambda body: type(s.hl).info(s.hl, body), human=_dry_human, cap=cap,
+                send=_dry_send(s), evidence=tmp_path / "reports" / "h4-noop-dry.jsonl")
     try:
         report = j.run(False, **run)
         #: SIGNED IN AS ANOTHER ACCOUNT, IT STOPS BEFORE ANYTHING IS SENT
@@ -997,6 +1232,7 @@ def test_dry_journey_on_the_local_stack(stack, chrome, tmp_path):  # noqa: F811
     assert st["3"] == "unproven" and "minimum" in next(g["why"] for g in report["guarantees"] if g["gestures"] == ["3"])
     assert report["verdict"] == "PARTIAL" and "unproven" in t.read_text()
     assert "6a" in by and "6b" in by                            # what the reopened page showed: reported, judged
+    _probed(stack, report, t)
     #: EVERY ORDER THE PAGE SENT WITHIN THE GO: each entry's size × the double's mid ≤ 20 $ and ≥ 10 $
     mid = stack.hl.mid
     for x in stack.hl.sent:
@@ -1006,6 +1242,51 @@ def test_dry_journey_on_the_local_stack(stack, chrome, tmp_path):  # noqa: F811
         for m in x["action"].get("modifies") or ():
             if "limit" in m["order"]["t"]:
                 assert MIN_USD <= D(m["order"]["s"]) * mid <= CAP_USD, m
+
+
+def _probed(stack, report, t):
+    """GESTURE 0 OVER THE DOUBLE: three noops, signed by the product's signer with this browser's key (recovered to the
+    account's agent), sent in that order — nothing else sent before gesture 1 —, their answers verbatim in the report."""
+    from tests.test_orders_enable_journey import B, REAL
+    (g,) = [g for g in report["gestures"] if g["n"] == "0"]
+    assert g["verdict"] == "PASS", g["problems"]
+    assert [a["case"] for a in g["probe"]] == ["fresh nonce", "same nonce again", "expired"]
+    assert [parsed(a["body"]) for a in g["probe"]] == [DOCUMENTED_OK, {"status": "err", "response": "Invalid nonce: already used"},
+                                                       {"status": "err", "response": "Action expired"}]
+    kinds = [x["action"]["type"] for x in stack.hl.sent]
+    first = kinds.index("noop")
+    assert kinds[first:first + 3] == ["noop"] * 3 and "noop" not in kinds[first + 3:], kinds
+    assert not {"order", "cancel", "batchModify"} & set(kinds[:first]), kinds   # before any order of the journey
+    sent = stack.hl.sent[first:first + 3]
+    assert [x["action"] for x in sent] == [NOOP] * 3 and sent[0] == sent[1] and sent[2]["nonce"] > sent[0]["nonce"]
+    assert sent[2]["expiresAfter"] + PAST_BY_MS <= g["probe"][2]["sent_at_ms"]
+    agent = stack.desk.trading._state(B).agent()["address"]
+    assert g["figures"]["agent"] == agent
+    if REAL:
+        #: RECOVERED BY HYPERLIQUID'S OFFICIAL SDK ITSELF — never through the signed trading's modules (H7: only the
+        #: relay imports them, `tests/test_orders_actions.py`'s WIRED)
+        from eth_account import Account
+        from eth_account.messages import encode_typed_data
+        from hyperliquid.utils.signing import action_hash, construct_phantom_agent, l1_payload
+        for x in (sent[0], sent[2]):
+            data = l1_payload(construct_phantom_agent(action_hash(x["action"], None, x["nonce"], x["expiresAfter"]),
+                                                      False))
+            vrs = (x["signature"]["v"], int(x["signature"]["r"], 16), int(x["signature"]["s"], 16))
+            assert Account.recover_message(encode_typed_data(full_message=data), vrs=vrs).lower() == agent
+    assert "same nonce again: nonce" in t.read_text() and "Invalid nonce: already used" in t.read_text()
+    kept = [json.loads(x) for x in (t.parent / "h4-noop-dry.jsonl").read_text().splitlines()]
+    assert [{k: x[k] for k in ("case", "http", "body")} for x in kept] == [
+        {k: a[k] for k in ("case", "http", "body")} for a in g["probe"]]
+
+
+@pytest.mark.skipif(not DRY, reason="OI_JOURNEY_DRY=1: the journey against the local stack, no order anywhere")
+def test_dry_h4_probe_alone(stack, chrome, tmp_path):  # noqa: F811
+    """Gesture 0 alone: its three noops, nothing else sent, the account flat."""
+    report, (_j, t) = _dry(stack, chrome, tmp_path, gestures=(0,))
+    assert report["stopped"] is None and report["final"]["flat"] is True
+    _probed(stack, report, t)
+    assert len([x for x in stack.hl.sent if x["action"]["type"] == "noop"]) == 3
+    assert {x["action"]["type"] for x in stack.hl.sent} <= {"noop", "updateLeverage", "approveAgent"}
 
 
 @pytest.mark.skipif(not DRY, reason="OI_JOURNEY_DRY=1: the journey against the local stack, no order anywhere")
