@@ -468,3 +468,33 @@ def test_a_session_s_first_use_is_kept_even_while_another_writer_holds_the_store
     t.join(10)
     now[0] += L.UNUSED_S + 1
     assert store.resolve(token) == A
+
+
+def test_overlapping_first_uses_of_one_session_write_the_store_once(tmp_path):
+    """Codex adversarial review of 3c86dd1c: requests that all read « unused » before the first renewal each waited and
+    rewrote the store — one session, a queue of writes on the lock every client shares. Renewed by one, the others
+    find it renewed under the lock and write nothing."""
+    now = [1_000_000.0]
+    store = S.SessionStore(tmp_path / "s.json", clock=lambda: now[0])
+    token = store.open(A, chain_id=1, **L.SignInLimits().ceiling(X))
+    saves, real = [], store._save
+    store._save = lambda doc: (saves.append(1), real(doc))[1]
+    held, release = threading.Event(), threading.Event()
+
+    def writer():
+        with store._locked():
+            held.set()
+            release.wait(10)
+    w = threading.Thread(target=writer)
+    w.start()
+    assert held.wait(10)
+    now[0] += 5
+    got = []
+    readers = [threading.Thread(target=lambda: got.append(store.resolve(token))) for _ in range(16)]
+    for r in readers:
+        r.start()
+    time.sleep(0.3)                                   # every reader read « unused » and waits for the lock
+    release.set()
+    for r in readers + [w]:
+        r.join(10)
+    assert got == [A] * 16 and len(saves) == 1
