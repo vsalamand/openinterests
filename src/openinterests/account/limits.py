@@ -34,7 +34,7 @@ X-Forwarded-For: the address the outermost trusted proxy saw (Caddy sets it, ≥
 older versions appending to it — the last entry is Caddy's either way). A header alone is never believed. Through two
 hops (Caddy → dashboard → this service) the dashboard passes Caddy's view on (`scripts/machine/dashboard_server.py`,
 `_client`): every user one loopback address would lock everyone out at the first flood. A request with no
-X-Forwarded-For from a loopback peer is this machine's own (`app.web_decide.from_machine`): the tunnel, a check —
+X-Forwarded-For from a loopback peer is this machine's own (`from_machine`): the tunnel, a check —
 never Caddy's. An IPv6 client is its /64 — a
 subscriber's prefix, whose 2^64 addresses would otherwise be as many clients.
 
@@ -118,6 +118,20 @@ def client_of(peer, headers) -> str:
     if ip.version == 6:
         return str(ipaddress.ip_network(f"{ip}/64", strict=False))
     return str(ip)
+
+
+def from_machine(peer, headers) -> bool:
+    """A REQUEST FROM THIS MACHINE ITSELF — the SSH tunnel, a check run on it: a loopback peer and no X-Forwarded-For at
+    all (Caddy always sets one, the dashboard passes it on: `scripts/machine/dashboard_server.py`, `_client`). The one
+    rule for every operator's switch — the profilers of the asset page, of its view and of the proposed prices
+    (amendment 3.7: no password in front of the app, any fresh key signs in); the client a limit counts is
+    `client_of`'s."""
+    try:
+        ip = ipaddress.ip_address(str(peer).split("%", 1)[0])
+    except ValueError:
+        return False
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_loopback and not headers.get_all(FORWARDED)
 
 
 def renders(clock=time.monotonic) -> "SignInLimits":
