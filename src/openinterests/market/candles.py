@@ -88,6 +88,11 @@ def _spend_ok(s, now: float) -> bool:
             and (len(s) < 4 or isinstance(s[3], str)) and (len(s) < 5 or _number(s[4]) and abs(s[4]) <= SPEND_CAP))
 
 
+class FrozenClock(RuntimeError):
+    """A READER'S WAIT THAT CAN NEVER END: its clock did not move across three sleeps (`SharedPacer.spend`) — a test's
+    frozen clock with a real or empty sleep, never production's time. Said, never slept on for ever."""
+
+
 class Deferred(Exception):
     """A SPEND NOT MADE WITHIN ITS PACER'S BOUND (`SharedPacer.within`): nothing written — the seconds still to wait."""
 
@@ -547,7 +552,7 @@ class SharedPacer(Pacer):
         return False
 
     def spend(self, w: int) -> None:
-        waited = 0.0
+        waited, still = 0.0, 0
         while True:
             wait = self._try(w)
             if wait is None:
@@ -559,8 +564,15 @@ class SharedPacer(Pacer):
             if self.within is not None and waited + wait > self.within:
                 raise Deferred(wait)                    # its bound reached: nothing written, the wait said
             self.yielded += wait
+            before = self.clock()
             self.sleep(wait)
             waited += wait
+            #: A CLOCK THAT DOES NOT MOVE WHILE IT SLEEPS NEVER LETS A WAIT END (CI hang of #1514, 2026-11-24: a reader
+            #: under a frozen test clock and the real sleep, told to wait for the background's rate, slept 35 min):
+            #: three sleeps without it moving, said at once — never in production, where the clock is the time slept
+            still = still + 1 if self.clock() <= before else 0
+            if still >= 3:
+                raise FrozenClock(f"{self.who}: {wait:.2f} s slept three times, its clock still at {before}")
 
     def prune(self) -> list:
         oldest = time.strftime("%Y-%m-%d", time.gmtime(self.clock() - self.LEDGER_DAYS * 86400))

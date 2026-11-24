@@ -25,7 +25,7 @@ from openinterests.market.hl_info import Unavailable, post_json  # noqa: E402
 from openinterests.simulation.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
 
-def main(environ=None, *, post=post_json, clock=time.time) -> int:
+def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> int:
     environ = os.environ if environ is None else environ
     try:
         refuse_keys(dict(environ))
@@ -37,7 +37,7 @@ def main(environ=None, *, post=post_json, clock=time.time) -> int:
     root = environ["OI_MOMENTUM_DIR"]
     try:
         capture = cap.read(post=post, clock=clock,
-                           pacer=cd.pacer_for(root, "capture", clock=clock))
+                           pacer=cd.pacer_for(root, "capture", clock=clock, sleep=sleep))
     except Unavailable as exc:
         print(f"capture unavailable: {exc}", file=sys.stderr)
         return 1

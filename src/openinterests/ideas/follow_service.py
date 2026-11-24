@@ -135,13 +135,13 @@ def replay_rows(leg, rows: list, candles: dict) -> list:
 
 class FollowService:
     def __init__(self, root, *, connect=ws.connect, post=post_json, clock=time.time,
-                 pacer=None):
+                 pacer=None, sleep=time.sleep):
         self.store = record.Store(root)
         self.connect, self.post, self.clock = connect, post, clock
         self._gaps = {}                          # (coin, from, to) → the evidence read once
         #: THE VPS'S ONE READ BUDGET, shared with the scans, the detection and
         #: the captures (`candles.SharedPacer`).
-        self.pacer = pacer or cd.pacer_for(root, "follow", clock=clock)
+        self.pacer = pacer or cd.pacer_for(root, "follow", clock=clock, sleep=sleep)
         self.tracked = {}                       # plan_id → Tracked
         self.candles = {}                       # coin → {opening: candle}
         self.rates = {}                         # coin → {hour: rate}
