@@ -289,3 +289,54 @@ def test_a_retry_paused_before_the_press_s_guard_never_takes_the_live_entry_s_re
     held = s.budget.held(own(s).sequence()["rsv"])
     assert held > 0
     assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None}) and s.hl_.position > 0
+
+
+def test_a_stale_request_never_gives_back_the_reservation_of_the_entry_begun_since(t, monkeypatch):  # noqa: F811
+    """Codex adversarial review of 18c4d1fd [high]: a request of gesture B read the account's older sequence A, paused;
+    A ended and B began meanwhile — the request, its snapshot naming A, gave back B's reservation as a waiting press's.
+    Only a claim still waiting, one the account's sequence does not name, is given back there: B's reservation whole,
+    B placed."""
+    from tests.test_orders_sequences import own, step
+    s = _scene(t, 0)
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    assert step(s, "enter", gid="a" * 32)[0] == 200 and own(s).sequence()["gid"] == "a" * 32
+    live, armed, inner = RL.Trading.live, [], []
+
+    def paused(self, seq):
+        if armed and not inner:
+            inner.append(None)
+            older = own(s).sequence()
+            assert own(s).put(None, was=older)               # A ended meanwhile
+            s.budget.release(older["rsv"])
+            inner[0] = step(s, "enter", gid="b" * 32)       # B begun meanwhile
+        return live(self, seq)
+    monkeypatch.setattr(RL.Trading, "live", paused)
+    armed.append(True)
+    step(s, "enter", gid="b" * 32)                          # its snapshot: A
+    seq = own(s).sequence()
+    assert inner[0][0] == 200 and seq["gid"] == "b" * 32, inner
+    assert s.budget.held(seq["rsv"]) > 0
+    monkeypatch.setattr(RL.Trading, "live", live)
+    assert run(s, "enter", gid="b" * 32) == (200, {"done": True, "say": None}) and s.hl_.position > 0
+
+
+def test_a_close_during_a_spread_entry_s_claim_leaves_no_claim_behind(t, monkeypatch):  # noqa: F811
+    """The same review [medium]: « Close » replaced a spread entry while its checks' room was being claimed — the claim,
+    made again after Close gave it back, was left waiting (holding the pages and the background back until its lapse).
+    Its sequence no longer naming it, given back at once."""
+    from tests.test_orders_sequences import own, step
+    s = _scene(t, 9)
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    _full(s)
+    reservation, closed = B.Budget.reservation, []
+
+    def racing(self, w, rid=None, **k):
+        seq = own(s).sequence()
+        if not closed and (seq or {}).get("spread") and rid == seq.get("rsv"):
+            closed.append(rid)
+            step(s, "close")                                # « Close » replaces it meanwhile
+        return reservation(self, w, rid, **k)
+    monkeypatch.setattr(B.Budget, "reservation", racing)
+    status, out = step(s, "enter", gid="c" * 32)
+    assert closed, (status, out)
+    assert [x for x in s.budget.pacer._minute(s.clock_()) if len(x) > 3 and x[3] == closed[0]] == []
