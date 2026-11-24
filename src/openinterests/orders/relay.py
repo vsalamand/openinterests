@@ -1602,24 +1602,39 @@ class Trading:
         """`(the sequence, None)` ONCE AN ENTRY SPREAD OVER TWO MINUTES HOLDS ITS CHECKS' ROOM (`_begin`'s `spread`): claimed
         under its reservation's id before anything more is read, its lease from now — else `(None, the answer)`: its
         page told to wait, what it claimed kept and its sequence alive while it asks again; « Busy » when the line can
-        never hold it, the sequence ended — nothing placed."""
+        never hold it, the sequence ended — nothing placed. ONE REQUEST OF THE ACCOUNT AT A TIME HERE TOO (Codex
+        adversarial review of 58a10478: two prepares of one spread sequence both claimed its room, the loser of
+        `own.put` gave the winner's back): another under way, told to wait a second; the sequence read again once held,
+        and a reservation the account's sequence still names never given back."""
+        account = own.account
+        with self._lock:
+            if account in self._pressing:
+                return None, (200, {"wait": 1000}, [])
+            self._pressing.add(account)
         try:
-            self.budget.reservation(seq["spread"], seq["rsv"], patient=True)
-        except B.Waiting as later:
-            alive = dict(seq, until=now + LIFE_MS)
-            if not own.put(alive, was=seq):
+            if own.sequence() != seq:                       # changed before this request held it: asked again
+                return None, (200, {"wait": 1000}, [])
+            try:
+                self.budget.reservation(seq["spread"], seq["rsv"], patient=True)
+            except B.Waiting as later:
+                alive = dict(seq, until=now + LIFE_MS)
+                if not own.put(alive, was=seq):
+                    return None, (409, {"say": ONE_AT_A_TIME}, [])
+                return None, (200, {"wait": later.ms}, [])
+            except B.Busy as busy:
+                self.budget.release(seq["rsv"])
+                return None, self._put(own, None, seq, str(busy))
+            #: STILL ALIVE WHILE ITS FIRST STEP IS PREPARED (Codex adversarial review of 443011e1: written without
+            #: `until`, a concurrent prepare took it for interrupted and undid it): `_next` writes its step's own
+            new = dict({k: v for k, v in seq.items() if k != "spread"}, until=self._ms() + LIFE_MS, lease=now + LEASE_MS)
+            if not own.put(new, was=seq):
+                if (own.sequence() or {}).get("rsv") != seq["rsv"]:
+                    self.budget.release(seq["rsv"])
                 return None, (409, {"say": ONE_AT_A_TIME}, [])
-            return None, (200, {"wait": later.ms}, [])
-        except B.Busy as busy:
-            self.budget.release(seq["rsv"])
-            return None, self._put(own, None, seq, str(busy))
-        #: STILL ALIVE WHILE ITS FIRST STEP IS PREPARED (Codex adversarial review of 443011e1: written without `until`,
-        #: a concurrent prepare took it for interrupted and undid it): `_next` writes its step's own
-        new = dict({k: v for k, v in seq.items() if k != "spread"}, until=self._ms() + LIFE_MS, lease=now + LEASE_MS)
-        if not own.put(new, was=seq):
-            self.budget.release(seq["rsv"])
-            return None, (409, {"say": ONE_AT_A_TIME}, [])
-        return new, None
+            return new, None
+        finally:
+            with self._lock:
+                self._pressing.discard(account)
 
     def _retire_if_gone(self, account, coin, rec, f, own):
         """THE RECORD OF A TRADE GONE WHILE ITS USER WAS AWAY, RETIRED AT THE NEXT GESTURE ON ITS MARKET (lot L4; Fable's
