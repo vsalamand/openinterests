@@ -153,3 +153,21 @@ def test_the_line_of_waiters_is_bounded_one_past_it_answered_at_once(served, mon
         W._PAGE_ONE.release()
     assert [g[0] for g in got] == [503] * (W.PAGE_LINE + 3) and took < 3 and served.renders == []
     assert W._PAGE_WAITING == [0]
+
+
+def test_renders_keep_a_duty_ceiling_a_pause_after_each_proportional_to_it(served, monkeypatch):
+    """Distinct pages back to back (the local measure, each render 0.7 s of CPU: one a second took Cancel to 5.27 s even
+    one at a time — the GIL's convoy): after a render of d seconds, the next one begins PAGE_PAUSE × d later at the
+    earliest — renders take at most 1 / (1 + PAGE_PAUSE) of the time, the exits the rest."""
+    served.s.render_s = 0.2
+    starts = []
+    real = type(served.s.desk).asset_page
+
+    def page(self, *a, **k):
+        starts.append(time.perf_counter())
+        return real(self, *a, **k)
+    monkeypatch.setattr(type(served.s.desk), "asset_page", page)
+    got = _together(served.port, ["slug=avax&from=1", "slug=btc&from=2"])
+    assert [g[0] for g in got] == [200, 200]
+    gap = abs(starts[1] - starts[0])
+    assert gap >= 0.2 * (1 + W.PAGE_PAUSE) - 0.05, gap

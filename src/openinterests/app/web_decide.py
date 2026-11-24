@@ -4229,6 +4229,11 @@ def _handler(desk: Desk):
                                 try:
                                     kept = None if profiling else _kept_page(desk, key)  # rendered while it waited
                                     if kept is None:
+                                        with _lap("duty_wait"):
+                                            pause = desk.__dict__.get("_next_render", 0.0) - time.monotonic()
+                                            if pause > 0:
+                                                time.sleep(min(pause, PAGE_PAUSE_MAX_S))
+                                        began = time.monotonic()
                                         with _lap("lock_wait"):
                                             desk.service._verrou.acquire()
                                         try:
@@ -4242,6 +4247,8 @@ def _handler(desk: Desk):
                                                         if profiling else page())
                                         finally:
                                             desk.service._verrou.release()
+                                            desk.__dict__["_next_render"] = time.monotonic() + min(
+                                                (time.monotonic() - began) * PAGE_PAUSE, PAGE_PAUSE_MAX_S)
                                         if text is None:
                                             return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
                                         from openinterests.app import policy
@@ -4493,6 +4500,12 @@ def _handler(desk: Desk):
 #: AND A LINE OF AT MOST PAGE_LINE WAITERS (Fable's decision of 2026-11-24: distinct pages on a cold cache, where keeping
 #: does nothing): one past it is answered at once — the kept bytes, else « Busy »
 PAGE_KEPT_S, PAGE_WAIT_S, PAGES_KEPT_MAX, PAGE_LINE = 5.0, 4.0, 256, 4
+#: A DUTY CEILING ON THE RENDERS (Fable's decision of 2026-11-24; the local measure, each render 0.7 s of CPU: one
+#: distinct page a second, one at a time, still took Close from 2.06 s to 3.07 s and Cancel from 4.0 s to 5.27 s — the
+#: GIL's convoy: every request of an exit, its file and socket operations each waiting for the interpreter a render
+#: holds): after a render of d seconds the next begins PAGE_PAUSE × d later at the earliest, PAGE_PAUSE_MAX_S at most —
+#: the renders take at most a quarter of the time
+PAGE_PAUSE, PAGE_PAUSE_MAX_S = 3.0, 6.0
 _PAGE_ONE, _PAGES_LOCK = threading.Lock(), threading.Lock()
 _PAGE_WAITING = [0]
 PAGE_KEYS = ("slug", "from", "trade", "idea", "closed")
