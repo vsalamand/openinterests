@@ -164,3 +164,20 @@ def test_the_pass_is_complete_within_its_deadline_beside_a_capture_every_five_mi
     #: before, incomplete at 54 min (7 525 then 7 273 of 8 197) — the VPS's 16:20 pass, 7 595 at about 140 a minute
     assert got["complete"] and margin_min >= 2
     assert not before["complete"] or before["minutes"] > got["minutes"]
+
+
+def test_the_pass_s_waits_end_at_its_last_minute_whatever_the_ceiling(monkeypatch):
+    """Codex's review of 8cf3dd91: on Testnet a signed asset page open lowers the background to 61 a minute and a
+    capture lasts 240 to 295 s — a market started just before the deadline could wait past the unit's limit, killed
+    before its last publication. The pass's pacer waits through `bounded`: a wait that would end past DEADLINE_S + 60 s
+    raises `Interrupted` (the market keeps what was published, the pass writes and ends), the closing measured within
+    the rest of CLOSING_S."""
+    script = _script("markets_facts")
+    now = {"t": 1000.0}
+    slept = []
+    wait = script.bounded(1000.0, sleep=slept.append, clock=lambda: now["t"])
+    now["t"] = 1000.0 + script.DEADLINE_S + 30
+    wait(20)                                                         # within its last minute: waited
+    with pytest.raises(mf.Interrupted):
+        wait(31)                                                     # would end past it
+    assert slept == [20] and script.DEADLINE_S + 60 + 17 <= script.DEADLINE_S + script.CLOSING_S
