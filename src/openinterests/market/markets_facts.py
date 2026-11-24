@@ -41,11 +41,14 @@ CACHE = Path("markets-facts") / "candles"
 def keep(interval: str) -> int:
     return KEEP_OF.get(interval, KEEP)
 #: A SERIES READ WHOLE AGAIN AFTER A WEEK, whatever its tail said — at most `RENEW_PER_PASS` markets a pass, its Daily
-#: included, so the renewal of a universe filled in one evening spreads over about 50 passes instead of weighing on one
-#: (the heavy hour's simulation, `tests/test_markets_facts_heavy_hour.py`: 30 left 0.8 minute of margin, 10 left 3; 7
-#: since the Daily renewal reads 1 500 days for the levels, Trade Ideas mandate §5.5: 2.7 minutes, 10 would leave 2.1)
+#: included, so the renewal of a universe filled in one evening spreads over many passes instead of weighing on one.
+#: THE FEWEST THAT RENEW EVERY MARKET WITHIN ITS WEEK (the coordinator, 2026-11-24): 356 markets over 168 passes a week
+#: need 2.1 a pass; one pass in four renewing nothing (incomplete before reaching them), 2.8 — so 3. Seven was the
+#: heavy hour's ceiling (2026-11-03: 30 left 0.8 minute of margin, 10 left 3, 7 since the Daily renewal reads 1 500
+#: days), each renewal 124 of weight the pass now needs; a universe filled in one evening renewed over about 5 days,
+#: its tails serving meanwhile
 REFRESH_MS = 7 * 86_400_000
-RENEW_PER_PASS = 7
+RENEW_PER_PASS = 3
 H = 3_600_000
 #: COVERAGE (review of 2026-11-02): a market's facts are fresh for `FRESH_MS` from their own time — Markets'
 #: `columns.FACTS_FRESH_MS`, the same —; a market without fresh facts for `LATE_MS` is late, and the pass says it

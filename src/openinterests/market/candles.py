@@ -693,6 +693,19 @@ def touch_capturing(folder, now: float) -> None:
         logging.getLogger(__name__).warning("the capture's marker not written", exc_info=True)
 
 
+def end_capturing(folder) -> None:
+    """A CAPTURE THAT ENDS REMOVES ITS MARKER AT ONCE (the coordinator, 2026-11-24: the other background readers stood
+    aside CAPTURE_S more after each capture, about 4 minutes an hour, the Markets pass short of them): its life,
+    CAPTURE_S, is only for a capture killed. Never raises."""
+    try:
+        (Path(folder) / CAPTURING).unlink()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        import logging
+        logging.getLogger(__name__).warning("the capture's marker not removed: its life ends it", exc_info=True)
+
+
 def present(folder, now: float) -> bool:
     """WHETHER A SIGNED ASSET PAGE IS OPEN (`PRESENT`): written within PRESENT_S — or in the future. NEVER WRITTEN, CLOSED;
     THERE AND UNREADABLE, OR NOT AN INSTANT: OPEN — the careful sense, the background at its lower level."""

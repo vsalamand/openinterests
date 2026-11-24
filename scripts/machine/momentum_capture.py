@@ -43,8 +43,12 @@ def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> 
             last = None
         known = last if last and 0 <= now_ms - int(last.get("known_ms", last.get("t_ms", 0))) \
             < cap.KNOWN_MS - cap.CAPTURE_RUN_MS else None
-        capture = cap.read(post=post, clock=clock, known=known,
-                           pacer=cd.pacer_for(root, "capture", clock=clock, sleep=sleep))
+        pacer = cd.pacer_for(root, "capture", clock=clock, sleep=sleep)
+        try:
+            capture = cap.read(post=post, clock=clock, known=known, pacer=pacer)
+        finally:
+            #: ITS READS OVER, ITS MARKER GONE AT ONCE — done or failed by what it sees; killed, its life ends it
+            cd.end_capturing(pacer.folder)
     except Unavailable as exc:
         print(f"capture unavailable: {exc}", file=sys.stderr)
         return 1

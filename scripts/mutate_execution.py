@@ -272,6 +272,8 @@ ORDER_PATH_SUITES = [
     "tests/test_markets_ws_serve.py", "tests/test_markets_ws_shadow.py",
     #: THE 4H, 12H AND DAILY TAILS COMPOSED FROM THE 1H READ BY REST, ON BY CONSTRUCTION (framing 68, step α)
     "tests/test_markets_compose_rest.py",
+    #: THE MARKETS PASS'S ROOM BESIDE THE CAPTURE: its marker removed as it ends (the coordinator, 2026-11-24)
+    "tests/test_markets_pass_room.py",
     #: MAINNET TRADING ONLY ON VINCENT'S GO, FOR THE CODE INSTALLED (2026-11-22)
     "tests/test_mainnet_go.py",
     "tests/test_mainnet_go_relay.py",
@@ -7734,6 +7736,10 @@ def this_trade"""},
      'old': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return True\n    try:\n        at = float(raw)\n    except ValueError:\n        return True',
      'new': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return False\n    try:\n        at = float(raw)\n    except ValueError:\n        return False'},
     # -- framing 68: Markets' candle tails served from the collector (`tests/test_markets_ws_serve.py`, switches on) --
+    {'property': 'Markets-room', 'file': 'src/openinterests/market/candles.py', 'what': "a capture's marker never removed as it ends: the background held CAPTURE_S more after each capture",
+     'old': '        (Path(folder) / CAPTURING).unlink()\n    except FileNotFoundError:', 'new': '        pass\n    except FileNotFoundError:'},
+    {'property': 'Markets-room', 'file': 'scripts/machine/momentum_capture.py', 'what': "the capture's script never removing its marker: its life alone ends it",
+     'old': '            cd.end_capturing(pacer.folder)', 'new': '            pass'},
     {'property': 'Markets-compose', 'file': 'src/openinterests/market/candles.py', 'what': 'an hour without a trade counted in a composed candle: its open the flat price before the first trade',
      'old': '    rows = [r for r in hours if r["v"]]', 'new': '    rows = list(hours)'},
     {'property': 'Markets-compose', 'file': 'src/openinterests/market/markets_facts.py', 'what': 'an hour missing from the kept series composed anyway: a candle composed short',

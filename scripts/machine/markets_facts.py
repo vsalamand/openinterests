@@ -27,10 +27,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 #: ITS CEILING IN THE SHARED MINUTE (A5): it reads only while the whole VPS spent less than this in the last minute
 CEILING = 600
 #: IT STARTS NO MARKET AFTER THIS (review of 2026-11-02): it ends before its unit's limit (TimeoutStartSec=3540) and
-#: before the next pass at :20; the next pass starts with what this one did not reach. Measured 2026-11-03: the hour
-#: when the 1h, 4h, 12h and Daily candles close together needs about 27 400 weight at about 536 a minute; the pass
-#: yields to the engine (:02) and runs until :14
-DEADLINE_S = 54 * 60
+#: before the next pass at :20; the next pass starts with what this one did not reach. What the unit allows less
+#: CLOSING_S (the coordinator, 2026-11-24: the pass, about 7 600 a pass since its longer tails are composed, stopped at
+#: 54 minutes short of its markets)
+#: CLOSING_S — MEASURED ON THE VPS (journal of 2026-11-24, every pass of the day): the unit starts at :20:00, its first
+#: line about 3 s later; the verdict 0 to 14 s past the deadline (the market started before it, the trade ideas' and
+#: the table's writes), the unit done within the second: those 17 s and a minute, and at worst a last market renewed
+#: behind a capture (four whole reads, 124, at 200 a minute: 37 s, behind a capture's 66 s) — 120 s
+CLOSING_S = 120
+DEADLINE_S = 3540 - CLOSING_S
 
 
 def main(argv=None) -> int:

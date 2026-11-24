@@ -157,4 +157,7 @@ def test_the_pass_s_weight_composed_is_its_1h_tails_and_renewals(tmp_path, at):
     universe = {name: renewals + (346 - mf.RENEW_PER_PASS) * (w - renewals) // tails for name, w in weights.items()}
     print(f"{'4h' if at == FOUR else '1D'} close: by REST {universe['rest']}, composed {universe['composed']} "
           f"(ceiling 200 × 60 = 12 000)")
-    assert universe["rest"] == (15_106 if at == FOUR else 29_344) and universe["composed"] == 7_987
+    #: WITH `RENEW_PER_PASS` = 3 (tests/test_markets_pass_room.py): by REST 14 778 at a 4h close, 29 184 at 00:20 (with 7,
+    #: 15 106 and 29 344); composed 7 575 at both (7 987)
+    assert universe["rest"] == renewals + (346 - mf.RENEW_PER_PASS) * cd.weight(3) * (2 if at == FOUR else 4)
+    assert universe["composed"] == renewals + (346 - mf.RENEW_PER_PASS) * cd.weight(3)
