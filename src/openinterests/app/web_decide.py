@@ -585,6 +585,8 @@ class Desk:
     signin = None
     #: SIGNED TRADING (trading plan, lot L1), built by `serve` in « session » mode with OI_TRADING; none otherwise
     trading = None
+    #: THE SIGN-IN'S LIMITS PER CLIENT (`openinterests.account.limits`), built by `serve`
+    limits = None
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
@@ -4131,7 +4133,8 @@ def _handler(desk: Desk):
             """The sign-in's routes (plan A5, lot L1; `openinterests.account.routes`)."""
             from openinterests.account import request, routes
             self._reply(*routes.answer(path, self.headers, body or {}, desk.signin,
-                                       request.store(desk.service._momentum)))
+                                       request.store(desk.service._momentum), limits=desk.limits,
+                                       peer=self.client_address[0]))
 
         def _orders(self, method, url, body=None):
             """SIGNED TRADING (trading plan, lots L1, L2; `openinterests.orders.relay`): in « session » mode, configured;
@@ -4456,6 +4459,9 @@ def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
     #: Only test code, in its own process, sets one before (the strict test table, plan A5 §8, I3)
     if request.mode() == request.SESSION and desk.signin is None:
         desk.signin = routes.signin()
+    if desk.limits is None:
+        from openinterests.account import limits
+        desk.limits = limits.SignInLimits()
     if request.mode() == request.SESSION and desk.trading is None:
         from openinterests.orders import relay, signer
         net = relay.network()                                      # OI_TRADING: unset, none; anything but testnet, no start

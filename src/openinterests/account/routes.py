@@ -14,6 +14,10 @@ Five routes of the decisions service, of kind MARKET (`web_decide.ROUTES`), serv
                                  back without a signature, only if bound to that address and chain; 401 otherwise, and
                                  the page signs in (`sessions.SessionStore.resume`)
 
+THE FOUR POSTS ARE LIMITED PER CLIENT (`limits`): POSTS per window, and the live sessions /verify opens from one
+client — past either, 429 « Busy — try again in N s », the client named by the TCP peer or, behind the local proxy
+only, by its X-Forwarded-For (the Mainnet app is served without a password in front of it).
+
 The four POSTs come from our own pages only: `Origin` is exactly OI_PUBLIC_ORIGIN, `Sec-Fetch-Site` same-origin when
 sent (403 otherwise), on top of the `X-OI-Decide` header every POST needs. OI_PUBLIC_ORIGIN is the host's one setting
 (§9.1): the domain and URI the wallet signs, the origin compared."""
@@ -23,7 +27,7 @@ import logging
 import os
 import re
 
-from . import request, sessions, siwe
+from . import limits as door, request, sessions, siwe
 
 log = logging.getLogger(__name__)
 
@@ -61,14 +65,21 @@ def refused_page(status: int, say: str) -> str:
     return f"<!doctype html><title>{say}</title><p>{say}"
 
 
+def _busy(busy) -> tuple:
+    """A CLIENT PAST ITS LIMIT: 429, its words and the seconds to wait."""
+    return 429, {"say": str(busy)}, [("Retry-After", str(busy.seconds))]
+
+
 def _ours(headers, origin: str) -> bool:
     """A request our own page made: one `Origin`, ours; `Sec-Fetch-Site` same-origin when the browser sends it."""
     sites = headers.get_all("Sec-Fetch-Site") or []
     return (headers.get_all("Origin") or []) == [origin] and sites in ([], ["same-origin"])
 
 
-def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore) -> tuple:
-    """(status, JSON body or None, extra headers) for one of the five routes."""
+def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore, *, limits: door.SignInLimits,
+           peer) -> tuple:
+    """(status, JSON body or None, extra headers) for one of the five routes; `peer`, the TCP peer's address, which
+    with `headers` names the client `limits` counts."""
     if request.mode() != request.SESSION or signin is None:
         return 409, {"say": "Not in session mode."}, []
     cookie = "; ".join(headers.get_all("Cookie") or ())
@@ -78,19 +89,31 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore)
         #: page (plan A5, lot L3; Codex adversarial review of #1390)
         who = sessions.account_of(cookie, store)
         return 200, {"address": who, "chainId": store.chain_of(tokens[0]) if who else None}, []
+    #: EVERY SIGN-IN POST COUNTED, BEFORE ANYTHING IS READ OR WRITTEN — refused ones too (no password at the door)
+    client = door.client_of(peer, headers)
+    try:
+        limits.take(client)
+    except door.Limited as busy:
+        return _busy(busy)
     if not _ours(headers, signin.uri):
         return 403, {"say": "Refused."}, []
     try:
         if path == CHALLENGE_PATH:
-            #: Anyone may ask: the nonces outstanding are bounded here (`siwe.NONCE_LIMIT`, then Busy); a limit per client
-            #: is a condition of the opening, at the public door (plan A5 §9, §10)
+            #: Anyone may ask: the nonces outstanding are bounded here (`siwe.NONCE_LIMIT`, then Busy), and each client's
+            #: share of them by its limit above (`limits.POSTS`)
             return 200, {"message": signin.challenge(body.get("address"), body.get("chainId"))}, []
         if path == VERIFY_PATH:
             #: NO FIXATION: whatever session the request presented ends before any other opens
             for token in tokens:
                 store.close(token)
+            #: AT MOST `limits.SESSIONS` LIVE SESSIONS OPENED FROM ONE CLIENT — counted after the one presented is closed,
+            #: so a browser signing in again always finds its own place
             try:
-                token, address = siwe.sign_in(signin, store, body.get("message"), body.get("signature"))
+                with limits.opening(client, store) as opened:
+                    token, address = siwe.sign_in(signin, store, body.get("message"), body.get("signature"))
+                    opened(token)
+            except door.Limited as busy:
+                return _busy(busy)
             except siwe.Refused as refused:
                 log.info("sign-in refused: %s", refused.reason)
                 return 401, {"say": "Not signed in."}, []

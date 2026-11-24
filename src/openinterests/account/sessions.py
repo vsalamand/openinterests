@@ -203,6 +203,12 @@ class SessionStore:
             return None
         return got if _serves(got, self.clock()) else None
 
+    def live(self, keys) -> set:
+        """WHICH OF THESE DIGESTS NAME A SESSION NOT ENDED — paused ones too: they hold their place in the store. One read;
+        StoreUnreadable when the store cannot say (`limits.SignInLimits.opening`: never read as « none »)."""
+        doc, now = self._load(), self.clock()
+        return {k for k in keys if isinstance(doc.get(k), dict) and _end(doc[k]) > now}
+
     def chain_of(self, token) -> "int | None":
         """The chain a live session was signed on — a page compares its wallet's (plan A5, lot L3) —, or None."""
         try:
