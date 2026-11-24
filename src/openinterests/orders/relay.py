@@ -729,6 +729,14 @@ class Trading:
     def _info(self, body: dict, *, urgent: bool = False):
         return self._read([body], urgent=urgent)()[0]
 
+    def _soon(self, bodies: list, *, urgent: bool = False) -> None:
+        """READS A PHASE WILL MAKE, SENT NOW, TOGETHER (Testnet journey of 2026-11-24: an exit's reads made one after
+        another, 0.26 s each — Move Target 5.19 s, Close 6.09 s, Cancel order 8.36 s against the 5 s): their answers taken
+        from the request's reads (`reading`) by the reads that need them, as before — none more, none fewer, each
+        written in the machine's minute as that read would be (`urgent` its own). Outside a request's reads: nothing."""
+        if bodies and getattr(self._tl, "memo", None) is not None:
+            self._read(bodies, urgent=urgent)
+
     def held(self, body: dict):
         """A READ THE REQUEST ALREADY HAS — given by its view's browser (`shown`), or made in this request (`reading`) —,
         else None: never asked of the page nor made here (scene S-A rehearsal, Codex adversarial review of 3273ce2b: a
@@ -1112,7 +1120,8 @@ class Trading:
         an hour old (a market listed since, its size decimals or its maximum leverage changed)."""
         return self._markets(coin)[1]
 
-    def _facts(self, account: str, coin: str, *, later: bool = False, urgent: "bool | None" = None, full: bool = False):
+    def _facts(self, account: str, coin: str, *, later: bool = False, urgent: "bool | None" = None, full: bool = False,
+               listed: bool = False):
         """WHAT HYPERLIQUID HOLDS FOR THE ACCOUNT ON THE MARKET, read now (`orders.sequences`, its `facts`) — its reads
         sent together (L3 + L4 scene, 2026-11-18: one after another, a second a step), the markets with them when they
         are to be read again (`universe`). THE MID, THE MARKET'S OWN BOOK'S (the Testnet rehearsal of 2026-11-18:
@@ -1128,7 +1137,7 @@ class Trading:
         late = {"listed": ({"type": "frontendOpenOrders", "user": account, **on}, lambda x: self._listed(x, coin)),
                 "leverage": ({"type": "activeAssetData", "user": account, "coin": coin}, self._lev)}
         first = [{"type": "clearinghouseState", "user": account, **on}, {"type": "l2Book", "coin": coin}] + (
-            [b for b, _ in late.values()] if full else [])
+            [b for b, _ in late.values()] if full else [late["listed"][0]] if listed else [])
         urgent = not B.entering() if urgent is None else urgent
         answers = self._read(first + ([] if known else self._meta_bodies(coin)), urgent=urgent)
 
@@ -1139,7 +1148,8 @@ class Trading:
                 raise ValueError(f"{coin} not traded")
             f = _Facts(self._facts_of(market[1], market[0], coin, got[0], got[1]), collateral=market[2])
             for i, (k, (body, made)) in enumerate(late.items()):
-                if full:
+                if full or listed and k == "listed":
+                    #: `listed`: THE ORDERS A DECISION WILL READ, IN THE SAME ROUND (`_begin`)
                     f[k] = made(got[2 + i])
                 else:
                     f.later[k] = lambda body=body, made=made: made(self._read([body], urgent=urgent)()[0])
@@ -1498,11 +1508,16 @@ class Trading:
         account's entries are paused (§6.6), still sendable as they are on the book read at the press — else none, the
         new figures shown (`desk.entry_press`); « Cancel » of the limit resting; « Set stop » on a position without one."""
         from openinterests.execution.testnet import ONE_PER_MARKET
+        rec = own.opened(coin) or {}
         with self._tagged("facts"):
             if gesture == "enter" and getattr(self._tl, "memo", None) is not None:
                 self._press_reads(account, coin)
-            f = self._facts(account, coin)
-        rec = own.opened(coin) or {}
+            #: ITS ORDERS READ WITH ITS POSITION, ONE ROUND, WHEN THE GESTURE DECIDES ON THEM (Testnet, 2026-11-24: the
+            #: preparation of « Move stop », « Move target » and « Cancel » read them 0.26 s after the facts): « Set stop »,
+            #: « Move stop » and « Move target » always; any other gesture but an entry's (its press reads them,
+            #: `_press_reads`) when a limit's record names its rest
+            f = self._facts(account, coin, listed=gesture in ("stop", "move_stop", "move_target")
+                            or gesture != "enter" and bool(rec.get("gtc")))
         if rec:
             f = self._retire_if_gone(account, coin, rec, f, own)
         rest = rec if rec.get("gtc") and rec["cloids"]["entry"] in {o["cloid"] for o in f["listed"].values()} else None
@@ -2297,6 +2312,8 @@ class Trading:
                 new, say = S.undo(seq, {"listed": {}}, why)
                 return why, (new, say or why, None)
             return why, (None, why, None)
+        #: AN EXIT'S CHECKS READ IN ONE ROUND (`_check_round`): what the branches below read, sent together first
+        self._soon(self._check_round(account, p, seq))
         if p["step"] == S.ENTRY:
             try:
                 return self._entry_refusal(p, seq)
@@ -2352,6 +2369,27 @@ class Trading:
             if not S.still(seq, p["action"], f):
                 return "Changed.", None
         return "", None
+
+    @staticmethod
+    def _check_round(account: str, p, seq) -> list:
+        """THE READS `_refusal` MAKES FOR AN EXIT'S STEP, EXACTLY (Testnet journey of 2026-11-24: one after another, 0.26 s
+        each — Move Target's checks three rounds): a close's position alone (one read, nothing to group); a stop moved,
+        its position and its stop by its id (`_confirmed`); any other exit's step, its position and its book (`_facts`)
+        and, for the steps decided on the orders listed — a cancel's rest or removal, a modification —, those orders
+        (`sequences.still`). An entry's steps and « Modify order »'s change: none (their own checks, `_entry_refusal`)."""
+        coin = p["coin"]
+        on = _on(dex_of(coin))
+        if seq["kind"] == "entry" or seq.get("order") or seq.get("then") or p["step"] == S.CLOSE:
+            return []
+        position = {"type": "clearinghouseState", "user": account, **on}
+        if S.moving_stop(seq):
+            was = seq["stop_was"]
+            return [position, {"type": "orderStatus", "user": account, "oid": was.get("cloid") or int(was["oid"])}]
+        if S.fixed(seq):
+            return []
+        listed = [{"type": "frontendOpenOrders", "user": account, **on}] if p["step"] in (S.REST, S.UNPROTECT, S.MODIFY) \
+            else []
+        return [position, {"type": "l2Book", "coin": coin}] + listed
 
     def _position(self, account: str, coin: str) -> "tuple[D, D]":
         """The account's signed position on `coin` and its entry price, read now on its dex (`clearinghouseState`, 2)."""
@@ -2650,6 +2688,14 @@ class Trading:
         if sent["kind"] == "entry" and p["step"] == S.ENTRY and got and got[0].get("outcome") == "accepted":
             bodies.append({"type": "userFillsByTime", "user": account,
                            "startTime": max(int(sent.get("at") or 0) - 60_000, 0)})
+        #: THE ORDERS LISTED, WITH THE FACTS, FOR THE STEPS `sequences.after` DECIDES ON THEM (Testnet journey of
+        #: 2026-11-24: read 0.27 s after the facts): a cancel's rest and a removal — a close's remains, flat (`leftover`) —,
+        #: a modification but a stop's (read by its id, `_stops`), « Set stop »'s and a cancel's Target placed (`ours`)
+        kind, step = sent["kind"], p["step"]
+        if step == S.UNPROTECT or kind != "entry" and (
+                step == S.CLOSE or step == S.REST and kind != "close" or step == S.PROTECT
+                or step == S.MODIFY and not S.moving_stop(sent)):
+            bodies.append({"type": "frontendOpenOrders", "user": account, **_on(dex_of(sent["coin"]))})
         return bodies
 
     def _sent(self, p, sig, account, seq):
