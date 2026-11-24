@@ -81,18 +81,34 @@ EXIT_ANSWER_S = 3.0
 #: expiry). Hyperliquid's exchange endpoint, « Invalidate Pending Nonce »: `{"type": "noop"}` signed with a nonce
 #: « causes the nonce to be marked as used » — answered `ok`, the action signed with that nonce by that agent can never
 #: apply: decided at once on what Hyperliquid holds, as past its expiry; refused in Hyperliquid's own words for a nonce
-#: already used or an action expired (`NOOP_SPENT`), likewise. Any other answer — another refusal, unread — decides
+#: already used or an action expired (`noop_spent`), likewise. Any other answer — another refusal, unread — decides
 #: nothing: the expiry waited for, as before. A step's noops at most SETTLE_MAX; none offered
 #: with less than SETTLE_MARGIN_MS of the action's life left (signed and sent in about a second)
 SETTLE, SETTLE_MAX, SETTLE_MARGIN_MS = "settle", 2, 1_500
 #: A NOOP REFUSED BECAUSE ITS NONCE CAN NEVER SERVE AGAIN — already used (by the action itself, landed: its answer was
-#: the one lost), or its action past its `expiresAfter` —: THE ACTION SIGNED WITH THAT NONCE CAN NEVER APPLY LATER EITHER,
-#: decided at once as on `ok` (H4 of framing 65; a stop moved, its answer lost but applied, waited 26 s for its expiry).
-#: KEYED ON HYPERLIQUID'S EXACT WORDS, as the journey's « H4 noop probe » observes them on Testnet — an `err` whose
-#: `response` is exactly one of these; any other text, decides nothing. PLACEHOLDERS until observed: no answer of
-#: Hyperliquid matches them, so nothing changes before they are replaced
-NOOP_SPENT = {"used": "PLACEHOLDER — Hyperliquid's words for a noop on a nonce already used",
-              "expired": "PLACEHOLDER — Hyperliquid's words for a noop past its expiresAfter"}
+#: the one lost), or its action past its `expiresAfter` (the noop carries the action's own) —: THE ACTION SIGNED WITH
+#: THAT NONCE CAN NEVER APPLY LATER EITHER, decided at once as on `ok` (H4 of framing 65; a stop moved, its answer lost
+#: but applied, waited 26 s for its expiry). KEYED ON HYPERLIQUID'S EXACT WORDS, observed on Testnet by the journey's
+#: « H4 noop probe » (2026-11-24 12:45 UTC, D2's agent, HTTP 200): `{"status":"err","response":"Invalid nonce: duplicate
+#: nonce 1795524332631"}` — the nonce it names must be THIS noop's — and `{"status":"err","response":"Action already
+#: expired"}`. A full match of the whole text; any other text decides nothing
+NOOP_USED, NOOP_EXPIRED = re.compile(r"Invalid nonce: duplicate nonce (\d+)"), "Action already expired"
+
+
+def noop_spent(answer, nonce: int) -> bool:
+    """`answer` to a noop signed with `nonce` proves that nonce can never serve again: `ok` as documented, or refused in
+    Hyperliquid's observed words for THIS nonce used, or for its action expired."""
+    if not isinstance(answer, dict):
+        return False
+    said = answer.get("response")
+    if answer.get("status") == "ok":
+        return isinstance(said, dict) and said.get("type") == "default"
+    if answer.get("status") != "err" or not isinstance(said, str):
+        return False
+    used = NOOP_USED.fullmatch(said)
+    return bool(used and int(used.group(1)) == int(nonce)) or said == NOOP_EXPIRED
+
+
 #: THE WAIT OF THE ACTION THIS THREAD SENDS (`answer_within`), read by Hyperliquid's client alone
 _ANSWER = threading.local()
 
@@ -2038,7 +2054,7 @@ class Trading:
 
     def _settle(self, p, sig, account, own, key, mine) -> tuple:
         """THE NOOP RELAYED (`_settle_offer`): answered `ok` — `{"status": "ok", "response": {"type": "default"}}`, as
-        Hyperliquid documents it — or refused in its own words for a nonce already used or an action expired (`NOOP_SPENT`),
+        Hyperliquid documents it — or refused in its own words for a nonce already used or an action expired (`noop_spent`),
         the step's nonce can never serve again: its action can never apply later, decided now on what Hyperliquid holds
         (`_decide`), its next step prepared. Any other answer, or none: nothing concluded — never
         « applied » from a refusal (the nonce may be used for another reason, or the noop not allowed) —, no other noop
@@ -2057,12 +2073,8 @@ class Trading:
                                          "vaultAddress": None, "expiresAfter": p["end"]}, account, wait_s=EXIT_ANSWER_S)
         except OSError:
             answer = None
-        spent = isinstance(answer, dict) and (
-            answer.get("status") == "ok" and isinstance(answer.get("response"), dict)
-            and answer["response"].get("type") == "default"
-            #: ITS NONCE SAID UNUSABLE IN HYPERLIQUID'S OWN WORDS (`NOOP_SPENT`): the action can never apply later
-            or answer.get("status") == "err" and isinstance(answer.get("response"), str)
-            and answer["response"] in NOOP_SPENT.values())
+        #: `ok`, OR ITS NONCE SAID UNUSABLE IN HYPERLIQUID'S OWN WORDS (`noop_spent`): the action can never apply later
+        spent = noop_spent(answer, p["nonce"])
         if not spent:
             _log.info("orders %s settle %s: nothing concluded (%s), its expiry waited for", account[:10], seq["kind"],
                       "unanswered" if answer is None else refusal_said(answer) or "answered")
