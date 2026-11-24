@@ -51,7 +51,6 @@ import secrets
 import subprocess
 import sys
 import time
-import types
 import urllib.error
 import urllib.request
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, Decimal as D
@@ -1264,10 +1263,16 @@ def _probed(stack, report, t):
     agent = stack.desk.trading._state(B).agent()["address"]
     assert g["figures"]["agent"] == agent
     if REAL:
-        from openinterests.orders import relay as RL
+        #: RECOVERED BY HYPERLIQUID'S OFFICIAL SDK ITSELF — never through the signed trading's modules (H7: only the
+        #: relay imports them, `tests/test_orders_actions.py`'s WIRED)
+        from eth_account import Account
+        from eth_account.messages import encode_typed_data
+        from hyperliquid.utils.signing import action_hash, construct_phantom_agent, l1_payload
         for x in (sent[0], sent[2]):
-            prep = {"action": x["action"], "nonce": x["nonce"], "end": x["expiresAfter"]}
-            assert RL.Trading._recover_l1(types.SimpleNamespace(net="testnet"), prep, x["signature"]) == agent
+            data = l1_payload(construct_phantom_agent(action_hash(x["action"], None, x["nonce"], x["expiresAfter"]),
+                                                      False))
+            vrs = (x["signature"]["v"], int(x["signature"]["r"], 16), int(x["signature"]["s"], 16))
+            assert Account.recover_message(encode_typed_data(full_message=data), vrs=vrs).lower() == agent
     assert "same nonce again: nonce" in t.read_text() and "Invalid nonce: already used" in t.read_text()
     kept = [json.loads(x) for x in (t.parent / "h4-noop-dry.jsonl").read_text().splitlines()]
     assert [{k: x[k] for k in ("case", "http", "body")} for x in kept] == [
