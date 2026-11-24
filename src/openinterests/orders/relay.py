@@ -502,6 +502,8 @@ class Trading:
         self._held_seen = {}
         #: EACH ACCOUNT'S LAST PATIENT PRESS'S CLAIM (`_step`): one waiting claim an account
         self._waiting = {}
+        #: THE ACCOUNTS WHOSE PRESS IS UNDER WAY (`_step`): one at a time each
+        self._pressing = set()
 
     # -- Hyperliquid read: at once, each body once a request, never across a send ---------------------------------------
 
@@ -1377,6 +1379,14 @@ class Trading:
     #: the account's next press
     HELD_SEEN_MS = 600_000
 
+    @staticmethod
+    def _press_rid(account: str, gid: str) -> str:
+        """A PATIENT PRESS'S RESERVATION ID — ITS ACCOUNT'S AND ITS GESTURE'S (Codex adversarial review of 443011e1: the
+        client's gid alone, two accounts sending the same one shared a reservation, each could draw from or give back
+        the other's)."""
+        import hashlib
+        return "press-" + hashlib.sha256(f"{account.lower()}:{gid}".encode()).hexdigest()[:32]
+
     def _press_room(self, account: str, exact: bool) -> int:
         """AN ENTRY'S PRESS'S RESERVATION: Mainnet's exact path R0_EXACT, Testnet's discovery R0_DISCOVERY — at least what
         the account's last entry learnt its journey costs, ON THE SERVER'S OWN READS (`_held_seen`, HELD_SEEN_MS; never
@@ -1603,7 +1613,9 @@ class Trading:
         except B.Busy as busy:
             self.budget.release(seq["rsv"])
             return None, self._put(own, None, seq, str(busy))
-        new = dict({k: v for k, v in seq.items() if k not in ("spread", "until")}, lease=now + LEASE_MS)
+        #: STILL ALIVE WHILE ITS FIRST STEP IS PREPARED (Codex adversarial review of 443011e1: written without `until`,
+        #: a concurrent prepare took it for interrupted and undid it): `_next` writes its step's own
+        new = dict({k: v for k, v in seq.items() if k != "spread"}, until=self._ms() + LIFE_MS, lease=now + LEASE_MS)
         if not own.put(new, was=seq):
             self.budget.release(seq["rsv"])
             return None, (409, {"say": ONE_AT_A_TIME}, [])
@@ -1814,10 +1826,11 @@ class Trading:
                 return 409, {"say": ONE_AT_A_TIME}, []
             self._released(seq, new)
             seq = new
-        if seq is not None and gesture == "enter" and isinstance(gid, str) and gid and seq.get("rsv") != f"press-{gid}":
+        if seq is not None and gesture == "enter" and isinstance(gid, str) and gid and \
+                seq.get("rsv") != self._press_rid(account, gid):
             #: A PRESS THAT WAITED FOR ITS ROOM (`budget.Waiting`) WHILE ANOTHER GESTURE OF THE ACCOUNT BEGAN: what it
             #: claimed given back — one reservation for one gesture
-            self.budget.release(f"press-{gid}")
+            self.budget.release(self._press_rid(account, gid))
         held = own.lone(now) if seq is None else 0
         if held:
             #: A FIRST LEVERAGE GIVEN TO SIGN, ITS SIGNATURE ALIVE (`hold_lone`): the gesture waits for the last of them
@@ -1846,21 +1859,32 @@ class Trading:
             #: back while it still waits (`_waiting`) — made only with no gesture of it under way (`own.sequence`,
             #: `own.lone` above); left by its page, it lapses (`candles.PENDING_LAPSE_S`)
             patient = gesture == "enter" and isinstance(gid, str) and bool(gid)
-            if patient:
-                with self._lock:
-                    earlier, self._waiting[account] = self._waiting.get(account), f"press-{gid}"
-                if earlier and earlier != f"press-{gid}":
-                    self.budget.release(earlier, waiting=True)
-            rid = self.budget.reservation(r0, f"press-{gid}" if patient else None, patient=patient) \
-                if gesture == "enter" or changing else None
-            self._tl.press = {"r0": r0, "entry": gesture == "enter", "base": R0_EXACT if exact else R0_DISCOVERY}
+            #: ONE PRESS OF AN ACCOUNT AT A TIME (Codex adversarial review of 443011e1: two requests of one gesture shared
+            #: its reservation, the loser of `own.begin` giving back the winner's): another under way, told to wait a
+            #: second — nothing claimed, nothing read
+            with self._lock:
+                if account in self._pressing:
+                    return 200, {"wait": 1000}, []
+                self._pressing.add(account)
             try:
-                with B.low(gesture == "enter" or changing, draw=rid):
-                    seq, why = self._begin(account, coin, gesture, quote, own, now, gid, rid)
+                if patient:
+                    with self._lock:
+                        earlier, self._waiting[account] = self._waiting.get(account), self._press_rid(account, gid)
+                    if earlier and earlier != self._press_rid(account, gid):
+                        self.budget.release(earlier, waiting=True)
+                rid = self.budget.reservation(r0, self._press_rid(account, gid) if patient else None,
+                                              patient=patient) if gesture == "enter" or changing else None
+                self._tl.press = {"r0": r0, "entry": gesture == "enter", "base": R0_EXACT if exact else R0_DISCOVERY}
+                try:
+                    with B.low(gesture == "enter" or changing, draw=rid):
+                        seq, why = self._begin(account, coin, gesture, quote, own, now, gid, rid)
+                finally:
+                    self._tl.press = None
+                    if rid and (seq or {}).get("rsv") != rid:
+                        self.budget.release(rid)
             finally:
-                self._tl.press = None
-                if rid and (seq or {}).get("rsv") != rid:
-                    self.budget.release(rid)
+                with self._lock:
+                    self._pressing.discard(account)
             if seq is None:
                 return 409, {"say": why}, []
         elif seq["step"] == S.UNPROTECT and not seq.get("then") and gesture != "close":
