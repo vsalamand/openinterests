@@ -507,7 +507,7 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
     assert landing.is_symlink() and os.readlink(landing) == str(box.path / "srv" / "landings" / SHA)
     assert (landing / "index.html").read_bytes() == (LANDING / "index.html").read_bytes()
     assert stat.S_IMODE((box.path / "srv" / "landings" / SHA).stat().st_mode) == 0o755
-    assert not (box.path / "srv" / "landing.next").exists() and not (box.path / "srv" / ".landing.lock").exists()
+    assert not (box.path / "srv" / "landing.next").exists()
     again = box.run("apply", SHA)
     assert again.returncode == 1 and "already applied" in again.stderr
 
@@ -644,7 +644,6 @@ def test_an_interrupted_landing_install_leaves_the_previous_one_served(box):
     done = box.run("landing", SHA2, FAKE_REPLACE_FAILS="1")
     assert done.returncode == 1 and "still served" in done.stderr, done.stdout + done.stderr
     assert _served(box) == before and not (box.path / "srv" / "landing.next").exists()
-    assert not (box.path / "srv" / ".landing.lock").exists()
     assert box.run("landing", SHA2).returncode == 0 and "Real funds" in _served(box)
 
 
@@ -657,12 +656,27 @@ def test_a_landing_not_served_after_its_swap_puts_the_previous_one_back(box):
     assert os.readlink(box.path / "srv" / "landing") == str(box.path / "srv" / "landings" / SHA)
 
 
-def test_one_landing_install_at_a_time(box):
+def test_one_landing_install_at_a_time_and_a_killed_holder_never_blocks_the_next(box):
+    """Codex adversarial review of f9a661c8: a holder killed abruptly (SIGKILL, out of memory, a reboot) must not leave a
+    lock that refuses every later install — the kernel releases it."""
+    import signal, time
     _applied_with_a_new_text(box, "Real funds")
-    (box.path / "srv" / ".landing.lock").mkdir()
+    lock = box.path / "srv" / ".landing.lock"
+    holder = subprocess.Popen([sys.executable, "-c", "import fcntl, sys, time; f = open(sys.argv[1], 'a'); "
+                               "fcntl.flock(f, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)", str(lock)],
+                              stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        done = box.run("landing", SHA2)
+        assert done.returncode == 1 and "another landing install" in done.stderr
+        assert os.readlink(box.path / "srv" / "landing") == str(box.path / "srv" / "landings" / SHA)
+    finally:
+        holder.send_signal(signal.SIGKILL)
+        holder.wait()
+    assert lock.exists()                                                          # what a crash leaves behind
     done = box.run("landing", SHA2)
-    assert done.returncode == 1 and "another landing install" in done.stderr
-    assert os.readlink(box.path / "srv" / "landing") == str(box.path / "srv" / "landings" / SHA)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Real funds" in _served(box)
 
 
 def test_a_folder_in_place_of_the_landing_s_link_is_refused_never_replaced(box):

@@ -124,13 +124,18 @@ print(json.dumps(G.manifest_of(sys.argv[1], sys.argv[2]), sort_keys=True))' "$pa
 #: replaced by a rename — one system call, so Caddy reads the old version or the new, never none; an interruption
 #: before it leaves the old one served. The version replaced is kept (PREVIOUS_LANDING) until the caller has read the
 #: new one served, and put back by restore_landing otherwise; older versions are pruned only then. One install at a
-#: time (a lock folder). Outside the release's checked trees (orders/mainnet_go.TREES): its text changes at the
+#: time (landing_lock). Outside the release's checked trees (orders/mainnet_go.TREES): its text changes at the
 #: opening without changing the qualified files.
 PREVIOUS_LANDING=""
+#: ONE INSTALL AT A TIME, A LOCK THE KERNEL RELEASES (Codex adversarial review of f9a661c8): a lock folder outlives a
+#: process killed, out of memory or a reboot, and would refuse every later install. flock(2) on a file this shell keeps
+#: open (fd 9): taken by a child Python on the shared open file, held until this script ends, however it ends. Taken
+#: before anything persistent changes (apply: before its first write)
 landing_lock() {
   install -d -m 755 "$SRV"
-  mkdir "$SRV/.landing.lock" 2>/dev/null || refuse "another landing install holds $SRV/.landing.lock"
-  trap 'rm -rf "$SRV/.landing.lock"' EXIT
+  exec 9>>"$SRV/.landing.lock"
+  "$PYTHON3" -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null \
+    || refuse "another landing install or apply holds $SRV/.landing.lock"
 }
 
 install_landing() {  # install_landing <folder> <sha>
@@ -319,6 +324,7 @@ case "$VERB" in
     release_of "${2:-}"
     ! applied || refuse "already applied ($BEFORE)"
     preconditions || refuse "a precondition does not hold; nothing changed"
+    landing_lock
     install -d -m 700 "$BACKUP"
     {
       "$GETENT" passwd "$MUSER" >/dev/null 2>&1 && echo "user=kept" || echo "user=created"
@@ -362,7 +368,6 @@ case "$VERB" in
           "$DATA/agents" > "$METC/paper.env" )
     fi
     ln -sfn "$REL" "$SRV/current"
-    landing_lock
     install_landing "$REL/web/landing" "$SHA"
     #: ITS UNITS, AND TESTNET'S KEPT OUT OF ITS REACH
     install -m 644 "$REL/.mainnet-units"/* "$UNITS_DIR/"
