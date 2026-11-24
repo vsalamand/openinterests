@@ -283,6 +283,20 @@ def _wall_ms() -> int:
     return int(time.time() * 1000)
 
 
+def _running(pid) -> bool:
+    """THE COLLECTOR'S PROCESS STILL RUNNING, on this machine (Codex's review of bf4026f0: killed, its status stayed
+    alive up to `LIVE_WITHIN_MS`)."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def live_session(folder: Path, now_ms: "int | None" = None) -> "tuple | None":
     """`(session, generations)`: the collector's current session and each market's current subscription generation,
     when its status says it alive less than `LIVE_WITHIN_MS` before the read (`_wall_ms`); None otherwise."""
@@ -291,7 +305,8 @@ def live_session(folder: Path, now_ms: "int | None" = None) -> "tuple | None":
         st = json.loads((folder / "status.json").read_text())
         fresh = st.get("alive") is True and now_ms - int(st.get("at") or 0) <= LIVE_WITHIN_MS
         gens = st.get("generations")
-        if not fresh or not isinstance(st.get("session"), str) or not isinstance(gens, dict):
+        if not fresh or not isinstance(st.get("session"), str) or not isinstance(gens, dict) \
+                or not _running(st.get("pid")):
             return None
         return st["session"], gens
     except (OSError, ValueError, TypeError, AttributeError):

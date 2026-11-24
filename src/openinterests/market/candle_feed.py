@@ -280,11 +280,21 @@ class Collector:
         if not self.dirty:
             return
         wanted = set(self.wanted)
+        gone = False
         for coin in [c for c in self.subscribed if c not in wanted]:
             if not self.sends.take():
-                return
+                break
+            #: ITS GENERATION ENDS AS IT IS UNSUBSCRIBED, PUBLISHED AT ONCE (Codex's review of bf4026f0): never servable
+            #: in the moment before its answer or the next status
+            self.tails.initialised.pop(coin, None)
+            self.tails.open.pop(coin, None)
             self.conn.unsubscribe_from(subscription(coin))
             del self.subscribed[coin]
+            gone = True
+        if gone:
+            self.store.status(self.status())
+        if any(c not in wanted for c in self.subscribed):
+            return
         pending = self._pending()
         #: A SUSPECT IN FLIGHT GOES ALONE: nothing else sent until it is answered, `SUSPECT_S` at most
         for coin in pending:
@@ -351,6 +361,8 @@ class Collector:
             self.conn.close()
         self.conn = None
         self.subscribed = {}
+        #: THE DROP PUBLISHED AT ONCE (Codex's review of bf4026f0): its session not alive in the status a moment more
+        self.store.status(self.status())
         self._wait(why)
         self.plan()
 

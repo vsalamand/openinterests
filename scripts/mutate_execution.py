@@ -262,7 +262,7 @@ ORDER_PATH_SUITES = [
     "tests/test_entry_budget_compartments.py", "tests/test_web_decide_under_load.py",
     #: MARKETS' CANDLE TAILS SERVED FROM THE COLLECTOR, THEIR GATES AND THEIR COMPOSITION, SWITCHES ON (framing 68;
     #: Vincent 2026-11-24: « les preuves doivent couvrir le comportement activé envisagé »)
-    "tests/test_markets_ws_serve.py",
+    "tests/test_markets_ws_serve.py", "tests/test_markets_ws_shadow.py",
     #: MAINNET TRADING ONLY ON VINCENT'S GO, FOR THE CODE INSTALLED (2026-11-22)
     "tests/test_mainnet_go.py",
     "tests/test_mainnet_go_relay.py",
@@ -7707,6 +7707,12 @@ def this_trade"""},
      'old': '(held.get(coin, h) or ())[9:11] != (session, gens.get(coin))', 'new': '(held.get(coin, h) or ())[9:10] != (session,)'},
     {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'a collector whose status is old or not alive taken for alive',
      'old': '        fresh = st.get("alive") is True and now_ms - int(st.get("at") or 0) <= LIVE_WITHIN_MS', 'new': '        fresh = True'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'a collector whose process is gone taken for alive: killed, its status still fresh',
+     'old': '                or not _running(st.get("pid")):', 'new': '                or False:'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_feed.py', 'what': 'a drop published at the next status only: its session alive a moment more',
+     'old': '        self.store.status(self.status())\n        self._wait(why)', 'new': '        self._wait(why)'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_feed.py', 'what': "an unsubscribed market's generation kept until its answer: its candles servable meanwhile",
+     'old': '            self.tails.initialised.pop(coin, None)\n            self.tails.open.pop(coin, None)\n            self.conn.unsubscribe_from(subscription(coin))', 'new': '            self.conn.unsubscribe_from(subscription(coin))'},
     {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "the collector's life judged on the request's cutoff: a read the pass delayed served on a status long gone",
      'old': '                served = servable(self.held, coin, interval, start, now, live=live_session(self.store.folder))', 'new': '                served = servable(self.held, coin, interval, start, now, live=live_session(self.store.folder, now))'},
     {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "a served tail's volume compared without its bound: any gap agreed",
