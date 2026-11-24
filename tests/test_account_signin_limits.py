@@ -557,7 +557,7 @@ def test_overlapping_sign_outs_of_one_session_enter_the_store_once_past_the_limi
     token = store.open(A, chain_id=1)
     door, signin = L.SignInLimits(), TableSignIn(ORIGIN)
     for _ in range(L.POSTS):
-        door.take(X)                                                # X's allowance spent
+        door.take("127.0.0.1")                                      # the asking client's allowance spent
     entered, go, real = [], threading.Event(), store.sign_out
 
     def slow_sign_out(*a, **kw):

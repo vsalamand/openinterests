@@ -49,6 +49,7 @@ import threading
 import time
 import hashlib
 from collections import OrderedDict
+from contextlib import contextmanager
 
 #: THE WINDOW AND THE POSTS IT ALLOWS ONE CLIENT — the burst, and the rate it comes back at (POSTS / WINDOW_S)
 WINDOW_S = 300
@@ -127,8 +128,8 @@ class SignInLimits:
                  sessions: int = SESSIONS, live: int = LIVE, clients: int = CLIENTS):
         self.clock, self.posts, self.rate, self.sessions, self.clients = clock, posts, posts / window_s, sessions, clients
         self.live = live
-        #: {client: [tokens, when]}, least recently seen first
-        self._buckets, self._lock = OrderedDict(), threading.Lock()
+        #: {client: [tokens, when]}, least recently seen first; the sessions a sign-out is ending now
+        self._buckets, self._lock, self._ending = OrderedDict(), threading.Lock(), set()
 
     def _keep(self, table: OrderedDict, client: str, value):
         """`client`'s entry, the most recent; the oldest forgotten past CLIENTS."""
@@ -137,6 +138,21 @@ class SignInLimits:
         while len(table) > self.clients:
             table.popitem(last=False)
         return table[client]
+
+    @contextmanager
+    def ending(self, key):
+        """ONE SIGN-OUT AT A TIME PER SESSION (`key`, its digest; None, none): True for the one that holds it — the
+        others, False, are charged as any POST before any store work (Codex adversarial review of ffa1aa55)."""
+        with self._lock:
+            mine = key is not None and key not in self._ending
+            if mine:
+                self._ending.add(key)
+        try:
+            yield mine
+        finally:
+            if mine:
+                with self._lock:
+                    self._ending.discard(key)
 
     def ceiling(self, client: str) -> dict:
         """WHAT `sessions.SessionStore.open` IS GIVEN to keep `client` under its ceiling: its tag and SESSIONS."""
