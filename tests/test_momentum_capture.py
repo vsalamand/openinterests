@@ -338,3 +338,15 @@ def test_a_capture_every_five_minutes_still_reads_its_markets_again_each_hour(tm
         now[0] = max(now[0], start + 300 * k)
         assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=lambda: now[0], sleep=sleep) == 0
     assert asked.count("perpDexs") == 3 and asked.count("perpCategories") == 3, asked.count("perpDexs")
+
+
+def test_a_day_file_cut_short_never_stops_the_next_capture(tmp_path):
+    """Codex code review of d6761de9 [P2]: the markets taken from the latest capture — a day file cut short by a capture
+    killed mid-write raised (`EOFError`) before anything was read, every capture after it failing. Unreadable: the
+    markets read again, the capture written."""
+    clock, sleep, _slept = _fake_time()
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=first_market_only(), clock=clock, sleep=sleep) == 0
+    (day,) = tmp_path.glob("asset-ctx-*.jsonl.gz")
+    day.write_bytes(day.read_bytes()[:-9])                  # its last write cut short
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=first_market_only(),
+                       clock=lambda: clock() + 300, sleep=sleep) == 0
