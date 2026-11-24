@@ -213,11 +213,51 @@ def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp
     #: SERVED, THE PASS WRITES WHAT IT WROTE BY REST, byte for byte
     assert _tree(tmp_path / "rest") == _tree(tmp_path / "served")
     renewals = mf.RENEW_PER_PASS * (3 * cd.weight(mf.KEEP + 3) + cd.weight(mf.LONG_DAYS + 1))
-    assert weights["served"] == renewals == 868
+    assert renewals == 868
+    #: SERVED, THE RENEWALS AND THE SAMPLED CHECKS ALONE (`SAMPLE_EVERY`: the first served tail of each interval, then
+    #: one in so many), each a tail's weight
+    sampled = [json.loads(x) for p in (tmp_path / "served" / ct.FOLDER).glob("compare-*.jsonl")
+               for x in p.read_text().splitlines() if '"sampled"' in x]
+    intervals = {x["iv"] for x in sampled}
+    assert weights["served"] == renewals + sum(x["w"] for x in sampled)
+    assert intervals == ({"1h", "4h"} if at == FOUR else set(ALL))
     per_market = (weights["rest"] - renewals) // (len(COINS) - mf.RENEW_PER_PASS)
-    #: THE UNIVERSE (346 markets): served, the renewals alone; by REST, every tail
-    universe = {"served": renewals, "rest": renewals + (346 - mf.RENEW_PER_PASS) * per_market}
+    #: THE UNIVERSE (346 markets): served, the renewals and its samples; by REST, every tail
+    tails = 346 - mf.RENEW_PER_PASS
+    samples = len(intervals) * -(-tails // ct.SAMPLE_EVERY) * cd.weight(4)
+    universe = {"served": renewals + samples, "rest": renewals + tails * per_market}
     print(f"{'4h' if at == FOUR else '1D'} close: the pass's weight by REST {universe['rest']}, served "
-          f"{universe['served']} (ceiling 200 × 60 = 12 000)")
-    assert universe["served"] <= 12_000 * 0.1
+          f"{universe['served']} ({renewals} renewals, {samples} sampled checks; ceiling 200 × 60 = 12 000)")
+    assert universe["served"] <= 12_000 * 0.2
     assert universe["rest"] > 12_000
+
+
+# -- while served: a sampled REST check ------------------------------------------------------------------------------
+
+def test_while_served_one_tail_in_so_many_is_read_by_rest_too_and_a_difference_stops_its_interval(tmp_path):
+    """The long comparison while served (Vincent 2026-11-24, « pendant que la comparaison longue continue »): every
+    `SAMPLE_EVERY`-th tail served of an interval — its first among them — is read by REST as well; equal, served; a
+    difference answers REST's candles and switches that interval's serving off for good (`serve-off-<iv>.json`, removed
+    by hand once understood), the other intervals served still."""
+    held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR)
+    now = FOUR + 20 * M
+    rest = Rest()
+    read = ct.shadowed(tmp_path, rest, serve=ALL)
+    for _ in range(ct.SAMPLE_EVERY):
+        read("BTC", "1h", FOUR - 2 * H, now)
+    assert len(rest.calls) == 1                                       # the first sampled, equal: served
+    off = Rest(differ=lambda coin, iv, t: iv == "4h")
+    read = ct.shadowed(tmp_path, off, serve=ALL)
+    got = read("BTC", "4h", FOUR - 8 * H, now)
+    assert got == off("BTC", "4h", FOUR - 8 * H, now) and got != Rest()("BTC", "4h", FOUR - 8 * H, now)
+    assert (tmp_path / ct.FOLDER / "serve-off-4h.json").exists()
+    #: OFF FOR GOOD, A NEW PASS TOO: its 4h read by REST; its 1h served (its first sampled: REST read, equal)
+    again = Rest()
+    read = ct.shadowed(tmp_path, again, serve=ALL)
+    assert read.serve == frozenset(ALL) - {"4h"}
+    read("BTC", "4h", FOUR - 8 * H, now)
+    assert read("BTC", "1h", FOUR - 2 * H, now) == Rest()("BTC", "1h", FOUR - 2 * H, now)
+    assert [c[1] for c in again.calls] == ["4h", "1h"]
+    r = ct.report(tmp_path, days=1, now_ms=now)
+    assert r["intervals"]["4h"]["reads"]["sample_wrong"] == 1 and r["intervals"]["1h"]["reads"]["sampled"] == 2
+    assert "SERVING OFF: 4h" in "\n".join(ct.lines(r))
