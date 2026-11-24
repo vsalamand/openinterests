@@ -261,3 +261,30 @@ def test_a_priming_that_outlives_its_request_keeps_the_admission_until_it_ends(s
             break
         time.sleep(0.02)
     assert W._PAGE_ADMITTED._value == W.PAGE_ADMIT
+
+
+def test_clients_that_leave_never_raise_the_renders_above_the_ceiling_nor_hold_an_admission_past_their_wait(served,
+                                                                                                             monkeypatch):
+    """The property Codex's third pass on 1626ddc1 was set aside on (a client gone during priming or queueing still gets
+    its render): the render WORK stays bounded whatever clients do — renders one at a time, each the next one PAGE_PAUSE
+    × its duration later at the earliest, every admission released within its own PAGE_WAIT_S (and its render)."""
+    import socket
+    monkeypatch.setattr(W, "PAGE_WAIT_S", 1.0)
+    served.s.render_s = 0.15
+    starts = []
+    real = type(served.s.desk).asset_page
+
+    def page(self, *a, **k):
+        starts.append(time.perf_counter())
+        return real(self, *a, **k)
+    monkeypatch.setattr(type(served.s.desk), "asset_page", page)
+    for i in range(12):                                  # each request sent, its client gone at once
+        c = socket.create_connection(("127.0.0.1", served.port))
+        c.sendall(f"GET {W.ASSET_PAGE_PATH}?slug={('avax', 'btc')[i % 2]}&from={i} HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+        c.close()
+    time.sleep(W.PAGE_WAIT_S + 0.15 * (1 + W.PAGE_PAUSE) + 0.5)
+    assert W._PAGE_ADMITTED._value == W.PAGE_ADMIT and W._PAGE_WAITING == [0]
+    assert served.most[0] <= 1
+    gaps = [b - a for a, b in zip(starts, starts[1:])]
+    assert len(starts) >= 2, starts                     # renders made for clients already gone
+    assert all(g >= 0.15 * (1 + W.PAGE_PAUSE) - 0.05 for g in gaps), gaps
