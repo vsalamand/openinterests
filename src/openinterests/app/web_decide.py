@@ -588,6 +588,8 @@ class Desk:
     signin = None
     #: SIGNED TRADING (trading plan, lot L1), built by `serve` in « session » mode with OI_TRADING; none otherwise
     trading = None
+    #: THE SIGN-IN'S LIMITS PER CLIENT (`openinterests.account.limits`), built by `serve`; and the asset page's renders
+    limits = renders = None
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
@@ -4265,7 +4267,8 @@ def _handler(desk: Desk):
             """The sign-in's routes (plan A5, lot L1; `openinterests.account.routes`)."""
             from openinterests.account import request, routes
             self._reply(*routes.answer(path, self.headers, body or {}, desk.signin,
-                                       request.store(desk.service._momentum)))
+                                       request.store(desk.service._momentum), limits=desk.limits,
+                                       peer=self.client_address[0]))
 
         def _orders(self, method, url, body=None):
             """SIGNED TRADING (trading plan, lots L1, L2; `openinterests.orders.relay`): in « session » mode, configured;
@@ -4314,6 +4317,14 @@ def _handler(desk: Desk):
                 if key is None:
                     return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
                 kept = None if profiling else _kept_page(desk, key)
+                if kept is None and not from_machine(self.client_address[0], self.headers):
+                    #: A RENDER ASKED, COUNTED PER ADDRESS (`limits.RENDERS`), before any place in the line: past its
+                    #: share, « Busy » as the line answers — the kept bytes never count, this machine's requests neither
+                    from openinterests.account import limits
+                    try:
+                        desk.renders.take(limits.client_of(self.client_address[0], self.headers))
+                    except limits.Limited:
+                        return self._html(503, BUSY_PAGE)
                 if kept is None:
                     try:
                         status, kept = self._render_page(q, key, profiling)
@@ -4661,8 +4672,8 @@ def _page_gzip(entry: list) -> bytes:
 
 def from_machine(peer, headers) -> bool:
     """A REQUEST FROM THIS MACHINE ITSELF — the SSH tunnel, a check run on it: a loopback peer and no X-Forwarded-For at
-    all (Caddy always sets one, the dashboard passes it on). The same rule, the same name, as
-    `openinterests.account.limits.from_machine` on the sign-in limits' branch: the second of the two to merge keeps one."""
+    all (Caddy always sets one, the dashboard passes it on: `scripts/machine/dashboard_server.py`, `_client`) — the one
+    rule; the client a limit counts is `openinterests.account.limits.client_of`'s."""
     try:
         ip = ipaddress.ip_address(str(peer).split("%", 1)[0])
     except ValueError:
@@ -4704,6 +4715,12 @@ def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
     #: Only test code, in its own process, sets one before (the strict test table, plan A5 §8, I3)
     if request.mode() == request.SESSION and desk.signin is None:
         desk.signin = routes.signin()
+    if desk.limits is None:
+        from openinterests.account import limits
+        desk.limits = limits.SignInLimits()
+    if desk.renders is None:
+        from openinterests.account import limits
+        desk.renders = limits.renders()
     if request.mode() == request.SESSION and desk.trading is None:
         from openinterests.orders import relay, signer
         net = relay.network()                                      # OI_TRADING: unset, none; anything but testnet, no start

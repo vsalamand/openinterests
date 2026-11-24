@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import email.utils
 import gzip
+import ipaddress
 import os
 import re
 import functools
@@ -33,7 +34,11 @@ FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site"
 #: the desk's CORS answer too: a prepared action is read by the signer's origin alone (trading plan, lot L1), its own
 #: agent registered by it with the session's cookie (security review 2026-11-18, I3); a page that signs, its policy
 RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control", "Access-Control-Allow-Origin", "Access-Control-Allow-Credentials",
-            "Vary", "Content-Security-Policy", "Content-Encoding")
+            "Vary", "Content-Security-Policy", "Content-Encoding", "Retry-After")
+#: THE CLIENT, PASSED ON TO THE DESK (its limits per client, `openinterests.account.limits`): the one address this server
+#: names (`_client`) in place of the X-Forwarded-For relayed above, never what the request sent alone — the desk believes
+#: it because its peer is this server; none for a request of this machine itself
+CLIENT = "X-Forwarded-For"
 #: THE PAGES TRAVEL COMPRESSED (Vincent, 2026-11-04: « le poids des pages »): Markets weighs 805 KB and an asset's page
 #: 720 KB, almost all of it JSON text gzip divides by about ten — compressed when the browser accepts it, above 1 KB
 COMPRESSED = (".html", ".js", ".css", ".json", ".svg")
@@ -80,6 +85,32 @@ def _mode() -> str:
 
 def _session_mode() -> bool:
     return _mode() == SESSION
+
+
+def _ip(text):
+    try:
+        ip = ipaddress.ip_address(text.strip()) if isinstance(text, str) else None
+    except ValueError:
+        return None
+    return ip.ipv4_mapped if getattr(ip, "ipv4_mapped", None) else ip
+
+
+def _client(handler) -> "str | None":
+    """THE CLIENT'S ADDRESS, as `openinterests.account.limits.forwarded` names it (this server imports nothing of ours;
+    compared by tests/test_account_signin_limits.py): the peer's — or, ONLY WHEN THE PEER IS LOOPBACK (Caddy, on this
+    machine), the last X-Forwarded-For entry, the address Caddy saw. A header alone is never believed. Without it,
+    the desk would see this server's loopback address for every user: one client, everyone refused at the first flood.
+    NONE — nothing passed on — for a request of this machine itself (a loopback peer, no X-Forwarded-For: the SSH
+    tunnel, a check): the desk then sees the same (`web_decide.from_machine`), whom the profiler answers."""
+    peer = _ip(handler.client_address[0])
+    if peer is None:
+        return str(handler.client_address[0])
+    if peer.is_loopback:
+        sent = handler.headers.get_all(CLIENT)
+        if not sent:
+            return None
+        peer = _ip(",".join(sent).split(",")[-1]) or peer
+    return str(peer)
 
 
 #: THE FORMER ADDRESSES (until 2026-10-12, Telegram's older links): a market and a trade were under the first
@@ -225,7 +256,8 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=120 if port == self.strategies_port else 20)
             c.request(method, self.path, body=body,
-                      headers={**self._relayed(FORWARDED), MODE_HEADER: _mode()})
+                      headers={**self._relayed(FORWARDED), MODE_HEADER: _mode(),
+                               **({CLIENT: client} if (client := _client(self)) else {})})
             r = c.getresponse()
             data, status = r.read(), r.status
             headers = [(k, r.getheader(k)) for k in RETURNED if r.getheader(k)]

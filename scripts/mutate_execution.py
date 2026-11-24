@@ -6638,8 +6638,8 @@ ORDER_PATH_MUTATIONS = [
         return None, 409"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: the dashboard forwards without saying its account mode",
-     "old": """                      headers={**self._relayed(FORWARDED), MODE_HEADER: _mode()})""",
-     "new": """                      headers=self._relayed(FORWARDED))"""},
+     "old": """                      headers={**self._relayed(FORWARDED), MODE_HEADER: _mode(),""",
+     "new": """                      headers={**self._relayed(FORWARDED),"""},
     {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
      "what": "L3: another account's session is served the trader's routes",
      "old": """    if kind == TRADER and not is_trader(who, root):""", "new": """    if False:"""},
@@ -6937,13 +6937,13 @@ ORDER_PATH_MUTATIONS = [
          """            who = store.resume(tokens[0], shown, chain_id=chain) if tokens else None""",
          """            who = shown if tokens else None"""),
         ("src/openinterests/account/routes.py", "the session presented at verify stays open (fixation)",
-         """            for token in tokens:""", """            for token in ():"""),
+         """                                              replacing=tokens, **limits.ceiling(client))""",
+         """                                              replacing=(), **limits.ceiling(client))"""),
         ("src/openinterests/account/sessions.py", "a stale sign-out pauses the session another tab opened (B1)",
-         """            if record.get("address") == address:
-                if close:""", """            if True:
-                if close:"""),
+         """            if record.get("address") == address and (close or not record.get("paused")):""",
+         """            if close or not record.get("paused"):"""),
         ("src/openinterests/account/routes.py", "a stale sign-out answers 204, as if its session had ended (B1)",
-         """        if owner is not None and owner != shown:""", """        if False:"""),
+         """if owner is not None and owner != shown else (204, None, [])""", """if False else (204, None, [])"""),
         ("src/openinterests/account/sessions.py", "a sign-out of the session's own address leaves it serving its account",
          """                    record["paused"] = True""", """                    pass"""),
         ("src/openinterests/account/sessions.py", "« Disable trading »'s close only pauses: resumed without a signature",
@@ -6984,19 +6984,22 @@ ORDER_PATH_MUTATIONS = [
             record = doc.get(digest(token))
             if not isinstance(record, dict) or _end(record) <= self.clock():"""),
         ("src/openinterests/account/sessions.py", "a seen refresh waits for a writer's lock: every request held (Codex)",
-         """            with self._locked(wait=False):""", """            with self._locked():"""),
+         """            with self._locked(wait=wait):""", """            with self._locked():"""),
         ("src/openinterests/account/sessions.py", "a seen refresh locked out escapes every route's account (Codex)",
          """        except OSError:
             #: THE REFRESH IS BEST EFFORT""", """        except ImportError:
             #: THE REFRESH IS BEST EFFORT"""),
         ("src/openinterests/account/routes.py", "a session store locked out or unwritable escapes the route (Codex)",
-         """    except (sessions.StoreUnreadable, OSError):""", """    except sessions.StoreUnreadable:"""),
+         """    #: review of 8799e2c8)
+    except (sessions.StoreUnreadable, OSError):""", """    #: review of 8799e2c8)
+    except sessions.StoreUnreadable:"""),
         ("src/openinterests/account/routes.py", "a sign-out answer deletes the cookie, a newer session's too (Codex)",
-         """        return 204, None, []""", """        return 204, None, [("Set-Cookie", sessions.clear_cookie())]"""),
+         """else (204, None, [])""", """else (204, None, [("Set-Cookie", sessions.clear_cookie())])"""),
         ("src/openinterests/account/routes.py", "the sign-in routes answer in single mode",
          """    if request.mode() != request.SESSION or signin is None:""", """    if signin is None:"""),
         ("src/openinterests/account/routes.py", "verify opens a session for the message's address, unsigned",
-         """                token, address = siwe.sign_in(signin, store, body.get("message"), body.get("signature"))""",
+         """                token, address = siwe.sign_in(signin, store, body.get("message"), body.get("signature"),
+                                              replacing=tokens, **limits.ceiling(client))""",
          """                address = sessions.address_of(re.search("0x[0-9a-fA-F]{40}", str(body.get("message")))[0])
                 token = store.open(address, chain_id=1)"""),
         ("src/openinterests/account/routes.py", "session mode starts without the Ethereum library",

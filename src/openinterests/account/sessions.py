@@ -30,6 +30,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -75,6 +76,15 @@ def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+class Full(Exception):
+    """The client that asks has opened its most sessions lately (`SessionStore.open`, `limits.SESSIONS`); `seconds`,
+    until the oldest of them no longer counts."""
+
+    def __init__(self, seconds: float):
+        super().__init__(f"full for {seconds} s")
+        self.seconds = seconds
+
+
 class StoreUnreadable(Exception):
     """The session store exists and cannot be read: nothing may be written over it."""
 
@@ -91,8 +101,14 @@ def _serves(record, now: float) -> bool:
 
 
 def _renew(record, now: float) -> None:
-    """USED NOW: `seen`, and its expiry 30 days on — never past its 180 days."""
+    """USED NOW: `seen`, and its expiry 30 days on — never past its 180 days; no longer `unused`."""
     record["seen"], record["expires"] = int(now), min(int(now) + SESSION_S, record["created"] + MAX_S)
+    record.pop("unused", None)
+
+
+#: THE FIRST USES BEING WRITTEN NOW, {(store path, digest)} — one request per session waits for the lock (`resolve`)
+_FIRST_USES: set = set()
+_FIRST_GUARD = threading.Lock()
 
 
 class SessionStore:
@@ -137,16 +153,37 @@ class SessionStore:
     def _live(self, doc: dict, now: float) -> dict:
         return {h: s for h, s in doc.items() if isinstance(s, dict) and _end(s) > now}
 
-    def open(self, address, *, chain_id: int) -> str:
+    def open(self, address, *, chain_id: int, client: "str | None" = None, most: "int | None" = None,
+             within: float = 0, live: "int | None" = None, unused_s: "int | None" = None, replacing=()) -> str:
         """A new session for `address` (already proved by a signature), its token returned once and never kept.
-        Expired sessions are pruned on the way."""
+        Expired sessions are pruned on the way. `replacing`: the tokens the request presented, closed in the same lock
+        (no fixation) — and only if this one opens. `client`, the tag of the client that asks (`limits.tag`), kept in
+        the record; `most`, its ceiling: Full when that many sessions it opened within the last `within` seconds are
+        still there — what it ADDED to the store lately (a replaced or closed session leaves nothing, to count or to
+        read), never the sessions it keeps: none is closed or touched by it; `live`, the
+        most sessions it opened still live, whatever their age: Full past it too, that client's sign-in alone. Counted
+        and written under the one lock, so two never pass it together and none takes the place of one being replaced.
+        `unused_s`: the session ends that soon unless used (`resolve`, `resume`), then lives by today's rule — what a
+        scripted sign-in leaves behind lives a day, not 30."""
         address = address_of(address)
         token = secrets.token_urlsafe(32)
         with self._locked():
             now = int(self.clock())
             doc = self._live(self._load(), now)
+            for presented in replacing:
+                doc.pop(digest(presented), None)
+            if most is not None:
+                lately = sorted(s.get("created", 0) for s in doc.values()
+                                if s.get("client") == client and s.get("created", 0) > now - within)
+                if len(lately) >= most:
+                    raise Full(lately[len(lately) - most] + within - now)
+            if live is not None:
+                ends = sorted(_end(s) for s in doc.values() if s.get("client") == client)
+                if len(ends) >= live:
+                    raise Full(ends[len(ends) - live] - now)
             doc[digest(token)] = {"address": address, "chain_id": int(chain_id), "created": now, "seen": now,
-                                  "expires": now + SESSION_S}
+                                  "expires": now + (unused_s or SESSION_S), **({"client": client} if client else {}),
+                                  **({"unused": True} if unused_s else {})}
             self._save(doc)
         return token
 
@@ -167,11 +204,20 @@ class SessionStore:
         #: adversarial reviews of 6c7b3ba9 and efc0e0eb): a read or a lock that spans the expiry never lets it pass
         now = self.clock()
         live = _end(record) > now
-        if live and now - record.get("seen", 0) < SEEN_EVERY_S:
+        #: AN UNUSED SESSION'S FIRST USE IS WRITTEN AT ONCE: it gives the session its 30 days (`open`, `unused_s`)
+        if live and now - record.get("seen", 0) < SEEN_EVERY_S and not record.get("unused"):
             return record["address"]
+        #: NEVER WAITED FOR (Codex adversarial review of e89c8cd7): a writer holding the lock would hold every request —
+        #: EXCEPT A SESSION'S FIRST USE, once in its life: lost, the session would end after a day as if never used
+        #: (Codex adversarial review of 4a8b438d). ONE REQUEST WAITS FOR IT, the others as any use (review of b7aee4d8:
+        #: overlapping first uses queued their reads ahead of every client)
+        first = (str(self.path), key)
+        with _FIRST_GUARD:
+            wait = bool(record.get("unused")) and first not in _FIRST_USES
+            if wait:
+                _FIRST_USES.add(first)
         try:
-            #: NEVER WAITED FOR (Codex adversarial review of e89c8cd7): a writer holding the lock would hold every request
-            with self._locked(wait=False):
+            with self._locked(wait=wait):
                 try:
                     doc = self._load()
                 except StoreUnreadable:
@@ -185,6 +231,10 @@ class SessionStore:
                 if _end(held) <= now:
                     self._save(self._live(doc, now))
                     return None
+                #: ALREADY RENEWED BY A REQUEST THAT HAD THE LOCK FIRST: nothing written again (Codex adversarial review
+                #: of 3c86dd1c — overlapping first uses each rewrote the store, on the lock every client shares)
+                if not held.get("unused") and now - held.get("seen", 0) < SEEN_EVERY_S:
+                    return held["address"] if _serves(held, now) else None
                 #: RENEWED ON USE (Vincent, 2026-11-19): judged live when the lock was taken, never revived after
                 _renew(held, now)
                 self._save(doc)
@@ -193,6 +243,19 @@ class SessionStore:
             #: THE REFRESH IS BEST EFFORT (Codex adversarial review of e82c3a9a): a lock taken or denied, a write failed,
             #: never holds nor aborts the request that asked — the session as read, its expiry judged now
             return record["address"] if _serves(record, self.clock()) else None
+        finally:
+            if wait:
+                with _FIRST_GUARD:
+                    _FIRST_USES.discard(first)
+
+    def held(self, token) -> "dict | None":
+        """THE SESSION `token` NAMES IF STILL THERE — paused or not, not ended —, read without the lock (as `record`);
+        None when the store cannot say."""
+        try:
+            got = self._load().get(digest(token)) if isinstance(token, str) and token else None
+        except StoreUnreadable:
+            return None
+        return got if isinstance(got, dict) and _end(got) > self.clock() else None
 
     def record(self, key) -> "dict | None":
         """THE LIVE SESSION WHOSE TOKEN'S DIGEST IS `key` — {address, chain_id, …} — or None: unknown, closed, expired,
@@ -222,11 +285,13 @@ class SessionStore:
                 self._save(self._live(doc, self.clock()))
             return gone is not None
 
-    def sign_out(self, token, address, *, close: bool = False) -> "str | None":
+    def sign_out(self, token, address, *, close: bool = False, ended: "list | None" = None) -> "str | None":
         """SIGN-OUT, CONDITIONAL (plan A5 §4.1, B1), in one lock: the session of `token` is PAUSED — or ended, `close` («
         Disable trading ») — only if it is `address`'s. Its address — paused or closed, or another's live one left as it
         is —; None if `token` names no session, or a paused one of another address (whose address is never told: it
-        would be the one to resume with); StoreUnreadable when the store cannot say (never read as « no session »)."""
+        would be the one to resume with); StoreUnreadable when the store cannot say (never read as « no session »).
+        `ended`, a list given: True appended when a session was paused or closed here — a paused one paused again is
+        left as it is, unwritten."""
         address = address_of(address)
         if not isinstance(token, str) or not token:
             return None
@@ -237,12 +302,14 @@ class SessionStore:
                 return None
             if record.get("paused") and record.get("address") != address:
                 return None
-            if record.get("address") == address:
+            if record.get("address") == address and (close or not record.get("paused")):
                 if close:
                     del doc[digest(token)]
                 else:
                     record["paused"] = True
                 self._save(self._live(doc, self.clock()))
+                if ended is not None:
+                    ended.append(True)
             return record.get("address")
 
     def resume(self, token, address, *, chain_id) -> "str | None":

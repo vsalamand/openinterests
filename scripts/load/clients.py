@@ -60,6 +60,9 @@ class Browser:
         self.address = self._address(self.main_key)
         self.agent = self._address(self.agent_key)
         self.cookie, self.ip = None, f"browser-{i}"
+        #: ITS OWN CLIENT ADDRESS AT THE APP, as Caddy would name it (the sign-in's limits per client,
+        #: `openinterests.account.limits`): from loopback, believed — never every simulated browser one client
+        self.client = f"10.{(i >> 16) & 255}.{(i >> 8) & 255}.{i & 255}"
         timings.owners.update({self.address: i, self.agent: i})
 
     # -- keys and signatures ----------------------------------------------------------------------------------------
@@ -99,7 +102,7 @@ class Browser:
     # -- HTTP -------------------------------------------------------------------------------------------------------
     def call(self, method: str, path: str, body=None, *, route=None, origin="page", cookie=True, timeout=40.0):
         """(status, JSON or None) — every request timed under `route`; a connection refused or cut is status 0."""
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", "X-Forwarded-For": self.client}
         if cookie and self.cookie:
             headers["Cookie"] = self.cookie
         if origin == "page":
