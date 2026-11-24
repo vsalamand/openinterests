@@ -825,3 +825,34 @@ def require_contiguous(candles: list, interval: str) -> None:
     for a, b in zip(candles, candles[1:]):
         if b["t"] - a["t"] != step:
             raise Gap(f"{interval} gap between {a['t']} and {b['t']}")
+
+
+# -- a longer candle composed from Hyperliquid's own hours (framing 68) ------------------------------------------------
+
+#: THE VOLUME OF A COMPOSED CANDLE IS THE EXACT DECIMAL SUM OF HYPERLIQUID'S OWN 1H VOLUMES; Hyperliquid's own longer
+#: candle sums in floating point: the history replay of 2026-11-24 (`scripts/markets_ws_replay.py`: 354 markets, 7
+#: days, 22 302 composed 4h, 12h and Daily candles) found o, h, l, c and the times its to the digit (its hours without
+#: a trade left out), the volume at most 1.9e-16 apart (relative) and often written otherwise (« 9003.10 » for
+#: « 9003.1 »). Its gap is reported apart, never folded into « equal »; it is allowed up to this bound and no more —
+#: o, h, l, c to the digit. The 1h is Hyperliquid's own candle: its gap 0
+VOLUME_GAP = Decimal("2e-16")
+
+
+def gap(mine, theirs) -> Decimal:
+    """The volume's relative gap: 0 when written alike."""
+    if str(mine) == str(theirs):
+        return Decimal(0)
+    return abs(Decimal(mine) - Decimal(theirs)) / max(abs(Decimal(theirs)), Decimal("1e-30"))
+
+
+def compose(hours: list, t: int) -> "dict | None":
+    """THE CANDLE OPENING AT `t` COMPOSED FROM ITS HOURS (Hyperliquid's own 1h candles, in order, every one of the
+    interval): opened by the first traded hour's open, closed by the last one's close, its high the highest, its low
+    the lowest, its volume their exact decimal sum. An hour without a trade — Hyperliquid's flat 1h candle, volume 0 —
+    counts for nothing, as in Hyperliquid's own longer candles (probed 2026-11-24 on GRIFFAIN and HMSTR); None when no
+    hour traded (Hyperliquid then writes the longer candle flat: REST's to say)."""
+    rows = [r for r in hours if r["v"]]
+    if not rows:
+        return None
+    return {"t": t, "o": rows[0]["o"], "h": max(r["h"] for r in rows), "l": min(r["l"] for r in rows),
+            "c": rows[-1]["c"], "v": sum((r["v"] for r in rows), Decimal(0))}
