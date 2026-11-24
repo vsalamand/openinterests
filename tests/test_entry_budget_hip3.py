@@ -188,15 +188,7 @@ def test_testnet_unchanged_its_press_reserves_r0_discovery(t, monkeypatch):  # n
     monkeypatch.setattr(B.Budget, "reservation", lambda self, w, rid=None, **k: (asked.append((w, k)),
                                                                                  reservation(self, w, rid, **k))[1])
     assert run(t, "enter", gid="e" * 32) == (200, {"done": True, "say": None})
-    assert asked == [(RL.R0_DISCOVERY, {"patient": True})]
-
-
-def test_a_press_s_reservation_is_its_account_s_two_accounts_one_gid_never_share_it(t):  # noqa: F811
-    """Codex adversarial review of 443011e1 [high]: the reservation's id was the client's gid alone — two accounts
-    sending the same one shared a reservation, either could draw from it or give it back. Its account's and its gid's."""
-    from tests.test_orders_relay import B as OTHER
-    assert t._press_rid(A, "c" * 32) != t._press_rid(OTHER, "c" * 32) != "press-" + "c" * 32
-    assert t._press_rid(A, "c" * 32) == t._press_rid(A.upper(), "c" * 32)
+    assert [(w, k["patient"]) for w, k in asked] == [(RL.R0_DISCOVERY, True)]
 
 
 def test_a_second_request_of_the_same_press_waits_never_gives_back_the_first_s_reservation(t, monkeypatch):  # noqa: F811
@@ -339,7 +331,10 @@ def test_a_close_during_a_spread_entry_s_claim_leaves_no_claim_behind(t, monkeyp
     monkeypatch.setattr(B.Budget, "reservation", racing)
     status, out = step(s, "enter", gid="c" * 32)
     assert closed, (status, out)
-    assert [x for x in s.budget.pacer._minute(s.clock_()) if len(x) > 3 and x[3] == closed[0]] == []
+    #: NOTHING WRITTEN BUT ITS TICKET (the queue): no reservation left; the ticket gone TICKET_LIFE_S after its last ask
+    assert [x for x in s.budget.pacer._minute(s.clock_()) if len(x) > 3] == []
+    s.clock_.t += cd.TICKET_LIFE_S + 1
+    assert s.budget.pacer._queue(s.clock_()) == {}
 
 
 def test_another_account_s_waiting_claim_makes_an_admitted_entry_wait_never_busy(t, monkeypatch):  # noqa: F811
@@ -356,7 +351,8 @@ def test_another_account_s_waiting_claim_makes_an_admitted_entry_wait_never_busy
     def racing(self, w, rid=None, **k):
         seq = own(s).sequence()
         if not other and (seq or {}).get("spread") and rid == seq.get("rsv"):
-            other.append(s.budget.pacer.reserve("press-another-account", 764, B.MINUTE - B.RESERVE, 60.0))
+            #: ANOTHER ACCOUNT'S PRESS AHEAD IN THE QUEUE, then gone (never asked again): its ticket lapses
+            other.append(s.budget.pacer.ticket("another-account", "x" * 16, 764, B.MINUTE - B.RESERVE))
         return reservation(self, w, rid, **k)
     monkeypatch.setattr(B.Budget, "reservation", racing)
     assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None}) and s.hl_.position > 0

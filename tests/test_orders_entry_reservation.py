@@ -131,6 +131,11 @@ def _r0(s) -> int:
     return RL.R0_EXACT if s.perp_dexes() is not None else RL.R0_DISCOVERY
 
 
+def _queue(s) -> dict:
+    """The live tickets of the entries' queue (`candles.SharedPacer._queue`)."""
+    return s.budget.pacer._queue(s.clock_())
+
+
 def _reservations(s) -> list:
     path = s.root / "reads" / "window.json"
     return [x for x in json.loads(path.read_text()) if len(x) > 3 and x[0] > s.clock_() - 60] if path.exists() else []
@@ -187,8 +192,8 @@ def test_a_press_without_room_for_longer_is_told_to_wait_nothing_read_its_claim_
                                             "price": None})[:2]
     assert status == 200 and 1000 <= out["wait"] <= B.WAIT_ASK_S * 1000
     assert s.reads_ == [] and own(s).sequence() is None
-    (claim,) = _reservations(s)
-    assert claim[3] == s._press_rid(A, "c" * 32) and 0 < claim[1] <= 100 and len(claim) == 5     # what fits, the rest due
+    #: NOTHING WRITTEN BUT ITS TICKET (the queue — Fable's review of #1514): its target, its rank
+    assert _reservations(s) == [] and list(_queue(s)) == [A] and _queue(s)[A][0] == _r0(s)
     assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
 
 
@@ -880,12 +885,20 @@ def _first_entry(s, minute: bool = True) -> tuple:
         #: R0 AT ITS PRESS, THEN WHAT ITS TOP-UP ADDS to what is left of it (`Budget.top_up`: brought to hold `w`)
         held.append(max(0, w - sum(x[1] for x in _reservations(s) if x[3] == rid)))
         return reserve(self, rid, w, *a, **k)
-    cd.SharedPacer.draw, cd.SharedPacer.reserve = drawn, reserved
+    ticket = cd.SharedPacer.ticket
+
+    def queued(self, account, rid, w, ceiling):
+        #: A PRESS THROUGH THE QUEUE: its whole reservation once admitted
+        got = ticket(self, account, rid, w, ceiling)
+        if got is None:
+            held.append(w)
+        return got
+    cd.SharedPacer.draw, cd.SharedPacer.reserve, cd.SharedPacer.ticket = drawn, reserved, queued
     first = len(_ledger(s))
     try:
         status, out = run(s, "enter", gid="c" * 32)
     finally:
-        cd.SharedPacer.draw, cd.SharedPacer.reserve = draw, reserve
+        cd.SharedPacer.draw, cd.SharedPacer.reserve, cd.SharedPacer.ticket = draw, reserve, ticket
     #: WHAT THE ENTRY SPENT, AS THE LEDGER WRITES IT: its reads and sends, never its reservation's own lines
     used = sum(x["w"] for x in _ledger(s)[first:] if "rsv" not in x)
     assert raised == [] and held and held[0] == _r0(s), (raised, held)
@@ -1456,26 +1469,30 @@ def test_a_reservation_is_gone_at_its_press_s_deadline_renewed_or_not(s, gesture
 
 def test_one_waiting_claim_an_account_a_second_press_replaces_it(s):
     """Automated security review of the patient press (MEDIUM): an account's tabs kept several claims queued, each holding
-    the others back. One waiting claim an account: a second press of it, another gesture's id, takes the same one."""
+    the others back. One ticket an account: a second press of it, another gesture, replaces its target, keeps its rank."""
     s.perp_dexes()
     others(s, orders=B.MINUTE - B.RESERVE - 100)
+    ranks = []
     for gid in ("c" * 32, "d" * 32):
         status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid,
                                                 "price": None})[:2]
-        assert status == 200 and out["wait"] <= cd.PENDING_LAPSE_S * 1000, out
-    assert [x[3] for x in _reservations(s)] == [s._press_rid(A, "d" * 32)]
+        assert status == 200 and out["wait"] <= B.WAIT_ASK_S * 1000, out
+        ranks.append(_queue(s)[A][1])
+        s.clock_.t += 1
+    #: ONE TICKET AN ACCOUNT, NOTHING WRITTEN: the second gesture replaced the first's, its rank kept
+    assert list(_queue(s)) == [A] and ranks[0] == ranks[1] and _reservations(s) == []
 
 
 def test_an_abandoned_waiting_claim_stops_holding_others_back_within_its_lapse(s):
-    """The same review: a claim its page no longer asks for lapses — PENDING_LAPSE_S after its last ask, far within the
-    minute —: what it claimed and what it waited for no longer count, another account's entry finds its room."""
+    """The same review: a ticket its page no longer asks for disappears — TICKET_LIFE_S after its last ask, far within
+    the minute —, nothing to give back: another account's entry finds its room."""
     s.perp_dexes()
     others(s, orders=B.MINUTE - B.RESERVE - 100)
     before = B.MINUTE - B.RESERVE - sum(x[1] for x in s.budget.pacer._minute(s.clock_()))
     status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
                                             "price": None})[:2]
-    assert status == 200 and out["wait"] and len(_reservations(s)) == 1
-    s.clock_.t += cd.PENDING_LAPSE_S + 1
-    assert [x for x in s.budget.pacer._minute(s.clock_()) if len(x) > 3] == []
+    assert status == 200 and out["wait"] and _reservations(s) == [] and list(_queue(s)) == [A]
+    s.clock_.t += cd.TICKET_LIFE_S + 1
+    assert [x for x in s.budget.pacer._minute(s.clock_()) if len(x) > 3] == [] and _queue(s) == {}
     room = B.MINUTE - B.RESERVE - sum(x[1] for x in s.budget.pacer._minute(s.clock_()))
     assert room == before > 0 and s.budget.pacer.reserve("other", room, B.MINUTE - B.RESERVE, 0.0) is None
