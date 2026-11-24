@@ -747,12 +747,24 @@ def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monke
     assert sent.count("candleSnapshot") == 3                 # each series read once
     #: NEVER PAST ITS SHARE IN ANY MINUTE (the prices and the button first)
     assert all(sum(y["w"] for y in rows if x["t"] - 60 < y["t"] <= x["t"]) <= B.PAGES - cd.TICKET_ROOM for x in rows)
-    #: REFRESHES ONLY, EACH ITS MARKET READ AGAIN ONCE ITS FEW SECONDS PASSED: each spent
-    markets = sent.count("metaAndAssetCtxs")
+    #: REFRESHES ONLY, EACH ITS MARKET READ AGAIN ONCE ITS FEW SECONDS PASSED: each spent. ONE FINDING THE SHARE FULL
+    #: (which series the first answer deferred is its threads' order: the 34 one leaves 94 for the second refresh) is
+    #: DEFERRED, NOTHING SENT, then answered when asked again after its wait — as the page asks it (`asset_page`'s
+    #: `assisted`, the proposed prices' and the refresh's one request; a deferred refresh once never asked again)
+    markets, deferred = sent.count("metaAndAssetCtxs"), 0
     for _ in range(2):
         now[0] += manual_assist.MARKET_KEEP_S + 1
-        run({"coin": "AVAX", "unit": "1h", "refresh": True})
-    assert sent.count("metaAndAssetCtxs") == markets + 2 == [x["w"] for x in ledger()].count(20)
+        before = sent.count("metaAndAssetCtxs")
+        got = run({"coin": "AVAX", "unit": "1h", "refresh": True})
+        while "wait" in got:
+            assert sent.count("metaAndAssetCtxs") == before and got["wait"] >= 1      # deferred: nothing sent
+            deferred += 1
+            now[0] += got["wait"]
+            got = run({"coin": "AVAX", "unit": "1h", "refresh": True})
+        assert "refresh" in got
+    assert sent.count("metaAndAssetCtxs") == markets + 2 == [x["w"] for x in ledger()].count(20) and deferred <= 1
+    rows = ledger()
+    assert all(sum(y["w"] for y in rows if x["t"] - 60 < y["t"] <= x["t"]) <= B.PAGES - cd.TICKET_ROOM for x in rows)
 
 
 def test_the_proposed_prices_through_the_dashboard_s_proxy_deferred_before_its_deadline_then_read(tmp_path, monkeypatch):

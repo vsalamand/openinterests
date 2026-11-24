@@ -31,6 +31,7 @@ EXCLUDED = {
     "momentum-trader": "a key and orders; its footprint is counted in the memory not replayed",
     "momentum-follow": "the trader's WebSocket feed; counted in the memory not replayed",
     "momentum-watch": "the trader's watch; counted in the memory not replayed",
+    "markets-ws": "Markets' candle collector: a WebSocket to Hyperliquid, no network on the bench",
     "alert@": "sends to Telegram (§9.3: no outside signal)",
     "heartbeat": "sends to an outside service",
     "admin": "a manual command",
