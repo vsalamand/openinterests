@@ -97,8 +97,11 @@ Dans la session :
   session restée ouverte — sinon il ne débloquerait rien le jour où la
   réutilisation coince.
 
-**L'expiration ne se prolonge jamais en silence.** `session.py prolonger`
-est bornée, exige un motif et l'enregistre. `close` reste le geste normal
+**L'expiration ne se prolonge jamais en silence.** `$S prolonger <min>
+<motif>` est bornée (60 min par appel), exige un motif, l'enregistre, et
+déplace ensemble le registre, l'étiquette `expires=` du balayeur et la garde
+locale — hors campagne seulement. `session.py prolonger` seul ne déplace que
+le registre : la garde supprimait alors la machine à l'ancienne échéance. `close` reste le geste normal
 dès qu'aucune campagne n'est attendue ou qu'une panne a compromis
 l'isolation : une heure payée n'autorise pas une machine inutile.
 
@@ -148,7 +151,11 @@ $S campagne suite --oi -- 'PYTHONPATH=src /home/oi/venv-campagne/bin/python -m p
 # la campagne de mutations — Python 3.12 sans le SDK, avec Playwright,
 # PYTHONPATH relatif ; l'interpréteur a un chemin fixe, donc la même
 # commande REPREND une campagne interrompue. Rapatrier ensuite
-# /home/oi/MUTATION-EXECUTION.json vers docs/machine/.
+# /home/oi/MUTATION-EXECUTION.json vers docs/machine/. `up` borne le bail à
+# 240 min et l'admission veut la durée plus 5 min de nettoyage : prolonger
+# d'abord, de quoi couvrir la campagne et sa marge.
+OI_DEV_TYPE=COMPUTE3-X24C-48G $S up 240 && $S provision <branche>
+$S prolonger 60 "campagne complète de qualification de <sha>"
 caffeinate -i env OI_DEV_CAMPAGNE_MIN=240 $S campagne qualif --oi -- \
   'PYTHONPATH=src /home/oi/venv-campagne/bin/python scripts/mutate_execution.py --workers 24 --timeout-seconds 900 --out /home/oi/MUTATION-EXECUTION.json > /home/oi/qualif.log 2>&1'
 ```

@@ -266,3 +266,36 @@ def test_l_interprete_de_campagne_porte_les_paquets_de_la_voie_navigateur_de_la_
     assert "export PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright" in provision
     assert "chmod -R a+rX /opt/ms-playwright" in provision and "chmod -R a+rX /opt/uv-python" in provision
     assert "/root/venv-campagne" not in provision
+
+
+def test_une_prolongation_deplace_le_bail_et_l_etiquette_et_admet_la_campagne_complete(mac, monkeypatch):
+    """Revue Codex de c2007d8b (P2) : `up` borne le bail à 240 min et l'admission exige la durée PLUS la marge — la
+    campagne complète de 240 min n'était jamais admise. `prolonger` déplace le registre ET l'étiquette `expires=` du
+    balayeur (et la garde locale, absente en scène) ; la campagne est alors admise."""
+    assert oi("up", "240").returncode == 0
+    monkeypatch.setenv("OI_DEV_CAMPAGNE_MIN", "240")
+    refus = oi("campagne", "q1", "--", "true")
+    assert refus.returncode != 0 and "min nécessaires" in refus.stderr, refus.stderr
+    avant = json.loads((mac / "state" / "session.json").read_text())
+    assert avant["verrou"] is None
+    fait = oi("prolonger", "60", "campagne complète de qualification")
+    assert fait.returncode == 0, fait.stderr
+    apres = json.loads((mac / "state" / "session.json").read_text())
+    assert apres["expire_a"] == avant["expire_a"] + 60 * MIN
+    assert apres["prolongations"][-1]["motif"] == "campagne complète de qualification"
+    assert f"expires={apres['expire_a']}" in (mac / "scaleway" / "etiquettes").read_text()
+    admise = oi("campagne", "q1", "--", "true")
+    assert admise.returncode == 0, admise.stderr
+
+
+def test_une_prolongation_sans_motif_ou_pendant_une_campagne_est_refusee(mac):
+    assert oi("up", "55").returncode == 0
+    sans = oi("prolonger", "60", "")
+    assert sans.returncode != 0 and "motif" in sans.stderr
+    chemin = mac / "state" / "session.json"
+    s = json.loads(chemin.read_text())
+    s["verrou"] = {"campagne": "c1", "depuis": s["debut_facturation"], "battement": s["debut_facturation"]}
+    chemin.write_text(json.dumps(s))
+    pendant = oi("prolonger", "60", "en pleine campagne")
+    assert pendant.returncode != 0 and "avant de la lancer" in pendant.stderr
+    assert json.loads(chemin.read_text())["expire_a"] == s["expire_a"]

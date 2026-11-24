@@ -4,6 +4,7 @@
 #   oi-dev.sh up [minutes]    create the machine (lease: 55 min by default, max 240) and arm the guard
 #   oi-dev.sh campagne <nom> [--oi] -- <cmd…>  run ONE campaign in the session: a fresh tree, a clean TMPDIR
 #                             (--oi: as the unprivileged user `oi` — the mutation campaign's way)
+#   oi-dev.sh prolonger <min> <motif>  extend the session (≤ 60 min a call): ledger, expires= tag and guard together
 #   oi-dev.sh close           end the session: delete everything, then close its ledger
 #   oi-dev.sh provision [br]  put GitHub's <br> (default main) on it, verified by SHA, and install
 #   oi-dev.sh ssh [cmd…]      open a shell, or run one command
@@ -186,6 +187,34 @@ up() {
   local etat; etat=$(LEDGER etat "$SESSION") || die "registre illisible"
   echo "machine $(state id) at $(state ip), session $etat, deleted at $(date -u -r "$expires" +%H:%MZ) at the latest"
   [ "$etat" = active ] || die "session $etat : aucune campagne ne sera admise — lancer 'close'"
+}
+
+# UNE PROLONGATION DÉPLACE LES TROIS ARRÊTS ENSEMBLE, ou aucun. `up` borne le
+# bail à 240 min, et l'admission exige la durée de la campagne PLUS la marge
+# de nettoyage : une campagne complète de 240 min n'était admissible qu'après
+# `session.py prolonger` — qui ne déplaçait ni l'étiquette `expires=` du
+# balayeur ni la garde locale, laquelle supprimait alors la machine en pleine
+# campagne (revue Codex de c2007d8b). Hors campagne seulement : l'étiquette
+# posée ici retire le verrou qu'une campagne en cours tient sur le serveur.
+prolonger() {
+  local minutes=${1:-} motif=${2:-} expire guard
+  [[ "$minutes" =~ ^[0-9]+$ ]] || die "prolonger <minutes> <motif> : minutes entières"
+  [ -n "$motif" ] || die "une prolongation sans motif n'est pas comptable"
+  [ -s "$SESSION" ] && [ "$(LEDGER etat "$SESSION")" = active ] || die "aucune session active à prolonger"
+  [ "$(python3 -c 'import json,sys; print(bool(json.load(open(sys.argv[1]))["verrou"]))' "$SESSION")" = False ] \
+    || die "une campagne tient la session : prolonger avant de la lancer"
+  LEDGER prolonger "$SESSION" minutes="$minutes" motif="$motif" \
+    || die "le registre a refusé la prolongation"
+  etiquettes || die "registre prolongé, étiquette expires= NON déplacée — relancer 'prolonger' ou 'close'"
+  expire=$(LEDGER expire "$SESSION") || die "registre illisible"
+  if [ "${OI_DEV_GUARD:-1}" != 0 ]; then
+    guard=$(state guard)
+    if [ -n "$guard" ]; then pkill -P "$guard" 2>/dev/null || true; kill "$guard" 2>/dev/null || true; fi
+    nohup caffeinate -i sh -c "sleep $(( expire - $(date +%s) )); exec '$HERE/oi-dev.sh' down" \
+      > "$STATE/guard.log" 2>&1 &
+    echo $! > "$STATE/guard"
+  fi
+  echo "session prolongée de $minutes min : suppression à $expire (epoch) au plus tard, étiquette et garde comprises"
 }
 
 provision() {
@@ -481,9 +510,10 @@ case "${1:-}" in
   fetch) shift; fetch "$@" ;;
   down) down ;;
   campagne) shift; campagne "$@" ;;
+  prolonger) shift; prolonger "$@" ;;
   close) close ;;
   inventory) inventory ;;
   cost) cost ;;
   sweeper-deploy) sweeper_deploy ;;
-  *) sed -n '2,14p' "$0"; exit 2 ;;
+  *) sed -n '2,15p' "$0"; exit 2 ;;
 esac
