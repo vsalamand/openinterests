@@ -873,6 +873,21 @@ function got(net,mids){Object.keys(mids).forEach(function(c){delete seedAt[net][
 //: of the page names (`{type:"allMids",dex:"scpe"}`), asked once each, a part drawn later asking its own; one dex's
 //: frame never takes another's prices away
 var WSO={},DX={main:{},test:{}};
+//: A READ POSTED ON THE NETWORK'S STREAM (Hyperliquid's WebSocket `post`, « requests that you can normally post through
+//: the HTTP API »; Fable's lever W, 2026-11-24: its HTTP API answers HTTP/1.1 only, the browser six connections a host —
+//: the after-gesture round of N reads ⌈N/6⌉ waves, 1.0 s before « Cancelled »): one socket, every read in flight at
+//: once, each answer matched by its id. Its answer the read's own `data`; an error answered (« 429 Too Many Requests »),
+//: refused; not answered within `ms`, the socket not open or closed meanwhile, null or « late » — the caller reads it
+//: by fetch, as before
+var PEND={},PID=0;
+window.oiWsPost=function(net,body,ms){var ws=WSO[net];if(!ws||!ws.oiOpen||ws.readyState!==1)return null;
+  return new Promise(function(ok,ko){var id=++PID,t=setTimeout(function(){delete PEND[id];ko("late");},ms);
+    PEND[id]={ok:ok,ko:ko,t:t,ws:ws};
+    try{ws.send(JSON.stringify({method:"post",id:id,request:{type:"info",payload:body}}));}
+    catch(e){clearTimeout(t);delete PEND[id];ko("closed");}});};
+function posted(ws,d){var q=d&&PEND[d.id];if(!q||q.ws!==ws)return;delete PEND[d.id];clearTimeout(q.t);var r=d.response||{};
+  if(r.type==="info"&&r.payload&&typeof r.payload==="object"&&"data" in r.payload)q.ok(r.payload.data);
+  else q.ko(r.type==="error"?"refused "+String(r.payload):"unread");}
 function dexes(net){var o={};[].forEach.call(document.querySelectorAll('[data-net="'+net+'"][data-coin*=":"]'),function(e){
   o[e.dataset.coin.split(":")[0]]=1;});return Object.keys(o);}
 function subDex(net){var ws=WSO[net];if(!ws||!ws.oiOpen)return;dexes(net).forEach(function(x){if(DX[net][x])return;DX[net][x]=1;
@@ -881,13 +896,16 @@ function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}WSO[
   ws.onopen=function(){ws.oiOpen=true;ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));subDex(net);
     focus(net).forEach(function(c){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"activeAssetCtx",coin:c}}));});};
   ws.onmessage=function(m){try{var d=JSON.parse(m.data);
+    if(d.channel==="post"){posted(ws,d.data);return;}
     if(d.channel==="allMids"){var x=Object.assign({},d.data.mids),t=Date.now();
       Object.keys(tickAt[net]).forEach(function(c){if(x[c]!==undefined&&t-tickAt[net][c]<4000&&last[net]&&last[net][c]!==undefined)
         x[c]=last[net][c];});
       last[net]=Object.assign({},last[net]||{},x);got(net,x);}
     else if(d.channel==="activeAssetCtx"&&d.data&&d.data.ctx&&d.data.ctx.midPx!=null){var one={};one[d.data.coin]=d.data.ctx.midPx;
       tickAt[net][d.data.coin]=Date.now();last[net]=Object.assign({},last[net]||{},one);got(net,one);}}catch(e){}};
-  ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
+  ws.onclose=function(){Object.keys(PEND).forEach(function(id){var q=PEND[id];if(q.ws!==ws)return;delete PEND[id];
+      clearTimeout(q.t);q.ko("closed");});
+    setTimeout(function(){stream(net,url);},5000);};}
 //: A PRICE READ BY THE DESK, NEVER CONFIRMED BY THE STREAM 30 s AFTER ITS READ: withdrawn, « — », and forgotten
 function aged(){var now=Date.now()-skew;
   ["main","test"].forEach(function(net){Object.keys(seedAt[net]).forEach(function(c){
@@ -1071,7 +1089,15 @@ function one(b){var ac=window.AbortController?new AbortController():null,t=ac&&s
     signal:ac?ac.signal:undefined}).then(function(r){if(t)clearTimeout(t);if(r.status===429)HOLD=Date.now()+10000;
     if(!r.ok)throw r.status;return r.json();},function(e){if(t)clearTimeout(t);throw e;})
   .then(function(a){return [b,a];});}
-function hl(bodies){if(Date.now()<HOLD)return Promise.reject(429);return Promise.all(bodies.map(one));}
+//: AFTER A GESTURE (`fresh`), EACH READ POSTED ON THE NETWORK'S STREAM FIRST (`oiWsPost`, one wave whatever their
+//: number): refused there (429), refused — the hold as by fetch, never a fact —; late, the socket shut, an answer
+//: unread: that read by fetch, as before
+var WS_MS=1000;
+function sock(b){var p=window.oiWsPost&&window.oiWsPost(/testnet/.test(INFO)?"test":"main",b,WS_MS);if(!p)return one(b);
+  return p.then(function(a){return [b,a];},function(e){
+    if(/^refused .*429/.test(String(e))){HOLD=Date.now()+10000;throw 429;}
+    return one(b);});}
+function hl(bodies,fresh){if(Date.now()<HOLD)return Promise.reject(429);return Promise.all(bodies.map(fresh?sock:one));}
 //: THE VIEW AFTER A GESTURE ASKED FIRST WITH NOTHING GIVEN (`oiFreshView`, set at its end by `run`; Testnet journey of
 //: 2026-11-24: its page's reads made first, then 1 to 3 more rounds, 0.45–0.69 s each, before « Closed »): the desk names
 //: at once every read it needs but the relay's read-back (`Trading.said`) — one round of this browser's reads, all now
@@ -1083,7 +1109,7 @@ window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0,fresh=
       headers:{"Content-Type":"application/json","X-OI-Decide":"1"}}:init).then(function(r){
     if(!r.ok||!/json/.test(r.headers.get("Content-Type")||""))return r;
     return r.clone().json().then(function(j){if(j&&j.used)USED[path]=j.used;if(!j||!j.reads)return r;
-      if(++n>3)throw "reads";INFO=j.info;return hl(j.reads).then(function(x){got=got.concat(x);return ask();});});});}
+      if(++n>3)throw "reads";INFO=j.info;return hl(j.reads,fresh).then(function(x){got=got.concat(x);return ask();});});});}
   return (USED[path]&&INFO&&!fresh?hl(USED[path]).then(function(x){got=x;}):Promise.resolve()).then(ask);};})();
 (function(){var NS=0;
 window.oiNoStop=function(){if(window.oiNoStopByView)return;var n=++NS;window.oiOwnRead("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
