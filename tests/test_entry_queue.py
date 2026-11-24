@@ -176,3 +176,15 @@ def test_model_k_accounts_served_in_first_ask_order_each_head_within_a_minute(tm
         assert admitted[a] - since <= 60 + step + 0.5, (a, admitted[a], head_since[a], exited)
         if not exits:
             assert admitted[a] - first[a] <= (rank + 1) * (60 + step + 0.5), (a, rank, admitted[a], first[a])
+
+
+def test_two_presses_at_the_same_instant_keep_their_arrival_order(tmp_path):
+    """Two accounts' first asks at the same instant: the head is the one that arrived first, never the one whose name
+    sorts first — the head never turns while both ask (the queue measured on the real code, K = 3: a head lost its turn
+    to a later arrival at the same half-second, 94 s instead of 60)."""
+    bud, t = _setup(tmp_path, [(60.0, 509)])
+    assert _ask(bud, t, 5, "zz") is None and _ask(bud, t, 5, "aa") is None
+    for at in (10, 15, 20):
+        _ask(bud, t, at, "aa")
+        _ask(bud, t, at, "zz")
+        assert bud.pacer._head(bud.pacer._queue(t[0])) == "zz"
