@@ -340,3 +340,24 @@ def test_a_close_during_a_spread_entry_s_claim_leaves_no_claim_behind(t, monkeyp
     status, out = step(s, "enter", gid="c" * 32)
     assert closed, (status, out)
     assert [x for x in s.budget.pacer._minute(s.clock_()) if len(x) > 3 and x[3] == closed[0]] == []
+
+
+def test_another_account_s_waiting_claim_makes_an_admitted_entry_wait_never_busy(t, monkeypatch):  # noqa: F811
+    """Codex adversarial review of 84db27a7 [high]: between an entry's top-up short and its checks' claim, another
+    account's press claimed what was free, its pending beside it — the entry's claim, counting that pending, answered
+    « Busy » though each fits the line alone, its sequence ended. A claim the line can hold alone waits for the others'
+    (it gives back what it holds meanwhile, so that they complete): the entry told to wait, then placed."""
+    from tests.test_orders_sequences import own
+    s = _scene(t, 9)
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    _full(s)
+    reservation, other = B.Budget.reservation, []
+
+    def racing(self, w, rid=None, **k):
+        seq = own(s).sequence()
+        if not other and (seq or {}).get("spread") and rid == seq.get("rsv"):
+            other.append(s.budget.pacer.reserve("press-another-account", 764, B.MINUTE - B.RESERVE, 60.0))
+        return reservation(self, w, rid, **k)
+    monkeypatch.setattr(B.Budget, "reservation", racing)
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None}) and s.hl_.position > 0
+    assert other
