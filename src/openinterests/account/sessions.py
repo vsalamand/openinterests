@@ -100,8 +100,9 @@ def _serves(record, now: float) -> bool:
 
 
 def _renew(record, now: float) -> None:
-    """USED NOW: `seen`, and its expiry 30 days on — never past its 180 days."""
+    """USED NOW: `seen`, and its expiry 30 days on — never past its 180 days; no longer `unused`."""
     record["seen"], record["expires"] = int(now), min(int(now) + SESSION_S, record["created"] + MAX_S)
+    record.pop("unused", None)
 
 
 class SessionStore:
@@ -147,13 +148,16 @@ class SessionStore:
         return {h: s for h, s in doc.items() if isinstance(s, dict) and _end(s) > now}
 
     def open(self, address, *, chain_id: int, client: "str | None" = None, most: "int | None" = None,
-             within: float = 0, replacing=()) -> str:
+             within: float = 0, live: "int | None" = None, unused_s: "int | None" = None, replacing=()) -> str:
         """A new session for `address` (already proved by a signature), its token returned once and never kept.
         Expired sessions are pruned on the way. `replacing`: the tokens the request presented, closed in the same lock
         (no fixation) — and only if this one opens. `client`, the tag of the client that asks (`limits.tag`), kept in
         the record; `most`, its ceiling: Full when that many sessions it opened within the last `within` seconds are
-        still there — the rate it opens them, never the sessions it keeps: none is closed or touched by it. Counted and
-        written under the one lock, so two never pass it together and none takes the place of one being replaced."""
+        still there — the rate it opens them, never the sessions it keeps: none is closed or touched by it; `live`, the
+        most sessions it opened still live, whatever their age: Full past it too, that client's sign-in alone. Counted
+        and written under the one lock, so two never pass it together and none takes the place of one being replaced.
+        `unused_s`: the session ends that soon unless used (`resolve`, `resume`), then lives by today's rule — what a
+        scripted sign-in leaves behind lives a day, not 30."""
         address = address_of(address)
         token = secrets.token_urlsafe(32)
         with self._locked():
@@ -166,8 +170,13 @@ class SessionStore:
                                 if s.get("client") == client and s.get("created", 0) > now - within)
                 if len(lately) >= most:
                     raise Full(lately[len(lately) - most] + within - now)
+            if live is not None:
+                ends = sorted(_end(s) for s in doc.values() if s.get("client") == client)
+                if len(ends) >= live:
+                    raise Full(ends[len(ends) - live] - now)
             doc[digest(token)] = {"address": address, "chain_id": int(chain_id), "created": now, "seen": now,
-                                  "expires": now + SESSION_S, **({"client": client} if client else {})}
+                                  "expires": now + (unused_s or SESSION_S), **({"client": client} if client else {}),
+                                  **({"unused": True} if unused_s else {})}
             self._save(doc)
         return token
 
@@ -188,7 +197,8 @@ class SessionStore:
         #: adversarial reviews of 6c7b3ba9 and efc0e0eb): a read or a lock that spans the expiry never lets it pass
         now = self.clock()
         live = _end(record) > now
-        if live and now - record.get("seen", 0) < SEEN_EVERY_S:
+        #: AN UNUSED SESSION'S FIRST USE IS WRITTEN AT ONCE: it gives the session its 30 days (`open`, `unused_s`)
+        if live and now - record.get("seen", 0) < SEEN_EVERY_S and not record.get("unused"):
             return record["address"]
         try:
             #: NEVER WAITED FOR (Codex adversarial review of e89c8cd7): a writer holding the lock would hold every request

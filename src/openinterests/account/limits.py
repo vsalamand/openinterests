@@ -4,7 +4,8 @@ The Mainnet app is served with no password in front of it (Vincent's decision): 
 relied on. Two limits take its place, per client, in memory (one process, `ThreadingHTTPServer`, as `siwe.Nonces`):
 
     the four sign-in POSTs (challenge, verify, sign-out, resume)   POSTS per WINDOW_S, a token bucket
-    the sessions /verify opened from one client                   SESSIONS per OPENED_S
+    the sessions /verify opened from one client                   SESSIONS per OPENED_S, LIVE at once
+    a session never used after its sign-in                        ends after UNUSED_S
 
 Past either, « Busy — try again in N s » (429, the words of `orders.budget.Busy`). Nothing else is limited: exits,
 orders and reads never pass here, and another client's sessions are never touched.
@@ -21,6 +22,12 @@ keeps: none is closed or touched by it — a ceiling on the live ones would lock
 review). That count is the STORE's — each session's record keeps a tag of the client that opened it (`tag`), counted and
 written under the store's one lock with the presented session's replacement (`SessionStore.open`) —: neither a restart
 nor a table forgetting a client resets it, and two sign-ins never pass it together.
+
+THE STOCK (security review: the rate alone let one address keep some 21 000 sessions over their 30 days): LIVE = 200
+sessions one client opened live at once — that client's sign-in refused past it, nobody's session closed; and a session
+never used after its sign-in ends after a day (UNUSED_S), so a scripted sign-in that never comes back leaves a day's
+worth at most. A record is some 275 bytes: at most ~55 KB of the store per address. Many addresses together are not
+bounded here — the store is one JSON file read whole (its redesign is not this change).
 
 THE CLIENT (`client_of`): the TCP peer — or, ONLY WHEN THAT PEER IS LOOPBACK (the local proxy), the LAST entry of
 X-Forwarded-For: the address the outermost trusted proxy saw (Caddy sets it, ≥ 2.5 replacing what the client sent,
@@ -49,6 +56,11 @@ POSTS = 30
 #: THE SESSIONS /verify OPENS FROM ONE CLIENT WITHIN AN HOUR — the rate it opens them, never the sessions it keeps
 SESSIONS = 30
 OPENED_S = 3600
+#: AND AT MOST THIS MANY OF THE SESSIONS IT OPENED LIVE AT ONCE, whatever their age — the stock, a real shared address
+#: never near it
+LIVE = 200
+#: A SESSION NEVER USED AFTER ITS SIGN-IN ENDS AFTER A DAY (its first use gives it 30 days, `sessions.SessionStore`)
+UNUSED_S = 86400
 #: THE CLIENTS EACH TABLE REMEMBERS
 CLIENTS = 4096
 #: THE WORDS OF A REFUSAL, `orders.budget.Busy`'s
@@ -112,8 +124,9 @@ class SignInLimits:
     """THE TWO LIMITS, per client (see the module). `clock`: seconds, monotonic."""
 
     def __init__(self, *, clock=time.monotonic, posts: int = POSTS, window_s: float = WINDOW_S,
-                 sessions: int = SESSIONS, clients: int = CLIENTS):
+                 sessions: int = SESSIONS, live: int = LIVE, clients: int = CLIENTS):
         self.clock, self.posts, self.rate, self.sessions, self.clients = clock, posts, posts / window_s, sessions, clients
+        self.live = live
         #: {client: [tokens, when]}, least recently seen first
         self._buckets, self._lock = OrderedDict(), threading.Lock()
 
@@ -127,7 +140,8 @@ class SignInLimits:
 
     def ceiling(self, client: str) -> dict:
         """WHAT `sessions.SessionStore.open` IS GIVEN to keep `client` under its ceiling: its tag and SESSIONS."""
-        return {"client": tag(client), "most": self.sessions, "within": OPENED_S}
+        return {"client": tag(client), "most": self.sessions, "within": OPENED_S, "live": self.live,
+                "unused_s": UNUSED_S}
 
     def take(self, client: str) -> None:
         """ONE SIGN-IN POST of `client`, or Limited."""
