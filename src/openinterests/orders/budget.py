@@ -414,6 +414,11 @@ class Budget:
                         return rid
                     if later > 0:
                         raise Waiting(later)            # claimed kept: asked again under `rid`
+                    if w <= self.minute - self.reserve:
+                        #: ANOTHER'S CLAIM PENDING BESIDE IT (Codex adversarial review of 84db27a7: two accounts each
+                        #: within the line, the second « Busy », its admitted entry ended): what it held given back
+                        #: (`reserve`'s -1) so that the other completes, its page told to wait — never refused
+                        raise Waiting(max(self._room_in(w), 1.0))
                 self.release(rid)
                 raise Busy(self._room_in(w))
             wait = min(wait, PRESS_WAIT_S - waited)
