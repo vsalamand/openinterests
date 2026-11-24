@@ -247,3 +247,24 @@ def test_every_market_is_renewed_within_its_week_in_steady_state_and_said_after_
     print(f"renewal age: steady {steady / 24:.2f} days, after a synchronized fill {synchronized / 24:.1f} days")
     assert steady <= week + 5 * hour
     assert synchronized <= week + 356 * 4 // (3 * mf.RENEW_PER_PASS) + 1
+
+
+def test_each_request_of_another_source_is_guarded_and_its_interruption_never_absorbed(monkeypatch):
+    """Codex's review of 98f7557b (P1): a column's other source — `markets_sources.binance_perps` — makes up to five
+    requests of up to 25 s each and goes on past their failures; guarded at its entry only, admitted at 3 490 s it
+    could end at 3 615 s, past the unit's limit. Each of its requests is guarded with its own timeout (the readers'
+    `getter`, `data.http.get_json`), and `Interrupted` is not an `Exception`: no reader's generic handler absorbs it."""
+    assert not issubclass(mf.Interrupted, Exception)
+    script = _script("markets_facts")
+    clock = {"t": 0.0}
+    from openinterests.data import http
+
+    def get_json(url, *a, **k):
+        clock["t"] += 24.9                                           # every response at its timeout's edge
+        return []
+    monkeypatch.setattr(http, "get_json", get_json)
+    readers = script.sources(script.guard(0.0, clock=lambda: clock["t"]))
+    clock["t"] = script.LAST_S - 60
+    with pytest.raises(mf.Interrupted):
+        readers["Binance"]("BTC", 1_795_406_400_000, {"oi_change", "funding", "rsi"})
+    assert clock["t"] <= script.LAST_S
