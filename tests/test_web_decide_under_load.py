@@ -135,11 +135,12 @@ def test_a_visitor_s_page_reads_with_the_warm_prices_and_never_says_a_page_open(
     monkeypatch.setenv(R.NO_TRADER_ENV, "1")
     desk = s.tn.sc.service.web
     made, present = _page_reads(desk, monkeypatch), s.base / "reads" / cd.PRESENT
-    for _ in range(40):
-        assert _call(s.port, GET, W.ASSET_PAGE_PATH + "?slug=coina")[0] == 200
+    #: EACH A PAGE OF ITS OWN (`from`): the same page asked again within PAGE_KEPT_S is its kept bytes, no render
+    for i in range(40):
+        assert _call(s.port, GET, W.ASSET_PAGE_PATH + f"?slug=coina&from={i}")[0] == 200
     assert sum(made) == B.PAGES - B.VIEW_ROOM and not present.exists()
     made.clear()
-    assert _call(s.port, GET, W.ASSET_PAGE_PATH + "?slug=coina", cookie=s.cookies["A"])[0] == 200
+    assert _call(s.port, GET, W.ASSET_PAGE_PATH + "?slug=coina&from=signed", cookie=s.cookies["A"])[0] == 200
     assert made == [2] and present.exists()
 
 
