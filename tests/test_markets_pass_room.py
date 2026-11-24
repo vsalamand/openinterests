@@ -268,3 +268,20 @@ def test_each_request_of_another_source_is_guarded_and_its_interruption_never_ab
     with pytest.raises(mf.Interrupted):
         readers["Binance"]("BTC", 1_795_406_400_000, {"price_change", "oi_change", "funding"})
     assert clock["t"] <= script.LAST_S
+
+
+def test_an_interruption_in_the_trade_ideas_callback_still_publishes_the_pass(tmp_path):
+    """Codex's review of 11fa20a6 (P2): the trade ideas' judge reads the size decimals with the pass's bounded pacer
+    (`_ideas.sizes`); its `Interrupted`, no longer an `Exception`, escaped `on_valued` outside the pass's handler and
+    ended it before its publication. The market valued keeps its facts; the pass publishes and ends."""
+    from tests.test_markets_ws_serve import Rest, _perps, _spot
+    calls = []
+
+    def on_valued(coin, r, got, t):
+        calls.append(coin)
+        if len(calls) == 2:
+            raise mf.Interrupted("its wait past the pass's last read")
+    doc = mf.run(tmp_path, ["A", "B", "C"], now_ms=1_795_406_400_000, read=Rest(), daily_read=Rest(),
+                 spot_rows=_spot, perps_rows=_perps, on_valued=on_valued)
+    assert calls == ["A", "B"] and set(doc["markets"]) == {"A", "B"}
+    assert mf.load(tmp_path)["markets"].keys() == {"A", "B"} and doc["complete"] is False
