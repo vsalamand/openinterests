@@ -222,3 +222,27 @@ def test_an_admitted_entry_renewing_its_reservation_delays_the_head_to_its_lease
             bud.pacer.renew(a, until=lease)                   # its steps prepared again and again
         b = _ask(bud, t, at, "B", 400)
     assert b and 60 < at <= RL.LEASE_MS / 1000 + 3, at
+
+
+def test_a_reader_whose_clock_never_moves_says_so_at_once_never_sleeps_for_ever(tmp_path):
+    """CI hang of #1514 (2026-11-24, 35 min at 41 %): the capture under a frozen test clock and the real sleep, told to
+    wait for the background's rate (smoothed), slept the same 13.77 s for ever. Three sleeps without its clock moving:
+    `FrozenClock`, at once. Its clock moving with its sleeps: the same reads made, in time."""
+    t, slept = [1000.0], []
+
+    def counted(dt):                                        # without the guard: this test's own bound, never a hang
+        slept.append(dt)
+        assert len(slept) <= 10, "slept on for ever"
+    frozen = cd.pacer_for(tmp_path / "a", "capture", clock=lambda: t[0], sleep=counted)
+    with pytest.raises(cd.FrozenClock):
+        for _ in range(5):
+            frozen.spend(21)
+    assert len(slept) == 3
+
+    def sleep(dt):
+        t[0] += dt
+    moving = cd.pacer_for(tmp_path / "b", "capture", clock=lambda: t[0], sleep=sleep)
+    start = t[0]
+    for _ in range(5):
+        moving.spend(21)
+    assert 0 < t[0] - start < 60
