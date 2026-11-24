@@ -85,8 +85,8 @@ _SAME = object()
 #: reservation counted as an exit's, never refused (security review of 3b480f92)
 _BACKS: "contextvars.ContextVar[bool]" = contextvars.ContextVar("openinterests_read_draw_back", default=False)
 #: A PRESS NOT ADMITTED WAITS THIS LONG AT MOST FOR ROOM BEFORE « Busy » IS SAID — BEFORE IT READS ANYTHING, the gesture's
-#: one wait (Fable's design, rule 1): what follows draws from its reservation, never waits. What it claims, and what it still
-#: waits for (`candles._pending`), holds the pass (its ceiling of 600 for the whole machine), the pages and the other
+#: one wait (Fable's design, rule 1): what follows draws from its reservation, never waits. The queue's head (`candles.
+#: SharedPacer._head_holds`) holds the pass (its ceiling of 600 for the whole machine), the pages and the other
 #: entries (the line) back — never an exit —, so what leaves the minute is its own: the pass's and the pages' reads spread
 #: over their minute free 450 / 60 = 7.5 a second, 90 within 12 s. A LONE USER'S WORST MINUTE (T9), the pass and the pages
 #: at their whole shares (300 + 150): Mainnet its R0 330 fits; with its first leverage set in the same minute (81) and
@@ -173,15 +173,14 @@ def yields():
         _YIELDS.reset(token)
 
 
-#: A WAITING PAGE ASKS AGAIN THIS OFTEN AT LEAST — half its claim's life (`candles.PENDING_LAPSE_S`)
+#: A WAITING PAGE ASKS AGAIN THIS OFTEN AT LEAST — half its ticket's life (`candles.TICKET_LIFE_S`)
 WAIT_ASK_S = 10.0
 
 
 class Waiting(Exception):
-    """AN ENTRY'S PRESS STILL CLAIMING ITS RESERVATION (`Budget.reservation`'s `patient`): nothing read, what it claimed
-    kept — its page asks again after `ms`, said as a wait, never a refusal. NEVER MORE THAN WAIT_ASK_S (automated
-    security review of the patient press, 2026-11-24): its claim lapses PENDING_LAPSE_S after its last ask
-    (`candles.SharedPacer._minute`), so a page gone stops holding anyone back within it."""
+    """AN ENTRY'S PRESS IN THE QUEUE (`Budget.reservation`'s `patient`): nothing read, nothing written but its ticket —
+    its page asks again after `ms`, said as a wait, never a refusal. NEVER MORE THAN WAIT_ASK_S: its ticket lives
+    TICKET_LIFE_S after its last ask (`candles.SharedPacer._queue`), so a page gone stops holding anyone back within it."""
 
     def __init__(self, seconds: float):
         self.ms = max(1000, math.ceil(min(seconds, WAIT_ASK_S) * 1000))
@@ -390,38 +389,35 @@ class Budget:
             logging.getLogger(__name__).warning("an exit's read not waited for", exc_info=True)
         self.count(w)
 
-    def reservation(self, w: int, rid: "str | None" = None, *, patient: bool = False) -> str:
-        """AN ENTRY'S PRESS: `w` (`relay.R0_*`) written in the minute under the entries' line (MINUTE - RESERVE), BEFORE IT
-        READS ANYTHING — its id (`rid`, or a new one), what its reads and sends draw from (`low`'s `draw`). Not all of it
-        fits: what fits claimed, the rest waited for as the minute's spends leave (the pass and the pages held back,
-        `candles._pending`), at most PRESS_WAIT_S — the gesture's one wait —; never all of it within that time (a burst of
-        presses), `Busy`, nothing kept, nothing read. Hyperliquid's 429 held back the same way (`hot`). `patient` (Mainnet,
-        protected positions on several builders' markets — Vincent, 2026-11-24, « sans exclusion implicite »): what it
-        claimed KEPT and `Waiting` raised while the rest can be claimed within the minute (the background and the pages held
-        back meanwhile, their spends leaving) — its page asks again under the same `rid`, said as a wait; `Busy` only when
-        the line can never hold it."""
+    def reservation(self, w: int, rid: "str | None" = None, *, patient: bool = False,
+                    account: "str | None" = None) -> str:
+        """AN ENTRY'S PRESS: `w` (`relay.R0_*`) written WHOLE in the minute under the entries' line (MINUTE - RESERVE),
+        BEFORE IT READS ANYTHING — under a new id (or `rid`), its own, what its reads and sends draw from (`low`'s `draw`).
+        No room: waited for, at most PRESS_WAIT_S — the gesture's one wait —, behind the queue's living head
+        (`candles.SharedPacer._head_holds`); then `Busy`, nothing written. Hyperliquid's 429 held back the same way
+        (`hot`). `patient` (framing 67, the queue — Fable's review of #1514): the press takes its place in the queue under
+        its account (`ticket`, its rank kept while it asks again), writes nothing while it waits — `Waiting` raised, its
+        page asks again —, and is admitted whole once it is the head and the minute holds it; `Busy` only when the line
+        can never hold it."""
         import secrets
-        rid, waited = rid or secrets.token_hex(8), 0.0
+        rid, waited, line = rid or secrets.token_hex(8), 0.0, self.minute - self.reserve
+        if w > line:
+            raise Busy(self._room_in(w))
+        key = account or rid
         while True:
             hot = getattr(self, "_hot", 0.0) - self.clock()
-            wait = hot if hot > 0 else self.pacer.reserve(rid, w, self.minute - self.reserve, PRESS_WAIT_S - waited)
+            if hot > 0:
+                wait = hot
+            elif patient:
+                wait = self.pacer.ticket(key, rid, w, line)
+            else:
+                wait = self.pacer.reserve(rid, w, line, PRESS_WAIT_S - waited)
             if wait is None:
                 return rid
             if wait < 0 or waited + wait > PRESS_WAIT_S:
-                if patient and hot <= 0:
-                    later = self.pacer.reserve(rid, w, self.minute - self.reserve, 60.0)
-                    if later is None:
-                        return rid
-                    if later > 0:
-                        raise Waiting(later)            # claimed kept: asked again under `rid`
-                    if w <= self.minute - self.reserve:
-                        #: ANOTHER'S CLAIM PENDING BESIDE IT (Codex adversarial review of 84db27a7: two accounts each
-                        #: within the line, the second « Busy », its admitted entry ended): what it held given back
-                        #: (`reserve`'s -1) so that the other completes, its page told to wait — never refused
-                        raise Waiting(max(self._room_in(w), 1.0))
-                self.release(rid)
+                if patient:
+                    raise Waiting(wait if wait > 0 else 1.0)    # nothing written: its ticket asked again
                 raise Busy(self._room_in(w))
-            wait = min(wait, PRESS_WAIT_S - waited)
             self._wait(wait)
             waited += wait
 
@@ -484,12 +480,11 @@ class Budget:
             logging.getLogger(__name__).warning("a reservation not renewed", exc_info=True)
             return False
 
-    def release(self, rid: "str | None", *, waiting: bool = False) -> int:
+    def release(self, rid: "str | None") -> int:
         """What is left of reservation `rid` given back to the minute (its sequence ended, undone, or never begun) — how
-        much; 0 when none is left or it already left the minute. `waiting`: only while it is a claim not complete (a
-        press told to wait, `Waiting`) — never one a press is reading from."""
+        much; 0 when none is left or it already left the minute."""
         try:
-            return self.pacer.unreserve(rid, waiting=waiting) if rid else 0
+            return self.pacer.unreserve(rid) if rid else 0
         except Exception:                                   # noqa: BLE001 — never blocks an exit nor a count
             import logging
             logging.getLogger(__name__).warning("a reservation not given back", exc_info=True)
