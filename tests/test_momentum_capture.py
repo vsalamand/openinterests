@@ -286,3 +286,31 @@ def test_a_missing_previous_day_price_leaves_the_change_unknown_not_zero():
     assert sorted(capture["ctx"]) == ["BTC", "ETH", "JUP"]
     assert sorted(capture["prev_day"]) == ["BTC"]
     assert cap.day_change(capture, "ETH") is None and cap.day_change(capture, "JUP") is None
+
+
+def test_a_capture_within_the_hour_reuses_its_markets_and_categories_never_read_again(tmp_path):
+    """Fable's decision of 2026-11-24 (option D, sized on 61 a minute): `perpDexs` and `perpCategories` read once an hour
+    — a capture less than an hour old carries both (`markets`, `categories`): the next one reads its markets only (260 ->
+    220 on Testnet's 11). Past the hour, or none carried: read again."""
+    asked = []
+
+    def post(body):
+        asked.append(body["type"])
+        if body["type"] == "perpDexs":
+            return [None]
+        if body["type"] == "perpCategories":
+            return [["BTC", "crypto"]]
+        return answer()
+    clock, sleep, _slept = _fake_time()
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=clock, sleep=sleep) == 0
+    assert asked.count("perpDexs") == 1 and asked.count("perpCategories") == 1
+    asked.clear()
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post,
+                       clock=lambda: clock() + 300, sleep=sleep) == 0
+    assert "perpDexs" not in asked and "perpCategories" not in asked and asked == ["metaAndAssetCtxs"]
+    latest = cap.latest(tmp_path, now_ms=int((clock() + 300) * 1000))
+    assert latest["categories"] == {"BTC": "crypto"} and latest["markets"] == [cap.FIRST]
+    asked.clear()
+    assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post,
+                       clock=lambda: clock() + 300 + 3601, sleep=sleep) == 0
+    assert asked.count("perpDexs") == 1 and asked.count("perpCategories") == 1
