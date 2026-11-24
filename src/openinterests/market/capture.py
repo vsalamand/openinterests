@@ -160,7 +160,8 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None, kn
     each request spends its weight first. `known`: a capture of less than an hour (`KNOWN_MS`) whose markets and
     categories are taken as they are — `perpDexs` and `perpCategories` read once an hour (Fable's decision of
     2026-11-24: 260 -> 220 a capture on Testnet, sized on 61 a minute)."""
-    names = list(known["markets"]) if known and known.get("markets") else markets(post, pacer)
+    known = known if known and known.get("markets") and known.get("categories") else None
+    names = list(known["markets"]) if known else markets(post, pacer)
     ctx, invalid, unread, size, fee, prev = {}, [], [], {}, {}, {}
     for m in names:
         if pacer is not None:
@@ -180,7 +181,10 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None, kn
     t_ms = int(clock() * 1000)
     out = {"t_ms": t_ms, "source": SOURCE, "ctx": ctx, "invalid": sorted(invalid),
            "markets": names, "unread": unread, "prev_day": prev,
-           "categories": dict(known["categories"]) if known and known.get("categories") else categories(post, pacer)}
+           "categories": dict(known["categories"]) if known else categories(post, pacer),
+           #: WHEN ITS MARKETS AND CATEGORIES WERE READ (Codex code review of 5b20ff30: the hour counted from the latest
+           #: capture renewed itself at each one) — inherited with them
+           "known_ms": int(known.get("known_ms", known["t_ms"])) if known else t_ms}
     if sizes:
         out["sizes"] = size
         out["fees"] = fee

@@ -38,7 +38,7 @@ def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> 
     try:
         now_ms = int(clock() * 1000)
         last = cap.latest(root, now_ms=now_ms)
-        known = last if last and 0 <= now_ms - int(last.get("t_ms", 0)) < cap.KNOWN_MS else None
+        known = last if last and 0 <= now_ms - int(last.get("known_ms", last.get("t_ms", 0))) < cap.KNOWN_MS else None
         capture = cap.read(post=post, clock=clock, known=known,
                            pacer=cd.pacer_for(root, "capture", clock=clock, sleep=sleep))
     except Unavailable as exc:
