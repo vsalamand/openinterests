@@ -56,6 +56,8 @@ LEFT_OUT = {
     "openinterests-momentum-trader.service": "no trader on Mainnet: no automatism (capital contract, R7 in preparation)",
     "openinterests-momentum-follow.service": "the trader's feed",
     "openinterests-momentum-watch.service": "the trader's watch",
+    "openinterests-markets-ws.service": "Markets' candle collector, a shadow on Testnet until its comparison holds "
+                                        "(Vincent, 2026-11-24)",
     "openinterests-momentum-watch.timer": "the trader's watch",
     "openinterests-admin.service": "the specialists' admin, Testnet's internal tool, never public",
     "openinterests-momentum-charts.service": "Telegram cards' pictures (Chromium, 600M): Telegram per account comes after "

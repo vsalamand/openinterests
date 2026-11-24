@@ -22,7 +22,11 @@ SHA="${1:?usage: OI_VPS=user@host scripts/deploy_testnet.sh <sha-on-main>}"
 VPS="${OI_VPS:?set OI_VPS=user@host (kept in .claude/settings.local.json env, never committed)}"
 REMOTE_DIR="${OI_VPS_REPO:-/root/openinterests}"
 SERVICES=(openinterests-momentum-trader openinterests-approval openinterests-admin openinterests-dashboard
-          openinterests-momentum-follow openinterests-strategy-editor)
+          openinterests-momentum-follow openinterests-strategy-editor openinterests-markets-ws)
+#: THE LONG SERVICES WHOSE UNIT A DEPLOY INSTALLS when the served one differs (Vincent 2026-11-24 for the candle
+#: collector, shadow only: « J'autorise le démarrage du collecteur de bougies en mode ombre »); the others are installed
+#: by their own deploy/install-*.sh
+INSTALLED=(openinterests-markets-ws)
 #: MARKETS AT ITS ADDRESS (2026-11-18): `/markets/` answers 200; the root its permanent redirect there, checked below
 PAGES=("markets/" "portfolio/" "portfolio/risk/" "asset/btc/" "api/profile/steps")
 #: IN SESSION MODE, NOBODY'S ANSWERS: Markets and an asset's page for anyone; the account's pages and routes, 401
@@ -74,6 +78,12 @@ else
   EXPECT=()
   for p in "${PAGES[@]}"; do EXPECT+=("$p:200"); done
 fi
+ssh_vps "set -e; for s in ${INSTALLED[*]}; do
+    if ! cmp -s $REMOTE_DIR/deploy/\$s.service /etc/systemd/system/\$s.service; then
+      install -m 644 $REMOTE_DIR/deploy/\$s.service /etc/systemd/system/\$s.service
+      systemctl daemon-reload; systemctl enable --quiet \$s.service; echo \"installed \$s.service\"
+    fi
+  done"
 ssh_vps "for s in ${SERVICES[*]}; do systemctl restart \$s.service; done"
 sleep 20
 ssh_vps "bad=0; for s in ${SERVICES[*]}; do st=\$(systemctl is-active \$s.service); echo \"\$s \$st\"; [ \"\$st\" = active ] || bad=1; done; exit \$bad"

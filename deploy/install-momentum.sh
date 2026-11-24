@@ -17,7 +17,7 @@ DIR=/var/lib/openinterests/momentum-breakout
 
 install -d -m 700 "$DIR"
 for unit in openinterests-momentum-capture.service openinterests-momentum-capture.timer \
-            openinterests-momentum-follow.service \
+            openinterests-momentum-follow.service openinterests-markets-ws.service \
             openinterests-alert@.service openinterests-momentum-charts.service \
             openinterests-approval.service; do
   install -m 644 "$OI_HOME/deploy/$unit" "/etc/systemd/system/$unit"
@@ -26,6 +26,9 @@ systemctl daemon-reload
 systemctl enable --now openinterests-momentum-capture.timer
 systemctl enable openinterests-momentum-follow.service
 systemctl restart openinterests-momentum-follow.service
+#: MARKETS' CANDLE COLLECTOR, SHADOW ONLY (Vincent 2026-11-24): it compares, it replaces no read
+systemctl enable openinterests-markets-ws.service
+systemctl restart openinterests-markets-ws.service
 #: THE APPROVAL SERVICE renders Momentum Breakout cards and answers /scan from
 #: its current code: restarted so that it runs the code just updated.
 systemctl restart openinterests-approval.service
