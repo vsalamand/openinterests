@@ -2,7 +2,9 @@
 # oi-dev — the ephemeral Scaleway dev machine of OpenInterests, from the Mac.
 #
 #   oi-dev.sh up [minutes]    create the machine (lease: 55 min by default, max 240) and arm the guard
-#   oi-dev.sh campagne <nom> -- <cmd…>  run ONE campaign in the session: a fresh tree, a clean TMPDIR
+#   oi-dev.sh campagne <nom> [--oi] -- <cmd…>  run ONE campaign in the session: a fresh tree, a clean TMPDIR
+#                             (--oi: as the unprivileged user `oi` — the mutation campaign's way)
+#   oi-dev.sh prolonger <min> <motif>  extend the session (≤ 60 min a call): ledger, expires= tag and guard together
 #   oi-dev.sh close           end the session: delete everything, then close its ledger
 #   oi-dev.sh provision [br]  put GitHub's <br> (default main) on it, verified by SHA, and install
 #   oi-dev.sh ssh [cmd…]      open a shell, or run one command
@@ -187,6 +189,34 @@ up() {
   [ "$etat" = active ] || die "session $etat : aucune campagne ne sera admise — lancer 'close'"
 }
 
+# UNE PROLONGATION DÉPLACE LES TROIS ARRÊTS ENSEMBLE, ou aucun. `up` borne le
+# bail à 240 min, et l'admission exige la durée de la campagne PLUS la marge
+# de nettoyage : une campagne complète de 240 min n'était admissible qu'après
+# `session.py prolonger` — qui ne déplaçait ni l'étiquette `expires=` du
+# balayeur ni la garde locale, laquelle supprimait alors la machine en pleine
+# campagne (revue Codex de c2007d8b). Hors campagne seulement : l'étiquette
+# posée ici retire le verrou qu'une campagne en cours tient sur le serveur.
+prolonger() {
+  local minutes=${1:-} motif=${2:-} expire guard
+  [[ "$minutes" =~ ^[0-9]+$ ]] || die "prolonger <minutes> <motif> : minutes entières"
+  [ -n "$motif" ] || die "une prolongation sans motif n'est pas comptable"
+  [ -s "$SESSION" ] && [ "$(LEDGER etat "$SESSION")" = active ] || die "aucune session active à prolonger"
+  [ "$(python3 -c 'import json,sys; print(bool(json.load(open(sys.argv[1]))["verrou"]))' "$SESSION")" = False ] \
+    || die "une campagne tient la session : prolonger avant de la lancer"
+  LEDGER prolonger "$SESSION" minutes="$minutes" motif="$motif" \
+    || die "le registre a refusé la prolongation"
+  etiquettes || die "registre prolongé, étiquette expires= NON déplacée — relancer 'prolonger' ou 'close'"
+  expire=$(LEDGER expire "$SESSION") || die "registre illisible"
+  if [ "${OI_DEV_GUARD:-1}" != 0 ]; then
+    guard=$(state guard)
+    if [ -n "$guard" ]; then pkill -P "$guard" 2>/dev/null || true; kill "$guard" 2>/dev/null || true; fi
+    nohup caffeinate -i sh -c "sleep $(( expire - $(date +%s) )); exec '$HERE/oi-dev.sh' down" \
+      > "$STATE/guard.log" 2>&1 &
+    echo $! > "$STATE/guard"
+  fi
+  echo "session prolongée de $minutes min : suppression à $expire (epoch) au plus tard, étiquette et garde comprises"
+}
+
 provision() {
   local ref=${1:-main} sha essais=0
   # UNE MACHINE QUI NE RÉPOND PAS NE S'ATTEND PAS SANS FIN : 56 minutes
@@ -300,11 +330,13 @@ arreter_battement() {
 battement_perdu() { echo "$1 $(date -u +%H:%M:%SZ)" >> "$STATE/battement"; exit 1; }
 
 campagne() {
-  local nom=${1:-} motif issue=succes battement
+  local nom=${1:-} motif issue=succes battement comme=root arbre clone lance
   case "$nom" in
     ''|*[!A-Za-z0-9._-]*) die "nom de campagne invalide : « $nom »" ;;
   esac
-  shift; [ "${1:-}" = "--" ] && shift
+  shift
+  [ "${1:-}" != "--oi" ] || { comme=oi; shift; }
+  [ "${1:-}" = "--" ] && shift
   local duree=${OI_DEV_CAMPAGNE_MIN:-25}
   # LE MODE DE SÉCURITÉ : une instance par campagne, comme avant ce
   # chantier. Il ne réutilise rien, et se retire par une seule variable.
@@ -348,12 +380,33 @@ campagne() {
   # un volume réseau où la campagne attend ses écritures — mesuré neuf fois
   # plus lent, campagne inutilisable. L'isolation ne vaut rien si elle
   # déplace le travail sur le mauvais disque.
+  #
+  # LE TMPDIR VAUT POUR TOUTE LA COMMANDE, pas pour son premier maillon : posé
+  # en préfixe (`TMPDIR=… $*`), il ne valait que pour la première commande
+  # d'une commande composée — l'essai à 24 travailleurs du 2026-11-24 a bâti
+  # ses arbres directement sous /tmp. Il est exporté.
+  #
+  # `--oi` : LA CAMPAGNE DE MUTATIONS TOURNE SANS PRIVILÈGE. `orders/mainnet_go.py`
+  # refuse une version installée sous un dossier que son service peut écrire ;
+  # en root, tout dossier l'est, et le socle du chemin d'ordre était rouge sur
+  # 26 tests (ad5f2dfc, 2026-11-24). L'arbre est alors un clone autonome chez
+  # `oi` — ni objets partagés ni liens durs vers /root, qu'il ne lit pas —, la
+  # limite de fichiers est levée avant de quitter root (`setpriv` la garde), et
+  # l'environnement est celui de `oi` : HOME (le journal de reprise y vit),
+  # USER et LOGNAME (pytest nomme son dossier temporaire d'après eux), TMPDIR.
+  arbre=/root/campagnes/$nom clone="git clone -q --shared"
+  lance="ulimit -n 65536 && export TMPDIR=/tmp/oi-campagne-$nom && $*"
+  if [ "$comme" = oi ]; then
+    arbre=/home/oi/campagnes/$nom clone="git clone -q --no-hardlinks"
+    lance="ulimit -n 65536 && chown -R oi:oi $arbre /tmp/oi-campagne-$nom && setpriv --reuid=oi --regid=oi --init-groups env HOME=/home/oi USER=oi LOGNAME=oi TMPDIR=/tmp/oi-campagne-$nom PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright bash -eo pipefail -c $(printf '%q' "$*")"
+  fi
   on_box "set -eo pipefail
-    rm -rf /root/campagnes/$nom /tmp/oi-campagne-$nom
-    git clone -q --shared /root/openinterests /root/campagnes/$nom
-    find /root/campagnes/$nom -name __pycache__ -prune -exec rm -rf {} +
+    rm -rf $arbre /tmp/oi-campagne-$nom
+    mkdir -p ${arbre%/*}
+    $clone /root/openinterests $arbre
+    find $arbre -name __pycache__ -prune -exec rm -rf {} +
     mkdir -p /tmp/oi-campagne-$nom
-    cd /root/campagnes/$nom && ulimit -n 65536 && TMPDIR=/tmp/oi-campagne-$nom $*" || issue=echec
+    cd $arbre && $lance" || issue=echec
   arreter_battement
   # LES CAUSES S'AJOUTENT, ELLES NE S'ÉCRASENT PAS : un échec de campagne
   # recouvert par une panne d'infrastructure ferait chercher au mauvais
@@ -457,9 +510,10 @@ case "${1:-}" in
   fetch) shift; fetch "$@" ;;
   down) down ;;
   campagne) shift; campagne "$@" ;;
+  prolonger) shift; prolonger "$@" ;;
   close) close ;;
   inventory) inventory ;;
   cost) cost ;;
   sweeper-deploy) sweeper_deploy ;;
-  *) sed -n '2,11p' "$0"; exit 2 ;;
+  *) sed -n '2,15p' "$0"; exit 2 ;;
 esac

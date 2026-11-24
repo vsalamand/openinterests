@@ -1,0 +1,38 @@
+[Unit]
+# MARKETS' CANDLE COLLECTOR, IN SHADOW (framing 68, step A; Vincent 2026-11-24: « J'autorise le démarrage du
+# collecteur de bougies en mode ombre, dans le périmètre annoncé »): one WebSocket connection to Hyperliquid, the
+# candles of every market Markets shows, written under OI_MOMENTUM_DIR/markets-ws/ for the hourly pass to COMPARE with
+# its REST reads. It replaces no read: the pass reads REST exactly as before (the serving switches, off, are not set
+# here). Public reads only: no key (it refuses to run next to one), no order, no message; none of the REST minute.
+# At most 600 subscriptions of Hyperliquid's 1 000 per IP, one connection of 10 (`candle_feed.ceiling`).
+Description=OpenInterests - Markets candle collector (shadow, compares only)
+OnFailure=openinterests-alert@%n.service
+# A LOOP ENDS FAILED, AND IS SAID (review of 2026-10-15): five failed starts in half an hour, then the alert. The window
+# fits the growing delays below (Codex's review of 0823bfda: in ten minutes, the sixth start at about 695 s was past
+# it, the limit never reached): starts at about 0, 30, 85, 184, 365 and 695 s, the sixth refused
+StartLimitIntervalSec=1800
+StartLimitBurst=5
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# THE CIRCUIT'S NETWORK, declared once per deployment, without a default (Mainnet readiness plan, M1). The candles
+# read are Mainnet's market data, as the facts pass's REST reads are.
+Environment=OI_NETWORK=testnet
+Type=simple
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/markets_ws_shadow.py collect
+# A FAILURE RESTARTS IT, LATER EACH TIME (30 s, up to 10 min over five steps); a clean stop (SIGTERM) does not
+Restart=on-failure
+RestartSec=30
+RestartSteps=5
+RestartMaxDelaySec=600
+TimeoutStopSec=20
+# BOUNDED ON A 1-vCPU, 961 MB MACHINE: never more than this, behind every other service
+MemoryMax=120M
+CPUQuota=30%
+Nice=15
+
+[Install]
+WantedBy=multi-user.target

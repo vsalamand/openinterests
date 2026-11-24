@@ -173,7 +173,7 @@ def test_une_campagne_ouvre_assez_de_fichiers(mac):
     assert oi("up", "55").returncode == 0
     assert oi("campagne", "c1", "--", "faire-le-travail").returncode == 0
     ssh = _journal(mac, "ssh.log")
-    assert "ulimit -n 65536 && TMPDIR=/tmp/oi-campagne-c1 faire-le-travail" in ssh, ssh
+    assert "ulimit -n 65536 && export TMPDIR=/tmp/oi-campagne-c1 && faire-le-travail" in ssh, ssh
 
 
 def test_un_tuyau_dans_la_commande_ne_masque_pas_son_echec(mac):
@@ -193,3 +193,109 @@ def test_un_tuyau_dans_la_commande_ne_masque_pas_son_echec(mac):
     mort = subprocess.run(["bash", "-c", f"{entete}\nfalse | tail -1"],
                           capture_output=True, text=True)
     assert mort.returncode != 0, "un tuyau masque encore la mort de la commande"
+
+
+# --- ce que l'essai à 24 travailleurs a trouvé (ad5f2dfc, 2026-11-24) ------------------------------------------------
+
+def test_le_tmpdir_vaut_pour_toute_une_commande_composee(mac, tmp_path):
+    """Posé en préfixe, `TMPDIR=… $*` ne valait que pour le PREMIER maillon d'une commande composée : l'essai à 24
+    travailleurs a bâti ses arbres directement sous /tmp. La preuve rejoue la fin du script émis — sans la limite de
+    fichiers, propre à la machine — et lit le TMPDIR que voit le dernier maillon."""
+    sortie = tmp_path / "vu"
+    assert oi("up", "55").returncode == 0
+    assert oi("campagne", "c1", "--", f"true && printenv TMPDIR > {sortie}").returncode == 0
+    fin = _journal(mac, "ssh.log").rsplit("ulimit -n 65536 && ", 1)[1].strip()
+    rejoue = subprocess.run(["bash", "-c", fin], capture_output=True, text=True)
+    assert rejoue.returncode == 0, rejoue.stderr
+    assert sortie.read_text().strip() == "/tmp/oi-campagne-c1"
+
+
+COMMANDE = ('test "$(git rev-parse HEAD)" = ad5f2dfc && PYTHONPATH=src /home/oi/venv-campagne/bin/python '
+            "scripts/mutate_execution.py --workers 24 --out /home/oi/M.json > /root/l'essai.log 2>&1")
+
+
+def test_une_campagne_oi_tourne_sans_privilege_dans_un_arbre_a_elle(mac):
+    """En root, tout dossier est inscriptible : `orders/mainnet_go.py` refuse alors la version installée, et le socle
+    du chemin d'ordre était rouge sur 26 tests. `--oi` lance la commande sous `oi`, dans un clone autonome chez lui
+    (il ne lit pas /root), la limite de fichiers levée avant de quitter root, son HOME, son USER et son TMPDIR."""
+    assert oi("up", "55").returncode == 0
+    fait = oi("campagne", "q1", "--oi", "--", COMMANDE)
+    assert fait.returncode == 0, fait.stderr
+    script = _journal(mac, "ssh.log").rsplit("set -eo pipefail", 1)[1]
+    assert "rm -rf /home/oi/campagnes/q1 /tmp/oi-campagne-q1" in script
+    assert "git clone -q --no-hardlinks /root/openinterests /home/oi/campagnes/q1" in script
+    assert "--shared" not in script
+    lance = script.split("cd /home/oi/campagnes/q1 && ", 1)[1]
+    assert lance.startswith("ulimit -n 65536 && chown -R oi:oi /home/oi/campagnes/q1 /tmp/oi-campagne-q1 && setpriv "
+                            "--reuid=oi --regid=oi --init-groups env HOME=/home/oi USER=oi LOGNAME=oi "
+                            "TMPDIR=/tmp/oi-campagne-q1 PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright "
+                            "bash -eo pipefail -c "), lance
+
+
+def test_la_commande_d_une_campagne_oi_arrive_intacte(mac):
+    """La commande passe une frontière de plus (`bash -c` sous `oi`) : citée une fois, elle doit arriver telle
+    qu'écrite — substitution, guillemets, apostrophe et redirections compris, rien d'évalué en chemin."""
+    assert oi("up", "55").returncode == 0
+    assert oi("campagne", "q1", "--oi", "--", COMMANDE).returncode == 0
+    citee = _journal(mac, "ssh.log").rsplit("bash -eo pipefail -c ", 1)[1].strip()
+    relue = subprocess.run(["bash", "-c", f"printf %s {citee}"], capture_output=True, text=True)
+    assert relue.returncode == 0, relue.stderr
+    assert relue.stdout == COMMANDE
+
+
+def _paquets(texte: str) -> set:
+    import re
+    return {p.split("==")[0].strip("'\"\\") for p in re.findall(r"--with (\S+)", texte)}
+
+
+def test_l_interprete_de_campagne_porte_les_paquets_de_la_voie_navigateur_de_la_ci():
+    """Un test de rendu ignoré faute de navigateur laissait survivre une mutation du JavaScript du graphique que ce
+    test tue (`market/chart.py`, « a level on B is named twice in the chart »). L'interprète de campagne porte ce
+    que la voie navigateur de la CI installe (sauf pytest-xdist : la campagne parallélise par arbres), Playwright à
+    la version des navigateurs installés, ceux-ci lisibles par `oi`."""
+    from pathlib import Path
+    racine = Path(__file__).resolve().parents[1]
+    nuit = (racine / ".github/workflows/browser-nightly.yml").read_text()
+    ci = _paquets(next(l for l in nuit.splitlines() if "python -m pytest tests" in l and "playwright" in l))
+    assert {"pytest", "pyyaml", "playwright", "pillow"} <= ci, ci
+    provision = (DEVBOX / "provision.sh").read_text()
+    installe = provision.split("--python /home/oi/venv-campagne/bin/python", 1)[1].split("\n\n", 1)[0]
+    assert ci - {"pytest-xdist"} <= {p.split("==")[0].strip("'\"\\") for p in installe.split()}, installe
+    assert '"playwright==$PLAYWRIGHT"' in installe
+    assert 'uv tool run --python 3.12 --from "playwright==$PLAYWRIGHT"' in provision
+    assert "export PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright" in provision
+    assert "chmod -R a+rX /opt/ms-playwright" in provision and "chmod -R a+rX /opt/uv-python" in provision
+    assert "/root/venv-campagne" not in provision
+
+
+def test_une_prolongation_deplace_le_bail_et_l_etiquette_et_admet_la_campagne_complete(mac, monkeypatch):
+    """Revue Codex de c2007d8b (P2) : `up` borne le bail à 240 min et l'admission exige la durée PLUS la marge — la
+    campagne complète de 240 min n'était jamais admise. `prolonger` déplace le registre ET l'étiquette `expires=` du
+    balayeur (et la garde locale, absente en scène) ; la campagne est alors admise."""
+    assert oi("up", "240").returncode == 0
+    monkeypatch.setenv("OI_DEV_CAMPAGNE_MIN", "240")
+    refus = oi("campagne", "q1", "--", "true")
+    assert refus.returncode != 0 and "min nécessaires" in refus.stderr, refus.stderr
+    avant = json.loads((mac / "state" / "session.json").read_text())
+    assert avant["verrou"] is None
+    fait = oi("prolonger", "60", "campagne complète de qualification")
+    assert fait.returncode == 0, fait.stderr
+    apres = json.loads((mac / "state" / "session.json").read_text())
+    assert apres["expire_a"] == avant["expire_a"] + 60 * MIN
+    assert apres["prolongations"][-1]["motif"] == "campagne complète de qualification"
+    assert f"expires={apres['expire_a']}" in (mac / "scaleway" / "etiquettes").read_text()
+    admise = oi("campagne", "q1", "--", "true")
+    assert admise.returncode == 0, admise.stderr
+
+
+def test_une_prolongation_sans_motif_ou_pendant_une_campagne_est_refusee(mac):
+    assert oi("up", "55").returncode == 0
+    sans = oi("prolonger", "60", "")
+    assert sans.returncode != 0 and "motif" in sans.stderr
+    chemin = mac / "state" / "session.json"
+    s = json.loads(chemin.read_text())
+    s["verrou"] = {"campagne": "c1", "depuis": s["debut_facturation"], "battement": s["debut_facturation"]}
+    chemin.write_text(json.dumps(s))
+    pendant = oi("prolonger", "60", "en pleine campagne")
+    assert pendant.returncode != 0 and "avant de la lancer" in pendant.stderr
+    assert json.loads(chemin.read_text())["expire_a"] == s["expire_a"]
