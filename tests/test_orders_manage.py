@@ -376,6 +376,50 @@ def test_a_change_of_a_resting_limit_without_room_waits_in_the_queue_never_busy(
     assert play(s, "modify", key="entry", price="10.1", gid="1" * 32) == (200, {"done": True, "say": "Order updated"})
 
 
+def test_a_cancel_during_a_change_s_wait_for_room_goes_at_once_the_change_never_placed(s):
+    """Codex adversarial review of b1863bd8 [high]: a change waiting for its room within its request held the account
+    (`_pressing`) — « Cancel » and « Close » of the account told to wait a second for as long as 12 s. An exit never
+    waits behind a press: « Cancel » goes at once; the change, admitted after, finds the account's gesture under way —
+    never placed."""
+    from openinterests.orders import budget as B
+    placed(s)
+    s.budget.minute, s.budget.reserve = B.MINUTE, B.RESERVE
+    s.budget.count(B.MINUTE - B.RESERVE - 400)              # room for the change within a few seconds
+    s.clock_.t += 55
+    during = []
+
+    def sleep(dt):
+        if not during:
+            during.append(None)
+            during[0] = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "2" * 32})[:2]
+        s.clock_.t += dt
+    s.budget.sleep = sleep
+    status, out = call(s, RL.PREPARE_PATH, MODIFY)[:2]
+    assert during and during[0][0] == 200 and during[0][1].get("id"), during
+    assert (status, out) == (409, {"say": RL.ONE_AT_A_TIME}) or "wait" in out, out
+    assert own(s).sequence()["kind"] == "cancel"
+
+
+def test_a_change_short_at_its_top_up_waits_never_busy_its_limit_untouched(s):
+    """The same review [medium]: a change whose checks price more than its press reserved (positions on builders' dexes)
+    and no room for the rest at once — « Busy » before its cancel. Told to wait, nothing begun, its limit resting; asked
+    again, « Order updated »."""
+    placed(s)
+    top_up, short = RL.B.Budget.top_up, []
+
+    def once(self, rid, w):
+        if not short:
+            short.append(w)
+            self.release(rid)
+            raise RL.B.Busy(30)
+        return top_up(self, rid, w)
+    s.budget.top_up = once.__get__(s.budget)
+    status, out = call(s, RL.PREPARE_PATH, MODIFY)[:2]
+    assert short and status == 200 and out.get("wait"), out
+    assert own(s).sequence() is None and kinds(s) == []
+    assert play(s, "modify", key="entry", price="10.1", gid="1" * 32) == (200, {"done": True, "say": "Order updated"})
+
+
 @pytest.mark.parametrize("when", ("seen by a read-back", "before any read-back"))
 def test_a_limit_filled_then_stopped_out_during_its_cancel_is_never_placed_again(s, when):
     """CODEX ADVERSARIAL REVIEW OF 498e828a (high): the limit filled in part during the change's cancel, then its stop
