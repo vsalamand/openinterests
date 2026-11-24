@@ -350,3 +350,44 @@ def test_a_day_file_cut_short_never_stops_the_next_capture(tmp_path):
     day.write_bytes(day.read_bytes()[:-9])                  # its last write cut short
     assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=first_market_only(),
                        clock=lambda: clock() + 300, sleep=sleep) == 0
+
+
+def test_reused_markets_are_never_older_than_an_hour_when_written_whatever_the_capture_s_waits(tmp_path):
+    """Codex adversarial review of ce326595 [medium]: `known_ms` stamped after the market loop, the reuse judged at the
+    start only — a paced capture published names 3 639 s old. Stamped when `perpDexs` is read; reused only while they
+    stay under the hour through the capture's longest run (CAPTURE_RUN_MS), so never older than an hour once written."""
+    asked = []
+
+    def post(body):
+        asked.append(body["type"])
+        if body["type"] == "perpDexs":
+            return [None]
+        if body["type"] == "perpCategories":
+            return [["BTC", "crypto"]]
+        return answer()
+    now = [NOON_MS / 1000]
+
+    def sleep(dt):
+        now[0] += dt
+    real_read = cap.read
+
+    def slow_read(**k):                                     # each request paced 20 s, as at 61 a minute
+        post_ = k["post"]
+
+        def paced(body):
+            now[0] += 20
+            return post_(body)
+        return real_read(**dict(k, post=paced))
+    script.cap.read = slow_read
+    try:
+        assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=lambda: now[0], sleep=sleep) == 0
+        first = cap.latest(tmp_path, now_ms=int(now[0] * 1000))
+        assert first["known_ms"] == NOON_MS + 20_000 and first["known_ms"] < first["t_ms"]   # when perpDexs answered
+        now[0] = first["known_ms"] / 1000 + 3600 - 200      # 200 s left of its hour, a run longer than that
+        asked.clear()
+        assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=lambda: now[0], sleep=sleep) == 0
+        assert asked.count("perpDexs") == 1             # read again: reused, they would be written past the hour
+        last = cap.latest(tmp_path, now_ms=int(now[0] * 1000))
+        assert last["t_ms"] - last["known_ms"] < cap.KNOWN_MS
+    finally:
+        script.cap.read = real_read
