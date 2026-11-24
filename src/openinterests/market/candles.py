@@ -235,7 +235,8 @@ class SharedPacer(Pacer):
         def change(spends, now):
             queue = self._queue(now)
             mine = queue.get(account)
-            queue[account] = [int(w), mine[1] if mine else now, now]
+            #: ITS RANK ITS ARRIVAL — never tied with an earlier one at the same instant (then the head would turn on names)
+            queue[account] = [int(w), mine[1] if mine else max([now] + [v[1] + 1e-6 for v in queue.values()]), now]
             head = self._head(queue)
             if head == account and sum(s[1] for s in spends) + w <= ceiling:
                 del queue[account]
