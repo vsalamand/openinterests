@@ -2330,8 +2330,9 @@ class Trading:
             return put                                  # ended, refused — or its next step prepared already
         status, out, h = self._next(key, account, mine, self._tl.written, f, own)
         new = self._tl.written
-        memo = getattr(self._tl, "memo", None)
-        if status == 200 and out.get("id") and memo and new and new.get("step") == S.UNPROTECT \
+        memo, read_at = getattr(self._tl, "memo", None), getattr(self._tl, "read_back_at", None)
+        self._tl.read_back_at = None
+        if status == 200 and out.get("id") and memo and read_at is not None and new and new.get("step") == S.UNPROTECT \
                 and new.get("kind") in READ_BACK_CHECKED:
             #: A REMOVAL PREPARED ON THIS RELAY'S READ-BACK — made after its send —, CHECKED AT ITS SIGNER'S FETCH ON THAT
             #: VERY READ (Fable's lever D; journey of 2026-11-24 18:32: Cancel 5.06 s, its second step's fetch a read
@@ -2339,7 +2340,7 @@ class Trading:
             with self._lock:
                 p = self._preps.get(out["id"])
                 if p is not None:
-                    p["read_back"] = (self._ms(), self._sends.get(account, 0),
+                    p["read_back"] = (read_at, self._sends.get(account, 0),
                                       {k: v for k, v in memo.items() if v.done() and not v.exception()})
         return status, ({"next": True, **out} if status == 200 and out.get("id") else out), h
 
@@ -2701,6 +2702,7 @@ class Trading:
         outcome read."""
         seq = own.sequence()
         self._step_named(p["step"], seq and _kind(seq))
+        self._tl.read_back_at = None                    # this request's read-back only (`_then`)
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) \
                 or not seq.get("sent"):
             return 409, {"say": "Refused."}, []
@@ -2763,6 +2765,9 @@ class Trading:
         with self._tagged("readback"), self._low(sent, back=True):
             #: ITS READS SENT IN ONE ROUND (Testnet, 2026-11-22: the facts, then the orders by their cloids, 0.57 s): the
             #: orders it decides on and, an entry's accepted, its fills since it began — with the facts
+            #: ITS READS' AGE, FROM THEIR SENDING (Codex adversarial review of 4f4cf734: stamped once the next step was
+            #: prepared, a book answered late made them look fresh): what a removal's fetch is checked on (`_then`)
+            self._tl.read_back_at = self._ms()
             self._soon(self._read_back_bodies(account, p, sent, got, whole=_filled_whole(answer, a)), urgent=True)
             f = self._facts(account, p["coin"], urgent=True)
             cloid = (sent.get("stop_was") or {}).get("cloid") if S.moving_stop(sent) else None

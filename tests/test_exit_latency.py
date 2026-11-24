@@ -319,3 +319,27 @@ def test_a_first_step_whose_read_back_does_not_prove_the_limit_gone_never_yields
     r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
     assert r.get("step") != "unprotect", r
     assert any(v.get("tpsl") == "sl" for v in s.hl_.resting.values())
+
+
+def test_the_read_back_s_age_is_its_reads_start_never_its_preparation_s_end(s):
+    """Codex adversarial review of 4f4cf734: the read-back stamped when the next step was prepared — its reads possibly
+    older than KEPT_MS by then (a book answered late). Stamped when its reads are sent: older than KEPT_MS at the fetch,
+    read afresh."""
+    from tests.test_orders_relay import call, fetch, sign
+    _limit(s)
+    x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "f" * 32})[1]
+    assert fetch(s, x["id"])[0] == 200
+    plain, sent = s.hl_.info, len(s.hl_.sent)
+
+    def late(body):
+        if body["type"] == "l2Book" and len(s.hl_.sent) > sent:          # the read-back's book, after the send
+            s.clock_.t += RL.KEPT_MS / 1000 + 0.2
+        return plain(body)
+    s.hl_.info = late
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    s.hl_.info = plain
+    assert r.get("step") == "unprotect", r
+    slow = _Slow(s.hl_)
+    fetch(s, r["id"])
+    s.hl_.info, s.hl_.exchange = slow.info_, slow.exchange_
+    assert slow.reads                                                    # its reads too old: read afresh
