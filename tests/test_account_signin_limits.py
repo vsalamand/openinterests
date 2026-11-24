@@ -304,19 +304,31 @@ def test_the_dashboard_passes_on_the_client_the_service_would_name(peer, forward
 
 # -- memory ------------------------------------------------------------------------------------------------------------
 
-def test_the_tables_of_clients_stay_bounded(tmp_path):
-    store = S.SessionStore(tmp_path / "s.json")
+def test_the_table_of_clients_stays_bounded():
     door = L.SignInLimits(clients=64)
     for n in range(5000):
         door.take(f"10.{n // 65536}.{(n // 256) % 256}.{n % 256}")
-        with door.opening(f"10.{n // 65536}.{(n // 256) % 256}.{n % 256}", store) as opened:
-            opened(f"token-{n}")
-    assert len(door._buckets) <= 64 and len(door._sessions) <= 64
-    assert all(len(v) <= door.sessions for v in door._sessions.values())
+    assert len(door._buckets) <= 64
     #: THE MOST RECENT CLIENT IS STILL COUNTED: evicting the oldest only ever forgets, never refuses anyone
     with pytest.raises(L.Limited):
         for _ in range(L.POSTS + 1):
             door.take("10.0.19.135")
+
+
+def test_the_sessions_ceiling_is_the_store_s_never_reset_by_a_forgotten_client_or_a_restart(served):
+    """Security review: a ceiling kept in a table that forgets its oldest clients is reset by asking from enough
+    others; one kept in memory by a restart. The count is the store's, each session tagged by the client that opened
+    it — and the tag is a digest, never the address written out."""
+    s = served(L.SignInLimits(posts=10_000, sessions=2, clients=1))
+    assert _sign_in(s, A, X)[0] == 200 and _sign_in(s, B, Y)[0] == 200    # Y's sign-in: X forgotten by the table
+    assert _sign_in(s, "0x" + "c3" * 20, X)[0] == 200
+    assert _sign_in(s, "0x" + "c4" * 20, X)[0] == 429
+    again = served(L.SignInLimits(posts=10_000, sessions=2))              # the service started again, same store
+    again_s = types.SimpleNamespace(desk=again.desk, port=again.port)
+    assert _sign_in(again_s, "0x" + "c4" * 20, X)[0] == 429
+    assert _sign_in(again_s, "0x" + "c4" * 20, Y)[0] == 200
+    text = Path(s.store.path).read_text()
+    assert X not in text and Y not in text and L.tag(X) in text
 
 
 def test_the_web_service_builds_its_limits_at_its_start(served):
