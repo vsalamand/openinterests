@@ -731,11 +731,19 @@ class Journey:
             self.log(f"{n} {name}: {case} → HTTP {got.get('http')} {got.get('body') or got.get('error')}")
             return payload
 
-        first = one("fresh nonce", _ms(), _ms() + 20_000)
-        if first is not None:
-            one("same nonce again", first["nonce"], first["expiresAfter"], again=first)
-            nonce = max(_ms(), first["nonce"] + 1)
-            one("expired", nonce, _ms() + EXPIRES_SOON_MS)
+        try:
+            first = one("fresh nonce", _ms(), _ms() + 20_000)
+            if first is not None:
+                one("same nonce again", first["nonce"], first["expiresAfter"], again=first)
+                nonce = max(_ms(), first["nonce"] + 1)
+                one("expired", nonce, _ms() + EXPIRES_SOON_MS)
+        except Stop as e:
+            self.record(n, name, problems=problems + [str(e)] + probe_problems(answers), probe=answers, agent=agent)
+            raise
+        except Exception as e:
+            #: THE ANSWERS ALREADY RECEIVED KEPT (Codex adversarial review of f5c3f957: a later step failing — the tab
+            #: navigated — dropped them from the report): the failure said beside them, nothing more sent
+            problems.append(f"{type(e).__name__}: {str(e).splitlines()[0][:300] if str(e) else ''}")
         return self.record(n, name, problems=problems + probe_problems(answers), probe=answers, agent=agent)
 
     def market_buy(self, n="1", name="market buy", low=AIM[0], high=AIM[1]):

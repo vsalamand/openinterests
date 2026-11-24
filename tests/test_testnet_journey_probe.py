@@ -107,8 +107,8 @@ class _Page:
     """The asset page as the probe asks it: « Testnet price » shown or not; the product's signer by message — its fetch
     of the action answered by the route the probe set (the browser's), its checks of that action, its signature."""
 
-    def __init__(self, ctx, testnet=True, refuse=None):
-        self.ctx, self.testnet, self.refuse, self.signed = ctx, testnet, refuse, []
+    def __init__(self, ctx, testnet=True, refuse=None, throw=None):
+        self.ctx, self.testnet, self.refuse, self.throw, self.signed = ctx, testnet, refuse, throw, []
 
     def evaluate(self, js, arg=None):
         if js == J.SHOWN:
@@ -119,6 +119,8 @@ class _Page:
         if arg["type"] == "address":
             return {"result": "0x" + "a9" * 20}
         assert arg["type"] == "sign" and arg["shown"] == ["noop"]
+        if self.throw is not None and len(self.signed) == self.throw:
+            raise RuntimeError("Execution context was destroyed")
         url = f"https://testnet.example/api/orders/prepared?id={arg['prep']}"
         (handler,) = [h for pattern, h in self.ctx.routes if pattern.fullmatch(url)]
         route = _Route()
@@ -185,3 +187,13 @@ def test_not_testnet_no_noop_and_without_an_exchange_the_probe_is_skipped():
     assert j.sent == [] and j.page.signed == []
     j = _journey(send=False)
     assert j.h4_probe()["verdict"] == "SKIPPED" and j.page.signed == []
+
+
+def test_answers_already_received_survive_a_later_failure(monkeypatch):
+    """Codex adversarial review of f5c3f957: the expired case's signature failing (the tab navigated) after two sends
+    dropped both answers from the report — they are kept, verbatim, with the failure said."""
+    j = _journey({"throw": 1})
+    r = j.h4_probe()
+    assert len(j.sent) == 2 and [a["case"] for a in r["probe"]] == ["fresh nonce", "same nonce again"]
+    assert r["probe"][0]["body"] == json.dumps(J.DOCUMENTED_OK) and r["verdict"] == "FAIL"
+    assert any("Execution context was destroyed" in x for x in r["problems"]) and j.ctx.routes == []
