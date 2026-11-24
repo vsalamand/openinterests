@@ -4117,6 +4117,121 @@ def _handler(desk: Desk):
                 return {}
             return got if isinstance(got, dict) else {}
 
+        def _render_page(self, q, key, profiling) -> tuple:
+            """`(status, the kept page or None)`: THE PAGE FOR NOBODY RENDERED WITHIN THIS REQUEST'S PAGE_WAIT_S — admitted
+            (PAGE_ADMIT), else answered at once; its priming, its follow of the same page in flight, its duty pause, its
+            turn (`_PAGE_ONE`, PAGE_LINE waiting) and the press lock each within what remains of it; past it the kept bytes
+            else None (« Busy »). The turn is never held by a pause nor past the press lock's wait."""
+            timing = (q.get("timing") or [""])[0] == "1"
+            deadline = time.monotonic() + PAGE_WAIT_S
+
+            def left() -> float:
+                return max(0.0, deadline - time.monotonic())
+            if not _PAGE_ADMITTED.acquire(blocking=False):
+                return 200, _kept_page(desk, key)
+            #: A PRIMING STILL RUNNING WHEN THE REQUEST ENDS KEEPS ITS ADMISSION UNTIL IT ENDS: the bound counts it
+            hand, admitted = threading.Lock(), {"handed": False, "primed": False}
+
+            def release_unless_handed():
+                #: HANDED (its priming still running when it answered): the priming releases it, exactly once
+                with hand:
+                    return not admitted["handed"]
+            try:
+                lead, mine = _leader(desk, key, not profiling)
+                if lead is not None:
+                    #: THE SAME PAGE RENDERING FOR ANOTHER REQUEST: its bytes once kept, within what remains
+                    lead.wait(left())
+                    return 200, _kept_page(desk, key)
+                try:
+                    with (laps() if timing else nullcontext({})) as got, account_files.common():
+                        t0 = time.perf_counter()
+                        #: ITS PRIMING (network) BOUNDED BY WHAT REMAINS: slower, the request answered, the priming going
+                        #: on with this admission until it ends
+                        import contextvars
+
+                        def prime():
+                            try:
+                                desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
+                            finally:
+                                with hand:
+                                    admitted["primed"] = True
+                                    give = admitted["handed"]
+                                if give:
+                                    _PAGE_ADMITTED.release()
+                        done = threading.Thread(target=contextvars.copy_context().run, args=(prime,), daemon=True)
+                        with _lap("testnet_prime"):
+                            done.start()
+                            done.join(left())
+                        with hand:
+                            if not admitted["primed"]:
+                                admitted["handed"] = True
+                                return 200, _kept_page(desk, key)
+                        with _PAGES_LOCK:
+                            room = _PAGE_WAITING[0] < PAGE_LINE
+                            _PAGE_WAITING[0] += room
+                        turn = False
+                        try:
+                            with _lap("render_wait"):
+                                while room:
+                                    #: THE LAST RENDER'S PAUSE WAITED HERE, NEVER HOLDING THE TURN
+                                    pause = desk.__dict__.get("_next_render", 0.0) - time.monotonic()
+                                    if pause >= left():
+                                        break
+                                    if pause > 0:
+                                        time.sleep(pause)
+                                    turn = _PAGE_ONE.acquire(timeout=left())
+                                    if turn and desk.__dict__.get("_next_render", 0.0) > time.monotonic():
+                                        _PAGE_ONE.release()             # a render ended meanwhile: its pause first
+                                        turn = False
+                                        continue
+                                    break
+                        finally:
+                            if room:
+                                with _PAGES_LOCK:
+                                    _PAGE_WAITING[0] -= 1
+                        if not turn:
+                            return 200, _kept_page(desk, key)
+                        try:
+                            kept = None if profiling else _kept_page(desk, key)      # rendered while it waited
+                            if kept is not None:
+                                return 200, kept
+                            #: THE PRESS LOCK WITHIN WHAT REMAINS (Codex adversarial review of 166c61ca: a close or a
+                            #: modification holding it kept the turn without end): past it, the turn released
+                            with _lap("lock_wait"):
+                                if not desk.service._verrou.acquire(timeout=left()):
+                                    return 200, _kept_page(desk, key)
+                            began = time.monotonic()                    # the render's own time, never the lock's
+                            try:
+                                page = lambda: desk.asset_page(
+                                    (q.get("slug") or [""])[0], (q.get("from") or [None])[0],
+                                    (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
+                                    (q.get("closed") or [None])[0])
+                                #: `profile=1` writes this page's costliest functions to the service's journal
+                                with _lap("page"):
+                                    text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
+                                            if profiling else page())
+                            finally:
+                                desk.service._verrou.release()
+                                desk.__dict__["_next_render"] = time.monotonic() + min(
+                                    (time.monotonic() - began) * PAGE_PAUSE, PAGE_PAUSE_MAX_S)
+                            if text is None:
+                                return 404, None
+                            from openinterests.app import policy
+                            kept = [_page_now(), text, policy.strict(text, desk.trading and desk.trading.signer), None]
+                            _keep_page(desk, key, kept)
+                            return 200, kept
+                        finally:
+                            _PAGE_ONE.release()
+                            if timing:
+                                got["total"] = round((time.perf_counter() - t0) * 1000, 1)
+                                log.info("timing asset page %s: %s", (q.get("slug") or [""])[0], json.dumps(got))
+                finally:
+                    if mine is not None:
+                        _led(desk, key, mine)
+            finally:
+                if release_unless_handed():
+                    _PAGE_ADMITTED.release()
+
         def _kept_html(self, kept: list):
             """A KEPT ASSET PAGE (`_kept_page`): its policy as made with it; its gzip, made once, to a client that
             accepts it (the dashboard passes `Accept-Encoding` on and relays it as it is)."""
@@ -4192,7 +4307,6 @@ def _handler(desk: Desk):
                 return None
             if url.path == ASSET_PAGE_PATH:
                 q = parse_qs(url.query)
-                timing = (q.get("timing") or [""])[0] == "1"
                 #: `profile=1` FROM THIS MACHINE ONLY (the public door's review, 2026-11-24: real Caddy 2.8.4 let
                 #: `…&profile=1&x=;` and `…&x=%zz` through its matcher): from anyone else, ignored — rendered as ever
                 profiling = (q.get("profile") or [""])[0] == "1" and from_machine(self.client_address[0], self.headers)
@@ -4200,86 +4314,16 @@ def _handler(desk: Desk):
                 if key is None:
                     return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
                 kept = None if profiling else _kept_page(desk, key)
-                lead, mine = (None, None) if kept is not None else _leader(desk, key, not profiling)
-                if lead is not None:
-                    #: THE SAME PAGE RENDERING FOR ANOTHER REQUEST: its bytes, once kept — within PAGE_WAIT_S, else « Busy »
-                    lead.wait(PAGE_WAIT_S)
-                    kept = _kept_page(desk, key)
-                    if kept is None:
-                        return self._html(503, BUSY_PAGE)
                 if kept is None:
                     try:
-                        #: RENDERED FOR NOBODY, WHOEVER ASKS (plan A3, lot 3): the same bytes for every account and a visitor
-                        with (laps() if timing else nullcontext({})) as got, account_files.common():
-                            t0 = time.perf_counter()
-                            with _lap("testnet_prime"):
-                                desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
-                            with _PAGES_LOCK:
-                                room = _PAGE_WAITING[0] < PAGE_LINE
-                                _PAGE_WAITING[0] += room
-                            turn = False
-                            try:
-                                with _lap("render_wait"):
-                                    deadline = time.monotonic() + PAGE_WAIT_S
-                                    while room:
-                                        #: THE LAST RENDER'S PAUSE WAITED HERE, NEVER HOLDING THE TURN: longer than what
-                                        #: remains of this request's wait, answered at once
-                                        pause = desk.__dict__.get("_next_render", 0.0) - time.monotonic()
-                                        if pause >= deadline - time.monotonic():
-                                            break
-                                        if pause > 0:
-                                            time.sleep(pause)
-                                        turn = _PAGE_ONE.acquire(timeout=max(0.0, deadline - time.monotonic()))
-                                        if turn and desk.__dict__.get("_next_render", 0.0) > time.monotonic():
-                                            _PAGE_ONE.release()             # a render ended meanwhile: its pause first
-                                            turn = False
-                                            continue
-                                        break
-                            finally:
-                                if room:
-                                    with _PAGES_LOCK:
-                                        _PAGE_WAITING[0] -= 1
-                            if not turn:
-                                kept = _kept_page(desk, key)
-                                if kept is None:
-                                    return self._html(503, BUSY_PAGE)
-                            else:
-                                try:
-                                    kept = None if profiling else _kept_page(desk, key)  # rendered while it waited
-                                    if kept is None:
-                                        with _lap("lock_wait"):
-                                            desk.service._verrou.acquire()
-                                        began = time.monotonic()           # the render's own time, never the lock's
-                                        try:
-                                            page = lambda: desk.asset_page(
-                                                (q.get("slug") or [""])[0], (q.get("from") or [None])[0],
-                                                (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
-                                                (q.get("closed") or [None])[0])
-                                            #: `profile=1` writes this page's costliest functions to the service's journal
-                                            with _lap("page"):
-                                                text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
-                                                        if profiling else page())
-                                        finally:
-                                            desk.service._verrou.release()
-                                            desk.__dict__["_next_render"] = time.monotonic() + min(
-                                                (time.monotonic() - began) * PAGE_PAUSE, PAGE_PAUSE_MAX_S)
-                                        if text is None:
-                                            return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
-                                        from openinterests.app import policy
-                                        kept = [_page_now(), text, policy.strict(text, desk.trading and desk.trading.signer),
-                                                None]
-                                        _keep_page(desk, key, kept)
-                                finally:
-                                    _PAGE_ONE.release()
-                            if timing:
-                                got["total"] = round((time.perf_counter() - t0) * 1000, 1)
-                                log.info("timing asset page %s: %s", (q.get("slug") or [""])[0], json.dumps(got))
+                        status, kept = self._render_page(q, key, profiling)
                     except Exception as exc:                    # noqa: BLE001
                         log.exception("web asset page %s", url.query)
                         return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
-                    finally:
-                        if mine is not None:
-                            _led(desk, key, mine)
+                    if status == 404:
+                        return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
+                    if kept is None:
+                        return self._html(503, BUSY_PAGE)
                 return self._kept_html(kept)
             if url.path == RISK_PAGE_PATH:
                 which = (parse_qs(url.query).get("which") or [""])[0]
@@ -4521,6 +4565,12 @@ def _handler(desk: Desk):
 #: AND A LINE OF AT MOST PAGE_LINE WAITERS (Fable's decision of 2026-11-24: distinct pages on a cold cache, where keeping
 #: does nothing): one past it is answered at once — the kept bytes, else « Busy »
 PAGE_KEPT_S, PAGE_WAIT_S, PAGES_KEPT_MAX, PAGE_LINE = 5.0, 4.0, 256, 4
+#: AT MOST PAGE_ADMIT REQUESTS HANDLED AT ONCE BEYOND THE KEPT BYTES — their priming, the followers of a page in flight
+#: and the waiters for the turn among them (Codex adversarial review of 166c61ca: followers and priming ran unbounded);
+#: one past them answered at once, the kept bytes else « Busy ». Each within its own PAGE_WAIT_S from its admission:
+#: its priming, its follow, its pause, its turn and the press lock all within it
+PAGE_ADMIT = 8
+_PAGE_ADMITTED = threading.BoundedSemaphore(PAGE_ADMIT)
 #: A DUTY CEILING ON THE RENDERS (Fable's decision of 2026-11-24; the local measure, each render 0.7 s of CPU: one
 #: distinct page a second, one at a time, still took Close from 2.06 s to 3.07 s and Cancel from 4.0 s to 5.27 s — the
 #: GIL's convoy: every request of an exit, its file and socket operations each waiting for the interpreter a render

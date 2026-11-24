@@ -214,3 +214,50 @@ def test_the_desk_s_process_hands_the_interpreter_over_every_half_millisecond(se
     socket operation for the interpreter a render holds — bounded by it."""
     import sys
     assert sys.getswitchinterval() == W.SWITCH_INTERVAL_S == 0.0005
+
+
+def test_a_flood_is_admitted_up_to_a_bound_followers_and_priming_included(served, monkeypatch):
+    """Codex adversarial review of 166c61ca (high): the requests for a page in flight waited outside any bound, and a
+    page's priming (network, up to its 10 s timeout) ran before any admission. At most PAGE_ADMIT requests are handled
+    at once beyond the kept bytes — followers, priming and waiters for the turn among them —; one past them is answered
+    at once; and a priming slower than the request's own wait never holds it longer."""
+    monkeypatch.setattr(W, "PAGE_WAIT_S", 0.6)
+    slow = threading.Event()
+    monkeypatch.setattr(type(served.s.desk), "prime_display", lambda self, coin: slow.wait(3.0))
+    t0 = time.perf_counter()
+    got = _together(served.port, ["slug=avax&from=0"] * (W.PAGE_ADMIT + 6))
+    took = time.perf_counter() - t0
+    slow.set()
+    assert {g[0] for g in got} == {503} and took < 1.5 and served.renders == []
+
+
+def test_the_turn_is_never_held_past_the_wait_for_the_press_lock(served, monkeypatch):
+    """Codex adversarial review of 166c61ca (medium): the render's turn held while waiting, without end, for the press
+    lock a close or a modification holds. The press lock waited within the request's own PAGE_WAIT_S; past it, the turn
+    released and the request answered — the kept bytes, else « Busy »."""
+    monkeypatch.setattr(W, "PAGE_WAIT_S", 0.5)
+    served.s.desk.service._verrou.acquire()
+    try:
+        t0 = time.perf_counter()
+        got = _get(served.port, "slug=btc&from=5")
+        took = time.perf_counter() - t0
+        assert got[0] == 503 and took < 1.2 and served.renders == []
+        assert W._PAGE_ONE.acquire(timeout=0.01)
+        W._PAGE_ONE.release()
+    finally:
+        served.s.desk.service._verrou.release()
+
+
+def test_a_priming_that_outlives_its_request_keeps_the_admission_until_it_ends(served, monkeypatch):
+    """The admission handed to a priming still running is released by it, once: the bound counts it, never twice."""
+    monkeypatch.setattr(W, "PAGE_WAIT_S", 0.3)
+    gate = threading.Event()
+    monkeypatch.setattr(type(served.s.desk), "prime_display", lambda self, coin: gate.wait(2.0))
+    assert _get(served.port, "slug=btc&from=8")[0] == 503
+    assert W._PAGE_ADMITTED._value == W.PAGE_ADMIT - 1                    # held by the priming still running
+    gate.set()
+    for _ in range(50):
+        if W._PAGE_ADMITTED._value == W.PAGE_ADMIT:
+            break
+        time.sleep(0.02)
+    assert W._PAGE_ADMITTED._value == W.PAGE_ADMIT
