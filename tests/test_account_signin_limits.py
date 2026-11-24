@@ -526,3 +526,23 @@ def test_a_paused_session_paused_again_counts_as_any_other_post(served):
     assert _post(s.port, AR.SIGNOUT_PATH, {"address": A}, client=X, cookie=paused)[0] == 204
     assert _flood(s.port, X)[1] is not None
     assert _post(s.port, AR.SIGNOUT_PATH, {"address": A}, client=X, cookie=paused)[0] == 429
+
+
+@pytest.mark.parametrize("body", ({"address": B}, {"address": A, "close": "yes"}, {"address": "nope"}),
+                         ids=("another address", "close not a yes or no", "no address"))
+def test_sign_outs_that_end_nothing_are_charged_even_with_a_valid_session(served, body):
+    """Codex adversarial review of d49dab58: the exemption was judged on the session alone — a holder of one session
+    posting sign-outs that end nothing (another address…) took the store's lock on every one, uncharged. Exempt only
+    a sign-out that ends something; any other is charged, and refused past the limit."""
+    s = served()
+    _, mine, _ = _sign_in(s, A, X)
+    answered, refusal = 0, None
+    for n in range(FLOOD):
+        status = _post(s.port, AR.SIGNOUT_PATH, body, client=X, cookie=mine)[0]
+        if status == 429:
+            refusal = n
+            break
+    assert refusal is not None and refusal <= L.POSTS
+    assert _me(s.port, mine) == A                                   # nothing ended
+    assert _post(s.port, AR.SIGNOUT_PATH, {"address": A}, client=X, cookie=mine)[0] == 204   # a real one, never refused
+    assert _me(s.port, mine) is None
