@@ -151,6 +151,7 @@ class SharedPacer(Pacer):
         self.folder, self.who, self.share = Path(folder), who, share
         self.folder.mkdir(parents=True, exist_ok=True)
         self.window = self.folder / "window.json"
+        self.marked = None                      # the capture's marker as this pacer last wrote it
         self.priority = priority
         self.flag = self.folder / "priority.json"
         self.holding = False
@@ -288,6 +289,7 @@ class SharedPacer(Pacer):
                     return 1.0                          # unread: never read past it, never written over
                 if self.who == "capture":
                     touch_capturing(self.folder, now)   # it runs: the other background readers stand aside
+                    self.marked = repr(float(now))
                 if self._held_by_another() and self.yielded < self.YIELD_S:
                     return 1.0
                 budget = self.PRIORITY_BUDGET if self.holding else self.budget
@@ -548,6 +550,28 @@ class SharedPacer(Pacer):
             due = max(due if due is not None else s[0], s[0]) + s[1] / rate
         late = (due - now - SMOOTH_SLACK / rate) if due is not None and rate > 0 else 0.0
         return max(late, 0.05) if late > 0 else None
+
+    def end_capture(self) -> None:
+        """A CAPTURE THAT ENDS REMOVES ITS MARKER AT ONCE (the coordinator, 2026-11-24: the other background readers
+        stood aside CAPTURE_S more after each capture, about 4 minutes an hour) — ITS OWN ONLY (Codex's adversarial
+        review of 1994b139): under the window's lock, only while it is still the instant this pacer wrote; CAPTURE_S's
+        life is for a capture killed. Never raises."""
+        if self.marked is None:
+            return
+        try:
+            with open(self.folder / "window.lock", "a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                try:
+                    path = self.folder / CAPTURING
+                    if path.read_text() == self.marked:
+                        path.unlink()
+                finally:
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            import logging
+            logging.getLogger(__name__).warning("the capture's marker not removed: its life ends it", exc_info=True)
 
     def admit(self, w: int) -> bool:
         """`w` WRITTEN NOW IF EVERY CHECK OF `spend` ALLOWS IT — the budget, a press waiting, its share, the background's

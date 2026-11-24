@@ -309,7 +309,7 @@ def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp
     #: SERVED, THE PASS WRITES WHAT IT WROTE BY REST, byte for byte (this fixture's REST is the composition itself)
     assert _tree(tmp_path / "rest") == _tree(tmp_path / "1h") == _tree(tmp_path / "all")
     renewals = mf.RENEW_PER_PASS * (3 * cd.weight(mf.KEEP + 3) + cd.weight(mf.LONG_DAYS + 1))
-    assert renewals == 868
+    assert renewals == mf.RENEW_PER_PASS * 124
     tails = len(COINS) - mf.RENEW_PER_PASS
     sampled = {}
     for name in ("1h", "all"):
