@@ -7736,6 +7736,8 @@ def this_trade"""},
      'old': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return True\n    try:\n        at = float(raw)\n    except ValueError:\n        return True',
      'new': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return False\n    try:\n        at = float(raw)\n    except ValueError:\n        return False'},
     # -- framing 68: Markets' candle tails served from the collector (`tests/test_markets_ws_serve.py`, switches on) --
+    {'property': 'Markets-room', 'file': 'scripts/machine/markets_facts.py', 'what': "the trade ideas' size decimals read unguarded: several slow requests past the unit's limit",
+     'old': '    return _capture_read(post=guarded(lambda body: post_json(body), due), sizes=True, pacer=pacer).get("sizes") or {}', 'new': '    return _capture_read(post=lambda body: post_json(body), sizes=True, pacer=pacer).get("sizes") or {}'},
     {'property': 'Markets-room', 'file': 'src/openinterests/market/markets_facts.py', 'what': "an interruption in the trade ideas' callback unhandled: the pass ended before its publication",
      'old': '        try:\n            on_valued(coin, r, got, t)\n        except Interrupted:', 'new': '        try:\n            on_valued(coin, r, got, t)\n        except ZeroDivisionError:'},
     {'property': 'Markets-room', 'file': 'scripts/machine/markets_facts.py', 'what': "another source's requests unguarded: five of 25 s past the unit's limit",

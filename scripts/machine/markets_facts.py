@@ -77,6 +77,22 @@ def sources(due) -> dict:
             for name, r in ms.READERS.items()}
 
 
+def _capture_read(**k):
+    from openinterests.market import capture
+    return capture.read(**k)
+
+
+def post_json(body):
+    from openinterests.market.hl_info import post_json as post
+    return post(body)
+
+
+def read_sizes(*, pacer, due) -> dict:
+    """THE TRADE IDEAS' SIZE DECIMALS (`capture.read(sizes=True)`, several requests), each request guarded (Codex's
+    review of 81a0d148: admitted at once by the pacer, slow answers could carry it past the unit's limit)."""
+    return _capture_read(post=guarded(lambda body: post_json(body), due), sizes=True, pacer=pacer).get("sizes") or {}
+
+
 def bounded(t0: float, *, sleep=time.sleep, clock=time.monotonic):
     """The pacer's `sleep` for the pass started at `t0`: waits only if a read still fits after it (`guard`)."""
     due = guard(t0, clock=clock)
@@ -131,7 +147,7 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
                                           stop=stop))
     from openinterests.app import columns
     rows = _rows(root)
-    judge = _ideas(root, now_ms=now_ms, pacer=pacer, rows=rows)
+    judge = _ideas(root, now_ms=now_ms, pacer=pacer, rows=rows, due=due)
     #: THE BUILDER CHECK'S TABLE (2026-11-18), whether a strategy is active or not: the Check filters it
     table = _table(root, sorted(latest["ctx"]), rows=rows)
 
@@ -205,13 +221,12 @@ def _table(root, coins, *, rows):
     return hook
 
 
-def _ideas(root, *, now_ms: int, pacer, rows=None):
+def _ideas(root, *, now_ms: int, pacer, rows=None, due=lambda *a: None):
     """THE TRADE IDEAS' JUDGE (Trade Ideas mandate §4.3), or None when no simple strategy is active: the starting
     strategies installed and switched on once; each market valued then judged by every active simple strategy. A
     failure here is logged and never stops the facts pass."""
     import datetime as dt
     from openinterests.ideas import trade_ideas as ideas
-    from openinterests.market import capture
     try:
         now_iso = dt.datetime.fromtimestamp(now_ms / 1000, dt.timezone.utc).isoformat(timespec="milliseconds")
         ideas.install(root, now_iso=now_iso.replace("+00:00", "Z"))
@@ -237,7 +252,7 @@ def _ideas(root, *, now_ms: int, pacer, rows=None):
         #: THE MARKETS' SIZE DECIMALS, read once a pass and only when a plan needs them (the price grid)
         if "sizes" not in seen:
             try:
-                seen["sizes"] = capture.read(sizes=True, pacer=pacer).get("sizes") or {}
+                seen["sizes"] = read_sizes(pacer=pacer, due=due)
             except Exception:                           # noqa: BLE001 — unread: no plan, never a guessed grid
                 logging.exception("trade ideas: size decimals not read")
                 seen["sizes"] = {}
