@@ -1882,6 +1882,11 @@ class Trading:
                     return 200, {"wait": 1000}, []
                 self._pressing.add(account)
             try:
+                if own.sequence() is not None or own.lone(now):
+                    #: READ AGAIN ONCE THE ACCOUNT IS HELD (Codex adversarial review of a60381d7: a retry that read « no
+                    #: sequence » before, the other request having begun the gesture meanwhile, reused and gave back its
+                    #: reservation): begun since, told to wait a second — nothing claimed, nothing read
+                    return 200, {"wait": 1000}, []
                 if patient:
                     with self._lock:
                         earlier, self._waiting[account] = self._waiting.get(account), self._press_rid(account, gid)
@@ -1895,7 +1900,8 @@ class Trading:
                         seq, why = self._begin(account, coin, gesture, quote, own, now, gid, rid)
                 finally:
                     self._tl.press = None
-                    if rid and (seq or {}).get("rsv") != rid:
+                    #: NEVER ONE THE ACCOUNT'S SEQUENCE STILL NAMES
+                    if rid and (seq or {}).get("rsv") != rid and (own.sequence() or {}).get("rsv") != rid:
                         self.budget.release(rid)
             finally:
                 with self._lock:
