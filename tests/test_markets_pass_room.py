@@ -285,3 +285,26 @@ def test_an_interruption_in_the_trade_ideas_callback_still_publishes_the_pass(tm
                  spot_rows=_spot, perps_rows=_perps, on_valued=on_valued)
     assert calls == ["A", "B"] and set(doc["markets"]) == {"A", "B"}
     assert mf.load(tmp_path)["markets"].keys() == {"A", "B"} and doc["complete"] is False
+
+
+def test_the_trade_ideas_size_decimals_read_guarded_request_by_request(monkeypatch):
+    """Codex's review of 81a0d148 (P2): the trade ideas' size decimals (`capture.read(sizes=True)`, several requests)
+    read with the pass's pacer only: admitted at once, slow answers could carry it past the unit's limit. Each of its
+    requests is guarded (`read_sizes`, its `post`), its interruption never absorbed."""
+    script = _script("markets_facts")
+    clock = {"t": 0.0}
+    seen = {}
+
+    def read(*, post, sizes, pacer):
+        seen["sizes"] = sizes
+        for _ in range(5):
+            clock["t"] += 19.9
+            post({"type": "metaAndAssetCtxs"})
+        return {"sizes": {"BTC": 5}}
+    monkeypatch.setattr(script, "_capture_read", read)
+    monkeypatch.setattr(script, "post_json", lambda body: [])
+    due = script.guard(0.0, clock=lambda: clock["t"])
+    clock["t"] = script.LAST_S - 60
+    with pytest.raises(mf.Interrupted):
+        script.read_sizes(pacer=None, due=due)
+    assert seen["sizes"] is True and clock["t"] <= script.LAST_S
