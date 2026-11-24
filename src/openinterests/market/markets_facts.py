@@ -648,19 +648,20 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
         try:
             r, perps = reading(root, coin, now_ms=t, read=read, daily_read=daily_read, spot_rows=spot_rows,
                                perps_rows=perps_rows, renew=renew)
+            got, why = facts_of(r, perps)
+            for src, want in (sources or {}).items():
+                try:
+                    o = readers[src](coin, t, set(want))
+                except ms.Unread as exc:
+                    o = {"values": {}, "unknown": {f"{m}|*": str(exc) for m in want}}
+                if o["values"]:
+                    got.setdefault("src", {})[src] = o["values"]
+                why.update({f"{src}:{k}": v for k, v in o["unknown"].items()})
         except Interrupted:
-            #: THE DEADLINE CAME WHILE THE ENGINE READ: this market keeps what was published, the pass ends
+            #: THE DEADLINE CAME WHILE THE ENGINE READ, OR ITS LAST READ'S TIME (any source's): this market keeps what
+            #: was published, the pass ends
             break
         state["renewals"] += renew
-        got, why = facts_of(r, perps)
-        for src, want in (sources or {}).items():
-            try:
-                o = readers[src](coin, t, set(want))
-            except ms.Unread as exc:
-                o = {"values": {}, "unknown": {f"{m}|*": str(exc) for m in want}}
-            if o["values"]:
-                got.setdefault("src", {})[src] = o["values"]
-            why.update({f"{src}:{k}": v for k, v in o["unknown"].items()})
         markets.pop(coin, None)
         unknown.pop(coin, None)
         if got:

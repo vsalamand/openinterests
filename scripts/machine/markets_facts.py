@@ -36,20 +36,40 @@ CEILING = 600
 #: behind a capture (four whole reads, 124, at 200 a minute: 37 s, behind a capture's 66 s) — 120 s
 CLOSING_S = 120
 DEADLINE_S = 3540 - CLOSING_S
-#: ITS WAITS END AT ITS LAST MINUTE, WHATEVER THE CEILING (Codex's review of 8cf3dd91: a signed asset page open on
-#: Testnet lowers the background to 61 a minute, a capture then lasting 240 to 295 s — a last market could wait past the
-#: unit's limit, killed before its last publication): a wait that would end past it raises `Interrupted`
-LAST_MINUTE_S = 60
+#: EVERY OUTBOUND READ ENDS BY LAST_S, WHATEVER THE CEILING (Codex's reviews of 8cf3dd91 and 1994b139: a signed asset
+#: page open on Testnet lowers the background to 61 a minute, a capture then lasting 240 to 295 s; a renewed market
+#: admitted at the last minute reads four times up to 20 s): a read starts only if its longest (READ_S: Hyperliquid's
+#: 20 s timeout; Binance's 10) ends by LAST_S, a wait only if a read still fits after it — else `Interrupted`: the market
+#: being valued keeps what was published, the pass publishes and writes (17 s measured) before the unit's limit
+READ_S = 20
+LAST_S = 3540 - 30
+
+
+def guard(t0: float, *, clock=time.monotonic):
+    """`due(seconds)`: raises `Interrupted` when `seconds` more from now would end past LAST_S (the pass started at
+    `t0`)."""
+    from openinterests.market import markets_facts as mf
+
+    def due(seconds: float = READ_S) -> None:
+        if clock() - t0 + seconds > LAST_S:
+            raise mf.Interrupted("past the pass's last read")
+    return due
+
+
+def guarded(fn, due):
+    """`fn`, an outbound read, started only when it ends by LAST_S (`guard`)."""
+    def call(*a, **k):
+        due()
+        return fn(*a, **k)
+    return call
 
 
 def bounded(t0: float, *, sleep=time.sleep, clock=time.monotonic):
-    """The pacer's `sleep` for the pass started at `t0`: waits, unless the wait would end past DEADLINE_S +
-    LAST_MINUTE_S — then `Interrupted`: the market being valued keeps what was published, the pass writes and ends."""
-    from openinterests.market import markets_facts as mf
+    """The pacer's `sleep` for the pass started at `t0`: waits only if a read still fits after it (`guard`)."""
+    due = guard(t0, clock=clock)
 
     def wait(seconds: float) -> None:
-        if clock() - t0 + seconds > DEADLINE_S + LAST_MINUTE_S:
-            raise mf.Interrupted("its wait past the pass's last minute")
+        due(seconds + READ_S)
         sleep(seconds)
     return wait
 
@@ -89,7 +109,8 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     #: THE 1H TAILS IN SHADOW (framing 68, step A, first slice): each 1h read compared with the WebSocket collector's
     #: tails when it runs, REST answering as before (`candle_tails`; its switch off)
     from openinterests.market import candle_tails
-    rest = lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer)               # noqa: E731
+    due = guard(t0)
+    rest = guarded(lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer), due)
     #: THE 4H, 12H AND DAILY TAILS COMPOSED FROM THE 1H READ BY REST (framing 68, step α), REST read by read their
     #: fallback — its reads still yield to the engine and are still shadowed
     read = mf.composing(root, mf.yielding(candle_tails.shadowed(root, rest),
@@ -115,7 +136,11 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
                      #: THE NIGHT'S MEASURE (Portfolio mandate revision 3, §1.6): when every market held the day just
                      #: closed
                      on_daily=lambda n: n and logging.info("daily close first: %d markets read", n),
-                     on_valued=on_valued)
+                     on_valued=on_valued,
+                     #: EVERY OUTBOUND READ BY LAST_S: Binance's spot and USDⓈ-M, the other sources too
+                     spot_rows=guarded(lambda *a, **k: mf.binance.spot_rows(*a, **k), due),
+                     perps_rows=guarded(lambda *a, **k: mf.usdm_rows(*a, **k), due),
+                     readers={k: guarded(v, due) for k, v in _readers().items()})
     finally:
         #: THE BOOK WRITTEN AT THE PASS'S END, whatever ended it: the closes judged since its last write (`ideas.PENDING`)
         if judge is not None:
@@ -131,6 +156,11 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     code, line = mf.verdict(doc, valued=len(valued), seconds=time.monotonic() - t0)
     (logging.error if code else logging.info)("%s; weight %s", line, pacer.total)
     return code
+
+
+def _readers() -> dict:
+    from openinterests.market import markets_sources as ms
+    return ms.READERS
 
 
 def _rows(root):
