@@ -69,8 +69,11 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     #: tails when it runs, REST answering as before (`candle_tails`; its switch off)
     from openinterests.market import candle_tails
     rest = lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer)               # noqa: E731
-    read = mf.yielding(candle_tails.shadowed(root, rest),
-                       busy=lambda: mf.engine_reading(root, now_s=time.time()), sleep=time.sleep, stop=stop)
+    #: THE 4H, 12H AND DAILY TAILS COMPOSED FROM THE 1H READ BY REST (framing 68, step α), REST read by read their
+    #: fallback — its reads still yield to the engine and are still shadowed
+    read = mf.composing(root, mf.yielding(candle_tails.shadowed(root, rest),
+                                          busy=lambda: mf.engine_reading(root, now_s=time.time()), sleep=time.sleep,
+                                          stop=stop))
     from openinterests.app import columns
     rows = _rows(root)
     judge = _ideas(root, now_ms=now_ms, pacer=pacer, rows=rows)
