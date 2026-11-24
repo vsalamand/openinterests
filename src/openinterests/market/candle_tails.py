@@ -226,7 +226,8 @@ def composed(held: Held, coin: str, interval: str, t: int) -> tuple:
             rows.append(_row(h, line))
         except (InvalidOperation, TypeError, ValueError):
             return None, "unknown", corrected
-    candle = cd.compose(rows, t)
+    #: THE 1H IS HYPERLIQUID'S OWN CANDLE, a flat one without a trade included; a longer one composed (`cd.compose`)
+    candle = (rows[0] if rows else None) if not longer else cd.compose(rows, t)
     if candle is None:
         return None, "none", corrected
     return candle, ("quiet" if quiet else "c" if proven else "unproven"), corrected
