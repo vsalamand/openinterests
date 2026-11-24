@@ -20,6 +20,13 @@ from openinterests.market import ws
 H = 3_600_000
 M = 60_000
 H0 = 1_795_467_600_000                                    # an hour's opening, UTC (2026-11-23 18:00)
+WALL = {"ms": 0}
+
+
+@pytest.fixture(autouse=True)
+def wall(monkeypatch):
+    """The wall clock the collector's life is judged on: what the test's helpers set (`compared`)."""
+    monkeypatch.setattr(ct, "_wall_ms", lambda: WALL["ms"])
 
 
 def candle(coin, t, o, h, l, c, v, n=1):
@@ -62,6 +69,7 @@ def compared(root, coin, start, now, rows):
     sessions = [x["s"] for x in opens if x["k"] == "open"]
     if sessions:
         ct.Store(root).status({"session": sessions[-1], "alive": True, "at": now})
+    WALL["ms"] = now
     got = ct.shadowed(root, lambda *a, **k: rows)(coin, "1h", start, now)
     assert got is rows
     lines = [json.loads(x) for x in
@@ -480,6 +488,7 @@ def test_the_switch_on_answers_a_whole_tail_from_the_collector_and_rest_otherwis
         calls.append(a)
         return tail if a[:3] == ("BTC", "1h", H0 - H) else []
     ct.Store(tmp_path).status({"session": f"s{H0 - 2 * H}", "alive": True, "at": H0 + H + 20 * M})
+    WALL["ms"] = H0 + H + 20 * M
     read = ct.shadowed(tmp_path, rest_read, serve=True)
     assert read("BTC", "1h", H0 - H, H0 + H + 20 * M) == tail and len(calls) == 1    # the first: sampled, equal
     got = read("BTC", "1h", H0 - H, H0 + H + 20 * M)

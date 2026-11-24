@@ -27,6 +27,15 @@ FOUR = 1_795_392_000_000 // DAY * DAY + 4 * H
 ALL = ("1h", "4h", "12h", "1d")
 
 
+@pytest.fixture(autouse=True)
+def wall(monkeypatch):
+    """THE WALL CLOCK THE COLLECTOR'S LIFE IS JUDGED ON (`candle_tails._wall_ms`, Codex's review of 865af75d): the pass's
+    instant here, unless a test moves it."""
+    at = {"ms": FOUR + 20 * M}
+    monkeypatch.setattr(ct, "_wall_ms", lambda: at["ms"])
+    return at
+
+
 # -- one market's hours, and what REST answers for every interval: their composition ---------------------------------
 
 def hour(coin, t):
@@ -260,7 +269,7 @@ COINS = [f"C{i:02d}" for i in range(24)]
 
 
 @pytest.mark.parametrize("at", [FOUR, FOUR // DAY * DAY], ids=["4h close", "1D close"])
-def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp_path, monkeypatch, at):
+def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp_path, monkeypatch, wall, at):
     cold = tmp_path / "cold"
     cold.mkdir()
     _pass(cold, at - H + 20 * M, serve=(), renew=0)                   # the series kept, the hour before
@@ -274,6 +283,7 @@ def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp
     #: environment, as the unit would set them, the pass's `read` taking them as it does (`shadowed`, no `serve`): none,
     #: the 1h alone (first on Testnet), all four (on Vincent's word)
     configs = {"rest": (), "1h": ("1h",), "all": ALL}
+    wall["ms"] = at + 20 * M
     for name, on in configs.items():
         for iv, var in ct.SERVE_ENV.items():
             monkeypatch.setenv(var, "on") if iv in on else monkeypatch.delenv(var, raising=False)
@@ -377,3 +387,48 @@ def test_o_h_l_c_are_compared_as_written_and_the_volume_within_its_bound(tmp_pat
     read = ct.shadowed(tmp_path, lambda *a, **k: theirs("1.00"), serve=ALL)
     assert read("BTC", "1h", t - H, FOUR + 20 * M) == theirs("1.00")            # sampled: REST's, and off
     assert (tmp_path / ct.FOLDER / "serve-off-1h.json").exists()
+
+
+def test_a_read_delayed_past_the_collector_s_life_falls_back_to_rest(tmp_path, wall):
+    """Codex's review of 865af75d: the collector's life judged on the request's cutoff, not on the read's own time — a
+    read the pass delays (its yield to the engine; `daily_close_first` with the pass's first instant) would take an
+    alive status written long ago for alive now. Judged on the wall clock: REST."""
+    held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR)
+    rest = Rest()
+    read = ct.shadowed(tmp_path, rest, serve=ALL)
+    read("BTC", "1h", FOUR - 2 * H, FOUR + 20 * M)                                    # sampled, agreed: serving on
+    wall["ms"] = FOUR + 20 * M + ct.LIVE_WITHIN_MS + 1                                 # the read comes later
+    rest.calls.clear()
+    assert read("BTC", "1h", FOUR - 2 * H, FOUR + 20 * M) == Rest()("BTC", "1h", FOUR - 2 * H, FOUR + 20 * M)
+    line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(FOUR)}.jsonl").read_text().splitlines()[-1])
+    assert len(rest.calls) == 1 and "served" not in line and line["serve"] is False
+
+
+def _replay():
+    import importlib.util
+    path = Path(__file__).resolve().parents[1] / "scripts" / "markets_ws_replay.py"
+    spec = importlib.util.spec_from_file_location("markets_ws_replay", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_replay_accepts_what_the_service_would_serve_and_nothing_more():
+    """Codex's review of 865af75d: the replay counted a served candle « equal » on o, h, l, c with a volume past
+    `VOLUME_GAP`, and passed with markets unread. Its acceptance is the service's own (`agree`); an unread market fails
+    it."""
+    replay = _replay()
+    from collections import Counter
+    start = FOUR // DAY * DAY - DAY
+    hours = [hour("BTC", t) for t in range(start, start + DAY, H)]
+    out = {"counts": {"4h": Counter()}, "volume": {"4h": {"compared": 0, "differs": 0, "max_gap": "0"}},
+           "differences": [], "unread": []}
+    held_ = ct.Held(Path("/nonexistent"))
+    replay.hold(held_, "BTC", hours, start, start + DAY)
+    theirs = [dict(compose(hours[i:i + 4])) for i in range(0, 24, 4)]
+    theirs[0]["v"] = theirs[0]["v"] * 25                                              # REST's volume far off
+    replay.compare(held_, "BTC", "4h", theirs, start, start + DAY, out)
+    assert [d["t"] for d in out["differences"]] == [start] and out["differences"][0]["served"] is True
+    assert replay.failed(out)
+    assert not replay.failed(dict(out, differences=[]))
+    assert replay.failed(dict(out, differences=[], unread=["ETH 1h"]))
