@@ -149,7 +149,9 @@ navigateur de la CI (`tests/test_devbox_campagne.py` le vérifie), Playwright
 
 ```
 # la suite, comme la CI
-$S campagne suite --oi -- 'PYTHONPATH=src /home/oi/venv-campagne/bin/python -m pytest tests -q -rs -m "not sdk_contract"'
+# (par `uv run`, qui installe aussi les dépendances de pyproject.toml — la
+# suite en importe, l'interprète de campagne non : revue Codex de 5df65afe)
+$S campagne suite --oi -- 'UV_PYTHON_INSTALL_DIR=/opt/uv-python uv run --python 3.12 --with pytest --with pyyaml --with playwright==1.62.0 --with pillow python -m pytest tests -q -rs -m "not sdk_contract"'
 # la campagne de mutations — Python 3.12 sans le SDK, avec Playwright,
 # PYTHONPATH relatif ; l'interpréteur a un chemin fixe, donc la même
 # commande REPREND une campagne interrompue. Rapatrier ensuite
