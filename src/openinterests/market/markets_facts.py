@@ -146,6 +146,57 @@ def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = Tru
     return rows[-keep(interval):]
 
 
+# -- the longer tails composed from the hours kept (framing 68, step α) ----------------------------------------------
+
+#: THE INTERVALS COMPOSED FROM THE 1H SERIES KEPT, their candles so many hours; a tail at most so many candles (the
+#: pass's tails; the Daily cache's three days) — more is a history, REST's
+COMPOSED = {"4h": 4, "12h": 12, "1d": 24}
+TAIL_CANDLES = 4
+
+
+def composing(root, read):
+    """THE PASS'S `read`, ITS 4H, 12H AND DAILY TAILS COMPOSED FROM ITS OWN 1H SERIES, READ BY REST (the coordinator's
+    decision of 2026-11-24: the market data leaves the trading minute): the 1h kept brought up to its last closed hour
+    (`kept`, the read the pass makes anyway, only earlier for the Daily's first reads), then each closed candle of the
+    span answered as the cache keeps it when it does (its overlap meets itself: never a re-read for a volume written
+    otherwise; a REST correction of it seen at the weekly renewal), else composed from its hours (`candles.compose`).
+    REST reads, exactly as before, a history (more than `TAIL_CANDLES`), a span with nothing closed, an hour missing
+    from the series (a market listed inside the interval: never a candle composed short), an interval without a trade,
+    a 1h series that cannot be read. No WebSocket in the path, no switch."""
+    from . import daily_cache
+
+    def kept_rows(coin, interval):
+        if interval == "1d":
+            doc = daily_cache._load(root, coin)
+        else:
+            doc = _load(root, coin, interval)
+        return {r["t"]: r for r in (doc or {}).get("rows") or ()}
+
+    def wrapped(coin, interval, start, now, **k):
+        if interval not in COMPOSED:
+            return read(coin, interval, start, now, **k)
+        step = cd.INTERVAL_MS[interval]
+        first, last = start // step * step, (now - step) // step * step
+        if not 1 <= (last - first) // step + 1 <= TAIL_CANDLES:
+            return read(coin, interval, start, now, **k)
+        try:
+            hours = {r["t"]: r for r in kept(root, coin, "1h", now_ms=now, read=read, renew=False)}
+        except cd.Unavailable:
+            return read(coin, interval, start, now, **k)
+        mine, out = kept_rows(coin, interval), []
+        for t in range(first, last + 1, step):
+            if t in mine:
+                out.append(mine[t])
+                continue
+            them = [hours.get(h) for h in range(t, t + step, H)]
+            candle = None if None in them else cd.compose(them, t)
+            if candle is None:
+                return read(coin, interval, start, now, **k)
+            out.append(candle)
+        return out
+    return wrapped
+
+
 # -- one market's facts --------------------------------------------------------------------------------------------
 
 def _perps_usd(rows: dict, interval: str, n: int, end_ms: int) -> "D | None":

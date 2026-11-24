@@ -194,7 +194,7 @@ def test_the_facts_pass_writes_the_table_without_an_active_strategy_and_when_it_
         on_valued("X", r, {}, AT)
         raise RuntimeError("the pass broke")
     mf = types.SimpleNamespace(yielding=lambda f, **k: f, engine_reading=lambda *a, **k: False, run=run,
-                               asked=lambda cols: {})
+                               asked=lambda cols: {}, composing=lambda root, f: f)
     cd = types.SimpleNamespace(pacer_for=lambda *a, **k: types.SimpleNamespace(total=0), PASS_SHARE=300)
     capture = types.SimpleNamespace(latest=lambda root, now_ms: {"ctx": {"X": []}})
     daily = types.SimpleNamespace(reader=lambda root, read: read)
