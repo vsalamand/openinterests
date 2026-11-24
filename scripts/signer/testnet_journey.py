@@ -118,6 +118,9 @@ DRY = os.environ.get("OI_JOURNEY_DRY") == "1"
 #: capture complète sur le serveur avec une page de trading connectée ouverte »): the page left open, untouched — no
 #: click, nothing sent beyond what the page itself asks —, its requests counted by path; 0, none (today's journey)
 STAY_S = int(os.environ.get("OI_JOURNEY_STAY_S") or 0)
+#: THE MARKET BUY BEGUN THIS LONG AFTER THE LIMIT ALONE'S PRESS (Vincent, 2026-11-24): its figure comparable with a
+#: quiet minute's (6.58 s on a0abf558)
+LIMIT_ALONE_GAP_S = int(os.environ.get("OI_JOURNEY_LIMIT_GAP_S") or 65)
 
 
 def say(*words):
@@ -444,6 +447,11 @@ class Journey:
     # -- the page ------------------------------------------------------------------------------------------------------
     def open(self):
         self.page = self.ctx.new_page()
+        #: THE PAGE'S OWN TIMING LINES (`oi-timing`: each step's prepare, signature, relay; then the view), kept with the
+        #: instant they were said — each gesture's split (`press`)
+        if not hasattr(self, "console"):
+            self.console = []
+        self.page.on("console", lambda m: self.console.append((time.time(), m.text)) if "oi-timing" in m.text else None)
         self.page.goto(self.origin + f"/asset/{COIN.lower()}/")
         return self.page
 
@@ -560,8 +568,10 @@ class Journey:
             raise Stop("trading is not enabled in this profile: press « Enable trading » once on the AVAX page in "
                        "this profile's Chrome and approve it in the wallet, then run again — nothing sent")
         mark = p.evaluate("window.__oj.toasts.length")
+        lines = len(getattr(self, "console", ()))
         clicks()
         pressed = p.evaluate("window.__oj.pressed")
+        origin_ms = p.evaluate("performance.timeOrigin")
         t0 = time.monotonic()
         try:
             end = p.wait_for_function(
@@ -582,7 +592,15 @@ class Journey:
             got["first_toasts"] = toasts
             return got
         said = next((t for t in toasts if not t["wait"]), None)
-        return {"expected": expected, "message": said["title"] if said else None,
+
+        def utc(ms):
+            return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        p.wait_for_timeout(100)                                 # the page's last timing line, said before its toast
+        #: THE SPLIT (Fable, 2026-11-24): the page's own timing lines of this gesture, and its press and message instants
+        #: in UTC to the millisecond — the server's journal gives the rest (its queue, its reservation)
+        split = {"pressed_utc": utc(origin_ms + pressed), "said_utc": utc(origin_ms + said["at"]) if said else None,
+                 "timing_lines": [t for _at, t in getattr(self, "console", [])[lines:]]}
+        return {**split, "expected": expected, "message": said["title"] if said else None,
                 "message_text": said["text"] if said else None, "failure_toast": bool(said and said["no"]),
                 "press_to_message_s": round((said["at"] - pressed) / 1000, 2) if said else None,
                 "wall_s": round(time.monotonic() - t0, 2), "toasts": [t["text"] for t in toasts]}
@@ -639,6 +657,20 @@ class Journey:
                             "b.dataset.go === 'place' && !b.disabled && document.querySelector('#oiprep')"
                             ".getAttribute('aria-busy') !== 'true'; }", timeout=20000)
         return self.shown()
+
+    def aimed(self, kind: str, stop: D, target: D, px: D, aim: D, entry: "D | None" = None) -> tuple:
+        """`(the ticket, its risk)`: THE RISK THAT GIVES ABOUT `aim` $ OF NOTIONAL (Vincent's journey of 2026-11-24 18:32,
+        a0abf558: aimed at 15 $ from the stop's distance alone, the ticket sized 12.72 $ then 11.98 $ — the app's size
+        counts the fees and the market order's bound, and the risk is in cents —, gesture 6 stopped under its 12 $):
+        the ticket filled once, its size read, the risk scaled to `aim` once and the ticket filled again when the first
+        is more than 5 % off. The GO's bounds checked after, as ever (`bounded`)."""
+        risk = cents(aim * (px - stop) / px)
+        st = self.ticket(kind, stop, target, risk, entry=entry)
+        qty = qty_of(st.get("size_row"))
+        if qty and abs(qty * px - aim) > aim * D("0.05"):
+            risk = cents(risk * aim / (qty * px))
+            st = self.ticket(kind, stop, target, risk, entry=entry)
+        return st, risk
 
     def bounded(self, st: dict, px: D, mid: D, prices: dict, low=AIM[0], high=AIM[1]) -> D:
         """THE GO, CHECKED ON THE TICKET BEFORE ITS PRESS: its size × its price within [low, high], every price within
@@ -796,9 +828,7 @@ class Journey:
     def market_buy(self, n="1", name="market buy", low=AIM[0], high=AIM[1]):
         szd, mid = self.decimals(), self.mid()
         stop, target = tick(mid * D("0.98"), szd), tick(mid * D("1.025"), szd)
-        aim = (low + high) / 2
-        risk = cents(aim * (mid - stop) / mid)
-        st = self.ticket("market", stop, target, risk)
+        st, risk = self.aimed("market", stop, target, mid, (low + high) / 2)
         notional = self.bounded(st, mid, mid, {"stop": stop, "target": target}, low, high)
         self.log(f"{n} {name}: {st['size_row']} (≈ {notional:.2f} $), stop {stop}, target {target}, risk ${risk}")
 
@@ -881,6 +911,40 @@ class Journey:
         return self.record(n, name, got, self.agree(lambda page, hl: [] if not hl["position"] and not hl["orders"]
                                                      else ["Hyperliquid not flat on " + COIN]))
 
+    def limit_alone(self):
+        """« LIMIT ALONE » ON A QUIET MINUTE (Vincent, 2026-11-24): the same limit as 5a — ≈ 1 % under the mid, aimed at
+        15 $ (`aimed`) —, press → « Order placed », confirmed resting at Hyperliquid; then « cancel alone », under the 5 s
+        of the exits; the account flat after it. The market buy waits until LIMIT_ALONE_GAP_S after this press, so that
+        its own figure stays comparable."""
+        szd, mid = self.decimals(), self.mid()
+        e1 = tick(mid * D("0.99"), szd)
+        stop, target = tick(mid * D("0.975"), szd), tick(mid * D("1.02"), szd)
+        st, risk = self.aimed("limit", stop, target, e1, sum(AIM) / 2, entry=e1)
+        notional = self.bounded(st, e1, mid, {"entry": e1, "stop": stop, "target": target})
+        self.log(f"L limit alone: {st['size_row']} at {e1} (≈ {notional:.2f} $)")
+        started = time.monotonic()
+
+        def place():
+            self.page.click("#oiprep[data-signed] .go")
+        got = self.press(place, "Order placed", retry=lambda: (self.bounded(self.shown(), e1, self.mid(), {}), place()))
+        self.settle()
+        self.record("L", "limit alone", got, self.agree(
+            lambda page, hl: [] if any(o["kind"] == "limit" and o["px"] == e1 for o in hl["orders"]) and not hl["position"]
+            else [f"Hyperliquid's limit is not resting at {e1} alone"]), mid=mid, entry=e1, stop=stop, target=target,
+            risk=risk, ticket_size=st["size_row"], ticket_notional=round(notional, 2))
+        if self.shown().get("order"):
+            got = self.press(lambda: self.page.click('#oiprep [data-go="cancel-order"]'), "Cancelled")
+            self.settle()
+            self.record("LC", "cancel alone", got, self.agree(
+                lambda page, hl: [] if not hl["position"] and not hl["orders"] else ["Hyperliquid not flat on " + COIN]))
+        else:
+            self.record("LC", "cancel alone", skipped="no order on the book (see L)")
+        left = LIMIT_ALONE_GAP_S - (time.monotonic() - started)
+        if left > 0:
+            self.log(f"L: the market buy waits {left:.0f} s more, {LIMIT_ALONE_GAP_S} s after the limit alone's press")
+            time.sleep(left)
+        self.waited_s = round(max(left, 0), 1)
+
     def limit_modify_cancel(self):
         szd, mid = self.decimals(), self.mid()
         e1, e2 = tick(mid * D("0.99"), szd), tick(mid * D("0.988"), szd)
@@ -944,8 +1008,7 @@ class Journey:
         shows against Hyperliquid; then whatever is held closed by the page."""
         szd, mid = self.decimals(), self.mid()
         stop, target = tick(mid * D("0.98"), szd), tick(mid * D("1.025"), szd)
-        risk = cents(D(15) * (mid - stop) / mid)
-        st = self.ticket("market", stop, target, risk)
+        st, risk = self.aimed("market", stop, target, mid, sum(AIM) / 2)
         notional = self.bounded(st, mid, mid, {"stop": stop, "target": target})
         self.log(f"6 market buy, tab closed: {st['size_row']} (≈ {notional:.2f} $)")
         mark = self.page.evaluate("window.__oj.toasts.length")
@@ -998,7 +1061,7 @@ class Journey:
         return {"seconds": seconds, "from": start, "to": end, "from_s": t0, "to_s": t1, "requests": seen}
 
     # -- the whole -----------------------------------------------------------------------------------------------------
-    def run(self, headed: bool, gestures=(0, 1, 2, 3, 4, 5, 6), low=AIM[0], high=AIM[1]) -> dict:
+    def run(self, headed: bool, gestures=(0, 7, 1, 2, 3, 4, 5, 6), low=AIM[0], high=AIM[1]) -> dict:
         started, final, stopped = _utc(), None, None
         if STAY_S > 0:
             self.log(f"START {started} — a stay of {STAY_S} s on the signed {COIN} page will follow the gestures")
@@ -1016,6 +1079,8 @@ class Journey:
                            f"{len(hl['all_orders'])} order(s)): nothing sent")
             if 0 in gestures:
                 self.guarded("0", "H4 noop probe", self.h4_probe)
+            if 7 in gestures:
+                self.guarded("L", "limit alone", self.limit_alone)
             if 1 in gestures:
                 self.guarded("1", "market buy", lambda: self.market_buy(low=low, high=high))
             for key, n, g in (("stop", "2a", 2), ("target", "2b", 2)):
@@ -1075,6 +1140,7 @@ class Journey:
         return plain({"journey": "testnet", "app": self.origin, "account": self.account, "coin": COIN,
                       "started": started, "ended": _utc(), "commit": _commit(), "stopped": stopped,
                       "gestures": self.results, "final": final, "guarantees": guarantees, "stay": stay,
+                      "waited_before_market_buy_s": getattr(self, "waited_s", None),
                       "verdict": "PASS" if whole else "PARTIAL" if ok else "FAIL",
                       "bounds": {"cap_usd": CAP_USD, "min_usd": MIN_USD, "band": BAND, "aim": list(AIM),
                                  "exit_s": EXIT_S}})
@@ -1106,6 +1172,9 @@ def write_report(report: dict, where: Path, stem: str = "journey") -> "tuple[Pat
         lines.append(f"{g['n']:>3} {g['gesture']:<34} {g['verdict']:<7} {g.get('message') or g.get('skipped') or ''!s:<28}"
                      f" {timing}{five}")
         lines += [f"      ✗ {p}" for p in g.get("problems") or ()]
+        if g.get("pressed_utc"):
+            lines.append(f"      pressed {g['pressed_utc']} · said {g.get('said_utc')}")
+            lines += [f"      {t}" for t in g.get("timing_lines") or ()]
         lines += [f"      {a['case']}: nonce {a['nonce']} expiresAfter {a['expiresAfter']} sent {a['sent_at_ms']} → "
                   f"HTTP {a.get('http')} {a.get('body') or ('base64 ' + a['body_base64'] if a.get('body_base64') else '')}"
                   f"{' · ' + a['error'] if a.get('error') else ''}"
@@ -1114,6 +1183,9 @@ def write_report(report: dict, where: Path, stem: str = "journey") -> "tuple[Pat
     for g in report.get("guarantees") or ():
         mark = {"proven": "✓ proven  ", "failed": "✗ FAILED  ", "unproven": "· unproven"}[g["status"]]
         lines.append(f"  {mark} {g['guarantee']}" + (f" — {g['why']}" if g.get("why") else ""))
+    if report.get("waited_before_market_buy_s") is not None:
+        lines.append(f"the market buy waited {report['waited_before_market_buy_s']} s, {LIMIT_ALONE_GAP_S} s after the "
+                     f"limit alone's press")
     if report.get("stay"):
         s = report["stay"]
         lines.append(f"stayed {s['seconds']} s on the signed asset page, from {s['from']} to {s['to']} · the page asked "
@@ -1200,6 +1272,8 @@ def _dry_context(pw, s):
     ours = "|".join(re.escape(o) for o in (s.origin, s.signer))
     c.route(re.compile(rf"^(?!(?:{ours})/).*"), lambda r: r.abort())
     c.route(INFO, lambda r: _hl(s, r))
+    from tests.test_orders_enable_journey import WS, stream
+    c.route_web_socket(WS, stream(s))                     # its stream's posts too (lever W)
     c.expose_function("oiFakeSign", lambda text, addr: s.table.sign(text, addr))
     c.expose_function("oiFakeSignTyped", s.sign_typed)
     c.add_init_script(FAKE_WALLET_JS)
