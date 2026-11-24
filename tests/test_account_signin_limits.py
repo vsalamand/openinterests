@@ -254,7 +254,7 @@ def test_the_client_is_the_peer_or_the_local_proxy_s_last_forwarded_address(peer
     ("203.0.113.5", (), False), ("not-an-address", (), False),
 ])
 def test_this_machine_s_own_request_is_a_loopback_peer_without_a_forwarded_address(peer, forwarded, mine):
-    assert L.from_machine(peer, _headers(*forwarded)) is mine
+    assert W.from_machine(peer, _headers(*forwarded)) is mine
 
 
 def test_a_forwarded_address_from_a_peer_that_is_not_the_local_proxy_never_escapes_the_limit(tmp_path, monkeypatch):
@@ -299,7 +299,7 @@ def test_the_dashboard_passes_on_the_client_the_service_would_name(peer, forward
     relayed = _headers(*([passed] if passed else []))
     assert L.client_of("127.0.0.1", relayed) == L.client_of(peer, _headers(*forwarded))
     #: AND THIS MACHINE'S OWN REQUEST STAYS ITS OWN: nothing passed on for it, something for anyone else
-    assert L.from_machine("127.0.0.1", relayed) == L.from_machine(peer, _headers(*forwarded))
+    assert W.from_machine("127.0.0.1", relayed) == W.from_machine(peer, _headers(*forwarded))
 
 
 # -- memory ------------------------------------------------------------------------------------------------------------

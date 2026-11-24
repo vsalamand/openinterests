@@ -4664,8 +4664,8 @@ def _page_gzip(entry: list) -> bytes:
 
 def from_machine(peer, headers) -> bool:
     """A REQUEST FROM THIS MACHINE ITSELF — the SSH tunnel, a check run on it: a loopback peer and no X-Forwarded-For at
-    all (Caddy always sets one, the dashboard passes it on). The same rule, the same name, as
-    `openinterests.account.limits.from_machine` on the sign-in limits' branch: the second of the two to merge keeps one."""
+    all (Caddy always sets one, the dashboard passes it on: `scripts/machine/dashboard_server.py`, `_client`) — the one
+    rule; the client a limit counts is `openinterests.account.limits.client_of`'s."""
     try:
         ip = ipaddress.ip_address(str(peer).split("%", 1)[0])
     except ValueError:

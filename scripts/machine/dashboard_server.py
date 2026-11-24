@@ -101,7 +101,7 @@ def _client(handler) -> "str | None":
     machine), the last X-Forwarded-For entry, the address Caddy saw. A header alone is never believed. Without it,
     the desk would see this server's loopback address for every user: one client, everyone refused at the first flood.
     NONE — nothing passed on — for a request of this machine itself (a loopback peer, no X-Forwarded-For: the SSH
-    tunnel, a check): the desk then sees the same (`limits.from_machine`), whom the profiler answers."""
+    tunnel, a check): the desk then sees the same (`web_decide.from_machine`), whom the profiler answers."""
     peer = _ip(handler.client_address[0])
     if peer is None:
         return str(handler.client_address[0])
