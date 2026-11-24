@@ -498,3 +498,22 @@ def test_overlapping_first_uses_of_one_session_write_the_store_once(tmp_path):
     for r in readers + [w]:
         r.join(10)
     assert got == [A] * 16 and len(saves) == 1
+
+
+@pytest.mark.parametrize("close", (False, True), ids=("sign out", "disable trading"))
+def test_a_flood_never_keeps_a_user_from_ending_its_own_session(served, close):
+    """Codex adversarial review of 568ae5a4: the POSTs' limit also held the sign-out — a client flooding from a user's
+    address kept that user's session from being paused or closed. A sign-out that names a session still there is
+    never limited; one that names none still counts."""
+    s = served()
+    _, mine, _ = _sign_in(s, B, X)
+    _, paused, _ = _sign_in(s, A, X)
+    assert _post(s.port, AR.SIGNOUT_PATH, {"address": A}, client=X, cookie=paused)[0] == 204
+    assert _flood(s.port, X)[1] is not None                        # X's address has no allowance left
+    assert _post(s.port, AR.SIGNOUT_PATH, {"address": A}, client=X)[0] == 429
+    assert _post(s.port, AR.SIGNOUT_PATH, {"address": B, "close": close}, client=X, cookie=mine)[0] == 204
+    assert _me(s.port, mine) is None and s.store.resume(mine.split("=", 1)[1], B, chain_id=42161) == (
+        None if close else B)
+    #: A PAUSED SESSION CLOSED (« Disable trading » after a pause) too
+    assert _post(s.port, AR.SIGNOUT_PATH, {"address": A, "close": True}, client=X, cookie=paused)[0] == 204
+    assert s.store.resume(paused.split("=", 1)[1], A, chain_id=42161) is None
