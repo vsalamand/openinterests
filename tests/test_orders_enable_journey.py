@@ -95,6 +95,39 @@ def _hl(stack, route):
     route.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps(got, default=str))
 
 
+#: THE PAGE'S STREAM AT HYPERLIQUID (lever W: a gesture's after-reads posted on it): its subscriptions passed on to the
+#: real stream as before; its `post`s answered by the same double — refused « 429 » or never answered when the test sets
+#: `stack.ws_refuse` ("429", "abort"), as its `info` route is
+WS = re.compile(r"^wss://api\.hyperliquid(-testnet)?\.xyz/ws$")
+
+
+def stream(stack):
+    def handle(ws):
+        server = ws.connect_to_server()
+
+        def on(m):
+            try:
+                d = json.loads(m)
+            except (TypeError, ValueError):
+                d = None
+            if not isinstance(d, dict) or d.get("method") != "post":
+                return server.send(m)
+            body, refuse = d["request"]["payload"], getattr(stack, "ws_refuse", None)
+            if refuse == "abort":
+                return
+            if refuse == "429":
+                resp = {"type": "error", "payload": "429 Too Many Requests"}
+            else:
+                stack.browser_reads.append(body)
+                try:
+                    resp = {"type": "info", "payload": {"type": body.get("type"), "data": type(stack.hl).info(stack.hl, body)}}
+                except OSError:
+                    return
+            ws.send(json.dumps({"channel": "post", "data": {"id": d["id"], "response": resp}}, default=str))
+        ws.on_message(on)
+    return handle
+
+
 def _open(browser, stack, width):
     c = browser.new_context(viewport={"width": width, "height": 900})
     c.add_init_script("if (!localStorage.getItem('fw')) localStorage.setItem('fw', %s);"
@@ -102,6 +135,7 @@ def _open(browser, stack, width):
     ours = "|".join(re.escape(o) for o in (stack.origin, stack.signer))
     c.route(re.compile(rf"^(?!(?:{ours})/).*"), lambda r: r.abort())
     c.route(INFO, lambda r: _hl(stack, r))
+    c.route_web_socket(WS, stream(stack))
     c.expose_function("oiFakeSign", lambda text, addr: stack.table.sign(text, addr))
     c.expose_function("oiFakeSignTyped", stack.sign_typed)
     c.add_init_script(FAKE_WALLET_JS)

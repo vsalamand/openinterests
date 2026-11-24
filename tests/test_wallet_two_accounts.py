@@ -88,8 +88,9 @@ def _context(browser, scene, accounts, width=1280):
                       % json.dumps(json.dumps({"accounts": accounts})))
     c.route(re.compile(rf"^(?!{re.escape(scene.origin)}).*"), lambda r: r.abort())
     #: A SIGNED ACCOUNT'S VIEW READ BY ITS BROWSER (trading plan, lot L5): Hyperliquid's double answers it
-    from tests.test_orders_enable_journey import INFO, _hl
+    from tests.test_orders_enable_journey import INFO, WS, _hl, stream
     c.route(INFO, lambda r: _hl(scene, r))
+    c.route_web_socket(WS, stream(scene))
     c.expose_function("oiFakeSign", lambda text, addr: scene.table.sign(text, addr))
     c.add_init_script(FAKE_WALLET_JS)
     return c
