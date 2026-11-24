@@ -75,6 +75,10 @@ def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+class Full(Exception):
+    """The client that asks has opened its most sessions still live (`SessionStore.open`, `limits.SESSIONS`)."""
+
+
 class StoreUnreadable(Exception):
     """The session store exists and cannot be read: nothing may be written over it."""
 
@@ -137,16 +141,20 @@ class SessionStore:
     def _live(self, doc: dict, now: float) -> dict:
         return {h: s for h, s in doc.items() if isinstance(s, dict) and _end(s) > now}
 
-    def open(self, address, *, chain_id: int) -> str:
+    def open(self, address, *, chain_id: int, client: "str | None" = None, most: "int | None" = None) -> str:
         """A new session for `address` (already proved by a signature), its token returned once and never kept.
-        Expired sessions are pruned on the way."""
+        Expired sessions are pruned on the way. `client`, the tag of the client that asks (`limits.tag`), kept in the
+        record; `most`, its ceiling: Full when that many sessions it opened are still there (paused ones too: they
+        hold their place) — counted and written under the one lock, so two never pass it together."""
         address = address_of(address)
         token = secrets.token_urlsafe(32)
         with self._locked():
             now = int(self.clock())
             doc = self._live(self._load(), now)
+            if most is not None and sum(1 for s in doc.values() if s.get("client") == client) >= most:
+                raise Full()
             doc[digest(token)] = {"address": address, "chain_id": int(chain_id), "created": now, "seen": now,
-                                  "expires": now + SESSION_S}
+                                  "expires": now + SESSION_S, **({"client": client} if client else {})}
             self._save(doc)
         return token
 
@@ -202,12 +210,6 @@ class SessionStore:
         except StoreUnreadable:
             return None
         return got if _serves(got, self.clock()) else None
-
-    def live(self, keys) -> set:
-        """WHICH OF THESE DIGESTS NAME A SESSION NOT ENDED — paused ones too: they hold their place in the store. One read;
-        StoreUnreadable when the store cannot say (`limits.SignInLimits.opening`: never read as « none »)."""
-        doc, now = self._load(), self.clock()
-        return {k for k in keys if isinstance(doc.get(k), dict) and _end(doc[k]) > now}
 
     def chain_of(self, token) -> "int | None":
         """The chain a live session was signed on — a page compares its wallet's (plan A5, lot L3) —, or None."""

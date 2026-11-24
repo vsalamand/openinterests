@@ -215,8 +215,9 @@ def _recover(message: str, signature) -> str:
         raise Refused("signature") from None
 
 
-def sign_in(signin: SignIn, store, message, signature) -> "tuple[str, str]":
+def sign_in(signin: SignIn, store, message, signature, **opening) -> "tuple[str, str]":
     """THE ONE PATH THAT OPENS A SESSION: (token, address) for a signed challenge that passes every check, the
-    session bound to the recovered address and its chain; Refused, and nothing opened, otherwise."""
+    session bound to the recovered address and its chain; Refused, and nothing opened, otherwise. `opening`: the
+    client's ceiling (`limits.SignInLimits.ceiling`), `sessions.Full` past it."""
     address, chain_id = signin.proof(message, signature)
-    return store.open(address, chain_id=chain_id), address
+    return store.open(address, chain_id=chain_id, **opening), address

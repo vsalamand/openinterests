@@ -109,11 +109,10 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore,
             #: AT MOST `limits.SESSIONS` LIVE SESSIONS OPENED FROM ONE CLIENT — counted after the one presented is closed,
             #: so a browser signing in again always finds its own place
             try:
-                with limits.opening(client, store) as opened:
-                    token, address = siwe.sign_in(signin, store, body.get("message"), body.get("signature"))
-                    opened(token)
-            except door.Limited as busy:
-                return _busy(busy)
+                token, address = siwe.sign_in(signin, store, body.get("message"), body.get("signature"),
+                                              **limits.ceiling(client))
+            except sessions.Full:
+                return _busy(door.Limited(door.WINDOW_S))
             except siwe.Refused as refused:
                 log.info("sign-in refused: %s", refused.reason)
                 return 401, {"say": "Not signed in."}, []

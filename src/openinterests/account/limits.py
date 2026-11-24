@@ -14,8 +14,9 @@ minutes is ten sign-ins in a row from one address, then one every half-minute �
 office behind one address included. A flood held to it keeps at most 60 nonces outstanding per client (a burst of 30,
 then 30 more over a nonce's five minutes), so the cap of 10 000 (`siwe.NONCE_LIMIT`) takes some 170 distinct clients
 instead of one. A browser holds one session (a sign-in over it closes it first, `routes`); SESSIONS = 20 live sessions
-opened from one address is twenty browsers signing in from it — and since the service started only: the count is in
-memory, a restart forgets it.
+opened from one address is twenty browsers signing in from it. That count is the STORE's — each session's record keeps
+a tag of the client that opened it (`tag`), counted and written under the store's one lock (`SessionStore.open`) —:
+neither a restart nor a table forgetting a client resets it, and two sign-ins never pass it together.
 
 THE CLIENT (`client_of`): the TCP peer — or, ONLY WHEN THAT PEER IS LOOPBACK (the local proxy), the LAST entry of
 X-Forwarded-For: the address the outermost trusted proxy saw (Caddy sets it, ≥ 2.5 replacing what the client sent,
@@ -25,19 +26,18 @@ hops (Caddy → dashboard → this service) the dashboard passes Caddy's view on
 X-Forwarded-For from a loopback peer is this machine's own (`from_machine`): the tunnel, a check — never Caddy's. An IPv6 client is its /64 — a
 subscriber's prefix, whose 2^64 addresses would otherwise be as many clients.
 
-MEMORY BOUNDED: each table holds at most CLIENTS clients (the least recently seen forgotten first — forgetting a client
-only ever gives it back its allowance, never refuses anyone), a client's sessions at most SESSIONS digests: some 10 MB
-at worst."""
+MEMORY BOUNDED: the posts' table holds at most CLIENTS clients, the least recently seen forgotten first — some 1 MB.
+Forgetting a client gives it back its allowance and never refuses anyone; it takes more than CLIENTS clients asking in
+turn, each with its own allowance anyway. A client with many addresses — IPv6 /48s, a botnet — is not one client: no
+limit per client holds it (this deployment serves IPv4 only: `deploy/mainnet-env.sh` refuses an AAAA record)."""
 from __future__ import annotations
 
 import ipaddress
 import math
 import threading
 import time
+import hashlib
 from collections import OrderedDict
-from contextlib import contextmanager
-
-from . import sessions
 
 #: THE WINDOW AND THE POSTS IT ALLOWS ONE CLIENT — the burst, and the rate it comes back at (POSTS / WINDOW_S)
 WINDOW_S = 300
@@ -78,6 +78,13 @@ def forwarded(peer, headers):
     return _address(hops[-1]) or ip
 
 
+def tag(client: str) -> str:
+    """WHAT A SESSION'S RECORD KEEPS OF THE CLIENT THAT OPENED IT: a digest of its key, not the address written out —
+    personal data all the same (an IPv4's digest is found again by trying them all), kept as long as the session and
+    removed with it."""
+    return hashlib.sha256(f"oi-client|{client}".encode()).hexdigest()[:32]
+
+
 def from_machine(peer, headers) -> bool:
     """A REQUEST FROM THIS MACHINE ITSELF — the SSH tunnel, a check run on it: a loopback peer and no X-Forwarded-For at
     all. Caddy always sets one, and the dashboard passes it on (`_client`): a public request is never this machine's.
@@ -102,9 +109,8 @@ class SignInLimits:
     def __init__(self, *, clock=time.monotonic, posts: int = POSTS, window_s: float = WINDOW_S,
                  sessions: int = SESSIONS, clients: int = CLIENTS):
         self.clock, self.posts, self.rate, self.sessions, self.clients = clock, posts, posts / window_s, sessions, clients
-        #: {client: [tokens, when]} and {client: [the digests of the sessions it opened]}, least recently seen first
-        self._buckets, self._sessions = OrderedDict(), OrderedDict()
-        self._lock, self._opening = threading.Lock(), threading.Lock()
+        #: {client: [tokens, when]}, least recently seen first
+        self._buckets, self._lock = OrderedDict(), threading.Lock()
 
     def _keep(self, table: OrderedDict, client: str, value):
         """`client`'s entry, the most recent; the oldest forgotten past CLIENTS."""
@@ -113,6 +119,10 @@ class SignInLimits:
         while len(table) > self.clients:
             table.popitem(last=False)
         return table[client]
+
+    def ceiling(self, client: str) -> dict:
+        """WHAT `sessions.SessionStore.open` IS GIVEN to keep `client` under its ceiling: its tag and SESSIONS."""
+        return {"client": tag(client), "most": self.sessions}
 
     def take(self, client: str) -> None:
         """ONE SIGN-IN POST of `client`, or Limited."""
@@ -125,18 +135,3 @@ class SignInLimits:
                 raise Limited((1 - bucket[0]) / self.rate)
             bucket[0] -= 1
 
-    @contextmanager
-    def opening(self, client: str, store: sessions.SessionStore):
-        """A SESSION ABOUT TO OPEN FOR `client`: Limited at its ceiling — its sessions still live in `store` counted,
-        paused ones too —; else the body runs and calls the function given with the token it opened. One opening at a
-        time: two never pass the count together."""
-        with self._opening:
-            known = self._sessions.get(client, ())
-            live = store.live(known) if known else set()
-            mine = [d for d in known if d in live]
-            if len(mine) >= self.sessions:
-                self._keep(self._sessions, client, mine)[:] = mine
-                raise Limited(WINDOW_S)
-            opened = []
-            yield opened.append
-            self._keep(self._sessions, client, mine)[:] = mine + [sessions.digest(t) for t in opened]
