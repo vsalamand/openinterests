@@ -109,7 +109,7 @@ def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=(), clock
     store.hours(lines)
     #: THE COLLECTOR ALIVE ON THAT SESSION AT THE PASS'S INSTANT (`live_session`)
     store.status({"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {c: 1 for c in coins},
-                  "pid": os.getpid()})
+                  "pid": os.getpid(), "message_at": FOUR + 20 * M})
 
 
 # -- (a) a served tail spends nothing ---------------------------------------------------------------------------------
@@ -150,10 +150,15 @@ def test_an_hour_closed_on_a_connection_since_lost_or_a_collector_not_alive_fall
                                 {"session": "s", "alive": True, "at": FOUR + 20 * M - ct.LIVE_WITHIN_MS - 1},
                                 #: CODEX'S REVIEW OF e60817d7: THE MARKET UNSUBSCRIBED AND SUBSCRIBED AGAIN on the same
                                 #: connection — a correction during the gap missed: its hours of before, REST's
-                                {"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {"BTC": 2}})):
+                                {"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {"BTC": 2}},
+                                #: CODEX'S REVIEW OF 331734a4: A COLLECTOR HUNG (SIGSTOP), its process there, its status
+                                #: 30 s old; or still writing its status, no message for 30 s
+                                {"session": "s", "alive": True, "at": FOUR + 20 * M - 30_000},
+                                {"session": "s", "alive": True, "at": FOUR + 20 * M,
+                                 "message_at": FOUR + 20 * M - 30_000})):
         root = tmp_path / f"b{n}"
         held(root, ["BTC"], FOUR - 5 * DAY, FOUR)
-        ct.Store(root).status({"generations": {"BTC": 1}, "pid": os.getpid(), **status})
+        ct.Store(root).status({"generations": {"BTC": 1}, "pid": os.getpid(), "message_at": FOUR + 20 * M, **status})
         rest = Rest()
         assert ct.shadowed(root, rest, serve=ALL)("BTC", "1h", FOUR - 2 * H, FOUR + 20 * M) == Rest()(
             "BTC", "1h", FOUR - 2 * H, FOUR + 20 * M)
@@ -299,7 +304,7 @@ def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp
         shutil.copytree(cold, root)
         held(root, COINS, at - 5 * DAY, at)
         ct.Store(root).status({"session": "s", "alive": True, "at": at + 20 * M,
-                               "generations": {c: 1 for c in COINS}, "pid": os.getpid()})
+                               "generations": {c: 1 for c in COINS}, "pid": os.getpid(), "message_at": at + 20 * M})
         weights[name] = _pass(root, at + 20 * M, serve=None, renew=mf.RENEW_PER_PASS).weight
     #: SERVED, THE PASS WRITES WHAT IT WROTE BY REST, byte for byte (this fixture's REST is the composition itself)
     assert _tree(tmp_path / "rest") == _tree(tmp_path / "1h") == _tree(tmp_path / "all")
@@ -379,7 +384,8 @@ def test_o_h_l_c_are_compared_as_written_and_the_volume_within_its_bound(tmp_pat
             "v": "2700.60110", "n": 1, "at": t + H - 2_000, "s": "s", "g": 1, "by": "next"}
     store = ct.Store(tmp_path)
     store.hours([line, dict(line, t=t - H, T=t - 1, at=t - 2_000)])
-    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {"BTC": 1}, "pid": os.getpid()})
+    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {"BTC": 1}, "pid": os.getpid(),
+                  "message_at": FOUR + 20 * M})
 
     def theirs(o):
         return [{"t": x, "o": D(o), "h": D("2.0"), "l": D("1.0"), "c": D("2.0"), "v": D("2700.6011")}
@@ -453,3 +459,8 @@ def test_a_collector_whose_process_is_gone_is_not_alive(tmp_path):
     assert ct.live_session(tmp_path / ct.FOLDER) is None
     ct.Store(tmp_path).status({k: v for k, v in status.items() if k != "pid"})
     assert ct.live_session(tmp_path / ct.FOLDER) is None
+
+
+def test_the_collector_s_life_is_judged_within_fifteen_seconds():
+    """The framing's detection bound: a collector stalled, its process still there, is not alive after 15 s."""
+    assert ct.LIVE_WITHIN_MS == 15_000

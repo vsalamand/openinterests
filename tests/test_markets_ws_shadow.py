@@ -85,7 +85,7 @@ def alive(root, now):
             gens[y["coin"]] = y.get("g")
     if sessions:
         ct.Store(root).status({"session": sessions[-1], "alive": True, "at": now, "generations": gens,
-                               "pid": os.getpid()})
+                               "pid": os.getpid(), "message_at": now})
     WALL["ms"] = now
 
 
