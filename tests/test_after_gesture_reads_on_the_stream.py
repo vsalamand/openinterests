@@ -112,3 +112,17 @@ def test_an_ordinary_view_reads_by_fetch_only(browser):  # noqa: F811
     _ask(p, False)
     p.wait_for_function("() => window.__end")
     assert p.evaluate("() => window.__ws.posts") == [] and fetched == READS
+
+
+def test_a_read_refused_holds_the_others_no_fetch_sent_after_it(browser):  # noqa: F811
+    """Codex adversarial review of 9892fb9c: one read refused (429) on the stream, the others late — their fetch sent all
+    the same during the page's hold. The hold first: no fetch sent while it lasts."""
+    fetched = []
+    p, given = _page(browser, fetched)
+    _ask(p, True)
+    p.wait_for_function(f"() => window.__ws.posts.length === {len(READS)}")
+    first = p.evaluate("() => window.__ws.posts")[0]
+    p.evaluate("id => window.__ws.answer(id, {type: 'error', payload: '429 Too Many Requests'})", first["id"])
+    p.wait_for_function("() => window.__end")
+    p.wait_for_timeout(1500)                                                # the others past WS_MS
+    assert fetched == [] and given == [] and "error" in p.evaluate("() => window.__end")

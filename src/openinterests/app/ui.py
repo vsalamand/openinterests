@@ -1096,6 +1096,8 @@ var WS_MS=1000;
 function sock(b){var p=window.oiWsPost&&window.oiWsPost(/testnet/.test(INFO)?"test":"main",b,WS_MS);if(!p)return one(b);
   return p.then(function(a){return [b,a];},function(e){
     if(/^refused .*429/.test(String(e))){HOLD=Date.now()+10000;throw 429;}
+    //: THE HOLD FIRST (Codex adversarial review of 9892fb9c): another read refused meanwhile, no fetch sent
+    if(Date.now()<HOLD)throw 429;
     return one(b);});}
 function hl(bodies,fresh){if(Date.now()<HOLD)return Promise.reject(429);return Promise.all(bodies.map(fresh?sock:one));}
 //: THE VIEW AFTER A GESTURE ASKED FIRST WITH NOTHING GIVEN (`oiFreshView`, set at its end by `run`; Testnet journey of
