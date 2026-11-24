@@ -360,6 +360,22 @@ def test_cancel_right_after_a_change_refused_answers_at_once(s):
     assert play(s, "cancel", gid="2" * 32) == (200, {"done": True, "say": "Cancelled"})
 
 
+def test_a_change_of_a_resting_limit_without_room_waits_in_the_queue_never_busy(s):
+    """VINCENT'S TESTNET JOURNEY OF 2026-11-24 12:47:30 (38d64a11): « Modify order » on a resting limit refused at its
+    press in 2 ms, « Busy — try again in 48 s » — its placement's reservation outside the entries' queue. A change that
+    needs the entries' room takes its place in the queue as an entry does (framing 67, « Décision consolidée »): its
+    page told to wait, nothing written but its ticket, nothing read; then « Order updated »."""
+    from openinterests.orders import budget as B
+    placed(s)
+    s.budget.minute, s.budget.reserve = B.MINUTE, B.RESERVE  # Hyperliquid's real minute (this scene's is unbounded)
+    s.budget.sleep = lambda dt: setattr(s.clock_, "t", s.clock_.t + dt)  # its waits on the scene's clock
+    s.budget.count(B.MINUTE - B.RESERVE - 200)              # the journey's own reads in the minute: 600 of 800
+    status, out = call(s, RL.PREPARE_PATH, MODIFY)[:2]
+    assert status == 200 and 1000 <= out["wait"] <= B.WAIT_ASK_S * 1000, out
+    assert own(s).sequence() is None and list(s.budget.pacer._queue(s.clock_())) == [A]
+    assert play(s, "modify", key="entry", price="10.1", gid="1" * 32) == (200, {"done": True, "say": "Order updated"})
+
+
 @pytest.mark.parametrize("when", ("seen by a read-back", "before any read-back"))
 def test_a_limit_filled_then_stopped_out_during_its_cancel_is_never_placed_again(s, when):
     """CODEX ADVERSARIAL REVIEW OF 498e828a (high): the limit filled in part during the change's cancel, then its stop
