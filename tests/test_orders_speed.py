@@ -245,6 +245,34 @@ def test_each_prepare_and_each_relay_says_its_phases_in_one_line(s, caplog):
     assert x["id"] not in prep + served + relay and "0x9" not in relay.replace(A[:10], "")
 
 
+def test_a_press_s_wait_for_its_room_is_named_in_its_line_never_lent_to_the_next_phase(s, caplog):
+    """VINCENT'S TESTNET JOURNEY OF 2026-11-24 (38d64a11): « prepare entry step=protect id 8178ms | … |
+    state.dexes@7647+0 » — the 7.6 s the press waited for its room in the queue (`budget.reservation`, the head's wait
+    within the request) read as if `state.dexes` had waited. Named: `budget.reservation@…+<its wait>`, then the
+    state's read at once."""
+    import logging
+    s.desk = Desk()
+    slept = []
+
+    def sleep(dt):                                          # the scene's clock moved, 50 ms of the request's own
+        import time
+        slept.append(dt)
+        s.clock_.t += dt
+        time.sleep(0.05)
+    s.budget.sleep = sleep
+    s.budget.minute, s.budget.reserve = RL.B.MINUTE, RL.B.RESERVE  # Hyperliquid's real minute (the scene's unbounded)
+    s.budget.count(RL.B.MINUTE - RL.B.RESERVE - 250)        # room for its press within a few seconds only
+    s.clock_.t += 55
+    caplog.set_level(logging.INFO, logger=RL.__name__)
+    caplog.clear()
+    status, x = _prepare(s, "enter", quote="q1")
+    (line,) = [m for m in _timings(caplog) if " prepare " in m]
+    assert status == 200 and slept and TIMING.match(line), (x, line)
+    took = re.search(r" \| budget\.reservation@\d+\+(\d+)", line)
+    assert took and int(took.group(1)) >= 45 * len(slept), line          # its wait inside its own phase
+    assert line.index("budget.reservation@") < line.index(" | read"), line   # before anything is read
+
+
 def test_an_entry_s_relay_times_the_desk_s_checks_beside_its_reads(s, caplog):
     import logging
     s.desk = Desk()

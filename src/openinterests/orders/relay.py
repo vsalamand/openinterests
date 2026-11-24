@@ -1621,11 +1621,19 @@ class Trading:
                 self._entry_need(account, coin, 0)
             press, left = getattr(self._tl, "press", None), self.budget.held(rsv)
             entry = bool(press and press.get("entry") and seq["kind"] == "entry")
+            change = bool(press and press.get("changing"))
             #: WHAT ITS WHOLE JOURNEY COSTS, ON THE SERVER'S OWN READS: what its press drew and what is still needed
-            total = press["r0"] - left + need if entry else None
+            total = press["r0"] - left + need if entry or change else None
             try:
                 self.budget.top_up(rsv, need)
             except B.Busy:
+                if change and total <= self.budget.minute - self.budget.reserve:
+                    #: « MODIFY ORDER » SHORT AT ITS TOP-UP (Codex adversarial review of b1863bd8: « Busy » though the
+                    #: line holds it): nothing begun — its limit resting, never cancelled —, the whole of it learnt for
+                    #: its next press (`_press_room`), its page told to wait
+                    with self._lock:
+                        self._held_seen[account] = (self._ms(), total)
+                    raise B.Waiting(self.budget._room_in(total))
                 #: A PRESS SHORT OF WHAT ITS READS PRICED (Mainnet: positions on other builders' dexes; Testnet: a
                 #: builder's dex its discovery found): never refused while the line can hold it (framing 67, « Décision
                 #: consolidée », 2026-11-24)
@@ -1639,7 +1647,7 @@ class Trading:
                 #: 2026-11-23/24, Mainnet four dexes held: 60 s each time). Begun now, alive while its page asks again
                 #: (`until`, a step's life)
                 seq = dict({k: v for k, v in seq.items() if k != "rsv"}, spread=need, until=now + LIFE_MS)
-            if entry and total > press["base"]:
+            if (entry or change) and total > press["base"]:
                 with self._lock:                            # the account's next press sized on it at once
                     self._held_seen[account] = (self._ms(), total)
         return (seq, "") if own.begin(seq, now) else (None, ONE_AT_A_TIME)
@@ -1904,23 +1912,34 @@ class Trading:
             #: (`budget.Waiting`); the head admitted whole, the background, the pages and the other presses held back
             #: while it lives; « Busy » only past the line. At least what the account's last entry learnt it costs
             #: (`_press_room`, the server's own reads)
-            r0 = self._press_room(account, bool(exact)) if gesture == "enter" else \
+            r0 = self._press_room(account, bool(exact)) if gesture == "enter" or changing else \
                 R0_EXACT if exact else R0_DISCOVERY
-            patient = gesture == "enter" and isinstance(gid, str) and bool(gid)
+            #: « MODIFY ORDER »'S PLACEMENT IN THE SAME QUEUE (Vincent's Testnet journey of 2026-11-24 12:47:30: « Busy —
+            #: try again in 48 s » at its press, its reservation outside the queue): every gesture needing the entries'
+            #: room waits for it, said, never « Busy » while the line can hold it
+            patient = (gesture == "enter" or changing) and isinstance(gid, str) and bool(gid)
             #: ONE PRESS OF AN ACCOUNT AT A TIME — AN ECONOMY (its reads made once): another under way, told to wait a
-            #: second, nothing read; each reservation is its own request's (a new id), never another's
+            #: second, nothing read; each reservation is its own request's (a new id), never another's. ONLY BETWEEN
+            #: PRESSES THAT RESERVE (Codex adversarial review of b1863bd8: a change waiting for its room held « Cancel »
+            #: and « Close » of the account up to 12 s): an exit never waits behind one — it begins, and the press,
+            #: admitted after, finds the account's gesture under way (`own.begin`)
+            reserving = gesture == "enter" or changing
             with self._lock:
-                if account in self._pressing:
+                if reserving and account in self._pressing:
                     return 200, {"wait": 1000}, []
-                self._pressing.add(account)
+                if reserving:
+                    self._pressing.add(account)
             try:
                 if own.sequence() is not None or own.lone(now):
                     #: BEGUN SINCE THIS REQUEST READ THE ACCOUNT (an economy: its reads not made for nothing): told to
                     #: wait a second, the gesture dispatched again
                     return 200, {"wait": 1000}, []
-                rid = self.budget.reservation(r0, patient=patient, account=account if patient else None) \
-                    if gesture == "enter" or changing else None
-                self._tl.press = {"r0": r0, "entry": gesture == "enter", "base": R0_EXACT if exact else R0_DISCOVERY}
+                #: ITS WAIT FOR ROOM NAMED IN ITS TIMING LINE (the same journey: 7.6 s and 11.7 s read as `state.dexes`)
+                with self._phase("budget.reservation"):
+                    rid = self.budget.reservation(r0, patient=patient, account=account if patient else None) \
+                        if gesture == "enter" or changing else None
+                self._tl.press = {"r0": r0, "entry": gesture == "enter", "changing": changing,
+                                  "base": R0_EXACT if exact else R0_DISCOVERY}
                 try:
                     with B.low(gesture == "enter" or changing, draw=rid):
                         seq, why = self._begin(account, coin, gesture, quote, own, now, gid, rid)
@@ -1929,8 +1948,9 @@ class Trading:
                     if rid and (seq or {}).get("rsv") != rid:     # its own, never begun: given back
                         self.budget.release(rid)
             finally:
-                with self._lock:
-                    self._pressing.discard(account)
+                if reserving:
+                    with self._lock:
+                        self._pressing.discard(account)
             if seq is None:
                 return 409, {"say": why}, []
         elif seq["step"] == S.UNPROTECT and not seq.get("then") and gesture != "close":
