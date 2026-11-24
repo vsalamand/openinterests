@@ -17,6 +17,8 @@ from __future__ import annotations
 import secrets
 from decimal import Decimal as D
 
+import pytest
+
 from openinterests.orders import relay as RL
 from tests.test_mainnet_go_relay import _none
 from tests.test_orders_manage import go, held, resting, s  # noqa: F401 — the fixture
@@ -350,3 +352,57 @@ def test_a_noop_s_ok_arriving_after_its_step_was_retried_decides_nothing(s):
     assert call(s, RL.RELAY_PATH, {"id": retry[0]["id"], "signature": sign(s, retry[0]["id"])})[1] == {
         "done": True, "say": "Closed"}
     assert s.hl_.position == 0
+
+
+# -- a noop refused because its nonce can never serve again (H4, as observed on Testnet) -------------------------------
+
+#: PLACEHOLDER — HYPERLIQUID'S OWN ANSWERS, REPLACED BY THOSE THE JOURNEY'S GESTURE 0 OBSERVES ON TESTNET (« H4 noop
+#: probe »: the same nonce again, an action past its `expiresAfter`), verbatim. Until then this branch is not proposed
+OBSERVED_USED = {"status": "err", "response": RL.NOOP_SPENT["used"]}
+OBSERVED_EXPIRED = {"status": "err", "response": RL.NOOP_SPENT["expired"]}
+
+
+def _answering(s, kind, answer):
+    """Hyperliquid's double, its noop on a nonce already used answered as observed on Testnet (`answer`)."""
+    plain = s.hl_.exchange
+
+    def exchange(payload):
+        got = plain(payload)
+        if payload["action"]["type"] == "noop" and got == {"status": "err", "response": "Invalid nonce: already used"}:
+            return answer
+        return got
+    s.hl_.exchange = exchange
+
+
+def test_a_stop_moved_applied_its_answer_lost_is_decided_at_once_when_its_nonce_is_said_used(s):
+    """The change applied, its answer lost: the noop refused, ITS NONCE SAID ALREADY USED in Hyperliquid's own words —
+    the change can never apply again, or later: decided now on what Hyperliquid holds (before: its expiry, ≈ 26 s)."""
+    held(s)
+    s.hl_.lose = {"batchModify"}
+    _answering(s, "used", OBSERVED_USED)
+    end, waited = _played(s, "move_stop", price="10.2")
+    assert waited == 0 and end == (200, {"done": True, "say": "Stop updated"}), (end, waited)
+    assert [v["px"] for v in resting(s, "sl")] == ["10.2"] and _kinds(s).count("noop") == 1
+
+
+def test_a_noop_said_expired_decides_at_once_too(s):
+    held(s)
+    s.hl_.lose = {"batchModify"}
+    _answering(s, "expired", OBSERVED_EXPIRED)
+    end, waited = _played(s, "move_stop", price="10.2")
+    assert waited == 0 and end == (200, {"done": True, "say": "Stop updated"}), (end, waited)
+
+
+@pytest.mark.parametrize("other", (
+    {"status": "err", "response": RL.NOOP_SPENT["used"] + " (and more)"},
+    {"status": "err", "response": "noop not allowed"},
+    {"status": "ok", "response": RL.NOOP_SPENT["used"]},
+))
+def test_any_other_refusal_of_a_noop_still_decides_nothing(s, other):
+    """Not the observed words — the same words with more around them, a refusal not for its nonce, the words without a
+    refusal —: the expiry waited for, as before."""
+    held(s)
+    s.hl_.lose = {"batchModify"}
+    _answering(s, "used", other)
+    end, waited = _played(s, "move_stop", price="10.2")
+    assert waited > 20_000, (other, end, waited)
