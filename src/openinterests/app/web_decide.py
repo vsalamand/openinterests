@@ -39,11 +39,14 @@ server forwards `/api/` to it (`scripts/machine/dashboard_server.py`).
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
+import ipaddress
 import json
 import logging
 import os
 import secrets
+import sys
 import threading
 import time
 import uuid
@@ -585,6 +588,8 @@ class Desk:
     signin = None
     #: SIGNED TRADING (trading plan, lot L1), built by `serve` in « session » mode with OI_TRADING; none otherwise
     trading = None
+    #: THE SIGN-IN'S LIMITS PER CLIENT (`openinterests.account.limits`), built by `serve`; and the asset page's renders
+    limits = renders = None
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
@@ -4114,6 +4119,137 @@ def _handler(desk: Desk):
                 return {}
             return got if isinstance(got, dict) else {}
 
+        def _render_page(self, q, key, profiling) -> tuple:
+            """`(status, the kept page or None)`: THE PAGE FOR NOBODY RENDERED WITHIN THIS REQUEST'S PAGE_WAIT_S — admitted
+            (PAGE_ADMIT), else answered at once; its priming, its follow of the same page in flight, its duty pause, its
+            turn (`_PAGE_ONE`, PAGE_LINE waiting) and the press lock each within what remains of it; past it the kept bytes
+            else None (« Busy »). The turn is never held by a pause nor past the press lock's wait."""
+            timing = (q.get("timing") or [""])[0] == "1"
+            deadline = time.monotonic() + PAGE_WAIT_S
+
+            def left() -> float:
+                return max(0.0, deadline - time.monotonic())
+            if not _PAGE_ADMITTED.acquire(blocking=False):
+                return 200, _kept_page(desk, key)
+            #: A PRIMING STILL RUNNING WHEN THE REQUEST ENDS KEEPS ITS ADMISSION UNTIL IT ENDS: the bound counts it
+            hand, admitted = threading.Lock(), {"handed": False, "primed": False}
+
+            def release_unless_handed():
+                #: HANDED (its priming still running when it answered): the priming releases it, exactly once
+                with hand:
+                    return not admitted["handed"]
+            try:
+                lead, mine = _leader(desk, key, not profiling)
+                if lead is not None:
+                    #: THE SAME PAGE RENDERING FOR ANOTHER REQUEST: its bytes once kept, within what remains
+                    lead.wait(left())
+                    return 200, _kept_page(desk, key)
+                try:
+                    with (laps() if timing else nullcontext({})) as got, account_files.common():
+                        t0 = time.perf_counter()
+                        #: ITS PRIMING (network) BOUNDED BY WHAT REMAINS: slower, the request answered, the priming going
+                        #: on with this admission until it ends
+                        import contextvars
+
+                        def prime():
+                            try:
+                                desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
+                            finally:
+                                with hand:
+                                    admitted["primed"] = True
+                                    give = admitted["handed"]
+                                if give:
+                                    _PAGE_ADMITTED.release()
+                        done = threading.Thread(target=contextvars.copy_context().run, args=(prime,), daemon=True)
+                        with _lap("testnet_prime"):
+                            done.start()
+                            done.join(left())
+                        with hand:
+                            if not admitted["primed"]:
+                                admitted["handed"] = True
+                                return 200, _kept_page(desk, key)
+                        with _PAGES_LOCK:
+                            room = _PAGE_WAITING[0] < PAGE_LINE
+                            _PAGE_WAITING[0] += room
+                        turn = False
+                        try:
+                            with _lap("render_wait"):
+                                while room:
+                                    #: THE LAST RENDER'S PAUSE WAITED HERE, NEVER HOLDING THE TURN
+                                    pause = desk.__dict__.get("_next_render", 0.0) - time.monotonic()
+                                    if pause >= left():
+                                        break
+                                    if pause > 0:
+                                        time.sleep(pause)
+                                    turn = _PAGE_ONE.acquire(timeout=left())
+                                    if turn and desk.__dict__.get("_next_render", 0.0) > time.monotonic():
+                                        _PAGE_ONE.release()             # a render ended meanwhile: its pause first
+                                        turn = False
+                                        continue
+                                    break
+                        finally:
+                            if room:
+                                with _PAGES_LOCK:
+                                    _PAGE_WAITING[0] -= 1
+                        if not turn:
+                            return 200, _kept_page(desk, key)
+                        try:
+                            kept = None if profiling else _kept_page(desk, key)      # rendered while it waited
+                            if kept is not None:
+                                return 200, kept
+                            #: THE PRESS LOCK WITHIN WHAT REMAINS (Codex adversarial review of 166c61ca: a close or a
+                            #: modification holding it kept the turn without end): past it, the turn released
+                            with _lap("lock_wait"):
+                                if not desk.service._verrou.acquire(timeout=left()):
+                                    return 200, _kept_page(desk, key)
+                            began = time.monotonic()                    # the render's own time, never the lock's
+                            try:
+                                page = lambda: desk.asset_page(
+                                    (q.get("slug") or [""])[0], (q.get("from") or [None])[0],
+                                    (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
+                                    (q.get("closed") or [None])[0])
+                                #: `profile=1` writes this page's costliest functions to the service's journal
+                                with _lap("page"):
+                                    text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
+                                            if profiling else page())
+                            finally:
+                                desk.service._verrou.release()
+                                desk.__dict__["_next_render"] = time.monotonic() + min(
+                                    (time.monotonic() - began) * PAGE_PAUSE, PAGE_PAUSE_MAX_S)
+                            if text is None:
+                                return 404, None
+                            from openinterests.app import policy
+                            kept = [_page_now(), text, policy.strict(text, desk.trading and desk.trading.signer), None]
+                            _keep_page(desk, key, kept)
+                            return 200, kept
+                        finally:
+                            _PAGE_ONE.release()
+                            if timing:
+                                got["total"] = round((time.perf_counter() - t0) * 1000, 1)
+                                log.info("timing asset page %s: %s", (q.get("slug") or [""])[0], json.dumps(got))
+                finally:
+                    if mine is not None:
+                        _led(desk, key, mine)
+            finally:
+                if release_unless_handed():
+                    _PAGE_ADMITTED.release()
+
+        def _kept_html(self, kept: list):
+            """A KEPT ASSET PAGE (`_kept_page`): its policy as made with it; its gzip, made once, to a client that
+            accepts it (the dashboard passes `Accept-Encoding` on and relays it as it is)."""
+            zipped = "gzip" in (self.headers.get("Accept-Encoding") or "")
+            data = _page_gzip(kept) if zipped else kept[1].encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy", kept[2])
+            if zipped:
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def _html(self, code, text, signs=False):
             data = text.encode()
             self.send_response(code)
@@ -4131,7 +4267,8 @@ def _handler(desk: Desk):
             """The sign-in's routes (plan A5, lot L1; `openinterests.account.routes`)."""
             from openinterests.account import request, routes
             self._reply(*routes.answer(path, self.headers, body or {}, desk.signin,
-                                       request.store(desk.service._momentum)))
+                                       request.store(desk.service._momentum), limits=desk.limits,
+                                       peer=self.client_address[0]))
 
         def _orders(self, method, url, body=None):
             """SIGNED TRADING (trading plan, lots L1, L2; `openinterests.orders.relay`): in « session » mode, configured;
@@ -4173,34 +4310,32 @@ def _handler(desk: Desk):
                 return None
             if url.path == ASSET_PAGE_PATH:
                 q = parse_qs(url.query)
-                timing = (q.get("timing") or [""])[0] == "1"
-                try:
-                    #: RENDERED FOR NOBODY, WHOEVER ASKS (plan A3, lot 3): the same bytes for every account and a visitor
-                    with (laps() if timing else nullcontext({})) as got, account_files.common():
-                        t0 = time.perf_counter()
-                        with _lap("testnet_prime"):
-                            desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
-                        with _lap("lock_wait"):
-                            desk.service._verrou.acquire()
-                        try:
-                            page = lambda: desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
-                                                           (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
-                                                           (q.get("closed") or [None])[0])
-                            #: `profile=1` writes this page's costliest functions to the service's journal
-                            with _lap("page"):
-                                text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
-                                        if (q.get("profile") or [""])[0] == "1" else page())
-                        finally:
-                            desk.service._verrou.release()
-                        if timing:
-                            got["total"] = round((time.perf_counter() - t0) * 1000, 1)
-                            log.info("timing asset page %s: %s", (q.get("slug") or [""])[0], json.dumps(got))
-                except Exception as exc:                    # noqa: BLE001
-                    log.exception("web asset page %s", url.query)
-                    return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
-                if text is None:
+                #: `profile=1` FROM THIS MACHINE ONLY (the public door's review, 2026-11-24: real Caddy 2.8.4 let
+                #: `…&profile=1&x=;` and `…&x=%zz` through its matcher): from anyone else, ignored — rendered as ever
+                profiling = (q.get("profile") or [""])[0] == "1" and from_machine(self.client_address[0], self.headers)
+                key = _page_key(desk, q)
+                if key is None:
                     return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
-                return self._html(200, text, signs=True)
+                kept = None if profiling else _kept_page(desk, key)
+                if kept is None and not from_machine(self.client_address[0], self.headers):
+                    #: A RENDER ASKED, COUNTED PER ADDRESS (`limits.RENDERS`), before any place in the line: past its
+                    #: share, « Busy » as the line answers — the kept bytes never count, this machine's requests neither
+                    from openinterests.account import limits
+                    try:
+                        desk.renders.take(limits.client_of(self.client_address[0], self.headers))
+                    except limits.Limited:
+                        return self._html(503, BUSY_PAGE)
+                if kept is None:
+                    try:
+                        status, kept = self._render_page(q, key, profiling)
+                    except Exception as exc:                    # noqa: BLE001
+                        log.exception("web asset page %s", url.query)
+                        return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
+                    if status == 404:
+                        return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
+                    if kept is None:
+                        return self._html(503, BUSY_PAGE)
+                return self._kept_html(kept)
             if url.path == RISK_PAGE_PATH:
                 which = (parse_qs(url.query).get("which") or [""])[0]
                 try:
@@ -4287,9 +4422,15 @@ def _handler(desk: Desk):
                 #: end): the display's priming, the wait for the press lock, the view, a signed account's reads
                 from openinterests.orders.relay import Clock
                 trading = getattr(desk, "trading", None)
+                #: THE VIEW AFTER A GESTURE (`after`, `ui.LIVE_JS`'s `oiFreshView`; Fable's decision of 2026-11-24 —
+                #: journey of 38d64a11: 655 ms of priming, 728 ms of ideas before « Closed »): no server work of its own
+                #: — nothing primed, the market's last read served at any age (`display_kept`), no ideas; its account's
+                #: figures its page's reads made after the gesture, as ever
+                after = "after" in q
                 with trading.timed() if trading is not None else nullcontext(Clock()) as clock, laps() as lap:
                     start = time.perf_counter()
-                    desk.prime_display(coin)
+                    if not after:
+                        desk.prime_display(coin)
                     clock.add("prime", start)
                     start = time.perf_counter()
                     with desk.lock():
@@ -4301,13 +4442,14 @@ def _handler(desk: Desk):
                                 #: blank ticket on its side, Data on its unit
                                 "idea": (q.get("idea") or [None])[0] or None}
                         #: THE PAGE'S IDEAS, asked with its idea (Strategies › Ideas mandate §5.2)
-                        if "ideas" in q:
+                        if "ideas" in q and not after:
                             kept.update(ideas=True, listing="list" in q)
                         if (q.get("profile") or [""])[0] == "1":
                             return self._send(200, _profiled(f"asset view {coin}",
                                                              lambda: desk.shown_view(coin, reads=reads, **kept)))
                         start = time.perf_counter()
-                        with budget.yields() as yielded:
+                        kept_display = getattr(desk.service, "display_kept", None) if after else None
+                        with budget.yields() as yielded, kept_display() if kept_display else nullcontext():
                             out = desk.shown_view(coin, reads=reads, held="held" in q, **kept)
                         clock.add("view", start)
                         #: DRAWN AROUND A READ REFUSED FOR WANT OF THE PAGES' SHARE (framing 67, « États »: a cold
@@ -4424,6 +4566,122 @@ def _handler(desk: Desk):
     return API
 
 
+#: THE ASSET PAGE FOR NOBODY, ONE RENDER AT A TIME, ITS BYTES KEPT A FEW SECONDS (Fable's decision of 2026-11-24; the
+#: local stack's measure, each render made to cost the VPS's 0.7 s of CPU: one sessionless page a second took Cancel from
+#: 3.84 s to 5.01 s, two a second to 10.37 s): at most one render at a time, process-wide (`_PAGE_ONE`) — an exit shares
+#: the CPU with one render, never with K —; its bytes, its policy and its gzip kept PAGE_KEPT_S per exact query (slug,
+#: from, trade, idea, closed: the page is rendered for nobody, `account_files.common()` — never a cookie, never an
+#: account), a third of the display prices' own freshness (`TESTNET_FRESH_MS`, 15 s): nothing it shows gets older for
+#: it. A request waits for its turn PAGE_WAIT_S at most; past it, the bytes kept within the window, else « Busy » (503)
+#: AND A LINE OF AT MOST PAGE_LINE WAITERS (Fable's decision of 2026-11-24: distinct pages on a cold cache, where keeping
+#: does nothing): one past it is answered at once — the kept bytes, else « Busy »
+PAGE_KEPT_S, PAGE_WAIT_S, PAGES_KEPT_MAX, PAGE_LINE = 5.0, 4.0, 256, 4
+#: AT MOST PAGE_ADMIT REQUESTS HANDLED AT ONCE BEYOND THE KEPT BYTES — their priming, the followers of a page in flight
+#: and the waiters for the turn among them (Codex adversarial review of 166c61ca: followers and priming ran unbounded);
+#: one past them answered at once, the kept bytes else « Busy ». Each within its own PAGE_WAIT_S from its admission:
+#: its priming, its follow, its pause, its turn and the press lock all within it
+PAGE_ADMIT = 8
+_PAGE_ADMITTED = threading.BoundedSemaphore(PAGE_ADMIT)
+#: A DUTY CEILING ON THE RENDERS (Fable's decision of 2026-11-24; the local measure, each render 0.7 s of CPU: one
+#: distinct page a second, one at a time, still took Close from 2.06 s to 3.07 s and Cancel from 4.0 s to 5.27 s — the
+#: GIL's convoy: every request of an exit, its file and socket operations each waiting for the interpreter a render
+#: holds): after a render of d seconds — its own time, from the press lock taken — the next begins PAGE_PAUSE × d later
+#: at the earliest, PAGE_PAUSE_MAX_S at most: the renders take at most a quarter of the time. THE PAUSE IS NEVER WAITED
+#: HOLDING THE TURN (security review of the duty ceiling, MEDIUM): a request waits it before taking the turn, within
+#: its own PAGE_WAIT_S — longer than what remains of it, answered at once (the kept bytes, else « Busy »)
+PAGE_PAUSE, PAGE_PAUSE_MAX_S = 3.0, 3.0
+assert PAGE_PAUSE_MAX_S < PAGE_WAIT_S
+_PAGE_ONE, _PAGES_LOCK = threading.Lock(), threading.Lock()
+_PAGE_WAITING = [0]
+PAGE_KEYS = ("slug", "from", "trade", "idea", "closed")
+BUSY_PAGE = "<!doctype html><title>Busy</title><p>Busy — try again in a few seconds."
+
+
+def _page_now() -> float:
+    return time.monotonic()
+
+
+def _page_key(desk, q: dict) -> "tuple | None":
+    """THE PAGE'S KEY, WHAT ITS RENDER READS (security review of the duty ceiling: arbitrary values never force a fresh
+    render): the market the address names (`coin_of`; None: no page), the column it was opened from as the render reads
+    it (a number, « ideas », else none), whether a trade is named (the page for nobody reads only that), the idea —
+    the first value of each, any other parameter ignored."""
+    first = {k: (q.get(k) or [None])[0] for k in PAGE_KEYS}
+    coin = desk.coin_of(first["slug"] or "")
+    if coin is None:
+        return None
+    origin = first["from"]
+    if origin != "ideas":
+        try:
+            origin = int(origin) if origin not in (None, "") else None
+        except (TypeError, ValueError):
+            origin = None
+    return coin, origin, first["trade"] is not None or first["closed"] is not None, (first["idea"] or None) and first["idea"][:80]
+
+
+def _pages(desk) -> dict:
+    """THE DESK'S KEPT PAGES — its own, never another desk's (a process serving two desks, the tests)."""
+    with _PAGES_LOCK:
+        return desk.__dict__.setdefault("_kept_pages", {})
+
+
+def _leader(desk, key, lead: bool) -> "tuple":
+    """`(the request rendering `key` now, its own if it now leads)`: one request a key renders — the others for that key
+    wait for it, outside the line (`PAGE_LINE`), then take its kept bytes."""
+    with _PAGES_LOCK:
+        rendering = desk.__dict__.setdefault("_rendering_pages", {})
+        got = rendering.get(key)
+        if got is None and lead:
+            rendering[key] = threading.Event()
+            return None, rendering[key]
+        return got, None
+
+
+def _led(desk, key, mine) -> None:
+    with _PAGES_LOCK:
+        desk.__dict__.setdefault("_rendering_pages", {}).pop(key, None)
+    mine.set()
+
+
+def _kept_page(desk, key) -> "list | None":
+    """`[at, text, policy, gzip or None]` of `key`, kept within PAGE_KEPT_S — else None."""
+    pages = _pages(desk)
+    with _PAGES_LOCK:
+        got = pages.get(key)
+    return got if got is not None and _page_now() - got[0] < PAGE_KEPT_S else None
+
+
+def _keep_page(desk, key, entry: list) -> None:
+    pages = _pages(desk)
+    with _PAGES_LOCK:
+        now = _page_now()
+        for k in [k for k, v in pages.items() if now - v[0] >= PAGE_KEPT_S]:
+            del pages[k]
+        while len(pages) >= PAGES_KEPT_MAX:
+            pages.pop(next(iter(pages)))
+        pages[key] = entry
+
+
+def _page_gzip(entry: list) -> bytes:
+    """The kept page's gzip, made once."""
+    with _PAGES_LOCK:
+        if entry[3] is None:
+            entry[3] = gzip.compress(entry[1].encode(), 5)
+        return entry[3]
+
+
+def from_machine(peer, headers) -> bool:
+    """A REQUEST FROM THIS MACHINE ITSELF — the SSH tunnel, a check run on it: a loopback peer and no X-Forwarded-For at
+    all (Caddy always sets one, the dashboard passes it on: `scripts/machine/dashboard_server.py`, `_client`) — the one
+    rule; the client a limit counts is `openinterests.account.limits.client_of`'s."""
+    try:
+        ip = ipaddress.ip_address(str(peer).split("%", 1)[0])
+    except ValueError:
+        return False
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_loopback and not headers.get_all("X-Forwarded-For")
+
+
 def _profiled(what: str, call):
     """`call()`, its costliest functions said in the journal — wall time, and the time spent waiting on the network
     apart — for a request asked `profile=1`."""
@@ -4442,13 +4700,27 @@ def _profiled(what: str, call):
         log.info("profile %s: %.0f ms\n%s", what, (time.perf_counter() - t0) * 1000, buf.getvalue()[-6000:])
 
 
+#: THE INTERPRETER HANDED BETWEEN THREADS EVERY HALF MILLISECOND, NOT FIVE (Fable's decision of 2026-11-24; the local
+#: measure: a page's render holding the interpreter, each file or socket operation of an exit's request waited for it up
+#: to the switch interval — the GIL's convoy). Process-wide, set where the desk is served (`serve`): the relay's bursts
+#: are short, a render loses a little throughput
+SWITCH_INTERVAL_S = 0.0005
+
+
 def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
     """The API on 127.0.0.1:`port`, in a daemon thread — refused at its start with an account mode it does not know."""
     from openinterests.account import request, routes
+    sys.setswitchinterval(SWITCH_INTERVAL_S)
     #: IN « SESSION » MODE, NO START WITHOUT ITS SIGN-IN (plan A5 §4.1): OI_PUBLIC_ORIGIN and the Ethereum library.
     #: Only test code, in its own process, sets one before (the strict test table, plan A5 §8, I3)
     if request.mode() == request.SESSION and desk.signin is None:
         desk.signin = routes.signin()
+    if desk.limits is None:
+        from openinterests.account import limits
+        desk.limits = limits.SignInLimits()
+    if desk.renders is None:
+        from openinterests.account import limits
+        desk.renders = limits.renders()
     if request.mode() == request.SESSION and desk.trading is None:
         from openinterests.orders import relay, signer
         net = relay.network()                                      # OI_TRADING: unset, none; anything but testnet, no start

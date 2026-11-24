@@ -24,7 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def deadline_ms() -> int:
     src = (ROOT / "scripts" / "machine" / "markets_facts.py").read_text()
-    return int(eval(re.search(r"^DEADLINE_S = (.+)$", src, re.M).group(1)) * 1000)
+    closing = int(re.search(r"^CLOSING_S = (\d+)$", src, re.M).group(1))
+    return int(eval(re.search(r"^DEADLINE_S = (.+)$", src, re.M).group(1), {"CLOSING_S": closing}) * 1000)
 
 
 def _rows(interval, start, now):

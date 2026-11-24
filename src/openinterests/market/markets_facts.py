@@ -41,11 +41,14 @@ CACHE = Path("markets-facts") / "candles"
 def keep(interval: str) -> int:
     return KEEP_OF.get(interval, KEEP)
 #: A SERIES READ WHOLE AGAIN AFTER A WEEK, whatever its tail said — at most `RENEW_PER_PASS` markets a pass, its Daily
-#: included, so the renewal of a universe filled in one evening spreads over about 50 passes instead of weighing on one
-#: (the heavy hour's simulation, `tests/test_markets_facts_heavy_hour.py`: 30 left 0.8 minute of margin, 10 left 3; 7
-#: since the Daily renewal reads 1 500 days for the levels, Trade Ideas mandate §5.5: 2.7 minutes, 10 would leave 2.1)
+#: included, so the renewal of a universe filled in one evening spreads over many passes instead of weighing on one.
+#: THE FEWEST THAT RENEW EVERY MARKET WITHIN ITS WEEK (the coordinator, 2026-11-24): 356 markets over 168 passes a week
+#: need 2.1 a pass; one pass in four renewing nothing (incomplete before reaching them), 2.8 — so 3. Seven was the
+#: heavy hour's ceiling (2026-11-03: 30 left 0.8 minute of margin, 10 left 3, 7 since the Daily renewal reads 1 500
+#: days), each renewal 124 of weight the pass now needs; a universe filled in one evening renewed over about 5 days,
+#: its tails serving meanwhile
 REFRESH_MS = 7 * 86_400_000
-RENEW_PER_PASS = 7
+RENEW_PER_PASS = 3
 H = 3_600_000
 #: COVERAGE (review of 2026-11-02): a market's facts are fresh for `FRESH_MS` from their own time — Markets'
 #: `columns.FACTS_FRESH_MS`, the same —; a market without fresh facts for `LATE_MS` is late, and the pass says it
@@ -144,6 +147,57 @@ def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = Tru
         rows = [r for r in doc["rows"] if r["t"] < rows[0]["t"]] + rows          # only when they meet: no hole
     _save(root, coin, interval, rows, now_ms)
     return rows[-keep(interval):]
+
+
+# -- the longer tails composed from the hours kept (framing 68, step α) ----------------------------------------------
+
+#: THE INTERVALS COMPOSED FROM THE 1H SERIES KEPT, their candles so many hours; a tail at most so many candles (the
+#: pass's tails; the Daily cache's three days) — more is a history, REST's
+COMPOSED = {"4h": 4, "12h": 12, "1d": 24}
+TAIL_CANDLES = 4
+
+
+def composing(root, read):
+    """THE PASS'S `read`, ITS 4H, 12H AND DAILY TAILS COMPOSED FROM ITS OWN 1H SERIES, READ BY REST (the coordinator's
+    decision of 2026-11-24: the market data leaves the trading minute): the 1h kept brought up to its last closed hour
+    (`kept`, the read the pass makes anyway, only earlier for the Daily's first reads), then each closed candle of the
+    span answered as the cache keeps it when it does (its overlap meets itself: never a re-read for a volume written
+    otherwise; a REST correction of it seen at the weekly renewal), else composed from its hours (`candles.compose`).
+    REST reads, exactly as before, a history (more than `TAIL_CANDLES`), a span with nothing closed, an hour missing
+    from the series (a market listed inside the interval: never a candle composed short), an interval without a trade,
+    a 1h series that cannot be read. No WebSocket in the path, no switch."""
+    from . import daily_cache
+
+    def kept_rows(coin, interval):
+        if interval == "1d":
+            doc = daily_cache._load(root, coin)
+        else:
+            doc = _load(root, coin, interval)
+        return {r["t"]: r for r in (doc or {}).get("rows") or ()}
+
+    def wrapped(coin, interval, start, now, **k):
+        if interval not in COMPOSED:
+            return read(coin, interval, start, now, **k)
+        step = cd.INTERVAL_MS[interval]
+        first, last = start // step * step, (now - step) // step * step
+        if not 1 <= (last - first) // step + 1 <= TAIL_CANDLES:
+            return read(coin, interval, start, now, **k)
+        try:
+            hours = {r["t"]: r for r in kept(root, coin, "1h", now_ms=now, read=read, renew=False)}
+        except cd.Unavailable:
+            return read(coin, interval, start, now, **k)
+        mine, out = kept_rows(coin, interval), []
+        for t in range(first, last + 1, step):
+            if t in mine:
+                out.append(mine[t])
+                continue
+            them = [hours.get(h) for h in range(t, t + step, H)]
+            candle = None if None in them else cd.compose(them, t)
+            if candle is None:
+                return read(coin, interval, start, now, **k)
+            out.append(candle)
+        return out
+    return wrapped
 
 
 # -- one market's facts --------------------------------------------------------------------------------------------
@@ -594,19 +648,20 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
         try:
             r, perps = reading(root, coin, now_ms=t, read=read, daily_read=daily_read, spot_rows=spot_rows,
                                perps_rows=perps_rows, renew=renew)
+            got, why = facts_of(r, perps)
+            for src, want in (sources or {}).items():
+                try:
+                    o = readers[src](coin, t, set(want))
+                except ms.Unread as exc:
+                    o = {"values": {}, "unknown": {f"{m}|*": str(exc) for m in want}}
+                if o["values"]:
+                    got.setdefault("src", {})[src] = o["values"]
+                why.update({f"{src}:{k}": v for k, v in o["unknown"].items()})
         except Interrupted:
-            #: THE DEADLINE CAME WHILE THE ENGINE READ: this market keeps what was published, the pass ends
+            #: THE DEADLINE CAME WHILE THE ENGINE READ, OR ITS LAST READ'S TIME (any source's): this market keeps what
+            #: was published, the pass ends
             break
         state["renewals"] += renew
-        got, why = facts_of(r, perps)
-        for src, want in (sources or {}).items():
-            try:
-                o = readers[src](coin, t, set(want))
-            except ms.Unread as exc:
-                o = {"values": {}, "unknown": {f"{m}|*": str(exc) for m in want}}
-            if o["values"]:
-                got.setdefault("src", {})[src] = o["values"]
-            why.update({f"{src}:{k}": v for k, v in o["unknown"].items()})
         markets.pop(coin, None)
         unknown.pop(coin, None)
         if got:
@@ -615,7 +670,13 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
             unknown[coin] = why
         at[coin] = t
         state["done"] += 1
-        on_valued(coin, r, got, t)
+        try:
+            on_valued(coin, r, got, t)
+        except Interrupted:
+            #: ITS LAST READ'S TIME CAME IN THE CALLBACK (Codex's review of 11fa20a6: the trade ideas' size decimals,
+            #: read with the pass's bounded pacer): this market keeps its facts, the pass publishes and ends
+            progress(coin)
+            break
         progress(coin)
         if state["done"] % PUBLISH_EVERY == 0:
             publish()
@@ -651,9 +712,11 @@ def engine_reading(root, *, now_s: float, who: str = "strategies", within_s: flo
     return False
 
 
-class Interrupted(Exception):
+class Interrupted(BaseException):
     """The pass's deadline reached while it yielded to the engine: the market being valued is left as it was — never a
-    source unavailable (`cd.Unavailable` is a reason; this is not)."""
+    source unavailable (`cd.Unavailable` is a reason; this is not). NOT AN `Exception` (Codex's review of
+    98f7557b): raised inside another source's reader by its guarded requests, no generic handler of that reader absorbs
+    it."""
 
 
 def yielding(read, *, busy, sleep, stop, every_s: float = 5):

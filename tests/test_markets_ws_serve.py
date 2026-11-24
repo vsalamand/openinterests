@@ -309,7 +309,7 @@ def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp
     #: SERVED, THE PASS WRITES WHAT IT WROTE BY REST, byte for byte (this fixture's REST is the composition itself)
     assert _tree(tmp_path / "rest") == _tree(tmp_path / "1h") == _tree(tmp_path / "all")
     renewals = mf.RENEW_PER_PASS * (3 * cd.weight(mf.KEEP + 3) + cd.weight(mf.LONG_DAYS + 1))
-    assert renewals == 868
+    assert renewals == mf.RENEW_PER_PASS * 124
     tails = len(COINS) - mf.RENEW_PER_PASS
     sampled = {}
     for name in ("1h", "all"):
@@ -464,3 +464,19 @@ def test_a_collector_whose_process_is_gone_is_not_alive(tmp_path):
 def test_the_collector_s_life_is_judged_within_fifteen_seconds():
     """The framing's detection bound: a collector stalled, its process still there, is not alive after 15 s."""
     assert ct.LIVE_WITHIN_MS == 15_000
+
+
+def test_from_the_stream_a_longer_candle_with_an_hour_without_a_trade_is_never_served(tmp_path):
+    """The stream's path stays stricter than REST's (`markets_facts.composing` composes such a candle from REST-held
+    hours): a flat hour seen on the stream counts as quiet — compared, never served."""
+    _fallback(tmp_path, "4h", FOUR - 8 * H, flats={("BTC", FOUR - 2 * H)})
+
+
+def test_from_the_stream_a_flat_hour_is_hyperliquid_s_own_1h_candle(tmp_path):
+    """A 1h candle without a trade (volume 0.0) is Hyperliquid's own candle, carried as it is — never « none »."""
+    t = FOUR - H
+    held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR, flats={("BTC", t)})
+    held_ = ct.Held(tmp_path / ct.FOLDER)
+    held_.load(t, FOUR + 20 * M)
+    candle, state, _ = ct.composed(held_, "BTC", "1h", t)
+    assert state == "c" and candle["v"] == D("0.0") and candle["o"] == flat("BTC", t)["o"]

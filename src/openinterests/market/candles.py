@@ -151,6 +151,7 @@ class SharedPacer(Pacer):
         self.folder, self.who, self.share = Path(folder), who, share
         self.folder.mkdir(parents=True, exist_ok=True)
         self.window = self.folder / "window.json"
+        self.marked = None                      # the capture's marker as this pacer last wrote it
         self.priority = priority
         self.flag = self.folder / "priority.json"
         self.holding = False
@@ -286,6 +287,9 @@ class SharedPacer(Pacer):
                     spends = self._minute(now)
                 except Unreadable:
                     return 1.0                          # unread: never read past it, never written over
+                if self.who == "capture":
+                    touch_capturing(self.folder, now)   # it runs: the other background readers stand aside
+                    self.marked = repr(float(now))
                 if self._held_by_another() and self.yielded < self.YIELD_S:
                     return 1.0
                 budget = self.PRIORITY_BUDGET if self.holding else self.budget
@@ -294,6 +298,11 @@ class SharedPacer(Pacer):
                 held = self._head_holds(spends, w, now)
                 if held is not None:
                     return held
+                #: THE CAPTURE'S OWN SLICE OF THE BACKGROUND (Fable's decision of 2026-11-24, option D: 172 captures killed
+                #: at 60 s since #1506, the Markets pass reading the whole ceiling): while one runs (`CAPTURING`), the
+                #: other background readers leave it the ceiling; the capture itself says it runs at each ask
+                if self.who in BACKGROUND and self.who != "capture" and capturing(self.folder, now):
+                    return CAPTURE_ASK_S
                 wait = self._over_share(spends, w, now)
                 if wait is None and self.who in BACKGROUND:
                     wait = self._over_background(spends, w, now)
@@ -542,6 +551,28 @@ class SharedPacer(Pacer):
         late = (due - now - SMOOTH_SLACK / rate) if due is not None and rate > 0 else 0.0
         return max(late, 0.05) if late > 0 else None
 
+    def end_capture(self) -> None:
+        """A CAPTURE THAT ENDS REMOVES ITS MARKER AT ONCE (the coordinator, 2026-11-24: the other background readers
+        stood aside CAPTURE_S more after each capture, about 4 minutes an hour) — ITS OWN ONLY (Codex's adversarial
+        review of 1994b139): under the window's lock, only while it is still the instant this pacer wrote; CAPTURE_S's
+        life is for a capture killed. Never raises."""
+        if self.marked is None:
+            return
+        try:
+            with open(self.folder / "window.lock", "a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                try:
+                    path = self.folder / CAPTURING
+                    if path.read_text() == self.marked:
+                        path.unlink()
+                finally:
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            import logging
+            logging.getLogger(__name__).warning("the capture's marker not removed: its life ends it", exc_info=True)
+
     def admit(self, w: int) -> bool:
         """`w` WRITTEN NOW IF EVERY CHECK OF `spend` ALLOWS IT — the budget, a press waiting, its share, the background's
         ceiling, a priority held —, else nothing written and False: never waited for (a reader that must not wait,
@@ -563,6 +594,8 @@ class SharedPacer(Pacer):
                 return
             if self.within is not None and waited + wait > self.within:
                 raise Deferred(wait)                    # its bound reached: nothing written, the wait said
+            if self.who == "capture":
+                wait = min(wait, CAPTURE_ASK_S)         # asked again within its marker's life
             self.yielded += wait
             before = self.clock()
             self.sleep(wait)
@@ -656,6 +689,32 @@ BACKGROUND_SHARE = {"mainnet": (_ceiling("mainnet"), _ceiling("mainnet")),
 #: than PRESENT_S. A visitor never writes it
 PRESENT, PRESENT_S, PRESENT_EVERY_S = "present", 90.0, 10.0
 _TOUCHED: dict = {}
+#: A CAPTURE RUNNING (`SharedPacer._try`): the instant of its last ask in `<reads>/CAPTURING`; the other background
+#: readers stand aside while it is younger than CAPTURE_S — a capture killed holds them no longer. Its asks come every
+#: few seconds (its waits bounded by CAPTURE_ASK_S)
+CAPTURING, CAPTURE_S, CAPTURE_ASK_S = "capturing", 20.0, 5.0
+
+
+def capturing(folder, now: float) -> bool:
+    """WHETHER A CAPTURE RUNS: `CAPTURING` written within CAPTURE_S. Absent, unreadable, not an instant or ahead of
+    now: none — a bad file never holds the pass."""
+    try:
+        at = float((Path(folder) / CAPTURING).read_text())
+    except (OSError, ValueError):
+        return False
+    return math.isfinite(at) and 0 <= now - at < CAPTURE_S
+
+
+def touch_capturing(folder, now: float) -> None:
+    """The capture's ask, written under the window's lock (`SharedPacer._try`); never raises."""
+    try:
+        path = Path(folder) / CAPTURING
+        tmp = path.with_name(f"{CAPTURING}.{os.getpid()}.tmp")
+        tmp.write_text(repr(float(now)))
+        os.replace(tmp, path)
+    except OSError:
+        import logging
+        logging.getLogger(__name__).warning("the capture's marker not written", exc_info=True)
 
 
 def present(folder, now: float) -> bool:
@@ -825,3 +884,34 @@ def require_contiguous(candles: list, interval: str) -> None:
     for a, b in zip(candles, candles[1:]):
         if b["t"] - a["t"] != step:
             raise Gap(f"{interval} gap between {a['t']} and {b['t']}")
+
+
+# -- a longer candle composed from Hyperliquid's own hours (framing 68) ------------------------------------------------
+
+#: THE VOLUME OF A COMPOSED CANDLE IS THE EXACT DECIMAL SUM OF HYPERLIQUID'S OWN 1H VOLUMES; Hyperliquid's own longer
+#: candle sums in floating point: the history replay of 2026-11-24 (`scripts/markets_ws_replay.py`: 354 markets, 7
+#: days, 22 302 composed 4h, 12h and Daily candles) found o, h, l, c and the times its to the digit (its hours without
+#: a trade left out), the volume at most 1.9e-16 apart (relative) and often written otherwise (« 9003.10 » for
+#: « 9003.1 »). Its gap is reported apart, never folded into « equal »; it is allowed up to this bound and no more —
+#: o, h, l, c to the digit. The 1h is Hyperliquid's own candle: its gap 0
+VOLUME_GAP = Decimal("2e-16")
+
+
+def gap(mine, theirs) -> Decimal:
+    """The volume's relative gap: 0 when written alike."""
+    if str(mine) == str(theirs):
+        return Decimal(0)
+    return abs(Decimal(mine) - Decimal(theirs)) / max(abs(Decimal(theirs)), Decimal("1e-30"))
+
+
+def compose(hours: list, t: int) -> "dict | None":
+    """THE CANDLE OPENING AT `t` COMPOSED FROM ITS HOURS (Hyperliquid's own 1h candles, in order, every one of the
+    interval): opened by the first traded hour's open, closed by the last one's close, its high the highest, its low
+    the lowest, its volume their exact decimal sum. An hour without a trade — Hyperliquid's flat 1h candle, volume 0 —
+    counts for nothing, as in Hyperliquid's own longer candles (probed 2026-11-24 on GRIFFAIN and HMSTR); None when no
+    hour traded (Hyperliquid then writes the longer candle flat: REST's to say)."""
+    rows = [r for r in hours if r["v"]]
+    if not rows:
+        return None
+    return {"t": t, "o": rows[0]["o"], "h": max(r["h"] for r in rows), "l": min(r["l"] for r in rows),
+            "c": rows[-1]["c"], "v": sum((r["v"] for r in rows), Decimal(0))}

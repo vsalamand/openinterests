@@ -65,13 +65,9 @@ LIVE_WITHIN_MS = 15_000
 KEEP_DAYS = 14
 #: THE SWITCHES, one an interval, off: « on » serves that interval's tails held whole instead of REST's
 SERVE_ENV = {iv: f"OI_MARKETS_WS_{iv.upper()}_SERVE" for iv in HOURS_OF}
-#: THE VOLUME OF A COMPOSED CANDLE IS THE EXACT DECIMAL SUM OF HYPERLIQUID'S OWN 1H VOLUMES; Hyperliquid's own longer
-#: candle sums in floating point: the history replay of 2026-11-24 (`scripts/markets_ws_replay.py`: 354 markets, 7
-#: days, 22 302 composed 4h, 12h and Daily candles) found o, h, l, c and the times its to the digit (its hours without
-#: a trade left out), the volume at most 1.9e-16 apart (relative) and often written otherwise (« 9003.10 » for
-#: « 9003.1 »). Its gap is reported apart, never folded into « equal »; a served tail's sampled check allows it up to
-#: this bound and no more — o, h, l, c to the digit. The 1h is Hyperliquid's own candle: its gap 0
-VOLUME_GAP = Decimal("2e-16")
+#: THE VOLUME'S BOUND AND GAP, AND THE COMPOSITION ITSELF, ONE PLACE (`candles`: the pass composes from its REST-held
+#: hours with them too)
+VOLUME_GAP, gap = cd.VOLUME_GAP, cd.gap
 #: WHILE SERVED, THE LONG COMPARISON GOES ON (Vincent 2026-11-24): the first served tail of each interval in a pass,
 #: then one in so many, read by REST as well; a difference answers REST's candles and switches that interval off for
 #: good — `OFF`, written under the folder, removed by hand once the difference is understood
@@ -230,18 +226,11 @@ def composed(held: Held, coin: str, interval: str, t: int) -> tuple:
             rows.append(_row(h, line))
         except (InvalidOperation, TypeError, ValueError):
             return None, "unknown", corrected
-    if not rows:
+    #: THE 1H IS HYPERLIQUID'S OWN CANDLE, a flat one without a trade included; a longer one composed (`cd.compose`)
+    candle = (rows[0] if rows else None) if not longer else cd.compose(rows, t)
+    if candle is None:
         return None, "none", corrected
-    candle = {"t": t, "o": rows[0]["o"], "h": max(r["h"] for r in rows), "l": min(r["l"] for r in rows),
-              "c": rows[-1]["c"], "v": sum((r["v"] for r in rows), Decimal(0))}
     return candle, ("quiet" if quiet else "c" if proven else "unproven"), corrected
-
-
-def gap(mine, theirs) -> Decimal:
-    """The volume's relative gap: 0 when written alike."""
-    if str(mine) == str(theirs):
-        return Decimal(0)
-    return abs(Decimal(mine) - Decimal(theirs)) / max(abs(Decimal(theirs)), Decimal("1e-30"))
 
 
 def verdict(candle: "dict | None", state: str, rest: "dict | None") -> tuple:

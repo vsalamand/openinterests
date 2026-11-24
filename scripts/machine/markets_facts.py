@@ -27,10 +27,80 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 #: ITS CEILING IN THE SHARED MINUTE (A5): it reads only while the whole VPS spent less than this in the last minute
 CEILING = 600
 #: IT STARTS NO MARKET AFTER THIS (review of 2026-11-02): it ends before its unit's limit (TimeoutStartSec=3540) and
-#: before the next pass at :20; the next pass starts with what this one did not reach. Measured 2026-11-03: the hour
-#: when the 1h, 4h, 12h and Daily candles close together needs about 27 400 weight at about 536 a minute; the pass
-#: yields to the engine (:02) and runs until :14
-DEADLINE_S = 54 * 60
+#: before the next pass at :20; the next pass starts with what this one did not reach. What the unit allows less
+#: CLOSING_S (the coordinator, 2026-11-24: the pass, about 7 600 a pass since its longer tails are composed, stopped at
+#: 54 minutes short of its markets)
+#: CLOSING_S — MEASURED ON THE VPS (journal of 2026-11-24, every pass of the day): the unit starts at :20:00, its first
+#: line about 3 s later; the verdict 0 to 14 s past the deadline (the market started before it, the trade ideas' and
+#: the table's writes), the unit done within the second: those 17 s and a minute, and at worst a last market renewed
+#: behind a capture (four whole reads, 124, at 200 a minute: 37 s, behind a capture's 66 s) — 120 s
+CLOSING_S = 120
+DEADLINE_S = 3540 - CLOSING_S
+#: EVERY OUTBOUND READ ENDS BY LAST_S, WHATEVER THE CEILING (Codex's reviews of 8cf3dd91 and 1994b139: a signed asset
+#: page open on Testnet lowers the background to 61 a minute, a capture then lasting 240 to 295 s; a renewed market
+#: admitted at the last minute reads four times up to 20 s): a read starts only if its longest (READ_S: Hyperliquid's
+#: 20 s timeout; Binance's 10) ends by LAST_S, a wait only if a read still fits after it — else `Interrupted`: the market
+#: being valued keeps what was published, the pass publishes and writes (17 s measured) before the unit's limit
+READ_S = 20
+LAST_S = 3540 - 30
+#: THE OTHER SOURCES' REQUESTS (`data.http.get_json`'s timeout): each of them guarded (Codex's review of 98f7557b: a
+#: reader makes up to five, and goes on past their failures)
+SOURCE_READ_S = 25
+
+
+def guard(t0: float, *, clock=time.monotonic):
+    """`due(seconds)`: raises `Interrupted` when `seconds` more from now would end past LAST_S (the pass started at
+    `t0`)."""
+    from openinterests.market import markets_facts as mf
+
+    def due(seconds: float = READ_S) -> None:
+        if clock() - t0 + seconds > LAST_S:
+            raise mf.Interrupted("past the pass's last read")
+    return due
+
+
+def guarded(fn, due):
+    """`fn`, an outbound read, started only when it ends by LAST_S (`guard`)."""
+    def call(*a, **k):
+        due()
+        return fn(*a, **k)
+    return call
+
+
+def sources(due) -> dict:
+    """THE OTHER SOURCES' READERS (`markets_sources.READERS`), each of their requests guarded with its own timeout —
+    their `getter`, `data.http.get_json` started only when it ends by LAST_S."""
+    from openinterests.data import http
+    from openinterests.market import markets_sources as ms
+    get = guarded(lambda *a, **k: http.get_json(*a, **k), lambda: due(SOURCE_READ_S))
+    return {name: (lambda reader: lambda coin, t, want: reader(coin, t, want, getter=get))(r)
+            for name, r in ms.READERS.items()}
+
+
+def _capture_read(**k):
+    from openinterests.market import capture
+    return capture.read(**k)
+
+
+def post_json(body):
+    from openinterests.market.hl_info import post_json as post
+    return post(body)
+
+
+def read_sizes(*, pacer, due) -> dict:
+    """THE TRADE IDEAS' SIZE DECIMALS (`capture.read(sizes=True)`, several requests), each request guarded (Codex's
+    review of 81a0d148: admitted at once by the pacer, slow answers could carry it past the unit's limit)."""
+    return _capture_read(post=guarded(lambda body: post_json(body), due), sizes=True, pacer=pacer).get("sizes") or {}
+
+
+def bounded(t0: float, *, sleep=time.sleep, clock=time.monotonic):
+    """The pacer's `sleep` for the pass started at `t0`: waits only if a read still fits after it (`guard`)."""
+    due = guard(t0, clock=clock)
+
+    def wait(seconds: float) -> None:
+        due(seconds + READ_S)
+        sleep(seconds)
+    return wait
 
 
 def main(argv=None) -> int:
@@ -61,19 +131,23 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
         logging.error("no capture: nothing to read")
         return 1
     #: AND ITS OWN SHARE OF THE MINUTE (`candles.PASS_SHARE`, the read budget's): the entries keep theirs while it reads
-    pacer = cd.pacer_for(root, "markets-facts", budget_per_min=CEILING, share=cd.PASS_SHARE)
     t0, valued = time.monotonic(), []
+    pacer = cd.pacer_for(root, "markets-facts", budget_per_min=CEILING, share=cd.PASS_SHARE, sleep=bounded(t0))
     stop = lambda: time.monotonic() - t0 > DEADLINE_S                                         # noqa: E731
     #: THE ENGINE FIRST (review of 2026-11-02): no read while it has read in the last minute, its pass or a scan
     #: THE 1H TAILS IN SHADOW (framing 68, step A, first slice): each 1h read compared with the WebSocket collector's
     #: tails when it runs, REST answering as before (`candle_tails`; its switch off)
     from openinterests.market import candle_tails
-    rest = lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer)               # noqa: E731
-    read = mf.yielding(candle_tails.shadowed(root, rest),
-                       busy=lambda: mf.engine_reading(root, now_s=time.time()), sleep=time.sleep, stop=stop)
+    due = guard(t0)
+    rest = guarded(lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer), due)
+    #: THE 4H, 12H AND DAILY TAILS COMPOSED FROM THE 1H READ BY REST (framing 68, step α), REST read by read their
+    #: fallback — its reads still yield to the engine and are still shadowed
+    read = mf.composing(root, mf.yielding(candle_tails.shadowed(root, rest),
+                                          busy=lambda: mf.engine_reading(root, now_s=time.time()), sleep=time.sleep,
+                                          stop=stop))
     from openinterests.app import columns
     rows = _rows(root)
-    judge = _ideas(root, now_ms=now_ms, pacer=pacer, rows=rows)
+    judge = _ideas(root, now_ms=now_ms, pacer=pacer, rows=rows, due=due)
     #: THE BUILDER CHECK'S TABLE (2026-11-18), whether a strategy is active or not: the Check filters it
     table = _table(root, sorted(latest["ctx"]), rows=rows)
 
@@ -91,7 +165,11 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
                      #: THE NIGHT'S MEASURE (Portfolio mandate revision 3, §1.6): when every market held the day just
                      #: closed
                      on_daily=lambda n: n and logging.info("daily close first: %d markets read", n),
-                     on_valued=on_valued)
+                     on_valued=on_valued,
+                     #: EVERY OUTBOUND READ BY LAST_S: Binance's spot and USDⓈ-M, the other sources too
+                     spot_rows=guarded(lambda *a, **k: mf.binance.spot_rows(*a, **k), due),
+                     perps_rows=guarded(lambda *a, **k: mf.usdm_rows(*a, **k), due),
+                     readers=sources(due))
     finally:
         #: THE BOOK WRITTEN AT THE PASS'S END, whatever ended it: the closes judged since its last write (`ideas.PENDING`)
         if judge is not None:
@@ -143,13 +221,12 @@ def _table(root, coins, *, rows):
     return hook
 
 
-def _ideas(root, *, now_ms: int, pacer, rows=None):
+def _ideas(root, *, now_ms: int, pacer, rows=None, due=lambda *a: None):
     """THE TRADE IDEAS' JUDGE (Trade Ideas mandate §4.3), or None when no simple strategy is active: the starting
     strategies installed and switched on once; each market valued then judged by every active simple strategy. A
     failure here is logged and never stops the facts pass."""
     import datetime as dt
     from openinterests.ideas import trade_ideas as ideas
-    from openinterests.market import capture
     try:
         now_iso = dt.datetime.fromtimestamp(now_ms / 1000, dt.timezone.utc).isoformat(timespec="milliseconds")
         ideas.install(root, now_iso=now_iso.replace("+00:00", "Z"))
@@ -175,7 +252,7 @@ def _ideas(root, *, now_ms: int, pacer, rows=None):
         #: THE MARKETS' SIZE DECIMALS, read once a pass and only when a plan needs them (the price grid)
         if "sizes" not in seen:
             try:
-                seen["sizes"] = capture.read(sizes=True, pacer=pacer).get("sizes") or {}
+                seen["sizes"] = read_sizes(pacer=pacer, due=due)
             except Exception:                           # noqa: BLE001 — unread: no plan, never a guessed grid
                 logging.exception("trade ideas: size decimals not read")
                 seen["sizes"] = {}

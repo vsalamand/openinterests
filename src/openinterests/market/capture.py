@@ -51,6 +51,9 @@ RETENTION_DAYS = 7
 D_MINUS_3_MS = 72 * 3600 * 1000
 ADMITTED_MS = 10 * 60 * 1000
 PREFIX, SUFFIX = "asset-ctx-", ".jsonl.gz"
+#: A CAPTURE'S MARKETS AND CATEGORIES TAKEN AGAIN THIS LONG (`read`'s `known`) — never older once written: reused only
+#: while they stay under it through a capture's longest run (its unit's deadline, deploy/openinterests-momentum-capture)
+KNOWN_MS, CAPTURE_RUN_MS = 3_600_000, 360_000
 
 
 def _value(field: str, text) -> "str | None":
@@ -150,13 +153,19 @@ def market_of(contract: str) -> str:
     return contract.split(":", 1)[0] if ":" in contract else FIRST
 
 
-def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None) -> dict:
+def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None, known=None) -> dict:
     """One capture of EVERY Hyperliquid perpetual market. A market whose
     answer is not understood is named in `unread`, the others are kept; only
     when none reads is the capture `Unavailable`. With `sizes`, each listed
     contract's size decimals come along (for a plan's size). With `pacer`,
-    each request spends its weight first."""
-    names = markets(post, pacer)
+    each request spends its weight first. `known`: a capture of less than an hour (`KNOWN_MS`) whose markets and
+    categories are taken as they are — `perpDexs` and `perpCategories` read once an hour (Fable's decision of
+    2026-11-24: 260 -> 220 a capture on Testnet, sized on 61 a minute)."""
+    known = known if known and known.get("markets") and known.get("categories") else None
+    names = list(known["markets"]) if known else markets(post, pacer)
+    #: WHEN ITS MARKETS WERE READ — `perpDexs`' answer, before the markets' reads (Codex adversarial review of ce326595:
+    #: stamped after them, a paced capture's names looked younger than they were); its categories read after, never older
+    read_ms = int(known.get("known_ms", known["t_ms"])) if known else int(clock() * 1000)
     ctx, invalid, unread, size, fee, prev = {}, [], [], {}, {}, {}
     for m in names:
         if pacer is not None:
@@ -175,7 +184,11 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None) ->
         raise Unavailable(f"{SOURCE}: no market could be read")
     t_ms = int(clock() * 1000)
     out = {"t_ms": t_ms, "source": SOURCE, "ctx": ctx, "invalid": sorted(invalid),
-           "markets": names, "unread": unread, "prev_day": prev, "categories": categories(post, pacer)}
+           "markets": names, "unread": unread, "prev_day": prev,
+           "categories": dict(known["categories"]) if known else categories(post, pacer),
+           #: WHEN ITS MARKETS AND CATEGORIES WERE READ (Codex code review of 5b20ff30: the hour counted from the latest
+           #: capture renewed itself at each one) — inherited with them
+           "known_ms": read_ms}
     if sizes:
         out["sizes"] = size
         out["fees"] = fee

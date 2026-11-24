@@ -190,7 +190,7 @@ def test_nothing_is_retired_from_a_browser_s_reads(market):
     market.hl_.resting.clear()
     tr, rec = market, own(market).opened("AVAX")
     tr._tl.shown = {"account": A, "given": {}, "kept": {}, "wanted": [], "used": [], "took": set(), "fill": True,
-                    "once": ()}
+                    "once": (), "seen": set()}
     try:
         f = tr._facts(A, "AVAX")
         tr._retire_if_gone(A, "AVAX", rec, f, own(market))

@@ -128,9 +128,11 @@ def test_the_deadline_ends_the_pass_before_its_unit_s_limit():
     unit = (root / "deploy" / "openinterests-markets-facts.service").read_text()
     limit = int(re.search(r"TimeoutStartSec=(\d+)", unit).group(1))
     src = (root / "scripts" / "machine" / "markets_facts.py").read_text()
-    deadline = eval(re.search(r"^DEADLINE_S = (.+)$", src, re.M).group(1))
-    #: room for the last market, paced, and the document's writing
-    assert deadline + 5 * 60 <= limit
+    closing = int(re.search(r"^CLOSING_S = (\d+)$", src, re.M).group(1))
+    deadline = eval(re.search(r"^DEADLINE_S = (.+)$", src, re.M).group(1), {"CLOSING_S": closing})
+    #: room for the last market, paced, and the document's writing (`CLOSING_S`, measured on the VPS:
+    #: tests/test_markets_pass_room.py)
+    assert deadline + closing <= limit
 
 
 def test_a_publication_during_the_pass_never_says_complete(tmp_path, monkeypatch):
