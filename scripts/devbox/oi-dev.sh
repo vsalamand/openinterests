@@ -2,7 +2,8 @@
 # oi-dev — the ephemeral Scaleway dev machine of OpenInterests, from the Mac.
 #
 #   oi-dev.sh up [minutes]    create the machine (lease: 55 min by default, max 240) and arm the guard
-#   oi-dev.sh campagne <nom> -- <cmd…>  run ONE campaign in the session: a fresh tree, a clean TMPDIR
+#   oi-dev.sh campagne <nom> [--oi] -- <cmd…>  run ONE campaign in the session: a fresh tree, a clean TMPDIR
+#                             (--oi: as the unprivileged user `oi` — the mutation campaign's way)
 #   oi-dev.sh close           end the session: delete everything, then close its ledger
 #   oi-dev.sh provision [br]  put GitHub's <br> (default main) on it, verified by SHA, and install
 #   oi-dev.sh ssh [cmd…]      open a shell, or run one command
@@ -300,11 +301,13 @@ arreter_battement() {
 battement_perdu() { echo "$1 $(date -u +%H:%M:%SZ)" >> "$STATE/battement"; exit 1; }
 
 campagne() {
-  local nom=${1:-} motif issue=succes battement
+  local nom=${1:-} motif issue=succes battement comme=root arbre clone lance
   case "$nom" in
     ''|*[!A-Za-z0-9._-]*) die "nom de campagne invalide : « $nom »" ;;
   esac
-  shift; [ "${1:-}" = "--" ] && shift
+  shift
+  [ "${1:-}" != "--oi" ] || { comme=oi; shift; }
+  [ "${1:-}" = "--" ] && shift
   local duree=${OI_DEV_CAMPAGNE_MIN:-25}
   # LE MODE DE SÉCURITÉ : une instance par campagne, comme avant ce
   # chantier. Il ne réutilise rien, et se retire par une seule variable.
@@ -348,12 +351,33 @@ campagne() {
   # un volume réseau où la campagne attend ses écritures — mesuré neuf fois
   # plus lent, campagne inutilisable. L'isolation ne vaut rien si elle
   # déplace le travail sur le mauvais disque.
+  #
+  # LE TMPDIR VAUT POUR TOUTE LA COMMANDE, pas pour son premier maillon : posé
+  # en préfixe (`TMPDIR=… $*`), il ne valait que pour la première commande
+  # d'une commande composée — l'essai à 24 travailleurs du 2026-11-24 a bâti
+  # ses arbres directement sous /tmp. Il est exporté.
+  #
+  # `--oi` : LA CAMPAGNE DE MUTATIONS TOURNE SANS PRIVILÈGE. `orders/mainnet_go.py`
+  # refuse une version installée sous un dossier que son service peut écrire ;
+  # en root, tout dossier l'est, et le socle du chemin d'ordre était rouge sur
+  # 26 tests (ad5f2dfc, 2026-11-24). L'arbre est alors un clone autonome chez
+  # `oi` — ni objets partagés ni liens durs vers /root, qu'il ne lit pas —, la
+  # limite de fichiers est levée avant de quitter root (`setpriv` la garde), et
+  # l'environnement est celui de `oi` : HOME (le journal de reprise y vit),
+  # USER et LOGNAME (pytest nomme son dossier temporaire d'après eux), TMPDIR.
+  arbre=/root/campagnes/$nom clone="git clone -q --shared"
+  lance="ulimit -n 65536 && export TMPDIR=/tmp/oi-campagne-$nom && $*"
+  if [ "$comme" = oi ]; then
+    arbre=/home/oi/campagnes/$nom clone="git clone -q --no-hardlinks"
+    lance="ulimit -n 65536 && chown -R oi:oi $arbre /tmp/oi-campagne-$nom && setpriv --reuid=oi --regid=oi --init-groups env HOME=/home/oi USER=oi LOGNAME=oi TMPDIR=/tmp/oi-campagne-$nom PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright bash -eo pipefail -c $(printf '%q' "$*")"
+  fi
   on_box "set -eo pipefail
-    rm -rf /root/campagnes/$nom /tmp/oi-campagne-$nom
-    git clone -q --shared /root/openinterests /root/campagnes/$nom
-    find /root/campagnes/$nom -name __pycache__ -prune -exec rm -rf {} +
+    rm -rf $arbre /tmp/oi-campagne-$nom
+    mkdir -p ${arbre%/*}
+    $clone /root/openinterests $arbre
+    find $arbre -name __pycache__ -prune -exec rm -rf {} +
     mkdir -p /tmp/oi-campagne-$nom
-    cd /root/campagnes/$nom && ulimit -n 65536 && TMPDIR=/tmp/oi-campagne-$nom $*" || issue=echec
+    cd $arbre && $lance" || issue=echec
   arreter_battement
   # LES CAUSES S'AJOUTENT, ELLES NE S'ÉCRASENT PAS : un échec de campagne
   # recouvert par une panne d'infrastructure ferait chercher au mauvais
@@ -461,5 +485,5 @@ case "${1:-}" in
   inventory) inventory ;;
   cost) cost ;;
   sweeper-deploy) sweeper_deploy ;;
-  *) sed -n '2,11p' "$0"; exit 2 ;;
+  *) sed -n '2,14p' "$0"; exit 2 ;;
 esac
