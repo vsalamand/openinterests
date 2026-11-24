@@ -151,16 +151,24 @@ comptaient sur cette borne.
   deux, 5,11 s et 10,37 s ; à huit, le parcours n'atteint plus ses sorties. Ce qui le remplace, exigé avant que les
   noms pointent : un seul rendu de page d'actif à la fois, ces rendus bornés à un quart du temps, leurs octets gardés
   cinq secondes sur une clé réduite à ce que le rendu lit, une file d'attente bornée puis « Busy », une compression
-  unique — mesuré avec des pages toutes différentes et un cache vide (Fable, tête de la correction `166c61ca`, pile
-  locale, rendu simulé à 0,7 s, dix essais par case) : à huit pages par seconde, Close 2,18 s et Cancel 4,03 s en
-  médiane, 2,68 s et 4,24 s au 95e centile ; le chiffre hébergé vient du parcours Testnet. Ce que cela coûte : les
-  pages d'actif refusées (« Busy ») au-delà de cette part, jamais les sorties ; d'où **un plafond par adresse IP des
-  pages d'actif qui demandent un rendu**, pour qu'une seule adresse ne prenne pas toute la part des autres.
+  unique (#1523, fusionnée le 2026-11-24, `8c3565aa`) — mesuré avec des pages toutes différentes et un cache vide
+  (Fable, tête finale de la correction `1626ddc1`, pile locale, rendu simulé à 0,7 s, dix essais par case, fichiers
+  bruts dans le dépôt des revues, `70-fable-convergence/rendus-anonymes/raw-1626ddc1/`), Close puis Cancel en médiane
+  et au 95e centile : sans visiteur 2,10/2,21 s et 3,90/3,98 s ; à huit pages différentes par seconde 2,13/2,34 s et
+  3,96/4,20 s ; à huit fois la même page 2,10/2,23 s et 3,87/4,15 s ; le chiffre hébergé vient du parcours Testnet.
+  Ce que cela coûte : les pages d'actif refusées (« Busy ») au-delà de cette part, jamais les sorties ; d'où **un
+  plafond par adresse IP des pages d'actif qui demandent un rendu** (#1521 : dix d'affilée puis un toutes les dix
+  secondes ; une page servie de ses octets gardés ne compte pas), pour qu'une seule adresse ne prenne pas toute la
+  part des autres.
 - **La connexion.** Les défis de connexion en attente sont plafonnés pour toute la machine (10 000 pour cinq minutes) :
   un seul client qui en demande une trentaine par seconde bloque toutes les connexions ; une session s'ouvre avec
   n'importe quelle clé neuve, sans plafond. Le code le disait : « a limit per client is a condition of the opening, at
   the public door ». Ce qui le remplace, exigé avant que les noms pointent : une limite par adresse IP des quatre appels
-  de connexion et un plafond de sessions ouvertes par adresse IP, l'adresse lue du relais local seulement.
+  de connexion et un plafond de sessions ouvertes par adresse IP, l'adresse lue du relais local seulement (#1521 :
+  30 appels par cinq minutes, soit dix connexions de suite ; 30 sessions ouvertes par heure et 200 vivantes par
+  adresse, au-delà une connexion neuve refusée, jamais une session existante fermée ; une session jamais utilisée
+  finit après 24 h). Ce qui reste : un réseau de nombreuses adresses n'est pas borné en tout ; les sessions gardent
+  une empreinte de l'adresse du client, une donnée personnelle.
 - **Le profileur** (`profile=1`) d'une page d'actif, ouvert à tous : honoré seulement pour une requête venue de la
   machine elle-même, jamais d'une requête passée par le relais public (la garantie, dans l'app, avec le rendu ci-dessus) ;
   Caddy le refuse aussi en premier filtre (`deploy/mainnet/mainnet.caddy`), contournable par une requête mal formée
