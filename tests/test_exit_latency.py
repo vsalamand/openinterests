@@ -173,3 +173,40 @@ def test_a_cancel_keeps_its_two_steps_its_second_removes_the_stop_no_child_of_th
     assert play(s, "cancel") == (200, {"done": True, "say": "Cancelled"})
     cancels = [[c["o"] for c in p["action"]["cancels"]] for p in s.hl_.sent if p["action"]["type"] == "cancel"]
     assert cancels == [[limit], [stop]] and not s.hl_.resting
+
+
+@pytest.mark.parametrize("fill", ("1", "0"), ids=("in part", "not at all"))
+def test_a_close_not_flat_after_its_ioc_reads_no_orders_it_does_not_decide_on(s, fill):
+    """Codex adversarial review of b976be22: a close's read-back read the orders listed even when its `Ioc` filled in
+    part or not at all — `after` then retries on the position alone, never on the orders. The orders read with the facts
+    only when the answer says the close filled whole (flat: `leftover` decides on them); otherwise as before, never."""
+    held(s)
+    s.hl_.fill = D(fill)
+    slow = _Slow(s.hl_)
+    first = go(s, "close", gid="e" * 32)
+    assert not first[1].get("done") and s.hl_.position, (first, s.hl_.position)
+    s.hl_.fill = None
+    end = play(s, "close", gid="e" * 32)
+    s.hl_.info, s.hl_.exchange = slow.info_, slow.exchange_
+    assert end == (200, {"done": True, "say": "Closed"}), end
+    #: EVERY READ OF BOTH CLOSES: the orders read once, at the flat read-back
+    assert _kinds(collections.Counter(b for _r, b in slow.reads)).get("frontendOpenOrders") == 1
+
+
+def test_the_reads_named_at_a_first_ask_leave_room_for_the_rounds_after_it():
+    """Codex adversarial review of b976be22: the bodies named at once, MAX_SHOWN of them, then one more needed — the
+    page's next ask, all of them given, refused (`NotShown`). At most ASKED_NAMED are named from memory: the rounds after
+    it fit in MAX_SHOWN."""
+    from tests.test_orders_relay import A, Hyperliquid, Clock
+    import tempfile
+    from pathlib import Path
+    tr = RL.Trading(Path(tempfile.mkdtemp()), net="testnet", signer="http://s", hl=Hyperliquid(), clock=Clock())
+    many = [{"type": "userFunding", "user": A, "startTime": i} for i in range(RL.MAX_SHOWN)]
+    with tr.reading(A), tr.shown(A, [[b, []] for b in many]) as got:
+        for b in many:
+            tr._info(b)
+    with tr.reading(A), tr.shown(A, None) as got:
+        with pytest.raises(RL.Wanted):
+            tr._info({"type": "clearinghouseState", "user": A})
+    named = tr.said(got, {})["reads"]
+    assert len(named) <= RL.ASKED_NAMED + 1 and RL.ASKED_NAMED + 8 <= RL.MAX_SHOWN

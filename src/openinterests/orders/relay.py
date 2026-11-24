@@ -117,6 +117,9 @@ GIVEN_ONE_BYTES, GIVEN_BYTES = 1_000_000, 16_000_000
 #: THE READS AN ACCOUNT'S VIEWS MADE, NAMED AT ITS NEXT FIRST ASK (`said`) — those of the last five minutes: a page
 #: left longer reads as before, a round at a time
 ASKED_MS = 300_000
+#: AT MOST THIS MANY NAMED FROM MEMORY, the newest (Codex adversarial review of b976be22: MAX_SHOWN named, then one more
+#: needed, the page's next ask of them all refused): the rounds after the first fit in MAX_SHOWN
+ASKED_NAMED = 24
 #: A GESTURE'S LAST READ-BACK, THE VIEW ASKED RIGHT AFTER IT DRAWN FROM IT (the Testnet rehearsal: 0.8–1.5 s a view after
 #: each gesture) — this long at most, never across another send of the account (`reading`)
 KEPT_MS = 3_000
@@ -290,6 +293,17 @@ class Hyperliquid:
 
 
 _stop = P.is_stop
+
+
+def _filled_whole(answer, action: dict) -> bool:
+    """A ONE-ORDER SEND HYPERLIQUID ANSWERED FILLED IN FULL — its `filled.totalSz` the order's size —; anything else,
+    unread or malformed, False (a close's read-back then reads its orders only if `after` asks them)."""
+    try:
+        (w,) = action.get("orders") or ()
+        (st,) = answer["response"]["data"]["statuses"]
+        return D(str(st["filled"]["totalSz"])) == D(str(w["s"]))
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return False
 
 
 def _tp(o: dict) -> bool:
@@ -628,9 +642,10 @@ class Trading:
                 #: reads its position again after its orders (`reading`'s memo forgotten), and its page's read is now's
                 now = self._ms()
                 with self._lock:
-                    last = [k for k, at in (self._asked.get(got["account"]) or {}).items() if now - at <= ASKED_MS]
+                    last = [k for k, at in sorted((self._asked.get(got["account"]) or {}).items(), key=lambda kv: -kv[1])
+                            if now - at <= ASKED_MS][:ASKED_NAMED]
                 wanted = wanted + [b for b in (json.loads(k) for k in last) if b not in wanted]
-            return {"reads": wanted[:MAX_SHOWN], "info": ENDPOINTS[self.net] + "/info"}
+            return {"reads": wanted, "info": ENDPOINTS[self.net] + "/info"}
         return {**out, "used": got["used"]}
 
     @contextlib.contextmanager
@@ -2648,6 +2663,7 @@ class Trading:
             return self._unsettled(key, account, own, mine, p)
         sent = seq
         a = p["action"]
+        answer = None
         try:
             answer = self._sent(p, sig, account, seq)
             got = (read_order_answers(answer, len(a.get("orders") or a.get("modifies")))
@@ -2673,7 +2689,7 @@ class Trading:
         with self._tagged("readback"), self._low(sent, back=True):
             #: ITS READS SENT IN ONE ROUND (Testnet, 2026-11-22: the facts, then the orders by their cloids, 0.57 s): the
             #: orders it decides on and, an entry's accepted, its fills since it began — with the facts
-            self._read(self._read_back_bodies(account, p, sent, got), urgent=True)
+            self._soon(self._read_back_bodies(account, p, sent, got, whole=_filled_whole(answer, a)), urgent=True)
             f = self._facts(account, p["coin"], urgent=True)
             cloid = (sent.get("stop_was") or {}).get("cloid") if S.moving_stop(sent) else None
             if cloid:
@@ -2703,7 +2719,7 @@ class Trading:
             200, {"next": True, "wait": max(p["end"] + GRACE_MS - self._ms(), 0)}, [])
 
     @staticmethod
-    def _read_back_bodies(account: str, p, sent: dict, got) -> list:
+    def _read_back_bodies(account: str, p, sent: dict, got, whole: bool = False) -> list:
         """What a relay's read-back reads beside its facts (`_stops`, `_continuous`), known before them."""
         cloid = (sent.get("stop_was") or {}).get("cloid") if S.moving_stop(sent) else None
         ids = [cloid] if cloid else [sent["cloids"][k] for k in S.guard(sent)] if (
@@ -2715,11 +2731,13 @@ class Trading:
             bodies.append({"type": "userFillsByTime", "user": account,
                            "startTime": max(int(sent.get("at") or 0) - 60_000, 0)})
         #: THE ORDERS LISTED, WITH THE FACTS, FOR THE STEPS `sequences.after` DECIDES ON THEM (Testnet journey of
-        #: 2026-11-24: read 0.27 s after the facts): a cancel's rest and a removal — a close's remains, flat (`leftover`) —,
-        #: a modification but a stop's (read by its id, `_stops`), « Set stop »'s and a cancel's Target placed (`ours`)
+        #: 2026-11-24: read 0.27 s after the facts): a cancel's rest and a removal — a close's remains once its answer
+        #: says it filled whole (`whole`; flat, `leftover` decides on them — Codex adversarial review of b976be22: one
+        #: filled in part or not at all retries on its position alone) —, a modification but a stop's (read by its id,
+        #: `_stops`), « Set stop »'s and a cancel's Target placed (`ours`)
         kind, step = sent["kind"], p["step"]
         if step == S.UNPROTECT or kind != "entry" and (
-                step == S.CLOSE or step == S.REST and kind != "close" or step == S.PROTECT
+                step == S.CLOSE and whole or step == S.REST and kind != "close" or step == S.PROTECT
                 or step == S.MODIFY and not S.moving_stop(sent)):
             bodies.append({"type": "frontendOpenOrders", "user": account, **_on(dex_of(sent["coin"]))})
         return bodies
