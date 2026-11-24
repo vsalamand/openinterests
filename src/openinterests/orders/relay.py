@@ -87,8 +87,9 @@ EXIT_ANSWER_S = 3.0
 SETTLE, SETTLE_MAX, SETTLE_MARGIN_MS = "settle", 2, 1_500
 #: A NOOP REFUSED BECAUSE ITS NONCE CAN NEVER SERVE AGAIN — already used (by the action itself, landed: its answer was
 #: the one lost), or its action past its `expiresAfter` (the noop carries the action's own) —: THE ACTION SIGNED WITH
-#: THAT NONCE CAN NEVER APPLY LATER EITHER, decided at once as on `ok` (H4 of framing 65; a stop moved, its answer lost
-#: but applied, waited 26 s for its expiry). KEYED ON HYPERLIQUID'S EXACT WORDS, observed on Testnet by the journey's
+#: THAT NONCE CAN NEVER LAND LATE — that, and nothing more: whether the change took effect is READ AT HYPERLIQUID, at once,
+#: as on `ok` (`_decide`: the order or stop as held — moved, « Stop updated »; not, the true state said; Vincent,
+#: 2026-11-24). H4 of framing 65: a stop moved, its answer lost but applied, waited 26 s for its expiry. KEYED ON HYPERLIQUID'S EXACT WORDS, observed on Testnet by the journey's
 #: « H4 noop probe » (2026-11-24 12:45 UTC, D2's agent, HTTP 200): `{"status":"err","response":"Invalid nonce: duplicate
 #: nonce 1795524332631"}` — the nonce it names must be THIS noop's — and `{"status":"err","response":"Action already
 #: expired"}`. A full match of the whole text; any other text decides nothing

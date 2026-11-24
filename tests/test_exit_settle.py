@@ -391,12 +391,52 @@ def test_a_stop_moved_applied_its_answer_lost_is_decided_at_once_when_its_nonce_
     assert [v["px"] for v in resting(s, "sl")] == ["10.2"] and _kinds(s).count("noop") == 1
 
 
+def _reads_after_noop(s) -> list:
+    """Hyperliquid's double, its reads recorded — what the relay reads after the noop's answer (the effect)."""
+    plain, got = s.hl_.info, []
+
+    def info(body):
+        got.append((len(s.hl_.sent), body["type"]))
+        return plain(body)
+    s.hl_.info = info
+    return got
+
+
+def test_a_nonce_said_used_proves_only_that_the_change_cannot_land_late_the_effect_read(s):
+    """Vincent, 2026-11-24: « this action can no longer land late » is all the refusal proves — « the move succeeded »
+    is read at Hyperliquid. Its nonce said used (by a change Hyperliquid refused, nothing applied): the stop read where
+    it was, « Stop not updated » — never « Stop updated » from the refusal."""
+    held(s)
+    s.hl_.drop = {"batchModify"}                                  # nothing applied
+    plain = s.hl_.exchange
+    s.hl_.exchange = lambda payload: (s.hl_.sent.append(payload), _as_observed(OBSERVED_USED, payload["nonce"]))[1] \
+        if payload["action"]["type"] == "noop" else plain(payload)
+    reads = _reads_after_noop(s)
+    end, waited = _played(s, "move_stop", price="10.2")
+    assert waited == 0 and end == (200, {"done": True, "say": "Stop not updated"}), (end, waited)
+    assert [v["px"] for v in resting(s, "sl")] == ["10"]
+    noop_at = 1 + _kinds(s).index("noop")
+    assert any(n >= noop_at for n, _t in reads), reads            # Hyperliquid read after the noop's answer
+
+
 def test_a_noop_said_already_expired_decides_at_once_too(s):
     held(s)
     s.hl_.lose = {"batchModify"}
     _answering(s, lambda p: json.loads(OBSERVED_EXPIRED))
     end, waited = _played(s, "move_stop", price="10.2")
     assert waited == 0 and end == (200, {"done": True, "say": "Stop updated"}), (end, waited)
+
+
+def test_a_noop_said_already_expired_on_a_change_never_arrived_says_the_stop_where_it_is(s):
+    """Expired before it arrived: nothing applied — the effect read, « Stop not updated », the stop where it was."""
+    held(s)
+    s.hl_.drop = {"batchModify"}
+    plain = s.hl_.exchange
+    s.hl_.exchange = lambda payload: json.loads(OBSERVED_EXPIRED) if payload["action"]["type"] == "noop" \
+        else plain(payload)
+    end, waited = _played(s, "move_stop", price="10.2")
+    assert waited == 0 and end == (200, {"done": True, "say": "Stop not updated"}), (end, waited)
+    assert [v["px"] for v in resting(s, "sl")] == ["10"]
 
 
 @pytest.mark.parametrize("other", (
