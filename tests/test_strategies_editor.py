@@ -76,11 +76,11 @@ def test_a_new_strategy_starts_as_a_composed_plan_draft(editor):
         momentum.ID: False, "rsi-cvd-divergence": True}
 
 
-def _call(port, method, path, body=None, header=True):
+def _call(port, method, path, body=None, header=True, extra=None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     data = json.dumps(body).encode() if body is not None else None
     c.request(method, path, body=data, headers={"Content-Type": "application/json",
-                                                **({ed.HEADER: "1"} if header else {})})
+                                                **({ed.HEADER: "1"} if header else {}), **(extra or {})})
     r = c.getresponse()
     return r.status, json.loads(r.read())
 
@@ -128,5 +128,24 @@ def test_a_manual_trade_s_assisted_prices_are_the_editor_s_route_behind_the_pres
         assert _call(port, "POST", "/api/strategies/assisted", {"coin": "AVAX", "unit": "4h"}, header=False)[0] == 403
         assert _call(port, "POST", "/api/strategies/assisted", {"coin": "AVAX", "unit": "4h"}) == (200, {"entry": []})
         assert asked == [{"coin": "AVAX", "unit": "4h"}]
+    finally:
+        server.shutdown()
+
+
+def test_the_assisted_prices_profiler_answers_the_machine_itself_only(editor):
+    """THE PROFILER, AN OPERATOR'S SWITCH (amendment 3.7: the route is open to anyone, no password in front of the app):
+    `profile` in the body from the public door (Caddy sets X-Forwarded-For, the dashboard passes it on) never reaches
+    the profiled service — the prices answered as ever; from the machine itself (the tunnel, a check), it does."""
+    asked = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(editor, assisted=lambda b: asked.append(b) or {"entry": []}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    try:
+        for forwarded in ("203.0.113.7", "198.51.100.2, 203.0.113.7"):
+            assert _call(port, "POST", "/api/strategies/assisted", {"coin": "AVAX", "unit": "4h", "profile": True},
+                         extra={"X-Forwarded-For": forwarded}) == (200, {"entry": []})
+        assert _call(port, "POST", "/api/strategies/assisted", {"coin": "AVAX", "unit": "4h", "profile": True}) \
+            == (200, {"entry": []})
+        assert asked == [{"coin": "AVAX", "unit": "4h"}] * 2 + [{"coin": "AVAX", "unit": "4h", "profile": True}]
     finally:
         server.shutdown()

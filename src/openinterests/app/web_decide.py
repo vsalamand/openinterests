@@ -41,7 +41,6 @@ from __future__ import annotations
 
 import gzip
 import hashlib
-import ipaddress
 import json
 import logging
 import os
@@ -62,6 +61,8 @@ from openinterests.orders.relay import NotShown
 from openinterests.orders.relay import REGISTER_PATH as ORDER_REGISTER_PATH
 from openinterests.account import files as account_files
 from openinterests.account.files import mine
+#: A REQUEST FROM THIS MACHINE ITSELF — the one rule of every operator's switch
+from openinterests.account.limits import from_machine
 
 
 def _said() -> str:
@@ -4444,7 +4445,8 @@ def _handler(desk: Desk):
                         #: THE PAGE'S IDEAS, asked with its idea (Strategies › Ideas mandate §5.2)
                         if "ideas" in q and not after:
                             kept.update(ideas=True, listing="list" in q)
-                        if (q.get("profile") or [""])[0] == "1":
+                        #: FROM THIS MACHINE ONLY, as the asset page's (amendment 3.7: any fresh key signs in)
+                        if (q.get("profile") or [""])[0] == "1" and from_machine(self.client_address[0], self.headers):
                             return self._send(200, _profiled(f"asset view {coin}",
                                                              lambda: desk.shown_view(coin, reads=reads, **kept)))
                         start = time.perf_counter()
@@ -4668,18 +4670,6 @@ def _page_gzip(entry: list) -> bytes:
         if entry[3] is None:
             entry[3] = gzip.compress(entry[1].encode(), 5)
         return entry[3]
-
-
-def from_machine(peer, headers) -> bool:
-    """A REQUEST FROM THIS MACHINE ITSELF — the SSH tunnel, a check run on it: a loopback peer and no X-Forwarded-For at
-    all (Caddy always sets one, the dashboard passes it on: `scripts/machine/dashboard_server.py`, `_client`) — the one
-    rule; the client a limit counts is `openinterests.account.limits.client_of`'s."""
-    try:
-        ip = ipaddress.ip_address(str(peer).split("%", 1)[0])
-    except ValueError:
-        return False
-    ip = getattr(ip, "ipv4_mapped", None) or ip
-    return ip.is_loopback and not headers.get_all("X-Forwarded-For")
 
 
 def _profiled(what: str, call):

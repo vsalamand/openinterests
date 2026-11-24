@@ -18,6 +18,8 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
 
+from openinterests.account import limits
+
 from . import composition, configuration
 from . import document as doc
 from . import momentum, store, words
@@ -851,6 +853,9 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
                     return self._send(200, levels(body))
                 #: A MANUAL TRADE'S ASSISTED PRICES (`manual_assist`): read only, nothing written
                 if path == "/api/strategies/assisted" and assisted is not None:
+                    #: ITS PROFILER (`profile`), FROM THIS MACHINE ONLY (amendment 3.7: the route is open to anyone)
+                    if "profile" in body and not limits.from_machine(self.client_address[0], self.headers):
+                        body = {k: v for k, v in body.items() if k != "profile"}
                     return self._send(200, assisted(body))
                 #: THE PICKER'S « MARKETS NOW » (lot 4): read only, nothing written
                 if path == "/api/strategies/counts":

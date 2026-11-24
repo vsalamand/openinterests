@@ -143,6 +143,9 @@ GIVEN_ONE_BYTES, GIVEN_BYTES = 1_000_000, 16_000_000
 #: THE READS AN ACCOUNT'S VIEWS MADE, NAMED AT ITS NEXT FIRST ASK (`said`) — those of the last five minutes: a page
 #: left longer reads as before, a round at a time
 ASKED_MS = 300_000
+#: THE REMOVALS CHECKED AT THEIR SIGNER'S FETCH ON THE READ-BACK THEY WERE PREPARED ON (`_then`): a cancel's — its limit
+#: read gone, what it placed removed — and a close's leftovers
+READ_BACK_CHECKED = ("cancel", "close")
 #: AT MOST THIS MANY NAMED FROM MEMORY, the newest (Codex adversarial review of b976be22: MAX_SHOWN named, then one more
 #: needed, the page's next ask of them all refused): the rounds after the first fit in MAX_SHOWN
 ASKED_NAMED = 24
@@ -524,6 +527,8 @@ class Trading:
         #: an entry's value (`scripts/wallet/serve_local.py`: Vincent's GO, $20 an order), none in the product
         self.desk, self.cap_usd, self._meta = desk, cap_usd, {}
         self._preps, self._approvals, self._lock, self._kept = {}, {}, threading.Lock(), {}
+        #: EACH ACCOUNT'S SENDS, COUNTED (`_exchange`)
+        self._sends = {}
         #: EACH ACCOUNT'S VIEWS' READS OF IT, BODIES ONLY, WHEN LAST MADE (`shown`): what its next first ask names at once
         #: (`said`) — those of ASKED_MS, MAX_SHOWN at most
         self._asked = {}
@@ -835,6 +840,8 @@ class Trading:
         self._kept.pop(account, None)
         with self._lock:
             self._given.pop(account, None)
+            #: ITS SENDS COUNTED (`_then`, `_serve_step`): a read-back made before the last of them never serves a check
+            self._sends[account] = self._sends.get(account, 0) + 1
         a = payload.get("action") or {}
         if not admitted:
             self.budget.action(a)                        # an exit's: counted, never held back past its expiry
@@ -2322,6 +2329,19 @@ class Trading:
         if status != 200 or not out.get("next") or out.get("id"):
             return put                                  # ended, refused — or its next step prepared already
         status, out, h = self._next(key, account, mine, self._tl.written, f, own)
+        new = self._tl.written
+        memo, read_at = getattr(self._tl, "memo", None), getattr(self._tl, "read_back_at", None)
+        self._tl.read_back_at = None
+        if status == 200 and out.get("id") and memo and read_at is not None and new and new.get("step") == S.UNPROTECT \
+                and new.get("kind") in READ_BACK_CHECKED:
+            #: A REMOVAL PREPARED ON THIS RELAY'S READ-BACK — made after its send —, CHECKED AT ITS SIGNER'S FETCH ON THAT
+            #: VERY READ (Fable's lever D; journey of 2026-11-24 18:32: Cancel 5.06 s, its second step's fetch a read
+            #: round of its own): never past a later send of the account, never older than KEPT_MS; its relay reads anew
+            with self._lock:
+                p = self._preps.get(out["id"])
+                if p is not None:
+                    p["read_back"] = (read_at, self._sends.get(account, 0),
+                                      {k: v for k, v in memo.items() if v.done() and not v.exception()})
         return status, ({"next": True, **out} if status == 200 and out.get("id") else out), h
 
     def _serve_step(self, p) -> str:
@@ -2345,6 +2365,11 @@ class Trading:
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) or seq.get("sent"):
             return "Refused."
         self._renew(seq)
+        back = p.get("read_back")
+        if back and back[1] == self._sends.get(p["account"], 0) and self._ms() - back[0] <= KEPT_MS \
+                and getattr(self._tl, "memo", None) is not None:
+            #: ITS PREPARING RELAY'S READ-BACK, NO SEND OF THE ACCOUNT SINCE (`_then`): its checks read on it
+            self._tl.memo.update(back[2])
         with self._low(seq):
             try:
                 why, become = self._refusal(p, seq)
@@ -2677,6 +2702,7 @@ class Trading:
         outcome read."""
         seq = own.sequence()
         self._step_named(p["step"], seq and _kind(seq))
+        self._tl.read_back_at = None                    # this request's read-back only (`_then`)
         if not seq or (seq["id"], seq["step"], seq.get("prep")) != (p["seq"], p["step"], p["ident"]) \
                 or not seq.get("sent"):
             return 409, {"say": "Refused."}, []
@@ -2739,6 +2765,9 @@ class Trading:
         with self._tagged("readback"), self._low(sent, back=True):
             #: ITS READS SENT IN ONE ROUND (Testnet, 2026-11-22: the facts, then the orders by their cloids, 0.57 s): the
             #: orders it decides on and, an entry's accepted, its fills since it began — with the facts
+            #: ITS READS' AGE, FROM THEIR SENDING (Codex adversarial review of 4f4cf734: stamped once the next step was
+            #: prepared, a book answered late made them look fresh): what a removal's fetch is checked on (`_then`)
+            self._tl.read_back_at = self._ms()
             self._soon(self._read_back_bodies(account, p, sent, got, whole=_filled_whole(answer, a)), urgent=True)
             f = self._facts(account, p["coin"], urgent=True)
             cloid = (sent.get("stop_was") or {}).get("cloid") if S.moving_stop(sent) else None
