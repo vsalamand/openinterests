@@ -209,7 +209,7 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     for html in (home, beta):
         assert '<meta name="robots" content="noindex">' in html
         assert "Mainnet" not in html                                              # the rule of 2026-10-19
-    assert "opens soon" not in home + beta and '<p class="status"><b>Beta is live</b></p>' in home
+    assert "opens soon" not in home + beta and '<p class="status"><b>Public beta</b></p>' in home
     assert "<small>Explore" not in home                     # « ne jamais utiliser ce genre de petite phrase »
     assert "<i>Example</i>" not in home and "Example desk" not in home and "illustrative" not in home
     #: THE DESK SAYS WHAT THE APP SAYS (GPT's review of cc2cc57c): the starting strategies at their unit, the reason as
@@ -626,7 +626,7 @@ def _served(box):
 def _applied_with_a_new_text(box, text):
     assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
     page = box.path / "tree" / "web" / "landing" / "index.html"
-    page.write_text(page.read_text().replace("Beta is live", text))
+    page.write_text(page.read_text().replace("Public beta", text))
     box.log.unlink()
 
 
