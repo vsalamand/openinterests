@@ -276,8 +276,17 @@ def _span(interval: str, start_ms: int, now_ms: int) -> range:
     return range(start_ms // step * step, _last_closed(now_ms, step) + 1, step)
 
 
-def live_session(folder: Path, now_ms: int) -> "str | None":
-    """The collector's current session when its status says it alive less than `LIVE_WITHIN_MS` ago; None otherwise."""
+def _wall_ms() -> int:
+    """THE TIME OF THE READ ITSELF (Codex's review of 865af75d): the collector's life is judged on it, never on the
+    request's cutoff — a read the pass delays (its yield to the engine, `daily_close_first` with its first instant) asks
+    for candles closed by an older instant, the collector must be alive now."""
+    return int(time.time() * 1000)
+
+
+def live_session(folder: Path, now_ms: "int | None" = None) -> "str | None":
+    """The collector's current session when its status says it alive less than `LIVE_WITHIN_MS` before the read
+    (`_wall_ms`); None otherwise."""
+    now_ms = _wall_ms() if now_ms is None else now_ms
     try:
         st = json.loads((folder / "status.json").read_text())
         fresh = st.get("alive") is True and now_ms - int(st.get("at") or 0) <= LIVE_WITHIN_MS
@@ -324,7 +333,7 @@ class Shadow:
             served = None
             try:
                 self.held.load(start, now)
-                served = servable(self.held, coin, interval, start, now, live=live_session(self.store.folder, now))
+                served = servable(self.held, coin, interval, start, now, live=live_session(self.store.folder))
             except Exception:                            # noqa: BLE001 — REST answers
                 log.exception("markets ws: %s %s not served", coin, interval)
             if served is not None:
@@ -378,7 +387,7 @@ class Shadow:
             candle, state, corrected = composed(self.held, coin, interval, t)
             v, fields, vgap = verdict(candle, state, rest.get(t))
             candles.append([t, v, fields, int(corrected), None if vgap is None else str(vgap)])
-        tail = servable(self.held, coin, interval, start, now, live=live_session(self.store.folder, now))
+        tail = servable(self.held, coin, interval, start, now, live=live_session(self.store.folder))
         same = tail is not None and agree(tail, [r for r in rows if r["t"] >= tail[0]["t"]])
         self._keep({"at": now, "coin": coin, "iv": interval, "start": start, "w": self._weight(interval, start, now),
                     "serve": tail is not None, "same": same, "h": candles})

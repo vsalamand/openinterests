@@ -11,7 +11,7 @@ Run from the Mac — its own address, never the VPS's read budget —, paced und
     PYTHONPATH=src nice -n 19 python3 scripts/markets_ws_replay.py --days 7 --out <file.json>
 
 It prints, per interval, the candles compared and their verdicts, and every difference; `--out` keeps them all. Exit 0
-when no candle served would differ from REST, 1 otherwise."""
+when no candle served would differ from REST (`candle_tails.agree`) and every market was read, 1 otherwise."""
 from __future__ import annotations
 
 import argparse
@@ -57,6 +57,10 @@ def compare(held: ct.Held, coin: str, interval: str, rest: list, start: int, end
         candle, state, _corrected = ct.composed(held, coin, interval, t)
         if served is not None:
             v, fields, gap = ct.verdict(served[0], "c", theirs.get(t))
+            #: THE SERVICE'S OWN ACCEPTANCE (`agree`: o, h, l, c to the digit, the volume within `VOLUME_GAP`), never
+            #: o, h, l, c alone (Codex's review of 865af75d)
+            if t in theirs and v == "equal" and not ct.agree(served, [theirs[t]]):
+                v, fields = "differs", ["v"]
             key = f"served {v}"
         else:
             #: THE GATE SENT IT TO REST: never a composed guess (its state never « c » here)
@@ -75,6 +79,11 @@ def compare(held: ct.Held, coin: str, interval: str, rest: list, start: int, end
                                        "state": state, "verdict": v, "fields": fields,
                                        "composed": None if candle is None else {k: str(x) for k, x in candle.items()},
                                        "rest": None if t not in theirs else {k: str(x) for k, x in theirs[t].items()}})
+
+
+def failed(out: dict) -> bool:
+    """The replay fails on a candle served different from REST's (the service's acceptance) or on a market unread."""
+    return any(d["served"] for d in out["differences"]) or bool(out["unread"])
 
 
 def main(argv=None) -> int:
@@ -125,7 +134,7 @@ def main(argv=None) -> int:
         print(" ", json.dumps(d))
     if args.out:
         args.out.write_text(json.dumps(out, indent=1))
-    return 1 if wrong else 0
+    return 1 if failed(out) else 0
 
 
 if __name__ == "__main__":
