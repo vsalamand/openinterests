@@ -46,6 +46,7 @@ import json
 import logging
 import os
 import secrets
+import sys
 import threading
 import time
 import uuid
@@ -4638,9 +4639,17 @@ def _profiled(what: str, call):
         log.info("profile %s: %.0f ms\n%s", what, (time.perf_counter() - t0) * 1000, buf.getvalue()[-6000:])
 
 
+#: THE INTERPRETER HANDED BETWEEN THREADS EVERY HALF MILLISECOND, NOT FIVE (Fable's decision of 2026-11-24; the local
+#: measure: a page's render holding the interpreter, each file or socket operation of an exit's request waited for it up
+#: to the switch interval — the GIL's convoy). Process-wide, set where the desk is served (`serve`): the relay's bursts
+#: are short, a render loses a little throughput
+SWITCH_INTERVAL_S = 0.0005
+
+
 def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
     """The API on 127.0.0.1:`port`, in a daemon thread — refused at its start with an account mode it does not know."""
     from openinterests.account import request, routes
+    sys.setswitchinterval(SWITCH_INTERVAL_S)
     #: IN « SESSION » MODE, NO START WITHOUT ITS SIGN-IN (plan A5 §4.1): OI_PUBLIC_ORIGIN and the Ethereum library.
     #: Only test code, in its own process, sets one before (the strict test table, plan A5 §8, I3)
     if request.mode() == request.SESSION and desk.signin is None:

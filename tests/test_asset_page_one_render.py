@@ -207,3 +207,10 @@ def test_the_kept_pages_are_bounded(served, monkeypatch):
     for i in range(6):
         _get(served.port, f"slug=avax&from={i}")
     assert len(served.s.desk.__dict__["_kept_pages"]) <= 3
+
+
+def test_the_desk_s_process_hands_the_interpreter_over_every_half_millisecond(served):
+    """Set where the desk is served (`serve`), process-wide: the GIL's convoy — an exit's request waiting at each file or
+    socket operation for the interpreter a render holds — bounded by it."""
+    import sys
+    assert sys.getswitchinterval() == W.SWITCH_INTERVAL_S == 0.0005
