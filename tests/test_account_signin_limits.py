@@ -247,6 +247,16 @@ def test_the_client_is_the_peer_or_the_local_proxy_s_last_forwarded_address(peer
     assert L.client_of(peer, _headers(*forwarded)) == client
 
 
+@pytest.mark.parametrize("peer, forwarded, mine", [
+    ("127.0.0.1", (), True), ("::1", (), True), ("::ffff:127.0.0.1", (), True),
+    ("127.0.0.1", ("127.0.0.1",), False),          # Caddy's header present, whatever it says: never this machine's
+    ("127.0.0.1", ("",), False), ("127.0.0.1", ("junk",), False),
+    ("203.0.113.5", (), False), ("not-an-address", (), False),
+])
+def test_this_machine_s_own_request_is_a_loopback_peer_without_a_forwarded_address(peer, forwarded, mine):
+    assert L.from_machine(peer, _headers(*forwarded)) is mine
+
+
 def test_a_forwarded_address_from_a_peer_that_is_not_the_local_proxy_never_escapes_the_limit(tmp_path, monkeypatch):
     """Called as the service calls it, from a public peer that rotates its X-Forwarded-For: one client all the same."""
     monkeypatch.setenv(R.MODE_ENV, R.SESSION)
@@ -286,7 +296,10 @@ def test_the_dashboard_passes_on_the_client_the_service_would_name(peer, forward
     """The dashboard imports nothing of ours: its own reading of the client, compared here with the service's."""
     D = _dashboard_module()
     passed = D._client(_Asking(peer, *forwarded))
-    assert L.client_of("127.0.0.1", _headers(passed)) == L.client_of(peer, _headers(*forwarded))
+    relayed = _headers(*([passed] if passed else []))
+    assert L.client_of("127.0.0.1", relayed) == L.client_of(peer, _headers(*forwarded))
+    #: AND THIS MACHINE'S OWN REQUEST STAYS ITS OWN: nothing passed on for it, something for anyone else
+    assert L.from_machine("127.0.0.1", relayed) == L.from_machine(peer, _headers(*forwarded))
 
 
 # -- memory ------------------------------------------------------------------------------------------------------------
