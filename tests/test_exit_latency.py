@@ -237,6 +237,8 @@ def test_the_view_after_a_gesture_reads_no_market_and_draws_no_ideas(tmp_path, m
     v = json.loads(text)
     assert status == 200 and "panel" in v and "ideas" not in v
     assert primed == [] and not [b for b in read if "user" not in b], read
+    #: AN ACCOUNT'S OWN STATE NEVER FROM THAT KEPT READ: read now (the trader's view, made by the server)
+    assert [b for b in read if b.get("type") == "clearinghouseState"], read
     status, _text = _call(s.port, "GET", f"{W.ASSET_VIEW_PATH}?coin=AVAX&ideas=1", cookie=s.cookies["A"])
     assert status == 200 and primed == ["AVAX"]
 
