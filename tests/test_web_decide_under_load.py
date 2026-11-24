@@ -121,6 +121,7 @@ def _page_reads(desk, monkeypatch) -> list:
         return "<!doctype html><title>AVAX</title>"
     monkeypatch.setattr(desk, "asset_page", page)
     monkeypatch.setattr(desk, "prime_display", lambda coin: None)
+    monkeypatch.setattr(desk, "coin_of", lambda slug: slug.upper() or None)   # the page's market, as its fake page
     return made
 
 

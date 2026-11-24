@@ -4195,7 +4195,9 @@ def _handler(desk: Desk):
                 #: `profile=1` FROM THIS MACHINE ONLY (the public door's review, 2026-11-24: real Caddy 2.8.4 let
                 #: `…&profile=1&x=;` and `…&x=%zz` through its matcher): from anyone else, ignored — rendered as ever
                 profiling = (q.get("profile") or [""])[0] == "1" and from_machine(self.client_address[0], self.headers)
-                key = _page_key(q)
+                key = _page_key(desk, q)
+                if key is None:
+                    return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
                 kept = None if profiling else _kept_page(desk, key)
                 lead, mine = (None, None) if kept is not None else _leader(desk, key, not profiling)
                 if lead is not None:
@@ -4214,9 +4216,24 @@ def _handler(desk: Desk):
                             with _PAGES_LOCK:
                                 room = _PAGE_WAITING[0] < PAGE_LINE
                                 _PAGE_WAITING[0] += room
+                            turn = False
                             try:
                                 with _lap("render_wait"):
-                                    turn = room and _PAGE_ONE.acquire(timeout=PAGE_WAIT_S)
+                                    deadline = time.monotonic() + PAGE_WAIT_S
+                                    while room:
+                                        #: THE LAST RENDER'S PAUSE WAITED HERE, NEVER HOLDING THE TURN: longer than what
+                                        #: remains of this request's wait, answered at once
+                                        pause = desk.__dict__.get("_next_render", 0.0) - time.monotonic()
+                                        if pause >= deadline - time.monotonic():
+                                            break
+                                        if pause > 0:
+                                            time.sleep(pause)
+                                        turn = _PAGE_ONE.acquire(timeout=max(0.0, deadline - time.monotonic()))
+                                        if turn and desk.__dict__.get("_next_render", 0.0) > time.monotonic():
+                                            _PAGE_ONE.release()             # a render ended meanwhile: its pause first
+                                            turn = False
+                                            continue
+                                        break
                             finally:
                                 if room:
                                     with _PAGES_LOCK:
@@ -4229,13 +4246,9 @@ def _handler(desk: Desk):
                                 try:
                                     kept = None if profiling else _kept_page(desk, key)  # rendered while it waited
                                     if kept is None:
-                                        with _lap("duty_wait"):
-                                            pause = desk.__dict__.get("_next_render", 0.0) - time.monotonic()
-                                            if pause > 0:
-                                                time.sleep(min(pause, PAGE_PAUSE_MAX_S))
-                                        began = time.monotonic()
                                         with _lap("lock_wait"):
                                             desk.service._verrou.acquire()
+                                        began = time.monotonic()           # the render's own time, never the lock's
                                         try:
                                             page = lambda: desk.asset_page(
                                                 (q.get("slug") or [""])[0], (q.get("from") or [None])[0],
@@ -4510,9 +4523,12 @@ PAGE_KEPT_S, PAGE_WAIT_S, PAGES_KEPT_MAX, PAGE_LINE = 5.0, 4.0, 256, 4
 #: A DUTY CEILING ON THE RENDERS (Fable's decision of 2026-11-24; the local measure, each render 0.7 s of CPU: one
 #: distinct page a second, one at a time, still took Close from 2.06 s to 3.07 s and Cancel from 4.0 s to 5.27 s — the
 #: GIL's convoy: every request of an exit, its file and socket operations each waiting for the interpreter a render
-#: holds): after a render of d seconds the next begins PAGE_PAUSE × d later at the earliest, PAGE_PAUSE_MAX_S at most —
-#: the renders take at most a quarter of the time
-PAGE_PAUSE, PAGE_PAUSE_MAX_S = 3.0, 6.0
+#: holds): after a render of d seconds — its own time, from the press lock taken — the next begins PAGE_PAUSE × d later
+#: at the earliest, PAGE_PAUSE_MAX_S at most: the renders take at most a quarter of the time. THE PAUSE IS NEVER WAITED
+#: HOLDING THE TURN (security review of the duty ceiling, MEDIUM): a request waits it before taking the turn, within
+#: its own PAGE_WAIT_S — longer than what remains of it, answered at once (the kept bytes, else « Busy »)
+PAGE_PAUSE, PAGE_PAUSE_MAX_S = 3.0, 3.0
+assert PAGE_PAUSE_MAX_S < PAGE_WAIT_S
 _PAGE_ONE, _PAGES_LOCK = threading.Lock(), threading.Lock()
 _PAGE_WAITING = [0]
 PAGE_KEYS = ("slug", "from", "trade", "idea", "closed")
@@ -4523,8 +4539,22 @@ def _page_now() -> float:
     return time.monotonic()
 
 
-def _page_key(q: dict) -> tuple:
-    return tuple((k, tuple(q.get(k) or ())) for k in PAGE_KEYS)
+def _page_key(desk, q: dict) -> "tuple | None":
+    """THE PAGE'S KEY, WHAT ITS RENDER READS (security review of the duty ceiling: arbitrary values never force a fresh
+    render): the market the address names (`coin_of`; None: no page), the column it was opened from as the render reads
+    it (a number, « ideas », else none), whether a trade is named (the page for nobody reads only that), the idea —
+    the first value of each, any other parameter ignored."""
+    first = {k: (q.get(k) or [None])[0] for k in PAGE_KEYS}
+    coin = desk.coin_of(first["slug"] or "")
+    if coin is None:
+        return None
+    origin = first["from"]
+    if origin != "ideas":
+        try:
+            origin = int(origin) if origin not in (None, "") else None
+        except (TypeError, ValueError):
+            origin = None
+    return coin, origin, first["trade"] is not None or first["closed"] is not None, (first["idea"] or None) and first["idea"][:80]
 
 
 def _pages(desk) -> dict:

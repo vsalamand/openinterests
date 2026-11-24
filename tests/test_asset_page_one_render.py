@@ -171,3 +171,39 @@ def test_renders_keep_a_duty_ceiling_a_pause_after_each_proportional_to_it(serve
     assert [g[0] for g in got] == [200, 200]
     gap = abs(starts[1] - starts[0])
     assert gap >= 0.2 * (1 + W.PAGE_PAUSE) - 0.05, gap
+
+
+def test_the_pause_is_never_waited_holding_the_turn_a_request_during_it_answers_within_its_own_wait(served, monkeypatch):
+    """Security review of the duty ceiling (MEDIUM): a render's pause slept while holding the turn queued every page
+    behind it. The pause is waited before the turn, counted in the request's own PAGE_WAIT_S: longer than what remains
+    of it, the request answers at once — the kept bytes, else « Busy »; the turn itself is never held by a pause."""
+    monkeypatch.setattr(W, "PAGE_WAIT_S", 0.5)
+    served.s.desk.__dict__["_next_render"] = time.monotonic() + 2.0       # the last render's pause: 2 s more
+    t0 = time.perf_counter()
+    got = _get(served.port, "slug=btc&from=3")
+    took = time.perf_counter() - t0
+    assert got[0] == 503 and took < 0.4 and served.renders == []
+    assert W._PAGE_ONE.acquire(timeout=0.01)                              # the turn free all along
+    W._PAGE_ONE.release()
+
+
+def test_the_pause_never_exceeds_a_request_s_wait():
+    assert W.PAGE_PAUSE_MAX_S < W.PAGE_WAIT_S
+
+
+def test_the_key_is_what_the_render_reads_junk_and_repeated_parameters_never_force_a_render(served):
+    for q in ("slug=avax&from=0", "slug=avax&from=0&junk=1&x=;", "slug=avax&from=0&from=9", "slug=avax&from=00",
+              "slug=avax&slug=btc&from=0", "slug=avax&from=0&utm_source=z%zz"):
+        assert _get(served.port, q)[0] == 200, q
+    assert served.renders == ["avax"]
+    #: A TRADE OR A CLOSED TRADE NAMED: the page for nobody reads only that one is named, never which
+    for q in ("slug=avax&from=0&closed=1", "slug=avax&from=0&closed=2", "slug=avax&from=0&trade=3"):
+        assert _get(served.port, q)[0] == 200, q
+    assert served.renders == ["avax", "avax"]
+
+
+def test_the_kept_pages_are_bounded(served, monkeypatch):
+    monkeypatch.setattr(W, "PAGES_KEPT_MAX", 3)
+    for i in range(6):
+        _get(served.port, f"slug=avax&from={i}")
+    assert len(served.s.desk.__dict__["_kept_pages"]) <= 3
