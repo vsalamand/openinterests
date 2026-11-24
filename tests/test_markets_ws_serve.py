@@ -97,7 +97,8 @@ def test_a_tail_held_whole_is_served_as_rest_would_and_spends_nothing(tmp_path, 
     assert rest.calls == [] and pacer.total == 0
     assert got == Rest()("BTC", iv, start, now) and got
     line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()[-1])
-    assert line["served"] is True and line["iv"] == iv and line["w"] == cd.weight((now - start) // cd.INTERVAL_MS[iv] + 1)
+    assert line["served"] is True and line["iv"] == iv
+    assert line["w"] == cd.weight((now - start) // cd.INTERVAL_MS[iv] + 1)
 
 
 # -- (b) anything less: REST, exactly as before ---------------------------------------------------------------------
@@ -110,9 +111,11 @@ def _fallback(tmp_path, iv, start, *, serve=ALL, coin="BTC", now=FOUR + 20 * M, 
     return got
 
 
-@pytest.mark.parametrize("iv,start", [("1h", FOUR - 2 * H), ("4h", FOUR - 8 * H), ("1d", FOUR // DAY * DAY - 3 * DAY)])
-def test_a_gap_a_quiet_hour_a_correction_or_a_stamp_off_falls_back_to_rest(tmp_path, iv, start):
-    inside = FOUR - 2 * H                                      # an hour every one of these tails is made of
+@pytest.mark.parametrize("iv,start,inside", [("1h", FOUR - 2 * H, FOUR - 2 * H), ("4h", FOUR - 8 * H, FOUR - 2 * H),
+                                             ("12h", FOUR - 28 * H, FOUR - 20 * H),
+                                             ("1d", FOUR // DAY * DAY - 3 * DAY, FOUR // DAY * DAY - 2 * H)])
+def test_a_gap_a_quiet_hour_a_correction_or_a_stamp_off_falls_back_to_rest(tmp_path, iv, start, inside):
+    #: `inside`: an hour of one of the tail's candles
     for n, holes in enumerate(({"skip": {("BTC", inside)}}, {"quiet": {("BTC", inside)}},
                                {"late": {("BTC", inside)}}, {"stamp": {("BTC", inside)}})):
         _fallback(tmp_path / str(n), iv, start, **holes)

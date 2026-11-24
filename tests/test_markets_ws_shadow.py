@@ -436,7 +436,8 @@ def test_the_pass_shadowed_writes_byte_for_byte_what_it_wrote_and_reads_the_same
     #: AND THE COMPARISON WAS WRITTEN, the differences found
     lines = [json.loads(x) for p in sorted((shadow / ct.FOLDER).glob("compare-*.jsonl"))
              for x in p.read_text().splitlines()]
-    seen = {(x["coin"], t): v for x in lines for t, v, _f, _c in x["h"]}
+    #: (its 1h reads: this fixture's 4h and 12h candles are not the composition of its hours)
+    seen = {(x["coin"], t): v for x in lines if x["iv"] == "1h" for t, v, _f, _c in x["h"]}
     #: (the hours before the collector's first are unknown: not held)
     assert {v for (c, _t), v in seen.items() if c == "SOL"} == {"equal", "unknown"}
     assert {v for (c, _t), v in seen.items() if c == "AVAX"} == {"equal", "differs", "unknown"}
@@ -445,10 +446,12 @@ def test_the_pass_shadowed_writes_byte_for_byte_what_it_wrote_and_reads_the_same
 def test_without_the_collector_the_pass_s_read_is_its_own_and_the_switch_is_off(tmp_path, monkeypatch):
     r = Reader()
     assert ct.shadowed(tmp_path, r) is r
-    monkeypatch.delenv(ct.SERVE_ENV, raising=False)
-    assert ct.serving() is False and ct.serving({ct.SERVE_ENV: "1"}) is False and ct.serving({ct.SERVE_ENV: "on"})
+    for name in ct.SERVE_ENV.values():
+        monkeypatch.delenv(name, raising=False)
+    assert ct.serving() == frozenset() and ct.serving({ct.SERVE_ENV["1h"]: "1"}) == frozenset()
+    assert ct.serving({ct.SERVE_ENV["1h"]: "on"}) == {"1h"}
     (tmp_path / ct.FOLDER).mkdir()
-    assert ct.shadowed(tmp_path, r).serve is False
+    assert ct.shadowed(tmp_path, r).serve == frozenset()
 
     #: A REST READ THAT FAILS FAILS THE SAME, shadowed: its reason, nothing compared
     def down(*a, **k):
@@ -493,11 +496,13 @@ def test_the_report_says_the_comparison_and_the_weight_that_would_have_been_save
         "\n".join(json.dumps({"t": now / 1000, "w": w, "who": who}) for w, who in
                   ((21, "markets-facts"), (21, "markets-facts"), (80, "capture"))) + "\n")
     r = ct.report(tmp_path, days=1, now_ms=now)
-    assert r["markets"] == 2 and r["verdicts"] == {"equal": 2, "unknown": 1}
+    one = r["intervals"]["1h"]
+    assert one["markets"] == 2 and one["verdicts"] == {"equal": 2, "unknown": 1} and one["closes"] == 2
     assert r["reads"]["would_serve"] == 1 and r["reads"]["would_save"] == cd.weight(3)
     assert r["reads"].get("wrong", 0) == 0 and r["pass_weight"] == 42
     text = "\n".join(ct.lines(r))
-    assert "weight that would have been saved 21 of the pass's 42 (50.0 %)" in text and "collector: no status" in text
+    assert "weight saved or that would have been: 21 of the pass's 42 (50.0 %)" in text
+    assert "served different from REST: 0" in text and "collector: no status" in text
 
 
 def test_the_report_command_reads_only(tmp_path, capsys):
