@@ -579,3 +579,18 @@ def test_overlapping_sign_outs_of_one_session_enter_the_store_once_past_the_limi
         t.join(10)
     assert len(entered) == 1 and sorted(got) == [204] + [429] * 15
     assert store.resolve(token) is None
+
+
+def test_a_verify_presenting_several_session_cookies_is_refused_before_any_store_work(tmp_path, monkeypatch):
+    """Codex adversarial review of d674d425: a failed verify closed each session cookie it presented, one store lock and
+    read per cookie — thousands for one POST. Two session cookies say nothing, as for resume and sign-out (400)."""
+    monkeypatch.setenv(R.MODE_ENV, R.SESSION)
+    store = S.SessionStore(tmp_path / "s.json")
+    loads, real = [], store._load
+    monkeypatch.setattr(store, "_load", lambda: (loads.append(1), real())[1])
+    m = _headers()
+    m["Origin"], m["Sec-Fetch-Site"] = ORIGIN, "same-origin"
+    m["Cookie"] = "; ".join(f"{S.COOKIE_NAME}=t{n}" for n in range(3000))
+    got = AR.answer(AR.VERIFY_PATH, m, {"message": "x", "signature": "y"}, TableSignIn(ORIGIN), store,
+                    limits=L.SignInLimits(), peer="203.0.113.5")
+    assert got[0] == 400 and loads == []
