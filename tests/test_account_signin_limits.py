@@ -445,3 +445,26 @@ def test_a_session_never_used_after_its_sign_in_ends_in_a_day_a_used_one_lives_o
     assert S.digest(unused) not in json.loads(Path(store.path).read_text())
     now[0] += S.SESSION_S - 10
     assert store.resolve(used) == B
+
+
+def test_a_session_s_first_use_is_kept_even_while_another_writer_holds_the_store(tmp_path):
+    """Codex adversarial review of 4a8b438d: the first use, tried without waiting for the store's lock, was lost while
+    another sign-in held it — the session, used, then ended after a day as if never used. The first use waits."""
+    now = [1_000_000.0]
+    store = S.SessionStore(tmp_path / "s.json", clock=lambda: now[0])
+    token = store.open(A, chain_id=1, **L.SignInLimits().ceiling(X))
+    held, release = threading.Event(), threading.Event()
+
+    def writer():
+        with store._locked():
+            held.set()
+            release.wait(10)
+    t = threading.Thread(target=writer)
+    t.start()
+    assert held.wait(10)
+    threading.Timer(0.3, release.set).start()
+    now[0] += 5
+    assert store.resolve(token) == A
+    t.join(10)
+    now[0] += L.UNUSED_S + 1
+    assert store.resolve(token) == A
