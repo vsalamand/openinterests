@@ -670,7 +670,13 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
             unknown[coin] = why
         at[coin] = t
         state["done"] += 1
-        on_valued(coin, r, got, t)
+        try:
+            on_valued(coin, r, got, t)
+        except Interrupted:
+            #: ITS LAST READ'S TIME CAME IN THE CALLBACK (Codex's review of 11fa20a6: the trade ideas' size decimals,
+            #: read with the pass's bounded pacer): this market keeps its facts, the pass publishes and ends
+            progress(coin)
+            break
         progress(coin)
         if state["done"] % PUBLISH_EVERY == 0:
             publish()
