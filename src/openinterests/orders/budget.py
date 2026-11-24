@@ -414,6 +414,8 @@ class Budget:
                 wait = self.pacer.reserve(rid, w, line, PRESS_WAIT_S - waited)
             if wait is None:
                 return rid
+            if patient and wait >= 0:
+                wait = max(wait, 0.5)                   # its ticket asked again twice a second at most
             if wait < 0 or waited + wait > PRESS_WAIT_S:
                 if patient:
                     raise Waiting(wait if wait > 0 else 1.0)    # nothing written: its ticket asked again

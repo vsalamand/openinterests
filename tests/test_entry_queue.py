@@ -162,6 +162,8 @@ def test_model_k_accounts_served_in_first_ask_order_each_head_within_a_minute(tm
             if rid is None:
                 asks.append((now + rng.uniform(2, step), a))
                 continue
+            #: IN FIRST-ASK ORDER — said at once (a mutated queue never loops the model for an hour)
+            assert a == min((x for x in first if x not in admitted), key=first.get), (a, order)
             admitted[a], _ = now, head_since.setdefault(a, now)
             order.append(a)
             assert sum(s[1] for s in bud.pacer._minute(t[0])) <= LINE + 40 * 2     # the line, exits aside
