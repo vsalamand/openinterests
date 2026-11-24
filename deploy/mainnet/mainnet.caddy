@@ -45,8 +45,11 @@
 
 # AN APP'S HOST OPEN TO ALL, its dashboard on 127.0.0.1:{args[0]}: no password, no gate cookie — the signer's two calls
 # and every page alike, judged by the app itself. Testnet's host keeps `oi_app` and its password, unchanged.
-# EXCEPT THE PROFILER: `profile=1` runs cProfile on a page's render, under the service's press lock, and writes to its
-# journal (app/web_decide.py) — an operator's switch, never a visitor's: refused here (404), on the machine it stays.
+# THE PROFILER, A FIRST FILTER ONLY: `profile=1` runs cProfile on a page's render and writes to the service's journal
+# (app/web_decide.py) — an operator's switch, never a visitor's. Refused here (404), but this matcher parses the whole
+# query and fails on any malformed pair, which Python's parser skips (Codex adversarial review of ce46a324): the
+# guarantee is the app's own rule — the profiler honoured only for a request from the machine itself, without
+# X-Forwarded-For.
 (oi_app_open) {
 	import oi_common
 	@profiler query profile=*

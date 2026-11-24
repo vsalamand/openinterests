@@ -260,7 +260,9 @@ if host.endswith("openinterests.trade") and not served:
 status, body, where = 404, "", ""
 landing = os.environ.get("OI_MAINNET_LANDING") or os.path.join(os.environ["OI_MAINNET_SRV"], "landing")
 if host == "openinterests.trade":
-    if path.split("?")[0] in ("/", "/beta/", "/assets/share.png"):
+    if os.environ.get("FAKE_LANDING_DOWN"):
+        status = 503
+    elif path.split("?")[0] in ("/", "/beta/", "/assets/share.png"):
         f = os.path.join(landing, path.split("?")[0].lstrip("/") or "index.html")
         f = os.path.join(f, "index.html") if os.path.isdir(f) else f
         status = 200 if os.path.isfile(f) else 404
@@ -327,6 +329,7 @@ esac
 
 FAKE_PYTHON3 = r'''#!/bin/sh
 echo "python3 bytecode=${PYTHONDONTWRITEBYTECODE:-written}" >> "$FAKE_LOG"
+case "$2" in *os.replace*) [ -n "$FAKE_REPLACE_FAILS" ] && exit 1 ;; esac
 if [ "$1" = -m ] && [ "$2" = venv ]; then
   mkdir -p "$3/bin" "$3/lib/python3.12/site-packages/pip/__pycache__"
   : > "$3/lib/python3.12/site-packages/pip/__pycache__/__init__.cpython-312.pyc"   # as `venv` installs pip: compiled
@@ -501,8 +504,10 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
     assert f"{APP}/markets/ 200, no password" in done.stdout and "?profile=1 404" in done.stdout
     assert f"{HOME}/markets/?x=1 301 {APP}/markets/?x=1" in done.stdout
     landing = box.path / "srv" / "landing"
+    assert landing.is_symlink() and os.readlink(landing) == str(box.path / "srv" / "landings" / SHA)
     assert (landing / "index.html").read_bytes() == (LANDING / "index.html").read_bytes()
-    assert stat.S_IMODE(landing.stat().st_mode) == 0o755 and not (box.path / "srv" / "landing.next").exists()
+    assert stat.S_IMODE((box.path / "srv" / "landings" / SHA).stat().st_mode) == 0o755
+    assert not (box.path / "srv" / "landing.next").exists() and not (box.path / "srv" / ".landing.lock").exists()
     again = box.run("apply", SHA)
     assert again.returncode == 1 and "already applied" in again.stderr
 
@@ -523,7 +528,7 @@ def test_rollback_removes_every_unit_and_site_and_keeps_mainnet_s_data(box):
     done = box.run("rollback")
     assert done.returncode == 0, done.stdout + done.stderr
     assert box.mainnet_units() == [] and not (box.path / "caddy" / "oi" / "mainnet.caddy").exists()
-    assert not (box.path / "srv" / "landing").exists()
+    assert not (box.path / "srv" / "landing").exists() and not (box.path / "srv" / "landings").exists()
     assert not list((box.path / "systemd").rglob("zz-oi-not-mainnet.conf"))
     assert not (box.path / "srv" / "current").exists() and (box.path / "srv" / "releases" / SHA).is_dir()
     assert (box.path / "data" / "momentum-breakout" / "kept.json").exists()
@@ -601,16 +606,70 @@ def test_a_release_without_its_landing_is_refused(box):
     assert done.returncode == 1 and "REFUSED  landing:" in done.stdout
 
 
-def test_the_landing_verb_puts_a_commit_s_landing_in_place_and_nothing_else(box):
-    """The opening changes the landing's text and lifts its noindex without a new release: the qualified files stay."""
-    assert box.run("landing", SHA).returncode == 1                               # not applied: refused
+SHA2, SHA3 = "b" * 40, "c" * 40
+
+
+def _served(box):
+    return (box.path / "srv" / "landing" / "index.html").read_text()
+
+
+def _applied_with_a_new_text(box, text):
     assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
     page = box.path / "tree" / "web" / "landing" / "index.html"
-    page.write_text(page.read_text().replace("Trading opens soon", "Real funds"))
+    page.write_text(page.read_text().replace("Trading opens soon", text))
     box.log.unlink()
-    done = box.run("landing", SHA)
+
+
+def test_the_landing_verb_puts_a_commit_s_landing_in_place_and_nothing_else(box):
+    """The opening changes the landing's text and lifts its noindex without a new release: the qualified files stay."""
+    assert box.run("landing", SHA2).returncode == 1                              # not applied: refused
+    _applied_with_a_new_text(box, "Real funds")
+    done = box.run("landing", SHA2)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "Real funds" in (box.path / "srv" / "landing" / "index.html").read_text()
+    assert "Real funds" in _served(box)
+    assert os.readlink(box.path / "srv" / "landing") == str(box.path / "srv" / "landings" / SHA2)
+    assert (box.path / "srv" / "landings" / SHA).is_dir()                         # the one before, kept
     assert not [c for c in box.changes() if c.startswith(("systemctl", "caddy", "useradd"))], box.changes()
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA)
     assert box.run("landing", "main").returncode == 1
+    assert box.run("landing", SHA3).returncode == 0                               # a third: the first pruned
+    assert sorted(p.name for p in (box.path / "srv" / "landings").iterdir()) == [SHA2, SHA3]
+
+
+def test_an_interrupted_landing_install_leaves_the_previous_one_served(box):
+    """Codex adversarial review of ce46a324: the swap must never leave Caddy's root absent. The link is replaced by one
+    rename; when that step fails the previous version is still served, and the next try succeeds."""
+    _applied_with_a_new_text(box, "Real funds")
+    before = _served(box)
+    done = box.run("landing", SHA2, FAKE_REPLACE_FAILS="1")
+    assert done.returncode == 1 and "still served" in done.stderr, done.stdout + done.stderr
+    assert _served(box) == before and not (box.path / "srv" / "landing.next").exists()
+    assert not (box.path / "srv" / ".landing.lock").exists()
+    assert box.run("landing", SHA2).returncode == 0 and "Real funds" in _served(box)
+
+
+def test_a_landing_not_served_after_its_swap_puts_the_previous_one_back(box):
+    _applied_with_a_new_text(box, "Real funds")
+    before = _served(box)
+    done = box.run("landing", SHA2, FAKE_LANDING_DOWN="1")
+    assert done.returncode == 1 and "served again" in done.stderr, done.stdout + done.stderr
+    assert _served(box) == before
+    assert os.readlink(box.path / "srv" / "landing") == str(box.path / "srv" / "landings" / SHA)
+
+
+def test_one_landing_install_at_a_time(box):
+    _applied_with_a_new_text(box, "Real funds")
+    (box.path / "srv" / ".landing.lock").mkdir()
+    done = box.run("landing", SHA2)
+    assert done.returncode == 1 and "another landing install" in done.stderr
+    assert os.readlink(box.path / "srv" / "landing") == str(box.path / "srv" / "landings" / SHA)
+
+
+def test_a_folder_in_place_of_the_landing_s_link_is_refused_never_replaced(box):
+    _applied_with_a_new_text(box, "Real funds")
+    link = box.path / "srv" / "landing"
+    link.unlink()
+    link.mkdir()
+    (link / "kept").write_text("x")
+    done = box.run("landing", SHA2)
+    assert done.returncode == 1 and "is not a link" in done.stderr and (link / "kept").exists()

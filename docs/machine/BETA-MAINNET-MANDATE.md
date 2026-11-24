@@ -141,24 +141,29 @@ close : `openinterests-reviews/70-page-presentation/` (version 4, `4ba9b54`).
    affirme aucune d'ici là.
 
 **Ce que le mot de passe protégeait d'autre que le trading, et ce qui le remplace** (relevé dans le code le
-2026-11-24, `main` `9b67bc37`). Le mot de passe bornait l'audience aux personnes invitées ; trois mécanismes
+2026-11-24, `main` `9b67bc37`). Le mot de passe bornait l'audience aux personnes invitées ; ces mécanismes
 comptaient sur cette borne.
-- **Les sorties sous une charge anonyme.** Le rendu d'une page d'actif prend le verrou des gestes du service (celui
-  d'une sortie), pour chaque visiteur, sans réutiliser le rendu d'un autre. Ce qui le remplace : le rendu gardé quelques
-  secondes par requête exacte, le verrou pris au plus une fois par marché et par fenêtre, quelle que soit
-  l'audience — exigé avant que les noms pointent, construit dans l'intégration des sorties.
+- **Le processeur, sous une charge anonyme.** Le rendu d'une page d'actif coûte environ 0,7 s de calcul, pour chaque
+  visiteur, sans réutiliser le rendu d'un autre, plus sa compression. Il ne bloque aucune sortie d'un compte de la
+  bêta (une sortie ne prend pas le verrou de ce rendu), mais la machine n'a qu'un processeur. Ce qui le remplace :
+  la mesure des sorties (Close, Cancel) sous plusieurs rendus anonymes par seconde, dans l'intégration des sorties ;
+  un rendu gardé quelques secondes par requête exacte seulement si la mesure montre un effet sur le seuil de cinq
+  secondes.
 - **La connexion.** Les défis de connexion en attente sont plafonnés pour toute la machine (10 000 pour cinq minutes) :
   un seul client qui en demande une trentaine par seconde bloque toutes les connexions ; une session s'ouvre avec
   n'importe quelle clé neuve, sans plafond. Le code le disait : « a limit per client is a condition of the opening, at
   the public door ». Ce qui le remplace, exigé avant que les noms pointent : une limite par adresse IP des quatre appels
   de connexion et un plafond de sessions ouvertes par adresse IP, l'adresse lue du relais local seulement.
-- **Le profileur** (`profile=1`) d'une page d'actif, ouvert à tous : refusé depuis l'extérieur (`deploy/mainnet/mainnet.caddy`).
+- **Le profileur** (`profile=1`) d'une page d'actif, ouvert à tous : honoré seulement pour une requête venue de la
+  machine elle-même, jamais d'une requête passée par le relais public (la garantie, dans l'app) ; Caddy le refuse aussi
+  en premier filtre (`deploy/mainnet/mainnet.caddy`), contournable par une requête mal formée.
 - **Les lectures avant l'essai** : sans interrupteur de trading, les lectures d'un visiteur sont comptées mais non
   plafonnées ; dès que l'interrupteur existe (essai privé, ouverture), elles tombent dans la classe plafonnée des
   visiteurs. Sans enjeu de capital avant l'essai ; une limite dite, pas un changement.
 - **L'exposition avant la qualification** : sans mot de passe, l'app est publique dès que ses noms pointent sur la
-  machine. **Les noms (domaine nu et `app.`) ne pointent qu'une fois les deux premiers remplacements dans le candidat
-  qualifié**, ou acceptés tels quels par Vincent.
+  machine. **Les noms (domaine nu et `app.`) ne pointent qu'une fois ces remplacements dans le candidat
+  qualifié** — la limite de connexion, la garde du profileur, la mesure des sorties sous charge anonyme —, ou acceptés
+  tels quels par Vincent.
 
 **Ce que l'amendement ne change pas.** Le contrat de capital, le seuil de cinq secondes des sorties, les conditions du
 §11, les deux GO, l'arrêt de Testnet à l'ouverture. Le mot « Mainnet » n'apparaît pas sur la page (règle du
@@ -1071,7 +1076,7 @@ scripts sont jetables.
 | Contrat de capital, révision R7 | « L'utilisateur » remplace Vincent ; la clé d'agent vit dans son navigateur ; aucun automatisme ; le dépôt et le retrait sont ses gestes. Révision hashée, décidée par lui |
 | Son propre trade Mainnet par la page publique | Après la campagne complète |
 | **Acceptation du risque Mainnet** | Décision explicite avant l'ouverture, sur les résultats du §11 : le §5 en entier ; les cinq écarts du §6.3 et la fenêtre de « Close » (§6.4) ; les pertes du §6.7 ; une seule machine sans astreinte ; aucune épreuve par un tiers |
-| Les noms pointés (domaine nu, `app.`) | Son geste DNS, une fois la limite de connexion par adresse IP et le rendu partagé des pages d'actif dans le candidat qualifié, ou acceptés tels quels par lui ; l'app se lit dès lors sans mot de passe, le trading fermé par le code (amendement 3.7) |
+| Les noms pointés (domaine nu, `app.`) | Son geste DNS, une fois la limite de connexion par adresse IP, la garde du profileur et la mesure des sorties sous charge anonyme dans le candidat qualifié, ou acceptés tels quels par lui ; l'app se lit dès lors sans mot de passe, le trading fermé par le code (amendement 3.7) |
 | Ouverture | Son GO nommant le commit et le nom (`https://app.openinterests.trade`) ; jusque-là, aucun compte n'entre, sauf ceux de l'essai privé dans ses bornes (amendement 3.7 : aucun mot de passe, le GO seul) |
 
 ## 13 · Limites observées, et ce qui reste non vérifié

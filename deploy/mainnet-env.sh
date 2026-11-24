@@ -16,7 +16,7 @@
 # THE APP AT https://app.openinterests.trade, WITHOUT A PASSWORD AT ANY MOMENT, before the opening included (mandate,
 # amendment 3.7: « il ne doit jamais y avoir de mot de passe pour accéder à l'app mainnet ») — what keeps trading closed
 # is the GO (docs/machine/MAINNET-GO.md), never a door. Its signer at https://sign.openinterests.trade, unchanged. THE
-# LANDING AT https://openinterests.trade: web/landing/ of a commit, static, in a folder of root's ($SRV/landing); every
+# LANDING AT https://openinterests.trade: web/landing/ of a commit, static, root's ($SRV/landing → landings/<sha>); every
 # other path of that name redirects to the app; www redirects to it. Testnet's password is not this script's.
 #
 #     bash deploy/mainnet-env.sh landing <sha>  # the landing of commit <sha> only (the opening's text, its indexing):
@@ -68,8 +68,10 @@ APP=https://app.openinterests.trade
 HOME_SITE=https://openinterests.trade
 SIGNER=https://sign.openinterests.trade
 HOSTS=(openinterests.trade www.openinterests.trade app.openinterests.trade sign.openinterests.trade)
-#: THE LANDING'S FOLDER, served by Caddy (mainnet.caddy, `oi_landing`): root's, read by all, written by this script only
+#: THE LANDING, served by Caddy from $LANDING (mainnet.caddy, `oi_landing`): a link to one of its versions, each a folder
+#: of $LANDINGS named by its commit — root's, read by all, written by this script only
 LANDING="${OI_MAINNET_LANDING:-$SRV/landing}"
+LANDINGS="$SRV/landings"
 LOCAL_PORTS="9787 9789 9790 9791"
 
 say() { echo "mainnet: $*"; }
@@ -117,21 +119,53 @@ print(json.dumps(G.manifest_of(sys.argv[1], sys.argv[2]), sort_keys=True))' "$pa
   say "release $SHA built: $REL"
 }
 
-#: THE LANDING, PUT IN PLACE FROM A FOLDER OF ITS FILES (web/landing/ of a commit): copied beside, made root's and
-#: read-only to everyone else, then swapped in by a rename — a visitor never reads half of it. Outside the release's
-#: checked trees (orders/mainnet_go.TREES), so its text changes at the opening without changing the qualified files
-install_landing() {
-  local from=$1 next="$LANDING.next" old="$LANDING.old"
-  [ -f "$from/index.html" ] && [ -f "$from/beta/index.html" ] || refuse "no landing in $from (index.html, beta/index.html)"
-  if [ -L "$LANDING" ] || { [ -e "$LANDING" ] && [ ! -d "$LANDING" ]; }; then refuse "$LANDING is a link or not a folder"; fi
-  rm -rf "$next" "$old"
+#: THE LANDING, PUT IN PLACE FROM A FOLDER OF ITS FILES (web/landing/ of commit <sha>), WITHOUT A MOMENT WITHOUT ONE
+#: (Codex adversarial review of ce46a324): the version is copied whole into $LANDINGS/<sha>, then the link $LANDING is
+#: replaced by a rename — one system call, so Caddy reads the old version or the new, never none; an interruption
+#: before it leaves the old one served. The version replaced is kept (PREVIOUS_LANDING) until the caller has read the
+#: new one served, and put back by restore_landing otherwise; older versions are pruned only then. One install at a
+#: time (a lock folder). Outside the release's checked trees (orders/mainnet_go.TREES): its text changes at the
+#: opening without changing the qualified files.
+PREVIOUS_LANDING=""
+landing_lock() {
   install -d -m 755 "$SRV"
-  cp -R "$from" "$next"
-  "$CHOWN" -R -h root:root "$next"
-  chmod -R u+rwX,go-w,go+rX "$next"
-  if [ -d "$LANDING" ]; then mv "$LANDING" "$old"; fi
-  mv "$next" "$LANDING"
-  rm -rf "$old"
+  mkdir "$SRV/.landing.lock" 2>/dev/null || refuse "another landing install holds $SRV/.landing.lock"
+  trap 'rm -rf "$SRV/.landing.lock"' EXIT
+}
+
+install_landing() {  # install_landing <folder> <sha>
+  local from=$1 dest="$LANDINGS/$2"
+  [ -f "$from/index.html" ] && [ -f "$from/beta/index.html" ] || refuse "no landing in $from (index.html, beta/index.html)"
+  if [ -e "$LANDING" ] && [ ! -L "$LANDING" ]; then refuse "$LANDING is not a link: nothing replaced"; fi
+  if [ -L "$LANDINGS" ] || { [ -e "$LANDINGS" ] && [ ! -d "$LANDINGS" ]; }; then refuse "$LANDINGS is a link or not a folder"; fi
+  install -d -m 755 "$LANDINGS"
+  PREVIOUS_LANDING=$(readlink "$LANDING" 2>/dev/null || true)
+  if [ "$PREVIOUS_LANDING" != "$dest" ]; then
+    rm -rf "$dest" "$dest.partial"
+    cp -R "$from" "$dest.partial"
+    "$CHOWN" -R -h root:root "$dest.partial"
+    chmod -R u+rwX,go-w,go+rX "$dest.partial"
+    mv "$dest.partial" "$dest"
+  fi
+  ln -sfn "$dest" "$LANDING.next"
+  "$PYTHON3" -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' "$LANDING.next" "$LANDING" \
+    || { rm -f "$LANDING.next"; refuse "the landing's link was not replaced: ${PREVIOUS_LANDING:-none} still served"; }
+}
+
+restore_landing() {  # the version replaced, served again
+  if [ -n "$PREVIOUS_LANDING" ] && [ -d "$PREVIOUS_LANDING" ]; then
+    ln -sfn "$PREVIOUS_LANDING" "$LANDING.next"
+    "$PYTHON3" -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' "$LANDING.next" "$LANDING"
+  fi
+}
+
+prune_landings() {  # every version but the one served and the one before it
+  local keep v
+  keep=$(readlink "$LANDING" 2>/dev/null || true)
+  for v in "$LANDINGS"/*; do
+    [ -e "$v" ] || continue
+    [ "$v" = "$keep" ] || [ "$v" = "$PREVIOUS_LANDING" ] || rm -rf "$v"
+  done
 }
 
 check_dns() {
@@ -328,7 +362,8 @@ case "$VERB" in
           "$DATA/agents" > "$METC/paper.env" )
     fi
     ln -sfn "$REL" "$SRV/current"
-    install_landing "$REL/web/landing"
+    landing_lock
+    install_landing "$REL/web/landing" "$SHA"
     #: ITS UNITS, AND TESTNET'S KEPT OUT OF ITS REACH
     install -m 644 "$REL/.mainnet-units"/* "$UNITS_DIR/"
     for f in "$UNITS_DIR"/openinterests-*.service; do
@@ -357,14 +392,21 @@ case "$VERB" in
     [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || refuse "a full commit SHA: \`$0 landing <sha>\`"
     applied || refuse "Mainnet is not applied: \`apply\` installs the release's landing"
     "$GIT" -C "$OI_HOME" cat-file -e "$2^{commit}" 2>/dev/null || refuse "$2 is not in $OI_HOME"
+    landing_lock
     scratch=$(mktemp -d "${TMPDIR:-/tmp}/oi-landing.XXXXXX")
     "$GIT" -C "$OI_HOME" archive --format=tar -o "$scratch/landing.tar" "$2" web/landing
     tar -x -f "$scratch/landing.tar" -C "$scratch"
-    install_landing "$scratch/web/landing"
+    install_landing "$scratch/web/landing" "$2"
     rm -rf "$scratch"
+    #: READ SERVED BEFORE THE VERSION REPLACED IS LET GO; otherwise it is served again
     for u in / /beta/; do
-      v=$(code_of "$HOME_SITE$u"); echo "  $HOME_SITE$u $v"; [ "$v" = 200 ] || refuse "the landing is in place but $u answers $v"
+      v=$(code_of "$HOME_SITE$u"); echo "  $HOME_SITE$u $v"
+      if [ "$v" != 200 ]; then
+        restore_landing
+        refuse "$u answered $v: the previous landing (${PREVIOUS_LANDING:-none}) is served again"
+      fi
     done
+    prune_landings
     say "landing of $2 in place at $HOME_SITE"
     ;;
   rollback)
@@ -382,7 +424,7 @@ case "$VERB" in
     for f in "$rendered"/*; do rm -f "$UNITS_DIR/$(basename "$f")"; done
     sed -n 's/^isolated=//p' "$BEFORE" | while read -r f; do rm -f "$UNITS_DIR/$f.d/zz-oi-not-mainnet.conf"; done
     rm -f "$CADDY_ETC/oi/mainnet.caddy"
-    rm -rf "$LANDING"
+    rm -rf "$LANDING" "$LANDINGS"
     "$SYSTEMCTL" reload caddy || refuse "mainnet.caddy removed but Caddy did not reload — \`systemctl restart caddy\`"
     "$SYSTEMCTL" daemon-reload
     for u in "${TESTNET_LONG[@]}"; do
