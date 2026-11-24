@@ -373,6 +373,11 @@ def testnet_exchange(payload: dict) -> dict:
         return {"http": None, "body": None, "error": f"{type(e).__name__}: {e}"}
 
 
+#: NOT A TEST: pytest collects this module (it is run with it) and would take a function named `test…` for one — its
+#: `payload` asked as a fixture, the run ending 1 on that collection error, whatever the gestures did
+testnet_exchange.__test__ = False
+
+
 def parsed(body):
     try:
         return json.loads(body) if body is not None else None
