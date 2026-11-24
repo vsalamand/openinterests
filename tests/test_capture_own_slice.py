@@ -42,6 +42,7 @@ class World:
 
     def tick(self, dt=0.5):
         self.t += dt
+        assert self.t - 1_800_000_000.0 < 1200, "the capture still not done after 20 min of its time"  # fails fast
         self.touch()
         if self.pass_._try(21) is None:
             self.passed.append(self.t)
