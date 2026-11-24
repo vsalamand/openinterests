@@ -1076,7 +1076,9 @@ function hl(bodies){if(Date.now()<HOLD)return Promise.reject(429);return Promise
 //: 2026-11-24: its page's reads made first, then 1 to 3 more rounds, 0.45–0.69 s each, before « Closed »): the desk names
 //: at once every read it needs but the relay's read-back (`Trading.said`) — one round of this browser's reads, all now
 window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0,fresh=window.oiFreshView===path;
-  if(fresh)window.oiFreshView=null;
+  //: AND ASKED `after` (Fable's decision of 2026-11-24): no ideas, no list, nothing primed by the desk — the next
+  //: ordinary view draws them
+  if(fresh){window.oiFreshView=null;url=url.replace(/&(ideas|list)=1/g,"")+"&after=1";}
   function ask(){return fetch(url,got.length?{method:"POST",cache:"no-store",body:JSON.stringify({reads:got}),
       headers:{"Content-Type":"application/json","X-OI-Decide":"1"}}:init).then(function(r){
     if(!r.ok||!/json/.test(r.headers.get("Content-Type")||""))return r;

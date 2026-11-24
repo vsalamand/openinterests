@@ -18,6 +18,7 @@ import pytest
 from openinterests.orders import relay as RL
 from tests.test_orders_manage import go, held, play, s  # noqa: F401 — the fixture
 from tests.test_orders_relay import t  # noqa: F401 — the fixture
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 #: TESTNET'S, MEASURED ON THE VPS (2026-11-24): a read 0.26 s, an exchange 0.95 s — a tenth of each here
 SCALE = 10
@@ -210,3 +211,51 @@ def test_the_reads_named_at_a_first_ask_leave_room_for_the_rounds_after_it():
             tr._info({"type": "clearinghouseState", "user": A})
     named = tr.said(got, {})["reads"]
     assert len(named) <= RL.ASKED_NAMED + 1 and RL.ASKED_NAMED + 8 <= RL.MAX_SHOWN
+
+
+# -- the view after a gesture: no server work of its own ------------------------------------------------------------------
+
+def test_the_view_after_a_gesture_reads_no_market_and_draws_no_ideas(tmp_path, monkeypatch, sdk_types):  # noqa: F811
+    """Fable's decision of 2026-11-24 (journey of 38d64a11: before « Closed », the view's own priming of the market read
+    655 ms, its ideas 728 ms of the busy CPU): the view a page asks at a gesture's end (`after`) primes nothing and reads
+    no market at Hyperliquid — the display's last read served at any age, dated —, and draws no ideas (its page keeps
+    them; the next ordinary view draws them). The account's own figures stay its page's reads, made after the gesture
+    (`Trading.shown`). An ordinary view still primes."""
+    from openinterests.app import web_decide as W
+    from openinterests.execution.l4 import service as SV
+    from tests.test_account_routes import _call
+    from tests.test_asset_page_common import served as fixture
+    s = next(fixture.__wrapped__(tmp_path, monkeypatch, sdk_types))
+    primed, read = [], []
+    monkeypatch.setattr(type(s.desk), "prime_display", lambda self, coin: primed.append(coin))
+    real = s.desk.service._reader
+    s.desk.service._reader = lambda body: read.append(body) or real(body)
+    #: THE DISPLAY'S READS AGED PAST DISPLAY_STALE_MS: an ordinary view would read them again
+    s.desk.service._testnet_seen = {k: (at - SV.DISPLAY_STALE_MS - 1_000, v)
+                                    for k, (at, v) in s.desk.service._testnet_seen.items()}
+    status, text = _call(s.port, "GET", f"{W.ASSET_VIEW_PATH}?coin=AVAX&after=1", cookie=s.cookies["A"])
+    v = json.loads(text)
+    assert status == 200 and "panel" in v and "ideas" not in v
+    assert primed == [] and not [b for b in read if "user" not in b], read
+    status, _text = _call(s.port, "GET", f"{W.ASSET_VIEW_PATH}?coin=AVAX&ideas=1", cookie=s.cookies["A"])
+    assert status == 200 and primed == ["AVAX"]
+
+
+def _weight(bodies, actions: int) -> int:
+    from openinterests.orders import budget as B
+    return sum(B.weight(json.loads(b)) * n for b, n in bodies.items()) + actions
+
+
+@pytest.mark.parametrize("name,most", (("move stop", 10), ("close", 12)))
+def test_the_reserve_still_holds_ten_stops_moved_or_twelve_closes_a_minute(s, name, most):
+    """`orders.budget`'s written floor (« RESERVE = 400 leaves the exits at least ten stops moved or twelve closes in any
+    minute »), on the path that passes, after the reads were grouped: a stop moved 39, a close 33 — as measured on
+    2026-11-20. A check refused on its first read spends at most 22 more (its round's book and orders), only then."""
+    from openinterests.orders import budget as B
+    setup, gesture, body, said = GESTURES[name]
+    setup(s)
+    end, _took, _rounds, bodies = _timed(s, gesture, **body)
+    assert end == (200, {"done": True, "say": said})
+    cost = _weight(bodies, actions=1)
+    assert cost == {"move stop": 39, "close": 33}[name]
+    assert most * cost <= B.RESERVE == 400
