@@ -30,6 +30,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -103,6 +104,11 @@ def _renew(record, now: float) -> None:
     """USED NOW: `seen`, and its expiry 30 days on — never past its 180 days; no longer `unused`."""
     record["seen"], record["expires"] = int(now), min(int(now) + SESSION_S, record["created"] + MAX_S)
     record.pop("unused", None)
+
+
+#: THE FIRST USES BEING WRITTEN NOW, {(store path, digest)} — one request per session waits for the lock (`resolve`)
+_FIRST_USES: set = set()
+_FIRST_GUARD = threading.Lock()
 
 
 class SessionStore:
@@ -201,11 +207,17 @@ class SessionStore:
         #: AN UNUSED SESSION'S FIRST USE IS WRITTEN AT ONCE: it gives the session its 30 days (`open`, `unused_s`)
         if live and now - record.get("seen", 0) < SEEN_EVERY_S and not record.get("unused"):
             return record["address"]
+        #: NEVER WAITED FOR (Codex adversarial review of e89c8cd7): a writer holding the lock would hold every request —
+        #: EXCEPT A SESSION'S FIRST USE, once in its life: lost, the session would end after a day as if never used
+        #: (Codex adversarial review of 4a8b438d). ONE REQUEST WAITS FOR IT, the others as any use (review of b7aee4d8:
+        #: overlapping first uses queued their reads ahead of every client)
+        first = (str(self.path), key)
+        with _FIRST_GUARD:
+            wait = bool(record.get("unused")) and first not in _FIRST_USES
+            if wait:
+                _FIRST_USES.add(first)
         try:
-            #: NEVER WAITED FOR (Codex adversarial review of e89c8cd7): a writer holding the lock would hold every request —
-            #: EXCEPT A SESSION'S FIRST USE, once in its life: lost, the session would end after a day as if never used
-            #: (Codex adversarial review of 4a8b438d)
-            with self._locked(wait=bool(record.get("unused"))):
+            with self._locked(wait=wait):
                 try:
                     doc = self._load()
                 except StoreUnreadable:
@@ -231,6 +243,10 @@ class SessionStore:
             #: THE REFRESH IS BEST EFFORT (Codex adversarial review of e82c3a9a): a lock taken or denied, a write failed,
             #: never holds nor aborts the request that asked — the session as read, its expiry judged now
             return record["address"] if _serves(record, self.clock()) else None
+        finally:
+            if wait:
+                with _FIRST_GUARD:
+                    _FIRST_USES.discard(first)
 
     def held(self, token) -> "dict | None":
         """THE SESSION `token` NAMES IF STILL THERE — paused or not, not ended —, read without the lock (as `record`);
