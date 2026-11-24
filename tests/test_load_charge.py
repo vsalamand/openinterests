@@ -256,7 +256,7 @@ def _headers(cookie=None, origin=None, site=None):
     return m
 
 
-@pytest.mark.parametrize("relay_once", ("sends", "refuses its first send"))
+@pytest.mark.parametrize("relay_once", ("sends", "refuses its first send", "sends in the opening's millisecond"))
 def test_the_real_relay_closes_a_position_through_the_fake(tmp_path, monkeypatch, relay_once):
     """THE FAKE'S SHAPES ARE THE RELAY'S: « Enable trading » and « Close » through `Trading.answer`, its recoveries the
     bench's (`serve.table_crypto`), the fake's book the truth. Its relay refusing its first send (« Changed. », the
@@ -280,14 +280,21 @@ def test_the_real_relay_closes_a_position_through_the_fake(tmp_path, monkeypatch
     assert status == 200
     status, got, _ = call(RL.APPROVE_PATH, {"id": x["id"], "signature": b.sign_typed(x["typed"])})
     assert status == 200 and got["agent"]["address"] == b.agent
-    #: A POSITION THE ACCOUNT HOLDS, its agent's own order at the fake
-    n = int(time.time() * 1000)
+    #: A POSITION THE ACCOUNT HOLDS, its agent's own order at the fake — ITS NONCE GIVEN BY THE RELAY'S OWN ALLOCATOR
+    #: (`State.nonce`), as every nonce of an agent is in the product (H7: only the relay sends): never one the relay's
+    #: next action could take again in the same millisecond
+    n = t._state(b.address).nonce(b.agent, int(time.time() * 1000))
     action = _ioc()
     ex.exchange({"action": action, "nonce": n, "expiresAfter": n + 25_000, "vaultAddress": None,
                  "signature": b.sign_l1(action, n, n + 25_000)})
     assert ex.truth(b.address)["positions"] == {"AVAX": "10"}
+    if relay_once == "sends in the opening's millisecond":
+        #: THE RELAY'S FIRST NONCE IN THE OPENING'S MILLISECOND (the flake: « {'next': True, 'wait': 25997} » — the
+        #: close refused « duplicate nonce », its noop on that used nonce refused too, the expiry waited for; 3 runs in 40
+        #: on a Mac): the clock held there
+        t.clock = lambda: n / 1000
     gid = hashlib.sha256(b"close").hexdigest()[:32]
-    if relay_once != "sends":
+    if relay_once == "refuses its first send":
         refusal, refused = t._refusal, []
 
         def once(p, seq):
@@ -313,7 +320,7 @@ def test_the_real_relay_closes_a_position_through_the_fake(tmp_path, monkeypatch
             break
         step = out
     assert out == {"done": True, "say": "Closed"}, (out, kinds)
-    assert kinds == (["order"] if relay_once == "sends" else ["order", "noop", "order"]), kinds
+    assert kinds == (["order", "noop", "order"] if relay_once == "refuses its first send" else ["order"]), kinds
     assert ex.truth(b.address)["positions"] == {}
     assert not ex.report()["audit_counts"]
 
