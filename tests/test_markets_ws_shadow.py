@@ -612,3 +612,28 @@ def test_a_gap_in_the_collector_s_own_life_ends_its_session_before_any_queued_me
         c.step()
         clock.t += 1
     assert c.tails.session not in (None, session)
+
+
+def test_a_gap_inside_a_receive_ends_the_session_before_its_message_counts(tmp_path):
+    """Codex's review of f68e3297: suspended inside its receive, the collector came back with a queued pong — counted,
+    its session alive again, the correction behind it still queued. The silence is measured again once the receive
+    returns, before the message counts."""
+    class Slow(Conn):
+        def recv(self, timeout=1.0):
+            if self.inbox and self.inbox[0] == "suspend":
+                self.inbox.pop(0)
+                clock.t += 60                                       # suspended inside the receive
+                return {"channel": "pong"}
+            return super().recv(timeout)
+    conn = Slow([ack("A")], acks=False)
+    c, clock, made = collector(tmp_path, ["A"], conns=[conn])
+    for _ in range(3):
+        c.step()
+    session = c.tails.session
+    conn.inbox += ["suspend", candle("A", H0, "1", "2", "1", "2", "5")]
+    c.step()
+    assert c.drops == 1 and c.tails.session is None
+    while c.conn is None:
+        c.step()
+        clock.t += 1
+    assert c.tails.session not in (None, session)
