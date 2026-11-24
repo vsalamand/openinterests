@@ -343,7 +343,7 @@ def test_the_facts_pass_writes_the_book_at_its_end_even_when_it_fails(tmp_path, 
         on_valued("X", _reading(coin="X", at=late), {}, late)
         raise RuntimeError("the pass broke")
     mf = types.SimpleNamespace(yielding=lambda f, **k: f, engine_reading=lambda *a, **k: False, run=run,
-                               asked=lambda cols: {})
+                               asked=lambda cols: {}, composing=lambda root, f: f)
     cd = types.SimpleNamespace(pacer_for=lambda *a, **k: types.SimpleNamespace(total=0), PASS_SHARE=300)
     capture = types.SimpleNamespace(latest=lambda root, now_ms: {"ctx": {"X": []}})
     daily = types.SimpleNamespace(reader=lambda root, read: read)

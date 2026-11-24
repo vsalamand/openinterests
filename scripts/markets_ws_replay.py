@@ -81,6 +81,41 @@ def compare(held: ct.Held, coin: str, interval: str, rest: list, start: int, end
                                        "rest": None if t not in theirs else {k: str(x) for k, x in theirs[t].items()}})
 
 
+def through_pass(coin: str, root: Path, rest, start: int, end: int, out: dict) -> None:
+    """THE PASS'S OWN PATH (framing 68, step α: `markets_facts.composing`): the market's 1h series kept by REST in a
+    scratch root as the pass keeps it, then each closed 4h, 12h and Daily candle of `[start, end)` asked of the wrapped
+    read alone — composed from the hours kept, or read by REST when it refuses — and compared with REST's own candle:
+    o, h, l, c as written, the volume's gap apart."""
+    from openinterests.market import markets_facts as mf
+    mf.kept(root, coin, "1h", now_ms=end, read=rest, renew=False)
+    calls = []
+
+    def refused(c, iv, s0, n, **k):
+        calls.append((iv, s0))
+        return rest(c, iv, s0, n, **k)
+    read = mf.composing(root, refused)
+    for iv in COMPOSED:
+        step = cd.INTERVAL_MS[iv]
+        theirs = {r["t"]: r for r in rest(coin, iv, start, end)}
+        for t in range(start, end, step):
+            before = len(calls)
+            got = read(coin, iv, t, t + step + 1)
+            if len(calls) > before:
+                out["counts"][iv]["read by REST (refused)"] += 1
+                continue
+            mine = got[0] if got else None
+            v, fields, gap = ct.verdict(mine, "c", theirs.get(t)) if mine else ("rest_absent", [], None)
+            out["counts"][iv][f"composed {v}"] += 1
+            if gap is not None:
+                vol = out["volume"][iv]
+                vol["compared"] += 1
+                vol["differs"] += 1 if gap else 0
+                vol["max_gap"] = str(max(ct.Decimal(vol["max_gap"]), gap))
+            if v != "equal" or (gap or 0) > ct.VOLUME_GAP:
+                out["differences"].append({"coin": coin, "iv": iv, "t": t, "served": True, "verdict": v,
+                                           "fields": fields, "gap": None if gap is None else str(gap)})
+
+
 def failed(out: dict) -> bool:
     """The replay fails on a candle served different from REST's (the service's acceptance) or on a market unread."""
     return any(d["served"] for d in out["differences"]) or bool(out["unread"])
@@ -93,12 +128,17 @@ def main(argv=None) -> int:
     p.add_argument("--out", type=Path)
     p.add_argument("--limit", type=int, default=0, help="the first markets only (a trial)")
     p.add_argument("--coins", default="", help="these markets only, comma-separated (a replay's differences again)")
+    p.add_argument("--through-pass", action="store_true",
+                   help="through the pass's own wrapped read (`markets_facts.composing`), the 1h kept by REST")
+    p.add_argument("--every", type=int, default=1, help="one market in so many of the universe (a sample)")
     args = p.parse_args(argv)
     from openinterests.market import candle_feed, capture
     pacer = cd.Pacer(args.per_min)
     coins = candle_feed.universe_of(capture.read(post=post_json, pacer=pacer))
     if args.coins:
         coins = [c for c in coins if c in set(args.coins.split(","))]
+    if args.every > 1:
+        coins = coins[::args.every]
     if args.limit:
         coins = coins[:args.limit]
     end = int(time.time() * 1000) // DAY * DAY
@@ -118,9 +158,22 @@ def main(argv=None) -> int:
                     time.sleep(10 * (attempt + 1))
             raise Unavailable(f"{coin} {interval}")
         try:
-            out["quiet_hours"] += hold(held, coin, read("1h"), start, end)
-            for iv in COMPOSED:
-                compare(held, coin, iv, read(iv), start, end, out)
+            if args.through_pass:
+                import tempfile
+
+                def rest(c, iv, s0, n, **_k):
+                    for attempt in range(3):
+                        try:
+                            return cd.read(c, iv, s0, n, post=post_json, pacer=pacer)
+                        except Unavailable:
+                            time.sleep(10 * (attempt + 1))
+                    raise Unavailable(f"{c} {iv}")
+                with tempfile.TemporaryDirectory() as scratch:
+                    through_pass(coin, Path(scratch), rest, start, end, out)
+            else:
+                out["quiet_hours"] += hold(held, coin, read("1h"), start, end)
+                for iv in COMPOSED:
+                    compare(held, coin, iv, read(iv), start, end, out)
         except Unavailable as exc:
             out["unread"].append(str(exc))
         if n % 25 == 0:
