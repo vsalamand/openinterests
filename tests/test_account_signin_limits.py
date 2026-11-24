@@ -546,3 +546,36 @@ def test_sign_outs_that_end_nothing_are_charged_even_with_a_valid_session(served
     assert _me(s.port, mine) == A                                   # nothing ended
     assert _post(s.port, AR.SIGNOUT_PATH, {"address": A}, client=X, cookie=mine)[0] == 204   # a real one, never refused
     assert _me(s.port, mine) is None
+
+
+def test_overlapping_sign_outs_of_one_session_enter_the_store_once_past_the_limit(tmp_path, monkeypatch):
+    """Codex adversarial review of ffa1aa55: overlapping sign-outs all read the session live, all passed the exhausted
+    limit and queued on the store's lock — a burst from one session delaying every client. One sign-out per session at
+    a time is exempt; the others are charged before any store work."""
+    monkeypatch.setenv(R.MODE_ENV, R.SESSION)
+    store = S.SessionStore(tmp_path / "s.json")
+    token = store.open(A, chain_id=1)
+    door, signin = L.SignInLimits(), TableSignIn(ORIGIN)
+    for _ in range(L.POSTS):
+        door.take(X)                                                # X's allowance spent
+    entered, go, real = [], threading.Event(), store.sign_out
+
+    def slow_sign_out(*a, **kw):
+        entered.append(1)
+        go.wait(10)
+        return real(*a, **kw)
+    monkeypatch.setattr(store, "sign_out", slow_sign_out)
+    m = _headers()
+    m["Origin"], m["Sec-Fetch-Site"], m["Cookie"] = ORIGIN, "same-origin", f"{S.COOKIE_NAME}={token}"
+    got = []
+    threads = [threading.Thread(target=lambda: got.append(AR.answer(AR.SIGNOUT_PATH, m, {"address": A}, signin, store,
+                                                                    limits=door, peer="127.0.0.1")[0]))
+               for _ in range(16)]
+    for t in threads:
+        t.start()
+    time.sleep(0.3)
+    go.set()
+    for t in threads:
+        t.join(10)
+    assert len(entered) == 1 and sorted(got) == [204] + [429] * 15
+    assert store.resolve(token) is None
