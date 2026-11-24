@@ -410,3 +410,38 @@ def test_a_sign_in_refused_at_the_ceiling_keeps_the_session_it_presented(served)
     _, other, _ = _sign_in(s, "0x" + "c3" * 20, X)
     assert _sign_in(s, "0x" + "c4" * 20, X, cookie=moved)[0] == 429
     assert _me(s.port, moved) == B and _me(s.port, first) == A and _me(s.port, other) == "0x" + "c3" * 20
+
+
+def test_the_live_sessions_one_client_opened_are_bounded_without_touching_another_s(tmp_path):
+    """Security review: a ceiling on the rate alone leaves the stock unbounded (30 a day for 30 days…). A generous
+    bound on the live sessions one client opened (`limits.LIVE`) — that client's sign-in refused past it, nobody's
+    session closed."""
+    now = [1_000_000.0]
+    store = S.SessionStore(tmp_path / "s.json", clock=lambda: now[0])
+    door = L.SignInLimits(sessions=1000, live=3)
+    kept = [store.open(a, chain_id=1, **door.ceiling(X)) for a in (A, B, "0x" + "c3" * 20)]
+    for t in kept:
+        assert store.resolve(t)                                    # used: they live on
+    now[0] += 2 * L.OPENED_S                                       # the rate's window long past: the stock still counts
+    with pytest.raises(S.Full):
+        store.open("0x" + "c4" * 20, chain_id=1, **door.ceiling(X))
+    other = store.open("0x" + "c4" * 20, chain_id=1, **door.ceiling(Y))
+    assert [store.resolve(t) for t in kept] == [A, B, "0x" + "c3" * 20] and store.resolve(other) == "0x" + "c4" * 20
+    assert L.LIVE >= 100                                           # a real shared address never reaches it
+
+
+def test_a_session_never_used_after_its_sign_in_ends_in_a_day_a_used_one_lives_on(tmp_path):
+    """What a scripted sign-in leaves behind lives `limits.UNUSED_S`, not 30 days; the first use gives it today's rule
+    (30 days from the last use, 180 from the sign-in)."""
+    now = [1_000_000.0]
+    store = S.SessionStore(tmp_path / "s.json", clock=lambda: now[0])
+    door = L.SignInLimits()
+    unused = store.open(A, chain_id=1, **door.ceiling(X))
+    used = store.open(B, chain_id=1, **door.ceiling(X))
+    now[0] += 5                                                     # the page loaded right after the sign-in
+    assert store.resolve(used) == B
+    now[0] += L.UNUSED_S
+    assert store.resolve(unused) is None and store.resolve(used) == B
+    assert S.digest(unused) not in json.loads(Path(store.path).read_text())
+    now[0] += S.SESSION_S - 10
+    assert store.resolve(used) == B
