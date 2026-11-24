@@ -705,11 +705,23 @@ class Journey:
         """THREE NOOPS FOR THIS ACCOUNT'S AGENT, THEIR ANSWERS VERBATIM (H4): (1) a fresh nonce; (2) the same signed noop
         again; (3) a fresh nonce, its `expiresAfter` passed when sent. Only a noop (`only_noop`), only Testnet: the page
         says « Testnet price », the signer is Testnet's (it refuses `isMainnet` false otherwise), the exchange is
-        Testnet's (`EXCHANGE`). A signature refused: nothing sent after it."""
-        if self.send is None:
-            return self.record(n, name, skipped="no exchange given to send to")
+        Testnet's (`EXCHANGE`). A signature refused: nothing sent after it. ITS EVIDENCE FILE OPEN BEFORE ANYTHING IS
+        SENT (Codex adversarial review of 2555b7bd): unavailable, nothing sent; an answer not written, `Stop`."""
+        if self.send is None or self.evidence is None:
+            return self.record(n, name, skipped="no exchange, or no evidence file, given")
         if not self.shown().get("testnet"):
             raise Stop("the ticket does not say « Testnet price »: not Testnet, no noop sent")
+        try:
+            self.evidence.parent.mkdir(parents=True, exist_ok=True)
+            kept = self.evidence.open("a")
+        except OSError as e:
+            raise Stop(f"the probe's evidence file {self.evidence} unavailable ({e}): no noop sent") from None
+        try:
+            return self._h4_probe(n, name, kept)
+        finally:
+            kept.close()
+
+    def _h4_probe(self, n, name, kept):
         signer = self.page.evaluate(SIGNER_ORIGIN)
         agent = self._signer({"type": "address", "account": self.account}) if signer else {"error": "no signer frame"}
         if not agent.get("result"):
@@ -732,10 +744,12 @@ class Journey:
             got = self.send(only_noop(payload))
             answers.append({"case": case, "nonce": payload["nonce"], "expiresAfter": payload["expiresAfter"],
                             "sent_at_ms": at, **got})
-            if self.evidence is not None:
-                self.evidence.parent.mkdir(parents=True, exist_ok=True)
-                with self.evidence.open("a") as f:
-                    f.write(json.dumps(dict(answers[-1], agent=agent, account=self.account, at=_utc())) + "\n")
+            try:
+                kept.write(json.dumps(dict(answers[-1], agent=agent, account=self.account, at=_utc())) + "\n")
+                kept.flush()
+                os.fsync(kept.fileno())
+            except OSError as e:
+                raise Stop(f"{case}: its answer not written to {self.evidence} ({e}): nothing more sent") from None
             self.log(f"{n} {name}: {case} → HTTP {got.get('http')} {got.get('body') or got.get('error')}")
             return payload
 

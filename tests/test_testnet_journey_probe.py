@@ -147,10 +147,10 @@ class _Ctx:
         self.routes.remove((pattern, handler))
 
 
-def _journey(page_kw=None, send=True, evidence=None):
+def _journey(page_kw=None, send=True, evidence=None, tmp=None):
     ctx = _Ctx()
     j = J.Journey.__new__(J.Journey)
-    j.evidence = evidence
+    j.evidence = evidence or (tmp / "h4.jsonl" if tmp else None)
     j.ctx, j.origin, j.account, j.results, j.log = ctx, "https://testnet.example", J.D2.lower(), [], lambda *a: None
     j.page = _Page(ctx, **(page_kw or {}))
     j.sent = []
@@ -159,11 +159,11 @@ def _journey(page_kw=None, send=True, evidence=None):
     return j
 
 
-def test_the_probe_signs_three_noops_and_sends_them_in_order(monkeypatch):
+def test_the_probe_signs_three_noops_and_sends_them_in_order(monkeypatch, tmp_path):
     now = [1_800_000_000_000]
     monkeypatch.setattr(J, "_ms", lambda: now[0])
     monkeypatch.setattr(J.time, "sleep", lambda s: now.__setitem__(0, now[0] + int(s * 1000)))
-    j = _journey()
+    j = _journey(tmp=tmp_path)
     r = j.h4_probe()
     assert r["verdict"] == "PASS", r["problems"]
     assert [p["action"] for p in j.sent] == [{"type": "noop"}] * 3
@@ -175,25 +175,27 @@ def test_the_probe_signs_three_noops_and_sends_them_in_order(monkeypatch):
     assert len(j.page.signed) == 2                              # the same signed noop sent twice, never signed again
 
 
-def test_a_signature_refused_sends_nothing_after_it(monkeypatch):
-    j = _journey({"refuse": 0})
+def test_a_signature_refused_sends_nothing_after_it(monkeypatch, tmp_path):
+    j = _journey({"refuse": 0}, tmp=tmp_path)
     r = j.h4_probe()
     assert j.sent == [] and r["verdict"] == "FAIL" and "the signer refused" in r["problems"][0]
 
 
-def test_not_testnet_no_noop_and_without_an_exchange_the_probe_is_skipped():
-    j = _journey({"testnet": False})
+def test_not_testnet_no_noop_and_without_an_exchange_the_probe_is_skipped(tmp_path):
+    j = _journey({"testnet": False}, tmp=tmp_path)
     with pytest.raises(J.Stop, match="Testnet"):
         j.h4_probe()
     assert j.sent == [] and j.page.signed == []
-    j = _journey(send=False)
+    j = _journey(send=False, tmp=tmp_path)
     assert j.h4_probe()["verdict"] == "SKIPPED" and j.page.signed == []
+    j = _journey()                                              # no evidence file given: skipped, nothing signed
+    assert j.h4_probe()["verdict"] == "SKIPPED" and j.page.signed == [] and j.sent == []
 
 
-def test_answers_already_received_survive_a_later_failure(monkeypatch):
+def test_answers_already_received_survive_a_later_failure(monkeypatch, tmp_path):
     """Codex adversarial review of f5c3f957: the expired case's signature failing (the tab navigated) after two sends
     dropped both answers from the report — they are kept, verbatim, with the failure said."""
-    j = _journey({"throw": 1})
+    j = _journey({"throw": 1}, tmp=tmp_path)
     r = j.h4_probe()
     assert len(j.sent) == 2 and [a["case"] for a in r["probe"]] == ["fresh nonce", "same nonce again"]
     assert r["probe"][0]["body"] == json.dumps(J.DOCUMENTED_OK) and r["verdict"] == "FAIL"
@@ -218,3 +220,18 @@ def test_each_answer_is_on_disk_the_moment_it_is_received(tmp_path):
     assert [x["case"] for x in lines] == ["fresh nonce", "same nonce again"]
     assert lines[0]["body"] == json.dumps(J.DOCUMENTED_OK) and lines[0]["http"] == 200
     assert lines[0]["agent"] == "0x" + "a9" * 20 and lines[0]["account"] == J.D2.lower()
+
+
+def test_no_noop_sent_when_its_evidence_cannot_be_kept(tmp_path, monkeypatch):
+    """Codex adversarial review of 2555b7bd: storage failing only after a send left that answer in memory alone — the
+    file is opened before anything is signed or sent (unavailable: nothing sent); a write failing after an answer stops
+    the run there, the answers received in the report."""
+    j = _journey(evidence=Path("/dev/null/h4.jsonl"))
+    with pytest.raises(J.Stop, match="unavailable"):
+        j.h4_probe()
+    assert j.sent == [] and j.page.signed == []
+    j = _journey(tmp=tmp_path)
+    monkeypatch.setattr(J.os, "fsync", lambda fd: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(J.Stop, match="not written"):
+        j.h4_probe()
+    assert len(j.sent) == 1 and j.results[-1]["probe"][0]["case"] == "fresh nonce"
