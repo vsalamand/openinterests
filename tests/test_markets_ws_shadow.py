@@ -589,3 +589,23 @@ def test_a_drop_or_an_unsubscription_is_published_at_once(tmp_path):
     c.last_status = clock.t
     c.step()
     assert ct.live_session(tmp_path / ct.FOLDER) is None
+
+
+def test_a_gap_in_the_collector_s_own_life_ends_its_session_before_any_queued_message(tmp_path):
+    """Codex's review of 3adc73be: a collector suspended a minute, its socket holding an old pong and a correction,
+    consumed the pong first — its session alive again, its old hours servable, the correction still queued. A gap
+    longer than `SILENT_S` since its last message ends the session before anything is received: a new one, its hours
+    of before REST's."""
+    conn = Conn([ack("A")], acks=False)
+    c, clock, made = collector(tmp_path, ["A"], conns=[conn])
+    for _ in range(3):
+        c.step()
+    session = c.tails.session
+    conn.inbox += [{"channel": "pong"}, candle("A", H0, "1", "2", "1", "2", "5")]
+    clock.t += 60                                                   # suspended
+    c.step()
+    assert c.drops == 1 and c.tails.session is None and conn.inbox[0] == {"channel": "pong"}
+    while c.conn is None:
+        c.step()
+        clock.t += 1
+    assert c.tails.session not in (None, session)
