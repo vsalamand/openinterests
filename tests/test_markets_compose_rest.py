@@ -94,11 +94,12 @@ def test_the_candle_still_open_is_never_served_composed_as_closed(tmp_path):
     assert read("BTC", "4h", rec.DAY + 4 * H, rec.DAY + 8 * H - 1) == [] and len(rest.calls) == 1
 
 
-def test_a_history_is_read_by_rest(tmp_path):
+def test_a_history_is_read_by_rest_even_with_every_hour_held(tmp_path):
+    """More than `TAIL_CANDLES` candles is a history: REST's, though the series holds each of their hours."""
     _hold(tmp_path, "BTC", _rows("BTC", "1h"), rec.DAY + DAY + 20 * M)
     rest = Recorded()
-    mf.composing(tmp_path, rest)("BTC", "4h", rec.DAY - 300 * 4 * H, rec.DAY + DAY + 20 * M)
-    assert len(rest.calls) == 1
+    got = mf.composing(tmp_path, rest)("BTC", "4h", rec.DAY, rec.DAY + DAY + 20 * M)       # six 4h candles
+    assert rest.calls == [("BTC", "4h", rec.DAY)] and len(got) == 6
 
 
 def test_a_candle_the_cache_keeps_is_answered_as_kept_only_those_it_lacks_composed(tmp_path):
