@@ -4130,6 +4130,10 @@ def _handler(desk: Desk):
 
             def left() -> float:
                 return max(0.0, deadline - time.monotonic())
+            #: A RENDER'S PAUSE LONGER THAN THE WAIT ANSWERS FIRST (Codex adversarial review of 28f3b332): before any
+            #: admission, priming or follow — the same rule as before the turn (kept below for the race)
+            if desk.__dict__.get("_next_render", 0.0) - _duty_clock() >= left():
+                return 200, _kept_page(desk, key)
             if not _PAGE_ADMITTED.acquire(blocking=False):
                 return 200, _kept_page(desk, key)
             #: A PRIMING STILL RUNNING WHEN THE REQUEST ENDS KEEPS ITS ADMISSION UNTIL IT ENDS: the bound counts it
