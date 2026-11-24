@@ -386,6 +386,10 @@ class Collector:
                     self.conn.ping()
                     self.last_ping = self.clock()
                 message = self.conn.recv(1.0)
+                #: AND AGAIN ONCE THE RECEIVE RETURNS (Codex's review of f68e3297: suspended inside it, a queued pong
+                #: made the session alive again), before its message counts
+                if self.clock() - self.last_message > SILENT_S:
+                    raise ws.Dropped("silent")
                 if message is not None:
                     self.last_message = self.clock()
                     if isinstance(message, dict) and message.get("channel") == "error":

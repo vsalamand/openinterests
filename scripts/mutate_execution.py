@@ -7673,6 +7673,8 @@ def this_trade"""},
      'old': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return True\n    try:\n        at = float(raw)\n    except ValueError:\n        return True',
      'new': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return False\n    try:\n        at = float(raw)\n    except ValueError:\n        return False'},
     # -- framing 68: Markets' candle tails served from the collector (`tests/test_markets_ws_serve.py`, switches on) --
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_feed.py', 'what': 'a collector suspended inside its receive revived by the queued message it returns',
+     'old': '                message = self.conn.recv(1.0)\n                #: AND AGAIN ONCE THE RECEIVE RETURNS (Codex\'s review of f68e3297: suspended inside it, a queued pong\n                #: made the session alive again), before its message counts\n                if self.clock() - self.last_message > SILENT_S:\n                    raise ws.Dropped("silent")', 'new': '                message = self.conn.recv(1.0)'},
     {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_feed.py', 'what': 'a collector back from a gap in its own life revived by a queued message: its session alive again, a correction still queued',
      'old': '                if self.clock() - self.last_message > SILENT_S:\n                    raise ws.Dropped("silent")\n                self.sync()', 'new': '                self.sync()'},
     {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'an hour not held composed as if it were not there: a gap served',
