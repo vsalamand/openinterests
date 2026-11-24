@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -20,6 +21,13 @@ from openinterests.market import ws
 H = 3_600_000
 M = 60_000
 H0 = 1_795_467_600_000                                    # an hour's opening, UTC (2026-11-23 18:00)
+WALL = {"ms": 0}
+
+
+@pytest.fixture(autouse=True)
+def wall(monkeypatch):
+    """The wall clock the collector's life is judged on: what the test's helpers set (`compared`)."""
+    monkeypatch.setattr(ct, "_wall_ms", lambda: WALL["ms"])
 
 
 def candle(coin, t, o, h, l, c, v, n=1):
@@ -56,6 +64,7 @@ def play(root, events):
 
 def compared(root, coin, start, now, rows):
     """One 1h read of the pass, shadowed: what REST answered goes back unchanged, the comparison is written."""
+    alive(root, now)
     got = ct.shadowed(root, lambda *a, **k: rows)(coin, "1h", start, now)
     assert got is rows
     lines = [json.loads(x) for x in
@@ -63,20 +72,38 @@ def compared(root, coin, start, now, rows):
     return lines[-1]
 
 
+def alive(root, now):
+    """THE COLLECTOR ALIVE AT THE PASS'S INSTANT (`live_session`), as its status says it: its last session, each
+    market's subscription generation its latest line's."""
+    folder = Path(root) / ct.FOLDER
+    opens = [json.loads(x) for p in sorted(folder.glob("sessions-*.jsonl")) for x in p.read_text().splitlines()]
+    sessions = [x["s"] for x in opens if x["k"] == "open"]
+    gens = {}
+    for p in sorted(folder.glob("1h-*.jsonl")):
+        for x in p.read_text().splitlines():
+            y = json.loads(x)
+            gens[y["coin"]] = y.get("g")
+    if sessions:
+        ct.Store(root).status({"session": sessions[-1], "alive": True, "at": now, "generations": gens,
+                               "pid": os.getpid(), "message_at": now})
+    WALL["ms"] = now
+
+
 def hours_of(line):
-    return {t: (v, f, corr) for t, v, f, corr in line["h"]}
+    return {t: (v, f, corr) for t, v, f, corr, *_ in line["h"]}
 
 
 # -- the comparison, on recorded messages ---------------------------------------------------------------------------
 
 def test_an_hour_held_whole_equals_rest_and_its_tail_would_have_been_served(tmp_path):
     play(tmp_path, [(H0 - 2 * H, "open"), (H0 - 2 * H + 100, ack("BTC")),
-                    (H0 - H + 5_000, candle("BTC", H0 - H, "60000.0", "60100.0", "59900.0", "60050.0", "10.5")),
+                    (H0 - M, candle("BTC", H0 - H, "60000.0", "60100.0", "59900.0", "60050.0", "10.5")),
                     (H0 + 2_000, candle("BTC", H0, "60050.0", "60060.0", "60040.0", "60055.0", "1.0")),
-                    (H0 + 40 * M, candle("BTC", H0, "60050.0", "61436.0", "59990.0", "61414.0", "738.10648", 7177)),
+                    (H0 + H - M, candle("BTC", H0, "60050.0", "61436.0", "59990.0", "61414.0", "738.10648", 7177)),
                     (H0 + H + 1_000, candle("BTC", H0 + H, "61414.0", "61414.0", "61414.0", "61414.0", "0.1"))])
-    rows = [rest(H0 - H, "60000", "60100", "59900", "60050", "10.5"),
-            rest(H0, "60050", "61436", "59990", "61414", "738.10648")]
+    #: (Hyperliquid's REST writes its numbers as its stream does: compared as written)
+    rows = [rest(H0 - H, "60000.0", "60100.0", "59900.0", "60050.0", "10.5"),
+            rest(H0, "60050.0", "61436.0", "59990.0", "61414.0", "738.10648")]
     line = compared(tmp_path, "BTC", H0 - H, H0 + H + 20 * M, rows)
     assert hours_of(line)[H0 - H][0] == "equal" and hours_of(line)[H0] == ("equal", [], 0)
     #: THE WEIGHT THAT READ COST REST, and the collector held its whole tail, the same candles
@@ -93,7 +120,7 @@ def test_a_candle_corrected_after_its_close_is_said_and_compared_on_its_correcti
     same = compared(tmp_path, "ETH", H0, now, [rest(H0, "3000", "3010", "2990", "3006", "101")])
     assert hours_of(same)[H0] == ("equal", [], 1)
     before = compared(tmp_path, "ETH", H0, now, [rest(H0, "3000", "3010", "2990", "3005", "100")])
-    assert hours_of(before)[H0] == ("differs", ["c", "v"], 1) and before["same"] is False
+    assert hours_of(before)[H0] == ("differs", ["c"], 1) and before["same"] is False
 
 
 def test_an_hour_not_held_is_a_gap_unknown_never_served(tmp_path):
@@ -140,6 +167,25 @@ def test_a_quiet_market_is_none_compared_never_served_and_a_last_quiet_candle_cl
     assert hours_of(arb)[H0 - H] == ("equal", [], 0)
     held = [json.loads(x) for x in (tmp_path / ct.FOLDER / f"1h-{ct._day(H0)}.jsonl").read_text().splitlines()]
     assert any(x["coin"] == "ARB" and x.get("by") == "clock" for x in held)
+
+
+def test_a_market_subscribed_again_on_the_same_connection_starts_a_new_generation():
+    """Codex's review of e60817d7: unsubscribed (left the capture) and subscribed again on the same connection, a market
+    may have missed a correction meanwhile; its hours of before carry their generation, the status the new one — never
+    served again (`candle_tails.servable`)."""
+    tails = cf.Tails()
+    tails.opened("s", H0 - H)
+    tails.message(ack("BTC"), H0 - H + 1)
+    tails.message(candle("BTC", H0, "1", "1", "1", "1", "1"), H0 + H - M)
+    first = tails.message(candle("BTC", H0 + H, "1", "1", "1", "1", "1"), H0 + H + 1_000)
+    unsub = {"channel": "subscriptionResponse",
+             "data": {"method": "unsubscribe", "subscription": {"type": "candle", "interval": "1h", "coin": "BTC"}}}
+    tails.message(unsub, H0 + H + 5 * M)
+    tails.message(ack("BTC"), H0 + H + 9 * M)
+    tails.message(candle("BTC", H0 + H, "1", "2", "1", "2", "2"), H0 + 2 * H - M)
+    second = tails.message(candle("BTC", H0 + 2 * H, "2", "2", "2", "2", "1"), H0 + 2 * H + 1_000)
+    assert [x["g"] for x in first] == [H0 - H + 1] and [x["g"] for x in second] == [H0 + H + 9 * M]
+    assert tails.initialised["BTC"] == H0 + H + 9 * M
 
 
 def test_no_hour_is_closed_on_a_silent_connection():
@@ -347,7 +393,10 @@ def test_the_status_tells_alive_initialised_and_the_last_close_received_apart(tm
     for _ in range(3):
         c.step()
 
-    def at(t_ms, message=None):
+    def at(t_ms, message=None, flowing=True):
+        #: THE TIME BETWEEN TWO STEPS LIVED: a pong a second before (unless the connection fell silent)
+        if flowing:
+            c.last_message = t_ms / 1000 - 1
         clock.t = t_ms / 1000
         if message is not None:
             conn.inbox.append(message)
@@ -361,7 +410,7 @@ def test_the_status_tells_alive_initialised_and_the_last_close_received_apart(tm
     #: B, QUIET THE WHOLE HOUR, INITIALISED BEFORE IT: its close taken a minute after, the connection alive
     s = at(H0 + H + cf.GRACE_MS + 1_000, {"channel": "pong"})
     assert s["alive"] and s["closed_last_hour"] == 2
-    s = at(H0 + H + cf.GRACE_MS + (cf.SILENT_S + 2) * 1000)          # nothing more: silent, dropped
+    s = at(H0 + H + cf.GRACE_MS + (cf.SILENT_S + 2) * 1000, flowing=False)    # nothing more: silent, dropped
     assert not s["connected"] and not s["alive"] and s["initialised"] == 0
 
 
@@ -436,7 +485,8 @@ def test_the_pass_shadowed_writes_byte_for_byte_what_it_wrote_and_reads_the_same
     #: AND THE COMPARISON WAS WRITTEN, the differences found
     lines = [json.loads(x) for p in sorted((shadow / ct.FOLDER).glob("compare-*.jsonl"))
              for x in p.read_text().splitlines()]
-    seen = {(x["coin"], t): v for x in lines for t, v, _f, _c in x["h"]}
+    #: (its 1h reads: this fixture's 4h and 12h candles are not the composition of its hours)
+    seen = {(x["coin"], t): v for x in lines if x["iv"] == "1h" for t, v, *_ in x["h"]}
     #: (the hours before the collector's first are unknown: not held)
     assert {v for (c, _t), v in seen.items() if c == "SOL"} == {"equal", "unknown"}
     assert {v for (c, _t), v in seen.items() if c == "AVAX"} == {"equal", "differs", "unknown"}
@@ -445,10 +495,12 @@ def test_the_pass_shadowed_writes_byte_for_byte_what_it_wrote_and_reads_the_same
 def test_without_the_collector_the_pass_s_read_is_its_own_and_the_switch_is_off(tmp_path, monkeypatch):
     r = Reader()
     assert ct.shadowed(tmp_path, r) is r
-    monkeypatch.delenv(ct.SERVE_ENV, raising=False)
-    assert ct.serving() is False and ct.serving({ct.SERVE_ENV: "1"}) is False and ct.serving({ct.SERVE_ENV: "on"})
+    for name in ct.SERVE_ENV.values():
+        monkeypatch.delenv(name, raising=False)
+    assert ct.serving() == frozenset() and ct.serving({ct.SERVE_ENV["1h"]: "1"}) == frozenset()
+    assert ct.serving({ct.SERVE_ENV["1h"]: "on"}) == {"1h"}
     (tmp_path / ct.FOLDER).mkdir()
-    assert ct.shadowed(tmp_path, r).serve is False
+    assert ct.shadowed(tmp_path, r).serve == frozenset()
 
     #: A REST READ THAT FAILS FAILS THE SAME, shadowed: its reason, nothing compared
     def down(*a, **k):
@@ -460,30 +512,33 @@ def test_without_the_collector_the_pass_s_read_is_its_own_and_the_switch_is_off(
 
 def test_the_switch_on_answers_a_whole_tail_from_the_collector_and_rest_otherwise(tmp_path):
     play(tmp_path, [(H0 - 2 * H, "open"), (H0 - 2 * H + 1, ack("BTC")),
-                    (H0 - H + M, candle("BTC", H0 - H, "1", "2", "1", "2", "3")),
-                    (H0 + M, candle("BTC", H0, "2", "3", "2", "3", "4")),
+                    (H0 - M, candle("BTC", H0 - H, "1", "2", "1", "2", "3")),
+                    (H0 + H - M, candle("BTC", H0, "2", "3", "2", "3", "4")),
                     (H0 + H + M, candle("BTC", H0 + H, "3", "3", "3", "3", "1"))])
     calls = []
+    tail = [rest(H0 - H, "1", "2", "1", "2", "3"), rest(H0, "2", "3", "2", "3", "4")]
 
     def rest_read(*a, **k):
         calls.append(a)
-        return []
+        return tail if a[:3] == ("BTC", "1h", H0 - H) else []
+    alive(tmp_path, H0 + H + 20 * M)
     read = ct.shadowed(tmp_path, rest_read, serve=True)
+    assert read("BTC", "1h", H0 - H, H0 + H + 20 * M) == tail and len(calls) == 1    # the first: sampled, equal
     got = read("BTC", "1h", H0 - H, H0 + H + 20 * M)
-    assert calls == [] and got == [rest(H0 - H, "1", "2", "1", "2", "3"), rest(H0, "2", "3", "2", "3", "4")]
+    assert len(calls) == 1 and got == tail
     #: A HISTORY, ANOTHER INTERVAL, AN HOUR NOT HELD: REST
     read("BTC", "1h", H0 - 300 * H, H0 + H + 20 * M)
     read("BTC", "4h", H0 - H, H0 + H + 20 * M)
     read("ETH", "1h", H0 - H, H0 + H + 20 * M)
-    assert len(calls) == 3
+    assert len(calls) == 4
 
 
 # -- the report ----------------------------------------------------------------------------------------------------
 
 def test_the_report_says_the_comparison_and_the_weight_that_would_have_been_saved(tmp_path):
     play(tmp_path, [(H0 - 2 * H, "open"), (H0 - 2 * H + 1, ack("BTC")),
-                    (H0 - H + M, candle("BTC", H0 - H, "1", "2", "1", "2", "3")),
-                    (H0 + M, candle("BTC", H0, "2", "3", "2", "3", "4")),
+                    (H0 - M, candle("BTC", H0 - H, "1", "2", "1", "2", "3")),
+                    (H0 + H - M, candle("BTC", H0, "2", "3", "2", "3", "4")),
                     (H0 + H + M, candle("BTC", H0 + H, "3", "3", "3", "3", "1"))])
     now = H0 + H + 20 * M
     compared(tmp_path, "BTC", H0 - H, now, [rest(H0 - H, "1", "2", "1", "2", "3"), rest(H0, "2", "3", "2", "3", "4")])
@@ -493,11 +548,13 @@ def test_the_report_says_the_comparison_and_the_weight_that_would_have_been_save
         "\n".join(json.dumps({"t": now / 1000, "w": w, "who": who}) for w, who in
                   ((21, "markets-facts"), (21, "markets-facts"), (80, "capture"))) + "\n")
     r = ct.report(tmp_path, days=1, now_ms=now)
-    assert r["markets"] == 2 and r["verdicts"] == {"equal": 2, "unknown": 1}
+    one = r["intervals"]["1h"]
+    assert one["markets"] == 2 and one["verdicts"] == {"equal": 2, "unknown": 1} and one["closes"] == 2
     assert r["reads"]["would_serve"] == 1 and r["reads"]["would_save"] == cd.weight(3)
     assert r["reads"].get("wrong", 0) == 0 and r["pass_weight"] == 42
     text = "\n".join(ct.lines(r))
-    assert "weight that would have been saved 21 of the pass's 42 (50.0 %)" in text and "collector: no status" in text
+    assert "weight saved or that would have been: 21 of the pass's 42 (50.0 %)" in text
+    assert "served different from REST: 0" in text and "collector at " in text
 
 
 def test_the_report_command_reads_only(tmp_path, capsys):
@@ -510,3 +567,73 @@ def test_the_report_command_reads_only(tmp_path, capsys):
     assert "markets ws shadow" in capsys.readouterr().out
     assert not (tmp_path / ct.FOLDER).exists()                         # nothing written
     assert mod.main(["collect"], {"OI_MOMENTUM_DIR": str(tmp_path), "HL_PRIVATE_KEY": "x"}) == 2
+
+
+def test_a_drop_or_an_unsubscription_is_published_at_once(tmp_path):
+    """Codex's review of bf4026f0: the status, written every five seconds, said the session alive a moment after its
+    drop, and an unsubscribed market's generation current — its candles servable meanwhile. Both published at once."""
+    first = Conn([ack("A"), ack("B")], acks=False)
+    c, clock, made = collector(tmp_path, ["A", "B"], conns=[first])
+    for _ in range(3):
+        c.step()
+    c.last_status = -1e18
+    c.step()
+    WALL["ms"] = int(clock.t * 1000)
+    live = ct.live_session(tmp_path / ct.FOLDER)
+    assert live is not None and set(live[1]) == {"A", "B"}
+    #: B LEAVES THE UNIVERSE: unsubscribed — its generation gone from the status before the next step's status
+    c.universe = lambda _now: ["A"]
+    c.last_plan = -1e18
+    c.last_status = clock.t                                         # no periodic status in this step
+    c.step()
+    assert set(ct.live_session(tmp_path / ct.FOLDER)[1]) == {"A"}
+    #: THE CONNECTION DROPS: not alive at once
+    first.inbox.append(ws.Dropped("closed"))
+    c.last_status = clock.t
+    c.step()
+    assert ct.live_session(tmp_path / ct.FOLDER) is None
+
+
+def test_a_gap_in_the_collector_s_own_life_ends_its_session_before_any_queued_message(tmp_path):
+    """Codex's review of 3adc73be: a collector suspended a minute, its socket holding an old pong and a correction,
+    consumed the pong first — its session alive again, its old hours servable, the correction still queued. A gap
+    longer than `SILENT_S` since its last message ends the session before anything is received: a new one, its hours
+    of before REST's."""
+    conn = Conn([ack("A")], acks=False)
+    c, clock, made = collector(tmp_path, ["A"], conns=[conn])
+    for _ in range(3):
+        c.step()
+    session = c.tails.session
+    conn.inbox += [{"channel": "pong"}, candle("A", H0, "1", "2", "1", "2", "5")]
+    clock.t += 60                                                   # suspended
+    c.step()
+    assert c.drops == 1 and c.tails.session is None and conn.inbox[0] == {"channel": "pong"}
+    while c.conn is None:
+        c.step()
+        clock.t += 1
+    assert c.tails.session not in (None, session)
+
+
+def test_a_gap_inside_a_receive_ends_the_session_before_its_message_counts(tmp_path):
+    """Codex's review of f68e3297: suspended inside its receive, the collector came back with a queued pong — counted,
+    its session alive again, the correction behind it still queued. The silence is measured again once the receive
+    returns, before the message counts."""
+    class Slow(Conn):
+        def recv(self, timeout=1.0):
+            if self.inbox and self.inbox[0] == "suspend":
+                self.inbox.pop(0)
+                clock.t += 60                                       # suspended inside the receive
+                return {"channel": "pong"}
+            return super().recv(timeout)
+    conn = Slow([ack("A")], acks=False)
+    c, clock, made = collector(tmp_path, ["A"], conns=[conn])
+    for _ in range(3):
+        c.step()
+    session = c.tails.session
+    conn.inbox += ["suspend", candle("A", H0, "1", "2", "1", "2", "5")]
+    c.step()
+    assert c.drops == 1 and c.tails.session is None
+    while c.conn is None:
+        c.step()
+        clock.t += 1
+    assert c.tails.session not in (None, session)
