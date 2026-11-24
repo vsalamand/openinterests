@@ -232,6 +232,15 @@ class SessionStore:
             #: never holds nor aborts the request that asked — the session as read, its expiry judged now
             return record["address"] if _serves(record, self.clock()) else None
 
+    def held(self, token) -> "dict | None":
+        """THE SESSION `token` NAMES IF STILL THERE — paused or not, not ended —, read without the lock (as `record`);
+        None when the store cannot say."""
+        try:
+            got = self._load().get(digest(token)) if isinstance(token, str) and token else None
+        except StoreUnreadable:
+            return None
+        return got if isinstance(got, dict) and _end(got) > self.clock() else None
+
     def record(self, key) -> "dict | None":
         """THE LIVE SESSION WHOSE TOKEN'S DIGEST IS `key` — {address, chain_id, …} — or None: unknown, closed, expired,
         or the store unread. A signed action is bound to its session by this digest (trading plan, lot L1, §3.1)."""

@@ -89,12 +89,17 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore,
         #: page (plan A5, lot L3; Codex adversarial review of #1390)
         who = sessions.account_of(cookie, store)
         return 200, {"address": who, "chainId": store.chain_of(tokens[0]) if who else None}, []
-    #: EVERY SIGN-IN POST COUNTED, BEFORE ANYTHING IS READ OR WRITTEN — refused ones too (no password at the door)
+    #: EVERY SIGN-IN POST COUNTED, BEFORE ANYTHING IS READ OR WRITTEN — refused ones too (no password at the door) —
+    #: EXCEPT A SIGN-OUT THAT ENDS SOMETHING: a flood from a user's address never keeps that user from pausing its live
+    #: session or closing it, paused or not (Codex adversarial review of 568ae5a4) — each once: a paused session paused
+    #: again, or a closed one, counts as any other POST
     client = door.client_of(peer, headers)
-    try:
-        limits.take(client)
-    except door.Limited as busy:
-        return _busy(busy)
+    held = store.held(tokens[0]) if path == SIGNOUT_PATH and len(tokens) == 1 else None
+    if not (held and (not held.get("paused") or body.get("close") is True)):
+        try:
+            limits.take(client)
+        except door.Limited as busy:
+            return _busy(busy)
     if not _ours(headers, signin.uri):
         return 403, {"say": "Refused."}, []
     try:

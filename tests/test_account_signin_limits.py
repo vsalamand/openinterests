@@ -517,3 +517,12 @@ def test_a_flood_never_keeps_a_user_from_ending_its_own_session(served, close):
     #: A PAUSED SESSION CLOSED (« Disable trading » after a pause) too
     assert _post(s.port, AR.SIGNOUT_PATH, {"address": A, "close": True}, client=X, cookie=paused)[0] == 204
     assert s.store.resume(paused.split("=", 1)[1], A, chain_id=42161) is None
+
+
+def test_a_paused_session_paused_again_counts_as_any_other_post(served):
+    """The exemption ends something once: pausing a paused session again would be a write per request, unlimited."""
+    s = served()
+    _, paused, _ = _sign_in(s, A, X)
+    assert _post(s.port, AR.SIGNOUT_PATH, {"address": A}, client=X, cookie=paused)[0] == 204
+    assert _flood(s.port, X)[1] is not None
+    assert _post(s.port, AR.SIGNOUT_PATH, {"address": A}, client=X, cookie=paused)[0] == 429
