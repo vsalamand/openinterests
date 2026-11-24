@@ -30,7 +30,9 @@ Cible 0–5 €/mois, soit environ 7 à 8 sessions ; plafond 10 €/mois.
 disque), le moins cher par heure-travailleur à 24 le 2026-11-24, et
 `--workers 24`. Mesuré ce jour-là sur `ad5f2dfc` : aucune mutation plus lente
 qu'à six travailleurs, 22 Go de mémoire au plus, campagne projetée à ≈ 3,8 h
-contre 13,9 h à six — le même prix, presque quatre fois plus tôt. Le type
+contre 13,9 h à six — le même prix, presque quatre fois plus tôt. Avec les
+tests de rendu désormais exécutés (+15 % sur la suite du chemin d'ordre,
+mesuré sous `oi` le même jour) : ≈ 4,3 h, cinq heures facturées. Le type
 choisi se repasse à `cost`, qui le lit dans `OI_DEV_TYPE`.
 
 ## La session, depuis le terminal du Mac
@@ -156,7 +158,7 @@ $S campagne suite --oi -- 'PYTHONPATH=src /home/oi/venv-campagne/bin/python -m p
 # d'abord, de quoi couvrir la campagne et sa marge.
 OI_DEV_TYPE=COMPUTE3-X24C-48G $S up 240 && $S provision <branche>
 $S prolonger 60 "campagne complète de qualification de <sha>"
-caffeinate -i env OI_DEV_CAMPAGNE_MIN=240 $S campagne qualif --oi -- \
+caffeinate -i env OI_DEV_CAMPAGNE_MIN=270 $S campagne qualif --oi -- \
   'PYTHONPATH=src /home/oi/venv-campagne/bin/python scripts/mutate_execution.py --workers 24 --timeout-seconds 900 --out /home/oi/MUTATION-EXECUTION.json > /home/oi/qualif.log 2>&1'
 ```
 
