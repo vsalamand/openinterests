@@ -7736,6 +7736,8 @@ def this_trade"""},
      'old': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return True\n    try:\n        at = float(raw)\n    except ValueError:\n        return True',
      'new': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return False\n    try:\n        at = float(raw)\n    except ValueError:\n        return False'},
     # -- framing 68: Markets' candle tails served from the collector (`tests/test_markets_ws_serve.py`, switches on) --
+    {'property': 'Markets-room', 'file': 'scripts/machine/markets_facts.py', 'what': "the pass's waits unbounded: a last market behind a capture at 61 a minute killed past the unit's limit",
+     'old': '        if clock() - t0 + seconds > DEADLINE_S + LAST_MINUTE_S:', 'new': '        if False:'},
     {'property': 'Markets-room', 'file': 'src/openinterests/market/candles.py', 'what': "a capture's marker never removed as it ends: the background held CAPTURE_S more after each capture",
      'old': '        (Path(folder) / CAPTURING).unlink()\n    except FileNotFoundError:', 'new': '        pass\n    except FileNotFoundError:'},
     {'property': 'Markets-room', 'file': 'scripts/machine/momentum_capture.py', 'what': "the capture's script never removing its marker: its life alone ends it",

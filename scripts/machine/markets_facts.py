@@ -36,6 +36,22 @@ CEILING = 600
 #: behind a capture (four whole reads, 124, at 200 a minute: 37 s, behind a capture's 66 s) — 120 s
 CLOSING_S = 120
 DEADLINE_S = 3540 - CLOSING_S
+#: ITS WAITS END AT ITS LAST MINUTE, WHATEVER THE CEILING (Codex's review of 8cf3dd91: a signed asset page open on
+#: Testnet lowers the background to 61 a minute, a capture then lasting 240 to 295 s — a last market could wait past the
+#: unit's limit, killed before its last publication): a wait that would end past it raises `Interrupted`
+LAST_MINUTE_S = 60
+
+
+def bounded(t0: float, *, sleep=time.sleep, clock=time.monotonic):
+    """The pacer's `sleep` for the pass started at `t0`: waits, unless the wait would end past DEADLINE_S +
+    LAST_MINUTE_S — then `Interrupted`: the market being valued keeps what was published, the pass writes and ends."""
+    from openinterests.market import markets_facts as mf
+
+    def wait(seconds: float) -> None:
+        if clock() - t0 + seconds > DEADLINE_S + LAST_MINUTE_S:
+            raise mf.Interrupted("its wait past the pass's last minute")
+        sleep(seconds)
+    return wait
 
 
 def main(argv=None) -> int:
@@ -66,8 +82,8 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
         logging.error("no capture: nothing to read")
         return 1
     #: AND ITS OWN SHARE OF THE MINUTE (`candles.PASS_SHARE`, the read budget's): the entries keep theirs while it reads
-    pacer = cd.pacer_for(root, "markets-facts", budget_per_min=CEILING, share=cd.PASS_SHARE)
     t0, valued = time.monotonic(), []
+    pacer = cd.pacer_for(root, "markets-facts", budget_per_min=CEILING, share=cd.PASS_SHARE, sleep=bounded(t0))
     stop = lambda: time.monotonic() - t0 > DEADLINE_S                                         # noqa: E731
     #: THE ENGINE FIRST (review of 2026-11-02): no read while it has read in the last minute, its pass or a scan
     #: THE 1H TAILS IN SHADOW (framing 68, step A, first slice): each 1h read compared with the WebSocket collector's
