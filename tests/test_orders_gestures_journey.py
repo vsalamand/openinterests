@@ -473,6 +473,7 @@ def test_a_gesture_end_is_said_when_no_view_can_be_drawn(stack, browser, how):
     p.wait_for_selector(".wz .cl")
     cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type"}
     p.route(INFO, (lambda r: r.fulfill(status=429, headers=cors, body="")) if how == "429" else (lambda r: r.abort()))
+    stack.ws_refuse = "429" if how == "429" else "abort"    # its stream's posts likewise (lever W)
     p.click(".wz .cl")
     for _ in range(300):
         if not stack.hl.position:
@@ -501,6 +502,7 @@ def test_a_read_older_than_the_outcome_landing_after_it_never_shows_the_position
     old.wait(p)
     cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type"}
     p.route(INFO, lambda r: r.fulfill(status=429, headers=cors, body=""))
+    stack.ws_refuse = "429"                                 # its stream's posts likewise (lever W)
     p.click(".wz .cl")
     p.wait_for_function("[...document.querySelectorAll('.oitoast')].some(t => t.innerText.indexOf('Closed') >= 0) && !"
                         + SHOWN_OPEN, timeout=8000)
