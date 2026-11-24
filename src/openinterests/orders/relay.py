@@ -1619,6 +1619,10 @@ class Trading:
             except B.Waiting as later:
                 alive = dict(seq, until=now + LIFE_MS)
                 if not own.put(alive, was=seq):
+                    #: REPLACED WHILE IT CLAIMED (Codex adversarial review of 18c4d1fd: « Close » gave the claim back,
+                    #: made again here, left waiting): given back, the account's sequence no longer naming it
+                    if (own.sequence() or {}).get("rsv") != seq["rsv"]:
+                        self.budget.release(seq["rsv"])
                     return None, (409, {"say": ONE_AT_A_TIME}, [])
                 return None, (200, {"wait": later.ms}, [])
             except B.Busy as busy:
@@ -1635,6 +1639,21 @@ class Trading:
         finally:
             with self._lock:
                 self._pressing.discard(account)
+
+    def _drop_waiting(self, own, rid: str) -> None:
+        """A PRESS'S CLAIM GIVEN BACK ONLY WHILE IT STILL WAITS AND NO SEQUENCE OF THE ACCOUNT NAMES IT, the account held
+        meanwhile (Codex adversarial review of 18c4d1fd: a request's stale snapshot gave back the reservation of the entry
+        begun since). Another request holding the account: left to its lapse (`candles.PENDING_LAPSE_S`)."""
+        with self._lock:
+            if own.account in self._pressing:
+                return
+            self._pressing.add(own.account)
+        try:
+            if (own.sequence() or {}).get("rsv") != rid:
+                self.budget.release(rid, waiting=True)
+        finally:
+            with self._lock:
+                self._pressing.discard(own.account)
 
     def _retire_if_gone(self, account, coin, rec, f, own):
         """THE RECORD OF A TRADE GONE WHILE ITS USER WAS AWAY, RETIRED AT THE NEXT GESTURE ON ITS MARKET (lot L4; Fable's
@@ -1845,7 +1864,7 @@ class Trading:
                 seq.get("rsv") != self._press_rid(account, gid):
             #: A PRESS THAT WAITED FOR ITS ROOM (`budget.Waiting`) WHILE ANOTHER GESTURE OF THE ACCOUNT BEGAN: what it
             #: claimed given back — one reservation for one gesture
-            self.budget.release(self._press_rid(account, gid))
+            self._drop_waiting(own, self._press_rid(account, gid))
         held = own.lone(now) if seq is None else 0
         if held:
             #: A FIRST LEVERAGE GIVEN TO SIGN, ITS SIGNATURE ALIVE (`hold_lone`): the gesture waits for the last of them
