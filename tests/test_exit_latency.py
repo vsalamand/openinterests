@@ -1,0 +1,263 @@
+"""THE EXITS' TIME, PRESS TO ANSWER, UNDER HYPERLIQUID'S REAL LATENCIES (Testnet journey of 2026-11-24 12:46–12:47,
+38d64a11: Move Target 5.19 s, Close 6.09 s, Cancel order 8.36 s against the blocking 5 s; the relay's journal: each
+read ≈ 0.26 s, each exchange ≈ 0.95 s, reads independent of one another made one after another). Every read a gesture
+makes is still made — the same bodies, as many times (`test_every_read_is_still_made`) —; THE INDEPENDENT ONES SENT
+TOGETHER, ONE ROUND A PHASE: the preparation's, the signer's fetch's checks, the relay's checks, its read-back.
+
+The double's latencies are a tenth of Testnet's (READ_S, EXCHANGE_S): the rounds are counted, the times scaled back."""
+from __future__ import annotations
+
+import collections
+import json
+import threading
+import time
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.orders import relay as RL
+from tests.test_orders_manage import go, held, play, s  # noqa: F401 — the fixture
+from tests.test_orders_relay import t  # noqa: F401 — the fixture
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+#: TESTNET'S, MEASURED ON THE VPS (2026-11-24): a read 0.26 s, an exchange 0.95 s — a tenth of each here
+SCALE = 10
+READ_S, EXCHANGE_S = 0.26 / SCALE, 0.95 / SCALE
+
+
+class _Slow:
+    """Hyperliquid's double, each read READ_S and each exchange EXCHANGE_S late — in its caller's thread, as a network
+    answer is; every body read recorded with the round it went in (reads begun while another is in flight share it)."""
+
+    def __init__(self, hl):
+        self.hl, self.reads, self.lock, self.inflight, self.round = hl, [], threading.Lock(), 0, 0
+        self.info_, self.exchange_ = hl.info, hl.exchange
+        hl.info, hl.exchange = self.info, self.exchange
+
+    def info(self, body):
+        with self.lock:
+            if self.inflight == 0:
+                self.round += 1
+            self.inflight += 1
+            self.reads.append((self.round, json.dumps(body, sort_keys=True)))
+        try:
+            time.sleep(READ_S)
+            return self.info_(body)
+        finally:
+            with self.lock:
+                self.inflight -= 1
+
+    def exchange(self, payload):
+        time.sleep(EXCHANGE_S)
+        return self.exchange_(payload)
+
+    def mark(self):
+        self.reads.clear()
+        self.round = 0
+
+
+def _timed(s, gesture, **body) -> tuple:
+    """`(its end, seconds at Testnet's latencies, rounds of reads, the bodies read)` of one gesture played to its end."""
+    slow = _Slow(s.hl_)
+    t0 = time.perf_counter()
+    end = play(s, gesture, **body)
+    took = (time.perf_counter() - t0) * SCALE
+    s.hl_.info, s.hl_.exchange = slow.info_, slow.exchange_
+    return end, took, slow.round, collections.Counter(b for _r, b in slow.reads)
+
+
+def _limit(s):
+    """A limit resting, its stop and its attached Target (« Place order » of a limit)."""
+    assert play(s, "enter", quote="q1") == (200, {"done": True, "say": None})
+    s.hl_.sent.clear()
+
+
+#: EACH GESTURE: its setting, its body, its end
+GESTURES = {
+    "move stop": (held, "move_stop", {"price": "10.2"}, "Stop updated"),
+    "move target": (held, "move_target", {"price": "11.5"}, "Target updated"),
+    "reduce": (lambda s: held(s, size="4"), "reduce", {"part": "0.25", "shown": "4"}, "Reduced"),
+    "close": (held, "close", {}, "Closed"),
+    "cancel": (_limit, "cancel", {}, "Cancelled"),
+}
+
+#: WHAT EACH GESTURE READS, BODY BY BODY, AS MANY TIMES — measured on 38d64a11 before any read was grouped: grouping
+#: them sends none fewer, none more (every check still read; the read budget's weights unchanged)
+READS = {
+    "move stop": {"clearinghouseState": 4, "frontendOpenOrders": 1, "l2Book": 2, "orderStatus": 3},
+    "move target": {"clearinghouseState": 4, "frontendOpenOrders": 4, "l2Book": 4},
+    "reduce": {"clearinghouseState": 4, "l2Book": 4},
+    "close": {"clearinghouseState": 4, "frontendOpenOrders": 1, "l2Book": 2},
+    "cancel": {"clearinghouseState": 7, "frontendOpenOrders": 7, "l2Book": 7},
+}
+#: ITS ROUNDS OF READS: on 38d64a11 7, 10, 6, 5 and 14 — now one a phase: the preparation, the signer's fetch, the
+#: relay's checks, its read-back (a cancel: two steps, its second prepared on the first's read-back)
+ROUNDS = {"move stop": 4, "move target": 4, "reduce": 4, "close": 4, "cancel": 7}
+
+
+def _kinds(bodies) -> dict:
+    out = collections.Counter()
+    for b, n in bodies.items():
+        out[json.loads(b)["type"]] += n
+    return dict(out)
+
+
+@pytest.mark.parametrize("name", list(GESTURES))
+def test_every_read_is_still_made_the_independent_ones_in_one_round_a_phase(s, name):
+    setup, gesture, body, said = GESTURES[name]
+    setup(s)
+    end, took, rounds, bodies = _timed(s, gesture, **body)
+    assert end == (200, {"done": True, "say": said}), end
+    assert _kinds(bodies) == READS[name]
+    assert rounds == ROUNDS[name], (rounds, took)
+
+
+# -- the view after a gesture: its page's reads in one round ------------------------------------------------------------
+
+def test_the_first_ask_of_a_view_names_every_read_its_last_view_took_but_the_read_back_s():
+    """THE VIEW AFTER A GESTURE, ITS BROWSER'S READS IN ONE ROUND (Testnet journey of 2026-11-24: 2 to 4 rounds of the
+    page's own reads, 0.45–0.69 s each, before « Closed » or « Cancelled » — each answer naming only the first read it
+    lacked). A view asked with no read given names at once every read of the account its last view made; its page makes
+    them together, then the view is drawn from them: one round, every figure read now, never one kept from before the
+    gesture."""
+    from tests.test_orders_relay import A, Hyperliquid, Clock
+    import tempfile
+    from pathlib import Path
+    tr = RL.Trading(Path(tempfile.mkdtemp()), net="testnet", signer="http://s", hl=Hyperliquid(), clock=Clock())
+    position = {"type": "clearinghouseState", "user": A}
+    orders = {"type": "frontendOpenOrders", "user": A}
+    funding = {"type": "userFunding", "user": A, "startTime": 0}
+    fills = {"type": "userFillsByTime", "user": A, "startTime": 0}
+    given = [[position, {"assetPositions": []}], [orders, []], [funding, []], [fills, []]]
+    #: ITS LAST VIEW, DRAWN FROM WHAT ITS PAGE GAVE
+    with tr.reading(A), tr.shown(A, given, once=("userFillsByTime",)) as got:
+        for b, _a in given:
+            tr._info(b)
+    assert tr.said(got, {"x": 1})["x"] == 1
+    #: A GESTURE'S SEND, ITS READ-BACK KEPT (position and orders)
+    tr._exchange({"action": {"type": "noop"}, "nonce": 1, "signature": {}, "vaultAddress": None}, A)
+    tr._kept[A] = (tr._ms(), {json.dumps(position, sort_keys=True): _done({"assetPositions": []}),
+                              json.dumps(orders, sort_keys=True): _done([])})
+    #: THE FIRST ASK AFTER IT, NOTHING GIVEN: every read named at once, the read-back's aside
+    with tr.reading(A), tr.shown(A, None, once=("userFillsByTime",)) as got:
+        try:
+            tr._info(position)
+            tr._info(funding)
+        except RL.Wanted:
+            pass
+    asked = tr.said(got, {})["reads"]
+    assert sorted(b["type"] for b in asked) == ["clearinghouseState", "frontendOpenOrders", "userFillsByTime",
+                                                "userFunding"]
+    #: GIVEN IN THAT ONE ROUND, THE VIEW IS DRAWN
+    with tr.reading(A), tr.shown(A, [[b, a] for b, a in given], once=("userFillsByTime",)) as got:
+        tr._info(position), tr._info(funding), tr._info(fills)
+    assert "reads" not in tr.said(got, {"x": 1})
+
+
+def _done(value):
+    from concurrent.futures import Future
+    f = Future()
+    f.set_result((value, 0.0))
+    return f
+
+
+def test_a_cancel_keeps_its_two_steps_its_second_removes_the_stop_no_child_of_the_limit(s):
+    """« CANCEL » IN ONE STEP ONLY IF ITS SECOND STEP REMOVED NOTHING BUT THE LIMIT'S ATTACHED CHILDREN (H1: Hyperliquid
+    cancels those with their parent) — it does not: a limit's stop is the position's own order, placed apart before the
+    limit (`sequences.entry`'s protect step), never a child of it; only its Target is attached. Cancelling the limit
+    leaves that stop resting: its removal is a second cancel, AFTER the limit is confirmed gone (the framing's rule 3:
+    never a stop removed while an entry of the sequence still rests). Two steps kept."""
+    _limit(s)
+    limit = next(o for o, v in s.hl_.resting.items() if "orig" in v)
+    stop = next(o for o, v in s.hl_.resting.items() if v.get("tpsl") == "sl")
+    assert s.hl_.resting[stop].get("parent") is None                       # the position's own stop, no child
+    assert play(s, "cancel") == (200, {"done": True, "say": "Cancelled"})
+    cancels = [[c["o"] for c in p["action"]["cancels"]] for p in s.hl_.sent if p["action"]["type"] == "cancel"]
+    assert cancels == [[limit], [stop]] and not s.hl_.resting
+
+
+@pytest.mark.parametrize("fill", ("1", "0"), ids=("in part", "not at all"))
+def test_a_close_not_flat_after_its_ioc_reads_no_orders_it_does_not_decide_on(s, fill):
+    """Codex adversarial review of b976be22: a close's read-back read the orders listed even when its `Ioc` filled in
+    part or not at all — `after` then retries on the position alone, never on the orders. The orders read with the facts
+    only when the answer says the close filled whole (flat: `leftover` decides on them); otherwise as before, never."""
+    held(s)
+    s.hl_.fill = D(fill)
+    slow = _Slow(s.hl_)
+    first = go(s, "close", gid="e" * 32)
+    assert not first[1].get("done") and s.hl_.position, (first, s.hl_.position)
+    s.hl_.fill = None
+    end = play(s, "close", gid="e" * 32)
+    s.hl_.info, s.hl_.exchange = slow.info_, slow.exchange_
+    assert end == (200, {"done": True, "say": "Closed"}), end
+    #: EVERY READ OF BOTH CLOSES: the orders read once, at the flat read-back
+    assert _kinds(collections.Counter(b for _r, b in slow.reads)).get("frontendOpenOrders") == 1
+
+
+def test_the_reads_named_at_a_first_ask_leave_room_for_the_rounds_after_it():
+    """Codex adversarial review of b976be22: the bodies named at once, MAX_SHOWN of them, then one more needed — the
+    page's next ask, all of them given, refused (`NotShown`). At most ASKED_NAMED are named from memory: the rounds after
+    it fit in MAX_SHOWN."""
+    from tests.test_orders_relay import A, Hyperliquid, Clock
+    import tempfile
+    from pathlib import Path
+    tr = RL.Trading(Path(tempfile.mkdtemp()), net="testnet", signer="http://s", hl=Hyperliquid(), clock=Clock())
+    many = [{"type": "userFunding", "user": A, "startTime": i} for i in range(RL.MAX_SHOWN)]
+    with tr.reading(A), tr.shown(A, [[b, []] for b in many]) as got:
+        for b in many:
+            tr._info(b)
+    with tr.reading(A), tr.shown(A, None) as got:
+        with pytest.raises(RL.Wanted):
+            tr._info({"type": "clearinghouseState", "user": A})
+    named = tr.said(got, {})["reads"]
+    assert len(named) <= RL.ASKED_NAMED + 1 and RL.ASKED_NAMED + 8 <= RL.MAX_SHOWN
+
+
+# -- the view after a gesture: no server work of its own ------------------------------------------------------------------
+
+def test_the_view_after_a_gesture_reads_no_market_and_draws_no_ideas(tmp_path, monkeypatch, sdk_types):  # noqa: F811
+    """Fable's decision of 2026-11-24 (journey of 38d64a11: before « Closed », the view's own priming of the market read
+    655 ms, its ideas 728 ms of the busy CPU): the view a page asks at a gesture's end (`after`) primes nothing and reads
+    no market at Hyperliquid — the display's last read served at any age, dated —, and draws no ideas (its page keeps
+    them; the next ordinary view draws them). The account's own figures stay its page's reads, made after the gesture
+    (`Trading.shown`). An ordinary view still primes."""
+    from openinterests.app import web_decide as W
+    from openinterests.execution.l4 import service as SV
+    from tests.test_account_routes import _call
+    from tests.test_asset_page_common import served as fixture
+    s = next(fixture.__wrapped__(tmp_path, monkeypatch, sdk_types))
+    primed, read = [], []
+    monkeypatch.setattr(type(s.desk), "prime_display", lambda self, coin: primed.append(coin))
+    real = s.desk.service._reader
+    s.desk.service._reader = lambda body: read.append(body) or real(body)
+    #: THE DISPLAY'S READS AGED PAST DISPLAY_STALE_MS: an ordinary view would read them again
+    s.desk.service._testnet_seen = {k: (at - SV.DISPLAY_STALE_MS - 1_000, v)
+                                    for k, (at, v) in s.desk.service._testnet_seen.items()}
+    status, text = _call(s.port, "GET", f"{W.ASSET_VIEW_PATH}?coin=AVAX&after=1", cookie=s.cookies["A"])
+    v = json.loads(text)
+    assert status == 200 and "panel" in v and "ideas" not in v
+    assert primed == [] and not [b for b in read if "user" not in b], read
+    #: AN ACCOUNT'S OWN STATE NEVER FROM THAT KEPT READ: read now (the trader's view, made by the server)
+    assert [b for b in read if b.get("type") == "clearinghouseState"], read
+    status, _text = _call(s.port, "GET", f"{W.ASSET_VIEW_PATH}?coin=AVAX&ideas=1", cookie=s.cookies["A"])
+    assert status == 200 and primed == ["AVAX"]
+
+
+def _weight(bodies, actions: int) -> int:
+    from openinterests.orders import budget as B
+    return sum(B.weight(json.loads(b)) * n for b, n in bodies.items()) + actions
+
+
+@pytest.mark.parametrize("name,most", (("move stop", 10), ("close", 12)))
+def test_the_reserve_still_holds_ten_stops_moved_or_twelve_closes_a_minute(s, name, most):
+    """`orders.budget`'s written floor (« RESERVE = 400 leaves the exits at least ten stops moved or twelve closes in any
+    minute »), on the path that passes, after the reads were grouped: a stop moved 39, a close 33 — as measured on
+    2026-11-20. A check refused on its first read spends at most 22 more (its round's book and orders), only then."""
+    from openinterests.orders import budget as B
+    setup, gesture, body, said = GESTURES[name]
+    setup(s)
+    end, _took, _rounds, bodies = _timed(s, gesture, **body)
+    assert end == (200, {"done": True, "say": said})
+    cost = _weight(bodies, actions=1)
+    assert cost == {"move stop": 39, "close": 33}[name]
+    assert most * cost <= B.RESERVE == 400
