@@ -6,6 +6,10 @@ even when the price does not move, and pings answered within 5.5 s; so a
 silence is a measured fact. `Connection.recv` returns one decoded message,
 None when nothing arrived within the timeout, and raises `Dropped` when
 the connection is gone. The follow pings every 5 seconds (`ping`).
+Markets' candle collector (`candle_feed`) subscribes to the 1h `candle`
+feed of every market Markets shows, on its own connection
+(`subscribe_to`); measured on 2026-11-23 from the Mac, a subscription to
+a coin Hyperliquid does not know closed the connection.
 
 No key and no signing: a public read feed. The framing (`encode`,
 `read_frame`) is tested without a network.
@@ -99,6 +103,13 @@ class Connection:
     def unsubscribe(self, coin: str) -> None:
         self.send({"method": "unsubscribe",
                    "subscription": {"type": "activeAssetCtx", "coin": coin}})
+
+    def subscribe_to(self, subscription: dict) -> None:
+        """Any public subscription (`candle`, …): the Markets candle collector's (`candle_tails`)."""
+        self.send({"method": "subscribe", "subscription": subscription})
+
+    def unsubscribe_from(self, subscription: dict) -> None:
+        self.send({"method": "unsubscribe", "subscription": subscription})
 
     def ping(self) -> None:
         self.send({"method": "ping"})
