@@ -1,12 +1,11 @@
 """MARKETS' TAILS SERVED FROM THE COLLECTOR — framing 68, step A, the effective replacement (Vincent 2026-11-24:
 « Distingue clairement le collecteur de comparaison du remplacement effectif des lectures, qui seul réduira leur
 coût »). Every interval the facts pass reads — 1h, 4h, 12h, the Daily — is composed from the collector's closed hours
-(one subscription a market) and compared with REST's. Only the 1h — Hyperliquid's own candle, carried as it is — is
-SERVED, behind its switch: the history replay of 2026-11-24 found the composed volume Hyperliquid's to 1.9e-16 but not
-to the digit, so 4h, 12h and the Daily are compared, never served. A 1h tail the collector holds whole and proven
-closed is served and spends nothing; anything else — a gap, a quiet or corrected hour, a market not held, an hour not
-closed yet, a history, the switch off — is read by REST exactly as before. The shadow says per interval its agreement
-with REST over the closes it saw."""
+(one subscription a market) and compared with REST's, o, h, l, c to the digit, the volume's gap apart; behind its own
+switch (`OI_MARKETS_WS_<IV>_SERVE`, off) a tail the collector holds whole, proven closed on its current live session,
+is served and spends nothing; anything else — a gap, a quiet or corrected hour, a market not held, an hour not closed
+yet or closed on a connection since lost, a history, the switch off — is read by REST exactly as before. Qualified
+switches on (Vincent 2026-11-24: « les preuves doivent couvrir le comportement activé envisagé »)."""
 from __future__ import annotations
 
 import gzip
@@ -94,12 +93,16 @@ def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=(), clock
             lines.append(line)
             if (coin, t) in late:
                 lines.append(dict(line, k="late", at=t + H + 9))
-    ct.Store(root).hours(lines)
+    store = ct.Store(root)
+    store.hours(lines)
+    #: THE COLLECTOR ALIVE ON THAT SESSION AT THE PASS'S INSTANT (`live_session`)
+    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M})
 
 
 # -- (a) a served tail spends nothing ---------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("iv,start", [("1h", FOUR - 2 * H)])
+@pytest.mark.parametrize("iv,start", [("1h", FOUR - 2 * H), ("4h", FOUR - 8 * H), ("12h", FOUR - 28 * H),
+                                      ("1d", FOUR // DAY * DAY - 3 * DAY)])
 def test_a_tail_held_whole_is_served_as_rest_would_and_spends_nothing(tmp_path, iv, start):
     held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR)
     rest, pacer = Rest(), cd.Pacer(1_000_000)
@@ -120,21 +123,27 @@ def test_a_tail_held_whole_is_served_as_rest_would_and_spends_nothing(tmp_path, 
     assert line["w"] == cd.weight((now - start) // cd.INTERVAL_MS[iv] + 1)
 
 
-@pytest.mark.parametrize("iv,start", [("4h", FOUR - 8 * H), ("12h", FOUR - 28 * H),
-                                      ("1d", FOUR // DAY * DAY - 3 * DAY)])
-def test_a_composed_interval_is_compared_never_served_even_switched_on(tmp_path, iv, start):
-    """The history replay of 2026-11-24 (`scripts/markets_ws_replay.py`, 354 markets, 7 days): o, h, l, c and the
-    times Hyperliquid's to the digit once the hours without a trade count for nothing; the volume not — its own sums
-    in floating point, 1.9e-16 apart at most, written otherwise. Data exact first: REST's."""
-    held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR)
-    rest, now = Rest(), FOUR + 20 * M
-    read = ct.shadowed(tmp_path, rest, serve=ALL)
-    assert read.serve == {"1h"}
-    for _ in range(2):
-        assert read("BTC", iv, start, now) == Rest()("BTC", iv, start, now)
-    assert len(rest.calls) == 2
-    line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()[-1])
-    assert "served" not in line and line["serve"] is False and {v for _t, v, _f, _c in line["h"]} == {"equal"}
+def test_an_hour_closed_on_a_connection_since_lost_or_a_collector_not_alive_falls_back_to_rest(tmp_path):
+    """Codex's review of b568098f: an hour closed on connection A, the collector reconnected on B — a correction
+    published during the outage never reached it; and a collector whose status is old or not alive. REST answers, and
+    the kept series' overlap, read by REST, repairs what it must."""
+    held(tmp_path / "a", ["BTC"], FOUR - 5 * DAY, FOUR)                               # held on « s », alive: served
+    read = ct.shadowed(tmp_path / "a", Rest(), serve=ALL)
+    read("BTC", "1h", FOUR - 2 * H, FOUR + 20 * M)                                    # (its first: sampled)
+    line = json.loads((tmp_path / "a" / ct.FOLDER / f"compare-{ct._day(FOUR)}.jsonl").read_text().splitlines()[-1])
+    assert line.get("sampled") is True and line["same"] is True
+    for n, status in enumerate(({"session": "other", "alive": True, "at": FOUR + 20 * M},
+                                {"session": "s", "alive": False, "at": FOUR + 20 * M},
+                                {"session": "s", "alive": True, "at": FOUR + 20 * M - ct.LIVE_WITHIN_MS - 1})):
+        root = tmp_path / f"b{n}"
+        held(root, ["BTC"], FOUR - 5 * DAY, FOUR)
+        ct.Store(root).status(status)
+        rest = Rest()
+        assert ct.shadowed(root, rest, serve=ALL)("BTC", "1h", FOUR - 2 * H, FOUR + 20 * M) == Rest()(
+            "BTC", "1h", FOUR - 2 * H, FOUR + 20 * M)
+        #: READ BY REST BECAUSE THE GATE REFUSED IT — not a served tail's sampled check
+        line = json.loads((root / ct.FOLDER / f"compare-{ct._day(FOUR)}.jsonl").read_text().splitlines()[-1])
+        assert len(rest.calls) == 1 and "sampled" not in line and line["serve"] is False, status
 
 
 def test_an_hour_without_a_trade_counts_for_nothing_in_a_composed_candle(tmp_path):
@@ -146,7 +155,7 @@ def test_an_hour_without_a_trade_counts_for_nothing_in_a_composed_candle(tmp_pat
     now = FOUR + 20 * M
     ct.shadowed(tmp_path, Rest(flat=flats))("BTC", "4h", FOUR - 8 * H, now)
     line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()[-1])
-    assert [v for _t, v, _f, _c in line["h"]] == ["equal", "equal"]
+    assert [v for _t, v, *_ in line["h"]] == ["equal", "equal"]
 
 
 # -- (b) anything less: REST, exactly as before ---------------------------------------------------------------------
@@ -180,7 +189,7 @@ def test_a_market_not_held_an_hour_not_closed_yet_a_history_or_the_switch_off_fa
     #: THE COLLECTOR STOPPED AN HOUR AGO: the hour closed since is not held
     _fallback(tmp_path / "b", "1h", FOUR - 2 * H, now=FOUR + H + 20 * M)
     _fallback(tmp_path / "c", "1h", FOUR - 30 * H)                                  # a history: REST's
-    _fallback(tmp_path / "d", "4h", FOUR - 8 * H)                                   # composed: never served
+    _fallback(tmp_path / "d", "4h", FOUR - 8 * H, serve=("1h",), refused=False)     # its switch off
     _fallback(tmp_path / "e", "1h", FOUR - 2 * H, serve=(), refused=False)
 
 
@@ -207,14 +216,17 @@ def test_the_shadow_compares_every_interval_and_reports_each_over_the_closes_it_
     per = r["intervals"]
     assert per["1h"]["verdicts"] == {"equal": 2}
     assert per["4h"]["verdicts"] == {"equal": 1, "unknown": 1}
-    assert per["12h"]["verdicts"] == {"equal": 1, "differs": 1} and per["12h"]["fields"] == {"v": 1}
+    #: REST'S 12H VOLUME OFF BY ONE: o, h, l, c equal, the volume's gap said apart, the tail never « equal » as served
+    assert per["12h"]["verdicts"] == {"equal": 2} and per["12h"]["fields"] == {}
+    assert per["12h"]["volume"]["differs"] == 1 and D(per["12h"]["volume"]["max_gap"]) > ct.VOLUME_GAP
     assert per["1d"]["verdicts"] == {"equal": 2, "unknown": 1}
     assert {iv: per[iv]["closes"] for iv in ALL} == {"1h": 2, "4h": 2, "12h": 2, "1d": 3}
-    #: THE 12H DIFFERENCE SAID; NEVER « SERVED DIFFERENT »: a composed interval is never served
-    assert {iv: per[iv]["reads"].get("wrong", 0) for iv in ALL} == {"1h": 0, "4h": 0, "12h": 0, "1d": 0}
+    #: THE 12H TAIL HELD WHOLE, ITS VOLUME PAST THE BOUND: it would have been served wrong — said
+    assert {iv: per[iv]["reads"].get("wrong", 0) for iv in ALL} == {"1h": 0, "4h": 0, "12h": 1, "1d": 0}
     text = "\n".join(ct.lines(r))
     for iv in ALL:
         assert f"  {iv}: " in text
+    assert "served different from REST: 1" in text and "volume apart: 1 of" in text
 
 
 # -- (c) the pass's weight, every tail fresh ---------------------------------------------------------------------------
@@ -258,38 +270,45 @@ def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp
             doc = mf._load(cold, coin, iv)
             mf._save(cold, coin, iv, doc["rows"], doc["full_ms"] - 8 * DAY)
     weights = {}
-    #: THE CONFIGURATION QUALIFIED IS THE ONE ENABLED (Vincent 2026-11-24): the four switches set « on » in the
-    #: environment, as the unit would set them, the pass's `read` taking them as it does (`shadowed`, no `serve`)
-    for name, on in (("rest", False), ("served", True)):
+    #: THE CONFIGURATIONS QUALIFIED ARE THE ONES ENABLED (Vincent 2026-11-24): the switches set « on » in the
+    #: environment, as the unit would set them, the pass's `read` taking them as it does (`shadowed`, no `serve`): none,
+    #: the 1h alone (first on Testnet), all four (on Vincent's word)
+    configs = {"rest": (), "1h": ("1h",), "all": ALL}
+    for name, on in configs.items():
         for iv, var in ct.SERVE_ENV.items():
-            monkeypatch.setenv(var, "on") if on else monkeypatch.delenv(var, raising=False)
-        assert ct.serving() == (frozenset(ALL) if on else frozenset())
+            monkeypatch.setenv(var, "on") if iv in on else monkeypatch.delenv(var, raising=False)
+        assert ct.serving() == frozenset(on)
         root = tmp_path / name
         shutil.copytree(cold, root)
         held(root, COINS, at - 5 * DAY, at)
+        ct.Store(root).status({"session": "s", "alive": True, "at": at + 20 * M})
         weights[name] = _pass(root, at + 20 * M, serve=None, renew=mf.RENEW_PER_PASS).weight
-    #: SERVED, THE PASS WRITES WHAT IT WROTE BY REST, byte for byte
-    assert _tree(tmp_path / "rest") == _tree(tmp_path / "served")
+    #: SERVED, THE PASS WRITES WHAT IT WROTE BY REST, byte for byte (this fixture's REST is the composition itself)
+    assert _tree(tmp_path / "rest") == _tree(tmp_path / "1h") == _tree(tmp_path / "all")
     renewals = mf.RENEW_PER_PASS * (3 * cd.weight(mf.KEEP + 3) + cd.weight(mf.LONG_DAYS + 1))
     assert renewals == 868
-    #: SERVED: THE 1H TAILS SPEND NOTHING BUT THEIR SAMPLED CHECKS (`SAMPLE_EVERY`: the first of the pass, then one in
-    #: so many); the renewals and the composed intervals' tails by REST, as before
-    sampled = [json.loads(x) for p in (tmp_path / "served" / ct.FOLDER).glob("compare-*.jsonl")
-               for x in p.read_text().splitlines() if '"sampled"' in x]
-    assert {x["iv"] for x in sampled} == {"1h"} and len(sampled) == 1
     tails = len(COINS) - mf.RENEW_PER_PASS
+    sampled = {}
+    for name in ("1h", "all"):
+        sampled[name] = [json.loads(x) for p in (tmp_path / name / ct.FOLDER).glob("compare-*.jsonl")
+                         for x in p.read_text().splitlines() if '"sampled"' in x]
+    assert {x["iv"] for x in sampled["1h"]} == {"1h"}
+    assert {x["iv"] for x in sampled["all"]} == ({"1h", "4h"} if at == FOUR else set(ALL))
+    #: ALL FOUR ON: THE RENEWALS AND THE SAMPLED CHECKS ALONE
+    assert weights["all"] == renewals + sum(x["w"] for x in sampled["all"])
     per_market = (weights["rest"] - renewals) // tails                       # every tail by REST
-    composed = (weights["served"] - renewals - sampled[0]["w"]) // tails      # the composed intervals' tails alone
-    assert per_market - composed == cd.weight(3)                            # the 1h tail's, saved
+    composed = (weights["1h"] - renewals - sum(x["w"] for x in sampled["1h"])) // tails
+    assert per_market - composed == cd.weight(3)                            # the 1h alone on: its tail saved
     #: THE UNIVERSE (346 markets)
     tails = 346 - mf.RENEW_PER_PASS
-    samples = -(-tails // ct.SAMPLE_EVERY) * cd.weight(3)
-    universe = {"served": renewals + samples + tails * composed, "rest": renewals + tails * per_market}
-    print(f"{'4h' if at == FOUR else '1D'} close: the pass's weight by REST {universe['rest']}, 1h served "
-          f"{universe['served']} ({renewals} renewals, {samples} sampled checks, {tails * composed} composed tails by "
-          f"REST; ceiling 200 × 60 = 12 000)")
-    assert universe["rest"] > 12_000
-    assert (universe["served"] <= 12_000) == (at == FOUR)                   # the Daily close does not fit: said
+    sample = -(-tails // ct.SAMPLE_EVERY) * cd.weight(3)
+    n_on = len({x["iv"] for x in sampled["all"]})
+    universe = {"rest": renewals + tails * per_market, "1h": renewals + sample + tails * composed,
+                "all": renewals + n_on * sample}
+    print(f"{'4h' if at == FOUR else '1D'} close (ceiling 200 × 60 = 12 000): by REST {universe['rest']}; the 1h alone "
+          f"on {universe['1h']}; all four on {universe['all']} ({renewals} renewals, {n_on * sample} sampled checks)")
+    assert universe["rest"] > 12_000 and universe["all"] <= 12_000 * 0.2
+    assert (universe["1h"] <= 12_000) == (at == FOUR)                        # the 1h alone: the Daily close over
 
 
 # -- while served: a sampled REST check ------------------------------------------------------------------------------
@@ -314,7 +333,7 @@ def test_while_served_one_tail_in_so_many_is_read_by_rest_too_and_a_difference_s
     #: OFF FOR GOOD, A NEW PASS TOO: its 1h read by REST
     again = Rest()
     read = ct.shadowed(tmp_path, again, serve=ALL)
-    assert read.serve == frozenset()
+    assert read.serve == frozenset(ALL) - {"1h"}
     assert read("BTC", "1h", FOUR - 2 * H, now) == Rest()("BTC", "1h", FOUR - 2 * H, now)
     assert [c[1] for c in again.calls] == ["1h"]
     r = ct.report(tmp_path, days=1, now_ms=now)
@@ -330,22 +349,31 @@ def test_no_trade_on_both_sides_is_no_gap(tmp_path):
     now = FOUR + 20 * M
     ct.shadowed(tmp_path, Rest(flat={("BTC", t)}))("BTC", "1h", t, now)
     line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()[-1])
-    assert [v for _t, v, _f, _c in line["h"]] == ["both_absent"]
+    assert [v for _t, v, *_ in line["h"]] == ["both_absent"]
 
 
-def test_the_numbers_are_compared_as_they_are_written_trailing_zeros_included(tmp_path):
-    """Codex's review of cd4e28a1: Decimal equality ignores trailing zeros, the caches write `str(Decimal)` — a
-    composed 2700.60110 against REST's 2700.6011 is a difference, for the shadow and for the sampled check alike."""
+def test_o_h_l_c_are_compared_as_written_and_the_volume_within_its_bound(tmp_path):
+    """Codex's review of cd4e28a1: Decimal equality ignores trailing zeros, the caches write `str(Decimal)`. o, h, l, c
+    compared as written (« 1.0 » is not « 1.00 »): a difference, and a sampled one switches the interval off. The volume
+    written otherwise (« 2700.60110 », REST's « 2700.6011 »): its gap 0, within `VOLUME_GAP`, served."""
     t = FOUR - H
     line = {"k": "c", "coin": "BTC", "t": t, "T": t + H - 1, "o": "1.0", "h": "2.0", "l": "1.0", "c": "2.0",
             "v": "2700.60110", "n": 1, "at": t + H - 2_000, "s": "s", "by": "next"}
-    ct.Store(tmp_path).hours([line, dict(line, t=t - H, T=t - 1, at=t - 2_000)])
-    theirs = [{"t": x, "o": D("1.0"), "h": D("2.0"), "l": D("1.0"), "c": D("2.0"), "v": D("2700.6011")}
-              for x in (t - H, t)]
+    store = ct.Store(tmp_path)
+    store.hours([line, dict(line, t=t - H, T=t - 1, at=t - 2_000)])
+    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M})
+
+    def theirs(o):
+        return [{"t": x, "o": D(o), "h": D("2.0"), "l": D("1.0"), "c": D("2.0"), "v": D("2700.6011")}
+                for x in (t - H, t)]
     held_ = ct.Held(tmp_path / ct.FOLDER)
     held_.load(t - H, FOUR + 20 * M)
     candle, state, _ = ct.composed(held_, "BTC", "1h", t)
-    assert ct.verdict(candle, state, theirs[1]) == ("differs", ["v"])
-    read = ct.shadowed(tmp_path, lambda *a, **k: theirs, serve=ALL)
-    assert read("BTC", "1h", t - H, FOUR + 20 * M) == theirs                  # sampled: REST's, and serving off
+    assert ct.verdict(candle, state, theirs("1.0")[1]) == ("equal", [], 0)
+    assert ct.verdict(candle, state, theirs("1.00")[1]) == ("differs", ["o"], 0)
+    read = ct.shadowed(tmp_path, lambda *a, **k: theirs("1.0"), serve=ALL)
+    assert read("BTC", "1h", t - H, FOUR + 20 * M)[1]["v"] == D("2700.60110")   # sampled, agreed: served
+    assert not (tmp_path / ct.FOLDER / "serve-off-1h.json").exists()
+    read = ct.shadowed(tmp_path, lambda *a, **k: theirs("1.00"), serve=ALL)
+    assert read("BTC", "1h", t - H, FOUR + 20 * M) == theirs("1.00")            # sampled: REST's, and off
     assert (tmp_path / ct.FOLDER / "serve-off-1h.json").exists()

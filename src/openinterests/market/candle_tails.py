@@ -8,9 +8,9 @@ interval the facts pass reads — 1h, 4h, 12h and the Daily (`HOURS_OF`) — is 
 first hour's open, closed by the last one's close, its high the highest, its low the lowest, its volume their sum.
 
 THE COMPARISON (the shadow, always on when the collector has written): each read the pass makes of those intervals is
-compared, candle by candle, with the composition — equal, differing (and on which field), absent on one side, unknown
-(an hour not held: a gap) — and written (`compare-<day>.jsonl`) with the weight the read spent and whether the
-collector held its whole tail. Nothing the pass writes changes.
+compared, candle by candle, with the composition — equal, differing (and on which field: o, h, l, c; the volume's
+gap apart), absent on one side, unknown (an hour not held: a gap) — and written (`compare-<day>.jsonl`) with the weight
+the read spent and whether the collector held its whole tail. Nothing the pass writes changes.
 
 THE REPLACEMENT (behind `SERVE_ENV`, one switch an interval, all off): a tail is SERVED — `candleSnapshot` not called,
 no weight spent — only when every hour of every candle it holds is closed with its candle on the collector's connection
@@ -55,15 +55,22 @@ HELD_HOURS = 120
 #: than this before its close — the market's own feed seen delivering at the close. Anything less is compared, never
 #: served
 LAST_WITHIN_MS = 5 * 60_000
+#: SERVED ONLY ON THE CONNECTION THAT CLOSED IT, STILL ALIVE (Codex's review of b568098f: a correction published during
+#: an outage never reaches the collector, the next hour's message proves the close, not that nothing changed since):
+#: every hour of a served tail closed on the collector's current session, its status written less than this ago and
+#: alive. A disconnection or a restart — a new session — sends every hour held before it to REST, for good; the kept
+#: series' overlap, read by REST then, repairs what it must
+LIVE_WITHIN_MS = 60_000
 KEEP_DAYS = 14
 #: THE SWITCHES, one an interval, off: « on » serves that interval's tails held whole instead of REST's
 SERVE_ENV = {iv: f"OI_MARKETS_WS_{iv.upper()}_SERVE" for iv in HOURS_OF}
-#: THE INTERVALS EVER SERVED, whatever their switch: the 1h alone, Hyperliquid's own candle carried as it is. The
-#: history replay of 2026-11-24 (`scripts/markets_ws_replay.py`: 354 markets, 7 days, 22 302 composed candles) found
-#: o, h, l, c and the times Hyperliquid's to the digit, its hours without a trade left out; the volume not —
-#: Hyperliquid sums in floating point, 1.9e-16 apart at most, and writes it otherwise (« 9003.1 » for « 9003.10 »).
-#: Data exact first: 4h, 12h and the Daily compared, never served
-EXACT = frozenset({"1h"})
+#: THE VOLUME OF A COMPOSED CANDLE IS THE EXACT DECIMAL SUM OF HYPERLIQUID'S OWN 1H VOLUMES; Hyperliquid's own longer
+#: candle sums in floating point: the history replay of 2026-11-24 (`scripts/markets_ws_replay.py`: 354 markets, 7
+#: days, 22 302 composed 4h, 12h and Daily candles) found o, h, l, c and the times its to the digit (its hours without
+#: a trade left out), the volume at most 1.9e-16 apart (relative) and often written otherwise (« 9003.10 » for
+#: « 9003.1 »). Its gap is reported apart, never folded into « equal »; a served tail's sampled check allows it up to
+#: this bound and no more — o, h, l, c to the digit. The 1h is Hyperliquid's own candle: its gap 0
+VOLUME_GAP = Decimal("2e-16")
 #: WHILE SERVED, THE LONG COMPARISON GOES ON (Vincent 2026-11-24): the first served tail of each interval in a pass,
 #: then one in so many, read by REST as well; a difference answers REST's candles and switches that interval off for
 #: good — `OFF`, written under the folder, removed by hand once the difference is understood
@@ -161,7 +168,7 @@ class Held:
                     key = (x["coin"], int(x["t"]))
                     kind = x["k"]
                     line = (kind,) if kind == "none" else (kind, x["T"], *(x[f] for f in FIELDS), x.get("by"),
-                                                           int(x.get("at") or 0))
+                                                           int(x.get("at") or 0), x.get("s"))
                 except (ValueError, KeyError, TypeError):
                     continue
                 if kind == "late":
@@ -229,21 +236,37 @@ def composed(held: Held, coin: str, interval: str, t: int) -> tuple:
     return candle, ("quiet" if quiet else "c" if proven else "unproven"), corrected
 
 
+def gap(mine, theirs) -> Decimal:
+    """The volume's relative gap: 0 when written alike."""
+    if str(mine) == str(theirs):
+        return Decimal(0)
+    return abs(Decimal(mine) - Decimal(theirs)) / max(abs(Decimal(theirs)), Decimal("1e-30"))
+
+
 def verdict(candle: "dict | None", state: str, rest: "dict | None") -> tuple:
-    """`(verdict, fields)` of one closed candle: `equal`, `differs` (the fields; `T` an hour off its close stamp),
-    `ws_absent` (the collector saw no trade, REST has a candle), `rest_absent`, `both_absent`, `unknown` (not held)."""
+    """`(verdict, fields, volume gap)` of one closed candle: `equal` (o, h, l, c as written: « 1.0 » is not « 1.00 »),
+    `differs` (the fields; `T` an hour off its close stamp), `ws_absent` (the collector saw no trade, REST has a
+    candle), `rest_absent`, `both_absent`, `unknown` (not held); the volume's gap (`gap`) apart, None when not
+    compared."""
     if state == "unknown":
-        return "unknown", []
+        return "unknown", [], None
     if state == "stamp":
-        return "differs", ["T"]
+        return "differs", ["T"], None
     if state == "none":
         #: NO TRADE ON BOTH SIDES: REST writes such an hour flat, volume 0
-        return ("ws_absent", []) if rest is not None and rest["v"] else ("both_absent", [])
+        return (("ws_absent", [], None) if rest is not None and rest["v"] else ("both_absent", [], None))
     if rest is None:
-        return "rest_absent", []
-    #: AS WRITTEN: a value equal with trailing zeros of its own is a difference in the caches
-    fields = [f for f in FIELDS if str(candle[f]) != str(rest[f])]
-    return ("differs", fields) if fields else ("equal", [])
+        return "rest_absent", [], None
+    fields = [f for f in FIELDS if f != "v" and str(candle[f]) != str(rest[f])]
+    return ("differs" if fields else "equal"), fields, gap(candle["v"], rest["v"])
+
+
+def agree(mine: list, theirs: list) -> bool:
+    """A tail served as REST would have answered: the same candles, o, h, l, c to the digit, the volume within
+    `VOLUME_GAP`."""
+    return len(mine) == len(theirs) and all(
+        a["t"] == b["t"] and all(str(a[f]) == str(b[f]) for f in FIELDS if f != "v")
+        and gap(a["v"], b["v"]) <= VOLUME_GAP for a, b in zip(mine, theirs))
 
 
 def _span(interval: str, start_ms: int, now_ms: int) -> range:
@@ -253,17 +276,30 @@ def _span(interval: str, start_ms: int, now_ms: int) -> range:
     return range(start_ms // step * step, _last_closed(now_ms, step) + 1, step)
 
 
-def servable(held: Held, coin: str, interval: str, start_ms: int, now_ms: int) -> "list | None":
+def live_session(folder: Path, now_ms: int) -> "str | None":
+    """The collector's current session when its status says it alive less than `LIVE_WITHIN_MS` ago; None otherwise."""
+    try:
+        st = json.loads((folder / "status.json").read_text())
+        fresh = st.get("alive") is True and now_ms - int(st.get("at") or 0) <= LIVE_WITHIN_MS
+        return st.get("session") if fresh and isinstance(st.get("session"), str) else None
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def servable(held: Held, coin: str, interval: str, start_ms: int, now_ms: int, *, live: "str | None") -> "list | None":
     """The closed candles of `[start, now)` on `interval` as `candles.read` returns them, composed from the collector's
-    hours — or None (REST reads) unless every hour of every candle is closed with its candle, none corrected, and the
-    read is a tail (`TAIL_CANDLES` at most)."""
+    hours — or None (REST reads) unless every hour of every candle is closed with its candle and proven closed, none
+    corrected, each on the collector's current session `live` (`LIVE_WITHIN_MS`), and the read is a tail
+    (`TAIL_CANDLES` at most)."""
     span = _span(interval, start_ms, now_ms)
-    if not 1 <= len(span) <= TAIL_CANDLES:
+    if live is None or not 1 <= len(span) <= TAIL_CANDLES:
         return None
     out = []
     for t in span:
         candle, state, corrected = composed(held, coin, interval, t)
         if state != "c" or corrected:
+            return None
+        if any((held.get(coin, h) or ())[9:10] != (live,) for h in range(t, t + HOURS_OF[interval] * STEP, STEP)):
             return None
         out.append(candle)
     return out
@@ -277,7 +313,7 @@ class Shadow:
     def __init__(self, root, read, *, serve=frozenset()):
         self.store, self.read = Store(root), read
         asked = frozenset(HOURS_OF) if serve is True else frozenset(serve or ())
-        self.serve = frozenset(iv for iv in asked & EXACT if not (self.store.folder / OFF.format(iv)).exists())
+        self.serve = frozenset(iv for iv in asked if not (self.store.folder / OFF.format(iv)).exists())
         self.held = Held(self.store.folder)
         self.served = Counter()
 
@@ -288,7 +324,7 @@ class Shadow:
             served = None
             try:
                 self.held.load(start, now)
-                served = servable(self.held, coin, interval, start, now)
+                served = servable(self.held, coin, interval, start, now, live=live_session(self.store.folder, now))
             except Exception:                            # noqa: BLE001 — REST answers
                 log.exception("markets ws: %s %s not served", coin, interval)
             if served is not None:
@@ -299,7 +335,7 @@ class Shadow:
                     self._keep(line)
                     return served
                 rows = self.read(coin, interval, start, now, **k)
-                same = _text(rows) == _text(served)
+                same = agree(served, rows)
                 self._keep(dict(line, served=False, sampled=True, same=same))
                 if not same:
                     self._off(interval, coin, start, now)
@@ -340,12 +376,12 @@ class Shadow:
         candles = []
         for t in _span(interval, since, now):
             candle, state, corrected = composed(self.held, coin, interval, t)
-            v, fields = verdict(candle, state, rest.get(t))
-            candles.append([t, v, fields, int(corrected)])
-        tail = servable(self.held, coin, interval, start, now)
-        same = tail is not None and _text(tail) == _text([r for r in rows if r["t"] >= tail[0]["t"]])
+            v, fields, vgap = verdict(candle, state, rest.get(t))
+            candles.append([t, v, fields, int(corrected), None if vgap is None else str(vgap)])
+        tail = servable(self.held, coin, interval, start, now, live=live_session(self.store.folder, now))
+        same = tail is not None and agree(tail, [r for r in rows if r["t"] >= tail[0]["t"]])
         self._keep({"at": now, "coin": coin, "iv": interval, "start": start, "w": self._weight(interval, start, now),
-                    "serve": tail is not None and interval in EXACT, "same": same, "h": candles})
+                    "serve": tail is not None, "same": same, "h": candles})
 
 
 def shadowed(root, read, *, serve=None):
@@ -400,18 +436,21 @@ def report(root, *, days: int, now_ms: int) -> dict:
                 r["would_serve"] += 1
                 r["would_save"] += int(x.get("w") or 0)
                 r["wrong"] += 0 if x.get("same") else 1
-            for t, v, fs, corr in x.get("h") or ():
-                last.setdefault(iv, {})[(x["coin"], t)] = (v, fs)
+            for t, v, fs, corr, *g in x.get("h") or ():
+                last.setdefault(iv, {})[(x["coin"], t)] = (v, fs, g[0] if g else None)
                 if corr:
                     corrected.setdefault(iv, set()).add((x["coin"], t))
     intervals = {}
     for iv in [i for i in HOURS_OF if i in last or i in reads]:
         seen = last.get(iv, {})
         fields = Counter()
-        for _v, fs in seen.values():
+        for _v, fs, _g in seen.values():
             fields.update(fs)
+        gaps = [Decimal(g) for _v, _f, g in seen.values() if g is not None]
+        volume = {"compared": len(gaps), "differs": sum(1 for g in gaps if g), "max_gap": str(max(gaps, default=0))}
         intervals[iv] = {"markets": len({c for c, _t in seen}), "candles": len(seen),
-                         "closes": len({t for _c, t in seen}), "verdicts": dict(Counter(v for v, _f in seen.values())),
+                         "closes": len({t for _c, t in seen}), "volume": volume,
+                         "verdicts": dict(Counter(v for v, _f, _g in seen.values())),
                          "fields": dict(fields), "corrected": len(corrected.get(iv, ())),
                          "reads": dict(reads.get(iv, Counter()))}
     ledger = Counter()
@@ -447,6 +486,8 @@ def lines(r: dict) -> list:
                                                      for k in VERDICTS))
                 + (f"; differing fields {', '.join(f'{k} {c}' for k, c in sorted(i['fields'].items()))}"
                    if i["fields"] else "")
+                + f"; volume apart: {i['volume']['differs']} of {i['volume']['compared']} not written alike, the "
+                  f"largest relative gap {i['volume']['max_gap']} (served within {VOLUME_GAP})"
                 + f"; corrections after the close {i['corrected']}"
                 + f"; reads {rd.get('reads', 0)} (weight {rd.get('weight', 0)}), the whole tail held for "
                   f"{rd.get('would_serve', 0)} (weight {rd.get('would_save', 0)}), served different from REST: "

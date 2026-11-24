@@ -42,27 +42,34 @@ def hold(held: ct.Held, coin: str, hours: list, start: int, end: int) -> int:
             quiet += 1
         else:
             #: closed by the next hour, its last update at its close: the stream's own proof is the live criterion's
-            held.lines[(coin, t)] = ("c", t + H - 1, *(str(r[f]) for f in ct.FIELDS), "next", t + H - 1)
+            held.lines[(coin, t)] = ("c", t + H - 1, *(str(r[f]) for f in ct.FIELDS), "next", t + H - 1, "replay")
     return quiet
 
 
 def compare(held: ct.Held, coin: str, interval: str, rest: list, start: int, end: int, out: dict) -> None:
     """Each candle of `interval` in `[start, end)`: served (`servable`, the serving path) and compared with REST's, or
-    refused by the gate — then its composition still compared, for the record, never served."""
+    refused by the gate — then its composition still compared, for the record, never served. o, h, l, c as written;
+    the volume's gap apart (`candle_tails.gap`)."""
     step = cd.INTERVAL_MS[interval]
     theirs = {r["t"]: r for r in rest}
     for t in range(start, end, step):
-        served = ct.servable(held, coin, interval, t, t + step)
+        served = ct.servable(held, coin, interval, t, t + step, live="replay")
         candle, state, _corrected = ct.composed(held, coin, interval, t)
         if served is not None:
-            v, fields = ct.verdict(served[0], "c", theirs.get(t))
+            v, fields, gap = ct.verdict(served[0], "c", theirs.get(t))
             key = f"served {v}"
         else:
             #: THE GATE SENT IT TO REST: never a composed guess (its state never « c » here)
             assert state != "c", (coin, interval, t, state)
-            v, fields = ct.verdict(candle, "c" if state == "quiet" else state, theirs.get(t))
+            v, fields, gap = ct.verdict(candle, "c" if state == "quiet" else state, theirs.get(t))
             key = f"to REST ({state}) {v}"
         out["counts"][interval][key] += 1
+        if gap is not None:
+            #: THE VOLUME APART: its gap to REST's, never folded into « equal »
+            vol = out["volume"][interval]
+            vol["compared"] += 1
+            vol["differs"] += 1 if gap else 0
+            vol["max_gap"] = str(max(ct.Decimal(vol["max_gap"]), gap))
         if v != "equal" and not (v == "both_absent" or (served is None and state == "none" and v == "ws_absent")):
             out["differences"].append({"coin": coin, "iv": interval, "t": t, "served": served is not None,
                                        "state": state, "verdict": v, "fields": fields,
@@ -88,6 +95,7 @@ def main(argv=None) -> int:
     end = int(time.time() * 1000) // DAY * DAY
     start = end - args.days * DAY
     out = {"window": [start, end], "markets": len(coins), "counts": {iv: Counter() for iv in COMPOSED},
+           "volume": {iv: {"compared": 0, "differs": 0, "max_gap": "0"} for iv in COMPOSED},
            "quiet_hours": 0, "unread": [], "differences": []}
     t0 = time.time()
     for n, coin in enumerate(coins, 1):

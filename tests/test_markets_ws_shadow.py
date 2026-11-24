@@ -56,6 +56,12 @@ def play(root, events):
 
 def compared(root, coin, start, now, rows):
     """One 1h read of the pass, shadowed: what REST answered goes back unchanged, the comparison is written."""
+    #: THE COLLECTOR ALIVE ON ITS LAST SESSION AT THE PASS'S INSTANT (`live_session`)
+    opens = [json.loads(x) for p in sorted((Path(root) / ct.FOLDER).glob("sessions-*.jsonl"))
+             for x in p.read_text().splitlines()]
+    sessions = [x["s"] for x in opens if x["k"] == "open"]
+    if sessions:
+        ct.Store(root).status({"session": sessions[-1], "alive": True, "at": now})
     got = ct.shadowed(root, lambda *a, **k: rows)(coin, "1h", start, now)
     assert got is rows
     lines = [json.loads(x) for x in
@@ -64,7 +70,7 @@ def compared(root, coin, start, now, rows):
 
 
 def hours_of(line):
-    return {t: (v, f, corr) for t, v, f, corr in line["h"]}
+    return {t: (v, f, corr) for t, v, f, corr, *_ in line["h"]}
 
 
 # -- the comparison, on recorded messages ---------------------------------------------------------------------------
@@ -94,7 +100,7 @@ def test_a_candle_corrected_after_its_close_is_said_and_compared_on_its_correcti
     same = compared(tmp_path, "ETH", H0, now, [rest(H0, "3000", "3010", "2990", "3006", "101")])
     assert hours_of(same)[H0] == ("equal", [], 1)
     before = compared(tmp_path, "ETH", H0, now, [rest(H0, "3000", "3010", "2990", "3005", "100")])
-    assert hours_of(before)[H0] == ("differs", ["c", "v"], 1) and before["same"] is False
+    assert hours_of(before)[H0] == ("differs", ["c"], 1) and before["same"] is False
 
 
 def test_an_hour_not_held_is_a_gap_unknown_never_served(tmp_path):
@@ -438,7 +444,7 @@ def test_the_pass_shadowed_writes_byte_for_byte_what_it_wrote_and_reads_the_same
     lines = [json.loads(x) for p in sorted((shadow / ct.FOLDER).glob("compare-*.jsonl"))
              for x in p.read_text().splitlines()]
     #: (its 1h reads: this fixture's 4h and 12h candles are not the composition of its hours)
-    seen = {(x["coin"], t): v for x in lines if x["iv"] == "1h" for t, v, _f, _c in x["h"]}
+    seen = {(x["coin"], t): v for x in lines if x["iv"] == "1h" for t, v, *_ in x["h"]}
     #: (the hours before the collector's first are unknown: not held)
     assert {v for (c, _t), v in seen.items() if c == "SOL"} == {"equal", "unknown"}
     assert {v for (c, _t), v in seen.items() if c == "AVAX"} == {"equal", "differs", "unknown"}
@@ -473,6 +479,7 @@ def test_the_switch_on_answers_a_whole_tail_from_the_collector_and_rest_otherwis
     def rest_read(*a, **k):
         calls.append(a)
         return tail if a[:3] == ("BTC", "1h", H0 - H) else []
+    ct.Store(tmp_path).status({"session": f"s{H0 - 2 * H}", "alive": True, "at": H0 + H + 20 * M})
     read = ct.shadowed(tmp_path, rest_read, serve=True)
     assert read("BTC", "1h", H0 - H, H0 + H + 20 * M) == tail and len(calls) == 1    # the first: sampled, equal
     got = read("BTC", "1h", H0 - H, H0 + H + 20 * M)
@@ -505,7 +512,7 @@ def test_the_report_says_the_comparison_and_the_weight_that_would_have_been_save
     assert r["reads"].get("wrong", 0) == 0 and r["pass_weight"] == 42
     text = "\n".join(ct.lines(r))
     assert "weight saved or that would have been: 21 of the pass's 42 (50.0 %)" in text
-    assert "served different from REST: 0" in text and "collector: no status" in text
+    assert "served different from REST: 0" in text and "collector at " in text
 
 
 def test_the_report_command_reads_only(tmp_path, capsys):
