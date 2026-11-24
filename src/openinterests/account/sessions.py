@@ -219,6 +219,10 @@ class SessionStore:
                 if _end(held) <= now:
                     self._save(self._live(doc, now))
                     return None
+                #: ALREADY RENEWED BY A REQUEST THAT HAD THE LOCK FIRST: nothing written again (Codex adversarial review
+                #: of 3c86dd1c — overlapping first uses each rewrote the store, on the lock every client shares)
+                if not held.get("unused") and now - held.get("seen", 0) < SEEN_EVERY_S:
+                    return held["address"] if _serves(held, now) else None
                 #: RENEWED ON USE (Vincent, 2026-11-19): judged live when the lock was taken, never revived after
                 _renew(held, now)
                 self._save(doc)
