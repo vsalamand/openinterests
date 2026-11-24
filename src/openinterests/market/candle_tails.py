@@ -168,7 +168,7 @@ class Held:
                     key = (x["coin"], int(x["t"]))
                     kind = x["k"]
                     line = (kind,) if kind == "none" else (kind, x["T"], *(x[f] for f in FIELDS), x.get("by"),
-                                                           int(x.get("at") or 0), x.get("s"))
+                                                           int(x.get("at") or 0), x.get("s"), x.get("g"))
                 except (ValueError, KeyError, TypeError):
                     continue
                 if kind == "late":
@@ -283,23 +283,27 @@ def _wall_ms() -> int:
     return int(time.time() * 1000)
 
 
-def live_session(folder: Path, now_ms: "int | None" = None) -> "str | None":
-    """The collector's current session when its status says it alive less than `LIVE_WITHIN_MS` before the read
-    (`_wall_ms`); None otherwise."""
+def live_session(folder: Path, now_ms: "int | None" = None) -> "tuple | None":
+    """`(session, generations)`: the collector's current session and each market's current subscription generation,
+    when its status says it alive less than `LIVE_WITHIN_MS` before the read (`_wall_ms`); None otherwise."""
     now_ms = _wall_ms() if now_ms is None else now_ms
     try:
         st = json.loads((folder / "status.json").read_text())
         fresh = st.get("alive") is True and now_ms - int(st.get("at") or 0) <= LIVE_WITHIN_MS
-        return st.get("session") if fresh and isinstance(st.get("session"), str) else None
+        gens = st.get("generations")
+        if not fresh or not isinstance(st.get("session"), str) or not isinstance(gens, dict):
+            return None
+        return st["session"], gens
     except (OSError, ValueError, TypeError, AttributeError):
         return None
 
 
-def servable(held: Held, coin: str, interval: str, start_ms: int, now_ms: int, *, live: "str | None") -> "list | None":
+def servable(held: Held, coin: str, interval: str, start_ms: int, now_ms: int, *,
+             live: "tuple | None") -> "list | None":
     """The closed candles of `[start, now)` on `interval` as `candles.read` returns them, composed from the collector's
     hours — or None (REST reads) unless every hour of every candle is closed with its candle and proven closed, none
-    corrected, each on the collector's current session `live` (`LIVE_WITHIN_MS`), and the read is a tail
-    (`TAIL_CANDLES` at most)."""
+    corrected, each on the collector's current session and the market's current subscription generation (`live`,
+    `LIVE_WITHIN_MS`), and the read is a tail (`TAIL_CANDLES` at most)."""
     span = _span(interval, start_ms, now_ms)
     if live is None or not 1 <= len(span) <= TAIL_CANDLES:
         return None
@@ -308,7 +312,9 @@ def servable(held: Held, coin: str, interval: str, start_ms: int, now_ms: int, *
         candle, state, corrected = composed(held, coin, interval, t)
         if state != "c" or corrected:
             return None
-        if any((held.get(coin, h) or ())[9:10] != (live,) for h in range(t, t + HOURS_OF[interval] * STEP, STEP)):
+        session, gens = live
+        if gens.get(coin) is None or any((held.get(coin, h) or ())[9:11] != (session, gens.get(coin))
+                                         for h in range(t, t + HOURS_OF[interval] * STEP, STEP)):
             return None
         out.append(candle)
     return out

@@ -42,7 +42,7 @@ def hold(held: ct.Held, coin: str, hours: list, start: int, end: int) -> int:
             quiet += 1
         else:
             #: closed by the next hour, its last update at its close: the stream's own proof is the live criterion's
-            held.lines[(coin, t)] = ("c", t + H - 1, *(str(r[f]) for f in ct.FIELDS), "next", t + H - 1, "replay")
+            held.lines[(coin, t)] = ("c", t + H - 1, *(str(r[f]) for f in ct.FIELDS), "next", t + H - 1, "replay", 1)
     return quiet
 
 
@@ -53,7 +53,7 @@ def compare(held: ct.Held, coin: str, interval: str, rest: list, start: int, end
     step = cd.INTERVAL_MS[interval]
     theirs = {r["t"]: r for r in rest}
     for t in range(start, end, step):
-        served = ct.servable(held, coin, interval, t, t + step, live="replay")
+        served = ct.servable(held, coin, interval, t, t + step, live=("replay", {coin: 1}))
         candle, state, _corrected = ct.composed(held, coin, interval, t)
         if served is not None:
             v, fields, gap = ct.verdict(served[0], "c", theirs.get(t))

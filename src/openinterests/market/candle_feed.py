@@ -166,8 +166,10 @@ class Tails:
         """The line of an hour written, or none when its numbers are not understood: that hour then unknown."""
         if not _numbers(k):
             return []
+        #: ITS SUBSCRIPTION'S GENERATION (Codex's review of e60817d7): when it was answered on this connection — a
+        #: market unsubscribed and subscribed again starts another, its hours of before never served again
         line = {"k": kind, "coin": k["s"], "t": k["t"], "T": k["T"], **{f: str(k[f]) for f in FIELDS},
-                "n": k.get("n"), "at": received, "s": self.session}
+                "n": k.get("n"), "at": received, "s": self.session, "g": self.initialised.get(k["s"])}
         if by:
             line["by"] = by
         return [line]
@@ -396,7 +398,9 @@ class Collector:
                 "closed_last_hour": self.tails.closed(_last_closed(now)), "universe": len(self.wanted)
                 + len(self.left_out), "ceiling": self.limit, "follow": self.followed, "left_out": self.left_out,
                 "suspects": sorted(self.suspects),
-                "connects": self.connects, "drops": self.drops}
+                "connects": self.connects, "drops": self.drops,
+                #: EACH MARKET'S CURRENT SUBSCRIPTION GENERATION: the hours served must be of it
+                "generations": dict(self.tails.initialised)}
 
     def run(self, *, stop=lambda: False) -> None:
         while not stop():

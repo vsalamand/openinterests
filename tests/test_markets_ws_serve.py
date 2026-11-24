@@ -29,8 +29,8 @@ ALL = ("1h", "4h", "12h", "1d")
 
 @pytest.fixture(autouse=True)
 def wall(monkeypatch):
-    """THE WALL CLOCK THE COLLECTOR'S LIFE IS JUDGED ON (`candle_tails._wall_ms`, Codex's review of 865af75d): the pass's
-    instant here, unless a test moves it."""
+    """THE WALL CLOCK THE COLLECTOR'S LIFE IS JUDGED ON (`candle_tails._wall_ms`, Codex's review of 865af75d): the
+    pass's instant here, unless a test moves it."""
     at = {"ms": FOUR + 20 * M}
     monkeypatch.setattr(ct, "_wall_ms", lambda: at["ms"])
     return at
