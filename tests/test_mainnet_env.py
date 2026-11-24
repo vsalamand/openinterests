@@ -203,13 +203,15 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     """The landing is public before the opening (« La page peut être publique avant le GO d'ouverture »): noindex in
     each file — the one place the opening's commit lifts it —; its text the opening's, the beta taken as live (Vincent,
     2026-11-24: « supprime Trading opens soon, on assume que la beta est déjà live ») and no « Example » tag on the
-    desk (« supprime le tag example »); the desk's caption still says its figures are illustrative."""
+    desk (« supprime le tag example »), nor a sentence saying it is one (« ne mets pas ce genre de petite phrase
+    explicative ») — its reasons the market's own (« une raison plus réaliste »)."""
     home, beta = (LANDING / "index.html").read_text(), (LANDING / "beta" / "index.html").read_text()
     for html in (home, beta):
         assert '<meta name="robots" content="noindex">' in html
         assert "Mainnet" not in html                                              # the rule of 2026-10-19
     assert "opens soon" not in home + beta and "Real funds, on Hyperliquid" in home
-    assert "<i>Example</i>" not in home and "the other figures are illustrative" in home
+    assert "<i>Example</i>" not in home and "Example desk" not in home and "illustrative" not in home
+    assert "Spot selling · OI +7% · funding flat" in home and "close 16h ago" not in home
 
 
 # -- deploy/mainnet-env.sh, in a sandbox ----------------------------------------------------------------------------------

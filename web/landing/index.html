@@ -114,7 +114,6 @@ h1 span{display:block}
 .act{margin-top:14px;height:46px;border-radius:10px;display:grid;place-items:center;font-weight:600;font-size:16px;text-decoration:none}
 .act:hover{filter:brightness(1.08)}
 .act.l{background:var(--up);color:var(--on-up)} .act.s{background:var(--down);color:var(--on-down)}
-.note{margin:14px 2px 0;font-size:12px;color:var(--sub)}
 
 /* asset wall */
 .wall{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-block:44px;overflow:hidden}
@@ -260,7 +259,7 @@ footer span+span{display:flex;gap:24px}
         <div class="plan" aria-live="polite">
           <header><strong id="p-name">BTC-USD</strong><span class="tag s" id="p-side">SHORT</span></header>
           <p class="strat" id="p-strat">Short build-up · Breakdown · 4H</p>
-          <p class="why"><b>Why</b><span id="p-why">4H close 16h ago · below $61,207</span></p>
+          <p class="why"><b>Why</b><span id="p-why">Spot selling · OI +7% · funding flat</span></p>
           <div class="lv">
             <div class="ladder" aria-hidden="true"><span class="zone" id="z-loss" style="background:var(--down)"></span><span class="zone" id="z-gain" style="background:var(--up)"></span><span id="l-stop" style="background:var(--down)"></span><span id="l-entry" style="background:var(--entry)"></span><span id="l-target" style="background:var(--up)"></span></div>
             <div>
@@ -274,7 +273,6 @@ footer span+span{display:flex;gap:24px}
           <a class="act s" id="p-act" href="https://app.openinterests.trade/markets/">Try it in the app</a>
         </div>
       </div>
-      <p class="note">Example desk. The BTC setup is a real idea from the app, 21 November 2026; the other figures are illustrative.</p>
     </div>
   </div>
 </div>
@@ -306,7 +304,7 @@ footer span+span{display:flex;gap:24px}
         <h3>It watches. You get the setup.</h3>
         <p>When a strategy you follow triggers on a market, the idea shows up with its reason and its levels, sized to your risk. No setup, no noise.</p>
         <div class="mini" aria-hidden="true">
-          <div>Why<b>4H close · below $61,207</b></div>
+          <div>Why<b>Spot selling · OI +7% · funding flat</b></div>
           <div>Entry<b>≥ $58,861</b></div>
           <div>Time left<b>7h 9m</b></div>
         </div>
@@ -363,9 +361,9 @@ footer span+span{display:flex;gap:24px}
 <script>
 (function(){
   var S={
-    'hit-btc':{name:'BTC-USD',side:'s',strat:'Short build-up · Breakdown · 4H',why:'4H close 16h ago · below $61,207',entry:58861,stop:62151,target:52281,e:'≥ $58,861',s:'$62,151',t:'$52,281',size:'0.01519 BTC · $894',note:'A real idea from the app, 21 November 2026. Size is an example for a $50 risk.'},
-    'hit-nvda':{name:'NVDA-USD',side:'l',strat:'Volume spike · Breakout · Daily',why:'Daily close 9h ago · above $127.10',entry:129.8,stop:122.4,target:144.6,e:'≤ $129.80',s:'$122.40',t:'$144.60',size:'6.75 NVDA · $876',note:'Example figures on a real market and a real starting strategy.'},
-    'hit-gold':{name:'GOLD-USD',side:'l',strat:'Volume spike · Breakout · Daily',why:'Daily close 5h ago · above $4,096.0',entry:4130,stop:4020,target:4350,e:'≤ $4,130.0',s:'$4,020.0',t:'$4,350.0',size:'0.45 GOLD · $1,859'}
+    'hit-btc':{name:'BTC-USD',side:'s',strat:'Short build-up · Breakdown · 4H',why:'Spot selling · OI +7% · funding flat',entry:58861,stop:62151,target:52281,e:'≥ $58,861',s:'$62,151',t:'$52,281',size:'0.01519 BTC · $894'},
+    'hit-nvda':{name:'NVDA-USD',side:'l',strat:'Volume spike · Breakout · Daily',why:'Volume 2.8× avg · above $127.10',entry:129.8,stop:122.4,target:144.6,e:'≤ $129.80',s:'$122.40',t:'$144.60',size:'6.75 NVDA · $876'},
+    'hit-gold':{name:'GOLD-USD',side:'l',strat:'Spot bid · Breakout · Daily',why:'Spot bid · perps flat · funding neutral',entry:4130,stop:4020,target:4350,e:'≤ $4,130.0',s:'$4,020.0',t:'$4,350.0',size:'0.45 GOLD · $1,859'}
   };
   function $(id){return document.getElementById(id)}
   function row(id,label,val,k){$(id).innerHTML='<i style="--k:'+k+'">'+label+'</i><b>'+val+'</b>'}
