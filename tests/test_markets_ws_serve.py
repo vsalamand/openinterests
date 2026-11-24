@@ -61,9 +61,11 @@ class Rest:
         return out
 
 
-def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=()):
-    """The collector's lines for every closed hour of `[start, end)`: closed with its candle (`c`), except the hours
-    skipped (not held), quiet (`none`), corrected after their close (`late`) or off their close stamp."""
+def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=(), clocked=(), early=()):
+    """The collector's lines for every closed hour of `[start, end)`: closed with its candle by the next hour's message
+    (`c`, `next`), its last update two seconds before its close — except the hours skipped (not held), quiet (`none`),
+    corrected after their close (`late`), off their close stamp, closed by the clock (`clocked`: no message after it on
+    that subscription) or last updated ten minutes into the hour (`early`)."""
     lines = []
     for coin in coins:
         for t in range(start, end, H):
@@ -74,7 +76,9 @@ def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=()):
                 continue
             k = hour(coin, t)
             line = {"k": "c", "coin": coin, "t": t, "T": t + H - 1 + (1 if (coin, t) in stamp else 0),
-                    **{f: str(k[f]) for f in "ohlcv"}, "n": 1, "at": t + H + 1, "s": "s", "by": "next"}
+                    **{f: str(k[f]) for f in "ohlcv"}, "n": 1, "s": "s",
+                    "at": t + 10 * M if (coin, t) in early else t + H - 2_000,
+                    "by": "clock" if (coin, t) in clocked else "next"}
             lines.append(line)
             if (coin, t) in late:
                 lines.append(dict(line, k="late", at=t + H + 9))
@@ -112,6 +116,9 @@ def _fallback(tmp_path, iv, start, *, serve=ALL, coin="BTC", now=FOUR + 20 * M, 
     rest = Rest()
     got = ct.shadowed(tmp_path, rest, serve=serve)(coin, iv, start, now)
     assert len(rest.calls) == 1 and got == Rest()(coin, iv, start, now)
+    #: READ BY REST BECAUSE THE GATE REFUSED — not a served tail's sampled check
+    line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()[-1])
+    assert "sampled" not in line and "served" not in line and line["serve"] is False, line
     return got
 
 
@@ -120,8 +127,11 @@ def _fallback(tmp_path, iv, start, *, serve=ALL, coin="BTC", now=FOUR + 20 * M, 
                                              ("1d", FOUR // DAY * DAY - 3 * DAY, FOUR // DAY * DAY - 2 * H)])
 def test_a_gap_a_quiet_hour_a_correction_or_a_stamp_off_falls_back_to_rest(tmp_path, iv, start, inside):
     #: `inside`: an hour of one of the tail's candles
+    #: AND A SUBSCRIPTION SILENT WHILE THE PONGS FLOW (Codex's review of cd4e28a1): an hour closed by the clock, or
+    #: whose last update came long before its close, is no proof the market's feed delivered to the close
     for n, holes in enumerate(({"skip": {("BTC", inside)}}, {"quiet": {("BTC", inside)}},
-                               {"late": {("BTC", inside)}}, {"stamp": {("BTC", inside)}})):
+                               {"late": {("BTC", inside)}}, {"stamp": {("BTC", inside)}},
+                               {"clocked": {("BTC", inside)}}, {"early": {("BTC", inside)}})):
         _fallback(tmp_path / str(n), iv, start, **holes)
 
 
@@ -265,3 +275,21 @@ def test_while_served_one_tail_in_so_many_is_read_by_rest_too_and_a_difference_s
     r = ct.report(tmp_path, days=1, now_ms=now)
     assert r["intervals"]["4h"]["reads"]["sample_wrong"] == 1 and r["intervals"]["1h"]["reads"]["sampled"] == 2
     assert "SERVING OFF: 4h" in "\n".join(ct.lines(r))
+
+
+def test_the_numbers_are_compared_as_they_are_written_trailing_zeros_included(tmp_path):
+    """Codex's review of cd4e28a1: Decimal equality ignores trailing zeros, the caches write `str(Decimal)` — a
+    composed 2700.60110 against REST's 2700.6011 is a difference, for the shadow and for the sampled check alike."""
+    t = FOUR - H
+    line = {"k": "c", "coin": "BTC", "t": t, "T": t + H - 1, "o": "1.0", "h": "2.0", "l": "1.0", "c": "2.0",
+            "v": "2700.60110", "n": 1, "at": t + H - 2_000, "s": "s", "by": "next"}
+    ct.Store(tmp_path).hours([line, dict(line, t=t - H, T=t - 1, at=t - 2_000)])
+    theirs = [{"t": x, "o": D("1.0"), "h": D("2.0"), "l": D("1.0"), "c": D("2.0"), "v": D("2700.6011")}
+              for x in (t - H, t)]
+    held_ = ct.Held(tmp_path / ct.FOLDER)
+    held_.load(t - H, FOUR + 20 * M)
+    candle, state, _ = ct.composed(held_, "BTC", "1h", t)
+    assert ct.verdict(candle, state, theirs[1]) == ("differs", ["v"])
+    read = ct.shadowed(tmp_path, lambda *a, **k: theirs, serve=ALL)
+    assert read("BTC", "1h", t - H, FOUR + 20 * M) == theirs                  # sampled: REST's, and serving off
+    assert (tmp_path / ct.FOLDER / "serve-off-1h.json").exists()
