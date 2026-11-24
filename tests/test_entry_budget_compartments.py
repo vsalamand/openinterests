@@ -209,8 +209,8 @@ def _reserved(s, monkeypatch) -> list:
     reads priced beyond what it had left."""
     got, reservation, top_up = [], B.Budget.reservation, B.Budget.top_up
 
-    def reserved(self, w, rid=None):
-        out = reservation(self, w, rid)
+    def reserved(self, w, rid=None, **k):
+        out = reservation(self, w, rid, **k)
         got.append(_spent(s, "orders"))
         return out
 
@@ -371,8 +371,8 @@ def test_an_early_reconfirmation_s_reads_in_the_addition(tmp_path, monkeypatch, 
 def test_an_early_reconfirmation_with_the_compartments_burst_filled(tmp_path, monkeypatch, sdk_types, net, market):
     """Codex adversarial review of 0781bfbb: the press answered « New price - confirm again » before placing anything,
     the background and the pages read to their ceilings in a burst just before, then the reconfirmation at once.
-    Mainnet: admitted without waiting, placed. Testnet: outside the addition — waits PRESS_WAIT_S at most, then « Busy »,
-    nothing placed."""
+    Mainnet: admitted without waiting, placed. Testnet: outside the addition — told to wait (its press's claim kept, the
+    others held back), then placed, never « Busy » (framing 67, « Reprise de conception »)."""
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
     _open(s)
     _early_requote_scene = _early_requote(s)
@@ -391,8 +391,8 @@ def test_an_early_reconfirmation_with_the_compartments_burst_filled(tmp_path, mo
         assert out == {"done": True, "say": None} and s.waited == [] and not any(a.get("wait") for a in answers), out
         assert s.hl.position > 0
     else:
-        assert out.get("say", "").startswith("Busy — try again in") and not s.hl.position, out
-        assert sum(s.waited) <= B.PRESS_WAIT_S
+        assert out == {"done": True, "say": None} and s.hl.position > 0, out
+        assert any(a.get("wait") for a in answers) and sum(a.get("wait") or 0 for a in answers) <= 60_000
 
 
 def test_testnet_a_builder_s_cold_ticket_drawn_in_two_answers_at_most_then_its_entry_placed(tmp_path, monkeypatch,
@@ -415,11 +415,11 @@ def test_testnet_a_builder_s_cold_ticket_drawn_in_two_answers_at_most_then_its_e
     assert got == {"done": True, "say": None} and s.waited == [] and s.hl.position > 0
 
 
-def test_testnet_an_account_on_two_builders_dexes_is_past_the_addition_said_busy_nothing_placed(tmp_path, monkeypatch,
-                                                                                               sdk_types):
-    """OUTSIDE THE ADDITION, SAID (Codex adversarial review of 5f181104): on Testnet each builder's dex the account's
-    fills or funding name adds its state and orders to the press and its two checks — 66 more, the entry 644 with two —;
-    the compartments full, its top-up finds no room: « Busy » before anything is begun, nothing placed."""
+def test_testnet_an_account_on_two_builders_dexes_waits_for_its_room_then_is_placed(tmp_path, monkeypatch, sdk_types):
+    """Codex adversarial review of 5f181104: on Testnet each builder's dex the account's fills or funding name adds its
+    state and orders to the press and its two checks — 66 more, the entry 644 with two —; the compartments full, its
+    top-up short: nothing begun, its reservation given back, the whole of it remembered, its page told to wait; its next
+    press claims it as the others leave, then placed — never « Busy » (framing 67, « Reprise de conception »)."""
     s = _signed_scene(tmp_path, monkeypatch, "testnet", "builder")
     s.hl.funded.append(dict(s.hl.funded[0], delta=dict(s.hl.funded[0]["delta"], coin="t1:FOO")))
     _open(s)
@@ -427,9 +427,9 @@ def test_testnet_an_account_on_two_builders_dexes_is_past_the_addition_said_busy
     _background_full(s)
     _visitors_full(s)
     got = _reserved(s, monkeypatch)
-    out, _answers = _press(s, quote)
-    assert out.get("say", "").startswith("Busy — try again in") and not s.hl.position and s.hl.sent == [], out
-    assert max(got) <= LINE - B.PAGES - cd.BACKGROUND_SHARE["testnet"][1] < 644
+    out, answers = _press(s, quote)
+    assert out == {"done": True, "say": None} and s.hl.position > 0, out
+    assert any(a.get("wait") for a in answers) and max(got) >= 644 > LINE - B.PAGES - cd.BACKGROUND_SHARE["testnet"][1]
 
 
 # -- 3. the background goes on by itself -------------------------------------------------------------------------------
@@ -906,22 +906,24 @@ def test_the_presence_is_written_at_most_every_ten_seconds(tmp_path):
 # -- 7. the bounds said ------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("net", NETS)
-def test_a_second_entry_in_the_minute_waits_then_says_busy_nothing_read_nothing_placed(tmp_path, monkeypatch, sdk_types,
-                                                                                       net):
-    """Outside the envelope, said: the minute as a first entry left it — its reads (≈ 327 on Testnet, 273 on Mainnet),
-    the pages and the background at their ceilings —, a second press waits PRESS_WAIT_S at most, then « Busy — try
-    again in N s »: nothing read, nothing placed."""
+def test_a_second_entry_in_the_minute_is_told_to_wait_nothing_read_then_placed(tmp_path, monkeypatch, sdk_types, net):
+    """Outside the addition, said: the minute as a first entry left it — its reads (≈ 327 on Testnet, 273 on Mainnet),
+    the pages and the background at their ceilings —: a second press told to wait, nothing read while it waits (what it
+    claimed kept, the others held back), then placed — never « Busy » (framing 67, « Reprise de conception »)."""
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
     _open(s)
     quote = _usable(_cold_ticket(s))
     _background_full(s)
     _visitors_full(s)
     cd.SharedPacer(s.root / "reads", "orders", clock=_clock(s)).take(327 if net == "testnet" else 273, 1 << 62)
-    made = _watched(s)
-    out, _answers = _press(s, quote)
-    assert out.get("say", "").startswith("Busy — try again in"), out
-    assert sum(s.waited) <= B.PRESS_WAIT_S and not s.hl.position
-    assert made == [] and s.hl.sent == []                   # nothing read, nothing sent
+    made, info, waiting = [], s.hl.info, []
+    s.hl.info = lambda body: (made.append((len(waiting), body)), info(body))[1]
+    page = _page(s)
+    asked = page.prepare
+    page.prepare = lambda q: (lambda x: (waiting.append(1) if x.get("wait") else None, x)[1])(asked(q))
+    out = page.until(quote)
+    assert out == {"done": True, "say": None} and s.hl.position > 0, out
+    assert waiting and not [b for n, b in made if n < len(waiting)]          # nothing read while it waited
 
 
 @pytest.mark.parametrize("after,admitted,waits", ((0, False, False), (10, True, True), (30, True, False)))
@@ -929,9 +931,9 @@ def test_testnet_a_press_seconds_after_the_page_opened_the_background_at_rest_be
                                                                                     after, admitted, waits):
     """Testnet, the background at rest having read its 200 evenly over the minute, the page opened at T0 (its pages'
     150 spent then): what the background read leaves the minute as it goes, nothing new read meanwhile (its lower
-    level). An entry pressed at T0 + 0 s says « Busy » (509 do not fit within its 12 s), at T0 + 10 s it is admitted
-    after a few seconds' wait, at T0 + 30 s at once — the delay the framing computed (~6 s on Hyperliquid's own
-    market)."""
+    level). An entry pressed at T0 + 0 s is told to wait (509 do not fit within its 12 s: « Busy » before framing 67's
+    « Reprise de conception »), then placed; at T0 + 10 s it is admitted after a few seconds' wait, at T0 + 30 s at
+    once."""
     s = _signed_scene(tmp_path, monkeypatch, "testnet", "own")
     quote = _usable(_cold_ticket(s))
     s.tn.sc.t += 61                                         # the ticket's reads gone: the minute as the scene sets it
@@ -950,4 +952,41 @@ def test_testnet_a_press_seconds_after_the_page_opened_the_background_at_rest_be
         assert out == {"done": True, "say": None} and s.hl.position > 0, out
         assert bool(s.waited) is waits and sum(s.waited) <= B.PRESS_WAIT_S, s.waited
     else:
-        assert out.get("say", "").startswith("Busy — try again in") and not s.hl.position, out
+        assert out == {"done": True, "say": None} and s.hl.position > 0, out
+        assert any(a.get("wait") for a in _answers) and sum(a.get("wait") or 0 for a in _answers) <= 60_000
+
+
+@pytest.mark.parametrize("net", NETS)
+def test_the_first_entry_of_2026_11_24_06_39_is_placed_never_busy(tmp_path, monkeypatch, sdk_types, net):
+    """Vincent's real journey on Testnet (4d68d41f, 06:39 UTC): the first entry refused at its press in 3 ms, « Busy —
+    try again in 35 s » — the minute before it, the Markets pass 199 (at rest: the page just signed in) and the pages
+    106, 305 + R0_DISCOVERY 509 = 814 past the line. Replayed: its press told to wait (what it claimed kept, the
+    background and the pages held back), then placed — never « Busy » (framing 67, « Reprise de conception »)."""
+    s = _signed_scene(tmp_path, monkeypatch, PATH[net], "own", net=net)
+    quote = _usable(_cold_ticket(s))
+    s.tn.sc.t += 61                                         # the ticket's own reads gone: the minute as the ledger said
+    t0 = s.tn.sc.t
+    (s.root / "reads" / "window.json").unlink()
+    #: THE LEDGER OF reads-2026-11-24.jsonl, 06:38:43–06:39:27, AS READ (the press at 06:39:27): the pass's burst of
+    #: 06:39:02–11 (seven of 21, two of 26: 199), the pages' reads (2 at 06:38:58, then 20, 20, 20, 20, 2, 22)
+    facts = cd.SharedPacer(s.root / "reads", "markets-facts", clock=_clock(s))
+    for at, w in ((-25, 21), (-23, 21), (-22, 21), (-21, 21), (-20, 21), (-19, 21), (-18, 21), (-17, 26), (-16, 26)):
+        facts.take(w, 1 << 62, at=t0 + at)
+    pages = cd.SharedPacer(s.root / "reads", "pages", clock=_clock(s))
+    for at, w in ((-29, 2), (-11, 20), (-10, 20), (-9, 20), (-1, 20), (-1, 2), (0, 22)):
+        pages.take(w, 1 << 62, shared=False, at=t0 + at)
+    _open(s)                                                # its page just signed in
+    assert _spent(s, cd.BACKGROUND) == 199 and _spent(s, "pages") == 106
+    made, info = [], s.hl.info
+
+    def read(body):                                         # the line never passed, the pages within their share
+        assert _spent(s) <= LINE and _spent(s, "pages") <= B.PAGES, (_spent(s), _spent(s, "pages"))
+        made.append(body)
+        return info(body)
+    s.hl.info = read
+    out, answers = _press(s, quote)
+    assert out == {"done": True, "say": None} and s.hl.position > 0, (out, answers)
+    assert not any(str(a.get("say") or "").startswith("Busy") for a in answers)
+    waited = [a["wait"] for a in answers if a.get("wait")]
+    assert sum(waited) <= 60_000 and (net == "mainnet" or waited), waited          # said as a wait on Testnet
+    assert made

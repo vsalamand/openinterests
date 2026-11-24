@@ -176,19 +176,20 @@ def test_a_press_without_room_waits_a_few_seconds_then_is_admitted(s):
     assert 1.9 <= s.clock_.t - t0 <= B.PRESS_WAIT_S + 0.1
 
 
-def test_a_press_without_room_for_longer_is_said_busy_at_once_nothing_read_nothing_kept(s):
-    """No room within PRESS_WAIT_S: « Busy », said at once with its wait — nothing of the account read, nothing begun,
-    nothing kept in the minute."""
+def test_a_press_without_room_for_longer_is_told_to_wait_nothing_read_its_claim_kept_then_placed(s):
+    """No room within PRESS_WAIT_S (framing 67, « Reprise de conception », 2026-11-24: « Busy » before): its page told to
+    wait, the seconds said — nothing of the account read, nothing begun, what it claimed kept under its gesture's id,
+    holding the others back —; asked again under the same gesture once the minute clears, placed."""
     s.perp_dexes()                                          # the builders' dexes, kept an hour (`_entry_reserve`)
     s.reads_.clear()
     others(s, orders=B.MINUTE - B.RESERVE - 100)
-    before, t0 = window(s), s.clock_.t
     status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
                                             "price": None})[:2]
-    assert status == 409 and out["say"] == "Busy — try again in 60 s" and s.clock_.t == t0
-    #: ONLY THE PAUSE'S FIRST READS, AT THE LINE (`_press_discovery`: Mainnet every dex's state; Testnet's refused there)
-    assert set(s.reads_) <= {"clearinghouseState"} and own(s).sequence() is None and _reservations(s) == []
-    assert window(s) == before + 2 * len(s.reads_)
+    assert status == 200 and 1000 <= out["wait"] <= 60_000
+    assert s.reads_ == [] and own(s).sequence() is None
+    (claim,) = _reservations(s)
+    assert claim[3] == "press-" + "c" * 32 and 0 < claim[1] <= 100 and len(claim) == 5        # what fits, the rest due
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
 
 
 def _ledger(s) -> list:
@@ -241,11 +242,20 @@ def test_two_tabs_pressing_together_hold_one_reservation(s):
     s.desk.entry_press = racing
     first = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
                                       "price": None})[:2]
-    assert sorted([first[0], answers[0][0]]) == [200, 409], (first, answers)
-    #: THE OTHER: « One order at a time », or « Busy » — two reservations not held at once in the minute
-    assert {x[1]["say"] for x in (first, answers[0]) if x[0] == 409} <= {RL.ONE_AT_A_TIME, "Busy — try again in 60 s"}
-    (rsv,) = _reservations(s)
-    assert rsv[3] == own(s).sequence()["rsv"]
+    #: ONE BEGINS; THE OTHER « One order at a time », « Busy », or — its press waiting for its room since framing 67's
+    #: « Reprise de conception » — told to wait, nothing begun
+    assert first[0] == 200 and first[1].get("id") or answers[0][0] == 200 and answers[0][1].get("id"), (first, answers)
+    other = answers[0] if first[1].get("id") else first
+    assert other[0] == 409 and other[1]["say"] in (RL.ONE_AT_A_TIME, "Busy — try again in 60 s") \
+        or other[0] == 200 and "wait" in other[1], (first, answers)
+    held = [x for x in _reservations(s) if x[3] == own(s).sequence()["rsv"]]
+    assert len(held) == 1
+    #: THE WAITING TAB ASKING AGAIN: it continues the account's one gesture, what it claimed given back — one
+    #: reservation for the gesture
+    gid = "d" * 32 if other is answers[0] else "c" * 32
+    call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid, "price": None},
+         **({"who": "A2"} if gid == "d" * 32 else {}))
+    assert [x[3] for x in _reservations(s)] == [own(s).sequence()["rsv"]]
 
 
 def test_another_account_never_draws_from_an_account_s_reservation(s, monkeypatch):
@@ -837,7 +847,10 @@ def test_t9_a_lone_user_s_fit(s, leverage):
     s.budget.sleep, t0 = meanwhile, s.clock_.t
     status, out = run(s, "enter", gid="c" * 32)
     if s.path_ == "testnet":
-        assert status == 409 and out["say"].startswith("Busy") and own(s).sequence() is None
+        #: PAST PRESS_WAIT_S (21 s): ITS PAGE TOLD TO WAIT, WHAT IT CLAIMED KEPT, THEN PLACED — never « Busy » (framing
+        #: 67, « Reprise de conception », 2026-11-24)
+        assert (status, out) == (200, {"done": True, "say": None}) and s.clock_.t - t0 <= 60
+        assert not any(admitted)
         return
     assert (status, out) == (200, {"done": True, "say": None}) and s.clock_.t - t0 <= B.PRESS_WAIT_S
     assert not any(admitted)
@@ -906,7 +919,10 @@ def test_t11_the_first_entry_of_a_minute_never_exhausts_its_own_reservation(s, l
 #: path, that many dexes its fills or funding of the last hours name (each one's state and orders, 22, three times).
 #: Its minute empty, or the measured one (pages 112, capture 80). A STATED LIMIT, NOT A GUARANTEE: R0, the shares and
 #: the checks are unchanged (Vincent's to decide)
-SELF_BLOCK = {("mainnet", "empty"): 8, ("mainnet", "measured"): 5, ("testnet", "empty"): 4, ("testnet", "measured"): 1}
+#: SINCE 2026-11-24 (framing 67, « Reprise de conception »; Vincent: « sans exclusion implicite », « ni une première
+#: entrée qui se bloque elle-même »): a press waits for its room, said — the minute's others held back —, so its limit
+#: is the line's own, the same whatever the minute: Mainnet 8 (R0_EXACT + HELD_DEX × 8 past 800), Testnet 5
+SELF_BLOCK = {("mainnet", "empty"): 8, ("mainnet", "measured"): 8, ("testnet", "empty"): 5, ("testnet", "measured"): 5}
 
 
 @pytest.mark.parametrize("minute", ("empty", "measured"))
