@@ -153,7 +153,8 @@ class SessionStore:
         Expired sessions are pruned on the way. `replacing`: the tokens the request presented, closed in the same lock
         (no fixation) — and only if this one opens. `client`, the tag of the client that asks (`limits.tag`), kept in
         the record; `most`, its ceiling: Full when that many sessions it opened within the last `within` seconds are
-        still there — the rate it opens them, never the sessions it keeps: none is closed or touched by it; `live`, the
+        still there — what it ADDED to the store lately (a replaced or closed session leaves nothing, to count or to
+        read), never the sessions it keeps: none is closed or touched by it; `live`, the
         most sessions it opened still live, whatever their age: Full past it too, that client's sign-in alone. Counted
         and written under the one lock, so two never pass it together and none takes the place of one being replaced.
         `unused_s`: the session ends that soon unless used (`resolve`, `resume`), then lives by today's rule — what a
