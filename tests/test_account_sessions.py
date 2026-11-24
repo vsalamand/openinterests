@@ -464,3 +464,41 @@ def test_a_live_session_closed_hard_at_sign_out(store):
     token = store.open(A, chain_id=42161)
     assert store.sign_out(token, A, close=True) == A
     assert store.resume(token, A, chain_id=42161) is None
+
+
+# -- a session's first use never holds a request past a short bound (independent review of e8a8a077) -------------------
+
+def _first_use_held(store, token):
+    """`(address resolved, seconds)` of a session's first use while another writer holds the store's lock."""
+    import time
+    got, release, taken = {}, threading.Event(), threading.Event()
+
+    def writer():
+        with store._locked():
+            taken.set()
+            release.wait(5)
+    w = threading.Thread(target=writer)
+    w.start()
+    taken.wait(2)
+    t0 = time.perf_counter()
+    try:
+        got["a"] = store.resolve(token)
+        got["s"] = time.perf_counter() - t0
+    finally:
+        release.set()
+        w.join()
+    return got["a"], got["s"]
+
+
+def test_a_first_use_waits_for_the_store_s_lock_a_short_bound_then_serves_the_session(store):
+    """Independent adversarial review of e8a8a077 ([high]): a session still unused, its first use waited for the store's
+    lock without bound — and every request resolves its session first, an exit's too. It waits FIRST_USE_WAIT_S at most;
+    past it, the session served as it is, its first use still owed."""
+    token = store.open(A, chain_id=42161, unused_s=86_400)
+    address, took = _first_use_held(store, token)
+    assert address == A.lower() and took < S.FIRST_USE_WAIT_S + 0.2, took
+    assert json.loads(store.path.read_text())[S.digest(token)].get("unused")        # owed, not written
+    #: THE NEXT REQUEST, THE LOCK FREE: the first use written — the session lives by today's rule
+    assert store.resolve(token) == A.lower()
+    assert not json.loads(store.path.read_text())[S.digest(token)].get("unused")
+    assert not S._FIRST_USES

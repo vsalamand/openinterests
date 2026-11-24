@@ -6941,6 +6941,9 @@ ORDER_PATH_MUTATIONS = [
         ("src/openinterests/account/routes.py", "the session presented at verify stays open (fixation)",
          """                                              replacing=tokens, **limits.ceiling(client))""",
          """                                              replacing=(), **limits.ceiling(client))"""),
+        ("src/openinterests/account/sessions.py", "a session's first use waits for the store's lock without bound (review of e8a8a077)",
+         """            with self._locked(wait=FIRST_USE_WAIT_S if wait else False):""",
+         """            with self._locked(wait=wait):"""),
         ("src/openinterests/account/sessions.py", "a stale sign-out pauses the session another tab opened (B1)",
          """            if record.get("address") == address and (close or not record.get("paused")):""",
          """            if close or not record.get("paused"):"""),
@@ -6986,7 +6989,7 @@ ORDER_PATH_MUTATIONS = [
             record = doc.get(digest(token))
             if not isinstance(record, dict) or _end(record) <= self.clock():"""),
         ("src/openinterests/account/sessions.py", "a seen refresh waits for a writer's lock: every request held (Codex)",
-         """            with self._locked(wait=wait):""", """            with self._locked():"""),
+         """            with self._locked(wait=FIRST_USE_WAIT_S if wait else False):""", """            with self._locked():"""),
         ("src/openinterests/account/sessions.py", "a seen refresh locked out escapes every route's account (Codex)",
          """        except OSError:
             #: THE REFRESH IS BEST EFFORT""", """        except ImportError:
@@ -7675,6 +7678,12 @@ def this_trade"""},
     {'property': 'Exit-settle', 'file': 'src/openinterests/orders/relay.py', 'what': "an entry's step settled by a noop",
      'old': '        if (not seq.get("sent") or self._entering(seq) or signed.get("prep") != seq.get("prep") or n >= SETTLE_MAX', 'new': '        if (not seq.get("sent") or signed.get("prep") != seq.get("prep") or n >= SETTLE_MAX'},
     # -- the exits under 5 s (journey of 2026-11-24, tests/test_exit_latency.py) --
+    {'property': 'Exit-latency', 'file': 'src/openinterests/app/web_decide.py', 'what': "a pause longer than the wait checked only after the priming: admission and reads spent before Busy (Codex, 28f3b332)",
+     'old': '            if desk.__dict__.get("_next_render", 0.0) - _duty_clock() >= left():\n                return 200, _kept_page(desk, key)\n            if not _PAGE_ADMITTED', 'new': '            if not _PAGE_ADMITTED'},
+    {'property': 'Exit-latency', 'file': 'src/openinterests/app/web_decide.py', 'what': "the duty ceiling off: renders back to back, the exits' GIL convoy",
+     'old': '                                desk.__dict__["_next_render"] = ended + (ended - began) * PAGE_PAUSE', 'new': '                                desk.__dict__["_next_render"] = ended'},
+    {'property': 'Exit-latency', 'file': 'src/openinterests/app/web_decide.py', 'what': "a slow render's pause capped: renders past a quarter of the time when the machine is slow (review of e8a8a077)",
+     'old': '                                desk.__dict__["_next_render"] = ended + (ended - began) * PAGE_PAUSE', 'new': '                                desk.__dict__["_next_render"] = ended + min((ended - began) * PAGE_PAUSE, 3.0)'},
     {'property': 'Exit-latency', 'file': 'src/openinterests/orders/relay.py', 'what': "a step's check at its fetch served by a read-back made before the account's last send",
      'old': '        if back and back[1] == self._sends.get(p["account"], 0) and self._ms() - back[0] <= KEPT_MS \\', 'new': '        if back and self._ms() - back[0] <= KEPT_MS \\'},
     {'property': 'Exit-latency', 'file': 'src/openinterests/orders/relay.py', 'what': "a step's check at its fetch served by a read-back of any age",
