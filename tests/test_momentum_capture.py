@@ -314,3 +314,27 @@ def test_a_capture_within_the_hour_reuses_its_markets_and_categories_never_read_
     assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post,
                        clock=lambda: clock() + 300 + 3601, sleep=sleep) == 0
     assert asked.count("perpDexs") == 1 and asked.count("perpCategories") == 1
+
+
+def test_a_capture_every_five_minutes_still_reads_its_markets_again_each_hour(tmp_path):
+    """Codex code review of 5b20ff30 [P2]: the hour counted from the latest capture, each one inheriting the markets
+    renewed it — `perpDexs` and `perpCategories` never read again while captures ran. The hour counts from when they
+    were READ (`known_ms`): captures every 5 minutes for 125 minutes read them at 0, 60 and 120 minutes."""
+    asked = []
+
+    def post(body):
+        asked.append(body["type"])
+        if body["type"] == "perpDexs":
+            return [None]
+        if body["type"] == "perpCategories":
+            return [["BTC", "crypto"]]
+        return answer()
+    now = [NOON_MS / 1000]
+    start = now[0]
+
+    def sleep(dt):
+        now[0] += dt
+    for k in range(26):                                     # 0 to 125 minutes
+        now[0] = max(now[0], start + 300 * k)
+        assert script.main({"OI_MOMENTUM_DIR": str(tmp_path)}, post=post, clock=lambda: now[0], sleep=sleep) == 0
+    assert asked.count("perpDexs") == 3 and asked.count("perpCategories") == 3, asked.count("perpDexs")
