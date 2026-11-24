@@ -164,7 +164,11 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore,
             #: NO FIXATION: whatever session the request presented ends before any other opens — in the store's one lock
             #: with the new one's opening and the client's ceiling (`limits.SESSIONS` opened per `limits.OPENED_S`),
             #: after the signature (Codex adversarial review of 2bb9bf0a: closed first, a concurrent sign-in of the same
-            #: client took its place). Refused at the ceiling, nothing opened and nothing closed
+            #: client took its place). Refused at the ceiling, nothing opened and nothing closed. TWO SESSION COOKIES SAY
+            #: NOTHING (400), as for resume and sign-out — before any store work: each was closed in its own lock (Codex
+            #: adversarial review of d674d425: thousands per POST)
+            if len(tokens) > 1:
+                raise ValueError("two session cookies")
             try:
                 token, address = siwe.sign_in(signin, store, body.get("message"), body.get("signature"),
                                               replacing=tokens, **limits.ceiling(client))
