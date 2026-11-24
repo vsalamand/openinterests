@@ -4189,15 +4189,10 @@ def _handler(desk: Desk):
                             page = lambda: desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
                                                            (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
                                                            (q.get("closed") or [None])[0])
-                            #: `profile=1` writes this page's costliest functions to the service's journal — asked
-                            #: FROM THIS MACHINE ONLY (the tunnel, a check: `limits.from_machine`); from anyone else,
-                            #: ignored, the page as usual (Codex: Caddy's query matcher is passed by `&x=;`)
-                            from openinterests.account import limits
-                            profile = ((q.get("profile") or [""])[0] == "1"
-                                       and limits.from_machine(self.client_address[0], self.headers))
+                            #: `profile=1` writes this page's costliest functions to the service's journal
                             with _lap("page"):
                                 text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
-                                        if profile else page())
+                                        if (q.get("profile") or [""])[0] == "1" else page())
                         finally:
                             desk.service._verrou.release()
                         if timing:

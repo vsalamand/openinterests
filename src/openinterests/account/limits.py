@@ -105,7 +105,7 @@ def tag(client: str) -> str:
 def from_machine(peer, headers) -> bool:
     """A REQUEST FROM THIS MACHINE ITSELF — the SSH tunnel, a check run on it: a loopback peer and no X-Forwarded-For at
     all. Caddy always sets one, and the dashboard passes it on (`_client`): a public request is never this machine's.
-    What only the operator may ask is judged by it (the asset page's `profile=1`, `app/web_decide.py`)."""
+    For what only the operator may ask (the asset page's `profile=1`, guarded in its own change)."""
     ip = _address(peer)
     return ip is not None and ip.is_loopback and not headers.get_all(FORWARDED)
 
