@@ -390,13 +390,17 @@ class Journey:
     """The gestures, by the page's own controls; `read` Hyperliquid's `info` (the public one, or the double's)."""
 
     def __init__(self, ctx, origin: str, account: str, read, *, human=None, reopen_s: float = 30, log=say,
-                 cap: D = CAP_USD, send=None):
+                 cap: D = CAP_USD, send=None, evidence: "Path | None" = None):
         self.ctx, self.origin, self.account, self.read = ctx, origin.rstrip("/"), account.lower(), read
         #: `cap` THE GO'S 20 $ — another only for the double (`test_dry_reduce_s_path_on_a_wider_position`)
         self.human, self.reopen_s, self.log, self.cap = human, reopen_s, log, cap
         self.page, self.results, self.szd = None, [], None
         #: `send` WHERE THE PROBE'S NOOPS GO (`testnet_exchange`; the double's in the dry run) — None: the probe skipped
         self.send = send
+        #: `evidence` THE FILE EACH OF ITS ANSWERS IS APPENDED TO THE MOMENT IT IS RECEIVED (Codex adversarial reviews of
+        #: f5c3f957 and fe922860: kept only in the report, a later failure — of the probe, of the journey after it — lost
+        #: them): one JSON line each, whatever happens next
+        self.evidence = evidence
         ctx.add_init_script(RECORDER)
 
     # -- Hyperliquid ---------------------------------------------------------------------------------------------------
@@ -728,6 +732,10 @@ class Journey:
             got = self.send(only_noop(payload))
             answers.append({"case": case, "nonce": payload["nonce"], "expiresAfter": payload["expiresAfter"],
                             "sent_at_ms": at, **got})
+            if self.evidence is not None:
+                self.evidence.parent.mkdir(parents=True, exist_ok=True)
+                with self.evidence.open("a") as f:
+                    f.write(json.dumps(dict(answers[-1], agent=agent, account=self.account, at=_utc())) + "\n")
             self.log(f"{n} {name}: {case} → HTTP {got.get('http')} {got.get('body') or got.get('error')}")
             return payload
 
@@ -1085,7 +1093,9 @@ def test_testnet_journey(chrome):
                                                     viewport={"width": 1280, "height": 900},
                                                     **gate_credentials())
     try:
-        report = Journey(ctx, APP, D2, public_read, send=testnet_exchange).run(HEADED)
+        evidence = REPORTS / f"h4-noop-{datetime.datetime.now(datetime.timezone.utc):%Y%m%dT%H%M%SZ}.jsonl"
+        say("H4 noop probe: each answer appended as received to", evidence)
+        report = Journey(ctx, APP, D2, public_read, send=testnet_exchange, evidence=evidence).run(HEADED)
     finally:
         ctx.close()
     write_report(report, REPORTS)
@@ -1154,7 +1164,7 @@ def _dry(s, chrome, tmp_path, cap=CAP_USD, **run):
         set_profile(s.root, "10000", risk=("usd", "1"))
     b, ctx = _dry_context(chrome, s)
     j = Journey(ctx, s.origin, B, lambda body: type(s.hl).info(s.hl, body), human=_dry_human, cap=cap,
-                send=_dry_send(s))
+                send=_dry_send(s), evidence=tmp_path / "reports" / "h4-noop-dry.jsonl")
     try:
         report = j.run(False, **run)
         #: SIGNED IN AS ANOTHER ACCOUNT, IT STOPS BEFORE ANYTHING IS SENT
@@ -1222,6 +1232,9 @@ def _probed(stack, report, t):
             prep = {"action": x["action"], "nonce": x["nonce"], "end": x["expiresAfter"]}
             assert RL.Trading._recover_l1(types.SimpleNamespace(net="testnet"), prep, x["signature"]) == agent
     assert "same nonce again: nonce" in t.read_text() and "Invalid nonce: already used" in t.read_text()
+    kept = [json.loads(x) for x in (t.parent / "h4-noop-dry.jsonl").read_text().splitlines()]
+    assert [{k: x[k] for k in ("case", "http", "body")} for x in kept] == [
+        {k: a[k] for k in ("case", "http", "body")} for a in g["probe"]]
 
 
 @pytest.mark.skipif(not DRY, reason="OI_JOURNEY_DRY=1: the journey against the local stack, no order anywhere")

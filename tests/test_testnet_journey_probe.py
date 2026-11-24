@@ -147,9 +147,10 @@ class _Ctx:
         self.routes.remove((pattern, handler))
 
 
-def _journey(page_kw=None, send=True):
+def _journey(page_kw=None, send=True, evidence=None):
     ctx = _Ctx()
     j = J.Journey.__new__(J.Journey)
+    j.evidence = evidence
     j.ctx, j.origin, j.account, j.results, j.log = ctx, "https://testnet.example", J.D2.lower(), [], lambda *a: None
     j.page = _Page(ctx, **(page_kw or {}))
     j.sent = []
@@ -197,3 +198,23 @@ def test_answers_already_received_survive_a_later_failure(monkeypatch):
     assert len(j.sent) == 2 and [a["case"] for a in r["probe"]] == ["fresh nonce", "same nonce again"]
     assert r["probe"][0]["body"] == json.dumps(J.DOCUMENTED_OK) and r["verdict"] == "FAIL"
     assert any("Execution context was destroyed" in x for x in r["problems"]) and j.ctx.routes == []
+
+
+def test_each_answer_is_on_disk_the_moment_it_is_received(tmp_path):
+    """Codex adversarial review of fe922860: a failure of the journey AFTER the probe (outside it, before any report)
+    lost its answers — each is appended to its own file as it arrives, before anything else runs."""
+    kept = tmp_path / "h4.jsonl"
+    j = _journey({"throw": 1}, evidence=kept)
+    plain = j.send
+
+    def send(payload):
+        got = plain(payload)
+        on_disk = kept.read_text().splitlines() if kept.exists() else []
+        assert len(on_disk) == len(j.sent) - 1                             # the previous answer already on disk
+        return got
+    j.send = send
+    j.h4_probe()
+    lines = [json.loads(x) for x in kept.read_text().splitlines()]
+    assert [x["case"] for x in lines] == ["fresh nonce", "same nonce again"]
+    assert lines[0]["body"] == json.dumps(J.DOCUMENTED_OK) and lines[0]["http"] == 200
+    assert lines[0]["agent"] == "0x" + "a9" * 20 and lines[0]["account"] == J.D2.lower()
