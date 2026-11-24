@@ -21,7 +21,8 @@ THE CLIENT (`client_of`): the TCP peer — or, ONLY WHEN THAT PEER IS LOOPBACK (
 X-Forwarded-For: the address the outermost trusted proxy saw (Caddy sets it, ≥ 2.5 replacing what the client sent,
 older versions appending to it — the last entry is Caddy's either way). A header alone is never believed. Through two
 hops (Caddy → dashboard → this service) the dashboard passes Caddy's view on (`scripts/machine/dashboard_server.py`,
-`_client`): every user one loopback address would lock everyone out at the first flood. An IPv6 client is its /64 — a
+`_client`): every user one loopback address would lock everyone out at the first flood. A request with no
+X-Forwarded-For from a loopback peer is this machine's own (`from_machine`): the tunnel, a check — never Caddy's. An IPv6 client is its /64 — a
 subscriber's prefix, whose 2^64 addresses would otherwise be as many clients.
 
 MEMORY BOUNDED: each table holds at most CLIENTS clients (the least recently seen forgotten first — forgetting a client
@@ -75,6 +76,14 @@ def forwarded(peer, headers):
         return ip
     hops = ",".join(headers.get_all(FORWARDED) or ()).split(",")
     return _address(hops[-1]) or ip
+
+
+def from_machine(peer, headers) -> bool:
+    """A REQUEST FROM THIS MACHINE ITSELF — the SSH tunnel, a check run on it: a loopback peer and no X-Forwarded-For at
+    all. Caddy always sets one, and the dashboard passes it on (`_client`): a public request is never this machine's.
+    What only the operator may ask is judged by it (the asset page's `profile=1`, `app/web_decide.py`)."""
+    ip = _address(peer)
+    return ip is not None and ip.is_loopback and not headers.get_all(FORWARDED)
 
 
 def client_of(peer, headers) -> str:

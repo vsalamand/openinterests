@@ -90,16 +90,21 @@ def _ip(text):
     return ip.ipv4_mapped if getattr(ip, "ipv4_mapped", None) else ip
 
 
-def _client(handler) -> str:
+def _client(handler) -> "str | None":
     """THE CLIENT'S ADDRESS, as `openinterests.account.limits.forwarded` names it (this server imports nothing of ours;
     compared by tests/test_account_signin_limits.py): the peer's — or, ONLY WHEN THE PEER IS LOOPBACK (Caddy, on this
     machine), the last X-Forwarded-For entry, the address Caddy saw. A header alone is never believed. Without it,
-    the desk would see this server's loopback address for every user: one client, everyone refused at the first flood."""
+    the desk would see this server's loopback address for every user: one client, everyone refused at the first flood.
+    NONE — nothing passed on — for a request of this machine itself (a loopback peer, no X-Forwarded-For: the SSH
+    tunnel, a check): the desk then sees the same (`limits.from_machine`), whom the profiler answers."""
     peer = _ip(handler.client_address[0])
     if peer is None:
         return str(handler.client_address[0])
     if peer.is_loopback:
-        peer = _ip(",".join(handler.headers.get_all(CLIENT) or ()).split(",")[-1]) or peer
+        sent = handler.headers.get_all(CLIENT)
+        if not sent:
+            return None
+        peer = _ip(",".join(sent).split(",")[-1]) or peer
     return str(peer)
 
 
@@ -246,7 +251,8 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=120 if port == self.strategies_port else 20)
             c.request(method, self.path, body=body,
-                      headers={**self._relayed(FORWARDED), MODE_HEADER: _mode(), CLIENT: _client(self)})
+                      headers={**self._relayed(FORWARDED), MODE_HEADER: _mode(),
+                               **({CLIENT: client} if (client := _client(self)) else {})})
             r = c.getresponse()
             data, status = r.read(), r.status
             headers = [(k, r.getheader(k)) for k in RETURNED if r.getheader(k)]
