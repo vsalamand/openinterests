@@ -411,6 +411,8 @@ class Collector:
                 + len(self.left_out), "ceiling": self.limit, "follow": self.followed, "left_out": self.left_out,
                 "suspects": sorted(self.suspects),
                 "connects": self.connects, "drops": self.drops,
+                #: ITS LAST MESSAGE OR PONG RECEIVED: a reader needs it recent as well (Codex's review of 331734a4)
+                "message_at": int(self.last_message * 1000),
                 #: EACH MARKET'S CURRENT SUBSCRIPTION GENERATION: the hours served must be of it
                 "generations": dict(self.tails.initialised)}
 

@@ -57,10 +57,11 @@ HELD_HOURS = 120
 LAST_WITHIN_MS = 5 * 60_000
 #: SERVED ONLY ON THE CONNECTION THAT CLOSED IT, STILL ALIVE (Codex's review of b568098f: a correction published during
 #: an outage never reaches the collector, the next hour's message proves the close, not that nothing changed since):
-#: every hour of a served tail closed on the collector's current session, its status written less than this ago and
-#: alive. A disconnection or a restart — a new session — sends every hour held before it to REST, for good; the kept
-#: series' overlap, read by REST then, repairs what it must
-LIVE_WITHIN_MS = 60_000
+#: every hour of a served tail closed on the collector's current session, its status written AND its last message
+#: received less than this ago (the framing's detection bound; Codex's review of 331734a4: a collector hung, its
+#: process still there, was taken for alive for a minute), and alive. A disconnection or a restart — a new session —
+#: sends every hour held before it to REST, for good; the kept series' overlap, read by REST then, repairs what it must
+LIVE_WITHIN_MS = 15_000
 KEEP_DAYS = 14
 #: THE SWITCHES, one an interval, off: « on » serves that interval's tails held whole instead of REST's
 SERVE_ENV = {iv: f"OI_MARKETS_WS_{iv.upper()}_SERVE" for iv in HOURS_OF}
@@ -303,7 +304,8 @@ def live_session(folder: Path, now_ms: "int | None" = None) -> "tuple | None":
     now_ms = _wall_ms() if now_ms is None else now_ms
     try:
         st = json.loads((folder / "status.json").read_text())
-        fresh = st.get("alive") is True and now_ms - int(st.get("at") or 0) <= LIVE_WITHIN_MS
+        fresh = st.get("alive") is True and now_ms - int(st.get("at") or 0) <= LIVE_WITHIN_MS \
+            and now_ms - int(st.get("message_at") or 0) <= LIVE_WITHIN_MS
         gens = st.get("generations")
         if not fresh or not isinstance(st.get("session"), str) or not isinstance(gens, dict) \
                 or not _running(st.get("pid")):
