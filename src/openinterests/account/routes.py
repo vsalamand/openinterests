@@ -70,6 +70,20 @@ def _busy(busy) -> tuple:
     return 429, {"say": str(busy)}, [("Retry-After", str(busy.seconds))]
 
 
+def _ending(tokens, body, store) -> bool:
+    """WHETHER A SIGN-OUT WILL END SOMETHING, as the store reads now (without its lock): one session presented, still
+    there, the address posted its own, and a pause of a live one or a close (`close` a yes or no)."""
+    close = body.get("close", False)
+    if len(tokens) != 1 or not isinstance(close, bool):
+        return False
+    held = store.held(tokens[0])
+    try:
+        shown = sessions.address_of(body.get("address"))
+    except ValueError:
+        return False
+    return held is not None and held.get("address") == shown and (close or not held.get("paused"))
+
+
 def _ours(headers, origin: str) -> bool:
     """A request our own page made: one `Origin`, ours; `Sec-Fetch-Site` same-origin when the browser sends it."""
     sites = headers.get_all("Sec-Fetch-Site") or []
@@ -91,17 +105,26 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore,
         return 200, {"address": who, "chainId": store.chain_of(tokens[0]) if who else None}, []
     #: EVERY SIGN-IN POST COUNTED, BEFORE ANYTHING IS READ OR WRITTEN — refused ones too (no password at the door) —
     #: EXCEPT A SIGN-OUT THAT ENDS SOMETHING: a flood from a user's address never keeps that user from pausing its live
-    #: session or closing it, paused or not (Codex adversarial review of 568ae5a4) — each once: a paused session paused
-    #: again, or a closed one, counts as any other POST
+    #: session or closing it, paused or not (Codex adversarial review of 568ae5a4). Judged before (`_ending`: the
+    #: session presented, the address posted its own, a pause of a live one or a close) and after (Codex adversarial
+    #: review of d49dab58): a sign-out that ended nothing after all — a duplicate, a refused origin — is charged then
     client = door.client_of(peer, headers)
-    held = store.held(tokens[0]) if path == SIGNOUT_PATH and len(tokens) == 1 else None
-    if not (held and (not held.get("paused") or body.get("close") is True)):
+    ending = path == SIGNOUT_PATH and _ending(tokens, body, store)
+    if not ending:
         try:
             limits.take(client)
         except door.Limited as busy:
             return _busy(busy)
+
+    def charged(answer):
+        """`answer`, or the client's refusal: what a sign-out exempted before costs when it ended nothing."""
+        try:
+            limits.take(client)
+        except door.Limited as busy:
+            return _busy(busy)
+        return answer
     if not _ours(headers, signin.uri):
-        return 403, {"say": "Refused."}, []
+        return charged((403, {"say": "Refused."}, [])) if ending else (403, {"say": "Refused."}, [])
     try:
         if path == CHALLENGE_PATH:
             #: Anyone may ask: the nonces outstanding are bounded here (`siwe.NONCE_LIMIT`, then Busy), and each client's
@@ -144,10 +167,10 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore,
         shown, close = sessions.address_of(body.get("address")), body.get("close", False)
         if len(tokens) > 1 or not isinstance(close, bool):
             raise ValueError("two session cookies")
-        owner = store.sign_out(tokens[0], shown, close=close) if tokens else None
-        if owner is not None and owner != shown:
-            return 409, {"address": owner}, []
-        return 204, None, []
+        ended = []
+        owner = store.sign_out(tokens[0], shown, close=close, ended=ended) if tokens else None
+        answer = (409, {"address": owner}, []) if owner is not None and owner != shown else (204, None, [])
+        return charged(answer) if ending and not ended else answer
     except ValueError:
         return 400, {"say": "Refused."}, []
     except siwe.Busy:

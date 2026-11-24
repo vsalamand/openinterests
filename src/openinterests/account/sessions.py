@@ -269,11 +269,13 @@ class SessionStore:
                 self._save(self._live(doc, self.clock()))
             return gone is not None
 
-    def sign_out(self, token, address, *, close: bool = False) -> "str | None":
+    def sign_out(self, token, address, *, close: bool = False, ended: "list | None" = None) -> "str | None":
         """SIGN-OUT, CONDITIONAL (plan A5 §4.1, B1), in one lock: the session of `token` is PAUSED — or ended, `close` («
         Disable trading ») — only if it is `address`'s. Its address — paused or closed, or another's live one left as it
         is —; None if `token` names no session, or a paused one of another address (whose address is never told: it
-        would be the one to resume with); StoreUnreadable when the store cannot say (never read as « no session »)."""
+        would be the one to resume with); StoreUnreadable when the store cannot say (never read as « no session »).
+        `ended`, a list given: True appended when a session was paused or closed here — a paused one paused again is
+        left as it is, unwritten."""
         address = address_of(address)
         if not isinstance(token, str) or not token:
             return None
@@ -284,12 +286,14 @@ class SessionStore:
                 return None
             if record.get("paused") and record.get("address") != address:
                 return None
-            if record.get("address") == address:
+            if record.get("address") == address and (close or not record.get("paused")):
                 if close:
                     del doc[digest(token)]
                 else:
                     record["paused"] = True
                 self._save(self._live(doc, self.clock()))
+                if ended is not None:
+                    ended.append(True)
             return record.get("address")
 
     def resume(self, token, address, *, chain_id) -> "str | None":

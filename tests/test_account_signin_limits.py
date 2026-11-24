@@ -536,7 +536,7 @@ def test_sign_outs_that_end_nothing_are_charged_even_with_a_valid_session(served
     a sign-out that ends something; any other is charged, and refused past the limit."""
     s = served()
     _, mine, _ = _sign_in(s, A, X)
-    answered, refusal = 0, None
+    refusal = None
     for n in range(FLOOD):
         status = _post(s.port, AR.SIGNOUT_PATH, body, client=X, cookie=mine)[0]
         if status == 429:
