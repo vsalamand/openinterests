@@ -594,3 +594,44 @@ def test_a_verify_presenting_several_session_cookies_is_refused_before_any_store
     got = AR.answer(AR.VERIFY_PATH, m, {"message": "x", "signature": "y"}, TableSignIn(ORIGIN), store,
                     limits=L.SignInLimits(), peer="203.0.113.5")
     assert got[0] == 400 and loads == []
+
+
+def test_overlapping_first_uses_wait_for_the_store_one_at_a_time(tmp_path):
+    """Codex adversarial review of b7aee4d8: every overlapping first use of one session waited for the store's lock — a
+    queue of exclusive reads ahead of every client's sign-out. One waits and writes the first use; the others never
+    wait (as any use: the lock tried, else the session as read)."""
+    now = [1_000_000.0]
+    path = tmp_path / "s.json"
+    token = S.SessionStore(path, clock=lambda: now[0]).open(A, chain_id=1, **L.SignInLimits().ceiling(X))
+    waits, real = [], S.SessionStore._locked
+
+    def counted(self, *, wait=True):
+        waits.append(wait)
+        return real(self, wait=wait)
+    held, release = threading.Event(), threading.Event()
+
+    def writer():
+        with S.SessionStore(path)._locked():
+            held.set()
+            release.wait(10)
+    w = threading.Thread(target=writer)
+    w.start()
+    assert held.wait(10)
+    now[0] += 5
+    got = []
+    S.SessionStore._locked = counted
+    try:
+        #: a store per request, as the service makes them (`request.store`)
+        readers = [threading.Thread(target=lambda: got.append(S.SessionStore(path, clock=lambda: now[0]).resolve(token)))
+                   for _ in range(16)]
+        for r in readers:
+            r.start()
+        time.sleep(0.3)
+        release.set()
+        for r in readers + [w]:
+            r.join(10)
+    finally:
+        S.SessionStore._locked = real
+    assert got == [A] * 16 and waits.count(True) == 1
+    now[0] += L.UNUSED_S + 1
+    assert S.SessionStore(path, clock=lambda: now[0]).resolve(token) == A          # its first use was kept
