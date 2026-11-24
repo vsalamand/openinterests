@@ -196,6 +196,10 @@ ACCOUNT_FRESH_MS = 5_000
 #: and read again in the background (`warm_job`), the page's own refresh showing the new one; older than this, the page
 #: waits for a fresh read. A press never uses it, at any age.
 DISPLAY_STALE_MS = 60_000
+#: THE VIEW AFTER A GESTURE (`display_kept`): the display's last market read served AT ANY AGE, dated when read — none
+#: made for it (Fable's decision of 2026-11-24; journey of 38d64a11: 655 ms of priming before « Closed »); the account's
+#: own figures never from it
+_KEPT_ANY_AGE: ContextVar = ContextVar("openinterests_display_kept", default=False)
 #: THE PAGES KEEP THE DISPLAY'S PRICES WARM WHILE THE TRADER BROWSES (Vincent, 2026-11-03: « c'est trop long encore
 #: 1 s »): at most one background read of Testnet's markets every WARM_MS, asked by the pages (`warm_display`) every
 #: DISPLAY_EVERY_MS — a second short of it: a page's ask timed a little early, against a read dated at its start, still
@@ -415,6 +419,16 @@ class Service:
         """A Testnet read for the page's display (`_display_entry`); a press never uses the display's cache."""
         return self._display_entry(body)[1]
 
+    @contextlib.contextmanager
+    def display_kept(self):
+        """Within: a market read for the display is the last one kept, at any age (`_KEPT_ANY_AGE`) — a body naming an
+        account, never; none kept, read as ever."""
+        token = _KEPT_ANY_AGE.set(True)
+        try:
+            yield
+        finally:
+            _KEPT_ANY_AGE.reset(token)
+
     def _display_entry(self, body) -> tuple:
         """A Testnet read for the page's display, `(at_ms, answer)`: served again for TESTNET_FRESH_MS, then — dated when
         read — up to DISPLAY_STALE_MS while one background read refreshes it (Vincent, 2026-11-17); older, read now.
@@ -425,7 +439,8 @@ class Service:
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key) if self._display else None
         fresh = ACCOUNT_FRESH_MS if isinstance(body, dict) and body.get("user") else TESTNET_FRESH_MS
-        if got is not None and now_ms - got[0] > fresh:
+        if got is not None and now_ms - got[0] > fresh and not (_KEPT_ANY_AGE.get() and not (
+                isinstance(body, dict) and body.get("user"))):
             if now_ms - got[0] > DISPLAY_STALE_MS or self.spawn is None:
                 got = None
             else:

@@ -14,8 +14,11 @@ Over Hyperliquid's double (`tests/test_orders_relay.Hyperliquid`, its nonces as 
 by step (`tests/test_orders_manage.go`)."""
 from __future__ import annotations
 
+import json
 import secrets
 from decimal import Decimal as D
+
+import pytest
 
 from openinterests.orders import relay as RL
 from tests.test_mainnet_go_relay import _none
@@ -350,3 +353,113 @@ def test_a_noop_s_ok_arriving_after_its_step_was_retried_decides_nothing(s):
     assert call(s, RL.RELAY_PATH, {"id": retry[0]["id"], "signature": sign(s, retry[0]["id"])})[1] == {
         "done": True, "say": "Closed"}
     assert s.hl_.position == 0
+
+
+# -- a noop refused because its nonce can never serve again (H4, as observed on Testnet) -------------------------------
+
+#: HYPERLIQUID'S OWN ANSWERS, VERBATIM — the journey's « H4 noop probe » on Testnet, 2026-11-24 12:45 UTC
+#: (`h4-noop-20261124T124522Z.jsonl`, D2's agent): the same nonce again, an action past its `expiresAfter`
+OBSERVED_USED = '{"status":"err","response":"Invalid nonce: duplicate nonce 1795524332631"}'
+OBSERVED_EXPIRED = '{"status":"err","response":"Action already expired"}'
+
+
+def _as_observed(text: str, nonce: int) -> dict:
+    """An observed answer, its nonce the one this noop carries (Hyperliquid names it in its words)."""
+    return json.loads(text.replace("1795524332631", str(nonce)))
+
+
+def _answering(s, answer):
+    """Hyperliquid's double, its noop on a nonce already used answered `answer(payload)` instead."""
+    plain = s.hl_.exchange
+
+    def exchange(payload):
+        got = plain(payload)
+        if payload["action"]["type"] == "noop" and got == {"status": "err", "response": "Invalid nonce: already used"}:
+            return answer(payload)
+        return got
+    s.hl_.exchange = exchange
+
+
+def test_a_stop_moved_applied_its_answer_lost_is_decided_at_once_when_its_nonce_is_said_used(s):
+    """The change applied, its answer lost: the noop refused, ITS NONCE SAID DUPLICATE in Hyperliquid's own words — the
+    change can never apply again, or later: decided now on what Hyperliquid holds (before: its expiry, ≈ 26 s)."""
+    held(s)
+    s.hl_.lose = {"batchModify"}
+    _answering(s, lambda p: _as_observed(OBSERVED_USED, p["nonce"]))
+    end, waited = _played(s, "move_stop", price="10.2")
+    assert waited == 0 and end == (200, {"done": True, "say": "Stop updated"}), (end, waited)
+    assert [v["px"] for v in resting(s, "sl")] == ["10.2"] and _kinds(s).count("noop") == 1
+
+
+def _reads_after_noop(s) -> list:
+    """Hyperliquid's double, its reads recorded — what the relay reads after the noop's answer (the effect)."""
+    plain, got = s.hl_.info, []
+
+    def info(body):
+        got.append((len(s.hl_.sent), body["type"]))
+        return plain(body)
+    s.hl_.info = info
+    return got
+
+
+def test_a_nonce_said_used_proves_only_that_the_change_cannot_land_late_the_effect_read(s):
+    """Vincent, 2026-11-24: « this action can no longer land late » is all the refusal proves — « the move succeeded »
+    is read at Hyperliquid. Its nonce said used (by a change Hyperliquid refused, nothing applied): the stop read where
+    it was, « Stop not updated » — never « Stop updated » from the refusal."""
+    held(s)
+    s.hl_.drop = {"batchModify"}                                  # nothing applied
+    plain = s.hl_.exchange
+    s.hl_.exchange = lambda payload: (s.hl_.sent.append(payload), _as_observed(OBSERVED_USED, payload["nonce"]))[1] \
+        if payload["action"]["type"] == "noop" else plain(payload)
+    reads = _reads_after_noop(s)
+    end, waited = _played(s, "move_stop", price="10.2")
+    assert waited == 0 and end == (200, {"done": True, "say": "Stop not updated"}), (end, waited)
+    assert [v["px"] for v in resting(s, "sl")] == ["10"]
+    noop_at = 1 + _kinds(s).index("noop")
+    assert any(n >= noop_at for n, _t in reads), reads            # Hyperliquid read after the noop's answer
+
+
+def test_a_noop_said_already_expired_decides_at_once_too(s):
+    held(s)
+    s.hl_.lose = {"batchModify"}
+    _answering(s, lambda p: json.loads(OBSERVED_EXPIRED))
+    end, waited = _played(s, "move_stop", price="10.2")
+    assert waited == 0 and end == (200, {"done": True, "say": "Stop updated"}), (end, waited)
+
+
+def test_a_noop_said_already_expired_on_a_change_never_arrived_says_the_stop_where_it_is(s):
+    """Expired before it arrived: nothing applied — the effect read, « Stop not updated », the stop where it was."""
+    held(s)
+    s.hl_.drop = {"batchModify"}
+    plain = s.hl_.exchange
+    s.hl_.exchange = lambda payload: json.loads(OBSERVED_EXPIRED) if payload["action"]["type"] == "noop" \
+        else plain(payload)
+    end, waited = _played(s, "move_stop", price="10.2")
+    assert waited == 0 and end == (200, {"done": True, "say": "Stop not updated"}), (end, waited)
+    assert [v["px"] for v in resting(s, "sl")] == ["10"]
+
+
+@pytest.mark.parametrize("other", (
+    lambda p: _as_observed(OBSERVED_USED, p["nonce"] + 1),                      # ANOTHER nonce named: not this one's
+    lambda p: {"status": "err", "response": f"Invalid nonce: duplicate nonce {p['nonce']} (and more)"},
+    lambda p: {"status": "err", "response": f"invalid nonce: duplicate nonce {p['nonce']}"},
+    lambda p: {"status": "err", "response": "Action already expired."},
+    lambda p: {"status": "err", "response": "Invalid nonce: duplicate nonce"},
+    lambda p: {"status": "err", "response": "noop not allowed"},
+    lambda p: {"status": "ok", "response": "Action already expired"},
+), ids=("another nonce", "more words", "other case", "a dot more", "no number", "other refusal", "not a refusal"))
+def test_any_other_answer_to_a_noop_still_decides_nothing(s, other):
+    """Not exactly the observed words for THIS nonce: the expiry waited for, as before."""
+    held(s)
+    s.hl_.lose = {"batchModify"}
+    _answering(s, other)
+    end, waited = _played(s, "move_stop", price="10.2")
+    assert waited > 20_000, (end, waited)
+
+
+def test_the_observed_words_are_the_relay_s_keys():
+    assert RL.noop_spent(json.loads(OBSERVED_USED), 1795524332631)
+    assert RL.noop_spent(json.loads(OBSERVED_EXPIRED), 1795524332631)
+    assert RL.noop_spent({"status": "ok", "response": {"type": "default"}}, 1)
+    assert not RL.noop_spent(json.loads(OBSERVED_USED), 1795524332632)
+    assert not RL.noop_spent(None, 1) and not RL.noop_spent({"status": "err"}, 1)
