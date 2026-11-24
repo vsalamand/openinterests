@@ -234,3 +234,34 @@ def test_a_spread_entry_stays_alive_while_its_first_step_is_prepared(t, monkeypa
     monkeypatch.setattr(RL.Trading, "_spread", watched)
     assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None}) and s.hl_.position > 0
     assert seen == [True]
+
+
+def test_two_requests_of_a_spread_entry_together_the_winner_keeps_its_reservation(t, monkeypatch):  # noqa: F811
+    """Codex adversarial review of 58a10478 [high]: two prepares of one spread sequence both claimed its checks' room
+    under its one id; the loser of `own.put` gave it back, the winner's next read refused (COMPLETION 0). One request of
+    an account at a time there too, the sequence read again once it holds it: the second told to wait a second, the
+    entry placed, nothing drawn past its reservation."""
+    from tests.test_orders_sequences import own, step
+    s = _scene(t, 9)
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    _full(s)
+    reservation, during = B.Budget.reservation, []
+
+    def racing(self, w, rid=None, **k):
+        got = reservation(self, w, rid, **k)
+        seq = own(s).sequence()
+        if not during and (seq or {}).get("spread") and rid == seq.get("rsv"):
+            during.append(None)
+            during[0] = step(s, "enter", gid="c" * 32)
+        return got
+    monkeypatch.setattr(B.Budget, "reservation", racing)
+    over, draw = [], cd.SharedPacer.draw
+
+    def drawn(self, rid, w, **k):
+        got = draw(self, rid, w, **k)
+        if got is not None:
+            over.append((rid, w))
+        return got
+    monkeypatch.setattr(cd.SharedPacer, "draw", drawn)
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None}) and s.hl_.position > 0
+    assert during == [(200, {"wait": 1000})] and over == []
