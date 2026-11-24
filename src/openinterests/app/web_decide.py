@@ -4287,9 +4287,15 @@ def _handler(desk: Desk):
                 #: end): the display's priming, the wait for the press lock, the view, a signed account's reads
                 from openinterests.orders.relay import Clock
                 trading = getattr(desk, "trading", None)
+                #: THE VIEW AFTER A GESTURE (`after`, `ui.LIVE_JS`'s `oiFreshView`; Fable's decision of 2026-11-24 —
+                #: journey of 38d64a11: 655 ms of priming, 728 ms of ideas before « Closed »): no server work of its own
+                #: — nothing primed, the market's last read served at any age (`display_kept`), no ideas; its account's
+                #: figures its page's reads made after the gesture, as ever
+                after = "after" in q
                 with trading.timed() if trading is not None else nullcontext(Clock()) as clock, laps() as lap:
                     start = time.perf_counter()
-                    desk.prime_display(coin)
+                    if not after:
+                        desk.prime_display(coin)
                     clock.add("prime", start)
                     start = time.perf_counter()
                     with desk.lock():
@@ -4301,13 +4307,14 @@ def _handler(desk: Desk):
                                 #: blank ticket on its side, Data on its unit
                                 "idea": (q.get("idea") or [None])[0] or None}
                         #: THE PAGE'S IDEAS, asked with its idea (Strategies › Ideas mandate §5.2)
-                        if "ideas" in q:
+                        if "ideas" in q and not after:
                             kept.update(ideas=True, listing="list" in q)
                         if (q.get("profile") or [""])[0] == "1":
                             return self._send(200, _profiled(f"asset view {coin}",
                                                              lambda: desk.shown_view(coin, reads=reads, **kept)))
                         start = time.perf_counter()
-                        with budget.yields() as yielded:
+                        kept_display = getattr(desk.service, "display_kept", None) if after else None
+                        with budget.yields() as yielded, kept_display() if kept_display else nullcontext():
                             out = desk.shown_view(coin, reads=reads, held="held" in q, **kept)
                         clock.add("view", start)
                         #: DRAWN AROUND A READ REFUSED FOR WANT OF THE PAGES' SHARE (framing 67, « États »: a cold
