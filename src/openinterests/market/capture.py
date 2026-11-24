@@ -51,6 +51,8 @@ RETENTION_DAYS = 7
 D_MINUS_3_MS = 72 * 3600 * 1000
 ADMITTED_MS = 10 * 60 * 1000
 PREFIX, SUFFIX = "asset-ctx-", ".jsonl.gz"
+#: A CAPTURE'S MARKETS AND CATEGORIES TAKEN AGAIN THIS LONG (`read`'s `known`)
+KNOWN_MS = 3_600_000
 
 
 def _value(field: str, text) -> "str | None":
@@ -150,13 +152,15 @@ def market_of(contract: str) -> str:
     return contract.split(":", 1)[0] if ":" in contract else FIRST
 
 
-def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None) -> dict:
+def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None, known=None) -> dict:
     """One capture of EVERY Hyperliquid perpetual market. A market whose
     answer is not understood is named in `unread`, the others are kept; only
     when none reads is the capture `Unavailable`. With `sizes`, each listed
     contract's size decimals come along (for a plan's size). With `pacer`,
-    each request spends its weight first."""
-    names = markets(post, pacer)
+    each request spends its weight first. `known`: a capture of less than an hour (`KNOWN_MS`) whose markets and
+    categories are taken as they are — `perpDexs` and `perpCategories` read once an hour (Fable's decision of
+    2026-11-24: 260 -> 220 a capture on Testnet, sized on 61 a minute)."""
+    names = list(known["markets"]) if known and known.get("markets") else markets(post, pacer)
     ctx, invalid, unread, size, fee, prev = {}, [], [], {}, {}, {}
     for m in names:
         if pacer is not None:
@@ -175,7 +179,8 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None) ->
         raise Unavailable(f"{SOURCE}: no market could be read")
     t_ms = int(clock() * 1000)
     out = {"t_ms": t_ms, "source": SOURCE, "ctx": ctx, "invalid": sorted(invalid),
-           "markets": names, "unread": unread, "prev_day": prev, "categories": categories(post, pacer)}
+           "markets": names, "unread": unread, "prev_day": prev,
+           "categories": dict(known["categories"]) if known and known.get("categories") else categories(post, pacer)}
     if sizes:
         out["sizes"] = size
         out["fees"] = fee

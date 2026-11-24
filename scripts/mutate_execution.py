@@ -265,6 +265,8 @@ ORDER_PATH_SUITES = [
     "tests/test_entry_queue.py",
     #: « MODIFY ORDER » IN THE ENTRIES' QUEUE, ITS WAIT NAMED (Vincent's Testnet journey of 2026-11-24)
     "tests/test_orders_manage.py", "tests/test_orders_speed.py",
+    #: THE MOMENTUM CAPTURE'S OWN SLICE OF THE BACKGROUND (Fable's decision of 2026-11-24, option D)
+    "tests/test_capture_own_slice.py",
     #: MARKETS' CANDLE TAILS SERVED FROM THE COLLECTOR, THEIR GATES AND THEIR COMPOSITION, SWITCHES ON (framing 68;
     #: Vincent 2026-11-24: « les preuves doivent couvrir le comportement activé envisagé »)
     "tests/test_markets_ws_serve.py", "tests/test_markets_ws_shadow.py",
@@ -7699,6 +7701,10 @@ def this_trade"""},
      'old': '            reserving = gesture == "enter" or changing', 'new': '            reserving = True'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/orders/relay.py', 'what': "« Modify order » short at its top-up « Busy » though the line holds it",
      'old': '                if change and total <= self.budget.minute - self.budget.reserve:', 'new': '                if False:'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "the pass never stands aside for a capture: the capture killed at its deadline, none written",
+     'old': '                if self.who in BACKGROUND and self.who != "capture" and capturing(self.folder, now):', 'new': '                if False:'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "a capture's marker never expiring: a killed capture holds the pass for ever",
+     'old': '    return math.isfinite(at) and 0 <= now - at < CAPTURE_S', 'new': '    return math.isfinite(at) and 0 <= now - at'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/orders/relay.py', 'what': "a spread entry written without its life: a concurrent prepare undoes it",
      'old': 'new = dict({k: v for k, v in seq.items() if k != "spread"}, rsv=rid, until=self._ms() + LIFE_MS,', 'new': 'new = dict({k: v for k, v in seq.items() if k not in ("spread", "until")}, rsv=rid,'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "the background in a burst again: 06:39's 35 s",
