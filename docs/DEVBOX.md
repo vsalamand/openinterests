@@ -25,6 +25,14 @@ noms d'hôte Hyperliquid y pointent vers une adresse morte.
 disque 0,005), facturé à l'heure entamée. Une session de 2 h ≈ 0,56 € TTC.
 Cible 0–5 €/mois, soit environ 7 à 8 sessions ; plafond 10 €/mois.
 
+**La campagne complète se lance sur 24 vCPU** : `OI_DEV_TYPE=COMPUTE3-X24C-48G`
+(24 vCPU dédiés, 48 Go ; 0,702 €/h HT l'instance, 0,854 €/h TTC avec IP et
+disque), le moins cher par heure-travailleur à 24 le 2026-11-24, et
+`--workers 24`. Mesuré ce jour-là sur `ad5f2dfc` : aucune mutation plus lente
+qu'à six travailleurs, 22 Go de mémoire au plus, campagne projetée à ≈ 3,8 h
+contre 13,9 h à six — le même prix, presque quatre fois plus tôt. Le type
+choisi se repasse à `cost`, qui le lit dans `OI_DEV_TYPE`.
+
 ## La session, depuis le terminal du Mac
 
 ```
@@ -72,8 +80,14 @@ Dans la session :
   un `| tee | tail` chez l'appelant ne rend que le statut du dernier
   maillon, et une campagne morte était enregistrée `succes` ;
 - **un arbre de travail neuf** par campagne (`/root/campagnes/<nom>`), un
-  `TMPDIR` propre, les `__pycache__` retirés : réutiliser la machine ne
-  vaut **jamais** réutiliser une preuve (familles d'empreintes plus bas) ;
+  `TMPDIR` propre — exporté, donc valable pour toute une commande composée —,
+  les `__pycache__` retirés : réutiliser la machine ne vaut **jamais**
+  réutiliser une preuve (familles d'empreintes plus bas) ;
+- **`campagne <nom> --oi`** lance la commande sous l'utilisateur non-root
+  `oi`, dans un clone autonome `/home/oi/campagnes/<nom>` : c'est ainsi que
+  tournent la suite et la campagne de mutations. En root, tout dossier est
+  inscriptible et `orders/mainnet_go.py` refuse la version installée : le
+  socle du chemin d'ordre était rouge sur 26 tests (`ad5f2dfc`, 2026-11-24) ;
 - **une campagne n'est admise que si elle tient** : la fenêtre restante
   couvre sa durée bornée ET la marge de nettoyage. On ne tue jamais une
   campagne pour tenir l'heure : on refuse de la démarrer trop tard ;
@@ -119,24 +133,30 @@ la livraison suivante (Vincent, 2026-09-17).
 
 ## Lancer les validations
 
-Sur la machine, dans `/root/openinterests`, sous `tmux` pour survivre à une
-coupure :
+Depuis le Mac, par `campagne <nom> --oi` — sous l'utilisateur non-root `oi`,
+jamais en root (plus haut) :
 
 La suite n'est définie qu'à un endroit exécutable : l'étape « Run the
 suite » de `.github/workflows/tests.yml`. La commande ci-dessous en reprend
-la sélection et la version de Playwright ; à tenir égales à la main, aucun
-test ne les compare.
+la sélection ; l'interprète de campagne porte les paquets de la voie
+navigateur de la CI (`tests/test_devbox_campagne.py` le vérifie), Playwright
+à la version des navigateurs que `provision.sh` installe.
 
 ```
 # la suite, comme la CI
-uv run --python 3.12 --with pytest --with playwright==1.62.0 --with pyyaml \
-  python -m pytest tests -q -rs -m "not sdk_contract"
-# la campagne de mutations — Python 3.12 sans le SDK, PYTHONPATH relatif ;
-# l'interpréteur a un chemin fixe, donc la même commande REPREND une
-# campagne interrompue
-PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py \
-  --workers 6 --out /root/MUTATION-EXECUTION.json
+$S campagne suite --oi -- 'PYTHONPATH=src /home/oi/venv-campagne/bin/python -m pytest tests -q -rs -m "not sdk_contract"'
+# la campagne de mutations — Python 3.12 sans le SDK, avec Playwright,
+# PYTHONPATH relatif ; l'interpréteur a un chemin fixe, donc la même
+# commande REPREND une campagne interrompue. Rapatrier ensuite
+# /home/oi/MUTATION-EXECUTION.json vers docs/machine/.
+caffeinate -i env OI_DEV_CAMPAGNE_MIN=240 $S campagne qualif --oi -- \
+  'PYTHONPATH=src /home/oi/venv-campagne/bin/python scripts/mutate_execution.py --workers 24 --timeout-seconds 900 --out /home/oi/MUTATION-EXECUTION.json > /home/oi/qualif.log 2>&1'
 ```
+
+Un test de rendu ignoré n'est pas neutre : une mutation que seul un rendu
+tue survit alors. Le 2026-11-24, sans Playwright dans l'interprète, la
+mutation du JavaScript du graphique (`market/chart.py`) a survécu à
+l'essai.
 
 `/tmp` y est en mémoire : sur le disque réseau, la campagne attendait ses
 écritures et tournait douze fois plus lentement.
@@ -147,15 +167,14 @@ rend le classement (tuées, erreurs, survivantes) et la durée projetée de la
 campagne complète (`projection` du rapport) ; il ne publie jamais l'officiel.
 
 ```
-PYTHONPATH=src /root/venv-campagne/bin/python scripts/mutate_execution.py \
-  --workers 6 --per-scope 6 --out /root/ESSAI.json
+$S campagne essai --oi -- 'PYTHONPATH=src /home/oi/venv-campagne/bin/python scripts/mutate_execution.py --workers 24 --per-scope 24 --timeout-seconds 900 --out /home/oi/ESSAI.json'
 ```
 
 Trois issues par mutation : **tuée** (un test échoue), **erreur** (rien
 n'échoue, des tests ne s'installent pas — une mutation qui casse un import,
 ou l'outil), **survivante**. Cinq erreurs de suite dans des fichiers
 différents arrêtent la campagne, indéterminée (une panne d'outil) ; une
-erreur n'est jamais reprise d'un journal. Les socles des six arbres tournent
+erreur n'est jamais reprise d'un journal. Les socles de tous les arbres tournent
 côte à côte. La commande `campagne` pose `ulimit -n 65536` (le 2026-11-22,
 la limite de 1 024 du système a fait tomber la suite de référence).
 
@@ -256,14 +275,14 @@ depuis git 2.50, un `commit` peut laisser un processus détaché écrire dans
 alors contre lui.
 
 **Limite observée** : le journal de reprise est lié à la destination
-(`--out`) et vit dans `~/.cache/openinterests/campagne-reprise/` **sur la
+(`--out`) et vit dans `/home/oi/.cache/openinterests/campagne-reprise/` **sur la
 machine**. Il disparaît avec elle à `down`. **Aucune reprise entre deux
 sessions de machine n'est promise** : une campagne interrompue se reprend
 dans la même session, ou se relance entière.
 
 **Deux pièges d'usage, constatés le 2026-09-18.** La sortie du harnais
 passée dans un `tee` est tamponnée : pour suivre l'avancement, lire
-`~/.cache/openinterests/campagne-reprise/*.jsonl` sur la machine. Et un
+`/home/oi/.cache/openinterests/campagne-reprise/*.jsonl` sur la machine. Et un
 `pkill -f "scripts/mutate_execution.py …"` lancé par `$S ssh` tue le shell
 distant lui-même : écrire le motif `[s]cripts/…`.
 
