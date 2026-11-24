@@ -109,3 +109,67 @@ def test_every_read_is_still_made_the_independent_ones_in_one_round_a_phase(s, n
     assert end == (200, {"done": True, "say": said}), end
     assert _kinds(bodies) == READS[name]
     assert rounds == ROUNDS[name], (rounds, took)
+
+
+# -- the view after a gesture: its page's reads in one round ------------------------------------------------------------
+
+def test_the_first_ask_of_a_view_names_every_read_its_last_view_took_but_the_read_back_s():
+    """THE VIEW AFTER A GESTURE, ITS BROWSER'S READS IN ONE ROUND (Testnet journey of 2026-11-24: 2 to 4 rounds of the
+    page's own reads, 0.45–0.69 s each, before « Closed » or « Cancelled » — each answer naming only the first read it
+    lacked). A view asked with no read given names at once every read of the account its last view made; its page makes
+    them together, then the view is drawn from them: one round, every figure read now, never one kept from before the
+    gesture."""
+    from tests.test_orders_relay import A, Hyperliquid, Clock
+    import tempfile
+    from pathlib import Path
+    tr = RL.Trading(Path(tempfile.mkdtemp()), net="testnet", signer="http://s", hl=Hyperliquid(), clock=Clock())
+    position = {"type": "clearinghouseState", "user": A}
+    orders = {"type": "frontendOpenOrders", "user": A}
+    funding = {"type": "userFunding", "user": A, "startTime": 0}
+    fills = {"type": "userFillsByTime", "user": A, "startTime": 0}
+    given = [[position, {"assetPositions": []}], [orders, []], [funding, []], [fills, []]]
+    #: ITS LAST VIEW, DRAWN FROM WHAT ITS PAGE GAVE
+    with tr.reading(A), tr.shown(A, given, once=("userFillsByTime",)) as got:
+        for b, _a in given:
+            tr._info(b)
+    assert tr.said(got, {"x": 1})["x"] == 1
+    #: A GESTURE'S SEND, ITS READ-BACK KEPT (position and orders)
+    tr._exchange({"action": {"type": "noop"}, "nonce": 1, "signature": {}, "vaultAddress": None}, A)
+    tr._kept[A] = (tr._ms(), {json.dumps(position, sort_keys=True): _done({"assetPositions": []}),
+                              json.dumps(orders, sort_keys=True): _done([])})
+    #: THE FIRST ASK AFTER IT, NOTHING GIVEN: every read named at once, the read-back's aside
+    with tr.reading(A), tr.shown(A, None, once=("userFillsByTime",)) as got:
+        try:
+            tr._info(position)
+            tr._info(funding)
+        except RL.Wanted:
+            pass
+    asked = tr.said(got, {})["reads"]
+    assert sorted(b["type"] for b in asked) == ["clearinghouseState", "frontendOpenOrders", "userFillsByTime",
+                                                "userFunding"]
+    #: GIVEN IN THAT ONE ROUND, THE VIEW IS DRAWN
+    with tr.reading(A), tr.shown(A, [[b, a] for b, a in given], once=("userFillsByTime",)) as got:
+        tr._info(position), tr._info(funding), tr._info(fills)
+    assert "reads" not in tr.said(got, {"x": 1})
+
+
+def _done(value):
+    from concurrent.futures import Future
+    f = Future()
+    f.set_result((value, 0.0))
+    return f
+
+
+def test_a_cancel_keeps_its_two_steps_its_second_removes_the_stop_no_child_of_the_limit(s):
+    """« CANCEL » IN ONE STEP ONLY IF ITS SECOND STEP REMOVED NOTHING BUT THE LIMIT'S ATTACHED CHILDREN (H1: Hyperliquid
+    cancels those with their parent) — it does not: a limit's stop is the position's own order, placed apart before the
+    limit (`sequences.entry`'s protect step), never a child of it; only its Target is attached. Cancelling the limit
+    leaves that stop resting: its removal is a second cancel, AFTER the limit is confirmed gone (the framing's rule 3:
+    never a stop removed while an entry of the sequence still rests). Two steps kept."""
+    _limit(s)
+    limit = next(o for o, v in s.hl_.resting.items() if "orig" in v)
+    stop = next(o for o, v in s.hl_.resting.items() if v.get("tpsl") == "sl")
+    assert s.hl_.resting[stop].get("parent") is None                       # the position's own stop, no child
+    assert play(s, "cancel") == (200, {"done": True, "say": "Cancelled"})
+    cancels = [[c["o"] for c in p["action"]["cancels"]] for p in s.hl_.sent if p["action"]["type"] == "cancel"]
+    assert cancels == [[limit], [stop]] and not s.hl_.resting

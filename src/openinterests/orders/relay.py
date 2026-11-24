@@ -114,6 +114,9 @@ GIVEN_MS = 60_000
 #: WHAT IS KEPT OF THEM, BOUNDED (security review of 12abc8c6, resource cap): a read kept at most this large, all of them
 #: within this many bytes — the oldest dropped first
 GIVEN_ONE_BYTES, GIVEN_BYTES = 1_000_000, 16_000_000
+#: THE READS AN ACCOUNT'S VIEWS MADE, NAMED AT ITS NEXT FIRST ASK (`said`) — those of the last five minutes: a page
+#: left longer reads as before, a round at a time
+ASKED_MS = 300_000
 #: A GESTURE'S LAST READ-BACK, THE VIEW ASKED RIGHT AFTER IT DRAWN FROM IT (the Testnet rehearsal: 0.8–1.5 s a view after
 #: each gesture) — this long at most, never across another send of the account (`reading`)
 KEPT_MS = 3_000
@@ -481,6 +484,9 @@ class Trading:
         #: an entry's value (`scripts/wallet/serve_local.py`: Vincent's GO, $20 an order), none in the product
         self.desk, self.cap_usd, self._meta = desk, cap_usd, {}
         self._preps, self._approvals, self._lock, self._kept = {}, {}, threading.Lock(), {}
+        #: EACH ACCOUNT'S VIEWS' READS OF IT, BODIES ONLY, WHEN LAST MADE (`shown`): what its next first ask names at once
+        #: (`said`) — those of ASKED_MS, MAX_SHOWN at most
+        self._asked = {}
         #: ONE APPROVAL AT A TIME, sent, read back and recorded (Codex adversarial review of 2d64fcdc: a « Renew » of
         #: another session landing inside a « Disable trading » left its new agent approved and unrecorded)
         self._approving = threading.Lock()
@@ -547,9 +553,18 @@ class Trading:
             given[json.dumps(pair[0], sort_keys=True)] = pair[1]
         outer = getattr(self._tl, "shown", None)
         self._tl.shown = got = {"account": account, "given": given, "wanted": [], "used": [], "fill": fill,
-                                "kept": kept or {}, "once": set(once), "took": set(), "filled": {}}
+                                "kept": kept or {}, "once": set(once), "took": set(), "filled": {}, "seen": set()}
         try:
             yield got
+            if not got["wanted"] and got["seen"]:
+                #: EVERY READ OF ITS ACCOUNT THIS VIEW MADE — given, kept, or the relay's read-back's; bodies only, never an
+                #: answer —, BESIDE THOSE ITS RECENT VIEWS MADE (a close's view, the ticket's again: the reads its view of
+                #: the position never made): its next first ask names them at once (`said`)
+                now = self._ms()
+                with self._lock:
+                    mine = {k: at for k, at in (self._asked.get(account) or {}).items() if now - at <= ASKED_MS}
+                    mine.update((k, now) for k in got["seen"])
+                    self._asked[account] = dict(sorted(mine.items(), key=lambda kv: -kv[1])[:MAX_SHOWN])
             if not fill:
                 #: ONLY WHAT THE VIEW TOOK OF THEM (security review of 12abc8c6): never a body the page sent unasked
                 self._keep_given(account, {k: given[k] for k in got["took"] if k in given})
@@ -605,7 +620,17 @@ class Trading:
         """A view of its browser's reads (`shown`): the reads still to make and where, else `out` and the reads it used —
         the page's next ones."""
         if got["wanted"]:
-            return {"reads": got["wanted"], "info": ENDPOINTS[self.net] + "/info"}
+            wanted = got["wanted"]
+            if not got["given"]:
+                #: ITS FIRST ASK — NOTHING GIVEN, A VIEW AFTER A GESTURE (`oiSigned.end`) —: EVERY READ OF ITS ACCOUNT ITS
+                #: LAST VIEW MADE NAMED AT ONCE (Testnet journey of 2026-11-24: 2 to 4 rounds of its page's reads,
+                #: 0.45–0.69 s each, each answer naming the first read it lacked) — the relay's read-back's too: a view
+                #: reads its position again after its orders (`reading`'s memo forgotten), and its page's read is now's
+                now = self._ms()
+                with self._lock:
+                    last = [k for k, at in (self._asked.get(got["account"]) or {}).items() if now - at <= ASKED_MS]
+                wanted = wanted + [b for b in (json.loads(k) for k in last) if b not in wanted]
+            return {"reads": wanted[:MAX_SHOWN], "info": ENDPOINTS[self.net] + "/info"}
         return {**out, "used": got["used"]}
 
     @contextlib.contextmanager
@@ -679,6 +704,7 @@ class Trading:
         if shown is not None:
             #: A VIEW'S READ OF ITS ACCOUNT: the browser's (`shown`), else named to it — never made here
             ours = [i for i in range(len(keys)) if bodies[i].get("user") == shown["account"]]
+            shown["seen"].update(keys[i] for i in ours)
             lost = [bodies[i] for i in ours if i not in had and i not in same and keys[i] not in shown["given"]
                     and keys[i] not in shown["kept"]]
             if lost and not shown["fill"]:

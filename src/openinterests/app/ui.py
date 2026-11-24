@@ -1072,13 +1072,17 @@ function one(b){var ac=window.AbortController?new AbortController():null,t=ac&&s
     if(!r.ok)throw r.status;return r.json();},function(e){if(t)clearTimeout(t);throw e;})
   .then(function(a){return [b,a];});}
 function hl(bodies){if(Date.now()<HOLD)return Promise.reject(429);return Promise.all(bodies.map(one));}
-window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0;
+//: THE VIEW AFTER A GESTURE ASKED FIRST WITH NOTHING GIVEN (`oiFreshView`, set at its end by `run`; Testnet journey of
+//: 2026-11-24: its page's reads made first, then 1 to 3 more rounds, 0.45–0.69 s each, before « Closed »): the desk names
+//: at once every read it needs but the relay's read-back (`Trading.said`) — one round of this browser's reads, all now
+window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0,fresh=window.oiFreshView===path;
+  if(fresh)window.oiFreshView=null;
   function ask(){return fetch(url,got.length?{method:"POST",cache:"no-store",body:JSON.stringify({reads:got}),
       headers:{"Content-Type":"application/json","X-OI-Decide":"1"}}:init).then(function(r){
     if(!r.ok||!/json/.test(r.headers.get("Content-Type")||""))return r;
     return r.clone().json().then(function(j){if(j&&j.used)USED[path]=j.used;if(!j||!j.reads)return r;
       if(++n>3)throw "reads";INFO=j.info;return hl(j.reads).then(function(x){got=got.concat(x);return ask();});});});}
-  return (USED[path]&&INFO?hl(USED[path]).then(function(x){got=x;}):Promise.resolve()).then(ask);};})();
+  return (USED[path]&&INFO&&!fresh?hl(USED[path]).then(function(x){got=x;}):Promise.resolve()).then(ask);};})();
 (function(){var NS=0;
 window.oiNoStop=function(){if(window.oiNoStopByView)return;var n=++NS;window.oiOwnRead("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
   .then(function(j){if(n===NS&&j&&j.coins)draw(j.coins);}).catch(function(){});};
@@ -1285,8 +1289,10 @@ function run(g,gesture,price,extra,row){var P=document.getElementById("oiprep"),
     //: ITS FAILURE IN THE PRODUCT'S WORDS (the server's `say`), never a developer's text; no usable key: « Enable trading »
     .then(function(t){return t;},function(e){return e&&e.enable?{enable:true}:{no:e&&e.say||"Not done"};}).then(function(t){
       t1=performance.now();
-      //: ITS END SAID ONCE THE VIEW READ AFTER IT IS DRAWN (`asset_page`, `oiSigned.end`) — the block it replaces gone
+      //: ITS END SAID ONCE THE VIEW READ AFTER IT IS DRAWN (`asset_page`, `oiSigned.end`) — the block it replaces gone;
+      //: that view's reads named at once (`oiOwnRead`, `oiFreshView`)
       if(!S){again();return t;}
+      window.oiFreshView="/api/asset/view";
       return S.end().then(function(){return t;});}).then(function(t){var t2=performance.now();
         if(window.console)console.info("oi-timing "+gesture+": steps "+ms(t0,t1)+" ms · view "+ms(t1,t2)+" ms · press to end "+
           ms(t0,t2)+" ms");back();
