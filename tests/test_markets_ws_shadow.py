@@ -467,18 +467,20 @@ def test_the_switch_on_answers_a_whole_tail_from_the_collector_and_rest_otherwis
                     (H0 + M, candle("BTC", H0, "2", "3", "2", "3", "4")),
                     (H0 + H + M, candle("BTC", H0 + H, "3", "3", "3", "3", "1"))])
     calls = []
+    tail = [rest(H0 - H, "1", "2", "1", "2", "3"), rest(H0, "2", "3", "2", "3", "4")]
 
     def rest_read(*a, **k):
         calls.append(a)
-        return []
+        return tail if a[:3] == ("BTC", "1h", H0 - H) else []
     read = ct.shadowed(tmp_path, rest_read, serve=True)
+    assert read("BTC", "1h", H0 - H, H0 + H + 20 * M) == tail and len(calls) == 1    # the first: sampled, equal
     got = read("BTC", "1h", H0 - H, H0 + H + 20 * M)
-    assert calls == [] and got == [rest(H0 - H, "1", "2", "1", "2", "3"), rest(H0, "2", "3", "2", "3", "4")]
+    assert len(calls) == 1 and got == tail
     #: A HISTORY, ANOTHER INTERVAL, AN HOUR NOT HELD: REST
     read("BTC", "1h", H0 - 300 * H, H0 + H + 20 * M)
     read("BTC", "4h", H0 - H, H0 + H + 20 * M)
     read("ETH", "1h", H0 - H, H0 + H + 20 * M)
-    assert len(calls) == 3
+    assert len(calls) == 4
 
 
 # -- the report ----------------------------------------------------------------------------------------------------

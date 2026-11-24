@@ -93,7 +93,11 @@ def test_a_tail_held_whole_is_served_as_rest_would_and_spends_nothing(tmp_path, 
         pacer.spend(cd.weight(max(0, (now - s) // cd.INTERVAL_MS[interval] + 1)))
         return rest(coin, interval, s, now)
     now = FOUR + 20 * M
-    got = ct.shadowed(tmp_path, spending, serve=ALL)("BTC", iv, start, now)
+    read = ct.shadowed(tmp_path, spending, serve=ALL)
+    read("BTC", iv, start, now)                                   # the pass's first of the interval: sampled by REST
+    rest.calls.clear()
+    pacer = cd.Pacer(1_000_000)
+    got = read("BTC", iv, start, now)
     assert rest.calls == [] and pacer.total == 0
     assert got == Rest()("BTC", iv, start, now) and got
     line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()[-1])

@@ -53,6 +53,11 @@ HELD_HOURS = 120
 KEEP_DAYS = 14
 #: THE SWITCHES, one an interval, off: « on » serves that interval's tails held whole instead of REST's
 SERVE_ENV = {iv: f"OI_MARKETS_WS_{iv.upper()}_SERVE" for iv in HOURS_OF}
+#: WHILE SERVED, THE LONG COMPARISON GOES ON (Vincent 2026-11-24): the first served tail of each interval in a pass,
+#: then one in so many, read by REST as well; a difference answers REST's candles and switches that interval off for
+#: good — `OFF`, written under the folder, removed by hand once the difference is understood
+SAMPLE_EVERY = 25
+OFF = "serve-off-{}.json"
 FIELDS = ("o", "h", "l", "c", "v")
 
 
@@ -236,8 +241,10 @@ class Shadow:
 
     def __init__(self, root, read, *, serve=frozenset()):
         self.store, self.read = Store(root), read
-        self.serve = frozenset(HOURS_OF) if serve is True else frozenset(serve or ())
+        asked = frozenset(HOURS_OF) if serve is True else frozenset(serve or ())
+        self.serve = frozenset(iv for iv in asked if not (self.store.folder / OFF.format(iv)).exists())
         self.held = Held(self.store.folder)
+        self.served = Counter()
 
     def __call__(self, coin, interval, start, now, **k):
         if interval not in HOURS_OF:
@@ -250,9 +257,17 @@ class Shadow:
             except Exception:                            # noqa: BLE001 — REST answers
                 log.exception("markets ws: %s %s not served", coin, interval)
             if served is not None:
-                self._keep({"at": int(now), "coin": coin, "iv": interval, "start": int(start),
-                            "w": self._weight(interval, start, now), "served": True})
-                return served
+                line = {"at": int(now), "coin": coin, "iv": interval, "start": int(start),
+                        "w": self._weight(interval, start, now), "served": True}
+                self.served[interval] += 1
+                if (self.served[interval] - 1) % SAMPLE_EVERY:
+                    self._keep(line)
+                    return served
+                rows = self.read(coin, interval, start, now, **k)
+                self._keep(dict(line, served=False, sampled=True, same=rows == served))
+                if rows != served:
+                    self._off(interval, coin, start, now)
+                return rows
         rows = self.read(coin, interval, start, now, **k)
         try:
             self._compare(coin, interval, int(start), int(now), rows)
@@ -263,6 +278,17 @@ class Shadow:
     @staticmethod
     def _weight(interval, start, now) -> int:
         return cd.weight(max(0, (now - start) // cd.INTERVAL_MS[interval] + 1))
+
+    def _off(self, interval: str, coin: str, start: int, now: int) -> None:
+        """A sampled tail different from REST's: that interval served no more, until the file is removed by hand."""
+        self.serve -= {interval}
+        log.error("markets ws: %s %s served different from REST — %s serving off", coin, interval, interval)
+        try:
+            self.store.folder.mkdir(parents=True, exist_ok=True)
+            (self.store.folder / OFF.format(interval)).write_text(json.dumps(
+                {"at": int(now), "coin": coin, "start": int(start), "why": "a sampled tail differed from REST's"}))
+        except OSError:
+            log.exception("markets ws: %s serving off for this pass only (not written)", interval)
 
     def _keep(self, line: dict) -> None:
         try:
@@ -331,6 +357,10 @@ def report(root, *, days: int, now_ms: int) -> dict:
                 r["served"] += 1
                 r["served_weight"] += int(x.get("w") or 0)
                 continue
+            if x.get("sampled"):
+                r["sampled"] += 1
+                r["sample_wrong"] += 0 if x.get("same") else 1
+                continue
             if x.get("serve"):
                 r["would_serve"] += 1
                 r["would_save"] += int(x.get("w") or 0)
@@ -367,8 +397,9 @@ def report(root, *, days: int, now_ms: int) -> dict:
     total = Counter()
     for i in intervals.values():
         total.update(i["reads"])
+    off = sorted(iv for iv in HOURS_OF if (store.folder / OFF.format(iv)).exists())
     return {"days": wanted, "intervals": intervals, "reads": dict(total), "pass_weight": ledger["weight"],
-            "sessions": dict(sessions), "status": status}
+            "sessions": dict(sessions), "status": status, "off": off}
 
 
 def lines(r: dict) -> list:
@@ -385,8 +416,13 @@ def lines(r: dict) -> list:
                 + f"; reads {rd.get('reads', 0)} (weight {rd.get('weight', 0)}), the whole tail held for "
                   f"{rd.get('would_serve', 0)} (weight {rd.get('would_save', 0)}), served different from REST: "
                   f"{rd.get('wrong', 0)}"
-                + (f"; SERVED {rd['served']} (weight {rd['served_weight']})" if rd.get("served") else ""))
+                + (f"; SERVED {rd['served']} (weight {rd['served_weight']})" if rd.get("served") else "")
+                + (f"; sampled by REST {rd['sampled']}, different {rd.get('sample_wrong', 0)}" if rd.get("sampled")
+                   else ""))
         out.append(line)
+    if r.get("off"):
+        out.append(f"  SERVING OFF: {', '.join(r['off'])} (a sampled tail differed; `{OFF.format('<iv>')}` under "
+                   f"{FOLDER}/, removed by hand once understood)")
     rd = r["reads"]
     saved = rd.get("would_save", 0) + rd.get("served_weight", 0)
     out.append(f"  weight saved or that would have been: {saved}"
