@@ -88,6 +88,11 @@ def _spend_ok(s, now: float) -> bool:
             and (len(s) < 4 or isinstance(s[3], str)) and (len(s) < 5 or _number(s[4]) and abs(s[4]) <= SPEND_CAP))
 
 
+class FrozenClock(RuntimeError):
+    """A READER'S WAIT THAT CAN NEVER END: its clock did not move across three sleeps (`SharedPacer.spend`) — a test's
+    frozen clock with a real or empty sleep, never production's time. Said, never slept on for ever."""
+
+
 class Deferred(Exception):
     """A SPEND NOT MADE WITHIN ITS PACER'S BOUND (`SharedPacer.within`): nothing written — the seconds still to wait."""
 
@@ -106,10 +111,14 @@ class Unreadable(OSError):
 OVER = "over"
 
 
-def _pending(spends, but=None) -> int:
-    """WHAT A PRESS STILL WAITS FOR (`SharedPacer.reserve`, a claim not complete: its target fifth): counted against every
-    reader that yields — the pass, the pages, the entries — never against an exit."""
-    return sum(max(0, s[4] - s[1]) for s in spends if len(s) > 4 and s[3] != but)
+def _until_room(spends, now: float, room_for: int, ceiling: int) -> float:
+    """The seconds until the minute's spends leave room for `room_for` under `ceiling` (0.05 at least)."""
+    over = sum(s[1] for s in spends) + room_for - ceiling
+    for s in sorted(spends) if over > 0 else ():
+        over -= s[1]
+        if over <= 0:
+            return max(s[0] + 60 - now, 0.05)
+    return 0.05 if over <= 0 else 60.0
 
 
 class SharedPacer(Pacer):
@@ -180,11 +189,76 @@ class SharedPacer(Pacer):
             got = json.loads(raw.decode("utf-8"))
             if not isinstance(got, list) or not all(_spend_ok(s, now) for s in got):
                 raise TypeError("not a list of spends")
-            if not math.isfinite(sum(s[1] for s in got) + _pending(got)):
+            if not math.isfinite(sum(s[1] for s in got)):
                 raise ValueError("its total not a number")
         except (ValueError, TypeError) as exc:              # UnicodeDecodeError among them
             raise Unreadable(f"{self.window}: {exc}") from exc
         return [s for s in got if s[0] > now - 60]
+
+    # -- THE ENTRIES' QUEUE (framing 67, Fable's review of #1514, the retained model) ------------------------------------
+    #: A PRESS WITHOUT ROOM WRITES NO WEIGHT: it holds a TICKET — `{account: [target, first ask, last ask]}` in
+    #: `queue.json`, read and written under the window's lock only. One an account (a new gesture replaces its target and
+    #: keeps its rank). THE HEAD: the oldest ticket asked again within TICKET_LIFE_S; a ticket not asked again just
+    #: disappears — nothing to give back. While a head lives, every reader but an exit is admitted only if the minute,
+    #: its weight and the head's target stay within the entries' line (`_head_holds`); the head is admitted at once, its
+    #: whole reservation written, when the minute and its target fit (`ticket`).
+
+    def _queue(self, now: float) -> dict:
+        """The live tickets (asked again within TICKET_LIFE_S); none when the file is absent or unreadable — the line still
+        holds every reader, a press only loses its rank."""
+        try:
+            got = json.loads((self.folder / "queue.json").read_text())
+        except (OSError, ValueError):
+            return {}
+        #: EACH TICKET AS `ticket` WRITES ONE, ELSE NONE (Codex adversarial review of 0fa93b22: a ticket past the line or
+        #: asked « in the future » a permanent head, a target too large for a number an exception on every path): a
+        #: whole target within the line, its asks finite numbers, the first not after the last, the last not ahead of now
+        def ok(k, v):
+            return (isinstance(k, str) and isinstance(v, list) and len(v) == 3
+                    and type(v[0]) is int and 0 < v[0] <= ENTRIES_LINE
+                    and all(type(x) in (int, float) and math.isfinite(x) for x in v[1:])
+                    and v[1] <= v[2] <= now + 1 and now - v[2] < TICKET_LIFE_S)
+        return {k: [v[0], float(v[1]), float(v[2])] for k, v in got.items() if ok(k, v)} \
+            if isinstance(got, dict) else {}
+
+    def _save_queue(self, queue: dict) -> None:
+        tmp = self.folder / f"queue.json.{os.getpid()}.tmp"
+        tmp.write_text(json.dumps(queue))
+        os.replace(tmp, self.folder / "queue.json")
+
+    @staticmethod
+    def _head(queue: dict) -> "str | None":
+        return min(queue, key=lambda k: (queue[k][1], k)) if queue else None
+
+    def _head_holds(self, spends, w: int, now: float, but: "str | None" = None) -> "float | None":
+        """A LIVING HEAD (not `but`) HOLDS `w` BACK when the minute, `w` and its target pass the entries' line: the
+        seconds until they fit; else None."""
+        queue = self._queue(now)
+        head = self._head(queue)
+        if head is None or head == but:
+            return None
+        if sum(s[1] for s in spends) + w + queue[head][0] <= ENTRIES_LINE:
+            return None
+        return _until_room(spends, now, w + queue[head][0], ENTRIES_LINE)
+
+    def ticket(self, account: str, rid: str, w: int, ceiling: int) -> "float | None":
+        """AN ENTRY'S PRESS IN THE QUEUE: its ticket written or asked again (its rank kept, its target `w`); THE HEAD AND
+        THE MINUTE WITH `w` WITHIN `ceiling`: its whole reservation written under `rid` — None —, its ticket removed. Else
+        nothing written but the ticket, the seconds until it may fit returned."""
+        def change(spends, now):
+            queue = self._queue(now)
+            mine = queue.get(account)
+            #: ITS RANK ITS ARRIVAL — never tied with an earlier one at the same instant (then the head would turn on names)
+            queue[account] = [int(w), mine[1] if mine else max([now] + [v[1] + 1e-6 for v in queue.values()]), now]
+            head = self._head(queue)
+            if head == account and sum(s[1] for s in spends) + w <= ceiling:
+                del queue[account]
+                self._save_queue(queue)
+                spends.append([now, w, self.who, rid])
+                return None, [{"t": round(now, 3), "w": w, "who": self.who, "rsv": rid}]
+            self._save_queue(queue)
+            return _until_room(spends, now, queue[head][0], ceiling), ()
+        return self._locked(change)
 
     def _ledger_only(self, now: float, w: int) -> None:
         """A COUNT WHOSE WINDOW IS UNREADABLE: the day's ledger alone says it, the window left as it is (never rewritten
@@ -215,8 +289,11 @@ class SharedPacer(Pacer):
                 if self._held_by_another() and self.yielded < self.YIELD_S:
                     return 1.0
                 budget = self.PRIORITY_BUDGET if self.holding else self.budget
-                if spends and sum(s[1] for s in spends) + _pending(spends) + w > budget:
+                if spends and sum(s[1] for s in spends) + w > budget:
                     return max(spends[0][0] + 60 - now, 0.05)
+                held = self._head_holds(spends, w, now)
+                if held is not None:
+                    return held
                 wait = self._over_share(spends, w, now)
                 if wait is None and self.who in BACKGROUND:
                     wait = self._over_background(spends, w, now)
@@ -291,13 +368,17 @@ class SharedPacer(Pacer):
                         self.total += w
                         return None
                     return 1.0
-                over = sum(s[1] for s in spends) + w - ceiling + (0 if exits or ceiling >= 1 << 62 else _pending(spends))
+                over = sum(s[1] for s in spends) + w - ceiling
                 for at, x, *_who in spends if over > 0 else ():
                     over -= x
                     if over <= 0:
                         return max(at + 60 - now, 0.05)
                 if over > 0:
                     return 60.0
+                #: AN EXIT AND A COUNT ARE NEVER HELD BY THE QUEUE'S HEAD
+                held = None if exits or ceiling >= 1 << 62 else self._head_holds(spends, w, now)
+                if held is not None:
+                    return held
                 wait = self._over_share(spends, w, now) if shared else None
                 if wait is not None:
                     return wait
@@ -333,36 +414,27 @@ class SharedPacer(Pacer):
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
     def reserve(self, rid: str, w: int, ceiling: int, within: float = 0.0) -> "float | None":
-        """A RESERVATION (`orders.budget`, an entry's press): `w` written in the minute under its id `rid`, as any spend,
-        within `ceiling` — None once it holds all of it. NOT ALL OF IT YET: what fits now is CLAIMED, written under its id
-        (the hourly pass, under its own ceiling of 600 for the whole machine, and the pages, at the entries' line, then
-        wait — they never take back what leaves the minute meanwhile), the rest asked again — the seconds until the next
-        spend leaves returned. NEVER WITHIN `within` seconds (what leaves the minute by then too little): nothing claimed,
-        what was claimed given back — `-1.0`. Drawn from by `draw`, given back by `unreserve`; left alone, it leaves the
-        minute 60 s after its last claim, as any spend."""
+        """A RESERVATION (`orders.budget`): `w` held in the minute under its id `rid` — WHOLE OR NOTHING — within `ceiling`
+        and behind a living head of the queue (`_head_holds`): None once it holds all of it; else nothing written, the
+        seconds until it may fit, or -1.0 when not within `within` seconds. Drawn from by `draw`, given back by
+        `unreserve`; left alone, it leaves the minute 60 s after it was written."""
         def change(spends, now):
             mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
-            have, others = (mine[1] if mine else 0), [s for s in spends if s is not mine]
+            have = mine[1] if mine else 0
             if mine is not None and have >= w:
                 return None, ()
-            room = ceiling - sum(s[1] for s in spends) - _pending(spends, but=rid)
-            leaving = sorted(s[0] + 60 - now for s in others)
-            freed = room + sum(s[1] for s in others if s[0] + 60 - now <= within)
-            if have + freed < w:
-                if mine is None:
-                    return -1.0, ()
-                spends.remove(mine)
-                return -1.0, [{"t": round(mine[0], 3), "w": -have, "who": self.who, "rsv": rid}]
-            take = max(0, min(w - have, room))
-            if not take:
-                return max(leaving[0] if leaving else 0.05, 0.05), ()
-            lines = [{"t": round(mine[0], 3), "w": -have, "who": self.who, "rsv": rid}] if mine else []
-            if mine:
-                spends.remove(mine)
-            #: NOT COMPLETE: ITS TARGET KEPT BESIDE IT (`_pending`), what the pass, the pages and the entries leave it
-            spends.append([now, have + take, self.who, rid] + ([w] if have + take < w else []))
-            lines.append({"t": round(now, 3), "w": have + take, "who": self.who, "rsv": rid})
-            return (None if have + take >= w else max(next((x for x in leaving if x > 0), 0.05), 0.05)), lines
+            wait = 0.05 if sum(s[1] for s in spends) + w - have <= ceiling else \
+                _until_room(spends, now, w - have, ceiling)
+            held = self._head_holds(spends, w - have, now)
+            if sum(s[1] for s in spends) + w - have <= ceiling and held is None:
+                lines = [{"t": round(mine[0], 3), "w": -have, "who": self.who, "rsv": rid}] if mine else []
+                if mine:
+                    spends.remove(mine)
+                spends.append([now, w, self.who, rid])
+                lines.append({"t": round(now, 3), "w": w, "who": self.who, "rsv": rid})
+                return None, lines
+            wait = max(wait, held or 0.0)
+            return (wait if wait <= within else -1.0), ()
         return self._locked(change)
 
     def draw(self, rid: str, w: int, *, pool: "int | None" = None, minute: int = 1200) -> "float | None":
@@ -453,12 +525,22 @@ class SharedPacer(Pacer):
         ceiling now waits for the higher one — the signed asset page closed —, every read of these readers far under
         the lowest level at rest (a candle series 104 at most, 200 at rest)."""
         ours = [s for s in spends if len(s) > 2 and s[2] in BACKGROUND]
-        over = sum(s[1] for s in ours) + w - background_share(self.folder, now)
+        share = background_share(self.folder, now)
+        over = sum(s[1] for s in ours) + w - share
         for s in ours if over > 0 else ():
             over -= s[1]
             if over <= 0:
                 return max(s[0] + 60 - now, 0.05)
-        return 1.0 if over > 0 else None
+        if over > 0:
+            return 1.0
+        #: AND SMOOTHED — AT MOST share/60 A SECOND, ONE READ OF SLACK (framing 67, « Décision consolidée », 2026-11-24:
+        #: at 06:39 the Markets pass read 199 in 9 s, the oldest of them leaving the minute only 35 s after the press):
+        #: the background's reads as a cell rate (GCRA), its debt the time its minute's reads take at that rate
+        rate, due = share / 60.0, None
+        for s in sorted(ours):
+            due = max(due if due is not None else s[0], s[0]) + s[1] / rate
+        late = (due - now - SMOOTH_SLACK / rate) if due is not None and rate > 0 else 0.0
+        return max(late, 0.05) if late > 0 else None
 
     def admit(self, w: int) -> bool:
         """`w` WRITTEN NOW IF EVERY CHECK OF `spend` ALLOWS IT — the budget, a press waiting, its share, the background's
@@ -470,7 +552,7 @@ class SharedPacer(Pacer):
         return False
 
     def spend(self, w: int) -> None:
-        waited = 0.0
+        waited, still = 0.0, 0
         while True:
             wait = self._try(w)
             if wait is None:
@@ -482,8 +564,15 @@ class SharedPacer(Pacer):
             if self.within is not None and waited + wait > self.within:
                 raise Deferred(wait)                    # its bound reached: nothing written, the wait said
             self.yielded += wait
+            before = self.clock()
             self.sleep(wait)
             waited += wait
+            #: A CLOCK THAT DOES NOT MOVE WHILE IT SLEEPS NEVER LETS A WAIT END (CI hang of #1514, 2026-11-24: a reader
+            #: under a frozen test clock and the real sleep, told to wait for the background's rate, slept 35 min):
+            #: three sleeps without it moving, said at once — never in production, where the clock is the time slept
+            still = still + 1 if self.clock() <= before else 0
+            if still >= 3:
+                raise FrozenClock(f"{self.who}: {wait:.2f} s slept three times, its clock still at {before}")
 
     def prune(self) -> list:
         oldest = time.strftime("%Y-%m-%d", time.gmtime(self.clock() - self.LEDGER_DAYS * 86400))
@@ -555,6 +644,11 @@ def _ceiling(net: str, *, early: bool = True) -> int:
 #: reconfirmation does not fit whatever the background (150 + 152 + 509 = 811, `sized` negative): outside the
 #: addition, said by its test. A network unread: the lowest
 TESTNET_AT_REST = 200
+#: THE BACKGROUND'S SMOOTHING (`_over_background`): one read's worth ahead of its rate at most — a candle series' 26
+SMOOTH_SLACK = 26
+#: A TICKET'S LIFE AFTER ITS LAST ASK (`SharedPacer._queue`): its page asks again every WAIT_ASK_S at most
+#: (`orders.budget.Waiting`); left, it no longer holds anyone back past this — far within the minute
+TICKET_LIFE_S = 20.0
 BACKGROUND_SHARE = {"mainnet": (_ceiling("mainnet"), _ceiling("mainnet")),
                     "testnet": (TESTNET_AT_REST, _ceiling("testnet", early=False))}
 #: A SIGNED ASSET PAGE OPEN (Testnet's second level): the web service writes the instant of a signed session's request on

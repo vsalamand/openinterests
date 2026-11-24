@@ -308,7 +308,11 @@ def test_a_quote_in_progress_puts_all_its_figures_on_the_trade_card(browser, tmp
                           max_leverage=10)
     assert q is not None, why
     quotes.record(tmp_path, "x", q, quotes.SHOWN, via="test")
-    view = web_decide.Desk._quote_view(SimpleNamespace(service=SimpleNamespace(_approval_dir=tmp_path)), f,
+    #: THE SERVICE'S BOOK READER TOO, as the real service always carries it: since b4b69db3 `stops_after` reads it
+    #: outside its guard, and this double without it made the test red in the browser lane — unseen by the campaign
+    #: while its interpreter had no browser (dev box, 2026-11-24). Nothing read: « Not read », never a figure.
+    view = web_decide.Desk._quote_view(SimpleNamespace(service=SimpleNamespace(_approval_dir=tmp_path,
+                                                                               _testnet_info=lambda body: [])), f,
                                        {"intention_id": "x"}, "shown")
     state = {"panel": "confirming", "lev": view["quote"]["leverage"], **view}
     card = trade_view.decide_card(f, tg.numbers(f, price=(price, NOW)), base=D(500), price=price)

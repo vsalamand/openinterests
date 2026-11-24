@@ -131,6 +131,11 @@ def _r0(s) -> int:
     return RL.R0_EXACT if s.perp_dexes() is not None else RL.R0_DISCOVERY
 
 
+def _queue(s) -> dict:
+    """The live tickets of the entries' queue (`candles.SharedPacer._queue`)."""
+    return s.budget.pacer._queue(s.clock_())
+
+
 def _reservations(s) -> list:
     path = s.root / "reads" / "window.json"
     return [x for x in json.loads(path.read_text()) if len(x) > 3 and x[0] > s.clock_() - 60] if path.exists() else []
@@ -176,19 +181,20 @@ def test_a_press_without_room_waits_a_few_seconds_then_is_admitted(s):
     assert 1.9 <= s.clock_.t - t0 <= B.PRESS_WAIT_S + 0.1
 
 
-def test_a_press_without_room_for_longer_is_said_busy_at_once_nothing_read_nothing_kept(s):
-    """No room within PRESS_WAIT_S: « Busy », said at once with its wait — nothing of the account read, nothing begun,
-    nothing kept in the minute."""
+def test_a_press_without_room_for_longer_is_told_to_wait_nothing_read_its_claim_kept_then_placed(s):
+    """No room within PRESS_WAIT_S (framing 67, « Reprise de conception », 2026-11-24: « Busy » before): its page told to
+    wait, the seconds said — nothing of the account read, nothing begun, what it claimed kept under its gesture's id,
+    holding the others back —; asked again under the same gesture once the minute clears, placed."""
     s.perp_dexes()                                          # the builders' dexes, kept an hour (`_entry_reserve`)
     s.reads_.clear()
     others(s, orders=B.MINUTE - B.RESERVE - 100)
-    before, t0 = window(s), s.clock_.t
     status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
                                             "price": None})[:2]
-    assert status == 409 and out["say"] == "Busy — try again in 60 s" and s.clock_.t == t0
-    #: ONLY THE PAUSE'S FIRST READS, AT THE LINE (`_press_discovery`: Mainnet every dex's state; Testnet's refused there)
-    assert set(s.reads_) <= {"clearinghouseState"} and own(s).sequence() is None and _reservations(s) == []
-    assert window(s) == before + 2 * len(s.reads_)
+    assert status == 200 and 1000 <= out["wait"] <= B.WAIT_ASK_S * 1000
+    assert s.reads_ == [] and own(s).sequence() is None
+    #: NOTHING WRITTEN BUT ITS TICKET (the queue — Fable's review of #1514): its target, its rank
+    assert _reservations(s) == [] and list(_queue(s)) == [A] and _queue(s)[A][0] == _r0(s)
+    assert run(s, "enter", gid="c" * 32) == (200, {"done": True, "say": None})
 
 
 def _ledger(s) -> list:
@@ -241,11 +247,20 @@ def test_two_tabs_pressing_together_hold_one_reservation(s):
     s.desk.entry_press = racing
     first = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
                                       "price": None})[:2]
-    assert sorted([first[0], answers[0][0]]) == [200, 409], (first, answers)
-    #: THE OTHER: « One order at a time », or « Busy » — two reservations not held at once in the minute
-    assert {x[1]["say"] for x in (first, answers[0]) if x[0] == 409} <= {RL.ONE_AT_A_TIME, "Busy — try again in 60 s"}
-    (rsv,) = _reservations(s)
-    assert rsv[3] == own(s).sequence()["rsv"]
+    #: ONE BEGINS; THE OTHER « One order at a time », « Busy », or — its press waiting for its room since framing 67's
+    #: « Reprise de conception » — told to wait, nothing begun
+    assert first[0] == 200 and first[1].get("id") or answers[0][0] == 200 and answers[0][1].get("id"), (first, answers)
+    other = answers[0] if first[1].get("id") else first
+    assert other[0] == 409 and other[1]["say"] in (RL.ONE_AT_A_TIME, "Busy — try again in 60 s") \
+        or other[0] == 200 and "wait" in other[1], (first, answers)
+    held = [x for x in _reservations(s) if x[3] == own(s).sequence()["rsv"]]
+    assert len(held) == 1
+    #: THE WAITING TAB ASKING AGAIN: it continues the account's one gesture, what it claimed given back — one
+    #: reservation for the gesture
+    gid = "d" * 32 if other is answers[0] else "c" * 32
+    call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid, "price": None},
+         **({"who": "A2"} if gid == "d" * 32 else {}))
+    assert [x[3] for x in _reservations(s)] == [own(s).sequence()["rsv"]]
 
 
 def test_another_account_never_draws_from_an_account_s_reservation(s, monkeypatch):
@@ -837,7 +852,10 @@ def test_t9_a_lone_user_s_fit(s, leverage):
     s.budget.sleep, t0 = meanwhile, s.clock_.t
     status, out = run(s, "enter", gid="c" * 32)
     if s.path_ == "testnet":
-        assert status == 409 and out["say"].startswith("Busy") and own(s).sequence() is None
+        #: PAST PRESS_WAIT_S (21 s): ITS PAGE TOLD TO WAIT, WHAT IT CLAIMED KEPT, THEN PLACED — never « Busy » (framing
+        #: 67, « Reprise de conception », 2026-11-24)
+        assert (status, out) == (200, {"done": True, "say": None}) and s.clock_.t - t0 <= 60
+        assert not any(admitted)
         return
     assert (status, out) == (200, {"done": True, "say": None}) and s.clock_.t - t0 <= B.PRESS_WAIT_S
     assert not any(admitted)
@@ -867,12 +885,20 @@ def _first_entry(s, minute: bool = True) -> tuple:
         #: R0 AT ITS PRESS, THEN WHAT ITS TOP-UP ADDS to what is left of it (`Budget.top_up`: brought to hold `w`)
         held.append(max(0, w - sum(x[1] for x in _reservations(s) if x[3] == rid)))
         return reserve(self, rid, w, *a, **k)
-    cd.SharedPacer.draw, cd.SharedPacer.reserve = drawn, reserved
+    ticket = cd.SharedPacer.ticket
+
+    def queued(self, account, rid, w, ceiling):
+        #: A PRESS THROUGH THE QUEUE: its whole reservation once admitted
+        got = ticket(self, account, rid, w, ceiling)
+        if got is None:
+            held.append(w)
+        return got
+    cd.SharedPacer.draw, cd.SharedPacer.reserve, cd.SharedPacer.ticket = drawn, reserved, queued
     first = len(_ledger(s))
     try:
         status, out = run(s, "enter", gid="c" * 32)
     finally:
-        cd.SharedPacer.draw, cd.SharedPacer.reserve = draw, reserve
+        cd.SharedPacer.draw, cd.SharedPacer.reserve, cd.SharedPacer.ticket = draw, reserve, ticket
     #: WHAT THE ENTRY SPENT, AS THE LEDGER WRITES IT: its reads and sends, never its reservation's own lines
     used = sum(x["w"] for x in _ledger(s)[first:] if "rsv" not in x)
     assert raised == [] and held and held[0] == _r0(s), (raised, held)
@@ -906,16 +932,21 @@ def test_t11_the_first_entry_of_a_minute_never_exhausts_its_own_reservation(s, l
 #: path, that many dexes its fills or funding of the last hours name (each one's state and orders, 22, three times).
 #: Its minute empty, or the measured one (pages 112, capture 80). A STATED LIMIT, NOT A GUARANTEE: R0, the shares and
 #: the checks are unchanged (Vincent's to decide)
-SELF_BLOCK = {("mainnet", "empty"): 8, ("mainnet", "measured"): 5, ("testnet", "empty"): 4, ("testnet", "measured"): 1}
+#: SINCE 2026-11-24 (framing 67, « Décision consolidée »; Vincent: « sans exclusion implicite », « ni une première
+#: entrée qui se bloque elle-même »): a press waits for its room, said, the minute's others held back; one the line can
+#: never hold whole (Mainnet 8 dexes and more, Testnet 5 and more) spreads over two minutes — its press's reads in the
+#: first, its two checks in the second. MAINNET: NO LIMIT (its 11 dexes all held: the checks 640). TESTNET: from 9
+#: builders' dexes its fills name within the hour, the two checks alone pass the line (measured here): « Busy » at its press, nothing placed — the stated limit
+SELF_BLOCK = {"mainnet": 12, "testnet": 9}
 
 
 @pytest.mark.parametrize("minute", ("empty", "measured"))
-@pytest.mark.parametrize("n", (0, 1, 3, 4, 5, 7, 8, 11))
+@pytest.mark.parametrize("n", (0, 1, 3, 4, 5, 7, 8, 9, 10, 11))
 def test_t12_the_first_entry_s_builders_dexes_admitted_within_its_reservation_or_busy_at_its_press(s, minute, n):
     """Codex adversarial review of 53f47239 [medium]: Mainnet's exact path, `n` of its 11 builders' dexes holding a
     position (protected); Testnet's discovery, `n` dexes its fills name (5 traded within the hour: +110 at the press,
-    +220 at the checks). Below SELF_BLOCK: placed, never `Busy`, nothing drawn past its reservation. From it: « Busy »
-    at its press — nothing placed, nothing drawn past its reservation, its reservation given back."""
+    +220 at the checks). Below SELF_BLOCK: placed, never `Busy`, nothing drawn past its reservation, its reservation
+    given back at its end. From it (Testnet only): « Busy » at its press — nothing placed, its reservation given back."""
     names = [f"{'mx' if s.path_ == 'mainnet' else 'dx'}{d}" for d in range(n)]
     if s.path_ == "mainnet":
         _held_on(s, names)
@@ -924,7 +955,7 @@ def test_t12_the_first_entry_s_builders_dexes_admitted_within_its_reservation_or
     s.hl_.leverage = {"type": "isolated", "value": 3}
     status, out, used, held, past = _first_entry(s, minute == "measured")
     assert past == [] and _over(s) == 0 and _reservations(s) == [], (past, used, held)
-    if n < SELF_BLOCK[(s.path_, minute)]:
+    if n < SELF_BLOCK[s.path_]:
         assert (status, out) == (200, {"done": True, "say": None}) and used <= held, (status, out, used, held)
     else:
         assert status == 409 and out["say"].startswith("Busy"), (status, out, used, held)
@@ -1434,3 +1465,34 @@ def test_a_reservation_is_gone_at_its_press_s_deadline_renewed_or_not(s, gesture
     assert [r for r in _reservations(s) if r[3] == rid]                    # renewed: still held just before
     s.clock_.t = t0 + RL.LEASE_MS / 1000 + 0.01
     assert not [r for r in _reservations(s) if r[3] == rid]
+
+
+def test_one_waiting_claim_an_account_a_second_press_replaces_it(s):
+    """Automated security review of the patient press (MEDIUM): an account's tabs kept several claims queued, each holding
+    the others back. One ticket an account: a second press of it, another gesture, replaces its target, keeps its rank."""
+    s.perp_dexes()
+    others(s, orders=B.MINUTE - B.RESERVE - 100)
+    ranks = []
+    for gid in ("c" * 32, "d" * 32):
+        status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": gid,
+                                                "price": None})[:2]
+        assert status == 200 and out["wait"] <= B.WAIT_ASK_S * 1000, out
+        ranks.append(_queue(s)[A][1])
+        s.clock_.t += 1
+    #: ONE TICKET AN ACCOUNT, NOTHING WRITTEN: the second gesture replaced the first's, its rank kept
+    assert list(_queue(s)) == [A] and ranks[0] == ranks[1] and _reservations(s) == []
+
+
+def test_an_abandoned_waiting_claim_stops_holding_others_back_within_its_lapse(s):
+    """The same review: a ticket its page no longer asks for disappears — TICKET_LIFE_S after its last ask, far within
+    the minute —, nothing to give back: another account's entry finds its room."""
+    s.perp_dexes()
+    others(s, orders=B.MINUTE - B.RESERVE - 100)
+    before = B.MINUTE - B.RESERVE - sum(x[1] for x in s.budget.pacer._minute(s.clock_()))
+    status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "enter", "quote": "q1", "gid": "c" * 32,
+                                            "price": None})[:2]
+    assert status == 200 and out["wait"] and _reservations(s) == [] and list(_queue(s)) == [A]
+    s.clock_.t += cd.TICKET_LIFE_S + 1
+    assert [x for x in s.budget.pacer._minute(s.clock_()) if len(x) > 3] == [] and _queue(s) == {}
+    room = B.MINUTE - B.RESERVE - sum(x[1] for x in s.budget.pacer._minute(s.clock_()))
+    assert room == before > 0 and s.budget.pacer.reserve("other", room, B.MINUTE - B.RESERVE, 0.0) is None

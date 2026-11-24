@@ -260,6 +260,12 @@ ORDER_PATH_SUITES = [
     "tests/test_orders_entry_reservation.py",
     #: THE ENTRIES' LINE IN THREE BOUNDED COMPARTMENTS, A FIRST ENTRY THE BACKGROUND READING (framing 67, 2026-11-23)
     "tests/test_entry_budget_compartments.py", "tests/test_web_decide_under_load.py",
+    #: MAINNET: PROTECTED POSITIONS ON SEVERAL BUILDERS' MARKETS, SIZED, NEVER AN IMPLICIT EXCLUSION (Vincent, 2026-11-24)
+    "tests/test_entry_budget_hip3.py",
+    "tests/test_entry_queue.py",
+    #: MARKETS' CANDLE TAILS SERVED FROM THE COLLECTOR, THEIR GATES AND THEIR COMPOSITION, SWITCHES ON (framing 68;
+    #: Vincent 2026-11-24: « les preuves doivent couvrir le comportement activé envisagé »)
+    "tests/test_markets_ws_serve.py", "tests/test_markets_ws_shadow.py",
     #: MAINNET TRADING ONLY ON VINCENT'S GO, FOR THE CODE INSTALLED (2026-11-22)
     "tests/test_mainnet_go.py",
     "tests/test_mainnet_go_relay.py",
@@ -361,6 +367,10 @@ ORDER_PATH_SUITES = [
     #: a limit's Target in R from its limit (option b, Vincent 2026-10-30)
     "tests/test_limit_target_from_limit.py",
     "tests/test_engine_record_end_to_end.py",
+    #: WHAT THE ORDER ENGINE LETS THROUGH FROM THE REGISTER, ANOTHER ACCOUNT'S OR A SIMPLE STRATEGY STOPPED: the only
+    #: suite that kills `ideas/activations.py`'s « A6-8 undeclared » mutations — out of this scope, one survived the
+    #: 24-worker sample on the dev box (ad5f2dfc, 2026-11-24)
+    "tests/test_strategies_observations.py",
 ]
 
 
@@ -7614,7 +7624,7 @@ def this_trade"""},
      'old': '                    first = mainnet_go.started(root=release)\n',
      'new': '                    first = {"commit": "0" * 40, "origin": ""}\n'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': "an entry's press reserves nothing: its later steps refused « Busy » after its stop is placed",
-     'old': 'rid = self.budget.reservation(R0_EXACT if exact else R0_DISCOVERY) if gesture == "enter" or changing', 'new': 'rid = None and self.budget.reservation(R0_EXACT if exact else R0_DISCOVERY) if gesture == "enter" or changing'},
+     'old': 'rid = self.budget.reservation(r0, patient=patient, account=account if patient else None)', 'new': 'rid = None and self.budget.reservation(r0, patient=patient, account=account if patient else None)'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': "an entry's reservation never given back when its sequence ends",
      'old': '        if rid and not (new and new.get("rsv") == rid and self._reserving(new)):\n            self.budget.release(rid)', 'new': '        if rid and not (new and new.get("rsv") == rid and self._reserving(new)):\n            pass'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': "draws past the reservation read for free past the entries' line",
@@ -7624,9 +7634,9 @@ def this_trade"""},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': 'an account mode its browser gave is kept for its gestures',
      'old': '        if ours:\n            with self._lock:\n                self._modes[account]', 'new': '        if True:\n            with self._lock:\n                self._modes[account]'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/market/candles.py', 'what': 'a press waiting for room lets the pass and the pages take it back',
-     'old': '    return sum(max(0, s[4] - s[1]) for s in spends if len(s) > 4 and s[3] != but)', 'new': '    return 0'},
+     'old': '        if sum(s[1] for s in spends) + w + queue[head][0] <= ENTRIES_LINE:', 'new': '        if True:'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': "the rest of an entry never priced on its press's reads: no top-up (rule 2)",
-     'old': '            self.budget.top_up(rsv, self._entry_need(account, coin, desk[0]) if seq["kind"] == "entry" else\n                               self._entry_need(account, coin, 0))', 'new': '            pass'},
+     'old': '                self.budget.top_up(rsv, need)', 'new': '                pass'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/budget.py', 'what': 'a draw past its reservation waits for room, then reads (rule 1, T4)',
      'old': '            if wait is not None:\n                import logging', 'new': '            if wait is not None:\n                self.sleep(1.0)\n                wait = self.pacer.draw(rid, w, pool=COMPLETION, minute=self.minute)\n            if wait is not None:\n                import logging'},
     {'property': 'Entry-reservation', 'file': 'src/openinterests/orders/relay.py', 'what': 'the GO not asked again last, before the post (rule 5)',
@@ -7660,6 +7670,33 @@ def this_trade"""},
      'old': 'BACKGROUND_SHARE = {"mainnet": (_ceiling("mainnet"), _ceiling("mainnet")),', 'new': 'BACKGROUND_SHARE = {"mainnet": (_ceiling("mainnet", early=False), _ceiling("mainnet", early=False)),'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "the journey sized without its margin: the line closes at its edge",
      'old': 'LINE_MARGIN = 0.15', 'new': 'LINE_MARGIN = 0.0'},
+    # -- Mainnet: protected positions on several builders' markets (Vincent, 2026-11-24; tests/test_entry_budget_hip3.py) --
+    {'property': 'Entry-budget', 'file': 'src/openinterests/orders/relay.py', 'what': "an entry short at its top-up « Busy »: positions on other dexes, its checks' room never waited for",
+     'old': '                seq = dict({k: v for k, v in seq.items() if k != "rsv"}, spread=need, until=now + LIFE_MS)', 'new': '                raise'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "a ticket never lapses: a page gone holds the background and the pages back for ever",
+     'old': 'and v[1] <= v[2] <= now + 1 and now - v[2] < TICKET_LIFE_S)', 'new': 'and v[1] <= v[2] <= now + 1)'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "a ticket past the line or asked in the future taken as read: a permanent head",
+     'old': '                    and type(v[0]) is int and 0 < v[0] <= ENTRIES_LINE', 'new': '                    and True'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "a new gesture of the account loses its rank: behind every later account",
+     'old': "queue[account] = [int(w), mine[1] if mine else max([now] + [v[1] + 1e-6 for v in queue.values()]), now]", 'new': 'queue[account] = [int(w), now, now]'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/orders/relay.py', 'what': "two requests of one press together: the loser gives the winner's reservation back",
+     'old': '                if account in self._pressing:', 'new': '                if False:'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/orders/relay.py', 'what': "two requests of a spread entry together: the loser of own.put gives the winner's reservation back",
+     'old': '                return None, (200, {"wait": 1000}, [])\n            self._pressing.add(account)', 'new': '                pass\n            self._pressing.add(account)'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/orders/relay.py', 'what': "a retry paused before the press's guard: it reuses and gives back the live entry's reservation",
+     'old': '                if own.sequence() is not None or own.lone(now):', 'new': '                if False:'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "Fable's interleavings: any ticket admitted when it fits, the first waiter evicted by a later one",
+     'old': '            if head == account and sum(s[1] for s in spends) + w <= ceiling:', 'new': '            if sum(s[1] for s in spends) + w <= ceiling:'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "a waiting press's ticket admitted in part: the chunk back, written beside its target",
+     'old': '            return _until_room(spends, now, queue[head][0], ceiling), ()', 'new': '            spends.append([now, max(0, ceiling - sum(s[1] for s in spends)), self.who, rid])\n            return _until_room(spends, now, queue[head][0], ceiling), [{"t": now, "w": 0, "who": self.who}]'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "an exit held by the queue's head: a stop's read waits behind an entry",
+     'old': '                held = None if exits or ceiling >= 1 << 62 else self._head_holds(spends, w, now)', 'new': '                held = self._head_holds(spends, w, now)'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/orders/relay.py', 'what': "a spread entry written without its life: a concurrent prepare undoes it",
+     'old': 'new = dict({k: v for k, v in seq.items() if k != "spread"}, rsv=rid, until=self._ms() + LIFE_MS,', 'new': 'new = dict({k: v for k, v in seq.items() if k not in ("spread", "until")}, rsv=rid,'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "the background in a burst again: 06:39's 35 s",
+     'old': '        return max(late, 0.05) if late > 0 else None', 'new': '        return None'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/orders/relay.py', 'what': "a press never patient: the first entry of 06:39 « Busy » beside the pass and its own page",
+     'old': 'patient = gesture == "enter" and isinstance(gid, str) and bool(gid)', 'new': 'patient = False'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "the capture and the editor out of the background's ceiling: they read in no share again",
      'old': 'BACKGROUND = frozenset(("markets-facts", "capture", "strategy-editor", "follow", "strategies"))', 'new': 'BACKGROUND = frozenset(("markets-facts", "follow", "strategies"))'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/app/web_decide.py', 'what': "a visitor's page reads outside the warm prices' class: the signed sessions' room taken",
@@ -7669,6 +7706,67 @@ def this_trade"""},
     {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "a presence file unreadable read as no signed asset page open: the background at its level at rest",
      'old': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return True\n    try:\n        at = float(raw)\n    except ValueError:\n        return True',
      'new': '    except (OSError, ValueError):                       # UnicodeDecodeError among them\n        return False\n    try:\n        at = float(raw)\n    except ValueError:\n        return False'},
+    # -- framing 68: Markets' candle tails served from the collector (`tests/test_markets_ws_serve.py`, switches on) --
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_feed.py', 'what': 'a collector suspended inside its receive revived by the queued message it returns',
+     'old': '                message = self.conn.recv(1.0)\n                #: AND AGAIN ONCE THE RECEIVE RETURNS (Codex\'s review of f68e3297: suspended inside it, a queued pong\n                #: made the session alive again), before its message counts\n                if self.clock() - self.last_message > SILENT_S:\n                    raise ws.Dropped("silent")', 'new': '                message = self.conn.recv(1.0)'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_feed.py', 'what': 'a collector back from a gap in its own life revived by a queued message: its session alive again, a correction still queued',
+     'old': '                if self.clock() - self.last_message > SILENT_S:\n                    raise ws.Dropped("silent")\n                self.sync()', 'new': '                self.sync()'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'an hour not held composed as if it were not there: a gap served',
+     'old': '        if line is None:\n            return None, "unknown", corrected\n        corrected = corrected or (coin, h) in held.corrected', 'new': '        if line is None:\n            continue\n        corrected = corrected or (coin, h) in held.corrected'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'an hour corrected after its close served',
+     'old': '        if state != "c" or corrected:', 'new': '        if state != "c":'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'an hour off its close stamp served',
+     'old': '        if line[1] != h + STEP - 1:\n            return None, "stamp", corrected', 'new': '        if False:\n            return None, "stamp", corrected'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'an hour without a trade counted in a composed candle: its open the flat price before the first trade',
+     'old': '        if longer and _zero(line[6]):', 'new': '        if False:'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "an hour closed by the clock, or last updated long before its close, served: a silent feed's stale candle",
+     'old': '        proven = proven and line[7] == "next" and line[8] >= h + STEP - LAST_WITHIN_MS', 'new': '        proven = True'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'a history served: a read longer than a tail answered from the collector',
+     'old': '    if live is None or not 1 <= len(span) <= TAIL_CANDLES:', 'new': '    if live is None or not 1 <= len(span):'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'a candle not closed yet served',
+     'old': '    return range(start_ms // step * step, _last_closed(now_ms, step) + 1, step)', 'new': '    return range(start_ms // step * step, now_ms // step * step + 1, step)'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'a composed candle opened by its last hour',
+     'old': '    candle = {"t": t, "o": rows[0]["o"],', 'new': '    candle = {"t": t, "o": rows[-1]["o"],'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "a composed candle's high its last hour's",
+     'old': '"h": max(r["h"] for r in rows),', 'new': '"h": rows[-1]["h"],'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "a composed candle's low its first hour's",
+     'old': '"l": min(r["l"] for r in rows),', 'new': '"l": rows[0]["l"],'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'a composed candle closed by its first hour',
+     'old': '              "c": rows[-1]["c"], "v": sum', 'new': '              "c": rows[0]["c"], "v": sum'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "a composed candle's volume its last hour's",
+     'old': '"v": sum((r["v"] for r in rows), Decimal(0))}', 'new': '"v": rows[-1]["v"]}'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "a sampled tail different from REST's keeps its interval served",
+     'old': '                if not same:\n                    self._off(interval, coin, start, now)', 'new': '                if False:\n                    self._off(interval, coin, start, now)'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'an interval switched off by a difference served again at the next pass',
+     'old': '        self.serve = frozenset(iv for iv in asked if not (self.store.folder / OFF.format(iv)).exists())', 'new': '        self.serve = frozenset(asked)'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'an hour closed on a connection since lost served: a correction published during the outage missed',
+     'old': '        if gens.get(coin) is None or any((held.get(coin, h) or ())[9:11] != (session, gens.get(coin))', 'new': '        if False and any((held.get(coin, h) or ())[9:11] != (session, gens.get(coin))'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'an hour held before its market was subscribed again served: a correction during the gap missed',
+     'old': '(held.get(coin, h) or ())[9:11] != (session, gens.get(coin))', 'new': '(held.get(coin, h) or ())[9:10] != (session,)'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'a collector whose status is old or not alive taken for alive',
+     'old': '        fresh = st.get("alive") is True and now_ms - int(st.get("at") or 0) <= LIVE_WITHIN_MS', 'new': '        fresh = True'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'a collector hung, still writing its status, taken for alive: no message for long',
+     'old': '            and now_ms - int(st.get("message_at") or 0) <= LIVE_WITHIN_MS', 'new': '            and True'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "the collector's life judged within a minute: a stalled collector served for 60 s",
+     'old': 'LIVE_WITHIN_MS = 15_000', 'new': 'LIVE_WITHIN_MS = 60_000'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'a collector whose process is gone taken for alive: killed, its status still fresh',
+     'old': '                or not _running(st.get("pid")):', 'new': '                or False:'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_feed.py', 'what': 'a drop published at the next status only: its session alive a moment more',
+     'old': '        self.store.status(self.status())\n        self._wait(why)', 'new': '        self._wait(why)'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_feed.py', 'what': "an unsubscribed market's generation kept until its answer: its candles servable meanwhile",
+     'old': '            self.tails.initialised.pop(coin, None)\n            self.tails.open.pop(coin, None)\n            self.conn.unsubscribe_from(subscription(coin))', 'new': '            self.conn.unsubscribe_from(subscription(coin))'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "the collector's life judged on the request's cutoff: a read the pass delayed served on a status long gone",
+     'old': '                served = servable(self.held, coin, interval, start, now, live=live_session(self.store.folder))', 'new': '                served = servable(self.held, coin, interval, start, now, live=live_session(self.store.folder, now))'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "a served tail's volume compared without its bound: any gap agreed",
+     'old': '        and gap(a["v"], b["v"]) <= VOLUME_GAP for a, b in zip(mine, theirs))', 'new': '        for a, b in zip(mine, theirs))'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'no trade on both sides read as a candle missing from the stream',
+     'old': '        return (("ws_absent", [], None) if rest is not None and rest["v"] else ("both_absent", [], None))', 'new': '        return (("ws_absent", [], None) if rest is not None else ("both_absent", [], None))'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "o, h, l, c compared by value: a trailing zero's difference in the caches unseen",
+     'old': '    fields = [f for f in FIELDS if f != "v" and str(candle[f]) != str(rest[f])]', 'new': '    fields = [f for f in FIELDS if f != "v" and candle[f] != rest[f]]'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': "a sampled tail's o, h, l, c agreed by value: a trailing zero's difference served",
+     'old': '        a["t"] == b["t"] and all(str(a[f]) == str(b[f]) for f in FIELDS if f != "v")', 'new': '        a["t"] == b["t"] and all(a[f] == b[f] for f in FIELDS if f != "v")'},
+    {'property': 'Markets-tails', 'file': 'src/openinterests/market/candle_tails.py', 'what': 'a switch on for any value it is given',
+     'old': '    return frozenset(iv for iv, name in SERVE_ENV.items() if env.get(name, "") == "on")', 'new': '    return frozenset(iv for iv, name in SERVE_ENV.items() if env.get(name, ""))'},
 ]
 for _m in ORDER_PATH_MUTATIONS:
     _m["scope"] = "order_path"
@@ -8361,10 +8459,13 @@ def _suivi(faites: int, total: int, depart: float, actifs: int = 0) -> str:
     return "[" + " · ".join(morceaux) + "]"
 
 
-#: LE PLAFOND DE TRAVAILLEURS — SIX, arbitré le 2026-09-14. Huit est
-#: explicitement exclu : le débit mesuré ici plafonne bien avant le nombre
-#: de cœurs, et un plafond qui se discute à chaque lancement n'en est pas un.
-TRAVAILLEURS_MAX = 6
+#: LE PLAFOND DE TRAVAILLEURS — VINGT-QUATRE (Vincent, 2026-11-24 : « Vérifie le fonctionnement de l'outil à 24
+#: processus »). Six, arbitré le 2026-09-14, était mesuré sur le Mac, où le débit plafonnait avant le nombre de cœurs.
+#: Mesuré sur la machine éphémère à 24 vCPU dédiés (COMPUTE3-X24C-48G, ad5f2dfc) : 48 mutations, une mutation du
+#: chemin d'ordre en 515 s contre 533 s à six travailleurs, une de la machine en 48 s contre 61 s — aucune dégradation ;
+#: 22 Go de mémoire au plus sur 47, processeur inactif 47 % du temps en moyenne. Le plafond est celui d'une machine
+#: louée à l'heure, pas d'un poste de travail : un plafond qui se discute à chaque lancement n'en est pas un.
+TRAVAILLEURS_MAX = 24
 
 #: UNE PANNE D'OUTIL SE VOIT SANS ATTENDRE LA FIN (Vincent, 2026-11-22) : autant de mutants de suite, dans des fichiers
 #: différents, qui ne font tomber que des erreurs — l'outil, pas les mutations (une mutation qui casse l'import de son

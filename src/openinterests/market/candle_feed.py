@@ -166,8 +166,10 @@ class Tails:
         """The line of an hour written, or none when its numbers are not understood: that hour then unknown."""
         if not _numbers(k):
             return []
+        #: ITS SUBSCRIPTION'S GENERATION (Codex's review of e60817d7): when it was answered on this connection — a
+        #: market unsubscribed and subscribed again starts another, its hours of before never served again
         line = {"k": kind, "coin": k["s"], "t": k["t"], "T": k["T"], **{f: str(k[f]) for f in FIELDS},
-                "n": k.get("n"), "at": received, "s": self.session}
+                "n": k.get("n"), "at": received, "s": self.session, "g": self.initialised.get(k["s"])}
         if by:
             line["by"] = by
         return [line]
@@ -278,11 +280,21 @@ class Collector:
         if not self.dirty:
             return
         wanted = set(self.wanted)
+        gone = False
         for coin in [c for c in self.subscribed if c not in wanted]:
             if not self.sends.take():
-                return
+                break
+            #: ITS GENERATION ENDS AS IT IS UNSUBSCRIBED, PUBLISHED AT ONCE (Codex's review of bf4026f0): never servable
+            #: in the moment before its answer or the next status
+            self.tails.initialised.pop(coin, None)
+            self.tails.open.pop(coin, None)
             self.conn.unsubscribe_from(subscription(coin))
             del self.subscribed[coin]
+            gone = True
+        if gone:
+            self.store.status(self.status())
+        if any(c not in wanted for c in self.subscribed):
+            return
         pending = self._pending()
         #: A SUSPECT IN FLIGHT GOES ALONE: nothing else sent until it is answered, `SUSPECT_S` at most
         for coin in pending:
@@ -349,6 +361,8 @@ class Collector:
             self.conn.close()
         self.conn = None
         self.subscribed = {}
+        #: THE DROP PUBLISHED AT ONCE (Codex's review of bf4026f0): its session not alive in the status a moment more
+        self.store.status(self.status())
         self._wait(why)
         self.plan()
 
@@ -362,11 +376,20 @@ class Collector:
             self._open()
         else:
             try:
+                #: A GAP IN ITS OWN LIFE ENDS THE SESSION BEFORE ANYTHING IS RECEIVED (Codex's review of 3adc73be: a
+                #: collector suspended, its socket holding an old pong and a correction, made its session alive again
+                #: on the pong, the correction still queued): a new session, its hours of before REST's
+                if self.clock() - self.last_message > SILENT_S:
+                    raise ws.Dropped("silent")
                 self.sync()
                 if self.clock() - self.last_ping >= PING_S:
                     self.conn.ping()
                     self.last_ping = self.clock()
                 message = self.conn.recv(1.0)
+                #: AND AGAIN ONCE THE RECEIVE RETURNS (Codex's review of f68e3297: suspended inside it, a queued pong
+                #: made the session alive again), before its message counts
+                if self.clock() - self.last_message > SILENT_S:
+                    raise ws.Dropped("silent")
                 if message is not None:
                     self.last_message = self.clock()
                     if isinstance(message, dict) and message.get("channel") == "error":
@@ -396,7 +419,11 @@ class Collector:
                 "closed_last_hour": self.tails.closed(_last_closed(now)), "universe": len(self.wanted)
                 + len(self.left_out), "ceiling": self.limit, "follow": self.followed, "left_out": self.left_out,
                 "suspects": sorted(self.suspects),
-                "connects": self.connects, "drops": self.drops}
+                "connects": self.connects, "drops": self.drops,
+                #: ITS LAST MESSAGE OR PONG RECEIVED: a reader needs it recent as well (Codex's review of 331734a4)
+                "message_at": int(self.last_message * 1000),
+                #: EACH MARKET'S CURRENT SUBSCRIPTION GENERATION: the hours served must be of it
+                "generations": dict(self.tails.initialised)}
 
     def run(self, *, stop=lambda: False) -> None:
         while not stop():

@@ -172,10 +172,26 @@ script = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(script)
 
 
+def _fake_time(limit: int = 200):
+    """THE CAPTURE'S CLOCK AND SLEEP, ONE FAKE TIME (CI hang of #1514, 2026-11-24: the clock frozen at noon, the sleep
+    real — the background's smoothing told the capture to wait for its rate, the frozen clock never let it, the job hung
+    35 min): each sleep moves the clock. A GUARD THAT FAILS FAST: more than `limit` sleeps is a loop, never a wait."""
+    now, slept = [NOON_MS / 1000], []
+
+    def sleep(dt):
+        slept.append(dt)
+        assert len(slept) <= limit, f"the capture slept {len(slept)} times: a loop on a clock that does not move"
+        now[0] += dt
+    return (lambda: now[0]), sleep, slept
+
+
 def test_the_entry_point_captures_and_rolls(tmp_path, capsys):
+    clock, sleep, slept = _fake_time()
     rc = script.main({"OI_MOMENTUM_DIR": str(tmp_path)},
-                     post=first_market_only(), clock=lambda: NOON_MS / 1000)
+                     post=first_market_only(), clock=clock, sleep=sleep)
     assert rc == 0
+    #: ITS READS SMOOTHED (at most the background's ceiling a minute, `candles._over_background`): waited for, in time
+    assert sum(slept) < 60, slept
     assert (tmp_path / "asset-ctx-2026-09-29.jsonl.gz").exists()
     assert "3 perpetuals, 0 unreadable" in capsys.readouterr().out
 
