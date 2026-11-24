@@ -169,8 +169,10 @@ comptaient sur cette borne.
   adresse, au-delà une connexion neuve refusée, jamais une session existante fermée ; une session jamais utilisée
   finit après 24 h). Ce qui reste : un réseau de nombreuses adresses n'est pas borné en tout ; les sessions gardent
   une empreinte de l'adresse du client, une donnée personnelle.
-- **Le profileur** (`profile=1`) d'une page d'actif, ouvert à tous : honoré seulement pour une requête venue de la
-  machine elle-même, jamais d'une requête passée par le relais public (la garantie, dans l'app, avec le rendu ci-dessus) ;
+- **Les profileurs** (`profile=1`) d'une page d'actif, ouverts à tous : honorés seulement pour une requête venue de la
+  machine elle-même, jamais d'une requête passée par le relais public (la garantie, dans l'app : la page d'actif avec le
+  rendu ci-dessus, #1523 ; la vue d'un compte et les prix proposés, ses deux voisins encore ouverts, #1526 — une règle,
+  `account.limits.from_machine`) ;
   Caddy le refuse aussi en premier filtre (`deploy/mainnet/mainnet.caddy`), contournable par une requête mal formée
   (`…&profile=1&x=;` passe, observé avec Caddy 2.8.4 le 2026-11-24).
 - **Les lectures avant l'essai** : sans interrupteur de trading, les lectures d'un visiteur sont comptées mais non
