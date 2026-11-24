@@ -162,3 +162,43 @@ def test_a_campaign_with_errors_does_not_end_as_a_success():
     assert M.code_de_sortie(base) == 0
     assert M.code_de_sortie({**base, "issues": {"tuée": 9, "erreur": 1, "survivante": 0}}) == 1
     assert M.code_de_sortie({**base, "survivors": 1, "issues": {"tuée": 9, "erreur": 0, "survivante": 1}}) == 1
+
+
+# --- the 24-worker trial on the dev box (ad5f2dfc, 2026-11-24) -----------------------------------------------------
+
+def test_the_campaign_runs_on_twenty_four_workers_and_refuses_more(monkeypatch):
+    """Vincent, 2026-11-24: « Vérifie le fonctionnement de l'outil à 24 processus » — the cap was six, `--workers 24`
+    was refused before any tree was built. Twenty-four start the campaign; twenty-five are refused before any work."""
+    assert M.TRAVAILLEURS_MAX == 24
+
+    class Started(Exception):
+        pass
+
+    def tree(work):
+        raise Started(work)
+    monkeypatch.setattr(M, "stale_anchors", lambda *a, **k: [])
+    monkeypatch.setattr(M, "_tree", tree)
+    with pytest.raises(Started):
+        M.run(travailleurs=24)
+    with pytest.raises(SystemExit, match="plafond est 24"):
+        M.run(travailleurs=25)
+
+
+#: THE TESTS THAT KILL A MUTATION RUN IN ITS SCOPE. In the 24-worker sample two mutations survived though a test of
+#: the repository kills each: one because its killer was outside its scope's suites, the other because its killer is a
+#: render test and the campaign's interpreter had no browser (that half: `tests/test_devbox_campagne.py`).
+KILLERS = {
+    "A6-8: undeclared lets another account's strategy in service through to the trader":
+        "tests/test_strategies_observations.py",
+    "A6-8: undeclared lets a simple strategy in service through to the trader":
+        "tests/test_strategies_observations.py",
+    "a level on B is named twice in the chart": "tests/test_prepared_entry_level_words.py",
+}
+
+
+@pytest.mark.parametrize("what", sorted(KILLERS))
+def test_the_test_that_kills_a_mutation_runs_in_its_scope(what):
+    mutation = next(m for m in M.MUTATIONS if m["what"] == what)
+    suites = M.ORDER_PATH_TESTS if mutation.get("scope", "machine") == "order_path" else M.MACHINE_TESTS
+    assert KILLERS[what] in suites
+    assert KILLERS[what] in M.CARRIED

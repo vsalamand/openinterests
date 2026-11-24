@@ -361,6 +361,10 @@ ORDER_PATH_SUITES = [
     #: a limit's Target in R from its limit (option b, Vincent 2026-10-30)
     "tests/test_limit_target_from_limit.py",
     "tests/test_engine_record_end_to_end.py",
+    #: WHAT THE ORDER ENGINE LETS THROUGH FROM THE REGISTER, ANOTHER ACCOUNT'S OR A SIMPLE STRATEGY STOPPED: the only
+    #: suite that kills `ideas/activations.py`'s « A6-8 undeclared » mutations — out of this scope, one survived the
+    #: 24-worker sample on the dev box (ad5f2dfc, 2026-11-24)
+    "tests/test_strategies_observations.py",
 ]
 
 
@@ -8361,10 +8365,13 @@ def _suivi(faites: int, total: int, depart: float, actifs: int = 0) -> str:
     return "[" + " · ".join(morceaux) + "]"
 
 
-#: LE PLAFOND DE TRAVAILLEURS — SIX, arbitré le 2026-09-14. Huit est
-#: explicitement exclu : le débit mesuré ici plafonne bien avant le nombre
-#: de cœurs, et un plafond qui se discute à chaque lancement n'en est pas un.
-TRAVAILLEURS_MAX = 6
+#: LE PLAFOND DE TRAVAILLEURS — VINGT-QUATRE (Vincent, 2026-11-24 : « Vérifie le fonctionnement de l'outil à 24
+#: processus »). Six, arbitré le 2026-09-14, était mesuré sur le Mac, où le débit plafonnait avant le nombre de cœurs.
+#: Mesuré sur la machine éphémère à 24 vCPU dédiés (COMPUTE3-X24C-48G, ad5f2dfc) : 48 mutations, une mutation du
+#: chemin d'ordre en 515 s contre 533 s à six travailleurs, une de la machine en 48 s contre 61 s — aucune dégradation ;
+#: 22 Go de mémoire au plus sur 47, processeur inactif 47 % du temps en moyenne. Le plafond est celui d'une machine
+#: louée à l'heure, pas d'un poste de travail : un plafond qui se discute à chaque lancement n'en est pas un.
+TRAVAILLEURS_MAX = 24
 
 #: UNE PANNE D'OUTIL SE VOIT SANS ATTENDRE LA FIN (Vincent, 2026-11-22) : autant de mutants de suite, dans des fichiers
 #: différents, qui ne font tomber que des erreurs — l'outil, pas les mutations (une mutation qui casse l'import de son
