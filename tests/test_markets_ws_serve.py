@@ -209,7 +209,7 @@ COINS = [f"C{i:02d}" for i in range(24)]
 
 
 @pytest.mark.parametrize("at", [FOUR, FOUR // DAY * DAY], ids=["4h close", "1D close"])
-def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp_path, at):
+def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp_path, monkeypatch, at):
     cold = tmp_path / "cold"
     cold.mkdir()
     _pass(cold, at - H + 20 * M, serve=(), renew=0)                   # the series kept, the hour before
@@ -219,11 +219,16 @@ def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp
             doc = mf._load(cold, coin, iv)
             mf._save(cold, coin, iv, doc["rows"], doc["full_ms"] - 8 * DAY)
     weights = {}
-    for name, serve in (("rest", ()), ("served", ALL)):
+    #: THE CONFIGURATION QUALIFIED IS THE ONE ENABLED (Vincent 2026-11-24): the four switches set « on » in the
+    #: environment, as the unit would set them, the pass's `read` taking them as it does (`shadowed`, no `serve`)
+    for name, on in (("rest", False), ("served", True)):
+        for iv, var in ct.SERVE_ENV.items():
+            monkeypatch.setenv(var, "on") if on else monkeypatch.delenv(var, raising=False)
+        assert ct.serving() == (frozenset(ALL) if on else frozenset())
         root = tmp_path / name
         shutil.copytree(cold, root)
         held(root, COINS, at - 5 * DAY, at)
-        weights[name] = _pass(root, at + 20 * M, serve=serve, renew=mf.RENEW_PER_PASS).weight
+        weights[name] = _pass(root, at + 20 * M, serve=None, renew=mf.RENEW_PER_PASS).weight
     #: SERVED, THE PASS WRITES WHAT IT WROTE BY REST, byte for byte
     assert _tree(tmp_path / "rest") == _tree(tmp_path / "served")
     renewals = mf.RENEW_PER_PASS * (3 * cd.weight(mf.KEEP + 3) + cd.weight(mf.LONG_DAYS + 1))
