@@ -2417,7 +2417,10 @@ class Trading:
         each — Move Target's checks three rounds): a close's position alone (one read, nothing to group); a stop moved,
         its position and its stop by its id (`_confirmed`); any other exit's step, its position and its book (`_facts`)
         and, for the steps decided on the orders listed — a cancel's rest or removal, a modification —, those orders
-        (`sequences.still`). An entry's steps and « Modify order »'s change: none (their own checks, `_entry_refusal`)."""
+        (`sequences.still`). An entry's steps and « Modify order »'s change: none (their own checks, `_entry_refusal`).
+        THE READS OF THE PATH THAT PASSES: a check refused on its first read — the position changed elsewhere since the
+        press (Codex adversarial review of 8ef71478) — has spent the rest of its round all the same, at most its book (2)
+        and its orders (20) or its stop by id (2), counted as an exit's, never waited for: a rare path, one round."""
         coin = p["coin"]
         on = _on(dex_of(coin))
         if seq["kind"] == "entry" or seq.get("order") or seq.get("then") or p["step"] == S.CLOSE:
