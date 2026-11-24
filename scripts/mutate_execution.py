@@ -7006,7 +7006,7 @@ ORDER_PATH_MUTATIONS = [
         ("src/openinterests/app/web_decide.py", "session mode starts without its sign-in",
          """    if request.mode() == request.SESSION and desk.signin is None:""", """    if False:"""),
         ("scripts/machine/dashboard_server.py", "the dashboard relays neither Origin nor Sec-Fetch-Site",
-         """"X-OI-Decide", "Origin", "Sec-Fetch-Site", "X-OI-Account")""", """"X-OI-Decide", "X-OI-Account")"""),
+         """"X-OI-Decide", "Origin", "Sec-Fetch-Site", "X-OI-Account",""", """"X-OI-Decide", "X-OI-Account","""),
         ("scripts/machine/dashboard_server.py", "a header sent twice is relayed by its first value (Codex)",
          """        got = {k: self.headers.get_all(k) for k in names}""", """        got = {k: [self.headers[k]] for k in names if self.headers.get(k)}"""),
         ("scripts/machine/dashboard_server.py", "a response carries no framing headers",
