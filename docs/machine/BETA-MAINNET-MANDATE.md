@@ -134,8 +134,9 @@ close : `openinterests-reviews/70-page-presentation/` (version 4, `4ba9b54`).
 1. **La page peut être publique avant le GO d'ouverture**, `noindex` jusqu'à l'ouverture, « Open app » actif, avec le
    texte de l'ouverture (Vincent, 2026-11-24 : « supprime Trading opens soon, on assume que la beta est déjà live » ;
    « supprime le tag example » ; « ne mets pas ce genre de petite phrase explicative » ; « une raison plus réaliste ») :
-   « Beta · Real funds, on Hyperliquid », un bureau d'exemple sans étiquette ni légende, ses raisons celles du marché
-   (positionnement spot, intérêt ouvert, funding). La rendre publique n'ouvre pas le trading : l'essai privé et
+   « Beta is live » sans petite phrase grise (« supprime cette petite phrase grise. Dis juste que la beta est live » ;
+   « ne jamais utiliser ce genre de petite phrase, sauf contre-argument fort ou raison valable »), un bureau d'exemple
+   sans étiquette ni légende, ses raisons celles du marché (positionnement spot, intérêt ouvert, funding). La rendre publique n'ouvre pas le trading : l'essai privé et
    l'ouverture gardent chacun leur GO (§12), et l'absence de mot de passe n'élargit ni l'un ni l'autre. Ce que cela
    implique, dit : entre le moment où les noms pointent et le GO d'ouverture, la page annonce une bêta ouverte quand
    l'app répond encore « Trading is not open. ».
