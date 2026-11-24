@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import shutil
+import subprocess
+import sys
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -105,7 +108,8 @@ def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=(), clock
     store = ct.Store(root)
     store.hours(lines)
     #: THE COLLECTOR ALIVE ON THAT SESSION AT THE PASS'S INSTANT (`live_session`)
-    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {c: 1 for c in coins}})
+    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {c: 1 for c in coins},
+                  "pid": os.getpid()})
 
 
 # -- (a) a served tail spends nothing ---------------------------------------------------------------------------------
@@ -149,7 +153,7 @@ def test_an_hour_closed_on_a_connection_since_lost_or_a_collector_not_alive_fall
                                 {"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {"BTC": 2}})):
         root = tmp_path / f"b{n}"
         held(root, ["BTC"], FOUR - 5 * DAY, FOUR)
-        ct.Store(root).status({"generations": {"BTC": 1}, **status})
+        ct.Store(root).status({"generations": {"BTC": 1}, "pid": os.getpid(), **status})
         rest = Rest()
         assert ct.shadowed(root, rest, serve=ALL)("BTC", "1h", FOUR - 2 * H, FOUR + 20 * M) == Rest()(
             "BTC", "1h", FOUR - 2 * H, FOUR + 20 * M)
@@ -295,7 +299,7 @@ def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp
         shutil.copytree(cold, root)
         held(root, COINS, at - 5 * DAY, at)
         ct.Store(root).status({"session": "s", "alive": True, "at": at + 20 * M,
-                               "generations": {c: 1 for c in COINS}})
+                               "generations": {c: 1 for c in COINS}, "pid": os.getpid()})
         weights[name] = _pass(root, at + 20 * M, serve=None, renew=mf.RENEW_PER_PASS).weight
     #: SERVED, THE PASS WRITES WHAT IT WROTE BY REST, byte for byte (this fixture's REST is the composition itself)
     assert _tree(tmp_path / "rest") == _tree(tmp_path / "1h") == _tree(tmp_path / "all")
@@ -375,7 +379,7 @@ def test_o_h_l_c_are_compared_as_written_and_the_volume_within_its_bound(tmp_pat
             "v": "2700.60110", "n": 1, "at": t + H - 2_000, "s": "s", "g": 1, "by": "next"}
     store = ct.Store(tmp_path)
     store.hours([line, dict(line, t=t - H, T=t - 1, at=t - 2_000)])
-    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {"BTC": 1}})
+    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {"BTC": 1}, "pid": os.getpid()})
 
     def theirs(o):
         return [{"t": x, "o": D(o), "h": D("2.0"), "l": D("1.0"), "c": D("2.0"), "v": D("2700.6011")}
@@ -436,3 +440,16 @@ def test_the_replay_accepts_what_the_service_would_serve_and_nothing_more():
     assert replay.failed(out)
     assert not replay.failed(dict(out, differences=[]))
     assert replay.failed(dict(out, differences=[], unread=["ETH 1h"]))
+
+
+def test_a_collector_whose_process_is_gone_is_not_alive(tmp_path):
+    """Codex's review of bf4026f0: a collector killed leaves a status alive for up to `LIVE_WITHIN_MS` — its process,
+    on this machine, is asked too."""
+    held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR)
+    gone = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True)
+    status = json.loads((tmp_path / ct.FOLDER / "status.json").read_text())
+    assert ct.live_session(tmp_path / ct.FOLDER) is not None
+    ct.Store(tmp_path).status(dict(status, pid=int(gone.stdout)))
+    assert ct.live_session(tmp_path / ct.FOLDER) is None
+    ct.Store(tmp_path).status({k: v for k, v in status.items() if k != "pid"})
+    assert ct.live_session(tmp_path / ct.FOLDER) is None

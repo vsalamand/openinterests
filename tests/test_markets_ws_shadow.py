@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -83,7 +84,8 @@ def alive(root, now):
             y = json.loads(x)
             gens[y["coin"]] = y.get("g")
     if sessions:
-        ct.Store(root).status({"session": sessions[-1], "alive": True, "at": now, "generations": gens})
+        ct.Store(root).status({"session": sessions[-1], "alive": True, "at": now, "generations": gens,
+                               "pid": os.getpid()})
     WALL["ms"] = now
 
 
@@ -562,3 +564,28 @@ def test_the_report_command_reads_only(tmp_path, capsys):
     assert "markets ws shadow" in capsys.readouterr().out
     assert not (tmp_path / ct.FOLDER).exists()                         # nothing written
     assert mod.main(["collect"], {"OI_MOMENTUM_DIR": str(tmp_path), "HL_PRIVATE_KEY": "x"}) == 2
+
+
+def test_a_drop_or_an_unsubscription_is_published_at_once(tmp_path):
+    """Codex's review of bf4026f0: the status, written every five seconds, said the session alive a moment after its
+    drop, and an unsubscribed market's generation current — its candles servable meanwhile. Both published at once."""
+    first = Conn([ack("A"), ack("B")], acks=False)
+    c, clock, made = collector(tmp_path, ["A", "B"], conns=[first])
+    for _ in range(3):
+        c.step()
+    c.last_status = -1e18
+    c.step()
+    WALL["ms"] = int(clock.t * 1000)
+    live = ct.live_session(tmp_path / ct.FOLDER)
+    assert live is not None and set(live[1]) == {"A", "B"}
+    #: B LEAVES THE UNIVERSE: unsubscribed — its generation gone from the status before the next step's status
+    c.universe = lambda _now: ["A"]
+    c.last_plan = -1e18
+    c.last_status = clock.t                                         # no periodic status in this step
+    c.step()
+    assert set(ct.live_session(tmp_path / ct.FOLDER)[1]) == {"A"}
+    #: THE CONNECTION DROPS: not alive at once
+    first.inbox.append(ws.Dropped("closed"))
+    c.last_status = clock.t
+    c.step()
+    assert ct.live_session(tmp_path / ct.FOLDER) is None
