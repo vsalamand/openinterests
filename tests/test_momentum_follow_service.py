@@ -28,11 +28,17 @@ PID = EXAMPLE["plan_id"]
 
 
 class Clock:
+    """ONE FAKE TIME FOR THE SERVICE AND ITS READ BUDGET (CI hang of #1514, 2026-11-24: the clock still, the sleep real —
+    the follow told to wait for the background's rate slept for ever): its sleep moves it."""
+
     def __init__(self, ms):
         self.ms = ms
 
     def __call__(self):
         return self.ms / 1000
+
+    def sleep(self, seconds):
+        self.ms += seconds * 1000
 
 
 def message(coin, mark, oracle=None):
@@ -59,7 +65,7 @@ def service(tmp_path, fiche=None, rates=None, at=E):
     store = record.Store(tmp_path)
     store.save(fiche or copy.deepcopy(EXAMPLE))
     clock = Clock(at)
-    svc = fs.FollowService(tmp_path, post=Rest(rates), clock=clock)
+    svc = fs.FollowService(tmp_path, post=Rest(rates), clock=clock, sleep=clock.sleep)
     svc.reload(at)
     return svc, clock, store
 
@@ -138,7 +144,8 @@ def test_a_restart_replays_the_stream_to_the_same_state(tmp_path):
     svc, clock, store = service(tmp_path)
     t = stream(svc, clock, [3.5] * 20, start=E + S)
     svc.flush(t, force=True)
-    again = fs.FollowService(tmp_path, post=Rest(), clock=Clock(t))
+    restarted = Clock(t)
+    again = fs.FollowService(tmp_path, post=Rest(), clock=restarted, sleep=restarted.sleep)
     again.reload(t)
     assert again.tracked[PID].ref.observations == 20
     assert again.tracked[PID].ref.incomplete is None
