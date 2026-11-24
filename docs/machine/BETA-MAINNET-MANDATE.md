@@ -131,9 +131,13 @@ close : `openinterests-reviews/70-page-presentation/` (version 4, `4ba9b54`).
 | §2, ce qui n'entre pas dans la bêta | « un site vitrine et le référencement » | Une page d'accueil entre dans la bêta ; elle ne promet aucune capacité absente de l'app |
 
 **Ce que l'amendement ajoute.**
-1. **La page peut être publique avant le GO d'ouverture**, dans son état d'avant : « Beta · Trading opens soon », « Open
-   app » actif. La rendre publique n'ouvre pas le trading : l'essai privé et l'ouverture gardent chacun leur GO (§12),
-   et l'absence de mot de passe n'élargit ni l'un ni l'autre.
+1. **La page peut être publique avant le GO d'ouverture**, `noindex` jusqu'à l'ouverture, « Open app » actif, avec le
+   texte de l'ouverture (Vincent, 2026-11-24 : « supprime Trading opens soon, on assume que la beta est déjà live » ;
+   « supprime le tag example ») : « Beta · Real funds, on Hyperliquid », sans étiquette « Example » sur le bureau,
+   dont la légende dit toujours ses chiffres illustratifs. La rendre publique n'ouvre pas le trading : l'essai privé et
+   l'ouverture gardent chacun leur GO (§12), et l'absence de mot de passe n'élargit ni l'un ni l'autre. Ce que cela
+   implique, dit : entre le moment où les noms pointent et le GO d'ouverture, la page annonce une bêta ouverte quand
+   l'app répond encore « Trading is not open. ».
 2. **Le signataire garde son origine** (`sign.`) : personne n'a à refaire « Enable trading » ; la règle qui dit quelle
    page peut l'encadrer suit `OI_PUBLIC_ORIGIN` d'elle-même.
 3. **Le GO nomme l'origine finale**, `https://app.openinterests.trade` (`docs/machine/MAINNET-GO.md`).

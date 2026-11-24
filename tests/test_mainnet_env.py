@@ -199,14 +199,17 @@ def test_the_landing_is_its_two_pages_and_their_assets_each_reachable_by_its_cad
         assert "<script src" not in html and "oi.js" not in html                    # no script of the app
 
 
-def test_before_the_opening_both_pages_say_noindex_and_trading_opens_soon():
-    """The landing is public before the opening (« La page peut être publique avant le GO d'ouverture ») in its state
-    of before: noindex in each file — the one place the opening's commit lifts it — and trading said to open soon."""
+def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
+    """The landing is public before the opening (« La page peut être publique avant le GO d'ouverture »): noindex in
+    each file — the one place the opening's commit lifts it —; its text the opening's, the beta taken as live (Vincent,
+    2026-11-24: « supprime Trading opens soon, on assume que la beta est déjà live ») and no « Example » tag on the
+    desk (« supprime le tag example »); the desk's caption still says its figures are illustrative."""
     home, beta = (LANDING / "index.html").read_text(), (LANDING / "beta" / "index.html").read_text()
     for html in (home, beta):
         assert '<meta name="robots" content="noindex">' in html
         assert "Mainnet" not in html                                              # the rule of 2026-10-19
-    assert "Trading opens soon" in home and "Real funds, on Hyperliquid" not in home
+    assert "opens soon" not in home + beta and "Real funds, on Hyperliquid" in home
+    assert "<i>Example</i>" not in home and "the other figures are illustrative" in home
 
 
 # -- deploy/mainnet-env.sh, in a sandbox ----------------------------------------------------------------------------------
@@ -616,17 +619,17 @@ def _served(box):
 def _applied_with_a_new_text(box, text):
     assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
     page = box.path / "tree" / "web" / "landing" / "index.html"
-    page.write_text(page.read_text().replace("Trading opens soon", text))
+    page.write_text(page.read_text().replace("Real funds, on Hyperliquid", text))
     box.log.unlink()
 
 
 def test_the_landing_verb_puts_a_commit_s_landing_in_place_and_nothing_else(box):
     """The opening changes the landing's text and lifts its noindex without a new release: the qualified files stay."""
     assert box.run("landing", SHA2).returncode == 1                              # not applied: refused
-    _applied_with_a_new_text(box, "Real funds")
+    _applied_with_a_new_text(box, "Opening text")
     done = box.run("landing", SHA2)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "Real funds" in _served(box)
+    assert "Opening text" in _served(box)
     assert os.readlink(box.path / "srv" / "landing") == str(box.path / "srv" / "landings" / SHA2)
     assert (box.path / "srv" / "landings" / SHA).is_dir()                         # the one before, kept
     assert not [c for c in box.changes() if c.startswith(("systemctl", "caddy", "useradd"))], box.changes()
@@ -639,16 +642,16 @@ def test_the_landing_verb_puts_a_commit_s_landing_in_place_and_nothing_else(box)
 def test_an_interrupted_landing_install_leaves_the_previous_one_served(box):
     """Codex adversarial review of ce46a324: the swap must never leave Caddy's root absent. The link is replaced by one
     rename; when that step fails the previous version is still served, and the next try succeeds."""
-    _applied_with_a_new_text(box, "Real funds")
+    _applied_with_a_new_text(box, "Opening text")
     before = _served(box)
     done = box.run("landing", SHA2, FAKE_REPLACE_FAILS="1")
     assert done.returncode == 1 and "still served" in done.stderr, done.stdout + done.stderr
     assert _served(box) == before and not (box.path / "srv" / "landing.next").exists()
-    assert box.run("landing", SHA2).returncode == 0 and "Real funds" in _served(box)
+    assert box.run("landing", SHA2).returncode == 0 and "Opening text" in _served(box)
 
 
 def test_a_landing_not_served_after_its_swap_puts_the_previous_one_back(box):
-    _applied_with_a_new_text(box, "Real funds")
+    _applied_with_a_new_text(box, "Opening text")
     before = _served(box)
     done = box.run("landing", SHA2, FAKE_LANDING_DOWN="1")
     assert done.returncode == 1 and "served again" in done.stderr, done.stdout + done.stderr
@@ -660,7 +663,7 @@ def test_one_landing_install_at_a_time_and_a_killed_holder_never_blocks_the_next
     """Codex adversarial review of f9a661c8: a holder killed abruptly (SIGKILL, out of memory, a reboot) must not leave a
     lock that refuses every later install — the kernel releases it."""
     import signal, time
-    _applied_with_a_new_text(box, "Real funds")
+    _applied_with_a_new_text(box, "Opening text")
     lock = box.path / "srv" / ".landing.lock"
     holder = subprocess.Popen([sys.executable, "-c", "import fcntl, sys, time; f = open(sys.argv[1], 'a'); "
                                "fcntl.flock(f, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)", str(lock)],
@@ -676,11 +679,11 @@ def test_one_landing_install_at_a_time_and_a_killed_holder_never_blocks_the_next
     assert lock.exists()                                                          # what a crash leaves behind
     done = box.run("landing", SHA2)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "Real funds" in _served(box)
+    assert "Opening text" in _served(box)
 
 
 def test_a_folder_in_place_of_the_landing_s_link_is_refused_never_replaced(box):
-    _applied_with_a_new_text(box, "Real funds")
+    _applied_with_a_new_text(box, "Opening text")
     link = box.path / "srv" / "landing"
     link.unlink()
     link.mkdir()
