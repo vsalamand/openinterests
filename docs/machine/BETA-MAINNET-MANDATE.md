@@ -136,7 +136,7 @@ close : `openinterests-reviews/70-page-presentation/` (version 4, `4ba9b54`).
    « supprime le tag example » ; « ne mets pas ce genre de petite phrase explicative » ; « une raison plus réaliste ») :
    « Beta is live » sans petite phrase grise (« supprime cette petite phrase grise. Dis juste que la beta est live » ;
    « ne jamais utiliser ce genre de petite phrase, sauf contre-argument fort ou raison valable »), un bureau d'exemple
-   sans étiquette ni légende, ses raisons celles du marché (positionnement spot, intérêt ouvert, funding). La rendre publique n'ouvre pas le trading : l'essai privé et
+   sans étiquette ni légende, ses raisons celles de la carte d'idée (la lecture et ses mesures, puis le déclencheur). La rendre publique n'ouvre pas le trading : l'essai privé et
    l'ouverture gardent chacun leur GO (§12), et l'absence de mot de passe n'élargit ni l'un ni l'autre. Ce que cela
    implique, dit : entre le moment où les noms pointent et le GO d'ouverture, la page annonce une bêta ouverte quand
    l'app répond encore « Trading is not open. ».
@@ -192,7 +192,9 @@ comptaient sur cette borne.
 
 **Ce que l'amendement ne change pas.** Le contrat de capital, le seuil de cinq secondes des sorties, les conditions du
 §11, les deux GO, l'arrêt de Testnet à l'ouverture. Le mot « Mainnet » n'apparaît pas sur la page (règle du
-2026-10-19). Les exemples NVDA et GOLD du desk restent dits comme tels.
+2026-10-19). Le bureau d'exemple ne montre que ce que l'app montre : les trois stratégies de départ à leur unité
+(Short build-up · Breakdown en 4H, Volume spike · Breakout en Daily), la raison comme la carte d'idée la dit (la
+lecture et ses mesures, puis le déclencheur), aucun temps relatif ; sans étiquette ni légende (Vincent, 2026-11-24).
 
 ## 1 quinquies · Amendement 3.6 (2026-11-20)
 

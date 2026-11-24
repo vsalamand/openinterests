@@ -212,7 +212,11 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "opens soon" not in home + beta and '<p class="status"><b>Beta is live</b></p>' in home
     assert "<small>Explore" not in home                     # « ne jamais utiliser ce genre de petite phrase »
     assert "<i>Example</i>" not in home and "Example desk" not in home and "illustrative" not in home
-    assert "Spot selling · OI +7% · funding flat" in home and "close 16h ago" not in home
+    #: THE DESK SAYS WHAT THE APP SAYS (GPT's review of cc2cc57c): the starting strategies at their unit, the reason as
+    #: the idea card gives it (the reading's measures, then the trigger), no relative time a static page would falsify
+    assert "Short build-up · Breakdown · 4H" in home and "Spot bid · Breakout · Daily" not in home
+    assert "Price −4.2% · OI +6.8% · 24h" in home and " ago" not in home
+    assert "sized to your risk" in home and "One tap copies it to your ticket" in home
 
 
 # -- deploy/mainnet-env.sh, in a sandbox ----------------------------------------------------------------------------------
