@@ -111,14 +111,14 @@ def test_a_tail_held_whole_is_served_as_rest_would_and_spends_nothing(tmp_path, 
 
 # -- (b) anything less: REST, exactly as before ---------------------------------------------------------------------
 
-def _fallback(tmp_path, iv, start, *, serve=ALL, coin="BTC", now=FOUR + 20 * M, **holes):
+def _fallback(tmp_path, iv, start, *, serve=ALL, coin="BTC", now=FOUR + 20 * M, refused=True, **holes):
     held(tmp_path, ["BTC"], FOUR - 5 * DAY, FOUR, **holes)
     rest = Rest()
     got = ct.shadowed(tmp_path, rest, serve=serve)(coin, iv, start, now)
     assert len(rest.calls) == 1 and got == Rest()(coin, iv, start, now)
-    #: READ BY REST BECAUSE THE GATE REFUSED — not a served tail's sampled check
+    #: READ BY REST BECAUSE THE GATE REFUSED (or the switch is off) — not a served tail's sampled check
     line = json.loads((tmp_path / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()[-1])
-    assert "sampled" not in line and "served" not in line and line["serve"] is False, line
+    assert "sampled" not in line and "served" not in line and line["serve"] is not refused, line
     return got
 
 
@@ -140,8 +140,8 @@ def test_a_market_not_held_an_hour_not_closed_yet_a_history_or_the_switch_off_fa
     #: THE COLLECTOR STOPPED AN HOUR AGO: the hour closed since is not held
     _fallback(tmp_path / "b", "1h", FOUR - 2 * H, now=FOUR + H + 20 * M)
     _fallback(tmp_path / "c", "1h", FOUR - 30 * H)                                  # a history: REST's
-    _fallback(tmp_path / "d", "4h", FOUR - 8 * H, serve=("1h",))                    # its switch off
-    _fallback(tmp_path / "e", "1h", FOUR - 2 * H, serve=())
+    _fallback(tmp_path / "d", "4h", FOUR - 8 * H, serve=("1h",), refused=False)     # its switch off
+    _fallback(tmp_path / "e", "1h", FOUR - 2 * H, serve=(), refused=False)
 
 
 def test_the_switches_are_off_unless_each_is_on():

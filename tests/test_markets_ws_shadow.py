@@ -71,12 +71,13 @@ def hours_of(line):
 
 def test_an_hour_held_whole_equals_rest_and_its_tail_would_have_been_served(tmp_path):
     play(tmp_path, [(H0 - 2 * H, "open"), (H0 - 2 * H + 100, ack("BTC")),
-                    (H0 - H + 5_000, candle("BTC", H0 - H, "60000.0", "60100.0", "59900.0", "60050.0", "10.5")),
+                    (H0 - M, candle("BTC", H0 - H, "60000.0", "60100.0", "59900.0", "60050.0", "10.5")),
                     (H0 + 2_000, candle("BTC", H0, "60050.0", "60060.0", "60040.0", "60055.0", "1.0")),
-                    (H0 + 40 * M, candle("BTC", H0, "60050.0", "61436.0", "59990.0", "61414.0", "738.10648", 7177)),
+                    (H0 + H - M, candle("BTC", H0, "60050.0", "61436.0", "59990.0", "61414.0", "738.10648", 7177)),
                     (H0 + H + 1_000, candle("BTC", H0 + H, "61414.0", "61414.0", "61414.0", "61414.0", "0.1"))])
-    rows = [rest(H0 - H, "60000", "60100", "59900", "60050", "10.5"),
-            rest(H0, "60050", "61436", "59990", "61414", "738.10648")]
+    #: (Hyperliquid's REST writes its numbers as its stream does: compared as written)
+    rows = [rest(H0 - H, "60000.0", "60100.0", "59900.0", "60050.0", "10.5"),
+            rest(H0, "60050.0", "61436.0", "59990.0", "61414.0", "738.10648")]
     line = compared(tmp_path, "BTC", H0 - H, H0 + H + 20 * M, rows)
     assert hours_of(line)[H0 - H][0] == "equal" and hours_of(line)[H0] == ("equal", [], 0)
     #: THE WEIGHT THAT READ COST REST, and the collector held its whole tail, the same candles
@@ -463,8 +464,8 @@ def test_without_the_collector_the_pass_s_read_is_its_own_and_the_switch_is_off(
 
 def test_the_switch_on_answers_a_whole_tail_from_the_collector_and_rest_otherwise(tmp_path):
     play(tmp_path, [(H0 - 2 * H, "open"), (H0 - 2 * H + 1, ack("BTC")),
-                    (H0 - H + M, candle("BTC", H0 - H, "1", "2", "1", "2", "3")),
-                    (H0 + M, candle("BTC", H0, "2", "3", "2", "3", "4")),
+                    (H0 - M, candle("BTC", H0 - H, "1", "2", "1", "2", "3")),
+                    (H0 + H - M, candle("BTC", H0, "2", "3", "2", "3", "4")),
                     (H0 + H + M, candle("BTC", H0 + H, "3", "3", "3", "3", "1"))])
     calls = []
     tail = [rest(H0 - H, "1", "2", "1", "2", "3"), rest(H0, "2", "3", "2", "3", "4")]
@@ -487,8 +488,8 @@ def test_the_switch_on_answers_a_whole_tail_from_the_collector_and_rest_otherwis
 
 def test_the_report_says_the_comparison_and_the_weight_that_would_have_been_saved(tmp_path):
     play(tmp_path, [(H0 - 2 * H, "open"), (H0 - 2 * H + 1, ack("BTC")),
-                    (H0 - H + M, candle("BTC", H0 - H, "1", "2", "1", "2", "3")),
-                    (H0 + M, candle("BTC", H0, "2", "3", "2", "3", "4")),
+                    (H0 - M, candle("BTC", H0 - H, "1", "2", "1", "2", "3")),
+                    (H0 + H - M, candle("BTC", H0, "2", "3", "2", "3", "4")),
                     (H0 + H + M, candle("BTC", H0 + H, "3", "3", "3", "3", "1"))])
     now = H0 + H + 20 * M
     compared(tmp_path, "BTC", H0 - H, now, [rest(H0 - H, "1", "2", "1", "2", "3"), rest(H0, "2", "3", "2", "3", "4")])

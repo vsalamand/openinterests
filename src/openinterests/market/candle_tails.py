@@ -50,6 +50,11 @@ TAIL_CANDLES = 4
 COMPARE_CANDLES = {"1h": 48, "4h": 12, "12h": 4, "1d": 4}
 #: THE HOURS THE PASS HOLDS IN MEMORY: four Daily candles and a day (about 42 000 small tuples for 350 markets)
 HELD_HOURS = 120
+#: AN HOUR PROVEN CLOSED (Codex's review of cd4e28a1: a subscription silent while the pongs flow kept its last candle
+#: as closed by the clock): closed by the next hour's message on the same connection (`next`), its last update less
+#: than this before its close — the market's own feed seen delivering at the close. Anything less is compared, never
+#: served
+LAST_WITHIN_MS = 5 * 60_000
 KEEP_DAYS = 14
 #: THE SWITCHES, one an interval, off: « on » serves that interval's tails held whole instead of REST's
 SERVE_ENV = {iv: f"OI_MARKETS_WS_{iv.upper()}_SERVE" for iv in HOURS_OF}
@@ -149,7 +154,8 @@ class Held:
                     x = json.loads(raw)
                     key = (x["coin"], int(x["t"]))
                     kind = x["k"]
-                    line = (kind,) if kind == "none" else (kind, x["T"], *(x[f] for f in FIELDS))
+                    line = (kind,) if kind == "none" else (kind, x["T"], *(x[f] for f in FIELDS), x.get("by"),
+                                                           int(x.get("at") or 0))
                 except (ValueError, KeyError, TypeError):
                     continue
                 if kind == "late":
@@ -167,14 +173,21 @@ class Held:
 
 def _row(t: int, line: tuple) -> dict:
     """One held hour as `candles.read` returns a candle."""
-    return {"t": t, **{f: Decimal(x) for f, x in zip(FIELDS, line[2:])}}
+    return {"t": t, **{f: Decimal(x) for f, x in zip(FIELDS, line[2:7])}}
+
+
+def _text(rows: list) -> list:
+    """Candles as the caches write them (`str(Decimal)`): trailing zeros count (Codex's review of cd4e28a1)."""
+    return [{k: str(v) for k, v in r.items()} for r in rows]
 
 
 def composed(held: Held, coin: str, interval: str, t: int) -> tuple:
     """`(candle, state, corrected)` of `interval`'s candle opening at `t`, from its hours: `state` « c » every hour
-    closed with its candle, « quiet » some quiet (`none`, composed without them), « none » all quiet, « unknown » an
-    hour not held, « stamp » an hour off its close stamp; `candle` None unless « c » or « quiet »."""
-    rows, quiet, corrected = [], 0, False
+    closed with its candle and proven closed (`LAST_WITHIN_MS`), « unproven » every hour held with its candle but one
+    not proven closed, « quiet » some quiet (`none`, composed without them), « none » all quiet, « unknown » an hour
+    not held, « stamp » an hour off its close stamp; `candle` None unless « c », « unproven » or « quiet » — only
+    « c » ever served."""
+    rows, quiet, corrected, proven = [], 0, False, True
     for h in range(t, t + HOURS_OF[interval] * STEP, STEP):
         line = held.get(coin, h)
         if line is None:
@@ -185,6 +198,7 @@ def composed(held: Held, coin: str, interval: str, t: int) -> tuple:
             continue
         if line[1] != h + STEP - 1:
             return None, "stamp", corrected
+        proven = proven and line[7] == "next" and line[8] >= h + STEP - LAST_WITHIN_MS
         try:
             rows.append(_row(h, line))
         except (InvalidOperation, TypeError, ValueError):
@@ -193,7 +207,7 @@ def composed(held: Held, coin: str, interval: str, t: int) -> tuple:
         return None, "none", corrected
     candle = {"t": t, "o": rows[0]["o"], "h": max(r["h"] for r in rows), "l": min(r["l"] for r in rows),
               "c": rows[-1]["c"], "v": sum((r["v"] for r in rows), Decimal(0))}
-    return candle, ("quiet" if quiet else "c"), corrected
+    return candle, ("quiet" if quiet else "c" if proven else "unproven"), corrected
 
 
 def verdict(candle: "dict | None", state: str, rest: "dict | None") -> tuple:
@@ -207,7 +221,8 @@ def verdict(candle: "dict | None", state: str, rest: "dict | None") -> tuple:
         return ("ws_absent", []) if rest is not None else ("both_absent", [])
     if rest is None:
         return "rest_absent", []
-    fields = [f for f in FIELDS if candle[f] != rest[f]]
+    #: AS WRITTEN: a value equal with trailing zeros of its own is a difference in the caches
+    fields = [f for f in FIELDS if str(candle[f]) != str(rest[f])]
     return ("differs", fields) if fields else ("equal", [])
 
 
@@ -264,8 +279,9 @@ class Shadow:
                     self._keep(line)
                     return served
                 rows = self.read(coin, interval, start, now, **k)
-                self._keep(dict(line, served=False, sampled=True, same=rows == served))
-                if rows != served:
+                same = _text(rows) == _text(served)
+                self._keep(dict(line, served=False, sampled=True, same=same))
+                if not same:
                     self._off(interval, coin, start, now)
                 return rows
         rows = self.read(coin, interval, start, now, **k)
@@ -307,10 +323,9 @@ class Shadow:
             v, fields = verdict(candle, state, rest.get(t))
             candles.append([t, v, fields, int(corrected)])
         tail = servable(self.held, coin, interval, start, now)
+        same = tail is not None and _text(tail) == _text([r for r in rows if r["t"] >= tail[0]["t"]])
         self._keep({"at": now, "coin": coin, "iv": interval, "start": start, "w": self._weight(interval, start, now),
-                    "serve": tail is not None, "same": tail is not None and tail == [r for r in rows
-                                                                                     if r["t"] >= tail[0]["t"]],
-                    "h": candles})
+                    "serve": tail is not None, "same": same, "h": candles})
 
 
 def shadowed(root, read, *, serve=None):

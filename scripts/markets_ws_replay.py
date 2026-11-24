@@ -41,7 +41,8 @@ def hold(held: ct.Held, coin: str, hours: list, start: int, end: int) -> int:
             held.lines[(coin, t)] = ("none",)
             quiet += 1
         else:
-            held.lines[(coin, t)] = ("c", t + H - 1, *(str(r[f]) for f in ct.FIELDS))
+            #: closed by the next hour, its last update at its close: the stream's own proof is the live criterion's
+            held.lines[(coin, t)] = ("c", t + H - 1, *(str(r[f]) for f in ct.FIELDS), "next", t + H - 1)
     return quiet
 
 
