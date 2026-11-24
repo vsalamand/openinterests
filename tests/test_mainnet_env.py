@@ -217,6 +217,11 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "Short build-up · Breakdown · 4H" in home and "Spot bid · Breakout · Daily" not in home
     assert "Price −4.2% · OI +6.8% · 24h" in home and " ago" not in home
     assert "sized to your risk" in home and "One tap copies it to your ticket" in home
+    #: THE DESK'S BUTTON LEADS TO THE IDEAS OF THE MOMENT (independent review: a market's page shows no idea when it has
+    #: none at the time); the wall's names as Markets writes them; the wallets said as verified
+    assert 'id="p-act" href="https://app.openinterests.trade/watchlist/"' in home and "/asset/" not in home
+    assert " OIL " not in home and "BRENTOIL" in home and "swing setups" in home
+    assert "Rabby" not in beta and "Phantom" not in beta
 
 
 # -- deploy/mainnet-env.sh, in a sandbox ----------------------------------------------------------------------------------

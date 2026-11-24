@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open Interests — Trade your strategy on crypto, stock and commodity perps</title>
-<meta name="description" content="Open Interests watches Hyperliquid's perp markets for your setups, from BTC to NVDA to gold, and hands you each one as a plan that is ready to place. You make the call.">
+<meta name="description" content="Open Interests watches Hyperliquid's perp markets for your swing setups, from BTC to NVDA to gold, and hands you each one as a plan that is ready to place. You make the call.">
 <link rel="canonical" href="https://openinterests.trade/">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="Open Interests">
 <meta property="og:url" content="https://openinterests.trade/">
 <meta property="og:title" content="Your strategy. Every market.">
-<meta property="og:description" content="Crypto, stocks and commodities, as perps on Hyperliquid. Open Interests watches the markets for your setups and hands you each one as a ready plan.">
+<meta property="og:description" content="Crypto, stocks and commodities, as perps on Hyperliquid. Open Interests watches the markets for your swing setups and hands you each one as a ready plan.">
 <meta property="og:image" content="https://openinterests.trade/assets/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -232,7 +232,7 @@ footer span+span{display:flex;gap:24px}
       <p class="status"><b>Public beta</b></p>
       <h1><span>Your strategy.</span><span>Every market.</span></h1>
       <p class="classes">Crypto, stocks and commodities, as perps on Hyperliquid.</p>
-      <p class="lede">Open Interests watches Hyperliquid's perp markets for your setups and hands you each one as a plan that is ready to place. You make the call.</p>
+      <p class="lede">Open Interests watches Hyperliquid's perp markets for your swing setups and hands you each one as a plan that is ready to place. You make the call.</p>
       <div class="cta">
         <a class="go" href="https://app.openinterests.trade/markets/">Open app</a>
       </div>
@@ -267,7 +267,7 @@ footer span+span{display:flex;gap:24px}
             </div>
           </div>
           <div class="sized"><span>Risk <b>$50.00</b></span><span>Size <b id="p-size">0.01519 BTC · $894</b></span></div>
-          <a class="act s" id="p-act" href="https://app.openinterests.trade/asset/btc/">Try it in the app</a>
+          <a class="act s" id="p-act" href="https://app.openinterests.trade/watchlist/">Try it in the app</a>
         </div>
       </div>
     </div>
@@ -278,7 +278,7 @@ footer span+span{display:flex;gap:24px}
   <div class="wrap">
     <p><b>Crypto</b> <em>BTC</em> ETH SOL HYPE ZEC AVAX SUI</p>
     <p><b>Stocks</b> <em>NVDA</em> TSLA AAPL MU COST QCOM</p>
-    <p><b>Commodities</b> <em>GOLD</em> SILVER OIL COPPER PALLADIUM</p>
+    <p><b>Commodities</b> <em>GOLD</em> SILVER BRENTOIL COPPER PALLADIUM</p>
     <p><b>Indices</b> SP500 XYZ100 TOTAL2</p>
   </div>
 </div>
@@ -357,9 +357,9 @@ footer span+span{display:flex;gap:24px}
 <script>
 (function(){
   var S={
-    'hit-btc':{name:'BTC-USD',side:'s',strat:'Short build-up · Breakdown · 4H',why:'Price −4.2% · OI +6.8% · 24h',trig:'4H close below $61,207',slug:'btc',entry:58861,stop:62151,target:52281,e:'≥ $58,861',s:'$62,151',t:'$52,281',size:'0.01519 BTC · $894'},
-    'hit-nvda':{name:'NVDA-USD',side:'l',strat:'Volume spike · Breakout · Daily',why:'Volume 2.6× · 24h',trig:'Daily close above $127.10',slug:'xyz-nvda',entry:129.8,stop:122.4,target:144.6,e:'≤ $129.80',s:'$122.40',t:'$144.60',size:'6.75 NVDA · $876'},
-    'hit-gold':{name:'GOLD-USD',side:'l',strat:'Volume spike · Breakout · Daily',why:'Volume 2.3× · 24h',trig:'Daily close above $4,096.0',slug:'xyz-gold',entry:4130,stop:4020,target:4350,e:'≤ $4,130.0',s:'$4,020.0',t:'$4,350.0',size:'0.45 GOLD · $1,859'}
+    'hit-btc':{name:'BTC-USD',side:'s',strat:'Short build-up · Breakdown · 4H',why:'Price −4.2% · OI +6.8% · 24h',trig:'4H close below $61,207',entry:58861,stop:62151,target:52281,e:'≥ $58,861',s:'$62,151',t:'$52,281',size:'0.01519 BTC · $894'},
+    'hit-nvda':{name:'NVDA-USD',side:'l',strat:'Volume spike · Breakout · Daily',why:'Volume 2.6× · 24h',trig:'Daily close above $127.10',entry:129.8,stop:122.4,target:144.6,e:'≤ $129.80',s:'$122.40',t:'$144.60',size:'6.75 NVDA · $876'},
+    'hit-gold':{name:'GOLD-USD',side:'l',strat:'Volume spike · Breakout · Daily',why:'Volume 2.3× · 24h',trig:'Daily close above $4,086.0',entry:4130,stop:4020,target:4350,e:'≤ $4,130.0',s:'$4,020.0',t:'$4,350.0',size:'0.45 GOLD · $1,859'}
   };
   function $(id){return document.getElementById(id)}
   function row(id,label,val,k){$(id).innerHTML='<i style="--k:'+k+'">'+label+'</i><b>'+val+'</b>'}
@@ -369,7 +369,6 @@ footer span+span{display:flex;gap:24px}
     $('p-name').textContent=d.name;
     $('p-side').textContent=short?'SHORT':'LONG'; $('p-side').className='tag '+d.side;
     $('p-strat').textContent=d.strat; $('p-why').textContent=d.why; $('p-trig').textContent=d.trig;
-    $('p-act').href='https://app.openinterests.trade/asset/'+d.slug+'/';
     // rows in the order of the price ladder: highest first
     var st=['Stop',d.s,'var(--down)'], en=['Entry',d.e,'var(--entry)'], ta=['Target',d.t,'var(--up)'], o=short?[st,en,ta]:[ta,en,st];
     ['row-a','row-b','row-c'].forEach(function(r,i){row(r,o[i][0],o[i][1],o[i][2])});
