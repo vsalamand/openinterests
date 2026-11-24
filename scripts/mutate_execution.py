@@ -422,9 +422,11 @@ CARRIED = list(dict.fromkeys(CARRIED + ["tests/conftest.py"] + _files_under("src
                              + _tests_closure(ORDER_PATH_SUITES) + _files_under("tests/fixtures")
                              # WHAT THE ORDER PATH'S SUITES READ BY PATH, outside the trees above: left out, their
                              # baseline is red before any mutation and the campaign stops (dev box, 025d6e10,
-                             # 2026-11-22; tests/test_mutation_tree_carries.py)
+                             # 2026-11-22; tests/test_mutation_tree_carries.py, which finds them since 5a4b8d71's
+                             # campaign stopped on the replay, 2026-11-24)
                              + _files_under("docs/strategies/configs")
-                             + ["docs/machine/DRIVER.json", "scripts/capture_screens.py", "scripts/deploy_testnet.sh"]))
+                             + ["docs/machine/DRIVER.json", "scripts/capture_screens.py", "scripts/deploy_testnet.sh",
+                                "scripts/markets_ws_replay.py"]))
 
 E = f"{MODULE}/execution.py"
 T = f"{MODULE}/hl_transport.py"
