@@ -1,0 +1,187 @@
+"""THE JOURNEY'S « H4 NOOP PROBE » (`scripts/signer/testnet_journey.py`, gesture 0; framing 65, H4), without a browser
+or a network: it signs through the product's signer and sends a noop — never anything else —, only to Hyperliquid
+Testnet's exchange, only in the run that `OI_JOURNEY_GO=1` allows; each answer kept verbatim. Its run in a real browser
+over Hyperliquid's double: `test_dry_h4_probe_alone` (`OI_JOURNEY_DRY=1`, by hand)."""
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import re
+import urllib.error
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("testnet_journey_probe", REPO / "scripts/signer/testnet_journey.py")
+J = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(J)
+
+SIG = {"r": "0x1", "s": "0x2", "v": 27}
+
+
+def test_the_exchange_is_testnet_s_written_in_the_script():
+    assert J.EXCHANGE == "https://api.hyperliquid-testnet.xyz/exchange"
+    assert J.NOOP == {"type": "noop"}
+
+
+@pytest.mark.parametrize("bad", (
+    {"action": {"type": "order", "orders": [], "grouping": "na"}, "nonce": 1, "signature": SIG, "vaultAddress": None,
+     "expiresAfter": 2},
+    {"action": {"type": "noop", "x": 1}, "nonce": 1, "signature": SIG, "vaultAddress": None, "expiresAfter": 2},
+    {"action": {"type": "noop"}, "nonce": 1, "signature": SIG, "vaultAddress": "0x" + "ab" * 20, "expiresAfter": 2},
+    {"action": {"type": "noop"}, "nonce": "1", "signature": SIG, "vaultAddress": None, "expiresAfter": 2},
+    {"action": {"type": "noop"}, "nonce": 1, "signature": SIG, "vaultAddress": None, "expiresAfter": 2, "more": 1},
+    {"action": {"type": "noop"}, "nonce": 1, "signature": SIG, "vaultAddress": None},
+))
+def test_anything_but_a_noop_is_never_sent(bad, monkeypatch):
+    monkeypatch.setattr(J.urllib.request, "urlopen", lambda *a, **k: pytest.fail("sent"))
+    with pytest.raises(J.Stop, match="noop and nothing else"):
+        J.testnet_exchange(bad)
+
+
+class _Answer(io.BytesIO):
+    status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_a_noop_goes_to_testnet_s_exchange_its_answer_kept_verbatim(monkeypatch):
+    seen = []
+
+    def urlopen(req, timeout):
+        seen.append((req.full_url, req.get_method(), json.loads(req.data)))
+        return _Answer(b'{"status":"ok","response":{"type":"default"}}')
+    monkeypatch.setattr(J.urllib.request, "urlopen", urlopen)
+    payload = J.noop_payload(5, 6, SIG)
+    got = J.testnet_exchange(payload)
+    assert got == {"http": 200, "body": '{"status":"ok","response":{"type":"default"}}'}
+    assert seen == [(J.EXCHANGE, "POST", {"action": {"type": "noop"}, "nonce": 5, "signature": SIG,
+                                          "vaultAddress": None, "expiresAfter": 6})]
+
+    def refused(req, timeout):
+        raise urllib.error.HTTPError(J.EXCHANGE, 422, "x", {}, io.BytesIO(b"Failed to deserialize the JSON body"))
+    monkeypatch.setattr(J.urllib.request, "urlopen", refused)
+    assert J.testnet_exchange(payload) == {"http": 422, "body": "Failed to deserialize the JSON body"}
+
+    def down(req, timeout):
+        raise OSError("unreachable")
+    monkeypatch.setattr(J.urllib.request, "urlopen", down)
+    got = J.testnet_exchange(payload)
+    assert got["http"] is None and "unreachable" in got["error"]
+
+
+def test_the_three_answers_judged_only_against_what_hyperliquid_documents():
+    ok = json.dumps(J.DOCUMENTED_OK)
+    err = '{"status":"err","response":"anything"}'
+    a = lambda case, body, http=200: {"case": case, "http": http, "body": body}  # noqa: E731
+    assert J.probe_problems([a("fresh nonce", ok), a("same nonce again", err), a("expired", err)]) == []
+    got = J.probe_problems([a("fresh nonce", err), a("same nonce again", ok), a("expired", ok)])
+    assert [g.split(":")[0] for g in got] == ["fresh nonce", "same nonce again", "expired"]
+    assert "unanswered" in J.probe_problems([{"case": "expired", "http": None, "body": None, "error": "x"}])[0]
+
+
+def test_the_real_run_sends_nothing_without_the_go():
+    (mark,) = [m for m in J.test_testnet_journey.pytestmark if m.name == "skipif"]
+    if not (J.APP and J.GO) or J.DRY:
+        assert mark.args[0] is True
+    assert "send=testnet_exchange" in (REPO / "scripts/signer/testnet_journey.py").read_text()
+
+
+# -- the gesture, its page and its signer doubled -------------------------------------------------------------------
+
+class _Route:
+    def __init__(self):
+        self.given = None
+
+    def fulfill(self, status, content_type, body, headers):
+        self.given = (status, json.loads(body), headers)
+
+
+class _Page:
+    """The asset page as the probe asks it: « Testnet price » shown or not; the product's signer by message — its fetch
+    of the action answered by the route the probe set (the browser's), its checks of that action, its signature."""
+
+    def __init__(self, ctx, testnet=True, refuse=None):
+        self.ctx, self.testnet, self.refuse, self.signed = ctx, testnet, refuse, []
+
+    def evaluate(self, js, arg=None):
+        if js == J.SHOWN:
+            return {"testnet": self.testnet}
+        if js == J.SIGNER_ORIGIN:
+            return "https://signer.example"
+        assert js == J.ASK_SIGNER and arg["id"].startswith("oj-")
+        if arg["type"] == "address":
+            return {"result": "0x" + "a9" * 20}
+        assert arg["type"] == "sign" and arg["shown"] == ["noop"]
+        url = f"https://testnet.example/api/orders/prepared?id={arg['prep']}"
+        (handler,) = [h for pattern, h in self.ctx.routes if pattern.fullmatch(url)]
+        route = _Route()
+        handler(route)
+        status, p, headers = route.given
+        assert status == 200 and headers["Access-Control-Allow-Origin"] == "https://signer.example"
+        assert p["action"] == {"type": "noop"} and p["isMainnet"] is False and p["account"] == arg["account"]
+        assert p["agent"] == "0x" + "a9" * 20
+        if self.refuse is not None and len(self.signed) == self.refuse:
+            return {"error": "expiresAfter out of bounds"}
+        self.signed.append(p)
+        return {"result": dict(SIG, r=hex(len(self.signed)))}
+
+
+class _Ctx:
+    def __init__(self):
+        self.routes = []
+
+    def route(self, pattern, handler):
+        assert isinstance(pattern, re.Pattern)
+        self.routes.append((pattern, handler))
+
+    def unroute(self, pattern, handler):
+        self.routes.remove((pattern, handler))
+
+
+def _journey(page_kw=None, send=True):
+    ctx = _Ctx()
+    j = J.Journey.__new__(J.Journey)
+    j.ctx, j.origin, j.account, j.results, j.log = ctx, "https://testnet.example", J.D2.lower(), [], lambda *a: None
+    j.page = _Page(ctx, **(page_kw or {}))
+    j.sent = []
+    j.send = (lambda payload: j.sent.append(payload) or {"http": 200, "body": json.dumps(
+        J.DOCUMENTED_OK if len(j.sent) == 1 else {"status": "err", "response": "observed"})}) if send else None
+    return j
+
+
+def test_the_probe_signs_three_noops_and_sends_them_in_order(monkeypatch):
+    now = [1_800_000_000_000]
+    monkeypatch.setattr(J, "_ms", lambda: now[0])
+    monkeypatch.setattr(J.time, "sleep", lambda s: now.__setitem__(0, now[0] + int(s * 1000)))
+    j = _journey()
+    r = j.h4_probe()
+    assert r["verdict"] == "PASS", r["problems"]
+    assert [p["action"] for p in j.sent] == [{"type": "noop"}] * 3
+    assert j.sent[0] == j.sent[1] and j.sent[2]["nonce"] > j.sent[0]["nonce"]
+    assert j.sent[2]["expiresAfter"] + J.PAST_BY_MS <= r["probe"][2]["sent_at_ms"]
+    assert [a["case"] for a in r["probe"]] == ["fresh nonce", "same nonce again", "expired"]
+    assert r["probe"][1]["body"] == '{"status": "err", "response": "observed"}'          # verbatim
+    assert j.ctx.routes == []                                   # the one URL answered by the browser, then let go
+    assert len(j.page.signed) == 2                              # the same signed noop sent twice, never signed again
+
+
+def test_a_signature_refused_sends_nothing_after_it(monkeypatch):
+    j = _journey({"refuse": 0})
+    r = j.h4_probe()
+    assert j.sent == [] and r["verdict"] == "FAIL" and "the signer refused" in r["problems"][0]
+
+
+def test_not_testnet_no_noop_and_without_an_exchange_the_probe_is_skipped():
+    j = _journey({"testnet": False})
+    with pytest.raises(J.Stop, match="Testnet"):
+        j.h4_probe()
+    assert j.sent == [] and j.page.signed == []
+    j = _journey(send=False)
+    assert j.h4_probe()["verdict"] == "SKIPPED" and j.page.signed == []
