@@ -1,0 +1,140 @@
+"""THE ASSET PAGE FOR NOBODY, ONE RENDER AT A TIME, ITS BYTES KEPT A FEW SECONDS (Fable's decision of 2026-11-24; the
+measure on the local stack, each render made to cost the VPS's 0.7 s of CPU: one sessionless page a second took Cancel
+from 3.84 s to 5.01 s, two a second to 10.37 s — the renders took the single CPU, and the GIL, from the exits).
+
+- At most one render at a time, process-wide (PAGE_ONE): an exit shares the CPU with one render, never with K.
+- Its bytes kept PAGE_KEPT_S per exact query (slug, from, trade, idea, closed — never a cookie nor an account: the page
+  is rendered for nobody, the same bytes for everyone), its gzip made once: K requests of one page in the window, one
+  render.
+- A request waits for the render at most PAGE_WAIT_S; past it, the bytes kept within the window if any, else « Busy »
+  (503) — never an unbounded queue. A kept answer is never older than PAGE_KEPT_S."""
+from __future__ import annotations
+
+import gzip
+import http.client
+import threading
+import time
+
+import pytest
+
+from openinterests.app import web_decide as W
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+
+@pytest.fixture
+def served(tmp_path, sdk_types, monkeypatch):  # noqa: F811
+    from types import SimpleNamespace
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    renders, live, most = [], [0], [0]
+    real = type(s.desk).asset_page
+    guard = threading.Lock()
+
+    def page(self, slug, *a, **k):
+        with guard:
+            live[0] += 1
+            most[0] = max(most[0], live[0])
+        try:
+            time.sleep(getattr(s, "render_s", 0.0))
+            renders.append(slug)
+            return real(self, slug, *a, **k)
+        finally:
+            with guard:
+                live[0] -= 1
+    monkeypatch.setattr(type(s.desk), "asset_page", page)
+    clock = [1000.0]
+    monkeypatch.setattr(W, "_page_now", lambda: clock[0])
+    server = W.serve(s.desk, 0)
+    yield SimpleNamespace(s=s, port=server.server_address[1], renders=renders, most=most, clock=clock)
+    server.shutdown()
+
+
+def _get(port, query, **headers):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+    c.request("GET", f"{W.ASSET_PAGE_PATH}?{query}", headers=headers)
+    r = c.getresponse()
+    got = r.status, r.read(), dict(r.getheaders())
+    c.close()
+    return got
+
+
+def _together(port, queries) -> list:
+    out = [None] * len(queries)
+
+    def one(i, q):
+        out[i] = _get(port, q)
+    threads = [threading.Thread(target=one, args=(i, q)) for i, q in enumerate(queries)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return out
+
+
+def test_k_requests_of_one_page_in_the_window_render_it_once(served):
+    served.s.render_s = 0.3
+    got = _together(served.port, ["slug=avax&from=0"] * 6)
+    assert {g[0] for g in got} == {200} and len({g[1] for g in got}) == 1
+    assert served.renders == ["avax"]
+
+
+def test_two_pages_render_one_at_a_time_and_both_are_served(served):
+    served.s.render_s = 0.3
+    got = _together(served.port, ["slug=avax&from=0", "slug=btc&from=0", "slug=avax&from=1", "slug=btc&from=1"])
+    assert [g[0] for g in got] == [200] * 4
+    assert served.most[0] == 1 and sorted(served.renders) == ["avax", "avax", "btc", "btc"]
+
+
+def test_the_key_is_the_exact_query_never_a_cookie(served):
+    a = _get(served.port, "slug=avax&from=0", Cookie="oi_session=one")
+    b = _get(served.port, "slug=avax&from=0", Cookie="oi_session=two")
+    c = _get(served.port, "slug=avax&from=0&closed=7")
+    assert a[1] == b[1] and served.renders == ["avax", "avax"] and c[0] == 200
+
+
+def test_a_kept_page_is_never_older_than_the_window(served):
+    _get(served.port, "slug=avax&from=0")
+    served.clock[0] += W.PAGE_KEPT_S - 0.1
+    _get(served.port, "slug=avax&from=0")
+    assert served.renders == ["avax"]
+    served.clock[0] += 0.2
+    _get(served.port, "slug=avax&from=0")
+    assert served.renders == ["avax", "avax"]
+
+
+def test_its_gzip_is_made_once_and_served_to_a_client_that_accepts_it(served, monkeypatch):
+    made = []
+    real = gzip.compress
+    monkeypatch.setattr(W.gzip, "compress", lambda data, level=9: (made.append(len(data)), real(data, level))[1])
+    first = _get(served.port, "slug=avax&from=0", **{"Accept-Encoding": "gzip"})
+    second = _get(served.port, "slug=avax&from=0", **{"Accept-Encoding": "gzip, br"})
+    plain = _get(served.port, "slug=avax&from=0")
+    assert first[2].get("Content-Encoding") == "gzip" and first[1] == second[1] and len(made) == 1
+    assert gzip.decompress(first[1]) == plain[1] and "Content-Encoding" not in plain[2]
+
+
+def test_a_request_past_its_wait_gets_the_kept_bytes_else_busy_never_an_unbounded_queue(served, monkeypatch):
+    monkeypatch.setattr(W, "PAGE_WAIT_S", 0.2)
+    kept = _get(served.port, "slug=avax&from=0")
+    W._PAGE_ONE.acquire()                                   # a render under way that does not end
+    try:
+        t0 = time.perf_counter()
+        again = _get(served.port, "slug=avax&from=0")      # within its window: the kept bytes, at once
+        other = _get(served.port, "slug=btc&from=0")       # none kept: « Busy » after PAGE_WAIT_S
+        took = time.perf_counter() - t0
+        served.clock[0] += W.PAGE_KEPT_S + 1
+        late = _get(served.port, "slug=avax&from=0")       # past the window: never the old bytes
+    finally:
+        W._PAGE_ONE.release()
+    assert again[0] == 200 and again[1] == kept[1]
+    assert other[0] == 503 and b"Busy" in other[1] and late[0] == 503
+    assert took < 2 and served.renders == ["avax"]
+
+
+def test_a_render_that_fails_frees_the_turn(served, monkeypatch):
+    def broken(self, *a, **k):
+        raise RuntimeError("down")
+    monkeypatch.setattr(type(served.s.desk), "asset_page", broken)
+    assert _get(served.port, "slug=avax&from=0")[0] == 500
+    assert W._PAGE_ONE.acquire(timeout=0.1)
+    W._PAGE_ONE.release()

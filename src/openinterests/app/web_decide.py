@@ -39,7 +39,9 @@ server forwards `/api/` to it (`scripts/machine/dashboard_server.py`).
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
+import ipaddress
 import json
 import logging
 import os
@@ -4114,6 +4116,22 @@ def _handler(desk: Desk):
                 return {}
             return got if isinstance(got, dict) else {}
 
+        def _kept_html(self, kept: list):
+            """A KEPT ASSET PAGE (`_kept_page`): its policy as made with it; its gzip, made once, to a client that
+            accepts it (the dashboard passes `Accept-Encoding` on and relays it as it is)."""
+            zipped = "gzip" in (self.headers.get("Accept-Encoding") or "")
+            data = _page_gzip(kept) if zipped else kept[1].encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy", kept[2])
+            if zipped:
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def _html(self, code, text, signs=False):
             data = text.encode()
             self.send_response(code)
@@ -4174,33 +4192,56 @@ def _handler(desk: Desk):
             if url.path == ASSET_PAGE_PATH:
                 q = parse_qs(url.query)
                 timing = (q.get("timing") or [""])[0] == "1"
-                try:
-                    #: RENDERED FOR NOBODY, WHOEVER ASKS (plan A3, lot 3): the same bytes for every account and a visitor
-                    with (laps() if timing else nullcontext({})) as got, account_files.common():
-                        t0 = time.perf_counter()
-                        with _lap("testnet_prime"):
-                            desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
-                        with _lap("lock_wait"):
-                            desk.service._verrou.acquire()
-                        try:
-                            page = lambda: desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
-                                                           (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
-                                                           (q.get("closed") or [None])[0])
-                            #: `profile=1` writes this page's costliest functions to the service's journal
-                            with _lap("page"):
-                                text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
-                                        if (q.get("profile") or [""])[0] == "1" else page())
-                        finally:
-                            desk.service._verrou.release()
-                        if timing:
-                            got["total"] = round((time.perf_counter() - t0) * 1000, 1)
-                            log.info("timing asset page %s: %s", (q.get("slug") or [""])[0], json.dumps(got))
-                except Exception as exc:                    # noqa: BLE001
-                    log.exception("web asset page %s", url.query)
-                    return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
-                if text is None:
-                    return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
-                return self._html(200, text, signs=True)
+                #: `profile=1` FROM THIS MACHINE ONLY (the public door's review, 2026-11-24: real Caddy 2.8.4 let
+                #: `…&profile=1&x=;` and `…&x=%zz` through its matcher): from anyone else, ignored — rendered as ever
+                profiling = (q.get("profile") or [""])[0] == "1" and from_machine(self.client_address[0], self.headers)
+                key = _page_key(q)
+                kept = None if profiling else _kept_page(desk, key)
+                if kept is None:
+                    try:
+                        #: RENDERED FOR NOBODY, WHOEVER ASKS (plan A3, lot 3): the same bytes for every account and a visitor
+                        with (laps() if timing else nullcontext({})) as got, account_files.common():
+                            t0 = time.perf_counter()
+                            with _lap("testnet_prime"):
+                                desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
+                            with _lap("render_wait"):
+                                turn = _PAGE_ONE.acquire(timeout=PAGE_WAIT_S)
+                            if not turn:
+                                kept = _kept_page(desk, key)
+                                if kept is None:
+                                    return self._html(503, BUSY_PAGE)
+                            else:
+                                try:
+                                    kept = None if profiling else _kept_page(desk, key)  # rendered while it waited
+                                    if kept is None:
+                                        with _lap("lock_wait"):
+                                            desk.service._verrou.acquire()
+                                        try:
+                                            page = lambda: desk.asset_page(
+                                                (q.get("slug") or [""])[0], (q.get("from") or [None])[0],
+                                                (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
+                                                (q.get("closed") or [None])[0])
+                                            #: `profile=1` writes this page's costliest functions to the service's journal
+                                            with _lap("page"):
+                                                text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
+                                                        if profiling else page())
+                                        finally:
+                                            desk.service._verrou.release()
+                                        if text is None:
+                                            return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
+                                        from openinterests.app import policy
+                                        kept = [_page_now(), text, policy.strict(text, desk.trading and desk.trading.signer),
+                                                None]
+                                        _keep_page(desk, key, kept)
+                                finally:
+                                    _PAGE_ONE.release()
+                            if timing:
+                                got["total"] = round((time.perf_counter() - t0) * 1000, 1)
+                                log.info("timing asset page %s: %s", (q.get("slug") or [""])[0], json.dumps(got))
+                    except Exception as exc:                    # noqa: BLE001
+                        log.exception("web asset page %s", url.query)
+                        return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
+                return self._kept_html(kept)
             if url.path == RISK_PAGE_PATH:
                 which = (parse_qs(url.query).get("which") or [""])[0]
                 try:
@@ -4422,6 +4463,72 @@ def _handler(desk: Desk):
                 return self._send(500, {"say": f"Nothing decided: {type(exc).__name__}."})
             return self._send(200, out)
     return API
+
+
+#: THE ASSET PAGE FOR NOBODY, ONE RENDER AT A TIME, ITS BYTES KEPT A FEW SECONDS (Fable's decision of 2026-11-24; the
+#: local stack's measure, each render made to cost the VPS's 0.7 s of CPU: one sessionless page a second took Cancel from
+#: 3.84 s to 5.01 s, two a second to 10.37 s): at most one render at a time, process-wide (`_PAGE_ONE`) — an exit shares
+#: the CPU with one render, never with K —; its bytes, its policy and its gzip kept PAGE_KEPT_S per exact query (slug,
+#: from, trade, idea, closed: the page is rendered for nobody, `account_files.common()` — never a cookie, never an
+#: account), a third of the display prices' own freshness (`TESTNET_FRESH_MS`, 15 s): nothing it shows gets older for
+#: it. A request waits for its turn PAGE_WAIT_S at most; past it, the bytes kept within the window, else « Busy » (503)
+PAGE_KEPT_S, PAGE_WAIT_S, PAGES_KEPT_MAX = 5.0, 4.0, 256
+_PAGE_ONE, _PAGES_LOCK = threading.Lock(), threading.Lock()
+PAGE_KEYS = ("slug", "from", "trade", "idea", "closed")
+BUSY_PAGE = "<!doctype html><title>Busy</title><p>Busy — try again in a few seconds."
+
+
+def _page_now() -> float:
+    return time.monotonic()
+
+
+def _page_key(q: dict) -> tuple:
+    return tuple((k, tuple(q.get(k) or ())) for k in PAGE_KEYS)
+
+
+def _pages(desk) -> dict:
+    """THE DESK'S KEPT PAGES — its own, never another desk's (a process serving two desks, the tests)."""
+    with _PAGES_LOCK:
+        return desk.__dict__.setdefault("_kept_pages", {})
+
+
+def _kept_page(desk, key) -> "list | None":
+    """`[at, text, policy, gzip or None]` of `key`, kept within PAGE_KEPT_S — else None."""
+    pages = _pages(desk)
+    with _PAGES_LOCK:
+        got = pages.get(key)
+    return got if got is not None and _page_now() - got[0] < PAGE_KEPT_S else None
+
+
+def _keep_page(desk, key, entry: list) -> None:
+    pages = _pages(desk)
+    with _PAGES_LOCK:
+        now = _page_now()
+        for k in [k for k, v in pages.items() if now - v[0] >= PAGE_KEPT_S]:
+            del pages[k]
+        while len(pages) >= PAGES_KEPT_MAX:
+            pages.pop(next(iter(pages)))
+        pages[key] = entry
+
+
+def _page_gzip(entry: list) -> bytes:
+    """The kept page's gzip, made once."""
+    with _PAGES_LOCK:
+        if entry[3] is None:
+            entry[3] = gzip.compress(entry[1].encode(), 5)
+        return entry[3]
+
+
+def from_machine(peer, headers) -> bool:
+    """A REQUEST FROM THIS MACHINE ITSELF — the SSH tunnel, a check run on it: a loopback peer and no X-Forwarded-For at
+    all (Caddy always sets one, the dashboard passes it on). The same rule, the same name, as
+    `openinterests.account.limits.from_machine` on the sign-in limits' branch: the second of the two to merge keeps one."""
+    try:
+        ip = ipaddress.ip_address(str(peer).split("%", 1)[0])
+    except ValueError:
+        return False
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_loopback and not headers.get_all("X-Forwarded-For")
 
 
 def _profiled(what: str, call):

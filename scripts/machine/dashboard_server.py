@@ -25,11 +25,15 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 #: `Origin` and `Sec-Fetch-Site` too: the sign-in's POSTs come from our own pages only (plan A5, lot L1, §4.3); and the
 #: account a page was drawn for, which the desk compares with the session's (lot L3)
-FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site", "X-OI-Account")
+FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site", "X-OI-Account",
+             #: WHAT CADDY SET, PASSED ON (the asset page's `profile=1`, honoured from this machine only: through this
+             #: server every request would else look local — `web_decide.from_machine`); AND WHETHER THE CLIENT TAKES
+             #: GZIP: the asset page answers its kept gzip itself, compressed once (Fable's decision of 2026-11-24)
+             "X-Forwarded-For", "Accept-Encoding")
 #: the desk's CORS answer too: a prepared action is read by the signer's origin alone (trading plan, lot L1), its own
 #: agent registered by it with the session's cookie (security review 2026-11-18, I3); a page that signs, its policy
 RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control", "Access-Control-Allow-Origin", "Access-Control-Allow-Credentials",
-            "Vary", "Content-Security-Policy")
+            "Vary", "Content-Security-Policy", "Content-Encoding")
 #: THE PAGES TRAVEL COMPRESSED (Vincent, 2026-11-04: « le poids des pages »): Markets weighs 805 KB and an asset's page
 #: 720 KB, almost all of it JSON text gzip divides by about ten — compressed when the browser accepts it, above 1 KB
 COMPRESSED = (".html", ".js", ".css", ".json", ".svg")
@@ -235,8 +239,9 @@ class Handler(SimpleHTTPRequestHandler):
             #: NEVER KEPT BY THE BROWSER, as every answer of the desk (plan A3, §7)
             status, headers = 502, [("Content-Type", "application/json"), ("Cache-Control", "no-store")]
         kind = dict(headers).get("Content-Type") or ""
-        if self._gzip_accepted() and len(data) > COMPRESS_ABOVE and ("json" in kind or "text/" in kind
-                                                                       or "javascript" in kind):
+        already = dict(headers).get("Content-Encoding")
+        if not already and self._gzip_accepted() and len(data) > COMPRESS_ABOVE and ("json" in kind or "text/" in kind
+                                                                                      or "javascript" in kind):
             data = gzip.compress(data, 5)
             headers = headers + [("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")]
         self.send_response(status)
