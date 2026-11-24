@@ -202,8 +202,10 @@ class SessionStore:
         if live and now - record.get("seen", 0) < SEEN_EVERY_S and not record.get("unused"):
             return record["address"]
         try:
-            #: NEVER WAITED FOR (Codex adversarial review of e89c8cd7): a writer holding the lock would hold every request
-            with self._locked(wait=False):
+            #: NEVER WAITED FOR (Codex adversarial review of e89c8cd7): a writer holding the lock would hold every request —
+            #: EXCEPT A SESSION'S FIRST USE, once in its life: lost, the session would end after a day as if never used
+            #: (Codex adversarial review of 4a8b438d)
+            with self._locked(wait=bool(record.get("unused"))):
                 try:
                     doc = self._load()
                 except StoreUnreadable:
