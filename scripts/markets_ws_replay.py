@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""THE COMPOSITION REPLAYED ON HISTORY (framing 68, the revised switching criterion, point 1): for every market of
+the universe Markets shows, Hyperliquid's 1h candles of the last `--days` whole UTC days, held as the collector would
+hold them — a candle an hour, `none` an hour without one —, composed into 4h, 12h and Daily candles by the serving
+path's own functions (`candle_tails.servable`, `composed`, `verdict`) and compared field by field with Hyperliquid's own
+4h, 12h and Daily candles. What the stream itself does at a close (a candle delivered closed, a correction after it) is
+not replayed here: that is the live criterion's.
+
+Run from the Mac — its own address, never the VPS's read budget —, paced under `--per-min` weight a minute:
+
+    PYTHONPATH=src nice -n 19 python3 scripts/markets_ws_replay.py --days 7 --out <file.json>
+
+It prints, per interval, the candles compared and their verdicts, and every difference; `--out` keeps them all. Exit 0
+when no candle served would differ from REST, 1 otherwise."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from openinterests.market import candle_tails as ct  # noqa: E402
+from openinterests.market import candles as cd  # noqa: E402
+from openinterests.market.hl_info import Unavailable, post_json  # noqa: E402
+
+H, DAY = 3_600_000, 86_400_000
+COMPOSED = ("4h", "12h", "1d")
+
+
+def hold(held: ct.Held, coin: str, hours: list, start: int, end: int) -> int:
+    """The collector's lines for `[start, end)` from REST's 1h candles: an hour without one is quiet (`none`), as the
+    collector writes it for a market subscribed the whole hour; the quiet hours counted."""
+    have, quiet = {r["t"]: r for r in hours}, 0
+    for t in range(start, end, H):
+        r = have.get(t)
+        if r is None:
+            held.lines[(coin, t)] = ("none",)
+            quiet += 1
+        else:
+            held.lines[(coin, t)] = ("c", t + H - 1, *(str(r[f]) for f in ct.FIELDS))
+    return quiet
+
+
+def compare(held: ct.Held, coin: str, interval: str, rest: list, start: int, end: int, out: dict) -> None:
+    """Each candle of `interval` in `[start, end)`: served (`servable`, the serving path) and compared with REST's, or
+    refused by the gate — then its composition still compared, for the record, never served."""
+    step = cd.INTERVAL_MS[interval]
+    theirs = {r["t"]: r for r in rest}
+    for t in range(start, end, step):
+        served = ct.servable(held, coin, interval, t, t + step)
+        candle, state, _corrected = ct.composed(held, coin, interval, t)
+        if served is not None:
+            v, fields = ct.verdict(served[0], "c", theirs.get(t))
+            key = f"served {v}"
+        else:
+            #: THE GATE SENT IT TO REST: never a composed guess (its state never « c » here)
+            assert state != "c", (coin, interval, t, state)
+            v, fields = ct.verdict(candle, "c" if state == "quiet" else state, theirs.get(t))
+            key = f"to REST ({state}) {v}"
+        out["counts"][interval][key] += 1
+        if v != "equal" and not (v == "both_absent" or (served is None and state == "none" and v == "ws_absent")):
+            out["differences"].append({"coin": coin, "iv": interval, "t": t, "served": served is not None,
+                                       "state": state, "verdict": v, "fields": fields,
+                                       "composed": None if candle is None else {k: str(x) for k, x in candle.items()},
+                                       "rest": None if t not in theirs else {k: str(x) for k, x in theirs[t].items()}})
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--days", type=int, default=7)
+    p.add_argument("--per-min", type=int, default=300)
+    p.add_argument("--out", type=Path)
+    p.add_argument("--limit", type=int, default=0, help="the first markets only (a trial)")
+    args = p.parse_args(argv)
+    from openinterests.market import candle_feed, capture
+    pacer = cd.Pacer(args.per_min)
+    coins = candle_feed.universe_of(capture.read(post=post_json, pacer=pacer))
+    if args.limit:
+        coins = coins[:args.limit]
+    end = int(time.time() * 1000) // DAY * DAY
+    start = end - args.days * DAY
+    out = {"window": [start, end], "markets": len(coins), "counts": {iv: Counter() for iv in COMPOSED},
+           "quiet_hours": 0, "unread": [], "differences": []}
+    t0 = time.time()
+    for n, coin in enumerate(coins, 1):
+        held = ct.Held(Path("/nonexistent"))
+
+        def read(interval):
+            for attempt in range(3):
+                try:
+                    return cd.read(coin, interval, start, end, post=post_json, pacer=pacer)
+                except Unavailable:
+                    time.sleep(10 * (attempt + 1))
+            raise Unavailable(f"{coin} {interval}")
+        try:
+            out["quiet_hours"] += hold(held, coin, read("1h"), start, end)
+            for iv in COMPOSED:
+                compare(held, coin, iv, read(iv), start, end, out)
+        except Unavailable as exc:
+            out["unread"].append(str(exc))
+        if n % 25 == 0:
+            print(f"{n}/{len(coins)} markets, {time.time() - t0:.0f} s, weight {pacer.total}", flush=True)
+    out["weight"] = pacer.total
+    out["counts"] = {iv: dict(c) for iv, c in out["counts"].items()}
+    wrong = [d for d in out["differences"] if d["served"]]
+    print(json.dumps({k: v for k, v in out.items() if k != "differences"}, indent=1))
+    print(f"differences: {len(out['differences'])} (of them served: {len(wrong)})")
+    for d in out["differences"][:40]:
+        print(" ", json.dumps(d))
+    if args.out:
+        args.out.write_text(json.dumps(out, indent=1))
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
