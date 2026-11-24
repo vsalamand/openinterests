@@ -58,6 +58,12 @@ LAST_WITHIN_MS = 5 * 60_000
 KEEP_DAYS = 14
 #: THE SWITCHES, one an interval, off: « on » serves that interval's tails held whole instead of REST's
 SERVE_ENV = {iv: f"OI_MARKETS_WS_{iv.upper()}_SERVE" for iv in HOURS_OF}
+#: THE INTERVALS EVER SERVED, whatever their switch: the 1h alone, Hyperliquid's own candle carried as it is. The
+#: history replay of 2026-11-24 (`scripts/markets_ws_replay.py`: 354 markets, 7 days, 22 302 composed candles) found
+#: o, h, l, c and the times Hyperliquid's to the digit, its hours without a trade left out; the volume not —
+#: Hyperliquid sums in floating point, 1.9e-16 apart at most, and writes it otherwise (« 9003.1 » for « 9003.10 »).
+#: Data exact first: 4h, 12h and the Daily compared, never served
+EXACT = frozenset({"1h"})
 #: WHILE SERVED, THE LONG COMPARISON GOES ON (Vincent 2026-11-24): the first served tail of each interval in a pass,
 #: then one in so many, read by REST as well; a difference answers REST's candles and switches that interval off for
 #: good — `OFF`, written under the folder, removed by hand once the difference is understood
@@ -176,6 +182,13 @@ def _row(t: int, line: tuple) -> dict:
     return {"t": t, **{f: Decimal(x) for f, x in zip(FIELDS, line[2:7])}}
 
 
+def _zero(v) -> bool:
+    try:
+        return Decimal(v) == 0
+    except (InvalidOperation, TypeError, ValueError):
+        return False
+
+
 def _text(rows: list) -> list:
     """Candles as the caches write them (`str(Decimal)`): trailing zeros count (Codex's review of cd4e28a1)."""
     return [{k: str(v) for k, v in r.items()} for r in rows]
@@ -188,6 +201,7 @@ def composed(held: Held, coin: str, interval: str, t: int) -> tuple:
     not held, « stamp » an hour off its close stamp; `candle` None unless « c », « unproven » or « quiet » — only
     « c » ever served."""
     rows, quiet, corrected, proven = [], 0, False, True
+    longer = HOURS_OF[interval] > 1
     for h in range(t, t + HOURS_OF[interval] * STEP, STEP):
         line = held.get(coin, h)
         if line is None:
@@ -198,6 +212,11 @@ def composed(held: Held, coin: str, interval: str, t: int) -> tuple:
             continue
         if line[1] != h + STEP - 1:
             return None, "stamp", corrected
+        #: AN HOUR WITHOUT A TRADE — Hyperliquid's flat 1h candle, volume 0 — COUNTS FOR NOTHING IN A LONGER CANDLE
+        #: (probed 2026-11-24: its 4h candle opens on the first trade)
+        if longer and _zero(line[6]):
+            quiet += 1
+            continue
         proven = proven and line[7] == "next" and line[8] >= h + STEP - LAST_WITHIN_MS
         try:
             rows.append(_row(h, line))
@@ -218,7 +237,8 @@ def verdict(candle: "dict | None", state: str, rest: "dict | None") -> tuple:
     if state == "stamp":
         return "differs", ["T"]
     if state == "none":
-        return ("ws_absent", []) if rest is not None else ("both_absent", [])
+        #: NO TRADE ON BOTH SIDES: REST writes such an hour flat, volume 0
+        return ("ws_absent", []) if rest is not None and rest["v"] else ("both_absent", [])
     if rest is None:
         return "rest_absent", []
     #: AS WRITTEN: a value equal with trailing zeros of its own is a difference in the caches
@@ -257,7 +277,7 @@ class Shadow:
     def __init__(self, root, read, *, serve=frozenset()):
         self.store, self.read = Store(root), read
         asked = frozenset(HOURS_OF) if serve is True else frozenset(serve or ())
-        self.serve = frozenset(iv for iv in asked if not (self.store.folder / OFF.format(iv)).exists())
+        self.serve = frozenset(iv for iv in asked & EXACT if not (self.store.folder / OFF.format(iv)).exists())
         self.held = Held(self.store.folder)
         self.served = Counter()
 
@@ -325,7 +345,7 @@ class Shadow:
         tail = servable(self.held, coin, interval, start, now)
         same = tail is not None and _text(tail) == _text([r for r in rows if r["t"] >= tail[0]["t"]])
         self._keep({"at": now, "coin": coin, "iv": interval, "start": start, "w": self._weight(interval, start, now),
-                    "serve": tail is not None, "same": same, "h": candles})
+                    "serve": tail is not None and interval in EXACT, "same": same, "h": candles})
 
 
 def shadowed(root, read, *, serve=None):

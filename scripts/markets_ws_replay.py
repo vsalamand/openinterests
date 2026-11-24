@@ -76,10 +76,13 @@ def main(argv=None) -> int:
     p.add_argument("--per-min", type=int, default=300)
     p.add_argument("--out", type=Path)
     p.add_argument("--limit", type=int, default=0, help="the first markets only (a trial)")
+    p.add_argument("--coins", default="", help="these markets only, comma-separated (a replay's differences again)")
     args = p.parse_args(argv)
     from openinterests.market import candle_feed, capture
     pacer = cd.Pacer(args.per_min)
     coins = candle_feed.universe_of(capture.read(post=post_json, pacer=pacer))
+    if args.coins:
+        coins = [c for c in coins if c in set(args.coins.split(","))]
     if args.limit:
         coins = coins[:args.limit]
     end = int(time.time() * 1000) // DAY * DAY

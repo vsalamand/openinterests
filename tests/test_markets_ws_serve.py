@@ -39,8 +39,8 @@ def hour(coin, t):
 def compose(rows):
     #: HYPERLIQUID'S OWN RULE (probed 2026-11-24): an hour without a trade — its 1h candle flat at the close before, its
     #: volume 0.0 — counts for nothing in a longer candle
-    rows = [r for r in rows if r["v"]]
-    return {"t": rows[0]["t"], "o": rows[0]["o"], "h": max(r["h"] for r in rows), "l": min(r["l"] for r in rows),
+    t, rows = rows[0]["t"], [r for r in rows if r["v"]]
+    return {"t": t, "o": rows[0]["o"], "h": max(r["h"] for r in rows), "l": min(r["l"] for r in rows),
             "c": rows[-1]["c"], "v": sum((r["v"] for r in rows), D(0))}
 
 
@@ -59,8 +59,8 @@ class Rest:
         for t in range(start // step * step, now - step + 1, step):
             hours = [flat(coin, h) if (coin, h) in self.flat else hour(coin, h)
                      for h in range(t, t + step, H) if (coin, h) not in self.quiet]
-            if hours and any(r["v"] for r in hours) or interval == "1h" and hours:
-                k = compose(hours)
+            if hours and (interval == "1h" or any(r["v"] for r in hours)):
+                k = hours[0] if interval == "1h" else compose(hours)
                 if self.differ and self.differ(coin, interval, t):
                     k = dict(k, v=k["v"] + 1)
                 out.append(k)
@@ -120,7 +120,8 @@ def test_a_tail_held_whole_is_served_as_rest_would_and_spends_nothing(tmp_path, 
     assert line["w"] == cd.weight((now - start) // cd.INTERVAL_MS[iv] + 1)
 
 
-@pytest.mark.parametrize("iv,start", [("4h", FOUR - 8 * H), ("12h", FOUR - 28 * H), ("1d", FOUR // DAY * DAY - 3 * DAY)])
+@pytest.mark.parametrize("iv,start", [("4h", FOUR - 8 * H), ("12h", FOUR - 28 * H),
+                                      ("1d", FOUR // DAY * DAY - 3 * DAY)])
 def test_a_composed_interval_is_compared_never_served_even_switched_on(tmp_path, iv, start):
     """The history replay of 2026-11-24 (`scripts/markets_ws_replay.py`, 354 markets, 7 days): o, h, l, c and the
     times Hyperliquid's to the digit once the hours without a trade count for nothing; the volume not — its own sums
@@ -179,7 +180,7 @@ def test_a_market_not_held_an_hour_not_closed_yet_a_history_or_the_switch_off_fa
     #: THE COLLECTOR STOPPED AN HOUR AGO: the hour closed since is not held
     _fallback(tmp_path / "b", "1h", FOUR - 2 * H, now=FOUR + H + 20 * M)
     _fallback(tmp_path / "c", "1h", FOUR - 30 * H)                                  # a history: REST's
-    _fallback(tmp_path / "d", "4h", FOUR - 8 * H, serve=("1h",), refused=False)     # its switch off
+    _fallback(tmp_path / "d", "4h", FOUR - 8 * H)                                   # composed: never served
     _fallback(tmp_path / "e", "1h", FOUR - 2 * H, serve=(), refused=False)
 
 
@@ -209,12 +210,11 @@ def test_the_shadow_compares_every_interval_and_reports_each_over_the_closes_it_
     assert per["12h"]["verdicts"] == {"equal": 1, "differs": 1} and per["12h"]["fields"] == {"v": 1}
     assert per["1d"]["verdicts"] == {"equal": 2, "unknown": 1}
     assert {iv: per[iv]["closes"] for iv in ALL} == {"1h": 2, "4h": 2, "12h": 2, "1d": 3}
-    #: THE 12H TAIL HELD WHOLE BUT NOT REST'S: it would have been served wrong — said, the criterion's zero not met
-    assert {iv: per[iv]["reads"].get("wrong", 0) for iv in ALL} == {"1h": 0, "4h": 0, "12h": 1, "1d": 0}
+    #: THE 12H DIFFERENCE SAID; NEVER « SERVED DIFFERENT »: a composed interval is never served
+    assert {iv: per[iv]["reads"].get("wrong", 0) for iv in ALL} == {"1h": 0, "4h": 0, "12h": 0, "1d": 0}
     text = "\n".join(ct.lines(r))
     for iv in ALL:
         assert f"  {iv}: " in text
-    assert "served different from REST: 1" in text
 
 
 # -- (c) the pass's weight, every tail fresh ---------------------------------------------------------------------------
@@ -272,8 +272,8 @@ def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp
     assert _tree(tmp_path / "rest") == _tree(tmp_path / "served")
     renewals = mf.RENEW_PER_PASS * (3 * cd.weight(mf.KEEP + 3) + cd.weight(mf.LONG_DAYS + 1))
     assert renewals == 868
-    #: SERVED: THE 1H TAILS SPEND NOTHING BUT THEIR SAMPLED CHECKS (`SAMPLE_EVERY`: the first of the pass, then one in so
-    #: many); the renewals and the composed intervals' tails by REST, as before
+    #: SERVED: THE 1H TAILS SPEND NOTHING BUT THEIR SAMPLED CHECKS (`SAMPLE_EVERY`: the first of the pass, then one in
+    #: so many); the renewals and the composed intervals' tails by REST, as before
     sampled = [json.loads(x) for p in (tmp_path / "served" / ct.FOLDER).glob("compare-*.jsonl")
                for x in p.read_text().splitlines() if '"sampled"' in x]
     assert {x["iv"] for x in sampled} == {"1h"} and len(sampled) == 1
