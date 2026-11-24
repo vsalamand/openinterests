@@ -17,7 +17,7 @@ import pytest
 
 from openinterests.orders import relay as RL
 from tests.test_orders_manage import go, held, play, s  # noqa: F401 — the fixture
-from tests.test_orders_relay import t  # noqa: F401 — the fixture
+from tests.test_orders_relay import A, t  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 #: TESTNET'S, MEASURED ON THE VPS (2026-11-24): a read 0.26 s, an exchange 0.95 s — a tenth of each here
@@ -88,11 +88,13 @@ READS = {
     "move target": {"clearinghouseState": 4, "frontendOpenOrders": 4, "l2Book": 4},
     "reduce": {"clearinghouseState": 4, "l2Book": 4},
     "close": {"clearinghouseState": 4, "frontendOpenOrders": 1, "l2Book": 2},
-    "cancel": {"clearinghouseState": 7, "frontendOpenOrders": 7, "l2Book": 7},
+    #: A CANCEL'S SECOND STEP CHECKED AT ITS SIGNER'S FETCH ON ITS FIRST STEP'S READ-BACK, made after that send — one
+    #: round fewer (journey of 2026-11-24 18:32, a0abf558: Cancel 5.06 s)
+    "cancel": {"clearinghouseState": 6, "frontendOpenOrders": 6, "l2Book": 6},
 }
 #: ITS ROUNDS OF READS: on 38d64a11 7, 10, 6, 5 and 14 — now one a phase: the preparation, the signer's fetch, the
 #: relay's checks, its read-back (a cancel: two steps, its second prepared on the first's read-back)
-ROUNDS = {"move stop": 4, "move target": 4, "reduce": 4, "close": 4, "cancel": 7}
+ROUNDS = {"move stop": 4, "move target": 4, "reduce": 4, "close": 4, "cancel": 6}
 
 
 def _kinds(bodies) -> dict:
@@ -261,3 +263,59 @@ def test_the_reserve_still_holds_ten_stops_moved_or_twelve_closes_a_minute(s, na
     cost = _weight(bodies, actions=1)
     assert cost == {"move stop": 39, "close": 33}[name]
     assert most * cost <= B.RESERVE == 400
+
+
+
+# -- a cancel's second step checked at its fetch on its first step's read-back --------------------------------------------
+
+def _first_step(s):
+    """« Cancel » of the limit resting: its first step (the rest's cancel) relayed; the second prepared in that answer."""
+    from tests.test_orders_relay import call, fetch, sign
+    _limit(s)
+    x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "f" * 32})[1]
+    assert fetch(s, x["id"])[0] == 200
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert r.get("id") and r["step"] == "unprotect", r
+    return r
+
+
+def test_a_cancel_s_second_step_is_checked_at_its_fetch_on_the_first_step_s_read_back(s):
+    """Fable's lever (D), journey of 2026-11-24 18:32 (Cancel 5.06 s): the second step prepared by the relay that
+    answered the first, on its read-back — made after that send —, is checked at its signer's fetch on that very read:
+    no read of its own. Its relay checks it again, reading Hyperliquid, before sending — unchanged."""
+    from tests.test_orders_relay import call, fetch, sign
+    r = _first_step(s)
+    slow = _Slow(s.hl_)
+    assert fetch(s, r["id"])[0] == 200
+    assert slow.reads == [], slow.reads                                  # the fetch: the read-back's, no read
+    out = call(s, RL.RELAY_PATH, {"id": r["id"], "signature": sign(s, r["id"])})[1]
+    s.hl_.info, s.hl_.exchange = slow.info_, slow.exchange_
+    assert out == {"done": True, "say": "Cancelled"} and slow.reads              # the relay: its own reads
+    assert not s.hl_.resting
+
+
+@pytest.mark.parametrize("how", ("another send since", "older than KEPT_MS"))
+def test_the_read_back_never_serves_past_a_later_send_nor_its_age(s, how):
+    from tests.test_orders_relay import fetch
+    r = _first_step(s)
+    if how == "another send since":
+        s._exchange({"action": {"type": "noop"}, "nonce": 7, "signature": {}, "vaultAddress": None}, A)
+    else:
+        s.clock_.t += RL.KEPT_MS / 1000 + 0.1
+    slow = _Slow(s.hl_)
+    fetch(s, r["id"])
+    s.hl_.info, s.hl_.exchange = slow.info_, slow.exchange_
+    assert slow.reads, how                                               # read afresh
+
+
+def test_a_first_step_whose_read_back_does_not_prove_the_limit_gone_never_yields_the_second(s):
+    """The rest's cancel answered but the limit read still resting: no removal of its stop prepared — rule 3."""
+    from tests.test_orders_relay import call, fetch, sign
+    _limit(s)
+    limit = next(o for o, v in s.hl_.resting.items() if "orig" in v)
+    s.hl_.keep_cancel = {limit}
+    x = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "cancel", "gid": "f" * 32})[1]
+    fetch(s, x["id"])
+    r = call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1]
+    assert r.get("step") != "unprotect", r
+    assert any(v.get("tpsl") == "sl" for v in s.hl_.resting.values())

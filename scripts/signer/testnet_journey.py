@@ -640,6 +640,20 @@ class Journey:
                             ".getAttribute('aria-busy') !== 'true'; }", timeout=20000)
         return self.shown()
 
+    def aimed(self, kind: str, stop: D, target: D, px: D, aim: D, entry: "D | None" = None) -> tuple:
+        """`(the ticket, its risk)`: THE RISK THAT GIVES ABOUT `aim` $ OF NOTIONAL (Vincent's journey of 2026-11-24 18:32,
+        a0abf558: aimed at 15 $ from the stop's distance alone, the ticket sized 12.72 $ then 11.98 $ — the app's size
+        counts the fees and the market order's bound, and the risk is in cents —, gesture 6 stopped under its 12 $):
+        the ticket filled once, its size read, the risk scaled to `aim` once and the ticket filled again when the first
+        is more than 5 % off. The GO's bounds checked after, as ever (`bounded`)."""
+        risk = cents(aim * (px - stop) / px)
+        st = self.ticket(kind, stop, target, risk, entry=entry)
+        qty = qty_of(st.get("size_row"))
+        if qty and abs(qty * px - aim) > aim * D("0.05"):
+            risk = cents(risk * aim / (qty * px))
+            st = self.ticket(kind, stop, target, risk, entry=entry)
+        return st, risk
+
     def bounded(self, st: dict, px: D, mid: D, prices: dict, low=AIM[0], high=AIM[1]) -> D:
         """THE GO, CHECKED ON THE TICKET BEFORE ITS PRESS: its size × its price within [low, high], every price within
         3 % of the mid; else stopped, nothing sent."""
@@ -796,9 +810,7 @@ class Journey:
     def market_buy(self, n="1", name="market buy", low=AIM[0], high=AIM[1]):
         szd, mid = self.decimals(), self.mid()
         stop, target = tick(mid * D("0.98"), szd), tick(mid * D("1.025"), szd)
-        aim = (low + high) / 2
-        risk = cents(aim * (mid - stop) / mid)
-        st = self.ticket("market", stop, target, risk)
+        st, risk = self.aimed("market", stop, target, mid, (low + high) / 2)
         notional = self.bounded(st, mid, mid, {"stop": stop, "target": target}, low, high)
         self.log(f"{n} {name}: {st['size_row']} (≈ {notional:.2f} $), stop {stop}, target {target}, risk ${risk}")
 
@@ -944,8 +956,7 @@ class Journey:
         shows against Hyperliquid; then whatever is held closed by the page."""
         szd, mid = self.decimals(), self.mid()
         stop, target = tick(mid * D("0.98"), szd), tick(mid * D("1.025"), szd)
-        risk = cents(D(15) * (mid - stop) / mid)
-        st = self.ticket("market", stop, target, risk)
+        st, risk = self.aimed("market", stop, target, mid, sum(AIM) / 2)
         notional = self.bounded(st, mid, mid, {"stop": stop, "target": target})
         self.log(f"6 market buy, tab closed: {st['size_row']} (≈ {notional:.2f} $)")
         mark = self.page.evaluate("window.__oj.toasts.length")
