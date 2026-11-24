@@ -1,15 +1,74 @@
 # THE MAINNET ENVIRONMENT ON ITS PUBLIC NAMES (deploy/mainnet-env.sh) — installed as /etc/caddy/oi/mainnet.caddy beside
-# the gate's testnet.caddy, with the gate's snippets (deploy/gate/Caddyfile). The app closed by the same password until
-# Vincent's GO to open names it open (mandate §12, « Ouverture de l'adresse »). Its names are those of mainnet.env and
-# its ports those of the rendered units (deploy/mainnet/units.py: Testnet's plus 1000), compared by
-# tests/test_mainnet_env.py. Its signer answers only once trading is on (502 until then).
+# the gate's testnet.caddy, with the gate's snippets (deploy/gate/Caddyfile). Its names are those of mainnet.env and its
+# ports those of the rendered units (deploy/mainnet/units.py: Testnet's plus 1000), compared by tests/test_mainnet_env.py.
+# Beta Mainnet mandate, amendment 3.7 (Vincent, 2026-11-24):
+# - THE BARE DOMAIN SERVES THE LANDING: a static page and its sub-page « Beta & risks » (web/landing/ of a commit,
+#   installed by mainnet-env.sh in a folder of root's), no app, no cookie, no script of the app; every other path
+#   redirects (301) to the same path on the app's host, so the links already shared still open.
+# - THE APP IS ON `app.`, WITHOUT A PASSWORD, AT EVERY MOMENT, BEFORE THE OPENING INCLUDED (« il ne doit jamais y avoir
+#   de mot de passe pour accéder à l'app mainnet »). What keeps trading closed before Vincent's GO is the GO, read by
+#   the code at every entry (docs/machine/MAINNET-GO.md: « Trading is not open. »), never a door; exits never refused.
+# - THE SIGNER KEEPS ITS ORIGIN (sign.): nobody redoes « Enable trading »; its `frame-ancestors` follows
+#   OI_PUBLIC_ORIGIN by itself. Its page answers only once trading is on (502 until then).
+# - THE APP STAYS OUT OF SEARCH ENGINES (oi_common's X-Robots-Tag). The landing's own `noindex` is in its HTML files,
+#   one place: removed by the opening's commit of web/landing/, never here.
+# Redirect codes are written as numbers: what a word means differs between Caddy versions, a number does not.
+
+# THE LANDING'S HOST: its paths from the folder {args[0]} (root's, read by Caddy), every other path to the app {args[1]}.
+# No X-Robots-Tag here (the files say it); HSTS, a bounded body and the one access log as every host (oi_common).
+(oi_landing) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; form-action 'none'; object-src 'none'"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+	request_body {
+		max_size 1MB
+	}
+	log {
+		output file /var/log/caddy/openinterests.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+	@landing path / /beta /beta/ /assets/*
+	handle @landing {
+		root * {args[0]}
+		file_server
+	}
+	handle {
+		redir {args[1]}{uri} 301
+	}
+}
+
+# AN APP'S HOST OPEN TO ALL, its dashboard on 127.0.0.1:{args[0]}: no password, no gate cookie — the signer's two calls
+# and every page alike, judged by the app itself. Testnet's host keeps `oi_app` and its password, unchanged.
+# EXCEPT THE PROFILER: `profile=1` runs cProfile on a page's render, under the service's press lock, and writes to its
+# journal (app/web_decide.py) — an operator's switch, never a visitor's: refused here (404), on the machine it stays.
+(oi_app_open) {
+	import oi_common
+	@profiler query profile=*
+	handle @profiler {
+		respond 404
+	}
+	handle {
+		reverse_proxy 127.0.0.1:{args[0]}
+	}
+}
+
 openinterests.trade {
-	import oi_app 9787
+	import oi_landing /srv/openinterests-mainnet/landing https://app.openinterests.trade
 }
 
 www.openinterests.trade {
 	import oi_common
-	redir https://openinterests.trade{uri} permanent
+	redir https://openinterests.trade{uri} 301
+}
+
+app.openinterests.trade {
+	import oi_app_open 9787
 }
 
 sign.openinterests.trade {

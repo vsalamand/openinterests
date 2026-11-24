@@ -12,8 +12,14 @@
 # its own Python; `current` names it) — never the Testnet clone that receives every commit of `main`. Its units are the
 # Testnet ones rendered by deploy/mainnet/units.py: `openinterests-mainnet-…`, OI_NETWORK=mainnet, ports + 1000, user
 # `oi-mainnet`, root /var/lib/openinterests-mainnet, settings /etc/openinterests-mainnet, Testnet's paths inaccessible.
-# Served at https://openinterests.trade (www redirects), its signer at https://sign.openinterests.trade, closed by the
-# gate's password like Testnet until Vincent's GO to open.
+# THE APP AT https://app.openinterests.trade, WITHOUT A PASSWORD AT ANY MOMENT, before the opening included (mandate,
+# amendment 3.7: « il ne doit jamais y avoir de mot de passe pour accéder à l'app mainnet ») — what keeps trading closed
+# is the GO (docs/machine/MAINNET-GO.md), never a door. Its signer at https://sign.openinterests.trade, unchanged. THE
+# LANDING AT https://openinterests.trade: web/landing/ of a commit, static, in a folder of root's ($SRV/landing); every
+# other path of that name redirects to the app; www redirects to it. Testnet's password is not this script's.
+#
+#     bash deploy/mainnet-env.sh landing <sha>  # the landing of commit <sha> only (the opening's text, its indexing):
+#                                               # nothing of the release, the units or Caddy changes
 #
 # NO TRADING, NO KEY, NO SECRET WRITTEN: OI_TRADING is set nowhere; the switch that would set it,
 # /etc/openinterests-mainnet/trading.env, is written by nothing in this repository — the capital contract asks Vincent's
@@ -50,7 +56,6 @@ MUSER="${OI_MAINNET_USER:-oi-mainnet}"
 #: THE MEMORY A START NEEDS, READ AS MemAvailable: Mainnet's permanent services and a render, ~200 MiB measured (A8 L1
 #: and the VPS, 2026-11-17), plus the page cache the minute's work keeps
 MEM_FLOOR_MIB="${OI_MAINNET_MEM_FLOOR_MIB:-300}"
-SECRETS="$OI_HOME/.env"
 BEFORE="$BACKUP/before.txt"
 PERMANENT=(approval strategy-editor dashboard)
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
@@ -58,9 +63,12 @@ STARTED=(approval.service strategy-editor.service dashboard.service paper.timer 
 #: TESTNET'S LONG SERVICES, restarted so that the drop-in that keeps Mainnet out of their reach holds
 TESTNET_LONG=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer
               openinterests-admin)
-APP=https://openinterests.trade
+APP=https://app.openinterests.trade
+HOME_SITE=https://openinterests.trade
 SIGNER=https://sign.openinterests.trade
-HOSTS=(openinterests.trade www.openinterests.trade sign.openinterests.trade)
+HOSTS=(openinterests.trade www.openinterests.trade app.openinterests.trade sign.openinterests.trade)
+#: THE LANDING'S FOLDER, served by Caddy (mainnet.caddy, `oi_landing`): root's, read by all, written by this script only
+LANDING="${OI_MAINNET_LANDING:-$SRV/landing}"
 LOCAL_PORTS="9787 9789 9790 9791"
 
 say() { echo "mainnet: $*"; }
@@ -106,6 +114,23 @@ print(json.dumps(G.manifest_of(sys.argv[1], sys.argv[2]), sort_keys=True))' "$pa
   chmod -R go-w "$part"
   mv "$part" "$REL"
   say "release $SHA built: $REL"
+}
+
+#: THE LANDING, PUT IN PLACE FROM A FOLDER OF ITS FILES (web/landing/ of a commit): copied beside, made root's and
+#: read-only to everyone else, then swapped in by a rename — a visitor never reads half of it. Outside the release's
+#: checked trees (orders/mainnet_go.TREES), so its text changes at the opening without changing the qualified files
+install_landing() {
+  local from=$1 next="$LANDING.next" old="$LANDING.old"
+  [ -f "$from/index.html" ] && [ -f "$from/beta/index.html" ] || refuse "no landing in $from (index.html, beta/index.html)"
+  if [ -L "$LANDING" ] || { [ -e "$LANDING" ] && [ ! -d "$LANDING" ]; }; then refuse "$LANDING is a link or not a folder"; fi
+  rm -rf "$next" "$old"
+  install -d -m 755 "$SRV"
+  cp -R "$from" "$next"
+  "$CHOWN" -R -h root:root "$next"
+  chmod -R u+rwX,go-w,go+rX "$next"
+  if [ -d "$LANDING" ]; then mv "$LANDING" "$old"; fi
+  mv "$next" "$LANDING"
+  rm -rf "$old"
 }
 
 check_dns() {
@@ -165,6 +190,8 @@ preconditions() {
   else no "gate: not applied — Mainnet's site uses the gate's Caddyfile (deploy/public-gate.sh apply first)"; fi
   if [ -x "$MPY" ] && [ -d "$REL/.mainnet-units" ]; then ok "release: $REL"
   else no "release: $REL not built — \`$0 prepare $SHA\`"; return "$PRE_REFUSED"; fi
+  if [ -f "$REL/web/landing/index.html" ] && [ -f "$REL/web/landing/beta/index.html" ]; then ok "landing: in the release"
+  else no "landing: $REL/web/landing/ has no index.html or beta/index.html"; fi
   if "$MPY" "$REL/scripts/machine/mainnet_settings_check.py" "$REL" "$REL/deploy/mainnet/mainnet.env" mainnet; then :
   else PRE_REFUSED=$((PRE_REFUSED + 1)); fi
   n=$(grep -h '^Environment=OI_NETWORK=' "$REL/.mainnet-units"/*.service | sort -u | tr '\n' ' ')
@@ -186,13 +213,16 @@ preconditions() {
   return "$PRE_REFUSED"
 }
 
-code_of() {  # code_of <auth|anon> <url>
+code_of() {  # code_of <url>: its HTTP status, as anyone gets it — no password anywhere on Mainnet (amendment 3.7)
   local c
-  if [ "$1" = auth ]; then
-    c=$(grep -m1 '^OI_WEB_PASSWORD=' "$SECRETS" | cut -d= -f2- | sed 's/^/user = "vincent:/; s/$/"/' \
-        | "$CURL" -s --max-time 20 -K - -o /dev/null -w '%{http_code}' "$2" || true)
-  else c=$("$CURL" -s --max-time 20 -o /dev/null -w '%{http_code}' "$2" || true); fi
+  c=$("$CURL" -s --max-time 20 -o /dev/null -w '%{http_code}' "$1" || true)
   echo "${c:-000}"
+}
+
+moved_of() {  # moved_of <url>: « status target » of a redirect
+  local v
+  v=$("$CURL" -s --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "$1" || true)
+  echo "${v:-000}"
 }
 
 check_env() {
@@ -226,11 +256,16 @@ oct(stat.S_IMODE(s.st_mode))[2:])' "$DATA")
   #: THE APP, ON THE MACHINE AND ON ITS NAME
   h=$("$CURL" -s --max-time 20 "http://127.0.0.1:9787/api/account/me" || true); echo "  127.0.0.1:9787 /api/account/me $h"
   case "$h" in *'"address": null'*) ;; *) bad=1 ;; esac
-  v=$(code_of anon "$APP/markets/"); echo "  $APP/markets/ $v without the password"; [ "$v" = 401 ] || bad=1
-  v=$(code_of auth "$APP/markets/"); echo "  $APP/markets/ $v"; [ "$v" = 200 ] || bad=1
-  v=$("$CURL" -s --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "https://www.openinterests.trade/x" || true)
-  echo "  www $v"; [ "$v" = "308 $APP/x" ] || bad=1
-  v=$(code_of anon "$SIGNER/"); echo "  $SIGNER/ $v (its certificate served; the page waits for trading)"
+  #: OPEN TO READ, WITHOUT A PASSWORD; ITS PROFILER NOT A VISITOR'S
+  v=$(code_of "$APP/markets/"); echo "  $APP/markets/ $v, no password"; [ "$v" = 200 ] || bad=1
+  v=$(code_of "$APP/api/page/asset?slug=btc&profile=1"); echo "  $APP/…?profile=1 $v"; [ "$v" = 404 ] || bad=1
+  #: THE LANDING, ITS SUB-PAGE AND IMAGE; ANY OTHER PATH TO THE SAME PATH ON THE APP; www TO THE LANDING
+  for u in / /beta/ /assets/share.png; do
+    v=$(code_of "$HOME_SITE$u"); echo "  $HOME_SITE$u $v"; [ "$v" = 200 ] || bad=1
+  done
+  v=$(moved_of "$HOME_SITE/markets/?x=1"); echo "  $HOME_SITE/markets/?x=1 $v"; [ "$v" = "301 $APP/markets/?x=1" ] || bad=1
+  v=$(moved_of "https://www.openinterests.trade/x"); echo "  www $v"; [ "$v" = "301 $HOME_SITE/x" ] || bad=1
+  v=$(code_of "$SIGNER/"); echo "  $SIGNER/ $v (its certificate served; the page waits for trading)"
   [ "$v" != 000 ] || bad=1
   v=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' "$MEMINFO")
   echo "  memory: $v MiB available; Mainnet's slice $("$SYSTEMCTL" show -p MemoryCurrent --value openinterests-mainnet.slice)"
@@ -292,6 +327,7 @@ case "$VERB" in
           "$DATA/agents" > "$METC/paper.env" )
     fi
     ln -sfn "$REL" "$SRV/current"
+    install_landing "$REL/web/landing"
     #: ITS UNITS, AND TESTNET'S KEPT OUT OF ITS REACH
     install -m 644 "$REL/.mainnet-units"/* "$UNITS_DIR/"
     for f in "$UNITS_DIR"/openinterests-*.service; do
@@ -309,11 +345,26 @@ case "$VERB" in
     "$SYSTEMCTL" enable --quiet "$(unit signer).service"
     "$SYSTEMCTL" reload caddy
     sleep "${OI_MAINNET_SETTLE_S:-75}"
-    if check_env; then say "applied: $APP on $SHA, without trading, closed by the gate's password"
+    if check_env; then say "applied: $APP on $SHA, open to read, without trading; the landing at $HOME_SITE"
     else refuse "applied, but a check fails above — run \`$0 rollback\` unless it is understood"; fi
     ;;
   check)
     if applied; then check_env; else say "not applied"; fi
+    ;;
+  landing)
+    #: THE LANDING ONLY, FROM A COMMIT OF THE TESTNET CLONE: its web/landing/, nothing else read or changed
+    [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || refuse "a full commit SHA: \`$0 landing <sha>\`"
+    applied || refuse "Mainnet is not applied: \`apply\` installs the release's landing"
+    "$GIT" -C "$OI_HOME" cat-file -e "$2^{commit}" 2>/dev/null || refuse "$2 is not in $OI_HOME"
+    scratch=$(mktemp -d "${TMPDIR:-/tmp}/oi-landing.XXXXXX")
+    "$GIT" -C "$OI_HOME" archive --format=tar -o "$scratch/landing.tar" "$2" web/landing
+    tar -x -f "$scratch/landing.tar" -C "$scratch"
+    install_landing "$scratch/web/landing"
+    rm -rf "$scratch"
+    for u in / /beta/; do
+      v=$(code_of "$HOME_SITE$u"); echo "  $HOME_SITE$u $v"; [ "$v" = 200 ] || refuse "the landing is in place but $u answers $v"
+    done
+    say "landing of $2 in place at $HOME_SITE"
     ;;
   rollback)
     applied || refuse "no $BEFORE: Mainnet was not applied by this script"
@@ -330,6 +381,7 @@ case "$VERB" in
     for f in "$rendered"/*; do rm -f "$UNITS_DIR/$(basename "$f")"; done
     sed -n 's/^isolated=//p' "$BEFORE" | while read -r f; do rm -f "$UNITS_DIR/$f.d/zz-oi-not-mainnet.conf"; done
     rm -f "$CADDY_ETC/oi/mainnet.caddy"
+    rm -rf "$LANDING"
     "$SYSTEMCTL" reload caddy || refuse "mainnet.caddy removed but Caddy did not reload — \`systemctl restart caddy\`"
     "$SYSTEMCTL" daemon-reload
     for u in "${TESTNET_LONG[@]}"; do
@@ -339,12 +391,12 @@ case "$VERB" in
     if [ -n "$previous" ]; then ln -sfn "$previous" "$SRV/current"; else rm -f "$SRV/current"; fi
     mv "$BEFORE" "$BEFORE.rolled-back-$(date -u +%Y%m%dT%H%M%SZ)"
     sleep "${OI_MAINNET_SETTLE_S:-75}"
-    v=$(code_of anon "$APP/markets/"); echo "  $APP/markets/ $v (000: no longer served)"
+    v=$(code_of "$APP/markets/"); echo "  $APP/markets/ $v (000: no longer served)"
     [ "$v" = 000 ] || refuse "rolled back, but $APP still answers $v"
     say "rolled back: no Mainnet unit nor site; its data ($DATA), settings ($METC), user and releases kept"
     ;;
   *)
-    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|rollback" >&2
+    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|landing <sha>|rollback" >&2
     exit 2
     ;;
 esac
