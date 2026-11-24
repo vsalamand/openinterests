@@ -114,6 +114,10 @@ REPORTS = Path("~/.cache/openinterests/trials/reports").expanduser()
 GO = os.environ.get("OI_JOURNEY_GO") == "1"
 HEADED = os.environ.get("OI_JOURNEY_HEADED") == "1"
 DRY = os.environ.get("OI_JOURNEY_DRY") == "1"
+#: A READ-ONLY STAY ON THE SIGNED ASSET PAGE AFTER THE LAST GESTURE, IN SECONDS (Vincent, 2026-11-24: « vérifie une
+#: capture complète sur le serveur avec une page de trading connectée ouverte »): the page left open, untouched — no
+#: click, nothing sent beyond what the page itself asks —, its requests counted by path; 0, none (today's journey)
+STAY_S = int(os.environ.get("OI_JOURNEY_STAY_S") or 0)
 
 
 def say(*words):
@@ -972,9 +976,32 @@ class Journey:
                 lambda page, hl: [] if not hl["position"] and not hl["orders"] else ["Hyperliquid not flat on " + COIN]))
         return self.record("6b", "close after reopening", skipped="the page shows nothing held")
 
+    def stay(self, seconds: int) -> dict:
+        """THE SIGNED ASSET PAGE LEFT OPEN `seconds`, UNTOUCHED: no click, nothing sent beyond what the page itself asks;
+        its requests to our server counted by path, and to Hyperliquid's `info` — what writes the presence is a signed
+        session's request on an asset's page, its view or its preparation (`web_decide.PRESENT_ROUTES`)."""
+        seen = {}
+
+        def count(r):
+            u = urlsplit(r.url)
+            path = u.path if u.netloc == urlsplit(self.origin).netloc else f"{u.netloc}{u.path}"
+            seen[path] = seen.get(path, 0) + 1
+        start, t0 = _utc(), time.time()
+        self.log(f"STAY: the signed {COIN} page left open {seconds} s from {start} (match the server's journal)")
+        self.page.on("request", count)
+        try:
+            self.page.wait_for_timeout(seconds * 1000)
+        finally:
+            self.page.remove_listener("request", count)
+        end, t1 = _utc(), time.time()
+        self.log(f"STAY: ended {end}; the page asked: {json.dumps(seen, sort_keys=True)}")
+        return {"seconds": seconds, "from": start, "to": end, "from_s": t0, "to_s": t1, "requests": seen}
+
     # -- the whole -----------------------------------------------------------------------------------------------------
     def run(self, headed: bool, gestures=(0, 1, 2, 3, 4, 5, 6), low=AIM[0], high=AIM[1]) -> dict:
         started, final, stopped = _utc(), None, None
+        if STAY_S > 0:
+            self.log(f"START {started} — a stay of {STAY_S} s on the signed {COIN} page will follow the gestures")
         try:
             self.open()
             r = self.wait_ready(headed)
@@ -1026,6 +1053,15 @@ class Journey:
                          "orders": hl["all_orders"]}
             except Exception as e:                              # unread is never flat
                 final = {"flat": None, "error": f"{type(e).__name__}: {e}"}
+        stay = None
+        if STAY_S > 0 and stopped is None and final.get("flat") is True:
+            stay = self.stay(STAY_S)
+            try:
+                hl = self.hl()
+                final = {"flat": not hl["positions"] and not hl["all_orders"], "positions": hl["positions"],
+                         "orders": hl["all_orders"]}
+            except Exception as e:                              # unread is never flat
+                final = {"flat": None, "error": f"{type(e).__name__}: {e}"}
         if final.get("flat") is not True:
             self.log("!" * 78)
             self.log("!!! THE ACCOUNT IS NOT FLAT, OR NOT READ: positions", plain(final.get("positions")),
@@ -1038,7 +1074,7 @@ class Journey:
         whole = ok and all(g["status"] == "proven" for g in guarantees)
         return plain({"journey": "testnet", "app": self.origin, "account": self.account, "coin": COIN,
                       "started": started, "ended": _utc(), "commit": _commit(), "stopped": stopped,
-                      "gestures": self.results, "final": final, "guarantees": guarantees,
+                      "gestures": self.results, "final": final, "guarantees": guarantees, "stay": stay,
                       "verdict": "PASS" if whole else "PARTIAL" if ok else "FAIL",
                       "bounds": {"cap_usd": CAP_USD, "min_usd": MIN_USD, "band": BAND, "aim": list(AIM),
                                  "exit_s": EXIT_S}})
@@ -1078,6 +1114,10 @@ def write_report(report: dict, where: Path, stem: str = "journey") -> "tuple[Pat
     for g in report.get("guarantees") or ():
         mark = {"proven": "✓ proven  ", "failed": "✗ FAILED  ", "unproven": "· unproven"}[g["status"]]
         lines.append(f"  {mark} {g['guarantee']}" + (f" — {g['why']}" if g.get("why") else ""))
+    if report.get("stay"):
+        s = report["stay"]
+        lines.append(f"stayed {s['seconds']} s on the signed asset page, from {s['from']} to {s['to']} · the page asked "
+                     + ", ".join(f"{k} ×{v}" for k, v in sorted(s["requests"].items())))
     lines += ["NOT COVERED by this journey:"] + [f"  · {x}" for x in NOT_COVERED]
     f = report["final"]
     lines.append("END: flat, no order ✓" if f.get("flat") is True else
@@ -1287,6 +1327,23 @@ def test_dry_h4_probe_alone(stack, chrome, tmp_path):  # noqa: F811
     _probed(stack, report, t)
     assert len([x for x in stack.hl.sent if x["action"]["type"] == "noop"]) == 3
     assert {x["action"]["type"] for x in stack.hl.sent} <= {"noop", "updateLeverage", "approveAgent"}
+
+
+@pytest.mark.skipif(not DRY, reason="OI_JOURNEY_DRY=1: the journey against the local stack, no order anywhere")
+def test_dry_stay_on_the_signed_page_sends_nothing_and_checks_the_end_again(stack, chrome, tmp_path, monkeypatch):  # noqa: F811
+    """`OI_JOURNEY_STAY_S`: after the gestures and their END check, the signed page left open, untouched — nothing sent
+    to Hyperliquid meanwhile —, the report saying the stay and the page's requests, the END checked again after it."""
+    monkeypatch.setattr(sys.modules[__name__], "STAY_S", int(os.environ.get("OI_JOURNEY_DRY_STAY_S") or 20))
+    sent = []
+    plain_exchange = stack.hl.exchange
+    stack.hl.exchange = lambda payload: (sent.append((time.time(), payload["action"]["type"])), plain_exchange(payload))[1]
+    report, (_j, t) = _dry(stack, chrome, tmp_path, gestures=(1, 4))
+    stay = report["stay"]
+    assert stay and stay["seconds"] == STAY_S and report["final"]["flat"] is True, report["final"]
+    begun, ended = stay["from_s"], stay["to_s"]
+    assert ended - begun >= STAY_S - 0.5 and not [x for x in sent if begun <= x[0] <= ended], sent
+    assert f"stayed {STAY_S} s on the signed asset page" in t.read_text()
+    say("STAY OBSERVED:", json.dumps(stay["requests"], sort_keys=True))
 
 
 @pytest.mark.skipif(not DRY, reason="OI_JOURNEY_DRY=1: the journey against the local stack, no order anywhere")
