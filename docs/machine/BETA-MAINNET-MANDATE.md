@@ -149,8 +149,13 @@ comptaient sur cette borne.
   partage : **mesuré par Fable le 2026-11-24** (pile locale, relais doublé aux temps de Testnet), sans visiteur Close
   2,06 s et Cancel 3,84 s ; à une page anonyme par seconde 2,86 s et 5,01 s (le seuil de cinq secondes dépassé) ; à
   deux, 5,11 s et 10,37 s ; à huit, le parcours n'atteint plus ses sorties. Ce qui le remplace, exigé avant que les
-  noms pointent : un seul rendu de page d'actif à la fois, ses octets gardés cinq secondes par requête exacte,
-  compressés une fois — prouvé par la même mesure.
+  noms pointent : un seul rendu de page d'actif à la fois, ces rendus bornés à un quart du temps, leurs octets gardés
+  cinq secondes sur une clé réduite à ce que le rendu lit, une file d'attente bornée puis « Busy », une compression
+  unique — mesuré avec des pages toutes différentes et un cache vide (Fable, tête de la correction `166c61ca`, pile
+  locale, rendu simulé à 0,7 s, dix essais par case) : à huit pages par seconde, Close 2,18 s et Cancel 4,03 s en
+  médiane, 2,68 s et 4,24 s au 95e centile ; le chiffre hébergé vient du parcours Testnet. Ce que cela coûte : les
+  pages d'actif refusées (« Busy ») au-delà de cette part, jamais les sorties ; d'où **un plafond par adresse IP des
+  pages d'actif qui demandent un rendu**, pour qu'une seule adresse ne prenne pas toute la part des autres.
 - **La connexion.** Les défis de connexion en attente sont plafonnés pour toute la machine (10 000 pour cinq minutes) :
   un seul client qui en demande une trentaine par seconde bloque toutes les connexions ; une session s'ouvre avec
   n'importe quelle clé neuve, sans plafond. Le code le disait : « a limit per client is a condition of the opening, at
@@ -165,7 +170,8 @@ comptaient sur cette borne.
   visiteurs. Sans enjeu de capital avant l'essai ; une limite dite, pas un changement.
 - **L'exposition avant la qualification** : sans mot de passe, l'app est publique dès que ses noms pointent sur la
   machine. **Les noms (domaine nu et `app.`) ne pointent qu'une fois ces remplacements dans le candidat
-  qualifié** — la limite de connexion, le rendu unique des pages d'actif et la garde du profileur, prouvés —, ou
+  qualifié** — la limite de connexion, le rendu borné des pages d'actif, son plafond par adresse et la garde du
+  profileur, prouvés —, ou
   acceptés tels quels par Vincent.
 
 **Ce que l'amendement ne change pas.** Le contrat de capital, le seuil de cinq secondes des sorties, les conditions du
@@ -1079,7 +1085,7 @@ scripts sont jetables.
 | Contrat de capital, révision R7 | « L'utilisateur » remplace Vincent ; la clé d'agent vit dans son navigateur ; aucun automatisme ; le dépôt et le retrait sont ses gestes. Révision hashée, décidée par lui |
 | Son propre trade Mainnet par la page publique | Après la campagne complète |
 | **Acceptation du risque Mainnet** | Décision explicite avant l'ouverture, sur les résultats du §11 : le §5 en entier ; les cinq écarts du §6.3 et la fenêtre de « Close » (§6.4) ; les pertes du §6.7 ; une seule machine sans astreinte ; aucune épreuve par un tiers |
-| Les noms pointés (domaine nu, `app.`) | Son geste DNS, une fois la limite de connexion par adresse IP, le rendu unique des pages d'actif et la garde du profileur dans le candidat qualifié, prouvés, ou acceptés tels quels par lui ; l'app se lit dès lors sans mot de passe, le trading fermé par le code (amendement 3.7) |
+| Les noms pointés (domaine nu, `app.`) | Son geste DNS, une fois la limite de connexion par adresse IP, le rendu borné des pages d'actif avec son plafond par adresse et la garde du profileur dans le candidat qualifié, prouvés, ou acceptés tels quels par lui ; l'app se lit dès lors sans mot de passe, le trading fermé par le code (amendement 3.7) |
 | Ouverture | Son GO nommant le commit et le nom (`https://app.openinterests.trade`) ; jusque-là, aucun compte n'entre, sauf ceux de l'essai privé dans ses bornes (amendement 3.7 : aucun mot de passe, le GO seul) |
 
 ## 13 · Limites observées, et ce qui reste non vérifié
