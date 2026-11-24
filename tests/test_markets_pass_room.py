@@ -39,7 +39,7 @@ def test_a_capture_that_ends_frees_the_pass_at_its_next_ask(tmp_path, monkeypatc
     monkeypatch.setenv("OI_NETWORK", "testnet")
     w = World(tmp_path, False)
     w.run_capture(reads=11)
-    cd.end_capturing(w.capture.folder)
+    w.capture.end_capture()
     ended = w.t
     for _ in range(int((cd.CAPTURE_S + 5) * 2)):
         w.tick()
@@ -132,7 +132,7 @@ def simulate(root, net, monkeypatch, *, ends=True, renewals=None, deadline=None)
                 cap_at = clock["t"] + 0.5
                 if not cap_reads:
                     if ends:
-                        cd.end_capturing(cap.folder)
+                        cap.end_capture()
                     cap_at = (int(clock["t"]) // CAPTURE_EVERY + 1) * CAPTURE_EVERY
             else:
                 cap_at = clock["t"] + min(wait, cd.CAPTURE_ASK_S)
@@ -166,18 +166,84 @@ def test_the_pass_is_complete_within_its_deadline_beside_a_capture_every_five_mi
     assert not before["complete"] or before["minutes"] > got["minutes"]
 
 
+def test_a_capture_removes_only_its_own_marker(tmp_path, monkeypatch):
+    """Codex's adversarial review of 1994b139: the marker an instant only, its removal unconditional — a capture ending
+    after another one marked would free the background under the living one. Each capture removes the marker it wrote
+    and no other (under the window's lock). Two captures never overlap in production: one unit, which systemd never
+    starts again while it runs; a stray one is harmless."""
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    now = {"t": 1_800_000_000.0}
+    a = cd.pacer_for(tmp_path, "capture", clock=lambda: now["t"])
+    b = cd.pacer_for(tmp_path, "capture", clock=lambda: now["t"])
+    assert a._try(20) is None
+    now["t"] += 3
+    assert b._try(20) is None                                        # B marks after A
+    a.end_capture()                                                  # A ends: B's marker stays
+    assert cd.capturing(a.folder, now["t"])
+    b.end_capture()
+    assert not cd.capturing(a.folder, now["t"])
+
+
+def test_every_outbound_read_of_the_pass_ends_before_its_publication(tmp_path, monkeypatch):
+    """Codex's adversarial review of 1994b139: bounding the pacer's waits left the reads themselves — a renewed market
+    admitted at the last minute, four requests of up to 20 s each, ended past the unit's limit, before publication.
+    Every outbound read — Hyperliquid's, Binance's spot and USDⓈ-M, the other sources — starts only if its longest
+    (READ_S) ends by LAST_S; past it, `Interrupted`: the pass publishes what it valued and ends. Driven clock, every
+    response 19.9 s long."""
+    script = _script("markets_facts")
+    clock = {"t": 0.0}
+    t0 = 0.0
+    due = script.guard(t0, clock=lambda: clock["t"])
+    from tests.test_markets_ws_serve import Rest, _perps, _spot
+
+    def slow(fn):
+        def call(*a, **k):
+            clock["t"] += 19.9
+            return fn(*a, **k)
+        return script.guarded(call, due)
+    rest = Rest()
+    clock["t"] = script.DEADLINE_S - 5                               # the last market starts just before the deadline
+    stop = lambda: clock["t"] - t0 > script.DEADLINE_S               # noqa: E731
+    mf.run(tmp_path, [f"C{i:02d}" for i in range(4)], now_ms=1_795_406_400_000, read=slow(rest),
+           daily_read=slow(rest), spot_rows=slow(_spot), perps_rows=slow(_perps), stop=stop, renew_per_pass=4)
+    assert (tmp_path / mf.FILE).exists()                              # published
+    assert clock["t"] - t0 <= script.LAST_S <= 3540 - 17              # every read ended by LAST_S; closing after
+
+
 def test_the_pass_s_waits_end_at_its_last_minute_whatever_the_ceiling(monkeypatch):
     """Codex's review of 8cf3dd91: on Testnet a signed asset page open lowers the background to 61 a minute and a
     capture lasts 240 to 295 s — a market started just before the deadline could wait past the unit's limit, killed
-    before its last publication. The pass's pacer waits through `bounded`: a wait that would end past DEADLINE_S + 60 s
-    raises `Interrupted` (the market keeps what was published, the pass writes and ends), the closing measured within
-    the rest of CLOSING_S."""
+    before its last publication. The pass's pacer waits through `bounded`: a wait that would leave no room for a read
+    (READ_S) before LAST_S raises `Interrupted`."""
     script = _script("markets_facts")
     now = {"t": 1000.0}
     slept = []
     wait = script.bounded(1000.0, sleep=slept.append, clock=lambda: now["t"])
-    now["t"] = 1000.0 + script.DEADLINE_S + 30
-    wait(20)                                                         # within its last minute: waited
+    now["t"] = 1000.0 + script.LAST_S - script.READ_S - 25
+    wait(25)                                                         # a read still fits after it: waited
     with pytest.raises(mf.Interrupted):
-        wait(31)                                                     # would end past it
-    assert slept == [20] and script.DEADLINE_S + 60 + 17 <= script.DEADLINE_S + script.CLOSING_S
+        wait(26)                                                     # it would not
+    assert slept == [25] and script.DEADLINE_S < script.LAST_S
+
+
+def test_every_market_is_renewed_within_its_week_in_steady_state_and_said_after_a_synchronized_fill():
+    """Codex's adversarial review of 1994b139: three a pass is a capacity, not an age. Simulated over six weeks, one pass
+    in four renewing nothing, a series due once seven days old, at most RENEW_PER_PASS renewed a pass (the oldest due
+    first): in steady state (ages spread) no full read older than seven days and five hours; after a universe filled in
+    one evening (every series due together), the last renewed about RENEW_PER_PASS-bound later — said, printed."""
+    week, hour = 7 * 24, 1
+
+    def run(ages):
+        last, worst = list(ages), 0
+        for n in range(6 * week):
+            due = sorted((i for i, a in enumerate(last) if n - a >= week), key=lambda i: last[i])
+            if n % 4 != 3:
+                for i in due[:mf.RENEW_PER_PASS]:
+                    worst = max(worst, n - last[i])
+                    last[i] = n
+        return worst
+    steady = run([-(i * week) // 356 for i in range(356)])
+    synchronized = run([0] * 356)
+    print(f"renewal age: steady {steady / 24:.2f} days, after a synchronized fill {synchronized / 24:.1f} days")
+    assert steady <= week + 5 * hour
+    assert synchronized <= week + 356 * 4 // (3 * mf.RENEW_PER_PASS) + 1
