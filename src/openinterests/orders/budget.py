@@ -173,12 +173,18 @@ def yields():
         _YIELDS.reset(token)
 
 
+#: A WAITING PAGE ASKS AGAIN THIS OFTEN AT LEAST — half its claim's life (`candles.PENDING_LAPSE_S`)
+WAIT_ASK_S = 10.0
+
+
 class Waiting(Exception):
     """AN ENTRY'S PRESS STILL CLAIMING ITS RESERVATION (`Budget.reservation`'s `patient`): nothing read, what it claimed
-    kept — its page asks again after `ms`, said as a wait, never a refusal."""
+    kept — its page asks again after `ms`, said as a wait, never a refusal. NEVER MORE THAN WAIT_ASK_S (automated
+    security review of the patient press, 2026-11-24): its claim lapses PENDING_LAPSE_S after its last ask
+    (`candles.SharedPacer._minute`), so a page gone stops holding anyone back within it."""
 
     def __init__(self, seconds: float):
-        self.ms = max(1000, math.ceil(seconds * 1000))
+        self.ms = max(1000, math.ceil(min(seconds, WAIT_ASK_S) * 1000))
         super().__init__(f"waiting {self.ms} ms")
 
 
@@ -473,11 +479,12 @@ class Budget:
             logging.getLogger(__name__).warning("a reservation not renewed", exc_info=True)
             return False
 
-    def release(self, rid: "str | None") -> int:
+    def release(self, rid: "str | None", *, waiting: bool = False) -> int:
         """What is left of reservation `rid` given back to the minute (its sequence ended, undone, or never begun) — how
-        much; 0 when none is left or it already left the minute."""
+        much; 0 when none is left or it already left the minute. `waiting`: only while it is a claim not complete (a
+        press told to wait, `Waiting`) — never one a press is reading from."""
         try:
-            return self.pacer.unreserve(rid) if rid else 0
+            return self.pacer.unreserve(rid, waiting=waiting) if rid else 0
         except Exception:                                   # noqa: BLE001 — never blocks an exit nor a count
             import logging
             logging.getLogger(__name__).warning("a reservation not given back", exc_info=True)

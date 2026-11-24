@@ -184,7 +184,9 @@ class SharedPacer(Pacer):
                 raise ValueError("its total not a number")
         except (ValueError, TypeError) as exc:              # UnicodeDecodeError among them
             raise Unreadable(f"{self.window}: {exc}") from exc
-        return [s for s in got if s[0] > now - 60]
+        #: A CLAIM NOT COMPLETE (its target fifth) LAPSES PENDING_LAPSE_S AFTER ITS LAST ASK (automated security review of
+        #: the patient press, 2026-11-24: one left by its page held the background and the pages back for the minute)
+        return [s for s in got if s[0] > now - (PENDING_LAPSE_S if len(s) > 4 else 60)]
 
     def _ledger_only(self, now: float, w: int) -> None:
         """A COUNT WHOSE WINDOW IS UNREADABLE: the day's ledger alone says it, the window left as it is (never rewritten
@@ -354,7 +356,7 @@ class SharedPacer(Pacer):
                 spends.remove(mine)
                 return -1.0, [{"t": round(mine[0], 3), "w": -have, "who": self.who, "rsv": rid}]
             take = max(0, min(w - have, room))
-            if not take:
+            if not take and (mine is None or len(mine) < 5 or now - mine[0] < 1.0):
                 return max(leaving[0] if leaving else 0.05, 0.05), ()
             lines = [{"t": round(mine[0], 3), "w": -have, "who": self.who, "rsv": rid}] if mine else []
             if mine:
@@ -423,12 +425,12 @@ class SharedPacer(Pacer):
             return True, lines
         return self._locked(change)
 
-    def unreserve(self, rid: str) -> int:
+    def unreserve(self, rid: str, waiting: bool = False) -> int:
         """Reservation `rid` removed from the minute, what is left of it given back — that much returned (0: none left,
-        or gone already)."""
+        or gone already). `waiting`: only a claim not complete (its target fifth)."""
         def change(spends, now):
             mine = next((s for s in spends if len(s) > 3 and s[3] == rid), None)
-            if mine is None:
+            if mine is None or waiting and len(mine) < 5:
                 return 0, ()
             spends.remove(mine)
             return mine[1], [{"t": round(mine[0], 3), "w": -mine[1], "who": self.who, "rsv": rid}]
@@ -453,12 +455,22 @@ class SharedPacer(Pacer):
         ceiling now waits for the higher one — the signed asset page closed —, every read of these readers far under
         the lowest level at rest (a candle series 104 at most, 200 at rest)."""
         ours = [s for s in spends if len(s) > 2 and s[2] in BACKGROUND]
-        over = sum(s[1] for s in ours) + w - background_share(self.folder, now)
+        share = background_share(self.folder, now)
+        over = sum(s[1] for s in ours) + w - share
         for s in ours if over > 0 else ():
             over -= s[1]
             if over <= 0:
                 return max(s[0] + 60 - now, 0.05)
-        return 1.0 if over > 0 else None
+        if over > 0:
+            return 1.0
+        #: AND SMOOTHED — AT MOST share/60 A SECOND, ONE READ OF SLACK (framing 67, « Décision consolidée », 2026-11-24:
+        #: at 06:39 the Markets pass read 199 in 9 s, the oldest of them leaving the minute only 35 s after the press):
+        #: the background's reads as a cell rate (GCRA), its debt the time its minute's reads take at that rate
+        rate, due = share / 60.0, None
+        for s in sorted(ours):
+            due = max(due if due is not None else s[0], s[0]) + s[1] / rate
+        late = (due - now - SMOOTH_SLACK / rate) if due is not None and rate > 0 else 0.0
+        return max(late, 0.05) if late > 0 else None
 
     def admit(self, w: int) -> bool:
         """`w` WRITTEN NOW IF EVERY CHECK OF `spend` ALLOWS IT — the budget, a press waiting, its share, the background's
@@ -555,6 +567,11 @@ def _ceiling(net: str, *, early: bool = True) -> int:
 #: reconfirmation does not fit whatever the background (150 + 152 + 509 = 811, `sized` negative): outside the
 #: addition, said by its test. A network unread: the lowest
 TESTNET_AT_REST = 200
+#: THE BACKGROUND'S SMOOTHING (`_over_background`): one read's worth ahead of its rate at most — a candle series' 26
+SMOOTH_SLACK = 26
+#: A WAITING CLAIM'S LIFE AFTER ITS LAST ASK (`SharedPacer._minute`, `reserve`): its page asks again every WAIT_ASK_S at
+#: most (`orders.budget.Waiting`); left, it no longer holds anyone back past this — far within the minute
+PENDING_LAPSE_S = 20.0
 BACKGROUND_SHARE = {"mainnet": (_ceiling("mainnet"), _ceiling("mainnet")),
                     "testnet": (TESTNET_AT_REST, _ceiling("testnet", early=False))}
 #: A SIGNED ASSET PAGE OPEN (Testnet's second level): the web service writes the instant of a signed session's request on

@@ -135,10 +135,10 @@ R0_EXACT, R0_DISCOVERY, STEPS = 330, 509, 100
 #: MAINNET: EACH OTHER DEX WHERE THE ACCOUNT HOLDS A POSITION (Vincent, 2026-11-24: « les positions protégées sur plusieurs
 #: marchés HIP-3 … un usage normal, sans exclusion implicite »; Codex adversarial review of 89221824: R0_EXACT ignored
 #: them, the first entry refused at its top-up — 510 with three, 570 with four): the pause reads its orders
-#: (`frontendOpenOrders`, 20) at the press and at each of the entry's two checks — three reads, measured on the real
-#: press (`tests/test_entry_budget_hip3.py`), never one paid twice. The press reserves R0_EXACT + HELD_DEX × those it
-#: knows of (`_held_elsewhere`) before it reads anything
-HELD_DEX = 3 * 20
+#: (`frontendOpenOrders`, 20) at the press and at each of the entry's two checks — 60 a dex, measured on the real press
+#: (`tests/test_entry_budget_hip3.py`), never one paid twice. PRICED ON THE PRESS'S OWN READS (`_entry_need`), NEVER ON
+#: ITS PAGE'S (automated security review of the patient press, 2026-11-24): short at its top-up, its checks' room waited
+#: for (`_begin`'s `spread`); the account's next press reserves what its last entry learnt (`_press_room`)
 #: A RESERVATION'S LEASE (Codex adversarial review of 8c38d1d7: drawn from, never renewed, it left the minute 60 s after
 #: its press while its gesture's steps — 25 s each — were still valid; the third step of a change refused « Busy » on an
 #: empty minute): written again at each step prepared or given to sign (`budget.renew`), while its sequence is within
@@ -498,8 +498,10 @@ class Trading:
         self._boot = secrets.token_hex(8)
         #: THE ACCOUNTS WHOSE JOURNAL IS BEING RECONCILED (`reconcile_soon`): one pass at a time each
         self._reconciling = set()
-        #: WHAT EACH ACCOUNT'S LAST PRESS LEARNT OF ITS POSITIONS ON OTHER DEXES (`_held_elsewhere`)
+        #: WHAT EACH ACCOUNT'S LAST ENTRY LEARNT ITS JOURNEY COSTS (`_press_room`)
         self._held_seen = {}
+        #: EACH ACCOUNT'S LAST PATIENT PRESS'S CLAIM (`_step`): one waiting claim an account
+        self._waiting = {}
 
     # -- Hyperliquid read: at once, each body once a request, never across a send ---------------------------------------
 
@@ -1371,40 +1373,20 @@ class Trading:
             self._perp = kept = (self._ms(), names if len(names) <= DEXES_READ else None)
         return kept[1]
 
-    #: WHAT A PRESS LEARNT OF THE OTHER DEXES AN ACCOUNT HOLDS POSITIONS ON (`_held_read`), KEPT THIS LONG for its next press
+    #: WHAT AN ENTRY'S PRESS LEARNT ITS WHOLE JOURNEY COSTS (`_begin`, priced on the server's own reads), KEPT THIS LONG for
+    #: the account's next press
     HELD_SEEN_MS = 600_000
 
-    @staticmethod
-    def _held_count(states, coin: str) -> int:
-        """The dexes other than `coin`'s whose state holds a position, from `(dex, state)` pairs."""
-        own = dex_of(coin)
-        return len({d for d, st in states if d != own and isinstance(st, dict)
-                    and any(D(str((r.get("position") or {}).get("szi") or 0)) for r in st.get("assetPositions") or ()
-                            if isinstance(r, dict))})
-
-    def _held_elsewhere(self, account: str, coin: str) -> int:
-        """THE OTHER DEXES (than `coin`'s) THE ACCOUNT HOLDS POSITIONS ON, AS KNOWN BEFORE ITS PRESS READS ANYTHING: its
-        page's last reads of its state on each dex (`given`, a view's — its positions followed every 15 s); 0 when it
-        says none — its top-up then learns what it costs (`_begin`, `_held_seen`)."""
-        given = []
-        for key, answer in self.given(account, "clearinghouseState").items():
-            try:
-                given.append((json.loads(key).get("dex", ""), answer))
-            except ValueError:
-                continue
-        try:
-            return self._held_count(given, coin)
-        except (ArithmeticError, TypeError, ValueError):     # a state malformed: none known, its top-up learns them
-            return 0
-
-    def _press_room(self, account: str, coin: str, exact: bool) -> int:
-        """AN ENTRY'S PRESS'S RESERVATION: Mainnet's exact path R0_EXACT and HELD_DEX for each other dex it knows the
-        account holds positions on (`_held_elsewhere`); Testnet's discovery R0_DISCOVERY — at least what the account's
-        last press learnt it needed (`_held_seen`, HELD_SEEN_MS)."""
+    def _press_room(self, account: str, exact: bool) -> int:
+        """AN ENTRY'S PRESS'S RESERVATION: Mainnet's exact path R0_EXACT, Testnet's discovery R0_DISCOVERY — at least what
+        the account's last entry learnt its journey costs, ON THE SERVER'S OWN READS (`_held_seen`, HELD_SEEN_MS; never
+        its page's: automated security review of the patient press, 2026-11-24 — a page inflating its dexes hogged the
+        entries' line). One the line can never hold at once: its press alone, its checks spread (`_begin`)."""
         with self._lock:
             seen = self._held_seen.get(account)
         learnt = seen[1] if seen and self._ms() - seen[0] <= self.HELD_SEEN_MS else 0
-        return max(R0_EXACT + HELD_DEX * self._held_elsewhere(account, coin) if exact else R0_DISCOVERY, learnt)
+        base = R0_EXACT if exact else R0_DISCOVERY
+        return max(base, learnt) if learnt <= self.budget.minute - self.budget.reserve else base
 
     def pause_reads(self, account: str) -> list:
         """WHAT THE PAUSE READS FIRST (`unprotected`): THE ACCOUNT'S STATE ON EVERY DEX (`clearinghouseState`, 2 each; the
@@ -1582,20 +1564,50 @@ class Trading:
             need = self._entry_need(account, coin, desk[0]) if seq["kind"] == "entry" else \
                 self._entry_need(account, coin, 0)
             press, left = getattr(self._tl, "press", None), self.budget.held(rsv)
+            entry = bool(press and press.get("entry") and seq["kind"] == "entry")
+            #: WHAT ITS WHOLE JOURNEY COSTS, ON THE SERVER'S OWN READS: what its press drew and what is still needed
+            total = press["r0"] - left + need if entry else None
             try:
                 self.budget.top_up(rsv, need)
             except B.Busy:
-                #: A PRESS SHORT OF WHAT ITS READS PRICED (Mainnet: positions on other dexes it did not know of,
-                #: `_held_elsewhere`; Testnet: a builder's dex its discovery found): nothing begun, its reservation given
-                #: back — the whole of it remembered for the account's next press (what it drew and what is still
-                #: needed), its page told to wait: never refused while the line can hold it
-                total = press["r0"] - left + need if press and press.get("entry") and seq["kind"] == "entry" else None
-                if total is None or total <= press["r0"]:
+                #: A PRESS SHORT OF WHAT ITS READS PRICED (Mainnet: positions on other builders' dexes; Testnet: a
+                #: builder's dex its discovery found): never refused while the line can hold it (framing 67, « Décision
+                #: consolidée », 2026-11-24)
+                if total is None or need > self.budget.minute - self.budget.reserve:
                     raise
-                with self._lock:
+                #: ITS CHECKS' ROOM WAITED FOR, ITS PRESS'S READS KEPT (`spread`, `_spread`): claimed as the minute's
+                #: spends leave — its press's own among them once a minute has passed (Mainnet, eight builders' dexes
+                #: and more held: never whole within one, SPREAD OVER TWO) —, the wait said, the background and the
+                #: pages held back meanwhile; its checks, the entry's fetch and relay, read right before the send as
+                #: ever. Never its press asked again: its reads would stay in the minute beside the second's (replay of
+                #: 2026-11-23/24, Mainnet four dexes held: 60 s each time). Begun now, alive while its page asks again
+                #: (`until`, a step's life)
+                seq = dict(seq, spread=need, until=now + LIFE_MS)
+            if entry and total > press["base"]:
+                with self._lock:                            # the account's next press sized on it at once
                     self._held_seen[account] = (self._ms(), total)
-                raise B.Waiting(self.budget._room_in(total))
         return (seq, "") if own.begin(seq, now) else (None, ONE_AT_A_TIME)
+
+    def _spread(self, own, seq: dict, now: int) -> tuple:
+        """`(the sequence, None)` ONCE AN ENTRY SPREAD OVER TWO MINUTES HOLDS ITS CHECKS' ROOM (`_begin`'s `spread`): claimed
+        under its reservation's id before anything more is read, its lease from now — else `(None, the answer)`: its
+        page told to wait, what it claimed kept and its sequence alive while it asks again; « Busy » when the line can
+        never hold it, the sequence ended — nothing placed."""
+        try:
+            self.budget.reservation(seq["spread"], seq["rsv"], patient=True)
+        except B.Waiting as later:
+            alive = dict(seq, until=now + LIFE_MS)
+            if not own.put(alive, was=seq):
+                return None, (409, {"say": ONE_AT_A_TIME}, [])
+            return None, (200, {"wait": later.ms}, [])
+        except B.Busy as busy:
+            self.budget.release(seq["rsv"])
+            return None, self._put(own, None, seq, str(busy))
+        new = dict({k: v for k, v in seq.items() if k not in ("spread", "until")}, lease=now + LEASE_MS)
+        if not own.put(new, was=seq):
+            self.budget.release(seq["rsv"])
+            return None, (409, {"say": ONE_AT_A_TIME}, [])
+        return new, None
 
     def _retire_if_gone(self, account, coin, rec, f, own):
         """THE RECORD OF A TRADE GONE WHILE ITS USER WAS AWAY, RETIRED AT THE NEXT GESTURE ON ITS MARKET (lot L4; Fable's
@@ -1803,7 +1815,7 @@ class Trading:
             self._released(seq, new)
             seq = new
         if seq is not None and gesture == "enter" and isinstance(gid, str) and gid and seq.get("rsv") != f"press-{gid}":
-            #: A PRESS THAT WAITED FOR ITS ROOM (`budget.Waiting`) WHILE ANOTHER TAB BEGAN THE ACCOUNT'S GESTURE: what it
+            #: A PRESS THAT WAITED FOR ITS ROOM (`budget.Waiting`) WHILE ANOTHER GESTURE OF THE ACCOUNT BEGAN: what it
             #: claimed given back — one reservation for one gesture
             self.budget.release(f"press-{gid}")
         held = own.lone(now) if seq is None else 0
@@ -1825,14 +1837,23 @@ class Trading:
             #: conception », 2026-11-24 — Vincent's journey of 06:39: the first entry « Busy 35 s » beside the Markets
             #: pass and its own page; « ni une première entrée qui se bloque elle-même »): short of room, what it claimed
             #: kept under its gesture's id, its page told to wait (`budget.Waiting`), the background and the pages held
-            #: back meanwhile; « Busy » only past the line. ON MAINNET SIZED ON THE OTHER DEXES IT HOLDS POSITIONS ON
-            #: (HELD_DEX each; Vincent, 2026-11-24: « sans exclusion implicite »)
-            r0 = self._press_room(account, coin, bool(exact)) if gesture == "enter" else \
+            #: back meanwhile; « Busy » only past the line. At least what the account's last entry learnt it costs
+            #: (`_press_room`, the server's own reads)
+            r0 = self._press_room(account, bool(exact)) if gesture == "enter" else \
                 R0_EXACT if exact else R0_DISCOVERY
+            #: ONE WAITING CLAIM AN ACCOUNT (automated security review of the patient press, 2026-11-24: its tabs kept
+            #: several queued, each holding the others back): a press of another gesture of it gives the earlier one's
+            #: back while it still waits (`_waiting`) — made only with no gesture of it under way (`own.sequence`,
+            #: `own.lone` above); left by its page, it lapses (`candles.PENDING_LAPSE_S`)
             patient = gesture == "enter" and isinstance(gid, str) and bool(gid)
+            if patient:
+                with self._lock:
+                    earlier, self._waiting[account] = self._waiting.get(account), f"press-{gid}"
+                if earlier and earlier != f"press-{gid}":
+                    self.budget.release(earlier, waiting=True)
             rid = self.budget.reservation(r0, f"press-{gid}" if patient else None, patient=patient) \
                 if gesture == "enter" or changing else None
-            self._tl.press = {"r0": r0, "entry": gesture == "enter"}
+            self._tl.press = {"r0": r0, "entry": gesture == "enter", "base": R0_EXACT if exact else R0_DISCOVERY}
             try:
                 with B.low(gesture == "enter" or changing, draw=rid):
                     seq, why = self._begin(account, coin, gesture, quote, own, now, gid, rid)
@@ -1864,6 +1885,10 @@ class Trading:
                 return 409, {"say": ONE_AT_A_TIME}, []
             self._released(seq, new)
             seq = new
+        if seq.get("spread"):
+            seq, said = self._spread(own, seq, now)
+            if seq is None:
+                return said
         #: READ NOW — a step begun in this request reads nothing twice (`reading`)
         with self._tagged("facts"), self._low(seq):
             try:
