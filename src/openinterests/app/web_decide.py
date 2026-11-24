@@ -4197,6 +4197,13 @@ def _handler(desk: Desk):
                 profiling = (q.get("profile") or [""])[0] == "1" and from_machine(self.client_address[0], self.headers)
                 key = _page_key(q)
                 kept = None if profiling else _kept_page(desk, key)
+                lead, mine = (None, None) if kept is not None else _leader(desk, key, not profiling)
+                if lead is not None:
+                    #: THE SAME PAGE RENDERING FOR ANOTHER REQUEST: its bytes, once kept — within PAGE_WAIT_S, else « Busy »
+                    lead.wait(PAGE_WAIT_S)
+                    kept = _kept_page(desk, key)
+                    if kept is None:
+                        return self._html(503, BUSY_PAGE)
                 if kept is None:
                     try:
                         #: RENDERED FOR NOBODY, WHOEVER ASKS (plan A3, lot 3): the same bytes for every account and a visitor
@@ -4204,8 +4211,16 @@ def _handler(desk: Desk):
                             t0 = time.perf_counter()
                             with _lap("testnet_prime"):
                                 desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
-                            with _lap("render_wait"):
-                                turn = _PAGE_ONE.acquire(timeout=PAGE_WAIT_S)
+                            with _PAGES_LOCK:
+                                room = _PAGE_WAITING[0] < PAGE_LINE
+                                _PAGE_WAITING[0] += room
+                            try:
+                                with _lap("render_wait"):
+                                    turn = room and _PAGE_ONE.acquire(timeout=PAGE_WAIT_S)
+                            finally:
+                                if room:
+                                    with _PAGES_LOCK:
+                                        _PAGE_WAITING[0] -= 1
                             if not turn:
                                 kept = _kept_page(desk, key)
                                 if kept is None:
@@ -4241,6 +4256,9 @@ def _handler(desk: Desk):
                     except Exception as exc:                    # noqa: BLE001
                         log.exception("web asset page %s", url.query)
                         return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
+                    finally:
+                        if mine is not None:
+                            _led(desk, key, mine)
                 return self._kept_html(kept)
             if url.path == RISK_PAGE_PATH:
                 which = (parse_qs(url.query).get("which") or [""])[0]
@@ -4472,8 +4490,11 @@ def _handler(desk: Desk):
 #: from, trade, idea, closed: the page is rendered for nobody, `account_files.common()` — never a cookie, never an
 #: account), a third of the display prices' own freshness (`TESTNET_FRESH_MS`, 15 s): nothing it shows gets older for
 #: it. A request waits for its turn PAGE_WAIT_S at most; past it, the bytes kept within the window, else « Busy » (503)
-PAGE_KEPT_S, PAGE_WAIT_S, PAGES_KEPT_MAX = 5.0, 4.0, 256
+#: AND A LINE OF AT MOST PAGE_LINE WAITERS (Fable's decision of 2026-11-24: distinct pages on a cold cache, where keeping
+#: does nothing): one past it is answered at once — the kept bytes, else « Busy »
+PAGE_KEPT_S, PAGE_WAIT_S, PAGES_KEPT_MAX, PAGE_LINE = 5.0, 4.0, 256, 4
 _PAGE_ONE, _PAGES_LOCK = threading.Lock(), threading.Lock()
+_PAGE_WAITING = [0]
 PAGE_KEYS = ("slug", "from", "trade", "idea", "closed")
 BUSY_PAGE = "<!doctype html><title>Busy</title><p>Busy — try again in a few seconds."
 
@@ -4490,6 +4511,24 @@ def _pages(desk) -> dict:
     """THE DESK'S KEPT PAGES — its own, never another desk's (a process serving two desks, the tests)."""
     with _PAGES_LOCK:
         return desk.__dict__.setdefault("_kept_pages", {})
+
+
+def _leader(desk, key, lead: bool) -> "tuple":
+    """`(the request rendering `key` now, its own if it now leads)`: one request a key renders — the others for that key
+    wait for it, outside the line (`PAGE_LINE`), then take its kept bytes."""
+    with _PAGES_LOCK:
+        rendering = desk.__dict__.setdefault("_rendering_pages", {})
+        got = rendering.get(key)
+        if got is None and lead:
+            rendering[key] = threading.Event()
+            return None, rendering[key]
+        return got, None
+
+
+def _led(desk, key, mine) -> None:
+    with _PAGES_LOCK:
+        desk.__dict__.setdefault("_rendering_pages", {}).pop(key, None)
+    mine.set()
 
 
 def _kept_page(desk, key) -> "list | None":

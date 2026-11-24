@@ -83,7 +83,8 @@ def _dashboard_module():
 
 #: THE QUERIES REAL CADDY 2.8.4 LET THROUGH ITS `query profile=*` MATCHER (the public door's session, 2026-11-24: both
 #: reached the app with 200) — and the plain one
-QUERIES = ("slug=avax&profile=1", "slug=avax&profile=1&x=;", "slug=avax&profile=1&x=%zz")
+QUERIES = ("slug=avax&profile=1", "slug=avax&profile=1&x=;", "slug=avax&profile=1&x=%zz",
+           "slug=btc&profile=1&x=;", "slug=btc&profile=1&x=%zz")
 
 
 def _asked(port, forwarded=None, query=QUERIES[0]):
@@ -127,14 +128,14 @@ def test_a_public_request_s_profile_is_ignored_and_its_page_still_served(profile
     """Caddy always sets X-Forwarded-For; its query matcher could be passed (`&x=;` makes it read no `profile`, Python's
     parse_qs still reads profile=1): the service itself honours `profile=1` only from the machine."""
     status, body = _asked(profiler_scene.port, "203.0.113.7", query)
-    assert status == 200 and b"AVAX" in body and profiler_scene.calls == []
+    assert status == 200 and (b"AVAX" in body or b"BTC" in body) and profiler_scene.calls == []
 
 
 @pytest.mark.parametrize("query", QUERIES)
 def test_a_public_request_through_the_dashboard_is_never_profiled(profiler_scene, query):
     """TWO HOPS: what Caddy set reaches the service through the dashboard — else every public request would look local."""
     status, body = _asked(profiler_scene.front, "203.0.113.7", query)
-    assert status == 200 and b"AVAX" in body and profiler_scene.calls == []
+    assert status == 200 and (b"AVAX" in body or b"BTC" in body) and profiler_scene.calls == []
 
 
 def test_the_machine_itself_still_profiles_directly_and_through_the_tunnel(profiler_scene):

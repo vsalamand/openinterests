@@ -138,3 +138,18 @@ def test_a_render_that_fails_frees_the_turn(served, monkeypatch):
     assert _get(served.port, "slug=avax&from=0")[0] == 500
     assert W._PAGE_ONE.acquire(timeout=0.1)
     W._PAGE_ONE.release()
+
+
+def test_the_line_of_waiters_is_bounded_one_past_it_answered_at_once(served, monkeypatch):
+    """Distinct pages on a cold cache (nothing kept helps): at most PAGE_LINE requests wait for the render's turn; one past
+    them is answered at once — « Busy » here, nothing kept."""
+    monkeypatch.setattr(W, "PAGE_WAIT_S", 1.0)
+    W._PAGE_ONE.acquire()
+    try:
+        t0 = time.perf_counter()
+        got = _together(served.port, [f"slug=avax&from={i}" for i in range(W.PAGE_LINE + 3)])
+        took = time.perf_counter() - t0
+    finally:
+        W._PAGE_ONE.release()
+    assert [g[0] for g in got] == [503] * (W.PAGE_LINE + 3) and took < 3 and served.renders == []
+    assert W._PAGE_WAITING == [0]
