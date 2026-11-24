@@ -263,6 +263,8 @@ ORDER_PATH_SUITES = [
     #: MAINNET: PROTECTED POSITIONS ON SEVERAL BUILDERS' MARKETS, SIZED, NEVER AN IMPLICIT EXCLUSION (Vincent, 2026-11-24)
     "tests/test_entry_budget_hip3.py",
     "tests/test_entry_queue.py",
+    #: « MODIFY ORDER » IN THE ENTRIES' QUEUE, ITS WAIT NAMED (Vincent's Testnet journey of 2026-11-24)
+    "tests/test_orders_manage.py", "tests/test_orders_speed.py",
     #: MARKETS' CANDLE TAILS SERVED FROM THE COLLECTOR, THEIR GATES AND THEIR COMPOSITION, SWITCHES ON (framing 68;
     #: Vincent 2026-11-24: « les preuves doivent couvrir le comportement activé envisagé »)
     "tests/test_markets_ws_serve.py", "tests/test_markets_ws_shadow.py",
@@ -7691,12 +7693,14 @@ def this_trade"""},
      'old': '            return _until_room(spends, now, queue[head][0], ceiling), ()', 'new': '            spends.append([now, max(0, ceiling - sum(s[1] for s in spends)), self.who, rid])\n            return _until_room(spends, now, queue[head][0], ceiling), [{"t": now, "w": 0, "who": self.who}]'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "an exit held by the queue's head: a stop's read waits behind an entry",
      'old': '                held = None if exits or ceiling >= 1 << 62 else self._head_holds(spends, w, now)', 'new': '                held = self._head_holds(spends, w, now)'},
+    {'property': 'Entry-budget', 'file': 'src/openinterests/orders/relay.py', 'what': "« Modify order »'s placement outside the queue: « Busy » at its press (journey of 2026-11-24)",
+     'old': 'patient = (gesture == "enter" or changing) and isinstance(gid, str) and bool(gid)', 'new': 'patient = gesture == "enter" and isinstance(gid, str) and bool(gid)'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/orders/relay.py', 'what': "a spread entry written without its life: a concurrent prepare undoes it",
      'old': 'new = dict({k: v for k, v in seq.items() if k != "spread"}, rsv=rid, until=self._ms() + LIFE_MS,', 'new': 'new = dict({k: v for k, v in seq.items() if k not in ("spread", "until")}, rsv=rid,'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "the background in a burst again: 06:39's 35 s",
      'old': '        return max(late, 0.05) if late > 0 else None', 'new': '        return None'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/orders/relay.py', 'what': "a press never patient: the first entry of 06:39 « Busy » beside the pass and its own page",
-     'old': 'patient = gesture == "enter" and isinstance(gid, str) and bool(gid)', 'new': 'patient = False'},
+     'old': 'patient = (gesture == "enter" or changing) and isinstance(gid, str) and bool(gid)', 'new': 'patient = False'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/market/candles.py', 'what': "the capture and the editor out of the background's ceiling: they read in no share again",
      'old': 'BACKGROUND = frozenset(("markets-facts", "capture", "strategy-editor", "follow", "strategies"))', 'new': 'BACKGROUND = frozenset(("markets-facts", "follow", "strategies"))'},
     {'property': 'Entry-budget', 'file': 'src/openinterests/app/web_decide.py', 'what': "a visitor's page reads outside the warm prices' class: the signed sessions' room taken",

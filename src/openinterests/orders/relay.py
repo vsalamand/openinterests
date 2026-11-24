@@ -1850,7 +1850,10 @@ class Trading:
             #: (`_press_room`, the server's own reads)
             r0 = self._press_room(account, bool(exact)) if gesture == "enter" else \
                 R0_EXACT if exact else R0_DISCOVERY
-            patient = gesture == "enter" and isinstance(gid, str) and bool(gid)
+            #: « MODIFY ORDER »'S PLACEMENT IN THE SAME QUEUE (Vincent's Testnet journey of 2026-11-24 12:47:30: « Busy —
+            #: try again in 48 s » at its press, its reservation outside the queue): every gesture needing the entries'
+            #: room waits for it, said, never « Busy » while the line can hold it
+            patient = (gesture == "enter" or changing) and isinstance(gid, str) and bool(gid)
             #: ONE PRESS OF AN ACCOUNT AT A TIME — AN ECONOMY (its reads made once): another under way, told to wait a
             #: second, nothing read; each reservation is its own request's (a new id), never another's
             with self._lock:
@@ -1862,8 +1865,10 @@ class Trading:
                     #: BEGUN SINCE THIS REQUEST READ THE ACCOUNT (an economy: its reads not made for nothing): told to
                     #: wait a second, the gesture dispatched again
                     return 200, {"wait": 1000}, []
-                rid = self.budget.reservation(r0, patient=patient, account=account if patient else None) \
-                    if gesture == "enter" or changing else None
+                #: ITS WAIT FOR ROOM NAMED IN ITS TIMING LINE (the same journey: 7.6 s and 11.7 s read as `state.dexes`)
+                with self._phase("budget.reservation"):
+                    rid = self.budget.reservation(r0, patient=patient, account=account if patient else None) \
+                        if gesture == "enter" or changing else None
                 self._tl.press = {"r0": r0, "entry": gesture == "enter", "base": R0_EXACT if exact else R0_DISCOVERY}
                 try:
                     with B.low(gesture == "enter" or changing, draw=rid):
