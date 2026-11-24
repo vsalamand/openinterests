@@ -96,7 +96,7 @@ def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=(), clock
                 continue
             k = flat(coin, t) if (coin, t) in flats else hour(coin, t)
             line = {"k": "c", "coin": coin, "t": t, "T": t + H - 1 + (1 if (coin, t) in stamp else 0),
-                    **{f: str(k[f]) for f in "ohlcv"}, "n": 1, "s": "s",
+                    **{f: str(k[f]) for f in "ohlcv"}, "n": 1, "s": "s", "g": 1,
                     "at": t + 10 * M if (coin, t) in early else t + H - 2_000,
                     "by": "clock" if (coin, t) in clocked else "next"}
             lines.append(line)
@@ -105,7 +105,7 @@ def held(root, coins, start, end, *, skip=(), quiet=(), late=(), stamp=(), clock
     store = ct.Store(root)
     store.hours(lines)
     #: THE COLLECTOR ALIVE ON THAT SESSION AT THE PASS'S INSTANT (`live_session`)
-    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M})
+    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {c: 1 for c in coins}})
 
 
 # -- (a) a served tail spends nothing ---------------------------------------------------------------------------------
@@ -143,10 +143,13 @@ def test_an_hour_closed_on_a_connection_since_lost_or_a_collector_not_alive_fall
     assert line.get("sampled") is True and line["same"] is True
     for n, status in enumerate(({"session": "other", "alive": True, "at": FOUR + 20 * M},
                                 {"session": "s", "alive": False, "at": FOUR + 20 * M},
-                                {"session": "s", "alive": True, "at": FOUR + 20 * M - ct.LIVE_WITHIN_MS - 1})):
+                                {"session": "s", "alive": True, "at": FOUR + 20 * M - ct.LIVE_WITHIN_MS - 1},
+                                #: CODEX'S REVIEW OF e60817d7: THE MARKET UNSUBSCRIBED AND SUBSCRIBED AGAIN on the same
+                                #: connection — a correction during the gap missed: its hours of before, REST's
+                                {"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {"BTC": 2}})):
         root = tmp_path / f"b{n}"
         held(root, ["BTC"], FOUR - 5 * DAY, FOUR)
-        ct.Store(root).status(status)
+        ct.Store(root).status({"generations": {"BTC": 1}, **status})
         rest = Rest()
         assert ct.shadowed(root, rest, serve=ALL)("BTC", "1h", FOUR - 2 * H, FOUR + 20 * M) == Rest()(
             "BTC", "1h", FOUR - 2 * H, FOUR + 20 * M)
@@ -291,7 +294,8 @@ def test_the_pass_s_weight_with_every_tail_fresh_fits_the_background_ceiling(tmp
         root = tmp_path / name
         shutil.copytree(cold, root)
         held(root, COINS, at - 5 * DAY, at)
-        ct.Store(root).status({"session": "s", "alive": True, "at": at + 20 * M})
+        ct.Store(root).status({"session": "s", "alive": True, "at": at + 20 * M,
+                               "generations": {c: 1 for c in COINS}})
         weights[name] = _pass(root, at + 20 * M, serve=None, renew=mf.RENEW_PER_PASS).weight
     #: SERVED, THE PASS WRITES WHAT IT WROTE BY REST, byte for byte (this fixture's REST is the composition itself)
     assert _tree(tmp_path / "rest") == _tree(tmp_path / "1h") == _tree(tmp_path / "all")
@@ -368,10 +372,10 @@ def test_o_h_l_c_are_compared_as_written_and_the_volume_within_its_bound(tmp_pat
     written otherwise (« 2700.60110 », REST's « 2700.6011 »): its gap 0, within `VOLUME_GAP`, served."""
     t = FOUR - H
     line = {"k": "c", "coin": "BTC", "t": t, "T": t + H - 1, "o": "1.0", "h": "2.0", "l": "1.0", "c": "2.0",
-            "v": "2700.60110", "n": 1, "at": t + H - 2_000, "s": "s", "by": "next"}
+            "v": "2700.60110", "n": 1, "at": t + H - 2_000, "s": "s", "g": 1, "by": "next"}
     store = ct.Store(tmp_path)
     store.hours([line, dict(line, t=t - H, T=t - 1, at=t - 2_000)])
-    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M})
+    store.status({"session": "s", "alive": True, "at": FOUR + 20 * M, "generations": {"BTC": 1}})
 
     def theirs(o):
         return [{"t": x, "o": D(o), "h": D("2.0"), "l": D("1.0"), "c": D("2.0"), "v": D("2700.6011")}

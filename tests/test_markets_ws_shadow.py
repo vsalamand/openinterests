@@ -63,18 +63,28 @@ def play(root, events):
 
 def compared(root, coin, start, now, rows):
     """One 1h read of the pass, shadowed: what REST answered goes back unchanged, the comparison is written."""
-    #: THE COLLECTOR ALIVE ON ITS LAST SESSION AT THE PASS'S INSTANT (`live_session`)
-    opens = [json.loads(x) for p in sorted((Path(root) / ct.FOLDER).glob("sessions-*.jsonl"))
-             for x in p.read_text().splitlines()]
-    sessions = [x["s"] for x in opens if x["k"] == "open"]
-    if sessions:
-        ct.Store(root).status({"session": sessions[-1], "alive": True, "at": now})
-    WALL["ms"] = now
+    alive(root, now)
     got = ct.shadowed(root, lambda *a, **k: rows)(coin, "1h", start, now)
     assert got is rows
     lines = [json.loads(x) for x in
              (Path(root) / ct.FOLDER / f"compare-{ct._day(now)}.jsonl").read_text().splitlines()]
     return lines[-1]
+
+
+def alive(root, now):
+    """THE COLLECTOR ALIVE AT THE PASS'S INSTANT (`live_session`), as its status says it: its last session, each
+    market's subscription generation its latest line's."""
+    folder = Path(root) / ct.FOLDER
+    opens = [json.loads(x) for p in sorted(folder.glob("sessions-*.jsonl")) for x in p.read_text().splitlines()]
+    sessions = [x["s"] for x in opens if x["k"] == "open"]
+    gens = {}
+    for p in sorted(folder.glob("1h-*.jsonl")):
+        for x in p.read_text().splitlines():
+            y = json.loads(x)
+            gens[y["coin"]] = y.get("g")
+    if sessions:
+        ct.Store(root).status({"session": sessions[-1], "alive": True, "at": now, "generations": gens})
+    WALL["ms"] = now
 
 
 def hours_of(line):
@@ -155,6 +165,25 @@ def test_a_quiet_market_is_none_compared_never_served_and_a_last_quiet_candle_cl
     assert hours_of(arb)[H0 - H] == ("equal", [], 0)
     held = [json.loads(x) for x in (tmp_path / ct.FOLDER / f"1h-{ct._day(H0)}.jsonl").read_text().splitlines()]
     assert any(x["coin"] == "ARB" and x.get("by") == "clock" for x in held)
+
+
+def test_a_market_subscribed_again_on_the_same_connection_starts_a_new_generation():
+    """Codex's review of e60817d7: unsubscribed (left the capture) and subscribed again on the same connection, a market
+    may have missed a correction meanwhile; its hours of before carry their generation, the status the new one — never
+    served again (`candle_tails.servable`)."""
+    tails = cf.Tails()
+    tails.opened("s", H0 - H)
+    tails.message(ack("BTC"), H0 - H + 1)
+    tails.message(candle("BTC", H0, "1", "1", "1", "1", "1"), H0 + H - M)
+    first = tails.message(candle("BTC", H0 + H, "1", "1", "1", "1", "1"), H0 + H + 1_000)
+    unsub = {"channel": "subscriptionResponse",
+             "data": {"method": "unsubscribe", "subscription": {"type": "candle", "interval": "1h", "coin": "BTC"}}}
+    tails.message(unsub, H0 + H + 5 * M)
+    tails.message(ack("BTC"), H0 + H + 9 * M)
+    tails.message(candle("BTC", H0 + H, "1", "2", "1", "2", "2"), H0 + 2 * H - M)
+    second = tails.message(candle("BTC", H0 + 2 * H, "2", "2", "2", "2", "1"), H0 + 2 * H + 1_000)
+    assert [x["g"] for x in first] == [H0 - H + 1] and [x["g"] for x in second] == [H0 + H + 9 * M]
+    assert tails.initialised["BTC"] == H0 + H + 9 * M
 
 
 def test_no_hour_is_closed_on_a_silent_connection():
@@ -487,8 +516,7 @@ def test_the_switch_on_answers_a_whole_tail_from_the_collector_and_rest_otherwis
     def rest_read(*a, **k):
         calls.append(a)
         return tail if a[:3] == ("BTC", "1h", H0 - H) else []
-    ct.Store(tmp_path).status({"session": f"s{H0 - 2 * H}", "alive": True, "at": H0 + H + 20 * M})
-    WALL["ms"] = H0 + H + 20 * M
+    alive(tmp_path, H0 + H + 20 * M)
     read = ct.shadowed(tmp_path, rest_read, serve=True)
     assert read("BTC", "1h", H0 - H, H0 + H + 20 * M) == tail and len(calls) == 1    # the first: sampled, equal
     got = read("BTC", "1h", H0 - H, H0 + H + 20 * M)
