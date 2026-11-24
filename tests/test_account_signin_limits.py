@@ -1,0 +1,311 @@
+"""THE SIGN-IN'S LIMITS PER CLIENT, AT THE PUBLIC DOOR — the Mainnet app served without a password in front of it.
+
+The password was the door the sign-in relied on (`account/routes.py`: « a limit per client is a condition of the
+opening, at the public door »). Without it: one client asking ~33 challenges a second keeps the nonces at their cap
+(`siwe.NONCE_LIMIT`) and every real user « Busy »; any freshly generated key signs in, and the session store — one file,
+read whole on every request carrying a cookie — grows without bound. So, per client: the four sign-in POSTs limited
+(`limits.POSTS` per `limits.WINDOW_S`), and the live sessions opened by /verify capped (`limits.SESSIONS`) — refused
+« Busy — try again in N s » (429), never another user's session touched.
+
+THE CLIENT is the TCP peer, or — only when that peer is loopback, the local proxy — the LAST X-Forwarded-For entry (the
+address Caddy saw). Through two hops (Caddy → dashboard → decisions service) the dashboard passes Caddy's view on:
+otherwise every user would be the dashboard's loopback address, one client, and the first flood would lock everyone
+out — the two-hop test below is that trap."""
+from __future__ import annotations
+
+import email.message
+import functools
+import http.client
+import json
+import threading
+import time
+import types
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from openinterests.account import request as R, routes as AR, sessions as S
+from openinterests.app import web_decide as W
+from tests.account_signin_table import TableSignIn
+
+try:                                                      # absent before the change: the HTTP tests then fail by behaviour
+    from openinterests.account import limits as L
+except ImportError:                                       # pragma: no cover
+    L = None
+
+ORIGIN = "http://localhost:8787"
+X, Y = "203.0.113.7", "198.51.100.9"                      # two clients, as Caddy names them
+A, B = "0x" + "a1" * 20, "0x" + "b7" * 20
+#: MORE THAN ANY LIMIT CHOSEN: a flood never refused within it is no limit
+FLOOD = 200
+
+
+def _desk(tmp_path, monkeypatch, limits=None):
+    monkeypatch.setenv(R.MODE_ENV, R.SESSION)
+    monkeypatch.setenv(R.STORE_ENV, str(tmp_path / "sessions.json"))
+    monkeypatch.delenv("OI_TRADING", raising=False)
+    service = types.SimpleNamespace(_momentum=tmp_path, _now=time.time)
+    desk = W.Desk(service, W.Sessions(tmp_path / "phones.json"))
+    desk.signin = TableSignIn(ORIGIN)                     # test code, in its own process (plan A5 §8, I3)
+    if limits is not None:
+        desk.limits = limits
+    return desk
+
+
+@pytest.fixture
+def served(tmp_path, monkeypatch):
+    servers = []
+
+    def make(limits=None):
+        desk = _desk(tmp_path, monkeypatch, limits)
+        server = W.serve(desk, 0)
+        servers.append(server)
+        return types.SimpleNamespace(desk=desk, port=server.server_address[1], store=R.store(tmp_path))
+    yield make
+    for s in servers:
+        s.shutdown()
+
+
+def _dashboard_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "dashboard_server", Path(__file__).resolve().parents[1] / "scripts" / "machine" / "dashboard_server.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+@pytest.fixture
+def two_hops(tmp_path, served):
+    """CADDY → DASHBOARD → DECISIONS SERVICE: the test's client plays Caddy (loopback, its X-Forwarded-For)."""
+    desk = served()
+    D = _dashboard_module()
+    site = tmp_path / "site"
+    site.mkdir()
+    handler = type("H", (D.Handler,), {"api_port": desk.port, "strategies_port": None})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(site)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield types.SimpleNamespace(desk=desk, port=server.server_address[1], D=D)
+    server.shutdown()
+
+
+def _post(port, path, body, *, client=None, cookie=None):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    headers = {"Content-Type": "application/json", W.HEADER: "1", "Origin": ORIGIN, "Sec-Fetch-Site": "same-origin",
+               **({"X-Forwarded-For": client} if client else {}), **({"Cookie": cookie} if cookie else {})}
+    c.request("POST", path, body=json.dumps(body), headers=headers)
+    r = c.getresponse()
+    raw = r.read()
+    return r.status, (json.loads(raw) if raw else None), r
+
+
+def _me(port, cookie):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    c.request("GET", AR.ME_PATH, headers={"Cookie": cookie})
+    r = c.getresponse()
+    return json.loads(r.read())["address"]
+
+
+def _challenge(port, address, client):
+    return _post(port, AR.CHALLENGE_PATH, {"address": address, "chainId": 42161}, client=client)
+
+
+def _sign_in(s, address, client, *, cookie=None):
+    """(status of the last step, the session cookie or None, the answer's body)."""
+    status, out, _ = _challenge(s.port, address, client)
+    if status != 200:
+        return status, None, out
+    message = out["message"]
+    status, out, r = _post(s.port, AR.VERIFY_PATH,
+                           {"message": message, "signature": s.desk.signin.sign(message, address)},
+                           client=client, cookie=cookie)
+    got = (r.headers.get_all("Set-Cookie") or [""])[0].split(";", 1)[0]
+    return status, (got or None), out
+
+
+def _flood(port, client) -> tuple:
+    """Challenges from `client` until one is refused: (how many were answered, the refusal) — or (FLOOD, None)."""
+    for n in range(FLOOD):
+        status, out, r = _challenge(port, A, client)
+        if status != 200:
+            return n, (status, out, r)
+    return FLOOD, None
+
+
+def _busy(refusal):
+    status, out, r = refusal
+    assert status == 429, refusal
+    seconds = int(r.getheader("Retry-After"))
+    assert seconds >= 1 and out == {"say": f"Busy — try again in {seconds} s"}
+
+
+# -- one client's flood, another's sign-in ----------------------------------------------------------------------------
+
+def test_a_flood_of_challenges_from_one_client_is_refused_while_another_still_signs_in(served):
+    s = served()
+    answered, refusal = _flood(s.port, X)
+    assert refusal is not None, "a client asked 200 challenges in a row, every one answered: no limit per client"
+    assert answered <= 60
+    _busy(refusal)
+    #: THE NONCES STAY FAR FROM THEIR CAP: the flood holds what its client was allowed, no more
+    assert len(s.desk.signin.nonces._issued) == answered
+    status, cookie, out = _sign_in(s, B, Y)
+    assert (status, out) == (200, {"address": B}) and _me(s.port, cookie) == B
+    #: AND THE FLOODING CLIENT'S OTHER SIGN-IN ROUTES WITH IT — the four POSTs, one limit
+    for path in (AR.VERIFY_PATH, AR.RESUME_PATH, AR.SIGNOUT_PATH):
+        assert _post(s.port, path, {"address": A, "chainId": 42161}, client=X)[0] == 429, path
+    #: READS UNTOUCHED: who asks is still answered
+    assert _me(s.port, cookie) == B
+
+
+def test_a_client_s_posts_come_back_as_the_window_passes():
+    now = [1000.0]
+    door = L.SignInLimits(clock=lambda: now[0])
+    for _ in range(L.POSTS):
+        door.take("203.0.113.7")
+    with pytest.raises(L.Limited) as refused:
+        door.take("203.0.113.7")
+    assert refused.value.seconds == pytest.approx(L.WINDOW_S / L.POSTS, abs=1)
+    assert str(refused.value) == f"Busy — try again in {refused.value.seconds} s"
+    now[0] += L.WINDOW_S / L.POSTS
+    door.take("203.0.113.7")                              # one back
+    with pytest.raises(L.Limited):
+        door.take("203.0.113.7")
+    now[0] += L.WINDOW_S
+    for _ in range(L.POSTS):                              # the whole window back, never more than its burst
+        door.take("203.0.113.7")
+    with pytest.raises(L.Limited):
+        door.take("203.0.113.7")
+
+
+# -- the live sessions one client opens --------------------------------------------------------------------------------
+
+def test_the_sessions_one_client_opens_stop_at_their_ceiling_and_never_touch_another_s(served):
+    #: the posts' limit set aside here: this test is the sessions' ceiling alone
+    s = served(L.SignInLimits(posts=10_000) if L else None)
+    status, other, _ = _sign_in(s, B, Y)
+    assert status == 200
+    opened, refusal = [], None
+    for n in range(100):
+        status, cookie, out = _sign_in(s, "0x" + f"{n:040x}", X)
+        if status != 200:
+            refusal = (status, out)
+            break
+        opened.append(cookie)
+    assert refusal is not None, "one client opened 100 live sessions, every one accepted: no ceiling per client"
+    assert len(opened) <= 40
+    assert refusal == (429, {"say": refusal[1]["say"]}) and refusal[1]["say"].startswith("Busy — try again in ")
+    #: NEVER ANOTHER'S: Y's session still serves, every session X opened too, and Y still signs in
+    assert _me(s.port, other) == B
+    assert all(_me(s.port, c) == "0x" + f"{n:040x}" for n, c in enumerate(opened))
+    assert _sign_in(s, A, Y)[0] == 200
+    #: A SESSION OF X'S CLOSED (« Disable trading ») FREES ITS PLACE
+    assert _post(s.port, AR.SIGNOUT_PATH, {"address": "0x" + f"{0:040x}", "close": True}, client=X,
+                 cookie=opened[0])[0] == 204
+    assert _sign_in(s, "0x" + "c3" * 20, X)[0] == 200
+    assert _sign_in(s, "0x" + "c4" * 20, X)[0] == 429
+
+
+def test_a_sign_in_over_the_client_s_own_session_replaces_it_at_the_ceiling(served):
+    """A browser signing in again presents its cookie: that session closes first (no fixation), and its place is the
+    new one's — a real user at the ceiling is never locked out of signing in again in the same browser."""
+    s = served(L.SignInLimits(posts=10_000, sessions=2) if L else None)
+    _, first, _ = _sign_in(s, A, X)
+    _, second, _ = _sign_in(s, B, X)
+    assert _sign_in(s, "0x" + "c3" * 20, X)[0] == 429
+    status, third, _ = _sign_in(s, "0x" + "c3" * 20, X, cookie=second)
+    assert status == 200 and _me(s.port, third) == "0x" + "c3" * 20 and _me(s.port, first) == A
+    assert _me(s.port, second) is None
+
+
+# -- who the client is -------------------------------------------------------------------------------------------------
+
+def _headers(*forwarded):
+    m = email.message.Message()
+    for v in forwarded:
+        m["X-Forwarded-For"] = v
+    return m
+
+
+@pytest.mark.parametrize("peer, forwarded, client", [
+    ("203.0.113.5", ("1.2.3.4",), "203.0.113.5"),                 # a header alone is never believed
+    ("203.0.113.5", (), "203.0.113.5"),
+    ("127.0.0.1", ("1.2.3.4",), "1.2.3.4"),                       # the local proxy's view
+    ("127.0.0.1", ("9.9.9.9, 1.2.3.4",), "1.2.3.4"),              # appended by the proxy: its own entry, the last
+    ("127.0.0.1", ("9.9.9.9", "1.2.3.4"), "1.2.3.4"),             # two header lines, the last entry still
+    ("::1", ("1.2.3.4",), "1.2.3.4"),
+    ("::ffff:127.0.0.1", ("1.2.3.4",), "1.2.3.4"),
+    ("127.0.0.1", (), "127.0.0.1"),                               # the tunnel: loopback itself
+    ("127.0.0.1", ("not-an-address",), "127.0.0.1"),              # unreadable: the peer
+    ("127.0.0.1", ("1.2.3.4, ",), "127.0.0.1"),
+    ("127.0.0.1", ("::ffff:1.2.3.4",), "1.2.3.4"),                # one IPv4 client, whichever spelling
+    ("127.0.0.1", ("2001:db8:1:2:aaaa::1",), "2001:db8:1:2::/64"),  # an IPv6 client is its /64: one subscriber
+    ("2001:db8:1:2::9", ("1.2.3.4",), "2001:db8:1:2::/64"),
+])
+def test_the_client_is_the_peer_or_the_local_proxy_s_last_forwarded_address(peer, forwarded, client):
+    assert L.client_of(peer, _headers(*forwarded)) == client
+
+
+def test_a_forwarded_address_from_a_peer_that_is_not_the_local_proxy_never_escapes_the_limit(tmp_path, monkeypatch):
+    """Called as the service calls it, from a public peer that rotates its X-Forwarded-For: one client all the same."""
+    monkeypatch.setenv(R.MODE_ENV, R.SESSION)
+    store = S.SessionStore(tmp_path / "s.json")
+    signin, door = TableSignIn(ORIGIN), L.SignInLimits()
+
+    def headers(n):
+        m = _headers(f"10.0.{n // 250}.{n % 250}")
+        m["Origin"], m["Sec-Fetch-Site"] = ORIGIN, "same-origin"
+        return m
+    got = [AR.answer(AR.CHALLENGE_PATH, headers(n), {"address": A, "chainId": 42161}, signin, store,
+                     limits=door, peer="203.0.113.5")[0] for n in range(L.POSTS + 5)]
+    assert got == [200] * L.POSTS + [429] * 5
+
+
+def test_two_hops_keep_each_client_s_own_address(two_hops):
+    """THE TRAP: the dashboard's loopback address for everyone would make every user one client."""
+    answered, refusal = _flood(two_hops.port, X)
+    assert refusal is not None and answered <= 60
+    _busy(refusal)
+    status, out, _ = _challenge(two_hops.port, B, Y)
+    assert status == 200 and "message" in out
+    #: AN OLDER CADDY APPENDS TO WHAT THE CLIENT SENT: the last entry is the one it saw — a forged first one is no escape
+    assert _challenge(two_hops.port, B, f"{Y}, {X}")[0] == 429
+
+
+class _Asking:
+    def __init__(self, peer, *forwarded):
+        self.client_address, self.headers = (peer, 54321), _headers(*forwarded)
+
+
+@pytest.mark.parametrize("peer, forwarded", [
+    ("203.0.113.5", ("1.2.3.4",)), ("127.0.0.1", ("1.2.3.4",)), ("127.0.0.1", ("9.9.9.9, 1.2.3.4",)),
+    ("127.0.0.1", ()), ("::1", ("2001:db8::1",)), ("127.0.0.1", ("junk",)), ("::ffff:127.0.0.1", ("1.2.3.4",)),
+])
+def test_the_dashboard_passes_on_the_client_the_service_would_name(peer, forwarded):
+    """The dashboard imports nothing of ours: its own reading of the client, compared here with the service's."""
+    D = _dashboard_module()
+    passed = D._client(_Asking(peer, *forwarded))
+    assert L.client_of("127.0.0.1", _headers(passed)) == L.client_of(peer, _headers(*forwarded))
+
+
+# -- memory ------------------------------------------------------------------------------------------------------------
+
+def test_the_tables_of_clients_stay_bounded(tmp_path):
+    store = S.SessionStore(tmp_path / "s.json")
+    door = L.SignInLimits(clients=64)
+    for n in range(5000):
+        door.take(f"10.{n // 65536}.{(n // 256) % 256}.{n % 256}")
+        with door.opening(f"10.{n // 65536}.{(n // 256) % 256}.{n % 256}", store) as opened:
+            opened(f"token-{n}")
+    assert len(door._buckets) <= 64 and len(door._sessions) <= 64
+    assert all(len(v) <= door.sessions for v in door._sessions.values())
+    #: THE MOST RECENT CLIENT IS STILL COUNTED: evicting the oldest only ever forgets, never refuses anyone
+    with pytest.raises(L.Limited):
+        for _ in range(L.POSTS + 1):
+            door.take("10.0.19.135")
+
+
+def test_the_web_service_builds_its_limits_at_its_start(served):
+    s = served()
+    assert isinstance(s.desk.limits, L.SignInLimits)
