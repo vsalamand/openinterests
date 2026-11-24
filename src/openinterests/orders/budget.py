@@ -28,7 +28,10 @@ ceiling (`candles.BACKGROUND_SHARE`: the hourly pass, the capture, the editor, t
 whole reservation at its press (`relay.R0_*`, 578 on a builder's market of Testnet) — their sum at most the line by
 construction (`tests/test_entry_budget_compartments.py`): ONE « Place order » A MINUTE FOR THE WHOLE MACHINE, THE
 BACKGROUND READING — on Testnet once a signed asset page has been open long enough for the background's earlier reads to
-leave the minute. A second entry in the same minute waits PRESS_WAIT_S at most, then « Busy »."""
+leave the minute. AN ENTRY SHORT OF ITS ROOM WAITS FOR IT, SAID (framing 67, « Reprise de conception », 2026-11-24 —
+Vincent's journey of 06:39, the first entry « Busy 35 s »): its press keeps what it claimed, its page told to wait, the
+background and the pages held back — « Busy » only when the line can never hold its reservation (`reservation`'s
+`patient`)."""
 from __future__ import annotations
 
 import contextlib
@@ -168,6 +171,15 @@ def yields():
         yield got
     finally:
         _YIELDS.reset(token)
+
+
+class Waiting(Exception):
+    """AN ENTRY'S PRESS STILL CLAIMING ITS RESERVATION (`Budget.reservation`'s `patient`): nothing read, what it claimed
+    kept — its page asks again after `ms`, said as a wait, never a refusal."""
+
+    def __init__(self, seconds: float):
+        self.ms = max(1000, math.ceil(seconds * 1000))
+        super().__init__(f"waiting {self.ms} ms")
 
 
 class RateLimited(Busy):
@@ -372,12 +384,16 @@ class Budget:
             logging.getLogger(__name__).warning("an exit's read not waited for", exc_info=True)
         self.count(w)
 
-    def reservation(self, w: int, rid: "str | None" = None) -> str:
+    def reservation(self, w: int, rid: "str | None" = None, *, patient: bool = False) -> str:
         """AN ENTRY'S PRESS: `w` (`relay.R0_*`) written in the minute under the entries' line (MINUTE - RESERVE), BEFORE IT
         READS ANYTHING — its id (`rid`, or a new one), what its reads and sends draw from (`low`'s `draw`). Not all of it
         fits: what fits claimed, the rest waited for as the minute's spends leave (the pass and the pages held back,
         `candles._pending`), at most PRESS_WAIT_S — the gesture's one wait —; never all of it within that time (a burst of
-        presses), `Busy`, nothing kept, nothing read. Hyperliquid's 429 held back the same way (`hot`)."""
+        presses), `Busy`, nothing kept, nothing read. Hyperliquid's 429 held back the same way (`hot`). `patient` (Mainnet,
+        protected positions on several builders' markets — Vincent, 2026-11-24, « sans exclusion implicite »): what it
+        claimed KEPT and `Waiting` raised while the rest can be claimed within the minute (the background and the pages held
+        back meanwhile, their spends leaving) — its page asks again under the same `rid`, said as a wait; `Busy` only when
+        the line can never hold it."""
         import secrets
         rid, waited = rid or secrets.token_hex(8), 0.0
         while True:
@@ -386,11 +402,24 @@ class Budget:
             if wait is None:
                 return rid
             if wait < 0 or waited + wait > PRESS_WAIT_S:
+                if patient and hot <= 0:
+                    later = self.pacer.reserve(rid, w, self.minute - self.reserve, 60.0)
+                    if later is None:
+                        return rid
+                    if later > 0:
+                        raise Waiting(later)            # claimed kept: asked again under `rid`
                 self.release(rid)
                 raise Busy(self._room_in(w))
             wait = min(wait, PRESS_WAIT_S - waited)
             self._wait(wait)
             waited += wait
+
+    def held(self, rid: "str | None") -> int:
+        """What reservation `rid` still holds in the minute (0: none, gone, or unread)."""
+        try:
+            return next((s[1] for s in self.pacer._minute(self.clock()) if len(s) > 3 and s[3] == rid), 0) if rid else 0
+        except Exception:                                   # noqa: BLE001 — unread: nothing held
+            return 0
 
     def top_up(self, rid: str, w: int) -> None:
         """RESERVATION `rid` BROUGHT TO HOLD `w` — AT ONCE, NEVER WAITED FOR (Fable's design, rule 2: after its press has
