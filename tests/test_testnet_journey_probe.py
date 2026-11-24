@@ -235,3 +235,20 @@ def test_no_noop_sent_when_its_evidence_cannot_be_kept(tmp_path, monkeypatch):
     with pytest.raises(J.Stop, match="not written"):
         j.h4_probe()
     assert len(j.sent) == 1 and j.results[-1]["probe"][0]["case"] == "fresh nonce"
+
+
+def test_a_body_cut_short_or_not_utf8_is_kept_as_received(monkeypatch):
+    """Codex adversarial review of 95814c71: the status read first, every byte received kept — cut short, its part and
+    the cut said; not UTF-8, its bytes in base64."""
+    import http.client
+
+    class Cut(_Answer):
+        def read(self, *a):
+            raise http.client.IncompleteRead(b'{"status":"er', 20)
+    monkeypatch.setattr(J.urllib.request, "urlopen", lambda req, timeout: Cut(b""))
+    got = J.testnet_exchange(J.noop_payload(5, 6, SIG))
+    assert got["http"] == 200 and got["body"] == '{"status":"er' and "IncompleteRead" in got["error"]
+    assert "not read whole" in J.probe_problems([dict(got, case="expired")])[0]
+    monkeypatch.setattr(J.urllib.request, "urlopen", lambda req, timeout: _Answer(b"\xff\xfe"))
+    got = J.testnet_exchange(J.noop_payload(5, 6, SIG))
+    assert got == {"http": 200, "body": None, "body_base64": "//4="}

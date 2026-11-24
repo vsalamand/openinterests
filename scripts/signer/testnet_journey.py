@@ -42,6 +42,7 @@ real routes, the product's signer on its own origin) over Hyperliquid's double �
 """
 from __future__ import annotations
 
+import base64
 import datetime
 import json
 import os
@@ -332,17 +333,36 @@ def noop_payload(nonce: int, expires_after: int, signature: dict) -> dict:
                       "expiresAfter": int(expires_after)})
 
 
+def _body(raw: bytes) -> dict:
+    """A body as received: its text when it is UTF-8, else its bytes in base64 — never altered."""
+    try:
+        return {"body": raw.decode("utf-8")}
+    except UnicodeDecodeError:
+        return {"body": None, "body_base64": base64.b64encode(raw).decode()}
+
+
+def _read(r, status) -> dict:
+    """The status first, then every byte received — a body cut short kept as far as it came, the cut said."""
+    import http.client
+    try:
+        return {"http": status, **_body(r.read())}
+    except http.client.IncompleteRead as e:
+        return {"http": status, **_body(e.partial), "error": f"IncompleteRead: {len(e.partial)} bytes received"}
+    except OSError as e:
+        return {"http": status, "body": None, "error": f"{type(e).__name__} reading the body: {e}"}
+
+
 def testnet_exchange(payload: dict) -> dict:
-    """ONE NOOP SENT TO HYPERLIQUID TESTNET'S EXCHANGE; its answer as received — the HTTP status and the body, verbatim —,
-    or why none was read."""
+    """ONE NOOP SENT TO HYPERLIQUID TESTNET'S EXCHANGE; its answer as received — the HTTP status and the body, verbatim
+    (Codex adversarial review of 95814c71: a body cut short or not UTF-8 kept as it came) —, or why none was read."""
     only_noop(payload)
     req = urllib.request.Request(EXCHANGE, data=json.dumps(payload).encode(), method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": "openinterests-journey"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
-            return {"http": r.status, "body": r.read().decode("utf-8", "replace")}
+            return _read(r, r.status)
     except urllib.error.HTTPError as e:
-        return {"http": e.code, "body": e.read().decode("utf-8", "replace")}
+        return _read(e, e.code)
     except OSError as e:
         return {"http": None, "body": None, "error": f"{type(e).__name__}: {e}"}
 
@@ -361,6 +381,8 @@ def probe_problems(answers: list) -> list:
     for a in answers:
         if a.get("http") is None:
             out.append(f"{a['case']}: unanswered ({a.get('error')})")
+        elif a.get("error"):
+            out.append(f"{a['case']}: HTTP {a['http']}, its body not read whole ({a['error']})")
         elif a["case"] == "fresh nonce" and parsed(a["body"]) != DOCUMENTED_OK:
             out.append(f"{a['case']}: not the documented answer — {a['body']!r}")
         elif a["case"] != "fresh nonce" and parsed(a["body"]) == DOCUMENTED_OK:
@@ -1050,7 +1072,8 @@ def write_report(report: dict, where: Path, stem: str = "journey") -> "tuple[Pat
                      f" {timing}{five}")
         lines += [f"      ✗ {p}" for p in g.get("problems") or ()]
         lines += [f"      {a['case']}: nonce {a['nonce']} expiresAfter {a['expiresAfter']} sent {a['sent_at_ms']} → "
-                  f"HTTP {a.get('http')} {a.get('body') if a.get('http') is not None else a.get('error')}"
+                  f"HTTP {a.get('http')} {a.get('body') or ('base64 ' + a['body_base64'] if a.get('body_base64') else '')}"
+                  f"{' · ' + a['error'] if a.get('error') else ''}"
                   for a in g.get("probe") or ()]
     lines.append("GUARANTEES — proven only by gestures that passed; skipped is not proven:")
     for g in report.get("guarantees") or ():
