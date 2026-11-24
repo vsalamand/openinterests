@@ -1375,18 +1375,20 @@ def test_a_limits_change_reserves_at_its_press(s, change):
     assert raised == [] and _reservations(s) == [] and own(s).sequence() is None
 
 
-def test_a_limits_change_without_room_is_refused_at_its_press_nothing_read(s):
-    """No room for its reservation within PRESS_WAIT_S: « Busy » at its press, nothing of the account read, nothing begun,
-    nothing kept in the minute — never refused between two of its reads."""
+def test_a_limits_change_without_room_waits_in_the_queue_nothing_read(s):
+    """No room for its reservation within PRESS_WAIT_S: TOLD TO WAIT IN THE ENTRIES' QUEUE (Vincent's Testnet journey of
+    2026-11-24 12:47:30: « Busy — try again in 48 s » before), nothing of the account read, nothing begun, nothing
+    written in the minute but its ticket — never refused between two of its reads."""
     _resting_limit(s)
     s.perp_dexes()                                          # the builders' dexes, kept an hour
     s.reads_.clear()
     others(s, orders=B.MINUTE - B.RESERVE - 10 - window(s))
-    before, t0 = window(s), s.clock_.t
+    before = window(s)
     status, out = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "modify", "key": "entry", "price": "10.1",
                                             "gid": "d" * 32})[:2]
-    assert status == 409 and out["say"].startswith("Busy — try again in ") and s.clock_.t == t0, out
+    assert status == 200 and 1000 <= out["wait"] <= B.WAIT_ASK_S * 1000, out
     assert s.reads_ == [] and own(s).sequence() is None and _reservations(s) == [] and window(s) == before
+    assert list(_queue(s)) == [A]
 
 
 def test_no_wait_under_a_changes_draw(s):
