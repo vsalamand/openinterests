@@ -41,7 +41,8 @@ def main(environ=None, *, post=post_json, clock=time.time, sleep=time.sleep) -> 
             last = cap.latest(root, now_ms=now_ms)
         except Exception:                               # noqa: BLE001 — a day file cut short: its markets read again
             last = None
-        known = last if last and 0 <= now_ms - int(last.get("known_ms", last.get("t_ms", 0))) < cap.KNOWN_MS else None
+        known = last if last and 0 <= now_ms - int(last.get("known_ms", last.get("t_ms", 0))) \
+            < cap.KNOWN_MS - cap.CAPTURE_RUN_MS else None
         capture = cap.read(post=post, clock=clock, known=known,
                            pacer=cd.pacer_for(root, "capture", clock=clock, sleep=sleep))
     except Unavailable as exc:
