@@ -220,7 +220,8 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     #: THE FIRST SCREEN VINCENT CHOSE (2026-11-25: « ok applique cette version sur la page »): the promise in the title,
     #: the review and the confirmation the trader's; the title said alike in the tab, the description and the share card
     assert "<h1><span>Your setups,</span> <span>ready to trade.</span></h1>" in home and "Every market." not in home
-    assert "messages you on Telegram when a setup triggers. See why, then fill the ticket in one click. You review and confirm every trade." in home
+    #: the lede in Vincent's words (2026-11-25, « Mets ça »)
+    assert "for the strategies you follow, shows you why each setup triggered, and pre-fills the order ticket in one click. You review and confirm every trade." in home
     assert home.count("Your setups, ready to trade") == 2                     # <title>, og:title
     #: one action on the first screen (Vincent, 2026-11-25, on the Library link: « supprime ça n'apporte rien ici »)
     assert "watchlist/library/" not in home
@@ -238,7 +239,7 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     #: nothing about browsing without a wallet (Vincent, 2026-11-25: « je ne veux rien qui parle de browse sans wallet »)
     assert "without a wallet" not in home + beta and "without one" not in home + beta
     assert "<h2>Find your next setup.</h2>" in home and "Open Interests is in beta, with real funds." in beta
-    assert " OIL " not in home and "BRENTOIL" in home and "your swing strategies" in home
+    assert " OIL " not in home and "BRENTOIL" in home and "swing strategies" in home
     assert "Rabby" not in beta and "Phantom" not in beta
 
 
