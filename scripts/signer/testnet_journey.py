@@ -10,7 +10,10 @@ the page asks it — the key never leaves it) and sent to Hyperliquid TESTNET'S 
 again, a fresh nonce whose `expiresAfter` has passed; each answer kept verbatim (HTTP status and body) in the report.
 Only a noop, ever: no order, no exposure. Then on AVAX: (1) Market buy, its Risk, Stop and Target computed from the live
 mid for a notional of 12–18 $ — aimed at 22 $ (21–24 $) when the Reduce follows, THE REDUCE'S OWN ALLOWANCE (Vincent,
-2026-11-25, REDUCE_ALLOWANCE): its part and its rest each ≥ 10 $, checked on the ticket before its press —; (2) Move
+2026-11-25, REDUCE_ALLOWANCE): its part and its rest each ≥ 10 $, checked on the ticket before its press; when it
+cannot fit under the Profile's maximum risk, said before anything is sent, the Reduce left unproven and the entry made
+in the 12–18 $ band —; EVERY TICKET'S RISK AT MOST 90 % OF THE PROFILE'S MAXIMUM THE RISK SHEET STATES, the stop brought
+nearer when needed, never under 1 % from the entry (RISK_SHARE, STOP_FLOOR); (2) Move
 stop, then Move target; (3) Reduce 50 %, its part and its rest checked again ≥ 10 $ before its press; (4) Close
 position → Confirm; (5) Limit buy ~1 % under the mid, Modify its price (its notional after the change ≤ 20 $, the Risk
 chosen for it), Cancel; (6) Market buy, the tab closed right after « Place order », opened again 30 s later, then
@@ -73,6 +76,13 @@ AIM = (D("12"), D("18"))
 #: aimed at 22 $, within 21–24 $, at most 24 $, so that 50 % and its rest are each ≥ 10 $ with room for the mid's move;
 #: every other order keeps the GO's 20 $ and AIM
 REDUCE_CAP_USD, REDUCE_AIM, REDUCE_TO = D("24"), (D("21"), D("24")), D("22")
+#: THE RISK NEVER ABOVE THE PROFILE'S MAXIMUM AS THE PAGE STATES IT (Vincent's journey of 2026-11-25 08:56, 081181d1:
+#: the Reduce's 22 $ entry asked $0.51, the sheet said « Max $0.50 », the whole journey stopped): every ticket's risk at
+#: most RISK_SHARE of the maximum the Risk sheet carries (`#oirk[data-max]`), read on each fill — never a constant —, the
+#: stop brought nearer the entry when the notional aimed needs more; never nearer than STOP_FLOOR — the journey's own:
+#: the product asks only a stop under the entry (`orders/manual.build`), and the Reduce's position must outlive a
+#: minute of the mid's noise
+RISK_SHARE, STOP_FLOOR = D("0.9"), D("0.01")
 REDUCE_ALLOWANCE = ("24 $ for the Reduce gesture's entry alone, so that its 5 s is measured for real — Vincent, "
                     "2026-11-25: « Ok go et fais tout ce dont tu as besoin… » (relayed by the convergence's coordinator)")
 #: THE GESTURES JUDGED ON THE 5 S CRITERION (never relaxed), from the press to the page's final message: the exits and
@@ -137,6 +147,11 @@ def say(*words):
 
 class Stop(Exception):
     """A condition of the GO or of the account not met: nothing more is sent."""
+
+
+class NoFit(Stop):
+    """THE REDUCE'S ENTRY CANNOT BE MADE WITHIN ITS BOUNDS (21–24 $, its halves ≥ 10 $) AND UNDER THE PROFILE'S MAXIMUM
+    RISK, seen before its press: nothing sent; the Reduce skipped as unproven, gesture 1 made in the 20 $ band (`run`)."""
 
 
 # -- what the browser records: every toast as it is seen, and the last press -----------------------------------------
@@ -634,10 +649,18 @@ class Journey:
                             "document.querySelector('#oiprep').getAttribute('aria-busy') !== 'true'; }",
                             arg=[key, format(value, "f")], timeout=15000)
 
-    def _risk(self, risk: D):
+    def _risk(self, risk: D) -> D:
+        """The Risk sheet filled with `risk` — at most RISK_SHARE of the maximum it states (`data-max`, kept in
+        `self.risk_max`), never one it would refuse —; the risk filled returned."""
         p = self.page
         p.click('#oiprep [data-sheet="oirisk"]')
         p.wait_for_selector(".cpop #oirk")
+        shown = (p.get_attribute(".cpop #oirk", "data-max") or "").strip()
+        self.risk_max = D(shown) if shown else None
+        if self.risk_max is not None and risk > cents(self.risk_max * RISK_SHARE):
+            self.log(f"risk ${risk} above {RISK_SHARE:%} of the Profile's maximum ${self.risk_max}: "
+                     f"${cents(self.risk_max * RISK_SHARE)} filled")
+            risk = cents(self.risk_max * RISK_SHARE)
         p.fill(".cpop #oirk", format(risk, "f"))
         ok = p.locator(".cpop .rkok")
         if ok.is_disabled():
@@ -649,10 +672,32 @@ class Journey:
                             " return false; for (const r of P.querySelectorAll('.hr')) { const s = r.querySelector(':scope > span');"
                             " if (s && s.textContent.trim() === 'Risk') return r.innerText.indexOf(w) >= 0; } return false; }",
                             arg=f"${risk:,.2f}", timeout=15000)
+        return risk
+
+    def read_max(self) -> "D | None":
+        """THE PROFILE'S MAXIMUM RISK AS THE PAGE STATES IT: the Risk sheet opened, its `data-max` read, closed untouched;
+        kept in `self.risk_max`. None when it states none."""
+        p = self.page
+        p.click('#oiprep [data-sheet="oirisk"]')
+        p.wait_for_selector(".cpop #oirk")
+        shown = (p.get_attribute(".cpop #oirk", "data-max") or "").strip()
+        p.click(".cpop .rkx")                                   # its Cancel: the ticket untouched
+        p.wait_for_selector(".cpop #oirk", state="detached", timeout=10000)
+        self.risk_max = D(shown) if shown else None
+        return self.risk_max
 
     def ticket(self, kind: str, stop: D, target: D, risk: D, entry: "D | None" = None) -> dict:
         """The ticket filled as a trader fills it — Long, Market or Limit, its Entry, Stop, Target, then its Risk —
         and its button « Place order », enabled."""
+        self._prices(kind, stop, target, entry)
+        self.filled_risk = self._risk(risk)
+        self.page.wait_for_function("() => { const b = document.querySelector('#oiprep[data-signed] .go'); return b && "
+                                    "b.dataset.go === 'place' && !b.disabled && document.querySelector('#oiprep')"
+                                    ".getAttribute('aria-busy') !== 'true'; }", timeout=20000)
+        return self.shown()
+
+    def _prices(self, kind: str, stop: D, target: D, entry: "D | None" = None):
+        """Long, Market or Limit, its Entry, Stop and Target — the Risk sheet's button then drawn."""
         p = self.page
         if not p.query_selector('#oiprep [data-set="direction"][data-v="long"].l'):
             p.click('#oiprep [data-set="direction"][data-v="long"]')
@@ -664,25 +709,51 @@ class Journey:
             self._menu("entry", entry)
         self._menu("stop", stop)
         self._menu("target", target)
-        self._risk(risk)
-        p.wait_for_function("() => { const b = document.querySelector('#oiprep[data-signed] .go'); return b && "
-                            "b.dataset.go === 'place' && !b.disabled && document.querySelector('#oiprep')"
-                            ".getAttribute('aria-busy') !== 'true'; }", timeout=20000)
-        return self.shown()
 
     def aimed(self, kind: str, stop: D, target: D, px: D, aim: D, entry: "D | None" = None) -> tuple:
-        """`(the ticket, its risk)`: THE RISK THAT GIVES ABOUT `aim` $ OF NOTIONAL (Vincent's journey of 2026-11-24 18:32,
-        a0abf558: aimed at 15 $ from the stop's distance alone, the ticket sized 12.72 $ then 11.98 $ — the app's size
-        counts the fees and the market order's bound, and the risk is in cents —, gesture 6 stopped under its 12 $):
-        the ticket filled once, its size read, the risk scaled to `aim` once and the ticket filled again when the first
-        is more than 5 % off. The GO's bounds checked after, as ever (`bounded`)."""
+        """`(the ticket, its risk, its stop)`: THE RISK THAT GIVES ABOUT `aim` $ OF NOTIONAL (Vincent's journey of
+        2026-11-24 18:32, a0abf558: aimed at 15 $ from the stop's distance alone, the ticket sized 12.72 $ then 11.98 $ —
+        the app's size counts the fees and the market order's bound, and the risk is in cents —, gesture 6 stopped under
+        its 12 $): the ticket filled, its size read, the risk scaled to `aim` and the ticket filled again while more than
+        5 % off. THE RISK UNDER THE PROFILE'S MAXIMUM (journey of 2026-11-25, 081181d1): when `aim` needs more than
+        RISK_SHARE of it, the stop is brought nearer — the per-unit loss the page counted (the stop's distance and its
+        costs) cut to give `aim` at that risk —, never nearer than STOP_FLOOR: else NoFit, nothing sent. The GO's
+        bounds checked after, as ever (`bounded`)."""
         risk = cents(aim * (px - stop) / px)
-        st = self.ticket(kind, stop, target, risk, entry=entry)
-        qty = qty_of(st.get("size_row"))
-        if qty and abs(qty * px - aim) > aim * D("0.05"):
-            risk = cents(risk * aim / (qty * px))
+        self._prices(kind, stop, target, entry)                 # the Risk sheet's button drawn, its maximum read
+        mx = self.read_max()
+        ceiling = None if mx is None else cents(mx * RISK_SHARE)
+        if ceiling is not None and risk > ceiling:
+            #: FIRST FILLED UNDER IT, ITS COSTS NOT YET SEEN (a risk merely capped gave a size under Hyperliquid's 10 $,
+            #: the page correcting it): the stop at the distance `aim` gives at the ceiling, costs aside — nearer than
+            #: STOP_FLOOR it cannot fit, its costs only adding
+            distance = ceiling * px / aim
+            if distance < px * STOP_FLOOR:
+                raise NoFit(f"{aim} $ of {COIN} needs a risk of ${risk}, above {RISK_SHARE:%} of the Profile's maximum "
+                            f"${mx}; a stop {STOP_FLOOR:%} from {px} still asks ${cents(aim * STOP_FLOOR)} and more: "
+                            f"nothing sent")
+            stop, risk = tick(px - distance, self.decimals()), ceiling
+        for attempt in range(4):                                # the last fill is the ticket returned
             st = self.ticket(kind, stop, target, risk, entry=entry)
-        return st, risk
+            risk, qty = self.filled_risk, qty_of(st.get("size_row"))
+            if not qty or abs(qty * px - aim) <= aim * D("0.05") or attempt == 3:
+                break
+            want = cents(risk * aim / (qty * px))
+            mx = getattr(self, "risk_max", None)
+            ceiling = None if mx is None else cents(mx * RISK_SHARE)
+            if ceiling is None or want <= ceiling:
+                risk = want
+                continue
+            costs = risk / qty - (px - stop)
+            distance = ceiling * px / aim - costs
+            if distance < px * STOP_FLOOR:
+                raise NoFit(f"{aim} $ of {COIN} needs a risk of ${want}, above {RISK_SHARE:%} of the Profile's maximum "
+                            f"${mx}; a stop {STOP_FLOOR:%} from {px} still asks "
+                            f"${cents(aim * (px * STOP_FLOOR + costs) / px)}: nothing sent")
+            stop, risk = tick(px - distance, self.decimals()), ceiling
+            self.log(f"{aim} $ under the Profile's maximum ${mx}: risk ${risk}, the stop brought to {stop} "
+                     f"({(px - stop) / px:.2%} from {px})")
+        return st, risk, stop
 
     def bounded(self, st: dict, px: D, mid: D, prices: dict, low=AIM[0], high=AIM[1], cap: "D | None" = None) -> D:
         """THE GO, CHECKED ON THE TICKET BEFORE ITS PRESS: its size × its price within [low, high], at most `cap` (the
@@ -847,8 +918,14 @@ class Journey:
         if for_reduce:
             low, high = REDUCE_AIM
         stop, target = tick(mid * D("0.98"), szd), tick(mid * D("1.025"), szd)
-        st, risk = self.aimed("market", stop, target, mid, REDUCE_TO if for_reduce else (low + high) / 2)
-        notional = self.bounded(st, mid, mid, {"stop": stop, "target": target}, low, high, cap)
+        self.pressed_entry = False
+        st, risk, stop = self.aimed("market", stop, target, mid, REDUCE_TO if for_reduce else (low + high) / 2)
+        self.entry_stop = stop
+        try:
+            notional = self.bounded(st, mid, mid, {"stop": stop, "target": target}, low, high, cap)
+        except Stop as e:
+            #: OUTSIDE 21–24 $ AFTER ITS FILLS: the Reduce's entry does not fit — nothing sent, the 20 $ band instead
+            raise NoFit(str(e)) if for_reduce else e
         if for_reduce:
             self.halves(qty_of(st.get("size_row")), mid)
         self.log(f"{n} {name}: {st['size_row']} (≈ {notional:.2f} $), stop {stop}, target {target}, risk ${risk}"
@@ -861,8 +938,12 @@ class Journey:
             st2, mid2 = self.shown(), self.mid()
             self.bounded(st2, mid2, mid2, {"stop": stop, "target": target}, low, high, cap)
             if for_reduce:
-                self.halves(qty_of(st2.get("size_row")), mid2)
+                try:
+                    self.halves(qty_of(st2.get("size_row")), mid2)
+                except NoFit as e:                              # once pressed, never the 20 $ band after it
+                    raise Stop(str(e)) from None
             place()
+        self.pressed_entry = True
         got = self.press(place, "Order placed", retry=again)
 
         def expect(page, hl):
@@ -879,6 +960,21 @@ class Journey:
                            ticket_size=st["size_row"], ticket_notional=round(notional, 2), cap_usd=cap,
                            **({"allowance": REDUCE_ALLOWANCE} if for_reduce else {}))
 
+    def first_entry(self, for_reduce: bool, low=AIM[0], high=AIM[1]):
+        """Gesture 1: the Reduce's entry when the Reduce follows; when it cannot fit (NoFit, before any press), said, the
+        Reduce left unproven, and the entry made in the 20 $ band — never the whole journey stopped for it."""
+        self.reduce_unfit = None
+        if for_reduce:
+            try:
+                return self.market_buy(low=low, high=high, for_reduce=True)
+            except NoFit as e:
+                if getattr(self, "pressed_entry", False):
+                    raise Stop(str(e)) from None
+                self.reduce_unfit = str(e)
+                self.log(f"1 the Reduce's entry does not fit — {e}; the Reduce skipped as unproven, the entry in the "
+                         f"{low}–{high} $ band")
+        return self.market_buy(low=low, high=high)
+
     def halves(self, qty: "D | None", mid: D) -> "tuple[D, D]":
         """`(part, rest)` of a Reduce 50 % of `qty` at `mid`, rounded down to the coin's size step as the page does —
         each ≥ Hyperliquid's 10 $, else stopped: nothing sent."""
@@ -887,7 +983,7 @@ class Journey:
         part = (qty * D("0.5")).quantize(D(1).scaleb(-self.decimals()), rounding=ROUND_DOWN)
         part_usd, rest_usd = part * mid, (qty - part) * mid
         if part_usd < MIN_USD or rest_usd < MIN_USD:
-            raise Stop(f"50 % of {qty} {COIN} is {part_usd:.2f} $ and leaves {rest_usd:.2f} $ — Hyperliquid's minimum "
+            raise NoFit(f"50 % of {qty} {COIN} is {part_usd:.2f} $ and leaves {rest_usd:.2f} $ — Hyperliquid's minimum "
                        f"is {MIN_USD} $ for each: nothing sent")
         return part, qty - part
 
@@ -895,6 +991,12 @@ class Journey:
         """Move stop, Move target: the row's window, the new price typed, Confirm."""
         szd, mid = self.decimals(), self.mid()
         value = tick(mid * (D("0.985") if key == "stop" else D("1.02")), szd)
+        held = getattr(self, "entry_stop", None)
+        if key == "stop" and held is not None and value <= held:
+            #: NEVER FURTHER THAN THE STOP HELD (dry run of 2026-11-25 under a low maximum: the entry's stop brought near
+            #: for the Profile's maximum, the move to 1.5 % raised the risk above it, refused « Over the $x risk per
+            #: trade »): halfway to the mid — its risk only falls
+            value = tick((held + mid) / 2, szd)
         if not within(value, mid):
             raise Stop(f"{key} {value} beyond 3 % of the mid {mid}")
         name = f"move {key}"
@@ -957,7 +1059,7 @@ class Journey:
         szd, mid = self.decimals(), self.mid()
         e1 = tick(mid * D("0.99"), szd)
         stop, target = tick(mid * D("0.975"), szd), tick(mid * D("1.02"), szd)
-        st, risk = self.aimed("limit", stop, target, e1, sum(AIM) / 2, entry=e1)
+        st, risk, stop = self.aimed("limit", stop, target, e1, sum(AIM) / 2, entry=e1)
         notional = self.bounded(st, e1, mid, {"entry": e1, "stop": stop, "target": target})
         self.log(f"L limit alone: {st['size_row']} at {e1} (≈ {notional:.2f} $)")
         started = time.monotonic()
@@ -995,6 +1097,11 @@ class Journey:
         if not MIN_USD <= after <= self.cap:
             raise Stop(f"the limit moved to {e2} would be {after:.2f} $: nothing sent")
         st = self.ticket("limit", stop, target, risk, entry=e1)
+        if self.filled_risk != risk:                            # under the Profile's maximum: the move checked again
+            risk = self.filled_risk
+            after = (risk / (e2 - stop)).quantize(step, rounding=ROUND_DOWN) * e2
+            if not MIN_USD <= after <= self.cap:
+                raise Stop(f"the limit moved to {e2} would be {after:.2f} $: nothing sent")
         notional = self.bounded(st, e1, mid, {"entry": e1, "stop": stop, "target": target, "moved to": e2})
         self.log(f"5 limit buy: {st['size_row']} at {e1} (≈ {notional:.2f} $), then {e2} (≈ {after:.2f} $)")
 
@@ -1046,7 +1153,7 @@ class Journey:
         shows against Hyperliquid; then whatever is held closed by the page."""
         szd, mid = self.decimals(), self.mid()
         stop, target = tick(mid * D("0.98"), szd), tick(mid * D("1.025"), szd)
-        st, risk = self.aimed("market", stop, target, mid, sum(AIM) / 2)
+        st, risk, stop = self.aimed("market", stop, target, mid, sum(AIM) / 2)
         notional = self.bounded(st, mid, mid, {"stop": stop, "target": target})
         self.log(f"6 market buy, tab closed: {st['size_row']} (≈ {notional:.2f} $)")
         mark = self.page.evaluate("window.__oj.toasts.length")
@@ -1120,7 +1227,7 @@ class Journey:
             if 7 in gestures:
                 self.guarded("L", "limit alone", self.limit_alone)
             if 1 in gestures:
-                self.guarded("1", "market buy", lambda: self.market_buy(low=low, high=high, for_reduce=3 in gestures))
+                self.guarded("1", "market buy", lambda: self.first_entry(3 in gestures, low, high))
             for key, n, g in (("stop", "2a", 2), ("target", "2b", 2)):
                 if g in gestures:
                     if self.shown().get("held"):
@@ -1128,7 +1235,9 @@ class Journey:
                     else:
                         self.record(n, f"move {key}", skipped="no position shown (see 1)")
             if 3 in gestures:
-                if self.shown().get("held"):
+                if getattr(self, "reduce_unfit", None):
+                    self.record("3", "reduce 50%", skipped=f"unproven — its entry did not fit: {self.reduce_unfit}")
+                elif self.shown().get("held"):
                     self.guarded("3", "reduce 50%", self.reduce)
                 else:
                     self.record("3", "reduce 50%", skipped="no position shown")
@@ -1352,12 +1461,13 @@ def _dry_send(s):
     return send
 
 
-def _dry(s, chrome, tmp_path, cap=CAP_USD, **run):
+def _dry(s, chrome, tmp_path, cap=CAP_USD, risk_max="0.5", **run):
+    """`risk_max`: the Profile's maximum risk the Risk sheet states — $0.50, Vincent's own (journey of 2026-11-25)."""
     from openinterests.account import files as af
     from tests.profile_scene import set_profile
     from tests.test_orders_enable_journey import B
     with af.account(B):
-        set_profile(s.root, "10000", risk=("usd", "1"))
+        set_profile(s.root, "10000", risk=("usd", risk_max))
     b, ctx = _dry_context(chrome, s)
     j = Journey(ctx, s.origin, B, lambda body: type(s.hl).info(s.hl, body), human=_dry_human, cap=cap,
                 send=_dry_send(s), evidence=tmp_path / "reports" / "h4-noop-dry.jsonl")
@@ -1392,6 +1502,13 @@ def test_dry_journey_on_the_local_stack(stack, chrome, tmp_path):  # noqa: F811
     assert D(str(by["1"]["figures"]["cap_usd"])) == REDUCE_CAP_USD and "2026-11-25" in by["1"]["figures"]["allowance"]
     assert D(str(report["bounds"]["reduce_entry"]["cap_usd"])) == REDUCE_CAP_USD and "ALLOWANCE:" in t.read_text()
     assert report["verdict"] == "PASS" and all(g["status"] == "proven" for g in report["guarantees"])
+    #: UNDER THE PROFILE'S $0.50 (Vincent's journey of 2026-11-25, 081181d1: $0.51 asked, the journey stopped): every
+    #: entry's risk at most 90 % of it, the Reduce's entry's stop brought nearer, still ≥ 1 % and within 3 % of the mid
+    for n in ("L", "1", "5a", "6a"):
+        if by.get(n, {}).get("figures", {}).get("risk") is not None:
+            assert D(str(by[n]["figures"]["risk"])) <= D("0.45"), (n, by[n]["figures"])
+    f1 = by["1"]["figures"]
+    assert D("0.01") <= (D(str(f1["mid"])) - D(str(f1["stop"]))) / D(str(f1["mid"])) < D("0.02"), f1
     assert "6a" in by and "6b" in by                            # what the reopened page showed: reported, judged
     _probed(stack, report, t)
     #: EVERY ORDER THE PAGE SENT WITHIN THE GO: each entry's size × the double's mid ≤ 20 $ and ≥ 10 $ — the Reduce's
@@ -1406,6 +1523,34 @@ def test_dry_journey_on_the_local_stack(stack, chrome, tmp_path):  # noqa: F811
             if "limit" in m["order"]["t"]:
                 assert MIN_USD <= D(m["order"]["s"]) * mid <= CAP_USD, m
     assert above == [qty_of(by["1"]["figures"]["ticket_size"])], above
+
+
+@pytest.mark.skipif(not DRY, reason="OI_JOURNEY_DRY=1: the journey against the local stack, no order anywhere")
+def test_dry_a_maximum_no_reduce_entry_fits_under_skips_the_reduce_and_runs_the_rest(stack, chrome, tmp_path):  # noqa: F811
+    """A Profile's maximum so low that the Reduce's 22 $ cannot fit under it with a stop ≥ 1 % from the entry: said
+    before anything is sent, the Reduce skipped as unproven with its reason, gesture 1 made in the 20 $ band, every
+    other gesture run — never the whole journey stopped for it."""
+    report, (_j, t) = _dry(stack, chrome, tmp_path, risk_max="0.25")
+    by = {g["n"]: g for g in report["gestures"]}
+    assert report["stopped"] is None and report["final"]["flat"] is True, report["stopped"]
+    assert by["3"]["verdict"] == "SKIPPED" and "did not fit" in by["3"]["skipped"], by["3"]
+    assert "Profile's maximum $0.25" in by["3"]["skipped"], by["3"]
+    st = {g["gestures"][0]: g["status"] for g in report["guarantees"]}
+    assert st["3"] == "unproven" and report["verdict"] == "PARTIAL"
+    assert AIM[0] <= D(str(by["1"]["figures"]["ticket_notional"])) <= AIM[1], by["1"]["figures"]
+    for n, said in (("1", "Order placed"), ("2a", "Stop updated"), ("2b", "Target updated"), ("4", "Closed"),
+                    ("5a", "Order placed"), ("5b", "Order updated"), ("5c", "Cancelled")):
+        assert by[n]["verdict"] == "PASS" and by[n]["message"] == said, (n, by[n])
+    for g in report["gestures"]:
+        if g.get("figures", {}).get("risk") is not None:
+            assert D(str(g["figures"]["risk"])) <= D("0.22"), (g["n"], g["figures"])
+    #: NO ENTRY ABOVE 20 $ SENT: the Reduce's allowance unused
+    mid = stack.hl.mid
+    for x in stack.hl.sent:
+        for o in x["action"].get("orders") or ():
+            if "limit" in o["t"] and not o["r"]:
+                assert D(o["s"]) * mid <= CAP_USD, o
+    say("NO FIT:", by["3"]["skipped"])
 
 
 def _probed(stack, report, t):
