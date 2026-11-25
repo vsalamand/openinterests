@@ -233,7 +233,10 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
              "watchlist/edit/index.html": builder_page.builder_page("", "New strategy"),
              "watchlist/preview/index.html": preview_page.preview_page()}
-    if root is not None:                                # PROFILE › NOTIFICATIONS: when the recaps leave (rev 2.1)
+    from openinterests.account import files as account_files
+    #: PROFILE › NOTIFICATIONS: when the recaps leave (rev 2.1) — an account's, none in nobody's render (a fresh root, no
+    #: trader: Mainnet's first install, 2026-11-25)
+    if root is not None and not account_files.nobody():
         from . import notifications_page
         files.update(notifications_page.render(root))
     idents = [s["id"] for s in (store.strategies(root) if root else []) if not store.simple(root, s["id"])]

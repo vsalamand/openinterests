@@ -23,7 +23,7 @@ from pathlib import Path
 
 from openinterests.market import chart
 from openinterests.app import market_page as market, ui
-from openinterests.account.files import mine
+from openinterests.account.files import mine, nobody
 from openinterests.orders.record import ms
 
 D = Decimal
@@ -47,7 +47,8 @@ def fills(root, address, journal, *, read=None) -> dict:
     """{oid: [fill, …]} of our orders: the kept ones, completed by one read when
     the executor's journal holds a filled order not yet known. Unreadable: the
     kept ones only."""
-    path = mine(root) / FILLS_FILE if root else None   # the account's (`account_files`, plan A2, lot L2)
+    #: THE ACCOUNT'S (`account_files`, plan A2, lot L2) — none in nobody's render (a fresh root, no trader)
+    path = mine(root) / FILLS_FILE if root and not nobody() else None
     kept = {}
     if path is not None:
         try:
