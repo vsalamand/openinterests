@@ -216,11 +216,17 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     #: the idea card gives it (the reading's measures, then the trigger), no relative time a static page would falsify
     assert "Short build-up · Breakdown · 4H" in home and "Spot bid · Breakout · Daily" not in home
     assert "Price −4.2% · OI +6.8% · 24h" in home and " ago" not in home
-    assert "sized to your risk" in home and "One tap copies it to your ticket" in home
+    assert "sized to your risk" in home and "One click fills your ticket" in home and "tap" not in home
+    #: THE FIRST SCREEN VINCENT CHOSE (2026-11-25: « ok applique cette version sur la page »): the promise in the title,
+    #: the review and the confirmation the trader's; the title said alike in the tab, the description and the share card
+    assert "<h1><span>Your setups,</span> <span>ready to trade.</span></h1>" in home and "Every market." not in home
+    assert "fills the ticket in one click. You review the plan and confirm the trade yourself." in home
+    assert home.count("Your setups, ready to trade") == 2                     # <title>, og:title
+    assert 'href="https://app.openinterests.trade/watchlist/library/">No strategy yet? Start from a published one.</a>' in home
     #: THE DESK'S BUTTON LEADS TO THE IDEAS OF THE MOMENT (independent review: a market's page shows no idea when it has
     #: none at the time); the wall's names as Markets writes them; the wallets said as verified
     assert 'id="p-act" href="https://app.openinterests.trade/watchlist/"' in home and "/asset/" not in home
-    assert " OIL " not in home and "BRENTOIL" in home and "swing setups" in home
+    assert " OIL " not in home and "BRENTOIL" in home and "your swing strategies" in home
     assert "Rabby" not in beta and "Phantom" not in beta
 
 

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open Interests — Trade your strategy on crypto, stock and commodity perps</title>
-<meta name="description" content="Open Interests watches Hyperliquid's perp markets for your swing setups, from BTC to NVDA to gold, and hands you each one as a plan that is ready to place. You make the call.">
+<title>Open Interests — Your setups, ready to trade</title>
+<meta name="description" content="Across crypto, stocks and commodities, as perps on Hyperliquid. Open Interests watches the markets for your swing strategies, shows you why each setup triggered, and fills the ticket in one click. You review the plan and confirm the trade yourself.">
 <link rel="canonical" href="https://openinterests.trade/">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -12,15 +12,15 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Open Interests">
 <meta property="og:url" content="https://openinterests.trade/">
-<meta property="og:title" content="Your strategy. Every market.">
-<meta property="og:description" content="Crypto, stocks and commodities, as perps on Hyperliquid. Open Interests watches the markets for your swing setups and hands you each one as a ready plan.">
+<meta property="og:title" content="Your setups, ready to trade.">
+<meta property="og:description" content="Across crypto, stocks and commodities, as perps on Hyperliquid. Open Interests watches the markets for your swing strategies, shows you why each setup triggered, and fills the ticket in one click.">
 <meta property="og:image" content="https://openinterests.trade/assets/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
-/* Layout: a loud two-line headline beside one working object, the desk: markets being watched on the left, the plan of the setup it found on the right. */
+/* Layout: a loud headline beside one working object, the desk: markets being watched on the left, the plan of the setup it found on the right. */
 :root{
   color-scheme:dark;
   --bg:#0A0A0B; --panel:#111113; --raise:#141416; --chip:#232327;
@@ -55,11 +55,13 @@ button{font:inherit;color:inherit}
 .status{display:inline-flex;align-items:center;gap:10px;color:var(--sub);font-size:13px;font-weight:500;margin:0 0 28px}
 .status b{display:inline-flex;align-items:center;gap:8px;height:26px;padding:0 10px;border-radius:999px;background:var(--up-bg);color:var(--up);font-weight:600}
 .status b::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--up)}
-h1{font-size:clamp(46px,6.6vw,92px);line-height:.96;letter-spacing:-.04em;font-weight:700;margin:0}
-h1 span{display:block}
+h1{font-size:clamp(44px,5.6vw,80px);line-height:.96;letter-spacing:-.04em;font-weight:700;margin:0}
+h1 span{display:block;white-space:nowrap}
 .classes{font-size:clamp(20px,2.1vw,27px);line-height:1.25;letter-spacing:-.015em;font-weight:500;margin:26px 0 0;color:var(--text)}
 .lede{font-size:18px;line-height:1.55;color:var(--soft);margin:16px 0 34px;max-width:29em}
 .cta{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.cta .alt{color:var(--soft);font-size:16px;text-decoration:underline;text-underline-offset:3px}
+.cta .alt:hover{color:var(--text)}
 
 /* the desk */
 .desk{min-width:0}
@@ -230,11 +232,12 @@ footer span+span{display:flex;gap:24px}
   <div class="wrap">
     <div>
       <p class="status"><b>Public beta</b></p>
-      <h1><span>Your strategy.</span><span>Every market.</span></h1>
-      <p class="classes">Crypto, stocks and commodities, as perps on Hyperliquid.</p>
-      <p class="lede">Open Interests watches Hyperliquid's perp markets for your swing setups and hands you each one as a plan that is ready to place. You make the call.</p>
+      <h1><span>Your setups,</span> <span>ready to trade.</span></h1>
+      <p class="classes">Across crypto, stocks and commodities, as perps on Hyperliquid.</p>
+      <p class="lede">Open Interests watches the markets for your swing strategies, shows you why each setup triggered, and fills the ticket in one click. You review the plan and confirm the trade yourself.</p>
       <div class="cta">
         <a class="go" href="https://app.openinterests.trade/markets/">Open app</a>
+        <a class="alt" href="https://app.openinterests.trade/watchlist/library/">No strategy yet? Start from a published one.</a>
       </div>
     </div>
 
@@ -299,7 +302,7 @@ footer span+span{display:flex;gap:24px}
       </div>
       <div class="beat">
         <h3>It watches. You get the setup.</h3>
-        <p>When a strategy you follow triggers on a market, the idea shows up with its reason and its levels. One tap copies it to your ticket, sized to your risk. No setup, no noise.</p>
+        <p>When a strategy you follow triggers on a market, the idea shows up with its reason and its levels. One click fills your ticket, sized to your risk. No setup, no noise.</p>
         <div class="mini" aria-hidden="true">
           <div>Why<b>Price −4.2% · OI +6.8%</b></div>
           <div>Entry<b>≥ $58,861</b></div>
