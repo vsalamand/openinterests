@@ -570,9 +570,12 @@ DAILY_FIRST = True
 def daily_close_first(root, coins, *, now_ms: int, daily_read, stop=lambda: False,
                       renew_per_pass: int = RENEW_PER_PASS) -> int:
     """Read the Daily tail of every market whose kept series lacks the day just closed, before anything else; the
-    number read. The same reads the pass makes in its turn (`reading`: three days, the engine's cache), only earlier —
-    never twice: a market without a series, and the first `renew_per_pass` markets due for their weekly renewal (the
-    pass reads them whole, first, in its turn), are left to the pass. Nothing is valued here."""
+    number read. The same reads the pass makes in its turn (`reading`: three days, the engine's cache), only earlier:
+    composed (`composing`), each is that market's 1h tail, closed at the pass's start — read once in the pass only
+    because the day's first pass values on the candles closed at its start (`run`); valued at its own instant after
+    the full hour, it was read twice (the VPS's 00:20 pass of 2026-11-25: 2 × 21 a market, 135 of 357 valued). A market
+    without a series, and the first `renew_per_pass` markets due for their weekly renewal (the pass reads them whole,
+    first, in its turn), are left to the pass. Nothing is valued here."""
     from . import daily_cache
     n, renewals = 0, 0
     for coin in coins:
@@ -637,17 +640,26 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
         return doc
 
     order = sorted(coins, key=lambda c: (at.get(c, -1), c))
+    early = 0
     if DAILY_FIRST:
-        on_daily(daily_close_first(root, order, now_ms=now_ms, daily_read=daily_read, stop=stop,
-                                   renew_per_pass=renew_per_pass))
+        early = daily_close_first(root, order, now_ms=now_ms, daily_read=daily_read, stop=stop,
+                                  renew_per_pass=renew_per_pass)
+        on_daily(early)
+    #: ONE 1H READ A MARKET AT THE DAY'S CLOSE (the VPS's 00:20 pass of 2026-11-25: 8 232 spent, 135 of 357 valued):
+    #: in the day's first pass, once its daily step has read, every market is valued on the candles closed at the
+    #: pass's start — the hours that step brought up, never read again for the hour closing while the pass runs (its
+    #: facts take that hour at the next pass). Only that pass: a market lacking the day at every pass (three on the VPS)
+    #: never moves an ordinary pass to its start
+    first_of_day = prev.get("t_ms") is None or int(prev["t_ms"]) // 86_400_000 < int(now_ms) // 86_400_000
+    at_start = bool(early) and first_of_day
     for coin in order:
         if stop():
             break
         t = instant()
         renew = state["renewals"] < renew_per_pass and renewal_due(root, coin, now_ms=t)
         try:
-            r, perps = reading(root, coin, now_ms=t, read=read, daily_read=daily_read, spot_rows=spot_rows,
-                               perps_rows=perps_rows, renew=renew)
+            r, perps = reading(root, coin, now_ms=now_ms if at_start else t, read=read, daily_read=daily_read,
+                               spot_rows=spot_rows, perps_rows=perps_rows, renew=renew)
             got, why = facts_of(r, perps)
             for src, want in (sources or {}).items():
                 try:
