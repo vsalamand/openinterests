@@ -719,14 +719,14 @@ MUTATIONS = [
      "old": """        if size > abs(net) + _EPS:""",
      "new": """        if False:"""},
 
-    {"property": "L1", "file": E,
-     "what": "une vente partielle se dimensionne sur un coin indéterminé",
-     "old": """        if net is UNDETERMINED:
-            raise ExecutionRefusal(
-                f"{coin} est INDÉTERMINÉ — une vente partielle se""",
-     "new": """        if False:
-            raise ExecutionRefusal(
-                f"{coin} est INDÉTERMINÉ — une vente partielle se"""},
+    #: « une vente partielle se dimensionne sur un coin indéterminé » N'EST PLUS AU CATALOGUE, ET IL FAUT DIRE POURQUOI
+    #: (Vincent, 2026-11-25 : « Ok go et fais tout ce dont tu as besoin », sur la recommandation « les retirer du
+    #: catalogue avec leur raison écrite »). Elle est ÉQUIVALENTE : sans ce garde, `abs(net)` sur la sentinelle
+    #: `UNDETERMINED` lève lui-même `ExecutionRefusal` (`_Undetermined._refuse`) — la vente est refusée de même et rien
+    #: n'est envoyé ; seuls les mots du refus changent. Aucun test ne peut la faire rougir sur un comportement : elle a
+    #: survécu à la campagne sur 3034d953. Code dormant dans la bêta : `take_profit` n'est appelé que par le trader,
+    #: éteint par `OI_NO_TRADER=1` (deploy/session/session.env, deploy/mainnet/mainnet.env). Le garde reste, en
+    #: profondeur.
 
     {"property": "L1", "file": T,
      "what": "la vente à la Target part au marché",
@@ -6269,11 +6269,13 @@ ORDER_PATH_MUTATIONS = [
                 return self._exit_again(t, orders)""",
      "new": """            if False:
                 return self._exit_again(t, orders)"""},
-    {"property": "S3", "file": "src/openinterests/execution/trader.py",
-     "what": "the close of a reopened position is said as the trade's exit reason",
-     "old": """and o not in for_margin
-                   and (o.get("boundary") is None or int(o["boundary"]) not in again)]""",
-     "new": """and o not in for_margin]"""},
+    #: « the close of a reopened position is said as the trade's exit reason » IS NOT LISTED ANY MORE, AND WHY (Vincent,
+    #: 2026-11-25: « Ok go et fais tout ce dont tu as besoin », on the recommendation « les retirer du catalogue avec
+    #: leur raison écrite »). It is EQUIVALENT: since `ended_by` (ddded584, PR #1312) the flat reading names the orders
+    #: that ended the trade, and the reason is read from them alone; a close of a reopened position is sent after that
+    #: reading, so it is never among them — the `again` filter only acts on a log without `ended_by`, and no log holds a
+    #: reopened close without it (`REOPENED` came the same day, just before). It survived the campaign on 3034d953.
+    #: Dormant in the beta: the trader alone, off by `OI_NO_TRADER=1`. The filter stays, as depth.
     {"property": "S4", "file": "src/openinterests/execution/trader.py",
      "what": "a live stop for part of the position reads as protection (« the previous stop stays »)",
      "old": """        if live and covered >= abs(net) - _EPS:""",
