@@ -50,6 +50,10 @@ RENDERED = {
     "openinterests-spot-trades.timer": "",
     "openinterests-strategies-scan.service": "the Builder's « Scan now »",
     "openinterests-strategies-scan.path": "",
+    #: MAINNET'S OWN FAILURE ALERT (the new host, 2026-11-25: its nine services named Testnet's template, whose bot and
+    #: venv are not on a Mainnet-only machine — a failure alerted nobody): Mainnet's bot settings (approval.env, read by
+    #: systemd as root, never printed), the release's Python, OI_NETWORK=mainnet so it sends (`momentum_unit_alert`)
+    "openinterests-alert@.service": "the alert when a Mainnet unit fails, through Mainnet's own bot",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
 LEFT_OUT = {
@@ -68,8 +72,13 @@ LEFT_OUT = {
     "openinterests-strategies-engine.timer": "the strategies' engine, in pause in the journey",
     "openinterests-heartbeat.service": "one external signal per machine",
     "openinterests-heartbeat.timer": "one external signal per machine",
-    "openinterests-alert@.service": "shared: the machine's alert to Vincent, named by each unit's OnFailure=",
 }
+#: MAINNET'S ALERT, RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972: given to `oi-mainnet` with the
+#: systemd-journal group, the app's user would have read the whole journal, Testnet's included): root reads the failed
+#: unit's journal (`journalctl -u`, the unit systemd names) and holds the bot's token in a process only root can read;
+#: no capability, no file writable but its own state folder — root's, apart from Mainnet's data, which it never reads
+ALERT = "openinterests-alert@.service"
+ALERT_STATE = "/var/lib/openinterests-mainnet-alerts"
 #: THE SERVICES THAT READ THE SETTINGS (the switch's four on Testnet), and those the OOM killer spares before Testnet's
 SESSION_UNITS = ("approval", "strategy-editor", "dashboard", "signer")
 PERMANENT = ("approval", "strategy-editor", "dashboard", "signer")
@@ -93,7 +102,18 @@ def classify(deploy: Path) -> dict:
     return out
 
 
+def _alert_sandbox() -> list:
+    return [f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes", "NoNewPrivileges=yes",
+            "CapabilityBoundingSet=", "AmbientCapabilities=", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+            f"StateDirectory={ALERT_STATE.rsplit('/', 1)[1]}", "StateDirectoryMode=0700",
+            "InaccessiblePaths=" + " ".join(f"-{p}" for p in (*TESTNET_PATHS, DATA)),
+            #: ITS NETWORK SAID: read from the trader's unit otherwise — Testnet's on a shared machine, which never sends
+            f"Environment=OI_NETWORK={ENV}"]
+
+
 def _sandbox(unit: str) -> list:
+    if unit == ALERT:
+        return _alert_sandbox()
     s = short(unit)
     lines = [f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={DATA}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in TESTNET_PATHS),
@@ -109,13 +129,14 @@ def _sandbox(unit: str) -> list:
 
 def render(filename: str, text: str) -> str:
     """One Testnet unit, as Mainnet runs it — or ValueError if a Testnet path or network is left in it."""
-    left = {name(f) for f in LEFT_OUT if not f.startswith("openinterests-alert@")}
+    left = {name(f) for f in LEFT_OUT}
     out = []
     for line in text.splitlines():
         if line.startswith("ExecStartPost=") and any(short(f) in line for f in LEFT_OUT):
             continue                                       # a unit Mainnet does not run, never started by one it does
-        #: A UNIT'S NAME (never a path's), then the paths
-        line = re.sub(r"(?<![/\w-])openinterests-(?!alert@)(?=[a-z-]+\.(?:service|timer|path)\b)",
+        #: A UNIT'S NAME (never a path's), an instance's or a template's included — `OnFailure=` names Mainnet's own alert
+        #: (`openinterests-mainnet-alert@%n.service`), then the paths
+        line = re.sub(r"(?<![/\w-])openinterests-(?=[a-z-]+(?:@%?\w*)?\.(?:service|timer|path)\b)",
                       f"openinterests-{ENV}-", line)
         for testnet, mainnet in PATHS:
             line = re.sub(rf"{re.escape(testnet)}(?![\w-])", mainnet, line)
@@ -123,6 +144,8 @@ def render(filename: str, text: str) -> str:
         if line.startswith("EnvironmentFile=") and line in out:
             continue                                       # the settings, already read from the sandbox's lines
         line = re.sub(r"^Environment=OI_NETWORK=testnet$", f"Environment=OI_NETWORK={ENV}", line)
+        if filename == ALERT and line.startswith("Environment=OI_ALERT_STATE="):
+            line = f"Environment=OI_ALERT_STATE={ALERT_STATE}"
         line = re.sub(r"^Description=OpenInterests - ", "Description=OpenInterests Mainnet - ", line)
         for port in PORTS:
             line = re.sub(rf"\b{port}\b", str(port + OFFSET), line)
