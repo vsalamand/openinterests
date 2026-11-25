@@ -698,8 +698,10 @@ def test_the_proposed_prices_preloaded_at_the_first_view_leave_the_ticket_its_ro
 def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monkeypatch):
     """The proposed prices (`manual_assist.assisted`, served by the strategy editor's process): its market's read (20,
     each time its few seconds passed — Codex adversarial review of 5f181104: outside every share) and its three candle
-    series — 26 + 34 + 22 on the 1h unit — written under « pages », in the pages' share; that share full, they wait
-    (deferred, never an error) — never under « strategy-editor », the background's. Each request sent is spent."""
+    series — 26 + 34 + 22 on the 1h unit — written under « pages », in the pages' share; WHAT THAT SHARE CANNOT HOLD
+    LENT BY THE BACKGROUND (`candles.PROPOSED`, Mainnet 2026-11-25: a cold opening's 102 past its 86, deferred again
+    and again) within its ceiling; both full, they wait (deferred, never an error) — never under « strategy-editor ».
+    Each request sent is spent."""
     import importlib.util
     from pathlib import Path
     from openinterests.ideas.strategies import manual_assist
@@ -725,28 +727,40 @@ def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monke
     def post(body):
         sent.append(body["type"])
         if body["type"] == "metaAndAssetCtxs":
-            return [{"universe": [{"name": "AVAX", "szDecimals": 2}]}, [{"midPx": "10", "markPx": "10"}]]
+            return [{"universe": [{"name": "AVAX", "szDecimals": 2}, {"name": "BTC", "szDecimals": 5}]},
+                    [{"midPx": "10", "markPx": "10"}, {"midPx": "90000", "markPx": "90000"}]]
         return []
 
     def ledger():
         return [json.loads(x) for p in sorted((tmp_path / "reads").glob("reads-*.jsonl"))
                 for x in p.read_text().splitlines()]
     run = manual_assist.assisted(tmp_path, post=post, clock=lambda: now[0], pacer=pacer)
-    #: A COLD PRELOAD'S 102 PAST ITS 86: DEFERRED, THE SERIES READ KEPT, ITS REST READ WHEN ASKED AGAIN (Codex
-    #: adversarial review of fbefbab2: waited for inside the request, up to the proxy's 120 s)
-    got, answers = run({"coin": "AVAX", "unit": "1h"}), 1
+    #: A COLD PRELOAD'S 102 PAST ITS 86: WHAT THE PAGES' SHARE CANNOT HOLD LENT BY THE BACKGROUND, ANSWERED AT ONCE
+    got = run({"coin": "AVAX", "unit": "1h"})
+    assert "wait" not in got and {"entry", "stop", "target"} <= set(got) and not waits
+    rows = ledger()
+    assert sorted(x["w"] for x in rows if x["w"] != 20) == [22, 26, 34]
+    assert {x["who"] for x in rows} == {"pages", cd.PROPOSED}
+    assert 20 + 22 + 26 + 34 == cd.ENTRY_JOURNEY["testnet", "own"]["proposed"] == cd.PROPOSED_LEND   # the sizing
+    assert sent.count("candleSnapshot") == 3                 # each series read once
+
+    def within(who, ceiling):
+        mine = [x for x in rows if x["who"] == who]
+        return all(sum(y["w"] for y in mine if x["t"] - 60 < y["t"] <= x["t"]) <= ceiling for x in mine)
+    #: NEVER PAST ITS SHARE IN ANY MINUTE (the prices and the button first), NOR PAST WHAT THE BACKGROUND LENDS
+    assert within("pages", B.PAGES - cd.TICKET_ROOM) and within(cd.PROPOSED, cd.PROPOSED_LEND)
+    #: BOTH FULL: DEFERRED, NOTHING SENT, THE SERIES READ KEPT, ITS REST READ WHEN ASKED AGAIN (Codex adversarial review
+    #: of fbefbab2: waited for inside the request, up to the proxy's 120 s)
+    run = manual_assist.assisted(tmp_path, post=post, clock=lambda: now[0], pacer=pacer)
+    got, answers = run({"coin": "BTC", "unit": "1h"}), 1
     while "wait" in got:
         assert sum(waits) <= 2 * cd.PAGES_WITHIN_S and got["wait"] >= 1      # never held past its bound
         waits.clear()
         now[0] += got["wait"]
-        got, answers = run({"coin": "AVAX", "unit": "1h"}), answers + 1
-    assert answers == 2 and {"entry", "stop", "target"} <= set(got)
+        got, answers = run({"coin": "BTC", "unit": "1h"}), answers + 1
+    assert answers >= 2 and sent.count("candleSnapshot") == 6               # each series read once
     rows = ledger()
-    assert sorted(x["w"] for x in rows if x["w"] != 20) == [22, 26, 34] and {x["who"] for x in rows} == {"pages"}
-    assert 20 + 22 + 26 + 34 == cd.ENTRY_JOURNEY["testnet", "own"]["proposed"]          # the journey's sizing
-    assert sent.count("candleSnapshot") == 3                 # each series read once
-    #: NEVER PAST ITS SHARE IN ANY MINUTE (the prices and the button first)
-    assert all(sum(y["w"] for y in rows if x["t"] - 60 < y["t"] <= x["t"]) <= B.PAGES - cd.TICKET_ROOM for x in rows)
+    assert within("pages", B.PAGES - cd.TICKET_ROOM) and within(cd.PROPOSED, cd.PROPOSED_LEND)
     #: REFRESHES ONLY, EACH ITS MARKET READ AGAIN ONCE ITS FEW SECONDS PASSED: each spent. ONE FINDING THE SHARE FULL
     #: (which series the first answer deferred is its threads' order: the 34 one leaves 94 for the second refresh) is
     #: DEFERRED, NOTHING SENT, then answered when asked again after its wait — as the page asks it (`asset_page`'s
@@ -764,7 +778,7 @@ def test_a_ticket_s_proposed_prices_are_spent_in_the_pages_share(tmp_path, monke
         assert "refresh" in got
     assert sent.count("metaAndAssetCtxs") == markets + 2 == [x["w"] for x in ledger()].count(20) and deferred <= 1
     rows = ledger()
-    assert all(sum(y["w"] for y in rows if x["t"] - 60 < y["t"] <= x["t"]) <= B.PAGES - cd.TICKET_ROOM for x in rows)
+    assert within("pages", B.PAGES - cd.TICKET_ROOM) and within(cd.PROPOSED, cd.PROPOSED_LEND)
 
 
 def test_the_proposed_prices_through_the_dashboard_s_proxy_deferred_before_its_deadline_then_read(tmp_path, monkeypatch):
@@ -822,6 +836,9 @@ def test_the_proposed_prices_through_the_dashboard_s_proxy_deferred_before_its_d
     try:
         #: THE PAGES' SHARE FRESHLY TAKEN: a cold ticket (86) and the visitors' 40
         cd.SharedPacer(root / "reads", "pages", clock=lambda: now[0]).take(126, 1 << 62, shared=False)
+        #: AND THE BACKGROUND'S CEILING, WHAT IT WOULD LEND THEM (`candles.PROPOSED`), FRESHLY TAKEN BY THE PASS
+        cd.SharedPacer(root / "reads", "markets-facts", clock=lambda: now[0]).take(
+            cd.background_share(root / "reads", now[0], "testnet"), 1 << 62, shared=False)
         answers = []
         got, took = ask()
         while "wait" in got:
