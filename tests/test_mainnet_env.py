@@ -229,17 +229,18 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "/asset/" not in home
     #: THE PRODUCT AND MARKETING REVIEWS OF 2026-11-25 (two fresh-context agents, for Vincent: « maximiser la note »):
     #: the desk shows the app's gesture by its name and leads to the ideas of the moment, where it is (a button that does
-    #: nothing reads as a broken page); the alert on Telegram (Vincent, 2026-11-25: « en considérant que cette feature existe ») and its risk said; the
+    #: nothing reads as a broken page); the
     #: closing band the title's promise
     assert '<a class="act s" id="p-act" href="https://app.openinterests.trade/watchlist/">Copy trade</a>' in home
     assert "Try it in the app" not in home
-    assert "<h3>It watches.<br>Telegram tells you.</h3>" in home
+    assert "<h3>It watches.<br>You get the setup.</h3>" in home
     assert "No setup, no noise" not in home and "with this page closed" not in home
-    assert "An alert can arrive late, or not at all." in home and "sends no alert" not in beta
+    #: neither « swing » nor Telegram in the texts (Vincent, 2026-11-25: « pas de swing, pas de telegram dans les messages »)
+    assert "swing" not in (home + beta).lower() and "telegram" not in (home + beta).lower()
     #: nothing about browsing without a wallet (Vincent, 2026-11-25: « je ne veux rien qui parle de browse sans wallet »)
     assert "without a wallet" not in home + beta and "without one" not in home + beta
     assert "<h2>Find your next setup.</h2>" in home and "Open Interests is in beta, with real funds." in beta
-    assert " OIL " not in home and "BRENTOIL" in home and "swing strategies" in home
+    assert " OIL " not in home and "BRENTOIL" in home
     assert "Rabby" not in beta and "Phantom" not in beta
 
 
