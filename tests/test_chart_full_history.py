@@ -125,6 +125,9 @@ def test_a_unit_read_ahead_is_drawn_at_once_then_widened_on_the_same_candles():
     def steps(page, release):
         page.wait_for_timeout(2500)
         page.click("#oitf button[data-tf='1h']")
+        #: AS THE USER SEES IT, ITS FIRST PAINT (2026-11-25, the test alone: read before it, the library still answered
+        #: an unsettled range, −40.7 → 169, for the frame it was about to paint, 40 → 170): its candles held meanwhile
+        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))")
         at_once = page.evaluate(SHOWN)
         release()
         page.wait_for_function(f"document.getElementById('oichart').oiChart.oiSeries.data().length === {SERVED}",
@@ -135,6 +138,8 @@ def test_a_unit_read_ahead_is_drawn_at_once_then_widened_on_the_same_candles():
     one_h = [a for a in asked if a[0] == "1h"]
     assert [a[1] for a in one_h] == [160, SERVED], asked              # read ahead, then its whole history
     assert at_once["tf"] == 3600 and at_once["n"] in (160, 161)       # drawn at once from what was read ahead
+    #: framed on its unit's own window, as any unit drawn
+    assert at_once["rfrom"] == pytest.approx(at_once["n"] - chart.FRAMES[3600], abs=1), at_once
     assert widened["tf"] == 3600 and widened["n"] == SERVED
     #: the same candles in view, the older ones added behind them
     assert (widened["from"], widened["to"]) == (at_once["from"], at_once["to"])
