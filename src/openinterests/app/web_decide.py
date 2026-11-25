@@ -1212,8 +1212,12 @@ class Desk:
 
     @staticmethod
     def _draft_key(d: dict) -> tuple:
+        """A QUOTE IS ITS PREPARATION'S: its prices, its risk, its size, its leverage — AND ITS IDEA, its origin and the
+        bound « Copy trade » set (Codex adversarial review of 10075c88: a limit quoted without an idea, an origin then
+        attached, kept its quote, whose plan carries no idea levels — the bound's pass granted, the dead-idea guard
+        reading nothing)."""
         return tuple(str(d.get(k) or "") for k in ("direction", "kind", "entry", "stop", "target", "risk", "size",
-                                                   "lev"))
+                                                   "lev", "bound")) + (json.dumps(d.get("origin"), sort_keys=True),)
 
     def _at_its_bound(self, coin, d: dict) -> bool:
         """« COPY TRADE »'S LIMIT AT ITS IDEA'S BOUND (`manual.at_its_bound`), THE BOUND AS THE SERVER HOLDS IT (Codex

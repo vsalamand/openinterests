@@ -19,6 +19,7 @@ from decimal import Decimal as D
 
 import pytest
 
+from openinterests.app import web_decide
 from openinterests.orders import moves
 from tests.test_asset_page import scene
 from tests.test_orders_desk import B, _as_b, _enabled, _signed_in
@@ -257,3 +258,25 @@ def test_signed_a_forged_bound_does_not_pass_the_press(tmp_path, monkeypatch, sd
 def test_signed_copy_trade_s_bound_held_by_the_server_passes_the_press(tmp_path, monkeypatch, sdk_types):
     s, got = _pressed_after_the_price_crossed(tmp_path, monkeypatch, held=True)
     assert got[0] == 200 and got[1].get("id"), got
+
+
+def test_signed_a_quote_shown_before_an_origin_was_attached_is_no_longer_the_preparation_s(tmp_path, monkeypatch,
+                                                                                          sdk_types):
+    """Codex adversarial review of 10075c88: a resting limit quoted without an idea, then a real idea's origin and bound
+    attached without changing a price — the old quote, whose plan carries no idea levels, pressed after the price
+    crossed passed the bound's pass while the dead-idea guard read nothing. A quote is its preparation's with its origin
+    and bound: attaching them makes it « New figures »; any press judges the idea on its own levels."""
+    from openinterests.app import idea_card
+    from openinterests.ideas import idea_dead
+    judged = []
+    monkeypatch.setattr(idea_dead, "why", lambda root, plan, *a, **k: judged.append(plan.get("idea_levels")))
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    idea = _copied(s, entry="10.4")
+    _held(s, idea)
+    s, q = _ready(tmp_path, monkeypatch, draft={"kind": "limit", "entry": "10.4", "stop": "10", "target": "12"}, s=s)
+    change = idea_card.plan_of(idea)
+    _as_b(s, s.desk.prepare, "AVAX", {"origin": change["origin"], "bound": change["bound"]})
+    assert _as_b(s, s.desk.entry_plan, "AVAX", q["id"]) == (None, web_decide.NEW_FIGURES)
+    s.tn.book.tick("AVAX", D("10.3"))
+    status, _out, _h = _press(s, q["id"])
+    assert status != 200 or (judged and all(judged)), (status, judged)
