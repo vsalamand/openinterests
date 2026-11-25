@@ -72,7 +72,8 @@ def run(p, *, test_answer, click=None):
 def test_testnet_without_candles_draws_mainnet_s_kept_4h_named_mainnet(answer):
     got, asked = run(payload(), test_answer=answer)
     assert ("test", "4h") in asked                      # Testnet's own candles asked first
-    assert got == {"n": 240, "net": "main"}             # then Mainnet's kept candles, named Mainnet
+    #: then Mainnet's kept candles, named Mainnet — completed by Mainnet's 4h history (2026-11-25: 160 served here)
+    assert got["net"] == "main" and got["n"] >= 240, got
 
 
 def test_testnet_without_candles_reads_mainnet_at_another_timeframe():

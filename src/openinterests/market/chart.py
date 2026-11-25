@@ -931,7 +931,7 @@ function oiTimeframes(el, bar, p) {
         if (c.oiLegend) c.oiLegend(); })
       .catch(function () {});
   };
-  var buttons = bar.querySelectorAll("button");
+  var buttons = bar.querySelectorAll("button"), done4h = false;
   //: THE TAB SAYS THE UNIT DRAWN (independent review, 2026-10-20): a unit whose read failed never stays selected over
   //: another unit's candles — the selection goes back to the one shown
   var drawnTab = bar.querySelector('[data-tf="4h"]');
@@ -1006,7 +1006,7 @@ function oiTimeframes(el, bar, p) {
       var my = ++gen;
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
       var tf = b.dataset.tf, sec = +b.dataset.s;
-      if (tf === "4h" && base.length) { drawnTab = b; draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
+      if (tf === "4h" && base.length) { drawnTab = b; draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); complete(); return; }
       var hit = !p.to && CS[tf];
       if (hit && hit.info === info && Date.now() - hit.at < 300000) {
         drawnTab = b; draw(Object.assign({}, p, {tf: b.textContent, tf_s: sec, bars: hit.bars, frame: null}));
@@ -1054,28 +1054,31 @@ function oiTimeframes(el, bar, p) {
   buttons.forEach(function (b) { b.addEventListener("click", function () { pick(b); }); });
   //: A MARKET WHOSE CANDLES ARE NOT KEPT reads its 4h ones from Hyperliquid, here.
   if (!base.length || first !== "4h") { pick(bar.querySelector('[data-tf="' + first + '"]')); return; }
-  //: THE CANDLES SINCE THE LAST KEPT ONE, read here too (2026-10-05: the price line
-  //: showed the detection's last close while the page's price was live) — not on a
-  //: closed trade's chart, framed on its own period.
-  if (p.to) return;
-  //: AND ALL THE 4H HISTORY BEFORE THEM (2026-11-25), within the chart's share of the minute: the kept candles replaced by
-  //: Hyperliquid's from the first it serves, the same candles in view
-  var last = base[base.length - 1].time * 1000, now = Date.now(),
-      wide = oiCandleSpend(oiCandleWeight(OI_CANDLES_ALL), OI_CANDLE_SHARE.all),
-      from = wide ? oiCandleStart(now, 14400, OI_CANDLES_ALL) : last;
-  if (!wide) oiCandleSpend(oiCandleWeight(Math.ceil((now - last) / 14400000)));
-  fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: "4h", startTime: from, endTime: now}})})
-    .then(function (r) { return r.json(); })
-    .then(function (cs) {
-      var fresh = cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v}; })
-                    .filter(function (k) { return k.time * 1000 >= from; });
-      if (!fresh.length) return;
-      var cut = Math.min(last, fresh[0].time * 1000);
-      base = base.filter(function (k) { return k.time * 1000 < cut; }).concat(fresh);
-      if (bar.querySelector("button.on").dataset.tf === "4h")
-        draw(Object.assign({}, p, {bars: base, frame: chart ? widened(chart, base) : null}));
-    }).catch(function () {});
+  complete();
+  //: THE CANDLES SINCE THE LAST KEPT ONE, read once the kept 4h candles are drawn (2026-10-05: the price line showed the
+  //: detection's last close while the page's price was live) — not on a closed trade's chart, framed on its own period.
+  //: AND ALL THE 4H HISTORY BEFORE THEM (2026-11-25), within the chart's share of the minute: the kept candles replaced
+  //: by Hyperliquid's from the first it serves — at the page's opening on 4H, or when 4H is first chosen (Codex's review
+  //: of f7d5f5d4); drawn framed on the recent candles, the candle now in view
+  function complete() {
+    if (done4h || p.to || !base.length) return;
+    done4h = true;
+    var last = base[base.length - 1].time * 1000, now = Date.now(),
+        wide = oiCandleSpend(oiCandleWeight(OI_CANDLES_ALL), OI_CANDLE_SHARE.all),
+        from = wide ? oiCandleStart(now, 14400, OI_CANDLES_ALL) : last;
+    if (!wide) oiCandleSpend(oiCandleWeight(Math.ceil((now - last) / 14400000)));
+    fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: "4h", startTime: from, endTime: now}})})
+      .then(function (r) { return r.json(); })
+      .then(function (cs) {
+        var fresh = cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v}; })
+                      .filter(function (k) { return k.time * 1000 >= from; });
+        if (!fresh.length) return;
+        var cut = Math.min(last, fresh[0].time * 1000);
+        base = base.filter(function (k) { return k.time * 1000 < cut; }).concat(fresh);
+        if (bar.querySelector("button.on").dataset.tf === "4h") draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400}));
+      }).catch(function () {});
+  }
 }
 """.replace("%(need)d", str(FRAMES[14400] + 10))
 

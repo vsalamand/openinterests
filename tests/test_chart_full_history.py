@@ -28,13 +28,15 @@ SEC = {tf: s for _, tf, s in chart.TIMEFRAMES}
 SERVED = 5000                                       # Hyperliquid's most recent candles of a unit, at most
 
 
-def payload():
-    """A Mainnet market whose candles are not kept (`bars` too short): every unit is read from Hyperliquid."""
-    now = int(time.time()) // 14400 * 14400
-    bars = [{"time": now - (3 - i) * 14400, "open": 10.0, "high": 10.5, "low": 9.5, "close": 10.2} for i in range(3)]
+def payload(kept=3, stale=0, open_tf="4h"):
+    """A Mainnet market whose candles are not kept (`bars` too short): every unit is read from Hyperliquid. `kept`
+    candles, the last `stale` 4h candles before now: kept, completed from Hyperliquid."""
+    now = int(time.time()) // 14400 * 14400 - stale * 14400
+    bars = [{"time": now - (kept - i) * 14400, "open": 10.0, "high": 10.5, "low": 9.5, "close": 10.2}
+            for i in range(kept)]
     return {"coin": "BTC", "mode": "pre", "bars": bars, "tf": "4H", "tf_s": 14400, "stop": 9.0, "target": 12.0,
             "target_kind": "level", "entry": 10.0, "entry_label": "Plan price", "limit": 10.5, "from": now,
-            "dec": 1, "levels": [], "keys": [], "abc": [], "open_tf": "4h", "net": "main"}
+            "dec": 1, "levels": [], "keys": [], "abc": [], "open_tf": open_tf, "net": "main"}
 
 
 def served(req):
@@ -47,7 +49,7 @@ def served(req):
     return [{"t": t * 1000, "o": "10", "h": "10.6", "l": "9.4", "c": "10.1", "v": "5"} for t in ts]
 
 
-def run(steps=None, spent=0, hold=None):
+def run(steps=None, spent=0, hold=None, page_of=None):
     """The page opened, `steps(page, release)` played; every candle read, as `(interval, candles asked, candles served,
     start)`. `hold`: the unit whose whole history's read waits until `release()`."""
     playwright = pytest.importorskip("playwright.sync_api")
@@ -86,7 +88,7 @@ def run(steps=None, spent=0, hold=None):
                 page.add_init_script(f"try{{localStorage.setItem('oi.candleW', JSON.stringify([[Date.now(), {spent}]]))}}"
                                      "catch(e){}")
             #: A PAGE OF ITS OWN ORIGIN, so that its storage is the browser's, as on the site
-            html = f'<!doctype html><html><body>{market.chart_html(payload())}</body></html>'
+            html = f'<!doctype html><html><body>{market.chart_html(page_of or payload())}</body></html>'
             page.route("http://localhost/asset", lambda r: r.fulfill(status=200, content_type="text/html", body=html))
             page.goto("http://localhost/asset")
             page.wait_for_function("(document.getElementById('oichart').oiChart || {oiSeries: {data: () => []}})"
@@ -161,3 +163,31 @@ def test_past_the_chart_s_share_of_the_minute_nothing_is_read_ahead_and_the_unit
     got, asked = run(steps, spent=700)
     assert [a[:2] for a in asked] == [("4h", 160)], asked
     assert got["n"] in (160, 161)
+
+
+def test_kept_candles_completed_with_all_the_history_open_on_the_candle_now():
+    """Kept 4h candles ending three days before now (Codex's review of f7d5f5d4): completed with all the 4h history,
+    the chart opens on its recent candles — the candle now in view, never the kept ones' old window."""
+    def steps(page, release):
+        page.wait_for_function(f"document.getElementById('oichart').oiChart.oiSeries.data().length === {SERVED}",
+                               timeout=10000)
+        page.wait_for_timeout(300)
+        return page.evaluate("""(() => { const c = document.getElementById('oichart').oiChart, d = c.oiSeries.data(),
+          r = c.timeScale().getVisibleLogicalRange(); return {n: d.length, last: d.length - 1, to: r.to}; })()""")
+    got, asked = run(steps, page_of=payload(kept=120, stale=18))
+    assert [a[1] for a in asked if a[0] == "4h"] == [SERVED], asked
+    assert got["to"] >= got["last"], got                               # the candle now in view
+
+
+def test_kept_candles_completed_when_4h_is_chosen_after_another_unit():
+    """The page opens on 1H, its 4h candles kept (Codex's review of f7d5f5d4): 4H chosen draws them at once, then all
+    the 4h history."""
+    def steps(page, release):
+        page.wait_for_timeout(2500)
+        page.click("#oitf button[data-tf='4h']")
+        page.wait_for_function(f"document.getElementById('oichart').oiChart.oiSeries.data().length === {SERVED}",
+                               timeout=10000)
+        return page.evaluate(SHOWN)
+    got, asked = run(steps, page_of=payload(kept=120, open_tf="1h"))
+    assert [a[1] for a in asked if a[0] == "4h"] == [SERVED], asked
+    assert got["tf"] == 14400 and got["n"] == SERVED
