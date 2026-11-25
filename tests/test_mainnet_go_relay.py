@@ -112,6 +112,22 @@ def test_an_entry_prepared_under_a_go_is_never_fetched_once_it_ended(t):
     assert "order/na" not in kinds(t) and t.hl_.position == 0
 
 
+def test_the_go_is_asked_before_hyperliquid_is_read_an_entry_it_no_longer_allows_reads_nothing(t):
+    """THE GO ASKED FIRST, THEN LAST (the campaign of 2026-11-25, rank 1441: the first ask was taken for a copy of the
+    last, `_go_last`). The first ask refuses before the entry's checks read Hyperliquid — an entry the GO no longer allows
+    spends nothing of the account's reads (fail-fast: the economic precondition before the reads); the last guards the
+    instant after them."""
+    t.desk = Desk()
+    enable(t)
+    t._go = _trial(A)
+    x = _to_the_entry_step(t)
+    t._go = _none()
+    seen, info = [], t.hl_.info
+    t.hl_.info = lambda body: (seen.append(body.get("type")), info(body))[1]
+    assert fetch(t, x["id"])[0] == 404
+    assert seen == []
+
+
 def test_an_entry_fetched_under_a_go_is_never_relayed_once_it_ended(t):
     t.desk = Desk()
     enable(t)
