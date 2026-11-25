@@ -222,7 +222,8 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "<h1><span>Your setups,</span> <span>ready to trade.</span></h1>" in home and "Every market." not in home
     assert "messages you on Telegram when a setup triggers. See why, then fill the ticket in one click. You review and confirm every trade." in home
     assert home.count("Your setups, ready to trade") == 2                     # <title>, og:title
-    assert 'href="https://app.openinterests.trade/watchlist/library/">Find a strategy to follow</a>' in home
+    #: one action on the first screen (Vincent, 2026-11-25, on the Library link: « supprime ça n'apporte rien ici »)
+    assert "watchlist/library/" not in home
     #: the wall's names as Markets writes them; the wallets said as verified
     assert "/asset/" not in home
     #: THE PRODUCT AND MARKETING REVIEWS OF 2026-11-25 (two fresh-context agents, for Vincent: « maximiser la note »):
@@ -231,7 +232,7 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     #: closing band the title's promise
     assert '<a class="act s" id="p-act" href="https://app.openinterests.trade/watchlist/">Copy trade</a>' in home
     assert "Try it in the app" not in home
-    assert ">Find a strategy to follow</a>" in home and "<h3>It watches.<br>Telegram tells you.</h3>" in home
+    assert "<h3>It watches.<br>Telegram tells you.</h3>" in home
     assert "No setup, no noise" not in home and "with this page closed" not in home
     assert "An alert can arrive late, or not at all." in home and "sends no alert" not in beta
     #: nothing about browsing without a wallet (Vincent, 2026-11-25: « je ne veux rien qui parle de browse sans wallet »)
