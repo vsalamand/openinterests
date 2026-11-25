@@ -220,9 +220,9 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     #: THE FIRST SCREEN VINCENT CHOSE (2026-11-25: « ok applique cette version sur la page »): the promise in the title,
     #: the review and the confirmation the trader's; the title said alike in the tab, the description and the share card
     assert "<h1><span>Your setups,</span> <span>ready to trade.</span></h1>" in home and "Every market." not in home
-    assert "fills the ticket in one click. You review the plan and confirm the trade yourself." in home
+    assert "fills the ticket in one click. You review and confirm every trade." in home
     assert home.count("Your setups, ready to trade") == 2                     # <title>, og:title
-    assert 'href="https://app.openinterests.trade/watchlist/library/">No strategy yet? Start from a published one.</a>' in home
+    assert 'href="https://app.openinterests.trade/watchlist/library/">Browse the strategy Library</a>' in home
     #: THE DESK'S BUTTON LEADS TO THE IDEAS OF THE MOMENT (independent review: a market's page shows no idea when it has
     #: none at the time); the wall's names as Markets writes them; the wallets said as verified
     assert 'id="p-act" href="https://app.openinterests.trade/watchlist/"' in home and "/asset/" not in home
