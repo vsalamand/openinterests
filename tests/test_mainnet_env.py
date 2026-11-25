@@ -20,7 +20,10 @@ ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / "deploy"
 MAINNET = DEPLOY / "mainnet"
 SHA = "a" * 40
-APP, SIGNER = "https://openinterests.trade", "https://sign.openinterests.trade"
+APP, SIGNER = "https://app.openinterests.trade", "https://sign.openinterests.trade"
+#: THE LANDING (mandate, amendment 3.7): the bare domain, static; the app on `app.`, never behind a password
+HOME = "https://openinterests.trade"
+LANDING = ROOT / "web" / "landing"
 TESTNET_TOKEN, MAINNET_TOKEN = "111:testnet-token-never-printed", "222:mainnet-token-never-printed"
 PASSWORD = "Gate0pass0word0Test1"
 HERE_IP = "203.0.113.7"
@@ -142,8 +145,83 @@ def test_nothing_writes_the_trading_switch():
 def test_the_caddy_site_is_the_settings_names_on_the_rendered_ports():
     text = (MAINNET / "mainnet.caddy").read_text()
     sites = dict(re.findall(r"^([a-z0-9.-]+) \{\n\timport (oi_\w+ \d+)\n\}", text, re.M))
-    assert sites == {APP.split("://")[1]: "oi_app 9787", SIGNER.split("://")[1]: "oi_signer 9791"}
-    assert "www.openinterests.trade {\n\timport oi_common\n\tredir https://openinterests.trade{uri} permanent" in text
+    assert sites == {APP.split("://")[1]: "oi_app_open 9787", SIGNER.split("://")[1]: "oi_signer 9791"}
+    assert (f"{HOME.split('://')[1]} {{\n\timport oi_landing /srv/openinterests-mainnet/landing {APP}\n}}") in text
+    assert f"www.openinterests.trade {{\n\timport oi_common\n\tredir {HOME}{{uri}} 301" in text
+
+
+def _snippet(text, name):
+    return text.split(f"({name}) {{\n", 1)[1].split("\n}\n", 1)[0]
+
+
+def test_no_password_in_front_of_the_mainnet_app_at_any_moment():
+    """Amendment 3.7 (Vincent, 2026-11-24): « il ne doit jamais y avoir de mot de passe pour accéder à l'app mainnet ».
+    No gate, no gate cookie, no basic_auth on any Mainnet host; Testnet's `oi_app` keeps its password."""
+    text = (MAINNET / "mainnet.caddy").read_text()
+    code = "\n".join(x for x in text.splitlines() if not x.lstrip().startswith("#"))
+    for door in ("basic_auth", "oi-gate", "oi_gate", "import oi_app ", "oi_app\n"):
+        assert door not in code, door
+    assert "basic_auth" in _snippet((DEPLOY / "gate" / "Caddyfile").read_text(), "oi_app")
+    assert "import oi_app 8787" in (DEPLOY / "gate" / "testnet.caddy").read_text()
+
+
+def test_the_app_is_proxied_whole_but_its_profiler_and_stays_out_of_search_engines():
+    app = _snippet((MAINNET / "mainnet.caddy").read_text(), "oi_app_open")
+    assert app.splitlines()[0] == "\timport oi_common"                 # HSTS, X-Robots-Tag noindex, body bound, log
+    assert "@profiler query profile=*" in app and "handle @profiler {\n\t\trespond 404" in app
+    assert "reverse_proxy 127.0.0.1:{args[0]}" in app
+    assert 'X-Robots-Tag "noindex, nofollow"' in _snippet((DEPLOY / "gate" / "Caddyfile").read_text(), "oi_common")
+
+
+def test_the_landing_serves_its_own_paths_only_and_sends_every_other_one_to_the_app():
+    landing = _snippet((MAINNET / "mainnet.caddy").read_text(), "oi_landing")
+    assert "@landing path / /beta /beta/ /assets/*" in landing
+    assert "root * {args[0]}\n\t\tfile_server" in landing and "redir {args[1]}{uri} 301" in landing
+    assert "reverse_proxy" not in landing and "X-Robots-Tag" not in landing     # its noindex is in its files
+    for header in ("Strict-Transport-Security", "frame-ancestors 'none'", "-Server", "max_size 1MB"):
+        assert header in landing
+
+
+def _landing_files():
+    return {p.relative_to(LANDING).as_posix() for p in LANDING.rglob("*") if p.is_file()}
+
+
+def test_the_landing_is_its_two_pages_and_their_assets_each_reachable_by_its_caddy_paths():
+    files = _landing_files()
+    assert {"index.html", "beta/index.html", "assets/favicon.svg", "assets/mark.svg", "assets/share.png"} == files
+    for page in ("index.html", "beta/index.html"):
+        html = (LANDING / page).read_text()
+        for ref in re.findall(r'(?:href|src|content)="(/[^"]*)"', html):
+            path = ref.split("#")[0]
+            assert path in ("/", "/beta/") or path.lstrip("/") in files, (page, ref)
+        for url in re.findall(r'(?:href|src|content)="(https://[^"]*)"', html):
+            assert url.startswith((f"{HOME}/", f"{APP}/", "https://fonts.googleapis.com/")), (page, url)
+        assert "<script src" not in html and "oi.js" not in html                    # no script of the app
+
+
+def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
+    """The landing is public before the opening (« La page peut être publique avant le GO d'ouverture »): noindex in
+    each file — the one place the opening's commit lifts it —; its text the opening's, the beta taken as live (Vincent,
+    2026-11-24: « supprime Trading opens soon, on assume que la beta est déjà live ») and no « Example » tag on the
+    desk (« supprime le tag example »), nor a sentence saying it is one (« ne mets pas ce genre de petite phrase
+    explicative ») — its reasons the market's own (« une raison plus réaliste »)."""
+    home, beta = (LANDING / "index.html").read_text(), (LANDING / "beta" / "index.html").read_text()
+    for html in (home, beta):
+        assert '<meta name="robots" content="noindex">' in html
+        assert "Mainnet" not in html                                              # the rule of 2026-10-19
+    assert "opens soon" not in home + beta and '<p class="status"><b>Public beta</b></p>' in home
+    assert "<small>Explore" not in home                     # « ne jamais utiliser ce genre de petite phrase »
+    assert "<i>Example</i>" not in home and "Example desk" not in home and "illustrative" not in home
+    #: THE DESK SAYS WHAT THE APP SAYS (GPT's review of cc2cc57c): the starting strategies at their unit, the reason as
+    #: the idea card gives it (the reading's measures, then the trigger), no relative time a static page would falsify
+    assert "Short build-up · Breakdown · 4H" in home and "Spot bid · Breakout · Daily" not in home
+    assert "Price −4.2% · OI +6.8% · 24h" in home and " ago" not in home
+    assert "sized to your risk" in home and "One tap copies it to your ticket" in home
+    #: THE DESK'S BUTTON LEADS TO THE IDEAS OF THE MOMENT (independent review: a market's page shows no idea when it has
+    #: none at the time); the wall's names as Markets writes them; the wallets said as verified
+    assert 'id="p-act" href="https://app.openinterests.trade/watchlist/"' in home and "/asset/" not in home
+    assert " OIL " not in home and "BRENTOIL" in home and "swing setups" in home
+    assert "Rabby" not in beta and "Phantom" not in beta
 
 
 # -- deploy/mainnet-env.sh, in a sandbox ----------------------------------------------------------------------------------
@@ -186,7 +264,6 @@ FAKE_CURL = r'''#!{py}
 import os, sys
 a = sys.argv[1:]
 url = a[-1]
-authed = "-K" in a and sys.stdin.read().strip() == 'user = "vincent:{pw}"'
 served = os.path.exists(os.path.join(os.environ["OI_CADDY_ETC"], "oi", "mainnet.caddy")) and os.path.exists(
     os.path.join(os.environ["OI_SYSTEMD"], "openinterests-mainnet-dashboard.service"))
 host, _, path = url.split("://", 1)[1].partition("/")
@@ -196,10 +273,20 @@ if host.endswith("openinterests.trade") and not served:
     print("000", end="") if fmt else None
     sys.exit(7)
 status, body, where = 404, "", ""
+landing = os.environ.get("OI_MAINNET_LANDING") or os.path.join(os.environ["OI_MAINNET_SRV"], "landing")
 if host == "openinterests.trade":
-    status = (200 if path == "/markets/" else 404) if authed else 401
+    if os.environ.get("FAKE_LANDING_DOWN"):
+        status = 503
+    elif path.split("?")[0] in ("/", "/beta/", "/assets/share.png"):
+        f = os.path.join(landing, path.split("?")[0].lstrip("/") or "index.html")
+        f = os.path.join(f, "index.html") if os.path.isdir(f) else f
+        status = 200 if os.path.isfile(f) else 404
+    else:
+        status, where = 301, "https://app.openinterests.trade" + path
 elif host == "www.openinterests.trade":
-    status, where = 308, "https://openinterests.trade" + path
+    status, where = 301, "https://openinterests.trade" + path
+elif host == "app.openinterests.trade":
+    status = 404 if "profile=" in path else (200 if path == "/markets/" else 404)
 elif host == "sign.openinterests.trade":
     status = 502
 elif host == "127.0.0.1:9787":
@@ -257,6 +344,7 @@ esac
 
 FAKE_PYTHON3 = r'''#!/bin/sh
 echo "python3 bytecode=${PYTHONDONTWRITEBYTECODE:-written}" >> "$FAKE_LOG"
+case "$2" in *os.replace*) [ -n "$FAKE_REPLACE_FAILS" ] && exit 1 ;; esac
 if [ "$1" = -m ] && [ "$2" = venv ]; then
   mkdir -p "$3/bin" "$3/lib/python3.12/site-packages/pip/__pycache__"
   : > "$3/lib/python3.12/site-packages/pip/__pycache__/__init__.cpython-312.pyc"   # as `venv` installs pip: compiled
@@ -287,6 +375,8 @@ def box(tmp_path):
     plan = "data/canary/mainnet/2026-09-22/CANARY-PLAN-mn2.json"
     (tree / plan).write_bytes((ROOT / plan).read_bytes())
     subprocess.run(["cp", "-R", str(DEPLOY), str(tree / "deploy")], check=True)
+    (tree / "web").mkdir()
+    subprocess.run(["cp", "-R", str(LANDING), str(tree / "web" / "landing")], check=True)
     for d in ("src", "scripts"):
         (tree / d).symlink_to(ROOT / d)
     home = tmp_path / "home"
@@ -425,7 +515,14 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
     assert not (box.path / "metc" / "trading.env").exists()
     for out in (done.stdout, done.stderr, box.log.read_text()):
         assert MAINNET_TOKEN not in out and TESTNET_TOKEN not in out and PASSWORD not in out
-    assert "(no trading)" in done.stdout and "308 https://openinterests.trade/x" in done.stdout
+    assert "(no trading)" in done.stdout and f"www 301 {HOME}/x" in done.stdout
+    assert f"{APP}/markets/ 200, no password" in done.stdout and "?profile=1 404" in done.stdout
+    assert f"{HOME}/markets/?x=1 301 {APP}/markets/?x=1" in done.stdout
+    landing = box.path / "srv" / "landing"
+    assert landing.is_symlink() and os.readlink(landing) == str(box.path / "srv" / "landings" / SHA)
+    assert (landing / "index.html").read_bytes() == (LANDING / "index.html").read_bytes()
+    assert stat.S_IMODE((box.path / "srv" / "landings" / SHA).stat().st_mode) == 0o755
+    assert not (box.path / "srv" / "landing.next").exists()
     again = box.run("apply", SHA)
     assert again.returncode == 1 and "already applied" in again.stderr
 
@@ -446,6 +543,7 @@ def test_rollback_removes_every_unit_and_site_and_keeps_mainnet_s_data(box):
     done = box.run("rollback")
     assert done.returncode == 0, done.stdout + done.stderr
     assert box.mainnet_units() == [] and not (box.path / "caddy" / "oi" / "mainnet.caddy").exists()
+    assert not (box.path / "srv" / "landing").exists() and not (box.path / "srv" / "landings").exists()
     assert not list((box.path / "systemd").rglob("zz-oi-not-mainnet.conf"))
     assert not (box.path / "srv" / "current").exists() and (box.path / "srv" / "releases" / SHA).is_dir()
     assert (box.path / "data" / "momentum-breakout" / "kept.json").exists()
@@ -515,3 +613,92 @@ def test_no_python_run_by_the_script_writes_bytecode_into_the_release(box):
     assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
     runs = [c for c in box.calls() if c.startswith("python3 bytecode=")]
     assert runs and set(runs) == {"python3 bytecode=1"}, runs
+
+
+def test_a_release_without_its_landing_is_refused(box):
+    subprocess.run(["rm", "-rf", str(box.path / "tree" / "web")], check=True)
+    done = box.run("prepare", SHA)
+    assert done.returncode == 1 and "REFUSED  landing:" in done.stdout
+
+
+SHA2, SHA3 = "b" * 40, "c" * 40
+
+
+def _served(box):
+    return (box.path / "srv" / "landing" / "index.html").read_text()
+
+
+def _applied_with_a_new_text(box, text):
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    page = box.path / "tree" / "web" / "landing" / "index.html"
+    page.write_text(page.read_text().replace("Public beta", text))
+    box.log.unlink()
+
+
+def test_the_landing_verb_puts_a_commit_s_landing_in_place_and_nothing_else(box):
+    """The opening changes the landing's text and lifts its noindex without a new release: the qualified files stay."""
+    assert box.run("landing", SHA2).returncode == 1                              # not applied: refused
+    _applied_with_a_new_text(box, "Opening text")
+    done = box.run("landing", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Opening text" in _served(box)
+    assert os.readlink(box.path / "srv" / "landing") == str(box.path / "srv" / "landings" / SHA2)
+    assert (box.path / "srv" / "landings" / SHA).is_dir()                         # the one before, kept
+    assert not [c for c in box.changes() if c.startswith(("systemctl", "caddy", "useradd"))], box.changes()
+    assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA)
+    assert box.run("landing", "main").returncode == 1
+    assert box.run("landing", SHA3).returncode == 0                               # a third: the first pruned
+    assert sorted(p.name for p in (box.path / "srv" / "landings").iterdir()) == [SHA2, SHA3]
+
+
+def test_an_interrupted_landing_install_leaves_the_previous_one_served(box):
+    """Codex adversarial review of ce46a324: the swap must never leave Caddy's root absent. The link is replaced by one
+    rename; when that step fails the previous version is still served, and the next try succeeds."""
+    _applied_with_a_new_text(box, "Opening text")
+    before = _served(box)
+    done = box.run("landing", SHA2, FAKE_REPLACE_FAILS="1")
+    assert done.returncode == 1 and "still served" in done.stderr, done.stdout + done.stderr
+    assert _served(box) == before and not (box.path / "srv" / "landing.next").exists()
+    assert box.run("landing", SHA2).returncode == 0 and "Opening text" in _served(box)
+
+
+def test_a_landing_not_served_after_its_swap_puts_the_previous_one_back(box):
+    _applied_with_a_new_text(box, "Opening text")
+    before = _served(box)
+    done = box.run("landing", SHA2, FAKE_LANDING_DOWN="1")
+    assert done.returncode == 1 and "served again" in done.stderr, done.stdout + done.stderr
+    assert _served(box) == before
+    assert os.readlink(box.path / "srv" / "landing") == str(box.path / "srv" / "landings" / SHA)
+
+
+def test_one_landing_install_at_a_time_and_a_killed_holder_never_blocks_the_next(box):
+    """Codex adversarial review of f9a661c8: a holder killed abruptly (SIGKILL, out of memory, a reboot) must not leave a
+    lock that refuses every later install — the kernel releases it."""
+    import signal, time
+    _applied_with_a_new_text(box, "Opening text")
+    lock = box.path / "srv" / ".landing.lock"
+    holder = subprocess.Popen([sys.executable, "-c", "import fcntl, sys, time; f = open(sys.argv[1], 'a'); "
+                               "fcntl.flock(f, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)", str(lock)],
+                              stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        done = box.run("landing", SHA2)
+        assert done.returncode == 1 and "another landing install" in done.stderr
+        assert os.readlink(box.path / "srv" / "landing") == str(box.path / "srv" / "landings" / SHA)
+    finally:
+        holder.send_signal(signal.SIGKILL)
+        holder.wait()
+    assert lock.exists()                                                          # what a crash leaves behind
+    done = box.run("landing", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Opening text" in _served(box)
+
+
+def test_a_folder_in_place_of_the_landing_s_link_is_refused_never_replaced(box):
+    _applied_with_a_new_text(box, "Opening text")
+    link = box.path / "srv" / "landing"
+    link.unlink()
+    link.mkdir()
+    (link / "kept").write_text("x")
+    done = box.run("landing", SHA2)
+    assert done.returncode == 1 and "is not a link" in done.stderr and (link / "kept").exists()
