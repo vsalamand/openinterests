@@ -227,25 +227,25 @@
  },
  "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7",
  "states": {
-  "connect": "cd19b036bef18f0e8d0a02b7979c7d4387e09e9364fc92d5394ae64b1ba27d04",
-  "journal": "3dfc934d84b1a2cc60b78cc954cb214aca858c0817b89697be5178123ee9b0b8",
+  "connect": "d356c1e42c5a00c4f33626b6e1347b45a4df9dfc10155ced5dce0fe9a636845d",
+  "journal": "a2738d8b160a88c2aae6fa4c0bb2c522947b87d634e1e40acfdc4e825cf7f3ba",
   "performance": "0151f5b3b0ea5fb939eea8132261a8a0911de5f6cf48ffc0414b8bf1ce197d01",
-  "plan-after-the-fill": "639f4ccf8e903476c3e76649799671e34c9e00274647bc0f0a6ef50c60ee92fa",
-  "plan-before-the-trade": "7725c6d6bbd32828858afe72a494660490d8e5653f8903fb0ac272c41dc744ca",
-  "plan-valid-again": "66b4bcbe692ae6a33d687bc602e7da5eb5e5b7ed83a6dec339264d5eeb903ec7",
-  "portfolio-risk-set": "8b7d3e2527f56da690c5e657fe22102701ee3eb0857297951cdecd9864e9865e",
-  "portfolio-risk": "471f5df64e9e922b7f21e1f43725d2a183ed9434c9961bd993e383e855e80e6d",
-  "portfolio-settings-session": "47ec7021e3b72272577f5ed29e92802fd2223da1e614ac49861aeab2bc6daf02",
-  "portfolio-settings": "08f22d651423cc8587d4f135e4a9aa37ffe79c0c7c197dcf411a00f1aa0b9e5a",
-  "position-sui": "231f3c79badc3862ac5bc81df73753f86e8f90c83743584d4e7480d27ba8cce9",
-  "positions": "ce3a661cf806acefa7868f49751a48edb16b76677c8151c9f0e66b8f46e91026",
+  "plan-after-the-fill": "550eb1e58d1c1ba08255953766a31543dc8f92bc8dd729c5b3aa587d7d5007fa",
+  "plan-before-the-trade": "afd6bbfc81e864f3d7f75bfc1164e08330317f7ed63bb5fd92190b874f0a2566",
+  "plan-valid-again": "984e13b1aee9e547383eac9df088ab0993af5a5709cc49738626c6001188b11b",
+  "portfolio-risk-set": "768d2570d37e0948292acb4183b6963e70b9d44df910d52c35a5d63f71cc9266",
+  "portfolio-risk": "c31dff8c840cccb7d978e137eb6afcdcaadf6b7c30d7290c7738011df8f41823",
+  "portfolio-settings-session": "108c875fd56e50b6dc3bab07a521a4a12e197c5d7b2fa62d85d36563da85656d",
+  "portfolio-settings": "b158784955ec38888fb27463d2cac45a46a59f7975a923726026f4c5b59a30e2",
+  "position-sui": "9428dcea4fe77795d1f9fde76cce732365db104377f08d31d874059437fdaa40",
+  "positions": "beca086f78772df30805befed2b83aae081442d88490ff6e77f8bb8b248a8d96",
   "profile-notifications-close": "765cd2e73b87355f9ee77b686cca1416a0d4601868279d77f870dde0def6f9f6",
   "profile-notifications-times": "7a754523bc691d6316fc7671f77857693875652aedefe49742947114a778b11e",
   "scan-0600": "db605177e9f1f9a139634f9f6bf804cd58ea5dc49730a08d1b3746882c7b5ce6",
-  "screener-0601": "833da2c5147a020806e0923cf74d3137d3925f6be52876099a9d73c0ae4c0e8f",
-  "screener": "d1047f6d63211de0d4afd234d959be3ee1ffee50d7e7c87de9873d93b2e9646b",
-  "search": "8a751239bd738a8a1fd116be2afb690b290656d436dc9bb9cb26e737f0cf8414",
-  "trade-closed": "19a83ab5f888e47b011fd121e20c9e547026f9b22624decb95ca607538bc39c6"
+  "screener-0601": "3d5f642f5b8e919c9a7eddd3f1e68ae34b04bd1cf75f40198fd6ca9dcf664855",
+  "screener": "c6e625d9c15dfb71852a76d8b2a399ac8f423de087ffaa6d507fddfbead238c0",
+  "search": "f07a69881211e0d6e5445453eaa5b5e33027d276b6ced08d575ef45825b6e91e",
+  "trade-closed": "dc9dcfb00f714b333804c374c34101274c73a87be192cdd3de5252ab16a22f2c"
  },
  "repinned": [
   {
@@ -932,5 +932,30 @@
   "from": "fix/no-mainnet-label, page Séance du 23 novembre (claude.ai/artifact/V3huaCfkW5tzwCwntjjGPc), reviews 63-sans-mainnet",
   "head": "759afcae",
   "status": "validated by Vincent, 2026-11-23"
+ },
+ "app-tab-icon-2026-11-25": {
+  "at": "2026-11-25",
+  "by": "Vincent",
+  "words": "« tu n'as pas appliqué les assets de partout ? »",
+  "pages": [
+   "connect",
+   "journal",
+   "plan-after-the-fill",
+   "plan-before-the-trade",
+   "plan-valid-again",
+   "portfolio-risk",
+   "portfolio-risk-set",
+   "portfolio-settings",
+   "portfolio-settings-session",
+   "position-sui",
+   "positions",
+   "screener",
+   "screener-0601",
+   "search",
+   "trade-closed"
+  ],
+  "from": "the app's tab icon (Mainnet, 2026-11-25): the landing's favicon inline on every app page, 34 references differing by that <link> only",
+  "head": "ab8bf1a94ef34f9e1cf31dabc49759e0070d0d14",
+  "status": "validated by Vincent, 2026-11-25"
  }
 }

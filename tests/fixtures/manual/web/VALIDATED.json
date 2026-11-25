@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "fcce464e759c266e75908aac61fde2d2319d200abe230c03422a8d0a14e94b32",
-  "asset-empty": "fcce464e759c266e75908aac61fde2d2319d200abe230c03422a8d0a14e94b32",
-  "asset-history": "72a58384c5148f0ec42b3eef972dafb032089b001e088964644bebbf97001e75",
-  "asset-order-on-the-book": "d80112e98ae66a32c7815a5fe0ab2c25db067163ee4464151e6b945acde26afe",
-  "asset-position": "3193c15911f9d58157a2472b86fa8dd1926e5ac52e275965be21988a33ac9eab",
-  "asset-prepared": "fcce464e759c266e75908aac61fde2d2319d200abe230c03422a8d0a14e94b32"
+  "asset-confirm": "4d46bf4805d056423e77545ec74ddd7b7debb7cb8589715ae54b0494e5694c96",
+  "asset-empty": "4d46bf4805d056423e77545ec74ddd7b7debb7cb8589715ae54b0494e5694c96",
+  "asset-history": "ff28b32bd646c4b3d094a1b50ae2ae7e057396c9635652979d6d0a31c60b9080",
+  "asset-order-on-the-book": "0b291650fbb130f7541d043ac389583dad48f9b428b9d68e81c9426948a5a02b",
+  "asset-position": "3f495df6b661ef3a2601fb782705ac191bb967fdae375fdfc8a555990ce5e37b",
+  "asset-prepared": "4d46bf4805d056423e77545ec74ddd7b7debb7cb8589715ae54b0494e5694c96"
  },
  "validated": {
   "by": "Vincent",
@@ -683,5 +683,21 @@
   "from": "PR #1509, preuve au pixel 24 images 0 différente (reviews 67-budget-entree/page/after-flaky-fix)",
   "head": "c7248882",
   "status": "validated by Vincent, 2026-11-24"
+ },
+ "app-tab-icon-2026-11-25": {
+  "at": "2026-11-25",
+  "by": "Vincent",
+  "words": "« tu n'as pas appliqué les assets de partout ? »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "the app's tab icon (Mainnet, 2026-11-25): the landing's favicon inline on every app page, 34 references differing by that <link> only",
+  "head": "ab8bf1a94ef34f9e1cf31dabc49759e0070d0d14",
+  "status": "validated by Vincent, 2026-11-25"
  }
 }
