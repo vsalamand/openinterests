@@ -14,6 +14,7 @@ import pytest
 
 from openinterests.market import candles as cd
 from openinterests.market import daily_cache
+from openinterests.ideas import trade_ideas
 from openinterests.market import markets_facts as mf
 from tests import markets_compose_recorded as rec
 from tests.test_markets_ws_serve import COINS, FOUR, Rest, _perps, _spot
@@ -142,8 +143,12 @@ class Ticking:
 
 def _pass(root, now, read, renew, *, step=None, coins=COINS, valued=None):
     ticking = Ticking(read, now, step) if step else None
-    seen = (lambda coin, r, got, t: valued.append((coin, r.at_ms, t))) if valued is not None else \
-        (lambda coin, r, got, t: None)
+
+    def seen(coin, r, got, t):
+        if valued is not None:
+            valued.append((coin, r.at_ms, r.closed_at_ms, t))
+        if ticking:
+            ticking.t += step                                                  # a market's valuation takes its time
     mf.run(root, coins, now_ms=now, read=ticking or read, daily_read=daily_cache.reader(root, ticking or read),
            spot_rows=_spot, perps_rows=_perps, renew_per_pass=renew, clock=(lambda: ticking.t) if ticking else None,
            on_valued=seen)
@@ -205,8 +210,13 @@ def test_at_the_day_s_close_a_market_the_previous_pass_valued_after_midnight_cos
     ticking = _pass(root, start, mf.composing(root, rest), 0, step=100_000, valued=valued)
     assert ticking.t > DAY_CLOSE + H                                         # the pass crossed the full hour
     assert rest.weight == (len(COINS) - len(holding)) * cd.weight(3)
-    #: EVERY MARKET VALUED ON THE CANDLES CLOSED AT THE PASS'S START, its facts dated when it was valued
-    assert {r_at for _c, r_at, _t in valued} == {start} and max(t for *_x, t in valued) > DAY_CLOSE + H
+    #: EVERY MARKET VALUED ON THE CANDLES CLOSED AT THE PASS'S START, judged at its own instant (Codex's review of
+    #: 6b0adf0f: the trade ideas' window, `receivable`, and their `judged_at_ms` read `at_ms`): a close judged past its
+    #: window is late, never antedated
+    assert {closed for _c, _a, closed, _t in valued} == {start // H * H}
+    assert all(r_at == t for _c, r_at, _cl, t in valued) and max(t for *_x, t in valued) > DAY_CLOSE + 75 * M
+    late = [r_at for _c, r_at, _cl, _t in valued if r_at > DAY_CLOSE + 75 * M]
+    assert late and not any(trade_ideas.receivable(DAY_CLOSE, r_at) for r_at in late)
     universe, lacking = 357, 357 - 104
     print(f"00:20 on the VPS's mix: {lacking} × {cd.weight(3)} = {lacking * cd.weight(3)} and the renewals "
           f"(3 a pass: about 234 to 400), and the markets that never hold the day (3 a pass, about 100)")
@@ -229,5 +239,5 @@ def test_a_market_lacking_the_day_at_every_pass_never_moves_an_ordinary_pass_to_
     rest, valued = Rest(), []
     _pass(root, start, mf.composing(root, rest), 0, step=100_000, valued=valued)
     assert any(c == COINS[0] for c, *_x in rest.calls)                       # the daily step read it
-    assert len(valued) == len(COINS) and all(r_at == t for _c, r_at, t in valued)
+    assert len(valued) == len(COINS) and all(closed == t // H * H for _c, _a, closed, t in valued)
     assert max(t for *_x, t in valued) > start                               # valued at their own instants, later

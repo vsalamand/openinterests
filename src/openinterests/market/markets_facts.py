@@ -14,6 +14,7 @@ pacer, below the engine (never its priority). Volume × (metrics mandate §1.3) 
 nothing more read. A value not read is absent, its reason kept: never zero, never guessed."""
 from __future__ import annotations
 
+import dataclasses
 import gzip
 import json
 import os
@@ -660,6 +661,10 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
         try:
             r, perps = reading(root, coin, now_ms=now_ms if at_start else t, read=read, daily_read=daily_read,
                                spot_rows=spot_rows, perps_rows=perps_rows, renew=renew)
+            if at_start:
+                #: ITS CANDLES CLOSED AT THE PASS'S START, ITS JUDGMENT AT ITS OWN INSTANT (Codex's review of 6b0adf0f):
+                #: the trade ideas' window (`receivable`) and their `judged_at_ms` read `at_ms` — never antedated
+                r = dataclasses.replace(r, at_ms=t)
             got, why = facts_of(r, perps)
             for src, want in (sources or {}).items():
                 try:
