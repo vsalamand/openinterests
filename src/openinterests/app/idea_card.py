@@ -43,6 +43,10 @@ def plan_of(idea: dict) -> dict:
     p = idea["plan"]
     return {"direction": idea["direction"], "kind": "limit", "entry": p["entry"], "stop": p["stop"],
             "target": p["target"],
+            #: THE BOUND APART FROM THE ENTRY (Codex adversarial review of f48cdbd5: a price typed while this change was
+            #: in flight is merged into it, its Entry overwritten): the one limit allowed at or past the price
+            #: (`manual.at_its_bound`) is the Entry still equal to it
+            "bound": p["entry"],
             "origin": {"idea": idea["id"], "strategy": idea["strategy"], "name": idea["name"], "version": idea["version"],
                        "sha256": idea["sha256"], "close_ms": idea["close_ms"],
                        #: ITS END, ITS LEVELS, THE NETWORK THAT JUDGES IT (framing 61 §5.2): Mainnet's candles

@@ -250,7 +250,7 @@ def test_a_limit_cancelled_elsewhere_before_the_press_places_nothing(s):
     assert play(s, "modify", key="stop", price="9.9") == (409, {"say": "Nothing to modify"}) and s.hl_.sent == []
 
 
-@pytest.mark.parametrize("price,why", (("10.6", "The entry is past the price"),
+@pytest.mark.parametrize("price,why", (("10.6", "A buy limit sits below the price."),
                                        ("9.9", "The stop and the Target must be either side of the entry.")))
 def test_modify_order_refuses_an_entry_past_the_price_or_past_its_stop(s, price, why):
     placed(s)
@@ -318,10 +318,10 @@ def test_a_gesture_refused_at_its_press_says_why_in_the_service_s_log(s, caplog)
     import logging
     placed(s)
     with caplog.at_level(logging.INFO, logger="openinterests.orders.relay"):
-        assert play(s, "modify", key="entry", price="10.6") == (409, {"say": "The entry is past the price"})
+        assert play(s, "modify", key="entry", price="10.6") == (409, {"say": "A buy limit sits below the price."})
         assert play(s, "modify", key="target", price="12.5")[1]["say"] == "Order updated"
     lines = [r.getMessage() for r in caplog.records]
-    assert any("prepare modify: 409 The entry is past the price" in x for x in lines), lines
+    assert any("prepare modify: 409 A buy limit sits below the price." in x for x in lines), lines
     assert any("modify: 200 Order updated" in x for x in lines) and not any("0x" + "c3" * 4 in x for x in lines)
 
 
