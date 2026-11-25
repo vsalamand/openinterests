@@ -1859,8 +1859,11 @@ class Trading:
         #: AT THE LEVERAGE ITS PLACEMENT SETS — the order's own, its record's — never the account's now (review of
         #: 1e44dbb6: changed elsewhere, the liquidation was judged at a leverage the placement does not send)
         lev = int(rest.get("leverage") or f["leverage"][0])
-        if entry >= f["mark"] if long else entry <= f["mark"]:
-            return None, "The entry is past the price"
+        #: A LIMIT ON THE WRONG SIDE OF THE PRICE (`moves.limit_refusal`, the ticket's rule and words): it would fill at
+        #: once — judged on the mid, as it always was here and at its placement (`_entry_refusal`)
+        why = moves.limit_refusal(short=not long, limit=entry, price=f["mark"])
+        if why:
+            return None, why
         if size * entry < 10:
             return None, S.MIN_TEN
         cap = self._cap()

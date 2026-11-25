@@ -272,6 +272,8 @@ ORDER_PATH_SUITES = [
     "tests/test_entry_queue.py",
     #: « MODIFY ORDER » IN THE ENTRIES' QUEUE, ITS WAIT NAMED (Vincent's Testnet journey of 2026-11-24)
     "tests/test_orders_manage.py", "tests/test_orders_speed.py",
+    #: A LIMIT ENTRY ON THE WRONG SIDE OF THE PRICE REFUSED (Mainnet, 2026-11-25: AAVE and BTC filled at once as takers)
+    "tests/test_limit_entry_wrong_side.py",
     #: THE MOMENTUM CAPTURE'S OWN SLICE OF THE BACKGROUND (Fable's decision of 2026-11-24, option D)
     "tests/test_capture_own_slice.py",
     #: MARKETS' CANDLE TAILS SERVED FROM THE COLLECTOR, THEIR GATES AND THEIR COMPOSITION, SWITCHES ON (framing 68;
@@ -7294,6 +7296,27 @@ def this_trade""",
 
 
 def this_trade"""},
+    # -- a limit entry on the wrong side of the price (Mainnet, 2026-11-25: AAVE and BTC filled at once as takers) ------
+    {"property": "M2-limite", "file": MV, "what": "a buy limit at the ask is accepted: it fills at once",
+     "old": """    return BUY_ABOVE if limit >= price else None""", "new": """    return BUY_ABOVE if limit > price else None"""},
+    {"property": "M2-limite", "file": MV, "what": "a sell limit under the bid is accepted: it fills at once",
+     "old": """        return SELL_UNDER if limit <= price else None""", "new": """        return None"""},
+    {"property": "M2-limite", "file": f"{APP}/web_decide.py", "what": "the ticket quotes a limit on the wrong side of the price",
+     "old": """                    side = crossing and crossing(q["limit_px"], q["book"])""",
+     "new": """                    side = None"""},
+    {"property": "M2-limite", "file": f"{APP}/web_decide.py",
+     "what": "a press on a limit the price crossed since the ticket prepares its entry",
+     "old": """        crossed = press and plan.get("gtc") and not bound and moves.limit_refusal(""",
+     "new": """        crossed = False and plan.get("gtc") and not bound and moves.limit_refusal("""},
+    {"property": "M2-limite", "file": f"{APP}/web_decide.py",
+     "what": "a limit the price reaches after its press is refused at the entry's own step",
+     "old": """        crossed = press and plan.get("gtc") and not bound and moves.limit_refusal(""",
+     "new": """        crossed = plan.get("gtc") and not bound and moves.limit_refusal("""},
+    {"property": "M2-limite", "file": f"{ORD}/manual.py", "what": "an Entry typed after « Copy trade » keeps its bound's pass",
+     "old": """        d["bound"] = d.get("entry") if changes.get("origin") else None""",
+     "new": """        d["bound"] = d.get("entry")"""},
+    {"property": "M2-limite", "file": f"{ORD}/relay.py", "what": "« Modify order » rests a limit on the wrong side of the price",
+     "old": """        why = moves.limit_refusal(short=not long, limit=entry, price=f["mark"])""", "new": """        why = None"""},
     {"property": "M2-gestes", "file": TR, "what": "a reduce of any fraction is sent",
      "old": """        if str(r.get("fraction")) not in mv.FRACTIONS:""", "new": """        if False:"""},
     {"property": "M2-gestes", "file": TR, "what": "a close is tried one time more than the bound",
