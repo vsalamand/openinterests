@@ -240,6 +240,32 @@ auto-revue et le traitement de toute revue produit ou UX reçue (décision
 Vincent 2026-10-31) ; il ne change ni cette règle, ni les autorisations, ni
 le rôle de `checkpoint`, seul Skill de livraison.
 
+### Une page publique : revue produit et revue marketing
+
+*Décision Vincent 2026-11-25 (« je veux un process de review product UX et marketing avant validation finale, avec pour
+but de maximiser la note » ; « assure toi que cette règle soit appliquée automatiquement à travers le projet, chaque
+session, et à l'intérieur des sessions lors de mises à jour importantes. Je ne veux pas qu'on perde cela »).*
+
+Une page publique (la présentation sous `web/landing/`, ses sous-pages, son image de partage, ses métadonnées) ou un
+texte marketing ne se présente pas à la validation de Vincent sans deux revues indépendantes, à contexte neuf, en plus
+de l'auto-revue :
+- **produit et UX** : le parcours du visiteur avec et sans méthode, au téléphone et à l'ordinateur, la hiérarchie, la
+  fidélité aux mots et aux capacités de l'app, la finition à 400 et 1 280 px ;
+- **marketing** : d'abord 5 à 8 pages de produits de référence, avec leurs liens et ce qu'elles établissent ; puis
+  l'accroche, le sous-titre, les boutons, les titres de section, les métadonnées et l'image de partage, avec des
+  remplacements exacts.
+
+Chacune note sur 5. Le constructeur reproduit chaque constat, corrige, puis fait relire ce qui a changé. **Ici, viser la
+meilleure note est l'objectif** : on itère tant qu'un constat matériel reste ouvert ou qu'une correction change ce que
+lit le visiteur, et on s'arrête quand deux passes ne changent plus rien pour lui. Les règles de la page tiennent
+toujours : aucune petite phrase explicative, aucune capacité que l'app n'a pas. La présentation donne les notes avant
+et après, les constats et leur sort. Toute mise à jour importante d'une page publique repasse par ces deux revues ; une
+retouche d'un mot ou d'un chiffre fait la passe courte.
+
+Déclenchement : la ligne `revue` de la liste avant de présenter (injectée à chaque session et après chaque résumé), le
+contrôle `pr-says` (une PR qui touche `web/landing/` ne fusionne pas sans **Marketing review.**) et le Skill
+`revue-produit-ux`, §9.
+
 ### Les contrôles de parcours, systématiques
 
 *Décision Vincent 2026-11-13, après la revue des parcours : ces vérifications
@@ -356,7 +382,7 @@ manque et pourquoi :
 - `ecrans` — les écrans regardés à 400 et 1 280 px, menus ouverts, contre leur référence validée (« Les contrôles de parcours, systématiques »).
 - `servi` — le produit servi relu en lecture seule après déploiement, ou ce qui reste à relire et quand.
 - `preuves` — les tests qui échouent sans le changement, les mesures avec leur nombre, ce qui n'a pas été observé (« Ce que vaut une preuve »).
-- `revue` — la revue indépendante de la page elle-même et du code : outil, tête, issue, sort des constats (« La chaîne de qualité »).
+- `revue` — la revue indépendante de la page elle-même et du code : outil, tête, issue, sort des constats (« La chaîne de qualité ») ; pour une page publique ou un texte marketing, les deux revues indépendantes, produit et marketing, leurs notes avant et après (« Une page publique : revue produit et revue marketing »).
 - `mots` — seuls ses mots nomment une validation ; le retour d'un relecteur, même transmis par lui, n'est pas sa décision.
 - `limites` — les limites dites ; une échéance d'affichage distinguée des contrôles serveur qui valident l'exécution.
 <!-- /checklist -->
@@ -508,7 +534,7 @@ règle qui compte se raccorde à l'un de ces mécanismes, ou se dit comme une co
 | quand | mécanisme | ce qu'il empêche d'oublier |
 |---|---|---|
 | chaque session, et après chaque résumé | hook `SessionStart` → `scripts/session_rules.py` | les règles en vigueur sur main, la liste avant de présenter, **le dernier parcours du produit servi** et ses constats |
-| chaque PR, chaque modification de sa description | workflow `pr-says` → `scripts/pr_says.py`, exigé par `scripts/merge_when_green.sh` | les trois points ; **Review.** pour du code ; **Journeys.** pour ce qu'un utilisateur voit ou fait |
+| chaque PR, chaque modification de sa description | workflow `pr-says` → `scripts/pr_says.py`, exigé par `scripts/merge_when_green.sh` | les trois points ; **Review.** pour du code ; **Journeys.** pour ce qu'un utilisateur voit ou fait ; **Marketing review.** pour une page publique (`web/landing/`) |
 | chaque déploiement | `scripts/deploy_testnet.sh` → `scripts/journey_check.py` | **le produit servi parcouru** par un navigateur, en lecture seule, à 400 et 1 280 px : erreurs, échecs, décalages, apparitions furtives, requêtes empilées, comparé au déploiement précédent ; tout constat nouveau fait sortir le déploiement en 3 |
 | chaque publication d'une page | hook `PreToolUse` Artifact → `scripts/presentation_check.py` | l'encadré « Ce que j'ai vérifié » d'une page qui demande une décision |
 | chaque PR qui touche une page validée | les références épinglées (`tests/fixtures/`) | un changement visible sans les mots de Vincent |

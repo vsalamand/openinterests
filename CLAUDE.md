@@ -180,6 +180,10 @@ affirmation  →  observable  →  preuve  →  horodatage
   cohérence d'un même objet entre les pages, rendu final menus ouverts,
   états utiles, une revue indépendante consolidée, la vérification après
   déploiement — « Les contrôles de parcours, systématiques ».
+- **Page publique** (décision Vincent 2026-11-25 : « je ne veux pas qu'on perde cela ») : la présentation
+  (`web/landing/`) et tout texte marketing passent, avant validation, une revue produit/UX et une revue marketing
+  indépendantes, notées sur 5 et itérées vers la meilleure note — [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Une page
+  publique : revue produit et revue marketing » ; `pr-says` exige **Marketing review.**
 - **La chaîne de qualité** (décision Vincent 2026-11-13) : chaque étape,
   ses contrôles et leur déclenchement réel — cadrage, frontend,
   interactions, revue du code, sécurité, après déploiement, DORA — dans

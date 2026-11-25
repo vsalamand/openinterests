@@ -10,8 +10,12 @@ Required, each a bold label followed by its words on the same paragraph (« **Re
 - always: **Result.**, **Risk.**, **Proof.**;
 - a change of the code (`src/`, `scripts/`): **Review.** — the tool, the head and its outcome, or why none
   (`docs/LIVRAISON.md`, « La chaîne de qualité »);
-- a change of what a user sees or does (the app's pages, their script and style, the pinned references): **Journeys.**
-  — the journeys followed and the widths, or why none applies (« Les contrôles de parcours, systématiques »).
+- a change of what a user sees or does (the app's pages, their script and style, the pinned references, the public
+  presentation): **Journeys.** — the journeys followed and the widths, or why none applies (« Les contrôles de parcours,
+  systématiques »);
+- a change of a public page (the presentation under `web/landing/`, its share image included): **Marketing review.** —
+  the independent product and marketing reviews, their references, their notes and the fate of their findings
+  (« Une page publique : revue produit et revue marketing »; Vincent, 2026-11-25).
 A document-only change (`docs/`, `*.md`, `memory/`) needs the three points only. Exit 0 when it says them all, 1 with
 what is missing. Run by `.github/workflows/pr-says.yml` on each PR and each edit of its description; required by
 `scripts/merge_when_green.sh`."""
@@ -32,6 +36,10 @@ CODE = re.compile(r"^(src/|scripts/)")
 SEEN = re.compile(r"^(src/openinterests/(app|execution|ideas)/|src/openinterests/market/(candles|chart|metrics|readings)\.py"
                   r"|src/openinterests/orders/(record|fees|funding)\.py|src/openinterests/notify/momentum(_texts)?\.py"
                   r"|tests/fixtures/)")
+#: A PUBLIC PAGE (Vincent, 2026-11-25: « je veux un process de review product UX et marketing avant validation finale,
+#: avec pour but de maximiser la note » ; « assure toi que cette règle soit appliquée automatiquement à travers le
+#: projet ») — what a visitor reads before the app: the presentation, its sub-pages, its share image
+PUBLIC = re.compile(r"^web/landing/")
 DOCS = re.compile(r"^(docs/|memory/|[^/]+\.md$)")
 #: AT LEAST A FEW WORDS AFTER ITS LABEL — never the label alone
 SAID = 12
@@ -41,8 +49,10 @@ def needed(changed: list) -> tuple:
     labels = list(ALWAYS)
     if any(CODE.match(p) for p in changed):
         labels.append("Review")
-    if any(SEEN.match(p) for p in changed):
+    if any(SEEN.match(p) or PUBLIC.match(p) for p in changed):
         labels.append("Journeys")
+    if any(PUBLIC.match(p) for p in changed):
+        labels.append("Marketing review")
     return tuple(labels)
 
 

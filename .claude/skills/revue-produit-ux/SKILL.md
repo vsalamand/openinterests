@@ -242,3 +242,23 @@ et le sort des constats.
 - **Ce que voit Vincent :** un résultat consolidé et ses limites restantes, jamais les échanges internes. Ses validations
   UX et ses décisions matérielles restent celles du mandat.
 
+## 9. Une page publique : revue produit ET revue marketing
+
+Décision Vincent 2026-11-25 (« je veux un process de review product UX et marketing avant validation finale, avec pour
+but de maximiser la note ») ; la règle fait foi dans `docs/LIVRAISON.md`, « Une page publique : revue produit et revue
+marketing ». Pour la présentation (`web/landing/`), ses sous-pages, son image de partage, ses métadonnées, ou tout texte
+marketing :
+
+1. l'auto-revue ci-dessus ;
+2. **deux agents à contexte neuf, lancés ensemble** :
+   - un product designer : parcours du visiteur avec et sans méthode, téléphone et ordinateur, fidélité aux mots et
+     aux capacités de l'app, finition à 400 et 1 280 px ;
+   - un marketeur de la conversion : d'abord 5 à 8 pages de produits de référence (liens, ce qu'elles établissent),
+     puis accroche, sous-titre, boutons, titres, métadonnées et image de partage, avec des remplacements exacts.
+
+   Chacun note sur 5. Leur consigne porte les règles de la page : aucune petite phrase explicative, aucune capacité
+   absente de l'app, aucun « Mainnet ».
+3. reproduire chaque constat, corriger, puis faire relire ce qui a changé. Ici, **la meilleure note est l'objectif** :
+   on s'arrête quand aucun constat matériel ne reste ouvert et que deux passes ne changent plus rien pour le visiteur ;
+4. présenter les notes avant et après, les constats et leur sort. La PR porte **Marketing review.** (`pr-says` le
+   vérifie).
