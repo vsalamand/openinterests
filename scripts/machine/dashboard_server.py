@@ -281,7 +281,16 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(data)
+        self._send_body(data)
+
+    def _send_body(self, data: bytes) -> None:
+        """THE ANSWER'S BYTES, TO A BROWSER THAT MAY HAVE LEFT (Mainnet, 2026-11-25 14:54:01: a visitor gone mid-forward,
+        `BrokenPipeError` printed as a traceback among the real errors): gone, nothing to send — the connection closed,
+        nothing printed."""
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
 
     def _strategy_page(self, path=None, served=(200, 404, 410)) -> bool:
         """The editor's answer for a page of Strategies, sent — its page, or its 410 / 404 that sends on (a strategy

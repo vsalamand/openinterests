@@ -103,6 +103,14 @@ def bounded(t0: float, *, sleep=time.sleep, clock=time.monotonic):
     return wait
 
 
+def _columns(root) -> dict:
+    """MARKETS' COLUMNS THIS PASS ASKS FOR: the account named's when one is, else the product's default — no personal
+    file asked by a process of nobody (Mainnet's first day, 2026-11-25: asked, refused, logged at ERROR once a pass)."""
+    from openinterests.account import files as account_files
+    from openinterests.app import columns
+    return columns.load(root) if account_files.named() is not None else columns.default()
+
+
 def main(argv=None) -> int:
     from openinterests.market import candles as cd
     from openinterests.market import capture
@@ -160,7 +168,7 @@ def _pass(root, cd, capture, mf, daily_cache) -> int:
     #: EACH MARKET AT ITS OWN INSTANT, on the candles closed then
     try:
         doc = mf.run(root, sorted(latest["ctx"]), now_ms=now_ms, read=read, daily_read=daily_cache.reader(root, read),
-                     sources=mf.asked(columns.load(root)), stop=stop, progress=valued.append,
+                     sources=mf.asked(_columns(root)), stop=stop, progress=valued.append,
                      clock=lambda: int(time.time() * 1000),
                      #: THE NIGHT'S MEASURE (Portfolio mandate revision 3, §1.6): when every market held the day just
                      #: closed
