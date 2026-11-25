@@ -1,10 +1,10 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "84c2b648fe4ac7d12ce6ff43622345f91df8de1ef21763cad9be81b914499a0f",
-  "strategies-ideas": "e07464a7f967c09cdc43977922b8d0f9af4df5be5ca62851001e77794b75c05d",
-  "strategies-library": "ad7a1b2d6c8e50c9681fdc51920deeab5e80129d4e324ba8773182e457771de7",
-  "watchlist-profile": "506fc2f6e07d0acf2f09dea6b9d60d3e121ca17e8a6867bd450fd3af9a458969"
+  "strategies-ideas-empty": "c36ebd3d2b890693b964b37d3c7ab626aaca1fff899dfd9c3339c3450bc13a9c",
+  "strategies-ideas": "5c10440fe7793a834ce30f33ff176fafea4607edc02d17f80ea1dd4af9707d57",
+  "strategies-library": "c7b61f9d484587cf308da3f1a1bf44fba27dd6f84e8e06800b3b99b13158af76",
+  "watchlist-profile": "fa2e2d081525a5d7bc16837c55791fab7a16e9ceca640889d05f73818cd56678"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -196,5 +196,19 @@
   "from": "fix/no-mainnet-label, page Séance du 23 novembre (claude.ai/artifact/V3huaCfkW5tzwCwntjjGPc), reviews 63-sans-mainnet",
   "head": "759afcae",
   "status": "validated by Vincent, 2026-11-23"
+ },
+ "app-tab-icon-2026-11-25": {
+  "at": "2026-11-25",
+  "by": "Vincent",
+  "words": "« tu n'as pas appliqué les assets de partout ? »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library",
+   "watchlist-profile"
+  ],
+  "from": "the app's tab icon (Mainnet, 2026-11-25): the landing's favicon inline on every app page, 34 references differing by that <link> only",
+  "head": "ab8bf1a94ef34f9e1cf31dabc49759e0070d0d14",
+  "status": "validated by Vincent, 2026-11-25"
  }
 }

@@ -63,7 +63,9 @@ def account(address, risk_steps=None):
     `risk_steps` may be a function: then it is read with the account named, its own Profile counted."""
     token = _ACCOUNT.set((address, None))
     try:
-        if risk_steps is not None:
+        #: NO ADDRESS, NO PROFILE READ (Mainnet's first day, 2026-11-25: each visitor of a strategy's page logged « no
+        #: account named for a personal file » at ERROR): a visitor's risk profile is unread, never asked
+        if risk_steps is not None and address:
             _ACCOUNT.set((address, risk_steps() if callable(risk_steps) else risk_steps))
         yield
     finally:

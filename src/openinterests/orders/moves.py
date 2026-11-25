@@ -68,3 +68,20 @@ def stop_after(*, short: bool, qty, entry, new, mark, initial_risk) -> dict:
     return {"at_stop_after": at, "loss": max(D(0), -at),
             "to_stop_after": None if mark is None else side * qty * (new - D(str(mark))),
             "initial_risk": D(str(initial_risk))}
+
+
+#: A LIMIT ENTRY ON THE WRONG SIDE OF THE PRICE (Mainnet, 2026-11-25: an AAVE short at 90.0 with AAVE at 90.74, a BTC long
+#: at 59 000 with BTC at 57 900 — each sent `Gtc`, each filled at once as a taker while the trader believed he waited for
+#: his price). Vincent, that day: « il faut refuser un limit buy s'il ne correspond à ce qui est voulu par le user »
+BUY_ABOVE = "A buy limit sits below the price."
+SELL_UNDER = "A sell limit sits above the price."
+
+
+def limit_refusal(*, short: bool, limit, price) -> "str | None":
+    """Why a limit entry cannot rest at `limit`, or None: at or past `price` — for a buy the best ask, for a sell the best
+    bid (« Modify order »: the mid it has always judged on) — it would fill at once, a taker's market entry. Never an
+    exit's, a protection's or a market entry's check."""
+    limit, price = D(str(limit)), D(str(price))
+    if short:
+        return SELL_UNDER if limit <= price else None
+    return BUY_ABOVE if limit >= price else None

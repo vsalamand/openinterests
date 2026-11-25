@@ -214,13 +214,40 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "<i>Example</i>" not in home and "Example desk" not in home and "illustrative" not in home
     #: THE DESK SAYS WHAT THE APP SAYS (GPT's review of cc2cc57c): the starting strategies at their unit, the reason as
     #: the idea card gives it (the reading's measures, then the trigger), no relative time a static page would falsify
-    assert "Short build-up · Breakdown · 4H" in home and "Spot bid · Breakout · Daily" not in home
+    #: the strategy's name not under the market: redundant with the Why (Vincent, 2026-11-25: « c'est redondant avec le
+    #: why »); the starting strategies named in How it works only, never one that does not exist as written
+    assert 'id="p-strat"' not in home and "Short build-up · Breakdown" in home and "Spot bid · Breakout · Daily" not in home
     assert "Price −4.2% · OI +6.8% · 24h" in home and " ago" not in home
-    assert "sized to your risk" in home and "One tap copies it to your ticket" in home
-    #: THE DESK'S BUTTON LEADS TO THE IDEAS OF THE MOMENT (independent review: a market's page shows no idea when it has
-    #: none at the time); the wall's names as Markets writes them; the wallets said as verified
-    assert 'id="p-act" href="https://app.openinterests.trade/watchlist/"' in home and "/asset/" not in home
-    assert " OIL " not in home and "BRENTOIL" in home and "swing setups" in home
+    #: THE READING SAID BEFORE ITS MEASURES (Vincent, 2026-11-25: « je veux voir l'interprétation, suivi des metrics
+    #: éventuellement. Les metrics seuls n'expliquent pas un setup »)
+    #: then its measures, no trigger line: « New shorts are building » — « c'est court et ça va à l'essentiel »
+    assert '<span class="rd" id="p-read">New shorts are building.</span>' in home and 'id="p-trig"' not in home
+    assert home.count("Heavy volume behind the breakout.") == 2
+    assert "sized to your risk" in home and "One click fills your ticket" in home and "tap" not in home
+    #: THE FIRST SCREEN VINCENT CHOSE (2026-11-25: « ok applique cette version sur la page »): the promise in the title,
+    #: the review and the confirmation the trader's; the title said alike in the tab, the description and the share card
+    assert "<h1><span>Your setups,</span> <span>ready to trade.</span></h1>" in home and "Every market." not in home
+    #: the lede in Vincent's words (2026-11-25, « Mets ça »)
+    assert "for the strategies you follow, shows you why each setup triggered, and pre-fills the order ticket in one click. You review and confirm every trade." in home
+    assert home.count("Your setups, ready to trade") == 2                     # <title>, og:title
+    #: one action on the first screen (Vincent, 2026-11-25, on the Library link: « supprime ça n'apporte rien ici »)
+    assert "watchlist/library/" not in home
+    #: the wall's names as Markets writes them; the wallets said as verified
+    assert "/asset/" not in home
+    #: THE PRODUCT AND MARKETING REVIEWS OF 2026-11-25 (two fresh-context agents, for Vincent: « maximiser la note »):
+    #: the desk shows the app's gesture by its name and leads to the ideas of the moment, where it is (a button that does
+    #: nothing reads as a broken page); the
+    #: closing band the title's promise
+    assert '<a class="act s" id="p-act" href="https://app.openinterests.trade/watchlist/">Copy trade</a>' in home
+    assert "Try it in the app" not in home
+    assert "<h3>It watches.<br>You get the setup.</h3>" in home
+    assert "No setup, no noise" not in home and "with this page closed" not in home
+    #: neither « swing » nor Telegram in the texts (Vincent, 2026-11-25: « pas de swing, pas de telegram dans les messages »)
+    assert "swing" not in (home + beta).lower() and "telegram" not in (home + beta).lower()
+    #: nothing about browsing without a wallet (Vincent, 2026-11-25: « je ne veux rien qui parle de browse sans wallet »)
+    assert "without a wallet" not in home + beta and "without one" not in home + beta
+    assert "<h2>Find your next setup.</h2>" in home and "Open Interests is in beta, with real funds." in beta
+    assert " OIL " not in home and "BRENTOIL" in home
     assert "Rabby" not in beta and "Phantom" not in beta
 
 
@@ -244,6 +271,8 @@ if verb == "show":
     prop, u = args[args.index("-p") + 1], names[-1]
     if prop == "User":
         print(os.environ["OI_MAINNET_USER"] if "openinterests-mainnet" in u else "")
+    elif prop == "MainPID":
+        print(os.environ.get("FAKE_PID", "0") if state(u) == "active" else "0")
     elif prop == "Environment":
         p = os.path.join(units, u)
         lines = open(p).read().splitlines() if os.path.exists(p) else []
@@ -411,6 +440,9 @@ def box(tmp_path):
         (units / u).write_bytes((DEPLOY / u).read_bytes())
     (state / "openinterests-admin.service").write_text("inactive")
     (tmp_path / "meminfo").write_text("MemTotal: 984678 kB\nMemAvailable: 409600 kB\n")
+    #: EACH RUNNING PROCESS'S ENVIRONMENT, AS /proc/<pid>/environ HOLDS IT (systemd's EnvironmentFile= included)
+    (tmp_path / "proc" / "4242").mkdir(parents=True)
+    (tmp_path / "proc" / "4242" / "environ").write_bytes(b"HOME=/var/lib/x\0OI_NETWORK=mainnet\0")
     me = pwd.getpwuid(os.getuid()).pw_name
     env = {**os.environ, "OI_HOME": str(home), "OI_MAINNET_SRV": str(tmp_path / "srv"),
            "OI_MAINNET_DATA": str(tmp_path / "data"), "OI_MAINNET_ETC": str(metc), "OI_ETC": str(tetc),
@@ -420,7 +452,7 @@ def box(tmp_path):
            "GIT": str(bins / "git"), "PYTHON3": str(bins / "python3"), "USERADD": str(bins / "useradd"),
            "CHOWN": str(bins / "chown"), "OI_MEMINFO": str(tmp_path / "meminfo"), "OI_MAINNET_USER": me,
            "OI_MAINNET_SETTLE_S": "0", "FAKE_STATE": str(state), "FAKE_LOG": str(tmp_path / "calls.log"),
-           "FAKE_TREE": str(tree), "FAKE_DNS4": HERE_IP}
+           "FAKE_TREE": str(tree), "FAKE_DNS4": HERE_IP, "OI_PROC": str(tmp_path / "proc"), "FAKE_PID": "4242"}
 
     class Box:
         path, log = tmp_path, tmp_path / "calls.log"
@@ -513,6 +545,9 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
         (box.path / "metc" / "paper.env").stat().st_mode) == 0o600
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA)
     assert not (box.path / "metc" / "trading.env").exists()
+    #: THE SETTINGS FOLDER TRAVERSABLE BY THE SERVICE, NOT LISTABLE (Mainnet's opening, 2026-11-25: at 0700 its user
+    #: could not even stat go.json — a PermissionError the relay does not read as « not open »)
+    assert stat.S_IMODE((box.path / "metc").stat().st_mode) == 0o711
     for out in (done.stdout, done.stderr, box.log.read_text()):
         assert MAINNET_TOKEN not in out and TESTNET_TOKEN not in out and PASSWORD not in out
     assert "(no trading)" in done.stdout and f"www 301 {HOME}/x" in done.stdout
@@ -527,14 +562,28 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
     assert again.returncode == 1 and "already applied" in again.stderr
 
 
-@pytest.mark.parametrize("trading", ["signer started", "switch put"])
+@pytest.mark.parametrize("trading", ["signer started", "switch put", "switch in a running process"])
 def test_check_fails_once_trading_is_on(box, trading):
     assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
     if trading == "signer started":
         (box.path / "state" / "openinterests-mainnet-signer.service").write_text("active")
-    else:
+    elif trading == "switch put":
         (box.path / "metc" / "trading.env").write_text("")
-    assert box.run("check").returncode == 1
+    else:
+        #: READ WHERE IT RUNS (Mainnet's opening, 2026-11-25: `systemctl show -p Environment` lists no EnvironmentFile=,
+        #: so the check said « no OI_TRADING » over four processes holding OI_TRADING=mainnet)
+        (box.path / "proc" / "4242" / "environ").write_bytes(b"OI_NETWORK=mainnet\0OI_TRADING=mainnet\0")
+    done = box.run("check")
+    assert done.returncode == 1
+    if trading == "switch in a running process":
+        assert "OI_TRADING in its running environment" in done.stdout
+
+
+def test_check_fails_when_a_running_process_s_environment_is_unread(box):
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    (box.path / "proc" / "4242" / "environ").unlink()
+    done = box.run("check")
+    assert done.returncode == 1 and "running environment unread" in done.stdout
 
 
 def test_rollback_removes_every_unit_and_site_and_keeps_mainnet_s_data(box):

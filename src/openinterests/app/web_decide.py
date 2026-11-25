@@ -1140,6 +1140,16 @@ class Desk:
             fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **self._leverages(rec, price, stop, short)}
             return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
+        #: A LIMIT ENTRY ON THE WRONG SIDE OF THE PRICE IS REFUSED (Vincent, 2026-11-25: « il faut refuser un limit buy
+        #: s'il ne correspond à ce qui est voulu par le user »): it would fill at once, a taker's — never its idea's bound
+        #: (« Copy trade », `manual.at_its_bound`). On the book the quote reads (the ask for a buy, the bid for a sell);
+        #: without a quote, on the price the page read — nothing read for it
+        from openinterests.orders import moves
+        crossing = None if d.get("kind") != "limit" or manual.at_its_bound(d) else (
+            lambda limit, at: moves.limit_refusal(short=d["direction"] == "short", limit=limit, price=at))
+        if crossing and not fig.get("qty") and now is not None and crossing(d["entry"], now):
+            #: AN ASSISTED ENTRY NO LONGER USABLE says it in its own words first (`manual.unusable`)
+            return dict(out, figures=fig, why=manual.unusable(d) or crossing(d["entry"], now))
         if not fig.get("qty") and d.get("kind") == "limit" and now is not None:
             #: NO SIZE, NO QUOTE — no risk set (the whole-product review of 2026-11-21, SOL: the idea's card « ≈ 5.2 » at
             #: the price now, its ticket « 2.0 » at the bound): A LIMIT THE PRICE ALREADY REACHES FILLS AT ONCE all the
@@ -1166,6 +1176,9 @@ class Desk:
                     #: NO SIZE THE ORDER WOULD SEND (scene S-A, 2026-11-19): the size at the quote's limit under
                     #: Hyperliquid's minimum — the Size line « — », as when the page's price gives none
                     fig = {k: v for k, v in fig.items() if k not in ("qty", "value", "risk", "after")}
+            #: NO QUOTE (the free margin short, a read failed): the Entry on the page's price, its side said first
+            if q is None and crossing and now is not None and crossing(d["entry"], now):
+                return dict(out, figures=fig, why=manual.unusable(d) or crossing(d["entry"], now))
             if q is not None:
                 lim, est, qty = Decimal(q["limit_px"]), Decimal(q["book"]), Decimal(q["qty"])
                 at = lim if d.get("kind") == "limit" else est
@@ -1184,6 +1197,10 @@ class Desk:
                         #: the existing reason, never an order that opens past its own stop
                         return dict(out, figures=dict(fig, quote=None),
                                     why=f"the price is not {'below' if short else 'above'} the stop {rec['stop']}")
+                    #: THE LIMIT THE QUOTE SENDS, ON THE BOOK IT READ — the ask for a buy, the bid for a sell
+                    side = crossing and crossing(q["limit_px"], q["book"])
+                    if side:
+                        return dict(out, figures=dict(fig, quote=None), why=manual.unusable(d) or side)
                     fig = dict(fig, at_quote=True, rr=str(ui.rr_now(recs.as_plan(rec), est) or "—"),
                                risk=f"${(qty * abs(est - stop)).quantize(Decimal('0.01')):,}",
                                value=f"${(qty * est).quantize(Decimal(1)):,}")
@@ -1600,17 +1617,19 @@ class Desk:
             return why
         return self._requote(coin, quote_id, why, always=True)[1]
 
-    def _entry_check(self, coin, quote_id) -> "tuple[str, bool, bool]":
+    def _entry_check(self, coin, quote_id, *, press: bool = False) -> "tuple[str, bool, bool]":
         """`entry_still`'s checks: `(why, again, past)` — `again` when a quote of now may be shown instead
         (`entry_press`): the figures no longer the ticket's or no longer sendable as they are; never an idea ended, a
         market not traded or a read failed; `past` when the reason is the book past the confirmed limit
-        (`quotes.past_limit`)."""
+        (`quotes.past_limit`). AT THE PRESS (`press`), a limit on the wrong side of the book it reads is refused
+        (`moves.limit_refusal`) — never at the entry's own step: a limit the price reaches after its press fills there."""
         from openinterests.ideas import idea_dead
         from openinterests.execution import network
         from openinterests.account import profile
         from openinterests.orders import quotes
         #: ITS QUOTE AND ITS PLAN COPIED UNDER ITS ACCOUNT'S LOCK (lot L2): a view of the same account prunes them under it —
         #: one pruned meanwhile is « New figures », never a KeyError said « Unavailable », its outcome unknown, at the relay
+        from openinterests.orders import manual, moves
         with self.lock():
             plan, why = self.entry_plan(coin, quote_id)
             if plan is None:
@@ -1620,6 +1639,8 @@ class Desk:
             if got is None or kept is None:
                 return NEW_FIGURES, True, False
             (q, _key, _at), (rec, sealed) = got, kept
+            #: ITS IDEA'S BOUND (« Copy trade »), the preparation the quote was shown for (`entry_plan`: unchanged since)
+            bound = manual.at_its_bound(manual.draft(Path(self.service._momentum), coin) or {})
         root = self.service._momentum
         cap, rec = profile.allocated(root), dict(rec)
         if cap:
@@ -1640,9 +1661,16 @@ class Desk:
         if isinstance(got, str):
             return got, False, False
         book, szd, top, free = got
+        #: A LIMIT ENTRY ON THE WRONG SIDE OF THE PRICE (Vincent, 2026-11-25), at its press, on the book read for it: the
+        #: ticket showed it resting, the price came to it before the press — nothing prepared, nothing signed
         why = quotes.sendable(q, quotes.frozen(rec, q), book=book, sz_decimals=szd, free=free, max_leverage=top,
                               sealed_qty=sealed)
-        return why[:1].upper() + why[1:], bool(why), bool(why) and quotes.past_limit(q, book)
+        if why:
+            return why[:1].upper() + why[1:], True, quotes.past_limit(q, book)
+        #: ITS OTHER CHECKS FIRST (the price past its stop says so); the rest re-quoted shows the ticket's own refusal
+        crossed = press and plan.get("gtc") and not bound and moves.limit_refusal(short=not plan["long"],
+                                                                                   limit=plan["limit"], price=book)
+        return (crossed, False, False) if crossed else ("", False, False)
 
     def _idea_count(self, w: int) -> None:
         """AN IDEA'S PRICES, READ FOR AN ENTRY'S CHECKS, IN THE MACHINE'S MINUTE BEFORE THEY ARE READ (Codex adversarial
@@ -1668,7 +1696,7 @@ class Desk:
         which judges them again: one quote a press, never a loop. `(quote id to send, "")` or `(None, why)`. The relay
         replays every check at the entry's own step (`entry_still`, defence in depth)."""
         kept = self._per_account("requoted")
-        why, again, _past = self._entry_check(coin, quote_id)
+        why, again, _past = self._entry_check(coin, quote_id, press=True)
         if not why:
             kept.pop(coin, None)
             return quote_id, ""
@@ -1677,7 +1705,7 @@ class Desk:
         fresh, why = self._requote(coin, quote_id, why)
         if fresh is None:
             return None, why
-        why = self._entry_check(coin, fresh)[0]
+        why = self._entry_check(coin, fresh, press=True)[0]
         if why:
             return None, why
         kept.pop(coin, None)

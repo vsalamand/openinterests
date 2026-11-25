@@ -53,6 +53,7 @@ PYTHON3="${PYTHON3:-python3}"
 USERADD="${USERADD:-useradd}"
 CHOWN="${CHOWN:-chown}"
 MEMINFO="${OI_MEMINFO:-/proc/meminfo}"
+PROC="${OI_PROC:-/proc}"
 MUSER="${OI_MAINNET_USER:-oi-mainnet}"
 #: THE MEMORY A START NEEDS, READ AS MemAvailable: Mainnet's permanent services and a render, ~200 MiB measured (A8 L1
 #: and the VPS, 2026-11-17), plus the page cache the minute's work keeps
@@ -266,7 +267,7 @@ moved_of() {  # moved_of <url>: « status target » of a redirect
 }
 
 check_env() {
-  local bad=0 st u v h addr port
+  local bad=0 st u v h addr port pid
   for u in "${STARTED[@]}"; do
     st=$("$SYSTEMCTL" is-active "$(unit "$u")" || true); echo "  $(unit "$u") $st"; [ "$st" = active ] || bad=1
   done
@@ -279,8 +280,17 @@ check_env() {
     #: THE DASHBOARD RUNS NO TRADING CODE AND DECLARES NO NETWORK (tests/test_units_declare_the_network.py)
     [ "$u" = dashboard ] || case " $v " in *" OI_NETWORK=mainnet "*) ;; *) echo "  $u: OI_NETWORK not mainnet"; bad=1 ;; esac
     case "$v" in *OI_TRADING=*) echo "  $u: OI_TRADING set"; bad=1 ;; esac
+    #: THE SWITCH READ WHERE IT RUNS (Mainnet's opening, 2026-11-25): `show -p Environment` lists the unit's
+    #: Environment= lines, never its EnvironmentFile= — it said « no OI_TRADING » over four processes holding
+    #: OI_TRADING=mainnet. Each running process's own environment, as the kernel keeps it
+    pid=$("$SYSTEMCTL" show -p MainPID --value "$(unit "$u").service" || true)
+    if [ -n "$pid" ] && [ "$pid" != 0 ] && [ -r "$PROC/$pid/environ" ]; then
+      if tr '\0' '\n' < "$PROC/$pid/environ" | grep -q '^OI_TRADING='; then
+        echo "  $u: OI_TRADING in its running environment"; bad=1
+      fi
+    else echo "  $u: its running environment unread (pid ${pid:-none})"; bad=1; fi
   done
-  echo "  user $MUSER; network mainnet; no OI_TRADING"
+  echo "  user $MUSER; network mainnet; no OI_TRADING in any running process"
   while read -r addr; do
     port=${addr##*:}
     case " $LOCAL_PORTS " in *" $port "*) case "$addr" in 127.0.0.1:*|'[::1]':*) ;; *) echo "  EXPOSED $addr"; bad=1 ;; esac ;; esac
@@ -358,7 +368,11 @@ case "$VERB" in
     done
     #: ITS SETTINGS, ROOT'S (read by systemd before the user is taken): the committed ones, and paper.env written once
     #: as install-paper.sh writes Testnet's — a folder and the public address of the account, never a key
-    install -d -m 700 "$METC"
+    #: TRAVERSABLE BY THE SERVICE, NOT LISTABLE (Mainnet's opening, 2026-11-25: at 0700 its user could not even stat
+    #: go.json — a PermissionError the relay does not read as « not open », every entry would have failed); its secrets
+    #: stay 0600 (approval.env, paper.env, trading.env), root's
+    install -d -m 711 "$METC"
+    chmod 711 "$METC"
     install -m 644 "$REL/deploy/mainnet/mainnet.env" "$METC/mainnet.env"
     if [ ! -f "$METC/paper.env" ]; then
       address=$("$PYTHON3" -c 'import json, sys; print(json.load(open(sys.argv[1]))["account"])' \

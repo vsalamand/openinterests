@@ -58,6 +58,46 @@ def blob(data: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
+#: THE PROOF READS EACH FILE BY PARTS OF THIS SIZE (Mainnet, 2026-11-25 14:27:35Z: the approval service and the signer,
+#: each at its unit's MemoryMax — 150 and 60 MiB — and swapping, took about 20 s to listen: the release's largest file,
+#: the browser driver of the venv, about 120 MB, was read whole and copied once more to be hashed — 370 MiB at its peak
+#: on a copy of a release)
+CHUNK = 1 << 20
+
+
+def blob_of(path: Path) -> "str | None":
+    """GIT'S BLOB ID OF THE FILE AT `path` (`blob` of its bytes), READ BY PARTS: at most CHUNK of it in memory, and the
+    pages it read given back to the system once hashed (a service's memory counts them) — the same id as `blob` of
+    its bytes. None when the bytes read are not as many as the file had when opened (changed meanwhile): no id, so
+    never a manifest's."""
+    with open(path, "rb", buffering=0) as f:
+        before = os.fstat(f.fileno())
+        size = before.st_size
+        h, part, got = hashlib.sha1(b"blob %d\0" % size), bytearray(CHUNK), 0
+        view = memoryview(part)
+        while True:
+            n = f.readinto(part)
+            if not n:
+                break
+            h.update(view[:n])
+            got += n
+        #: NOTHING CHANGED WHILE IT WAS READ (Codex adversarial review of de0415d8: a part already hashed rewritten, its
+        #: length kept): the same file, length, content and status times before and after, and the path still names it
+        after = os.fstat(f.fileno())
+        if hasattr(os, "posix_fadvise"):
+            try:
+                os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+            except OSError:
+                pass
+    try:
+        named = os.stat(path, follow_symlinks=False)
+    except OSError:
+        return None
+    same = all(getattr(before, k) == getattr(after, k) == getattr(named, k)
+               for k in ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns"))
+    return h.hexdigest() if got == size and same else None
+
+
 def _walk(root: Path):
     """(relative path, is a link, is a folder) of everything under the release's trees, links never followed."""
     for top in TREES:
@@ -78,7 +118,11 @@ def _files(root: Path) -> list:
 def manifest_of(root, commit: str) -> dict:
     """The release's manifest, written by root at its build from the commit's extracted tree."""
     root = Path(root)
-    return {"commit": commit, "files": {rel: blob((root / rel).read_bytes()) for rel in _files(root)}}
+    files = {rel: blob_of(root / rel) for rel in _files(root)}
+    changed = sorted(rel for rel, b in files.items() if b is None)
+    if changed:
+        raise ValueError(f"a file of the release changed while its manifest was written: {changed[0]}")
+    return {"commit": commit, "files": files}
 
 
 def _guarded(path: Path, owner: int, what: str) -> None:
@@ -108,6 +152,7 @@ def installed(root=None, *, owner: "int | None" = None, trusted_above=None) -> s
         _guarded(above, owner, "a folder above the release")
     _guarded(root, owner, "the release")
     _guarded(manifest, owner, "the release's manifest")
+    present = set()                                       # its files, from this one walk
     for rel, link, folder in _walk(root):
         if "__pycache__" in Path(rel).parts or rel.endswith((".pyc", ".pyo")):
             raise NotAuthorized(f"a bytecode cache in the release: {rel}")
@@ -125,6 +170,8 @@ def installed(root=None, *, owner: "int | None" = None, trusted_above=None) -> s
             _guarded(target, owner, "the venv's interpreter")
             continue
         _guarded(root / rel, owner, "the release")
+        if not folder:
+            present.add(rel)
     try:
         m = json.loads(manifest.read_text())
         commit, files = m["commit"], m["files"]
@@ -132,12 +179,14 @@ def installed(root=None, *, owner: "int | None" = None, trusted_above=None) -> s
         raise NotAuthorized(f"the release's manifest unreadable: {manifest}") from None
     if not isinstance(commit, str) or not _HEX40.fullmatch(commit) or not isinstance(files, dict) or not files:
         raise NotAuthorized("the release's manifest names no commit or no file")
-    present = set(_files(root))
     if present != set(files):
         extra, gone = sorted(present - set(files)), sorted(set(files) - present)
         raise NotAuthorized(f"the release is not its commit's tree: {'added ' + extra[0] if extra else 'missing ' + gone[0]}")
+    #: EACH FILE READ BY PARTS (`blob_of`): the start's memory far under the units' ceilings, whatever the file
     for rel, want in files.items():
-        if blob((root / rel).read_bytes()) != want:
+        if not isinstance(want, str) or not _HEX40.fullmatch(want):
+            raise NotAuthorized(f"the release's manifest names no blob id for {rel}")
+        if blob_of(root / rel) != want:
             raise NotAuthorized(f"the release is not its commit's tree: {rel} changed")
     return commit
 

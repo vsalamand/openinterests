@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "ad7a1b2d6c8e50c9681fdc51920deeab5e80129d4e324ba8773182e457771de7",
-  "playbook-builder": "06fa16a6426baee84c42d7cc41765518c95c60f3174f6e6997daf88a84168079",
-  "playbook-fiche": "1c3d2a416eb57fcc5f441822f417b5284e547dace58720eedd28dad5218dbc74",
-  "playbook-new": "2dceb3b20c02842fab597693a0ebb6f6fba6b2abb11c92d424c529db10926f86",
+  "library-list": "c7b61f9d484587cf308da3f1a1bf44fba27dd6f84e8e06800b3b99b13158af76",
+  "playbook-builder": "2945002871bdce6d9d8f850db1c7ed397b1ca1a3e1a9f93f76c2eb255b481120",
+  "playbook-fiche": "a0614c81dd837521c82c4cd9c1e062953f0cb4b3d2dd20853875359c6d7904b1",
+  "playbook-new": "0d49bd36b062f8ea7171826acca65b79bac84d02f43ac5a0084d6e1208d71bc8",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -291,5 +291,19 @@
   "from": "PR #1476, #1477, #1478 (validation page of 2026-11-21, versions 4 and 5)",
   "head": "3c410586 c83b0295 53539611",
   "status": "validated by Vincent, 2026-11-21"
+ },
+ "app-tab-icon-2026-11-25": {
+  "at": "2026-11-25",
+  "by": "Vincent",
+  "words": "« tu n'as pas appliqué les assets de partout ? »",
+  "pages": [
+   "library-list",
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "the app's tab icon (Mainnet, 2026-11-25): the landing's favicon inline on every app page, 34 references differing by that <link> only",
+  "head": "ab8bf1a94ef34f9e1cf31dabc49759e0070d0d14",
+  "status": "validated by Vincent, 2026-11-25"
  }
 }

@@ -92,3 +92,22 @@ def test_a_page_unchanged_still_answers_304_and_a_small_one_is_sent_as_it_is(tmp
     assert status == 304 and body == b""
     status, headers, body = _get(base + "/tiny.html", **{"Accept-Encoding": "gzip"})
     assert status == 200 and "Content-Encoding" not in headers and body == b"<p>x</p>"
+
+
+def test_a_browser_gone_before_its_answer_is_written_leaves_no_traceback(tmp_path):
+    """MAINNET, 2026-11-25 14:54:01: a visitor navigated away while the dashboard forwarded an asset view — `BrokenPipeError`
+    in `_forward`'s write, printed as a traceback in the journal among the real errors. The browser is gone: nothing to
+    send, the connection closed, nothing printed."""
+    m = _script()
+    h = m.Handler.__new__(m.Handler)
+
+    class Gone:
+        def write(self, _data):
+            raise BrokenPipeError(32, "Broken pipe")
+    for err in (BrokenPipeError, ConnectionResetError):
+        class G(Gone):
+            def write(self, _data, err=err):
+                raise err()
+        h.wfile, h.close_connection = G(), False
+        h._send_body(b"{}")
+        assert h.close_connection is True
