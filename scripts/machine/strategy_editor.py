@@ -208,7 +208,8 @@ def matrix(root, *, clock=time.time, pacer=None, read=cd.read):
 
 
 def assisted_pacer(root, **kwargs):
-    """What a ticket's proposed prices spend from (`manual_assist.assisted`): the pages' share."""
+    """What a ticket's proposed prices spend from (`manual_assist.assisted`): the pages' share, and what it cannot hold
+    lent by the background (`candles.ProposedPacer`)."""
     return cd.pages_pacer(root, **kwargs)
 
 

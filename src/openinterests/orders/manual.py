@@ -186,8 +186,9 @@ def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms
 
 def build(*, coin: str, direction: str, entry: dict, stop, target, now_ms: int) -> dict:
     """THE RECORD OF A MANUAL TRADE, not written: Long or Short; `entry` `{"kind": "market", "price": <the price
-    seen>}` — at once, at most 1 % beyond it — or `{"kind": "limit", "price"}` — a limit resting at that exact price,
-    one crossing the price accepted (A3); its stop and its Target at prices, on their sides of the entry; its Target a
+    seen>}` — at once, at most 1 % beyond it — or `{"kind": "limit", "price"}` — a limit resting at that exact price
+    (one at or past the price is refused by the ticket and its press, `moves.limit_refusal`, but its idea's bound,
+    `at_its_bound`; a record knows no price); its stop and its Target at prices, on their sides of the entry; its Target a
     price level, fixed when the entry changes. The page's figures are those of this record (lot 2)."""
     from openinterests.ideas.activations import DIRECTIONS
     if direction not in DIRECTIONS:
@@ -379,6 +380,17 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
             #: why said — Approve waits until it is usable again or the trader chooses otherwise
             why = str(changes.get(f"{k}_why") or "").strip()[:80]
             d[f"{k}_why"] = why if why and d[f"{k}_opt"] else None
+    #: THE IDEA'S BOUND, AS « COPY TRADE » SENDS IT BESIDE ITS ENTRY (Trade Ideas mandate §5.3: « la borne tient jusqu'à
+    #: l'envoi et au carnet » — inside it, the order fills at once, never beyond it): the one limit allowed at or past
+    #: the price while the Entry is still that bound (`at_its_bound`) — never read from the Entry itself: a price typed
+    #: while the gesture was in flight is merged into the same change (Codex adversarial review of f48cdbd5). An Entry
+    #: set by any other change — typed, chosen, dragged — is the trader's own price
+    if "bound" in changes:
+        d["bound"] = _typed(changes["bound"], "entry") if changes.get("origin") else None
+    elif "entry" in changes:
+        d["bound"] = None
+    if d["kind"] == "market" or not d.get("origin"):
+        d.pop("bound", None)
     if d["kind"] == "market":
         d.pop("entry", None)
         d.pop("entry_from", None)
@@ -396,6 +408,19 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     tmp.write_text(json.dumps(d, sort_keys=True, indent=1) + "\n")
     os.replace(tmp, p)
     return d
+
+
+def at_its_bound(d: dict) -> bool:
+    """A LIMIT AT ITS IDEA'S BOUND (« Copy trade », Trade Ideas mandate §5.3): the preparation's Entry the bound its idea's
+    plan set, unchanged since — at or past the price it fills at once by design, never beyond the bound. Any other limit
+    at or past the price is refused (`moves.limit_refusal`)."""
+    b, e = d.get("bound"), d.get("entry")
+    if not (d.get("origin") and d.get("kind") == "limit" and b and e):
+        return False
+    try:
+        return D(str(b)) == D(str(e))
+    except InvalidOperation:
+        return False
 
 
 #: THE UNITS AN ASSISTED PRICE IS COMPUTED ON (A7), their period

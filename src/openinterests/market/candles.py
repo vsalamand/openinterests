@@ -20,6 +20,7 @@ import fcntl
 import json
 import math
 import os
+import threading
 import time
 from collections import deque
 from pathlib import Path
@@ -290,6 +291,13 @@ class SharedPacer(Pacer):
                 if self.who == "capture":
                     touch_capturing(self.folder, now)   # it runs: the other background readers stand aside
                     self.marked = repr(float(now))
+                if self.who == PROPOSED:
+                    #: PAST WHAT IS LENT, NO HOLD: the room the others would leave could not be lent (a page asking coin
+                    #: after coin never keeps the pass aside)
+                    self.capped = self._over_lend(spends, w, now)
+                    if self.capped is not None:
+                        return self.capped
+                    self.hold_others(now + PROPOSING_S)     # it waits: the other background readers stand aside
                 if self._held_by_another() and self.yielded < self.YIELD_S:
                     return 1.0
                 budget = self.PRIORITY_BUDGET if self.holding else self.budget
@@ -303,6 +311,11 @@ class SharedPacer(Pacer):
                 #: other background readers leave it the ceiling; the capture itself says it runs at each ask
                 if self.who in BACKGROUND and self.who != "capture" and capturing(self.folder, now):
                     return CAPTURE_ASK_S
+                #: A TICKET'S PROPOSED PRICES LENT THE BACKGROUND'S ROOM (`ProposedPacer`; Mainnet, 2026-11-25 14:33Z: the
+                #: pages' share alone never held a cold opening, the sheet empty an hour): while they wait for it
+                #: (`PROPOSING`), the other background readers but the capture leave it to them
+                if self.who in BACKGROUND and self.who not in ("capture", PROPOSED) and proposing(self.folder, now):
+                    return PROPOSING_ASK_S
                 wait = self._over_share(spends, w, now)
                 if wait is None and self.who in BACKGROUND:
                     wait = self._over_background(spends, w, now)
@@ -542,6 +555,8 @@ class SharedPacer(Pacer):
                 return max(s[0] + 60 - now, 0.05)
         if over > 0:
             return 1.0
+        if self.who == PROPOSED:
+            return None                                 # a trader's few reads, lent at once: the others smoothed after
         #: AND SMOOTHED — AT MOST share/60 A SECOND, ONE READ OF SLACK (framing 67, « Décision consolidée », 2026-11-24:
         #: at 06:39 the Markets pass read 199 in 9 s, the oldest of them leaving the minute only 35 s after the press):
         #: the background's reads as a cell rate (GCRA), its debt the time its minute's reads take at that rate
@@ -550,6 +565,48 @@ class SharedPacer(Pacer):
             due = max(due if due is not None else s[0], s[0]) + s[1] / rate
         late = (due - now - SMOOTH_SLACK / rate) if due is not None and rate > 0 else 0.0
         return max(late, 0.05) if late > 0 else None
+
+    def _over_lend(self, spends, w: int, now: float) -> "float | None":
+        """PAST WHAT THE BACKGROUND CAN LEND THE PROPOSED PRICES IN A MINUTE — PROPOSED_LEND, and never more than its
+        ceiling now (Codex adversarial review of dcfd650a: on Testnet's 61, 34 lent, a second 34 could never fit, yet
+        each of its asks held the pass): the seconds until enough of their lent spends leave it; else None."""
+        mine = sorted(s for s in spends if len(s) > 2 and s[2] == PROPOSED)
+        most = min(PROPOSED_LEND, background_share(self.folder, now))
+        over = sum(s[1] for s in mine) + w - most
+        for s in mine if over > 0 else ():
+            over -= s[1]
+            if over <= 0:
+                return max(s[0] + 60 - now, 0.05)
+        return 60.0 if over > 0 else None
+
+    def hold_others(self, until: float) -> None:
+        """THE OTHER BACKGROUND READERS HELD UNTIL `until` (`PROPOSING`), the window's lock held by the caller — WITHIN
+        ONE HOLD OF PROPOSING_HOLD_S + PROPOSING_S AT MOST, whatever the asks that extend it, THEN THE OTHERS' TURN
+        PROPOSING_REST_S before any new one (Codex adversarial review of dcfd650a: renewed by each ask, retries could
+        hold the pass for ever)."""
+        now = self.clock()
+        held = _proposing_hold(self.folder)
+        if held is not None and held[0] <= now < held[1]:              # a hold running: extended within its bound
+            end = min(max(held[1], until), held[0] + PROPOSING_HOLD_S + PROPOSING_S)
+            if end > held[1]:
+                touch_proposing(self.folder, held[0], end)
+            return
+        if held is not None and held[0] <= now < held[1] + PROPOSING_REST_S:
+            return                                                     # just over: the others' turn
+        touch_proposing(self.folder, now, min(until, now + PROPOSING_HOLD_S + PROPOSING_S))
+
+    def held_for(self, seconds: float) -> None:
+        """A REQUEST DEFERRED: the others held until its page asks again, `seconds`, PROPOSING_HOLD_S at most."""
+        try:
+            with open(self.folder / "window.lock", "a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                try:
+                    self.hold_others(self.clock() + min(max(seconds, 0.0), PROPOSING_HOLD_S) + PROPOSING_S)
+                finally:
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+        except OSError:
+            import logging
+            logging.getLogger(__name__).warning("the proposed prices' hold not written", exc_info=True)
 
     def end_capture(self) -> None:
         """A CAPTURE THAT ENDS REMOVES ITS MARKER AT ONCE (the coordinator, 2026-11-24: the other background readers
@@ -632,12 +689,23 @@ ENTRIES_LINE = 800
 #: its own loop and goes on by itself: deferred, never an error, nothing lost. The pass's own share (PASS_SHARE) stays its
 #: most
 BACKGROUND = frozenset(("markets-facts", "capture", "strategy-editor", "follow", "strategies"))
+#: A TICKET'S PROPOSED PRICES, WHAT THE BACKGROUND LENDS THEM (`ProposedPacer`; Mainnet, 2026-11-25 14:33–14:35Z: a cold
+#: opening reads 102, the pages' share leaves them 86 at most and 44 after a signed page's first view — every request
+#: deferred, the sheet empty): their reads past the pages' share, written under this name within the background's ONE
+#: ceiling — never past it, never smoothed (a trader's few reads at once, the pass smoothed after them) —, PROPOSED_LEND
+#: a minute at most, so that a page asking for coin after coin never takes the pass's whole ceiling. The sum under the
+#: line unchanged: what is lent is the background's
+PROPOSED = "proposed"
+BACKGROUND = BACKGROUND | {PROPOSED}
+#: A COLD OPENING'S WHOLE READS (`ENTRY_JOURNEY`'s « proposed »: its market and its three series), the most lent a minute
+PROPOSED_LEND = 102
 #: THE FIRST ENTRY'S WHOLE JOURNEY, SIZED ONCE (framing 67; the owner, 2026-11-23: « the review loop keeps finding one
 #: more missing term » — sized here, the background's ceilings derived from it, `tests/test_entry_budget_compartments.py`
 #: measuring each term on the real paths and asserting this table): per network and market,
 #: - `ticket`, `completion`, `correction`, `proposed`: its page's reads — a cold ticket, the change completing it (stop,
-#:   then Target), a later correction (its free margin kept: 0), its proposed prices (at most PAGES_SHARE - TICKET_ROOM)
-#:   — all within the pages' share, `pages` (their sum may pass it: then deferred, the prices and the button first);
+#:   then Target), a later correction (its free margin kept: 0), its proposed prices (at most PAGES_SHARE - TICKET_ROOM
+#:   there, the rest lent by the background within its own ceiling, `ProposedPacer`) — within the pages' share, `pages`
+#:   (their sum may pass it: then deferred, the prices and the button first);
 #: - `early`: a first press answered « New price - confirm again » before placing anything, what it leaves in the minute
 #:   once its unused reservation is given back (Codex adversarial review of 0781bfbb);
 #: - `entry`: the reconfirmation's whole reservation at its press (`relay.R0_*`, a builder's top-up on Testnet).
@@ -693,6 +761,45 @@ _TOUCHED: dict = {}
 #: readers stand aside while it is younger than CAPTURE_S — a capture killed holds them no longer. Its asks come every
 #: few seconds (its waits bounded by CAPTURE_ASK_S)
 CAPTURING, CAPTURE_S, CAPTURE_ASK_S = "capturing", 20.0, 5.0
+
+
+#: THE PROPOSED PRICES WAITING FOR THE BACKGROUND'S ROOM (`SharedPacer._try`): in `<reads>/PROPOSING`, a hold — its
+#: start and its end — during which the other background readers but the capture stand aside: PROPOSING_S past each of
+#: their asks (every PROPOSING_ASK_S at most while they wait); A REQUEST DEFERRED holds them until its page asks again,
+#: its told wait (the drained room otherwise taken back by the pass before the page returns). ONE HOLD LASTS
+#: PROPOSING_HOLD_S + PROPOSING_S AT MOST FROM ITS START, whatever extends it, then the others read PROPOSING_REST_S
+#: before any new one: under proposed prices asked without end, the pass still reads at least half the time
+PROPOSING, PROPOSING_S, PROPOSING_ASK_S, PROPOSING_HOLD_S, PROPOSING_REST_S = "proposing", 3.0, 1.0, 27.0, 30.0
+
+
+def _proposing_hold(folder) -> "tuple | None":
+    """The hold written (`(start, end)`), None when absent, unreadable or not a hold within its bound."""
+    try:
+        start, end = (float(x) for x in (Path(folder) / PROPOSING).read_text().split())
+    except (OSError, ValueError):
+        return None
+    if not (math.isfinite(start) and math.isfinite(end) and start <= end <= start + PROPOSING_HOLD_S + PROPOSING_S):
+        return None
+    return start, end
+
+
+def proposing(folder, now: float) -> bool:
+    """Whether proposed prices wait for the background's room: a hold (`PROPOSING`) started and not ended. Absent,
+    unreadable, not a hold within its bound, ahead of now or over: no — a bad file never holds the pass."""
+    held = _proposing_hold(folder)
+    return held is not None and held[0] <= now < held[1]
+
+
+def touch_proposing(folder, start: float, end: float) -> None:
+    """The proposed prices' hold from `start` to `end`; never raises."""
+    try:
+        path = Path(folder) / PROPOSING
+        tmp = path.with_name(f"{PROPOSING}.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(f"{float(start)!r} {float(end)!r}")
+        os.replace(tmp, path)
+    except OSError:
+        import logging
+        logging.getLogger(__name__).warning("the proposed prices' marker not written", exc_info=True)
 
 
 def capturing(folder, now: float) -> bool:
@@ -790,8 +897,49 @@ def pages_pacer(root, **kwargs) -> Pacer:
     own share (the same spends as the web's) and under the entries' line, waited for — never the background's. AND
     TICKET_ROOM SHORT OF IT (Codex adversarial review of 72df03e2: preloaded at the page's first view, they took the room
     its Target's quote needed, its button unusable a minute): the prices and the button first, the options after."""
-    return pacer_for(root, "pages", budget_per_min=ENTRIES_LINE, share=PAGES_SHARE - TICKET_ROOM,
-                     within=PAGES_WITHIN_S, **kwargs)
+    return ProposedPacer(Path(root) / "reads", "pages", budget_per_min=ENTRIES_LINE, share=PAGES_SHARE - TICKET_ROOM,
+                         within=PAGES_WITHIN_S, **kwargs)
+
+
+class ProposedPacer(SharedPacer):
+    """THE PROPOSED PRICES' PACER: each read from the pages' share as before (`pages_pacer`, TICKET_ROOM short of it) —
+    AND, THAT SHARE SHORT, LENT BY THE BACKGROUND (PROPOSED; Mainnet, 2026-11-25: a cold opening's 102 past the 86 the
+    pages leave them, 44 after a signed page's first view — deferred, asked again, deferred, the sheet empty an hour):
+    written under PROPOSED within the background's one ceiling, PROPOSED_LEND a minute at most, the other background
+    readers standing aside while it waits (`PROPOSING`). Neither share ever passed, nor the entries' line, nor the
+    exits' reserve: what is lent is the background's. Past `within`, deferred as before."""
+
+    def __init__(self, folder, who: str, budget_per_min: int = DEFAULT_BUDGET, **kwargs):
+        super().__init__(folder, who, budget_per_min, **kwargs)
+        self.lender = SharedPacer(folder, PROPOSED, budget_per_min, clock=self.clock, sleep=self.sleep)
+
+    def spend(self, w: int) -> None:
+        waited, still = 0.0, 0
+        while True:
+            wait = self._try(w)
+            if wait is None:
+                self.total += w
+                return
+            lent = self.lender._try(w)
+            if lent is None:
+                self.total += w
+                return
+            wait = min(wait, lent)
+            if self.within is not None and waited + wait > self.within:
+                later = Deferred(wait)
+                #: THE OTHERS HELD UNTIL ITS PAGE ASKS AGAIN: the room drained meanwhile is still there for it — unless
+                #: what is lent is what refused it
+                if getattr(self.lender, "capped", None) is None:
+                    self.lender.held_for(later.seconds)
+                raise later
+            #: ASKED AGAIN WITHIN THE HOLD'S LIFE, so that the others keep standing aside while it waits
+            wait = min(wait, PROPOSING_ASK_S)
+            before = self.clock()
+            self.sleep(wait)
+            waited += wait
+            still = still + 1 if self.clock() <= before else 0
+            if still >= 3:
+                raise FrozenClock(f"{self.who}: {wait:.2f} s slept three times, its clock still at {before}")
 
 
 #: THE PAGES' READS, COUNTED PER NETWORK (plan A3, lot 4a): every Hyperliquid read made for a page — the desk's display

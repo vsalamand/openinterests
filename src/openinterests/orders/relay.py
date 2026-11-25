@@ -914,10 +914,15 @@ class Trading:
         if account and path in (PREPARE_PATH, RELAY_PATH):
             #: ONE LINE A STEP, ITS PHASES TIMED (`Clock`): never a key, a signature, an action
             out = got[1]
+            #: A STEP DONE WITHOUT A NEXT ONE — a leverage set alone, `{"ok": true}` — READS « ok » (Mainnet's first trade,
+            #: 2026-11-25 14:28:40: read « refused » over its 12 bytes); a refusal says why on its own line
             said = ("wait" if out.get("wait") else "next" if out.get("next") else "id" if out.get("id") else
-                    "done" if out.get("done") else "refused")
+                    "done" if out.get("done") else "ok" if out.get("ok") is True and got[0] == 200 else "refused")
             _log.info("orders timing %s %s %s step=%s %s %s %s", account[:10], path.rsplit("/", 1)[-1],
                       clock.kind or body.get("gesture") or "leverage", clock.step, got[0], said, clock.line())
+            if said == "refused":
+                _log.info("orders %s %s refused: %s", account[:10], path.rsplit("/", 1)[-1],
+                          str(out.get("say") or "no reason said")[:160])
         return got
 
     def _answer(self, method, path, body, headers, store) -> tuple:
@@ -1859,8 +1864,11 @@ class Trading:
         #: AT THE LEVERAGE ITS PLACEMENT SETS — the order's own, its record's — never the account's now (review of
         #: 1e44dbb6: changed elsewhere, the liquidation was judged at a leverage the placement does not send)
         lev = int(rest.get("leverage") or f["leverage"][0])
-        if entry >= f["mark"] if long else entry <= f["mark"]:
-            return None, "The entry is past the price"
+        #: A LIMIT ON THE WRONG SIDE OF THE PRICE (`moves.limit_refusal`, the ticket's rule and words): it would fill at
+        #: once — judged on the mid, as it always was here and at its placement (`_entry_refusal`)
+        why = moves.limit_refusal(short=not long, limit=entry, price=f["mark"])
+        if why:
+            return None, why
         if size * entry < 10:
             return None, S.MIN_TEN
         cap = self._cap()

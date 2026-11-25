@@ -439,3 +439,26 @@ def test_the_view_after_a_gesture_is_drawn_from_its_last_read_back_a_moment_only
     s.hl_.exchange = lambda payload: {"status": "ok"}
     s._exchange({"action": {"type": "noop"}}, A)                 # …then another send of the account
     assert view() == sorted(["clearinghouseState", "frontendOpenOrders"])
+
+
+def test_a_leverage_set_alone_reads_ok_in_its_line_and_a_refusal_says_why(s, caplog):
+    """MAINNET'S FIRST TRADE, 2026-11-25 14:28:40: « relay leverage step=- 200 refused 1720ms » over an answer of 12
+    bytes, `{"ok": true}` — the leverage set, read as a refusal because its answer names no next step. Its line says
+    « ok »; a step refused says it, and why, on a line of its own (never a key, a signature or an action)."""
+    import logging
+    caplog.set_level(logging.INFO, logger=RL.__name__)
+    caplog.clear()
+    x = call(s, RL.PREPARE_PATH, {"coin": "AVAX"})[1]
+    status, got = _relay(s, x)
+    assert (status, got) == (200, {"ok": True})
+    relay = [m for m in _timings(caplog) if " relay " in m][-1]
+    assert TIMING.match(relay) and " 200 ok " in relay and "refused" not in relay, relay
+    caplog.clear()
+    y = call(s, RL.PREPARE_PATH, {"coin": "AVAX"})[1]
+    fetch(s, y["id"])
+    bad = dict(sign(s, y["id"]), r="0x" + "1" * 64)                 # another signer's: refused, said
+    status, got = call(s, RL.RELAY_PATH, {"id": y["id"], "signature": bad})[:2]
+    assert status != 200 and got.get("say")
+    lines = [r.getMessage() for r in caplog.records]
+    said = [m for m in lines if m.startswith("orders ") and " relay refused: " in m]
+    assert said and got["say"] in said[-1], lines
