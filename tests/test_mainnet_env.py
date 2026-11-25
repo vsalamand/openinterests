@@ -216,6 +216,10 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     #: the idea card gives it (the reading's measures, then the trigger), no relative time a static page would falsify
     assert "Short build-up · Breakdown · 4H" in home and "Spot bid · Breakout · Daily" not in home
     assert "Price −4.2% · OI +6.8% · 24h" in home and " ago" not in home
+    #: THE READING SAID BEFORE ITS MEASURES (Vincent, 2026-11-25: « je veux voir l'interprétation, suivi des metrics
+    #: éventuellement. Les metrics seuls n'expliquent pas un setup »)
+    assert '<span class="rd" id="p-read">Open interest climbs as price drops: new shorts are building.</span>' in home
+    assert home.count("Heavy volume backs the move to a new high.") == 2
     assert "sized to your risk" in home and "One click fills your ticket" in home and "tap" not in home
     #: THE FIRST SCREEN VINCENT CHOSE (2026-11-25: « ok applique cette version sur la page »): the promise in the title,
     #: the review and the confirmation the trader's; the title said alike in the tab, the description and the share card
