@@ -80,4 +80,5 @@ def test_an_open_chart_still_reads_up_to_now():
         page.wait_for_timeout(500)
         b.close()
     one_h = [a for a in asked if a["interval"] == "1h"]
-    assert one_h and one_h[-1]["endTime"] - one_h[-1]["startTime"] == 3600 * 1000 * 160
+    #: ALL THE HISTORY HYPERLIQUID SERVES (2026-11-25), up to now
+    assert one_h and one_h[-1]["endTime"] - one_h[-1]["startTime"] == 3600 * 1000 * 5000
