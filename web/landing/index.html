@@ -113,7 +113,8 @@ h1 span{display:block;white-space:nowrap}
 .sized{flex-wrap:wrap}
 .sized span{white-space:nowrap}
 .sized b{color:var(--text);font-weight:500}
-.act{margin-top:14px;height:46px;border-radius:10px;display:grid;place-items:center;font-weight:600;font-size:16px;cursor:default;user-select:none}
+.act{margin-top:14px;height:46px;border-radius:10px;display:grid;place-items:center;font-weight:600;font-size:16px;text-decoration:none}
+.act:hover{filter:brightness(1.08)}
 .act.l{background:var(--up);color:var(--on-up)} .act.s{background:var(--down);color:var(--on-down)}
 
 /* asset wall */
@@ -270,7 +271,7 @@ footer span+span{display:flex;gap:24px}
             </div>
           </div>
           <div class="sized"><span>Risk <b>$50.00</b></span><span>Size <b id="p-size">0.01519 BTC · $894</b></span></div>
-          <span class="act s" id="p-act">Copy trade</span>
+          <a class="act s" id="p-act" href="https://app.openinterests.trade/watchlist/">Copy trade</a>
         </div>
       </div>
     </div>
@@ -301,7 +302,7 @@ footer span+span{display:flex;gap:24px}
         </div>
       </div>
       <div class="beat">
-        <h3>It watches. The setup waits for you.</h3>
+        <h3>It watches.<br>The setup waits for you.</h3>
         <p>When a strategy you follow triggers, the idea shows up with its reason, its levels and the time left to take it. One click fills your ticket, sized to your risk.</p>
         <div class="mini" aria-hidden="true">
           <div>Why<b>Price −4.2% · OI +6.8%</b></div>
