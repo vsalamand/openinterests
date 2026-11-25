@@ -214,7 +214,9 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "<i>Example</i>" not in home and "Example desk" not in home and "illustrative" not in home
     #: THE DESK SAYS WHAT THE APP SAYS (GPT's review of cc2cc57c): the starting strategies at their unit, the reason as
     #: the idea card gives it (the reading's measures, then the trigger), no relative time a static page would falsify
-    assert "Short build-up · Breakdown · 4H" in home and "Spot bid · Breakout · Daily" not in home
+    #: the strategy's name not under the market: redundant with the Why (Vincent, 2026-11-25: « c'est redondant avec le
+    #: why »); the starting strategies named in How it works only, never one that does not exist as written
+    assert 'id="p-strat"' not in home and "Short build-up · Breakdown" in home and "Spot bid · Breakout · Daily" not in home
     assert "Price −4.2% · OI +6.8% · 24h" in home and " ago" not in home
     #: THE READING SAID BEFORE ITS MEASURES (Vincent, 2026-11-25: « je veux voir l'interprétation, suivi des metrics
     #: éventuellement. Les metrics seuls n'expliquent pas un setup »)

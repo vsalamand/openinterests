@@ -94,7 +94,6 @@ h1 span{display:block;white-space:nowrap}
 .plan header strong{font-size:20px;font-weight:600;letter-spacing:-.01em}
 .tag{font-size:11px;font-weight:600;letter-spacing:.04em;padding:2px 6px;border-radius:5px}
 .tag.s{background:var(--down-bg);color:var(--down)} .tag.l{background:var(--up-bg);color:var(--up)}
-.strat{margin:4px 0 0;font-size:13px;color:var(--sub)}
 .why{margin:12px 0 14px;padding:10px 12px;border-radius:10px;background:var(--raise);border:1px solid var(--line);font-size:13px;color:var(--soft)}
 .why b{display:block;font-size:12px;font-weight:500;color:var(--sub);margin-bottom:2px}
 .why span{display:block}
@@ -257,7 +256,6 @@ footer span+span{display:flex;gap:24px}
         </div>
         <div class="plan" aria-live="polite">
           <header><strong id="p-name">BTC-USD</strong><span class="tag s" id="p-side">SHORT</span></header>
-          <p class="strat" id="p-strat">Short build-up · Breakdown · 4H</p>
           <p class="why"><b>Why</b><span class="rd" id="p-read">New shorts are building.</span><span id="p-why">Price −4.2% · OI +6.8% · 24h</span></p>
           <div class="lv">
             <div class="ladder" aria-hidden="true"><span class="zone" id="z-loss" style="background:var(--down)"></span><span class="zone" id="z-gain" style="background:var(--up)"></span><span id="l-stop" style="background:var(--down)"></span><span id="l-entry" style="background:var(--entry)"></span><span id="l-target" style="background:var(--up)"></span></div>
@@ -359,9 +357,9 @@ footer span+span{display:flex;gap:24px}
 <script>
 (function(){
   var S={
-    'hit-btc':{name:'BTC-USD',side:'s',strat:'Short build-up · Breakdown · 4H',read:'New shorts are building.',why:'Price −4.2% · OI +6.8% · 24h',trig:'4H close below $61,207',entry:58861,stop:62151,target:52281,e:'≥ $58,861',s:'$62,151',t:'$52,281',size:'0.01519 BTC · $894'},
-    'hit-nvda':{name:'NVDA-USD',side:'l',strat:'Volume spike · Breakout · Daily',read:'Heavy volume behind the breakout.',why:'Volume 2.6× the usual · 24h',trig:'Daily close above $127.10',entry:129.8,stop:122.4,target:144.6,e:'≤ $129.80',s:'$122.40',t:'$144.60',size:'6.75 NVDA · $876'},
-    'hit-gold':{name:'GOLD-USD',side:'l',strat:'Volume spike · Breakout · Daily',read:'Heavy volume behind the breakout.',why:'Volume 2.3× the usual · 24h',trig:'Daily close above $4,086.0',entry:4130,stop:4020,target:4350,e:'≤ $4,130.0',s:'$4,020.0',t:'$4,350.0',size:'0.45 GOLD · $1,859'}
+    'hit-btc':{name:'BTC-USD',side:'s',read:'New shorts are building.',why:'Price −4.2% · OI +6.8% · 24h',trig:'4H close below $61,207',entry:58861,stop:62151,target:52281,e:'≥ $58,861',s:'$62,151',t:'$52,281',size:'0.01519 BTC · $894'},
+    'hit-nvda':{name:'NVDA-USD',side:'l',read:'Heavy volume behind the breakout.',why:'Volume 2.6× the usual · 24h',trig:'Daily close above $127.10',entry:129.8,stop:122.4,target:144.6,e:'≤ $129.80',s:'$122.40',t:'$144.60',size:'6.75 NVDA · $876'},
+    'hit-gold':{name:'GOLD-USD',side:'l',read:'Heavy volume behind the breakout.',why:'Volume 2.3× the usual · 24h',trig:'Daily close above $4,086.0',entry:4130,stop:4020,target:4350,e:'≤ $4,130.0',s:'$4,020.0',t:'$4,350.0',size:'0.45 GOLD · $1,859'}
   };
   function $(id){return document.getElementById(id)}
   function row(id,label,val,k){$(id).innerHTML='<i style="--k:'+k+'">'+label+'</i><b>'+val+'</b>'}
@@ -370,7 +368,7 @@ footer span+span{display:flex;gap:24px}
     function y(p){return ((hi+pad-p)/(hi-lo+2*pad)*100)}
     $('p-name').textContent=d.name;
     $('p-side').textContent=short?'SHORT':'LONG'; $('p-side').className='tag '+d.side;
-    $('p-strat').textContent=d.strat; $('p-read').textContent=d.read; $('p-why').textContent=d.why;
+    $('p-read').textContent=d.read; $('p-why').textContent=d.why;
     // rows in the order of the price ladder: highest first
     var st=['Stop',d.s,'var(--down)'], en=['Entry',d.e,'var(--entry)'], ta=['Target',d.t,'var(--up)'], o=short?[st,en,ta]:[ta,en,st];
     ['row-a','row-b','row-c'].forEach(function(r,i){row(r,o[i][0],o[i][1],o[i][2])});
