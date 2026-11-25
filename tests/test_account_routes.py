@@ -973,6 +973,18 @@ def test_a_desk_in_single_mode_never_vouches_for_a_session_mode_dashboard(dashbo
         assert status != 200 and A not in text, (who, status)
 
 
+def test_the_desk_itself_vouches_for_no_account_page_outside_session_mode(desk_scene, monkeypatch):
+    """The test above goes through the dashboard, whose mode header the desk refuses first (`request.ask`, 409): the
+    desk's own refusal is never reached there, and the campaign on 3034d953 let « a desk in single mode vouches for a
+    session-mode dashboard's account pages » survive. Asked directly — no mode said, or « single » said by a dashboard
+    in the same mode — a desk in « single » mode still never answers the 204 that vouches for an account's pages."""
+    monkeypatch.setattr(R, "mode", lambda: R.SINGLE)
+    for extra in ({}, {R.MODE_HEADER: R.SINGLE}):
+        for who in ("A", "B", None):
+            status, _ = _call(desk_scene.port, GET, W.PAGES_PATH, cookie=desk_scene.cookies[who], extra=extra)
+            assert status == 409, (extra, who, status)
+
+
 def test_a_session_dashboard_never_forwards_to_a_desk_in_another_mode(dashboard, desk_scene, monkeypatch):
     """Codex adversarial review of 0e99963f: Risk, an asset's page and every /api/ route were forwarded to a desk left in
     « single » mode, which answers — and writes for — the configured account whoever asks. The dashboard says its mode
@@ -1207,6 +1219,48 @@ def test_a_strategy_page_through_the_dashboard_is_rendered_for_the_request_s_acc
         status, text = _page(server.server_address[1], "/watchlist/library/", editor_scene.cookies["B"])
         #: THE LIBRARY EVERYBODY'S (plan A3, lot 2): the editor's, rendered for nobody — no chip, B's comes by its part
         assert status == 200 and "data-oi-chip" in text and A not in text and profile.short_address(B) not in text
+    finally:
+        server.shutdown()
+
+
+def test_a_request_naming_no_account_is_never_the_trader_s_in_session_mode(tmp_path, monkeypatch):
+    """FAILING CLOSED (plan A2, lot L3): in « session » mode only the configured account is the trader's — a request
+    naming none is nobody's, never the trader's. `Desk._signed()` reads it for a visitor: taken for the trader's, a
+    visitor would be served the trader's path. The campaign on 3034d953 let « a request naming no account is taken
+    for the trader's (fails open) » survive: no test asked it."""
+    from openinterests.execution import network
+    (tmp_path / network.current()).mkdir(parents=True, exist_ok=True)
+    (tmp_path / network.current() / "state.json").write_text(json.dumps({"account": A}))
+    monkeypatch.setattr(R, "mode", lambda: R.SESSION)
+    monkeypatch.setattr(R, "_no_trader_said", lambda: False)
+    assert R.is_trader(A, tmp_path) and R.is_trader(A.upper(), tmp_path)
+    assert not R.is_trader(None, tmp_path) and not R.is_trader(B, tmp_path)
+    monkeypatch.setattr(R, "mode", lambda: R.SINGLE)               # « single » mode: the configured account, always
+    assert R.is_trader(None, tmp_path)
+
+
+def test_an_owner_s_own_strategy_page_reaches_it_through_the_dashboard_with_its_session(editor_scene):
+    """The library became everybody's (plan A3, lot 2), so the test above no longer tells whether the dashboard relays
+    the request's session to the editor: the campaign on 3034d953 let « a page of Strategies is asked of the editor
+    without the request's session » survive. A page only its owner may see does: A's unsaved strategy, asked through
+    the dashboard with A's session, is A's page — never refused nor the minute's file for want of the session."""
+    import functools
+    from openinterests.ideas.strategies import starting, store
+    with af.serving(A):
+        store.create(editor_scene.base, ident="a-unsaved", name="A unsaved idea",
+                     rules=starting.simple_rules(SIMPLE), now=A4)
+    D = _dashboard_module()
+    site = editor_scene.base / "site"
+    (site / "watchlist" / "a-unsaved").mkdir(parents=True)
+    (site / "watchlist" / "a-unsaved" / "index.html").write_text("<!doctype html><p>the minute's file")
+    handler = type("H", (D.Handler,), {"api_port": 1, "strategies_port": editor_scene.port})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(site)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        status, text = _page(server.server_address[1], "/watchlist/a-unsaved/", editor_scene.cookies["A"])
+        assert status == 200 and "A unsaved idea" in text and "the minute's file" not in text, (status, text[:300])
+        status, text = _page(server.server_address[1], "/watchlist/a-unsaved/", editor_scene.cookies["B"])
+        assert "A unsaved idea" not in text, (status, text[:300])
     finally:
         server.shutdown()
 

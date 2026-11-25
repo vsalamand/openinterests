@@ -320,6 +320,15 @@ def test_a_filled_position_holds_isolated_its_liquidation_beyond_the_stop():
     assert mg.position_fault(position(liq="4.9", szi="-389"), stop=D("3.70"), short=True) is None
 
 
+def test_a_short_without_its_liquidation_is_never_judged_safe_even_at_1x():
+    """A SHORT ALWAYS HAS ONE (its loss has no ceiling): unreported, it is read again — never taken as a long at 1×,
+    whose liquidation may be zero. Above 1× the long's own refusal hid the short's: the campaign on 3034d953 let « a
+    short without a reported liquidation is taken as safe » survive."""
+    short_1x = dict(position(liq=None, szi="-389"), leverage={"type": "isolated", "value": 1})
+    with pytest.raises(ValueError, match="short"):
+        mg.position_fault(short_1x, stop=D("3.70"), short=True)
+
+
 def test_a_filled_position_in_cross_margin_is_a_fault():
     assert mg.position_fault(position(mode="cross"), stop=D("3.18")) == (
         "the position is in cross margin, not isolated")

@@ -193,6 +193,16 @@ KILLERS = {
     "A6-8: undeclared lets a simple strategy in service through to the trader":
         "tests/test_strategies_observations.py",
     "a level on B is named twice in the chart": "tests/test_prepared_entry_level_words.py",
+    # the campaign on 3034d953 (2026-11-24): its survivors, each now judged by the test that kills it
+    "a display's copy of a registry ignores a line appended": "tests/test_registry_shared_reads.py",
+    "les zéros de tête redeviennent des chiffres significatifs": "tests/test_execution_partial_fills.py",
+    "a read-back in cross at the chosen leverage is accepted": "tests/test_momentum_isolated_margin.py",
+    "un entier cesse d'être admis": "tests/test_l4_intention.py",
+    "une proposition sans message enregistré s'approuve": "tests/test_l4_approval_click.py",
+    "a short without a reported liquidation is taken as safe": "tests/test_momentum_margin.py",
+    "L3: a desk in single mode vouches for a session-mode dashboard's account pages": "tests/test_account_routes.py",
+    "L3: a request naming no account is taken for the trader's (fails open)": "tests/test_account_routes.py",
+    "L3: a page of Strategies is asked of the editor without the request's session": "tests/test_account_routes.py",
 }
 
 

@@ -245,6 +245,13 @@ CARRIED = [
     # the strict double stay in the ordinary suite.
     "src/openinterests/execution/margin.py",
     "tests/test_momentum_margin.py",
+    # THE MACHINE'S MUTATIONS JUDGED BY THE SUITES THAT KILL THEM (the campaign on 3034d953, 2026-11-24): three
+    # survived the machine's suites though a suite of the order path kills each — the registry's copy kept for a
+    # display (`l4/registry.py`), a small price's figures counted from its first non-zero digit (`l4/intention.py`),
+    # the read-back both isolated and at the leverage chosen (`margin.py`). Their killers join the machine's suites.
+    "tests/test_registry_shared_reads.py",
+    "tests/test_execution_partial_fills.py",
+    "tests/test_momentum_isolated_margin.py",
 ]
 
 #: THE ORDER PATH OF TODAY (Mainnet readiness plan, M2; ratified by Vincent 2026-10-19): the trader, its sizing on the
