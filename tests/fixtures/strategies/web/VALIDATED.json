@@ -2,10 +2,10 @@
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
   "rec-markets": "61715b165cb37e11200d4975db726d4ea2137865daa7f5a503ae62c734fdbdda",
-  "rec-trade-page-conditions-roles": "7779e204bbb339f1762315fadfb1deba60a7b939a3cd4a0a380f2a8c05826e58",
+  "rec-trade-page-conditions-roles": "04061ae305c99352de6a2310a1110d103cc32f43daecdba02181a6c2d392c495",
   "rec-trade-page-conditions": "671f9d502507db98f1dac5e2d66de7bd1a706ac10bf03f21dbfed257498dea6e",
-  "rec-trade-page-thesis-exit": "2eab0ca711dc7d4ba249a3671eaf3ff0f6b60ee83d151574476f9e883c98c222",
-  "rec-trade-page-time-exit": "da39c952711347a57caa565513d5ba6974f6981a68f63309b7b108108de0c4f4",
+  "rec-trade-page-thesis-exit": "96760183783a86b8f1d9723a773e23e22242a1cf7bfa5acc126dfc17b3193740",
+  "rec-trade-page-time-exit": "4f98a769675e2fdc247ae2b76f72067b85dd1d7ec427205c5f90945b043bd15f",
   "rec-trade-page": "97267ff47c6eb549d42ca74ec33afb124c6c41c6c511bbc53d81e8625d22f01d"
  },
  "validated": {
@@ -624,6 +624,19 @@
   ],
   "from": "the app's tab icon (Mainnet, 2026-11-25): the notifications and conditions references, differing by the icon's <link> only",
   "head": "32f549a6b7b3f60dc4ddca00965ad12901155bec",
+  "status": "validated by Vincent, 2026-11-25"
+ },
+ "app-tab-icon-2026-11-25c": {
+  "at": "2026-11-25",
+  "by": "Vincent",
+  "words": "« Oui je valide. »",
+  "pages": [
+   "rec-trade-page-conditions-roles",
+   "rec-trade-page-thesis-exit",
+   "rec-trade-page-time-exit"
+  ],
+  "from": "#1534 tab icon on the three strategy trade pages (time exit, thesis exit, conditions with roles), only the icon link changes; asked in Vincent's session ~17:15Z",
+  "head": "85e348dc",
   "status": "validated by Vincent, 2026-11-25"
  }
 }
