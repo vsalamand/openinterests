@@ -36,7 +36,8 @@ def test_an_opening_reads_the_market_once_and_the_candles_once_per_close(tmp_pat
     clock["t"] += 120                                           # two minutes later, the same 4h candle forming
     levels({"coin": "AVAX", "unit": "4h"})
     assert reads == ["metaAndAssetCtxs"], reads                # one read of the market, no candle again
-    assert first.count("candleSnapshot") == 3 and "allMids" not in first and "meta" not in first
+    #: TWO SERIES: the 4H unit's 320 serves the key levels' 60 of the same interval (Mainnet, 2026-11-25: read apart)
+    assert first.count("candleSnapshot") == 2 and "allMids" not in first and "meta" not in first
     reads.clear()
     clock["t"] += 4 * 3600                                     # past the next 4h close
     levels({"coin": "AVAX", "unit": "4h"})
