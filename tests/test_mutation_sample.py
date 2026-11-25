@@ -203,6 +203,7 @@ KILLERS = {
     "L3: a desk in single mode vouches for a session-mode dashboard's account pages": "tests/test_account_routes.py",
     "L3: a request naming no account is taken for the trader's (fails open)": "tests/test_account_routes.py",
     "L3: a page of Strategies is asked of the editor without the request's session": "tests/test_account_routes.py",
+    "L3: a misspelled account mode serves the dashboard as single, every page to anyone": "tests/test_account_routes.py",
 }
 
 

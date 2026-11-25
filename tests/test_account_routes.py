@@ -1179,6 +1179,10 @@ def test_a_mode_misspelled_is_never_single_for_the_dashboard(dashboard, monkeypa
     def started(*_a, **_k):
         raise AssertionError("the dashboard started")
     monkeypatch.setattr(dashboard.D, "ThreadingHTTPServer", started)
+    #: AND THE CLASS `main` STARTS (#1444 gave it its own, `Server`, for its backlog): stubbing only its base let a
+    #: dashboard that did start serve forever on port 0 — the campaign on 3034d953 stopped there, past its 900 s, on
+    #: « a misspelled account mode serves the dashboard as single », instead of killing it
+    monkeypatch.setattr(dashboard.D, "Server", started)
     with pytest.raises(ValueError):
         dashboard.D.main(["--directory", "x", "--port", "0"])
     for path in ("/portfolio/", "/portfolio/risk/"):
