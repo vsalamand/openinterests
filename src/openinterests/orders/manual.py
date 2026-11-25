@@ -380,11 +380,15 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
             #: why said — Approve waits until it is usable again or the trader chooses otherwise
             why = str(changes.get(f"{k}_why") or "").strip()[:80]
             d[f"{k}_why"] = why if why and d[f"{k}_opt"] else None
-    #: THE IDEA'S BOUND, KEPT AS « COPY TRADE » SET IT (Trade Ideas mandate §5.3: « la borne tient jusqu'à l'envoi et au
-    #: carnet » — inside it, the order fills at once, never beyond it): the one limit allowed at or past the price
-    #: (`at_its_bound`). An Entry set by any other change — typed, chosen, dragged — is the trader's own price
-    if "entry" in changes:
-        d["bound"] = d.get("entry") if changes.get("origin") else None
+    #: THE IDEA'S BOUND, AS « COPY TRADE » SENDS IT BESIDE ITS ENTRY (Trade Ideas mandate §5.3: « la borne tient jusqu'à
+    #: l'envoi et au carnet » — inside it, the order fills at once, never beyond it): the one limit allowed at or past
+    #: the price while the Entry is still that bound (`at_its_bound`) — never read from the Entry itself: a price typed
+    #: while the gesture was in flight is merged into the same change (Codex adversarial review of f48cdbd5). An Entry
+    #: set by any other change — typed, chosen, dragged — is the trader's own price
+    if "bound" in changes:
+        d["bound"] = _typed(changes["bound"], "entry") if changes.get("origin") else None
+    elif "entry" in changes:
+        d["bound"] = None
     if d["kind"] == "market" or not d.get("origin"):
         d.pop("bound", None)
     if d["kind"] == "market":

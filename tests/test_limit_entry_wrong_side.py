@@ -120,6 +120,20 @@ def test_copy_trade_s_bound_keeps_filling_at_once_a_price_changed_by_hand_does_n
     assert s.desk.asset("AVAX")["why"] == BUY
 
 
+def test_a_price_typed_while_copy_trade_is_in_flight_is_merged_and_refused(tmp_path, sdk_types):
+    """Codex adversarial review of f48cdbd5: while a save is in flight the page merges the next changes into one
+    (`asset_page`, `pending`) — « Copy trade » then an Entry typed reach the desk as ONE change, its origin with a price
+    the trader typed. The bound travels apart from the Entry: that price is his own, refused."""
+    from openinterests.app import idea_card
+    from tests.test_ideas_use_plan import _idea
+    s = scene(tmp_path)
+    idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
+                 plan={"entry": "11", "stop": "10", "target": "12", "r": "2"})
+    s.desk.prepare("AVAX", dict(idea_card.plan_of(idea), entry="10.9"))
+    st = s.desk.asset("AVAX")
+    assert st["draft"].get("origin") and st["draft"]["entry"] == "10.9" and st["why"] == BUY
+
+
 # -- signed: the ticket, its press, the entry's own step ---------------------------------------------------------
 
 def test_signed_a_quote_kept_for_a_refused_ticket_is_refused_at_the_press_nothing_signed(tmp_path, monkeypatch,
