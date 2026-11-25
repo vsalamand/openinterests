@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open Interests — Trade your strategy on crypto, stock and commodity perps</title>
-<meta name="description" content="Open Interests watches Hyperliquid's perp markets for your swing setups, from BTC to NVDA to gold, and hands you each one as a plan that is ready to place. You make the call.">
+<title>Open Interests — Your setups, ready to trade</title>
+<meta name="description" content="Open Interests watches Hyperliquid perps for the strategies you follow, shows why each setup triggered and pre-fills the ticket in one click.">
 <link rel="canonical" href="https://openinterests.trade/">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -12,15 +12,15 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Open Interests">
 <meta property="og:url" content="https://openinterests.trade/">
-<meta property="og:title" content="Your strategy. Every market.">
-<meta property="og:description" content="Crypto, stocks and commodities, as perps on Hyperliquid. Open Interests watches the markets for your swing setups and hands you each one as a ready plan.">
+<meta property="og:title" content="Your setups, ready to trade.">
+<meta property="og:description" content="Open Interests watches Hyperliquid perps for the strategies you follow, shows why each setup triggered and pre-fills the ticket in one click.">
 <meta property="og:image" content="https://openinterests.trade/assets/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
-/* Layout: a loud two-line headline beside one working object, the desk: markets being watched on the left, the plan of the setup it found on the right. */
+/* Layout: a loud headline beside one working object, the desk: markets being watched on the left, the plan of the setup it found on the right. */
 :root{
   color-scheme:dark;
   --bg:#0A0A0B; --panel:#111113; --raise:#141416; --chip:#232327;
@@ -55,10 +55,10 @@ button{font:inherit;color:inherit}
 .status{display:inline-flex;align-items:center;gap:10px;color:var(--sub);font-size:13px;font-weight:500;margin:0 0 28px}
 .status b{display:inline-flex;align-items:center;gap:8px;height:26px;padding:0 10px;border-radius:999px;background:var(--up-bg);color:var(--up);font-weight:600}
 .status b::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--up)}
-h1{font-size:clamp(46px,6.6vw,92px);line-height:.96;letter-spacing:-.04em;font-weight:700;margin:0}
-h1 span{display:block}
+h1{font-size:clamp(44px,5.6vw,80px);line-height:.96;letter-spacing:-.04em;font-weight:700;margin:0}
+h1 span{display:block;white-space:nowrap}
 .classes{font-size:clamp(20px,2.1vw,27px);line-height:1.25;letter-spacing:-.015em;font-weight:500;margin:26px 0 0;color:var(--text)}
-.lede{font-size:18px;line-height:1.55;color:var(--soft);margin:16px 0 34px;max-width:29em}
+.lede{font-size:18px;line-height:1.55;color:var(--soft);margin:16px 0 34px;max-width:29em;text-wrap:pretty}
 .cta{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 
 /* the desk */
@@ -94,10 +94,10 @@ h1 span{display:block}
 .plan header strong{font-size:20px;font-weight:600;letter-spacing:-.01em}
 .tag{font-size:11px;font-weight:600;letter-spacing:.04em;padding:2px 6px;border-radius:5px}
 .tag.s{background:var(--down-bg);color:var(--down)} .tag.l{background:var(--up-bg);color:var(--up)}
-.strat{margin:4px 0 0;font-size:13px;color:var(--sub)}
 .why{margin:12px 0 14px;padding:10px 12px;border-radius:10px;background:var(--raise);border:1px solid var(--line);font-size:13px;color:var(--soft)}
 .why b{display:block;font-size:12px;font-weight:500;color:var(--sub);margin-bottom:2px}
 .why span{display:block}
+.why .rd{color:var(--text);font-weight:500;margin-bottom:4px}
 .lv{display:grid;grid-template-columns:28px minmax(0,1fr);gap:14px;align-items:stretch}
 .ladder{position:relative;border-radius:6px;background:linear-gradient(var(--raise),var(--raise)) center/2px 100% no-repeat}
 .ladder span{position:absolute;left:4px;right:4px;height:3px;border-radius:2px;transform:translateY(-50%);transition:top .4s cubic-bezier(.2,.7,.2,1)}
@@ -116,7 +116,7 @@ h1 span{display:block}
 .act.l{background:var(--up);color:var(--on-up)} .act.s{background:var(--down);color:var(--on-down)}
 
 /* asset wall */
-.wall{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-block:44px;overflow:hidden}
+.wall{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-block:44px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent)}
 .wall p{display:flex;align-items:baseline;gap:.5em;margin:0;white-space:nowrap;font-size:clamp(34px,5.4vw,76px);line-height:1.12;letter-spacing:-.035em;font-weight:700;color:#4A4A52}
 .wall p b{font-size:13px;letter-spacing:0;font-weight:500;color:var(--sub);width:118px;flex:none;align-self:center}
 .wall p em{font-style:normal;color:var(--text)}
@@ -197,8 +197,9 @@ footer span+span{display:flex;gap:24px}
   .rows .px,.rows .tk small{display:none}
   .plan{padding:16px 14px}
   .wall{padding-block:28px}
-  .wall p{flex-wrap:wrap;white-space:normal;column-gap:.4em;margin-bottom:10px}
-  .wall p b{width:100%;margin-bottom:2px}
+  .wall{-webkit-mask-image:none;mask-image:none}
+  .wall p{display:block;white-space:normal;margin:0 0 18px}
+  .wall p b{display:block;width:auto;margin:0 0 4px}
   section.band>.wrap{padding-block:60px}
   .beats{margin-top:32px;gap:14px}
   .beat{padding:20px;border-radius:16px}
@@ -230,9 +231,9 @@ footer span+span{display:flex;gap:24px}
   <div class="wrap">
     <div>
       <p class="status"><b>Public beta</b></p>
-      <h1><span>Your strategy.</span><span>Every market.</span></h1>
-      <p class="classes">Crypto, stocks and commodities, as perps on Hyperliquid.</p>
-      <p class="lede">Open Interests watches Hyperliquid's perp markets for your swing setups and hands you each one as a plan that is ready to place. You make the call.</p>
+      <h1><span>Your setups,</span> <span>ready to trade.</span></h1>
+      <p class="classes">Across crypto, stocks and commodities, as perps on Hyperliquid.</p>
+      <p class="lede">Open Interests watches the markets for the strategies you follow, shows you why each setup triggered, and pre-fills the order ticket in one click. You review and confirm every trade.</p>
       <div class="cta">
         <a class="go" href="https://app.openinterests.trade/markets/">Open app</a>
       </div>
@@ -255,8 +256,7 @@ footer span+span{display:flex;gap:24px}
         </div>
         <div class="plan" aria-live="polite">
           <header><strong id="p-name">BTC-USD</strong><span class="tag s" id="p-side">SHORT</span></header>
-          <p class="strat" id="p-strat">Short build-up · Breakdown · 4H</p>
-          <p class="why"><b>Why</b><span id="p-why">Price −4.2% · OI +6.8% · 24h</span><span id="p-trig">4H close below $61,207</span></p>
+          <p class="why"><b>Why</b><span class="rd" id="p-read">New shorts are building.</span><span id="p-why">Price −4.2% · OI +6.8% · 24h</span></p>
           <div class="lv">
             <div class="ladder" aria-hidden="true"><span class="zone" id="z-loss" style="background:var(--down)"></span><span class="zone" id="z-gain" style="background:var(--up)"></span><span id="l-stop" style="background:var(--down)"></span><span id="l-entry" style="background:var(--entry)"></span><span id="l-target" style="background:var(--up)"></span></div>
             <div>
@@ -267,7 +267,7 @@ footer span+span{display:flex;gap:24px}
             </div>
           </div>
           <div class="sized"><span>Risk <b>$50.00</b></span><span>Size <b id="p-size">0.01519 BTC · $894</b></span></div>
-          <a class="act s" id="p-act" href="https://app.openinterests.trade/watchlist/">Try it in the app</a>
+          <a class="act s" id="p-act" href="https://app.openinterests.trade/watchlist/">Copy trade</a>
         </div>
       </div>
     </div>
@@ -290,7 +290,7 @@ footer span+span{display:flex;gap:24px}
     <div class="beats">
       <div class="beat">
         <h3>Borrow a strategy, or write your own.</h3>
-        <p>Follow one from the Library, tweak a copy, or build yours from conditions, a trigger and a plan. Point it at every market above a volume floor, or only the ones you pick. Strategies are public in the beta. The starting ones are starting points, not proven winners.</p>
+        <p>Follow one from the Library, tweak a copy, or build your own from conditions, a trigger and a plan. Run it on every market above a volume floor, or only the ones you pick. Strategies are public in the beta; the three starting ones are starting points, not proven winners.</p>
         <div class="mini" aria-hidden="true">
           <div><b>Short build-up · Breakdown</b><span class="btn">Follow</span></div>
           <div><b>Spot bid · Breakout</b><span class="btn">Follow</span></div>
@@ -298,8 +298,8 @@ footer span+span{display:flex;gap:24px}
         </div>
       </div>
       <div class="beat">
-        <h3>It watches. You get the setup.</h3>
-        <p>When a strategy you follow triggers on a market, the idea shows up with its reason and its levels. One tap copies it to your ticket, sized to your risk. No setup, no noise.</p>
+        <h3>It watches.<br>You get the setup.</h3>
+        <p>When a strategy you follow triggers, the idea shows up with its reason, its levels and the time left to take it. One click fills your ticket, sized to your risk.</p>
         <div class="mini" aria-hidden="true">
           <div>Why<b>Price −4.2% · OI +6.8%</b></div>
           <div>Entry<b>≥ $58,861</b></div>
@@ -327,13 +327,13 @@ footer span+span{display:flex;gap:24px}
       <ul>
         <li><span><b>No order without you.</b> Each one is reviewed and confirmed by you.</span></li>
         <li><span><b>A key that cannot withdraw.</b> It trades on your account, cannot move funds out, and you revoke it on Hyperliquid whenever you want.</span></li>
-        <li><span><b>Your stop rests on Hyperliquid.</b> It triggers with this page closed, or with our server down.</span></li>
+        <li><span><b>Your stop rests on Hyperliquid.</b> It triggers with the app closed, or with our server down.</span></li>
         <li><span><b>No fee from us.</b> You pay Hyperliquid's fees and funding, nothing else.</span></li>
       </ul>
     </div>
     <div class="betabox">
       <p class="terms-h">This is a beta, with real funds.</p>
-      <p>You trade perpetuals: price exposure with leverage and funding, not the stock or the commodity itself. A stop can fill beyond its price. Nothing alerts you while you are away.</p>
+      <p>You trade perpetuals: price exposure with leverage and funding, not the stock or the commodity itself. A stop can fill beyond its price.</p>
       <a href="/beta/">Read Beta &amp; risks</a>
     </div>
   </div>
@@ -341,7 +341,7 @@ footer span+span{display:flex;gap:24px}
 
 <section class="end">
   <div class="wrap">
-    <h2>See what your markets are doing.</h2>
+    <h2>Find your next setup.</h2>
     <a class="go" href="https://app.openinterests.trade/markets/">Open app</a>
   </div>
 </section>
@@ -357,9 +357,9 @@ footer span+span{display:flex;gap:24px}
 <script>
 (function(){
   var S={
-    'hit-btc':{name:'BTC-USD',side:'s',strat:'Short build-up · Breakdown · 4H',why:'Price −4.2% · OI +6.8% · 24h',trig:'4H close below $61,207',entry:58861,stop:62151,target:52281,e:'≥ $58,861',s:'$62,151',t:'$52,281',size:'0.01519 BTC · $894'},
-    'hit-nvda':{name:'NVDA-USD',side:'l',strat:'Volume spike · Breakout · Daily',why:'Volume 2.6× · 24h',trig:'Daily close above $127.10',entry:129.8,stop:122.4,target:144.6,e:'≤ $129.80',s:'$122.40',t:'$144.60',size:'6.75 NVDA · $876'},
-    'hit-gold':{name:'GOLD-USD',side:'l',strat:'Volume spike · Breakout · Daily',why:'Volume 2.3× · 24h',trig:'Daily close above $4,086.0',entry:4130,stop:4020,target:4350,e:'≤ $4,130.0',s:'$4,020.0',t:'$4,350.0',size:'0.45 GOLD · $1,859'}
+    'hit-btc':{name:'BTC-USD',side:'s',read:'New shorts are building.',why:'Price −4.2% · OI +6.8% · 24h',trig:'4H close below $61,207',entry:58861,stop:62151,target:52281,e:'≥ $58,861',s:'$62,151',t:'$52,281',size:'0.01519 BTC · $894'},
+    'hit-nvda':{name:'NVDA-USD',side:'l',read:'Heavy volume behind the breakout.',why:'Volume 2.6× the usual · 24h',trig:'Daily close above $127.10',entry:129.8,stop:122.4,target:144.6,e:'≤ $129.80',s:'$122.40',t:'$144.60',size:'6.75 NVDA · $876'},
+    'hit-gold':{name:'GOLD-USD',side:'l',read:'Heavy volume behind the breakout.',why:'Volume 2.3× the usual · 24h',trig:'Daily close above $4,086.0',entry:4130,stop:4020,target:4350,e:'≤ $4,130.0',s:'$4,020.0',t:'$4,350.0',size:'0.45 GOLD · $1,859'}
   };
   function $(id){return document.getElementById(id)}
   function row(id,label,val,k){$(id).innerHTML='<i style="--k:'+k+'">'+label+'</i><b>'+val+'</b>'}
@@ -368,7 +368,7 @@ footer span+span{display:flex;gap:24px}
     function y(p){return ((hi+pad-p)/(hi-lo+2*pad)*100)}
     $('p-name').textContent=d.name;
     $('p-side').textContent=short?'SHORT':'LONG'; $('p-side').className='tag '+d.side;
-    $('p-strat').textContent=d.strat; $('p-why').textContent=d.why; $('p-trig').textContent=d.trig;
+    $('p-read').textContent=d.read; $('p-why').textContent=d.why;
     // rows in the order of the price ladder: highest first
     var st=['Stop',d.s,'var(--down)'], en=['Entry',d.e,'var(--entry)'], ta=['Target',d.t,'var(--up)'], o=short?[st,en,ta]:[ta,en,st];
     ['row-a','row-b','row-c'].forEach(function(r,i){row(r,o[i][0],o[i][1],o[i][2])});
