@@ -220,20 +220,22 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     #: THE FIRST SCREEN VINCENT CHOSE (2026-11-25: « ok applique cette version sur la page »): the promise in the title,
     #: the review and the confirmation the trader's; the title said alike in the tab, the description and the share card
     assert "<h1><span>Your setups,</span> <span>ready to trade.</span></h1>" in home and "Every market." not in home
-    assert "fills the ticket in one click. You review and confirm every trade." in home
+    assert "messages you on Telegram when a setup triggers. See why, then fill the ticket in one click. You review and confirm every trade." in home
     assert home.count("Your setups, ready to trade") == 2                     # <title>, og:title
     assert 'href="https://app.openinterests.trade/watchlist/library/">Find a strategy to follow</a>' in home
     #: the wall's names as Markets writes them; the wallets said as verified
     assert "/asset/" not in home
     #: THE PRODUCT AND MARKETING REVIEWS OF 2026-11-25 (two fresh-context agents, for Vincent: « maximiser la note »):
     #: the desk shows the app's gesture by its name and leads to the ideas of the moment, where it is (a button that does
-    #: nothing reads as a broken page); no alert promised; what trading needs said beside what browsing needs; the
+    #: nothing reads as a broken page); the alert on Telegram (Vincent, 2026-11-25: « en considérant que cette feature existe ») and its risk said; the
     #: closing band the title's promise
     assert '<a class="act s" id="p-act" href="https://app.openinterests.trade/watchlist/">Copy trade</a>' in home
     assert "Try it in the app" not in home
-    assert ">Find a strategy to follow</a>" in home and "<h3>It watches.<br>The setup waits for you.</h3>" in home
+    assert ">Find a strategy to follow</a>" in home and "<h3>It watches.<br>Telegram tells you.</h3>" in home
     assert "No setup, no noise" not in home and "with this page closed" not in home
-    assert "<b>Browse without a wallet.</b> Trading is verified with MetaMask, in Chrome on a computer." in home
+    assert "An alert can arrive late, or not at all." in home and "sends no alert" not in beta
+    #: nothing about browsing without a wallet (Vincent, 2026-11-25: « je ne veux rien qui parle de browse sans wallet »)
+    assert "without a wallet" not in home + beta and "without one" not in home + beta
     assert "<h2>Find your next setup.</h2>" in home and "Open Interests is in beta, with real funds." in beta
     assert " OIL " not in home and "BRENTOIL" in home and "your swing strategies" in home
     assert "Rabby" not in beta and "Phantom" not in beta
