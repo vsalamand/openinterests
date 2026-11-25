@@ -1218,14 +1218,16 @@ class Desk:
     def _at_its_bound(self, coin, d: dict) -> bool:
         """« COPY TRADE »'S LIMIT AT ITS IDEA'S BOUND (`manual.at_its_bound`), THE BOUND AS THE SERVER HOLDS IT (Codex
         adversarial review of #1540: the origin and the bound in the preparation are the page's, a page can forge them):
-        the live idea its origin names, of this market and this side, read from the ideas' book by a renderer
-        (`pages.held_bound`) — the order path never imports the ideas. A preparation claiming no pass reads nothing."""
+        the live idea its origin names, read from the ideas' book by a renderer (`pages.live_idea`: the order path never
+        imports the ideas), judged here on the order path (`manual.idea_bound`: its market, its side, its end now, its
+        levels in the origin). A preparation claiming no pass reads nothing."""
         from openinterests.orders import manual
         if not (d.get("origin") and d.get("kind") == "limit" and d.get("bound")):
             return False
         from . import pages
-        held = pages.held_bound(Path(self.service._momentum), (d.get("origin") or {}).get("idea"), coin,
-                                d.get("direction"))
+        origin = d.get("origin") or {}
+        held = manual.idea_bound(pages.live_idea(Path(self.service._momentum), origin.get("idea")), origin, coin=coin,
+                                 direction=d.get("direction"), now_ms=int(self.clock() * 1000))
         return manual.at_its_bound(d, held)
 
     def _draft_quote(self, coin, rec, d) -> "tuple[dict | None, str]":

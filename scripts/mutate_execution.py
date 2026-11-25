@@ -7330,7 +7330,7 @@ def this_trade"""},
         d["bound"] = d.get("entry")"""},
     #: « COPY TRADE »'S PASS DECIDED BY THE SERVER (Codex adversarial review of #1540: the bound was the page's). « an
     #: Entry typed while « Copy trade » is in flight takes its bound's pass » IS NOT LISTED ANY MORE, AND WHY: the Entry is
-    #: now compared with the idea's bound as the server holds it (`pages.held_bound`), never with the bound the page sent
+    #: now compared with the idea's bound as the server holds it (`manual.idea_bound`), never with the bound the page sent
     #: beside it — a price typed in flight differs from the server's bound and is refused by the comparison below, whose
     #: mutation the same test kills (`test_a_price_typed_while_copy_trade_is_in_flight_is_merged_and_refused`)
     {"property": "M2-limite", "file": f"{ORD}/manual.py",
@@ -7338,13 +7338,25 @@ def this_trade"""},
      "old": """        return D(str(e)) == D(str(held))""", "new": """        return bool(e)"""},
     {"property": "M2-limite", "file": f"{APP}/web_decide.py",
      "what": "« Copy trade »'s pass judged on the bound the page sent, never the server's idea",
-     "old": """        held = pages.held_bound(Path(self.service._momentum), (d.get("origin") or {}).get("idea"), coin,
-                                d.get("direction"))""",
+     "old": """        held = manual.idea_bound(pages.live_idea(Path(self.service._momentum), origin.get("idea")), origin, coin=coin,
+                                 direction=d.get("direction"), now_ms=int(self.clock() * 1000))""",
      "new": """        held = d.get("bound")"""},
-    {"property": "M2-limite", "file": f"{APP}/pages.py",
+    {"property": "M2-limite", "file": f"{ORD}/manual.py",
      "what": "another market's or another side's idea lends its bound to « Copy trade »'s pass",
-     "old": """    if idea is None or idea.get("coin") != coin or idea.get("direction") != direction:""",
-     "new": """    if idea is None:"""},
+     "old": """    if idea.get("id") != origin.get("idea") or idea.get("coin") != coin or idea.get("direction") != direction:""",
+     "new": """    if idea.get("id") != origin.get("idea"):"""},
+    {"property": "M2-limite", "file": f"{ORD}/manual.py",
+     "what": "an idea past its validity end, not yet marked ended, lends its bound to « Copy trade »'s pass",
+     "old": """        if now_ms >= end:
+            return None""",
+     "new": """        if False:
+            return None"""},
+    {"property": "M2-limite", "file": f"{ORD}/manual.py",
+     "what": "an origin whose idea levels the page moved or left out keeps « Copy trade »'s pass: the dead-idea guard skipped",
+     "old": """            return None
+        return str(plan["entry"])""",
+     "new": """            pass
+        return str(plan["entry"])"""},
     {"property": "M2-limite", "file": f"{ORD}/relay.py", "what": "« Modify order » rests a limit on the wrong side of the price",
      "old": """        why = moves.limit_refusal(short=not long, limit=entry, price=f["mark"])""", "new": """        why = None"""},
     {"property": "M2-gestes", "file": TR, "what": "a reduce of any fraction is sent",

@@ -102,12 +102,13 @@ def test_without_a_size_the_ticket_says_it_on_the_price_it_read(tmp_path, sdk_ty
     assert st["why"] == BUY and not st["figures"].get("qty")
 
 
-def _copied(coin="AVAX", direction="long", entry="11", **k) -> dict:
-    """AN IDEA « Copy trade » IS PRESSED ON, as the page holds it."""
-    from tests.test_ideas_use_plan import _idea
-    plan = ({"entry": entry, "stop": "10", "target": "12", "r": "2"} if direction == "long"
-            else {"entry": entry, "stop": "12", "target": "9", "r": "2"})
-    return _idea(direction, coin=coin, id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout", plan=plan, **k)
+def _copied(s, coin="AVAX", direction="long", entry="11", target=None, **k) -> dict:
+    """AN IDEA « Copy trade » IS PRESSED ON: closed at the scene's last hour, living ten hours more."""
+    from tests.test_ideas_use_plan import _idea, _living
+    plan = ({"entry": entry, "stop": "10", "target": target or "12", "r": "2"} if direction == "long"
+            else {"entry": entry, "stop": "12", "target": target or "9", "r": "2"})
+    return _idea(direction, coin=coin, id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout", plan=plan,
+                 **{**_living(s), **k})
 
 
 def _held(s, *items) -> None:
@@ -120,7 +121,7 @@ def test_copy_trade_s_bound_keeps_filling_at_once_a_price_changed_by_hand_does_n
     by design (Trade Ideas mandate §5.3). The Entry changed by hand is the trader's own price: refused on the wrong side."""
     from openinterests.app import idea_card
     s = scene(tmp_path)
-    idea = _copied()
+    idea = _copied(s)
     _held(s, idea)
     s.desk.prepare("AVAX", idea_card.plan_of(idea))
     st = s.desk.asset("AVAX")
@@ -138,37 +139,55 @@ def test_a_price_typed_while_copy_trade_is_in_flight_is_merged_and_refused(tmp_p
     the trader typed. The bound travels apart from the Entry: that price is his own, refused."""
     from openinterests.app import idea_card
     s = scene(tmp_path)
-    idea = _copied()
+    idea = _copied(s)
     _held(s, idea)
     s.desk.prepare("AVAX", dict(idea_card.plan_of(idea), entry="10.9"))
     st = s.desk.asset("AVAX")
     assert st["draft"].get("origin") and st["draft"]["entry"] == "10.9" and st["why"] == BUY
 
 
-#: A BOUND THE PAGE FORGES (Codex adversarial review of #1540): the origin and the bound are the page's — the server's
-#: book of ideas says what the idea's bound is. Each forged pass is refused as any limit on the wrong side.
+def _without_levels(change: dict) -> dict:
+    """« Copy trade »'s change, its origin stripped of the idea's end and levels — which `manual._origin` accepts (an
+    origin from before the rule), and which the dead-idea guard then never reads (`recs.as_plan`)."""
+    o = {k: v for k, v in change["origin"].items() if k not in ("valid_until_ms", "stop", "target", "network")}
+    return dict(change, origin=o)
+
+
+#: A BOUND THE PAGE FORGES (Codex adversarial reviews of #1540): the origin and the bound are the page's — the server's
+#: book of ideas says what the idea's bound is, its market, its side, its end and its levels. Each case: `(the ideas the
+#: server holds, the change the page sends)`; each forged pass is refused as any limit on the wrong side.
 FORGED = {
     #: an idea the server does not hold
-    "absent": lambda: (),
+    "absent": lambda s: ((), _copied(s)),
     #: the idea held, its bound another — on the price's right side, 10.2 under 10.5
-    "another bound": lambda: (_copied(entry="10.2"),),
+    "another bound": lambda s: ((_copied(s, entry="10.2"),), _copied(s)),
     #: the idea held, of another market
-    "another market": lambda: (_copied(coin="BTC"),),
+    "another market": lambda s: ((_copied(s, coin="BTC"),), _copied(s)),
     #: the idea held, ended at its stop
-    "ended": lambda: (_copied(end={"reason": "stop", "at_ms": 1}),),
+    "ended": lambda s: ((_copied(s, end={"reason": "stop", "at_ms": 1}),), _copied(s)),
     #: the idea held, the other side's: a Short whose bound 11 is above the price, as a Short's is
-    "another side": lambda: (_copied(direction="short"),),
+    "another side": lambda s: ((_copied(s, direction="short"),), _copied(s)),
+    #: the idea held, past its validity end before the hourly pass marks it ended (Codex adversarial review of 44b5eb77)
+    "expired": lambda s: ((x := _copied(s, close_ms=s.now_ms() - 10 * 3_600_000, valid_until_ms=s.now_ms() - 1),), x),
+    #: the idea held, its Target moved in the page's origin: the dead-idea guard would judge other levels
+    "levels moved": lambda s: ((_copied(s),), _copied(s, target="13")),
 }
 
 
-@pytest.mark.parametrize("case", sorted(FORGED))
+@pytest.mark.parametrize("case", sorted(FORGED) + ["levels left out"])
 def test_a_bound_the_page_forges_is_refused_as_any_wrong_side_limit(tmp_path, sdk_types, case):
     """The page sends « Copy trade »'s change — its origin naming idea « i », its bound beside an Entry of 11, above the
     ask of 10.5 —, but the idea the server holds says otherwise: refused at the ticket, Approve writes nothing."""
     from openinterests.app import idea_card
     s = scene(tmp_path)
-    _held(s, *FORGED[case]())
-    s.desk.prepare("AVAX", idea_card.plan_of(_copied()))
+    if case == "levels left out":
+        idea = _copied(s)
+        held, change = (idea,), _without_levels(idea_card.plan_of(idea))
+    else:
+        held, page = FORGED[case](s)
+        change = idea_card.plan_of(page)
+    _held(s, *held)
+    s.desk.prepare("AVAX", change)
     st = s.desk.asset("AVAX")
     assert st["draft"].get("origin") and st["draft"].get("bound") == "11"      # the page's pass, as it sent it
     assert st["why"] == BUY and not (st["figures"] or {}).get("quote")
@@ -220,8 +239,8 @@ def _pressed_after_the_price_crossed(tmp_path, monkeypatch, held: bool):
     from openinterests.app import idea_card
     from openinterests.ideas import idea_dead
     monkeypatch.setattr(idea_dead, "why", lambda *a, **k: None)
-    idea = _copied(entry="10.4")
     s = _signed_in(scene(tmp_path), monkeypatch)
+    idea = _copied(s, entry="10.4")
     if held:
         _held(s, idea)
     s, q = _ready(tmp_path, monkeypatch, draft=idea_card.plan_of(idea), s=s)

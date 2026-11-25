@@ -31,7 +31,7 @@ def _living(s) -> dict:
 
 def _held(s, *items) -> None:
     """THE IDEAS AS THE SERVER HOLDS THEM (the hourly pass's book): the starting strategies in service, the book written
-    with `items` — « Copy trade »'s pass at its bound is the server's idea's, never the page's (`pages.held_bound`)."""
+    with `items` — « Copy trade »'s pass at its bound is the server's idea's, never the page's (`manual.idea_bound`)."""
     ideas.install(s.root, now_iso="2026-11-12T12:00:00.000Z")
     ideas.save(s.root, {"ideas": {i["id"]: i for i in items}, "judged": {}}, now_ms=s.now_ms())
 
@@ -145,7 +145,7 @@ def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_the_
     from tests.test_asset_page import scene
     s = scene(tmp_path)
     idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
-                 plan={"entry": "100", "stop": "10", "target": "200", "r": "2"})
+                 plan={"entry": "100", "stop": "10", "target": "200", "r": "2"}, **_living(s))
     _held(s, idea)
     s.desk.prepare("AVAX", idea_card.plan_of(idea))
     st = s.desk.asset("AVAX")
@@ -219,7 +219,7 @@ def test_without_a_risk_set_a_limit_the_book_reaches_says_the_card_s_rr_never_th
     #: AN ACCOUNT WITH NO RISK SET (its capital alone, as Vincent's Testnet account on 2026-11-21)
     profile.profile_path(Path(s.desk.service._momentum)).write_text(json.dumps({"allocated_usd": "500"}))
     idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
-                 plan={"entry": "100", "stop": "10", "target": "200", "r": "2"})
+                 plan={"entry": "100", "stop": "10", "target": "200", "r": "2"}, **_living(s))
     _held(s, idea)
     s.desk.prepare("AVAX", idea_card.plan_of(idea))
     fig = s.desk.asset("AVAX")["figures"]
