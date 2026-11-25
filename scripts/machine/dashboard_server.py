@@ -156,6 +156,8 @@ def by_session(site_file: str) -> "str | None":
 #: Ideas mandate §3.1): the minute's render, whose process reads the orders' register as Markets and the asset do
 #: A STUCK EDITOR NEVER HOLDS A PAGE (lot 4 review): past this, the minute's file
 STRATEGY_PAGE_TIMEOUT_S = 2.5
+#: A PAGE THE DESK DOES NOT ANSWER (its restart, about 20 s on Mainnet on 2026-11-25) IS ASKED AGAIN BY ITSELF THIS OFTEN
+RESTART_RETRY_S = 3
 #: A STRATEGY'S PAGE, ITS BUILDER, ITS COPY'S, BY THE FILE THE SERVER WOULD SEND (`translate_path`, the server's own
 #: resolution) — never by whether that file is there, which would say whether one existed: in « session » mode never
 #: served from the minute's file (plan A6, lot 10) — the library, everybody's, and a former Builder are not
@@ -246,7 +248,24 @@ class Handler(SimpleHTTPRequestHandler):
         got = {k: self.headers.get_all(k) for k in names}
         return {k: ("; " if k == "Cookie" else ", ").join(v) for k, v in got.items() if v}
 
-    def _forward(self, method, fallback=None):
+    def _restarting(self) -> None:
+        """A PAGE ASKED WHILE THE DESK DOES NOT ANSWER (Mainnet, 2026-11-25 14:27:35Z: the approval service restarting,
+        about 20 s, the asset's page `GET /asset/btc/?from=1` got the API's raw JSON as a whole page): a page — never
+        JSON — that asks for itself again in a few seconds, its address and query kept; « 503 » with `Retry-After`,
+        never kept by the browser."""
+        data = (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                f'<meta name="viewport" content="width=device-width,initial-scale=1">'
+                f'<meta http-equiv="refresh" content="{RESTART_RETRY_S}"><title>OpenInterests</title>'
+                f'<link rel="stylesheet" href="/oi.css"></head><body><main aria-busy="true">'
+                f'<p>Reconnecting…</p></main></body></html>').encode()
+        self.send_response(503)
+        for k, v in (("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"),
+                     ("Retry-After", str(RESTART_RETRY_S)), ("Content-Length", str(len(data)))):
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _forward(self, method, fallback=None, page=False):
         n = int(self.headers.get("Content-Length") or 0)
         #: A VIEW'S OR THE BANNER'S READS OF ITS ACCOUNT, AS ITS BROWSER GOT THEM (trading plan, lot L5): a megabyte
         live = self.path.split("?")[0] in ("/api/asset/view", "/api/orders/nostop")
@@ -266,6 +285,8 @@ class Handler(SimpleHTTPRequestHandler):
                 #: THE DESK DOWN, THE MINUTE'S RENDER OF THE PAGE STILL SERVED (Risk, Set my risk)
                 self.path = fallback
                 return super().do_GET()
+            if page:
+                return self._restarting()
             data = json.dumps({"say": "The strategy editor is not running." if port == self.strategies_port
                                else "Decisions here are unavailable now — Telegram still works."}).encode()
             #: NEVER KEPT BY THE BROWSER, as every answer of the desk (plan A3, §7)
@@ -346,7 +367,7 @@ class Handler(SimpleHTTPRequestHandler):
         if status == 403 and own is not None:
             #: ANOTHER ACCOUNT'S OWN PAGE (Testnet switch, lot P2), the desk judging its session again
             self.path = own
-            self._forward("GET")
+            self._forward("GET", page=True)
             return True
         #: NOTIFICATIONS BY SESSION (Testnet switch, lot B): without a trader, the operator's rendered now by the strategy
         #: editor, its page alone relayed — the editor refusing (with a trader, another account), down or failing, the
@@ -478,7 +499,7 @@ class Handler(SimpleHTTPRequestHandler):
         m = _ASSET.match(self.path)
         if m:
             self.path = f"/api/page/asset?slug={m.group(1)}" + (f"&{m.group(2)}" if m.group(2) else "")
-            return self._forward("GET")
+            return self._forward("GET", page=True)      # a page: never the API's JSON while the desk restarts
         m = _NOW.match(self.path)
         #: ITS LETTERS' CASE ASIDE (Codex adversarial review of 6610e835: a case-insensitive file system serves
         #: `/PORTFOLIO/SETTINGS/` the minute's file)
@@ -489,7 +510,7 @@ class Handler(SimpleHTTPRequestHandler):
             #: THE MINUTE'S FILE, WHEN THE DESK IS DOWN, ONLY IN « SINGLE » MODE: in « session » mode no one judges whose
             static = None if _session_mode() else f"/{folder}/"
             self.path = f"/api/page/risk?which={_WHICH[folder]}" + (f"&{query}" if query else "")
-            return self._forward("GET", fallback=static)
+            return self._forward("GET", fallback=static, page=True)
         #: THE WATCHLIST'S OR MARKETS' FORMER ADDRESS, BEFORE ANY LOOKUP (its strategy's page, the minute's file, the
         #: account)
         if self._moved_section():
