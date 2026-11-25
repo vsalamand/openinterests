@@ -22,6 +22,7 @@ import re
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from html import escape
+from urllib.parse import quote as _url_quote
 from zoneinfo import ZoneInfo
 
 from openinterests.market import chart
@@ -1693,6 +1694,14 @@ VISITOR_BODY = ('try{if(localStorage.getItem("oi.visitor")==="1")'
                 'document.documentElement.classList.add("oi-visitor");}catch(e){}')
 #: ALLOWED BY ITS HASH WHERE THE POLICY IS STRICT (`policy._static`; Codex review of 20d1edaf: the asset's page refused it)
 VISITOR_JS = f"<script>{VISITOR_BODY}</script>"
+#: THE BRAND'S MARK ON THE APP'S TAB (Vincent, 2026-11-25: the app's tab showed the browser's globe — « tu n'as pas
+#: appliqué les assets de partout ? »): the landing's own icon (`web/landing/assets/favicon.svg`, pinned equal by
+#: `tests/test_app_icon.py`), inline — no file to serve, allowed by every page's policy (`img-src … data:`)
+ICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" '
+            'fill="#0A0A0B"/><g transform="translate(4 4)" fill="none" stroke="#4ADE80" stroke-width="2.8" '
+            'stroke-linecap="round"><path d="M18.55 7.41A8 8 0 1 0 18.55 16.59"/><path d="M12 12H22"/></g></svg>')
+ICON_LINK = ('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,'
+             + _url_quote(ICON_SVG, safe=" =:/,.") + '">')
 
 
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True,
@@ -1717,7 +1726,7 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
     return (f'<!doctype html><html lang="en"{" data-oi-part=" + chr(34) + "wait" + chr(34) if common else ""}>'
             f'<head><meta charset="utf-8">{VISITOR_JS}'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-            f'<base href="/"><title>{h(title)} · Open Interests</title><link rel="stylesheet" href="{FONTS}">'
+            f'<base href="/"><title>{h(title)} · Open Interests</title>{ICON_LINK}<link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
             f'<div class="top">{named}<nav class="desk">{desk}</nav><span class="grow"></span>'
             f'{search_field()}{CHIP_SLOT if common else account_chip(network)}</div>'
