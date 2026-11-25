@@ -3299,8 +3299,8 @@ class Desk:
                  "sale": fx["sale"], "leverage": fx["leverage"], "cross": fx["cross"],
                  "initial_stop": None if fx["initial_stop"] is None else str(fx["initial_stop"])}
         return {"rows": [list(r) for r in rows], "held": {k: None if v is None else str(v) for k, v in held.items()},
-                "lines": market.held_lines(pos, orders, fiche), "partial": fiche.get("partial") or None,
-                "block": block}
+                "lines": market.held_lines(pos, orders, fiche, liq=(hl or {}).get("liq")),
+                "partial": fiche.get("partial") or None, "block": block}
 
     def _position_view(self, f, proposition) -> dict:
         """The position's card, rendered by the renderer of the page it replaces in place once both protections

@@ -943,9 +943,14 @@ def entry_role(f) -> dict:
     return {"role": "bound", "name": "Min sell" if ui.is_short(f) else "Max buy"}
 
 
-def held_lines(pos, orders, f) -> list:
+#: THE LIQUIDATION'S LINE, the app's amber (`ui.CSS` `--oi-amber`): apart from the stop's red, the Target's green and the
+#: entry's blue
+LIQ_COLOUR = "#F0A93B"
+
+
+def held_lines(pos, orders, f, liq=None) -> list:
     """The lines of a position held, from what rests on Testnet: the filled entry,
-    the stop now resting, the Target sale."""
+    the stop now resting, the Target sale — and its liquidation, `liq`, as Hyperliquid states it."""
     stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
     sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
     #: THE FILL, NAMED IN THE CHART beside its mark (the four journeys' review, 2026-10-29)
@@ -960,6 +965,12 @@ def held_lines(pos, orders, f) -> list:
         out.append({"price": float(stops[-1]["trigger"]), "title": "Stop", "color": "#FB7185"})
     if sale:
         out.append({"price": float(f["target"]["price"]), "title": "Target", "color": "#4ADE80"})
+    #: ITS LIQUIDATION ON THE CHART (Vincent, 2026-11-25 15:46, an open BTC short on Mainnet: « le niveau de liquidation
+    #: n'est pas affiché sur le chart ? »): Hyperliquid's `liquidationPx` as the position is read — a reduce or a leverage
+    #: change moves it at the next read —, dashed as the planned prices, named; none when Hyperliquid states none. Not an
+    #: order: never dragged (only the ticket's Entry, Stop and Target are)
+    if liq is not None:
+        out.append({"price": float(liq), "title": "Liquidation", "color": LIQ_COLOUR, "name": "Liquidation"})
     return out
 
 

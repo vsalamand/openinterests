@@ -699,5 +699,16 @@
   "from": "the app's tab icon (Mainnet, 2026-11-25): the landing's favicon inline on every app page, 34 references differing by that <link> only",
   "head": "ab8bf1a94ef34f9e1cf31dabc49759e0070d0d14",
   "status": "validated by Vincent, 2026-11-25"
+ },
+ "liquidation-line-2026-11-25": {
+  "at": "2026-11-25",
+  "by": "Vincent",
+  "words": "« Je valide »",
+  "pages": [
+   "asset-position.part.json"
+  ],
+  "from": "#1533 9074fd03: the Liquidation line on the asset page's chart while a position is held (amber dashed line, its price on the axis); validation page https://claude.ai/artifact/4FejGUiYAPN5ckdYCTyzD7",
+  "head": "9074fd03",
+  "status": "validated by Vincent, 2026-11-25"
  }
 }
