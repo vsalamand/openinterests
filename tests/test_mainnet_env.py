@@ -271,6 +271,8 @@ if verb == "show":
     prop, u = args[args.index("-p") + 1], names[-1]
     if prop == "User":
         print(os.environ["OI_MAINNET_USER"] if "openinterests-mainnet" in u else "")
+    elif prop == "MainPID":
+        print(os.environ.get("FAKE_PID", "0") if state(u) == "active" else "0")
     elif prop == "Environment":
         p = os.path.join(units, u)
         lines = open(p).read().splitlines() if os.path.exists(p) else []
@@ -438,6 +440,9 @@ def box(tmp_path):
         (units / u).write_bytes((DEPLOY / u).read_bytes())
     (state / "openinterests-admin.service").write_text("inactive")
     (tmp_path / "meminfo").write_text("MemTotal: 984678 kB\nMemAvailable: 409600 kB\n")
+    #: EACH RUNNING PROCESS'S ENVIRONMENT, AS /proc/<pid>/environ HOLDS IT (systemd's EnvironmentFile= included)
+    (tmp_path / "proc" / "4242").mkdir(parents=True)
+    (tmp_path / "proc" / "4242" / "environ").write_bytes(b"HOME=/var/lib/x\0OI_NETWORK=mainnet\0")
     me = pwd.getpwuid(os.getuid()).pw_name
     env = {**os.environ, "OI_HOME": str(home), "OI_MAINNET_SRV": str(tmp_path / "srv"),
            "OI_MAINNET_DATA": str(tmp_path / "data"), "OI_MAINNET_ETC": str(metc), "OI_ETC": str(tetc),
@@ -447,7 +452,7 @@ def box(tmp_path):
            "GIT": str(bins / "git"), "PYTHON3": str(bins / "python3"), "USERADD": str(bins / "useradd"),
            "CHOWN": str(bins / "chown"), "OI_MEMINFO": str(tmp_path / "meminfo"), "OI_MAINNET_USER": me,
            "OI_MAINNET_SETTLE_S": "0", "FAKE_STATE": str(state), "FAKE_LOG": str(tmp_path / "calls.log"),
-           "FAKE_TREE": str(tree), "FAKE_DNS4": HERE_IP}
+           "FAKE_TREE": str(tree), "FAKE_DNS4": HERE_IP, "OI_PROC": str(tmp_path / "proc"), "FAKE_PID": "4242"}
 
     class Box:
         path, log = tmp_path, tmp_path / "calls.log"
@@ -540,6 +545,9 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
         (box.path / "metc" / "paper.env").stat().st_mode) == 0o600
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA)
     assert not (box.path / "metc" / "trading.env").exists()
+    #: THE SETTINGS FOLDER TRAVERSABLE BY THE SERVICE, NOT LISTABLE (Mainnet's opening, 2026-11-25: at 0700 its user
+    #: could not even stat go.json — a PermissionError the relay does not read as « not open »)
+    assert stat.S_IMODE((box.path / "metc").stat().st_mode) == 0o711
     for out in (done.stdout, done.stderr, box.log.read_text()):
         assert MAINNET_TOKEN not in out and TESTNET_TOKEN not in out and PASSWORD not in out
     assert "(no trading)" in done.stdout and f"www 301 {HOME}/x" in done.stdout
@@ -554,14 +562,28 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
     assert again.returncode == 1 and "already applied" in again.stderr
 
 
-@pytest.mark.parametrize("trading", ["signer started", "switch put"])
+@pytest.mark.parametrize("trading", ["signer started", "switch put", "switch in a running process"])
 def test_check_fails_once_trading_is_on(box, trading):
     assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
     if trading == "signer started":
         (box.path / "state" / "openinterests-mainnet-signer.service").write_text("active")
-    else:
+    elif trading == "switch put":
         (box.path / "metc" / "trading.env").write_text("")
-    assert box.run("check").returncode == 1
+    else:
+        #: READ WHERE IT RUNS (Mainnet's opening, 2026-11-25: `systemctl show -p Environment` lists no EnvironmentFile=,
+        #: so the check said « no OI_TRADING » over four processes holding OI_TRADING=mainnet)
+        (box.path / "proc" / "4242" / "environ").write_bytes(b"OI_NETWORK=mainnet\0OI_TRADING=mainnet\0")
+    done = box.run("check")
+    assert done.returncode == 1
+    if trading == "switch in a running process":
+        assert "OI_TRADING in its running environment" in done.stdout
+
+
+def test_check_fails_when_a_running_process_s_environment_is_unread(box):
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    (box.path / "proc" / "4242" / "environ").unlink()
+    done = box.run("check")
+    assert done.returncode == 1 and "running environment unread" in done.stdout
 
 
 def test_rollback_removes_every_unit_and_site_and_keeps_mainnet_s_data(box):

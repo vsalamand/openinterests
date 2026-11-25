@@ -248,5 +248,8 @@ def test_the_web_chart_shows_the_important_levels_above_the_target(tmp_path):
 
 def test_the_web_chart_completes_its_kept_candles_with_hyperliquid_s_latest():
     """The price line is the price now: the browser reads the 4h candles since the
-    last kept one (not on a closed trade's chart, framed on its period)."""
-    assert 'interval: "4h", startTime: last' in chart.SWITCH_JS and "if (p.to) return;" in chart.SWITCH_JS
+    last kept one — and all the history before them within the chart's share of the
+    minute (2026-11-25) — not on a closed trade's chart, framed on its period."""
+    js = chart.SWITCH_JS
+    assert 'interval: "4h", startTime: from' in js and "if (p.to) return;" in js
+    assert "from = wide ? oiCandleStart(now, 14400, OI_CANDLES_ALL) : last" in js

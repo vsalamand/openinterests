@@ -242,6 +242,118 @@ def test_a_library_of_the_venv_changed_is_refused(release):
         G.installed(release, owner=ME, trusted_above=release.parents[1])
 
 
+@pytest.mark.parametrize("size", [0, 1, (1 << 20) - 1, 1 << 20, (1 << 20) + 1, 3 * (1 << 20) + 5])   # around CHUNK
+def test_a_file_read_by_parts_has_git_s_blob_id(tmp_path, size):
+    """`blob_of` reads by parts what `blob` hashes whole: the same id, git's (`git hash-object`)."""
+    data = os.urandom(size)
+    (tmp_path / "f").write_bytes(data)
+    assert G.blob_of(tmp_path / "f") == G.blob(data)
+    if size == 1:
+        import subprocess
+        got = subprocess.run(["git", "hash-object", str(tmp_path / "f")], capture_output=True, text=True)
+        assert got.returncode != 0 or got.stdout.strip() == G.blob(data)
+
+
+def test_the_release_s_proof_holds_one_part_of_a_file_in_memory_whatever_its_size(release):
+    """MAINNET, 2026-11-25 14:27:35Z: the approval service and the signer took about 20 s to listen after a restart, each
+    at its unit's MemoryMax (150 and 60 MiB) and swapping — the proof read each file whole and hashed a copy of it: the
+    venv's browser driver, about 120 MB, 240 MB at once; 370 MiB at its peak on a copy of a release. Now by parts: a
+    release holding a 48 MiB library is proven with a few MiB more at most — every file still its commit's."""
+    import tracemalloc
+    site = release / ".venv" / "lib" / "python3.12" / "site-packages"
+    big = site / "driver.bin"
+    _unlocked(site, release, release / G.MANIFEST)
+    big.write_bytes(os.urandom(48 << 20))
+    (release / G.MANIFEST).write_text(json.dumps(G.manifest_of(release, COMMIT)))
+    _locked(big, site, release, release / G.MANIFEST)
+    tracemalloc.start()
+    try:
+        assert G.installed(release, owner=ME, trusted_above=release.parents[1]) == COMMIT
+        _now, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 4 << 20, f"{peak / (1 << 20):.1f} MiB at its peak"
+    #: ITS LAST BYTE CHANGED: refused, as before
+    _unlocked(big)
+    with open(big, "r+b") as f:
+        f.seek(-1, 2)
+        last = f.read(1)
+        f.seek(-1, 2)
+        f.write(bytes([last[0] ^ 1]))
+    _locked(big)
+    with pytest.raises(G.NotAuthorized, match="driver.bin changed"):
+        G.installed(release, owner=ME, trusted_above=release.parents[1])
+
+
+@pytest.mark.parametrize("want", [None, "", "x" * 40, 1])
+def test_a_manifest_naming_no_blob_id_for_a_file_is_refused(release, want):
+    """A file with no id read (`blob_of` None) never matches a manifest's: the manifest names a blob id for each."""
+    m = json.loads((release / G.MANIFEST).read_text())
+    m["files"]["src/openinterests/relay.py"] = want
+    _unlocked(release, release / G.MANIFEST)
+    (release / G.MANIFEST).write_text(json.dumps(m))
+    _locked(release / G.MANIFEST, release)
+    with pytest.raises(G.NotAuthorized, match="no blob id"):
+        G.installed(release, owner=ME, trusted_above=release.parents[1])
+
+
+@pytest.mark.parametrize("how", ["a part already hashed rewritten, its length kept", "the path given another file"])
+def test_a_file_changed_while_read_gets_no_blob_id(tmp_path, monkeypatch, how):
+    """Codex adversarial review of de0415d8: read by parts, a part already hashed could be rewritten — its length kept —
+    and the file still get its former id. Now the same file, length and times before and after, and the path still
+    naming it — else no id."""
+    import builtins
+    path = tmp_path / "lib.so"
+    path.write_bytes(os.urandom(3 * (1 << 20)))
+    want = G.blob(path.read_bytes())
+    real_open = builtins.open
+
+    class Reader:
+        def __init__(self, f):
+            self.f, self.n = f, 0
+
+        def __getattr__(self, k):
+            return getattr(self.f, k)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return self.f.__exit__(*a)
+
+        def readinto(self, b):
+            got = self.f.readinto(b)
+            self.n += 1
+            if self.n == 1:                                 # its first part hashed: changed behind it
+                if how.startswith("a part"):
+                    with real_open(path, "r+b") as w:
+                        w.write(b"\0" * 16)
+                else:
+                    (tmp_path / "other").write_bytes(path.read_bytes())
+                    os.replace(tmp_path / "other", path)
+            return got
+    monkeypatch.setattr(G, "open", lambda p, *a, **k: Reader(real_open(p, *a, **k)), raising=False)
+    assert G.blob_of(path) is None
+    monkeypatch.undo()
+    assert G.blob_of(path) == G.blob(path.read_bytes()) and (how.startswith("the path") or G.blob_of(path) != want)
+
+
+def test_a_file_whose_length_moves_while_read_gets_no_blob_id(tmp_path, monkeypatch):
+    """Its bytes not as many as when it was opened (changed while read): no id — never a manifest's, the release
+    refused."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "f").write_bytes(b"SENT = 1\n")
+    real = os.fstat
+
+    def fstat(fd):
+        st = real(fd)
+        return os.stat_result((*st[:6], st.st_size + 1, *st[7:]))
+    monkeypatch.setattr(G.os, "fstat", fstat)
+    assert G.blob_of(tmp_path / "src" / "f") is None
+    with pytest.raises(ValueError, match="changed while"):
+        G.manifest_of(tmp_path, COMMIT)
+
+
 def test_a_folder_above_the_release_the_service_could_write_is_refused(release):
     _unlocked(release.parent)
     with pytest.raises(G.NotAuthorized, match="above the release"):

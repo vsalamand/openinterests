@@ -2500,7 +2500,7 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tri .chartbox{position:relative}
 #oichart.oigrab,#oichart.oigrab *{cursor:ns-resize!important}
 #oiprep.flash{box-shadow:0 0 0 2px var(--oi-up);transition:box-shadow .3s}#oiprep.sh.flash{box-shadow:0 0 0 2px var(--oi-down)}
-#oiprep.sh .bact .decide .go{background:var(--oi-down);border-color:var(--oi-down);color:#2A0710}
+#oiprep.sh .bact .decide .go:not(:disabled){background:var(--oi-down);border-color:var(--oi-down);color:#2A0710}
 #oiprep.sh .bact .decide .go:not(:disabled):hover{background:#FC8C9C}
 @media (prefers-reduced-motion: reduce){#oiprep.flash{transition:none}}
 .lp .lpsk{display:block;height:48px;margin:8px 12px;border-radius:10px}
