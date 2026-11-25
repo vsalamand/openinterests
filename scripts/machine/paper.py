@@ -191,11 +191,13 @@ def momentum_live(fiches, *, now_ms=None) -> "dict | None":
     them — `pages.marks_needed`: a plan active, a recommendation open or its
     trade running, an attempt in flight) and the trades' summary; None without
     Momentum."""
-    if not fiches:
+    #: A ROOT WITHOUT ANY PLAN STILL RENDERS (Mainnet's first install, 2026-11-25): Markets, Search, the style and the
+    #: script are everybody's pages and depend on no plan — `None` only without Momentum's root
+    racine = mb_pages.momentum_root(os.environ)
+    if racine is None:
         return None
     try:
         from openinterests.app import web
-        racine = mb_pages.momentum_root(os.environ)
         done = mb_pages.testnet_done(racine)
         avec = [dict(f, testnet_trade=done.get(f["plan_id"])) for f in fiches]
         #: NOT ONLY A FORMER MOMENTUM PLAN (production copy, 2026-10-15: every one closed, the marks were `{}` and
