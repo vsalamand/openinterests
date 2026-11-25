@@ -834,6 +834,16 @@ def test_mainnet_alone_is_prepared_and_applied_without_testnet_s_gate(box):
     assert box.mainnet_units() == sorted(p.name for p in (box.path / "systemd").iterdir())
 
 
+def test_mainnet_alone_with_a_caddyfile_reading_other_files_of_its_folder_validates(box):
+    """Codex review of a6fa00e1: a file under /etc/caddy/ the stage does not put (a certificate, a snippet) is read in
+    place — a valid configuration is never refused for it."""
+    _mainnet_alone(box, ALONE_CADDYFILE.replace("import /etc/caddy/oi/*.caddy",
+                                                "import /etc/caddy/extra.caddy\nimport /etc/caddy/oi/*.caddy"))
+    (box.path / "caddy" / "extra.caddy").write_text("(oi_extra) {\n}\n")
+    done = box.run("prepare", SHA)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
 def test_mainnet_alone_with_a_caddyfile_that_does_not_load_is_refused(box):
     """The gate's Caddyfile left on a machine without the gate's files: it imports the cookie absent — refused."""
     _mainnet_alone(box, (DEPLOY / "gate" / "Caddyfile").read_text())

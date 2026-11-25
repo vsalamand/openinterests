@@ -216,11 +216,12 @@ check_bot() {
   ok "bot: $f, 600, a token of its own (not read out)"
 }
 
-#: A CADDY FILE STAGED: under /etc/caddy/ the stage's, ITS LOGS IN THE STAGE TOO — a validation run as root opens every
-#: log a site names, creating it root's, and Caddy's user then cannot open it at its reload (the new host, 2026-11-25:
-#: /var/log/caddy/openinterests.log root:root 0600 after a validation, `systemctl reload caddy` failed)
+#: A CADDY FILE STAGED: the sites (/etc/caddy/oi/) and the gate's two files the stage's — what it puts there —, any other
+#: file under /etc/caddy/ read in place (a certificate, a snippet: Codex review of a6fa00e1), ITS LOGS IN THE STAGE — a
+#: validation run as root opens every log a site names, creating it root's, and Caddy's user then cannot open it at its
+#: reload (the new host, 2026-11-25: /var/log/caddy/openinterests.log root:root 0600, `systemctl reload caddy` failed)
 staged() {  # staged <file> <stage>
-  sed "s#/etc/caddy/#$2/#g; s#/var/log/caddy/#$2/#g" "$1"
+  sed "s#/etc/caddy/oi/#$2/oi/#g; s#/etc/caddy/oi-gate\.#$2/oi-gate.#g; s#/var/log/caddy/#$2/#g" "$1"
 }
 
 #: THE MACHINE'S OWN CONFIGURATION WITH MAINNET'S SITE, STAGED: its Caddyfile, its sites but a mainnet.caddy already
