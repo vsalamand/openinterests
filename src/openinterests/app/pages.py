@@ -1141,6 +1141,23 @@ def end_known(root, idea: dict) -> dict:
     return dict(idea, end={"reason": "strategy_off", "at_ms": at})
 
 
+def live_idea(root, ident) -> "dict | None":
+    """THE IDEA `ident` AS THE SERVER HOLDS IT, WHILE IT LIVES (« Copy trade »'s pass, `manual.idea_bound`; Codex
+    adversarial review of #1540: the origin a preparation carries is the page's): as the pages list it (`trade_ideas`: an
+    active strategy's, not ended, judged in time); None otherwise, and unread. Read here, a renderer: the order path never
+    imports the ideas (`tests/test_ideas_judge.py`) — what the record allows is decided in `manual`, on the order path.
+    An idea a trade took is still returned: the trade prepared from it may already have taken it (its relay's journal)."""
+    from openinterests.ideas import trade_ideas as ideas
+    if not isinstance(ident, str) or not ident:
+        return None
+    try:
+        book = ideas.load(root)
+        live = ideas.live(book, strategies={x["id"] for x in ideas.summaries(root)})
+    except Exception:                                   # noqa: BLE001 — unread: no pass, never a guessed bound
+        return None
+    return next((i for i in live if i["id"] == ident), None)
+
+
 def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     """`markets-states.json`: what Markets says of each market and the page its row opens — read by the desk's asset
     page (manual trade process, lot 2); written whole, never half."""

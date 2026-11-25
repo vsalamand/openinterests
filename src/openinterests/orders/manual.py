@@ -410,17 +410,44 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     return d
 
 
-def at_its_bound(d: dict) -> bool:
+def at_its_bound(d: dict, held) -> bool:
     """A LIMIT AT ITS IDEA'S BOUND (« Copy trade », Trade Ideas mandate §5.3): the preparation's Entry the bound its idea's
     plan set, unchanged since — at or past the price it fills at once by design, never beyond the bound. Any other limit
-    at or past the price is refused (`moves.limit_refusal`)."""
-    b, e = d.get("bound"), d.get("entry")
-    if not (d.get("origin") and d.get("kind") == "limit" and b and e):
+    at or past the price is refused (`moves.limit_refusal`). `held`: THE BOUND AS THE SERVER HOLDS IT (Codex adversarial
+    review of #1540: the origin and the bound are the page's, a page can forge them) — the live idea the origin names,
+    of this market and this side, live now (`idea_bound`), or None: no pass. The preparation's own bound only marks an Entry
+    « Copy trade » set (an Entry typed since clears it); the Entry is compared with the server's."""
+    e = d.get("entry")
+    if not (held and d.get("origin") and d.get("kind") == "limit" and d.get("bound") and e):
         return False
     try:
-        return D(str(b)) == D(str(e))
+        return D(str(e)) == D(str(held))
     except InvalidOperation:
         return False
+
+
+def idea_bound(idea, origin, *, coin: str, direction, now_ms: int) -> "str | None":
+    """THE BOUND « COPY TRADE »'S PASS MAY USE (Trade Ideas mandate §5.3; Codex adversarial review of #1540: the origin
+    and the bound in a preparation are the page's): the plan's entry of `idea`, the live record the server holds
+    (`pages.live_idea`) — only when it is the idea the origin names, of this market and this side, not past its validity
+    end now (the hourly pass marks an end late), and when the origin carries the idea's own end, close, Stop, Target and
+    network: what judges the idea dead before the send (`recs.as_plan`, `idea_dead`) is then the server's, never omitted
+    or moved by the page. None otherwise: no pass."""
+    if not isinstance(idea, dict) or not isinstance(origin, dict):
+        return None
+    if idea.get("id") != origin.get("idea") or idea.get("coin") != coin or idea.get("direction") != direction:
+        return None
+    try:
+        end, plan = int(idea["valid_until_ms"]), idea["plan"]
+        if now_ms >= end:
+            return None
+        if origin.get("valid_until_ms") != end or origin.get("close_ms") != int(idea["close_ms"]) \
+                or origin.get("network") != "mainnet" or D(str(origin.get("stop"))) != D(str(plan["stop"])) \
+                or D(str(origin.get("target"))) != D(str(plan["target"])):
+            return None
+        return str(plan["entry"])
+    except (KeyError, TypeError, ValueError, InvalidOperation):
+        return None
 
 
 #: THE UNITS AN ASSISTED PRICE IS COMPUTED ON (A7), their period

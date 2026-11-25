@@ -60,14 +60,14 @@ def test_the_rendered_units_name_no_testnet_path_network_or_unit():
         for testnet in U.TESTNET_PATHS:
             assert not re.search(rf"{re.escape(testnet)}(?![\w-])", code), (name, testnet)
         assert "OI_NETWORK=testnet" not in code and "OI_TRADING" not in code, name
-        assert not re.search(r"openinterests-(?!mainnet|alert@)[a-z]", code.replace("/srv/openinterests-mainnet", "")
+        assert not re.search(r"openinterests-(?!mainnet)[a-z]", code.replace("/srv/openinterests-mainnet", "")
                              .replace("/var/lib/openinterests-mainnet", "").replace("/etc/openinterests-mainnet", "")), name
 
 
 def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_of_reach():
     for name, text in _rendered().items():
-        if not name.endswith(".service"):
-            continue
+        if not name.endswith(".service") or name == "openinterests-mainnet-alert@.service":
+            continue                                    # the alert: root's, in its own sandbox (test below)
         service = text.split("[Service]\n", 1)[1]
         for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
                      "ReadWritePaths=/var/lib/openinterests-mainnet",
@@ -75,7 +75,8 @@ def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_
                      "-/run/openinterests-momentum"):
             assert line in service.splitlines(), (name, line)
         testnet = (DEPLOY / name.replace("openinterests-mainnet-", "openinterests-")).read_text()
-        assert ("OI_NETWORK=" in text) == ("OI_NETWORK=" in testnet)
+        #: MAINNET'S ALERT SAYS ITS NETWORK, TESTNET'S READS IT FROM ITS TRADER'S UNIT (`momentum_unit_alert`)
+        assert ("OI_NETWORK=" in text) == ("OI_NETWORK=" in testnet or name == "openinterests-mainnet-alert@.service")
         assert re.findall(r"^Environment=OI_NETWORK=(\S+)$", text, re.M) in ([], ["mainnet"]), name
 
 
@@ -91,6 +92,33 @@ def test_ports_plus_1000_the_signer_waits_for_trading_and_the_facts_pass_moves_t
     assert "ExecStartPost" not in r["openinterests-mainnet-strategies-scan.service"]
     for u in ("approval", "strategy-editor", "dashboard", "signer"):
         assert "EnvironmentFile=/etc/openinterests-mainnet/mainnet.env" in r[f"openinterests-mainnet-{u}.service"]
+
+
+def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release():
+    """THE NEW HOST (2026-11-25): nine Mainnet services named Testnet's alert template in their OnFailure=, which sends
+    with Testnet's bot and venv — neither on a Mainnet-only machine: a failure alerted nobody. Each names Mainnet's own
+    alert, rendered from Testnet's: Mainnet's bot settings (read by systemd, never printed), the release's Python, its
+    network said so that it sends.
+    RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972): given to `oi-mainnet` with the systemd-journal group,
+    the app's user would read the whole journal, Testnet's included — never a non-root user with that group. Root reads
+    the failed unit's journal; the token lives in a process only root can read; no capability, Testnet's paths and
+    Mainnet's data out of reach, its only writable folder its own state, root's."""
+    r = _rendered()
+    lines = r["openinterests-mainnet-alert@.service"].splitlines()
+    for line in ("EnvironmentFile=/etc/openinterests-mainnet/approval.env",
+                 "ExecStart=/srv/openinterests-mainnet/current/.venv/bin/python "
+                 "/srv/openinterests-mainnet/current/scripts/machine/momentum_unit_alert.py %i",
+                 "Environment=OI_ALERT_STATE=/var/lib/openinterests-mainnet-alerts", "Environment=OI_NETWORK=mainnet",
+                 "ProtectSystem=strict", "NoNewPrivileges=yes", "CapabilityBoundingSet=",
+                 "StateDirectory=openinterests-mainnet-alerts", "StateDirectoryMode=0700",
+                 "InaccessiblePaths=-/var/lib/openinterests -/etc/openinterests -/root/openinterests "
+                 "-/run/openinterests-momentum -/var/lib/openinterests-mainnet"):
+        assert line in lines, line
+    assert not [x for x in lines if x.startswith(("User=", "Group=", "DynamicUser=", "SupplementaryGroups=",
+                                                  "ReadWritePaths="))], lines
+    assert not [x for x in lines if x.startswith("OnFailure=")]               # never an alert about itself
+    failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
+    assert len(failing) == 9 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -350,6 +378,14 @@ if a[0] == "validate":
                 sys.stderr.write("import missing: " + path + "\n")
                 sys.exit(1)
             todo += found
+    #: AS CADDY DOES, RUN AS ROOT: each log a file names is opened — created if absent (the new host, 2026-11-25: a
+    #: validation created /var/log/caddy/openinterests.log root's, and Caddy's reload could not open it)
+    for f in seen:
+        for path in re.findall(r"^\s*output file\s+(/\S+)", open(f).read(), re.M):
+            if path.startswith("/var/log/caddy/") and os.environ.get("OI_CADDY_LOG"):
+                path = os.environ["OI_CADDY_LOG"] + path[len("/var/log/caddy"):]
+            if os.path.isdir(os.path.dirname(path)):
+                open(path, "a").close()
     sys.exit(int(os.environ.get("FAKE_INVALID", "0")))
 '''
 
@@ -440,6 +476,8 @@ def box(tmp_path):
         (units / u).write_bytes((DEPLOY / u).read_bytes())
     (state / "openinterests-admin.service").write_text("inactive")
     (tmp_path / "meminfo").write_text("MemTotal: 984678 kB\nMemAvailable: 409600 kB\n")
+    #: CADDY'S LOG FOLDER, AS ON THE MACHINE: Caddy's (here this user's), its log not written yet
+    (tmp_path / "caddylog").mkdir()
     #: EACH RUNNING PROCESS'S ENVIRONMENT, AS /proc/<pid>/environ HOLDS IT (systemd's EnvironmentFile= included)
     (tmp_path / "proc" / "4242").mkdir(parents=True)
     (tmp_path / "proc" / "4242" / "environ").write_bytes(b"HOME=/var/lib/x\0OI_NETWORK=mainnet\0")
@@ -452,7 +490,8 @@ def box(tmp_path):
            "GIT": str(bins / "git"), "PYTHON3": str(bins / "python3"), "USERADD": str(bins / "useradd"),
            "CHOWN": str(bins / "chown"), "OI_MEMINFO": str(tmp_path / "meminfo"), "OI_MAINNET_USER": me,
            "OI_MAINNET_SETTLE_S": "0", "FAKE_STATE": str(state), "FAKE_LOG": str(tmp_path / "calls.log"),
-           "FAKE_TREE": str(tree), "FAKE_DNS4": HERE_IP, "OI_PROC": str(tmp_path / "proc"), "FAKE_PID": "4242"}
+           "FAKE_TREE": str(tree), "FAKE_DNS4": HERE_IP, "OI_PROC": str(tmp_path / "proc"), "FAKE_PID": "4242",
+           "OI_CADDY_LOG": str(tmp_path / "caddylog"), "OI_CADDY_USER": me}
 
     class Box:
         path, log = tmp_path, tmp_path / "calls.log"
@@ -477,7 +516,7 @@ def test_prepare_builds_the_frozen_release_and_changes_nothing_that_runs(box):
     done = box.run("prepare", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
     rel = box.path / "srv" / "releases" / SHA
-    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 15
+    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 16
     assert f"ok       settings: session, no trader; app {APP}, signer {SIGNER}; network mainnet, no trading" in done.stdout
     assert "ok       trading: off" in done.stdout and "ok       memory: 400 MiB" in done.stdout
     assert box.changes() == [] and box.mainnet_units() == []
@@ -492,6 +531,10 @@ def test_prepare_builds_the_frozen_release_and_changes_nothing_that_runs(box):
     (lambda p: (p / "metc" / "approval.env").chmod(0o644), {}, "not 600"),
     (lambda p: (p / "metc" / "trading.env").write_text(""), {}, "trading:"),
     (lambda p: (p / "etc" / "public.env").unlink(), {}, "gate: not applied"),
+    #: TESTNET HERE (its units installed): Mainnet's site still joins the gate, its refusals kept
+    (lambda p: (p / "caddy" / "oi-gate.users").unlink(), {}, "caddy: no gate to add to"),
+    #: CADDY'S LOG ANOTHER USER'S (a validation run as root created it): Caddy's reload could not open it
+    (lambda p: (p / "caddylog" / "openinterests.log").write_text(""), {"OI_CADDY_USER": "caddy"}, "caddy log:"),
     (None, {"FAKE_DNS4": "104.21.3.4"}, "not this machine"),
     (None, {"OI_MEMINFO": "/dev/null"}, "memory:"),
     (None, {"FAKE_BUSY": "9789"}, "ports: 9789"),
@@ -525,7 +568,7 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
     assert box.run("prepare", SHA).returncode == 0
     done = box.run("apply", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert len(box.mainnet_units()) == 15
+    assert len(box.mainnet_units()) == 16
     calls = box.changes()
     assert [c for c in calls if c.startswith("useradd --system --user-group")]
     for u in ("approval.service", "dashboard.service", "paper.timer", "markets-facts.timer", "strategies-scan.path"):
@@ -615,7 +658,7 @@ def test_rollback_stops_the_jobs_their_triggers_started_before_removing_anything
     (box.path / "state" / "openinterests-mainnet-markets-facts.service").write_text("active")
     stuck = box.run("rollback", FAKE_STUCK="openinterests-mainnet-markets-facts.service")
     assert stuck.returncode == 1 and "markets-facts.service did not stop" in stuck.stderr
-    assert len(box.mainnet_units()) == 15 and (box.path / "srv" / "current").exists()
+    assert len(box.mainnet_units()) == 16 and (box.path / "srv" / "current").exists()
     done = box.run("rollback")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "systemctl stop openinterests-mainnet-markets-facts.service" in box.calls()
@@ -751,3 +794,98 @@ def test_a_folder_in_place_of_the_landing_s_link_is_refused_never_replaced(box):
     (link / "kept").write_text("x")
     done = box.run("landing", SHA2)
     assert done.returncode == 1 and "is not a link" in done.stderr and (link / "kept").exists()
+
+
+# -- Mainnet alone on its machine (the new host, 2026-11-25) --------------------------------------------------------------
+
+#: A MAINNET-ONLY MACHINE'S CADDYFILE: the snippets Mainnet's site imports and its sites, no gate (no password, no cookie)
+ALONE_CADDYFILE = """(oi_common) {
+\tlog {
+\t\toutput file /var/log/caddy/openinterests.log
+\t}
+}
+(oi_signer) {
+\timport oi_common
+}
+import /etc/caddy/oi/*.caddy
+"""
+#: WHAT WAS FAKED ON THE NEW HOST TO PASS THE GATE'S CHECKS
+GATE_FILES = ("etc/public.env", "caddy/oi/testnet.caddy", "caddy/oi-gate.users", "caddy/oi-gate.caddy")
+
+
+def _mainnet_alone(box, caddyfile=ALONE_CADDYFILE):
+    for u in (box.path / "systemd").iterdir():
+        u.unlink()
+    for f in GATE_FILES + ("etc/approval.env",):
+        (box.path / f).unlink()
+    (box.path / "caddy" / "Caddyfile").write_text(caddyfile)
+
+
+def test_mainnet_alone_is_prepared_and_applied_without_testnet_s_gate(box):
+    """No Testnet unit installed: no gate to require — the machine's own Caddyfile validated with mainnet.caddy."""
+    _mainnet_alone(box)
+    done = box.run("prepare", SHA)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "ok       host: Mainnet alone" in done.stdout and "gate:" not in done.stdout
+    assert "ok       caddy: the machine's configuration with mainnet.caddy validates (staged)" in done.stdout
+    applied = box.run("apply", SHA)
+    assert applied.returncode == 0, applied.stdout + applied.stderr
+    assert not [f for f in GATE_FILES if (box.path / f).exists()]           # nothing faked
+    assert box.mainnet_units() == sorted(p.name for p in (box.path / "systemd").iterdir())
+
+
+def test_mainnet_alone_with_a_caddyfile_reading_other_files_of_its_folder_validates(box):
+    """Codex review of a6fa00e1: a file under /etc/caddy/ the stage does not put (a certificate, a snippet) is read in
+    place — a valid configuration is never refused for it."""
+    _mainnet_alone(box, ALONE_CADDYFILE.replace("import /etc/caddy/oi/*.caddy",
+                                                "import /etc/caddy/extra.caddy\nimport /etc/caddy/oi/*.caddy"))
+    (box.path / "caddy" / "extra.caddy").write_text("(oi_extra) {\n}\n")
+    done = box.run("prepare", SHA)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_mainnet_alone_with_a_caddyfile_that_does_not_load_is_refused(box):
+    """The gate's Caddyfile left on a machine without the gate's files: it imports the cookie absent — refused."""
+    _mainnet_alone(box, (DEPLOY / "gate" / "Caddyfile").read_text())
+    done = box.run("prepare", SHA)
+    assert done.returncode == 1 and "REFUSED  caddy: the machine's configuration with mainnet.caddy does not validate" \
+        in done.stdout, done.stdout
+
+
+def test_mainnet_alone_with_a_caddyfile_that_never_loads_its_site_is_refused_nothing_changed(box):
+    """Codex review of a9fe8972: a stock Caddyfile, without `import /etc/caddy/oi/*.caddy`, validates without reading
+    mainnet.caddy — `apply` would start services no host serves, and leave its record behind."""
+    _mainnet_alone(box, ALONE_CADDYFILE.replace("import /etc/caddy/oi/*.caddy\n", ""))
+    assert box.run("prepare", SHA).returncode == 1
+    box.log.unlink()
+    done = box.run("apply", SHA)
+    assert done.returncode == 1 and "does not import /etc/caddy/oi/*.caddy" in done.stdout, done.stdout + done.stderr
+    assert box.changes() == [] and box.mainnet_units() == [] and not (box.path / "backups" / "before.txt").exists()
+
+
+def test_a_host_running_testnet_says_it_and_keeps_the_gate(box):
+    done = box.run("prepare", SHA)
+    assert done.returncode == 0 and "ok       host: Testnet runs here (" in done.stdout
+    assert "ok       gate: applied" in done.stdout
+
+
+def test_no_caddy_validation_opens_the_machine_s_log(box):
+    """The new host, 2026-11-25: `apply`'s validation, run as root, read mainnet.caddy in place and opened its log —
+    /var/log/caddy/openinterests.log created root's, 0600; Caddy's reload, as its user, could not open it. Every log a
+    validated file names goes to a scratch folder: the machine's log is left for Caddy to create."""
+    assert box.run("prepare", SHA).returncode == 0
+    assert box.run("apply", SHA).returncode == 0
+    assert not (box.path / "caddylog" / "openinterests.log").exists()
+    assert "caddy validate" in box.calls()
+
+
+def test_check_fails_when_a_mainnet_unit_alerts_through_another_template(box):
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    assert box.run("check").returncode == 0
+    f = box.path / "systemd" / "openinterests-mainnet-paper.service"
+    f.write_text(f.read_text().replace("openinterests-mainnet-alert@", "openinterests-alert@"))
+    done = box.run("check")
+    assert done.returncode == 1 and "openinterests-mainnet-paper.service alerts through OnFailure=openinterests-alert@" \
+        in done.stdout
+    (box.path / "systemd" / "openinterests-mainnet-alert@.service").unlink()
+    assert "openinterests-mainnet-alert@.service not installed" in box.run("check").stdout
