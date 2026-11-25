@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open Interests — Your setups, ready to trade</title>
-<meta name="description" content="Across crypto, stocks and commodities, as perps on Hyperliquid. Open Interests watches the markets for your swing strategies, shows you why each setup triggered, and fills the ticket in one click. You review and confirm every trade.">
+<meta name="description" content="Open Interests watches Hyperliquid perps for your swing strategies, shows why each setup triggered and fills the ticket in one click. You confirm every trade.">
 <link rel="canonical" href="https://openinterests.trade/">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="Open Interests">
 <meta property="og:url" content="https://openinterests.trade/">
 <meta property="og:title" content="Your setups, ready to trade.">
-<meta property="og:description" content="Across crypto, stocks and commodities, as perps on Hyperliquid. Open Interests watches the markets for your swing strategies, shows you why each setup triggered, and fills the ticket in one click.">
+<meta property="og:description" content="Open Interests watches Hyperliquid perps for your swing strategies, shows why each setup triggered and fills the ticket in one click. You confirm every trade.">
 <meta property="og:image" content="https://openinterests.trade/assets/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -113,12 +113,11 @@ h1 span{display:block;white-space:nowrap}
 .sized{flex-wrap:wrap}
 .sized span{white-space:nowrap}
 .sized b{color:var(--text);font-weight:500}
-.act{margin-top:14px;height:46px;border-radius:10px;display:grid;place-items:center;font-weight:600;font-size:16px;text-decoration:none}
-.act:hover{filter:brightness(1.08)}
+.act{margin-top:14px;height:46px;border-radius:10px;display:grid;place-items:center;font-weight:600;font-size:16px;cursor:default;user-select:none}
 .act.l{background:var(--up);color:var(--on-up)} .act.s{background:var(--down);color:var(--on-down)}
 
 /* asset wall */
-.wall{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-block:44px;overflow:hidden}
+.wall{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-block:44px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent)}
 .wall p{display:flex;align-items:baseline;gap:.5em;margin:0;white-space:nowrap;font-size:clamp(34px,5.4vw,76px);line-height:1.12;letter-spacing:-.035em;font-weight:700;color:#4A4A52}
 .wall p b{font-size:13px;letter-spacing:0;font-weight:500;color:var(--sub);width:118px;flex:none;align-self:center}
 .wall p em{font-style:normal;color:var(--text)}
@@ -199,8 +198,9 @@ footer span+span{display:flex;gap:24px}
   .rows .px,.rows .tk small{display:none}
   .plan{padding:16px 14px}
   .wall{padding-block:28px}
-  .wall p{flex-wrap:wrap;white-space:normal;column-gap:.4em;margin-bottom:10px}
-  .wall p b{width:100%;margin-bottom:2px}
+  .wall{-webkit-mask-image:none;mask-image:none}
+  .wall p{display:block;white-space:normal;margin:0 0 18px}
+  .wall p b{display:block;width:auto;margin:0 0 4px}
   section.band>.wrap{padding-block:60px}
   .beats{margin-top:32px;gap:14px}
   .beat{padding:20px;border-radius:16px}
@@ -237,7 +237,7 @@ footer span+span{display:flex;gap:24px}
       <p class="lede">Open Interests watches the markets for your swing strategies, shows you why each setup triggered, and fills the ticket in one click. You review and confirm every trade.</p>
       <div class="cta">
         <a class="go" href="https://app.openinterests.trade/markets/">Open app</a>
-        <a class="alt" href="https://app.openinterests.trade/watchlist/library/">Browse the strategy Library</a>
+        <a class="alt" href="https://app.openinterests.trade/watchlist/library/">Find a strategy to follow</a>
       </div>
     </div>
 
@@ -270,7 +270,7 @@ footer span+span{display:flex;gap:24px}
             </div>
           </div>
           <div class="sized"><span>Risk <b>$50.00</b></span><span>Size <b id="p-size">0.01519 BTC · $894</b></span></div>
-          <a class="act s" id="p-act" href="https://app.openinterests.trade/watchlist/">Try it in the app</a>
+          <span class="act s" id="p-act">Copy trade</span>
         </div>
       </div>
     </div>
@@ -293,7 +293,7 @@ footer span+span{display:flex;gap:24px}
     <div class="beats">
       <div class="beat">
         <h3>Borrow a strategy, or write your own.</h3>
-        <p>Follow one from the Library, tweak a copy, or build yours from conditions, a trigger and a plan. Point it at every market above a volume floor, or only the ones you pick. Strategies are public in the beta. The starting ones are starting points, not proven winners.</p>
+        <p>Follow one from the Library, tweak a copy, or build your own from conditions, a trigger and a plan. Run it on every market above a volume floor, or only the ones you pick. Strategies are public in the beta; the three starting ones are starting points, not proven winners.</p>
         <div class="mini" aria-hidden="true">
           <div><b>Short build-up · Breakdown</b><span class="btn">Follow</span></div>
           <div><b>Spot bid · Breakout</b><span class="btn">Follow</span></div>
@@ -301,8 +301,8 @@ footer span+span{display:flex;gap:24px}
         </div>
       </div>
       <div class="beat">
-        <h3>It watches. You get the setup.</h3>
-        <p>When a strategy you follow triggers on a market, the idea shows up with its reason and its levels. One click fills your ticket, sized to your risk. No setup, no noise.</p>
+        <h3>It watches. The setup waits for you.</h3>
+        <p>When a strategy you follow triggers, the idea shows up with its reason, its levels and the time left to take it. One click fills your ticket, sized to your risk.</p>
         <div class="mini" aria-hidden="true">
           <div>Why<b>Price −4.2% · OI +6.8%</b></div>
           <div>Entry<b>≥ $58,861</b></div>
@@ -330,7 +330,8 @@ footer span+span{display:flex;gap:24px}
       <ul>
         <li><span><b>No order without you.</b> Each one is reviewed and confirmed by you.</span></li>
         <li><span><b>A key that cannot withdraw.</b> It trades on your account, cannot move funds out, and you revoke it on Hyperliquid whenever you want.</span></li>
-        <li><span><b>Your stop rests on Hyperliquid.</b> It triggers with this page closed, or with our server down.</span></li>
+        <li><span><b>Your stop rests on Hyperliquid.</b> It triggers with the app closed, or with our server down.</span></li>
+        <li><span><b>Browse without a wallet.</b> Trading is verified with MetaMask, in Chrome on a computer.</span></li>
         <li><span><b>No fee from us.</b> You pay Hyperliquid's fees and funding, nothing else.</span></li>
       </ul>
     </div>
@@ -344,7 +345,7 @@ footer span+span{display:flex;gap:24px}
 
 <section class="end">
   <div class="wrap">
-    <h2>See what your markets are doing.</h2>
+    <h2>Find your next setup.</h2>
     <a class="go" href="https://app.openinterests.trade/markets/">Open app</a>
   </div>
 </section>

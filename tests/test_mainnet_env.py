@@ -222,10 +222,17 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "<h1><span>Your setups,</span> <span>ready to trade.</span></h1>" in home and "Every market." not in home
     assert "fills the ticket in one click. You review and confirm every trade." in home
     assert home.count("Your setups, ready to trade") == 2                     # <title>, og:title
-    assert 'href="https://app.openinterests.trade/watchlist/library/">Browse the strategy Library</a>' in home
-    #: THE DESK'S BUTTON LEADS TO THE IDEAS OF THE MOMENT (independent review: a market's page shows no idea when it has
-    #: none at the time); the wall's names as Markets writes them; the wallets said as verified
-    assert 'id="p-act" href="https://app.openinterests.trade/watchlist/"' in home and "/asset/" not in home
+    assert 'href="https://app.openinterests.trade/watchlist/library/">Find a strategy to follow</a>' in home
+    #: the wall's names as Markets writes them; the wallets said as verified
+    assert "/asset/" not in home
+    #: THE PRODUCT AND MARKETING REVIEWS OF 2026-11-25 (two fresh-context agents, for Vincent: « maximiser la note »):
+    #: the desk shows the app's gesture by its name, never a third destination; no alert promised; what trading needs
+    #: said beside what browsing needs; the closing band the title's promise
+    assert '<span class="act s" id="p-act">Copy trade</span>' in home and "Try it in the app" not in home
+    assert ">Find a strategy to follow</a>" in home and "<h3>It watches. The setup waits for you.</h3>" in home
+    assert "No setup, no noise" not in home and "with this page closed" not in home
+    assert "<b>Browse without a wallet.</b> Trading is verified with MetaMask, in Chrome on a computer." in home
+    assert "<h2>Find your next setup.</h2>" in home and "Open Interests is in beta, with real funds." in beta
     assert " OIL " not in home and "BRENTOIL" in home and "your swing strategies" in home
     assert "Rabby" not in beta and "Phantom" not in beta
 
