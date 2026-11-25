@@ -111,6 +111,14 @@ def test_something_that_is_not_an_object_is_not_a_sheet():
 # LE PRIX REPRÉSENTABLE
 # ============================================================================
 
+def test_an_integer_price_of_six_figures_stays_whole():
+    """UN ENTIER PASSE TOUJOURS (règle de Hyperliquid) : au-delà de cinq chiffres significatifs, un prix entier n'est
+    pas arrondi à la dizaine — BTC au-dessus de 100 000. Le cas « 2500.06 » ci-dessous n'a que quatre chiffres
+    entiers : la campagne sur 3034d953 a laissé survivre « un entier cesse d'être admis » (`max(…, 0)` retiré)."""
+    assert I.representable_price(104523.4, side="buy", sz_decimals=5, ecart=Decimal(0)) == 104523
+    assert I.representable_price(104523.4, side="sell", sz_decimals=5, ecart=Decimal(0)) == 104524
+
+
 def test_a_buy_rounds_down_and_stays_inside_the_bound():
     """L'ARRONDI A UN SENS. La borne est marque × 1,005 ; arrondir au plus
     proche la franchirait d'un pas, au moment où la fiche promet une

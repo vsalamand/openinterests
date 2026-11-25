@@ -14,6 +14,7 @@ import pytest
 
 from openinterests.market import candles as cd
 from openinterests.market import daily_cache
+from openinterests.ideas import trade_ideas
 from openinterests.market import markets_facts as mf
 from tests import markets_compose_recorded as rec
 from tests.test_markets_ws_serve import COINS, FOUR, Rest, _perps, _spot
@@ -127,9 +128,31 @@ def test_a_candle_the_cache_keeps_is_answered_as_kept_only_those_it_lacks_compos
 
 # -- the pass's weight --------------------------------------------------------------------------------------------------
 
-def _pass(root, now, read, renew):
-    mf.run(root, COINS, now_ms=now, read=read, daily_read=daily_cache.reader(root, read), spot_rows=_spot,
-           perps_rows=_perps, renew_per_pass=renew)
+class Ticking:
+    """THE PASS'S CLOCK MOVES READ BY READ (the VPS's 00:20 pass of 2026-11-25: its daily step ended at 00:58:49, its
+    valuation ran after 01:00): each read takes `step` ms of the pass's time, so the pass crosses the full hour as it
+    does on the VPS. A frozen clock never crosses it, and it hid the 1h tail read twice at the day's close."""
+
+    def __init__(self, read, now, step):
+        self.read, self.t, self.step = read, now, step
+
+    def __call__(self, *a, **k):
+        self.t += self.step
+        return self.read(*a, **k)
+
+
+def _pass(root, now, read, renew, *, step=None, coins=COINS, valued=None):
+    ticking = Ticking(read, now, step) if step else None
+
+    def seen(coin, r, got, t):
+        if valued is not None:
+            valued.append((coin, r.at_ms, r.closed_at_ms, t))
+        if ticking:
+            ticking.t += step                                                  # a market's valuation takes its time
+    mf.run(root, coins, now_ms=now, read=ticking or read, daily_read=daily_cache.reader(root, ticking or read),
+           spot_rows=_spot, perps_rows=_perps, renew_per_pass=renew, clock=(lambda: ticking.t) if ticking else None,
+           on_valued=seen)
+    return ticking
 
 
 @pytest.mark.parametrize("at", [FOUR, FOUR // DAY * DAY], ids=["4h close", "1D close"])
@@ -146,7 +169,11 @@ def test_the_pass_s_weight_composed_is_its_1h_tails_and_renewals(tmp_path, at):
         root = tmp_path / name
         shutil.copytree(cold, root)
         rest = Rest()
-        _pass(root, at + 20 * M, mf.composing(root, rest) if name == "composed" else rest, mf.RENEW_PER_PASS)
+        #: A READ EVERY 100 S, AS ON THE VPS (about 142 units a minute, 21 a read): the daily step ends before the full
+        #: hour, the valuation runs after it
+        ticking = _pass(root, at + 20 * M, mf.composing(root, rest) if name == "composed" else rest,
+                        mf.RENEW_PER_PASS, step=100_000)
+        assert ticking.t > at + H + 20 * M                                    # the pass crossed the full hour
         weights[name] = rest.weight
     #: THIS FIXTURE'S REST IS THE COMPOSITION ITSELF: composed, the pass writes what it wrote by REST
     assert json.loads((tmp_path / "rest" / mf.FILE).read_text())["markets"] == \
@@ -157,7 +184,60 @@ def test_the_pass_s_weight_composed_is_its_1h_tails_and_renewals(tmp_path, at):
     universe = {name: renewals + (346 - mf.RENEW_PER_PASS) * (w - renewals) // tails for name, w in weights.items()}
     print(f"{'4h' if at == FOUR else '1D'} close: by REST {universe['rest']}, composed {universe['composed']} "
           f"(ceiling 200 × 60 = 12 000)")
-    #: WITH `RENEW_PER_PASS` = 3 (tests/test_markets_pass_room.py): by REST 14 778 at a 4h close, 29 184 at 00:20 (with 7,
-    #: 15 106 and 29 344); composed 7 575 at both (7 987)
+    #: WITH `RENEW_PER_PASS` = 3 (tests/test_markets_pass_room.py), ITS CLOCK CROSSING THE FULL HOUR: by REST 14 778 at
+    #: a 4h close, 29 184 at 00:20; composed 7 575 at both — at 00:20 only since the valuation reads the hours closed at
+    #: the pass's start (before: 7 575 on a frozen clock, 2 × 21 a market on the VPS, 135 of 357 valued). A universe
+    #: none of whose markets the previous pass valued after midnight: the most the 00:20 pass reads (below: fewer)
     assert universe["rest"] == renewals + (346 - mf.RENEW_PER_PASS) * cd.weight(3) * (2 if at == FOUR else 4)
     assert universe["composed"] == renewals + (346 - mf.RENEW_PER_PASS) * cd.weight(3)
+
+
+# -- the day's close: one 1h read per market in its pass ----------------------------------------------------------------
+
+DAY_CLOSE = FOUR // DAY * DAY
+
+
+def test_at_the_day_s_close_a_market_the_previous_pass_valued_after_midnight_costs_nothing(tmp_path):
+    """THE VPS'S MIX (2026-11-25): the 23:20 pass valued 104 of 357 markets after midnight — their Daily composed, their
+    1h series holding the hour closed at 00:00 —; the 00:20 pass reads only the others, once each."""
+    root = tmp_path
+    #: THE 23:20 PASS, ITS CLOCK CROSSING MIDNIGHT: four reads a market (nothing kept), the last third after 00:00
+    _pass(root, DAY_CLOSE - H + 20 * M, Rest(), 0, step=37_500)
+    start = DAY_CLOSE + 20 * M
+    holding = [c for c in COINS if not daily_cache.lacks_day(root, c, now_ms=start)]
+    assert 0 < len(holding) < len(COINS)
+    rest, valued = Rest(), []
+    ticking = _pass(root, start, mf.composing(root, rest), 0, step=100_000, valued=valued)
+    assert ticking.t > DAY_CLOSE + H                                         # the pass crossed the full hour
+    assert rest.weight == (len(COINS) - len(holding)) * cd.weight(3)
+    #: EVERY MARKET VALUED ON THE CANDLES CLOSED AT THE PASS'S START, judged at its own instant (Codex's review of
+    #: 6b0adf0f: the trade ideas' window, `receivable`, and their `judged_at_ms` read `at_ms`): a close judged past its
+    #: window is late, never antedated
+    assert {closed for _c, _a, closed, _t in valued} == {start // H * H}
+    assert all(r_at == t for _c, r_at, _cl, t in valued) and max(t for *_x, t in valued) > DAY_CLOSE + 75 * M
+    late = [r_at for _c, r_at, _cl, _t in valued if r_at > DAY_CLOSE + 75 * M]
+    assert late and not any(trade_ideas.receivable(DAY_CLOSE, r_at) for r_at in late)
+    universe, lacking = 357, 357 - 104
+    print(f"00:20 on the VPS's mix: {lacking} × {cd.weight(3)} = {lacking * cd.weight(3)} and the renewals "
+          f"(3 a pass: about 234 to 400), and the markets that never hold the day (3 a pass, about 100)")
+    #: THE 00:20 PASS OF 2026-11-25 RESTATED: 253 × 21 = 5 313, ≈ 5 650 to 5 800 with the renewals and the three
+    #: markets read at every pass — against 8 232 spent there for 135 of the 357 valued
+    assert lacking * cd.weight(3) == 5_313 and universe - lacking == 104
+
+
+def test_a_market_lacking_the_day_at_every_pass_never_moves_an_ordinary_pass_to_its_start(tmp_path):
+    """ON THE VPS, THREE MARKETS LACK THE DAY AT EVERY PASS (« daily close first: 3 markets read », hourly since
+    2026-11-24 16:20): the daily step reads them, and an ordinary pass's markets are still valued on the candles closed
+    at their own instant — only the day's first pass reads at its start."""
+    root = tmp_path
+    _pass(root, DAY_CLOSE + 20 * M, Rest(), 0)                               # the day's first pass: every day held
+    stale = daily_cache._load(root, COINS[0])
+    daily_cache._save(root, COINS[0], from_day=stale["from_day"], to_day=stale["to_day"] - 1,
+                      full_day=stale["full_day"], rows=stale["rows"][:-1])
+    start = DAY_CLOSE + H + 20 * M
+    assert daily_cache.lacks_day(root, COINS[0], now_ms=start)
+    rest, valued = Rest(), []
+    _pass(root, start, mf.composing(root, rest), 0, step=100_000, valued=valued)
+    assert any(c == COINS[0] for c, *_x in rest.calls)                       # the daily step read it
+    assert len(valued) == len(COINS) and all(closed == t // H * H for _c, _a, closed, t in valued)
+    assert max(t for *_x, t in valued) > start                               # valued at their own instants, later
