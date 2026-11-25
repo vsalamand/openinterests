@@ -52,9 +52,12 @@ def test_an_empty_paper_journal_renders_its_minute_and_the_next(tmp_path, monkey
     with caplog.at_level(logging.INFO):
         assert _paper_run(tmp_path, monkeypatch, t=t) == 0
         site = tmp_path / "paper" / "site"
-        for page in ("index.html", "journal.html", "performance.html", "catalogue.html", "snapshot.json"):
+        #: MOMENTUM'S ROOT THERE, NO PLAN (#1532, Mainnet's first install, 2026-11-25): Markets, the style and the script
+        #: written; the root's index.html a former address (`pages.FORMER`, Markets at /markets/)
+        for page in ("journal.html", "performance.html", "catalogue.html", "snapshot.json", "markets/index.html",
+                     "oi.js", "oi.css"):
             assert (site / page).is_file(), page
-        assert "Nothing open" in (site / "index.html").read_text()
+        assert not (site / "index.html").exists()
         assert _paper_run(tmp_path, monkeypatch, t=t + 60) == 0      # the next minute, on the journal it wrote
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR], caplog.text
 

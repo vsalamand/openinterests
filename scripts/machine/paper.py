@@ -101,19 +101,32 @@ def _timed(part):
 def render_live(snap, paper_dir) -> None:
     """The pilot's render: the five pages of the live snapshot, now — its capture reads sharing one
     decompression per day file (`capture.memo`)."""
-    from contextlib import nullcontext
-    from openinterests.account import files as account_files
     from openinterests.market import capture
     TIMES.clear()
     #: THE RENDER NAMES THE TRADER'S ACCOUNT, ITS FILES WITH IT (plan A2, lot L2) — every verb that renders, `run` and
     #: `site` alike; none on a bare layout holding data
     momentum = mb_pages.momentum_root(os.environ)
-    with capture.memo(), account_files.acting(momentum) if momentum else nullcontext():
+    with capture.memo(), render_account(momentum):
         _render_live(snap, paper_dir)
     with _timed("spot"):
         refresh_spot()
     #: SAID IN THE UNIT'S JOURNAL (2026-11-04: logged at INFO, the run's logging kept it silent)
     print("render cpu: " + " · ".join(f"{k} {v:.1f}s" for k, v in TIMES.items()), flush=True)
+
+
+def render_account(momentum):
+    """THE ACCOUNT THE MINUTE'S RENDER NAMES (plan A2, lot L2): the trader's (`acting`) — NOBODY'S when none is
+    configured (a fresh root with no trader: Mainnet's first install, 2026-11-25, the render aborted on the first personal
+    file it asked): the common pages' pass (`account_files.common`), no personal file asked, each account's part served
+    at its request. Without Momentum's root, none."""
+    from contextlib import nullcontext
+    from openinterests.account import files as account_files
+    if not momentum:
+        return nullcontext()
+    if account_files.configured(momentum):
+        return account_files.acting(momentum)
+    account_files.refuse_bare_layout(momentum)
+    return account_files.common()
 
 
 def refresh_spot() -> None:
@@ -172,7 +185,10 @@ def _render_live(snap, paper_dir) -> None:
             from openinterests.app import strategy_pages
             from openinterests.account import profile as mb_profile
             #: THE ACCOUNT CHIP AND ITS RISK DOT (Portfolio mandate rev. 3 §1.1, §1.2), as the minute's other pages
-            with mb_ui.account(mb_pages.trader_account(live["root"]), lambda: mb_profile.risk_steps(live["root"])), \
+            from openinterests.account import files as account_files
+            #: none in nobody's render (a fresh root, no trader: Mainnet's first install, 2026-11-25)
+            with mb_ui.account(mb_pages.trader_account(live["root"]),
+                               lambda: None if account_files.nobody() else mb_profile.risk_steps(live["root"])), \
                     _timed("strategies"):
                 fichiers.update(strategy_pages.render(live["root"], fiches=live["fiches"],
                                                       now_ms=int(maintenant * 1000)))
@@ -191,11 +207,13 @@ def momentum_live(fiches, *, now_ms=None) -> "dict | None":
     them — `pages.marks_needed`: a plan active, a recommendation open or its
     trade running, an attempt in flight) and the trades' summary; None without
     Momentum."""
-    if not fiches:
+    #: A ROOT WITHOUT ANY PLAN STILL RENDERS (Mainnet's first install, 2026-11-25): Markets, Search, the style and the
+    #: script are everybody's pages and depend on no plan — `None` only without Momentum's root
+    racine = mb_pages.momentum_root(os.environ)
+    if racine is None:
         return None
     try:
         from openinterests.app import web
-        racine = mb_pages.momentum_root(os.environ)
         done = mb_pages.testnet_done(racine)
         avec = [dict(f, testnet_trade=done.get(f["plan_id"])) for f in fiches]
         #: NOT ONLY A FORMER MOMENTUM PLAN (production copy, 2026-10-15: every one closed, the marks were `{}` and
@@ -314,9 +332,7 @@ def main(argv=None, *, environ=None, transport=None, market=None, render=None) -
         cote = None if args.verbe == "run" else (1 if args.side == "long" else -1)
         #: THE MINUTE'S RENDER NAMES THE TRADER'S ACCOUNT, ITS FILES WITH IT (plan A2, lot L2) — none on both layouts
         momentum = mb_pages.momentum_root(environ)
-        from contextlib import nullcontext
-        from openinterests.account import files as account_files
-        with account_files.acting(momentum) if momentum else nullcontext():
+        with render_account(momentum):
             snap = profiled_once(config["paper_dir"], lambda: pilote(config, transport=transport, market=market,
                                                                      render=render or render_live).run(inject_side=cote))
         #: THE DEMONSTRATION PILOT, after the product's, in its own journal:

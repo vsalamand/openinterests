@@ -39,6 +39,9 @@ def folder(root) -> Path:
 
 
 def read(root) -> list:
+    from openinterests.account import files as account_files
+    if account_files.nobody():                          # nobody's render (a fresh root, no trader): no account's trades
+        return []
     d = folder(root)
     return [json.loads(p.read_text()) for p in sorted(d.glob("*.json"))] if d.exists() else []
 
