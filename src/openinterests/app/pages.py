@@ -950,10 +950,11 @@ def _with_trader_account(render):
     def wrapped(root, *a, **kw):
         from openinterests.market import capture
         from openinterests.app import portfolio_page, ui
-        from openinterests.account import profile
+        from openinterests.account import files as account_files, profile
         address = trader_account(root)
-        #: PORTFOLIO'S HEAD, read once a render (Portfolio mandate rev. 3 §1.2)
-        with ui.account(address, lambda: profile.risk_steps(root)), capture.memo(), \
+        #: PORTFOLIO'S HEAD, read once a render (Portfolio mandate rev. 3 §1.2) — none in nobody's render (a fresh
+        #: root, no trader: Mainnet's first install, 2026-11-25)
+        with ui.account(address, lambda: None if account_files.nobody() else profile.risk_steps(root)), capture.memo(), \
                 portfolio_page.scope(root, address, now_ms=kw.get("rendered_ms") or int(time.time() * 1000)):
             return render(root, *a, **kw)
     return wrapped
@@ -1144,8 +1145,8 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     """`markets-states.json`: what Markets says of each market and the page its row opens — read by the desk's asset
     page (manual trade process, lot 2); written whole, never half."""
     import os
-    from openinterests.account.files import MARKET_STATES, mine
-    if root is None:
+    from openinterests.account.files import MARKET_STATES, mine, nobody
+    if root is None or nobody():                        # nobody's render (a fresh root, no trader): no account's file
         return
     p = mine(root) / MARKET_STATES
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -1254,10 +1255,13 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     except (OSError, ValueError):
         state = {}
     files = {"pair.html": web.pair_page(rendered_ms)}
-    #: PROFILE › CAPITAL AND RISK (capital profile mandate, lot 1): display only
+    #: PROFILE › CAPITAL AND RISK (capital profile mandate, lot 1): display only — an account's, none in nobody's render (a
+    #: fresh root, no trader: Mainnet's first install, 2026-11-25), each account's served at its request
+    from openinterests.account import files as account_files
     try:
-        files.update(profile_page.render(root, address=state.get("account"), strategy_dexes=strategy_dexes,
-                                         now_ms=rendered_ms))
+        if not account_files.nobody():
+            files.update(profile_page.render(root, address=state.get("account"), strategy_dexes=strategy_dexes,
+                                             now_ms=rendered_ms))
     except Exception:                                   # noqa: BLE001 — the other pages never depend on it
         import logging
         logging.getLogger(__name__).exception("profile page not rendered")
