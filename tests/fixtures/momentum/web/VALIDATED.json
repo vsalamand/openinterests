@@ -239,8 +239,8 @@
   "portfolio-settings": "b158784955ec38888fb27463d2cac45a46a59f7975a923726026f4c5b59a30e2",
   "position-sui": "9428dcea4fe77795d1f9fde76cce732365db104377f08d31d874059437fdaa40",
   "positions": "beca086f78772df30805befed2b83aae081442d88490ff6e77f8bb8b248a8d96",
-  "profile-notifications-close": "765cd2e73b87355f9ee77b686cca1416a0d4601868279d77f870dde0def6f9f6",
-  "profile-notifications-times": "7a754523bc691d6316fc7671f77857693875652aedefe49742947114a778b11e",
+  "profile-notifications-close": "3c0c8844039b34d12562ae82bdcba6b827cfdabba601d44eb2a68ac45c4e3e68",
+  "profile-notifications-times": "fd230437dfc35b215aa730bf4c8e270ee40562816f3fc207cb1a53188ef968ed",
   "scan-0600": "db605177e9f1f9a139634f9f6bf804cd58ea5dc49730a08d1b3746882c7b5ce6",
   "screener-0601": "3d5f642f5b8e919c9a7eddd3f1e68ae34b04bd1cf75f40198fd6ca9dcf664855",
   "screener": "c6e625d9c15dfb71852a76d8b2a399ac8f423de087ffaa6d507fddfbead238c0",
@@ -956,6 +956,18 @@
   ],
   "from": "the app's tab icon (Mainnet, 2026-11-25): the landing's favicon inline on every app page, 34 references differing by that <link> only",
   "head": "ab8bf1a94ef34f9e1cf31dabc49759e0070d0d14",
+  "status": "validated by Vincent, 2026-11-25"
+ },
+ "app-tab-icon-2026-11-25b": {
+  "at": "2026-11-25",
+  "by": "Vincent",
+  "words": "« tu n'as pas appliqué les assets de partout ? »",
+  "pages": [
+   "profile-notifications-close",
+   "profile-notifications-times"
+  ],
+  "from": "the app's tab icon (Mainnet, 2026-11-25): the notifications and conditions references, differing by the icon's <link> only",
+  "head": "32f549a6b7b3f60dc4ddca00965ad12901155bec",
   "status": "validated by Vincent, 2026-11-25"
  }
 }
