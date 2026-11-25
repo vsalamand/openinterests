@@ -4130,6 +4130,10 @@ def _handler(desk: Desk):
 
             def left() -> float:
                 return max(0.0, deadline - time.monotonic())
+            #: A RENDER'S PAUSE LONGER THAN THE WAIT ANSWERS FIRST (Codex adversarial review of 28f3b332): before any
+            #: admission, priming or follow — the same rule as before the turn (kept below for the race)
+            if desk.__dict__.get("_next_render", 0.0) - _duty_clock() >= left():
+                return 200, _kept_page(desk, key)
             if not _PAGE_ADMITTED.acquire(blocking=False):
                 return 200, _kept_page(desk, key)
             #: A PRIMING STILL RUNNING WHEN THE REQUEST ENDS KEEPS ITS ADMISSION UNTIL IT ENDS: the bound counts it
@@ -4177,13 +4181,13 @@ def _handler(desk: Desk):
                             with _lap("render_wait"):
                                 while room:
                                     #: THE LAST RENDER'S PAUSE WAITED HERE, NEVER HOLDING THE TURN
-                                    pause = desk.__dict__.get("_next_render", 0.0) - time.monotonic()
+                                    pause = desk.__dict__.get("_next_render", 0.0) - _duty_clock()
                                     if pause >= left():
                                         break
                                     if pause > 0:
                                         time.sleep(pause)
                                     turn = _PAGE_ONE.acquire(timeout=left())
-                                    if turn and desk.__dict__.get("_next_render", 0.0) > time.monotonic():
+                                    if turn and desk.__dict__.get("_next_render", 0.0) > _duty_clock():
                                         _PAGE_ONE.release()             # a render ended meanwhile: its pause first
                                         turn = False
                                         continue
@@ -4203,7 +4207,7 @@ def _handler(desk: Desk):
                             with _lap("lock_wait"):
                                 if not desk.service._verrou.acquire(timeout=left()):
                                     return 200, _kept_page(desk, key)
-                            began = time.monotonic()                    # the render's own time, never the lock's
+                            began = _duty_clock()                       # the render's own time, never the lock's
                             try:
                                 page = lambda: desk.asset_page(
                                     (q.get("slug") or [""])[0], (q.get("from") or [None])[0],
@@ -4215,8 +4219,8 @@ def _handler(desk: Desk):
                                             if profiling else page())
                             finally:
                                 desk.service._verrou.release()
-                                desk.__dict__["_next_render"] = time.monotonic() + min(
-                                    (time.monotonic() - began) * PAGE_PAUSE, PAGE_PAUSE_MAX_S)
+                                ended = _duty_clock()
+                                desk.__dict__["_next_render"] = ended + (ended - began) * PAGE_PAUSE
                             if text is None:
                                 return 404, None
                             from openinterests.app import policy
@@ -4588,11 +4592,12 @@ _PAGE_ADMITTED = threading.BoundedSemaphore(PAGE_ADMIT)
 #: distinct page a second, one at a time, still took Close from 2.06 s to 3.07 s and Cancel from 4.0 s to 5.27 s — the
 #: GIL's convoy: every request of an exit, its file and socket operations each waiting for the interpreter a render
 #: holds): after a render of d seconds — its own time, from the press lock taken — the next begins PAGE_PAUSE × d later
-#: at the earliest, PAGE_PAUSE_MAX_S at most: the renders take at most a quarter of the time. THE PAUSE IS NEVER WAITED
-#: HOLDING THE TURN (security review of the duty ceiling, MEDIUM): a request waits it before taking the turn, within
-#: its own PAGE_WAIT_S — longer than what remains of it, answered at once (the kept bytes, else « Busy »)
-PAGE_PAUSE, PAGE_PAUSE_MAX_S = 3.0, 3.0
-assert PAGE_PAUSE_MAX_S < PAGE_WAIT_S
+#: at the earliest, THE DEBT KEPT WHOLE (independent adversarial review of e8a8a077, [medium]: capped at 3 s, a render
+#: slower than 1 s took more than a quarter of the time — 2 s: 40 %, 5 s: 62.5 % — when the machine is slow): the renders
+#: take a quarter of the time at most, whatever they cost. THE PAUSE IS NEVER WAITED HOLDING THE TURN (security review
+#: of the duty ceiling, MEDIUM), AND NEVER PAST A REQUEST'S OWN WAIT: a request sleeps it before taking the turn only
+#: when it ends within what remains of its PAGE_WAIT_S; longer, it is answered at once (the kept bytes, else « Busy »)
+PAGE_PAUSE = 3.0
 _PAGE_ONE, _PAGES_LOCK = threading.Lock(), threading.Lock()
 _PAGE_WAITING = [0]
 PAGE_KEYS = ("slug", "from", "trade", "idea", "closed")
@@ -4600,6 +4605,11 @@ BUSY_PAGE = "<!doctype html><title>Busy</title><p>Busy — try again in a few se
 
 
 def _page_now() -> float:
+    return time.monotonic()
+
+
+def _duty_clock() -> float:
+    """The clock the duty ceiling counts renders and their pauses on (`_render_page`)."""
     return time.monotonic()
 
 

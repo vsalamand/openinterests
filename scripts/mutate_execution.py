@@ -245,6 +245,13 @@ CARRIED = [
     # the strict double stay in the ordinary suite.
     "src/openinterests/execution/margin.py",
     "tests/test_momentum_margin.py",
+    # THE MACHINE'S MUTATIONS JUDGED BY THE SUITES THAT KILL THEM (the campaign on 3034d953, 2026-11-24): three
+    # survived the machine's suites though a suite of the order path kills each — the registry's copy kept for a
+    # display (`l4/registry.py`), a small price's figures counted from its first non-zero digit (`l4/intention.py`),
+    # the read-back both isolated and at the leverage chosen (`margin.py`). Their killers join the machine's suites.
+    "tests/test_registry_shared_reads.py",
+    "tests/test_execution_partial_fills.py",
+    "tests/test_momentum_isolated_margin.py",
 ]
 
 #: THE ORDER PATH OF TODAY (Mainnet readiness plan, M2; ratified by Vincent 2026-10-19): the trader, its sizing on the
@@ -422,9 +429,11 @@ CARRIED = list(dict.fromkeys(CARRIED + ["tests/conftest.py"] + _files_under("src
                              + _tests_closure(ORDER_PATH_SUITES) + _files_under("tests/fixtures")
                              # WHAT THE ORDER PATH'S SUITES READ BY PATH, outside the trees above: left out, their
                              # baseline is red before any mutation and the campaign stops (dev box, 025d6e10,
-                             # 2026-11-22; tests/test_mutation_tree_carries.py)
+                             # 2026-11-22; tests/test_mutation_tree_carries.py, which finds them since 5a4b8d71's
+                             # campaign stopped on the replay, 2026-11-24)
                              + _files_under("docs/strategies/configs")
-                             + ["docs/machine/DRIVER.json", "scripts/capture_screens.py", "scripts/deploy_testnet.sh"]))
+                             + ["docs/machine/DRIVER.json", "scripts/capture_screens.py", "scripts/deploy_testnet.sh",
+                                "scripts/markets_ws_replay.py"]))
 
 E = f"{MODULE}/execution.py"
 T = f"{MODULE}/hl_transport.py"
@@ -710,14 +719,14 @@ MUTATIONS = [
      "old": """        if size > abs(net) + _EPS:""",
      "new": """        if False:"""},
 
-    {"property": "L1", "file": E,
-     "what": "une vente partielle se dimensionne sur un coin indéterminé",
-     "old": """        if net is UNDETERMINED:
-            raise ExecutionRefusal(
-                f"{coin} est INDÉTERMINÉ — une vente partielle se""",
-     "new": """        if False:
-            raise ExecutionRefusal(
-                f"{coin} est INDÉTERMINÉ — une vente partielle se"""},
+    #: « une vente partielle se dimensionne sur un coin indéterminé » N'EST PLUS AU CATALOGUE, ET IL FAUT DIRE POURQUOI
+    #: (Vincent, 2026-11-25 : « Ok go et fais tout ce dont tu as besoin », sur la recommandation « les retirer du
+    #: catalogue avec leur raison écrite »). Elle est ÉQUIVALENTE : sans ce garde, `abs(net)` sur la sentinelle
+    #: `UNDETERMINED` lève lui-même `ExecutionRefusal` (`_Undetermined._refuse`) — la vente est refusée de même et rien
+    #: n'est envoyé ; seuls les mots du refus changent. Aucun test ne peut la faire rougir sur un comportement : elle a
+    #: survécu à la campagne sur 3034d953. Code dormant dans la bêta : `take_profit` n'est appelé que par le trader,
+    #: éteint par `OI_NO_TRADER=1` (deploy/session/session.env, deploy/mainnet/mainnet.env). Le garde reste, en
+    #: profondeur.
 
     {"property": "L1", "file": T,
      "what": "la vente à la Target part au marché",
@@ -6260,11 +6269,13 @@ ORDER_PATH_MUTATIONS = [
                 return self._exit_again(t, orders)""",
      "new": """            if False:
                 return self._exit_again(t, orders)"""},
-    {"property": "S3", "file": "src/openinterests/execution/trader.py",
-     "what": "the close of a reopened position is said as the trade's exit reason",
-     "old": """and o not in for_margin
-                   and (o.get("boundary") is None or int(o["boundary"]) not in again)]""",
-     "new": """and o not in for_margin]"""},
+    #: « the close of a reopened position is said as the trade's exit reason » IS NOT LISTED ANY MORE, AND WHY (Vincent,
+    #: 2026-11-25: « Ok go et fais tout ce dont tu as besoin », on the recommendation « les retirer du catalogue avec
+    #: leur raison écrite »). It is EQUIVALENT: since `ended_by` (ddded584, PR #1312) the flat reading names the orders
+    #: that ended the trade, and the reason is read from them alone; a close of a reopened position is sent after that
+    #: reading, so it is never among them — the `again` filter only acts on a log without `ended_by`, and no log holds a
+    #: reopened close without it (`REOPENED` came the same day, just before). It survived the campaign on 3034d953.
+    #: Dormant in the beta: the trader alone, off by `OI_NO_TRADER=1`. The filter stays, as depth.
     {"property": "S4", "file": "src/openinterests/execution/trader.py",
      "what": "a live stop for part of the position reads as protection (« the previous stop stays »)",
      "old": """        if live and covered >= abs(net) - _EPS:""",
@@ -6939,6 +6950,9 @@ ORDER_PATH_MUTATIONS = [
         ("src/openinterests/account/routes.py", "the session presented at verify stays open (fixation)",
          """                                              replacing=tokens, **limits.ceiling(client))""",
          """                                              replacing=(), **limits.ceiling(client))"""),
+        ("src/openinterests/account/sessions.py", "a session's first use waits for the store's lock without bound (review of e8a8a077)",
+         """            with self._locked(wait=FIRST_USE_WAIT_S if wait else False):""",
+         """            with self._locked(wait=wait):"""),
         ("src/openinterests/account/sessions.py", "a stale sign-out pauses the session another tab opened (B1)",
          """            if record.get("address") == address and (close or not record.get("paused")):""",
          """            if close or not record.get("paused"):"""),
@@ -6984,7 +6998,7 @@ ORDER_PATH_MUTATIONS = [
             record = doc.get(digest(token))
             if not isinstance(record, dict) or _end(record) <= self.clock():"""),
         ("src/openinterests/account/sessions.py", "a seen refresh waits for a writer's lock: every request held (Codex)",
-         """            with self._locked(wait=wait):""", """            with self._locked():"""),
+         """            with self._locked(wait=FIRST_USE_WAIT_S if wait else False):""", """            with self._locked():"""),
         ("src/openinterests/account/sessions.py", "a seen refresh locked out escapes every route's account (Codex)",
          """        except OSError:
             #: THE REFRESH IS BEST EFFORT""", """        except ImportError:
@@ -7673,6 +7687,12 @@ def this_trade"""},
     {'property': 'Exit-settle', 'file': 'src/openinterests/orders/relay.py', 'what': "an entry's step settled by a noop",
      'old': '        if (not seq.get("sent") or self._entering(seq) or signed.get("prep") != seq.get("prep") or n >= SETTLE_MAX', 'new': '        if (not seq.get("sent") or signed.get("prep") != seq.get("prep") or n >= SETTLE_MAX'},
     # -- the exits under 5 s (journey of 2026-11-24, tests/test_exit_latency.py) --
+    {'property': 'Exit-latency', 'file': 'src/openinterests/app/web_decide.py', 'what': "a pause longer than the wait checked only after the priming: admission and reads spent before Busy (Codex, 28f3b332)",
+     'old': '            if desk.__dict__.get("_next_render", 0.0) - _duty_clock() >= left():\n                return 200, _kept_page(desk, key)\n            if not _PAGE_ADMITTED', 'new': '            if not _PAGE_ADMITTED'},
+    {'property': 'Exit-latency', 'file': 'src/openinterests/app/web_decide.py', 'what': "the duty ceiling off: renders back to back, the exits' GIL convoy",
+     'old': '                                desk.__dict__["_next_render"] = ended + (ended - began) * PAGE_PAUSE', 'new': '                                desk.__dict__["_next_render"] = ended'},
+    {'property': 'Exit-latency', 'file': 'src/openinterests/app/web_decide.py', 'what': "a slow render's pause capped: renders past a quarter of the time when the machine is slow (review of e8a8a077)",
+     'old': '                                desk.__dict__["_next_render"] = ended + (ended - began) * PAGE_PAUSE', 'new': '                                desk.__dict__["_next_render"] = ended + min((ended - began) * PAGE_PAUSE, 3.0)'},
     {'property': 'Exit-latency', 'file': 'src/openinterests/orders/relay.py', 'what': "a step's check at its fetch served by a read-back made before the account's last send",
      'old': '        if back and back[1] == self._sends.get(p["account"], 0) and self._ms() - back[0] <= KEPT_MS \\', 'new': '        if back and self._ms() - back[0] <= KEPT_MS \\'},
     {'property': 'Exit-latency', 'file': 'src/openinterests/orders/relay.py', 'what': "a step's check at its fetch served by a read-back of any age",
@@ -7761,6 +7781,14 @@ def this_trade"""},
      'old': '        due(seconds + READ_S)\n        sleep(seconds)', 'new': '        sleep(seconds)'},
     {'property': 'Markets-room', 'file': 'scripts/machine/markets_facts.py', 'what': "an outbound read of the pass started past its last read's time: the unit killed before publication",
      'old': '        due()\n        return fn(*a, **k)', 'new': '        return fn(*a, **k)'},
+    {'property': 'Markets-day-close', 'file': 'src/openinterests/market/markets_facts.py', 'what': "the day's first pass valued at each market's own instant again: its 1h tail read twice across the full hour",
+     'old': '            r, perps = reading(root, coin, now_ms=now_ms if at_start else t, read=read, daily_read=daily_read,', 'new': '            r, perps = reading(root, coin, now_ms=t, read=read, daily_read=daily_read,'},
+    {'property': 'Markets-day-close', 'file': 'src/openinterests/market/markets_facts.py', 'what': "every pass whose daily step read a market valued at its start: a market lacking the day at every pass freezes them all",
+     'old': '    at_start = bool(early) and first_of_day', 'new': '    at_start = bool(early)'},
+    {'property': 'Markets-day-close', 'file': 'src/openinterests/market/markets_facts.py', 'what': "the day's first pass valued at its start though its daily step read nothing",
+     'old': '    at_start = bool(early) and first_of_day', 'new': '    at_start = first_of_day'},
+    {'property': 'Markets-day-close', 'file': 'src/openinterests/market/markets_facts.py', 'what': "the day's first pass judged at its start: a close past the trade ideas' window antedated into it",
+     'old': '                r = dataclasses.replace(r, at_ms=t)', 'new': '                pass'},
     {'property': 'Markets-compose', 'file': 'src/openinterests/market/candles.py', 'what': 'an hour without a trade counted in a composed candle: its open the flat price before the first trade',
      'old': '    rows = [r for r in hours if r["v"]]', 'new': '    rows = list(hours)'},
     {'property': 'Markets-compose', 'file': 'src/openinterests/market/markets_facts.py', 'what': 'an hour missing from the kept series composed anyway: a candle composed short',

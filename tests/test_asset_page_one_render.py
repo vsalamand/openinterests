@@ -187,8 +187,51 @@ def test_the_pause_is_never_waited_holding_the_turn_a_request_during_it_answers_
     W._PAGE_ONE.release()
 
 
-def test_the_pause_never_exceeds_a_request_s_wait():
-    assert W.PAGE_PAUSE_MAX_S < W.PAGE_WAIT_S
+@pytest.mark.parametrize("render_s", (2.0, 5.0))
+def test_a_slow_render_s_pause_is_kept_whole_renders_a_quarter_of_the_time_at_most(served, monkeypatch, render_s):
+    """Independent adversarial review of e8a8a077 ([medium]): the pause capped at 3 s let a render slower than 1 s take
+    more than a quarter of the time (2 s: 40 %, 5 s: 62.5 %) — exactly when the machine is slow. The debt kept whole:
+    the next render begins PAGE_PAUSE × the last one's duration later, whatever it was (a driven clock)."""
+    now = [5_000.0]
+    monkeypatch.setattr(W, "_duty_clock", lambda: now[0])
+    real = type(served.s.desk).asset_page
+
+    def page(self, *a, **k):
+        now[0] += render_s                                  # the render's own time, on the driven clock
+        return real(self, *a, **k)
+    monkeypatch.setattr(type(served.s.desk), "asset_page", page)
+    assert _get(served.port, "slug=avax&from=1")[0] == 200
+    debt = served.s.desk.__dict__["_next_render"] - now[0]
+    assert debt == pytest.approx(W.PAGE_PAUSE * render_s)
+    assert render_s / (render_s + debt) <= 0.25 + 1e-9
+
+
+def test_a_debt_longer_than_the_wait_answers_before_any_priming_or_admission(served, monkeypatch):
+    """Codex adversarial review of 28f3b332 ([medium]): the « pause longer than what is left » check ran only after the
+    priming — with a slow render's whole debt, a cold request spent its allowance priming (network reads, an admission
+    held) before « Busy ». The same check made first: answered at once, nothing primed, no admission taken."""
+    import time as _t
+    primed, admitted = [], []
+    monkeypatch.setattr(W, "PAGE_WAIT_S", 0.5)
+    monkeypatch.setattr(type(served.s.desk), "prime_display", lambda self, coin: (primed.append(coin), _t.sleep(0.3)))
+    real = W._PAGE_ADMITTED.acquire
+    monkeypatch.setattr(W._PAGE_ADMITTED, "acquire", lambda *a, **k: (admitted.append(1), real(*a, **k))[1])
+    served.s.desk.__dict__["_next_render"] = _t.monotonic() + 15.0          # a 5 s render's debt
+    t0 = _t.perf_counter()
+    assert _get(served.port, "slug=btc&from=11")[0] == 503
+    assert _t.perf_counter() - t0 < 0.2 and primed == [] and admitted == []
+    assert W._PAGE_ADMITTED._value == W.PAGE_ADMIT
+
+
+def test_no_request_sleeps_past_its_own_wait_whatever_the_debt(served, monkeypatch):
+    """The pause is waited before the turn only when it ends within the request's own PAGE_WAIT_S; a longer debt (a slow
+    render's) answers it at once — the kept bytes, else « Busy » —, never a sleep past its wait."""
+    import time as _t
+    monkeypatch.setattr(W, "PAGE_WAIT_S", 0.5)
+    served.s.desk.__dict__["_next_render"] = _t.monotonic() + 15.0          # a 5 s render's debt
+    t0 = _t.perf_counter()
+    assert _get(served.port, "slug=btc&from=9")[0] == 503
+    assert _t.perf_counter() - t0 < 0.4
 
 
 def test_the_key_is_what_the_render_reads_junk_and_repeated_parameters_never_force_a_render(served):

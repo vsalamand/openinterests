@@ -109,6 +109,11 @@ def _renew(record, now: float) -> None:
 #: THE FIRST USES BEING WRITTEN NOW, {(store path, digest)} — one request per session waits for the lock (`resolve`)
 _FIRST_USES: set = set()
 _FIRST_GUARD = threading.Lock()
+#: HOW LONG A FIRST USE WAITS FOR THE STORE'S LOCK (independent adversarial review of e8a8a077, [high]: unbounded, an
+#: exit that was a session's first use waited for whatever writer held it). A write holds it a few milliseconds (a JSON
+#: of the sessions, written then renamed); a quarter of a second covers a burst of them, and costs an exit nothing next
+#: to its 5 s. Past it, the session served as read, its first use still owed: the next request of it writes it
+FIRST_USE_WAIT_S = 0.25
 
 
 class SessionStore:
@@ -119,12 +124,24 @@ class SessionStore:
         self._lockfile = self.path.with_name(self.path.name + ".lock")
 
     @contextmanager
-    def _locked(self, *, wait: bool = True):
+    def _locked(self, *, wait: "bool | float" = True):
         """The whole read-change-write under one `flock`: two opens of the lock file exclude each other, in one
-        process too (each call opens its own descriptor). Never nested. `wait=False`: BlockingIOError when taken."""
+        process too (each call opens its own descriptor). Never nested. `wait=False`: BlockingIOError when taken; a
+        number: waited that many seconds at most, then BlockingIOError."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._lockfile.open("a") as f:
-            fcntl.flock(f, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if wait is True or wait is False:
+                fcntl.flock(f, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+            else:
+                deadline = time.monotonic() + wait
+                while True:
+                    try:
+                        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        if time.monotonic() >= deadline:
+                            raise
+                        time.sleep(0.005)
             try:
                 yield
             finally:
@@ -210,14 +227,15 @@ class SessionStore:
         #: NEVER WAITED FOR (Codex adversarial review of e89c8cd7): a writer holding the lock would hold every request —
         #: EXCEPT A SESSION'S FIRST USE, once in its life: lost, the session would end after a day as if never used
         #: (Codex adversarial review of 4a8b438d). ONE REQUEST WAITS FOR IT, the others as any use (review of b7aee4d8:
-        #: overlapping first uses queued their reads ahead of every client)
+        #: overlapping first uses queued their reads ahead of every client) — AT MOST FIRST_USE_WAIT_S (independent review
+        #: of e8a8a077): past it, the session served as read (`except OSError` below), its first use owed to its next request
         first = (str(self.path), key)
         with _FIRST_GUARD:
             wait = bool(record.get("unused")) and first not in _FIRST_USES
             if wait:
                 _FIRST_USES.add(first)
         try:
-            with self._locked(wait=wait):
+            with self._locked(wait=FIRST_USE_WAIT_S if wait else False):
                 try:
                     doc = self._load()
                 except StoreUnreadable:

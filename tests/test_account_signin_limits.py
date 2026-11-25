@@ -449,7 +449,9 @@ def test_a_session_never_used_after_its_sign_in_ends_in_a_day_a_used_one_lives_o
 
 def test_a_session_s_first_use_is_kept_even_while_another_writer_holds_the_store(tmp_path):
     """Codex adversarial review of 4a8b438d: the first use, tried without waiting for the store's lock, was lost while
-    another sign-in held it — the session, used, then ended after a day as if never used. The first use waits."""
+    another sign-in held it — the session, used, then ended after a day as if never used. The first use waits — at most
+    FIRST_USE_WAIT_S (independent review of e8a8a077: an exit's request waited for any writer); held longer, the session
+    is served and its first use owed: the next request writes it."""
     now = [1_000_000.0]
     store = S.SessionStore(tmp_path / "s.json", clock=lambda: now[0])
     token = store.open(A, chain_id=1, **L.SignInLimits().ceiling(X))
@@ -464,16 +466,19 @@ def test_a_session_s_first_use_is_kept_even_while_another_writer_holds_the_store
     assert held.wait(10)
     threading.Timer(0.3, release.set).start()
     now[0] += 5
-    assert store.resolve(token) == A
+    assert store.resolve(token) == A                                 # served past the bound, its first use owed
     t.join(10)
+    now[0] += 5
+    assert store.resolve(token) == A                                 # the next request: the lock free, written
     now[0] += L.UNUSED_S + 1
     assert store.resolve(token) == A
 
 
-def test_overlapping_first_uses_of_one_session_write_the_store_once(tmp_path):
+def test_overlapping_first_uses_of_one_session_write_the_store_once(tmp_path, monkeypatch):
     """Codex adversarial review of 3c86dd1c: requests that all read « unused » before the first renewal each waited and
     rewrote the store — one session, a queue of writes on the lock every client shares. Renewed by one, the others
-    find it renewed under the lock and write nothing."""
+    find it renewed under the lock and write nothing. (The writer released within the first use's bound.)"""
+    monkeypatch.setattr(S, "FIRST_USE_WAIT_S", 10.0)
     now = [1_000_000.0]
     store = S.SessionStore(tmp_path / "s.json", clock=lambda: now[0])
     token = store.open(A, chain_id=1, **L.SignInLimits().ceiling(X))
@@ -596,10 +601,11 @@ def test_a_verify_presenting_several_session_cookies_is_refused_before_any_store
     assert got[0] == 400 and loads == []
 
 
-def test_overlapping_first_uses_wait_for_the_store_one_at_a_time(tmp_path):
+def test_overlapping_first_uses_wait_for_the_store_one_at_a_time(tmp_path, monkeypatch):
     """Codex adversarial review of b7aee4d8: every overlapping first use of one session waited for the store's lock — a
     queue of exclusive reads ahead of every client's sign-out. One waits and writes the first use; the others never
-    wait (as any use: the lock tried, else the session as read)."""
+    wait (as any use: the lock tried, else the session as read). (The writer released within the first use's bound.)"""
+    monkeypatch.setattr(S, "FIRST_USE_WAIT_S", 10.0)
     now = [1_000_000.0]
     path = tmp_path / "s.json"
     token = S.SessionStore(path, clock=lambda: now[0]).open(A, chain_id=1, **L.SignInLimits().ceiling(X))
@@ -632,6 +638,6 @@ def test_overlapping_first_uses_wait_for_the_store_one_at_a_time(tmp_path):
             r.join(10)
     finally:
         S.SessionStore._locked = real
-    assert got == [A] * 16 and waits.count(True) == 1
+    assert got == [A] * 16 and sum(w is not False for w in waits) == 1
     now[0] += L.UNUSED_S + 1
     assert S.SessionStore(path, clock=lambda: now[0]).resolve(token) == A          # its first use was kept

@@ -8,8 +8,10 @@ First, (0) « H4 noop probe » (framing 65, H4 — Hyperliquid's real answers to
 three noops signed by THIS BROWSER'S TRADING KEY THROUGH THE PRODUCT'S OWN SIGNER (the page's frame, asked by message as
 the page asks it — the key never leaves it) and sent to Hyperliquid TESTNET'S exchange: a fresh nonce, the same nonce
 again, a fresh nonce whose `expiresAfter` has passed; each answer kept verbatim (HTTP status and body) in the report.
-Only a noop, ever: no order, no exposure. Then on AVAX: (1) Market buy, its Risk, Stop and Target computed from the live mid for a notional of 12–18 $; (2) Move stop,
-then Move target; (3) Reduce 50 % only when its part and its rest are both ≥ 10 $ — else skipped and said; (4) Close
+Only a noop, ever: no order, no exposure. Then on AVAX: (1) Market buy, its Risk, Stop and Target computed from the live
+mid for a notional of 12–18 $ — aimed at 22 $ (21–24 $) when the Reduce follows, THE REDUCE'S OWN ALLOWANCE (Vincent,
+2026-11-25, REDUCE_ALLOWANCE): its part and its rest each ≥ 10 $, checked on the ticket before its press —; (2) Move
+stop, then Move target; (3) Reduce 50 %, its part and its rest checked again ≥ 10 $ before its press; (4) Close
 position → Confirm; (5) Limit buy ~1 % under the mid, Modify its price (its notional after the change ≤ 20 $, the Risk
 chosen for it), Cancel; (6) Market buy, the tab closed right after « Place order », opened again 30 s later, then
 whatever is held closed. After each gesture: the time from the press to the page's final message (its toast), the
@@ -67,6 +69,12 @@ INFO = "https://api.hyperliquid-testnet.xyz/info"
 #: notional this journey aims at, inside them
 CAP_USD, MIN_USD, BAND = D("20"), D("10"), D("0.03")
 AIM = (D("12"), D("18"))
+#: THE REDUCE'S OWN ALLOWANCE — the entry of the position the Reduce acts on (gesture 1, when 3 follows), and it alone:
+#: aimed at 22 $, within 21–24 $, at most 24 $, so that 50 % and its rest are each ≥ 10 $ with room for the mid's move;
+#: every other order keeps the GO's 20 $ and AIM
+REDUCE_CAP_USD, REDUCE_AIM, REDUCE_TO = D("24"), (D("21"), D("24")), D("22")
+REDUCE_ALLOWANCE = ("24 $ for the Reduce gesture's entry alone, so that its 5 s is measured for real — Vincent, "
+                    "2026-11-25: « Ok go et fais tout ce dont tu as besoin… » (relayed by the convergence's coordinator)")
 #: THE GESTURES JUDGED ON THE 5 S CRITERION (never relaxed), from the press to the page's final message: the exits and
 #: the moves of a position's stop and Target (Vincent, 2026-11-23: « il exclut actuellement les déplacements de stop
 #: et de Target »)
@@ -89,8 +97,7 @@ GUARANTEES = (
 
 #: WHAT NO GESTURE OF THIS JOURNEY CAN PROVE — said in every report, never counted
 NOT_COVERED = ("the 5 s of an exit whose answer is lost: the lost answer itself is never provoked (the noop's real "
-               "answers are observed by gesture 0, not the path that uses them)",
-               "Reduce within the GO's 20 $ cap: its part and its rest cannot both reach Hyperliquid's 10 $")
+               "answers are observed by gesture 0, not the path that uses them)",)
 
 
 def proven(gestures) -> list:
@@ -373,6 +380,11 @@ def testnet_exchange(payload: dict) -> dict:
         return {"http": None, "body": None, "error": f"{type(e).__name__}: {e}"}
 
 
+#: NOT A TEST: pytest collects this module (it is run with it) and would take a function named `test…` for one — its
+#: `payload` asked as a fixture, the run ending 1 on that collection error, whatever the gestures did
+testnet_exchange.__test__ = False
+
+
 def parsed(body):
     try:
         return json.loads(body) if body is not None else None
@@ -420,7 +432,7 @@ class Journey:
     def __init__(self, ctx, origin: str, account: str, read, *, human=None, reopen_s: float = 30, log=say,
                  cap: D = CAP_USD, send=None, evidence: "Path | None" = None):
         self.ctx, self.origin, self.account, self.read = ctx, origin.rstrip("/"), account.lower(), read
-        #: `cap` THE GO'S 20 $ — another only for the double (`test_dry_reduce_s_path_on_a_wider_position`)
+        #: `cap` THE GO'S 20 $ (the Reduce's entry alone: REDUCE_CAP_USD, `market_buy`)
         self.human, self.reopen_s, self.log, self.cap = human, reopen_s, log, cap
         self.page, self.results, self.szd = None, [], None
         #: `send` WHERE THE PROBE'S NOOPS GO (`testnet_exchange`; the double's in the dry run) — None: the probe skipped
@@ -672,9 +684,11 @@ class Journey:
             st = self.ticket(kind, stop, target, risk, entry=entry)
         return st, risk
 
-    def bounded(self, st: dict, px: D, mid: D, prices: dict, low=AIM[0], high=AIM[1]) -> D:
-        """THE GO, CHECKED ON THE TICKET BEFORE ITS PRESS: its size × its price within [low, high], every price within
-        3 % of the mid; else stopped, nothing sent."""
+    def bounded(self, st: dict, px: D, mid: D, prices: dict, low=AIM[0], high=AIM[1], cap: "D | None" = None) -> D:
+        """THE GO, CHECKED ON THE TICKET BEFORE ITS PRESS: its size × its price within [low, high], at most `cap` (the
+        GO's 20 $, `self.cap`; the Reduce's entry alone REDUCE_CAP_USD), every price within 3 % of the mid; else
+        stopped, nothing sent."""
+        cap = self.cap if cap is None else cap
         qty = qty_of(st.get("size_row"))
         if qty is None:
             raise Stop(f"the ticket's size is not read ({st.get('size_row')!r}): nothing sent")
@@ -682,8 +696,8 @@ class Journey:
         if not low <= notional <= high:
             raise Stop(f"the ticket's notional {notional:.2f} $ is outside {low}–{high} $: nothing sent")
         shown = usd_of(st.get("size_row"))
-        if notional > self.cap or (shown is not None and shown > self.cap):
-            raise Stop(f"the ticket says {st.get('size_row')!r}, above the GO's {self.cap} $: nothing sent")
+        if notional > cap or (shown is not None and shown > cap):
+            raise Stop(f"the ticket says {st.get('size_row')!r}, above its {cap} $: nothing sent")
         far = {k: str(v) for k, v in prices.items() if not within(v, mid)}
         if far:
             raise Stop(f"prices beyond 3 % of the mid {mid}: {far}: nothing sent")
@@ -825,19 +839,29 @@ class Journey:
             problems.append(f"{type(e).__name__}: {str(e).splitlines()[0][:300] if str(e) else ''}")
         return self.record(n, name, problems=problems + probe_problems(answers), probe=answers, agent=agent)
 
-    def market_buy(self, n="1", name="market buy", low=AIM[0], high=AIM[1]):
+    def market_buy(self, n="1", name="market buy", low=AIM[0], high=AIM[1], for_reduce=False):
+        """`for_reduce`: the position the Reduce acts on — REDUCE_ALLOWANCE (aimed at 22 $, 21–24 $, at most 24 $), its
+        50 % and its rest each ≥ 10 $ on the ticket, else stopped before the press: nothing sent."""
         szd, mid = self.decimals(), self.mid()
+        cap = REDUCE_CAP_USD if for_reduce else self.cap
+        if for_reduce:
+            low, high = REDUCE_AIM
         stop, target = tick(mid * D("0.98"), szd), tick(mid * D("1.025"), szd)
-        st, risk = self.aimed("market", stop, target, mid, (low + high) / 2)
-        notional = self.bounded(st, mid, mid, {"stop": stop, "target": target}, low, high)
-        self.log(f"{n} {name}: {st['size_row']} (≈ {notional:.2f} $), stop {stop}, target {target}, risk ${risk}")
+        st, risk = self.aimed("market", stop, target, mid, REDUCE_TO if for_reduce else (low + high) / 2)
+        notional = self.bounded(st, mid, mid, {"stop": stop, "target": target}, low, high, cap)
+        if for_reduce:
+            self.halves(qty_of(st.get("size_row")), mid)
+        self.log(f"{n} {name}: {st['size_row']} (≈ {notional:.2f} $), stop {stop}, target {target}, risk ${risk}"
+                 + (f" — {REDUCE_ALLOWANCE}" if for_reduce else ""))
 
         def place():
             self.page.click("#oiprep[data-signed] .go")
 
         def again():
-            st2 = self.shown()
-            self.bounded(st2, self.mid(), self.mid(), {"stop": stop, "target": target}, low, high)
+            st2, mid2 = self.shown(), self.mid()
+            self.bounded(st2, mid2, mid2, {"stop": stop, "target": target}, low, high, cap)
+            if for_reduce:
+                self.halves(qty_of(st2.get("size_row")), mid2)
             place()
         got = self.press(place, "Order placed", retry=again)
 
@@ -845,14 +869,27 @@ class Journey:
             pos, out = hl["position"], []
             if pos <= 0:
                 return ["Hyperliquid holds no long position"]
-            if not MIN_USD <= abs(pos) * self.mid() <= self.cap:
-                out.append(f"position notional {abs(pos) * self.mid():.2f} $ outside {MIN_USD}–{self.cap} $")
+            if not MIN_USD <= abs(pos) * self.mid() <= cap:
+                out.append(f"position notional {abs(pos) * self.mid():.2f} $ outside {MIN_USD}–{cap} $")
             out += [f"{k} not resting at {v}" for k, v, kind in (("stop", stop, "sl"), ("target", target, "tp"))
                     if not any(o["kind"] == kind and o["px"] == v for o in hl["orders"])]
             return out
         self.settle()
         return self.record(n, name, got, self.agree(expect), mid=mid, stop=stop, target=target, risk=risk,
-                           ticket_size=st["size_row"], ticket_notional=round(notional, 2))
+                           ticket_size=st["size_row"], ticket_notional=round(notional, 2), cap_usd=cap,
+                           **({"allowance": REDUCE_ALLOWANCE} if for_reduce else {}))
+
+    def halves(self, qty: "D | None", mid: D) -> "tuple[D, D]":
+        """`(part, rest)` of a Reduce 50 % of `qty` at `mid`, rounded down to the coin's size step as the page does —
+        each ≥ Hyperliquid's 10 $, else stopped: nothing sent."""
+        if qty is None:
+            raise Stop("the ticket's size is not read: nothing sent")
+        part = (qty * D("0.5")).quantize(D(1).scaleb(-self.decimals()), rounding=ROUND_DOWN)
+        part_usd, rest_usd = part * mid, (qty - part) * mid
+        if part_usd < MIN_USD or rest_usd < MIN_USD:
+            raise Stop(f"50 % of {qty} {COIN} is {part_usd:.2f} $ and leaves {rest_usd:.2f} $ — Hyperliquid's minimum "
+                       f"is {MIN_USD} $ for each: nothing sent")
+        return part, qty - part
 
     def move(self, key: str, n: str):
         """Move stop, Move target: the row's window, the new price typed, Confirm."""
@@ -880,11 +917,12 @@ class Journey:
     def reduce(self, n="3"):
         hl, mid = self.hl(), self.mid()
         held = abs(hl["position"])
-        part = (held * D("0.5")).quantize(D(1).scaleb(-self.decimals()), rounding=ROUND_DOWN)
-        part_usd, rest_usd = part * mid, (held - part) * mid
-        if part_usd < MIN_USD or rest_usd < MIN_USD:
-            return self.record(n, "reduce 50%", skipped=f"50 % of {held} {COIN} is {part_usd:.2f} $ and leaves "
-                               f"{rest_usd:.2f} $ — Hyperliquid's minimum is {MIN_USD} $ for each", mid=mid, held=held)
+        #: UNDER 10 $ (the mid moved since the entry), NEVER SENT: the Reduce not pressed and said — a FAIL, never a
+        #: skip —, the Close after it still made, so that the account ends flat
+        try:
+            part, _rest = self.halves(held, mid)
+        except Stop as e:
+            return self.record(n, "reduce 50%", problems=[str(e)], mid=mid, held=held)
 
         def clicks():
             p = self.page
@@ -1082,7 +1120,7 @@ class Journey:
             if 7 in gestures:
                 self.guarded("L", "limit alone", self.limit_alone)
             if 1 in gestures:
-                self.guarded("1", "market buy", lambda: self.market_buy(low=low, high=high))
+                self.guarded("1", "market buy", lambda: self.market_buy(low=low, high=high, for_reduce=3 in gestures))
             for key, n, g in (("stop", "2a", 2), ("target", "2b", 2)):
                 if g in gestures:
                     if self.shown().get("held"):
@@ -1143,7 +1181,10 @@ class Journey:
                       "waited_before_market_buy_s": getattr(self, "waited_s", None),
                       "verdict": "PASS" if whole else "PARTIAL" if ok else "FAIL",
                       "bounds": {"cap_usd": CAP_USD, "min_usd": MIN_USD, "band": BAND, "aim": list(AIM),
-                                 "exit_s": EXIT_S}})
+                                 "exit_s": EXIT_S,
+                                 **({"reduce_entry": {"cap_usd": REDUCE_CAP_USD, "aim": list(REDUCE_AIM),
+                                                      "aimed_at": REDUCE_TO, "allowance": REDUCE_ALLOWANCE}}
+                                    if 3 in gestures else {})}})
 
 
 def _utc() -> str:
@@ -1166,6 +1207,11 @@ def write_report(report: dict, where: Path, stem: str = "journey") -> "tuple[Pat
     lines = [f"{report['journey']} journey · {report['app']} · {report['account']} · {report['started']} → "
              f"{report['ended']} · commit {report.get('commit')}",
              f"VERDICT {report['verdict']}" + (f" · STOPPED: {report['stopped']}" if report.get("stopped") else "")]
+    reduce_entry = (report.get("bounds") or {}).get("reduce_entry")
+    if reduce_entry:
+        lines.append(f"ALLOWANCE: the Reduce's entry (gesture 1) aimed at {reduce_entry['aimed_at']} $, within "
+                     f"{reduce_entry['aim'][0]}–{reduce_entry['aim'][1]} $, at most {reduce_entry['cap_usd']} $ — "
+                     f"{reduce_entry['allowance']}; every other order at most {report['bounds']['cap_usd']} $")
     for g in report["gestures"]:
         timing = f"{g['press_to_message_s']} s" if g.get("press_to_message_s") is not None else "—"
         five = "" if g.get("within_5_s") is None else (" · ≤ 5 s ✓" if g["within_5_s"] else " · > 5 s ✗")
@@ -1334,28 +1380,32 @@ def test_dry_journey_on_the_local_stack(stack, chrome, tmp_path):  # noqa: F811
     report, (j, t) = _dry(stack, chrome, tmp_path)
     by = {g["n"]: g for g in report["gestures"]}
     assert j.exists() and t.exists() and report["stopped"] is None, report["stopped"]
-    for n, said in (("1", "Order placed"), ("2a", "Stop updated"), ("2b", "Target updated"), ("4", "Closed"),
-                    ("5a", "Order placed"), ("5b", "Order updated"), ("5c", "Cancelled")):
+    for n, said in (("1", "Order placed"), ("2a", "Stop updated"), ("2b", "Target updated"), ("3", "Reduced"),
+                    ("4", "Closed"), ("5a", "Order placed"), ("5b", "Order updated"), ("5c", "Cancelled")):
         assert by[n]["verdict"] == "PASS" and by[n]["message"] == said, (n, by[n])
         assert by[n]["mismatches"] == [], (n, by[n]["mismatches"])
-    assert by["3"]["verdict"] == "SKIPPED" and "minimum" in by["3"]["skipped"]
-    assert by["4"]["within_5_s"] is True and by["5c"]["within_5_s"] is True
+    assert by["3"]["within_5_s"] is True and by["4"]["within_5_s"] is True and by["5c"]["within_5_s"] is True
     assert by["2a"]["within_5_s"] is True and by["2b"]["within_5_s"] is True      # the moves judged on 5 s too
-    #: REDUCE SKIPPED WITHIN THE GO'S 20 $: its guarantee unproven, the run PARTIAL — never a full qualification
-    st = {g["gestures"][0]: g["status"] for g in report["guarantees"]}
-    assert st["3"] == "unproven" and "minimum" in next(g["why"] for g in report["guarantees"] if g["gestures"] == ["3"])
-    assert report["verdict"] == "PARTIAL" and "unproven" in t.read_text()
+    say(f"REDUCE: pressed → « {by['3']['message']} » in {by['3']['press_to_message_s']} s (criterion {EXIT_S} s)")
+    #: THE REDUCE'S OWN ALLOWANCE (Vincent, 2026-11-25): its entry aimed at 22 $, within 21–24 $, said in the report
+    assert REDUCE_AIM[0] <= D(str(by["1"]["figures"]["ticket_notional"])) <= REDUCE_AIM[1], by["1"]["figures"]
+    assert D(str(by["1"]["figures"]["cap_usd"])) == REDUCE_CAP_USD and "2026-11-25" in by["1"]["figures"]["allowance"]
+    assert D(str(report["bounds"]["reduce_entry"]["cap_usd"])) == REDUCE_CAP_USD and "ALLOWANCE:" in t.read_text()
+    assert report["verdict"] == "PASS" and all(g["status"] == "proven" for g in report["guarantees"])
     assert "6a" in by and "6b" in by                            # what the reopened page showed: reported, judged
     _probed(stack, report, t)
-    #: EVERY ORDER THE PAGE SENT WITHIN THE GO: each entry's size × the double's mid ≤ 20 $ and ≥ 10 $
-    mid = stack.hl.mid
+    #: EVERY ORDER THE PAGE SENT WITHIN THE GO: each entry's size × the double's mid ≤ 20 $ and ≥ 10 $ — the Reduce's
+    #: entry alone ≤ 24 $, the one above 20 $
+    mid, above = stack.hl.mid, []
     for x in stack.hl.sent:
         for o in x["action"].get("orders") or ():
             if "limit" in o["t"] and not o["r"]:
-                assert MIN_USD <= D(o["s"]) * mid <= CAP_USD, o
+                assert MIN_USD <= D(o["s"]) * mid <= (REDUCE_CAP_USD if D(o["s"]) * mid > CAP_USD else CAP_USD), o
+                above += [D(o["s"])] if D(o["s"]) * mid > CAP_USD else []
         for m in x["action"].get("modifies") or ():
             if "limit" in m["order"]["t"]:
                 assert MIN_USD <= D(m["order"]["s"]) * mid <= CAP_USD, m
+    assert above == [qty_of(by["1"]["figures"]["ticket_size"])], above
 
 
 def _probed(stack, report, t):
@@ -1421,16 +1471,6 @@ def test_dry_stay_on_the_signed_page_sends_nothing_and_checks_the_end_again(stac
 
 
 @pytest.mark.skipif(not DRY, reason="OI_JOURNEY_DRY=1: the journey against the local stack, no order anywhere")
-def test_dry_reduce_s_path_on_a_wider_position(stack, chrome, tmp_path):  # noqa: F811
-    """Reduce's own controls, never reached within the GO's 20 $ (its part and its rest both ≥ 10 $ need 20 $ held):
-    proved on the double alone, the position aimed at 22–28 $."""
-    report, _ = _dry(stack, chrome, tmp_path, gestures=(1, 3, 4), low=D(22), high=D(28), cap=D(30))
-    by = {g["n"]: g for g in report["gestures"]}
-    assert by["3"]["verdict"] == "PASS" and by["3"]["message"] == "Reduced", by["3"]
-    assert by["4"]["verdict"] == "PASS", by["4"]
-
-
-@pytest.mark.skipif(not DRY, reason="OI_JOURNEY_DRY=1: the journey against the local stack, no order anywhere")
 def test_dry_not_signed_in_and_headless_it_stops_with_nothing_sent(stack, chrome):  # noqa: F811
     from tests.test_orders_enable_journey import B
     b, ctx = _dry_context(chrome, stack)
@@ -1452,6 +1492,17 @@ def test_the_go_s_bounds_refuse_a_ticket_before_its_press():
                             ({"size_row": "—"}, {}, "not read"), (ok, {"stop": D("10.1")}, "beyond 3 %")):
         with pytest.raises(Stop, match=why):
             j.bounded(st, mid, mid, prices)
+    #: THE REDUCE'S ENTRY ALONE UP TO 24 $, its 50 % and its rest each ≥ 10 $ — else stopped before the press
+    big = {"size_row": "2.1 AVAX · $22"}
+    assert j.bounded(big, mid, mid, {}, *REDUCE_AIM, REDUCE_CAP_USD) == D("2.1") * mid
+    with pytest.raises(Stop, match="outside"):
+        j.bounded(big, mid, mid, {})                                     # every other order: 20 $ at most
+    with pytest.raises(Stop, match="outside|above"):
+        j.bounded({"size_row": "2.4 AVAX · $25"}, mid, mid, {}, *REDUCE_AIM, REDUCE_CAP_USD)
+    j.szd = 2
+    assert j.halves(D("2.1"), mid) == (D("1.05"), D("1.05"))
+    with pytest.raises(Stop, match="minimum"):
+        j.halves(D("1.8"), mid)                                          # 9.45 $ each: nothing sent
     assert tick(D("10.2375"), 2) == D("10.238") and tick(D("0.726775"), 1) == D("0.72678")
     assert tick(D("97123.4"), 5) == D("97123")
     flat = {"drawn": True, "held": False, "order": False}

@@ -96,6 +96,10 @@ ALTERATIONS = (
     ("message-ancien", dict(appui=_appui(message_id=MESSAGE - 1)), "message"),
     ("proposition-sans-message", dict(appui=_appui(), intentions=[
         {k: v for k, v in _proposition().items() if k != "message_id"}]), "message"),
+    #: NI L'UN NI L'AUTRE N'A DE MESSAGE (campagne sur 3034d953, 2026-11-24) : `None == None` ne fait pas un message
+    #: enregistré — l'appui sans message ne s'approuve pas plus que l'autre ; le cas ci-dessus ne le voyait plus.
+    ("proposition-et-appui-sans-message", dict(appui=_appui(message_id=None), intentions=[
+        {k: v for k, v in _proposition().items() if k != "message_id"}]), "message"),
     ("appui-tardif", dict(appui=_appui(), maintenant=APRES), "fenetre"),
     ("appui-precoce", dict(appui=_appui(), maintenant=AVANT), "fenetre"),
     ("confirmation-sans-premier-appui", dict(appui=_appui(AC.CONFIRMER)), "confirmation"),
