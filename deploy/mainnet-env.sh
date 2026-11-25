@@ -9,6 +9,9 @@
 #     bash deploy/mainnet-env.sh check           # the served environment, read
 #     bash deploy/mainnet-env.sh rollback        # every Mainnet unit and site removed; its data, user and releases kept
 #
+# OR ALONE ON ITS MACHINE (the new host, 2026-11-25): with no Testnet unit installed, no gate is required — Mainnet's site
+# joins the machine's own Caddyfile, validated with it; with Testnet's units there, the gate's checks hold as before.
+#
 # WHAT IT IS: the product of the frozen commit <sha> (a copy of its tree, /srv/openinterests-mainnet/releases/<sha>, with
 # its own Python; `current` names it) — never the Testnet clone that receives every commit of `main`. Its units are the
 # Testnet ones rendered by deploy/mainnet/units.py: `openinterests-mainnet-…`, OI_NETWORK=mainnet, ports + 1000, user
@@ -41,6 +44,10 @@ METC="${OI_MAINNET_ETC:-/etc/openinterests-mainnet}"
 TETC="${OI_ETC:-/etc/openinterests}"
 UNITS_DIR="${OI_SYSTEMD:-/etc/systemd/system}"
 CADDY_ETC="${OI_CADDY_ETC:-/etc/caddy}"
+#: CADDY'S LOG FOLDER AND USER: the access log the sites name (/var/log/caddy/openinterests.log) is opened by Caddy as
+#: its own user at each reload — one root created stops the reload (the new host, 2026-11-25)
+CADDY_LOG="${OI_CADDY_LOG:-/var/log/caddy}"
+CADDY_USER="${OI_CADDY_USER:-caddy}"
 BACKUP="${OI_MAINNET_BACKUP:-/var/backups/openinterests-mainnet}"
 SYSTEMCTL="${SYSTEMCTL:-systemctl}"
 CURL="${CURL:-curl}"
@@ -209,26 +216,75 @@ check_bot() {
   ok "bot: $f, 600, a token of its own (not read out)"
 }
 
+#: A CADDY FILE STAGED: under /etc/caddy/ the stage's, ITS LOGS IN THE STAGE TOO — a validation run as root opens every
+#: log a site names, creating it root's, and Caddy's user then cannot open it at its reload (the new host, 2026-11-25:
+#: /var/log/caddy/openinterests.log root:root 0600 after a validation, `systemctl reload caddy` failed)
+staged() {  # staged <file> <stage>
+  sed "s#/etc/caddy/#$2/#g; s#/var/log/caddy/#$2/#g" "$1"
+}
+
+#: THE MACHINE'S OWN CONFIGURATION WITH MAINNET'S SITE, STAGED: its Caddyfile, its sites but a mainnet.caddy already
+#: there, the release's mainnet.caddy, and the gate's two files when the machine has them — every path under /etc/caddy/
+#: and every log moved into the stage; nothing of the machine's written or opened
 stage_and_validate() {
-  local stage
+  local stage f
   stage=$(mktemp -d "${TMPDIR:-/tmp}/oi-stage.XXXXXX")
   mkdir -p "$stage/oi"
-  sed "s#/etc/caddy/#$stage/#g; s#/var/log/caddy/#$stage/#g" "$CADDY_ETC/Caddyfile" > "$stage/Caddyfile"
-  cp "$CADDY_ETC/oi/testnet.caddy" "$REL/deploy/mainnet/mainnet.caddy" "$stage/oi/"
-  cp "$CADDY_ETC/oi-gate.users" "$stage/oi-gate.users"
-  #: THE GATE'S COOKIE (#1460), IMPORTED BY ITS CADDYFILE (Codex adversarial review of fbd81596): staged too, its token
+  staged "$CADDY_ETC/Caddyfile" "$stage" > "$stage/Caddyfile"
+  for f in "$CADDY_ETC"/oi/*.caddy; do
+    if [ -f "$f" ] && [ "$(basename "$f")" != mainnet.caddy ]; then staged "$f" "$stage" > "$stage/oi/$(basename "$f")"; fi
+  done
+  staged "$REL/deploy/mainnet/mainnet.caddy" "$stage" > "$stage/oi/mainnet.caddy"
+  #: THE GATE'S USERS AND COOKIE (#1460), IMPORTED BY ITS CADDYFILE (Codex adversarial review of fbd81596): staged too,
   #: kept to root as on the machine
-  install -m 600 "$CADDY_ETC/oi-gate.caddy" "$stage/oi-gate.caddy"
+  for f in oi-gate.users oi-gate.caddy; do
+    if [ -f "$CADDY_ETC/$f" ]; then install -m 600 "$CADDY_ETC/$f" "$stage/$f"; fi
+  done
   if "$CADDY" validate --adapter caddyfile --config "$stage/Caddyfile" >/dev/null 2>&1; then
-    ok "caddy: the gate's configuration with mainnet.caddy validates (staged)"; rm -rf "$stage"
-  else no "caddy: the gate's configuration with mainnet.caddy does not validate (staged in $stage, kept)"; fi
+    ok "caddy: the machine's configuration with mainnet.caddy validates (staged)"; rm -rf "$stage"
+  else no "caddy: the machine's configuration with mainnet.caddy does not validate (staged in $stage, kept)"; fi
+}
+
+#: TESTNET ON THIS MACHINE, SAID BY ITS UNITS (the new host, 2026-11-25: Mainnet alone, its gate's four files faked to
+#: pass): a unit of the Testnet clone installed — any openinterests-… unit but Mainnet's and the alert's template. With
+#: Testnet, Mainnet's site joins the gate's Caddyfile, which must be applied; without it, the machine's own Caddyfile
+TESTNET_UNITS=""
+testnet_here() {
+  local f
+  TESTNET_UNITS=""
+  for f in "$UNITS_DIR"/openinterests-*.service "$UNITS_DIR"/openinterests-*.timer "$UNITS_DIR"/openinterests-*.path; do
+    [ -e "$f" ] || continue
+    case "$(basename "$f")" in openinterests-mainnet-*|openinterests-alert@.service) continue ;; esac
+    TESTNET_UNITS="$TESTNET_UNITS $(basename "$f")"
+  done
+  [ -n "$TESTNET_UNITS" ]
+}
+
+#: CADDY'S ACCESS LOG, CADDY'S: one another user owns (a validation run as root created it) stops Caddy's reload — said
+#: before anything changes. Root never chowns a file in a folder Caddy writes (deploy/public-gate.sh: a link planted
+#: there would hand its target over): the fix is said, by hand
+check_caddy_log() {
+  local f="$CADDY_LOG/openinterests.log" who
+  if [ -L "$f" ]; then no "caddy log: $f is a link"; return; fi
+  if [ ! -e "$f" ]; then ok "caddy log: $f not written yet — Caddy creates it as $CADDY_USER"; return; fi
+  who=$("$PYTHON3" -c 'import os, pwd, sys
+u = os.lstat(sys.argv[1]).st_uid
+try:
+    print(pwd.getpwuid(u).pw_name)
+except KeyError:
+    print(u)' "$f")
+  if [ "$who" = "$CADDY_USER" ]; then ok "caddy log: $f, $CADDY_USER's"
+  else no "caddy log: $f is $who's, not $CADDY_USER's — Caddy's reload cannot open it (chown $CADDY_USER: it by hand)"; fi
 }
 
 preconditions() {
   PRE_REFUSED=0
   local avail n
-  if [ -f "$TETC/public.env" ] && [ -f "$CADDY_ETC/oi/testnet.caddy" ]; then ok "gate: applied (deploy/public-gate.sh)"
-  else no "gate: not applied — Mainnet's site uses the gate's Caddyfile (deploy/public-gate.sh apply first)"; fi
+  if testnet_here; then
+    ok "host: Testnet runs here (${TESTNET_UNITS# }) — Mainnet's site joins the gate"
+    if [ -f "$TETC/public.env" ] && [ -f "$CADDY_ETC/oi/testnet.caddy" ]; then ok "gate: applied (deploy/public-gate.sh)"
+    else no "gate: not applied — Mainnet's site uses the gate's Caddyfile (deploy/public-gate.sh apply first)"; fi
+  else ok "host: Mainnet alone — no Testnet unit installed in $UNITS_DIR"; fi
   if [ -x "$MPY" ] && [ -d "$REL/.mainnet-units" ]; then ok "release: $REL"
   else no "release: $REL not built — \`$0 prepare $SHA\`"; return "$PRE_REFUSED"; fi
   if [ -f "$REL/web/landing/index.html" ] && [ -f "$REL/web/landing/beta/index.html" ]; then ok "landing: in the release"
@@ -241,7 +297,10 @@ preconditions() {
   if [ -e "$METC/trading.env" ]; then no "trading: $METC/trading.env exists — trading is not this script's to start"
   else ok "trading: off ($METC/trading.env absent)"; fi
   check_bot
-  [ -f "$CADDY_ETC/Caddyfile" ] && [ -f "$CADDY_ETC/oi-gate.users" ] && stage_and_validate || no "caddy: no gate to add to"
+  if [ ! -f "$CADDY_ETC/Caddyfile" ]; then no "caddy: no $CADDY_ETC/Caddyfile to add Mainnet's site to"
+  elif [ -n "$TESTNET_UNITS" ] && [ ! -f "$CADDY_ETC/oi-gate.users" ]; then no "caddy: no gate to add to"
+  else stage_and_validate; fi
+  check_caddy_log
   check_dns
   avail=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' "$MEMINFO")
   if [ "${avail:-0}" -ge "$MEM_FLOOR_MIB" ]; then ok "memory: ${avail} MiB available (floor $MEM_FLOOR_MIB)"
@@ -300,6 +359,14 @@ check_env() {
     case "$f" in */openinterests-mainnet-*) continue ;; esac
     [ -f "$f.d/zz-oi-not-mainnet.conf" ] || { echo "  $(basename "$f") reaches Mainnet's paths"; bad=1; }
   done
+  #: A MAINNET FAILURE ALERTS THROUGH MAINNET'S OWN ALERT — its bot, its release — never Testnet's (the new host,
+  #: 2026-11-25: nine services named a template whose bot and venv were not there)
+  [ -f "$UNITS_DIR/$(unit alert@.service)" ] || { echo "  $(unit alert@.service) not installed"; bad=1; }
+  for f in "$UNITS_DIR"/openinterests-mainnet-*.service; do
+    [ -f "$f" ] || continue
+    v=$(awk -v ok="OnFailure=$(unit alert@)%n.service" '/^OnFailure=/ && $0 != ok' "$f")
+    [ -z "$v" ] || { echo "  $(basename "$f") alerts through $v"; bad=1; }
+  done
   v=$("$PYTHON3" -c 'import os, pwd, stat, sys; s = os.stat(sys.argv[1]); print(pwd.getpwuid(s.st_uid).pw_name,
 oct(stat.S_IMODE(s.st_mode))[2:])' "$DATA")
   echo "  $DATA $v"; [ "$v" = "$MUSER 700" ] || bad=1
@@ -341,10 +408,17 @@ case "$VERB" in
       echo "current=$(readlink "$SRV/current" 2>/dev/null || true)"
       echo "sha=$SHA"
     } > "$BEFORE"
-    #: CADDY'S SITE FIRST, VALIDATED IN PLACE: refused, it is removed and nothing else is done
+    #: CADDY'S SITE FIRST, VALIDATED IN PLACE: refused, it is removed and nothing else is done. The sites installed are
+    #: read through copies whose logs go to a scratch folder (`staged`'s reason: a validation as root opens each log a
+    #: site names — mainnet.caddy's, imported in place, created the machine's log root's on the new host)
     install -m 644 "$REL/deploy/mainnet/mainnet.caddy" "$CADDY_ETC/oi/mainnet.caddy"
     scratch=$(mktemp -d "${TMPDIR:-/tmp}/oi-validate.XXXXXX")
-    sed "s#/var/log/caddy/#$scratch/#g" "$CADDY_ETC/Caddyfile" > "$CADDY_ETC/.oi-validate.Caddyfile"
+    mkdir -p "$scratch/oi"
+    for f in "$CADDY_ETC"/oi/*.caddy; do
+      if [ -f "$f" ]; then sed "s#/var/log/caddy/#$scratch/#g" "$f" > "$scratch/oi/$(basename "$f")"; fi
+    done
+    sed "s#/etc/caddy/oi/#$scratch/oi/#g; s#/var/log/caddy/#$scratch/#g" "$CADDY_ETC/Caddyfile" \
+      > "$CADDY_ETC/.oi-validate.Caddyfile"
     if ! "$CADDY" validate --adapter caddyfile --config "$CADDY_ETC/.oi-validate.Caddyfile" >/dev/null 2>&1; then
       rm -rf "$scratch" "$CADDY_ETC/.oi-validate.Caddyfile" "$CADDY_ETC/oi/mainnet.caddy"
       mv "$BEFORE" "$BEFORE.aborted-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -435,8 +509,13 @@ case "$VERB" in
     #: does not stop them (Codex review of 40bbec66) — each rendered service stopped, then every unit read stopped,
     #: before anything is removed
     rendered="$SRV/releases/$(sed -n 's/^sha=//p' "$BEFORE")/.mainnet-units"
-    for f in "$rendered"/*.service; do "$SYSTEMCTL" stop "$(basename "$f")" || true; done
+    #: A TEMPLATE (the alert's) IS NO UNIT TO STOP: its instances, if any run, are oneshots that end by themselves
+    for f in "$rendered"/*.service; do
+      case "$f" in *@.service) continue ;; esac
+      "$SYSTEMCTL" stop "$(basename "$f")" || true
+    done
     for f in "$rendered"/*.service "$rendered"/*.timer "$rendered"/*.path; do
+      case "$f" in *@.service) continue ;; esac
       [ "$("$SYSTEMCTL" is-active "$(basename "$f")" || true)" != active ] \
         || refuse "$(basename "$f") did not stop — nothing removed; stop it, then rollback again"
     done

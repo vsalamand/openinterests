@@ -50,6 +50,10 @@ RENDERED = {
     "openinterests-spot-trades.timer": "",
     "openinterests-strategies-scan.service": "the Builder's « Scan now »",
     "openinterests-strategies-scan.path": "",
+    #: MAINNET'S OWN FAILURE ALERT (the new host, 2026-11-25: its nine services named Testnet's template, whose bot and
+    #: venv are not on a Mainnet-only machine — a failure alerted nobody): Mainnet's bot settings (approval.env, read by
+    #: systemd as root, never printed), the release's Python, OI_NETWORK=mainnet so it sends (`momentum_unit_alert`)
+    "openinterests-alert@.service": "the alert when a Mainnet unit fails, through Mainnet's own bot",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
 LEFT_OUT = {
@@ -68,8 +72,9 @@ LEFT_OUT = {
     "openinterests-strategies-engine.timer": "the strategies' engine, in pause in the journey",
     "openinterests-heartbeat.service": "one external signal per machine",
     "openinterests-heartbeat.timer": "one external signal per machine",
-    "openinterests-alert@.service": "shared: the machine's alert to Vincent, named by each unit's OnFailure=",
 }
+#: THE ALERT READS THE FAILED UNIT'S JOURNAL (`journalctl -u`): a system unit's journal is readable by its group only
+ALERT, JOURNAL_GROUP = "openinterests-alert@.service", "systemd-journal"
 #: THE SERVICES THAT READ THE SETTINGS (the switch's four on Testnet), and those the OOM killer spares before Testnet's
 SESSION_UNITS = ("approval", "strategy-editor", "dashboard", "signer")
 PERMANENT = ("approval", "strategy-editor", "dashboard", "signer")
@@ -104,18 +109,22 @@ def _sandbox(unit: str) -> list:
         lines += [f"EnvironmentFile={SETTINGS}", f"EnvironmentFile=-{TRADING}"]
     if s in PERMANENT:
         lines.append("OOMScoreAdjust=-200")
+    if unit == ALERT:
+        #: ITS NETWORK SAID: read from the trader's unit otherwise — Testnet's on a shared machine, which never sends
+        lines += [f"SupplementaryGroups={JOURNAL_GROUP}", f"Environment=OI_NETWORK={ENV}"]
     return lines
 
 
 def render(filename: str, text: str) -> str:
     """One Testnet unit, as Mainnet runs it — or ValueError if a Testnet path or network is left in it."""
-    left = {name(f) for f in LEFT_OUT if not f.startswith("openinterests-alert@")}
+    left = {name(f) for f in LEFT_OUT}
     out = []
     for line in text.splitlines():
         if line.startswith("ExecStartPost=") and any(short(f) in line for f in LEFT_OUT):
             continue                                       # a unit Mainnet does not run, never started by one it does
-        #: A UNIT'S NAME (never a path's), then the paths
-        line = re.sub(r"(?<![/\w-])openinterests-(?!alert@)(?=[a-z-]+\.(?:service|timer|path)\b)",
+        #: A UNIT'S NAME (never a path's), an instance's or a template's included — `OnFailure=` names Mainnet's own alert
+        #: (`openinterests-mainnet-alert@%n.service`), then the paths
+        line = re.sub(r"(?<![/\w-])openinterests-(?=[a-z-]+(?:@%?\w*)?\.(?:service|timer|path)\b)",
                       f"openinterests-{ENV}-", line)
         for testnet, mainnet in PATHS:
             line = re.sub(rf"{re.escape(testnet)}(?![\w-])", mainnet, line)
