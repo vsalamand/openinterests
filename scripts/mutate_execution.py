@@ -388,6 +388,17 @@ ORDER_PATH_SUITES = [
     #: suite that kills `ideas/activations.py`'s « A6-8 undeclared » mutations — out of this scope, one survived the
     #: 24-worker sample on the dev box (ad5f2dfc, 2026-11-24)
     "tests/test_strategies_observations.py",
+    #: THE SUITES THAT KILL THE 22 SURVIVORS OF THE COMPLETE CAMPAIGN OF 2026-11-25: each survived only because its
+    #: killing test was not run for this scope — the signed-in session bound to its address, the Size line typed, the
+    #: trade block on the Profile, the executor's modify, the exits' time under real latencies, the asset page for
+    #: nobody rendered one at a time. About 47 s
+    #: more a mutation on Vincent's Mac, one process (with `tests/test_execution_core.py`, which one of them imports)
+    "tests/test_account_sessions.py",
+    "tests/test_size_editable.py",
+    "tests/test_portfolio_trade_block.py",
+    "tests/test_execution_modify.py",
+    "tests/test_exit_latency.py",
+    "tests/test_asset_page_one_render.py",
 ]
 
 
@@ -7317,9 +7328,23 @@ def this_trade"""},
         d["bound"] = None""",
      "new": """    elif "entry" in changes:
         d["bound"] = d.get("entry")"""},
+    #: « COPY TRADE »'S PASS DECIDED BY THE SERVER (Codex adversarial review of #1540: the bound was the page's). « an
+    #: Entry typed while « Copy trade » is in flight takes its bound's pass » IS NOT LISTED ANY MORE, AND WHY: the Entry is
+    #: now compared with the idea's bound as the server holds it (`pages.held_bound`), never with the bound the page sent
+    #: beside it — a price typed in flight differs from the server's bound and is refused by the comparison below, whose
+    #: mutation the same test kills (`test_a_price_typed_while_copy_trade_is_in_flight_is_merged_and_refused`)
     {"property": "M2-limite", "file": f"{ORD}/manual.py",
-     "what": "an Entry typed while « Copy trade » is in flight takes its bound's pass",
-     "old": """    b, e = d.get("bound"), d.get("entry")""", "new": """    b, e = d.get("entry"), d.get("entry")"""},
+     "what": "a bound the page forges takes « Copy trade »'s pass: the Entry not compared with the server's bound",
+     "old": """        return D(str(e)) == D(str(held))""", "new": """        return bool(e)"""},
+    {"property": "M2-limite", "file": f"{APP}/web_decide.py",
+     "what": "« Copy trade »'s pass judged on the bound the page sent, never the server's idea",
+     "old": """        held = pages.held_bound(Path(self.service._momentum), (d.get("origin") or {}).get("idea"), coin,
+                                d.get("direction"))""",
+     "new": """        held = d.get("bound")"""},
+    {"property": "M2-limite", "file": f"{APP}/pages.py",
+     "what": "another market's or another side's idea lends its bound to « Copy trade »'s pass",
+     "old": """    if idea is None or idea.get("coin") != coin or idea.get("direction") != direction:""",
+     "new": """    if idea is None:"""},
     {"property": "M2-limite", "file": f"{ORD}/relay.py", "what": "« Modify order » rests a limit on the wrong side of the price",
      "old": """        why = moves.limit_refusal(short=not long, limit=entry, price=f["mark"])""", "new": """        why = None"""},
     {"property": "M2-gestes", "file": TR, "what": "a reduce of any fraction is sent",
@@ -7656,7 +7681,9 @@ def this_trade"""},
      'new': '        entering = path in () or ('},
     {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "the trial's bound on an entry is not applied",
      'old': '            if bound is not None:\n                caps.append(D(bound))', 'new': '            if False:\n                caps.append(D(bound))'},
-    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "an entry prepared before the GO ended is still fetched and relayed",
+    #: NOT A COPY OF THE LAST ASK (`_go_last`, « the GO not asked again last »), as the campaign of 2026-11-25 had it:
+    #: this first ask refuses before Hyperliquid is read — tests/test_mainnet_go_relay.py tells the two apart
+    {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "the GO asked only after Hyperliquid is read: an entry it no longer allows spends reads",
      'old': '        why = self._exposure_refused(p, seq)\n        if why:', 'new': '        why = None\n        if why:'},
     {'property': 'GO-Mainnet', 'file': 'src/openinterests/orders/relay.py', 'what': "the GO's bound is not asked again at the entry's step",
      'old': '        if cap is not None and value > cap:\n            return f"Above ${cap} an order"\n        return None',

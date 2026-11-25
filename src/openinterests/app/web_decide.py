@@ -1142,10 +1142,10 @@ class Desk:
         fig = self._manual_figures(rec, price, circuit["szd"])
         #: A LIMIT ENTRY ON THE WRONG SIDE OF THE PRICE IS REFUSED (Vincent, 2026-11-25: « il faut refuser un limit buy
         #: s'il ne correspond à ce qui est voulu par le user »): it would fill at once, a taker's — never its idea's bound
-        #: (« Copy trade », `manual.at_its_bound`). On the book the quote reads (the ask for a buy, the bid for a sell);
-        #: without a quote, on the price the page read — nothing read for it
+        #: (« Copy trade », `manual.at_its_bound`, the bound as the server holds it: `_at_its_bound`). On the book the quote
+        #: reads (the ask for a buy, the bid for a sell); without a quote, on the price the page read — nothing read for it
         from openinterests.orders import moves
-        crossing = None if d.get("kind") != "limit" or manual.at_its_bound(d) else (
+        crossing = None if d.get("kind") != "limit" or self._at_its_bound(coin, d) else (
             lambda limit, at: moves.limit_refusal(short=d["direction"] == "short", limit=limit, price=at))
         if crossing and not fig.get("qty") and now is not None and crossing(d["entry"], now):
             #: AN ASSISTED ENTRY NO LONGER USABLE says it in its own words first (`manual.unusable`)
@@ -1214,6 +1214,19 @@ class Desk:
     def _draft_key(d: dict) -> tuple:
         return tuple(str(d.get(k) or "") for k in ("direction", "kind", "entry", "stop", "target", "risk", "size",
                                                    "lev"))
+
+    def _at_its_bound(self, coin, d: dict) -> bool:
+        """« COPY TRADE »'S LIMIT AT ITS IDEA'S BOUND (`manual.at_its_bound`), THE BOUND AS THE SERVER HOLDS IT (Codex
+        adversarial review of #1540: the origin and the bound in the preparation are the page's, a page can forge them):
+        the live idea its origin names, of this market and this side, read from the ideas' book by a renderer
+        (`pages.held_bound`) — the order path never imports the ideas. A preparation claiming no pass reads nothing."""
+        from openinterests.orders import manual
+        if not (d.get("origin") and d.get("kind") == "limit" and d.get("bound")):
+            return False
+        from . import pages
+        held = pages.held_bound(Path(self.service._momentum), (d.get("origin") or {}).get("idea"), coin,
+                                d.get("direction"))
+        return manual.at_its_bound(d, held)
 
     def _draft_quote(self, coin, rec, d) -> "tuple[dict | None, str]":
         """THE PREPARATION'S QUOTE: its sheet as Approve would propose it (`prepared_sheet`), its plan as the send reads
@@ -1639,8 +1652,10 @@ class Desk:
             if got is None or kept is None:
                 return NEW_FIGURES, True, False
             (q, _key, _at), (rec, sealed) = got, kept
-            #: ITS IDEA'S BOUND (« Copy trade »), the preparation the quote was shown for (`entry_plan`: unchanged since)
-            bound = manual.at_its_bound(manual.draft(Path(self.service._momentum), coin) or {})
+            #: THE PREPARATION THE QUOTE WAS SHOWN FOR (`entry_plan`: unchanged since), its idea's bound read below
+            d = manual.draft(Path(self.service._momentum), coin) or {}
+        #: ITS IDEA'S BOUND (« Copy trade »), AS THE SERVER HOLDS IT (`_at_its_bound`): read under no lock, files only
+        bound = self._at_its_bound(coin, d)
         root = self.service._momentum
         cap, rec = profile.allocated(root), dict(rec)
         if cap:

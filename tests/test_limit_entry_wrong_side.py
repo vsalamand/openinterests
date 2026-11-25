@@ -102,14 +102,26 @@ def test_without_a_size_the_ticket_says_it_on_the_price_it_read(tmp_path, sdk_ty
     assert st["why"] == BUY and not st["figures"].get("qty")
 
 
+def _copied(coin="AVAX", direction="long", entry="11", **k) -> dict:
+    """AN IDEA « Copy trade » IS PRESSED ON, as the page holds it."""
+    from tests.test_ideas_use_plan import _idea
+    plan = ({"entry": entry, "stop": "10", "target": "12", "r": "2"} if direction == "long"
+            else {"entry": entry, "stop": "12", "target": "9", "r": "2"})
+    return _idea(direction, coin=coin, id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout", plan=plan, **k)
+
+
+def _held(s, *items) -> None:
+    from tests.test_ideas_use_plan import _held as held
+    held(s, *items)
+
+
 def test_copy_trade_s_bound_keeps_filling_at_once_a_price_changed_by_hand_does_not(tmp_path, sdk_types):
     """« Copy trade » prepares a limit at its idea's bound: inside it, the order fills at once, never beyond the bound —
     by design (Trade Ideas mandate §5.3). The Entry changed by hand is the trader's own price: refused on the wrong side."""
     from openinterests.app import idea_card
-    from tests.test_ideas_use_plan import _idea
     s = scene(tmp_path)
-    idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
-                 plan={"entry": "11", "stop": "10", "target": "12", "r": "2"})
+    idea = _copied()
+    _held(s, idea)
     s.desk.prepare("AVAX", idea_card.plan_of(idea))
     st = s.desk.asset("AVAX")
     assert not st["why"] and st["figures"].get("at_quote") is True and st["figures"]["quote"]
@@ -125,13 +137,43 @@ def test_a_price_typed_while_copy_trade_is_in_flight_is_merged_and_refused(tmp_p
     (`asset_page`, `pending`) — « Copy trade » then an Entry typed reach the desk as ONE change, its origin with a price
     the trader typed. The bound travels apart from the Entry: that price is his own, refused."""
     from openinterests.app import idea_card
-    from tests.test_ideas_use_plan import _idea
     s = scene(tmp_path)
-    idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
-                 plan={"entry": "11", "stop": "10", "target": "12", "r": "2"})
+    idea = _copied()
+    _held(s, idea)
     s.desk.prepare("AVAX", dict(idea_card.plan_of(idea), entry="10.9"))
     st = s.desk.asset("AVAX")
     assert st["draft"].get("origin") and st["draft"]["entry"] == "10.9" and st["why"] == BUY
+
+
+#: A BOUND THE PAGE FORGES (Codex adversarial review of #1540): the origin and the bound are the page's — the server's
+#: book of ideas says what the idea's bound is. Each forged pass is refused as any limit on the wrong side.
+FORGED = {
+    #: an idea the server does not hold
+    "absent": lambda: (),
+    #: the idea held, its bound another — on the price's right side, 10.2 under 10.5
+    "another bound": lambda: (_copied(entry="10.2"),),
+    #: the idea held, of another market
+    "another market": lambda: (_copied(coin="BTC"),),
+    #: the idea held, ended at its stop
+    "ended": lambda: (_copied(end={"reason": "stop", "at_ms": 1}),),
+    #: the idea held, the other side's: a Short whose bound 11 is above the price, as a Short's is
+    "another side": lambda: (_copied(direction="short"),),
+}
+
+
+@pytest.mark.parametrize("case", sorted(FORGED))
+def test_a_bound_the_page_forges_is_refused_as_any_wrong_side_limit(tmp_path, sdk_types, case):
+    """The page sends « Copy trade »'s change — its origin naming idea « i », its bound beside an Entry of 11, above the
+    ask of 10.5 —, but the idea the server holds says otherwise: refused at the ticket, Approve writes nothing."""
+    from openinterests.app import idea_card
+    s = scene(tmp_path)
+    _held(s, *FORGED[case]())
+    s.desk.prepare("AVAX", idea_card.plan_of(_copied()))
+    st = s.desk.asset("AVAX")
+    assert st["draft"].get("origin") and st["draft"].get("bound") == "11"      # the page's pass, as it sent it
+    assert st["why"] == BUY and not (st["figures"] or {}).get("quote")
+    got = s.desk.approve_asset("AVAX")
+    assert got["ok"] is False and got["say"] == BUY and got["state"].get("plan_id") is None
 
 
 # -- signed: the ticket, its press, the entry's own step ---------------------------------------------------------
@@ -169,3 +211,30 @@ def test_signed_a_valid_limit_is_pressed_and_the_price_reaching_it_later_is_its_
     assert status == 200 and out.get("id")
     s.tn.book.tick("AVAX", D("10.3"))                        # the ask now under the limit pressed
     assert _as_b(s, s.desk.entry_still, "AVAX", q["id"]) == ""
+
+
+def _pressed_after_the_price_crossed(tmp_path, monkeypatch, held: bool):
+    """« Copy trade » on a Long whose bound 10.4 rests under the ask of 10.5, quoted; the ask falls to 10.3 before the
+    press — the bound's pass, if any, lets it fill at once. The idea's own end is judged elsewhere
+    (`test_lot5a_idea_dead_guard`): alive here."""
+    from openinterests.app import idea_card
+    from openinterests.ideas import idea_dead
+    monkeypatch.setattr(idea_dead, "why", lambda *a, **k: None)
+    idea = _copied(entry="10.4")
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    if held:
+        _held(s, idea)
+    s, q = _ready(tmp_path, monkeypatch, draft=idea_card.plan_of(idea), s=s)
+    assert q["limit_px"] == "10.4"
+    s.tn.book.tick("AVAX", D("10.3"))
+    return s, _press(s, q["id"])
+
+
+def test_signed_a_forged_bound_does_not_pass_the_press(tmp_path, monkeypatch, sdk_types):
+    s, got = _pressed_after_the_price_crossed(tmp_path, monkeypatch, held=False)
+    assert got[:2] == (409, {"say": BUY}) and s.hl.sent == []
+
+
+def test_signed_copy_trade_s_bound_held_by_the_server_passes_the_press(tmp_path, monkeypatch, sdk_types):
+    s, got = _pressed_after_the_price_crossed(tmp_path, monkeypatch, held=True)
+    assert got[0] == 200 and got[1].get("id"), got

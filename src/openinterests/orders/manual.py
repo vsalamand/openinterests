@@ -410,15 +410,18 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     return d
 
 
-def at_its_bound(d: dict) -> bool:
+def at_its_bound(d: dict, held) -> bool:
     """A LIMIT AT ITS IDEA'S BOUND (« Copy trade », Trade Ideas mandate §5.3): the preparation's Entry the bound its idea's
     plan set, unchanged since — at or past the price it fills at once by design, never beyond the bound. Any other limit
-    at or past the price is refused (`moves.limit_refusal`)."""
-    b, e = d.get("bound"), d.get("entry")
-    if not (d.get("origin") and d.get("kind") == "limit" and b and e):
+    at or past the price is refused (`moves.limit_refusal`). `held`: THE BOUND AS THE SERVER HOLDS IT (Codex adversarial
+    review of #1540: the origin and the bound are the page's, a page can forge them) — the live idea the origin names,
+    of this market and this side (`pages.held_bound`), or None: no pass. The preparation's own bound only marks an Entry
+    « Copy trade » set (an Entry typed since clears it); the Entry is compared with the server's."""
+    e = d.get("entry")
+    if not (held and d.get("origin") and d.get("kind") == "limit" and d.get("bound") and e):
         return False
     try:
-        return D(str(b)) == D(str(e))
+        return D(str(e)) == D(str(held))
     except InvalidOperation:
         return False
 

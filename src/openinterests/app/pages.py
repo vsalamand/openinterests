@@ -1141,6 +1141,28 @@ def end_known(root, idea: dict) -> dict:
     return dict(idea, end={"reason": "strategy_off", "at_ms": at})
 
 
+def held_bound(root, ident, coin: str, direction: str) -> "str | None":
+    """THE BOUND OF AN IDEA AS THE SERVER HOLDS IT (« Copy trade », Trade Ideas mandate §5.3; Codex adversarial review of
+    #1540: the origin and the bound a preparation carries are the page's, a page can forge them): the plan's entry of the
+    live idea `ident` as the pages list it (`trade_ideas`: an active strategy's, not ended, judged in time), of this
+    market and this side; None otherwise, and unread — a limit on the wrong side is then refused as any other. Read here,
+    a renderer: the order path never imports the ideas (`tests/test_ideas_judge.py`). An idea a trade took still holds
+    its bound: the trade prepared from it may already have taken it (its relay's journal), and the bound is the server's
+    own price, never the page's."""
+    from openinterests.ideas import trade_ideas as ideas
+    if not isinstance(ident, str) or not ident:
+        return None
+    try:
+        book = ideas.load(root)
+        live = ideas.live(book, strategies={x["id"] for x in ideas.summaries(root)})
+    except Exception:                                   # noqa: BLE001 — unread: no pass, never a guessed bound
+        return None
+    idea = next((i for i in live if i["id"] == ident), None)
+    if idea is None or idea.get("coin") != coin or idea.get("direction") != direction:
+        return None
+    return str((idea.get("plan") or {}).get("entry") or "") or None
+
+
 def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     """`markets-states.json`: what Markets says of each market and the page its row opens — read by the desk's asset
     page (manual trade process, lot 2); written whole, never half."""
