@@ -73,8 +73,12 @@ LEFT_OUT = {
     "openinterests-heartbeat.service": "one external signal per machine",
     "openinterests-heartbeat.timer": "one external signal per machine",
 }
-#: THE ALERT READS THE FAILED UNIT'S JOURNAL (`journalctl -u`): a system unit's journal is readable by its group only
-ALERT, JOURNAL_GROUP = "openinterests-alert@.service", "systemd-journal"
+#: MAINNET'S ALERT, RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972: given to `oi-mainnet` with the
+#: systemd-journal group, the app's user would have read the whole journal, Testnet's included): root reads the failed
+#: unit's journal (`journalctl -u`, the unit systemd names) and holds the bot's token in a process only root can read;
+#: no capability, no file writable but its own state folder — root's, apart from Mainnet's data, which it never reads
+ALERT = "openinterests-alert@.service"
+ALERT_STATE = "/var/lib/openinterests-mainnet-alerts"
 #: THE SERVICES THAT READ THE SETTINGS (the switch's four on Testnet), and those the OOM killer spares before Testnet's
 SESSION_UNITS = ("approval", "strategy-editor", "dashboard", "signer")
 PERMANENT = ("approval", "strategy-editor", "dashboard", "signer")
@@ -98,7 +102,18 @@ def classify(deploy: Path) -> dict:
     return out
 
 
+def _alert_sandbox() -> list:
+    return [f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes", "NoNewPrivileges=yes",
+            "CapabilityBoundingSet=", "AmbientCapabilities=", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+            f"StateDirectory={ALERT_STATE.rsplit('/', 1)[1]}", "StateDirectoryMode=0700",
+            "InaccessiblePaths=" + " ".join(f"-{p}" for p in (*TESTNET_PATHS, DATA)),
+            #: ITS NETWORK SAID: read from the trader's unit otherwise — Testnet's on a shared machine, which never sends
+            f"Environment=OI_NETWORK={ENV}"]
+
+
 def _sandbox(unit: str) -> list:
+    if unit == ALERT:
+        return _alert_sandbox()
     s = short(unit)
     lines = [f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={DATA}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in TESTNET_PATHS),
@@ -109,9 +124,6 @@ def _sandbox(unit: str) -> list:
         lines += [f"EnvironmentFile={SETTINGS}", f"EnvironmentFile=-{TRADING}"]
     if s in PERMANENT:
         lines.append("OOMScoreAdjust=-200")
-    if unit == ALERT:
-        #: ITS NETWORK SAID: read from the trader's unit otherwise — Testnet's on a shared machine, which never sends
-        lines += [f"SupplementaryGroups={JOURNAL_GROUP}", f"Environment=OI_NETWORK={ENV}"]
     return lines
 
 
@@ -132,6 +144,8 @@ def render(filename: str, text: str) -> str:
         if line.startswith("EnvironmentFile=") and line in out:
             continue                                       # the settings, already read from the sandbox's lines
         line = re.sub(r"^Environment=OI_NETWORK=testnet$", f"Environment=OI_NETWORK={ENV}", line)
+        if filename == ALERT and line.startswith("Environment=OI_ALERT_STATE="):
+            line = f"Environment=OI_ALERT_STATE={ALERT_STATE}"
         line = re.sub(r"^Description=OpenInterests - ", "Description=OpenInterests Mainnet - ", line)
         for port in PORTS:
             line = re.sub(rf"\b{port}\b", str(port + OFFSET), line)

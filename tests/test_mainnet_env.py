@@ -66,8 +66,8 @@ def test_the_rendered_units_name_no_testnet_path_network_or_unit():
 
 def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_of_reach():
     for name, text in _rendered().items():
-        if not name.endswith(".service"):
-            continue
+        if not name.endswith(".service") or name == "openinterests-mainnet-alert@.service":
+            continue                                    # the alert: root's, in its own sandbox (test below)
         service = text.split("[Service]\n", 1)[1]
         for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
                      "ReadWritePaths=/var/lib/openinterests-mainnet",
@@ -98,15 +98,24 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
     """THE NEW HOST (2026-11-25): nine Mainnet services named Testnet's alert template in their OnFailure=, which sends
     with Testnet's bot and venv — neither on a Mainnet-only machine: a failure alerted nobody. Each names Mainnet's own
     alert, rendered from Testnet's: Mainnet's bot settings (read by systemd, never printed), the release's Python, its
-    network said so that it sends, its user able to read the failed unit's journal."""
+    network said so that it sends.
+    RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972): given to `oi-mainnet` with the systemd-journal group,
+    the app's user would read the whole journal, Testnet's included — never a non-root user with that group. Root reads
+    the failed unit's journal; the token lives in a process only root can read; no capability, Testnet's paths and
+    Mainnet's data out of reach, its only writable folder its own state, root's."""
     r = _rendered()
     lines = r["openinterests-mainnet-alert@.service"].splitlines()
     for line in ("EnvironmentFile=/etc/openinterests-mainnet/approval.env",
                  "ExecStart=/srv/openinterests-mainnet/current/.venv/bin/python "
                  "/srv/openinterests-mainnet/current/scripts/machine/momentum_unit_alert.py %i",
-                 "Environment=OI_ALERT_STATE=/var/lib/openinterests-mainnet/alerts", "Environment=OI_NETWORK=mainnet",
-                 "SupplementaryGroups=systemd-journal", "User=oi-mainnet"):
+                 "Environment=OI_ALERT_STATE=/var/lib/openinterests-mainnet-alerts", "Environment=OI_NETWORK=mainnet",
+                 "ProtectSystem=strict", "NoNewPrivileges=yes", "CapabilityBoundingSet=",
+                 "StateDirectory=openinterests-mainnet-alerts", "StateDirectoryMode=0700",
+                 "InaccessiblePaths=-/var/lib/openinterests -/etc/openinterests -/root/openinterests "
+                 "-/run/openinterests-momentum -/var/lib/openinterests-mainnet"):
         assert line in lines, line
+    assert not [x for x in lines if x.startswith(("User=", "Group=", "DynamicUser=", "SupplementaryGroups=",
+                                                  "ReadWritePaths="))], lines
     assert not [x for x in lines if x.startswith("OnFailure=")]               # never an alert about itself
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
     assert len(failing) == 9 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
@@ -831,6 +840,17 @@ def test_mainnet_alone_with_a_caddyfile_that_does_not_load_is_refused(box):
     done = box.run("prepare", SHA)
     assert done.returncode == 1 and "REFUSED  caddy: the machine's configuration with mainnet.caddy does not validate" \
         in done.stdout, done.stdout
+
+
+def test_mainnet_alone_with_a_caddyfile_that_never_loads_its_site_is_refused_nothing_changed(box):
+    """Codex review of a9fe8972: a stock Caddyfile, without `import /etc/caddy/oi/*.caddy`, validates without reading
+    mainnet.caddy — `apply` would start services no host serves, and leave its record behind."""
+    _mainnet_alone(box, ALONE_CADDYFILE.replace("import /etc/caddy/oi/*.caddy\n", ""))
+    assert box.run("prepare", SHA).returncode == 1
+    box.log.unlink()
+    done = box.run("apply", SHA)
+    assert done.returncode == 1 and "does not import /etc/caddy/oi/*.caddy" in done.stdout, done.stdout + done.stderr
+    assert box.changes() == [] and box.mainnet_units() == [] and not (box.path / "backups" / "before.txt").exists()
 
 
 def test_a_host_running_testnet_says_it_and_keeps_the_gate(box):

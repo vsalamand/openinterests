@@ -299,6 +299,11 @@ preconditions() {
   check_bot
   if [ ! -f "$CADDY_ETC/Caddyfile" ]; then no "caddy: no $CADDY_ETC/Caddyfile to add Mainnet's site to"
   elif [ -n "$TESTNET_UNITS" ] && [ ! -f "$CADDY_ETC/oi-gate.users" ]; then no "caddy: no gate to add to"
+  #: ITS SITE LOADED (Codex review of a9fe8972): a Caddyfile that never imports /etc/caddy/oi/ — a stock one — validates
+  #: without reading mainnet.caddy, and `apply` would start services no host serves
+  elif ! grep -qE '^[[:space:]]*import[[:space:]]+/etc/caddy/oi/\*\.caddy[[:space:]]*$' "$CADDY_ETC/Caddyfile" \
+       || [ ! -d "$CADDY_ETC/oi" ]; then
+    no "caddy: $CADDY_ETC/Caddyfile does not import /etc/caddy/oi/*.caddy, or $CADDY_ETC/oi/ is absent — Mainnet's site would never load"
   else stage_and_validate; fi
   check_caddy_log
   check_dns
