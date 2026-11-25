@@ -25,7 +25,33 @@ UV = Path.home() / "Library/Python/3.9/bin/uv"
 REFERENCES = ("tests/test_asset_page_references.py", "tests/test_momentum_web_contract.py", "tests/test_parcours_common.py",
               "tests/test_strategies_ideas_references.py", "tests/test_trade_ideas_references.py",
               "tests/test_momentum_ux_contract.py", "tests/test_prepared_entry_ux_references.py",
-              "tests/test_four_journeys_references.py", "tests/test_ux_coverage.py", "tests/test_asset_page_common.py")
+              "tests/test_four_journeys_references.py", "tests/test_ux_coverage.py", "tests/test_asset_page_common.py",
+              "tests/test_after_fill_references.py", "tests/test_roles_references.py")
+#: A TEST THAT PINS A REFERENCE through a pin helper (`tests.test_parcours_common.pinned`, the Telegram texts' `pinned`)
+PINS = re.compile(r"^from tests(?:\.test_\w+)? import [^\n]*\bpinned\w*\b", re.M)
+#: A TEST MODULE ANOTHER IMPORTS: `from tests import test_x`, `from tests.test_x import …`, `import tests.test_x`
+HELPER = re.compile(r"^(?:from tests import ([\w, ]+)|from tests\.(test_\w+) import|import tests\.(test_\w+))", re.M)
+
+
+def references(tests_dir: Path = ROOT / "tests") -> list:
+    """The tests that read the pinned references: `REFERENCES`, and every test that imports a pin helper — the list
+    cannot forget one (a red CI, 2026-11-25: two references outside it)."""
+    found = {f"tests/{f.name}" for f in tests_dir.glob("test_*.py") if PINS.search(f.read_text(errors="replace"))}
+    return sorted(found | {f for f in REFERENCES if (tests_dir.parent / f).exists()})
+
+
+def _helpers(f: Path, tests_dir: Path) -> set:
+    """The test modules `f` imports, at any depth (itself left out)."""
+    seen, todo = set(), [f]
+    while todo:
+        for m in HELPER.finditer(todo.pop().read_text(errors="replace")):
+            names = [n.strip().split(" as ")[0] for n in (m.group(1) or "").split(",")] + [m.group(2), m.group(3)]
+            for n in names:
+                p = tests_dir / f"{n}.py" if n and n.startswith("test_") else None
+                if p is not None and p.exists() and p not in seen and p != f:
+                    seen.add(p)
+                    todo.append(p)
+    return seen
 
 
 def changed(base: str) -> list:
@@ -39,7 +65,9 @@ def changed(base: str) -> list:
 
 
 def concerned(paths: list, tests_dir: Path = ROOT / "tests") -> list:
-    """The test files these paths concern: those changed, and those importing a changed source module."""
+    """The test files these paths concern: those changed, and those importing a changed source module — a test that
+    pins a reference (`references`) also through the test modules it imports, at any depth: a reference renders its
+    page through another test's scene (a red CI, 2026-11-25)."""
     picked = {p for p in paths if re.fullmatch(r"tests/test_[^/]+\.py", p) and (ROOT / p).exists()}
     patterns = []
     for p in paths:
@@ -54,6 +82,11 @@ def concerned(paths: list, tests_dir: Path = ROOT / "tests") -> list:
             text = f.read_text(errors="replace")
             if any(r.search(text) for r in patterns):
                 picked.add(f"tests/{f.name}")
+        for ref in references(tests_dir):
+            f = tests_dir / Path(ref).name
+            if ref not in picked and f.exists() and any(
+                    r.search(h.read_text(errors="replace")) for h in _helpers(f, tests_dir) for r in patterns):
+                picked.add(ref)
     return sorted(picked)
 
 
@@ -72,7 +105,7 @@ def main(argv=None) -> int:
     ap.add_argument("extra", nargs="*")
     a = ap.parse_args(argv)
     if a.repin:
-        files = [f for f in REFERENCES if (ROOT / f).exists()]
+        files = references()
         env = dict(os.environ, OI_UX_GOLDENS="write")
     else:
         files, env = concerned(changed(a.base)), dict(os.environ)
