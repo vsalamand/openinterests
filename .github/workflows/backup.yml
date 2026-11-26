@@ -66,12 +66,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Pull the archive from the VPS (never a secret, never a cache)
+        env:
+          # the secrets reach the script as variables, never written into its text
+          BACKUP_KEY: ${{ matrix.machine == 'mainnet' && secrets.MAINNET_BACKUP_SSH_KEY || secrets.VPS_SSH_KEY }}
+          MAINNET_HOST: ${{ secrets.MAINNET_HOST }}
         run: |
           set -euo pipefail
+          # MAINNET WITHOUT ITS OWN KEY OR HOST STOPS HERE, BEFORE ANY CONNECTION (review of b49f4d2f): never a
+          # fallback to another key, never an attempt with none
+          if [ "${{ matrix.machine }}" = mainnet ] && { [ -z "${BACKUP_KEY:-}" ] || [ -z "${MAINNET_HOST:-}" ]; }; then
+            echo "::error::Mainnet backup: MAINNET_BACKUP_SSH_KEY or MAINNET_HOST is absent — no connection attempted"
+            exit 1
+          fi
           KEY=$(mktemp "${RUNNER_TEMP}/oi-backup-key.XXXXXX")
           trap 'rm -f "$KEY"' EXIT
           chmod 600 "$KEY"
-          printf '%s\n' "${{ matrix.machine == 'mainnet' && secrets.MAINNET_BACKUP_SSH_KEY || secrets.VPS_SSH_KEY }}" > "$KEY"
+          printf '%s\n' "$BACKUP_KEY" > "$KEY"
           DAY=$(date -u +%F)
           # THE SCRIPT TRAVELS WITH THE RUN: the checkout's state_backup.py is read by the VPS's own python3
           # from standard input — the backup never depends on the code version the VPS runs, and writes
@@ -86,8 +96,8 @@ jobs:
             KNOWN=$(mktemp "${RUNNER_TEMP}/oi-mainnet-known.XXXXXX")
             echo "openinterests-mainnet ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJb2qPeENjZJJpR51TrHDjCa2ULgG7B6gaPXmhwAZ/tQ" > "$KNOWN"
             ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN" -o HostKeyAlias=openinterests-mainnet \
-              -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i "$KEY" \
-              "root@${{ secrets.MAINNET_HOST }}" sealed < /dev/null > "$OUT"
+              -o IdentitiesOnly=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i "$KEY" \
+              "root@$MAINNET_HOST" sealed < /dev/null > "$OUT"
             # sealed to a public key, never in clear: an OpenPGP message whose first packet is a public-key session key.
             # `--list-only`: the runner holds no private key, so gpg must not try to decrypt (Codex review of 76ad309b)
             gpg --batch --list-only --list-packets "$OUT" > packets.txt 2>&1 || true
