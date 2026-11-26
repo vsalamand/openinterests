@@ -261,6 +261,9 @@ def test_each_machine_has_its_own_archive_mainnet_s_from_its_own_root():
     #: root reading a tree the app writes would follow a planted link to a secret
     mainnet = pull.split('= mainnet ]; then', 1)[1].split("else", 1)[0]
     assert 'root@${{ secrets.MAINNET_HOST }}" sealed < /dev/null' in mainnet and "python3" not in mainnet
+    #: THE MACHINE PINNED (Codex review of 551e3e12): never `accept-new` for Mainnet — an impostor is refused
+    assert "StrictHostKeyChecking=yes" in mainnet and "accept-new" not in mainnet
+    assert "openinterests-mainnet ssh-ed25519 AAAA" in mainnet and "HostKeyAlias=openinterests-mainnet" in mainnet
     assert "gpg --batch --list-only --list-packets" in mainnet
     text = WORKFLOW.read_text()
     assert ('restrict,command="setpriv --reuid=oi-mainnet --regid=oi-mainnet --clear-groups nice -n 19 ionice -c3 '

@@ -78,9 +78,16 @@ jobs:
           # nothing there (stdlib only, read-only on the state).
           SSH=(ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i "$KEY")
           if [ "${{ matrix.machine }}" = mainnet ]; then
-            # the forced command answers with the sealed archive; nothing is sent to run
+            # the forced command answers with the sealed archive; nothing is sent to run. THE MACHINE IS PINNED (Codex
+            # review of 551e3e12): never trusting a first key — a host answering at Mainnet's address with another key is
+            # refused, so no impostor can replace the kept archives. Its ed25519 key, read three ways on 2026-11-26
+            # (the network, this project's known_hosts, the machine's own /etc/ssh): SHA256:34XCXSwdWxLGwBZ/bGca3riogNy4O9Cee2sPc6+8EfY
             OUT="state-$DAY.tar.gz.gpg"
-            "${SSH[@]}" "root@${{ secrets.MAINNET_HOST }}" sealed < /dev/null > "$OUT"
+            KNOWN=$(mktemp "${RUNNER_TEMP}/oi-mainnet-known.XXXXXX")
+            echo "openinterests-mainnet ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJb2qPeENjZJJpR51TrHDjCa2ULgG7B6gaPXmhwAZ/tQ" > "$KNOWN"
+            ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN" -o HostKeyAlias=openinterests-mainnet \
+              -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i "$KEY" \
+              "root@${{ secrets.MAINNET_HOST }}" sealed < /dev/null > "$OUT"
             # sealed to a public key, never in clear: an OpenPGP message whose first packet is a public-key session key.
             # `--list-only`: the runner holds no private key, so gpg must not try to decrypt (Codex review of 76ad309b)
             gpg --batch --list-only --list-packets "$OUT" > packets.txt 2>&1 || true
