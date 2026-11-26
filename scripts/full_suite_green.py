@@ -116,6 +116,11 @@ def _when(run: dict) -> dt.datetime:
     return dt.datetime.fromisoformat((run.get("startedAt") or run["createdAt"]).replace("Z", "+00:00"))
 
 
+def _dispatched(run: dict) -> dt.datetime:
+    """A run's place in the queue: its dispatch, which a re-run never moves (its start moves; Codex review of 547777b8)."""
+    return dt.datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00"))
+
+
 def ahead_of(sha: str) -> int:
     """The commits of main since `sha`."""
     got = subprocess.run(["gh", "api", f"repos/{REPO}/compare/{sha}...main", "--jq", ".ahead_by"], capture_output=True,
@@ -130,13 +135,13 @@ def main_fresh(*, runs=None, jobs_of=None, now=None, ahead=None) -> tuple:
     passes): the queue reads only the PROOFS OF MAIN'S HEAD AT THEIR DISPATCH — the scheduled run, or one run by hand
     without a SHA (`gh workflow run browser-nightly.yml --ref main`): the commit titled is the run's own head. A proof of
     an older commit, dispatched for Mainnet (`-f sha=<sha>`), proves that commit and never the queue: re-run green any
-    number of times, it never hides main's red head. Main only moves forward, so the newest such proof by its start is
-    the newest commit's. `(True, why)` when it is green and started within FRESH_HOURS; else `(False, why)` — its red jobs
+    number of times, it never hides main's red head. Main only moves forward, so the newest such proof by its dispatch
+    is the newest commit's. `(True, why)` when it is green and started within FRESH_HOURS; else `(False, why)` — its red jobs
     or its age, and the commits of main since the last green one. GitHub not read raises: never an absence nor green."""
     runs, jobs_of, ahead = runs or runs_listed, jobs_of or jobs, ahead or ahead_of
     now = now or dt.datetime.now(dt.timezone.utc)
     queue = sorted((r for r in runs() if r.get("headBranch") == "main" and r.get("status") == "completed"
-                    and FULL_SHA.match(title_sha(r)) and title_sha(r) == r.get("headSha")), key=_when, reverse=True)
+                    and FULL_SHA.match(title_sha(r)) and title_sha(r) == r.get("headSha")), key=_dispatched, reverse=True)
     if not queue:
         return False, ("no finished proof of main's head — `gh workflow run browser-nightly.yml --ref main` (a "
                        "scheduled run can be delayed or dropped by GitHub; a proof of an older commit is Mainnet's)")

@@ -458,6 +458,11 @@ def _proof_run(rid, hours_ago, conclusion="success", event="schedule", sha=A, he
     ("only proofs of older commits", [_proof_run(4, 1, event="workflow_dispatch", sha=A, head=B)],
      "no finished proof of main"),
     ("the commits since unreadable", [_proof_run(1, 1)], None),
+    #: Codex code review of 547777b8 (P1): main's older scheduled proof RE-RUN by hand after the newer one failed — GitHub
+    #: keeps its SHA and title, and moves its start: the order is the dispatch's, never the latest start
+    ("an older proof of main re-run after a newer red one",
+     [dict(_proof_run(1, 30), startedAt=(NOW - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")),
+      _proof_run(3, 6, "failure", sha=B)], "red"),
 ])
 def test_main_without_a_fresh_green_proof_stops_the_merge_line(case, runs, want):
     """CADRAGE-r3 §2.6: before any merge, a finished proof of a commit of main, green, started within 36 hours — the
