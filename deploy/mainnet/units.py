@@ -54,6 +54,11 @@ RENDERED = {
     #: venv are not on a Mainnet-only machine — a failure alerted nobody): Mainnet's bot settings (approval.env, read by
     #: systemd as root, never printed), the release's Python, OI_NETWORK=mainnet so it sends (`momentum_unit_alert`)
     "openinterests-alert@.service": "the alert when a Mainnet unit fails, through Mainnet's own bot",
+    #: THE MACHINE'S EXTERNAL SIGNAL (stabilisation, 2026-11-26): Mainnet alone on its machine since 2026-11-25, and no
+    #: alert sent from it can say it is off or cut from the network — its own ping, to the URL of its own settings
+    #: (`/etc/openinterests-mainnet/heartbeat.env`, Vincent's check); absent, it pings nothing (heartbeat.py)
+    "openinterests-heartbeat.service": "the machine's external signal: says it when Mainnet's machine is off or cut off",
+    "openinterests-heartbeat.timer": "every five minutes",
 }
 #: WHAT IT DOES NOT, AND WHY — every Testnet unit is in one list or the other (tests/test_mainnet_env.py)
 LEFT_OUT = {
@@ -70,8 +75,6 @@ LEFT_OUT = {
     "openinterests-recommendations-notify.timer": "Telegram notifications: per account, after Mainnet",
     "openinterests-strategies-engine.service": "the strategies' engine, in pause in the journey (2026-11-03)",
     "openinterests-strategies-engine.timer": "the strategies' engine, in pause in the journey",
-    "openinterests-heartbeat.service": "one external signal per machine",
-    "openinterests-heartbeat.timer": "one external signal per machine",
 }
 #: MAINNET'S ALERT, RUN BY ROOT IN ITS OWN SANDBOX (security review of a9fe8972: given to `oi-mainnet` with the
 #: systemd-journal group, the app's user would have read the whole journal, Testnet's included): root reads the failed

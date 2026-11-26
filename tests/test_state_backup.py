@@ -43,6 +43,7 @@ TREE = {
     "spot/coinbase/1h/SOL-USD.jsonl": True,
     # secrets: never copied, wherever they sit
     "approval/web-sessions.json": False,
+    "momentum-breakout/account-sessions.json": False,
     "agents/.admin-form-token": False,
     "momentum-breakout/testnet/testnet.env": False,
     "momentum-breakout/testnet/agent.key": False,
@@ -240,7 +241,41 @@ def test_the_existing_workflow_copies_daily_verifies_the_restore_and_keeps_a_bou
     assert "git push" not in text and "git commit" not in text and flow["permissions"] == {"contents": "write"}
     #: the secrets it uses are the SSH access it already had, and nothing else
     import re
-    assert set(re.findall(r"secrets\.(\w+)", text)) == {"VPS_SSH_KEY", "VPS_USER", "VPS_HOST"}
+    assert set(re.findall(r"secrets\.(\w+)", text)) == {"VPS_SSH_KEY", "VPS_USER", "VPS_HOST",
+                                                        "MAINNET_BACKUP_SSH_KEY", "MAINNET_HOST"}
+
+
+def test_each_machine_has_its_own_archive_mainnet_s_from_its_own_root():
+    """STABILISATION (2026-11-26): Mainnet alone on its machine since 2026-11-25, its state under
+    /var/lib/openinterests-mainnet had no copy — each machine its own archive, its own release, its own root."""
+    import yaml
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["backup"]
+    assert job["strategy"]["matrix"]["machine"] == ["testnet", "mainnet"] and job["strategy"]["fail-fast"] is False
+    env = job["env"]
+    assert "'mainnet' && 'state-backup-mainnet' || 'state-backup'" in env["RELEASE"]
+    assert "'mainnet' && '/var/lib/openinterests-mainnet' || '/var/lib/openinterests'" in env["ROOT_DIR"]
+    pull = next(s["run"] for s in job["steps"] if "ssh " in s.get("run", ""))
+    assert "secrets.MAINNET_BACKUP_SSH_KEY || secrets.VPS_SSH_KEY" in pull
+    #: MAINNET SENDS NO CODE (security review, 2026-11-26): its key's forced command runs the installed release's script;
+    #: `python3 -` there would run whatever the run sends, as root
+    mainnet = pull.split('= mainnet ]; then', 1)[1].split("else", 1)[0]
+    assert 'root@${{ secrets.MAINNET_HOST }}" archive < /dev/null' in mainnet and "python3" not in mainnet
+    assert "/srv/openinterests-mainnet/current/scripts/machine/state_backup.py archive --out - --root " \
+           "/var/lib/openinterests-mainnet" in WORKFLOW.read_text()
+
+
+def test_an_archive_from_another_root_holds_that_root_s_files(tmp_path):
+    """`--root` reads Mainnet's state folder, never Testnet's default."""
+    m = script()
+    root = tmp_path / "openinterests-mainnet"
+    (root / "momentum-breakout").mkdir(parents=True)
+    (root / "momentum-breakout" / "journal-nets.json").write_text("{}")
+    (root / "momentum-breakout" / "account-sessions.json").write_text("{}")
+    out = tmp_path / "a.tar.gz"
+    assert m.main(["archive", "--out", str(out), "--root", str(root)]) == 0
+    assert m.main(["restore", "--archive", str(out), "--into", str(tmp_path / "back")]) == 0
+    got = sorted(str(p.relative_to(tmp_path / "back")) for p in (tmp_path / "back").rglob("*") if p.is_file())
+    assert got == ["momentum-breakout/journal-nets.json"]
 
 
 def test_the_retention_deletes_the_oldest_beyond_the_days_kept():

@@ -45,7 +45,9 @@ SCHEMA = "state-backup/1"
 #: SECRETS — never copied, whatever directory holds them
 SECRET_SUFFIXES = (".env", ".pem", ".key")
 SECRET_WORDS = ("secret", "credential", "token")
-SECRET_NAMES = ("web-sessions.json",)
+#: the sessions' store: digests only, never a token, but a session is rebuilt by signing in again — never kept off the
+#: machine (Mainnet's state, 2026-11-26)
+SECRET_NAMES = ("web-sessions.json", "account-sessions.json")
 #: RE-FETCHABLE OR REBUILT BY THE CODE — directories and files relative to the state root
 CACHE_DIRS = ("momentum-breakout/candles-4h", "momentum-breakout/charts", "momentum-breakout/context",
               "momentum-breakout/reads", "paper/site", "alerts")

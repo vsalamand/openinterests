@@ -95,7 +95,7 @@ def test_ports_plus_1000_the_signer_waits_for_trading_and_the_facts_pass_moves_t
 
 
 def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release():
-    """THE NEW HOST (2026-11-25): nine Mainnet services named Testnet's alert template in their OnFailure=, which sends
+    """THE NEW HOST (2026-11-25): nine Mainnet services (ten with the heartbeat, 2026-11-26) named Testnet's alert template in their OnFailure=, which sends
     with Testnet's bot and venv — neither on a Mainnet-only machine: a failure alerted nobody. Each names Mainnet's own
     alert, rendered from Testnet's: Mainnet's bot settings (read by systemd, never printed), the release's Python, its
     network said so that it sends.
@@ -118,7 +118,7 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
                                                   "ReadWritePaths="))], lines
     assert not [x for x in lines if x.startswith("OnFailure=")]               # never an alert about itself
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
-    assert len(failing) == 9 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    assert len(failing) == 10 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -516,7 +516,7 @@ def test_prepare_builds_the_frozen_release_and_changes_nothing_that_runs(box):
     done = box.run("prepare", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
     rel = box.path / "srv" / "releases" / SHA
-    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 16
+    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 18
     assert f"ok       settings: session, no trader; app {APP}, signer {SIGNER}; network mainnet, no trading" in done.stdout
     assert "ok       trading: off" in done.stdout and "ok       memory: 400 MiB" in done.stdout
     assert box.changes() == [] and box.mainnet_units() == []
@@ -568,7 +568,7 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
     assert box.run("prepare", SHA).returncode == 0
     done = box.run("apply", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert len(box.mainnet_units()) == 16
+    assert len(box.mainnet_units()) == 18
     calls = box.changes()
     assert [c for c in calls if c.startswith("useradd --system --user-group")]
     for u in ("approval.service", "dashboard.service", "paper.timer", "markets-facts.timer", "strategies-scan.path"):
@@ -658,7 +658,7 @@ def test_rollback_stops_the_jobs_their_triggers_started_before_removing_anything
     (box.path / "state" / "openinterests-mainnet-markets-facts.service").write_text("active")
     stuck = box.run("rollback", FAKE_STUCK="openinterests-mainnet-markets-facts.service")
     assert stuck.returncode == 1 and "markets-facts.service did not stop" in stuck.stderr
-    assert len(box.mainnet_units()) == 16 and (box.path / "srv" / "current").exists()
+    assert len(box.mainnet_units()) == 18 and (box.path / "srv" / "current").exists()
     done = box.run("rollback")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "systemctl stop openinterests-mainnet-markets-facts.service" in box.calls()
@@ -889,3 +889,14 @@ def test_check_fails_when_a_mainnet_unit_alerts_through_another_template(box):
         in done.stdout
     (box.path / "systemd" / "openinterests-mainnet-alert@.service").unlink()
     assert "openinterests-mainnet-alert@.service not installed" in box.run("check").stdout
+
+
+def test_mainnet_s_machine_sends_its_own_external_signal():
+    """STABILISATION (2026-11-26): Mainnet alone on its machine, and no alert sent from it can say it is off — its own
+    heartbeat, rendered from Testnet's, reading Mainnet's own settings, started with the others."""
+    got = U.units(ROOT / "deploy")
+    unit = got["openinterests-mainnet-heartbeat.service"]
+    assert "EnvironmentFile=-/etc/openinterests-mainnet/heartbeat.env" in unit and "User=oi-mainnet" in unit
+    assert "OnFailure=openinterests-mainnet-alert@%n.service" in unit
+    assert "openinterests-mainnet-heartbeat.timer" in got
+    assert "heartbeat.timer" in (ROOT / "deploy" / "mainnet-env.sh").read_text().split("STARTED=(", 1)[1].split(")", 1)[0]
