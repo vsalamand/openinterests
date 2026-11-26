@@ -102,13 +102,17 @@ def test_it_fails_closed(tmp_path):
     assert R.judge("$N", EXCLUDED, None, HEAD)
 
 
-def test_a_truncated_or_unread_file_list_is_none(monkeypatch):
+def test_a_truncated_or_unread_file_list_is_none_and_a_rename_keeps_its_former_path(monkeypatch):
+    """The fourth security pass and Codex (dd4480f0): `CLAUDE.md` renamed away left only its new path."""
     answers = {}
     monkeypatch.setattr(R, "_gh", lambda *a, **k: answers.get(a[0]))
-    answers.update(api="a\nb\n", pr="2\n")
-    assert R.files("1543") == ["a", "b"]
+    answers.update(api="F\ta\nF\tdocs/archived.md\nP\tCLAUDE.md\n", pr="2\n")
+    assert R.files("1543") == ["a", "docs/archived.md", "CLAUDE.md"]
+    assert "exclusion de fusion" in R.judge("1543", R.files("1543"), None, HEAD)
     answers.update(pr="3\n")
     assert R.files("1543") is None                                            # 3 changed, 2 listed: truncated
+    answers.update(api="a\n", pr="1\n")
+    assert R.files("1543") is None                                            # a row not understood
     answers.update(api=None)
     assert R.files("1543") is None
 
@@ -122,10 +126,26 @@ def test_the_transcript_is_the_harness_s_and_the_override_is_for_tests_only(tmp_
     real.write_text("")
     h.write_text(json.dumps({"pr": "1543", "transcript": str(real), "epoch": time.time()}))
     monkeypatch.delenv("OI_MERGE_TEST", raising=False)
+    assert R.transcript_for("1543") is None                                   # no session recorded: none accepted
+    h.write_text(json.dumps({"pr": "1543", "transcript": str(real), "session": "s", "epoch": time.time()}))
     monkeypatch.setenv("OI_MERGE_TRANSCRIPT", "/elsewhere.jsonl")
     assert R.transcript_for("1543") == str(real.resolve())                    # the override, without the test flag: ignored
     assert R.transcript_for("1544") is None and R.transcript_for("1543", now=time.time() + 600) is None
     h.write_text(json.dumps({"pr": "1543", "transcript": "/tmp/forged.jsonl", "epoch": time.time()}))
     assert R.transcript_for("1543") is None                                   # not under ~/.claude/projects/
+    h.write_text(json.dumps({"pr": "1543", "transcript": str(real), "session": "other", "epoch": time.time()}))
+    assert R.transcript_for("1543") is None                                   # another session's file
+    h.write_text(json.dumps({"pr": "1543", "transcript": str(real), "session": "s", "epoch": time.time()}))
+    assert R.transcript_for("1543") == str(real.resolve())
     monkeypatch.setenv("OI_MERGE_TEST", "1")
     assert R.transcript_for("1544") == "/elsewhere.jsonl"
+
+
+def test_the_script_resolves_the_transcript_once_and_passes_it(monkeypatch, capsys):
+    """Codex, dd4480f0: the handoff expired while the merge waited for its CI."""
+    monkeypatch.setattr(R, "transcript_for", lambda n: "/t.jsonl" if n == "1543" else None)
+    assert R.main(["--resolve", "1543"]) == 0 and capsys.readouterr().out.strip() == "/t.jsonl"
+    seen = {}
+    monkeypatch.setattr(R, "files", lambda n: EXCLUDED)
+    monkeypatch.setattr(R, "accepted", lambda t, s=None: seen.setdefault("t", t) and None)
+    assert R.main(["1543", HEAD, "--transcript", "/kept.jsonl"]) == 1 and seen["t"] == "/kept.jsonl"

@@ -59,7 +59,9 @@ def test_the_canonical_merge_of_this_project_s_script_goes_to_its_judgement(cmd)
     "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
     "gh api graphql -F query=@q.graphql -f m=enablePullRequestAutoMerge",
     "gh api -X POST repos/o/r/merges -f base=main -f head=feature", "gh alias set pm 'pr merge'",
-    "gh alias import aliases.yml",
+    "gh alias import aliases.yml", "gh api graphql -f query='query { viewer { login } }'",
+    # Codex's adversarial review of dd4480f0: a variable verb behind gh's own flags
+    "verb=merge\ngh pr --repo vsalamand/openinterests \"$verb\" 1543 --merge", "gh -R o/r pr $v 1543", "gh $group merge 1",
     # one lot, one integration PR
     f"{S} 1541 && {S} 1542", f"for p in 1541 1542; do {S} $p; done", f"{S} 1543; gh pr merge 1544",
     f"echo 1543 | xargs {S}", f"{S} 1543 && scripts/deploy_testnet.sh abc",
@@ -77,7 +79,8 @@ def test_without_the_project_s_path_no_merge_goes(monkeypatch):
 @pytest.mark.parametrize("cmd", ["gh api -X DELETE repos/o/r/git/refs/heads/x", "gh api -X PATCH repos/o/r/pulls/12 -f state=closed",
                                  "gh api repos/o/r/issues/12/labels -f labels[]=ok", "gh api --method PUT repos/o/r/topics",
                                  "gh api repos/o/r/issues/12/comments --input body.json",
-                                 "gh api -X DELETE repos/o/r/issues/12/comments"])
+                                 "gh api -X DELETE repos/o/r/issues/12/comments", "gh api repos/o/r/topics -fnames[]=x",
+                                 "gh api repos/o/r/topics -Fnames[]=x", "gh api repos/o/r/topics --raw-field names=x"])
 def test_a_gh_api_write_outside_the_project_s_own_is_refused(cmd):
     assert "gh api" in C.merge_gate(cmd)[0], cmd
 
@@ -99,6 +102,33 @@ def test_what_the_project_writes_or_reads_through_the_api_goes(cmd):
 def test_reading_or_testing_the_merge_script_and_ordinary_commands_go(cmd):
     """A trigger on any mention of the script would have refused 183 of the 197 commands naming it since 2026-11-21."""
     assert C.refused(cmd) is None, cmd
+
+
+@pytest.mark.parametrize("cmd", ["echo x >> ~/.claude/projects/-Users-v-Claude-openinterests/s.jsonl",
+                                 "cp /tmp/t.jsonl /Users/v/.claude/projects/-Users-v-Claude-openinterests/s.jsonl",
+                                 "tee ~/.claude/projects/p/s.jsonl < /tmp/forged",
+                                 "echo '{}' > ~/.cache/openinterests/merge-session.json",
+                                 "python3 -c \"open('$HOME/.claude/projects/p/s.jsonl','a').write('x')\""])
+def test_a_shell_write_on_the_gate_s_evidence_is_refused(cmd):
+    """The fourth security pass: a transcript or the handoff written by the assistant would forge a ratification."""
+    assert C.forges(cmd), cmd
+    assert C.hook(io.StringIO(json.dumps({"tool_input": {"command": cmd}}))) == 2
+
+
+@pytest.mark.parametrize("cmd", ["cat >> ~/.claude/projects/-Users-v-Claude-openinterests/memory/etat.md <<'EOF'\nx\nEOF",
+                                 "wc -l ~/.claude/projects/-Users-v-Claude-openinterests/s.jsonl",
+                                 "python3 scratch/extract.py ~/.claude/projects/p/s.jsonl"])
+def test_reading_a_transcript_or_writing_a_memory_note_goes(cmd):
+    assert C.forges(cmd) is None, cmd
+
+
+def test_write_and_edit_never_touch_the_evidence_but_keep_the_memory_notes(capsys):
+    home = str(Path.home())
+    ev = lambda tool, path: io.StringIO(json.dumps({"tool_name": tool, "tool_input": {"file_path": path}}))  # noqa: E731
+    assert C.hook(ev("Write", f"{home}/.claude/projects/p/s.jsonl")) == 2
+    assert C.hook(ev("Edit", str(C.HANDOFF))) == 2
+    assert C.hook(ev("Write", f"{home}/.claude/projects/p/memory/note.md")) == 0
+    assert C.hook(ev("Write", "/tmp/anything.txt")) == 0
 
 
 def _hook(cmd, judge, **ev):
@@ -165,4 +195,17 @@ def test_the_project_runs_it_before_every_bash_command_safely_when_absent():
     settings = json.loads((ROOT / ".claude" / "settings.json").read_text())
     bash = [h["command"] for e in settings["hooks"]["PreToolUse"] if e.get("matcher") == "Bash" for h in e["hooks"]]
     mine = [c for c in bash if "command_rules.py" in c]
-    assert mine and '[ ! -f "$f" ] ||' in mine[0]                    # a checkout without the script runs every command
+    assert mine and 'if [ -f "$f" ]' in mine[0] and "exit 2" in mine[0]     # absent: a merge-ish command is refused
+    edits = [h["command"] for e in settings["hooks"]["PreToolUse"] if e.get("matcher") == "Write|Edit|MultiEdit|NotebookEdit"
+             for h in e["hooks"]]
+    assert edits and "command_rules.py" in edits[0]
+
+
+def test_without_the_script_the_settings_refuse_a_merge_and_let_the_rest_go(tmp_path):
+    import subprocess
+    cmd = [h["command"] for e in json.loads((ROOT / ".claude" / "settings.json").read_text())["hooks"]["PreToolUse"]
+           if e.get("matcher") == "Bash" for h in e["hooks"] if "command_rules.py" in h["command"]][0]
+    env = {"CLAUDE_PROJECT_DIR": str(tmp_path), "PATH": "/usr/bin:/bin"}
+    run = lambda c: subprocess.run(["sh", "-c", cmd], input=json.dumps({"tool_input": {"command": c}}), env=env,  # noqa: E731
+                                   capture_output=True, text=True, timeout=20)
+    assert run("gh pr merge 1").returncode == 2 and run("ls -la").returncode == 0

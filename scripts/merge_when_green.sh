@@ -24,7 +24,11 @@ ROUNDS="${args[1]:-5}"
 # « Merger »; two security reviews of 2026-11-26: a hook parsing shell read commands differently from the shell). The
 # helper reads the session's transcript, fails closed (files unread, no transcript), and `--alone` never skips it. It is
 # judged again on the final head just before the merge, which names that head (`--match-head-commit`).
-ratified() { python3 "$(dirname "$0")/merge_ratified.py" "$PR" "$1"; }
+TRANSCRIPT=$(python3 "$(dirname "$0")/merge_ratified.py" --resolve "$PR")   # the hook's handoff, read once
+ratified() {
+  if [ -n "$TRANSCRIPT" ]; then python3 "$(dirname "$0")/merge_ratified.py" "$PR" "$1" --transcript "$TRANSCRIPT"
+  else python3 "$(dirname "$0")/merge_ratified.py" "$PR" "$1"; fi
+}
 if ! why=$(ratified "$(gh pr view "$PR" --json headRefOid -q .headRefOid)"); then echo "PR #$PR: $why"; exit 1; fi
 head_of() { gh pr view "$PR" --json headRefOid -q .headRefOid; }
 branch=$(gh pr view "$PR" --json headRefName -q .headRefName)

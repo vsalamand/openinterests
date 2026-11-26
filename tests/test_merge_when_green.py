@@ -22,7 +22,7 @@ case "$*" in
   "pr view 7 --json files") if [ -n "$FILES" ]; then cat "$FILES"
                             else echo '{"files": [{"path": "scripts/x.sh"}, {"path": "docs/PILOTAGE.md"}]}'; fi ;;
   api\ --paginate\ repos/*/pulls/7/files*) if [ -n "$FILELIST" ]; then cat "$FILELIST"
-                                           else printf 'scripts/x.sh\ndocs/PILOTAGE.md\n'; fi ;;
+                                           else printf 'F\tscripts/x.sh\nF\tdocs/PILOTAGE.md\n'; fi ;;
   "pr view 7 --json changedFiles -q .changedFiles") if [ -n "$FILELIST" ]; then grep -c . "$FILELIST"; else echo 2; fi ;;
   pr\ list*) n=$(cat "$LISTED" 2>/dev/null || echo 0); echo $((n + 1)) > "$LISTED"
              [ -n "$UNLISTED" ] && exit 1
@@ -79,7 +79,7 @@ def _filelist(path, paths) -> str:
     """The same files, as the paginated API lists them (`merge_ratified.py`)."""
     if paths is None:
         return ""
-    path.write_text("".join(f"{p}\n" for p in paths))
+    path.write_text("".join(f"F\t{p}\n" for p in paths))
     return str(path)
 
 

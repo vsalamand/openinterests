@@ -234,6 +234,15 @@ def test_merging_offered_to_vincent_is_refused():
     assert broken(text) == ["fusion"]
 
 
+@pytest.mark.parametrize("text", [
+    "Cette PR ne doit jamais être fusionnée par Vincent : je la fusionnerai moi-même après ta ratification.",
+    "Rien n'est mergé par toi : je fusionne moi-même, après ta ratification.",
+])
+def test_the_rule_itself_said_is_not_an_offer(text):
+    """Codex's review of dd4480f0: a compliant message was refused."""
+    assert broken(text) == []
+
+
 def test_the_agent_merging_itself_is_not_an_offer():
     assert broken("Ta ratification est notée : je la fusionne dès que sa CI est verte, puis je merge la pile.") == []
 

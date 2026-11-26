@@ -52,17 +52,17 @@ PATH = r"[\w./~-]+"
 NAMES_MERGE = (
     re.compile(r"^(?=.*\bgh\b)(?=.*(?<!git )(?<![\w./-])merge(?![\w./-])).*$", re.M),   # gh … merge (not merge-1.log)
     re.compile(r"pulls/\S*merge|repos/\S*/merges\b", re.I),                    # the merge APIs, by any client
-    re.compile(r"^(?=.*\bgh\s+api\s+graphql\b)(?=.*merge).*$", re.M | re.I),   # mergePullRequest, enablePullRequestAutoMerge
+    re.compile(r"\bgh\s+api\s+graphql\b", re.I),   # any GraphQL: no read-only query of this project's scripts uses it
     re.compile(r"\bgh\s+alias\s+(?:set|import)\b"),                            # a merge under another name
     re.compile(r"merge_when_green\.sh[ \t]+[\w$({`\"'-]"),                     # the script given an argument
     re.compile(r"(?:\bxargs\b|\bparallel\b|\bsource\b|(?:^|[;&|(]\s*)\.\s)[^\n]*merge_when_green|"
                r"merge_when_green[^\n]*\|\s*(?:xargs|parallel)\b", re.M),
     re.compile(r"^(?=.*\bgh\b)(?=.*(?:\$'|\\x|\bpr\s+\$|\beval\b)).*$", re.M),  # gh with an encoded or variable verb
 )
-#: `gh api` THAT WRITES — a method or a field
+#: `gh api` THAT WRITES — a method, a field (`-f x`, `-fx`, `--field`, `--raw-field`), an input
 API_CALL = re.compile(r"\bgh\s+api\b[^\n;|&]*")
-API_WRITES = re.compile(r"(?:-X|--method)\s*=?\s*(?:PUT|POST|PATCH|DELETE)\b|(?<!\S)(?:-f|-F|--field|--raw-field|--input)"
-                        r"(?=[\s=])", re.I)
+API_WRITES = re.compile(r"(?:-X|--method)\s*=?\s*(?:PUT|POST|PATCH|DELETE)\b|(?<!\S)-[fF]|--(?:raw-)?field\b|--input\b",
+                        re.I)
 #: …ONLY WHAT THIS PROJECT WRITES: a comment on a PR or an issue (Vincent's words recorded), a PR opened — measured on
 #: every `gh api` of the transcripts since 2026-11-01; the repository's scripts write none
 API_ALLOWED = re.compile(r"^gh\s+api\s+(?:(?:-X|--method)\s*=?\s*POST\s+)?repos/[\w{}.-]+/[\w{}.-]+/"
@@ -83,6 +83,36 @@ def canonical(raw: str, project: "str | None" = None) -> "str | None":
     return m.group(2) if m else None
 
 
+#: GH'S OWN GLOBAL FLAGS, which may sit between `gh` and its verbs
+GH_FLAG_VALUE = {"-R", "--repo", "--hostname"}
+
+
+def unresolved_verb(flat: str) -> "str | None":
+    """A `gh` command whose group or verb is not a plain word — a variable, an expansion (Codex, dd4480f0: `verb=merge`
+    on one line, `gh pr --repo o/r "$verb" 1543` on the next)."""
+    for line in flat.split("\n"):
+        for m in re.finditer(r"(?<![\w./-])gh(?=\s)", line):
+            words, toks = [], line[m.end():].split()
+            i = 0
+            while i < len(toks) and len(words) < 2:
+                t = toks[i]
+                if t in GH_FLAG_VALUE:
+                    i += 2
+                    continue
+                if t.startswith("-"):
+                    i += 1
+                    continue
+                if re.match(r"[;&|)]", t):
+                    break
+                words.append(t)
+                if t == "api":
+                    break
+                i += 1
+            if any(not re.fullmatch(r"[a-z][a-z-]*", w) for w in words):
+                return line.strip()[:80]
+    return None
+
+
 def api_writes(flat: str) -> "str | None":
     for call in API_CALL.finditer(flat):
         if API_WRITES.search(call.group(0)) and not API_ALLOWED.match(call.group(0)):
@@ -100,7 +130,7 @@ def merge_gate(raw: str, project: "str | None" = None) -> "tuple[str | None, str
     number = canonical(raw, project)
     if number:
         return None, number
-    if names_merge(raw):
+    if names_merge(raw) or unresolved_verb(re.sub(r"['\"\\]", "", re.sub(r"\\\n", "", raw))):
         return ("Commande de fusion refusée : une fusion ne passe que par la commande canonique, seule sur sa ligne — "
                 f"{ALLOWED} — avec le chemin absolu du script de ce projet, un seul numéro par commande "
                 "(docs/LIVRAISON.md, « Merger » ; règle #1482 : plusieurs PR prêtes font une PR d'intégration). Ce "
@@ -113,12 +143,44 @@ def merge_gate(raw: str, project: "str | None" = None) -> "tuple[str | None, str
     return None, None
 
 
-def ratification(number: str, transcript: "str | None", judge=None) -> "str | None":
-    """The hook's own judgement of the canonical merge: the exclusions and Vincent's ratification of the PR's head."""
+def ratification(number: str, transcript: "str | None", session: "str | None" = None, judge=None) -> "str | None":
+    """The hook's own judgement of the canonical merge: the exclusions and Vincent's ratification of the PR's head, in
+    the transcript the harness names — the session's own file."""
     if judge is not None:
         return judge(number, transcript)
-    return merge_ratified.judge(number, merge_ratified.files(number), merge_ratified.accepted(transcript),
+    os.environ.pop("OI_MERGE_TEST", None)               # the test-only override never reaches the hook's judgement
+    return merge_ratified.judge(number, merge_ratified.files(number), merge_ratified.accepted(transcript, session or ""),
                                 merge_ratified.head_of(number))
+
+
+#: THE EVIDENCE THE GATE READS: the harness's transcripts (but the memory notes, which the assistant keeps) and the handoff
+PROJECTS = Path.home() / ".claude" / "projects"
+WRITES = re.compile(r">|\btee\b|\bcp\b|\bmv\b|\bln\b|\brm\b|\btouch\b|\btruncate\b|\bdd\b|\brsync\b|\binstall\b"
+                    r"|\bsed\s+-i|\bperl\s+-[a-z]*i|['\"][wa]\+?['\"]|\.write|write_text", re.I)
+
+
+def evidence(path: str) -> bool:
+    """`path` is under `~/.claude/projects/` outside a `memory/` folder, or is the handoff file."""
+    try:
+        p = Path(os.path.expanduser(path)).resolve()
+    except (OSError, ValueError):
+        return True
+    if p == HANDOFF.resolve():
+        return True
+    return PROJECTS.resolve() in p.parents and "memory" not in p.relative_to(PROJECTS.resolve()).parts
+
+
+def forges(raw: str) -> "str | None":
+    """A shell command that names the evidence and writes something (Bash)."""
+    named = re.findall(r"(?:~|\$HOME|/Users/[^/\s]+)/\.claude/projects/[^\s'\";|&)]*|merge-session\.json", raw)
+    hits = [n for n in named if "merge-session" in n or "/memory" not in n]
+    if hits and WRITES.search(raw):
+        return hits[0][:80]
+    return None
+
+
+FORGERY = ("Écriture refusée sur une preuve du contrôle des fusions ({}) : les transcriptions de Claude Code et le fichier "
+           "de passage ne s'écrivent que par le harnais (les notes `memory/` restent libres).")
 
 
 def handoff(number: str, transcript: "str | None", session: "str | None", path: "Path | None" = None) -> None:
@@ -175,15 +237,27 @@ def refused(command: str) -> "str | None":
 
 
 def hook(stdin, judge=None) -> int:
-    raw = ""
+    raw, tool = "", ""
     try:
         ev = json.loads(stdin.read())
-        raw = (ev.get("tool_input") or {}).get("command") or ""
+        tool = ev.get("tool_name") or "Bash"
+        inp = ev.get("tool_input") or {}
+        if tool != "Bash":                              # Write, Edit, MultiEdit, NotebookEdit: never on the evidence
+            path = inp.get("file_path") or inp.get("notebook_path") or ""
+            if path and evidence(path):
+                sys.stderr.write(FORGERY.format(path) + "\n")
+                return 2
+            return 0
+        raw = inp.get("command") or ""
+        forged = forges(raw)
+        if forged:
+            sys.stderr.write(FORGERY.format(forged) + "\n")
+            return 2
         why, number = merge_gate(raw)
         if number:
-            why = ratification(number, ev.get("transcript_path"), judge)
-    except Exception as exc:                            # noqa: BLE001 — the merge gate fails closed
-        if "merge" in raw or "gh" in raw:
+            why = ratification(number, ev.get("transcript_path"), ev.get("session_id"), judge)
+    except Exception as exc:                            # noqa: BLE001 — the merge gate and the evidence fail closed
+        if tool not in ("", "Bash") or "merge" in raw or "gh" in raw or ".claude/projects" in raw:
             sys.stderr.write(f"Contrôle de fusion en échec ({type(exc).__name__}) : commande refusée (échec fermé).\n")
             return 2
         return 0

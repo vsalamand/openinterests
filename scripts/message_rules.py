@@ -343,8 +343,14 @@ OFFER_MERGE = re.compile(
     r"|\b(?:merge|fusionne)-la\b|\b(?:mergée?s?|fusionnée?s?)\s+par\s+(?:Vincent|toi)\b", re.I)
 
 
+#: THE RULE ITSELF, SAID: « ne doit jamais être fusionnée par Vincent » (Codex, dd4480f0)
+NEGATED = re.compile(r"\b(?:ne|n['’]|jamais|pas|non|aucune?)\b", re.I)
+
+
 def rule_merge(text: str, ctx: dict) -> "str | None":
-    m = OFFER_MERGE.search(prose(text))
+    t = prose(text)
+    m = next((m for m in OFFER_MERGE.finditer(t) if not NEGATED.search(t[_sentence(t, m.start(), m.end())[0]:m.start()])),
+             None)
     if not m:
         return None
     return ("Fusion proposée à Vincent (docs/LIVRAISON.md, « Merger » : l'agent intègre lui-même jusqu'au résultat livré "

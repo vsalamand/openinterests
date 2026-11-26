@@ -58,7 +58,17 @@
           {
             "type": "command",
             "timeout": 20,
-            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/command_rules.py\"; [ ! -f \"$f\" ] || python3 \"$f\" hook"
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/command_rules.py\"; if [ -f \"$f\" ]; then python3 \"$f\" hook; elif grep -Eq 'merge|gh api|claude/projects'; then echo 'Contrôle de fusion absent (scripts/command_rules.py) : commande refusée (échec fermé).' >&2; exit 2; fi"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/command_rules.py\"; if [ -f \"$f\" ]; then python3 \"$f\" hook; elif grep -q 'claude/projects'; then echo 'Contrôle des preuves absent : écriture refusée (échec fermé).' >&2; exit 2; fi"
           }
         ]
       }

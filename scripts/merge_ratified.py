@@ -63,13 +63,17 @@ def _gh(*args, timeout=30) -> "str | None":
 
 
 def files(number: str) -> "list | None":
-    """Every path the PR changes, or None — read, paginated, and counted against `changedFiles`."""
-    listed = _gh("api", "--paginate", f"repos/{{owner}}/{{repo}}/pulls/{number}/files", "--jq", ".[].filename")
+    """Every path the PR changes — a renamed file's former path too (Codex, dd4480f0: `CLAUDE.md` renamed away escaped)
+    — or None: read, paginated, the files counted against `changedFiles`."""
+    listed = _gh("api", "--paginate", f"repos/{{owner}}/{{repo}}/pulls/{number}/files", "--jq",
+                 '.[] | "F\\t" + .filename, (if .previous_filename then "P\\t" + .previous_filename else empty end)')
     count = _gh("pr", "view", number, "--json", "changedFiles", "-q", ".changedFiles")
     if listed is None or count is None or not count.strip().isdigit():
         return None
-    paths = [p for p in listed.split("\n") if p.strip()]
-    return paths if len(paths) == int(count) else None
+    rows = [r.split("\t", 1) for r in listed.split("\n") if r.strip()]
+    if any(len(r) != 2 or r[0] not in ("F", "P") for r in rows):
+        return None
+    return [p for _, p in rows] if sum(k == "F" for k, _ in rows) == int(count) else None
 
 
 def head_of(number: str) -> "str | None":
@@ -77,18 +81,23 @@ def head_of(number: str) -> "str | None":
     return out.strip() if out and re.fullmatch(r"[0-9a-f]{40}", out.strip()) else None
 
 
-def accepted(transcript: "str | None") -> "str | None":
-    """A transcript path the harness wrote — under `~/.claude/projects/` — else None."""
+def accepted(transcript: "str | None", session: "str | None" = None) -> "str | None":
+    """A transcript path the harness wrote — under `~/.claude/projects/`, named after the session the hook saw — else
+    None."""
     if not transcript:
         return None
+    if os.environ.get("OI_MERGE_TEST") == "1":
+        return transcript if Path(transcript).is_file() else None    # tests only; the hook never sets OI_MERGE_TEST
     try:
         p = Path(transcript).resolve()
-        return str(p) if p.is_file() and p.suffix == ".jsonl" and PROJECTS.resolve() in p.parents else None
+        ok = p.is_file() and p.suffix == ".jsonl" and PROJECTS.resolve() in p.parents
+        return str(p) if ok and (session is None or p.stem == session) else None
     except OSError:
         return None
 
 
 def transcript_for(number: str, now: "float | None" = None) -> "str | None":
+    """The transcript the hook left for this PR's canonical merge (same PR, fresh, its session's own file)."""
     if os.environ.get("OI_MERGE_TEST") == "1" and os.environ.get("OI_MERGE_TRANSCRIPT"):
         return os.environ["OI_MERGE_TRANSCRIPT"]              # tests only; the hook never sets OI_MERGE_TEST
     now = time.time() if now is None else now
@@ -97,7 +106,7 @@ def transcript_for(number: str, now: "float | None" = None) -> "str | None":
     except (OSError, ValueError):
         return None
     fresh = str(h.get("pr")) == number and now - float(h.get("epoch") or 0) < HANDOFF_S
-    return accepted(h.get("transcript")) if fresh else None
+    return accepted(h.get("transcript"), str(h.get("session") or "")) if fresh else None
 
 
 def _typed(e: dict) -> "str | None":
@@ -197,12 +206,22 @@ def judge(number: str, paths, transcript, head, same=same_protected) -> "str | N
 
 
 def main(argv=None) -> int:
+    """`<pr> <head> [--transcript <path>]`, or `--resolve <pr>`: the transcript the hook left, printed once at the start of
+    the merge script, which then passes it to each judgement (Codex, dd4480f0: the handoff expired while CI ran)."""
     argv = sys.argv[1:] if argv is None else argv
-    if len(argv) != 2:
+    if argv[:1] == ["--resolve"] and len(argv) == 2:
+        print(transcript_for(argv[1]) or "")
+        return 0
+    transcript = None
+    if len(argv) == 4 and argv[2] == "--transcript":
+        transcript, argv = accepted(argv[3]), argv[:2]
+    elif len(argv) == 2:
+        transcript = transcript_for(argv[0])
+    else:
         print(__doc__)
         return 1
     number, head = argv
-    why = judge(number, files(number) if number.isdigit() else None, transcript_for(number),
+    why = judge(number, files(number) if number.isdigit() else None, transcript,
                 head if re.fullmatch(r"[0-9a-f]{40}", head or "") else None)
     if why:
         print(why)
