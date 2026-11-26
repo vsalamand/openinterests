@@ -1,4 +1,5 @@
 """HYPERLIQUID CANDLES FOR MOMENTUM BREAKOUT SWING — read, checked, paced.
+# probe: a targeted CI run measured (PR #1547), never merged
 
 Mandate §3bis. `read` returns the CLOSED candles of one instrument and
 interval as `{t, o, h, l, c, v}` Decimals, oldest first; a candle is closed
