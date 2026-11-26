@@ -5,7 +5,7 @@ qu'elle ne travaille pas avec des instructions périmées d'un ancien worktree �
 
     python3 scripts/session_rules.py [<worktree>]
 
-It names the one authority — docs/LIVRAISON.md as on main, « La chaîne de qualité » — and compares this worktree's
+It names the one authority — docs/LIVRAISON.md as on main, and the phase skills — and compares this worktree's
 instructions (docs/LIVRAISON.md, CLAUDE.md, .claude/skills) with origin/main's, after a short fetch. A worktree whose base
 is older than main and whose instructions differ is told STALE, with how to read main's. It never blocks a session:
 whatever fails is said, and it exits 0."""
@@ -45,7 +45,7 @@ def report(root) -> str:
     main = _git(top, "rev-parse", "--short", "origin/main")
     if main is None:
         return ("Rules in force not read: origin/main unknown here. The authority is docs/LIVRAISON.md on main "
-                "(« La chaîne de qualité »): read it before working.")
+                ": read it before working.")
     differ = [p for p in WATCHED if _git(top, "rev-parse", f"HEAD:{p}") != _git(top, "rev-parse", f"origin/main:{p}")]
     based = subprocess.run(["git", "-C", top, "merge-base", "--is-ancestor", "origin/main", "HEAD"],
                            capture_output=True).returncode == 0
@@ -54,9 +54,9 @@ def report(root) -> str:
     if differ and not based:
         return (f"STALE RULES: this worktree (branch {branch}) is based before main {main}{fresh} and its "
                 f"{', '.join(differ)} differ from main's. Do not rely on them: read `git show origin/main:docs/LIVRAISON.md` "
-                f"(« La chaîne de qualité ») and main's CLAUDE.md and skills, or merge main into this branch first.")
-    said = (f"Rules in force: docs/LIVRAISON.md as on main {main}{fresh} — « La chaîne de qualité » names each stage's "
-            f"controls and how each tool is triggered (Codex through scripts/codex_review.py); CLAUDE.md points to it.")
+                f"and main's CLAUDE.md and skills, or merge main into this branch first.")
+    said = (f"Rules in force: docs/LIVRAISON.md as on main {main}{fresh}, one page; the steps of each phase are the "
+            f"project skills `cadrage`, `livraison` and `qualite` (.claude/skills/), each ending with its trace.")
     if differ:
         said += f" On main's base, this branch changes {', '.join(differ)}: its own version applies to its work."
     return said
@@ -79,6 +79,30 @@ def walked(walks: Path = WALKS) -> str:
     return (f"The served product's last walk: {(walks / 'last').resolve().name}, {hours:.0f} h ago, {len(pages)} pages — "
             + (f"findings on {', '.join(bad[:8])}{' …' if len(bad) > 8 else ''} ({f})" if bad else "nothing found")
             + ". A deployment walks it again (`scripts/deploy_testnet.sh`, exit 3 on anything new).")
+
+
+#: A RATIFIED PR NEVER WAITS (remise à plat, Vincent 2026-11-26): #1531, ratified on 2026-11-25, stayed a draft and its
+#: rule was lost; a ratification is recorded on the PR as a comment opening « **Ratified by Vincent »
+RATIFIED = r"^\*\*Ratified by Vincent"
+#: THE FILTER gh RUNS (Codex review of c932b5ba: `\*` written raw into a jq string is an invalid escape, so the filter
+#: never compiled and nothing was ever said): the regex serialised as a JSON string, which jq reads as its own
+#: ONLY THE OWNER'S COMMENTS (security review of 31b1fb75: anyone who can comment could otherwise make a session say
+#: « merge today »); the agent writes under that account too, so this is a reminder, never a ratification: his words do
+JQ = (".[] | select(any(.comments[]; .author.login == \"vsalamand\" and (.body | test("
+      + __import__("json").dumps(RATIFIED) + ")))) | .number")
+
+
+def ratified_open(run=subprocess.run) -> str:
+    """The open PRs Vincent ratified and nobody merged — said at each session, never left for later."""
+    got = run(["gh", "pr", "list", "--state", "open", "--limit", "50", "--json", "number,comments", "--jq",
+               JQ],
+              capture_output=True, text=True, timeout=5)
+    if got.returncode != 0:
+        return "Ratified PRs still open: not read (gh failed)."
+    nums = [f"#{n}" for n in got.stdout.split()]
+    return (f"RATIFIED BY VINCENT AND STILL OPEN (per its comment): {', '.join(nums)} — his words in a session decide; "
+            f"once read, merge today (skill `livraison`, §4)."
+            if nums else "No ratified PR is waiting.")
 
 
 DECIDE = "Décider et avancer"
@@ -135,6 +159,12 @@ def main(argv=None) -> int:
               + presentation_check.said(Path(argv[0]) if argv else Path(".")))
     except Exception as exc:                            # noqa: BLE001
         print(f"The list before presenting not read ({exc}): docs/LIVRAISON.md, « Avant de présenter à Vincent ».")
+    #: LAST, AND SHORT (Codex review of f4c3ead2): a slow GitHub may only cost this reminder, never the rules above —
+    #: the hook has 30 s in all (.claude/settings.json)
+    try:
+        print(ratified_open())
+    except Exception as exc:                            # noqa: BLE001
+        print(f"Ratified PRs still open: not read ({exc}).")
     return 0
 
 

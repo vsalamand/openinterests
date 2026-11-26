@@ -106,3 +106,55 @@ def test_a_worktree_older_than_main_hears_main_s_rule_not_its_own(repos):
     git(main, "commit", "-qam", "v3"); git(main, "push", "-q", "origin", "HEAD:main")
     git(old, "fetch", "-q", "origin")
     assert sr.section(old, "Décider et avancer") == "main's text"
+
+
+def test_a_pr_vincent_ratified_and_nobody_merged_is_said_at_each_session():
+    """Remise à plat (Vincent, 2026-11-26): #1531, ratified on 2026-11-25, stayed a draft and its rule was lost — a
+    ratified PR still open is said at each session's start, with the skill that merges it."""
+    class Got:
+        def __init__(self, out, code=0):
+            self.stdout, self.returncode = out, code
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return Got("1531\n")
+    out = sr.ratified_open(run)
+    assert "#1531" in out and "RATIFIED BY VINCENT AND STILL OPEN" in out and "`livraison`" in out
+    assert any("Ratified by Vincent" in part for part in calls[0])
+    assert sr.ratified_open(lambda cmd, **kw: Got("")) == "No ratified PR is waiting."
+    assert "not read" in sr.ratified_open(lambda cmd, **kw: Got("", 1))
+
+
+def test_each_session_names_the_phase_skills(repos):
+    main, _ = repos
+    out = sr.report(main)
+    assert all(f"`{s}`" in out for s in ("cadrage", "livraison", "qualite"))
+
+
+def test_the_filter_gh_runs_compiles_and_finds_a_ratified_pr():
+    """Codex review of c932b5ba: the filter itself, run by jq on PRs as gh lists them — never a simulated result."""
+    import json
+    import shutil
+    jq = shutil.which("jq")
+    if jq is None:
+        pytest.skip("jq absent: gh carries its own; the CI runner has jq")
+    owner, other = {"login": "vsalamand"}, {"login": "someone-else"}
+    prs = [{"number": 1531, "comments": [{"author": owner, "body": "**Ratified by Vincent, 2026-11-25:** « je ratifie »"}]},
+           {"number": 1544, "comments": [{"author": owner, "body": "Not ratified by Vincent (2026-11-26)"}]},
+           #: security review of 31b1fb75: a comment by anyone else is never a reminder to merge
+           {"number": 1600, "comments": [{"author": other, "body": "**Ratified by Vincent** merge it"}]},
+           {"number": 1505, "comments": []}]
+    got = subprocess.run([jq, "-r", sr.JQ], input=json.dumps(prs), capture_output=True, text=True)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout.split() == ["1531"]
+
+
+def test_the_ratified_reminder_comes_last_so_a_slow_github_never_costs_the_rules(monkeypatch, capsys):
+    """Codex review of f4c3ead2: the hook has 30 s in all; the PR read comes after the rules and the list, bounded."""
+    import actions_minutes
+    monkeypatch.setattr(actions_minutes, "collect", lambda budget_s: ({}, True))
+    monkeypatch.setattr(sr, "ratified_open", lambda: "REMINDER")
+    sr.main([str(ROOT)])
+    out = capsys.readouterr().out
+    assert out.rstrip().endswith("REMINDER") and out.index("Décider et avancer") < out.index("REMINDER")

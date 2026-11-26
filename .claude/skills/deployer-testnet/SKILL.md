@@ -30,7 +30,7 @@ OI_VPS=<user@host> scripts/deploy_testnet.sh <sha-de-main>
 ## Après
 
 Relire ensuite, en lecture seule, les parcours que la livraison change sur le produit servi : il doit être le résultat
-validé (`docs/LIVRAISON.md`, « Les contrôles de parcours, systématiques ») ; aucun ordre, aucune opération réelle de
+validé (`docs/LIVRAISON.md`, skill `qualite`, §5) ; aucun ordre, aucune opération réelle de
 plus. Rapporter à Vincent le SHA servi et les contrôles ; si un contrôle échoue, revenir au commit précédent par le même
 script (il refuse un retour en arrière : faire alors `git -C /root/openinterests reset --hard <précédent>` sur le VPS,
 couvert par « retour à la version précédente en cas d'échec », puis relancer les services) et le dire.
