@@ -96,7 +96,7 @@ def ratified_open(run=subprocess.run) -> str:
     """The open PRs Vincent ratified and nobody merged — said at each session, never left for later."""
     got = run(["gh", "pr", "list", "--state", "open", "--limit", "50", "--json", "number,comments", "--jq",
                JQ],
-              capture_output=True, text=True, timeout=15)
+              capture_output=True, text=True, timeout=5)
     if got.returncode != 0:
         return "Ratified PRs still open: not read (gh failed)."
     nums = [f"#{n}" for n in got.stdout.split()]
@@ -140,10 +140,6 @@ def main(argv=None) -> int:
     except Exception as exc:                            # noqa: BLE001
         print(f"GitHub Actions spending not read ({exc}); `python3 scripts/actions_minutes.py` reads it.")
     print(SPARING)
-    try:
-        print(ratified_open())
-    except Exception as exc:                            # noqa: BLE001
-        print(f"Ratified PRs still open: not read ({exc}).")
     #: HOW TO DECIDE AND MOVE ON, ITS TEXT ITSELF (Vincent, 2026-11-23: « J'attends de toi une recommandation assumée et
     #: un résultat livré » ; « que cela soit ancré automatiquement, à travers les sessions et le projet »)
     try:
@@ -163,6 +159,12 @@ def main(argv=None) -> int:
               + presentation_check.said(Path(argv[0]) if argv else Path(".")))
     except Exception as exc:                            # noqa: BLE001
         print(f"The list before presenting not read ({exc}): docs/LIVRAISON.md, « Avant de présenter à Vincent ».")
+    #: LAST, AND SHORT (Codex review of f4c3ead2): a slow GitHub may only cost this reminder, never the rules above —
+    #: the hook has 30 s in all (.claude/settings.json)
+    try:
+        print(ratified_open())
+    except Exception as exc:                            # noqa: BLE001
+        print(f"Ratified PRs still open: not read ({exc}).")
     return 0
 
 

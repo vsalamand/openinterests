@@ -148,3 +148,13 @@ def test_the_filter_gh_runs_compiles_and_finds_a_ratified_pr():
     got = subprocess.run([jq, "-r", sr.JQ], input=json.dumps(prs), capture_output=True, text=True)
     assert got.returncode == 0, got.stderr
     assert got.stdout.split() == ["1531"]
+
+
+def test_the_ratified_reminder_comes_last_so_a_slow_github_never_costs_the_rules(monkeypatch, capsys):
+    """Codex review of f4c3ead2: the hook has 30 s in all; the PR read comes after the rules and the list, bounded."""
+    import actions_minutes
+    monkeypatch.setattr(actions_minutes, "collect", lambda budget_s: ({}, True))
+    monkeypatch.setattr(sr, "ratified_open", lambda: "REMINDER")
+    sr.main([str(ROOT)])
+    out = capsys.readouterr().out
+    assert out.rstrip().endswith("REMINDER") and out.index("Décider et avancer") < out.index("REMINDER")
