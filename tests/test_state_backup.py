@@ -261,7 +261,7 @@ def test_each_machine_has_its_own_archive_mainnet_s_from_its_own_root():
     #: root reading a tree the app writes would follow a planted link to a secret
     mainnet = pull.split('= mainnet ]; then', 1)[1].split("else", 1)[0]
     assert 'root@${{ secrets.MAINNET_HOST }}" sealed < /dev/null' in mainnet and "python3" not in mainnet
-    assert "grep -q '^:pubkey enc packet:'" in mainnet
+    assert "gpg --batch --list-only --list-packets" in mainnet
     text = WORKFLOW.read_text()
     assert ('restrict,command="setpriv --reuid=oi-mainnet --regid=oi-mainnet --clear-groups nice -n 19 ionice -c3 '
             '/usr/bin/python3 /srv/openinterests-mainnet/current/scripts/machine/state_backup.py sealed --root '
@@ -353,3 +353,39 @@ def test_the_retention_deletes_the_oldest_beyond_the_days_kept():
     out = subprocess.run(["bash", "-c", f"printf '%s\\n' \"$@\" | {pipe}", "_", *names], capture_output=True,
                          text=True, env={"KEEP_DAYS": "14", "PATH": "/usr/bin:/bin"}, check=True).stdout.split()
     assert out == [f"state-2026-10-{d:02d}.tar.gz" for d in (6, 5, 4, 3, 2, 1)]
+
+
+def test_a_real_sealed_archive_passes_the_runner_s_check_without_any_private_key(tmp_path):
+    """Codex review of 76ad309b: without `--list-only`, gpg on the runner tries to decrypt and fails — no Mainnet backup
+    would ever be kept. Real gpg: a key made here, the archive sealed by `seal`, then the workflow's own check run in an
+    empty keyring. Skipped where gpg is absent (this Mac); the CI runner has it."""
+    import re
+    import subprocess
+    gpg = shutil.which("gpg")
+    if gpg is None:
+        pytest.skip("gpg absent here; the CI runner runs it")
+    home = tmp_path / "vincent"
+    home.mkdir(mode=0o700)
+    subprocess.run([gpg, "--batch", "--homedir", str(home), "--passphrase", "", "--quick-gen-key",
+                    "backup-test@example.invalid", "default", "default", "never"], check=True, capture_output=True)
+    pub = tmp_path / "recipient.asc"
+    pub.write_bytes(subprocess.run([gpg, "--batch", "--homedir", str(home), "--armor", "--export"], check=True,
+                                   capture_output=True).stdout)
+    m = script()
+    root, _ = _state(tmp_path)
+    sealed = tmp_path / "state-2026-11-26.tar.gz.gpg"
+    with open(sealed, "wb") as out:
+        m.seal(root, pub, out, now_s=1_800_000_000)
+    pull = next(s["run"] for s in __import__("yaml").safe_load(WORKFLOW.read_text())["jobs"]["backup"]["steps"]
+                if "SSH=(" in s.get("run", ""))
+    check = re.search(r"\n\s*(gpg --batch --list-only.*?)\n\s*else", pull, re.S).group(1)
+    empty = tmp_path / "runner"
+    empty.mkdir(mode=0o700)
+    got = subprocess.run(["bash", "-euo", "pipefail", "-c", check], cwd=tmp_path, capture_output=True, text=True,
+                         env={"OUT": sealed.name, "GNUPGHOME": str(empty), "PATH": "/usr/bin:/bin:/usr/local/bin"})
+    assert got.returncode == 0, got.stdout + got.stderr
+    plain = tmp_path / "state-plain.tar.gz"
+    plain.write_bytes(b"not sealed")
+    bad = subprocess.run(["bash", "-euo", "pipefail", "-c", check], cwd=tmp_path, capture_output=True, text=True,
+                         env={"OUT": plain.name, "GNUPGHOME": str(empty), "PATH": "/usr/bin:/bin:/usr/local/bin"})
+    assert bad.returncode != 0

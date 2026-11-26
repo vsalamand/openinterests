@@ -81,8 +81,10 @@ jobs:
             # the forced command answers with the sealed archive; nothing is sent to run
             OUT="state-$DAY.tar.gz.gpg"
             "${SSH[@]}" "root@${{ secrets.MAINNET_HOST }}" sealed < /dev/null > "$OUT"
-            # sealed to a public key, never in clear: an OpenPGP message whose first packet is a public-key session key
-            gpg --batch --list-packets "$OUT" 2>/dev/null | grep -q '^:pubkey enc packet:'
+            # sealed to a public key, never in clear: an OpenPGP message whose first packet is a public-key session key.
+            # `--list-only`: the runner holds no private key, so gpg must not try to decrypt (Codex review of 76ad309b)
+            gpg --batch --list-only --list-packets "$OUT" > packets.txt 2>&1 || true
+            grep -q '^:pubkey enc packet:' packets.txt
           else
             OUT="state-$DAY.tar.gz"
             "${SSH[@]}" "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
