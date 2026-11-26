@@ -89,7 +89,7 @@ restent des capacités récupérables en une commande.
 |---|---|
 | **Python de ce Mac** | 3.9 par défaut : la suite se lance en 3.12 par `uv` (Commandes ci-dessous). **Ne pas « corriger » pour 3.9 une syntaxe écrite pour le Python des machines** |
 | **Campagnes de mutations** | Jamais sur le Mac : machine éphémère → [`docs/DEVBOX.md`](docs/DEVBOX.md), seulement quand Vincent la demande |
-| **GitHub Actions** | `tests.yml` sur la PR (voie documentaire, ou `tests` + `journeys`) ; `browser-nightly.yml` chaque nuit ; un job qui échoue en quelques secondes sans journal : lire l'annotation (plafond de dépense) |
+| **GitHub Actions** | `tests.yml` quand une PR sort du brouillon, une fois par tête (`scripts/ci_ask.sh` pour une nouvelle tête), sur les tests que le changement concerne ; `browser-nightly.yml` chaque nuit = la preuve complète d'un commit, exigée avant Mainnet ; budget en alertes seulement (30 $/mois, dès décembre) ; un job qui échoue en quelques secondes sans journal : lire l'annotation |
 | **Frais HL** (2026-08-31) | taker **0,045 %** · maker **0,015 %** · funding horaire |
 | **Node** | Celui de nvm, dans le PATH de tout shell par `~/.zshenv` (Codex et les serveurs MCP en dépendent) |
 | **Bougies HL** | `v` = unités de base ; `v × close` n'est qu'une estimation du volume en dollars (−3,5 % à +6,7 %) |
