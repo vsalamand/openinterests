@@ -2,8 +2,11 @@
 those it changes, those importing a source module it changes — and runs them on one process, `nice -n 19`."""
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import local_tests as L  # noqa: E402
@@ -51,3 +54,84 @@ def test_one_process_low_priority_journeys_left_to_ci_unless_asked():
 
 def test_a_repin_runs_the_reference_tests_alone():
     assert all(f.startswith("tests/test_") for f in L.REFERENCES) and "tests/test_momentum_web_contract.py" in L.REFERENCES
+
+
+# -- every pinned reference run before a validation question (Vincent, 2026-11-25) ----------------------------------------
+
+def test_the_references_are_every_reference_test_and_every_test_that_pins(tmp_path):
+    """`--repin` and `--references` run EVERY test that reads a pinned reference — not only those a change concerns:
+    a `*reference*` file, a test importing a pin helper, a test writing its own reference (`OI_UX_GOLDENS`)."""
+    t = tmp_path / "tests"
+    t.mkdir()
+    (t / "test_trade_page_conditions_reference.py").write_text("def test_x():\n    pass\n")
+    key = "OI_UX_" + "GOLDENS"                              # never this file itself read as a reference
+    (t / "test_telegram.py").write_text(f'import os\nif os.environ.get("{key}") == "write":\n    pass\n')
+    (t / "test_uses.py").write_text("from tests.test_parcours_common import pinned\n")
+    (t / "test_plain.py").write_text("import os\n")
+    assert {Path(p).name for p in L.references(t)} == {"test_trade_page_conditions_reference.py", "test_telegram.py",
+                                                       "test_uses.py"}
+    got = set(L.references())
+    assert {"tests/test_recommendations_telegram.py", "tests/test_notifications_page.py"} <= got
+    assert {f"tests/{f.name}" for f in (L.ROOT / "tests").glob("test_*reference*.py")} <= got
+
+
+def _fixtures(tmp_path):
+    root = tmp_path / "fixtures"
+    (root / "web").mkdir(parents=True)
+    (root / "web" / "a.html").write_text("A\n")
+    (root / "web" / "b.html").write_text("B\n")
+    return root
+
+
+def test_references_lists_the_pinned_pages_that_differ_and_puts_every_fixture_back(tmp_path):
+    root = _fixtures(tmp_path)
+
+    def run(files, env):
+        assert env["OI_UX_GOLDENS"] == "write" and files == ["tests/test_x_references.py"]
+        (root / "web" / "a.html").write_text("A changed\n")
+        (root / "web" / "new.html").write_text("N\n")
+        (root / "web" / "b.html").unlink()
+        return 1
+    code, pages = L.pinned_pages(run, ["tests/test_x_references.py"], keep=False, root=root)
+    assert pages == ["web/a.html", "web/b.html", "web/new.html"] and code == 1
+    assert L.snapshot(root) == {"web/a.html": b"A\n", "web/b.html": b"B\n"}        # put back, nothing added
+
+
+def test_references_puts_the_fixtures_back_even_when_the_run_is_interrupted(tmp_path):
+    root = _fixtures(tmp_path)
+
+    def run(files, env):
+        (root / "web" / "a.html").write_text("half\n")
+        raise KeyboardInterrupt
+    try:
+        L.pinned_pages(run, ["t"], keep=False, root=root)
+    except KeyboardInterrupt:
+        pass
+    assert L.snapshot(root) == {"web/a.html": b"A\n", "web/b.html": b"B\n"}
+
+
+def test_a_repin_keeps_what_it_wrote_and_names_every_page_it_changed(tmp_path):
+    root = _fixtures(tmp_path)
+
+    def run(files, env):
+        (root / "web" / "b.html").write_text("B changed\n")
+        return 0
+    assert L.pinned_pages(run, ["t"], keep=True, root=root) == (0, ["web/b.html"])
+    assert (root / "web" / "b.html").read_text() == "B changed\n"
+
+
+@pytest.mark.parametrize("flag,code,kept", (("--references", 1, "A\n"), ("--repin", 0, "A changed\n")))
+def test_the_command_runs_every_reference_and_names_the_pages(tmp_path, monkeypatch, capsys, flag, code, kept):
+    """`--references`: exit 1 when a pinned page differs, every fixture put back; `--repin`: what it rewrote, kept."""
+    root = _fixtures(tmp_path)
+    monkeypatch.setattr(L, "FIXTURES", root)
+    monkeypatch.setattr(L, "references", lambda: ["tests/test_x_references.py"])
+
+    def fake(cmd, cwd, env):
+        assert env["OI_UX_GOLDENS"] == "write" and "tests/test_x_references.py" in cmd
+        (root / "web" / "a.html").write_text("A changed\n")
+        return subprocess.CompletedProcess(cmd, 0)
+    monkeypatch.setattr(L.subprocess, "run", fake)
+    assert L.main([flag]) == code
+    assert "1\n  tests/fixtures/web/a.html" in capsys.readouterr().out
+    assert (root / "web" / "a.html").read_text() == kept

@@ -6,13 +6,71 @@
 # workflow on THAT head, re-run the browser journeys once if only they failed (their known flakiness), merge; if main
 # moved in between, start again. Never --admin, never a bypass: a red `tests` stops here and says so.
 #
-#   scripts/merge_when_green.sh <pr-number> [max-rounds, default 5]
+#   scripts/merge_when_green.sh <pr-number> [max-rounds, default 5] [--alone "<reason>"]
 set -uo pipefail
-PR="${1:?usage: merge_when_green.sh <pr-number> [max-rounds]}"
-ROUNDS="${2:-5}"
+ALONE=""
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --alone) ALONE="${2:-}"; [ -n "$ALONE" ] || { echo "--alone needs its reason: --alone \"<reason>\""; exit 2; }; shift 2 ;;
+    --alone=*) ALONE="${1#--alone=}"; [ -n "$ALONE" ] || { echo "--alone needs its reason"; exit 2; }; shift ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+PR="${args[0]:-}"
+[ -n "$PR" ] || { echo "usage: merge_when_green.sh <pr-number> [max-rounds] [--alone \"<reason>\"]"; exit 2; }
+ROUNDS="${args[1]:-5}"
 head_of() { gh pr view "$PR" --json headRefOid -q .headRefOid; }
 branch=$(gh pr view "$PR" --json headRefName -q .headRefName)
 base=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
+
+# ONE LOT, ONE MERGE (rule #1482; Vincent, 2026-11-25: « Nous avons à plusieurs reprises ancré les bons process pour
+# rester agiles. Et régulièrement on perd tous ce que nous avions amélioré »): successive merges of PRs ready together
+# made each one behind main and re-paid its CI. A PR is not merged alone while ANOTHER is ready — open, not a draft, on
+# the same base, without `stop` or `checkpoint` (which keep it from merging now; docs/LIVRAISON.md, « Merger »), and
+# either its newest `tests` check on its head concluded SUCCESS (the check the ruleset requires: it could merge now,
+# and would re-run its CI behind this merge), or it changes a file this PR changes (they are one lot: they conflict or
+# are judged together). A PR still running or red on other files is not ready: waiting on it would hold an urgent fix
+# for nothing. Exempt: an integration PR (branch `integration/…`), the one that merges them all; `--alone "<reason>"`,
+# a true emergency, its reason said in the report. A list that cannot be read refuses: an absence is proven, never
+# inferred from a failure.
+ready_with() {
+  local mine open
+  mine=$(gh pr view "$PR" --json files 2>/dev/null) || return 2
+  open=$(gh pr list --state open --base "$base" --limit 200 \
+           --json number,isDraft,labels,headRefName,files,statusCheckRollup 2>/dev/null) || return 2
+  python3 - "$PR" "$mine" "$open" <<'PY'
+import json, sys
+pr, mine, open_ = int(sys.argv[1]), json.loads(sys.argv[2]), json.loads(sys.argv[3])
+ours = {f["path"] for f in mine["files"]}
+for p in open_:
+    if p["number"] == pr or p["isDraft"] or {l["name"] for l in p["labels"]} & {"stop", "checkpoint"}:
+        continue
+    runs = sorted((c for c in p["statusCheckRollup"] if c.get("name") == "tests"), key=lambda c: c.get("startedAt") or "")
+    shared = sorted(ours & {f["path"] for f in p["files"]})
+    why = (["CI green"] if runs and runs[-1].get("conclusion") == "SUCCESS" else []) + (
+        [f"shares {', '.join(shared[:3])}{' …' if len(shared) > 3 else ''}"] if shared else [])
+    if why:
+        print(f"#{p['number']} ({p['headRefName']}: {'; '.join(why)})")
+PY
+}
+alone_or_refused() {
+  [ -n "$ALONE" ] && return 0
+  case "$branch" in integration/*) return 0 ;; esac
+  local others
+  if ! others=$(ready_with); then
+    echo "PR #$PR: the open PRs could not be read — not merged (an absence is proven, never inferred from a failure)"
+    exit 1
+  fi
+  [ -z "$others" ] && return 0
+  echo "PR #$PR: not merged alone — other PR(s) ready:"
+  echo "$others" | sed 's/^/  /'
+  echo "build one integration branch (integration/<lot>) merging them all: one CI, one merge (rule #1482)"
+  echo "(a true emergency only: --alone \"<reason>\", said in the report)"
+  exit 1
+}
+[ -n "$ALONE" ] && echo "PR #$PR: merged ALONE on purpose — reason: $ALONE"
+alone_or_refused
 
 # ONE MERGE WINDOW AT A TIME (Vincent, 2026-11-19: « il faut faire quelque chose pour éviter ces dérives […] C'est
 # important »): parallel merges kept moving main under each other, so each small fix paid two or three CI runs (#1432:
@@ -41,6 +99,7 @@ said() {
   runs=$(gh run list --branch "$branch" --workflow tests.yml --limit 50 --json databaseId -q length)
   mins=$(python3 -c "import sys,datetime as d;f=lambda s:d.datetime.fromisoformat(s.replace('Z','+00:00'));print(int((f(sys.argv[2])-f(sys.argv[1])).total_seconds()//60))" "$opened" "$merged" 2>/dev/null)
   echo "PR #$PR: lead ${mins:-?} min from opened to merged, ${runs:-?} tests run(s), +$added/-$removed"
+  [ -n "$ALONE" ] && echo "PR #$PR: merged alone — reason: $ALONE"
   #: ITS ACTIONS MINUTES (Vincent, 2026-11-21: « Le coût de GitHub Actions doit être maîtrisé »): what its runs billed
   billed=$(python3 "$(dirname "$0")/actions_minutes.py" pr "$PR" 2>/dev/null)
   [ -n "$billed" ] && echo "PR #$PR: ${billed} billed Actions minute(s)"
@@ -102,6 +161,7 @@ for round in $(seq 1 "$ROUNDS"); do
       | xargs -I{} gh run view {} --log-failed 2>/dev/null | grep -m1 "does not say" || true
     exit 1
   fi
+  alone_or_refused                                    # another may have turned ready while this one waited
   if gh pr merge "$PR" --merge >/dev/null 2>&1; then echo "PR #$PR: merged at ${head:0:8}"; said; exit 0; fi
   echo "round $round: merge refused ($(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)) — again"
 done

@@ -45,159 +45,96 @@ M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
 recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
 récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
-## 2 · Position actuelle (2026-11-21 au soir)
+## 2 · Position actuelle (2026-11-26)
 
-**Testnet est l'application partagée de la bêta depuis le 2026-11-19** (bascule d'un coup, décision de Vincent du
-2026-11-18) : chacun se connecte avec son wallet, active le trading (« Enable trading » : une clé d'agent dans son
-navigateur), signe ses ordres dans son navigateur ; Hyperliquid tient les ordres et leurs protections. Le négociant
-n'agit plus pour le compte de Vincent. Les deux modes de compte sont servis, standard compris (amendement 3.5). Adresse
-publique : `https://testnet.openinterests.trade`, derrière un mot de passe (#1442). Mandat :
-`docs/machine/BETA-MAINNET-MANDATE.md`, révision 3, complément 3.1 et amendements 3.2 à 3.6, ratifiés — le 3.6
-(2026-11-20) allège ce qui doit être observé avant l'ouverture (§1 quinquies).
+**La bêta fermée est ouverte sur Mainnet depuis le 2026-11-25.** Elle tourne seule sur sa machine, `104.223.114.59`
+(Scaleway VPS-START-2-S), sur `4cd45f62` (servi depuis le 2026-11-25 à 21:39 UTC), sous le GO d'ouverture général de
+Vincent : aucune liste de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25. La page d'accueil est sur
+`openinterests.trade`, l'application Mainnet sur `app.`, sans mot de passe (amendement 3.7, #1519). **Testnet tourne
+seul sur `64.31.63.249`.** Mandat : `docs/machine/BETA-MAINNET-MANDATE.md`, révision 3, complément 3.1, amendements 3.2
+à 3.7 ; activation : `docs/machine/MAINNET-GO.md` ; contrat de capital R7.
 
-**En service sur le VPS : `c2c51f18`** (2026-11-21 au soir, Testnet, par `scripts/deploy_testnet.sh`, parcours relu) :
-la révision R7 du contrat de capital (ratifiée pour Testnet sur `39b99d8a`) ; #1466 (une entrée interrompue garde le
-stop qui protège la position tenue) ; la vague validée par Vincent — #1474 (les chiffres de la page d'un actif, sa
-colonne aux prix Mainnet dite « Mainnet prices »), #1476 (une page ouverte depuis une idée), #1477 (« Liq. price »,
-plus de « On the book », une stratégie active dès sa création, Delete sans durée), #1478 (Markets sur « All », sans
-filtre actif, le champ « Asset ») — intégrée en une PR (#1482) ; #1479 (la barre du bas sur Safari iOS) ; #1483 (une
-suite complète par tête qui va fusionner, les tests lourds par périmètre, les tests locaux ciblés, la dépense GitHub
-Actions dite à chaque session).
+**Les preuves de l'ouverture** :
+- la campagne complète de mutations sur `081181d1` : 1 554 mutations, 1 531 tuées, 23 survivantes fermées par des tests
+  nommés ou bornées ;
+- le lot d'après l'ouverture, intégré en une PR (#1540 : l'historique du graphique de #1533, #1535 à #1539), passé par
+  une campagne ciblée : 43 mutations sur 43 tuées ;
+- les vrais trades de Vincent sur Mainnet : BTC, AAVE, ZEC — des entrées, des déplacements du stop et de la Target, une
+  réduction, une clôture, l'annulation d'une limite ;
+- la dépense de machine éphémère de la phase : 11,91 € TTC.
 
-**Fait depuis le 2026-11-15** :
-- maquettes UX-B1 validées (2026-11-16) puis vrais écrans UX-B2 validés (« Le reste est OK pour moi après les
-  correctifs », 2026-11-18) ;
-- le compte comme donnée (fichiers, routes et sessions par adresse), la connexion par wallet, le rendu commun des
-  pages ;
-- le trading signé, lots L1 à L6 et L8 — L1 « Enable trading » et la clé d'agent, L2 l'entrée et la clôture, L3 la
-  limite et l'annulation, L4 les gestes de gestion, L5 les états d'une protection, L6 « Disable trading », le
-  renouvellement et Settings, L8 le journal par compte ; scène S-A validée (« ok pour tout », 2026-11-19) ;
-- la réorganisation du code, étapes 3 et 4 (`app/`, `orders/`, `account/`) ;
-- le 2026-11-20 : un marché que Testnet n'a pas dit « Not traded on Testnet », visiteur compris (#1446, #1447) ; une
-  Target à zéro ou en dessous refusée ; Settings dans le menu du compte, validé (#1448) ;
-- la charge simulée et le budget de lectures (#1444, #1445) : au plafond réel de Hyperliquid, 30 comptes, fermetures et
-  protections en 3,5 s au 95e centile au lieu de 24,4 s, aucune refusée au lieu de 10 ; les entrées au-delà du budget
-  refusées et dites « Busy — try again in N s » ; chaque geste sur une position n'agit que sur la position confirmée.
-  Mesures et limites : `openinterests-reviews/57-beta-mainnet-cadrage/charge-results/2026-11-20-read-budget/`.
+**Les décisions de Vincent du 2026-11-25** :
+- l'ouverture directe, sans essai privé : son premier trade sert de vérification ;
+- aucune campagne complète pour les changements suivants (« Non pas la campagne complète ça sert à rien ») ;
+- une entrée limite du mauvais côté du prix est refusée (#1539) ;
+- l'option A de la séparation des serveurs : Mainnet seul sur sa machine, Testnet seul sur la sienne (#1542).
 
-**Mémoire du service d'ordres sur le VPS** (relevé du 2026-11-20) : `openinterests-approval` 85 Mo, limite effective
-150 Mo, pics de 54 à 71 Mo sur 30 jours, aucun arrêt par manque de mémoire. Sous la charge de la bêta : non mesuré sur
-une machine de la taille du VPS.
+**Servi depuis l'ouverture** : Markets à la première installation, sans plan ni compte (#1532) ; la page d'accueil et
+son image de partage (#1530) ; le lot #1540 (trois défauts du journal du premier jour, l'installation de Mainnet, la
+fenêtre de redémarrage, les prix proposés à froid, la limite du mauvais côté) ; l'icône de l'onglet (#1534) ; l'exemption
+du copy trade décidée par le serveur (#1541) ; Mainnet seul sur sa machine, son alerte propre (#1542) ; tout l'historique
+du graphique et la ligne de liquidation de la position (#1533).
 
-**Contraintes actives.** Aucun ordre Mainnet ; aucun risque Mainnet accepté, aucun GO d'ouverture (Vincent, 2026-11-19
-et 2026-11-21) ; contrat de capital R7 (`90ce87e6`, ratifié pour Testnet) ; le seuil de cinq secondes des sorties
-inchangé, toute exception étant une décision explicite sur le mandat (Vincent, 2026-11-21) ; **GitHub Actions** : budget
-de 50 $ atteint, aucune dépense de plus autorisée — une suite par tête qui va fusionner, les PR liées regroupées,
-`python3 scripts/actions_minutes.py` ; `deploy/` ratifié par Vincent ; aucun achat ni second VPS sans sa décision ; les essais signés sur Testnet
-dans le GO borné du 2026-11-18 (comptes D1 et D2, 20 $ par ordre, 150 ordres, jusqu'au 2026-12-31).
+**La déviance du 2026-11-25, enregistrée** (Vincent : « Nous avons à plusieurs reprises ancré les bons process pour
+rester agiles. Et régulièrement on perd tous ce que nous avions amélioré » ; « je veux que tu enregistres tes déviances
+pour ne plus les reproduire »). Après l'intégration #1540, quatre fusions successives le même soir (#1534, #1541, #1542,
+#1533), chacune repayant la CI des autres ; des réépinglages partiels montraient les pages changées une à une ; un test
+instable relancé en CI. Une règle écrite dérive : chacune devient un mécanisme qui refuse (PR de clôture du chantier) :
+- **une fusion par lot** — `scripts/merge_when_green.sh` refuse de fusionner une PR seule tant qu'une autre est prête
+  (ouverte, hors brouillon, sans `stop` ni `checkpoint`, et soit sa vérification `tests` verte sur sa tête, soit un
+  fichier en commun) et nomme la branche d'intégration à construire (`integration/<lot>`, règle #1482) ; seule une
+  urgence passe, par `--alone "<raison>"`, dite dans son rapport ;
+- **une question de validation par lot** — `python3 scripts/local_tests.py --references` joue toutes les références
+  épinglées et liste chaque page qui diffère, avant toute question ; `--repin` les réécrit toutes d'un coup ;
+- **aucune relance de CI pour `test_exit_latency`** — le décompte des tours de lectures se fait sur ce que le relais
+  envoie, plus sur le chronométrage du double (la cause du 5 contre 4 du 2026-11-25 : une pause du runner entre deux
+  envois d'une même phase) ; le produit est inchangé.
 
-**DORA, semaine au 2026-11-20** (skill `dora`, `scripts/dora_week.py` ; la semaine d'avant entre crochets) :
-- Change Lead Time : jusqu'au merge sur `main`, médiane 58 min, 90e percentile 10,8 h sur 100 PR [21 min · 3,2 h sur
-  84] — **la cible du 90e percentile (4 h) n'est pas tenue** ; jusqu'à la mise à jour du dépôt VPS, 1,6 h · 11,4 h
-  [1,8 h · 13,2 h] ; mise en service : inconnue (aucune preuve gardée) ;
-- Deployment Frequency : 100 merges sur `main`, 66 mises à jour du dépôt VPS en sept jours [84 · 37] ;
-- Change Fail Rate : 1 % (1 PR sur 100 se dit correctif, par son titre) [4 %] ;
-- Failed Deployment Recovery Time : aucun retour arrière ; un échec corrigé en avant n'est pas identifié [idem] ;
-- Deployment Rework Rate : 54 % (54 PR sur 100 ont relancé leurs tests) [45 %] — **en hausse**. Causes vues : les PR
-  du chemin des ordres passent plusieurs têtes au fil des revues adverses (#1445 : douze passes Codex) ; les branches
-  en retard sur `main` refont leur CI à la fusion ; les PR retenues pour une validation d'écran.
+Les chiffres qui les jugeront : à la DORA, ci-dessous.
 
-**Ce que ces chiffres changent dès cette semaine** (`docs/LIVRAISON.md`, « DORA » : une dégradation fait corriger le
-processus, jamais affaiblir une protection) :
-- **Une série de revue adverse se pousse une fois** : les corrections de chaque passe Codex sont testées en local et
-  poussées ensemble à la fin de la série, pas après chaque passe (le 2026-11-20, #1445 : quatre têtes poussées en
-  quelques heures, trois CI annulées).
-- **Un écran se valide avant que sa PR s'ouvre** : la page de validation d'abord, la PR ouverte avec les mots de
-  Vincent déjà nommés (#1448 : retenue, puis passée derrière #1447, trois CI pour un changement d'affichage).
-- **Aucune poussée sans le code de sortie des tests lu** : un filtre de sortie a laissé partir une tête rouge le
-  2026-11-20 (règle déjà écrite, appliquée de travers).
-- **Le délai se lit en deux populations** : les PR qui attendent une ratification de Vincent (chemin des ordres,
-  `deploy/`, écrans validés) et les autres. Le 90e percentile de 10,8 h mêle les deux (#1444 : 605 min, en attente de
-  ratification par conception) ; `scripts/dora_week.py` les séparera, pour juger la cible des 4 h sur les changements
-  sans capital seulement.
-- Relu à la DORA suivante : le taux de reprise doit redescendre sous 45 % sans que le délai médian dépasse une heure.
+**Contraintes actives.** Contrat de capital R7 ; aucune campagne complète de mutations pour les changements suivants
+(décision du 2026-11-25), les mutations ciblées du défaut restent exigées ; le déploiement autonome vise Testnet seul
+(skill `deployer-testnet`) : jamais Mainnet, ni compte, ni secret ; **GitHub Actions** : une suite par tête qui va
+fusionner, les PR liées regroupées en une intégration, `python3 scripts/actions_minutes.py` ; aucun achat ni machine de
+plus sans la décision de Vincent.
+
+**DORA, semaine au 2026-11-26** (skill `dora`, `scripts/dora_week.py --until 2026-11-26`, sans lecture du VPS ; la
+semaine d'avant entre crochets) :
+- Change Lead Time : jusqu'au merge sur `main`, médiane 1,7 h, 90e percentile 9,2 h sur 96 PR [58 min · 10,5 h sur
+  100] — **aucune des deux cibles n'est tenue** (médiane sous une heure, 90e percentile sous quatre heures) ; jusqu'à la
+  mise à jour du dépôt VPS : inconnu (reflog non lu) ; mise en service : inconnue (aucune preuve gardée) ;
+- Deployment Frequency : 96 merges sur `main` [100] ; mises à jour du dépôt VPS : inconnues (reflog non lu) ;
+- Change Fail Rate : 2 % (2 PR sur 96 se disent correctif, par leur titre) [0 %] ;
+- Failed Deployment Recovery Time : inconnu (reflog non lu) [idem] ;
+- Deployment Rework Rate : 57 % (55 PR sur 96 ont relancé leurs tests) [54 %] — **en hausse, l'objectif de la semaine
+  d'avant (sous 45 %) n'est pas tenu**. Causes probables, non mesurées une à une : les branches mises à jour derrière chaque fusion successive (le
+  soir du 2026-11-25), les réépinglages partiels, les relances d'un test instable (`test_exit_latency`).
+
+**Ce que ces chiffres changent** (`docs/LIVRAISON.md`, « DORA » : une dégradation fait corriger le processus, jamais
+affaiblir une protection) : les trois mécanismes ci-dessus — une fusion par lot, toutes les références jouées avant une
+question de validation, le décompte de `test_exit_latency` rendu déterministe. Relu à la DORA suivante : fusions par
+lot = 1, questions de validation par lot = 1, aucune relance de CI pour `test_exit_latency`, et le taux de reprise sous
+45 % sans que la médiane du délai dépasse une heure.
 
 ## 3 · Pourquoi cette étape
 
-Vincent veut ouvrir la bêta sur Mainnet : l'app partagée, chacun signant ses ordres, Hyperliquid les tenant. Objectif
-posé le 2026-11-18 : une ouverture vers début décembre (leviers d'accélération acceptés, sauf le report de la
-réorganisation du code). Testnet porte déjà le produit complet ; ce qui reste est ce que le mandat exige d'observer
-avant d'exposer du capital réel (§11), et les décisions qu'il réserve à Vincent (§12).
+La bêta est ouverte : chacun trade sur Mainnet avec son wallet, Hyperliquid tient les ordres et leurs protections.
+L'étape est de la tenir et de livrer vite sans perdre les process que la convergence avait ancrés : la CI dure cinq fois
+sa cible, et le soir de l'ouverture les règles écrites ont cédé sous la pression des correctifs. D'où des mécanismes qui
+refusent, plutôt que des règles qu'on relit.
 
-## 4 · Ce qui reste pour la bêta Mainnet
+## 4 · Ensuite
 
-**Fait le 2026-11-20, servi sur Testnet** (`44487012`) :
-- **La vitesse de la page d'un actif** (#1450) : le gain côté serveur mesuré ; le délai complet pour un compte connecté
-  reste à mesurer sur des vues réelles.
-- **Le verrou par compte** (lot L2, #1453) : 17 entrées simultanées, 95e de 32,9 s à 8,2 s.
-- **Le rapprochement des trades fermés en l'absence de l'utilisateur** (lot L4) : le Journal retire la fiche d'un trade
-  que ses remplissages prouvent à plat (#1454, 14 → 0) ; le relais retire, au geste suivant sur le marché, celle que
-  Hyperliquid ne détient plus, limites comprises (#1455, 2 → 0, avec l'hypothèse du simulateur qu'un ordre « reduce
-  only » sans position est annulé — statut `reduceOnlyCanceled` documenté, comportement précis non observé sur
-  Testnet ; tout ordre réellement restant garde la fiche). Le seuil de 5 s des sorties reste non tenu sur les essais
-  avec une réponse perdue (environ 15 s), sans assouplissement.
+| # | Sujet | Qui décide | État |
+|---|---|---|---|
+| 1 | **La durée de la CI** : `tests` 22 à 28 min, `journeys` 17 min, contre une cible sous cinq minutes | Vincent : découper la suite, au coût de GitHub Actions | Décision attendue |
+| 2 | **La règle de marge entre le stop et la liquidation** (#1435 : refuser l'ordre au-delà des deux bornes de l'estimation de liquidation) | Vincent | Décision attendue |
+| 3 | **Une entrée breakout** : « acheter quand le prix atteint » | à cadrer | Pas commencé |
+| 4 | **Les étiquettes empilées du graphique sur téléphone** | correctif ordinaire | Pas commencé |
+| 5 | **Mentions légales et MiCA** | Vincent | Ouvert |
 
-**Fait la nuit du 20 au 21 novembre** :
-- **La barrière à cookie** (#1460, ratifiée, servie, `refresh` vert) : la fenêtre du mot de passe ne revient plus.
-- **Le signataire sur les vrais noms, dans Chrome** (L10, #1461) : les essais de L1 et la clé gardée à Chrome rouvert,
-  passés contre le signataire servi (`reviews/57-beta-mainnet-cadrage/l10-signataire/`).
-- **La reprise après incident** (point 4) : sauvegarde du jour restaurée, services puis machine redémarrés (25 s),
-  état des comptes identique, porte publique verte (`…/reprise-incident/`).
-- **La révision R7 du contrat de capital**, rédigée (#1463), vérifiée contre le code par Codex.
-
-**Fait le 2026-11-21 — la revue d'ensemble** (demandée par Vincent : « une review complète du produit en prenant de
-la hauteur ») : https://claude.ai/artifact/VQwbWGYmzbxQd1LUgUrC5T, copie `57-beta-mainnet-cadrage/revue-ensemble-2026-11-21/`.
-Parcours en visiteur et avec son compte, chiffres recalculés contre Hyperliquid et Binance (justes, quatre défauts
-démontrés), colonnes et défauts comparés aux produits de référence, 39 scènes signées rejouées vertes, une revue
-indépendante (3,5/5). Sept décisions pour Vincent ; la vague de corrections en PR (#1466 à #1471, la branche visiteur,
-les chiffres de la page d'un actif). **Les règles qui se déclenchent seules** (#1469, accord de Vincent du 2026-11-21) :
-chaque déploiement parcourt le produit servi ; chaque PR dit ce qu'elle a vérifié, sinon pas de fusion ; chaque
-session démarre avec l'état du produit servi (`docs/LIVRAISON.md`, « Ce qui se déclenche seul »).
-
-**Fait le 2026-11-21, après la revue d'ensemble** : les sept décisions de Vincent construites et validées (pages de
-validation, versions 4 et 5), réépinglées sous ses mots ; #1466 et R7 ratifiés pour Testnet ; tout servi
-(`c2c51f18`). **Les règles qui se déclenchent seules**, étendues (#1483) : chaque PR en brouillon ou sous `stop` ne paie
-aucune suite ; sur ce Mac, seulement les tests ciblés (un hook refuse une suite entière) ; la dépense Actions dite à
-chaque session et à chaque merge.
-
-**Fait le 2026-11-22** : la charge à 30 comptes sur la machine éphémère (`025d6e10` ; rapport
-`57-beta-mainnet-cadrage/charge-results/2026-11-22-devbox-025d6e10/`) ; l'étape 5 de la réorganisation (#1488,
-ratifiée : `research/` vidé, l'organisation cible du §10.3 en place), avec la mémoire du banc corrigée (le cache de
-l'empreinte du code : 145 → 10,5 Mo) et l'outil de mutations vérifié avant d'être payé ; l'essai de l'outil sur
-`495608e0` (8/8 tuées, 0 erreur ; la campagne complète projetée à 13,9 h à six travailleurs).
-
-**La convergence vers la bêta fermée** (Vincent, 2026-11-22 : « une phase de convergence […] sans nouveau chantier
-produit ou d'outillage. Fige le périmètre ») — la liste finie des blocages, le reste fermé ou reporté :
-
-| # | Blocage | État |
-|---|---|---|
-| 1 | **Le seuil de cinq secondes des sorties** (critère inchangé) | Démontré non tenu sur `025d6e10` (charge à 30 comptes, R2b : 8,1 s ; une réponse retenue + l'attente de 10 s du relais = 12,7 s). Corrigé par la piste P2 dans la PR de convergence (`orders/relay.py` : 3 s d'attente pour une sortie ; une fermeture, une réduction, un « Set stop » ou une annulation décidés aussitôt sur ce que Hyperliquid tient) ; un stop ou une Target déplacés dont la réponse se perd attendent encore leur échéance (rien ne prouve que c'est notre modification qui a eu lieu — revue Codex). À prouver par la charge finale |
-| 2 | **L'environnement Mainnet** (#1443 : utilisateur dédié, `ProtectSystem=strict` — la condition « hors root » de A3) | Dans la PR de convergence, un constat de sécurité corrigé (un lien à la place d'un dossier de données) |
-| 3 | **L'arrêt de Testnet à l'ouverture** | Script fusionné (#1486), appliqué le jour de l'ouverture |
-| 4 | **La campagne d'essais signés réduite** (Vincent presse les boutons, ~45 min) | Sur le candidat ; elle lit aussi les temps de réponse réels de Hyperliquid qui confirment les 3 s de P2 |
-| 6 | **L'activation du trading Mainnet sur le GO de Vincent** (objection de Vincent sur #1489 : `relay.network` refusait `mainnet` ; une activation ultérieure aurait changé le candidat qualifié) | `orders/mainnet_go.py` : un seul mécanisme, deux portées — l'essai privé (comptes et plafond du GO) puis l'ouverture ; la version installée prouvée fichier par fichier, l'autorisation hors de portée du service (`docs/machine/MAINNET-GO.md`). Rien n'est posé : ni GO, ni `trading.env` |
-| 5 | **La qualification finale** sur le candidat : charge à 30 comptes (R2b), campagne complète de mutations (outil éprouvé, ~14 h, ≤ 3,92 € TTC), revue adverse, dossier des risques relu | Après 1 à 4, sur la fenêtre de dépense de Vincent |
-
-**Hypothèses tranchées par la qualification, sans essai de plus** : la mémoire du service (226 Mo mesurés sur le banc,
-~166 Mo du banc lui-même, corrigé par #1488) ; les quatre « Not placed » de la charge (le journal du service désormais
-gardé) ; #1480 (ouvert jusqu'à explication) ; une instabilité de parcours de la CI (3/3 localement).
-**Fermés comme invalides** : les fils sans contexte de compte (`orders/relay.py`, `orders/journal.py` — lectures
-publiques au budget de la machine, passe horaire qui nomme chaque compte) ; deux fermetures « Busy » en fin de charge
-(aucune position, annulations faites) ; la première charge du 2026-11-22 (mesure vide, remplacée par R2b) ; l'arrêt au
-premier échec de l'outil de mutations (il ferait passer pour pannes des mutations tuées : non retenu, l'outil éprouvé
-gardé).
-
-**Le candidat à l'ouverture** : le commit de `main` qui porte la PR de convergence ; la charge, la campagne de mutations
-et la revue adverse le nomment, et le dossier des risques est relu sur lui.
-
-**Planning** (2026-11-22, mis à jour avec l'activation) : convergence fusionnée et servie (`5b276c21`) ; l'activation
-ratifiée le 23 ; campagne signée le 24 ; qualification le 25–26 ; bilan final le 26–27. Un défaut trouvé par la qualification se corrige et se rejoue (un jour
-par boucle) ; aucune garantie réduite pour tenir la date.
-
-**Décisions de Vincent** (mandat §12) : la ratification de la PR de convergence ; la fenêtre de dépense de la
-qualification (≤ 14 h facturées, 3,92 € TTC) ; la surveillance externe ; son propre trade Mainnet par la page publique,
-après la qualification (§11.9) ; l'acceptation des risques ligne par ligne, sur le dossier relu sur le candidat — sans
-effet sur le seuil de cinq secondes ; le GO d'ouverture, nommant le commit et le nom.
+**Ouverts sur GitHub** : #1505 (le budget de lectures, l'entrée avant la tâche de fond ; `tests` rouge) ; #1531
+(brouillon sous `stop` : une page publique passe une revue produit et une revue marketing avant sa validation).
 
 **Ouverts, sans urgence, hors de la bêta** — chacun une décision de Vincent : la taille minimale du Short A-B-C ; la
 définition du swing failure ; le sort de Momentum dans le Builder ; l'arrêt des services de l'ancien produit (sonde,
@@ -206,8 +143,8 @@ canary, pilote paper, spécialistes).
 ## 5 · Qui agit
 
 **Vincent** : les décisions du §4 ; les gestes de son wallet pour les essais signés ; les validations d'écrans, sur une
-page publiée, jamais dans GitHub. **Claude, builder (Opus)** construit, fusionne et déploie sur Testnet dans les bornes
-de `docs/LIVRAISON.md`, sans revenir pour un choix ordinaire. **Codex** tient les revues de code et les revues adverses,
+page publiée, jamais dans GitHub. **Claude, builder (Opus)** construit, fusionne — un lot, une fusion — et déploie sur
+Testnet dans les bornes de `docs/LIVRAISON.md`, sans revenir pour un choix ordinaire. **Codex** tient les revues de code et les revues adverses,
 lancé par `scripts/codex_review.py`. **Fable**, avec parcimonie (forfait depuis le 2026-11-20) : seulement les sujets
 sensibles et complexes, en amont. **ChatGPT** : revue en lecture seule, à la demande de Vincent, depuis
 `openinterests-reviews`.

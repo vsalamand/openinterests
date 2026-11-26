@@ -3,13 +3,17 @@
 mon Mac avant chaque poussée : conserve les tests locaux ciblés, à un processus en priorité basse, et les parcours
 complets en CI » ; « Ne reporte pas la consommation sur des suites complètes systématiques sur mon Mac ou sur le VPS »).
 
-    python3 scripts/local_tests.py [--base origin/main] [--journeys] [--repin] [--dry] [-- <extra pytest args>]
+    python3 scripts/local_tests.py [--base origin/main] [--journeys] [--repin | --references] [--dry] [-- <extra args>]
 
 The tests a change concerns: the test files it changes, and the test files that import a source module it changes
 (`openinterests.a.b.c`, or `from openinterests.a.b import c`); `--journeys` adds their browser journeys (`-m journey`),
-otherwise they are left to CI. `--repin` rewrites the pinned references with the reference tests alone
-(`OI_UX_GOLDENS=write`), the step before `scripts/name_validation.py`. One process, `nice -n 19`; the whole suite and
-every journey run in CI. Exit: pytest's, 0 when nothing is concerned."""
+otherwise they are left to CI. `--repin` rewrites the pinned references with EVERY reference test (`references`,
+`OI_UX_GOLDENS=write`), never only those a change concerns, and lists the pinned pages it rewrote: one re-pin shows
+every page that changes — the step before `scripts/name_validation.py`. `--references` runs them all the same way, lists
+the pinned pages that differ, then puts every fixture back as it was: THE COMMAND BEFORE ANY VALIDATION QUESTION
+(docs/LIVRAISON.md, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). One process,
+`nice -n 19`; the whole suite and every journey run in CI. Exit: pytest's, 0 when nothing is concerned; with
+`--references`, 1 when a pinned page differs."""
 from __future__ import annotations
 
 import argparse
@@ -29,15 +33,60 @@ REFERENCES = ("tests/test_asset_page_references.py", "tests/test_momentum_web_co
               "tests/test_after_fill_references.py", "tests/test_roles_references.py")
 #: A TEST THAT PINS A REFERENCE through a pin helper (`tests.test_parcours_common.pinned`, the Telegram texts' `pinned`)
 PINS = re.compile(r"^from tests(?:\.test_\w+)? import [^\n]*\bpinned\w*\b", re.M)
-#: A TEST MODULE ANOTHER IMPORTS: `from tests import test_x`, `from tests.test_x import …`, `import tests.test_x`
+#: A TEST THAT WRITES ITS OWN PINNED REFERENCE on a re-pin (`OI_UX_GOLDENS=write`), through a helper of its own
+GOLDENS = re.compile(r"""environ\.get\(["']OI_UX_GOLDENS["']\)""")
+#: WHERE THE PINNED REFERENCES LIVE
+FIXTURES = ROOT / "tests" / "fixtures"
+#: A TEST MODULE ANOTHER IMPORTS:`from tests import test_x`, `from tests.test_x import …`, `import tests.test_x`
 HELPER = re.compile(r"^(?:from tests import ([\w, ]+)|from tests\.(test_\w+) import|import tests\.(test_\w+))", re.M)
 
 
 def references(tests_dir: Path = ROOT / "tests") -> list:
-    """The tests that read the pinned references: `REFERENCES`, and every test that imports a pin helper — the list
-    cannot forget one (a red CI, 2026-11-25: two references outside it)."""
-    found = {f"tests/{f.name}" for f in tests_dir.glob("test_*.py") if PINS.search(f.read_text(errors="replace"))}
+    """EVERY TEST THAT READS A PINNED REFERENCE: `REFERENCES`, every `test_*reference*.py`, every test that imports a pin
+    helper (`pinned`) or writes its own reference (`OI_UX_GOLDENS`) — the list cannot forget one (a red CI, 2026-11-25:
+    two references outside it)."""
+    found = set()
+    for f in tests_dir.glob("test_*.py"):
+        text = f.read_text(errors="replace")
+        if "reference" in f.name or PINS.search(text) or GOLDENS.search(text):
+            found.add(f"tests/{f.name}")
     return sorted(found | {f for f in REFERENCES if (tests_dir.parent / f).exists()})
+
+
+def snapshot(root: Path = FIXTURES) -> dict:
+    """Every file under `root`, its bytes."""
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def differing(before: dict, root: Path = FIXTURES) -> list:
+    """The files under `root` changed, added or removed since `before`."""
+    after = snapshot(root)
+    return sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
+
+
+def restore(before: dict, root: Path = FIXTURES) -> None:
+    """`root` put back as `before`: each file changed or removed written again, each one added removed."""
+    for k in differing(before, root):
+        p = root / k
+        if k in before:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(before[k])
+        else:
+            p.unlink()
+
+
+def pinned_pages(run, files: list, *, keep: bool, root: "Path | None" = None) -> tuple:
+    """`(pytest's exit, the pinned pages that differ)`: every reference test run once with `OI_UX_GOLDENS=write`
+    (`run(files, env)`), what it wrote read against the fixtures as they were. `keep` (a re-pin) leaves them written;
+    otherwise (`--references`) every fixture is put back, whatever became of the run (interrupted included)."""
+    root = root or FIXTURES
+    before = snapshot(root)
+    try:
+        code = run(files, dict(os.environ, OI_UX_GOLDENS="write"))
+        return code, differing(before, root)
+    finally:
+        if not keep:
+            restore(before, root)
 
 
 def _helpers(f: Path, tests_dir: Path) -> set:
@@ -100,19 +149,26 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="origin/main")
     ap.add_argument("--journeys", action="store_true")
-    ap.add_argument("--repin", action="store_true")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--repin", action="store_true")
+    mode.add_argument("--references", action="store_true")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("extra", nargs="*")
     a = ap.parse_args(argv)
-    if a.repin:
-        files = references()
-        env = dict(os.environ, OI_UX_GOLDENS="write")
-    else:
-        files, env = concerned(changed(a.base)), dict(os.environ)
+    pins = a.repin or a.references
+    files = references() if pins else concerned(changed(a.base))
     print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}")
     if not files or a.dry:
         return 0
-    return subprocess.run(command(files, journeys=a.journeys, extra=a.extra), cwd=ROOT, env=env).returncode
+
+    def run(files: list, env: dict) -> int:
+        return subprocess.run(command(files, journeys=a.journeys, extra=a.extra), cwd=ROOT, env=env).returncode
+    if not pins:
+        return run(files, dict(os.environ))
+    code, pages = pinned_pages(run, files, keep=a.repin)
+    said = "rewritten" if a.repin else "that differ (every fixture put back)"
+    print(f"pinned pages {said}: {len(pages)}" + "".join(f"\n  tests/fixtures/{p}" for p in pages))
+    return 1 if a.references and pages else code
 
 
 if __name__ == "__main__":

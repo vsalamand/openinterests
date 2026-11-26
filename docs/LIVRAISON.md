@@ -353,7 +353,7 @@ manque et pourquoi :
 - `besoin` — le besoin de l'utilisateur dans ses mots et ce que l'écran lui demande, l'écart en une ligne (skill `revue-produit-ux`, §0 bis).
 - `sources` — pour chaque option soumise : les produits de référence et sources primaires consultés, avec leurs liens, ce qu'ils établissent et ce qui reste une inférence ; sinon pourquoi aucune recherche n'était nécessaire (« Rechercher avant de proposer »).
 - `recommandation` — une recommandation par décision, jamais des options nues ; ce qui n'est pas réservé à Vincent est tranché, pas demandé.
-- `ecrans` — les écrans regardés à 400 et 1 280 px, menus ouverts, contre leur référence validée (« Les contrôles de parcours, systématiques »).
+- `ecrans` — les écrans regardés à 400 et 1 280 px, menus ouverts, contre leur référence validée (« Les contrôles de parcours, systématiques »). Avant toute question de validation, `python3 scripts/local_tests.py --references` a joué toutes les références épinglées et chaque page épinglée qu'il liste comme différente figure dans la demande.
 - `servi` — le produit servi relu en lecture seule après déploiement, ou ce qui reste à relire et quand.
 - `preuves` — les tests qui échouent sans le changement, les mesures avec leur nombre, ce qui n'a pas été observé (« Ce que vaut une preuve »).
 - `revue` — la revue indépendante de la page elle-même et du code : outil, tête, issue, sort des constats (« La chaîne de qualité »).

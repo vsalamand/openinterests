@@ -8,9 +8,11 @@ The double's latencies are a tenth of Testnet's (READ_S, EXCHANGE_S): the rounds
 from __future__ import annotations
 
 import collections
+import contextlib
 import json
 import threading
 import time
+from concurrent.futures import Future
 from decimal import Decimal as D
 
 import pytest
@@ -27,25 +29,39 @@ READ_S, EXCHANGE_S = 0.26 / SCALE, 0.95 / SCALE
 
 class _Slow:
     """Hyperliquid's double, each read READ_S and each exchange EXCHANGE_S late — in its caller's thread, as a network
-    answer is; every body read recorded with the round it went in (reads begun while another is in flight share it)."""
+    answer is; every body read recorded with the round it was sent in.
+
+    A ROUND IS WHAT THE RELAY DOES, NEVER THE DOUBLE'S TIMING (CI, 2026-11-25: `close` counted 5 rounds against 4, once,
+    on a busy runner): the reads sent between two waits for an answer. A read sent together (`_READS`, see `sending`)
+    takes its round when it is sent, in its sender's thread; a read made in its caller's thread is sent, then waited
+    for; any wait for an answer closes the round. Counting reads that overlap in time instead split a round whenever a
+    pause between two sends of one phase outlasted the double's 26 ms."""
 
     def __init__(self, hl):
-        self.hl, self.reads, self.lock, self.inflight, self.round = hl, [], threading.Lock(), 0, 0
+        self.hl, self.reads, self.lock, self.round, self.waited = hl, [], threading.Lock(), 0, True
         self.info_, self.exchange_ = hl.info, hl.exchange
         hl.info, hl.exchange = self.info, self.exchange
 
-    def info(self, body):
+    def _send(self) -> int:
+        """The round of a read sent now — a new one after a wait (under `lock`)."""
+        if self.waited:
+            self.round, self.waited = self.round + 1, False
+        return self.round
+
+    def _wait(self) -> None:
         with self.lock:
-            if self.inflight == 0:
-                self.round += 1
-            self.inflight += 1
-            self.reads.append((self.round, json.dumps(body, sort_keys=True)))
+            self.waited = True
+
+    def info(self, body):
+        sent = getattr(_SENT, "round", None)
+        with self.lock:
+            self.reads.append((self._send() if sent is None else sent, json.dumps(body, sort_keys=True)))
         try:
             time.sleep(READ_S)
             return self.info_(body)
         finally:
-            with self.lock:
-                self.inflight -= 1
+            if sent is None:
+                self._wait()                                # made in its caller's thread: sent, then waited for
 
     def exchange(self, payload):
         time.sleep(EXCHANGE_S)
@@ -53,16 +69,57 @@ class _Slow:
 
     def mark(self):
         self.reads.clear()
-        self.round = 0
+        self.round, self.waited = 0, True
+
+    @contextlib.contextmanager
+    def sending(self):
+        """The relay's reads sent together (`relay._READS`), each given its round as it is sent; its answer awaited
+        (`Future.result`) closes the round."""
+        pool, slow = RL._READS, self
+
+        class Awaited(Future):
+            def result(self, timeout=None):
+                try:
+                    return super().result(timeout)
+                finally:
+                    slow._wait()
+
+        class Sending:
+            def submit(self, fn, *a, **k):
+                with slow.lock:
+                    at = slow._send()
+
+                def run():
+                    _SENT.round = at
+                    try:
+                        return fn(*a, **k)
+                    finally:
+                        _SENT.round = None
+                out = Awaited()
+                pool.submit(run).add_done_callback(
+                    lambda f: out.set_exception(f.exception()) if f.exception() else out.set_result(f.result()))
+                return out
+        RL._READS = Sending()
+        try:
+            yield self
+        finally:
+            RL._READS = pool
+
+
+#: THE ROUND A READ SENT TOGETHER WAS SENT IN, in the thread that makes it
+_SENT = threading.local()
 
 
 def _timed(s, gesture, **body) -> tuple:
     """`(its end, seconds at Testnet's latencies, rounds of reads, the bodies read)` of one gesture played to its end."""
     slow = _Slow(s.hl_)
     t0 = time.perf_counter()
-    end = play(s, gesture, **body)
+    try:
+        with slow.sending():
+            end = play(s, gesture, **body)
+    finally:
+        s.hl_.info, s.hl_.exchange = slow.info_, slow.exchange_
     took = (time.perf_counter() - t0) * SCALE
-    s.hl_.info, s.hl_.exchange = slow.info_, slow.exchange_
     return end, took, slow.round, collections.Counter(b for _r, b in slow.reads)
 
 
@@ -113,6 +170,28 @@ def test_every_read_is_still_made_the_independent_ones_in_one_round_a_phase(s, n
     assert _kinds(bodies) == READS[name]
     assert rounds == ROUNDS[name], (rounds, took)
 
+
+
+@pytest.mark.parametrize("name", list(GESTURES))
+def test_a_pause_between_two_sends_of_one_phase_never_counts_a_round(s, name):
+    """CI, 2026-11-25 (`close`: 5 rounds against 4, 2.517 s): a read-back sends its orders (`_soon`) then its facts
+    (`_facts`), two batches, nothing awaited between them — one round. The double answers in a tenth of Testnet's time
+    (26 ms): a pause of the busy runner longer than that between the two sends, and the first read had ended before the
+    second began. A round is counted from what the relay does — reads sent between two waits for an answer —, never
+    from the double's timing: each batch sent here a pause of three reads late, the rounds unchanged."""
+    setup, gesture, body, said = GESTURES[name]
+    setup(s)
+    charge = s.budget.charge
+
+    def late(bodies, **k):
+        time.sleep(3 * READ_S)
+        return charge(bodies, **k)
+    s.budget.charge = late
+    end, took, rounds, bodies = _timed(s, gesture, **body)
+    s.budget.charge = charge
+    assert end == (200, {"done": True, "say": said}), end
+    assert _kinds(bodies) == READS[name]
+    assert rounds == ROUNDS[name], (rounds, took)
 
 # -- the view after a gesture: its page's reads in one round ------------------------------------------------------------
 
