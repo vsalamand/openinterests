@@ -51,8 +51,12 @@ rapport. Un test instable n'est pas relancé : il est rendu déterministe dans l
 
 - **Testnet** : skill `deployer-testnet` (autorisation permanente) ; le parcours du produit servi suit (sortie 3 sur
   tout constat nouveau).
-- **Mainnet** : seulement sur un GO de Vincent qui nomme le commit, après la suite complète verte sur ce commit (la nuit
-  sur `main`, ou `gh workflow run tests.yml --ref main`) ; jamais de compte, de clé ni de secret par l'agent.
+- **Mainnet** : seulement sur un GO de Vincent qui nomme le commit. Avant : la preuve complète de CE commit —
+  `python3 scripts/full_suite_green.py <sha>` sort 0 (« PROVEN »). Sinon la lancer et l'attendre :
+  `gh workflow run browser-nightly.yml --ref main -f sha=<sha>`. `tests.yml` lancé à la main ne prouve pas un commit :
+  il ne joue pas tous les tests navigateur. La fiche (`full_suite_green.py <sha> --record`) est déposée sur la
+  machine ; `deploy/mainnet-env.sh replace <sha>` (machine déjà servie) ou `apply <sha>` (première installation)
+  refuse sans elle, et laisse servie la version en place. Jamais de compte, de clé ni de secret par l'agent.
 - Après chaque déploiement : le SHA servi relu, `python scripts/machine/incidents.py check` sur la machine, les
   parcours touchés relus en lecture seule.
 

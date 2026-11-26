@@ -321,3 +321,16 @@ def test_each_merge_applies_the_budget_flags_a_costly_pr_and_takes_a_skipped_jou
     text = (ROOT / "scripts" / "merge_when_green.sh").read_text()
     assert "COST DRIFT" in text and 'actions_minutes.py" budget --apply' in text
     assert "^journeys\\s+pass" not in text and "^journeys\\s+(pass|skipping)" in text
+
+
+def test_the_delivery_skill_names_the_proof_never_tests_yml():
+    """CADRAGE-r3 §2.1: `tests.yml` run by hand does not prove a commit (it plays no browser test but the journeys) —
+    neither the skill nor docs/LIVRAISON.md recommends it before Mainnet; both name the proof and its record."""
+    skill = (ROOT / ".claude" / "skills" / "livraison" / "SKILL.md").read_text()
+    rules = (ROOT / "docs" / "LIVRAISON.md").read_text()
+    for text in (skill, rules):
+        assert "gh workflow run tests.yml" not in text
+        assert "scripts/full_suite_green.py <sha>" in text and "browser-nightly.yml --ref main -f sha=<sha>" in text
+    assert "deploy/mainnet-env.sh replace <sha>" in skill and "apply <sha>" in skill
+    tests_yml = TESTS.read_text()
+    assert "before any Mainnet installation" not in tests_yml and "avant toute installation Mainnet" not in tests_yml

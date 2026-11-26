@@ -98,7 +98,8 @@ jobs:
           # A PR PAYS THE TESTS ITS CHANGE CONCERNS (budget, Vincent 2026-11-26: November billed 18 336 minutes for 3 000
           # included, each PR paying the whole suite): scripts/ci_select.py, the capital core always among them; ALL when
           # the change touches what rules every test. The whole suite and every journey run each night on main
-          # (browser-nightly.yml) and by hand (`workflow_dispatch`), before any Mainnet installation.
+          # (browser-nightly.yml, the proof of a commit: scripts/full_suite_green.py). A hand run of this workflow
+          # (`workflow_dispatch`) plays the fast suite and the journeys only: it proves no commit for Mainnet.
           if [ "${{ github.event_name }}" = "pull_request" ]; then SELECT_FILES=$(python3 scripts/ci_select.py --base "$BASE"); else SELECT_FILES=ALL; fi
           echo "files=$SELECT_FILES" >> "$GITHUB_OUTPUT"
           if [ "$LANE" = docs ]; then J=NONE

@@ -71,7 +71,9 @@ qui nomme un secret (`.env`, `secret`, `credential`, `.pem`, `.key`) ; les réf�
 `tests/test_ux_coverage.py`.
 
 **Déployer** : Testnet, tout commit de `main`, en autonomie (skill `deployer-testnet`) ; Mainnet, seulement sur un GO
-de Vincent qui nomme le commit, et après la suite complète verte sur ce commit (la nuit, ou `gh workflow run tests.yml`).
+de Vincent qui nomme le commit, et après la preuve complète de ce commit : `python3 scripts/full_suite_green.py <sha>`
+sort 0, sinon la lancer (`gh workflow run browser-nightly.yml --ref main -f sha=<sha>`) ; sa fiche (`--record`) déposée
+sur la machine, que `deploy/mainnet-env.sh` exige (`tests.yml` lancé à la main ne prouve pas un commit).
 
 ## Ce qui reste protégé par empreinte
 
