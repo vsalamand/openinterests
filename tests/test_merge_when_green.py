@@ -18,7 +18,8 @@ echo "$*" >> "$LOG"
 case "$*" in
   "pr view 7 --json state -q .state") echo OPEN ;;
   "pr view 7 --json headRefName -q .headRefName") echo "${BRANCH:-feature}" ;;
-  "pr view 7 --json files") echo '{"files": [{"path": "scripts/merge_when_green.sh"}, {"path": "docs/PILOTAGE.md"}]}' ;;
+  "pr view 7 --json files") if [ -n "$FILES" ]; then cat "$FILES"
+                            else echo '{"files": [{"path": "scripts/merge_when_green.sh"}, {"path": "docs/PILOTAGE.md"}]}'; fi ;;
   pr\ list*) n=$(cat "$LISTED" 2>/dev/null || echo 0); echo $((n + 1)) > "$LISTED"
              [ -n "$UNLISTED" ] && exit 1
              if [ -n "$OPEN_LATE" ] && [ "$n" -ge 1 ]; then cat "$OPEN_LATE"; elif [ -n "$OPEN" ]; then cat "$OPEN"
@@ -37,7 +38,7 @@ esac
 
 
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
-         unlisted=False):
+         unlisted=False, files=None, transcript=None):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -50,9 +51,19 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
                REFUSE="1" if refuse else "", UNSAID="1" if unsaid else "", TESTS=tests, OI_MERGE_LOCK=str(tmp_path / "merge.lock"), RUNS="1", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"),
                CREATED="2026-11-19T14:00:00Z", MERGED="2026-11-19T14:10:00Z", BRANCH=branch,
                LISTED=str(tmp_path / "listed"), UNLISTED="1" if unlisted else "",
-               OPEN=_open(tmp_path / "open.json", open_), OPEN_LATE=_open(tmp_path / "late.json", late))
+               OPEN=_open(tmp_path / "open.json", open_), OPEN_LATE=_open(tmp_path / "late.json", late),
+               FILES=_files(tmp_path / "files.json", files), OI_MERGE_SESSION=str(tmp_path / "merge-session.json"),
+               OI_MERGE_TRANSCRIPT=transcript or "")
     done = subprocess.run(["bash", str(SCRIPT), "7", "3", *args], env=env, capture_output=True, text=True, timeout=60)
     return done, log.read_text().splitlines() if log.exists() else []
+
+
+def _files(path, paths) -> str:
+    """The files `gh pr view 7 --json files` gives — '' for the stub's own (no merge exclusion)."""
+    if paths is None:
+        return ""
+    path.write_text(json.dumps({"files": [{"path": p} for p in paths]}))
+    return str(path)
 
 
 def _open(path, prs) -> str:
@@ -230,3 +241,26 @@ def test_another_pr_turned_ready_while_this_one_waited_is_seen_before_the_merge(
     done, calls = _run(tmp_path, open_=[], late=[_pr(16, tests="SUCCESS")])
     assert done.returncode == 1 and "#16 (fix/other: CI green)" in done.stdout, done.stdout
     assert "pr checks 7" in calls and "pr merge 7 --merge" not in calls
+
+
+# -- a merge exclusion only on Vincent's own ratification, checked by the script (security reviews, 2026-11-26) ---------
+
+def _transcript(path, *typed) -> str:
+    path.write_text("\n".join(json.dumps({"type": "user", "message": {"role": "user", "content": t}}) for t in typed)
+                    + "\n")
+    return str(path)
+
+
+@pytest.mark.parametrize("args", [(), ("--alone", "urgence")])
+@pytest.mark.parametrize("said", [None, ("ok", "go", "Je ratifie #8")])
+def test_a_merge_exclusion_without_vincent_s_ratification_is_never_merged(tmp_path, args, said):
+    """`--alone` never skips it; no transcript, or one without « Je ratifie #7 », refuses before any merge."""
+    transcript = _transcript(tmp_path / "t.jsonl", *said) if said else None
+    done, calls = _run(tmp_path, args=args, files=["CLAUDE.md"], transcript=transcript)
+    assert done.returncode == 1 and "exclusion de fusion" in done.stdout, done.stdout
+    assert "pr merge 7 --merge" not in calls
+
+
+def test_a_merge_exclusion_ratified_by_vincent_merges(tmp_path):
+    done, calls = _run(tmp_path, files=["CLAUDE.md"], transcript=_transcript(tmp_path / "t.jsonl", "Je ratifie #7"))
+    assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout

@@ -24,7 +24,13 @@ holds no rule of its own: docs/LIVRAISON.md stays the authority. A rule added th
   warning, never a second refusal. It fails open: its own error lets the turn end with a warning. `OI_MESSAGE_RULES=off`
   turns it off for a session.
 - `scripts/command_rules.py`, a **PreToolUse hook on Bash**, beside `scripts/local_tests_guard.py`: a command breaking
-  a delivery rule is refused before it runs.
+  a delivery rule is refused before it runs. Its merge gate does not parse shell — two security reviews and Codex's
+  found a dozen ways a parser reads a command differently from the shell —: a command whose raw text names a merge
+  goes only when it is exactly the canonical call of the merge script, and fails closed. **It is a guard for this
+  assistant, not a security boundary**: the robust layer is GitHub's ruleset « Merga », which requires only the `tests`
+  check today.
+- `scripts/merge_ratified.py`, called by `scripts/merge_when_green.sh` where the PR number is resolved: a PR touching a
+  merge exclusion merges only on Vincent's own « Je ratifie #<n> » in the session's transcript; fail closed.
 - Two records the hooks read: `scripts/local_tests.py --references` writes `~/.cache/openinterests/references-ran.json`
   (the head it ran on, pytest's exit, the pinned pages that differ); `scripts/codex_review.py` appends each review and
   its exit to `~/.cache/openinterests/codex-ran.json`.
@@ -64,14 +70,14 @@ mechanisms (5 of them partly), 31 not mechanically checkable.
 | D3 | Heavy tests on their perimeter only; all of them each night | LIVRAISON « Le chemin ordinaire » | **existing** — `tests.yml`, `browser-nightly.yml` | `tests/test_ci_heavy_lane.py::test_a_pr_touching_a_perimeter_runs_its_heavy_tests_and_only_its_group` |
 | D4 | No suite on a draft or a `stop` PR | LIVRAISON « Ce qui se déclenche seul » | **existing** — the first step of `tests.yml` fails | `tests/test_ci_gating.py::test_both_suites_fail_at_once_on_a_draft_or_a_stop_pr_never_skip` |
 | D5 | A second red of the same cause is a stop | LIVRAISON « Le chemin ordinaire » | **existing, partly** — `merge_when_green.sh` re-runs the journeys once and stops at the second red; « the same cause » elsewhere is a judgement | the script itself (no dedicated test) |
-| D6 | Every autonomous merge goes through `scripts/merge_when_green.sh` (a branch behind updated, the CI judged on the final head) | LIVRAISON « Merger », « La convergence… déléguée »; memory « Merger une branche en retard » | **existing** — the script; **new** — `command_rules.py` refuses `gh pr merge` and the merge API (`gh api`, `curl`) run directly, the command normalised first: wrappers (`env`, `command`, `sudo`, `nice`, `nohup`, `xargs`, `timeout`, `caffeinate`) stripped, tokens unquoted, `sh -c`/`bash -c`/`eval`, `$(…)`, backquotes, a here-document or a pipe fed to a shell read as commands; a merge command it cannot read is refused (fail closed). The robust layer would be GitHub's: its ruleset « Merga » requires only the `tests` check today | `tests/test_merge_when_green.py::test_a_branch_behind_is_updated_even_when_github_says_unknown`; `tests/test_command_rules.py::test_a_direct_merge_is_refused`, `::test_a_direct_merge_behind_a_wrapper_quotes_or_a_nested_shell_is_refused`, `::test_a_merge_command_that_cannot_be_read_or_whose_check_fails_is_refused` |
-| D7 | Several PRs ready together: one integration PR, one CI, one merge (#1482) | memories « Un lot, une intégration », « Déviances du 2026-11-25 » (1, 6); `merge_when_green.sh` | **existing** — the script refuses a PR alone while another is ready; **new** — `command_rules.py` refuses one command merging several PRs; a loop of merges takes a variable, refused under D9 | `tests/test_merge_when_green.py::test_a_pr_is_never_merged_alone_while_another_is_green`; `tests/test_command_rules.py::test_successive_merges_are_refused_one_integration_pr_instead` |
+| D6 | Every autonomous merge goes through `scripts/merge_when_green.sh` (a branch behind updated, the CI judged on the final head) | LIVRAISON « Merger », « La convergence… déléguée »; memory « Merger une branche en retard » | **existing** — the script; **new** — `command_rules.py`: a command whose raw text, here-documents included, names a merge (`gh` and `merge` on one line, `pulls/…/merge`, the script given an argument or fed by `xargs`, `source`, `.`) goes only when the whole command is the canonical `[cd <path> &&] [nohup] [caffeinate -i] [bash] scripts/merge_when_green.sh <digits> [--alone "<reason>"] [> <log>] [2>&1] [\| tail -<n>]`; no tokenising, fail closed. A guard for this assistant, not a security boundary: the robust layer is GitHub's ruleset « Merga », which requires only the `tests` check today | `tests/test_merge_when_green.py::test_a_branch_behind_is_updated_even_when_github_says_unknown`; `tests/test_command_rules.py::test_every_other_command_naming_a_merge_is_refused_with_the_allowed_form` (37 commands: each bypass found by the two security reviews and Codex's), `::test_the_canonical_merge_goes`, `::test_a_merge_check_that_fails_refuses_fail_closed` |
+| D7 | Several PRs ready together: one integration PR, one CI, one merge (#1482) | memories « Un lot, une intégration », « Déviances du 2026-11-25 » (1, 6); `merge_when_green.sh` | **existing** — the script refuses a PR alone while another is ready; **new** — the canonical command takes one number: two merges, a loop or a variable in one command are refused | `tests/test_merge_when_green.py::test_a_pr_is_never_merged_alone_while_another_is_green`; `tests/test_command_rules.py::test_every_other_command_naming_a_merge_is_refused_with_the_allowed_form` |
 | D8 | One merge window at a time | memory « Dérive des délais des petits correctifs » | **existing** — the script's lock | `tests/test_merge_when_green.py::test_one_merge_window_a_live_holder_keeps_another_merge_waiting` |
-| D9 | A PR touching a merge exclusion waits for Vincent's single ratification; then the agent merges | LIVRAISON « Merger »; CLAUDE.md §6 | **new** — `command_rules.py` refuses `merge_when_green.sh <n>` when the PR touches the capital contract, the workflows, `deploy/` (but `run-qa.sh`), the `checkpoint` skill, LIVRAISON, CLAUDE.md or a path naming a secret, unless Vincent typed in this session « je ratifie #<n> », or « je ratifie » as his next message after the assistant's words naming #<n> — never a bare « ok », « go », « d'accord », never with a negation, never naming another PR. FAIL CLOSED: a PR given as a variable (`$N`, `$(…)`) or whose files GitHub does not return is refused. The pinned references stay with the CI (F10) | `tests/test_command_rules.py::test_a_merge_exclusion_without_vincent_s_words_in_the_session_is_refused`, `::test_vincent_answering_the_request_that_named_the_pr_ratifies_it`, `::test_a_bare_word_or_a_negation_never_ratifies`, `::test_an_answer_naming_another_pr_never_ratifies_the_one_asked`, `::test_je_ratifie_after_another_message_is_no_longer_a_direct_answer`, `::test_a_merge_given_no_literal_pr_number_is_refused_fail_closed`, `::test_files_that_cannot_be_read_refuse_the_merge_fail_closed` |
+| D9 | A PR touching a merge exclusion waits for Vincent's single ratification; then the agent merges | LIVRAISON « Merger »; CLAUDE.md §6 | **new** — `scripts/merge_when_green.sh` calls `scripts/merge_ratified.py` where the PR number is resolved: a PR touching the capital contract, the workflows, `deploy/` (but `run-qa.sh`), the `checkpoint` skill, LIVRAISON, CLAUDE.md or a path naming a secret merges only when Vincent typed, in the session that merges, a message that is exactly « Je ratifie #<n> », or « Je ratifie » right after the assistant's message naming only #<n> — never « ok », « go », a question, a quotation, a condition, a negation or another PR. Source: the session's transcript, which the hook leaves for the canonical command (a PR comment is written by the agent and proves nothing). FAIL CLOSED: files GitHub does not return, no transcript; `--alone` never skips it. The pinned references stay with the CI (F10) | `tests/test_merge_ratified.py` (all); `tests/test_merge_when_green.py::test_a_merge_exclusion_without_vincent_s_ratification_is_never_merged`, `::test_a_merge_exclusion_ratified_by_vincent_merges` |
 | D10 | No `--admin`, no bypass; `tests` required | LIVRAISON « Merger »; memory « Le ruleset Merga » | **existing** — GitHub's ruleset « Merga » (outside the repository) and D6 | GitHub's refusal; no test here |
 | D11 | The agent integrates up to the delivered result and never offers Vincent to merge — « ratifiée par Vincent, puis mergée par l'agent » | LIVRAISON « Merger »; memory « L'agent intègre jusqu'au résultat livré » | **new** — Stop rule `fusion` | `tests/test_message_rules.py::test_merging_offered_to_vincent_is_refused` |
 | D12 | A refused permission never moves the gesture to Vincent: a command to paste (`! …`) only after the permission check refused the agent's own attempt, said in one sentence | LIVRAISON « Merger »; memories « Déviances du 2026-11-25 » (3), « Aucune commande pour Vincent » | **new, partly** — Stop rule `commande`. A plain code block handed to him without `!` is not judged: of the 8 found in the transcripts, most were legitimately his (a secret typed, a reserved skill) | `tests/test_message_rules.py::test_a_command_to_paste_without_a_refused_attempt_is_refused` |
-| D13 | Vincent's words are recorded in the session where he wrote them, never relayed to another agent | memory « Déviances du 2026-11-25 » (8) | **existing** — Claude Code's permission check refuses relayed words; **new, partly** — D9 reads only his own messages of this session | `tests/test_command_rules.py::test_a_merge_exclusion_without_vincent_s_words_in_the_session_is_refused` |
+| D13 | Vincent's words are recorded in the session where he wrote them, never relayed to another agent | memory « Déviances du 2026-11-25 » (8) | **existing** — Claude Code's permission check refuses relayed words; **new, partly** — D9 reads only what he typed in the session that merges | `tests/test_merge_ratified.py::test_only_vincent_typing_counts` |
 | D14 | No Testnet, key or capital without Vincent's explicit GO; `checkpoint` the only delivery skill, never loaded alone | CLAUDE.md §6; LIVRAISON « Ce que la CI n'atteste jamais » | **existing** — `checkpoint` is `disable-model-invocation`; the trader opens nothing on a GO naming another code | `tests/test_momentum_testnet_trader.py::test_a_go_for_anything_else_opens_nothing` |
 | D15 | Mainnet needs its explicit consent in code; the agent key is never the master key | LIVRAISON « Ce qui ne s'accélère jamais »; CLAUDE.md §5 | **existing** — code refusals | `tests/test_hl_transport.py::test_the_mainnet_needs_a_word_that_cannot_be_typed_by_accident`; `tests/test_l4_canary_porte.py::test_mainnet_without_its_explicit_flag_is_refused_before_any_call`; `tests/test_identity_check.py::test_an_agent_that_is_the_account_blocks` |
 | D16 | The capital contract is protected by its hash; any change is a hashed revision Vincent decides | CLAUDE.md §1; LIVRAISON « Ce qui reste protégé par empreinte » | **new** — the hash LIVRAISON holds was checked by nothing; the test runs on every non-documentary PR (a docs-only PR takes the documentary lane, where D9 holds the merge) | `tests/test_capital_contract_hash.py::test_the_capital_contract_is_the_revision_whose_hash_livraison_holds` |
@@ -150,21 +156,29 @@ their trigger with no record present, the worst case: their records are new.
 All rules together: 11 false blocks in 3 252 messages (0.34 %), 1 in the last 600 (0.17 %). Claude Code's own lines
 (an API error, a usage limit) are never judged.
 
-**The command rules** were run on every Bash command of the same transcripts and their subagents' — 79 646 commands,
-9 956 of them since 2026-11-21 — the merge-exclusion lookup aside.
+**The command rules** were run on every Bash command of the same transcripts and their subagents' — 79 675 commands;
+9 632 distinct ones since 2026-11-21, when the merge script and rule #1482 were in force.
 
-| rule | refused, all | since 2026-11-21 | false |
-|---|---|---|---|
-| direct merge (`gh pr merge`, merge API), normalised | 772 — all before the merge script was the rule | 0 | 0 (two here-documents written to files, text, left out) |
-| merge script given no literal PR number (fail closed) | 16 | 2 (0.02 %) | 0 — each a loop merging several PRs |
-| several merges in one command | 9 | 3 (0.03 %) | 0 — each merged several PRs in turn |
-| PR body run by the shell | 19 | 0 | 0 — each a `--body "$(printf '…`…`…')"` |
-| filtered tests then a commit | 346 | 39 (0.39 %) | 0 — each `pytest … \| tail …; git commit` |
-| merge exclusion without his explicit ratification | on this session's transcript: #1543 goes (« Je ratifie », his next message after « Réponds « Je ratifie #1543 » »); #1519 is refused — he had written « Oui ok », which no longer ratifies a merge exclusion (the security review of 2026-11-26) | — | by design |
+| rule, since 2026-11-21 | refused | of which a breach | of which false | of which a form to change |
+|---|---|---|---|---|
+| merge gate | 108 (1.1 %) | 6 — 5 commands merging several PRs, 1 direct merge | 11 (0.11 %) — « merge » as a word on a line with `gh` (a jq label, a PR body in a here-document), and 3 texts (a test file, a hook test, an edit of the script) | 91 (0.94 %) — the script run then its log read in the same command (`> log 2>&1; echo "exit $?"; tail log`): the canonical command, or `run_in_background`, does it |
+| PR body run by the shell | 0 (15 before) | — | 0 | — |
+| filtered tests then a commit | 37 (0.38 %) | 37 — each `pytest … \| tail …; git commit` | 0 | — |
 
-A first parser, on raw text, refused 10 commands it could not tokenise because they held the word « merge » in a PR
-body (`"$(printf '…'"'"'…')"`). Reading `$(…)` and backquotes apart, as the shell does, left none; the gate now fails
-closed only on a command naming an actual merge (`pr merge`, `merge_when_green`, `pulls/…/merge`).
+Over the whole corpus the gate refused 772 direct `gh pr merge`, all before the merge script was the rule.
+
+**The ratification**, on this session's real transcript (`scripts/merge_ratified.py`): #1543 goes — « Je ratifie », his
+next message after « Réponds « Je ratifie #1543 » »; #1519 is refused — he had written « Oui ok », which no longer
+ratifies a merge exclusion (the security reviews of 2026-11-26), by design.
+
+**How the gate came to be coarse.** A first gate parsed shell. A security review found three bypasses (a PR number in a
+variable, files unread — both failing open —, wrappers and nested shells); Codex's adversarial review of the fix found
+four more (`gh --repo … pr merge`, line continuations, a substitution in an unquoted here-document, `bash -s --`, the
+script's own `--alone` swallowing a token, a quoted question taken for a ratification); a second security review six
+more (shell options, `.`/`source`, `env -S`, `exec -a`, functions, `$'…'`, piped here-documents). Each is a test that
+the coarse gate refuses. A trigger on any mention of the script would have refused 183 of the
+197 commands that named it since 2026-11-21 (reading, editing, testing it): the gate triggers on the script given an
+argument, or fed by `xargs`, `source` or `.`.
 
 ## Limits
 
@@ -176,8 +190,8 @@ closed only on a command naming an actual merge (`pr merge`, `merge_when_green`,
   head presented when the work is spread over worktrees (twelve hours, unmoved worktree).
 - The hooks read `.claude/settings.json` of the session's project folder: they hold in a session opened on a checkout
   that has them.
-- The merge gates hold inside Claude Code only. A merge from a script that calls GitHub itself (Python's `subprocess`,
-  a program of its own), from a terminal or from GitHub's web page is not seen. The robust layer is GitHub's: the
+- The merge gate is a guard for this assistant, not a security boundary. A renamed copy of the merge script, a
+  program calling GitHub itself, an encoded command, a terminal or GitHub's web page are not seen. The robust layer is GitHub's: the
   ruleset « Merga » requires only the `tests` check today; a required review or a rule on the protected paths
   (`docs/CONTRAT-CAPITAL.md`, `.github/workflows/`, `deploy/`, `docs/LIVRAISON.md`, `CLAUDE.md`) would hold everywhere —
   a change of the repository's settings, Vincent's to decide.

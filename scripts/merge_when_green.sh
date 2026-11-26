@@ -20,6 +20,10 @@ done
 PR="${args[0]:-}"
 [ -n "$PR" ] || { echo "usage: merge_when_green.sh <pr-number> [max-rounds] [--alone \"<reason>\"]"; exit 2; }
 ROUNDS="${args[1]:-5}"
+# A MERGE EXCLUSION ONLY ON VINCENT'S OWN RATIFICATION, CHECKED HERE WHERE THE NUMBER IS RESOLVED (docs/LIVRAISON.md,
+# « Merger »; two security reviews of 2026-11-26: a hook parsing shell read commands differently from the shell). The
+# helper reads the session's transcript, fails closed (files unread, no transcript), and `--alone` never skips it.
+if ! why=$(python3 "$(dirname "$0")/merge_ratified.py" "$PR"); then echo "PR #$PR: $why"; exit 1; fi
 head_of() { gh pr view "$PR" --json headRefOid -q .headRefOid; }
 branch=$(gh pr view "$PR" --json headRefName -q .headRefName)
 base=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
