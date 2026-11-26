@@ -67,16 +67,23 @@ jobs:
       - uses: actions/checkout@v4
       - name: Pull the archive from the VPS (never a secret, never a cache)
         env:
-          # the secrets reach the script as variables, never written into its text
-          BACKUP_KEY: ${{ matrix.machine == 'mainnet' && secrets.MAINNET_BACKUP_SSH_KEY || secrets.VPS_SSH_KEY }}
+          # the secrets reach the script as variables, never written into its text — EACH MACHINE ITS OWN, NO
+          # EXPRESSION CHOOSING BETWEEN THEM (Vincent on a089ff8b: `a && b || c` falls back to c when b is empty, so
+          # an absent Mainnet key took the old VPS's)
+          MAINNET_KEY: ${{ secrets.MAINNET_BACKUP_SSH_KEY }}
           MAINNET_HOST: ${{ secrets.MAINNET_HOST }}
+          VPS_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
           set -euo pipefail
-          # MAINNET WITHOUT ITS OWN KEY OR HOST STOPS HERE, BEFORE ANY CONNECTION (review of b49f4d2f): never a
-          # fallback to another key, never an attempt with none
-          if [ "${{ matrix.machine }}" = mainnet ] && { [ -z "${BACKUP_KEY:-}" ] || [ -z "${MAINNET_HOST:-}" ]; }; then
-            echo "::error::Mainnet backup: MAINNET_BACKUP_SSH_KEY or MAINNET_HOST is absent — no connection attempted"
-            exit 1
+          # MAINNET USES ONLY ITS DEDICATED KEY; WITHOUT IT, OR WITHOUT ITS HOST, IT STOPS HERE, BEFORE ANY CONNECTION
+          if [ "${{ matrix.machine }}" = mainnet ]; then
+            if [ -z "${MAINNET_KEY:-}" ] || [ -z "${MAINNET_HOST:-}" ]; then
+              echo "::error::Mainnet backup: MAINNET_BACKUP_SSH_KEY or MAINNET_HOST is absent — no connection attempted"
+              exit 1
+            fi
+            BACKUP_KEY=$MAINNET_KEY
+          else
+            BACKUP_KEY=$VPS_KEY
           fi
           KEY=$(mktemp "${RUNNER_TEMP}/oi-backup-key.XXXXXX")
           trap 'rm -f "$KEY"' EXIT
