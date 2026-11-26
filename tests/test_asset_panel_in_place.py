@@ -211,7 +211,9 @@ def test_on_a_phone_the_bottom_button_follows_the_trade_from_review_to_a_new_pre
     p.wait_for_selector('[data-set="direction"]', timeout=30000)        # a new preparation
     p.evaluate("window.scrollTo(0, 0)")
     no_dock()                                                          # nothing to place yet
-    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    #: BELOW THE PRICE: the price is at 10.2 after the fill, and a buy limit at or above it is refused since #1539
+    #: (2026-11-25, Vincent) — no act, no button; under it, the act and its button come back
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.1", "stop": "10", "target": "12"})
     p.tap('[data-set="kind"][data-v="limit"]')                         # the page reads its preparation
     dock_shows()
     assert p.evaluate("window.oiSamePage") == 1 and errors == []
