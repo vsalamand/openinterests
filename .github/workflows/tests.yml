@@ -42,6 +42,11 @@ jobs:
     # La voie rapide vise moins de cinq minutes ; le plafond couvre une
     # suite lente sans la couper.
     timeout-minutes: 35
+    #: WHAT THE JOURNEYS JOB WILL RUN, decided once here: NONE skips that job entirely — a skipped job bills nothing
+    #: (Codex framing review, 2026-11-26: a journeys job with nothing to play still billed a minute)
+    outputs:
+      journeys: ${{ steps.lane.outputs.journeys }}
+      guarded: ${{ steps.lane.outputs.guarded }}
     steps:
       - name: A head that will merge — no suite on a draft or a stop PR
         if: github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stop'))
@@ -96,6 +101,11 @@ jobs:
           # (browser-nightly.yml) and by hand (`workflow_dispatch`), before any Mainnet installation.
           if [ "${{ github.event_name }}" = "pull_request" ]; then SELECT_FILES=$(python3 scripts/ci_select.py --base "$BASE"); else SELECT_FILES=ALL; fi
           echo "files=$SELECT_FILES" >> "$GITHUB_OUTPUT"
+          if [ "$LANE" = docs ]; then J=NONE
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then J=$(python3 scripts/ci_select.py --base "$BASE" --journeys)
+          else J=ALL; fi
+          echo "journeys=$J" >> "$GITHUB_OUTPUT"
+          if grep -qE '^src/openinterests/(orders|account|execution)/' /tmp/changed; then echo "guarded=yes" >> "$GITHUB_OUTPUT"; else echo "guarded=no" >> "$GITHUB_OUTPUT"; fi
           echo "files=$(echo "$SELECT_FILES" | wc -w | tr -d ' ') ($SELECT_FILES)" | cut -c1-400
       - name: Documents only — nothing to pay
         if: steps.lane.outputs.lane == 'docs'
@@ -105,6 +115,13 @@ jobs:
         if: steps.lane.outputs.lane != 'docs'
         with:
           python-version: "3.12"
+      - name: Cache uv's downloads
+        if: steps.lane.outputs.lane != 'docs'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('deploy/probe-requirements.txt', 'pyproject.toml') }}
+          restore-keys: uv-${{ runner.os }}-
       - name: Install uv
         if: steps.lane.outputs.lane != 'docs'
         run: pip install uv
@@ -178,8 +195,12 @@ jobs:
   # comportement essentiels des parcours (`-m journey`), à côté de la voie rapide, jamais à sa place. Un test sauté
   # (aucun Chromium) est un échec : un parcours non joué n'est pas une preuve.
   journeys:
-    # AFTER THE TESTS, AND ONLY IF THEY ARE GREEN (budget, 2026-11-26: a red run no longer pays its journeys too)
+    # AFTER THE TESTS, AND ONLY IF THEY ARE GREEN (budget, 2026-11-26: a red run no longer pays its journeys too); NOT
+    # AT ALL when no journey is concerned (a skipped job bills nothing); and, the month over its share (repository
+    # variable CI_ECONOMY, set by `scripts/actions_minutes.py budget --apply`), on a PR only when orders, accounts or
+    # execution change — the others wait for the night (browser-nightly.yml plays every journey)
     needs: tests
+    if: needs.tests.outputs.journeys != 'NONE' && (vars.CI_ECONOMY != 'on' || needs.tests.outputs.guarded == 'yes' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -189,48 +210,28 @@ jobs:
           echo "::error::no suite on a draft or a stop PR (GitHub Actions spending) — it runs once stop is removed or the PR is ready"
           exit 1
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Decide the lane from the paths the change touches
-        id: lane
-        run: |
-          set -euo pipefail
-          BASE="${{ github.event.pull_request.base.sha }}"
-          if [ -z "$BASE" ]; then BASE=$(git rev-parse origin/main); fi
-          git diff --name-only "$BASE" HEAD > /tmp/changed
-          LANE=fast
-          if [ -s /tmp/changed ] && ! grep -vqE '^(docs/|memory/|[^/]+\.md$)' /tmp/changed; then
-            LANE=docs
-          fi
-          # THE JOURNEYS A PR CONCERNS (budget, 2026-11-26): NONE when nothing a user sees changes, ALL off a PR
-          if [ "$LANE" = fast ] && [ "${{ github.event_name }}" = "pull_request" ]; then
-            J=$(python3 scripts/ci_select.py --base "$BASE" --journeys)
-            if [ "$J" = NONE ]; then LANE=none; fi
-          else J=ALL; fi
-          echo "lane=$LANE" >> "$GITHUB_OUTPUT"
-          echo "files=$J" >> "$GITHUB_OUTPUT"
-          echo "lane=$LANE; journeys: $(echo "$J" | cut -c1-300)"
-      - name: No journey concerned — nothing to pay
-        if: steps.lane.outputs.lane == 'none'
-        run: echo "no page touched - no journey to pay, the check is green"
       - uses: actions/setup-python@v5
-        if: steps.lane.outputs.lane == 'fast'
         with:
           python-version: "3.12"
+      - name: Cache uv's downloads and Chromium
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/uv
+            ~/.cache/ms-playwright
+          key: journeys-${{ runner.os }}-${{ hashFiles('deploy/probe-requirements.txt', 'pyproject.toml') }}
+          restore-keys: journeys-${{ runner.os }}-
       - name: Install uv and Chromium
-        if: steps.lane.outputs.lane == 'fast'
         run: |
           pip install uv
           uv run --with playwright python -m playwright install --with-deps chromium
       - name: Run the journeys in a browser
-        if: steps.lane.outputs.lane == 'fast'
         run: |
           set -o pipefail
-          FILES="${{ steps.lane.outputs.files }}"
+          FILES="${{ needs.tests.outputs.journeys }}"
           if [ "$FILES" = ALL ]; then TARGET=tests; else TARGET="$FILES"; fi
-          # sans couleur : un préfixe coloré cache « SKIPPED » au grep (FORCE_COLOR) ; une sélection vide sort en 5
-          # sur les deux processeurs (2026-11-15) : les 46 parcours critiques ajoutés avant merge
-          # a selection holding no journey exits 5 (nothing collected): nothing to play, green
+          # sans couleur : un préfixe coloré cache « SKIPPED » au grep (FORCE_COLOR) ; une sélection sans parcours
+          # sort en 5 (aucun test collecté) : rien à jouer, vert
           RC=0
           uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $TARGET \
             -q -rs --color=no -n 2 -m journey 2>&1 | tee /tmp/pytest-journeys || RC=$?

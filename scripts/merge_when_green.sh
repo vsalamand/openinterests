@@ -108,7 +108,7 @@ said() {
   if [ -n "$billed" ] && [ "$billed" -gt 20 ]; then
     echo "COST DRIFT: PR #$PR billed $billed Actions minutes (a targeted PR: a few) — say its cause in the next report"
   fi
-  python3 "$(dirname "$0")/actions_minutes.py" budget 2>/dev/null | sed -n '1p' | sed -E 's/.*(Budget:.*)/\1/' || true
+  python3 "$(dirname "$0")/actions_minutes.py" budget --apply 2>/dev/null | sed -E 's/.*(Budget:.*)/\1/' || true
   if [ -n "$mins" ] && [ $((added + removed)) -lt 300 ] && { [ "$mins" -gt 45 ] || [ "${runs:-0}" -gt 2 ]; }; then
     echo "DRIFT: PR #$PR took $mins min and $runs tests runs for +$added/-$removed — say its cause in the next report"
   fi
@@ -152,12 +152,12 @@ for round in $(seq 1 "$ROUNDS"); do
   if ! grep -qE "^tests\s+pass" <<<"$checks"; then
     echo "PR #$PR: tests failed on ${head:0:8} — not merged"; echo "$checks"; exit 1
   fi
-  if ! grep -qE "^journeys\s+pass" <<<"$checks"; then
+  if ! grep -qE "^journeys\s+(pass|skipping)" <<<"$checks"; then
     echo "round $round: journeys failed — one re-run of the same head (their known flakiness)"
     gh run rerun "$run" --failed >/dev/null; sleep 20
     until [ "$(gh run view "$run" --json status -q .status)" = completed ]; do sleep 30; done
     checks=$(gh pr checks "$PR" 2>/dev/null)
-    grep -qE "^journeys\s+pass" <<<"$checks" || { echo "PR #$PR: journeys failed twice on ${head:0:8} — not merged"; echo "$checks"; exit 1; }
+    grep -qE "^journeys\s+(pass|skipping)" <<<"$checks" || { echo "PR #$PR: journeys failed twice on ${head:0:8} — not merged"; echo "$checks"; exit 1; }
   fi
   #: THE DESCRIPTION SAYS WHAT WAS CHECKED (`scripts/pr_says.py`, workflow `pr-says`; Vincent, 2026-11-21: « déclencher
   #: les règles automatiquement »): never merged without it — what is missing is said

@@ -39,8 +39,12 @@ CORE = ("tests/test_ci_budget.py", "tests/test_ci_gating.py", "tests/test_ci_hea
         "tests/test_ci_triggers.py", "tests/test_identity_check.py", "tests/test_hl_transport.py",
         "tests/test_mainnet_go.py", "tests/test_mainnet_go_relay.py", "tests/test_mainnet_go_restart.py",
         "tests/test_l4_canary_porte.py")
-#: WHAT A USER SEES: a change here pays the journeys it concerns (the pages, their script and style, their references)
-SEEN = re.compile(r"^(src/openinterests/app/|web/|tests/fixtures/|src/openinterests/(orders|account)/)")
+#: ORDERS, ACCOUNTS, EXECUTION: a change here pays every test that imports the package, not only the changed module
+#: (Codex framing review, 2026-11-26: a conservative net where the guarantees are orders, authorisation, isolation)
+GUARDED = re.compile(r"^src/openinterests/(orders|account|execution)/")
+GUARDED_IMPORT = re.compile(r"openinterests\.(orders|account|execution)\b|from openinterests import [^\n]*\b(orders|account|execution)\b")
+#: A JOURNEY TEST: marked `journey` (pytest's marker, set in the file)
+JOURNEY = re.compile(r"\bjourney\b")
 
 
 def changed(base: str) -> list:
@@ -70,26 +74,49 @@ def named_by(paths: list, tests_dir: Path) -> set:
     return out
 
 
+def through_helpers(paths: list, tests_dir: Path) -> set:
+    """EVERY TEST REACHING A CHANGED MODULE THROUGH THE TEST MODULES IT IMPORTS, at any depth — in CI for every test, not
+    only the references as on the Mac (Codex framing review, 2026-11-26: a journey reaching orders/relay.py through a
+    shared scene was missed; locally the targeted run stays small, tests/test_local_tests.py)."""
+    patterns = []
+    for p in paths:
+        m = re.fullmatch(r"src/(openinterests/.+)\.py", p)
+        if m:
+            dotted = m.group(1).replace("/", ".").removesuffix(".__init__")
+            package, _, name = dotted.rpartition(".")
+            patterns.append(re.compile(rf"\b{re.escape(dotted)}\b|from {re.escape(package)} import [^\n]*\b{re.escape(name)}\b"))
+    if not patterns:
+        return set()
+    out = set()
+    for f in sorted(tests_dir.glob("test_*.py")):
+        if any(r.search(h.read_text(errors="replace")) for h in local_tests._helpers(f, tests_dir) for r in patterns):
+            out.add(f"tests/{f.name}")
+    return out
+
+
 def select(paths: list, tests_dir: Path = ROOT / "tests") -> "list | str":
     """`ALL`, or the sorted test files these paths concern, the capital core always among them."""
     if any(EVERY.match(p) for p in paths):
         return "ALL"
-    picked = set(local_tests.concerned(paths, tests_dir)) | named_by(paths, tests_dir)
+    picked = set(local_tests.concerned(paths, tests_dir)) | named_by(paths, tests_dir) | through_helpers(paths, tests_dir)
     if any(p.startswith("tests/fixtures/") for p in paths):
         picked |= set(local_tests.references(tests_dir))
+    if any(GUARDED.match(p) for p in paths):
+        for f in sorted(tests_dir.glob("test_*.py")):
+            if GUARDED_IMPORT.search(f.read_text(errors="replace")):
+                picked.add(f"tests/{f.name}")
     picked |= {c for c in CORE if (tests_dir.parent / c).exists()}
     return sorted(picked)
 
 
 def journeys(paths: list, tests_dir: Path = ROOT / "tests") -> "list | str":
-    """What the journeys job runs: ALL as above; NONE when nothing a user sees changes; else the selected files (the
-    job keeps their `journey` tests)."""
+    """What the journeys job runs: ALL as above; else the selected files that hold a journey — a changed journey test
+    included, whatever else changed (Codex framing review, 2026-11-26); NONE when the selection holds none."""
     got = select(paths, tests_dir)
     if got == "ALL":
         return "ALL"
-    if not any(SEEN.match(p) for p in paths):
-        return "NONE"
-    return [f for f in got if f not in CORE] or "NONE"
+    return [f for f in got if f not in CORE
+            and JOURNEY.search((tests_dir.parent / f).read_text(errors="replace"))] or "NONE"
 
 
 def main(argv=None) -> int:

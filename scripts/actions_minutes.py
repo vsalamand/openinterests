@@ -6,7 +6,8 @@ bills them, kept in a cache that each call completes with the runs since its las
     python3 scripts/actions_minutes.py            the month: billed minutes, the last five days' pace, the projection
     python3 scripts/actions_minutes.py said       one line, within a time budget — the SessionStart hook's
     python3 scripts/actions_minutes.py pr <n>     the minutes a PR's runs billed — `merge_when_green.sh` says them
-    python3 scripts/actions_minutes.py budget     the month against its share of the 3,000 by today; exit 1 when over
+    python3 scripts/actions_minutes.py budget [--apply]  the month against its share of the 3,000 by today; exit 1 when
+                                                  over; --apply sets the CI_ECONOMY variable that tests.yml reads
 
 Billing as read from the account's own bill (2026-11-21: $50.05 reached near 11,300 minutes): 3,000 minutes included a
 month, then $0.006 a Linux minute — an inference, said as such. Nothing here changes a setting; a read that fails is
@@ -140,10 +141,22 @@ def main(argv=None) -> int:
             print(f"GitHub Actions spending not read ({exc}); `python3 scripts/actions_minutes.py` reads it.")
         return 0
     if argv[:1] == ["budget"]:
-        #: EXIT 1 WHEN THE MONTH SPENT MORE THAN ITS SHARE BY TODAY — what the merge script and the DORA read
+        #: EXIT 1 WHEN THE MONTH SPENT MORE THAN ITS SHARE BY TODAY — what the merge script and the DORA read.
+        #: `--apply`: THE POLICY BEFORE THE NEXT SPENDING (Codex framing review, 2026-11-26: a budget only said after the
+        #: fact changes nothing) — the repository variable CI_ECONOMY on when over, off when within; tests.yml reads it
+        #: (journeys of a PR wait for the night unless orders, accounts or execution change). A read that fails or is
+        #: incomplete changes nothing and says so.
         runs, complete = collect(budget_s=60)
         s = summary(runs)
         print(line(s, complete))
+        if "--apply" in argv:
+            if not complete:
+                print("CI_ECONOMY unchanged: the month's runs were not all read")
+            else:
+                want = "on" if s["over"] else "off"
+                got = subprocess.run(["gh", "variable", "set", "CI_ECONOMY", "--repo", REPO, "--body", want],
+                                     capture_output=True, text=True)
+                print(f"CI_ECONOMY {want}" if got.returncode == 0 else f"CI_ECONOMY not set ({got.stderr.strip()[:120]})")
         return 1 if s["over"] else 0
     if argv[:1] == ["pr"] and len(argv) == 2:
         branch = subprocess.run(["gh", "pr", "view", argv[1], "--json", "headRefName", "-q", ".headRefName"],

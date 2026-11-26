@@ -33,6 +33,12 @@ def test_both_suites_fail_at_once_on_a_draft_or_a_stop_pr_never_skip():
     y, _on = _wf()
     for job in ("tests", "journeys"):
         j = y["jobs"][job]
-        assert "if" not in j, job
+        #: `tests`, the required check, is never skipped; `journeys` is skipped only on the budget's written condition
+        #: (nothing concerned, or economy on a PR outside orders, accounts, execution) — after `tests`, green
+        #: (budget, 2026-11-26: tests/test_ci_budget.py)
+        if job == "tests":
+            assert "if" not in j, job
+        else:
+            assert j["needs"] == "tests" and j["if"].startswith("needs.tests.outputs.journeys != 'NONE'"), job
         first = j["steps"][0]
         assert " ".join(first["if"].split()) == GATE and "exit 1" in first["run"], job

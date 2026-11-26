@@ -1,15 +1,16 @@
 """THE CI STAYS WITHIN ITS QUOTA, AND NOTHING LETS IT DRIFT BACK (Vincent, 2026-11-26: « optimiser la CI pour optimiser
 les minutes et rester dans le quota » ; « que ce soit contrôlé automatiquement tout ça pour pas que ça se perde avec le
 temps »). November 2026: 18 336 billed minutes for 3 000 included — every PR paid the whole suite (65 %) and every
-journey (31 %), red runs to their end (22 %). Each guard below is a test
-that fails if the workflow goes back: a PR pays the tests its change concerns and stops at its first failure; journeys
-only after green tests and only those a change concerns; the whole suite each night; the
-month's budget said and checked."""
+journey (31 %), red runs to their end (22 %). Each guard below fails if the CI goes back: a PR pays the tests its change
+concerns and stops at its first failure; its journeys only after green tests, only those concerned, none in economy
+unless orders, accounts or execution change; the whole proof of a commit each night; the month's budget applied before
+the next spending. Framing: openinterests-reviews/72-ci-budget/CADRAGE.md."""
 from __future__ import annotations
 
 import datetime as dt
 import importlib.util
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,15 @@ def _run(job: dict, name: str) -> str:
     return next(s["run"] for s in job["steps"] if s.get("name") == name)
 
 
+def _module(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+# -- the workflows ----------------------------------------------------------------------------------------------------
+
 def test_a_pr_pays_only_the_tests_its_change_concerns_and_stops_at_its_first_failure():
     f, _ = _flow(TESTS)
     job = f["jobs"]["tests"]
@@ -38,29 +48,39 @@ def test_a_pr_pays_only_the_tests_its_change_concerns_and_stops_at_its_first_fai
     assert "scripts/ci_select.py --base" in lane and 'echo "files=$SELECT_FILES"' in lane
     run = _run(job, "Run the fast suite")
     assert 'TARGET="$FILES"; STOP="-x"' in run and "python -m pytest $TARGET" in run and "$STOP" in run
-    #: never the whole tree unconditionally on a PR
-    assert "python -m pytest tests -q" not in run
+    assert "python -m pytest tests -q" not in run                      # never the whole tree unconditionally
 
 
-def test_journeys_run_after_green_tests_and_only_those_a_change_concerns():
+def test_the_journeys_job_is_decided_by_the_tests_job_skipped_when_none_and_deferred_in_economy():
     f, _ = _flow(TESTS)
-    job = f["jobs"]["journeys"]
+    tests, job = f["jobs"]["tests"], f["jobs"]["journeys"]
+    assert set(tests["outputs"]) == {"journeys", "guarded"}
+    lane = _run(tests, "Decide the lane from the paths the change touches")
+    assert 'scripts/ci_select.py --base "$BASE" --journeys' in lane and "guarded=yes" in lane
     assert job["needs"] == "tests"
-    lane = _run(job, "Decide the lane from the paths the change touches")
-    assert "scripts/ci_select.py --base \"$BASE\" --journeys" in lane and "LANE=none" in lane
+    cond = job["if"]
+    assert "needs.tests.outputs.journeys != 'NONE'" in cond and "vars.CI_ECONOMY != 'on'" in cond
+    assert "needs.tests.outputs.guarded == 'yes'" in cond and "github.event_name != 'pull_request'" in cond
     run = _run(job, "Run the journeys in a browser")
-    assert "python -m pytest $TARGET" in run and '"$RC" -ne 5' in run
-    for s in job["steps"]:
-        if s.get("name") in ("Install uv and Chromium", "Run the journeys in a browser"):
-            assert s["if"] == "steps.lane.outputs.lane == 'fast'"
+    assert "needs.tests.outputs.journeys" in run and "python -m pytest $TARGET" in run and '"$RC" -ne 5' in run
 
 
-def test_the_whole_suite_runs_each_night_on_main():
+def test_downloads_are_cached():
+    f, _ = _flow(TESTS)
+    for name in ("tests", "journeys"):
+        assert any("actions/cache@" in str(s.get("uses", "")) for s in f["jobs"][name]["steps"]), name
+
+
+def test_the_night_is_the_whole_proof_of_a_commit():
     f, on = _flow(NIGHTLY)
     assert on["schedule"] and "workflow_dispatch" in on
-    run = _run(f["jobs"]["fast"], "Run the whole fast suite")
-    assert "python -m pytest tests" in run and "-x" not in run.split("pytest tests", 1)[1].split("\n")[0]
+    fast = f["jobs"]["fast"]
+    assert "python -m pytest tests" in _run(fast, "Run the whole fast suite")
+    assert "sdk_contract" in _run(fast, "Verify the SDK form contract in its exact environment")
+    assert {"fast", "browser", "heavy"} <= set(f["jobs"])
 
+
+# -- the selection ----------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("path", ["tests/conftest.py", "pyproject.toml", ".github/workflows/tests.yml",
                                   "scripts/ci_select.py", "scripts/local_tests.py"])
@@ -68,21 +88,18 @@ def test_what_rules_every_test_pays_the_whole_suite(path):
     assert ci_select.select([path]) == "ALL"
 
 
-def test_a_source_change_pays_its_tests_and_the_capital_core_a_small_share_of_the_suite():
+def test_a_source_change_pays_its_tests_and_the_capital_core():
     got = ci_select.select(["src/openinterests/market/candles.py"])
-    assert isinstance(got, list) and set(ci_select.CORE) <= set(got)
+    assert isinstance(got, list) and set(ci_select.CORE) <= set(got) and any("candles" in f for f in got)
     assert len(got) < 0.25 * len(list((ROOT / "tests").glob("test_*.py")))
-    assert any("candles" in f for f in got)
 
 
 def test_a_script_is_concerned_by_the_tests_that_name_it():
-    got = ci_select.select(["scripts/machine/state_backup.py"])
-    assert "tests/test_state_backup.py" in got
+    assert "tests/test_state_backup.py" in ci_select.select(["scripts/machine/state_backup.py"])
 
 
 def test_a_pinned_reference_changed_pays_every_reference_test():
-    got = ci_select.select(["tests/fixtures/ux/registry.json"])
-    assert set(ci_select.local_tests.references()) <= set(got)
+    assert set(ci_select.local_tests.references()) <= set(ci_select.select(["tests/fixtures/ux/registry.json"]))
 
 
 def test_the_capital_core_names_files_that_exist():
@@ -90,21 +107,25 @@ def test_the_capital_core_names_files_that_exist():
         assert (ROOT / f).exists(), f
 
 
-def test_journeys_are_none_when_nothing_a_user_sees_changes():
+def test_a_changed_journey_test_plays_itself():
+    """Codex framing review, 2026-11-26: a journey test changed gave `NONE`."""
+    assert ci_select.journeys(["tests/test_account_open_orders_journey.py"]) == ["tests/test_account_open_orders_journey.py"]
+
+
+def test_orders_accounts_execution_pay_every_test_importing_them_journeys_through_shared_scenes_included():
+    """Codex framing review, 2026-11-26: orders/relay.py missed a journey that reaches it through a shared scene."""
+    assert "tests/test_account_open_orders_journey.py" in ci_select.journeys(["src/openinterests/orders/relay.py"])
+    assert len(ci_select.select(["src/openinterests/orders/relay.py"])) > len(ci_select.select(["src/openinterests/market/candles.py"]))
+
+
+def test_no_journey_when_no_journey_is_concerned():
     assert ci_select.journeys(["scripts/machine/state_backup.py"]) == "NONE"
-    got = ci_select.journeys(["src/openinterests/app/ui.py"])
-    assert got == "ALL" or (isinstance(got, list) and got)
 
 
-def _minutes():
-    spec = importlib.util.spec_from_file_location("actions_minutes", ROOT / "scripts" / "actions_minutes.py")
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
-
+# -- the budget and the proof -------------------------------------------------------------------------------------------
 
 def test_the_month_s_budget_is_said_day_by_day_and_over_is_flagged():
-    m = _minutes()
+    m = _module("actions_minutes")
     runs = {"1": {"created_at": "2026-12-10T10:00:00Z", "jobs": [{"min": 900}]},
             "2": {"created_at": "2026-12-11T10:00:00Z", "jobs": [{"min": 40}]}}
     s = m.summary(runs, today=dt.date(2026, 12, 11))
@@ -114,6 +135,38 @@ def test_the_month_s_budget_is_said_day_by_day_and_over_is_flagged():
     assert s["over"] is True and "OVER BUDGET" in m.line(s)
 
 
-def test_each_merge_says_the_budget_and_flags_a_costly_pr():
+@pytest.mark.parametrize("spent,complete,want", [(100000, True, "on"), (10, True, "off"), (100000, False, None)])
+def test_the_budget_applied_sets_the_economy_variable_never_on_an_incomplete_read(monkeypatch, capsys, spent, complete, want):
+    m = _module("actions_minutes")
+    today = dt.datetime.now(dt.timezone.utc).date()
+    monkeypatch.setattr(m, "collect", lambda budget_s: ({"1": {"created_at": f"{today}T01:00:00Z",
+                                                               "jobs": [{"min": spent}]}}, complete))
+    calls = []
+    monkeypatch.setattr(m.subprocess, "run", lambda cmd, **k: calls.append(cmd) or types.SimpleNamespace(returncode=0, stderr=""))
+    m.main(["budget", "--apply"])
+    if want is None:
+        assert calls == [] and "CI_ECONOMY unchanged" in capsys.readouterr().out
+    else:
+        assert calls and calls[0][:4] == ["gh", "variable", "set", "CI_ECONOMY"] and calls[0][-1] == want
+
+
+def test_each_merge_applies_the_budget_flags_a_costly_pr_and_takes_a_skipped_journeys_job_as_passed():
     text = (ROOT / "scripts" / "merge_when_green.sh").read_text()
-    assert "COST DRIFT" in text and "actions_minutes.py\" budget" in text
+    assert "COST DRIFT" in text and 'actions_minutes.py" budget --apply' in text
+    assert "^journeys\\s+pass" not in text and "^journeys\\s+(pass|skipping)" in text
+
+
+def test_a_commit_is_proven_only_by_a_finished_nightly_run_on_it_with_every_job_green():
+    m = _module("full_suite_green")
+    green = {"fast": "success", "browser": "success", "heavy": "success"}
+    ok, why = m.proven("abc1234", runs=lambda s: [{"databaseId": 1, "status": "completed", "headSha": s}],
+                       jobs_of=lambda i: green)
+    assert ok and "green" in why
+    ok, why = m.proven("abc1234", runs=lambda s: [{"databaseId": 1, "status": "completed", "headSha": s}],
+                       jobs_of=lambda i: dict(green, browser="failure"))
+    assert not ok and "browser=failure" in why
+    ok, why = m.proven("abc1234", runs=lambda s: [{"databaseId": 1, "status": "in_progress", "headSha": s}],
+                       jobs_of=lambda i: green)
+    assert not ok and "still" in why
+    ok, why = m.proven("abc1234", runs=lambda s: [], jobs_of=lambda i: green)
+    assert not ok and "no browser-nightly run" in why

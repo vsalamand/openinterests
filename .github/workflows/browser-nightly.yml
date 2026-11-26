@@ -59,6 +59,13 @@ jobs:
           set -o pipefail
           uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests \
             -q -rs --color=no --durations=20 -n 2 -m "not sdk_contract and not render and not heavy" 2>&1 | tee /tmp/pytest-fast
+      - name: Verify the SDK form contract in its exact environment
+        run: |
+          set -o pipefail
+          # THE NIGHT IS THE WHOLE PROOF OF A COMMIT (Codex framing review, 2026-11-26): the fast suite, every browser
+          # test, every heavy test and the SDK form contract — `scripts/full_suite_green.py <sha>` reads all four
+          uv run --with pytest --with-requirements deploy/probe-requirements.txt python -m pytest -m sdk_contract tests/test_probe_pilot.py tests/test_wiring_sdk_contract.py tests/test_account_siwe.py -q -rs 2>&1 | tee /tmp/pytest-sdk
+          if grep -qE "^SKIPPED " /tmp/pytest-sdk; then echo "::error::an SDK contract test was SKIPPED"; exit 1; fi
 
   heavy:
     runs-on: ubuntu-24.04
