@@ -109,7 +109,7 @@ def test_an_old_run_re_run_is_read_again(tmp_path, monkeypatch):
     jobs[1] = jobs[1] + [_job("2026-11-26T09:00:00Z", 7)]
     calls.clear()
     runs, complete = A.collect(cache, budget_s=30, today=today)
-    assert complete and "created=>=2026-10-22" in calls[0]
+    assert complete and "created=>=2026-10-01" in calls[0]          # 31 days before November
     assert sum(j["min"] for j in runs["1"]["jobs"]) == 12
     assert not [c for c in calls if "/runs/2/jobs" in c]                         # unchanged: not read again
 
@@ -174,3 +174,16 @@ def test_the_bill_compared_says_the_counter_unreliable_beyond_five_percent(monke
     assert A.main(["bill"]) == 0 and "1,000 billed" in capsys.readouterr().out
     runs["1"]["jobs"][0]["min"] = 800
     assert A.main(["bill"]) == 1 and "NOT RELIABLE" in capsys.readouterr().out
+
+
+def test_the_reading_covers_every_re_run_billed_to_the_month_measured(tmp_path, monkeypatch):
+    """Codex code review of 09f88092 (P2): on 26 December, a run created on 5 November and re-run on 1 December (within
+    its 30 days) fell outside a 35-day window — its December minutes unread, the reading said complete. The listing goes
+    back at least 31 days before the month measured begins."""
+    cache, calls = tmp_path / "jobs.json", []
+    listing = [_listed(1, "2026-11-05T10:00:00Z", attempt=2, updated="2026-12-01T09:30:00Z")]
+    jobs = {1: [_job("2026-11-05T10:00:00Z", 4), _job("2026-12-01T09:00:00Z", 9)]}
+    monkeypatch.setattr(A, "_gh", _github(listing, jobs, calls))
+    runs, complete = A.collect(cache, budget_s=30, today=dt.date(2026, 12, 26))
+    assert complete and "created=>=2026-10-31" in calls[0]
+    assert A.summary(runs, today=dt.date(2026, 12, 26))["mtd"] == 9

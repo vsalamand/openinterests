@@ -12,8 +12,8 @@ bills them, kept in a cache each call completes. IT OBSERVES AND EXPLAINS, IT DE
     python3 scripts/actions_minutes.py bill       the counter against GitHub's bill of the month (the `user` scope);
                                                   exit 1 beyond 5 % apart; the scope missing is said, never a failure
 
-THE READING (CADRAGE-r3 §2.4): outside the short one, each reading lists the runs created in the last 35 days (a run can
-be re-run for 30) and reads again the jobs of any run whose attempt or update changed; a job's minutes go to the month
+THE READING (CADRAGE-r3 §2.4): outside the short one, each reading lists the runs created in the last 35 days and at
+least 31 days before the month began (a run can be re-run for 30) and reads again the jobs of any run whose attempt or update changed; a job's minutes go to the month
 of its own start, attempt by attempt (`jobs?filter=all`); a reading that misses a run is INDETERMINATE — neither « within
 the budget » nor « over ». Billing as read from the account's own bill (2026-11-21: $50.05 reached near 11,300
 minutes): 3,000 minutes included a month, then $0.006 a Linux minute — an inference, said as such. Nothing here changes a
@@ -34,7 +34,7 @@ REPO = "vsalamand/openinterests"
 OWNER = REPO.split("/")[0]
 CACHE = Path(os.environ.get("OI_ACTIONS_CACHE") or Path.home() / ".cache/openinterests/actions/jobs.json")
 INCLUDED, RATE = 3000, 0.006
-#: A RUN CAN BE RE-RUN FOR 30 DAYS: the full reading lists 35
+#: A RUN CAN BE RE-RUN FOR 30 DAYS: the full reading lists 35, and every run created up to 31 days before the month
 WINDOW_DAYS = 35
 #: THE COUNTER AGAINST THE BILL: beyond this, the counter says itself not reliable
 BILL_GAP = 0.05
@@ -81,7 +81,10 @@ def collect(cache: "Path | None" = None, *, budget_s: float = 600, since: str = 
         known = [r["created_at"] for r in runs.values() if r.get("done")]
         after = (min(pending) if pending else max(known) if known else since)[:10]
     else:
-        after = str((today or _today()) - dt.timedelta(days=WINDOW_DAYS))
+        #: THE LAST 35 DAYS, AND AT LEAST 31 BEFORE THE MONTH MEASURED BEGAN (Codex code review of 09f88092): a run created
+        #: before that window and re-run this month, within its 30 days, is billed this month
+        day = today or _today()
+        after = str(min(day - dt.timedelta(days=WINDOW_DAYS), day.replace(day=1) - dt.timedelta(days=31)))
     listed = _gh(f"repos/{REPO}/actions/runs?created=>={after}&per_page=100",
                  ".workflow_runs[] | {id, name, event, head_branch, head_sha, created_at, updated_at, status, run_attempt}",
                  timeout=max(5, budget_s))
