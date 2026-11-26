@@ -28,7 +28,7 @@ concerne (`scripts/ci_select.py`) ; la suite complète tourne la nuit sur `main`
 Description par `--body-file` (jamais de corps entre guillemets doubles) : **Result.**, **Risk.** (sans capital,
 testnet, capital réel), **Proof.** (les tests qui échouent sans le changement, nommés) ; **Review.** pour du code
 (outil, tête, issue) ; **Journeys.** pour ce qu'un utilisateur voit ; **Marketing review.** pour une page publique.
-`pr-says` le vérifie. Finir par la ligne d'attribution donnée par la session.
+`scripts/merge_when_green.sh` la juge au merge, sur la tête fusionnée (`scripts/pr_says.py`). Finir par la ligne d'attribution donnée par la session.
 
 ## 4. Ratifier quand c'est requis
 

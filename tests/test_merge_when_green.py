@@ -29,11 +29,19 @@ case "$*" in
   api*compare*) if [ "$(cat "$HEAD")" = aaaa ]; then echo 3; else echo 0; fi ;;
   "pr update-branch 7") if [ -n "$REFUSE" ]; then echo "conflict" >&2; exit 1; fi; echo bbbb > "$HEAD" ;;
   run\ list*) echo "completed 1" ;;
-  "pr checks 7") printf "tests\t${TESTS:-pass}\njourneys\tpass\n"; [ -n "$UNSAID" ] || printf 'says\tpass\n' ;;
+  "pr checks 7") printf "tests\t${TESTS:-pass}\njourneys\tpass\n" ;;
+  "pr view 7 --json body -q .body") if [ -n "$UNSAID" ]; then echo "**Result.** a change without its proof said"
+                                    else printf '%s\n' "$SAID_BODY"; fi ;;
+  "pr diff 7 --name-only") printf 'scripts/merge_when_green.sh\ndocs/PILOTAGE.md\n' ;;
   "pr merge 7 --merge") exit 0 ;;
   *) exit 0 ;;
 esac
 """
+
+
+#: A DESCRIPTION THAT SAYS WHAT A SCRIPT'S CHANGE NEEDS (`scripts/pr_says.py`): its three points and its review
+SAID_BODY = ("**Result.** The merge script waits for its window.\n\n**Risk.** No capital; the merge script.\n\n"
+             "**Proof.** Its tests fail without the change.\n\n**Review.** Codex code review on the head, exit 0.\n")
 
 
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
@@ -49,7 +57,7 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log),
                REFUSE="1" if refuse else "", UNSAID="1" if unsaid else "", TESTS=tests, OI_MERGE_LOCK=str(tmp_path / "merge.lock"), RUNS="1", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"),
                CREATED="2026-11-19T14:00:00Z", MERGED="2026-11-19T14:10:00Z", BRANCH=branch,
-               LISTED=str(tmp_path / "listed"), UNLISTED="1" if unlisted else "",
+               LISTED=str(tmp_path / "listed"), UNLISTED="1" if unlisted else "", SAID_BODY=SAID_BODY,
                OPEN=_open(tmp_path / "open.json", open_), OPEN_LATE=_open(tmp_path / "late.json", late))
     done = subprocess.run(["bash", str(SCRIPT), "7", "3", *args], env=env, capture_output=True, text=True, timeout=60)
     return done, log.read_text().splitlines() if log.exists() else []
@@ -89,11 +97,14 @@ def test_a_refused_update_stops_before_any_judgement_or_merge(tmp_path):
 
 
 def test_a_pr_whose_description_does_not_say_what_was_checked_is_never_merged(tmp_path):
-    """Vincent, 2026-11-21: « déclencher les règles automatiquement » — the `says` check (`scripts/pr_says.py`) green,
-    or no merge, whatever `tests` and `journeys` say."""
+    """Vincent, 2026-11-21: « déclencher les règles automatiquement » — `scripts/pr_says.py` judged here on the
+    description and the files of the head about to merge (CADRAGE-r3 §2.3: no billed job), or no merge, whatever
+    `tests` and `journeys` say; what is missing is said."""
     done, calls = _run(tmp_path, unsaid=True)
-    assert done.returncode == 1 and "does not say what was checked" in done.stdout
+    assert done.returncode == 1 and "does not say what was checked" in done.stdout, done.stdout
+    assert "**Risk.**" in done.stdout and "**Review.**" in done.stdout
     assert "pr merge 7 --merge" not in calls
+    assert calls.index("pr diff 7 --name-only") > calls.index("pr checks 7")      # the head judged, after its CI
 
 
 def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:00Z", merged="2026-11-19T14:20:00Z"):
@@ -114,7 +125,8 @@ def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:
         lock.mkdir()
         (lock / "holder").write_text(f"{holder_pid} 99\n")
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log), REFUSE="",
-               OI_MERGE_LOCK=str(lock), OI_MERGE_LOCK_WAIT="3", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"), RUNS=runs, CREATED=created, MERGED=merged)
+               OI_MERGE_LOCK=str(lock), OI_MERGE_LOCK_WAIT="3", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"), RUNS=runs, CREATED=created, MERGED=merged,
+               SAID_BODY=SAID_BODY)
     done = subprocess.run(["bash", str(SCRIPT), "7", "3"], env=env, capture_output=True, text=True, timeout=60)
     return done, log.read_text().splitlines() if log.exists() else [], lock
 

@@ -409,6 +409,18 @@ def test_no_budget_switch_lives_in_the_ci():
     assert "^journeys\\s+pass" not in merge and "^journeys\\s+(pass|skipping)" in merge
 
 
+def test_the_description_is_judged_at_merge_without_a_billed_job():
+    """CADRAGE-r3 §2.3: `pr-says.yml` billed a minute at each opening, push and edit of a description (≈ 1 520 minutes
+    a month measured); the merge script — the one path of a merge, already the only one requiring it — runs
+    `scripts/pr_says.py` itself on the description and the files of the head it merges: the same refusal, no minute."""
+    assert not (ROOT / ".github" / "workflows" / "pr-says.yml").exists()
+    merge = (ROOT / "scripts" / "merge_when_green.sh").read_text()
+    assert 'pr_says.py" "$body" "$files"' in merge and "gh pr diff \"$PR\" --name-only" in merge
+    assert "^says" not in merge and "pr-says.yml" not in merge
+    for f in ("scripts/pr_says.py", "docs/LIVRAISON.md", ".claude/skills/livraison/SKILL.md"):
+        assert "pr-says" not in (ROOT / f).read_text(), f
+
+
 def test_the_delivery_skill_names_the_proof_never_tests_yml():
     """CADRAGE-r3 §2.1: `tests.yml` run by hand does not prove a commit (it plays no browser test but the journeys) —
     neither the skill nor docs/LIVRAISON.md recommends it before Mainnet; both name the proof and its record."""

@@ -160,14 +160,21 @@ for round in $(seq 1 "$ROUNDS"); do
     checks=$(gh pr checks "$PR" 2>/dev/null)
     grep -qE "^journeys\s+(pass|skipping)" <<<"$checks" || { echo "PR #$PR: journeys failed twice on ${head:0:8} — not merged"; echo "$checks"; exit 1; }
   fi
-  #: THE DESCRIPTION SAYS WHAT WAS CHECKED (`scripts/pr_says.py`, workflow `pr-says`; Vincent, 2026-11-21: « déclencher
-  #: les règles automatiquement »): never merged without it — what is missing is said
-  if ! grep -qE "^says\s+pass" <<<"$checks"; then
-    echo "PR #$PR: its description does not say what was checked (check \`says\`) — not merged"; echo "$checks"
-    gh run list --branch "$branch" --workflow pr-says.yml --limit 1 --json databaseId -q '.[0].databaseId' \
-      | xargs -I{} gh run view {} --log-failed 2>/dev/null | grep -m1 "does not say" || true
+  #: THE DESCRIPTION SAYS WHAT WAS CHECKED (`scripts/pr_says.py`; Vincent, 2026-11-21: « déclencher les règles
+  #: automatiquement »): never merged without it — what is missing is said. JUDGED HERE, on the description and the
+  #: files of the head about to merge, NO BILLED JOB (CADRAGE-r3 §2.3: a workflow per edit billed ≈ 1 520 minutes a
+  #: month); neither read: refused (an absence is proven, never inferred from a failure)
+  body=$(mktemp "${TMPDIR:-/tmp}/oi-pr-body.XXXXXX"); files=$(mktemp "${TMPDIR:-/tmp}/oi-pr-files.XXXXXX")
+  if ! gh pr view "$PR" --json body -q .body > "$body" 2>/dev/null \
+     || ! gh pr diff "$PR" --name-only > "$files" 2>/dev/null || [ ! -s "$files" ]; then
+    rm -f "$body" "$files"; echo "PR #$PR: its description or its files could not be read — not merged"; exit 1
+  fi
+  if [ "$(head_of)" != "$head" ]; then rm -f "$body" "$files"; continue; fi       # the head moved: judged again
+  if ! says=$(python3 "$(dirname "$0")/pr_says.py" "$body" "$files"); then
+    rm -f "$body" "$files"; echo "PR #$PR: its description does not say what was checked — not merged"; echo "$says"
     exit 1
   fi
+  rm -f "$body" "$files"
   alone_or_refused                                    # another may have turned ready while this one waited
   if gh pr merge "$PR" --merge >/dev/null 2>&1; then echo "PR #$PR: merged at ${head:0:8}"; said; exit 0; fi
   echo "round $round: merge refused ($(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)) — again"

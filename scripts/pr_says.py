@@ -17,8 +17,8 @@ Required, each a bold label followed by its words on the same paragraph (« **Re
   the independent product and marketing reviews, their references, their notes and the fate of their findings
   (skill `qualite`, §6; Vincent, 2026-11-25).
 A document-only change (`docs/`, `*.md`, `memory/`) needs the three points only. Exit 0 when it says them all, 1 with
-what is missing. Run by `.github/workflows/pr-says.yml` on each PR and each edit of its description; required by
-`scripts/merge_when_green.sh`."""
+what is missing. Run by `scripts/merge_when_green.sh` on the description and the files of the head it merges — no billed
+job (CI budget, CADRAGE-r3 §2.3)."""
 from __future__ import annotations
 
 import re
@@ -75,8 +75,8 @@ def main(argv=None) -> int:
     if gone:
         print("The PR's description does not say: " + ", ".join(f"**{x}.**" for x in gone)
               + f" — required for the paths it changes ({', '.join(needed(changed))}); docs/LIVRAISON.md, "
-              "« Merger » and the skill `qualite`, §5. Edit the description: this "
-              "check runs again.")
+              "« Merger » and the skill `qualite`, §5. Edit the description: the merge "
+              "script judges it again.")
         return 1
     print("The PR says " + ", ".join(needed(changed)) + ".")
     return 0

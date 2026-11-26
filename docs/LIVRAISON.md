@@ -125,7 +125,7 @@ point) ; le hook de publication (`scripts/presentation_check.py`) refuse une pag
 |---|---|---|
 | chaque session, après chaque résumé | `scripts/session_rules.py` (hook de démarrage) | des règles périmées ; ignorer le dernier parcours du produit servi, la dépense GitHub Actions, une PR ratifiée restée ouverte |
 | chaque message de Vincent | `scripts/phase_hint.py` (hook de message) | une phase menée sans son skill |
-| chaque PR | `pr-says` → `scripts/pr_says.py` | une PR sans **Result.**, **Risk.**, **Proof.** ; **Review.** pour du code ; **Journeys.** pour ce qu'un utilisateur voit ; **Marketing review.** pour une page publique |
+| chaque merge | `scripts/merge_when_green.sh` → `scripts/pr_says.py` (sans job facturé) | une PR sans **Result.**, **Risk.**, **Proof.** ; **Review.** pour du code ; **Journeys.** pour ce qu'un utilisateur voit ; **Marketing review.** pour une page publique |
 | chaque PR, selon son état | `tests.yml` | une suite payée par un brouillon ou une PR sous `stop` ; un check rouge sauté |
 | chaque PR, chaque nuit, chaque mois | `scripts/ci_select.py`, `tests/test_ci_budget.py`, `scripts/actions_minutes.py budget` | **une PR paie les tests que son changement concerne** (plus le noyau du capital), s'arrête au premier échec, ses parcours seulement après des tests verts et s'ils touchent une page ; **la suite complète et tous les parcours chaque nuit sur `main`** ; un retour de la CI à l'ancienne forme fait échouer la CI ; le budget du mois (3 000 minutes, réparties jour par jour) dit au démarrage et à chaque fusion, « COST DRIFT » au-delà de 20 minutes pour une PR |
 | chaque merge | `scripts/merge_when_green.sh` | un merge hors CI verte, une PR seule quand un lot est prêt, une branche en retard |
