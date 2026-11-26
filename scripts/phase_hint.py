@@ -21,7 +21,7 @@ PHASES = (
                 r"que faut-il|qu'il y a à faire|quoi faire|stabilis|chantier|prochaine[s]? étape|priorit"),
     ("livraison", r"livr|\bpr\b|pull request|fusionn|\bmerg|ratifi|je valide|d[ée]ploi|mets? en prod|mise en prod|"
                   r"cl[ôo]tur|c'est fini|termin"),
-    ("qualite", r"revue|review|v[ée]rifi|[ée]crans?\b|maquette|page publique|pr[ée]sentation|landing|marketing|"
+    ("qualite", r"revue|review|v[ée]rifi|[ée]crans?\b|maquette|page publique|pr[ée]sent|landing|marketing|pr[eê]ts?\b|"
                 r"c'est pr[eê]t|s[ée]curit|\bbug|d[ée]faut|corrig|test"),
 )
 
@@ -32,13 +32,16 @@ def phases(prompt: str) -> list:
 
 
 def said(found: list) -> str:
+    """One factual line (hooks documentation: facts, never out-of-band commands). The measure of 2026-11-26 (fresh
+    sessions on Vincent's real messages): a line that only described the skill left one session in six answering
+    without it — the line says that the project answers such a message after loading it."""
     if not found:
         return ""
-    skills = ", ".join(f"`{p}`" for p in found)
-    return (f"Phase{'s' if len(found) > 1 else ''} of this message: {', '.join(found)}. The project skill{'s' if len(found) > 1 else ''} "
-            f"{skills} (.claude/skills/) carr{'y' if len(found) > 1 else 'ies'} the steps of "
-            f"{'these phases' if len(found) > 1 else 'this phase'} and end{'' if len(found) > 1 else 's'} with a trace; "
-            f"docs/LIVRAISON.md is the authority.")
+    skills = " and ".join(f"`{p}`" for p in found)
+    return (f"This message opens the {' and '.join(found)} phase{'s' if len(found) > 1 else ''}. In this project such a "
+            f"message is answered after loading the skill{'s' if len(found) > 1 else ''} {skills} with the Skill tool: "
+            f"{'they carry' if len(found) > 1 else 'it carries'} the phase's steps and end{'' if len(found) > 1 else 's'} "
+            f"with a trace (docs/LIVRAISON.md is the authority).")
 
 
 def main(argv=None) -> int:
