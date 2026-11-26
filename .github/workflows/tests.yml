@@ -40,8 +40,9 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     # La voie rapide vise moins de cinq minutes ; le plafond couvre une
-    # suite lente sans la couper.
-    timeout-minutes: 35
+    # suite lente sans la couper : la suite entière a pris 34 min le
+    # 2026-11-26 (#1547, tête 94cc5f74), l'étape du SDK coupée à 35.
+    timeout-minutes: 45
     #: WHAT THE JOURNEYS JOB WILL RUN, decided once here: NONE skips that job entirely — a skipped job bills nothing
     #: (Codex framing review, 2026-11-26: a journeys job with nothing to play still billed a minute)
     outputs:
