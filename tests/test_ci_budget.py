@@ -121,6 +121,44 @@ def test_a_marked_test_outside_the_found_files_stops_the_collection(tmp_path):
         assert stopped.returncode != 0 and "tests/test_hidden.py" in stopped.stdout + stopped.stderr, selection
 
 
+#: THE MARKERS THAT SPLIT THE TREE BETWEEN THE PROOF'S JOBS (`render` brings `browser`: tests/conftest.py)
+MARKERS = ("sdk_contract", "render", "heavy", "browser", "journey")
+
+
+def _selections(flow: dict) -> list:
+    """Every pytest run of the proof as `(job, what it plays, its -m expression)` — `tests` (the whole tree) or the SDK
+    step's files found by their marker; any other target is returned as written, so that a test can refuse it."""
+    import re
+    out = []
+    for name, job in flow["jobs"].items():
+        for step in job["steps"]:
+            run = step.get("run") or ""
+            for m in re.finditer(r"python -m pytest (\S+)(.*?)-m (\"[^\"]+\"|\S+)", run.replace("\\\n", " "), re.S):
+                out.append((name, m.group(1), m.group(3).strip('"')))
+    return out
+
+
+def test_every_marker_combination_is_played_by_a_job_of_the_proof(tmp_path):
+    """CADRAGE-r3 §2.1: the proof's selections are marker expressions over the WHOLE tree — every possible combination
+    of the markers is played by at least one of them, so that a changed selection leaving a hole fails here."""
+    import itertools
+    from _pytest.mark.expression import Expression
+    flow = _flow(NIGHTLY)[0]
+    got = _selections(flow)
+    runs = sum((s.get("run") or "").count("python -m pytest") for j in flow["jobs"].values() for s in j["steps"])
+    assert got and len(got) == runs, ("a pytest run of the proof is not read as `<target> … -m <expression>`", got)
+    for job, target, _expr in got:
+        assert target in ("tests", "$SDK_FILES"), (job, target)          # the whole tree, or the SDK contract found
+    plays = [(job, Expression.compile(expr)) for job, target, expr in got
+             if target == "tests" or expr == "sdk_contract"]
+    for bits in itertools.product((False, True), repeat=len(MARKERS)):
+        on = {m for m, b in zip(MARKERS, bits) if b}
+        if "render" in on and "browser" not in on:
+            continue
+        matcher = lambda name, **kw: name in on  # noqa: E731
+        assert any(e.evaluate(matcher) for _job, e in plays), f"tests marked {sorted(on)} are played by no job"
+
+
 def test_the_night_is_the_whole_proof_of_a_commit():
     f, on = _flow(NIGHTLY)
     assert on["schedule"] and "workflow_dispatch" in on
