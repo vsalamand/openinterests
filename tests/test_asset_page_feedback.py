@@ -57,8 +57,10 @@ def test_a_tap_on_a_link_says_at_once_that_the_page_is_opening(tmp_path, sdk_typ
     p = browser.new_page(viewport={"width": 400, "height": 760}, has_touch=True, is_mobile=True)
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
-    p.evaluate("""() => { const a = Array.from(document.querySelectorAll('a[href="index.html"]'))
-        .find(x => x.offsetParent !== null); a.id = 'oi-tapped'; }""")
+    #: THE MARKETS TAB, AT ITS OWN ADDRESS SINCE 2026-11-18 (`ui.MARKETS`, no longer `index.html`)
+    from openinterests.app import ui
+    p.evaluate("""(m) => { const a = Array.from(document.querySelectorAll('a[href$="' + m + '"]'))
+        .find(x => x.offsetParent !== null); a.id = 'oi-tapped'; }""", ui.MARKETS)
     #: read in the same task as the tap, after the page's own handler: what the screen shows from the first frame
     p.evaluate("""() => { window.addEventListener('click', e => { if (e.target.closest('#oi-tapped')) { e.preventDefault();
         window.oiAfter = [document.documentElement.classList.contains('oi-nav'),

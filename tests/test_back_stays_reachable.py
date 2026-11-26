@@ -55,7 +55,7 @@ def test_after_scrolling_the_way_back_and_the_menu_are_still_on_screen(width, tm
         p.mouse.wheel(0, 2000)
         p.wait_for_timeout(300)
         assert p.evaluate("window.scrollY") > 400
-        way = box(".backbtn" if width < 900 else 'nav.desk a[href="index.html"]')
+        way = box(".backbtn" if width < 900 else f'nav.desk a[href="{ui.MARKETS}"]')
         menu = box(".sfind")
         assert 0 <= way["y"] <= 80 and 0 <= menu["y"] <= 40, (way, menu)
         #: clickable: the element at its centre is it (nothing laid over it)
