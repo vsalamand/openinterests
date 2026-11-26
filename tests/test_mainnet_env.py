@@ -345,6 +345,10 @@ elif host == "www.openinterests.trade":
     status, where = 301, "https://openinterests.trade" + path
 elif host == "app.openinterests.trade":
     status = 404 if "profile=" in path else (200 if path == "/markets/" else 404)
+    current = os.path.join(os.environ["OI_MAINNET_SRV"], "current")
+    broken = os.environ.get("FAKE_BROKEN_SHA")
+    if broken and os.path.islink(current) and os.readlink(current).endswith(broken):
+        status = 502
 elif host == "sign.openinterests.trade":
     status = 502
 elif host == "127.0.0.1:9787":
@@ -387,6 +391,8 @@ if a[0] == "validate":
                 path = os.environ["OI_CADDY_LOG"] + path[len("/var/log/caddy"):]
             if os.path.isdir(os.path.dirname(path)):
                 open(path, "a").close()
+    if os.environ.get("FAKE_INVALID_IN_PLACE") and config.endswith(".oi-validate.Caddyfile"):
+        sys.exit(1)
     sys.exit(int(os.environ.get("FAKE_INVALID", "0")))
 '''
 
@@ -433,6 +439,15 @@ exit 0
 FAKE_LOGGED = '#!/bin/sh\necho "{name} $*" >> "$FAKE_LOG"\n{extra}exit 0\n'
 
 
+def _record(metc, sha, *, commit=None, jobs=None, workflow="browser-nightly.yml"):
+    """THE PROOF'S RECORD, AS `scripts/full_suite_green.py <sha> --record` WRITES IT and the operator puts it on the
+    machine (CADRAGE-r3 §2.1): the commit, its run, its jobs."""
+    (metc / "proofs").mkdir(exist_ok=True)
+    rec = {"commit": commit or sha, "run": 45872506011, "workflow": workflow, "read_at": "2026-11-26T20:00:00Z",
+           "jobs": jobs if jobs is not None else {"fast": "success", "browser": "success", "heavy": "success"}}
+    (metc / "proofs" / f"{sha}.json").write_text(json.dumps(rec))
+
+
 @pytest.fixture
 def box(tmp_path):
     #: THE COMMIT'S TREE, as `git archive` gives it: deploy/ as it is, the code and the account's plan
@@ -467,6 +482,7 @@ def box(tmp_path):
     (tetc / "approval.env").write_text(f"OI_TG_TOKEN_AGENT={TESTNET_TOKEN}\nOI_TG_CHAT_AGENT=1\n")
     (metc / "approval.env").write_text(f"OI_TG_TOKEN_AGENT={MAINNET_TOKEN}\nOI_TG_CHAT_AGENT=1\n")
     (metc / "approval.env").chmod(0o600)
+    _record(metc, SHA)
     (caddy / "Caddyfile").write_bytes((DEPLOY / "gate" / "Caddyfile").read_bytes())
     (caddy / "oi" / "testnet.caddy").write_bytes((DEPLOY / "gate" / "testnet.caddy").read_bytes())
     (caddy / "oi-gate.users").write_text("vincent $2a$14$x\n")
@@ -906,3 +922,158 @@ def test_mainnet_s_machine_sends_its_own_external_signal():
     assert "OnFailure=openinterests-mainnet-alert@%n.service" in unit
     assert "openinterests-mainnet-heartbeat.timer" in got
     assert "heartbeat.timer" in (ROOT / "deploy" / "mainnet-env.sh").read_text().split("STARTED=(", 1)[1].split(")", 1)[0]
+
+
+# -- the proof of a commit before Mainnet serves it (CI budget, CADRAGE-r3 §2.1) ----------------------------------------
+
+def _units_state(box):
+    """Every Mainnet unit's state as the fake systemctl keeps it, and the release `current` names."""
+    state = {p.name: p.read_text() for p in (box.path / "state").iterdir() if p.name.startswith("openinterests-mainnet")}
+    current = box.path / "srv" / "current"
+    return state, (os.readlink(current) if current.is_symlink() else None)
+
+
+def _served_a(box):
+    """Release A served, read served by `check` (its mark written), the record of A then gone."""
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    assert box.run("check").returncode == 0
+    (box.path / "metc" / "proofs" / f"{SHA}.json").unlink()
+    box.log.unlink()
+
+
+@pytest.mark.parametrize("record", ["absent", "another commit", "a job not green", "no job", "unreadable"])
+def test_apply_refuses_a_commit_without_its_proof_record(box, record):
+    f = box.path / "metc" / "proofs" / f"{SHA}.json"
+    if record == "absent":
+        f.unlink()
+    elif record == "another commit":
+        _record(box.path / "metc", SHA, commit=SHA2)
+    elif record == "a job not green":
+        _record(box.path / "metc", SHA, jobs={"fast": "success", "browser": "cancelled", "heavy": "success"})
+    elif record == "no job":
+        _record(box.path / "metc", SHA, jobs={})
+    else:
+        f.write_text("{not json")
+    prepared = box.run("prepare", SHA)
+    assert prepared.returncode == 1 and "REFUSED  proof:" in prepared.stdout, prepared.stdout
+    box.log.unlink()
+    done = box.run("apply", SHA)
+    assert done.returncode == 1 and "nothing changed" in done.stderr and "REFUSED  proof:" in done.stdout
+    assert box.changes() == [] and box.mainnet_units() == [] and not (box.path / "data").exists()
+
+
+def test_apply_with_its_record_says_the_proof(box):
+    done = box.run("prepare", SHA)
+    assert done.returncode == 0 and f"ok       proof: record of {SHA[:8]}, run 45872506011" in done.stdout, done.stdout
+
+
+def test_a_release_read_as_served_is_applied_again_without_a_record(box):
+    """Going back to a release really served is never blocked: `check` marked it, its record no longer needed."""
+    _served_a(box)
+    assert (box.path / "backups" / "served" / SHA).is_file()
+    assert box.run("rollback").returncode == 0
+    done = box.run("apply", SHA)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "ok       proof: served here" in done.stdout
+
+
+def test_an_aborted_installation_never_earns_the_served_mark(box):
+    """Codex framing review r3-2: the history of attempts (`before.txt*`, written before the installation, kept after a
+    failure) proves nothing — the mark is written by `check` alone, on the environment read served."""
+    assert box.run("prepare", SHA).returncode == 0
+    aborted = box.run("apply", SHA, FAKE_INVALID_IN_PLACE="1")
+    assert aborted.returncode == 1 and list((box.path / "backups").glob("before.txt.aborted-*"))
+    assert box.run("check").returncode == 0 and "not applied" in box.run("check").stdout
+    (box.path / "metc" / "proofs" / f"{SHA}.json").unlink()
+    assert not (box.path / "backups" / "served").exists()
+    refused = box.run("apply", SHA)
+    assert refused.returncode == 1 and "REFUSED  proof:" in refused.stdout
+    #: applied and served, but never read by `check`: no mark either
+    _record(box.path / "metc", SHA)
+    assert box.run("apply", SHA).returncode == 0 and box.run("rollback").returncode == 0
+    (box.path / "metc" / "proofs" / f"{SHA}.json").unlink()
+    assert not (box.path / "backups" / "served").exists() and box.run("apply", SHA).returncode == 1
+
+
+def test_check_marks_only_the_release_it_reads_served(box):
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    (box.path / "state" / "openinterests-mainnet-signer.service").write_text("active")     # a defect read
+    assert box.run("check").returncode == 1 and not (box.path / "backups" / "served").exists()
+    (box.path / "state" / "openinterests-mainnet-signer.service").write_text("inactive")
+    assert box.run("check").returncode == 0
+    assert sorted(p.name for p in (box.path / "backups" / "served").iterdir()) == [SHA]
+
+
+def test_replace_without_a_proof_record_is_refused_and_the_served_release_stays(box):
+    _served_a(box)
+    before = _units_state(box)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 1 and "no proof" in done.stderr and f"{SHA[:8]}" in done.stderr, done.stdout + done.stderr
+    assert not [c for c in box.changes() if c.startswith(("systemctl", "useradd"))], box.changes()
+    assert _units_state(box) == before and len(box.mainnet_units()) == 18
+    assert box.run("check").returncode == 0
+
+
+def test_replace_with_trading_open_is_refused_before_anything_stops(box):
+    """Codex framing review r3-2: with trading open, `rollback` then `apply` would stop A, refuse B, then refuse A —
+    refused before anything is read or stopped; the switch and the GO are Vincent's and stay as they are."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    (box.path / "metc" / "trading.env").write_text("OI_TRADING=mainnet\n")
+    (box.path / "metc" / "go.json").write_text('{"go": "kept"}')
+    before = _units_state(box)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 1 and "trading is open" in done.stderr, done.stdout + done.stderr
+    assert box.changes() == [] and _units_state(box) == before
+    assert (box.path / "metc" / "trading.env").read_text() == "OI_TRADING=mainnet\n"
+    assert (box.path / "metc" / "go.json").read_text() == '{"go": "kept"}'
+    assert not (box.path / "srv" / "releases" / SHA2).exists()
+
+
+def test_replace_with_its_record_serves_the_new_release(box):
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"replaced: {SHA[:8]} → {SHA2[:8]}" in done.stdout
+    assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA2)
+    assert len(box.mainnet_units()) == 18 and box.run("check").returncode == 0
+    calls = box.changes()
+    assert calls.index("systemctl disable --now openinterests-mainnet-approval.service") \
+        < calls.index("systemctl enable --now openinterests-mainnet-approval.service")
+
+
+def test_replace_refused_by_a_precondition_of_the_new_release_stops_nothing(box):
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    before = _units_state(box)
+    done = box.run("replace", SHA2, FAKE_DNS4="104.21.3.4")
+    assert done.returncode == 1 and "still served" in done.stderr and "not this machine" in done.stdout
+    assert not [c for c in box.changes() if c.startswith(("systemctl", "useradd"))] and _units_state(box) == before
+
+
+def test_replace_whose_new_release_fails_once_applied_serves_the_old_one_again(box):
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
+    assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
+    assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA)
+    assert len(box.mainnet_units()) == 18 and box.run("check").returncode == 0
+
+
+def test_replace_says_mainnet_is_no_longer_served_when_the_old_release_does_not_come_back(box):
+    """The state the manual path (`rollback` then `apply`) produces today without saying it: said, an error."""
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2, OI_MEMINFO="/dev/null")       # memory, read by `apply` only: both refused
+    assert done.returncode == 3 and "NO LONGER SERVED" in done.stderr, done.stdout + done.stderr
+
+
+def test_replace_needs_a_release_served_and_another_commit(box):
+    _record(box.path / "metc", SHA2)
+    done = box.run("replace", SHA2)
+    assert done.returncode == 1 and "not applied" in done.stderr
+    _served_a(box)
+    _record(box.path / "metc", SHA)
+    assert "already the served release" in box.run("replace", SHA).stderr
+    assert box.run("replace", "main").returncode == 1
