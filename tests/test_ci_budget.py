@@ -161,6 +161,16 @@ PROVED = "${{ inputs.sha || github.sha }}"
 A, B = "a" * 40, "b" * 40
 
 
+def test_every_job_of_the_proof_checks_out_the_whole_history():
+    """The first titled proof of main (run 45907765348 on 443c4b6e, 2026-11-27) went red on 74 tests that read
+    `origin/main` or the cleanup tags (the devbox's « origin/main illisible », the bricks registry): the exact commit was
+    checked out shallow, without main's ref nor the tags — the PR's `tests` job has always taken the whole history."""
+    f, _ = _flow(NIGHTLY)
+    for name in ("fast", "browser", "heavy"):
+        co = next(s for s in f["jobs"][name]["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))
+        assert (co.get("with") or {}).get("fetch-depth") == 0, name
+
+
 def test_the_proof_runs_and_names_one_exact_commit():
     """CADRAGE-r3 §2.1: `workflow_dispatch` takes the exact SHA; the run's title, each job's checkout and each job's first
     check (« HEAD is this SHA, and this SHA belongs to main ») read one expression — never a branch's moving head."""
