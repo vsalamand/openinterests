@@ -130,3 +130,18 @@ def test_each_session_names_the_phase_skills(repos):
     main, _ = repos
     out = sr.report(main)
     assert all(f"`{s}`" in out for s in ("cadrage", "livraison", "qualite"))
+
+
+def test_the_filter_gh_runs_compiles_and_finds_a_ratified_pr():
+    """Codex review of c932b5ba: the filter itself, run by jq on PRs as gh lists them — never a simulated result."""
+    import json
+    import shutil
+    jq = shutil.which("jq")
+    if jq is None:
+        pytest.skip("jq absent: gh carries its own; the CI runner has jq")
+    prs = [{"number": 1531, "comments": [{"body": "**Ratified by Vincent, 2026-11-25:** « je ratifie »"}]},
+           {"number": 1544, "comments": [{"body": "Not ratified by Vincent (2026-11-26)"}]},
+           {"number": 1505, "comments": []}]
+    got = subprocess.run([jq, "-r", sr.JQ], input=json.dumps(prs), capture_output=True, text=True)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout.split() == ["1531"]

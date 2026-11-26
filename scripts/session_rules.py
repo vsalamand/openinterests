@@ -84,12 +84,15 @@ def walked(walks: Path = WALKS) -> str:
 #: A RATIFIED PR NEVER WAITS (remise à plat, Vincent 2026-11-26): #1531, ratified on 2026-11-25, stayed a draft and its
 #: rule was lost; a ratification is recorded on the PR as a comment opening « **Ratified by Vincent »
 RATIFIED = r"^\*\*Ratified by Vincent"
+#: THE FILTER gh RUNS (Codex review of c932b5ba: `\*` written raw into a jq string is an invalid escape, so the filter
+#: never compiled and nothing was ever said): the regex serialised as a JSON string, which jq reads as its own
+JQ = ".[] | select(any(.comments[]; .body | test(" + __import__("json").dumps(RATIFIED) + "))) | .number"
 
 
 def ratified_open(run=subprocess.run) -> str:
     """The open PRs Vincent ratified and nobody merged — said at each session, never left for later."""
     got = run(["gh", "pr", "list", "--state", "open", "--limit", "50", "--json", "number,comments", "--jq",
-               f'.[] | select(any(.comments[]; .body | test("{RATIFIED}"))) | .number'],
+               JQ],
               capture_output=True, text=True, timeout=15)
     if got.returncode != 0:
         return "Ratified PRs still open: not read (gh failed)."
