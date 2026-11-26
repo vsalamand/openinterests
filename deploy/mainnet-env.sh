@@ -162,6 +162,29 @@ landing_lock() {
     || refuse "another landing install or apply holds $SRV/.landing.lock"
 }
 
+#: ONE DEPLOYMENT AT A TIME, EVERY VERB (Codex adversarial review of b1f2abc4: two replacements both read A; the first
+#: served B, the second rolled B back and, its candidate refused, restored A — undoing B in silence). flock(2) on fd 8,
+#: taken before anything is read, held until this script ends however it ends (the kernel releases it). A replacement's
+#: own steps (its rollback and apply, run as children) INHERIT it: fd 8 still that lock file's open description, on
+#: which flock succeeds again; any other process — a second operator — is refused
+DEPLOY_LOCK="$SRV/.deploy.lock"
+deploy_lock() {
+  install -d -m 755 "$SRV"
+  if "$PYTHON3" -c 'import fcntl, os, sys
+try:
+    a, b = os.fstat(8), os.stat(sys.argv[1])
+except OSError:
+    sys.exit(1)
+if (a.st_dev, a.st_ino) != (b.st_dev, b.st_ino):
+    sys.exit(1)
+fcntl.flock(8, fcntl.LOCK_EX | fcntl.LOCK_NB)' "$DEPLOY_LOCK" 2>/dev/null; then
+    return 0
+  fi
+  exec 8>>"$DEPLOY_LOCK"
+  "$PYTHON3" -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null \
+    || refuse "another deployment (prepare, apply, check, replace, landing, rollback) holds $DEPLOY_LOCK — nothing read nor changed"
+}
+
 install_landing() {  # install_landing <folder> <sha>
   local from=$1 dest="$LANDINGS/$2"
   [ -f "$from/index.html" ] && [ -f "$from/beta/index.html" ] || refuse "no landing in $from (index.html, beta/index.html)"
@@ -461,6 +484,7 @@ oct(stat.S_IMODE(s.st_mode))[2:])' "$DATA")
 }
 
 VERB="${1:-}"
+case "$VERB" in prepare|apply|check|replace|landing|rollback) deploy_lock ;; esac
 case "$VERB" in
   prepare)
     release_of "${2:-}"

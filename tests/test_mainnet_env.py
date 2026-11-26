@@ -1077,3 +1077,30 @@ def test_replace_needs_a_release_served_and_another_commit(box):
     _record(box.path / "metc", SHA)
     assert "already the served release" in box.run("replace", SHA).stderr
     assert box.run("replace", "main").returncode == 1
+
+
+@pytest.mark.parametrize("verb", [("replace", SHA2), ("apply", SHA2), ("rollback",), ("check",), ("landing", SHA2),
+                                  ("prepare", SHA2)])
+def test_one_deployment_at_a_time_every_verb_refused_while_another_holds_it(box, verb):
+    """Codex adversarial review of b1f2abc4 (high): two replacements both read A; the first serves B, the second rolls B
+    back and, its candidate refused, restores A — undoing B in silence. One lock for every verb, taken before anything is
+    read, held to the end (the kernel releases it however a holder ends); a replacement's own steps inherit it."""
+    import signal
+    _served_a(box)
+    _record(box.path / "metc", SHA2)
+    before = _units_state(box)
+    lock = box.path / "srv" / ".deploy.lock"
+    holder = subprocess.Popen([sys.executable, "-c", "import fcntl, sys, time; f = open(sys.argv[1], 'a'); "
+                               "fcntl.flock(f, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)", str(lock)],
+                              stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        done = box.run(*verb)
+        assert done.returncode == 1 and "another deployment" in done.stderr, done.stdout + done.stderr
+        assert not [c for c in box.changes() if c.startswith(("systemctl", "useradd"))], box.changes()
+        assert _units_state(box) == before and not (box.path / "srv" / "releases" / SHA2).exists()
+    finally:
+        holder.send_signal(signal.SIGKILL)
+        holder.wait()
+    done = box.run("replace", SHA2)
+    assert done.returncode == 0, done.stdout + done.stderr                  # its own rollback and apply inherit it
