@@ -18,6 +18,10 @@ echo "$*" >> "$LOG"
 case "$*" in
   "pr view 7 --json state -q .state") echo OPEN ;;
   "pr view 7 --json headRefName -q .headRefName") echo "${BRANCH:-feature}" ;;
+  "pr view 7 --json isDraft,labels") n=$(cat "$STATED" 2>/dev/null || echo 0); echo $((n + 1)) > "$STATED"
+             [ -n "$STATE_UNREAD" ] && exit 1
+             if [ -n "$STATE_LATE" ] && [ "$n" -ge 1 ]; then echo "$STATE_LATE"
+             else echo "$STATE"; fi ;;
   "pr view 7 --json files") echo '{"files": [{"path": "scripts/merge_when_green.sh"}, {"path": "docs/PILOTAGE.md"}]}' ;;
   pr\ list*) n=$(cat "$LISTED" 2>/dev/null || echo 0); echo $((n + 1)) > "$LISTED"
              [ -n "$UNLISTED" ] && exit 1
@@ -58,7 +62,7 @@ def _night(red=False) -> dict:
 
 
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
-         unlisted=False, night_red=False):
+         unlisted=False, night_red=False, state=None, state_late=None, state_unread=False):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -72,7 +76,8 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
                CREATED="2026-11-19T14:00:00Z", MERGED="2026-11-19T14:10:00Z", BRANCH=branch,
                LISTED=str(tmp_path / "listed"), UNLISTED="1" if unlisted else "", SAID_BODY=SAID_BODY,
                OPEN=_open(tmp_path / "open.json", open_), OPEN_LATE=_open(tmp_path / "late.json", late),
-               **_night(night_red))
+               STATED=str(tmp_path / "stated"), STATE=state or _state(), STATE_LATE=state_late or "",
+               STATE_UNREAD="1" if state_unread else "", **_night(night_red))
     done = subprocess.run(["bash", str(SCRIPT), "7", "3", *args], env=env, capture_output=True, text=True, timeout=60)
     return done, log.read_text().splitlines() if log.exists() else []
 
@@ -140,7 +145,7 @@ def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:
         (lock / "holder").write_text(f"{holder_pid} 99\n")
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log), REFUSE="",
                OI_MERGE_LOCK=str(lock), OI_MERGE_LOCK_WAIT="3", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"), RUNS=runs, CREATED=created, MERGED=merged,
-               SAID_BODY=SAID_BODY, **_night())
+               SAID_BODY=SAID_BODY, STATE=_state(), STATED=str(tmp_path / "stated"), **_night())
     done = subprocess.run(["bash", str(SCRIPT), "7", "3"], env=env, capture_output=True, text=True, timeout=60)
     return done, log.read_text().splitlines() if log.exists() else [], lock
 
@@ -271,3 +276,32 @@ def test_main_red_stops_the_merge_line_unless_the_pr_repairs_it(tmp_path):
     done, calls = _run(fixed, night_red=True, args=("--repairs-night", "the red browser test fixed here"))
     assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
     assert "repairs the night — reason: the red browser test fixed here" in done.stdout
+
+
+def _state(draft=False, labels=()):
+    return json.dumps({"isDraft": draft, "labels": [{"name": n} for n in labels]})
+
+
+@pytest.mark.parametrize("case", ["draft", "stop", "checkpoint", "stop set while its CI ran", "state unread"])
+def test_a_stopped_checkpoint_or_draft_pr_is_never_merged_whatever_its_ci(tmp_path, case):
+    """CADRAGE-r3 §2.5 (Codex framing review r3, constat 2): asking for the CI and allowing the merge are two things —
+    the script reads the PR's state itself, at the start and just before `gh pr merge`, and refuses a draft, `stop` or
+    `checkpoint` (docs/LIVRAISON.md, « Merger ») whatever its CI says; never a red check doing it for it."""
+    kw = {"draft": dict(state=_state(draft=True)), "stop": dict(state=_state(labels=("stop",))),
+          "checkpoint": dict(state=_state(labels=("checkpoint", "ux"))),
+          "stop set while its CI ran": dict(state_late=_state(labels=("stop",))),
+          "state unread": dict(state_unread=True)}[case]
+    done, calls = _run(tmp_path, **kw)
+    assert done.returncode == 1 and "not merged" in done.stdout, done.stdout
+    assert "pr merge 7 --merge" not in calls
+    if case == "stop set while its CI ran":
+        assert "pr checks 7" in calls and "PR #7: stop — not merged" in done.stdout
+    elif case != "state unread":
+        assert not any(c.startswith(("pr checks", "pr update-branch")) for c in calls)    # refused at once
+
+
+def test_stop_removed_the_green_ci_of_this_head_still_counts(tmp_path):
+    """`stop` removed after a green CI: merged on that CI, never a suite replayed for it."""
+    done, calls = _run(tmp_path, state=_state(labels=("ux",)))
+    assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
+    assert not [c for c in calls if c.startswith(("run rerun", "workflow run"))]

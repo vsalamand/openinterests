@@ -55,8 +55,11 @@ changement pour lui : s'arrêter et mesurer. La note juge la solution pour l'uti
 ## Merger
 
 Une PR se merge seule, par `scripts/merge_when_green.sh <n>` (chemin absolu), quand : la CI est verte sur sa tête
-finale ; elle n'est ni brouillon, ni sous `stop` ou `checkpoint` ; son merge n'exécute aucune action externe ; elle ne
-touche aucune exclusion ci-dessous. Plusieurs PR prêtes ensemble : une PR d'intégration, une CI, un merge (le script
+finale ; elle n'est ni brouillon, ni sous `stop` ou `checkpoint` (le script le lit lui-même, au départ et juste avant
+de fusionner, quelle que soit la CI) ; sa description dit ce qui a été vérifié (`scripts/pr_says.py`, jugé par le
+script sur la tête fusionnée) ; `main` a une preuve complète verte de moins de 36 heures (sinon : la PR qui la répare,
+`--repairs-night "<raison>"`, ou une preuve de remplacement, `gh workflow run browser-nightly.yml --ref main`) ; son
+merge n'exécute aucune action externe ; elle ne touche aucune exclusion ci-dessous. Plusieurs PR prêtes ensemble : une PR d'intégration, une CI, un merge (le script
 refuse une PR seule tant qu'une autre est prête). Sinon : livrer, donner la tête exacte, attendre la ratification de
 Vincent (« Je ratifie #<n> à <tête> »), **puis fusionner le jour même** — une PR ratifiée encore ouverte est dite à
 chaque démarrage de session.
@@ -127,8 +130,9 @@ point) ; le hook de publication (`scripts/presentation_check.py`) refuse une pag
 | chaque message de Vincent | `scripts/phase_hint.py` (hook de message) | une phase menée sans son skill |
 | chaque merge | `scripts/merge_when_green.sh` → `scripts/pr_says.py` (sans job facturé) | une PR sans **Result.**, **Risk.**, **Proof.** ; **Review.** pour du code ; **Journeys.** pour ce qu'un utilisateur voit ; **Marketing review.** pour une page publique |
 | chaque PR, selon son état | `tests.yml` | une suite payée par un brouillon ou une PR sous `stop` ; un check rouge sauté |
-| chaque PR, chaque nuit, chaque mois | `scripts/ci_select.py`, `tests/test_ci_budget.py`, `scripts/actions_minutes.py budget` | **une PR paie les tests que son changement concerne** (plus le noyau du capital), s'arrête au premier échec, ses parcours seulement après des tests verts et s'ils touchent une page ; **la suite complète et tous les parcours chaque nuit sur `main`** ; un retour de la CI à l'ancienne forme fait échouer la CI ; le budget du mois (3 000 minutes, réparties jour par jour) dit au démarrage et à chaque fusion, « COST DRIFT » au-delà de 20 minutes pour une PR |
-| chaque merge | `scripts/merge_when_green.sh` | un merge hors CI verte, une PR seule quand un lot est prêt, une branche en retard |
+| chaque PR, chaque nuit, chaque mois | `scripts/ci_select.py`, `tests/test_ci_budget.py`, `scripts/actions_minutes.py budget` | **une PR paie les tests que son changement concerne** (une règle sur un graphe de dépendances, plus le noyau du capital ; un chemin que rien ne place paie tout), s'arrête au premier échec, ses parcours seulement après des tests verts ; **la preuve complète chaque nuit sur `main`** (`browser-nightly.yml`) ; un retour de la CI à l'ancienne forme fait échouer la CI ; le compteur observe et explique (3 000 minutes réparties jour par jour, « INDETERMINATE » sur une lecture incomplète, « COST DRIFT » au-delà de 20 minutes pour une PR) ; le budget GitHub alerte à 75 et 90 %, sans arrêt (Vincent, 2026-11-26) |
+| chaque merge | `scripts/merge_when_green.sh` | un merge hors CI verte ; une PR brouillon, sous `stop` ou `checkpoint` ; `main` sans preuve verte fraîche ; une PR seule quand un lot est prêt, une branche en retard |
+| chaque installation Mainnet | `deploy/mainnet-env.sh` (`proof_holds`), `scripts/full_suite_green.py` | un commit installé sans la fiche de sa preuve complète ; une mise à jour qui arrête la version servie avant d'avoir tout lu |
 | chaque commande de test sur le Mac | `scripts/local_tests_guard.py` | une suite entière ou plusieurs processus ici (la suite entière et les parcours tournent en CI) |
 | chaque déploiement Testnet | `scripts/deploy_testnet.sh` → `scripts/journey_check.py` | un produit servi non parcouru à 400 et 1 280 px |
 | chaque page publiée | `scripts/presentation_check.py` | une demande de décision sans « Ce que j'ai vérifié » |

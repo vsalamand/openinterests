@@ -87,6 +87,23 @@ fresh_or_refused() {
   echo "  gh workflow run browser-nightly.yml --ref main"
   exit 1
 }
+# A PR HELD IS NEVER MERGED, WHATEVER ITS CI (CI budget, CADRAGE-r3 §2.5; docs/LIVRAISON.md, « Merger »): a draft, or one
+# carrying `stop` (waiting for Vincent) or `checkpoint` — read here, at the start and again just before the merge, never
+# left to a red check. `stop` set during or after a green CI: refused, no suite replayed; `stop` removed: the green CI
+# of that head still counts. A state that cannot be read refuses (an absence is proven, never inferred from a failure).
+held_or_refused() {
+  local state held
+  if ! state=$(gh pr view "$PR" --json isDraft,labels 2>/dev/null) \
+     || ! held=$(python3 -c 'import json, sys
+s = json.loads(sys.argv[1])
+print(" ".join((["draft"] if s["isDraft"] else []) + sorted({l["name"] for l in s["labels"]} & {"stop", "checkpoint"})))' "$state" 2>/dev/null); then
+    echo "PR #$PR: its state (draft, stop, checkpoint) could not be read — not merged"; exit 1
+  fi
+  [ -z "$held" ] && return 0
+  echo "PR #$PR: ${held// /, } — not merged (docs/LIVRAISON.md, « Merger »: a draft, \`stop\` or \`checkpoint\` is held)"
+  exit 1
+}
+held_or_refused
 [ -n "$ALONE" ] && echo "PR #$PR: merged ALONE on purpose — reason: $ALONE"
 alone_or_refused
 [ -n "$REPAIRS" ] && echo "PR #$PR: merged while main's proof is not fresh — it repairs the night — reason: $REPAIRS"
@@ -198,6 +215,7 @@ for round in $(seq 1 "$ROUNDS"); do
   rm -f "$body" "$files"
   alone_or_refused                                    # another may have turned ready while this one waited
   fresh_or_refused                                    # main's proof may have turned red while this one waited
+  held_or_refused                                     # `stop` or a draft may have come while this one waited
   if gh pr merge "$PR" --merge >/dev/null 2>&1; then echo "PR #$PR: merged at ${head:0:8}"; said; exit 0; fi
   echo "round $round: merge refused ($(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)) — again"
 done
