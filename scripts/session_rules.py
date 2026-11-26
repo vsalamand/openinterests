@@ -86,7 +86,10 @@ def walked(walks: Path = WALKS) -> str:
 RATIFIED = r"^\*\*Ratified by Vincent"
 #: THE FILTER gh RUNS (Codex review of c932b5ba: `\*` written raw into a jq string is an invalid escape, so the filter
 #: never compiled and nothing was ever said): the regex serialised as a JSON string, which jq reads as its own
-JQ = ".[] | select(any(.comments[]; .body | test(" + __import__("json").dumps(RATIFIED) + "))) | .number"
+#: ONLY THE OWNER'S COMMENTS (security review of 31b1fb75: anyone who can comment could otherwise make a session say
+#: « merge today »); the agent writes under that account too, so this is a reminder, never a ratification: his words do
+JQ = (".[] | select(any(.comments[]; .author.login == \"vsalamand\" and (.body | test("
+      + __import__("json").dumps(RATIFIED) + ")))) | .number")
 
 
 def ratified_open(run=subprocess.run) -> str:
@@ -97,7 +100,8 @@ def ratified_open(run=subprocess.run) -> str:
     if got.returncode != 0:
         return "Ratified PRs still open: not read (gh failed)."
     nums = [f"#{n}" for n in got.stdout.split()]
-    return (f"RATIFIED BY VINCENT AND STILL OPEN: {', '.join(nums)} — merge them today (skill `livraison`, §4)."
+    return (f"RATIFIED BY VINCENT AND STILL OPEN (per its comment): {', '.join(nums)} — his words in a session decide; "
+            f"once read, merge today (skill `livraison`, §4)."
             if nums else "No ratified PR is waiting.")
 
 

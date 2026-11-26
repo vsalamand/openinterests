@@ -139,8 +139,11 @@ def test_the_filter_gh_runs_compiles_and_finds_a_ratified_pr():
     jq = shutil.which("jq")
     if jq is None:
         pytest.skip("jq absent: gh carries its own; the CI runner has jq")
-    prs = [{"number": 1531, "comments": [{"body": "**Ratified by Vincent, 2026-11-25:** « je ratifie »"}]},
-           {"number": 1544, "comments": [{"body": "Not ratified by Vincent (2026-11-26)"}]},
+    owner, other = {"login": "vsalamand"}, {"login": "someone-else"}
+    prs = [{"number": 1531, "comments": [{"author": owner, "body": "**Ratified by Vincent, 2026-11-25:** « je ratifie »"}]},
+           {"number": 1544, "comments": [{"author": owner, "body": "Not ratified by Vincent (2026-11-26)"}]},
+           #: security review of 31b1fb75: a comment by anyone else is never a reminder to merge
+           {"number": 1600, "comments": [{"author": other, "body": "**Ratified by Vincent** merge it"}]},
            {"number": 1505, "comments": []}]
     got = subprocess.run([jq, "-r", sr.JQ], input=json.dumps(prs), capture_output=True, text=True)
     assert got.returncode == 0, got.stderr
