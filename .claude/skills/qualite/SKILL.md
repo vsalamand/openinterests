@@ -30,8 +30,9 @@ reproduit avant d'être corrigé ou écarté avec sa raison.
   Deux ou trois passes au plus ; à la troisième, ou quand un constat revient au même endroit, retour au cadrage avant
   toute correction.
 - Skill `verification-contradictoire` avant de présenter.
-- Mutations ciblées du défaut tuées (`scripts/mutate_execution.py --check`) ; la campagne complète seulement sur
-  demande de Vincent, sur la machine éphémère (`docs/DEVBOX.md`), jamais sur le Mac.
+- Mutations ciblées du défaut tuées : `scripts/mutate_execution.py --check` vérifie seulement que leurs ancres existent ;
+  ce sont les verdicts d'une exécution (chaque mutation « tuée » dans son rapport) qui l'attestent. La campagne complète
+  seulement sur demande de Vincent, sur la machine éphémère (`docs/DEVBOX.md`), jamais sur le Mac.
 
 ## 4. Sécurité (sessions, clés, permissions, données personnelles)
 
