@@ -108,7 +108,8 @@ said() {
   if [ -n "$billed" ] && [ "$billed" -gt 20 ]; then
     echo "COST DRIFT: PR #$PR billed $billed Actions minutes (a targeted PR: a few) — say its cause in the next report"
   fi
-  python3 "$(dirname "$0")/actions_minutes.py" budget --apply 2>/dev/null | sed -E 's/.*(Budget:.*)/\1/' || true
+  #: THE MONTH SAID, NEVER APPLIED (CADRAGE-r3 §2.3): the counter observes; GitHub's budget alerts
+  python3 "$(dirname "$0")/actions_minutes.py" budget 2>/dev/null | sed -E 's/.*(Budget:.*)/\1/' || true
   if [ -n "$mins" ] && [ $((added + removed)) -lt 300 ] && { [ "$mins" -gt 45 ] || [ "${runs:-0}" -gt 2 ]; }; then
     echo "DRIFT: PR #$PR took $mins min and $runs tests runs for +$added/-$removed — say its cause in the next report"
   fi

@@ -51,16 +51,14 @@ def test_a_pr_pays_only_the_tests_its_change_concerns_and_stops_at_its_first_fai
     assert "python -m pytest tests -q" not in run                      # never the whole tree unconditionally
 
 
-def test_the_journeys_job_is_decided_by_the_tests_job_skipped_when_none_and_deferred_in_economy():
+def test_the_journeys_job_is_decided_by_the_tests_job_and_skipped_when_none():
     f, _ = _flow(TESTS)
     tests, job = f["jobs"]["tests"], f["jobs"]["journeys"]
-    assert set(tests["outputs"]) == {"journeys", "browser", "guarded"}
+    assert set(tests["outputs"]) == {"journeys", "browser"}
     lane = _run(tests, "Decide the lane from the paths the change touches")
-    assert 'scripts/ci_select.py --base "$BASE" --outputs' in lane and "guarded=yes" in lane
+    assert 'scripts/ci_select.py --base "$BASE" --outputs' in lane
     assert job["needs"] == "tests"
-    cond = job["if"]
-    assert "needs.tests.outputs.journeys != 'NONE'" in cond and "vars.CI_ECONOMY != 'on'" in cond
-    assert "needs.tests.outputs.guarded == 'yes'" in cond and "github.event_name != 'pull_request'" in cond
+    assert job["if"] == "needs.tests.outputs.journeys != 'NONE' || needs.tests.outputs.browser != 'NONE'"
     run = _run(job, "Run the journeys in a browser")
     assert "needs.tests.outputs.journeys" in run and "python -m pytest $TARGET" in run and '"$RC" -ne 5' in run
 
@@ -397,25 +395,18 @@ def test_the_month_s_budget_is_said_day_by_day_and_over_is_flagged():
     assert s["over"] is True and "OVER BUDGET" in m.line(s)
 
 
-@pytest.mark.parametrize("spent,complete,want", [(100000, True, "on"), (10, True, "off"), (100000, False, None)])
-def test_the_budget_applied_sets_the_economy_variable_never_on_an_incomplete_read(monkeypatch, capsys, spent, complete, want):
-    m = _module("actions_minutes")
-    today = dt.datetime.now(dt.timezone.utc).date()
-    monkeypatch.setattr(m, "collect", lambda budget_s: ({"1": {"created_at": f"{today}T01:00:00Z",
-                                                               "jobs": [{"min": spent}]}}, complete))
-    calls = []
-    monkeypatch.setattr(m.subprocess, "run", lambda cmd, **k: calls.append(cmd) or types.SimpleNamespace(returncode=0, stderr=""))
-    m.main(["budget", "--apply"])
-    if want is None:
-        assert calls == [] and "CI_ECONOMY unchanged" in capsys.readouterr().out
-    else:
-        assert calls and calls[0][:4] == ["gh", "variable", "set", "CI_ECONOMY"] and calls[0][-1] == want
-
-
-def test_each_merge_applies_the_budget_flags_a_costly_pr_and_takes_a_skipped_journeys_job_as_passed():
-    text = (ROOT / "scripts" / "merge_when_green.sh").read_text()
-    assert "COST DRIFT" in text and 'actions_minutes.py" budget --apply' in text
-    assert "^journeys\\s+pass" not in text and "^journeys\\s+(pass|skipping)" in text
+def test_no_budget_switch_lives_in_the_ci():
+    """CADRAGE-r3 §2.3: no home-made brake — a variable or mode that removes checks according to a counter (applied after
+    the merge, on a counter that can miss spending, keeping a stale policy when its reading failed). The form of the CI
+    reduces the cost; GitHub's budget alerts (Vincent, 2026-11-26: alerts only, never a stop); the counter observes."""
+    for f in [*(ROOT / ".github" / "workflows").glob("*.yml"), *(ROOT / "scripts").glob("*.py"),
+              *(ROOT / "scripts").glob("*.sh")]:
+        assert "CI_" + "ECONOMY" not in f.read_text(), f
+    assert "guarded" not in TESTS.read_text()
+    assert "--apply" not in (ROOT / "scripts" / "actions_minutes.py").read_text()
+    merge = (ROOT / "scripts" / "merge_when_green.sh").read_text()
+    assert "budget --apply" not in merge and "COST DRIFT" in merge
+    assert "^journeys\\s+pass" not in merge and "^journeys\\s+(pass|skipping)" in merge
 
 
 def test_the_delivery_skill_names_the_proof_never_tests_yml():

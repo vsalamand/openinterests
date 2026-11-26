@@ -47,7 +47,6 @@ jobs:
     outputs:
       journeys: ${{ steps.lane.outputs.journeys }}
       browser: ${{ steps.lane.outputs.browser }}
-      guarded: ${{ steps.lane.outputs.guarded }}
     steps:
       - name: A head that will merge — no suite on a draft or a stop PR
         if: github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stop'))
@@ -111,7 +110,6 @@ jobs:
           fi
           cat /tmp/selected >> "$GITHUB_OUTPUT"
           SELECT_FILES=$(sed -n 's/^files=//p' /tmp/selected)
-          if grep -qE '^src/openinterests/(orders|account|execution)/' /tmp/changed; then echo "guarded=yes" >> "$GITHUB_OUTPUT"; else echo "guarded=no" >> "$GITHUB_OUTPUT"; fi
           echo "files=$(echo "$SELECT_FILES" | wc -w | tr -d ' ') ($SELECT_FILES)" | cut -c1-400
       - name: Documents only — nothing to pay
         if: steps.lane.outputs.lane == 'docs'
@@ -187,11 +185,10 @@ jobs:
   # (aucun Chromium) est un échec : un parcours non joué n'est pas une preuve.
   journeys:
     # AFTER THE TESTS, AND ONLY IF THEY ARE GREEN (budget, 2026-11-26: a red run no longer pays its journeys too); NOT
-    # AT ALL when no journey is concerned (a skipped job bills nothing); and, the month over its share (repository
-    # variable CI_ECONOMY, set by `scripts/actions_minutes.py budget --apply`), on a PR only when orders, accounts or
-    # execution change — the others wait for the night (browser-nightly.yml plays every journey)
+    # AT ALL when no journey and no changed browser test is concerned (a skipped job bills nothing). No budget switch
+    # removes them (CADRAGE-r3 §2.3: the form of the CI reduces the cost; GitHub's budget alerts; the counter observes)
     needs: tests
-    if: (needs.tests.outputs.journeys != 'NONE' || needs.tests.outputs.browser != 'NONE') && (vars.CI_ECONOMY != 'on' || needs.tests.outputs.guarded == 'yes' || github.event_name != 'pull_request')
+    if: needs.tests.outputs.journeys != 'NONE' || needs.tests.outputs.browser != 'NONE'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
