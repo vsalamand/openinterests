@@ -40,3 +40,24 @@ def test_a_key_made_here_reads_back_what_is_sealed_to_it(tmp_path):
     sealed.write_bytes(bytes(pub.encrypt(pgpy.PGPMessage.new(b"state bytes", file=True))))
     out = K.decrypt(sealed, tmp_path / "k", "a long passphrase here")
     assert out.name == "state-2026-11-26.tar.gz" and out.read_bytes() == b"state bytes"
+
+
+@pytest.mark.parametrize("name", ["mainnet-backup-private.asc.gpg", "link"])
+def test_a_decryption_never_writes_over_the_key_or_through_a_link(tmp_path, name):
+    """Codex adversarial review of cd460f5f (guarantee G5): a backup named after the key, or an output that is a link,
+    is refused — the private key that reads every backup is never written over."""
+    pgpy = pytest.importorskip("pgpy")
+    folder = tmp_path / "k"
+    private, public = K.new(folder, "a long passphrase here")
+    before = private.read_bytes()
+    pub, _ = pgpy.PGPKey.from_file(str(public))
+    blob = bytes(pub.encrypt(pgpy.PGPMessage.new(b"state bytes", file=True)))
+    if name == "link":
+        sealed = tmp_path / "state-2026-11-26.tar.gz.gpg"
+        (tmp_path / "state-2026-11-26.tar.gz").symlink_to(private)
+    else:
+        sealed = folder / name
+    sealed.write_bytes(blob)
+    with pytest.raises(SystemExit):
+        K.decrypt(sealed, folder, "a long passphrase here")
+    assert private.read_bytes() == before

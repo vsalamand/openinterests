@@ -57,8 +57,15 @@ def decrypt(sealed: Path, folder: Path, passphrase: str) -> Path:
     with key.unlock(passphrase):
         data = key.decrypt(msg).message
     out = sealed.with_suffix("") if sealed.suffix == ".gpg" else sealed.with_name(sealed.name + ".tar.gz")
+    #: NEVER OVER AN EXISTING FILE OR A LINK (Codex adversarial review of cd460f5f, guarantee G5): a backup named
+    #: `mainnet-backup-private.asc.gpg` would otherwise write over the very key that reads every backup
+    try:
+        fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    except FileExistsError:
+        raise SystemExit(f"refused: {out} exists — never written over") from None
     #: a binary literal comes back as bytes (gpg's, rehearsed); PGPy hands a text-flagged literal back as str
-    out.write_bytes(data.encode() if isinstance(data, str) else bytes(data))
+    with os.fdopen(fd, "wb") as f:
+        f.write(data.encode() if isinstance(data, str) else bytes(data))
     return out
 
 
