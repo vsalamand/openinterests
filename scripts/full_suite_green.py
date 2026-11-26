@@ -119,33 +119,43 @@ def ahead_of(sha: str) -> int:
     return int(got.stdout.strip())
 
 
+#: THE FINISHED PROOFS READ FOR THE QUEUE: the most recent ones, by their start
+QUEUE_RUNS = 20
+
+
 def main_fresh(*, runs=None, jobs_of=None, now=None, ahead=None) -> tuple:
-    """MAIN WITHOUT A FRESH GREEN PROOF STOPS THE MERGE LINE (CADRAGE-r3 §2.6): `(True, why)` when the newest FINISHED
-    proof of a commit of main (scheduled or run by hand) is green and started within FRESH_HOURS; else `(False, why)` —
-    its red jobs or its age, and the commits of main since the last green proof. Raises RuntimeError when GitHub is not
-    read: never taken for an absence nor for green."""
+    """MAIN WITHOUT A FRESH GREEN PROOF STOPS THE MERGE LINE (CADRAGE-r3 §2.6): `(True, why)` when the proof of the NEWEST
+    COMMIT OF MAIN PROVED — by ancestry, never by start time (Codex adversarial review of b1f2abc4: an older commit
+    re-proven green after a newer one's red proof reopened the queue) — is green and started within FRESH_HOURS, a commit
+    proved twice read by its latest run; else `(False, why)` — its red jobs or its age, and the commits of main since the
+    last green proof. Raises RuntimeError when GitHub is not read, the commits since a proof included: never taken for
+    an absence nor for green."""
     runs, jobs_of, ahead = runs or runs_listed, jobs_of or jobs, ahead or ahead_of
     now = now or dt.datetime.now(dt.timezone.utc)
     done = sorted((r for r in runs() if r.get("headBranch") == "main" and r.get("status") == "completed"
-                   and FULL_SHA.match(title_sha(r))), key=_when, reverse=True)
+                   and FULL_SHA.match(title_sha(r))), key=_when, reverse=True)[:QUEUE_RUNS]
     if not done:
         return False, ("no finished proof of main — `gh workflow run browser-nightly.yml --ref main` (a scheduled run "
                        "can be delayed or dropped by GitHub)")
-    last = done[0]
-    green = next((r for r in done if r.get("conclusion") == "success"), None)
-    try:
-        since = (f"; {ahead(title_sha(green))} commit(s) of main since the last green proof ({title_sha(green)[:8]})"
-                 if green else "; no green proof of main among the last ones read")
-    except (RuntimeError, ValueError) as exc:
-        since = f"; the commits since the last green proof not read ({exc})"
+    since = {}
+    for r in done:
+        sha = title_sha(r)
+        if sha not in since:
+            since[sha] = int(ahead(sha))
+    #: the newest commit first (fewest commits of main since it), then the latest run of it
+    order = sorted(done, key=lambda r: (since[title_sha(r)], -_when(r).timestamp()))
+    last = order[0]
+    green = next((r for r in order if r.get("conclusion") == "success"), None)
+    tail = (f"; {since[title_sha(green)]} commit(s) of main since the last green proof ({title_sha(green)[:8]})"
+            if green else "; no green proof of main among the last ones read")
     if last.get("conclusion") != "success":
         js = jobs_of(last["databaseId"])
         red = ", ".join(f"{n}={c}" for n, c in sorted(js.items()) if c != "success") or str(last.get("conclusion"))
-        return False, f"the last proof of main (run {last['databaseId']}, {title_sha(last)[:8]}) is red: {red}{since}"
+        return False, f"the last proof of main (run {last['databaseId']}, {title_sha(last)[:8]}) is red: {red}{tail}"
     age = (now - _when(last)).total_seconds() / 3600
     if age > FRESH_HOURS:
         return False, (f"the last green proof of main (run {last['databaseId']}, {title_sha(last)[:8]}) is {age:.0f} h old, "
-                       f"over {FRESH_HOURS} h{since}")
+                       f"over {FRESH_HOURS} h{tail}")
     return True, f"main proven by run {last['databaseId']} ({title_sha(last)[:8]}), {age:.0f} h ago"
 
 

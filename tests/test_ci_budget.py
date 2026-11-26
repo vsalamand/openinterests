@@ -438,6 +438,10 @@ def _proof_run(rid, hours_ago, conclusion="success", event="schedule", sha=A):
     ("unreadable", None, None),
     ("replaced by a proof run by hand", [_proof_run(3, 2, event="workflow_dispatch", sha=B), _proof_run(2, 30, "failure")],
      None),
+    #: Codex adversarial review of b1f2abc4 (high): an older commit re-proven green after a newer one's red proof
+    ("an older commit re-proven green", [_proof_run(4, 1, event="workflow_dispatch", sha=A),
+                                         _proof_run(3, 6, "failure", sha=B)], "red"),
+    ("the commits since unreadable", [_proof_run(1, 1)], None),
 ])
 def test_main_without_a_fresh_green_proof_stops_the_merge_line(case, runs, want):
     """CADRAGE-r3 §2.6: before any merge, a finished proof of a commit of main, green, started within 36 hours — the
@@ -450,8 +454,13 @@ def test_main_without_a_fresh_green_proof_stops_the_merge_line(case, runs, want)
             raise RuntimeError("HTTP 502")
         return runs
     jobs = lambda i: {"fast": "success", "browser": "failure", "heavy": "cancelled"}  # noqa: E731
-    since = lambda sha: 4  # noqa: E731
-    if case == "unreadable":
+
+    def since(sha):
+        """The commits of main since `sha`: B is main's head, A four commits behind it."""
+        if case == "the commits since unreadable":
+            raise RuntimeError("HTTP 502")
+        return {A: 4, B: 0}[sha]
+    if case in ("unreadable", "the commits since unreadable"):
         with pytest.raises(RuntimeError):
             m.main_fresh(runs=listed, jobs_of=jobs, now=NOW, ahead=since)
         return
@@ -463,6 +472,8 @@ def test_main_without_a_fresh_green_proof_stops_the_merge_line(case, runs, want)
     if case == "red":
         assert "browser=failure" in why and "heavy=cancelled" in why
         assert "4 commit(s) of main since the last green proof" in why
+    if case == "an older commit re-proven green":
+        assert f"{B[:8]}) is red" in why, why
 
 
 def test_the_merge_script_asks_main_s_fresh_proof_and_its_way_out():
