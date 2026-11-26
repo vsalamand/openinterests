@@ -57,7 +57,7 @@ changement pour lui : s'arrêter et mesurer. La note juge la solution pour l'uti
 Une PR se merge seule, par `scripts/merge_when_green.sh <n>` (chemin absolu), quand : la CI est verte sur sa tête
 finale ; elle n'est ni brouillon, ni sous `stop` ou `checkpoint` (le script le lit lui-même, au départ et juste avant
 de fusionner, quelle que soit la CI) ; sa description dit ce qui a été vérifié (`scripts/pr_says.py`, jugé par le
-script sur la tête fusionnée) ; `main` a une preuve complète verte de moins de 36 heures (sinon : la PR qui la répare,
+script sur la tête fusionnée) ; la dernière preuve complète de la tête de `main` (planifiée, ou lancée sans SHA ; la preuve d'un commit plus ancien, pour Mainnet, ne compte pas) est verte et a moins de 36 heures (sinon : la PR qui la répare,
 `--repairs-night "<raison>"`, ou une preuve de remplacement, `gh workflow run browser-nightly.yml --ref main`) ; son
 merge n'exécute aucune action externe ; elle ne touche aucune exclusion ci-dessous. Plusieurs PR prêtes ensemble : une PR d'intégration, une CI, un merge (le script
 refuse une PR seule tant qu'une autre est prête). Sinon : livrer, donner la tête exacte, attendre la ratification de

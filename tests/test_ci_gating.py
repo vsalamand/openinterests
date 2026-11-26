@@ -57,13 +57,13 @@ case "$*" in
                        h=$(cat "$HEAD"); if [ -f "$RUNS/$h" ]; then cat "$RUNS/$h"; else echo '[]'; fi ;;
   "pr ready 7 --undo") echo true > "$DRAFT" ;;
   "pr ready 7") echo false > "$DRAFT"; h=$(cat "$HEAD")
-                echo '[{"databaseId": 1, "status": "queued", "event": "pull_request"}]' > "$RUNS/$h" ;;
+                [ -n "$DELAYED" ] || echo '[{"databaseId": 1, "status": "queued", "event": "pull_request"}]' > "$RUNS/$h" ;;
   *) exit 0 ;;
 esac
 """
 
 
-def _ask(tmp_path, head="a" * 40, draft="false", unread=False):
+def _ask(tmp_path, head="a" * 40, draft="false", unread=False, delayed=False):
     bin_ = tmp_path / "bin"
     bin_.mkdir(exist_ok=True)
     (bin_ / "gh").write_text(STUB)
@@ -74,7 +74,8 @@ def _ask(tmp_path, head="a" * 40, draft="false", unread=False):
         (tmp_path / "draft").write_text(draft + "\n")
     log = tmp_path / "log"
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", LOG=str(log), HEAD=str(tmp_path / "head"),
-               DRAFT=str(tmp_path / "draft"), RUNS=str(tmp_path / "runs"), UNREAD="1" if unread else "")
+               DRAFT=str(tmp_path / "draft"), RUNS=str(tmp_path / "runs"), UNREAD="1" if unread else "",
+               DELAYED="1" if delayed else "", OI_CI_ASKED=str(tmp_path / "asked"))
     done = subprocess.run(["bash", str(ASK), "7"], env=env, capture_output=True, text=True, timeout=30)
     calls = log.read_text().splitlines() if log.exists() else []
     log.unlink(missing_ok=True)
@@ -110,3 +111,15 @@ def test_the_merge_script_asks_on_the_final_head():
     merge = (ROOT / "scripts" / "merge_when_green.sh").read_text()
     assert 'ci_ask.sh" "$PR"' in merge
     assert merge.index('ci_ask.sh" "$PR"') < merge.index('until [ "$(newest | cut -d\' \' -f1)" = completed ]')
+
+
+def test_a_request_is_reserved_until_its_run_is_seen(tmp_path):
+    """Codex adversarial review of 255a8a47 (medium): between reading « no run » and the run becoming visible, a second
+    request (another caller, or the same one again) asked twice. A reservation per SHA, created atomically before the
+    request, holds while its run is not yet seen."""
+    a = "a" * 40
+    done, calls = _ask(tmp_path, head=a, delayed=True)
+    assert done.returncode == 0 and calls[-1] == "pr ready 7"
+    done, calls = _ask(tmp_path, head=a, delayed=True)
+    assert done.returncode == 0 and not [c for c in calls if c.startswith("pr ready")], calls
+    assert "already asked" in done.stdout

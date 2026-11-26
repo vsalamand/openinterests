@@ -196,6 +196,16 @@ def test_a_commit_is_proven_only_by_a_finished_nightly_run_on_it_with_every_job_
     assert not ok and "no browser-nightly run" in why
 
 
+def test_a_run_red_overall_or_with_any_job_not_green_never_proves():
+    """Codex code review of 255a8a47 (P2): a job of main's workflow absent from the checkout reading it was ignored —
+    the run's own conclusion and every job it returned must be green, beside the jobs the workflow names."""
+    m = _module("full_suite_green")
+    ok, why = m.proven(A, runs=lambda: [_run_of(A, conclusion="failure")], jobs_of=lambda i: _green_jobs())
+    assert not ok and "conclusion failure" in why
+    ok, why = m.proven(A, runs=lambda: [_run_of(A)], jobs_of=lambda i: dict(_green_jobs(), later="failure"))
+    assert not ok and "later=failure" in why
+
+
 def test_a_run_titled_for_another_commit_never_proves_this_one():
     """The scheduled run's head is main's head; a run dispatched for B is titled B: neither proves A unless titled A —
     and never a run on another branch, whose workflow is not the proof's definition."""
@@ -424,10 +434,11 @@ def test_the_description_is_judged_at_merge_without_a_billed_job():
 NOW = dt.datetime(2026, 11, 27, 9, 0, tzinfo=dt.timezone.utc)
 
 
-def _proof_run(rid, hours_ago, conclusion="success", event="schedule", sha=A):
+def _proof_run(rid, hours_ago, conclusion="success", event="schedule", sha=A, head=None):
+    """A finished proof: of `sha`, dispatched while main's head was `head` (itself, for a proof of main's head)."""
     at = (NOW - dt.timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {"databaseId": rid, "status": "completed", "conclusion": conclusion, "displayTitle": f"browser-nightly {sha}",
-            "headBranch": "main", "event": event, "createdAt": at, "startedAt": at, "headSha": sha}
+            "headBranch": "main", "event": event, "createdAt": at, "startedAt": at, "headSha": head or sha}
 
 
 @pytest.mark.parametrize("case, runs, want", [
@@ -438,9 +449,14 @@ def _proof_run(rid, hours_ago, conclusion="success", event="schedule", sha=A):
     ("unreadable", None, None),
     ("replaced by a proof run by hand", [_proof_run(3, 2, event="workflow_dispatch", sha=B), _proof_run(2, 30, "failure")],
      None),
-    #: Codex adversarial review of b1f2abc4 (high): an older commit re-proven green after a newer one's red proof
-    ("an older commit re-proven green", [_proof_run(4, 1, event="workflow_dispatch", sha=A),
+    #: Codex adversarial reviews of b1f2abc4 and 255a8a47 (high): an older commit re-proven green — once, or more
+    #: than any window of runs — after main's head failed its proof: a proof for Mainnet, never the queue's
+    ("an older commit re-proven green", [_proof_run(4, 1, event="workflow_dispatch", sha=A, head=B),
                                          _proof_run(3, 6, "failure", sha=B)], "red"),
+    ("an older commit re-proven 25 times", [_proof_run(10 + k, 1, event="workflow_dispatch", sha=A, head=B)
+                                            for k in range(25)] + [_proof_run(3, 6, "failure", sha=B)], "red"),
+    ("only proofs of older commits", [_proof_run(4, 1, event="workflow_dispatch", sha=A, head=B)],
+     "no finished proof of main"),
     ("the commits since unreadable", [_proof_run(1, 1)], None),
 ])
 def test_main_without_a_fresh_green_proof_stops_the_merge_line(case, runs, want):
@@ -460,18 +476,22 @@ def test_main_without_a_fresh_green_proof_stops_the_merge_line(case, runs, want)
         if case == "the commits since unreadable":
             raise RuntimeError("HTTP 502")
         return {A: 4, B: 0}[sha]
-    if case in ("unreadable", "the commits since unreadable"):
+    if case == "unreadable":
         with pytest.raises(RuntimeError):
             m.main_fresh(runs=listed, jobs_of=jobs, now=NOW, ahead=since)
         return
     ok, why = m.main_fresh(runs=listed, jobs_of=jobs, now=NOW, ahead=since)
     if want is None:
         assert ok, why
+        if case == "the commits since unreadable":
+            return
         return
     assert not ok and want in why, why
     if case == "red":
         assert "browser=failure" in why and "heavy=cancelled" in why
         assert "4 commit(s) of main since the last green proof" in why
+    if case == "the commits since unreadable":
+        assert ok
     if case == "an older commit re-proven green":
         assert f"{B[:8]}) is red" in why, why
 

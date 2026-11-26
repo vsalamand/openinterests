@@ -35,9 +35,9 @@ case "$*" in
   api*compare*) if [ "$(cat "$HEAD")" = aaaa ]; then echo 3; else echo 0; fi ;;
   "pr update-branch 7") if [ -n "$REFUSE" ]; then echo "conflict" >&2; exit 1; fi; echo "${NEW_HEAD:-bbbb}" > "$HEAD" ;;
   run\ list*browser-nightly*) if [ -n "$NIGHT_RED" ]; then
-                                 printf '[{"databaseId": 9, "status": "completed", "conclusion": "failure", "displayTitle": "browser-nightly %s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
+                                 printf '[{"databaseId": 9, "status": "completed", "conclusion": "failure", "displayTitle": "browser-nightly %s", "headSha": "%s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
                                else
-                                 printf '[{"databaseId": 8, "status": "completed", "conclusion": "success", "displayTitle": "browser-nightly %s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
+                                 printf '[{"databaseId": 8, "status": "completed", "conclusion": "success", "displayTitle": "browser-nightly %s", "headSha": "%s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
                                fi ;;
   run\ view\ 9*) echo '{"jobs": [{"name": "fast", "conclusion": "success"}, {"name": "browser", "conclusion": "failure"}, {"name": "heavy", "conclusion": "success"}]}' ;;
   run\ list*--commit*\ -q\ *) if [ -n "$NEVER_RUNS" ] || { [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; }; then echo "null null"
@@ -87,7 +87,7 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
                LISTED=str(tmp_path / "listed"), UNLISTED="1" if unlisted else "", SAID_BODY=SAID_BODY,
                OPEN=_open(tmp_path / "open.json", open_), OPEN_LATE=_open(tmp_path / "late.json", late),
                STATED=str(tmp_path / "stated"), STATE=state or _state(), STATE_LATE=state_late or "",
-               STATE_UNREAD="1" if state_unread else "", NO_RUN="1" if no_run else "", ASKED=str(tmp_path / "asked"),
+               STATE_UNREAD="1" if state_unread else "", NO_RUN="1" if no_run else "", ASKED=str(tmp_path / "asked"), OI_CI_ASKED=str(tmp_path / "reserved"),
                NEW_HEAD="b" * 40 if no_run or never_runs else "bbbb",
                HEAD_MOVES=str(tmp_path / "moves") if head_moves else "", NEVER_RUNS="1" if never_runs else "",
                **_night(night_red))

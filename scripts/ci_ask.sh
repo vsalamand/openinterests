@@ -25,11 +25,26 @@ if [ -n "$seen" ]; then
   echo "PR #$PR: tests already asked on ${head:0:8} ($seen) — nothing asked"
   exit 0
 fi
+#: ONE REQUEST PER SHA, RESERVED BEFORE IT IS MADE (Codex adversarial review of 255a8a47): between « no run » read and
+#: the run visible, a second caller — or the same one again — asked twice. The reservation is created atomically
+#: (noclobber: O_EXCL) and holds for 15 minutes, the time a requested run takes to be listed; past it, asked again
+RESERVED="${OI_CI_ASKED:-${XDG_CACHE_HOME:-$HOME/.cache}/openinterests/ci-asked}"
+mkdir -p "$RESERVED"
+mark="$RESERVED/$head"
+if [ -f "$mark" ] && [ -n "$(find "$mark" -mmin -15 2>/dev/null)" ]; then
+  echo "PR #$PR: tests already asked on ${head:0:8} at $(cat "$mark" 2>/dev/null), its run not listed yet — nothing asked"
+  exit 0
+fi
+rm -f "$mark"
+if ! ( set -o noclobber; date -u +%Y-%m-%dT%H:%M:%SZ > "$mark" ) 2>/dev/null; then
+  echo "PR #$PR: tests being asked on ${head:0:8} by another caller — nothing asked"
+  exit 0
+fi
 draft=$(gh pr view "$PR" --json isDraft -q .isDraft 2>/dev/null)
 if [ "$draft" = false ]; then
-  gh pr ready "$PR" --undo >/dev/null || { echo "PR #$PR: could not be turned into a draft — nothing asked"; exit 1; }
+  gh pr ready "$PR" --undo >/dev/null || { rm -f "$mark"; echo "PR #$PR: could not be turned into a draft — nothing asked"; exit 1; }
 elif [ "$draft" != true ]; then
-  echo "PR #$PR: its state could not be read — nothing asked"; exit 1
+  rm -f "$mark"; echo "PR #$PR: its state could not be read — nothing asked"; exit 1
 fi
-gh pr ready "$PR" >/dev/null || { echo "PR #$PR: could not be made ready — the CI of ${head:0:8} was NOT asked"; exit 1; }
+gh pr ready "$PR" >/dev/null || { rm -f "$mark"; echo "PR #$PR: could not be made ready — the CI of ${head:0:8} was NOT asked"; exit 1; }
 echo "PR #$PR: tests asked on ${head:0:8}"

@@ -95,10 +95,16 @@ def proof(sha: str, *, runs=None, jobs_of=None) -> tuple:
         if r.get("status") != "completed":
             seen.append(f"run {r['databaseId']} still {r.get('status')}")
             continue
+        if r.get("conclusion") != "success":
+            seen.append(f"run {r['databaseId']}: conclusion {r.get('conclusion')}")
+            continue
         js = jobs_of(r["databaseId"])
-        missing = [n for n in need if js.get(n) != "success"]
+        #: THE JOBS THE WORKFLOW NAMES, AND EVERY JOB THE RUN RETURNED (Codex code review of 255a8a47: a job of main's
+        #: workflow absent from the checkout reading it was ignored)
+        missing = [n for n in need if js.get(n) != "success"] + sorted(n for n, c in js.items()
+                                                                        if n not in need and c != "success")
         if not missing:
-            record = {"commit": sha, "run": r["databaseId"], "workflow": WORKFLOW, "jobs": {n: js[n] for n in need},
+            record = {"commit": sha, "run": r["databaseId"], "workflow": WORKFLOW, "jobs": dict(sorted(js.items())),
                       "read_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
             return True, f"run {r['databaseId']}: {', '.join(need)} green on {sha[:8]}", record
         seen.append(f"run {r['databaseId']}: not green — " + ", ".join(f"{n}={js.get(n)}" for n in missing))
@@ -119,35 +125,28 @@ def ahead_of(sha: str) -> int:
     return int(got.stdout.strip())
 
 
-#: THE FINISHED PROOFS READ FOR THE QUEUE: the most recent ones, by their start
-QUEUE_RUNS = 20
-
-
 def main_fresh(*, runs=None, jobs_of=None, now=None, ahead=None) -> tuple:
-    """MAIN WITHOUT A FRESH GREEN PROOF STOPS THE MERGE LINE (CADRAGE-r3 §2.6): `(True, why)` when the proof of the NEWEST
-    COMMIT OF MAIN PROVED — by ancestry, never by start time (Codex adversarial review of b1f2abc4: an older commit
-    re-proven green after a newer one's red proof reopened the queue) — is green and started within FRESH_HOURS, a commit
-    proved twice read by its latest run; else `(False, why)` — its red jobs or its age, and the commits of main since the
-    last green proof. Raises RuntimeError when GitHub is not read, the commits since a proof included: never taken for
-    an absence nor for green."""
+    """MAIN WITHOUT A FRESH GREEN PROOF STOPS THE MERGE LINE (CADRAGE-r3 §2.6, its model amended after two adversarial
+    passes): the queue reads only the PROOFS OF MAIN'S HEAD AT THEIR DISPATCH — the scheduled run, or one run by hand
+    without a SHA (`gh workflow run browser-nightly.yml --ref main`): the commit titled is the run's own head. A proof of
+    an older commit, dispatched for Mainnet (`-f sha=<sha>`), proves that commit and never the queue: re-run green any
+    number of times, it never hides main's red head. Main only moves forward, so the newest such proof by its start is
+    the newest commit's. `(True, why)` when it is green and started within FRESH_HOURS; else `(False, why)` — its red jobs
+    or its age, and the commits of main since the last green one. GitHub not read raises: never an absence nor green."""
     runs, jobs_of, ahead = runs or runs_listed, jobs_of or jobs, ahead or ahead_of
     now = now or dt.datetime.now(dt.timezone.utc)
-    done = sorted((r for r in runs() if r.get("headBranch") == "main" and r.get("status") == "completed"
-                   and FULL_SHA.match(title_sha(r))), key=_when, reverse=True)[:QUEUE_RUNS]
-    if not done:
-        return False, ("no finished proof of main — `gh workflow run browser-nightly.yml --ref main` (a scheduled run "
-                       "can be delayed or dropped by GitHub)")
-    since = {}
-    for r in done:
-        sha = title_sha(r)
-        if sha not in since:
-            since[sha] = int(ahead(sha))
-    #: the newest commit first (fewest commits of main since it), then the latest run of it
-    order = sorted(done, key=lambda r: (since[title_sha(r)], -_when(r).timestamp()))
-    last = order[0]
-    green = next((r for r in order if r.get("conclusion") == "success"), None)
-    tail = (f"; {since[title_sha(green)]} commit(s) of main since the last green proof ({title_sha(green)[:8]})"
-            if green else "; no green proof of main among the last ones read")
+    queue = sorted((r for r in runs() if r.get("headBranch") == "main" and r.get("status") == "completed"
+                    and FULL_SHA.match(title_sha(r)) and title_sha(r) == r.get("headSha")), key=_when, reverse=True)
+    if not queue:
+        return False, ("no finished proof of main's head — `gh workflow run browser-nightly.yml --ref main` (a "
+                       "scheduled run can be delayed or dropped by GitHub; a proof of an older commit is Mainnet's)")
+    last = queue[0]
+    green = next((r for r in queue if r.get("conclusion") == "success"), None)
+    try:
+        tail = (f"; {ahead(title_sha(green))} commit(s) of main since the last green proof ({title_sha(green)[:8]})"
+                if green else "; no green proof of main among the last ones read")
+    except (RuntimeError, ValueError) as exc:
+        tail = f"; the commits since the last green proof not read ({exc})"
     if last.get("conclusion") != "success":
         js = jobs_of(last["databaseId"])
         red = ", ".join(f"{n}={c}" for n, c in sorted(js.items()) if c != "success") or str(last.get("conclusion"))
