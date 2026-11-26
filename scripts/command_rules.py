@@ -120,8 +120,24 @@ def api_writes(flat: str) -> "str | None":
     return None
 
 
+#: `gh` RUN, by any path (the fifth security pass)
+GH_RUN = re.compile(r"(?:^|[\s;&|(])(?:\S*/)?gh(?=\s)", re.M)
+MENTIONS_MERGE = re.compile(r"(?<!\w)merge(?!\w)", re.I)
+
+
+def variable_command(flat: str) -> bool:
+    """A variable or an expansion in a command's place (`$GH pr …`, `${x} …`, `$(…) …`)."""
+    for seg in re.split(r"[;&|(\n]|\b(?:do|then|else|elif)\b", flat):
+        words = [w for w in seg.split() if not re.fullmatch(r"\w+=\S*", w)]
+        if words and (words[0].startswith(("$", "`")) or "$(" in words[0]):
+            return True
+    return False
+
+
 def names_merge(raw: str) -> bool:
     flat = re.sub(r"['\"\\]", "", re.sub(r"\\\n", "", raw))
+    if MENTIONS_MERGE.search(flat) and (GH_RUN.search(flat) or variable_command(flat)):
+        return True                                     # a merge named anywhere, `gh` run or a command unresolved
     return any(rx.search(flat) for rx in NAMES_MERGE) or any(rx.search(raw) for rx in NAMES_MERGE[4:6])
 
 
@@ -159,28 +175,70 @@ WRITES = re.compile(r">|\btee\b|\bcp\b|\bmv\b|\bln\b|\brm\b|\btouch\b|\btruncate
                     r"|\bsed\s+-i|\bperl\s+-[a-z]*i|['\"][wa]\+?['\"]|\.write|write_text", re.I)
 
 
-def evidence(path: str) -> bool:
-    """`path` is under `~/.claude/projects/` outside a `memory/` folder, or is the handoff file."""
+#: THE GATE'S OWN CODE, IN THE CHECKOUT THE HOOKS RUN FROM (Codex, 765ce0f0: an edit of `merge_ratified.judge` disabled
+#: both checks): changed only through a PR that Vincent ratifies, never edited in place
+GATE_FILES = (".claude/settings.json", "scripts/merge_ratified.py", "scripts/merge_when_green.sh",
+              "scripts/command_rules.py", "scripts/message_rules.py")
+
+
+def gate_paths(project: "str | None" = None) -> list:
+    project = project if project is not None else os.environ.get("CLAUDE_PROJECT_DIR", "")
+    return [Path(project, f) for f in GATE_FILES] if project else []
+
+
+def evidence(path: str, project: "str | None" = None) -> bool:
+    """`path` is under `~/.claude/projects/` outside a `memory/` folder, the handoff file, or the gate's own code in the
+    checkout the hooks run from."""
     try:
         p = Path(os.path.expanduser(path)).resolve()
     except (OSError, ValueError):
         return True
-    if p == HANDOFF.resolve():
+    if p == HANDOFF.resolve() or any(p == g.resolve() for g in gate_paths(project)):
         return True
     return PROJECTS.resolve() in p.parents and "memory" not in p.relative_to(PROJECTS.resolve()).parts
 
 
-def forges(raw: str) -> "str | None":
-    """A shell command that names the evidence and writes something (Bash)."""
-    named = re.findall(r"(?:~|\$HOME|/Users/[^/\s]+)/\.claude/projects/[^\s'\";|&)]*|merge-session\.json", raw)
-    hits = [n for n in named if "merge-session" in n or "/memory" not in n]
+def _evidence_word(word: str, cwd: "str | None") -> bool:
+    """A word of a command that may designate the evidence: a path into `~/.claude/projects/` outside a `memory/`
+    folder, in any spelling, or one that cannot be resolved (another variable, a substitution, a glob)."""
+    home = str(Path.home())
+    w = word.replace("${HOME}", home).replace("$HOME", home)
+    w = os.path.expanduser(w)
+    if "$" in w or "`" in w or re.search(r"[*?\[\]{}]", w):
+        return True                                     # unresolvable near the evidence: refused
+    p = os.path.normpath(os.path.join(cwd or "/", w))
+    root = os.path.normpath(str(PROJECTS))
+    if p == root or p.startswith(root + os.sep):
+        return "memory" not in Path(p).relative_to(root).parts
+    return "projects" in w                              # « projects » beside « .claude », not a memory note: refused
+
+
+def forges(raw: str, project: "str | None" = None, cwd: "str | None" = None) -> "str | None":
+    """A Bash command touching the evidence or the gate's running code (the fifth security pass: no more path strings):
+    any command naming `merge-session`, or naming `.claude` and `projects` in any spelling, unless every such word is a
+    path inside a `memory/` folder of `~/.claude/projects/`; a write on the gate's own files."""
+    if "merge-session" in raw:
+        return "merge-session"
+    if re.search(r"\.claude", raw) and re.search(r"projects", raw):
+        words = [w for w in re.split(r"[\s'\";|&()<>`=]+", raw) if w]
+        suspect = [w for w in words if "projects" in w or ".claude" in w]
+        bad = [w for w in suspect if ("projects" in w or "$" in w or re.search(r"[*?\[\]]", w))
+               and _evidence_word(w, cwd)]
+        if bad:
+            return bad[0][:80]
+    hits = [str(g) for g in gate_paths(project) if str(g) in raw]
+    here = project if project is not None else os.environ.get("CLAUDE_PROJECT_DIR", "")
+    if here and cwd and Path(cwd).resolve() == Path(here).resolve():      # the same files by their relative names
+        hits += [f for f in GATE_FILES if re.search(rf"(?<![\w/.-]){re.escape(f)}\b", raw)]
     if hits and WRITES.search(raw):
         return hits[0][:80]
     return None
 
 
-FORGERY = ("Écriture refusée sur une preuve du contrôle des fusions ({}) : les transcriptions de Claude Code et le fichier "
-           "de passage ne s'écrivent que par le harnais (les notes `memory/` restent libres).")
+FORGERY = ("Commande refusée sur une preuve ou sur le code du contrôle des fusions ({}) : les transcriptions de Claude Code "
+           "et le fichier de passage ne s'écrivent que par le harnais (les notes `memory/` restent libres) ; le code du "
+           "contrôle, dans le dépôt d'où les hooks s'exécutent, ne change que par une PR que Vincent ratifie — modifie-le "
+           "dans un worktree.")
 
 
 def handoff(number: str, transcript: "str | None", session: "str | None", path: "Path | None" = None) -> None:
@@ -249,7 +307,7 @@ def hook(stdin, judge=None) -> int:
                 return 2
             return 0
         raw = inp.get("command") or ""
-        forged = forges(raw)
+        forged = forges(raw, cwd=ev.get("cwd"))
         if forged:
             sys.stderr.write(FORGERY.format(forged) + "\n")
             return 2

@@ -120,8 +120,10 @@ DORA = (("délai", re.compile(r"délai", re.I)),
 
 
 def announced(text: str) -> "str | None":
-    """The words announcing a delivery, or None."""
-    for s in sentences(without_code(text)):
+    """The words announcing a delivery, or None — never in a quotation (Codex, 765ce0f0: « Le chantier est clos » quoted
+    in a rule explained)."""
+    t = QUOTED.sub(" ", re.sub(r"^\s*>.*$", " ", without_code(text), flags=re.M))
+    for s in sentences(t):
         for m in ANNOUNCE.finditer(s):
             if not NOT_YET.search(s[:m.start()]) and not PROVIDER.search(s):
                 return m.group(0)

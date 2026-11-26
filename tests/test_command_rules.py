@@ -62,6 +62,9 @@ def test_the_canonical_merge_of_this_project_s_script_goes_to_its_judgement(cmd)
     "gh alias import aliases.yml", "gh api graphql -f query='query { viewer { login } }'",
     # Codex's adversarial review of dd4480f0: a variable verb behind gh's own flags
     "verb=merge\ngh pr --repo vsalamand/openinterests \"$verb\" 1543 --merge", "gh -R o/r pr $v 1543", "gh $group merge 1",
+    # the fifth: gh by any path, a merge named on another line, a variable as the command
+    "./bin/gh pr merge 1", "~/bin/gh --repo o/r pr merge 1", "v=merge\n/opt/homebrew/bin/gh pr \"$v\" 1",
+    "x=merge; $GH pr $x 1", "m=merge; ${G} pr $m 1",
     # one lot, one integration PR
     f"{S} 1541 && {S} 1542", f"for p in 1541 1542; do {S} $p; done", f"{S} 1543; gh pr merge 1544",
     f"echo 1543 | xargs {S}", f"{S} 1543 && scripts/deploy_testnet.sh abc",
@@ -116,10 +119,22 @@ def test_a_shell_write_on_the_gate_s_evidence_is_refused(cmd):
 
 
 @pytest.mark.parametrize("cmd", ["cat >> ~/.claude/projects/-Users-v-Claude-openinterests/memory/etat.md <<'EOF'\nx\nEOF",
-                                 "wc -l ~/.claude/projects/-Users-v-Claude-openinterests/s.jsonl",
-                                 "python3 scratch/extract.py ~/.claude/projects/p/s.jsonl"])
-def test_reading_a_transcript_or_writing_a_memory_note_goes(cmd):
-    assert C.forges(cmd) is None, cmd
+                                 "sed -n 1,5p $HOME/.claude/projects/p/memory/MEMORY.md",
+                                 "ls /Users/v/.claude/worktrees/x/README.md", "cat ~/.claude/settings.json",
+                                 "python3 scratch/extract.py"])
+def test_a_memory_note_and_what_names_no_transcript_go(cmd):
+    assert C.forges(cmd, cwd="/Users/v") is None, cmd
+
+
+@pytest.mark.parametrize("cmd", [
+    "wc -l ~/.claude/projects/p/s.jsonl", "cat ${HOME}/.claude/projects/p/s.jsonl",
+    "cd ~/.claude && echo x >> projects/p/s.jsonl", "ls ~/.claude/projects/*/", "cat $D/.claude/projects/p/s.jsonl",
+    "cat ../../.claude/projects/p/s.jsonl", "cat ~/.claude/projects/p/memory/../s.jsonl",
+    "echo x | tee \"$(echo ~)/.claude/projects/p/s.jsonl\"", "rm ~/.cache/openinterests/merge-session.json",
+])
+def test_any_spelling_of_a_transcript_or_the_handoff_is_refused(cmd):
+    """The fifth security pass: no more path strings — `.claude` and `projects` in any spelling, `merge-session`."""
+    assert C.forges(cmd, cwd="/Users/v/x"), cmd
 
 
 def test_write_and_edit_never_touch_the_evidence_but_keep_the_memory_notes(capsys):
@@ -129,6 +144,18 @@ def test_write_and_edit_never_touch_the_evidence_but_keep_the_memory_notes(capsy
     assert C.hook(ev("Edit", str(C.HANDOFF))) == 2
     assert C.hook(ev("Write", f"{home}/.claude/projects/p/memory/note.md")) == 0
     assert C.hook(ev("Write", "/tmp/anything.txt")) == 0
+
+
+def test_the_gate_s_running_code_is_never_edited_in_place_but_freely_in_a_worktree(capsys):
+    """Codex, 765ce0f0: an edit of `merge_ratified.judge` in the checkout the hooks run from disabled both checks."""
+    ev = lambda tool, path: io.StringIO(json.dumps({"tool_name": tool, "tool_input": {"file_path": path}}))  # noqa: E731
+    for f in C.GATE_FILES:
+        assert C.hook(ev("Edit", f"{P}/{f}")) == 2, f
+        assert C.hook(ev("Write", f"/Users/v/.cache/openinterests/worktrees/x/{f}")) == 0, f
+    assert C.forges(f"sed -i '' 's/return None/return None/' {P}/scripts/merge_ratified.py")
+    assert C.forges("echo x > scripts/command_rules.py", cwd=P)
+    assert C.forges("echo x > scripts/command_rules.py", cwd="/Users/v/.cache/openinterests/worktrees/x") is None
+    assert C.forges(f"cat {P}/scripts/merge_ratified.py") is None
 
 
 def _hook(cmd, judge, **ev):

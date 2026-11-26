@@ -69,6 +69,8 @@ def test_a_delivery_announced_with_its_five_dora_lines_passes():
     "Envoie-moi l'adresse IP dès que la machine est livrée.",
     "Le prochain lot avance ; rien n'est encore installé sur Mainnet.",
     "Le dossier est complet : la version installée sur Mainnet est qualifiée, avec le trading encore éteint.",
+    "La règle demande d'écrire « Le chantier est clos » uniquement après livraison.",
+    "> Le chantier est clos.",
 ])
 def test_no_delivery_announced_nothing_asked(text):
     assert broken(text) == []
