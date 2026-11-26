@@ -495,3 +495,42 @@ def test_the_delivery_skill_names_the_proof_never_tests_yml():
     assert "deploy/mainnet-env.sh replace <sha>" in skill and "apply <sha>" in skill
     tests_yml = TESTS.read_text()
     assert "before any Mainnet installation" not in tests_yml and "avant toute installation Mainnet" not in tests_yml
+
+
+BACKUP = ROOT / ".github" / "workflows" / "backup.yml"
+
+
+def _signal(tmp_path, ping: str, result: str):
+    """The backup's signal step run as written, with a fake curl recording its arguments."""
+    import os
+    import subprocess
+    step = _flow(BACKUP)[0]["jobs"]["report"]["steps"][0]
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(exist_ok=True)
+    (bin_ / "curl").write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CURL_LOG"\n')
+    (bin_ / "curl").chmod(0o755)
+    log = tmp_path / "curl.log"
+    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", CURL_LOG=str(log), PING=ping, RESULT=result)
+    done = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, text=True)
+    return step, done, (log.read_text() if log.exists() else "")
+
+
+def test_the_backup_reports_each_verified_archive_outside_actions(tmp_path):
+    """CADRAGE-r3 §2.3: a backup that stops — Actions stopped, a machine unreachable, an archive refused — must be seen
+    outside Actions (Vincent, 2026-11-26). After both machines' archives, one signal to a healthchecks.io check (its
+    address the secret OI_BACKUP_PING_URL): success only when every archive was kept, `/fail` otherwise, nothing when
+    Actions does not run — its absence alerts. Without the secret, said, never a failure; the address never printed."""
+    flow = _flow(BACKUP)[0]
+    job = flow["jobs"]["report"]
+    assert job["needs"] == "backup" and job["if"] == "always()"
+    step, done, calls = _signal(tmp_path, "", "success")
+    assert step["env"] == {"PING": "${{ secrets.OI_BACKUP_PING_URL }}", "RESULT": "${{ needs.backup.result }}"}
+    assert "secrets." not in step["run"]                                    # the secret reaches the shell as a variable
+    assert done.returncode == 0 and "OI_BACKUP_PING_URL is not set" in done.stdout and calls == ""
+    url = "https://hc-ping.example/secret-uuid-never-printed"
+    step, done, calls = _signal(tmp_path, url, "success")
+    assert done.returncode == 0 and calls.split()[-1] == url and url not in done.stdout + done.stderr
+    (tmp_path / "curl.log").unlink()
+    step, done, calls = _signal(tmp_path, url, "failure")
+    assert done.returncode == 0 and calls.split()[-1] == f"{url}/fail" and url not in done.stdout + done.stderr
+    assert flow["jobs"]["backup"]["strategy"]["fail-fast"] is False         # one machine's failure never hides the other
