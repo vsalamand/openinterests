@@ -254,13 +254,15 @@ def test_each_machine_has_its_own_archive_mainnet_s_from_its_own_root():
     env = job["env"]
     assert "'mainnet' && 'state-backup-mainnet' || 'state-backup'" in env["RELEASE"]
     assert "'mainnet' && '/var/lib/openinterests-mainnet' || '/var/lib/openinterests'" in env["ROOT_DIR"]
-    pull = next(s["run"] for s in job["steps"] if "ssh " in s.get("run", "") or "SSH=(" in s.get("run", ""))
-    assert "secrets.MAINNET_BACKUP_SSH_KEY || secrets.VPS_SSH_KEY" in pull
+    step = next(s for s in job["steps"] if "SSH=(" in s.get("run", ""))
+    pull = step["run"]
+    assert "secrets.MAINNET_BACKUP_SSH_KEY || secrets.VPS_SSH_KEY" in step["env"]["BACKUP_KEY"]
+    assert "secrets." not in pull.split("printf", 1)[1].split("\n", 1)[0]          # never written into the script
     #: MAINNET SENDS NO CODE, READS AS THE APP'S USER, LEAVES SEALED (security reviews, 2026-11-26): its key's forced
     #: command runs the installed release's script as `oi-mainnet` — `python3 -` would run whatever the run sends, and
     #: root reading a tree the app writes would follow a planted link to a secret
     mainnet = pull.split('= mainnet ]; then', 1)[1].split("else", 1)[0]
-    assert 'root@${{ secrets.MAINNET_HOST }}" sealed < /dev/null' in mainnet and "python3" not in mainnet
+    assert '"root@$MAINNET_HOST" sealed < /dev/null' in mainnet and "python3" not in mainnet
     #: THE MACHINE PINNED (Codex review of 551e3e12): never `accept-new` for Mainnet — an impostor is refused
     assert "StrictHostKeyChecking=yes" in mainnet and "accept-new" not in mainnet
     assert "openinterests-mainnet ssh-ed25519 AAAA" in mainnet and "HostKeyAlias=openinterests-mainnet" in mainnet
@@ -392,3 +394,41 @@ def test_a_real_sealed_archive_passes_the_runner_s_check_without_any_private_key
     bad = subprocess.run(["bash", "-euo", "pipefail", "-c", check], cwd=tmp_path, capture_output=True, text=True,
                          env={"OUT": plain.name, "GNUPGHOME": str(empty), "PATH": "/usr/bin:/bin:/usr/local/bin"})
     assert bad.returncode != 0
+
+
+def _pull_step():
+    import yaml
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["backup"]
+    return next(s for s in job["steps"] if "SSH=(" in s.get("run", ""))["run"]
+
+
+def _play_pull(tmp_path, machine, *, key, host):
+    """The pull step itself, played by bash for one machine, `ssh` replaced by a recorder that answers nothing."""
+    import re
+    import subprocess
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(exist_ok=True)
+    (bin_ / "ssh").write_text(f"#!/bin/sh\necho called >> {tmp_path}/ssh-called\nexit 255\n")
+    (bin_ / "ssh").chmod(0o755)
+    script = re.sub(r"\$\{\{\s*matrix\.machine\s*\}\}", machine, _pull_step())
+    script = re.sub(r"\$\{\{[^}]*\}\}", "", script)
+    env = {"PATH": f"{bin_}:/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path), "GITHUB_ENV": str(tmp_path / "env"),
+           "BACKUP_KEY": key, "MAINNET_HOST": host, "HOME": str(tmp_path)}
+    (tmp_path / "scripts" / "machine").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "scripts" / "machine" / "state_backup.py").write_text("")
+    return subprocess.run(["bash", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("key,host", [("", "203.0.113.7"), ("-----BEGIN OPENSSH PRIVATE KEY-----", ""), ("", "")])
+def test_mainnet_without_its_own_key_or_host_stops_before_any_connection(tmp_path, key, host):
+    """Review of b49f4d2f: the dedicated key absent (or the host), the Mainnet job stops before ssh is ever run — no
+    fallback to another key, no attempt with none — and says why."""
+    got = _play_pull(tmp_path, "mainnet", key=key, host=host)
+    assert got.returncode != 0 and "no connection attempted" in got.stdout
+    assert not (tmp_path / "ssh-called").exists()
+
+
+def test_with_its_key_and_host_the_mainnet_job_does_connect(tmp_path):
+    """The counter-case: both present, the job reaches ssh (here a recorder that fails, so the step fails after it)."""
+    got = _play_pull(tmp_path, "mainnet", key="-----BEGIN OPENSSH PRIVATE KEY-----", host="203.0.113.7")
+    assert got.returncode != 0 and (tmp_path / "ssh-called").exists()
