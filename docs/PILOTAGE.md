@@ -45,100 +45,78 @@ M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
 recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
 récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
-## 2 · Position actuelle (2026-11-26)
+## 2 · Position actuelle (2026-11-26, fin d'après-midi)
 
-**La bêta fermée est ouverte sur Mainnet depuis le 2026-11-25.** Elle tourne seule sur sa machine, `104.223.114.59`
-(Scaleway VPS-START-2-S), sur `4cd45f62` (servi depuis le 2026-11-25 à 21:39 UTC), sous le GO d'ouverture général de
-Vincent : aucune liste de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25. La page d'accueil est sur
-`openinterests.trade`, l'application Mainnet sur `app.`, sans mot de passe (amendement 3.7, #1519). **Testnet tourne
-seul sur `64.31.63.249`.** Mandat : `docs/machine/BETA-MAINNET-MANDATE.md`, révision 3, complément 3.1, amendements 3.2
-à 3.7 ; activation : `docs/machine/MAINNET-GO.md` ; contrat de capital R7.
+**La bêta fermée est ouverte sur Mainnet** depuis le 2026-11-25, sous le GO d'ouverture général de Vincent (aucune liste
+de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25). Elle tourne seule sur sa machine, **Dedibox VPS
+`vps-mainnet` (VPS-START-2-S), `104.223.114.59`**, sur **`041e683f`** (fusion de #1545), trading rouvert le 2026-11-26 à
+15:54 UTC. La page d'accueil est sur `openinterests.trade`, l'application sur `app.`. **Testnet tourne seul sur
+`vps-fr`, `64.31.63.249`** (Dedibox VPS-START-2-XS). Mandat : `docs/machine/BETA-MAINNET-MANDATE.md` ; activation :
+`docs/machine/MAINNET-GO.md` ; contrat de capital R7.
 
-**Les preuves de l'ouverture** :
-- la campagne complète de mutations sur `081181d1` : 1 554 mutations, 1 531 tuées, 23 survivantes fermées par des tests
-  nommés ou bornées ;
-- le lot d'après l'ouverture, intégré en une PR (#1540 : l'historique du graphique de #1533, #1535 à #1539), passé par
-  une campagne ciblée : 43 mutations sur 43 tuées ;
-- les vrais trades de Vincent sur Mainnet : BTC, AAVE, ZEC — des entrées, des déplacements du stop et de la Target, une
-  réduction, une clôture, l'annulation d'une limite ;
-- la dépense de machine éphémère de la phase : 11,91 € TTC.
+**L'incident du 2026-11-26 : l'accès root à Mainnet perdu, la machine réinstallée.** Entre 12:42 et 13:38 UTC, `sshd`
+a cessé d'accepter la clé root ; l'app, elle, servait normalement. La console Dedibox d'un VPS n'offre ni console ni
+mode secours, et la connexion par mot de passe était coupée. Cause **non prouvée** (les journaux sont partis avec la
+réinstallation) ; piste la plus probable : l'agent invité de l'hébergeur (`qemu-guest-agent`), qui lit chaque heure
+`/root/.ssh/authorized_keys` et un `99-admin-access.conf` (vu sur Testnet, dont un passage à 13:06). Sur décision de
+Vincent : réinstallation avec une clé neuve, puis remise en place par la procédure de bascule — l'état restauré depuis la
+copie de l'ancienne machine (2026-11-25 17:45 UTC, empreintes identiques des deux côtés ; un seul compte, celui de
+Vincent, à plat chez Hyperliquid), puis `4cd45f62` sous le GO du 25, puis `041e683f`. Coupures : 4 min (redémarrage
+d'essai), ~13 min (réinstallation), ~4 min (remplacement). Perdu : ce que Mainnet avait écrit depuis le 25 à 17:45 UTC.
+**Ce qui change** : une seconde porte (utilisateur `oi-rescue`, sa propre clé), les clés privées d'accès dans le Drive
+privé de Vincent, l'agent invité en lecture seule (écriture, exécution, clés et mot de passe bloqués), SSH par clé
+seulement. Dedibox réécrit `authorized_keys` sans retour à la ligne final : tout ajout commence par un saut de ligne.
 
-**Les décisions de Vincent du 2026-11-25** :
-- l'ouverture directe, sans essai privé : son premier trade sert de vérification ;
-- aucune campagne complète pour les changements suivants (« Non pas la campagne complète ça sert à rien ») ;
-- une entrée limite du mauvais côté du prix est refusée (#1539) ;
-- l'option A de la séparation des serveurs : Mainnet seul sur sa machine, Testnet seul sur la sienne (#1542).
+**La sauvegarde et le signal de Mainnet, en service** (#1545) : chaque nuit, l'état est archivé sur la machine sous
+`oi-mainnet`, restauré pour vérification, chiffré pour la clé de sauvegarde (Mac + Drive de Vincent, jamais GitHub),
+gardé 14 jours dans `state-backup-mainnet`. **Preuve** : la première archive, téléchargée depuis GitHub, déchiffrée et
+restaurée hors de Mainnet le 2026-11-26 — 1 085 fichiers, 1 084 identiques à la machine, 1 réécrit depuis, 0 absent.
+Le signal toutes les cinq minutes vers healthchecks.io est en service. **Preuve** : le 2026-11-26, l'e-mail « DOWN » est arrivé à Vincent pour un échec signalé par Mainnet (16:21 UTC) puis pour un silence du signal, minuteur arrêté (vers 16:41 UTC) ; « UP » au retour. Le contrôle était resté sur sa période par défaut (1 jour, 1 h de grâce) : réglé à 5 min et 10 min.
 
-**Servi depuis l'ouverture** : Markets à la première installation, sans plan ni compte (#1532) ; la page d'accueil et
-son image de partage (#1530) ; le lot #1540 (trois défauts du journal du premier jour, l'installation de Mainnet, la
-fenêtre de redémarrage, les prix proposés à froid, la limite du mauvais côté) ; l'icône de l'onglet (#1534) ; l'exemption
-du copy trade décidée par le serveur (#1541) ; Mainnet seul sur sa machine, son alerte propre (#1542) ; tout l'historique
-du graphique et la ligne de liquidation de la position (#1533).
+**Le process remis à plat** (#1545, ratifiée par Vincent) : `docs/LIVRAISON.md` en une page ; les skills de phase
+`cadrage`, `livraison`, `qualite` ; un rappel de phase à chaque message (essai : 5 sur 5 au chargement en session
+neuve, non mesuré en cours de session) ; `superpowers` coupé pour ce projet ; une PR ratifiée encore ouverte dite à
+chaque démarrage. **Ratifier** : un « ok » de Vincent sur la tête présentée suffit — l'agent l'inscrit sur la PR.
 
-**La déviance du 2026-11-25, enregistrée** (Vincent : « Nous avons à plusieurs reprises ancré les bons process pour
-rester agiles. Et régulièrement on perd tous ce que nous avions amélioré » ; « je veux que tu enregistres tes déviances
-pour ne plus les reproduire »). Après l'intégration #1540, quatre fusions successives le même soir (#1534, #1541, #1542,
-#1533), chacune repayant la CI des autres ; des réépinglages partiels montraient les pages changées une à une ; un test
-instable relancé en CI. Une règle écrite dérive : chacune devient un mécanisme qui refuse (PR de clôture du chantier) :
-- **une fusion par lot** — `scripts/merge_when_green.sh` refuse de fusionner une PR seule tant qu'une autre est prête
-  (ouverte, hors brouillon, sans `stop` ni `checkpoint`, et soit sa vérification `tests` verte sur sa tête, soit un
-  fichier en commun) et nomme la branche d'intégration à construire (`integration/<lot>`, règle #1482) ; seule une
-  urgence passe, par `--alone "<raison>"`, dite dans son rapport ;
-- **une question de validation par lot** — `python3 scripts/local_tests.py --references` joue toutes les références
-  épinglées et liste chaque page qui diffère, avant toute question ; `--repin` les réécrit toutes d'un coup ;
-- **aucune relance de CI pour `test_exit_latency`** — le décompte des tours de lectures se fait sur ce que le relais
-  envoie, plus sur le chronométrage du double (la cause du 5 contre 4 du 2026-11-25 : une pause du runner entre deux
-  envois d'une même phase) ; le produit est inchangé.
+**Contraintes actives.** Contrat de capital R7 ; mutations ciblées du défaut exigées, campagne complète seulement sur
+demande de Vincent ; déploiement autonome Testnet seul, Mainnet sur un GO qui nomme le commit ; **GitHub Actions** :
+18 333 min facturées ce mois (~24 800 projetées, ~131 $), une suite par tête qui va fusionner ; aucun achat sans
+Vincent.
 
-Les chiffres qui les jugeront : à la DORA, ci-dessous.
+**DORA, semaine au 2026-11-26** (`scripts/dora_week.py --until 2026-11-26` ; la semaine d'avant entre crochets) :
+- Change Lead Time : jusqu'au merge, médiane 1,7 h, 90e percentile 9,2 h sur 98 PR [58 min · 10,5 h] — **cibles non
+  tenues** (1 h, 4 h) ; jusqu'au dépôt du VPS Testnet : médiane 2,7 h, 90e percentile 10,6 h ; mise en service : inconnue ;
+- Deployment Frequency : 98 merges sur `main` [100], 49 mises à jour du dépôt Testnet [71] ;
+- Change Fail Rate : 2 % (2 PR sur 98) [0 %] ;
+- Failed Deployment Recovery Time : aucun retour arrière ; l'incident Mainnet n'est pas un déploiement défaillant ;
+- Deployment Rework Rate : 57 % (56 sur 98) [54 %] — objectif (sous 45 %) **non tenu**.
 
-**Contraintes actives.** Contrat de capital R7 ; aucune campagne complète de mutations pour les changements suivants
-(décision du 2026-11-25), les mutations ciblées du défaut restent exigées ; le déploiement autonome vise Testnet seul
-(skill `deployer-testnet`) : jamais Mainnet, ni compte, ni secret ; **GitHub Actions** : une suite par tête qui va
-fusionner, les PR liées regroupées en une intégration, `python3 scripts/actions_minutes.py` ; aucun achat ni machine de
-plus sans la décision de Vincent.
-
-**DORA, semaine au 2026-11-26** (skill `dora`, `scripts/dora_week.py --until 2026-11-26`, sans lecture du VPS ; la
-semaine d'avant entre crochets) :
-- Change Lead Time : jusqu'au merge sur `main`, médiane 1,7 h, 90e percentile 9,2 h sur 96 PR [58 min · 10,5 h sur
-  100] — **aucune des deux cibles n'est tenue** (médiane sous une heure, 90e percentile sous quatre heures) ; jusqu'à la
-  mise à jour du dépôt VPS : inconnu (reflog non lu) ; mise en service : inconnue (aucune preuve gardée) ;
-- Deployment Frequency : 96 merges sur `main` [100] ; mises à jour du dépôt VPS : inconnues (reflog non lu) ;
-- Change Fail Rate : 2 % (2 PR sur 96 se disent correctif, par leur titre) [0 %] ;
-- Failed Deployment Recovery Time : inconnu (reflog non lu) [idem] ;
-- Deployment Rework Rate : 57 % (55 PR sur 96 ont relancé leurs tests) [54 %] — **en hausse, l'objectif de la semaine
-  d'avant (sous 45 %) n'est pas tenu**. Causes probables, non mesurées une à une : les branches mises à jour derrière chaque fusion successive (le
-  soir du 2026-11-25), les réépinglages partiels, les relances d'un test instable (`test_exit_latency`).
-
-**Ce que ces chiffres changent** (`docs/LIVRAISON.md`, « DORA » : une dégradation fait corriger le processus, jamais
-affaiblir une protection) : les trois mécanismes ci-dessus — une fusion par lot, toutes les références jouées avant une
-question de validation, le décompte de `test_exit_latency` rendu déterministe. Relu à la DORA suivante : fusions par
-lot = 1, questions de validation par lot = 1, aucune relance de CI pour `test_exit_latency`, et le taux de reprise sous
-45 % sans que la médiane du délai dépasse une heure.
+**Ce que ces chiffres changent.** La CI elle-même ralentit (la suite rapide : 12 min la nuit, 31 à 35+ min l'après-midi,
+coupée deux fois par son plafond de 35 min sur #1545) : elle pèse sur le délai et sur les reprises plus que nos
+relances. Décision à prendre (§4, n° 1). Chiffre qui jugera : la durée de `tests` et le taux de reprise à la DORA
+suivante.
 
 ## 3 · Pourquoi cette étape
 
-La bêta est ouverte : chacun trade sur Mainnet avec son wallet, Hyperliquid tient les ordres et leurs protections.
-L'étape est de la tenir et de livrer vite sans perdre les process que la convergence avait ancrés : la CI dure cinq fois
-sa cible, et le soir de l'ouverture les règles écrites ont cédé sous la pression des correctifs. D'où des mécanismes qui
-refusent, plutôt que des règles qu'on relit.
+La bêta est ouverte et la machine Mainnet vient d'être reconstruite. L'étape est de la tenir — accès qui ne se perd
+plus, état sauvegardé et relisible, alerte qui prévient — et de livrer vite avec un process court, déclenché au moment
+où chaque phase commence.
 
 ## 4 · Ensuite
 
 | # | Sujet | Qui décide | État |
 |---|---|---|---|
-| 1 | **La durée de la CI** : `tests` 22 à 28 min, `journeys` 17 min, contre une cible sous cinq minutes | Vincent : découper la suite, au coût de GitHub Actions | Décision attendue |
-| 2 | **La règle de marge entre le stop et la liquidation** (#1435 : refuser l'ordre au-delà des deux bornes de l'estimation de liquidation) | Vincent | Décision attendue |
-| 3 | **Une entrée breakout** : « acheter quand le prix atteint » | à cadrer | Pas commencé |
-| 4 | **Les étiquettes empilées du graphique sur téléphone** | correctif ordinaire | Pas commencé |
-| 5 | **Mentions légales et MiCA** | Vincent | Ouvert |
+| 1 | **La durée de la CI** (`tests` 12 à 35+ min selon l'heure, plafond 35 min) : découper la suite ou relever le plafond | Vincent (coût GitHub Actions) | Décision attendue |
+| 2 | **Alerte si les clés SSH acceptées par Mainnet changent** (touche `deploy/`) | ratification | À faire |
+| 3 | **Seconde clé de secours sur Testnet** (même risque d'accès ; porte la seule copie de l'état Mainnet d'avant le 26) | autonome | À faire |
+| 4 | **Retirer de Mainnet l'ancienne clé partagée avec Testnet** (reposée par Dedibox) | autonome | À faire |
+| 5 | **Mise en production Mainnet reproductible** (`deploy_mainnet.sh <sha>`, lot B du plan `openinterests-reviews/71`) | ratification | À faire |
+| 6 | **Le parcours Watchlist instable** (`test_common_pages_browser.py:442`) rendu déterministe | correctif ordinaire | À faire |
+| 7 | **La règle de marge entre le stop et la liquidation** (#1435) | Vincent | Décision attendue |
+| 8 | **Correctifs du produit en un lot** (lot C) et **preuves en usage réel** (lot D) | autonome, une validation d'écrans | À faire |
+| 9 | **Mentions légales et MiCA** | Vincent | Ouvert |
 
-**Ouverts sur GitHub** : #1505 (le budget de lectures, l'entrée avant la tâche de fond ; `tests` rouge) ; #1531
-(brouillon sous `stop` : une page publique passe une revue produit et une revue marketing avant sa validation).
-
-**Ouverts, sans urgence, hors de la bêta** — chacun une décision de Vincent : la taille minimale du Short A-B-C ; la
-définition du swing failure ; le sort de Momentum dans le Builder ; l'arrêt des services de l'ancien produit (sonde,
-canary, pilote paper, spécialistes).
+**Ouverts sur GitHub** : #1505 (budget de lectures, `tests` rouge) ; #1544 (non ratifiée, gardée comme trace).
 
 ## 5 · Qui agit
 
