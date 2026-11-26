@@ -51,11 +51,12 @@ jobs:
     # /var/lib/openinterests-mainnet had no copy. Two security reviews shaped Mainnet's: its key runs only THE INSTALLED
     # RELEASE'S script (never code sent by the run: `python3 -` under a forced command would run anything), AS THE APP'S
     # USER (never root reading a tree that user writes: a link planted there would make root copy a secret), and the
-    # archive leaves SEALED to Vincent's public key, restored on the machine before it is sealed (the beta's users'
+    # archive leaves SEALED to the backup key's public half, restored on the machine before it is sealed (the beta's users'
     # state never in clear at GitHub). Its line in root's authorized_keys:
     #   restrict,command="setpriv --reuid=oi-mainnet --regid=oi-mainnet --clear-groups nice -n 19 ionice -c3 /usr/bin/python3 /srv/openinterests-mainnet/current/scripts/machine/state_backup.py sealed --root /var/lib/openinterests-mainnet --recipient /etc/openinterests-mainnet/backup-recipient.asc" ssh-ed25519 …
     # The release is root's, frozen, changed only by an installation under Vincent's GO; the run sends nothing.
-    # RESTORE MAINNET'S: `gpg -d state-<date>.tar.gz.gpg > state.tar.gz` with Vincent's private key, then as below.
+    # RESTORE MAINNET'S: `scripts/backup_key.py decrypt state-<date>.tar.gz.gpg <private key>` (its custody: the
+    # script's docstring — never in GitHub), then `state_backup.py restore` as below.
     strategy:
       fail-fast: false
       matrix:
