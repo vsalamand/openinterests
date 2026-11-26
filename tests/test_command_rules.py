@@ -1,8 +1,8 @@
 """THE DELIVERY RULES JUDGED AT A COMMAND (Vincent, 2026-11-26): `scripts/command_rules.py`, the project's PreToolUse hook
-on Bash. Its merge gate does not parse shell — two security reviews and Codex's found a dozen differentials — it reads
-the raw text: a command naming a merge goes only when it is exactly the canonical call of `scripts/merge_when_green.sh`,
-which checks the exclusions and Vincent's ratification itself (`tests/test_merge_ratified.py`). It is a guard for this
-assistant, not a security boundary: GitHub's ruleset is the robust layer."""
+on Bash. Its merge gate does not parse shell — three security reviews and Codex's found a dozen differentials — it reads
+the raw text: a command naming a merge goes only when it is exactly the canonical call of this project's
+`scripts/merge_when_green.sh` by its absolute path, after the hook itself judged the PR's files and Vincent's
+ratification (`tests/test_merge_ratified.py`). A guard for this assistant, not a security boundary: GitHub's ruleset is."""
 from __future__ import annotations
 
 import io
@@ -16,90 +16,119 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import command_rules as C  # noqa: E402
 
+P = "/Users/v/Claude/openinterests"
+S = f"{P}/scripts/merge_when_green.sh"
+
 
 @pytest.fixture(autouse=True)
-def _handoff(tmp_path, monkeypatch):
-    """Never this Mac's own handoff file."""
+def _env(tmp_path, monkeypatch):
+    """This project's path, as the harness gives it; never this Mac's own handoff file."""
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", P)
     monkeypatch.setattr(C, "HANDOFF", tmp_path / "merge-session.json")
     return tmp_path / "merge-session.json"
 
 
-CANONICAL = ["scripts/merge_when_green.sh 1543", "bash scripts/merge_when_green.sh 1543",
-             "cd /Users/v/Claude/openinterests && scripts/merge_when_green.sh 1543",
-             "nohup caffeinate -i scripts/merge_when_green.sh 1543",
-             "caffeinate -i scripts/merge_when_green.sh 1543 2>&1 | tail -40",
-             '~/.cache/openinterests/worktrees/x/scripts/merge_when_green.sh 1543 --alone "CI de secours, #1542 rouge"']
+CANONICAL = [f"{S} 1543", f"bash {S} 1543", f'"{S}" 1543', f"nohup caffeinate -i {S} 1543",
+             f"caffeinate -i {S} 1543 2>&1 | tail -40", f'{S} 1543 --alone "CI de secours, #1542 rouge"',
+             f"{S} 1543 > /tmp/merge-1543.log 2>&1"]
 
 
 @pytest.mark.parametrize("cmd", CANONICAL)
-def test_the_canonical_merge_goes(cmd):
-    assert C.refused(cmd) is None
-    assert C.merge_gate(cmd)[1] == "1543"
+def test_the_canonical_merge_of_this_project_s_script_goes_to_its_judgement(cmd):
+    assert C.merge_gate(cmd) == (None, "1543")
 
 
 @pytest.mark.parametrize("cmd", [
     # direct merges
     "gh pr merge 1543 --merge", "/opt/homebrew/bin/gh pr merge 12 --auto", "gh api -X PUT repos/o/r/pulls/1543/merge",
     "curl -X PUT https://api.github.com/repos/o/r/pulls/1543/merge",
-    # the first review: wrappers, quotes, nested shells
+    # the first security review: wrappers, quotes, nested shells, a variable PR
     "command gh pr merge 1543", "env GH_TOKEN=x gh pr merge 1543", "sudo -u me gh pr merge 1", "nice -n 19 gh pr merge 1",
     "echo 1543 | xargs gh pr merge", "'gh' 'pr' 'merge' 1543", "sh -c 'gh pr merge 1543'", "eval 'gh pr merge 1543'",
-    'echo "$(gh pr merge 1543)"', "echo `gh pr merge 1`",
+    'echo "$(gh pr merge 1543)"', "echo `gh pr merge 1`", f"N=1543; {S} $N", f'{S} "$(cat n.txt)"',
     # Codex's adversarial review of dae513f8
     "gh --repo o/r pr merge 1543 --merge", "gh pr \\\nmerge 1543", "cat <<EOF\n$(gh pr merge 1543 --merge)\nEOF",
-    "bash -s -- <<'EOF'\ngh pr merge 1543 --merge\nEOF", "bash -e scripts/merge_when_green.sh 1543",
-    "scripts/merge_when_green.sh --alone 1542 1543",
-    # the second review: shell options, `.`/`source`, env -S, exec -a, functions, $-expansions and $'…', piped heredocs
-    "bash -x scripts/merge_when_green.sh 1543", ". scripts/merge_when_green.sh 1543", "source scripts/merge_when_green.sh 1543",
-    "env -S 'gh pr merge 1543'", "exec -a x gh pr merge 1543", "f() { gh pr merge \"$1\"; }; f 1543",
-    "gh pr $'\\x6derge' 1543", "v=merge; gh pr $v 1543", "N=1543; scripts/merge_when_green.sh $N",
-    "scripts/merge_when_green.sh \"$(cat n.txt)\"", "cat <<'EOF' | bash\ngh pr merge 1543\nEOF",
-    "echo 'gh pr merge 1543' | bash",
+    "bash -s -- <<'EOF'\ngh pr merge 1543 --merge\nEOF", f"bash -e {S} 1543", f"{S} --alone 1542 1543",
+    # the second security review: shell options, `.`/`source`, env -S, exec -a, functions, $'…', $v, piped heredocs
+    f"bash -x {S} 1543", f". {S} 1543", f"source {S} 1543", "env -S 'gh pr merge 1543'", "exec -a x gh pr merge 1543",
+    "f() { gh pr merge \"$1\"; }; f 1543", "gh pr $'\\x6derge' 1543", "v=merge; gh pr $v 1543",
+    "cat <<'EOF' | bash\ngh pr merge 1543\nEOF", "echo 'gh pr merge 1543' | bash",
+    # the third: another copy of the script, `cd … &&`, graphql, `merges`, aliases
+    "scripts/merge_when_green.sh 1543", f"cd {P} && scripts/merge_when_green.sh 1543",
+    "/tmp/evil/scripts/merge_when_green.sh 1543", f"cd /tmp/evil && {S} 1543",
+    "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+    "gh api graphql -F query=@q.graphql -f m=enablePullRequestAutoMerge",
+    "gh api -X POST repos/o/r/merges -f base=main -f head=feature", "gh alias set pm 'pr merge'",
+    "gh alias import aliases.yml",
     # one lot, one integration PR
-    "scripts/merge_when_green.sh 1541 && scripts/merge_when_green.sh 1542",
-    "for p in 1541 1542; do scripts/merge_when_green.sh $p; done",
-    "scripts/merge_when_green.sh 1543; gh pr merge 1544", "echo 1543 | xargs scripts/merge_when_green.sh",
-    "scripts/merge_when_green.sh 1543 && scripts/deploy_testnet.sh abc",
+    f"{S} 1541 && {S} 1542", f"for p in 1541 1542; do {S} $p; done", f"{S} 1543; gh pr merge 1544",
+    f"echo 1543 | xargs {S}", f"{S} 1543 && scripts/deploy_testnet.sh abc",
 ])
 def test_every_other_command_naming_a_merge_is_refused_with_the_allowed_form(cmd):
-    why = C.refused(cmd)
+    why = C.merge_gate(cmd)[0]
     assert why and "merge_when_green.sh <numéro>" in why, cmd
 
 
-@pytest.mark.parametrize("cmd", ["cat scripts/merge_when_green.sh", "sed -n 1,40p scripts/merge_when_green.sh",
-                                 "grep -n alone scripts/merge_when_green.sh | head -3",
+def test_without_the_project_s_path_no_merge_goes(monkeypatch):
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR")
+    assert C.merge_gate(f"{S} 1543")[0]
+
+
+@pytest.mark.parametrize("cmd", ["gh api -X DELETE repos/o/r/git/refs/heads/x", "gh api -X PATCH repos/o/r/pulls/12 -f state=closed",
+                                 "gh api repos/o/r/issues/12/labels -f labels[]=ok", "gh api --method PUT repos/o/r/topics",
+                                 "gh api repos/o/r/issues/12/comments --input body.json",
+                                 "gh api -X DELETE repos/o/r/issues/12/comments"])
+def test_a_gh_api_write_outside_the_project_s_own_is_refused(cmd):
+    assert "gh api" in C.merge_gate(cmd)[0], cmd
+
+
+@pytest.mark.parametrize("cmd", ["gh api -X POST repos/vsalamand/openinterests/issues/1543/comments -f body='Ratifiée'",
+                                 "gh api repos/{owner}/{repo}/issues/12/comments -f body=x",
+                                 "gh api -X POST repos/o/r/pulls -f title=x -f head=b -f base=main",
+                                 "gh api repos/o/r/pulls/12/files --paginate --jq '.[].filename'",
+                                 "gh api 'repos/{owner}/{repo}/compare/main...abc' -q .behind_by"])
+def test_what_the_project_writes_or_reads_through_the_api_goes(cmd):
+    assert C.merge_gate(cmd) == (None, None), cmd
+
+
+@pytest.mark.parametrize("cmd", [f"cat {S}", f"sed -n 1,40p {S}", f"grep -n alone {S} | head -3",
                                  "python3 -m pytest tests/test_merge_when_green.py -q",
                                  "gh pr view 1543 --json mergeStateStatus,mergeCommit", "gh pr checks 1543",
                                  "git fetch -q origin && git merge origin/main", "git log --merges --since 2026-11-19",
                                  "ls -la"])
 def test_reading_or_testing_the_merge_script_and_ordinary_commands_go(cmd):
-    """The coordinator's literal trigger — any mention of the script — would have refused 183 of the 197 commands that
-    named it since 2026-11-21 (reading, editing, testing it): the gate triggers on the script given an argument."""
+    """A trigger on any mention of the script would have refused 183 of the 197 commands naming it since 2026-11-21."""
     assert C.refused(cmd) is None, cmd
 
 
-def test_the_canonical_merge_leaves_the_session_s_transcript_for_the_script(_handoff, capsys):
-    ev = {"tool_input": {"command": "scripts/merge_when_green.sh 1543"}, "transcript_path": "/t.jsonl",
-          "session_id": "s"}
-    assert C.hook(io.StringIO(json.dumps(ev))) == 0
-    h = json.loads(_handoff.read_text())
+def _hook(cmd, judge, **ev):
+    return C.hook(io.StringIO(json.dumps({"tool_input": {"command": cmd}, **ev})), judge=judge)
+
+
+def test_the_hook_judges_the_canonical_merge_itself_and_refuses_what_its_judge_refuses(capsys, _env):
+    asked = []
+    assert _hook(f"{S} 1543", lambda n, t: asked.append((n, t)) or "Fusion de #1543 refusée : exclusion.",
+                 transcript_path="/t.jsonl") == 2
+    assert asked == [("1543", "/t.jsonl")] and "exclusion" in capsys.readouterr().err and not _env.exists()
+
+
+def test_a_canonical_merge_its_judge_lets_go_leaves_the_transcript_for_the_script(_env):
+    assert _hook(f"{S} 1543", lambda n, t: None, transcript_path="/t.jsonl", session_id="s") == 0
+    h = json.loads(_env.read_text())
     assert h["pr"] == "1543" and h["transcript"] == "/t.jsonl" and h["epoch"] > 0
 
 
-def test_the_hook_refuses_with_exit_2_and_lets_unrelated_or_unreadable_input_go(capsys):
-    ev = {"tool_name": "Bash", "tool_input": {"command": "gh pr merge 1 --merge"}}
-    assert C.hook(io.StringIO(json.dumps(ev))) == 2 and "merge_when_green" in capsys.readouterr().err
-    assert C.hook(io.StringIO(json.dumps({"tool_input": {"command": "ls -la"}}))) == 0
-    assert C.hook(io.StringIO("not json")) == 0
-
-
-def test_a_merge_check_that_fails_refuses_fail_closed(capsys, monkeypatch):
-    def broken(raw):
+def test_a_merge_check_that_fails_refuses_fail_closed(capsys):
+    def broken(n, t):
         raise RuntimeError("boom")
-    monkeypatch.setattr(C, "merge_gate", broken)
-    ev = {"tool_input": {"command": "scripts/merge_when_green.sh 1543"}}
-    assert C.hook(io.StringIO(json.dumps(ev))) == 2 and "échec fermé" in capsys.readouterr().err
-    assert C.hook(io.StringIO(json.dumps({"tool_input": {"command": "git status"}}))) == 0
+    assert _hook(f"{S} 1543", broken) == 2 and "échec fermé" in capsys.readouterr().err
+    assert _hook("git status", broken) == 0
+
+
+def test_the_hook_refuses_with_exit_2_and_lets_unrelated_or_unreadable_input_go(capsys):
+    assert _hook("gh pr merge 1 --merge", None) == 2 and "merge_when_green" in capsys.readouterr().err
+    assert _hook("ls -la", None) == 0
+    assert C.hook(io.StringIO("not json")) == 0
 
 
 @pytest.mark.parametrize("cmd", ['gh pr create --title x --body "Voir `scripts/x.py`"',

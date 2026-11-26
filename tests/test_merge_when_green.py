@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -19,7 +20,10 @@ case "$*" in
   "pr view 7 --json state -q .state") echo OPEN ;;
   "pr view 7 --json headRefName -q .headRefName") echo "${BRANCH:-feature}" ;;
   "pr view 7 --json files") if [ -n "$FILES" ]; then cat "$FILES"
-                            else echo '{"files": [{"path": "scripts/merge_when_green.sh"}, {"path": "docs/PILOTAGE.md"}]}'; fi ;;
+                            else echo '{"files": [{"path": "scripts/x.sh"}, {"path": "docs/PILOTAGE.md"}]}'; fi ;;
+  api\ --paginate\ repos/*/pulls/7/files*) if [ -n "$FILELIST" ]; then cat "$FILELIST"
+                                           else printf 'scripts/x.sh\ndocs/PILOTAGE.md\n'; fi ;;
+  "pr view 7 --json changedFiles -q .changedFiles") if [ -n "$FILELIST" ]; then grep -c . "$FILELIST"; else echo 2; fi ;;
   pr\ list*) n=$(cat "$LISTED" 2>/dev/null || echo 0); echo $((n + 1)) > "$LISTED"
              [ -n "$UNLISTED" ] && exit 1
              if [ -n "$OPEN_LATE" ] && [ "$n" -ge 1 ]; then cat "$OPEN_LATE"; elif [ -n "$OPEN" ]; then cat "$OPEN"
@@ -38,7 +42,7 @@ esac
 
 
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
-         unlisted=False, files=None, transcript=None):
+         unlisted=False, files=None, transcript=None, head_sha=None):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -52,10 +56,15 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
                CREATED="2026-11-19T14:00:00Z", MERGED="2026-11-19T14:10:00Z", BRANCH=branch,
                LISTED=str(tmp_path / "listed"), UNLISTED="1" if unlisted else "",
                OPEN=_open(tmp_path / "open.json", open_), OPEN_LATE=_open(tmp_path / "late.json", late),
-               FILES=_files(tmp_path / "files.json", files), OI_MERGE_SESSION=str(tmp_path / "merge-session.json"),
+               FILES=_files(tmp_path / "files.json", files), FILELIST=_filelist(tmp_path / "files.txt", files),
+               OI_MERGE_SESSION=str(tmp_path / "merge-session.json"), OI_MERGE_TEST="1",
                OI_MERGE_TRANSCRIPT=transcript or "")
+    if head_sha:
+        head.write_text(head_sha + "\n")
     done = subprocess.run(["bash", str(SCRIPT), "7", "3", *args], env=env, capture_output=True, text=True, timeout=60)
-    return done, log.read_text().splitlines() if log.exists() else []
+    #: THE MERGE NAMES ITS HEAD (`--match-head-commit`): calls are compared without it
+    calls = [re.sub(r" --match-head-commit \S+", "", c) for c in (log.read_text().splitlines() if log.exists() else [])]
+    return done, calls
 
 
 def _files(path, paths) -> str:
@@ -63,6 +72,14 @@ def _files(path, paths) -> str:
     if paths is None:
         return ""
     path.write_text(json.dumps({"files": [{"path": p} for p in paths]}))
+    return str(path)
+
+
+def _filelist(path, paths) -> str:
+    """The same files, as the paginated API lists them (`merge_ratified.py`)."""
+    if paths is None:
+        return ""
+    path.write_text("".join(f"{p}\n" for p in paths))
     return str(path)
 
 
@@ -127,7 +144,8 @@ def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log), REFUSE="",
                OI_MERGE_LOCK=str(lock), OI_MERGE_LOCK_WAIT="3", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"), RUNS=runs, CREATED=created, MERGED=merged)
     done = subprocess.run(["bash", str(SCRIPT), "7", "3"], env=env, capture_output=True, text=True, timeout=60)
-    return done, log.read_text().splitlines() if log.exists() else [], lock
+    calls = [re.sub(r" --match-head-commit \S+", "", c) for c in (log.read_text().splitlines() if log.exists() else [])]
+    return done, calls, lock
 
 
 def test_one_merge_window_a_live_holder_keeps_another_merge_waiting(tmp_path):
@@ -251,16 +269,28 @@ def _transcript(path, *typed) -> str:
     return str(path)
 
 
+HEAD = "abcdef1" + "0" * 33
+
+
 @pytest.mark.parametrize("args", [(), ("--alone", "urgence")])
-@pytest.mark.parametrize("said", [None, ("ok", "go", "Je ratifie #8")])
+@pytest.mark.parametrize("said", [None, ("ok", "go", "Je ratifie #8 à abcdef1", "Je ratifie #7 à 1234abc")])
 def test_a_merge_exclusion_without_vincent_s_ratification_is_never_merged(tmp_path, args, said):
-    """`--alone` never skips it; no transcript, or one without « Je ratifie #7 », refuses before any merge."""
+    """`--alone` never skips it; no transcript, or one without « Je ratifie #7 » of this head, refuses before any merge."""
     transcript = _transcript(tmp_path / "t.jsonl", *said) if said else None
-    done, calls = _run(tmp_path, args=args, files=["CLAUDE.md"], transcript=transcript)
+    done, calls = _run(tmp_path, args=args, files=["CLAUDE.md"], transcript=transcript, head_sha=HEAD)
     assert done.returncode == 1 and "exclusion de fusion" in done.stdout, done.stdout
     assert "pr merge 7 --merge" not in calls
 
 
-def test_a_merge_exclusion_ratified_by_vincent_merges(tmp_path):
-    done, calls = _run(tmp_path, files=["CLAUDE.md"], transcript=_transcript(tmp_path / "t.jsonl", "Je ratifie #7"))
+def test_a_merge_exclusion_ratified_by_vincent_merges_judged_again_on_the_head_merged(tmp_path):
+    """Codex, 2dccd609: judged once before the wait, a commit pushed meanwhile went unseen — judged again on the final
+    head, which the merge names (`--match-head-commit`)."""
+    done, calls = _run(tmp_path, files=["CLAUDE.md"], transcript=_transcript(tmp_path / "t.jsonl", "Je ratifie #7 à abcdef1"),
+                       head_sha=HEAD)
     assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
+    listed = [i for i, c in enumerate(calls) if c.startswith("api --paginate") and "/pulls/7/files" in c]
+    assert listed[0] < calls.index("pr checks 7") < listed[-1] < calls.index("pr merge 7 --merge")
+    raw = (tmp_path / "log").read_text()
+    assert f"pr merge 7 --merge --match-head-commit {HEAD}" in raw
+
+

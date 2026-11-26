@@ -170,7 +170,9 @@ de merger lui-même une PR :
 
 **Ce qu'un merge autonome ne touche jamais** : `docs/CONTRAT-CAPITAL.md` ;
 `.github/workflows/` (le juge ne se juge pas seul) ; `deploy/`, à
-l'exception de `deploy/run-qa.sh` ; `.claude/skills/checkpoint/` ; ce fichier ;
+l'exception de `deploy/run-qa.sh` ; `.claude/skills/checkpoint/` ; le contrôle des fusions et des messages lui-même —
+`.claude/settings.json`, `scripts/merge_ratified.py`, `scripts/merge_when_green.sh`, `scripts/command_rules.py`,
+`scripts/message_rules.py` — : le garde ne se modifie pas seul (2026-11-26) ; ce fichier ;
 `CLAUDE.md` ; tout chemin qui nomme un secret (`.env`, `secret`,
 `credential`, `.pem`, `.key`) ; `tests/fixtures/momentum/ux/` — les textes
 visibles de Telegram validés par Vincent : tout changement visible attend sa

@@ -22,8 +22,10 @@ PR="${args[0]:-}"
 ROUNDS="${args[1]:-5}"
 # A MERGE EXCLUSION ONLY ON VINCENT'S OWN RATIFICATION, CHECKED HERE WHERE THE NUMBER IS RESOLVED (docs/LIVRAISON.md,
 # « Merger »; two security reviews of 2026-11-26: a hook parsing shell read commands differently from the shell). The
-# helper reads the session's transcript, fails closed (files unread, no transcript), and `--alone` never skips it.
-if ! why=$(python3 "$(dirname "$0")/merge_ratified.py" "$PR"); then echo "PR #$PR: $why"; exit 1; fi
+# helper reads the session's transcript, fails closed (files unread, no transcript), and `--alone` never skips it. It is
+# judged again on the final head just before the merge, which names that head (`--match-head-commit`).
+ratified() { python3 "$(dirname "$0")/merge_ratified.py" "$PR" "$1"; }
+if ! why=$(ratified "$(gh pr view "$PR" --json headRefOid -q .headRefOid)"); then echo "PR #$PR: $why"; exit 1; fi
 head_of() { gh pr view "$PR" --json headRefOid -q .headRefOid; }
 branch=$(gh pr view "$PR" --json headRefName -q .headRefName)
 base=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
@@ -166,7 +168,11 @@ for round in $(seq 1 "$ROUNDS"); do
     exit 1
   fi
   alone_or_refused                                    # another may have turned ready while this one waited
-  if gh pr merge "$PR" --merge >/dev/null 2>&1; then echo "PR #$PR: merged at ${head:0:8}"; said; exit 0; fi
+  #: THE EXCLUSIONS AND THE RATIFICATION ON THE HEAD MERGED (Codex, 2dccd609: a commit pushed during the wait added one)
+  if ! why=$(ratified "$head"); then echo "PR #$PR: $why"; exit 1; fi
+  if gh pr merge "$PR" --merge --match-head-commit "$head" >/dev/null 2>&1; then
+    echo "PR #$PR: merged at ${head:0:8}"; said; exit 0
+  fi
   echo "round $round: merge refused ($(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)) — again"
 done
 echo "PR #$PR: not merged after $ROUNDS rounds"; exit 1

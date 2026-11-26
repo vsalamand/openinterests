@@ -5,19 +5,22 @@ fait pour toutes les règles établies pour le cadrage, la livraison et la quali
 
     python3 scripts/command_rules.py hook
 
-**The merge gate — coarse, on the raw text, fail closed.** It does not parse shell: two security reviews and Codex's
+**The merge gate — coarse, on the raw text, fail closed.** It does not parse shell: three security reviews and Codex's
 found a dozen ways a parser reads a command differently from the shell. A command whose raw text — here-documents
-included, quotes and backslashes removed — names a merge (`gh` and `merge` on one line, `pulls/…/merge`, the merge
-script given an argument, or the merge script with `xargs`, `source` or `.`) goes ONLY when the whole command is,
-exactly:
+included, quotes and backslashes removed — names a merge (`gh` and `merge` on one line; `pulls/…/merge`,
+`repos/…/merges`; `gh api graphql` with « merge » in any case; `gh alias set|import`; the merge script given an
+argument, or with `xargs`, `source` or `.`) goes ONLY when the whole command is, exactly, this project's script by its
+absolute path:
 
-    [cd <path> &&] [nohup] [caffeinate -i] [bash] [<path>/]scripts/merge_when_green.sh <digits> [--alone "<reason>"]
+    [nohup] [caffeinate -i] [bash] $CLAUDE_PROJECT_DIR/scripts/merge_when_green.sh <digits> [--alone "<reason>"]
         [> <log>] [2>&1] [| tail -<n>]
 
 Anything else naming a merge is refused, with that form (docs/LIVRAISON.md, « Merger »; rule #1482: one lot, one
-integration PR — one number per command). The canonical command goes, and the hook leaves the session's transcript
-path for the script (`~/.cache/openinterests/merge-session.json`): `scripts/merge_when_green.sh` itself checks the
-exclusions and Vincent's ratification, where the PR number is resolved (`scripts/merge_ratified.py`).
+integration PR — one number per command). A `gh api` that writes (a method, a field) is refused too, but for a comment on
+a PR or an issue and a PR opened — all this project writes. For the canonical command, the hook itself judges, from its
+own copy of `scripts/merge_ratified.py`, the PR's complete file list and Vincent's ratification of its head in the
+transcript the harness gives; then it leaves that transcript's path for the script, which judges again on the final head
+(`~/.cache/openinterests/merge-session.json`).
 
 The other rules, which fail open:
 - a PR body passed inline with backquotes or `$(printf …)` (memory « Accents graves dans un corps de PR »: the shell runs
@@ -26,7 +29,7 @@ The other rules, which fail open:
   l'échec avant un commit »).
 
 **A guard for this assistant, not a security boundary**: a renamed copy of the script, a program calling GitHub itself,
-an encoded command, a terminal or GitHub's web page are not seen. The robust layer is GitHub's ruleset « Merga »,
+an encoded command, a terminal or GitHub's web page are not seen. The security boundary is GitHub's ruleset « Merga »,
 which requires only the `tests` check today; a required review on the protected paths would hold everywhere. It weakens
 no permission: it only adds refusals. Python 3.9: the Mac's own `python3` runs it."""
 from __future__ import annotations
@@ -38,48 +41,88 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import merge_ratified  # noqa: E402 — the hook's own copy: the check never depends on code the command points to
+
 MERGE_SCRIPT = "scripts/merge_when_green.sh"
-#: WHERE THE HOOK LEAVES THE SESSION'S TRANSCRIPT for the merge script's ratification check
+#: WHERE THE HOOK LEAVES THE SESSION'S TRANSCRIPT for the merge script's own check on the final head
 HANDOFF = Path(os.environ.get("OI_MERGE_SESSION") or Path.home() / ".cache/openinterests/merge-session.json")
 PATH = r"[\w./~-]+"
-#: THE ONLY COMMAND THAT MERGES — anchored on the whole raw text
-CANONICAL = re.compile(rf"^\s*(?:cd\s+{PATH}\s*&&\s*)?(?:nohup\s+)?(?:caffeinate\s+-i\s+)?(?:bash\s+)?"
-                       rf"(?:{PATH}/)?scripts/merge_when_green\.sh\s+(\d+)"
-                       rf"(?:\s+--alone\s+\"[^\"$`\\\n]*\")?(?:\s*>\s*{PATH})?(?:\s+2>&1)?(?:\s*\|\s*tail\s+-\d+)?\s*$")
 #: A MERGE NAMED, in the text with its quotes and backslashes removed and its continuations joined
 NAMES_MERGE = (
     re.compile(r"^(?=.*\bgh\b)(?=.*(?<!git )(?<![\w./-])merge(?![\w./-])).*$", re.M),   # gh … merge (not merge-1.log)
-    re.compile(r"pulls/\S*merge", re.I),                                       # the merge API, by any client
+    re.compile(r"pulls/\S*merge|repos/\S*/merges\b", re.I),                    # the merge APIs, by any client
+    re.compile(r"^(?=.*\bgh\s+api\s+graphql\b)(?=.*merge).*$", re.M | re.I),   # mergePullRequest, enablePullRequestAutoMerge
+    re.compile(r"\bgh\s+alias\s+(?:set|import)\b"),                            # a merge under another name
     re.compile(r"merge_when_green\.sh[ \t]+[\w$({`\"'-]"),                     # the script given an argument
     re.compile(r"(?:\bxargs\b|\bparallel\b|\bsource\b|(?:^|[;&|(]\s*)\.\s)[^\n]*merge_when_green|"
                r"merge_when_green[^\n]*\|\s*(?:xargs|parallel)\b", re.M),
     re.compile(r"^(?=.*\bgh\b)(?=.*(?:\$'|\\x|\bpr\s+\$|\beval\b)).*$", re.M),  # gh with an encoded or variable verb
 )
-ALLOWED = (f"[cd <chemin> &&] [nohup] [caffeinate -i] [bash] {MERGE_SCRIPT} <numéro> [--alone \"<raison>\"] "
+#: `gh api` THAT WRITES — a method or a field
+API_CALL = re.compile(r"\bgh\s+api\b[^\n;|&]*")
+API_WRITES = re.compile(r"(?:-X|--method)\s*=?\s*(?:PUT|POST|PATCH|DELETE)\b|(?<!\S)(?:-f|-F|--field|--raw-field|--input)"
+                        r"(?=[\s=])", re.I)
+#: …ONLY WHAT THIS PROJECT WRITES: a comment on a PR or an issue (Vincent's words recorded), a PR opened — measured on
+#: every `gh api` of the transcripts since 2026-11-01; the repository's scripts write none
+API_ALLOWED = re.compile(r"^gh\s+api\s+(?:(?:-X|--method)\s*=?\s*POST\s+)?repos/[\w{}.-]+/[\w{}.-]+/"
+                         r"(?:issues/\d+/comments|pulls)(?=\s|$)(?!.*(?:-X|--method)\s*=?\s*(?!POST)\w)(?!.*--input)", re.I)
+ALLOWED = (f"[nohup] [caffeinate -i] [bash] <$CLAUDE_PROJECT_DIR>/{MERGE_SCRIPT} <numéro> [--alone \"<raison>\"] "
            "[> <journal>] [2>&1] [| tail -<n>]")
+
+
+def canonical(raw: str, project: "str | None" = None) -> "str | None":
+    """The PR number when the whole command is the canonical merge of THIS project's script (its absolute path), else
+    None — anchored on the raw text."""
+    project = project if project is not None else os.environ.get("CLAUDE_PROJECT_DIR", "")
+    if not project:
+        return None                                     # the script's path unknown: no merge goes (fail closed)
+    script = re.escape(str(Path(project) / MERGE_SCRIPT))
+    m = re.match(rf"^\s*(?:nohup\s+)?(?:caffeinate\s+-i\s+)?(?:bash\s+)?([\"']?){script}\1\s+(\d+)"
+                 rf"(?:\s+--alone\s+\"[^\"$`\\\n]*\")?(?:\s*>\s*{PATH})?(?:\s+2>&1)?(?:\s*\|\s*tail\s+-\d+)?\s*$", raw)
+    return m.group(2) if m else None
+
+
+def api_writes(flat: str) -> "str | None":
+    for call in API_CALL.finditer(flat):
+        if API_WRITES.search(call.group(0)) and not API_ALLOWED.match(call.group(0)):
+            return call.group(0)[:80]
+    return None
 
 
 def names_merge(raw: str) -> bool:
     flat = re.sub(r"['\"\\]", "", re.sub(r"\\\n", "", raw))
-    return any(rx.search(flat) for rx in NAMES_MERGE) or any(rx.search(raw) for rx in NAMES_MERGE[2:4])
+    return any(rx.search(flat) for rx in NAMES_MERGE) or any(rx.search(raw) for rx in NAMES_MERGE[4:6])
 
 
-def merge_gate(raw: str) -> "tuple[str | None, str | None]":
+def merge_gate(raw: str, project: "str | None" = None) -> "tuple[str | None, str | None]":
     """`(why refused, the PR number of the canonical merge)`."""
-    m = CANONICAL.match(raw)
-    if m:
-        return None, m.group(1)
+    number = canonical(raw, project)
+    if number:
+        return None, number
     if names_merge(raw):
         return ("Commande de fusion refusée : une fusion ne passe que par la commande canonique, seule sur sa ligne — "
-                f"{ALLOWED} — un seul numéro par commande (docs/LIVRAISON.md, « Merger » ; règle #1482 : plusieurs PR "
-                "prêtes font une PR d'intégration). Le script vérifie lui-même les exclusions et la ratification de "
-                "Vincent. Ce contrôle lit le texte brut : relire ou modifier le script reste libre "
-                f"(`cat {MERGE_SCRIPT}`), le lancer autrement est refusé."), None
+                f"{ALLOWED} — avec le chemin absolu du script de ce projet, un seul numéro par commande "
+                "(docs/LIVRAISON.md, « Merger » ; règle #1482 : plusieurs PR prêtes font une PR d'intégration). Ce "
+                "contrôle lit le texte brut : relire ou modifier le script reste libre, le lancer autrement est refusé."
+                ), None
+    wrote = api_writes(re.sub(r"['\"\\]", "", re.sub(r"\\\n", "", raw)))
+    if wrote:
+        return ("Écriture par `gh api` refusée : seuls un commentaire de PR ou d'issue et l'ouverture d'une PR passent "
+                f"par l'API (« {wrote} »). Une fusion passe par {ALLOWED} ; le reste par les commandes `gh pr …`."), None
     return None, None
 
 
+def ratification(number: str, transcript: "str | None", judge=None) -> "str | None":
+    """The hook's own judgement of the canonical merge: the exclusions and Vincent's ratification of the PR's head."""
+    if judge is not None:
+        return judge(number, transcript)
+    return merge_ratified.judge(number, merge_ratified.files(number), merge_ratified.accepted(transcript),
+                                merge_ratified.head_of(number))
+
+
 def handoff(number: str, transcript: "str | None", session: "str | None", path: "Path | None" = None) -> None:
-    """The session's transcript, left for `merge_ratified.py`; never this hook's failure."""
+    """The session's transcript, left for the script's check on the final head; never this hook's failure."""
     path = path or HANDOFF
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -131,14 +174,16 @@ def refused(command: str) -> "str | None":
     return why or other_rules(command)
 
 
-def hook(stdin) -> int:
+def hook(stdin, judge=None) -> int:
     raw = ""
     try:
         ev = json.loads(stdin.read())
         raw = (ev.get("tool_input") or {}).get("command") or ""
         why, number = merge_gate(raw)
+        if number:
+            why = ratification(number, ev.get("transcript_path"), judge)
     except Exception as exc:                            # noqa: BLE001 — the merge gate fails closed
-        if "merge" in raw:
+        if "merge" in raw or "gh" in raw:
             sys.stderr.write(f"Contrôle de fusion en échec ({type(exc).__name__}) : commande refusée (échec fermé).\n")
             return 2
         return 0
