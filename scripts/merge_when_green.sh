@@ -173,9 +173,11 @@ for round in $(seq 1 "$ROUNDS"); do
     continue
   fi
   echo "round $round: waiting for the tests workflow on ${head:0:8}"
-  #: THE NEWEST RUN OF THE HEAD: a re-run on the same head is the one judged, never the one before it
-  newest() { gh run list --branch "$branch" --workflow tests.yml --limit 10 --json headSha,status,databaseId \
-               -q "[.[] | select(.headSha==\"$head\")][0] | \"\(.status) \(.databaseId)\""; }
+  #: THE NEWEST RUN OF THE HEAD, BY ITS SHA WHEREVER ITS BRANCH — the one identity `ci_ask.sh` asks by (Codex adversarial
+  #: review of b1f2abc4: a branch-scoped wait never saw the run another branch had on the same commit); a re-run on the
+  #: same head is the one judged, never the one before it
+  newest() { gh run list --workflow tests.yml --commit "$head" --limit 10 --json status,databaseId \
+               -q "[.[]][0] | \"\(.status) \(.databaseId)\""; }
   #: THE CI ASKED ON THE FINAL HEAD (CI budget, lot 2, CADRAGE-r3 §2.5): a push runs nothing — this head, updated from
   #: main or pushed, is asked once (`ci_ask.sh`: none when a run of its SHA exists)
   #: NONE IS `null null` AS gh's jq SAYS IT (Codex code review of 1c5765e6: tested as empty, it was never asked and the
@@ -184,9 +186,18 @@ for round in $(seq 1 "$ROUNDS"); do
   if [ -z "$last" ] || [ "${last%% *}" = null ]; then
     bash "$(dirname "$0")/ci_ask.sh" "$PR" || { echo "PR #$PR: the CI of ${head:0:8} could not be asked — not merged"; exit 1; }
   fi
+  #: A RUN THAT NEVER APPEARS IS REFUSED, NEVER AWAITED FOR EVER (the merge window held): 20 reads, 10 minutes
+  absent=0
   until [ "$(newest | cut -d' ' -f1)" = completed ]; do
     sleep 30
     [ "$(head_of)" != "$head" ] && continue 2          # the head moved under us: start the round again
+    last=$(newest)
+    if [ -z "$last" ] || [ "${last%% *}" = null ]; then
+      absent=$((absent + 1))
+      if [ "$absent" -ge 20 ]; then
+        echo "PR #$PR: no run of tests.yml appeared on ${head:0:8} within 10 min of its request — not merged"; exit 1
+      fi
+    fi
   done
   run=$(newest | cut -d' ' -f2)
   checks=$(gh pr checks "$PR" 2>/dev/null)
@@ -223,7 +234,11 @@ for round in $(seq 1 "$ROUNDS"); do
   alone_or_refused                                    # another may have turned ready while this one waited
   fresh_or_refused                                    # main's proof may have turned red while this one waited
   held_or_refused                                     # `stop` or a draft may have come while this one waited
-  if gh pr merge "$PR" --merge >/dev/null 2>&1; then echo "PR #$PR: merged at ${head:0:8}"; said; exit 0; fi
+  #: PINNED TO THE HEAD JUDGED (Codex adversarial review of b1f2abc4): its CI, its description, its state — a push since,
+  #: GitHub refuses, and the round starts again on the new head
+  if gh pr merge "$PR" --merge --match-head-commit "$head" >/dev/null 2>&1; then
+    echo "PR #$PR: merged at ${head:0:8}"; said; exit 0
+  fi
   echo "round $round: merge refused ($(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)) — again"
 done
 echo "PR #$PR: not merged after $ROUNDS rounds"; exit 1
