@@ -68,7 +68,7 @@ def test_each_session_hears_the_actions_spending_and_how_to_spare_it(monkeypatch
     """Vincent, 2026-11-21: « Assure toi aussi que toutes les améliorations de process soient persistantes et déclenchent
     automatiquement à travers les sessions et le projet » — the month's Actions minutes and the sparing rules, at start."""
     import actions_minutes
-    monkeypatch.setattr(actions_minutes, "collect", lambda budget_s: ({"1": {"created_at": "2026-11-20T00:00:00Z",
+    monkeypatch.setattr(actions_minutes, "collect", lambda **_k: ({"1": {"created_at": "2026-11-20T00:00:00Z",
                                                                              "jobs": [{"min": 42}]}}, True))
     sr.main(["."])
     out = capsys.readouterr().out
@@ -82,7 +82,7 @@ def test_each_session_hears_how_to_decide_and_move_on_read_from_livraison(monkey
     section « Décider et avancer » of docs/LIVRAISON.md, its text itself, at each session's start and after each
     summary; read from the document, never a copy that could drift."""
     import actions_minutes
-    monkeypatch.setattr(actions_minutes, "collect", lambda budget_s: ({}, True))
+    monkeypatch.setattr(actions_minutes, "collect", lambda **_k: ({}, True))
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "LIVRAISON.md").write_text((ROOT / "docs" / "LIVRAISON.md").read_text(encoding="utf-8"),
                                                      encoding="utf-8")
@@ -153,7 +153,7 @@ def test_the_filter_gh_runs_compiles_and_finds_a_ratified_pr():
 def test_the_ratified_reminder_comes_last_so_a_slow_github_never_costs_the_rules(monkeypatch, capsys):
     """Codex review of f4c3ead2: the hook has 30 s in all; the PR read comes after the rules and the list, bounded."""
     import actions_minutes
-    monkeypatch.setattr(actions_minutes, "collect", lambda budget_s: ({}, True))
+    monkeypatch.setattr(actions_minutes, "collect", lambda **_k: ({}, True))
     monkeypatch.setattr(sr, "ratified_open", lambda: "REMINDER")
     sr.main([str(ROOT)])
     out = capsys.readouterr().out

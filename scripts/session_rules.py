@@ -135,8 +135,9 @@ def main(argv=None) -> int:
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import actions_minutes
-        runs, complete = actions_minutes.collect(budget_s=12)
-        print(actions_minutes.line(actions_minutes.summary(runs), complete))
+        #: THE SHORT READING, FROM ITS CURSOR, SAID « ≈ » (CADRAGE-r3 §2.4): the full one reads re-runs again
+        runs, complete = actions_minutes.collect(budget_s=12, short=True)
+        print(actions_minutes.line(actions_minutes.summary(runs), complete, approx=True))
     except Exception as exc:                            # noqa: BLE001
         print(f"GitHub Actions spending not read ({exc}); `python3 scripts/actions_minutes.py` reads it.")
     print(SPARING)
