@@ -11,20 +11,29 @@ otherwise they are left to CI. `--repin` rewrites the pinned references with EVE
 `OI_UX_GOLDENS=write`), never only those a change concerns, and lists the pinned pages it rewrote: one re-pin shows
 every page that changes — the step before `scripts/name_validation.py`. `--references` runs them all the same way, lists
 the pinned pages that differ, then puts every fixture back as it was: THE COMMAND BEFORE ANY VALIDATION QUESTION
-(docs/LIVRAISON.md, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). One process,
+(docs/LIVRAISON.md, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25); it records the head
+it ran on in `~/.cache/openinterests/references-ran.json`, which the Stop hook (`scripts/message_rules.py`) reads before
+letting a validation question reach Vincent. One process,
 `nice -n 19`; the whole suite and every journey run in CI. Exit: pytest's, 0 when nothing is concerned; with
 `--references`, 1 when a pinned page differs."""
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UV = Path.home() / "Library/Python/3.9/bin/uv"
+#: WHAT `--references` LEAVES BEHIND, READ BY THE STOP HOOK (`scripts/message_rules.py`, rule `references`): per
+#: worktree, the head the references ran on, when, pytest's exit and the pinned pages that differ — a validation question
+#: asked without a run on the head presented is refused (Vincent, 2026-11-26: « Je veux que ce contrôle soit fait pour
+#: toutes les règles établies pour le cadrage, la livraison et la qualité »)
+MARKER = Path(os.environ.get("OI_REFERENCES_MARKER") or Path.home() / ".cache/openinterests/references-ran.json")
 #: THE TESTS THAT READ THE PINNED REFERENCES (`tests/fixtures/**`): what a re-pin rewrites
 REFERENCES = ("tests/test_asset_page_references.py", "tests/test_momentum_web_contract.py", "tests/test_parcours_common.py",
               "tests/test_strategies_ideas_references.py", "tests/test_trade_ideas_references.py",
@@ -139,6 +148,30 @@ def concerned(paths: list, tests_dir: Path = ROOT / "tests") -> list:
     return sorted(picked)
 
 
+def _head(root: Path) -> str:
+    return subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True, timeout=10).strip()
+
+
+def mark(pytest_exit: int, pages: list, root: Path = ROOT, marker: "Path | None" = None) -> None:
+    """The run of `--references` on this worktree's head, recorded in `MARKER` for the Stop hook. Never the command's
+    failure: a marker left unwritten keeps the hook refusing the validation question, the safe side."""
+    marker = marker or MARKER
+    try:
+        head = _head(root)
+        try:
+            runs = json.loads(marker.read_text(encoding="utf-8")).get("runs") or {}
+        except (OSError, ValueError, AttributeError):
+            runs = {}
+        runs[str(root)] = {"head": head, "epoch": time.time(), "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                           "pytest_exit": pytest_exit, "pages": pages}
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        tmp = marker.with_name(marker.name + ".tmp")
+        tmp.write_text(json.dumps({"runs": runs}, indent=1), encoding="utf-8")
+        tmp.replace(marker)
+    except Exception as exc:                            # noqa: BLE001 — a record, never the run's outcome
+        print(f"references marker not written ({type(exc).__name__}): a validation question stays refused")
+
+
 def command(files: list, *, journeys: bool, extra: list) -> list:
     marks = "not sdk_contract" + ("" if journeys else " and not render and not journey")
     return ["nice", "-n", "19", str(UV), "run", "--python", "3.12", "--with", "pytest", "--with", "pyyaml",
@@ -166,6 +199,8 @@ def main(argv=None) -> int:
     if not pins:
         return run(files, dict(os.environ))
     code, pages = pinned_pages(run, files, keep=a.repin)
+    if a.references and not a.extra:                    # a subset (`-- -k …`) is not every reference
+        mark(code, pages)
     said = "rewritten" if a.repin else "that differ (every fixture put back)"
     print(f"pinned pages {said}: {len(pages)}" + "".join(f"\n  tests/fixtures/{p}" for p in pages))
     return 1 if a.references and pages else code

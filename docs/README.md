@@ -26,6 +26,7 @@ instruction en cours.
 | [`DESIGN-SYSTEM.md`](DESIGN-SYSTEM.md) | **Le design system** : règles d'interface de Vincent, jetons, composants et états ; toute maquette et tout écran s'y vérifient. `tests/test_design_system.py` le protège |
 | [`BRIQUES.md`](BRIQUES.md) | **Le registre du patrimoine technique** : à lire avant toute reconstruction, tout achat, toute suppression. `tests/test_briques_registry.py` le protège |
 | [`DEVBOX.md`](DEVBOX.md), [`CI-LIMITS.md`](CI-LIMITS.md) | Outils : la machine de développement éphémère des campagnes de mutations ; ce que la CI ne prouve jamais |
+| [`machine/RULES-ENFORCED.md`](machine/RULES-ENFORCED.md) | L'inventaire des règles de cadrage, de livraison et de qualité : pour chacune, le mécanisme qui la fait tenir (CI, script, hook de Claude Code) et son test, ou pourquoi aucune machine ne peut la juger. LIVRAISON reste l'autorité |
 
 Les écrans et textes validés par Vincent ne sont pas ici : ils sont les
 références de `tests/fixtures/`. Les cadrages, maquettes et revues vivent dans

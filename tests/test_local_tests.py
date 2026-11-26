@@ -2,6 +2,7 @@
 those it changes, those importing a source module it changes — and runs them on one process, `nice -n 19`."""
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -126,6 +127,8 @@ def test_the_command_runs_every_reference_and_names_the_pages(tmp_path, monkeypa
     root = _fixtures(tmp_path)
     monkeypatch.setattr(L, "FIXTURES", root)
     monkeypatch.setattr(L, "references", lambda: ["tests/test_x_references.py"])
+    monkeypatch.setattr(L, "MARKER", tmp_path / "references-ran.json")       # never this Mac's own marker
+    monkeypatch.setattr(L, "_head", lambda root: "c0ffee")
 
     def fake(cmd, cwd, env):
         assert env["OI_UX_GOLDENS"] == "write" and "tests/test_x_references.py" in cmd
@@ -135,3 +138,37 @@ def test_the_command_runs_every_reference_and_names_the_pages(tmp_path, monkeypa
     assert L.main([flag]) == code
     assert "1\n  tests/fixtures/web/a.html" in capsys.readouterr().out
     assert (root / "web" / "a.html").read_text() == kept
+    #: ONLY `--references` LEAVES ITS MARKER — the head it ran on, pytest's exit, the pages that differ
+    marker = tmp_path / "references-ran.json"
+    if flag == "--references":
+        run = json.loads(marker.read_text())["runs"][str(L.ROOT)]
+        assert run["head"] == "c0ffee" and run["pytest_exit"] == 0 and run["pages"] == ["web/a.html"]
+    else:
+        assert not marker.exists()
+
+
+def test_a_subset_of_the_references_leaves_no_marker(tmp_path, monkeypatch):
+    """`--references -- -k x` runs some references only: it never stands for « every pinned reference ran »."""
+    root = _fixtures(tmp_path)
+    monkeypatch.setattr(L, "FIXTURES", root)
+    monkeypatch.setattr(L, "references", lambda: ["tests/test_x_references.py"])
+    monkeypatch.setattr(L, "MARKER", tmp_path / "references-ran.json")
+    monkeypatch.setattr(L, "_head", lambda root: "c0ffee")
+    monkeypatch.setattr(L.subprocess, "run", lambda cmd, cwd, env: subprocess.CompletedProcess(cmd, 0))
+    assert L.main(["--references", "--", "-k", "x"]) == 0
+    assert not (tmp_path / "references-ran.json").exists()
+
+
+def test_the_marker_keeps_every_worktree_and_never_fails_the_run(tmp_path, monkeypatch, capsys):
+    marker = tmp_path / "m.json"
+    monkeypatch.setattr(L, "_head", lambda root: f"head-of-{Path(root).name}")
+    L.mark(0, [], root=Path("/w/one"), marker=marker)
+    L.mark(1, ["web/a.html"], root=Path("/w/two"), marker=marker)
+    runs = json.loads(marker.read_text())["runs"]
+    assert runs["/w/one"]["head"] == "head-of-one" and runs["/w/two"]["pages"] == ["web/a.html"]
+
+    def broken(root):
+        raise subprocess.CalledProcessError(128, "git")
+    monkeypatch.setattr(L, "_head", broken)
+    L.mark(0, [], root=Path("/w/three"), marker=marker)                         # said, never raised
+    assert "marker not written" in capsys.readouterr().out and "/w/three" not in json.loads(marker.read_text())["runs"]

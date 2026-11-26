@@ -29,6 +29,13 @@ print(json.dumps({"args": sys.argv[1:]}) if cfg.get("out", True) else ""); sys.e
 '''
 
 
+@pytest.fixture(autouse=True)
+def _record(tmp_path, monkeypatch):
+    """Never this Mac's own record: a test's « review obtained » would let a real Codex claim through the Stop hook."""
+    monkeypatch.setattr(cr, "RECORD", tmp_path / "codex-ran.json")
+    return tmp_path / "codex-ran.json"
+
+
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
     run = tmp_path / "runtime"
@@ -80,6 +87,16 @@ def test_every_failure_is_said_and_never_counted_as_a_review(fake, capsys, cfg, 
     go, _, _ = fake
     assert go(cfg) == code
     assert "CODEX REVIEW: FAILED" in capsys.readouterr().out and "not a review" in capsys.readouterr().out + "not a review"
+
+
+def test_each_review_s_outcome_is_recorded_for_the_stop_hook(fake, capsys, _record):
+    """The Stop hook lets a Codex verdict reach Vincent only after a review obtained (`scripts/message_rules.py`, rule
+    `codex`): each run is recorded with its exit, a failure as a failure."""
+    go, repo, _ = fake
+    assert go({}) == cr.DONE and go({"rc": 1}) == cr.UNUSABLE
+    runs = json.loads(_record.read_text())["runs"]
+    assert [r["exit"] for r in runs] == [cr.DONE, cr.UNUSABLE] and runs[0]["cwd"] == str(repo.resolve())
+    assert runs[0]["mode"] == "code" and runs[0]["epoch"] > 0
 
 
 def test_a_review_past_its_time_is_not_a_review(fake, capsys):

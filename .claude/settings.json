@@ -54,6 +54,22 @@
             "type": "command",
             "timeout": 10,
             "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/local_tests_guard.py\" hook"
+          },
+          {
+            "type": "command",
+            "timeout": 20,
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/command_rules.py\"; [ ! -f \"$f\" ] || python3 \"$f\" hook"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/message_rules.py\" hook || true"
           }
         ]
       }

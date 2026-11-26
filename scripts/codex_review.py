@@ -36,6 +36,28 @@ SETUP_TIMEOUT = 120
 DONE, ABSENT, NO_AUTH, TIMEOUT, UNUSABLE, WROTE, ARGS = 0, 2, 3, 4, 5, 6, 7
 WHY = {ABSENT: "plugin or runtime absent", NO_AUTH: "Codex CLI or sign-in unavailable", TIMEOUT: "timed out",
        UNUSABLE: "result unusable", WROTE: "the reviewed folder changed", ARGS: "bad arguments"}
+#: EACH REVIEW AND ITS OUTCOME, READ BY THE STOP HOOK (`scripts/message_rules.py`, rule `codex`): a Codex verdict reported
+#: to Vincent with no review obtained in the last day is refused (docs/LIVRAISON.md, « La chaîne de qualité »: « jamais un
+#: avis Codex écrit sans sortie obtenue »)
+RECORD = Path(os.environ.get("OI_CODEX_RECORD") or Path.home() / ".cache/openinterests/codex-ran.json")
+KEPT = 50
+
+
+def record(mode: str, cwd: str, head: str, code: int, path: "Path | None" = None) -> None:
+    """This review's outcome, appended to `RECORD` (its last `KEPT`); never the review's own failure."""
+    path = path or RECORD
+    try:
+        try:
+            runs = json.loads(path.read_text(encoding="utf-8")).get("runs") or []
+        except (OSError, ValueError, AttributeError):
+            runs = []
+        runs = (runs + [{"mode": mode, "cwd": cwd, "head": head, "exit": code, "epoch": time.time()}])[-KEPT:]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps({"runs": runs}, indent=1), encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        pass
 
 FRAMING = """You are an independent, READ-ONLY reviewer of a product framing (a mandate, its assumptions, its journeys).
 Do not modify any file. Read the folder {folder} (and the repository around it when it helps) and the brief below.
@@ -236,7 +258,8 @@ def main(argv=None) -> int:
     except Failed as f:
         out, head, code = f.detail, "—", f.code
         verdict = f"CODEX REVIEW: FAILED ({WHY[f.code]}) — not a review"
-    text = (f"tool: Codex ({PLUGIN}, its runtime), mode: {a.mode}, folder: {Path(a.cwd).resolve()}, head: {head}"
+    record(a.mode, str(Path(a.cwd).resolve()), head, code)
+    text =(f"tool: Codex ({PLUGIN}, its runtime), mode: {a.mode}, folder: {Path(a.cwd).resolve()}, head: {head}"
             + (f", base: {a.base}" if a.base else "") + (f", reviewed: {a.dir}" if a.dir else "")
             + f", {int(time.time() - t0)} s\n\n{out}\n\n{verdict}\n")
     if a.out:
