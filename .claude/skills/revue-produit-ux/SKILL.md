@@ -14,7 +14,7 @@ la section 0 bis se fait en premier, à chaque revue, et ses conclusions ouvrent
 
 Cette revue est celle du constructeur, nommée **auto-revue**. Elle prépare la présentation. Elle ne remplace ni une
 revue indépendante, ni la validation de Vincent. Elle n'autorise aucun développement, merge, déploiement ou opération :
-ces règles restent dans `docs/LIVRAISON.md` (« Revue de product designer », « Merger ») et `CLAUDE.md`. Après la
+ces règles restent dans `docs/LIVRAISON.md` (« Merger » et le skill `qualite`) et `CLAUDE.md`. Après la
 validation de Vincent, l'agent merge lui-même ; il ne lui propose jamais de merger (`docs/LIVRAISON.md`, « Merger »).
 
 ## 0. Cadrer ce qui est revu
@@ -69,7 +69,7 @@ Exemple vécu (2026-11-07, bornes du Fib) : deux listes de pivots, une mention �
 
 ## 1. Prendre de la hauteur
 
-- **Rechercher avant de proposer** (`docs/LIVRAISON.md`, « Rechercher avant de proposer ») : avant de soumettre une option,
+- **Rechercher avant de proposer** (skill `cadrage`, §3) : avant de soumettre une option,
   une règle, un libellé ou un seuil, regarder ce que font les produits de référence et ce que définissent les sources
   primaires ; trancher d'après cette étude ; une décision réservée à Vincent lui arrive avec ses sources et une
   recommandation, jamais en options nues.
@@ -147,7 +147,7 @@ entre producteur et consommateur. Nommer ce qui n'a pas été observé.
 
 ## 5 bis. Contrôles obligatoires avant de noter
 
-Ils appliquent `docs/LIVRAISON.md`, « Les contrôles de parcours, systématiques » (Vincent, 2026-11-13), qui fait foi :
+Ils appliquent `docs/LIVRAISON.md`, skill `qualite`, §5 (Vincent, 2026-11-13), qui fait foi :
 parcours suivis dans le navigateur, cohérence d'un même objet entre les pages, rendu final, états utiles (scène isolée
 quand le compte ne les montre pas), tests de comportement pour chaque famille de défaut rencontrée. Vincent n'a pas à
 les demander.
@@ -242,3 +242,6 @@ et le sort des constats.
 - **Ce que voit Vincent :** un résultat consolidé et ses limites restantes, jamais les échanges internes. Ses validations
   UX et ses décisions matérielles restent celles du mandat.
 
+## 9. Une page publique : revue produit ET revue marketing
+
+Décision Vincent 2026-11-25, ratifiée (#1531). Pour la présentation (`web/landing/`), ses sous-pages, son image de partage, ses métadonnées ou tout texte marketing : la procédure est au skill `qualite`, §6 (deux revues indépendantes lancées ensemble, notées sur 5, itérées ; la PR porte **Marketing review.**).

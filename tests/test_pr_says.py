@@ -67,3 +67,17 @@ def test_the_idea_cards_and_filters_are_seen():
                  "src/openinterests/ideas/plans.py", "src/openinterests/market/chart.py",
                  "src/openinterests/orders/record.py", "src/openinterests/notify/momentum_texts.py"):
         assert "Journeys" in P.needed([path]), path
+
+
+def test_a_public_page_needs_its_marketing_review():
+    """A PUBLIC PAGE IS REVIEWED FOR ITS PRODUCT AND ITS MARKETING BEFORE IT IS VALIDATED (Vincent, 2026-11-25: « je veux
+    un process de review product UX et marketing avant validation finale, avec pour but de maximiser la note » ; « assure
+    toi que cette règle soit appliquée automatiquement à travers le projet »): the presentation's files, its share image
+    included, ask « **Marketing review.** » — its references, its note and the fate of its findings."""
+    assert P.needed(["web/landing/index.html"]) == ("Result", "Risk", "Proof", "Journeys", "Marketing review")
+    assert P.needed(["web/landing/assets/share.png"])[-1] == "Marketing review"
+    body = FULL + ("\n**Marketing review.** Fresh-context marketer, 7 reference pages; 3.5/5 then 4.5/5; "
+                   "4 findings fixed, 1 set aside with its reason.\n")
+    assert P.missing(body, ["web/landing/index.html"]) == []
+    assert P.missing(FULL, ["web/landing/index.html"]) == ["Marketing review"]
+    assert "Marketing review" not in P.needed(["src/openinterests/app/ui.py"])

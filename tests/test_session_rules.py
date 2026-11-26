@@ -106,3 +106,27 @@ def test_a_worktree_older_than_main_hears_main_s_rule_not_its_own(repos):
     git(main, "commit", "-qam", "v3"); git(main, "push", "-q", "origin", "HEAD:main")
     git(old, "fetch", "-q", "origin")
     assert sr.section(old, "Décider et avancer") == "main's text"
+
+
+def test_a_pr_vincent_ratified_and_nobody_merged_is_said_at_each_session():
+    """Remise à plat (Vincent, 2026-11-26): #1531, ratified on 2026-11-25, stayed a draft and its rule was lost — a
+    ratified PR still open is said at each session's start, with the skill that merges it."""
+    class Got:
+        def __init__(self, out, code=0):
+            self.stdout, self.returncode = out, code
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return Got("1531\n")
+    out = sr.ratified_open(run)
+    assert "#1531" in out and "RATIFIED BY VINCENT AND STILL OPEN" in out and "`livraison`" in out
+    assert any("Ratified by Vincent" in part for part in calls[0])
+    assert sr.ratified_open(lambda cmd, **kw: Got("")) == "No ratified PR is waiting."
+    assert "not read" in sr.ratified_open(lambda cmd, **kw: Got("", 1))
+
+
+def test_each_session_names_the_phase_skills(repos):
+    main, _ = repos
+    out = sr.report(main)
+    assert all(f"`{s}`" in out for s in ("cadrage", "livraison", "qualite"))
