@@ -54,11 +54,123 @@ def test_a_rerun_is_read_again_and_an_unread_run_holds_the_cursor(tmp_path, monk
             return [job] * (2 if listing[0]["run_attempt"] == 2 and rid == 1 else 1)
         return listing
     monkeypatch.setattr(A, "_gh", gh)
-    runs, complete = A.collect(cache, budget_s=30)
+    runs, complete = A.collect(cache, budget_s=30, short=True)
     assert not complete and runs["1"]["done"] and not runs["2"]["done"]
     calls.clear()
     fail.clear()
     listing[0]["run_attempt"] = 2                                  # run 1 re-run: one more job
-    runs, complete = A.collect(cache, budget_s=30)
+    runs, complete = A.collect(cache, budget_s=30, short=True)
     assert complete and "created=>=2026-11-12" in calls[0]        # from the run not read, never past it
     assert sum(j["min"] for j in runs["1"]["jobs"]) == 10 and runs["2"]["done"]
+
+
+# -- CADRAGE-r3 §2.4: re-runs read again, the right month, an incomplete reading said so ----------------------------------
+
+def _github(listing: list, jobs: dict, calls: list, fail=()):
+    """GitHub as `gh api --paginate` answers: the runs list HONOURS its date filter (`created=>=<day>`, Codex's objection to
+    the former double), each run's jobs by attempt (`filter=all`)."""
+    import re
+
+    def gh(path, q, timeout=30):
+        calls.append(path)
+        if "/jobs" in path:
+            rid = int(path.split("/runs/")[1].split("/")[0])
+            if rid in fail:
+                raise RuntimeError("HTTP 502")
+            return jobs[rid]
+        day = re.search(r"created=>=(\d{4}-\d{2}-\d{2})", path).group(1)
+        return [r for r in listing if r["created_at"][:10] >= day]
+    return gh
+
+
+def _listed(rid, created, attempt=1, updated=None):
+    return {"id": rid, "name": "tests", "event": "pull_request", "head_branch": "a", "head_sha": "x",
+            "created_at": created, "status": "completed", "run_attempt": attempt, "updated_at": updated or created}
+
+
+def _job(start, minutes):
+    import datetime as d
+    s = d.datetime.fromisoformat(start.replace("Z", "+00:00"))
+    return {"name": "tests", "conclusion": "success", "started_at": start,
+            "completed_at": (s + d.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
+def test_an_old_run_re_run_is_read_again(tmp_path, monkeypatch):
+    """A run of 20 days ago re-run today keeps its id: the full reading lists the runs of the last 35 days (a run can be
+    re-run for 30) and reads again any whose attempt or update changed — never from a cursor past it."""
+    cache, calls = tmp_path / "jobs.json", []
+    listing = [_listed(1, "2026-11-06T10:00:00Z"), _listed(2, "2026-11-25T10:00:00Z")]
+    jobs = {1: [_job("2026-11-06T10:00:00Z", 5)], 2: [_job("2026-11-25T10:00:00Z", 3)]}
+    monkeypatch.setattr(A, "_gh", _github(listing, jobs, calls))
+    today = dt.date(2026, 11, 26)
+    runs, complete = A.collect(cache, budget_s=30, today=today)
+    assert complete and sum(j["min"] for j in runs["1"]["jobs"]) == 5
+    listing[0].update(run_attempt=2, updated_at="2026-11-26T09:00:00Z")
+    jobs[1] = jobs[1] + [_job("2026-11-26T09:00:00Z", 7)]
+    calls.clear()
+    runs, complete = A.collect(cache, budget_s=30, today=today)
+    assert complete and "created=>=2026-10-22" in calls[0]
+    assert sum(j["min"] for j in runs["1"]["jobs"]) == 12
+    assert not [c for c in calls if "/runs/2/jobs" in c]                         # unchanged: not read again
+
+
+def test_a_re_run_is_billed_to_the_month_it_ran(tmp_path, monkeypatch):
+    """A run created on 31 October, re-run on 2 November: its new attempt's minutes are November's (each job by its
+    `started_at`, attempt by attempt), its first attempt's October's."""
+    cache, calls = tmp_path / "jobs.json", []
+    listing = [_listed(1, "2026-10-31T23:00:00Z", attempt=2, updated="2026-11-02T08:30:00Z")]
+    jobs = {1: [_job("2026-10-31T23:00:00Z", 10), _job("2026-11-02T08:00:00Z", 20)]}
+    monkeypatch.setattr(A, "_gh", _github(listing, jobs, calls))
+    runs, complete = A.collect(cache, budget_s=30, today=dt.date(2026, 11, 3))
+    assert complete
+    assert A.summary(runs, today=dt.date(2026, 11, 3))["mtd"] == 20
+    assert A.summary(runs, today=dt.date(2026, 10, 31))["mtd"] == 10
+
+
+def test_an_incomplete_reading_is_indeterminate(tmp_path, monkeypatch, capsys):
+    """A run whose jobs were not read: neither « within » nor « over » — INDETERMINATE, and `budget` exits 2."""
+    cache, calls = tmp_path / "jobs.json", []
+    listing = [_listed(1, "2026-11-25T10:00:00Z"), _listed(2, "2026-11-25T11:00:00Z")]
+    jobs = {1: [_job("2026-11-25T10:00:00Z", 5)], 2: [_job("2026-11-25T11:00:00Z", 5)]}
+    monkeypatch.setattr(A, "_gh", _github(listing, jobs, calls, fail={2}))
+    monkeypatch.setattr(A, "CACHE", cache)
+    assert A.main(["budget"]) == 2
+    said = capsys.readouterr().out
+    assert "INDETERMINATE" in said and "within" not in said and "OVER BUDGET" not in said
+
+
+def test_the_short_reading_says_it_is_approximate(tmp_path, monkeypatch, capsys):
+    cache, calls = tmp_path / "jobs.json", []
+    listing = [_listed(1, "2026-11-25T10:00:00Z")]
+    monkeypatch.setattr(A, "_gh", _github(listing, {1: [_job("2026-11-25T10:00:00Z", 5)]}, calls))
+    monkeypatch.setattr(A, "CACHE", cache)
+    assert A.main(["said"]) == 0 and "≈" in capsys.readouterr().out
+
+
+def test_the_bill_without_its_scope_is_said_never_a_failure(monkeypatch, capsys):
+    """The token of this Mac lacks the `user` scope (« This API operation needs the "user" scope »): said, exit 0."""
+    import subprocess as sp
+
+    def run(cmd, **k):
+        return sp.CompletedProcess(cmd, 1, stdout="", stderr='gh: This API operation needs the "user" scope. (HTTP 403)')
+    monkeypatch.setattr(A.subprocess, "run", run)
+    monkeypatch.setattr(A, "collect", lambda **k: ({}, True))
+    assert A.main(["bill"]) == 0
+    said = capsys.readouterr().out
+    assert "user" in said and "scope" in said and "not read" in said
+
+
+def test_the_bill_compared_says_the_counter_unreliable_beyond_five_percent(monkeypatch, capsys):
+    import json
+    import subprocess as sp
+    items = {"usageItems": [{"date": "2026-11-02T00:00:00Z", "product": "actions", "sku": "Actions Linux",
+                             "quantity": 1000, "unitType": "minutes", "repositoryName": "vsalamand/openinterests"},
+                            {"date": "2026-11-02T00:00:00Z", "product": "actions", "sku": "Actions storage",
+                             "quantity": 3, "unitType": "GigabyteHours", "repositoryName": "vsalamand/openinterests"}]}
+    monkeypatch.setattr(A.subprocess, "run", lambda cmd, **k: sp.CompletedProcess(cmd, 0, stdout=json.dumps(items), stderr=""))
+    runs = {"1": {"created_at": "2026-11-02T10:00:00Z", "jobs": [{"min": 990, "started_at": "2026-11-02T10:00:00Z"}]}}
+    monkeypatch.setattr(A, "collect", lambda **k: (runs, True))
+    monkeypatch.setattr(A, "_today", lambda: dt.date(2026, 11, 26))
+    assert A.main(["bill"]) == 0 and "1,000 billed" in capsys.readouterr().out
+    runs["1"]["jobs"][0]["min"] = 800
+    assert A.main(["bill"]) == 1 and "NOT RELIABLE" in capsys.readouterr().out
