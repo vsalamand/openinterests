@@ -15,7 +15,7 @@ qu'elle évite. Aucun mécanisme n'est conservé parce qu'il existe déjà, aucu
 | niveau | exemples | preuve avant merge | avant usage réel |
 |---|---|---|---|
 | **sans capital** | outillage, documents, pages sans ordre, tests | un test qui échoue sans le changement ; la CI verte ; la PR en trois points | rien de plus |
-| **testnet** | ce que Testnet exécute | idem, plus les mutations ciblées du défaut tuées (`scripts/mutate_execution.py --check`) | GO de Vincent (skill `checkpoint`) |
+| **testnet** | ce que Testnet exécute | idem, plus les mutations ciblées du défaut tuées — `scripts/mutate_execution.py --check` vérifie seulement leurs ancres ; ce sont les verdicts d'une exécution (chaque mutation « tuée » dans son rapport) qui l'attestent | GO de Vincent (skill `checkpoint`) |
 | **capital réel** | ordres, protections, clé, signature, Mainnet, isolation des comptes | idem, plus la revue adverse Codex obtenue | GO explicite de Vincent nommant le commit ; la campagne complète de mutations seulement quand il la demande (Vincent, 2026-11-25 : « Non pas la campagne complète ça sert à rien ») |
 
 **Ce qui ne s'accélère jamais** : une protection de clé, de capital, de Mainnet ou de position ne se relâche pas pour
@@ -37,7 +37,9 @@ confrontée aux échecs, aux opérations partielles et aux changements d'état p
 | **Livraison** | de la branche au produit servi, et à la clôture d'un chantier | `livraison` | un lot = une intégration, PR en trois points, ratification puis fusion le jour même, déploiement, produit servi relu, DORA |
 | **Qualité** | pendant la construction, avant de présenter | `qualite` | les contrôles que le changement appelle : tests, Codex, adverse, sécurité, écrans, revue marketing d'une page publique |
 
-Un hook sur chaque message de Vincent (`scripts/phase_hint.py`) nomme la phase et son skill ; le hook de démarrage
+Un hook sur chaque message de Vincent (`scripts/phase_hint.py`) nomme la phase et son skill — **un essai** : mesuré au
+chargement en session neuve (5 sur 5, dont trois répétitions d'un même cas, 2026-11-26), pas encore en cours de
+session ; le hook de démarrage
 (`scripts/session_rules.py`) donne l'état du jour. Les skills existants (`revue-produit-ux`, `verification-contradictoire`,
 `capture-ecrans`, `deployer-testnet`, `dora`, `checkpoint`) sont des étapes de ces trois-là.
 
