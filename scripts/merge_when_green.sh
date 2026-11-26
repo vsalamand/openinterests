@@ -178,7 +178,10 @@ for round in $(seq 1 "$ROUNDS"); do
                -q "[.[] | select(.headSha==\"$head\")][0] | \"\(.status) \(.databaseId)\""; }
   #: THE CI ASKED ON THE FINAL HEAD (CI budget, lot 2, CADRAGE-r3 §2.5): a push runs nothing — this head, updated from
   #: main or pushed, is asked once (`ci_ask.sh`: none when a run of its SHA exists)
-  if [ -z "$(newest)" ]; then
+  #: NONE IS `null null` AS gh's jq SAYS IT (Codex code review of 1c5765e6: tested as empty, it was never asked and the
+  #: merge waited for ever), or empty
+  last=$(newest)
+  if [ -z "$last" ] || [ "${last%% *}" = null ]; then
     bash "$(dirname "$0")/ci_ask.sh" "$PR" || { echo "PR #$PR: the CI of ${head:0:8} could not be asked — not merged"; exit 1; }
   fi
   until [ "$(newest | cut -d' ' -f1)" = completed ]; do

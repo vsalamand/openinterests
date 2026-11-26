@@ -40,7 +40,8 @@ case "$*" in
   run\ view\ 9*) echo '{"jobs": [{"name": "fast", "conclusion": "success"}, {"name": "browser", "conclusion": "failure"}, {"name": "heavy", "conclusion": "success"}]}' ;;
   run\ list*--commit*) if [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo '[]'
                        else echo '[{"databaseId": 1, "status": "completed", "conclusion": "success"}]'; fi ;;
-  run\ list*) if [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo ""; else echo "completed 1"; fi ;;
+  run\ list*) if [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo "null null"   # as gh's jq says « none »
+              else echo "completed 1"; fi ;;
   "pr view 7 --json isDraft -q .isDraft") echo false ;;
   "pr ready 7") : > "$ASKED" ;;
   "pr checks 7") printf "tests\t${TESTS:-pass}\njourneys\tpass\n" ;;
