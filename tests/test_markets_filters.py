@@ -323,7 +323,7 @@ def test_another_device_s_scope_brought_by_the_refresh_redraws_the_bar(tmp_path,
     p = _open(browser, scene.serve())
     scene.keep_scope({"tf": "7d", "types": ["Crypto"], "where": []}, at_ms=5)
     scene.render()
-    new = p.evaluate("fetch('index.html').then(r=>r.text()).then(t=>JSON.parse(new DOMParser().parseFromString(t,'text/html').getElementById('oidata').textContent))")
+    new = p.evaluate("fetch(location.href,{cache:'no-store'}).then(r=>r.text()).then(t=>JSON.parse(new DOMParser().parseFromString(t,'text/html').getElementById('oidata').textContent))")
     p.evaluate("d => oiColumns.refresh(d)", new)
     assert _bar(p) == _served_bar(scene) and ">7d<" in _bar(p)
 
@@ -435,7 +435,7 @@ def test_closing_the_phone_s_filter_list_keeps_the_sheet_s_draft(tmp_path, brows
 def _brought(p, scene):
     """The minute's render, after another device's save: what `again()` hands the page."""
     scene.render()
-    nd = p.evaluate("fetch('index.html').then(r=>r.text()).then(t=>JSON.parse(new DOMParser()"
+    nd = p.evaluate("fetch(location.href,{cache:'no-store'}).then(r=>r.text()).then(t=>JSON.parse(new DOMParser()"
                     ".parseFromString(t,'text/html').getElementById('oidata').textContent))")
     p.evaluate("d => oiColumns.refresh(d)", nd)
 

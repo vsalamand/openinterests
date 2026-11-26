@@ -206,6 +206,11 @@ def test_the_cvd_pane_waits_as_a_block_of_its_height_then_draws(tmp_path):
         assert p.evaluate("(() => { const e = document.getElementById('oicvd');"
                           " return e.classList.contains('oi-sk') && !e.hidden && e.offsetHeight >= 80; })()")
         site.shot("5-cvd-pane-skeleton", ".dchart")
+        #: THE SPOT SAMPLE ON THE CHART'S OWN GRID: the pane draws only the CVD points under the price chart's bars (they
+        #: share their times since the chart reads its kept candles, framed on LAST) — a sample built on the wall clock
+        #: shares none, and the pane rightly stays hidden. The guarantee is unchanged: a block of its height, then a draw.
+        from tests.test_trade_page_conditions_reference import LAST
+        site.s = sample(LAST)
         site.release()
         p.wait_for_function("(() => { const e = document.getElementById('oicvd');"
                             " return !e.classList.contains('oi-sk') && !!e.querySelector('canvas'); })()")
