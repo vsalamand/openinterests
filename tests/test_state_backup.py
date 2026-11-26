@@ -371,11 +371,11 @@ def test_a_real_sealed_archive_passes_the_runner_s_check_without_any_private_key
     home.mkdir(mode=0o700)
     subprocess.run([gpg, "--batch", "--homedir", str(home), "--passphrase", "", "--quick-gen-key",
                     "backup-test@example.invalid", "default", "default", "never"], check=True, capture_output=True)
-    pub = tmp_path / "recipient.asc"
+    m = script()
+    root, _ = _state(tmp_path)                          # its placeholder key is not this one: written apart, after
+    pub = tmp_path / "vincent-public.asc"
     pub.write_bytes(subprocess.run([gpg, "--batch", "--homedir", str(home), "--armor", "--export"], check=True,
                                    capture_output=True).stdout)
-    m = script()
-    root, _ = _state(tmp_path)
     sealed = tmp_path / "state-2026-11-26.tar.gz.gpg"
     with open(sealed, "wb") as out:
         m.seal(root, pub, out, now_s=1_800_000_000)
