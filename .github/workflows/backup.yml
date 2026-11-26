@@ -98,11 +98,11 @@ jobs:
           if [ "${{ matrix.machine }}" = mainnet ]; then
             # the forced command answers with the sealed archive; nothing is sent to run. THE MACHINE IS PINNED (Codex
             # review of 551e3e12): never trusting a first key — a host answering at Mainnet's address with another key is
-            # refused, so no impostor can replace the kept archives. Its ed25519 key, read three ways on 2026-11-26
-            # (the network, this project's known_hosts, the machine's own /etc/ssh): SHA256:34XCXSwdWxLGwBZ/bGca3riogNy4O9Cee2sPc6+8EfY
+            # refused, so no impostor can replace the kept archives. Its ed25519 key since the reinstall of 2026-11-26 15:10 UTC,
+            # read from the machine itself over an authenticated session: SHA256:/rCHRty4EeeW2SDpZKtvNy95X5/MKtrDTbMwln7TWC8
             OUT="state-$DAY.tar.gz.gpg"
             KNOWN=$(mktemp "${RUNNER_TEMP}/oi-mainnet-known.XXXXXX")
-            echo "openinterests-mainnet ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJb2qPeENjZJJpR51TrHDjCa2ULgG7B6gaPXmhwAZ/tQ" > "$KNOWN"
+            echo "openinterests-mainnet ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGxwZL2D8Xl9JXdq2i+AOTJrcx7tB7YjrpNKln6MIkBJ" > "$KNOWN"
             ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN" -o HostKeyAlias=openinterests-mainnet \
               -o IdentitiesOnly=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i "$KEY" \
               "root@$MAINNET_HOST" sealed < /dev/null > "$OUT"
