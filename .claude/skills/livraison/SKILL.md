@@ -19,6 +19,9 @@ Autorité : `docs/LIVRAISON.md` (« Trois niveaux de risque », « Merger »). C
 
 Plusieurs changements prêts en même temps : **une PR d'intégration** (`integration/<lot>`), une CI, un merge.
 Une PR qui attend Vincent porte `stop` ; une PR pas prête reste brouillon (ni l'une ni l'autre ne paie de suite).
+**`stop` se pose une fois la CI verte, et ne se retire que pour fusionner** : chaque retrait relance la CI de la tête
+(le 2026-11-26, un aller-retour de `stop` a relancé une suite déjà verte). Une PR paie les tests que son changement
+concerne (`scripts/ci_select.py`) ; la suite complète tourne la nuit sur `main`.
 
 ## 3. Ouvrir la PR
 
@@ -48,7 +51,8 @@ rapport. Un test instable n'est pas relancé : il est rendu déterministe dans l
 
 - **Testnet** : skill `deployer-testnet` (autorisation permanente) ; le parcours du produit servi suit (sortie 3 sur
   tout constat nouveau).
-- **Mainnet** : seulement sur un GO de Vincent qui nomme le commit ; jamais de compte, de clé ni de secret par l'agent.
+- **Mainnet** : seulement sur un GO de Vincent qui nomme le commit, après la suite complète verte sur ce commit (la nuit
+  sur `main`, ou `gh workflow run tests.yml --ref main`) ; jamais de compte, de clé ni de secret par l'agent.
 - Après chaque déploiement : le SHA servi relu, `python scripts/machine/incidents.py check` sur la machine, les
   parcours touchés relus en lecture seule.
 
@@ -58,7 +62,8 @@ rapport. Un test instable n'est pas relancé : il est rendu déterministe dans l
   et le chiffre qui jugera ce changement.
 - `docs/PILOTAGE.md` réécrit (position, ensuite) ; `CLAUDE.md` seulement si une décision ou une convention a changé.
 - Worktrees fusionnés retirés après la fusion relue (`git worktree remove`, branche supprimée, `git fetch --prune`).
-- Le rapport commence par le résultat, en français ; la dépense GitHub Actions dite (`python3 scripts/actions_minutes.py`).
+- Le rapport commence par le résultat, en français ; la dépense GitHub Actions dite contre son budget
+  (`python3 scripts/actions_minutes.py budget`, sortie 1 au-delà de la part du mois).
 
 ## Trace
 

@@ -103,6 +103,12 @@ said() {
   #: ITS ACTIONS MINUTES (Vincent, 2026-11-21: « Le coût de GitHub Actions doit être maîtrisé »): what its runs billed
   billed=$(python3 "$(dirname "$0")/actions_minutes.py" pr "$PR" 2>/dev/null)
   [ -n "$billed" ] && echo "PR #$PR: ${billed} billed Actions minute(s)"
+  #: A PR THAT COST MORE THAN ITS SHARE (Vincent, 2026-11-26: « rester dans le quota », « contrôlé automatiquement ») — a
+  #: targeted PR bills a few minutes; past 20 it is flagged with the month's budget, to be explained in the next report
+  if [ -n "$billed" ] && [ "$billed" -gt 20 ]; then
+    echo "COST DRIFT: PR #$PR billed $billed Actions minutes (a targeted PR: a few) — say its cause in the next report"
+  fi
+  python3 "$(dirname "$0")/actions_minutes.py" budget 2>/dev/null | sed -n '1p' | sed -E 's/.*(Budget:.*)/\1/' || true
   if [ -n "$mins" ] && [ $((added + removed)) -lt 300 ] && { [ "$mins" -gt 45 ] || [ "${runs:-0}" -gt 2 ]; }; then
     echo "DRIFT: PR #$PR took $mins min and $runs tests runs for +$added/-$removed — say its cause in the next report"
   fi

@@ -42,6 +42,24 @@ jobs:
             exit 1
           fi
 
+  # THE WHOLE FAST SUITE, EACH NIGHT ON MAIN (budget, Vincent 2026-11-26): a PR pays only the tests its change concerns
+  # (scripts/ci_select.py); what a selection misses is caught here, the next morning, every failure reported.
+  fast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: pip install uv
+      - name: Run the whole fast suite
+        run: |
+          set -o pipefail
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests \
+            -q -rs --color=no --durations=20 -n 2 -m "not sdk_contract and not render and not heavy" 2>&1 | tee /tmp/pytest-fast
+
   heavy:
     runs-on: ubuntu-24.04
     timeout-minutes: 40

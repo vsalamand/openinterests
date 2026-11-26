@@ -6,6 +6,7 @@ bills them, kept in a cache that each call completes with the runs since its las
     python3 scripts/actions_minutes.py            the month: billed minutes, the last five days' pace, the projection
     python3 scripts/actions_minutes.py said       one line, within a time budget — the SessionStart hook's
     python3 scripts/actions_minutes.py pr <n>     the minutes a PR's runs billed — `merge_when_green.sh` says them
+    python3 scripts/actions_minutes.py budget     the month against its share of the 3,000 by today; exit 1 when over
 
 Billing as read from the account's own bill (2026-11-21: $50.05 reached near 11,300 minutes): 3,000 minutes included a
 month, then $0.006 a Linux minute — an inference, said as such. Nothing here changes a setting; a read that fails is
@@ -106,16 +107,23 @@ def summary(runs: dict, today: "dt.date | None" = None) -> dict:
     pace = sum(last5) / 5
     days_in = (dt.date(today.year + today.month // 12, today.month % 12 + 1, 1) - dt.timedelta(days=1)).day
     projected = mtd + pace * (days_in - today.day + 1)
+    #: THE MONTH'S BUDGET, DAY BY DAY (Vincent, 2026-11-26: « rester dans le quota » — the 3,000 included, shared out
+    #: evenly): what the month may have spent by the end of today, and today's own spending
+    prorata = INCLUDED * today.day / days_in
     return {"month": month, "mtd": mtd, "pace": pace, "projected": projected,
-            "cost_mtd": max(0, mtd - INCLUDED) * RATE, "cost_projected": max(0, projected - INCLUDED) * RATE}
+            "cost_mtd": max(0, mtd - INCLUDED) * RATE, "cost_projected": max(0, projected - INCLUDED) * RATE,
+            "daily": INCLUDED / days_in, "prorata": prorata, "today": per_day.get(str(today), 0),
+            "over": mtd > prorata}
 
 
 def line(s: dict, complete: bool = True) -> str:
     warn = " — ABOVE the 3,000 included: group related PRs, no suite on drafts or `stop` PRs" if s["projected"] > INCLUDED else ""
+    budget = (f" Budget: {s['today']:,} min today of ~{s['daily']:.0f} a day; the month {s['mtd']:,} of "
+              f"{s['prorata']:,.0f} allowed by today — {'OVER BUDGET' if s['over'] else 'within'}.") if "daily" in s else ""
     return (f"GitHub Actions, {s['month']}: {s['mtd']:,} billed min so far (~${s['cost_mtd']:.0f} beyond the included), "
             f"{s['pace']:,.0f} a day over the last five days, ~{s['projected']:,.0f} projected (~${s['cost_projected']:.0f})"
             f"{warn}{'' if complete else ' (some runs not read yet)'}; no spending is authorised beyond the budget "
-            f"(Vincent, 2026-11-21).")
+            f"(Vincent, 2026-11-21).{budget}")
 
 
 def pr_minutes(branch: str, runs: dict) -> int:
@@ -131,6 +139,12 @@ def main(argv=None) -> int:
         except Exception as exc:                         # noqa: BLE001 — a session is never blocked by this
             print(f"GitHub Actions spending not read ({exc}); `python3 scripts/actions_minutes.py` reads it.")
         return 0
+    if argv[:1] == ["budget"]:
+        #: EXIT 1 WHEN THE MONTH SPENT MORE THAN ITS SHARE BY TODAY — what the merge script and the DORA read
+        runs, complete = collect(budget_s=60)
+        s = summary(runs)
+        print(line(s, complete))
+        return 1 if s["over"] else 0
     if argv[:1] == ["pr"] and len(argv) == 2:
         branch = subprocess.run(["gh", "pr", "view", argv[1], "--json", "headRefName", "-q", ".headRefName"],
                                 capture_output=True, text=True).stdout.strip()
