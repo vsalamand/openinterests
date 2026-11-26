@@ -62,10 +62,28 @@ jobs:
       - name: Verify the SDK form contract in its exact environment
         run: |
           set -o pipefail
-          # THE NIGHT IS THE WHOLE PROOF OF A COMMIT (Codex framing review, 2026-11-26): the fast suite, every browser
-          # test, every heavy test and the SDK form contract — `scripts/full_suite_green.py <sha>` reads all four
-          uv run --with pytest --with-requirements deploy/probe-requirements.txt python -m pytest -m sdk_contract tests/test_probe_pilot.py tests/test_wiring_sdk_contract.py tests/test_account_siwe.py -q -rs 2>&1 | tee /tmp/pytest-sdk
-          if grep -qE "^SKIPPED " /tmp/pytest-sdk; then echo "::error::an SDK contract test was SKIPPED"; exit 1; fi
+          # THE SDK FORM CONTRACT, FOUND BY ITS MARKER (CI budget, CADRAGE-r3 §2.1) — the same step here and in the other
+          # workflow (tests.yml on each PR, browser-nightly.yml in the proof; tests/test_ci_budget.py reads both). These
+          # tests build the REAL `hyperliquid.exchange.Exchange` and the real signature, offline: where the agent's
+          # address comes from, how an order, a reduce-only exit, a cancel, a withdrawal are translated, the action's
+          # bytes. Their imports are MANDATORY — a missing dependency fails them, never skips them. The versions come
+          # from deploy/probe-requirements.txt, never copied here. The files are FOUND, never listed: those whose text
+          # carries `mark.sdk_contract` (tests/conftest.py stops every collection on a marked test outside them); not
+          # `-m sdk_contract` on the whole tree, whose collection was once interrupted by an import this env lacks.
+          SDK_FILES=$(grep -rlF --include='test_*.py' 'mark.sdk_contract' tests | sort)
+          if [ -z "$SDK_FILES" ]; then echo "::error::no test file carries mark.sdk_contract — no SDK contract found"; exit 1; fi
+          echo "SDK form contract files: $(echo $SDK_FILES)"
+          SDK_RC=0
+          uv run --with pytest --with-requirements deploy/probe-requirements.txt \
+            python -m pytest $SDK_FILES -m sdk_contract -q -rs --color=no 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
+          if [ "$SDK_RC" -ne 0 ]; then
+            echo "::error::SDK form contract not verified (pytest rc=$SDK_RC) — a contract not verified is no contract"
+            exit 1
+          fi
+          if grep -qE "^SKIPPED " /tmp/pytest-sdk; then
+            echo "::error::an SDK form contract test was SKIPPED — an optional test is no proof"
+            exit 1
+          fi
 
   heavy:
     runs-on: ubuntu-24.04

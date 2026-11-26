@@ -153,41 +153,26 @@ jobs:
         if: steps.lane.outputs.lane != 'docs'
         run: |
           set -o pipefail
-          # Ces tests construisent le VRAI `hyperliquid.exchange.Exchange`,
-          # hors réseau : d'où vient l'adresse de l'agent, comment un ordre,
-          # une sortie reduce-only, une annulation et un retrait sont
-          # traduits. Ils ont coûté une campagne testnet. Leurs imports sont
-          # OBLIGATOIRES — une dépendance absente les fait échouer, jamais
-          # sauter. Les versions viennent de deploy/probe-requirements.txt,
-          # jamais recopiées ici. Ils sont NOMMÉS : `-m sdk_contract` sur tout
-          # l'arbre a déjà interrompu la collecte sur un import absent.
+          # THE SDK FORM CONTRACT, FOUND BY ITS MARKER (CI budget, CADRAGE-r3 §2.1) — the same step here and in the other
+          # workflow (tests.yml on each PR, browser-nightly.yml in the proof; tests/test_ci_budget.py reads both). These
+          # tests build the REAL `hyperliquid.exchange.Exchange` and the real signature, offline: where the agent's
+          # address comes from, how an order, a reduce-only exit, a cancel, a withdrawal are translated, the action's
+          # bytes. Their imports are MANDATORY — a missing dependency fails them, never skips them. The versions come
+          # from deploy/probe-requirements.txt, never copied here. The files are FOUND, never listed: those whose text
+          # carries `mark.sdk_contract` (tests/conftest.py stops every collection on a marked test outside them); not
+          # `-m sdk_contract` on the whole tree, whose collection was once interrupted by an import this env lacks.
+          SDK_FILES=$(grep -rlF --include='test_*.py' 'mark.sdk_contract' tests | sort)
+          if [ -z "$SDK_FILES" ]; then echo "::error::no test file carries mark.sdk_contract — no SDK contract found"; exit 1; fi
+          echo "SDK form contract files: $(echo $SDK_FILES)"
           SDK_RC=0
           uv run --with pytest --with-requirements deploy/probe-requirements.txt \
-            python -m pytest \
-              tests/test_probe_pilot.py::test_the_agent_address_comes_from_the_real_sdk_wallet \
-              tests/test_probe_pilot.py::test_the_account_address_is_never_taken_for_the_agent \
-              tests/test_wiring_sdk_contract.py::test_a_real_limit_order_carries_the_original_cloid_string \
-              tests/test_wiring_sdk_contract.py::test_a_real_stop_order_carries_the_original_cloid_string \
-              tests/test_wiring_sdk_contract.py::test_a_real_cancel_carries_the_original_cloid_string \
-              tests/test_wiring_sdk_contract.py::test_a_real_market_open_that_opens_is_an_ioc_without_reduce_only \
-              tests/test_wiring_sdk_contract.py::test_a_real_market_open_that_flattens_keeps_side_size_and_reduce_only \
-              tests/test_wiring_sdk_contract.py::test_the_real_translation_never_reads_the_account_nor_market_closes \
-              tests/test_wiring_sdk_contract.py::test_a_real_explicit_price_is_respected \
-              tests/test_wiring_sdk_contract.py::test_without_a_price_the_real_sdk_slippage_rule_is_used \
-              tests/test_wiring_sdk_contract.py::test_the_default_slippage_is_the_one_the_real_sdk_declares \
-              tests/test_wiring_sdk_contract.py::test_a_real_withdrawal_is_delegated_without_transformation \
-              tests/test_wiring_sdk_contract.py::test_a_raw_string_cloid_still_dies_on_the_real_sdk \
-              tests/test_wiring_sdk_contract.py::test_the_cloid_class_is_the_one_the_sdk_ships \
-              tests/test_wiring_sdk_contract.py::test_a_real_approved_order_signs_its_expiry_then_clears_it \
-              tests/test_wiring_sdk_contract.py::test_a_real_exit_after_an_approved_order_carries_no_expiry \
-              tests/test_account_siwe.py \
-              -q -rs 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
+            python -m pytest $SDK_FILES -m sdk_contract -q -rs --color=no 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
           if [ "$SDK_RC" -ne 0 ]; then
-            echo "::error::contrat de forme du SDK non vérifié (pytest rc=$SDK_RC) — un contrat non vérifié n'est pas un contrat"
+            echo "::error::SDK form contract not verified (pytest rc=$SDK_RC) — a contract not verified is no contract"
             exit 1
           fi
           if grep -qE "^SKIPPED " /tmp/pytest-sdk; then
-            echo "::error::un test du contrat de forme du SDK a été SAUTÉ — un test facultatif n'est pas une preuve"
+            echo "::error::an SDK form contract test was SKIPPED — an optional test is no proof"
             exit 1
           fi
 

@@ -114,11 +114,48 @@ def _drives_playwright(cache: dict, func) -> bool:
     return cache[func]
 
 
+#: HOW THE SDK FORM CONTRACT IS FOUND (CI budget, CADRAGE-r3 §2.1): the step « Verify the SDK form contract in its exact
+#: environment » of tests.yml and of the proof (browser-nightly.yml) plays `-m sdk_contract` on the test files whose text
+#: carries this — `grep -rlF --include='test_*.py' '<this>' tests`. Not on the whole tree: its collection was once
+#: interrupted there by an import that environment lacks.
+SDK_CONTRACT_SEARCH = "mark.sdk_contract"
+
+
+def _found_by_the_sdk_search(path: Path, root: Path) -> bool:
+    """Whether the step's search finds this file: a `test_*.py` under tests/ whose text carries the marker."""
+    try:
+        rel = path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return (rel.parts[:1] == ("tests",) and path.name.startswith("test_") and path.suffix == ".py"
+            and SDK_CONTRACT_SEARCH in path.read_text(encoding="utf-8", errors="replace"))
+
+
+def _sdk_contract_outside_its_search(config, items) -> None:
+    """A TEST MARKED `sdk_contract` THAT THE STEP WOULD NEVER PLAY STOPS EVERY SUITE (CADRAGE-r3 §2.1): its marker given
+    another way (a helper's decorator, a hook) — every run excludes it from its own selection (`not sdk_contract`), and
+    the step's search never finds its file. Read before any `-m` deselects it, whatever the selection."""
+    root, seen, outside = Path(str(config.rootpath)), {}, []
+    for item in items:
+        if not item.get_closest_marker("sdk_contract"):
+            continue
+        path = Path(str(getattr(item, "fspath", "")))
+        if path not in seen:
+            seen[path] = _found_by_the_sdk_search(path, root)
+        if not seen[path]:
+            outside.append(item.nodeid)
+    if outside:
+        pytest.exit("sdk_contract on tests the SDK step's search never finds (their file must carry "
+                    f"`{SDK_CONTRACT_SEARCH}`): " + ", ".join(outside[:10]), returncode=pytest.ExitCode.USAGE_ERROR)
+
+
 def pytest_collection_modifyitems(config, items):
     """EVERY BROWSER TEST NAMED (`browser`), FOR THE NIGHTLY LANE (Vincent, 2026-11-15: « la voie nocturne des 428 tests
     navigateur […] Aucun échec ne doit être masqué par une exclusion large »): a test whose own body or one of whose
     fixtures drives Playwright — the shared `browser` fixture, a page fixture, a Chromium it launches itself. Read from the
-    code, never from a list; a unit test beside them in the same module is not one."""
+    code, never from a list; a unit test beside them in the same module is not one. AND NO SDK CONTRACT OUTSIDE ITS
+    STEP'S SEARCH (`_sdk_contract_outside_its_search`)."""
+    _sdk_contract_outside_its_search(config, items)
     cache: dict = {}
     modules: dict = {}
     for item in items:

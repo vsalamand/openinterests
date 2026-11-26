@@ -71,6 +71,56 @@ def test_downloads_are_cached():
         assert any("actions/cache@" in str(s.get("uses", "")) for s in f["jobs"][name]["steps"]), name
 
 
+SDK_STEP = "Verify the SDK form contract in its exact environment"
+#: THE FILES THAT CARRY THE SDK FORM CONTRACT TODAY (CADRAGE-r3 §2.1): two of them were named by no workflow, at no commit
+SDK_FILES = {"tests/test_account_siwe.py", "tests/test_orders_actions.py", "tests/test_orders_sdk.py",
+             "tests/test_probe_pilot.py", "tests/test_wiring_sdk_contract.py"}
+
+
+def test_the_sdk_contract_is_found_by_its_marker_in_both_workflows():
+    """CADRAGE-r3 §2.1: the SDK form contract is found by its marker, never by a list copied into a workflow — the
+    byte-for-byte signature (`test_orders_sdk.py`, `test_orders_actions.py`) had never run in CI. One step, the same in
+    `tests.yml` (each PR) and in the proof (the night)."""
+    import subprocess
+    from tests import conftest
+    pr = _run(_flow(TESTS)[0]["jobs"]["tests"], SDK_STEP)
+    night = _run(_flow(NIGHTLY)[0]["jobs"]["fast"], SDK_STEP)
+    assert pr == night
+    search = f"grep -rlF --include='test_*.py' '{conftest.SDK_CONTRACT_SEARCH}' tests"
+    assert search in pr and "-m sdk_contract" in pr
+    code = "\n".join(x for x in pr.splitlines() if not x.lstrip().startswith("#"))
+    assert "tests/test_" not in code and "::test_" not in code                   # no file, no test copied in
+    line = next(x for x in pr.splitlines() if search in x)
+    found = subprocess.run(["bash", "-c", line.split("=", 1)[1].strip().removeprefix("$(").removesuffix(")")],
+                           cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    assert SDK_FILES <= set(found), found
+    assert 'grep -qE "^SKIPPED "' in pr and 'SDK_RC' in pr                       # a skip or a collection error fails
+
+
+def test_a_marked_test_outside_the_found_files_stops_the_collection(tmp_path):
+    """CADRAGE-r3 §2.1: a test carrying `sdk_contract` from a file the step's search does not find (a marker given by a
+    helper) would never run — every suite's collection stops on it, whatever its `-m`."""
+    import subprocess
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "__init__.py").write_text("")
+    for helper in ("conftest.py", "part_wait.py"):
+        (tests / helper).write_bytes((ROOT / "tests" / helper).read_bytes())
+    #: the marker written in two pieces: this file is no SDK contract, and the step's search must not find it
+    (tests / "test_found.py").write_text("import pytest\n\n\n@pytest.mark" ".sdk_contract\ndef test_a():\n    pass\n\n\n"
+                                         "def test_b():\n    pass\n")
+    env = dict(__import__("os").environ, PYTHONPATH=f"{ROOT / 'src'}:{tmp_path}")
+    run = lambda *a: subprocess.run([sys.executable, "-m", "pytest", "tests", "-q", "-p", "no:cacheprovider", *a],  # noqa: E731
+                                    cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+    ok = run("-m", "not sdk_contract")
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    (tests / "marks.py").write_text("import pytest\n\nCONTRACT = getattr(pytest.mark, 'sdk_' + 'contract')\n")
+    (tests / "test_hidden.py").write_text("from tests.marks import CONTRACT\n\n\n@CONTRACT\ndef test_c():\n    pass\n")
+    for selection in (("-m", "not sdk_contract"), ("-m", "sdk_contract"), ()):
+        stopped = run(*selection)
+        assert stopped.returncode != 0 and "tests/test_hidden.py" in stopped.stdout + stopped.stderr, selection
+
+
 def test_the_night_is_the_whole_proof_of_a_commit():
     f, on = _flow(NIGHTLY)
     assert on["schedule"] and "workflow_dispatch" in on
