@@ -239,10 +239,12 @@ def test_the_existing_workflow_copies_daily_verifies_the_restore_and_keeps_a_bou
     #: no history that grows for ever: nothing pushed, no branch written
     text = WORKFLOW.read_text()
     assert "git push" not in text and "git commit" not in text and flow["permissions"] == {"contents": "write"}
-    #: the secrets it uses are the SSH access it already had, and nothing else
+    #: the secrets it uses are the SSH access it already had, and the signal's address outside Actions (CADRAGE-r3 §2.3:
+    #: read by the `report` job only, never by a job holding a key), nothing else
     import re
     assert set(re.findall(r"secrets\.(\w+)", text)) == {"VPS_SSH_KEY", "VPS_USER", "VPS_HOST",
-                                                        "MAINNET_BACKUP_SSH_KEY", "MAINNET_HOST"}
+                                                        "MAINNET_BACKUP_SSH_KEY", "MAINNET_HOST", "OI_BACKUP_PING_URL"}
+    assert "OI_BACKUP_PING_URL" not in str(flow["jobs"]["backup"]) and "SSH" not in str(flow["jobs"]["report"])
 
 
 def test_each_machine_has_its_own_archive_mainnet_s_from_its_own_root():

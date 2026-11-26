@@ -6,8 +6,18 @@
 #
 #     bash deploy/mainnet-env.sh prepare <sha>   # the frozen release built beside, every precondition read; no service
 #     bash deploy/mainnet-env.sh apply <sha>     # its user, root, units, Caddy site, Testnet kept out; starts; check
-#     bash deploy/mainnet-env.sh check           # the served environment, read
+#     bash deploy/mainnet-env.sh check           # the served environment, read; read without a defect, its release
+#                                                # is marked « served here »
+#     bash deploy/mainnet-env.sh replace <sha>   # a machine already served: everything read first, then rollback and
+#                                                # apply <sha>; refused, the served release stays, untouched
 #     bash deploy/mainnet-env.sh rollback        # every Mainnet unit and site removed; its data, user and releases kept
+#
+# THE PROOF OF A COMMIT BEFORE IT IS SERVED (CI budget, CADRAGE-r3 §2.1): `apply` and `replace` require the commit's
+# record — /etc/openinterests-mainnet/proofs/<sha>.json, written by `python3 scripts/full_suite_green.py <sha> --record`
+# from a green run of the whole proof on that exact commit, put here by the operator — or the commit's mark « served
+# here », written only by `check` on the environment read served without a defect. Going back to a release really
+# served is never blocked. The machine reads no GitHub (no token here): this refuses the omission, not a forgery by
+# root, who can do anything on this machine already; the record names its run, readable afterwards.
 #
 # OR ALONE ON ITS MACHINE (the new host, 2026-11-25): with no Testnet unit installed, no gate is required — Mainnet's site
 # joins the machine's own Caddyfile, validated with it; with Testnet's units there, the gate's checks hold as before.
@@ -82,6 +92,12 @@ LANDING="${OI_MAINNET_LANDING:-$SRV/landing}"
 LANDINGS="$SRV/landings"
 LOCAL_PORTS="9787 9789 9790 9791"
 
+#: THIS SCRIPT, FOR `replace`: it chains its own `rollback` and `apply`
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+#: THE PROOFS' RECORDS (the operator's, root's) AND THE MARKS « SERVED HERE » (written by `check` only)
+PROOFS="$METC/proofs"
+SERVED="$BACKUP/served"
+
 say() { echo "mainnet: $*"; }
 refuse() { echo "mainnet: REFUSED — $*" >&2; exit 1; }
 applied() { [ -f "$BEFORE" ]; }
@@ -144,6 +160,29 @@ landing_lock() {
   exec 9>>"$SRV/.landing.lock"
   "$PYTHON3" -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null \
     || refuse "another landing install or apply holds $SRV/.landing.lock"
+}
+
+#: ONE DEPLOYMENT AT A TIME, EVERY VERB (Codex adversarial review of b1f2abc4: two replacements both read A; the first
+#: served B, the second rolled B back and, its candidate refused, restored A — undoing B in silence). flock(2) on fd 8,
+#: taken before anything is read, held until this script ends however it ends (the kernel releases it). A replacement's
+#: own steps (its rollback and apply, run as children) INHERIT it: fd 8 still that lock file's open description, on
+#: which flock succeeds again; any other process — a second operator — is refused
+DEPLOY_LOCK="$SRV/.deploy.lock"
+deploy_lock() {
+  install -d -m 755 "$SRV"
+  if "$PYTHON3" -c 'import fcntl, os, sys
+try:
+    a, b = os.fstat(8), os.stat(sys.argv[1])
+except OSError:
+    sys.exit(1)
+if (a.st_dev, a.st_ino) != (b.st_dev, b.st_ino):
+    sys.exit(1)
+fcntl.flock(8, fcntl.LOCK_EX | fcntl.LOCK_NB)' "$DEPLOY_LOCK" 2>/dev/null; then
+    return 0
+  fi
+  exec 8>>"$DEPLOY_LOCK"
+  "$PYTHON3" -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null \
+    || refuse "another deployment (prepare, apply, check, replace, landing, rollback) holds $DEPLOY_LOCK — nothing read nor changed"
 }
 
 install_landing() {  # install_landing <folder> <sha>
@@ -278,9 +317,11 @@ except KeyError:
   else no "caddy log: $f is $who's, not $CADDY_USER's — Caddy's reload cannot open it (chown $CADDY_USER: it by hand)"; fi
 }
 
-preconditions() {
+preconditions() {  # preconditions [served]: `served` while another release serves — its ports and memory read by apply
   PRE_REFUSED=0
-  local avail n
+  local avail n mode=${1:-}
+  if proof_holds "$SHA"; then ok "proof: $PROOF_WHY"
+  else no "proof: $SHA — $PROOF_WHY (\`python3 scripts/full_suite_green.py $SHA --record\`, its record put in $PROOFS/)"; fi
   if testnet_here; then
     ok "host: Testnet runs here (${TESTNET_UNITS# }) — Mainnet's site joins the gate"
     if [ -f "$TETC/public.env" ] && [ -f "$CADDY_ETC/oi/testnet.caddy" ]; then ok "gate: applied (deploy/public-gate.sh)"
@@ -308,6 +349,7 @@ preconditions() {
   else stage_and_validate; fi
   check_caddy_log
   check_dns
+  [ "$mode" = served ] && return "$PRE_REFUSED"
   avail=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' "$MEMINFO")
   if [ "${avail:-0}" -ge "$MEM_FLOOR_MIB" ]; then ok "memory: ${avail} MiB available (floor $MEM_FLOOR_MIB)"
   else no "memory: ${avail:-?} MiB available, under $MEM_FLOOR_MIB — the machine is Vincent's decision (mandate §9.2)"; fi
@@ -317,6 +359,52 @@ preconditions() {
     fi
   done
   return "$PRE_REFUSED"
+}
+
+#: THE PROOF OF A COMMIT (CADRAGE-r3 §2.1): its record names it, from the proof's workflow, with jobs, every one a
+#: success — or the commit carries the mark « served here ». PROOF_WHY says which, or why not
+PROOF_WHY=""
+proof_holds() {  # proof_holds <sha>
+  local sha=${1:-}
+  if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then PROOF_WHY="not a full commit SHA"; return 1; fi
+  if [ -f "$SERVED/$sha" ] && [ ! -L "$SERVED/$sha" ]; then
+    PROOF_WHY="served here (read by check at $(head -c 40 "$SERVED/$sha"))"; return 0
+  fi
+  if [ ! -f "$PROOFS/$sha.json" ] || [ -L "$PROOFS/$sha.json" ]; then
+    PROOF_WHY="no record $PROOFS/$sha.json and never read served here"; return 1
+  fi
+  PROOF_WHY=$("$PYTHON3" -c 'import json, sys
+try:
+    r = json.load(open(sys.argv[1]))
+except (OSError, ValueError) as exc:
+    print("its record is unreadable (%s)" % type(exc).__name__); sys.exit(1)
+if not isinstance(r, dict) or r.get("commit") != sys.argv[2]:
+    print("its record names another commit"); sys.exit(1)
+if r.get("workflow") != "browser-nightly.yml":
+    print("its record is not of the proof (browser-nightly.yml)"); sys.exit(1)
+jobs = r.get("jobs")
+if not isinstance(jobs, dict) or not jobs:
+    print("its record names no job"); sys.exit(1)
+bad = sorted("%s=%s" % (k, v) for k, v in jobs.items() if v != "success")
+if bad:
+    print("its record has a job not green: " + ", ".join(bad)); sys.exit(1)
+print("record of %s, run %s, %s green" % (sys.argv[2][:8], r.get("run"), ", ".join(sorted(jobs))))' "$PROOFS/$sha.json" "$sha") \
+    || return 1
+}
+
+#: THE MARK « SERVED HERE », WRITTEN BY `check` ALONE (Codex framing review r3-2: the history of attempts, before.txt*,
+#: written before an installation and kept after a failure, proves nothing): the release `current` names, which is the
+#: one applied, read served without a defect
+mark_served() {
+  local cur sha
+  cur=$(readlink "$SRV/current" 2>/dev/null || true)
+  sha=${cur##*/}
+  if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || [ "$cur" != "$SRV/releases/$sha" ]; then say "no mark: \`current\` names no release"; return 1; fi
+  if [ "$(sed -n 's/^sha=//p' "$BEFORE")" != "$sha" ]; then say "no mark: \`current\` ($sha) is not the release applied"; return 1; fi
+  install -d -m 700 "$SERVED"
+  if [ -L "$SERVED/$sha" ]; then say "no mark: $SERVED/$sha is a link"; return 1; fi
+  date -u +%Y-%m-%dT%H:%M:%SZ > "$SERVED/$sha"
+  say "$sha read served: marked « served here »"
 }
 
 code_of() {  # code_of <url>: its HTTP status, as anyone gets it — no password anywhere on Mainnet (amendment 3.7)
@@ -396,6 +484,7 @@ oct(stat.S_IMODE(s.st_mode))[2:])' "$DATA")
 }
 
 VERB="${1:-}"
+case "$VERB" in prepare|apply|check|replace|landing|rollback) deploy_lock ;; esac
 case "$VERB" in
   prepare)
     release_of "${2:-}"
@@ -484,7 +573,45 @@ case "$VERB" in
     else refuse "applied, but a check fails above — run \`$0 rollback\` unless it is understood"; fi
     ;;
   check)
-    if applied; then check_env; else say "not applied"; fi
+    #: READ WITHOUT A DEFECT: the release served is marked « served here » — the one proof `apply` accepts for it again
+    if applied; then check_env; mark_served; else say "not applied"; fi
+    ;;
+  replace)
+    #: A MACHINE ALREADY SERVED, A TO B (CADRAGE-r3 §2.1): EVERYTHING READ BEFORE ANYTHING IS TOUCHED — each refusal
+    #: leaves A served, intact. Only then what `rollback` and `apply B` do; B refused, A applied again
+    release_of "${2:-}"
+    NEW=$SHA
+    #: 1. TRADING CLOSED: `apply` refuses with the switch present and `rollback` keeps it — rollback then apply would
+    #: stop A, refuse B, then refuse A. Closing trading is Vincent's gesture (docs/machine/MAINNET-GO.md, « Turning it on
+    #: and off », point 4), as the GO naming B; this script never writes, removes or moves the switch nor the GO
+    if [ -e "$METC/trading.env" ]; then
+      refuse "trading is open ($METC/trading.env present): closing it is Vincent's gesture (docs/machine/MAINNET-GO.md, « Turning it on and off », 4) — nothing read nor stopped, the served release kept"
+    fi
+    applied || refuse "Mainnet is not applied here: \`apply $NEW\` installs a first release"
+    OLD=$(sed -n 's/^sha=//p' "$BEFORE")
+    [ "$OLD" != "$NEW" ] || refuse "$NEW is already the served release"
+    #: 2. A REALLY SERVED, AND MARKED SO: the way back to it is never blocked
+    check_env || refuse "the served release (${OLD:0:8}) does not read as served — nothing stopped; understand it first"
+    mark_served || refuse "the served release (${OLD:0:8}) could not be marked — nothing stopped"
+    #: 3. B PROVEN
+    proof_holds "$NEW" || refuse "no proof for $NEW: $PROOF_WHY — nothing stopped, ${OLD:0:8} still served"
+    #: 4. B BUILT, ITS PRECONDITIONS READABLE WHILE A SERVES (its ports and memory, A's now, read again by apply)
+    build_release
+    preconditions served || refuse "a precondition of $NEW does not hold — nothing stopped, ${OLD:0:8} still served"
+    say "every precondition read: ${OLD:0:8} → ${NEW:0:8}, trading closed"
+    if ! bash "$SELF" rollback; then
+      echo "mainnet: ERROR — the rollback of $OLD did not finish: Mainnet may be NO LONGER SERVED; nothing of $NEW applied" >&2
+      exit 3
+    fi
+    if bash "$SELF" apply "$NEW"; then say "replaced: ${OLD:0:8} → ${NEW:0:8}"; exit 0; fi
+    say "apply $NEW refused — ${OLD:0:8} applied again (marked, trading closed)"
+    if applied && ! bash "$SELF" rollback; then
+      echo "mainnet: ERROR — $NEW half applied and not rolled back: Mainnet is NO LONGER SERVED as it was" >&2
+      exit 3
+    fi
+    if bash "$SELF" apply "$OLD"; then refuse "$NEW refused; ${OLD:0:8} served again"; fi
+    echo "mainnet: ERROR — $NEW refused and ${OLD:0:8} did not come back: Mainnet is NO LONGER SERVED" >&2
+    exit 3
     ;;
   landing)
     #: THE LANDING ONLY, FROM A COMMIT OF THE TESTNET CLONE: its web/landing/, nothing else read or changed
@@ -543,7 +670,7 @@ case "$VERB" in
     say "rolled back: no Mainnet unit nor site; its data ($DATA), settings ($METC), user and releases kept"
     ;;
   *)
-    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|landing <sha>|rollback" >&2
+    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|replace <sha>|landing <sha>|rollback" >&2
     exit 2
     ;;
 esac

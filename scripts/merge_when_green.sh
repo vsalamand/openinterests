@@ -6,12 +6,15 @@
 # workflow on THAT head, re-run the browser journeys once if only they failed (their known flakiness), merge; if main
 # moved in between, start again. Never --admin, never a bypass: a red `tests` stops here and says so.
 #
-#   scripts/merge_when_green.sh <pr-number> [max-rounds, default 5] [--alone "<reason>"]
+#   scripts/merge_when_green.sh <pr-number> [max-rounds, default 5] [--alone "<reason>"] [--repairs-night "<reason>"]
 set -uo pipefail
 ALONE=""
+REPAIRS=""
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
+    --repairs-night) REPAIRS="${2:-}"; [ -n "$REPAIRS" ] || { echo "--repairs-night needs its reason"; exit 2; }; shift 2 ;;
+    --repairs-night=*) REPAIRS="${1#--repairs-night=}"; [ -n "$REPAIRS" ] || { echo "--repairs-night needs its reason"; exit 2; }; shift ;;
     --alone) ALONE="${2:-}"; [ -n "$ALONE" ] || { echo "--alone needs its reason: --alone \"<reason>\""; exit 2; }; shift 2 ;;
     --alone=*) ALONE="${1#--alone=}"; [ -n "$ALONE" ] || { echo "--alone needs its reason"; exit 2; }; shift ;;
     *) args+=("$1"); shift ;;
@@ -69,8 +72,42 @@ alone_or_refused() {
   echo "(a true emergency only: --alone \"<reason>\", said in the report)"
   exit 1
 }
+# MAIN WITHOUT A FRESH GREEN PROOF STOPS THE MERGE LINE (CI budget, CADRAGE-r3 §2.6): a PR pays only the tests its
+# change concerns; the proof of main (browser-nightly.yml) sees what a selection misses — the night stayed red from 20 to
+# 26 November while PRs kept merging. Before any merge, at the start and again just before it: the newest finished proof
+# of a commit of main green and started within FRESH_HOURS (scripts/full_suite_green.py --main-fresh). Red, too old,
+# absent or unreadable: refused, zero minute. Two ways out: the PR that repairs it (`--repairs-night "<reason>"`, said in
+# the report), or a replacement proof (`gh workflow run browser-nightly.yml --ref main`).
+fresh_or_refused() {
+  [ -n "$REPAIRS" ] && return 0
+  local out
+  if out=$(python3 "$(dirname "$0")/full_suite_green.py" --main-fresh 2>&1); then return 0; fi
+  echo "PR #$PR: not merged — main has no fresh green proof: ${out#NOT FRESH: }"
+  echo "either this PR repairs it (--repairs-night \"<reason>\", said in the report), or a replacement proof:"
+  echo "  gh workflow run browser-nightly.yml --ref main"
+  exit 1
+}
+# A PR HELD IS NEVER MERGED, WHATEVER ITS CI (CI budget, CADRAGE-r3 §2.5; docs/LIVRAISON.md, « Merger »): a draft, or one
+# carrying `stop` (waiting for Vincent) or `checkpoint` — read here, at the start and again just before the merge, never
+# left to a red check. `stop` set during or after a green CI: refused, no suite replayed; `stop` removed: the green CI
+# of that head still counts. A state that cannot be read refuses (an absence is proven, never inferred from a failure).
+held_or_refused() {
+  local state held
+  if ! state=$(gh pr view "$PR" --json isDraft,labels 2>/dev/null) \
+     || ! held=$(python3 -c 'import json, sys
+s = json.loads(sys.argv[1])
+print(" ".join((["draft"] if s["isDraft"] else []) + sorted({l["name"] for l in s["labels"]} & {"stop", "checkpoint"})))' "$state" 2>/dev/null); then
+    echo "PR #$PR: its state (draft, stop, checkpoint) could not be read — not merged"; exit 1
+  fi
+  [ -z "$held" ] && return 0
+  echo "PR #$PR: ${held// /, } — not merged (docs/LIVRAISON.md, « Merger »: a draft, \`stop\` or \`checkpoint\` is held)"
+  exit 1
+}
+held_or_refused
 [ -n "$ALONE" ] && echo "PR #$PR: merged ALONE on purpose — reason: $ALONE"
 alone_or_refused
+[ -n "$REPAIRS" ] && echo "PR #$PR: merged while main's proof is not fresh — it repairs the night — reason: $REPAIRS"
+fresh_or_refused
 
 # ONE MERGE WINDOW AT A TIME (Vincent, 2026-11-19: « il faut faire quelque chose pour éviter ces dérives […] C'est
 # important »): parallel merges kept moving main under each other, so each small fix paid two or three CI runs (#1432:
@@ -100,9 +137,17 @@ said() {
   mins=$(python3 -c "import sys,datetime as d;f=lambda s:d.datetime.fromisoformat(s.replace('Z','+00:00'));print(int((f(sys.argv[2])-f(sys.argv[1])).total_seconds()//60))" "$opened" "$merged" 2>/dev/null)
   echo "PR #$PR: lead ${mins:-?} min from opened to merged, ${runs:-?} tests run(s), +$added/-$removed"
   [ -n "$ALONE" ] && echo "PR #$PR: merged alone — reason: $ALONE"
+  [ -n "$REPAIRS" ] && echo "PR #$PR: merged as it repairs the night — reason: $REPAIRS"
   #: ITS ACTIONS MINUTES (Vincent, 2026-11-21: « Le coût de GitHub Actions doit être maîtrisé »): what its runs billed
   billed=$(python3 "$(dirname "$0")/actions_minutes.py" pr "$PR" 2>/dev/null)
   [ -n "$billed" ] && echo "PR #$PR: ${billed} billed Actions minute(s)"
+  #: A PR THAT COST MORE THAN ITS SHARE (Vincent, 2026-11-26: « rester dans le quota », « contrôlé automatiquement ») — a
+  #: targeted PR bills a few minutes; past 20 it is flagged with the month's budget, to be explained in the next report
+  if [ -n "$billed" ] && [ "$billed" -gt 20 ]; then
+    echo "COST DRIFT: PR #$PR billed $billed Actions minutes (a targeted PR: a few) — say its cause in the next report"
+  fi
+  #: THE MONTH SAID, NEVER APPLIED (CADRAGE-r3 §2.3): the counter observes; GitHub's budget alerts
+  python3 "$(dirname "$0")/actions_minutes.py" budget 2>/dev/null | sed -E 's/.*(Budget:.*)/\1/' || true
   if [ -n "$mins" ] && [ $((added + removed)) -lt 300 ] && { [ "$mins" -gt 45 ] || [ "${runs:-0}" -gt 2 ]; }; then
     echo "DRIFT: PR #$PR took $mins min and $runs tests runs for +$added/-$removed — say its cause in the next report"
   fi
@@ -128,13 +173,31 @@ for round in $(seq 1 "$ROUNDS"); do
     continue
   fi
   echo "round $round: waiting for the tests workflow on ${head:0:8}"
-  #: THE NEWEST RUN OF THE HEAD (GitHub Actions spending, Vincent 2026-11-21): a draft or a `stop` PR runs no suite — its
-  #: check fails at once —; `stop` removed, a new run on the same head is the one judged, never the one before it
-  newest() { gh run list --branch "$branch" --workflow tests.yml --limit 10 --json headSha,status,databaseId \
-               -q "[.[] | select(.headSha==\"$head\")][0] | \"\(.status) \(.databaseId)\""; }
+  #: THE NEWEST RUN OF THE HEAD, BY ITS SHA WHEREVER ITS BRANCH — the one identity `ci_ask.sh` asks by (Codex adversarial
+  #: review of b1f2abc4: a branch-scoped wait never saw the run another branch had on the same commit); a re-run on the
+  #: same head is the one judged, never the one before it
+  newest() { gh run list --workflow tests.yml --commit "$head" --limit 10 --json status,databaseId \
+               -q "[.[]][0] | \"\(.status) \(.databaseId)\""; }
+  #: THE CI ASKED ON THE FINAL HEAD (CI budget, lot 2, CADRAGE-r3 §2.5): a push runs nothing — this head, updated from
+  #: main or pushed, is asked once (`ci_ask.sh`: none when a run of its SHA exists)
+  #: NONE IS `null null` AS gh's jq SAYS IT (Codex code review of 1c5765e6: tested as empty, it was never asked and the
+  #: merge waited for ever), or empty
+  last=$(newest)
+  if [ -z "$last" ] || [ "${last%% *}" = null ]; then
+    bash "$(dirname "$0")/ci_ask.sh" "$PR" || { echo "PR #$PR: the CI of ${head:0:8} could not be asked — not merged"; exit 1; }
+  fi
+  #: A RUN THAT NEVER APPEARS IS REFUSED, NEVER AWAITED FOR EVER (the merge window held): 20 reads, 10 minutes
+  absent=0
   until [ "$(newest | cut -d' ' -f1)" = completed ]; do
     sleep 30
     [ "$(head_of)" != "$head" ] && continue 2          # the head moved under us: start the round again
+    last=$(newest)
+    if [ -z "$last" ] || [ "${last%% *}" = null ]; then
+      absent=$((absent + 1))
+      if [ "$absent" -ge 20 ]; then
+        echo "PR #$PR: no run of tests.yml appeared on ${head:0:8} within 10 min of its request — not merged"; exit 1
+      fi
+    fi
   done
   run=$(newest | cut -d' ' -f2)
   checks=$(gh pr checks "$PR" 2>/dev/null)
@@ -146,23 +209,36 @@ for round in $(seq 1 "$ROUNDS"); do
   if ! grep -qE "^tests\s+pass" <<<"$checks"; then
     echo "PR #$PR: tests failed on ${head:0:8} — not merged"; echo "$checks"; exit 1
   fi
-  if ! grep -qE "^journeys\s+pass" <<<"$checks"; then
+  if ! grep -qE "^journeys\s+(pass|skipping)" <<<"$checks"; then
     echo "round $round: journeys failed — one re-run of the same head (their known flakiness)"
     gh run rerun "$run" --failed >/dev/null; sleep 20
     until [ "$(gh run view "$run" --json status -q .status)" = completed ]; do sleep 30; done
     checks=$(gh pr checks "$PR" 2>/dev/null)
-    grep -qE "^journeys\s+pass" <<<"$checks" || { echo "PR #$PR: journeys failed twice on ${head:0:8} — not merged"; echo "$checks"; exit 1; }
+    grep -qE "^journeys\s+(pass|skipping)" <<<"$checks" || { echo "PR #$PR: journeys failed twice on ${head:0:8} — not merged"; echo "$checks"; exit 1; }
   fi
-  #: THE DESCRIPTION SAYS WHAT WAS CHECKED (`scripts/pr_says.py`, workflow `pr-says`; Vincent, 2026-11-21: « déclencher
-  #: les règles automatiquement »): never merged without it — what is missing is said
-  if ! grep -qE "^says\s+pass" <<<"$checks"; then
-    echo "PR #$PR: its description does not say what was checked (check \`says\`) — not merged"; echo "$checks"
-    gh run list --branch "$branch" --workflow pr-says.yml --limit 1 --json databaseId -q '.[0].databaseId' \
-      | xargs -I{} gh run view {} --log-failed 2>/dev/null | grep -m1 "does not say" || true
+  #: THE DESCRIPTION SAYS WHAT WAS CHECKED (`scripts/pr_says.py`; Vincent, 2026-11-21: « déclencher les règles
+  #: automatiquement »): never merged without it — what is missing is said. JUDGED HERE, on the description and the
+  #: files of the head about to merge, NO BILLED JOB (CADRAGE-r3 §2.3: a workflow per edit billed ≈ 1 520 minutes a
+  #: month); neither read: refused (an absence is proven, never inferred from a failure)
+  body=$(mktemp "${TMPDIR:-/tmp}/oi-pr-body.XXXXXX"); files=$(mktemp "${TMPDIR:-/tmp}/oi-pr-files.XXXXXX")
+  if ! gh pr view "$PR" --json body -q .body > "$body" 2>/dev/null \
+     || ! gh pr diff "$PR" --name-only > "$files" 2>/dev/null || [ ! -s "$files" ]; then
+    rm -f "$body" "$files"; echo "PR #$PR: its description or its files could not be read — not merged"; exit 1
+  fi
+  if [ "$(head_of)" != "$head" ]; then rm -f "$body" "$files"; continue; fi       # the head moved: judged again
+  if ! says=$(python3 "$(dirname "$0")/pr_says.py" "$body" "$files"); then
+    rm -f "$body" "$files"; echo "PR #$PR: its description does not say what was checked — not merged"; echo "$says"
     exit 1
   fi
+  rm -f "$body" "$files"
   alone_or_refused                                    # another may have turned ready while this one waited
-  if gh pr merge "$PR" --merge >/dev/null 2>&1; then echo "PR #$PR: merged at ${head:0:8}"; said; exit 0; fi
+  fresh_or_refused                                    # main's proof may have turned red while this one waited
+  held_or_refused                                     # `stop` or a draft may have come while this one waited
+  #: PINNED TO THE HEAD JUDGED (Codex adversarial review of b1f2abc4): its CI, its description, its state — a push since,
+  #: GitHub refuses, and the round starts again on the new head
+  if gh pr merge "$PR" --merge --match-head-commit "$head" >/dev/null 2>&1; then
+    echo "PR #$PR: merged at ${head:0:8}"; said; exit 0
+  fi
   echo "round $round: merge refused ($(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)) — again"
 done
 echo "PR #$PR: not merged after $ROUNDS rounds"; exit 1

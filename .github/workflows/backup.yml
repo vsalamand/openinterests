@@ -28,6 +28,14 @@ name: backup
 # - LA LIMITE : un blocage du quota Actions (minutes ou plafond de dépense)
 #   arrête les nouvelles sauvegardes ; les archives déjà gardées restent
 #   disponibles. Aucun changement d'offre GitHub ni de budget payant.
+# - LE SIGNAL HORS D'ACTIONS (CI budget, CADRAGE-r3 §2.3 ; Vincent, 2026-11-26 :
+#   une sauvegarde qui s'arrête, pour quelque raison que ce soit, doit se voir) :
+#   le job `report`, après les deux machines, signale à un contrôle
+#   healthchecks.io (période un jour, grâce six heures ; son adresse : le secret
+#   OI_BACKUP_PING_URL, geste de Vincent) — un succès seulement quand chaque
+#   archive a été gardée, `/fail` sinon ; Actions arrêté ou en panne, aucun
+#   signal : le contrôle passe « DOWN » et écrit à Vincent. Sans le secret, le
+#   job le dit et n'échoue pas ; l'adresse n'est jamais écrite dans un journal.
 #
 # RESTAURER : `gh release download state-backup -p state-<date>.tar.gz`, puis
 # `python scripts/machine/state_backup.py restore --archive state-<date>.tar.gz
@@ -140,3 +148,29 @@ jobs:
               gh release delete-asset "$RELEASE" "$old" --yes
             done
           gh release view "$RELEASE" --json assets --jq '.assets[] | "\(.name) \(.size)"'
+
+  # ONE SIGNAL OUTSIDE ACTIONS FOR THE NIGHT'S ARCHIVES (CADRAGE-r3 §2.3): after both machines, success only when every
+  # archive was kept — one machine's success never hides the other's failure; nothing at all when Actions does not run
+  report:
+    needs: backup
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Report the verified archives outside Actions
+        env:
+          PING: ${{ secrets.OI_BACKUP_PING_URL }}
+          RESULT: ${{ needs.backup.result }}
+        run: |
+          set -uo pipefail
+          if [ -z "${PING:-}" ]; then
+            echo "::warning::OI_BACKUP_PING_URL is not set: no signal outside Actions — a backup that stops is seen by no one (the healthchecks.io check and its secret are Vincent's gesture)"
+            exit 0
+          fi
+          if [ "$RESULT" = success ]; then URL="$PING"; else URL="$PING/fail"; fi
+          # its address never printed: curl's own messages are dropped
+          if curl -fsS -m 10 --retry 3 -o /dev/null "$URL" >/dev/null 2>&1; then
+            echo "signal sent outside Actions: the archives $RESULT"
+          else
+            echo "::warning::the signal outside Actions was not sent (the check will say DOWN if none arrives)"
+          fi

@@ -20,16 +20,16 @@ name: tests
 #
 # CE QUE CE VERT NE PROUVE PAS : docs/CI-LIMITS.md. Tout tourne sur doublures ;
 # aucun appel réseau ne part d'ici.
-# UNE SUITE PAR TÊTE QUI VA FUSIONNER (dépense GitHub Actions, Vincent 2026-11-21 : « moins de validations complètes
-# répétées sur les changements liés ») : une PR en brouillon ou portant `stop` (en attente de Vincent) ne paie aucune
-# suite — chaque job ÉCHOUE à sa première étape, en quelques secondes : un check rouge, jamais un check sauté que la
-# vérification obligatoire prendrait pour vert (revue de sécurité de acb2acdd) ; `stop` retiré ou la PR prête, la
-# suite complète joue sur sa tête, comme avant. Les vérifications avant fusion restent entières.
+# THE CI ON DEMAND, ONCE PER HEAD THAT COUNTS (CI budget, lot 2, CADRAGE-r3 §2.5; Vincent's GO, 2026-11-26): the
+# state « ready » is the request — the one trigger `ready_for_review`. A draft pays nothing; a push on a ready PR runs
+# nothing and leaves the required check `tests` ABSENT on its new head, so the ruleset refuses its merge until it is
+# asked (`scripts/ci_ask.sh <n>`: none when a run of that SHA exists; `scripts/merge_when_green.sh` asks on the final
+# head it merges). No other event — a label set or removed — runs or skips a job: no « skipped » check exists that the
+# required check would take for green (security review of acb2acdd). Allowing the merge is the merge script's: it
+# refuses a draft, `stop` or `checkpoint` itself, whatever this check says (tests/test_merge_when_green.py).
 on:
   pull_request:
-    # `stop` posé ou la PR repassée en brouillon : le check redevient rouge et une suite en cours s'arrête (Codex sur
-    # bbdedf6a) ; seule `stop` sert d'étiquette aux PR (les 200 dernières) — une autre changée rejouerait la suite
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]
+    types: [ready_for_review]
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -40,14 +40,15 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     # La voie rapide vise moins de cinq minutes ; le plafond couvre une
-    # suite lente sans la couper.
-    timeout-minutes: 35
+    # suite lente sans la couper : la suite entière a pris 34 min le
+    # 2026-11-26 (#1547, tête 94cc5f74), l'étape du SDK coupée à 35.
+    timeout-minutes: 45
+    #: WHAT THE JOURNEYS JOB WILL RUN, decided once here: NONE skips that job entirely — a skipped job bills nothing
+    #: (Codex framing review, 2026-11-26: a journeys job with nothing to play still billed a minute)
+    outputs:
+      journeys: ${{ steps.lane.outputs.journeys }}
+      browser: ${{ steps.lane.outputs.browser }}
     steps:
-      - name: A head that will merge — no suite on a draft or a stop PR
-        if: github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stop'))
-        run: |
-          echo "::error::no suite on a draft or a stop PR (GitHub Actions spending) — it runs once stop is removed or the PR is ready"
-          exit 1
       - uses: actions/checkout@v4
         with:
           # L'histoire complète : la voie se décide sur le diff contre la base
@@ -90,6 +91,22 @@ jobs:
           if [ $EVERY = yes ] || grep -qE "$LOAD" /tmp/changed; then HEAVY="$HEAVY tests/test_load_charge.py"; fi
           echo "heavy=$HEAVY" >> "$GITHUB_OUTPUT"
           echo "heavy=${HEAVY:-none}"
+          # A PR PAYS THE TESTS ITS CHANGE CONCERNS (budget, CADRAGE-r3 §2.2): scripts/ci_select.py, one rule on one
+          # dependency graph, the capital core always among them; ALL when the change touches what rules every test or a
+          # path the rule ties to no test (named in this log). The whole suite and every journey run in the proof
+          # (browser-nightly.yml, the proof of a commit: scripts/full_suite_green.py). A hand run of this workflow
+          # (`workflow_dispatch`) plays the fast suite and the journeys only: it proves no commit for Mainnet.
+          # An error of the selection fails this step (set -e): never a silent « nothing to test ».
+          if [ "$LANE" = docs ]; then
+            printf 'files=NONE\njourneys=NONE\nbrowser=NONE\n' > /tmp/selected
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 scripts/ci_select.py --base "$BASE" --outputs > /tmp/selected
+          else
+            printf 'files=ALL\njourneys=ALL\nbrowser=NONE\n' > /tmp/selected
+          fi
+          cat /tmp/selected >> "$GITHUB_OUTPUT"
+          SELECT_FILES=$(sed -n 's/^files=//p' /tmp/selected)
+          echo "files=$(echo "$SELECT_FILES" | wc -w | tr -d ' ') ($SELECT_FILES)" | cut -c1-400
       - name: Documents only — nothing to pay
         if: steps.lane.outputs.lane == 'docs'
         run: |
@@ -98,6 +115,13 @@ jobs:
         if: steps.lane.outputs.lane != 'docs'
         with:
           python-version: "3.12"
+      - name: Cache uv's downloads
+        if: steps.lane.outputs.lane != 'docs'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('deploy/probe-requirements.txt', 'pyproject.toml') }}
+          restore-keys: uv-${{ runner.os }}-
       - name: Install uv
         if: steps.lane.outputs.lane != 'docs'
         run: pip install uv
@@ -112,9 +136,13 @@ jobs:
           # dépasse sa cible, sans réduire sa couverture ») : 6 595 tests sur un seul processus prenaient 10 à 15 min ;
           # la même sélection, répartie (`-n 2`, pytest-xdist), comme la suite tourne déjà sur le Mac.
           SELECT="not sdk_contract and not render and not heavy"
-          echo "selection: $SELECT"
-          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -q -rs --durations=15 \
-            -n 2 -m "$SELECT" 2>&1 | tee /tmp/pytest-out
+          FILES="${{ steps.lane.outputs.files }}"
+          # ON A PR, THE FIRST FAILURE STOPS THE RUN (`-x`): a red run no longer pays its whole length (November: 4 112
+          # minutes of red runs); the whole suite (ALL, the night, by hand) reports every failure
+          if [ "$FILES" = ALL ]; then TARGET=tests; STOP=""; else TARGET="$FILES"; STOP="-x"; fi
+          echo "selection: $SELECT; files: $(echo "$TARGET" | wc -w | tr -d ' ')"
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest $TARGET -q -rs --durations=15 \
+            -n 2 $STOP -m "$SELECT" 2>&1 | tee /tmp/pytest-out
           HEAVY="${{ steps.lane.outputs.heavy }}"
           if [ -n "$HEAVY" ]; then
             echo "heavy, their perimeter touched:$HEAVY"
@@ -125,41 +153,26 @@ jobs:
         if: steps.lane.outputs.lane != 'docs'
         run: |
           set -o pipefail
-          # Ces tests construisent le VRAI `hyperliquid.exchange.Exchange`,
-          # hors réseau : d'où vient l'adresse de l'agent, comment un ordre,
-          # une sortie reduce-only, une annulation et un retrait sont
-          # traduits. Ils ont coûté une campagne testnet. Leurs imports sont
-          # OBLIGATOIRES — une dépendance absente les fait échouer, jamais
-          # sauter. Les versions viennent de deploy/probe-requirements.txt,
-          # jamais recopiées ici. Ils sont NOMMÉS : `-m sdk_contract` sur tout
-          # l'arbre a déjà interrompu la collecte sur un import absent.
+          # THE SDK FORM CONTRACT, FOUND BY ITS MARKER (CI budget, CADRAGE-r3 §2.1) — the same step here and in the other
+          # workflow (tests.yml on each PR, browser-nightly.yml in the proof; tests/test_ci_budget.py reads both). These
+          # tests build the REAL `hyperliquid.exchange.Exchange` and the real signature, offline: where the agent's
+          # address comes from, how an order, a reduce-only exit, a cancel, a withdrawal are translated, the action's
+          # bytes. Their imports are MANDATORY — a missing dependency fails them, never skips them. The versions come
+          # from deploy/probe-requirements.txt, never copied here. The files are FOUND, never listed: those whose text
+          # carries `mark.sdk_contract` (tests/conftest.py stops every collection on a marked test outside them); not
+          # `-m sdk_contract` on the whole tree, whose collection was once interrupted by an import this env lacks.
+          SDK_FILES=$(grep -rlF --include='test_*.py' 'mark.sdk_contract' tests | sort)
+          if [ -z "$SDK_FILES" ]; then echo "::error::no test file carries mark.sdk_contract — no SDK contract found"; exit 1; fi
+          echo "SDK form contract files: $(echo $SDK_FILES)"
           SDK_RC=0
           uv run --with pytest --with-requirements deploy/probe-requirements.txt \
-            python -m pytest \
-              tests/test_probe_pilot.py::test_the_agent_address_comes_from_the_real_sdk_wallet \
-              tests/test_probe_pilot.py::test_the_account_address_is_never_taken_for_the_agent \
-              tests/test_wiring_sdk_contract.py::test_a_real_limit_order_carries_the_original_cloid_string \
-              tests/test_wiring_sdk_contract.py::test_a_real_stop_order_carries_the_original_cloid_string \
-              tests/test_wiring_sdk_contract.py::test_a_real_cancel_carries_the_original_cloid_string \
-              tests/test_wiring_sdk_contract.py::test_a_real_market_open_that_opens_is_an_ioc_without_reduce_only \
-              tests/test_wiring_sdk_contract.py::test_a_real_market_open_that_flattens_keeps_side_size_and_reduce_only \
-              tests/test_wiring_sdk_contract.py::test_the_real_translation_never_reads_the_account_nor_market_closes \
-              tests/test_wiring_sdk_contract.py::test_a_real_explicit_price_is_respected \
-              tests/test_wiring_sdk_contract.py::test_without_a_price_the_real_sdk_slippage_rule_is_used \
-              tests/test_wiring_sdk_contract.py::test_the_default_slippage_is_the_one_the_real_sdk_declares \
-              tests/test_wiring_sdk_contract.py::test_a_real_withdrawal_is_delegated_without_transformation \
-              tests/test_wiring_sdk_contract.py::test_a_raw_string_cloid_still_dies_on_the_real_sdk \
-              tests/test_wiring_sdk_contract.py::test_the_cloid_class_is_the_one_the_sdk_ships \
-              tests/test_wiring_sdk_contract.py::test_a_real_approved_order_signs_its_expiry_then_clears_it \
-              tests/test_wiring_sdk_contract.py::test_a_real_exit_after_an_approved_order_carries_no_expiry \
-              tests/test_account_siwe.py \
-              -q -rs 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
+            python -m pytest $SDK_FILES -m sdk_contract -q -rs --color=no 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
           if [ "$SDK_RC" -ne 0 ]; then
-            echo "::error::contrat de forme du SDK non vérifié (pytest rc=$SDK_RC) — un contrat non vérifié n'est pas un contrat"
+            echo "::error::SDK form contract not verified (pytest rc=$SDK_RC) — a contract not verified is no contract"
             exit 1
           fi
           if grep -qE "^SKIPPED " /tmp/pytest-sdk; then
-            echo "::error::un test du contrat de forme du SDK a été SAUTÉ — un test facultatif n'est pas une preuve"
+            echo "::error::an SDK form contract test was SKIPPED — an optional test is no proof"
             exit 1
           fi
 
@@ -167,46 +180,54 @@ jobs:
   # comportement essentiels des parcours (`-m journey`), à côté de la voie rapide, jamais à sa place. Un test sauté
   # (aucun Chromium) est un échec : un parcours non joué n'est pas une preuve.
   journeys:
+    # AFTER THE TESTS, AND ONLY IF THEY ARE GREEN (budget, 2026-11-26: a red run no longer pays its journeys too); NOT
+    # AT ALL when no journey and no changed browser test is concerned (a skipped job bills nothing). No budget switch
+    # removes them (CADRAGE-r3 §2.3: the form of the CI reduces the cost; GitHub's budget alerts; the counter observes)
+    needs: tests
+    if: needs.tests.outputs.journeys != 'NONE' || needs.tests.outputs.browser != 'NONE'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - name: A head that will merge — no suite on a draft or a stop PR
-        if: github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stop'))
-        run: |
-          echo "::error::no suite on a draft or a stop PR (GitHub Actions spending) — it runs once stop is removed or the PR is ready"
-          exit 1
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Decide the lane from the paths the change touches
-        id: lane
-        run: |
-          set -euo pipefail
-          BASE="${{ github.event.pull_request.base.sha }}"
-          if [ -z "$BASE" ]; then BASE=$(git rev-parse origin/main); fi
-          git diff --name-only "$BASE" HEAD > /tmp/changed
-          LANE=fast
-          if [ -s /tmp/changed ] && ! grep -vqE '^(docs/|memory/|[^/]+\.md$)' /tmp/changed; then
-            LANE=docs
-          fi
-          echo "lane=$LANE" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
-        if: steps.lane.outputs.lane != 'docs'
         with:
           python-version: "3.12"
+      - name: Cache uv's downloads and Chromium
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/uv
+            ~/.cache/ms-playwright
+          key: journeys-${{ runner.os }}-${{ hashFiles('deploy/probe-requirements.txt', 'pyproject.toml') }}
+          restore-keys: journeys-${{ runner.os }}-
       - name: Install uv and Chromium
-        if: steps.lane.outputs.lane != 'docs'
         run: |
           pip install uv
           uv run --with playwright python -m playwright install --with-deps chromium
       - name: Run the journeys in a browser
-        if: steps.lane.outputs.lane != 'docs'
         run: |
           set -o pipefail
-          # sans couleur : un préfixe coloré cache « SKIPPED » au grep (FORCE_COLOR) ; une sélection vide sort en 5
-          # sur les deux processeurs (2026-11-15) : les 46 parcours critiques ajoutés avant merge
-          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests \
-            -q -rs --color=no -n 2 -m journey 2>&1 | tee /tmp/pytest-journeys
+          FILES="${{ needs.tests.outputs.journeys }}"
+          if [ "$FILES" = ALL ]; then TARGET=tests; else TARGET="$FILES"; fi
+          # sans couleur : un préfixe coloré cache « SKIPPED » au grep (FORCE_COLOR) ; une sélection sans parcours
+          # sort en 5 (aucun test collecté) : rien à jouer, vert
+          : > /tmp/pytest-journeys
+          if [ "$FILES" != NONE ]; then
+            RC=0
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $TARGET \
+              -q -rs --color=no -n 2 -m journey 2>&1 | tee /tmp/pytest-journeys || RC=$?
+            if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
+          fi
+          # A CHANGED BROWSER TEST PLAYS ITSELF (CADRAGE-r3 §2.2; Codex framing review, 2026-11-26): the browser tests of
+          # the changed test files, journeys or not — the proof plays every other one
+          CHANGED_BROWSER="${{ needs.tests.outputs.browser }}"
+          if [ "$CHANGED_BROWSER" != NONE ]; then
+            RC=0
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest \
+              $CHANGED_BROWSER -q -rs --color=no -n 2 -m "browser and not sdk_contract" 2>&1 \
+              | tee -a /tmp/pytest-journeys || RC=$?
+            if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
+          fi
           if grep -qE "^SKIPPED " /tmp/pytest-journeys; then
             echo "::error::un parcours a été SAUTÉ — un parcours non joué n'est pas une preuve"
             exit 1

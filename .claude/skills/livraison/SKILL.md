@@ -18,14 +18,20 @@ Autorité : `docs/LIVRAISON.md` (« Trois niveaux de risque », « Merger »). C
 ## 2. Regrouper
 
 Plusieurs changements prêts en même temps : **une PR d'intégration** (`integration/<lot>`), une CI, un merge.
-Une PR qui attend Vincent porte `stop` ; une PR pas prête reste brouillon (ni l'une ni l'autre ne paie de suite).
+**La CI se demande, une fois par tête qui compte** (lot 2 du budget CI) : une PR en brouillon ne paie rien ; la
+passer prête lance la suite ; une poussée sur une PR prête ne lance rien et laisse le check `tests` absent sur la
+nouvelle tête — `scripts/ci_ask.sh <n>` la demande (rien si une exécution de ce SHA existe déjà), et
+`merge_when_green.sh` demande lui-même sur la tête finale. Pousser d'abord tout ce qui fait la tête, puis demander une
+fois. Une PR qui attend Vincent porte `stop` : le script de fusion la refuse lui-même, sans rejouer la suite ; `stop`
+retiré, la CI verte de cette tête vaut toujours. Une PR paie les tests que son changement concerne
+(`scripts/ci_select.py`) ; la preuve complète tourne la nuit sur `main`.
 
 ## 3. Ouvrir la PR
 
 Description par `--body-file` (jamais de corps entre guillemets doubles) : **Result.**, **Risk.** (sans capital,
 testnet, capital réel), **Proof.** (les tests qui échouent sans le changement, nommés) ; **Review.** pour du code
 (outil, tête, issue) ; **Journeys.** pour ce qu'un utilisateur voit ; **Marketing review.** pour une page publique.
-`pr-says` le vérifie. Finir par la ligne d'attribution donnée par la session.
+`scripts/merge_when_green.sh` la juge au merge, sur la tête fusionnée (`scripts/pr_says.py`). Finir par la ligne d'attribution donnée par la session.
 
 ## 4. Ratifier quand c'est requis
 
@@ -48,7 +54,12 @@ rapport. Un test instable n'est pas relancé : il est rendu déterministe dans l
 
 - **Testnet** : skill `deployer-testnet` (autorisation permanente) ; le parcours du produit servi suit (sortie 3 sur
   tout constat nouveau).
-- **Mainnet** : seulement sur un GO de Vincent qui nomme le commit ; jamais de compte, de clé ni de secret par l'agent.
+- **Mainnet** : seulement sur un GO de Vincent qui nomme le commit. Avant : la preuve complète de CE commit —
+  `python3 scripts/full_suite_green.py <sha>` sort 0 (« PROVEN »). Sinon la lancer et l'attendre :
+  `gh workflow run browser-nightly.yml --ref main -f sha=<sha>`. `tests.yml` lancé à la main ne prouve pas un commit :
+  il ne joue pas tous les tests navigateur. La fiche (`full_suite_green.py <sha> --record`) est déposée sur la
+  machine ; `deploy/mainnet-env.sh replace <sha>` (machine déjà servie) ou `apply <sha>` (première installation)
+  refuse sans elle, et laisse servie la version en place. Jamais de compte, de clé ni de secret par l'agent.
 - Après chaque déploiement : le SHA servi relu, `python scripts/machine/incidents.py check` sur la machine, les
   parcours touchés relus en lecture seule.
 
@@ -58,7 +69,8 @@ rapport. Un test instable n'est pas relancé : il est rendu déterministe dans l
   et le chiffre qui jugera ce changement.
 - `docs/PILOTAGE.md` réécrit (position, ensuite) ; `CLAUDE.md` seulement si une décision ou une convention a changé.
 - Worktrees fusionnés retirés après la fusion relue (`git worktree remove`, branche supprimée, `git fetch --prune`).
-- Le rapport commence par le résultat, en français ; la dépense GitHub Actions dite (`python3 scripts/actions_minutes.py`).
+- Le rapport commence par le résultat, en français ; la dépense GitHub Actions dite contre son budget
+  (`python3 scripts/actions_minutes.py budget`, sortie 1 au-delà de la part du mois).
 
 ## Trace
 

@@ -26,10 +26,13 @@ carte des dépendances historiques, décision de rendu) se lit par
 
 ## Comment la CI se déclenche, et ce que chaque voie paie
 
-`tests.yml` se déclenche sur `pull_request`, et à la main
-(`workflow_dispatch`). Un push sans PR ne déclenche rien. Une seule suite
-est facturée par PR ; le contrôle qualité par modèle n'est plus appelé après
-elle.
+`tests.yml` se déclenche quand une PR passe prête (`ready_for_review`), et à
+la main (`workflow_dispatch`). Une poussée ne déclenche rien : la tête nouvelle
+n'a pas de check `tests` tant que la CI n'est pas demandée
+(`scripts/ci_ask.sh <n>`, une exécution par tête ; `merge_when_green.sh`
+demande sur la tête finale). Une PR paie les tests que son changement concerne
+(`scripts/ci_select.py`) ; la preuve complète d'un commit est
+`browser-nightly.yml` (`scripts/full_suite_green.py`), exigée avant Mainnet.
 
 Deux voies, décidées sur les chemins du diff, sans manifeste :
 

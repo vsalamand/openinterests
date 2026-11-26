@@ -18,6 +18,12 @@ echo "$*" >> "$LOG"
 case "$*" in
   "pr view 7 --json state -q .state") echo OPEN ;;
   "pr view 7 --json headRefName -q .headRefName") echo "${BRANCH:-feature}" ;;
+  "pr view 7 --json isDraft,labels") n=$(cat "$STATED" 2>/dev/null || echo 0); echo $((n + 1)) > "$STATED"
+             if [ -n "$HEAD_MOVES" ] && [ "$n" -ge 1 ] && [ ! -f "$HEAD_MOVES.done" ]; then
+               echo cccc > "$HEAD"; : > "$HEAD_MOVES.done"; fi
+             [ -n "$STATE_UNREAD" ] && exit 1
+             if [ -n "$STATE_LATE" ] && [ "$n" -ge 1 ]; then echo "$STATE_LATE"
+             else echo "$STATE"; fi ;;
   "pr view 7 --json files") echo '{"files": [{"path": "scripts/merge_when_green.sh"}, {"path": "docs/PILOTAGE.md"}]}' ;;
   pr\ list*) n=$(cat "$LISTED" 2>/dev/null || echo 0); echo $((n + 1)) > "$LISTED"
              [ -n "$UNLISTED" ] && exit 1
@@ -27,17 +33,46 @@ case "$*" in
   "pr view 7 --json headRefOid -q .headRefOid") cat "$HEAD" ;;
   "pr view 7 --json mergeStateStatus -q .mergeStateStatus") echo UNKNOWN ;;
   api*compare*) if [ "$(cat "$HEAD")" = aaaa ]; then echo 3; else echo 0; fi ;;
-  "pr update-branch 7") if [ -n "$REFUSE" ]; then echo "conflict" >&2; exit 1; fi; echo bbbb > "$HEAD" ;;
-  run\ list*) echo "completed 1" ;;
-  "pr checks 7") printf "tests\t${TESTS:-pass}\njourneys\tpass\n"; [ -n "$UNSAID" ] || printf 'says\tpass\n' ;;
-  "pr merge 7 --merge") exit 0 ;;
+  "pr update-branch 7") if [ -n "$REFUSE" ]; then echo "conflict" >&2; exit 1; fi; echo "${NEW_HEAD:-bbbb}" > "$HEAD" ;;
+  run\ list*browser-nightly*) if [ -n "$NIGHT_RED" ]; then
+                                 printf '[{"databaseId": 9, "status": "completed", "conclusion": "failure", "displayTitle": "browser-nightly %s", "headSha": "%s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
+                               else
+                                 printf '[{"databaseId": 8, "status": "completed", "conclusion": "success", "displayTitle": "browser-nightly %s", "headSha": "%s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
+                               fi ;;
+  run\ view\ 9*) echo '{"jobs": [{"name": "fast", "conclusion": "success"}, {"name": "browser", "conclusion": "failure"}, {"name": "heavy", "conclusion": "success"}]}' ;;
+  run\ list*--commit*\ -q\ *) if [ -n "$NEVER_RUNS" ] || { [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; }; then echo "null null"
+                             else echo "completed 1"; fi ;;
+  run\ list*--commit*) if [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo '[]'
+                       else echo '[{"databaseId": 1, "status": "completed", "conclusion": "success"}]'; fi ;;
+  run\ list*) if [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo "null null"   # as gh's jq says « none »
+              else echo "completed 1"; fi ;;
+  "pr view 7 --json isDraft -q .isDraft") echo false ;;
+  "pr ready 7") : > "$ASKED" ;;
+  "pr checks 7") printf "tests\t${TESTS:-pass}\njourneys\tpass\n" ;;
+  "pr view 7 --json body -q .body") if [ -n "$UNSAID" ]; then echo "**Result.** a change without its proof said"
+                                    else printf '%s\n' "$SAID_BODY"; fi ;;
+  "pr diff 7 --name-only") printf 'scripts/merge_when_green.sh\ndocs/PILOTAGE.md\n' ;;
+  pr\ merge\ 7\ --merge\ --match-head-commit\ *) for a; do last=$a; done; [ "$last" = "$(cat "$HEAD")" ] || exit 1 ;;
   *) exit 0 ;;
 esac
 """
 
 
+#: A DESCRIPTION THAT SAYS WHAT A SCRIPT'S CHANGE NEEDS (`scripts/pr_says.py`): its three points and its review
+SAID_BODY = ("**Result.** The merge script waits for its window.\n\n**Risk.** No capital; the merge script.\n\n"
+             "**Proof.** Its tests fail without the change.\n\n**Review.** Codex code review on the head, exit 0.\n")
+
+
+def _night(red=False) -> dict:
+    """The proof of main as the stub lists it: green (or red), started an hour ago."""
+    import datetime as dt
+    at = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"NIGHT_RED": "1" if red else "", "NIGHT_AT": at, "NIGHT_SHA": "c" * 40}
+
+
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
-         unlisted=False):
+         unlisted=False, night_red=False, state=None, state_late=None, state_unread=False, no_run=False,
+         head_moves=False, never_runs=False):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -49,10 +84,25 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log),
                REFUSE="1" if refuse else "", UNSAID="1" if unsaid else "", TESTS=tests, OI_MERGE_LOCK=str(tmp_path / "merge.lock"), RUNS="1", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"),
                CREATED="2026-11-19T14:00:00Z", MERGED="2026-11-19T14:10:00Z", BRANCH=branch,
-               LISTED=str(tmp_path / "listed"), UNLISTED="1" if unlisted else "",
-               OPEN=_open(tmp_path / "open.json", open_), OPEN_LATE=_open(tmp_path / "late.json", late))
+               LISTED=str(tmp_path / "listed"), UNLISTED="1" if unlisted else "", SAID_BODY=SAID_BODY,
+               OPEN=_open(tmp_path / "open.json", open_), OPEN_LATE=_open(tmp_path / "late.json", late),
+               STATED=str(tmp_path / "stated"), STATE=state or _state(), STATE_LATE=state_late or "",
+               STATE_UNREAD="1" if state_unread else "", NO_RUN="1" if no_run else "", ASKED=str(tmp_path / "asked"), OI_CI_ASKED=str(tmp_path / "reserved"),
+               NEW_HEAD="b" * 40 if no_run or never_runs else "bbbb",
+               HEAD_MOVES=str(tmp_path / "moves") if head_moves else "", NEVER_RUNS="1" if never_runs else "",
+               **_night(night_red))
     done = subprocess.run(["bash", str(SCRIPT), "7", "3", *args], env=env, capture_output=True, text=True, timeout=60)
-    return done, log.read_text().splitlines() if log.exists() else []
+    return done, _calls(log)
+
+
+def _calls(log) -> list:
+    """The calls to the stub, each merge read as `pr merge 7 --merge` (its pinned head: `_merges`)."""
+    raw = log.read_text().splitlines() if log.exists() else []
+    return ["pr merge 7 --merge" if c.startswith("pr merge 7 --merge") else c for c in raw]
+
+
+def _merges(tmp_path) -> list:
+    return [c for c in (tmp_path / "log").read_text().splitlines() if c.startswith("pr merge 7")]
 
 
 def _open(path, prs) -> str:
@@ -89,11 +139,14 @@ def test_a_refused_update_stops_before_any_judgement_or_merge(tmp_path):
 
 
 def test_a_pr_whose_description_does_not_say_what_was_checked_is_never_merged(tmp_path):
-    """Vincent, 2026-11-21: « déclencher les règles automatiquement » — the `says` check (`scripts/pr_says.py`) green,
-    or no merge, whatever `tests` and `journeys` say."""
+    """Vincent, 2026-11-21: « déclencher les règles automatiquement » — `scripts/pr_says.py` judged here on the
+    description and the files of the head about to merge (CADRAGE-r3 §2.3: no billed job), or no merge, whatever
+    `tests` and `journeys` say; what is missing is said."""
     done, calls = _run(tmp_path, unsaid=True)
-    assert done.returncode == 1 and "does not say what was checked" in done.stdout
+    assert done.returncode == 1 and "does not say what was checked" in done.stdout, done.stdout
+    assert "**Risk.**" in done.stdout and "**Review.**" in done.stdout
     assert "pr merge 7 --merge" not in calls
+    assert calls.index("pr diff 7 --name-only") > calls.index("pr checks 7")      # the head judged, after its CI
 
 
 def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:00Z", merged="2026-11-19T14:20:00Z"):
@@ -101,9 +154,10 @@ def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:
     chose pour éviter ces dérives […] C'est important »)."""
     bin_ = tmp_path / "bin"
     bin_.mkdir()
-    stub = STUB.replace('  run\\ list*) echo "completed 1" ;;',
-                        '  *"-q length"*) echo "$RUNS" ;;\n  run\\ list*) echo "completed 1" ;;\n'
-                        '  *createdAt*) printf \'%s %s 40 10\\n\' "$CREATED" "$MERGED" ;;')
+    stub = STUB.replace('  run\\ list*) if',
+                        '  *"-q length"*) echo "$RUNS" ;;\n  run\\ list*) if', 1).replace('  "pr checks 7")',
+                        '  *createdAt*) printf \'%s %s 40 10\\n\' "$CREATED" "$MERGED" ;;\n  "pr checks 7")', 1)
+    assert stub.count("-q length") == 1 and stub.count("*createdAt*") == 1
     (bin_ / "gh").write_text(stub)
     (bin_ / "gh").chmod(0o755)
     (bin_ / "sleep").write_text("#!/bin/sh\nexit 0\n")
@@ -114,9 +168,10 @@ def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:
         lock.mkdir()
         (lock / "holder").write_text(f"{holder_pid} 99\n")
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log), REFUSE="",
-               OI_MERGE_LOCK=str(lock), OI_MERGE_LOCK_WAIT="3", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"), RUNS=runs, CREATED=created, MERGED=merged)
+               OI_MERGE_LOCK=str(lock), OI_MERGE_LOCK_WAIT="3", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"), RUNS=runs, CREATED=created, MERGED=merged,
+               SAID_BODY=SAID_BODY, STATE=_state(), STATED=str(tmp_path / "stated"), **_night())
     done = subprocess.run(["bash", str(SCRIPT), "7", "3"], env=env, capture_output=True, text=True, timeout=60)
-    return done, log.read_text().splitlines() if log.exists() else [], lock
+    return done, _calls(log), lock
 
 
 def test_one_merge_window_a_live_holder_keeps_another_merge_waiting(tmp_path):
@@ -230,3 +285,76 @@ def test_another_pr_turned_ready_while_this_one_waited_is_seen_before_the_merge(
     done, calls = _run(tmp_path, open_=[], late=[_pr(16, tests="SUCCESS")])
     assert done.returncode == 1 and "#16 (fix/other: CI green)" in done.stdout, done.stdout
     assert "pr checks 7" in calls and "pr merge 7 --merge" not in calls
+
+
+def test_main_red_stops_the_merge_line_unless_the_pr_repairs_it(tmp_path):
+    """CADRAGE-r3 §2.6: the last proof of main red — no merge, the red job said, the two ways out said, zero minute;
+    `--repairs-night "<reason>"` lets the PR that repairs it through, its reason said."""
+    done, calls = _run(tmp_path, night_red=True)
+    assert done.returncode == 1 and "main has no fresh green proof" in done.stdout, done.stdout
+    assert "browser=failure" in done.stdout and "gh workflow run browser-nightly.yml --ref main" in done.stdout
+    assert not any(c.startswith(("pr merge", "pr update-branch")) for c in calls)
+    (tmp_path / "log").unlink()
+    fixed = tmp_path / "again"
+    fixed.mkdir()
+    done, calls = _run(fixed, night_red=True, args=("--repairs-night", "the red browser test fixed here"))
+    assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
+    assert "repairs the night — reason: the red browser test fixed here" in done.stdout
+
+
+def _state(draft=False, labels=()):
+    return json.dumps({"isDraft": draft, "labels": [{"name": n} for n in labels]})
+
+
+@pytest.mark.parametrize("case", ["draft", "stop", "checkpoint", "stop set while its CI ran", "state unread"])
+def test_a_stopped_checkpoint_or_draft_pr_is_never_merged_whatever_its_ci(tmp_path, case):
+    """CADRAGE-r3 §2.5 (Codex framing review r3, constat 2): asking for the CI and allowing the merge are two things —
+    the script reads the PR's state itself, at the start and just before `gh pr merge`, and refuses a draft, `stop` or
+    `checkpoint` (docs/LIVRAISON.md, « Merger ») whatever its CI says; never a red check doing it for it."""
+    kw = {"draft": dict(state=_state(draft=True)), "stop": dict(state=_state(labels=("stop",))),
+          "checkpoint": dict(state=_state(labels=("checkpoint", "ux"))),
+          "stop set while its CI ran": dict(state_late=_state(labels=("stop",))),
+          "state unread": dict(state_unread=True)}[case]
+    done, calls = _run(tmp_path, **kw)
+    assert done.returncode == 1 and "not merged" in done.stdout, done.stdout
+    assert "pr merge 7 --merge" not in calls
+    if case == "stop set while its CI ran":
+        assert "pr checks 7" in calls and "PR #7: stop — not merged" in done.stdout
+    elif case != "state unread":
+        assert not any(c.startswith(("pr checks", "pr update-branch")) for c in calls)    # refused at once
+
+
+def test_stop_removed_the_green_ci_of_this_head_still_counts(tmp_path):
+    """`stop` removed after a green CI: merged on that CI, never a suite replayed for it."""
+    done, calls = _run(tmp_path, state=_state(labels=("ux",)))
+    assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
+    assert not [c for c in calls if c.startswith(("run rerun", "workflow run"))]
+
+
+def test_a_head_without_its_run_is_asked_once_then_judged(tmp_path):
+    """CADRAGE-r3 §2.5 (lot 2): a push runs nothing — the final head (here updated from main) has no run of `tests.yml`;
+    the script asks for it once (`ci_ask.sh`: draft then ready), waits for it, and merges on it."""
+    done, calls = _run(tmp_path, no_run=True)
+    assert done.returncode == 0 and "merged at bbbbbbbb" in done.stdout, done.stdout + done.stderr
+    assert calls.count("pr ready 7") == 1 and "pr ready 7 --undo" in calls
+    assert calls.index("pr ready 7") < calls.index("pr merge 7 --merge")
+
+
+def test_the_merge_is_pinned_to_the_head_whose_description_and_checks_were_judged(tmp_path):
+    """Codex adversarial review of b1f2abc4 (high): a push after the description was judged changed the head, and
+    `gh pr merge` took whatever head was there. Pinned (`--match-head-commit`): GitHub refuses another head, and the
+    round starts again on the new one — its CI, its description, its state judged again."""
+    done, calls = _run(tmp_path, head_moves=True)
+    assert done.returncode == 0 and "merged at cccc" in done.stdout, done.stdout
+    merges = _merges(tmp_path)
+    assert merges == ["pr merge 7 --merge --match-head-commit bbbb", "pr merge 7 --merge --match-head-commit cccc"]
+    assert calls.count("pr diff 7 --name-only") == 2                   # the description judged again for the new head
+
+
+def test_a_run_never_appearing_after_its_request_is_refused_not_awaited_for_ever(tmp_path):
+    """Codex adversarial review of b1f2abc4 (medium): the wait and the request now read one identity (the head's SHA,
+    whatever its branch); a run that never appears is refused within a bound, the merge window freed."""
+    done, calls = _run(tmp_path, never_runs=True)
+    assert done.returncode == 1 and "no run of tests.yml appeared" in done.stdout, done.stdout
+    assert "pr merge 7 --merge" not in calls and not (tmp_path / "merge.lock").exists()
+    assert [c for c in calls if c.startswith("run list") and "--commit" in c and " -q " in c]
