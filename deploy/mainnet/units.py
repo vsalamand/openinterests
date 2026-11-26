@@ -114,9 +114,24 @@ def _alert_sandbox() -> list:
             f"Environment=OI_NETWORK={ENV}"]
 
 
+#: THE HEARTBEAT'S OWN SANDBOX (Codex adversarial review of af80ec15): it reads systemd and pings a URL — never the
+#: app's identity (signals to its processes), never Mainnet's data (writable to the app's user): a transient user of its
+#: own, nothing writable, no capability, Testnet's paths and Mainnet's data out of reach
+HEARTBEAT = "openinterests-heartbeat.service"
+
+
+def _heartbeat_sandbox() -> list:
+    return [f"Slice={SLICE}", "DynamicUser=yes", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes",
+            "NoNewPrivileges=yes", "CapabilityBoundingSet=", "AmbientCapabilities=",
+            "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+            "InaccessiblePaths=" + " ".join(f"-{p}" for p in (*TESTNET_PATHS, DATA))]
+
+
 def _sandbox(unit: str) -> list:
     if unit == ALERT:
         return _alert_sandbox()
+    if unit == HEARTBEAT:
+        return _heartbeat_sandbox()
     s = short(unit)
     lines = [f"User={USER}", f"Group={USER}", f"Slice={SLICE}", "ProtectSystem=strict", "ProtectHome=yes",
              f"ReadWritePaths={DATA}", "InaccessiblePaths=" + " ".join(f"-{p}" for p in TESTNET_PATHS),

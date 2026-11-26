@@ -254,14 +254,78 @@ def test_each_machine_has_its_own_archive_mainnet_s_from_its_own_root():
     env = job["env"]
     assert "'mainnet' && 'state-backup-mainnet' || 'state-backup'" in env["RELEASE"]
     assert "'mainnet' && '/var/lib/openinterests-mainnet' || '/var/lib/openinterests'" in env["ROOT_DIR"]
-    pull = next(s["run"] for s in job["steps"] if "ssh " in s.get("run", ""))
+    pull = next(s["run"] for s in job["steps"] if "ssh " in s.get("run", "") or "SSH=(" in s.get("run", ""))
     assert "secrets.MAINNET_BACKUP_SSH_KEY || secrets.VPS_SSH_KEY" in pull
-    #: MAINNET SENDS NO CODE (security review, 2026-11-26): its key's forced command runs the installed release's script;
-    #: `python3 -` there would run whatever the run sends, as root
+    #: MAINNET SENDS NO CODE, READS AS THE APP'S USER, LEAVES SEALED (security reviews, 2026-11-26): its key's forced
+    #: command runs the installed release's script as `oi-mainnet` — `python3 -` would run whatever the run sends, and
+    #: root reading a tree the app writes would follow a planted link to a secret
     mainnet = pull.split('= mainnet ]; then', 1)[1].split("else", 1)[0]
-    assert 'root@${{ secrets.MAINNET_HOST }}" archive < /dev/null' in mainnet and "python3" not in mainnet
-    assert "/srv/openinterests-mainnet/current/scripts/machine/state_backup.py archive --out - --root " \
-           "/var/lib/openinterests-mainnet" in WORKFLOW.read_text()
+    assert 'root@${{ secrets.MAINNET_HOST }}" sealed < /dev/null' in mainnet and "python3" not in mainnet
+    assert "grep -q '^:pubkey enc packet:'" in mainnet
+    text = WORKFLOW.read_text()
+    assert ('restrict,command="setpriv --reuid=oi-mainnet --regid=oi-mainnet --clear-groups nice -n 19 ionice -c3 '
+            '/usr/bin/python3 /srv/openinterests-mainnet/current/scripts/machine/state_backup.py sealed --root '
+            '/var/lib/openinterests-mainnet --recipient /etc/openinterests-mainnet/backup-recipient.asc"') in text
+    restore = next(s for s in job["steps"] if "state_backup.py restore" in s.get("run", ""))
+    assert restore["if"] == "matrix.machine != 'mainnet'"
+
+
+class _Gpg:
+    """gpg as the machine runs it: the archive it is given, sealed (here: marked) on its output."""
+    def __init__(self, code=0):
+        self.code, self.calls = code, []
+
+    def __call__(self, cmd, **kw):
+        self.calls.append(cmd)
+        import types
+        data = b"SEALED:" + Path(cmd[-1]).read_bytes() if self.code == 0 else b""
+        return types.SimpleNamespace(returncode=self.code, stdout=data, stderr=b"")
+
+
+def _state(tmp_path):
+    root = tmp_path / "openinterests-mainnet"
+    (root / "momentum-breakout").mkdir(parents=True)
+    (root / "momentum-breakout" / "journal-nets.json").write_text("{}")
+    key = tmp_path / "recipient.asc"
+    key.write_text("-----BEGIN PGP PUBLIC KEY BLOCK-----\n")
+    return root, key
+
+
+def test_mainnet_s_archive_leaves_only_sealed_to_vincent_s_key_after_a_restore(tmp_path):
+    """The beta's users' state never leaves in clear: built, RESTORED on the machine (every digest), then sealed with
+    gpg to the recipient's public key; what goes out is gpg's output only."""
+    m = script()
+    root, key = _state(tmp_path)
+    gpg, out = _Gpg(), io.BytesIO()
+    manifest = m.seal(root, key, out, now_s=1_800_000_000, run=gpg)
+    assert manifest["files"] and out.getvalue().startswith(b"SEALED:")
+    cmd = gpg.calls[0]
+    assert cmd[0] == "gpg" and cmd[cmd.index("--recipient-file") + 1] == str(key) and "--encrypt" in cmd
+
+
+@pytest.mark.parametrize("why", ["absent", "empty", "gpg fails"])
+def test_without_its_recipient_or_its_seal_nothing_leaves(tmp_path, why):
+    m = script()
+    root, key = _state(tmp_path)
+    if why == "absent":
+        key.unlink()
+    if why == "empty":
+        key.write_text("")
+    out = io.BytesIO()
+    with pytest.raises(m.BackupRefusal):
+        m.seal(root, key, out, now_s=1_800_000_000, run=_Gpg(code=0 if why != "gpg fails" else 2))
+    assert out.getvalue() == b""
+
+
+def test_a_damaged_archive_is_never_sealed(tmp_path, monkeypatch):
+    """The restore runs before the seal: an archive it cannot restore never reaches gpg."""
+    m = script()
+    root, key = _state(tmp_path)
+    monkeypatch.setattr(m, "restore_archive", lambda *a, **k: (_ for _ in ()).throw(m.BackupRefusal("damaged")))
+    gpg = _Gpg()
+    with pytest.raises(m.BackupRefusal):
+        m.seal(root, key, io.BytesIO(), now_s=1_800_000_000, run=gpg)
+    assert gpg.calls == []
 
 
 def test_an_archive_from_another_root_holds_that_root_s_files(tmp_path):

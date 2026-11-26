@@ -66,8 +66,9 @@ def test_the_rendered_units_name_no_testnet_path_network_or_unit():
 
 def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_of_reach():
     for name, text in _rendered().items():
-        if not name.endswith(".service") or name == "openinterests-mainnet-alert@.service":
-            continue                                    # the alert: root's, in its own sandbox (test below)
+        if not name.endswith(".service") or name in ("openinterests-mainnet-alert@.service",
+                                                      "openinterests-mainnet-heartbeat.service"):
+            continue                                    # the alert and the heartbeat: their own sandboxes (tests below)
         service = text.split("[Service]\n", 1)[1]
         for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
                      "ReadWritePaths=/var/lib/openinterests-mainnet",
@@ -896,7 +897,12 @@ def test_mainnet_s_machine_sends_its_own_external_signal():
     heartbeat, rendered from Testnet's, reading Mainnet's own settings, started with the others."""
     got = U.units(ROOT / "deploy")
     unit = got["openinterests-mainnet-heartbeat.service"]
-    assert "EnvironmentFile=-/etc/openinterests-mainnet/heartbeat.env" in unit and "User=oi-mainnet" in unit
+    assert "EnvironmentFile=-/etc/openinterests-mainnet/heartbeat.env" in unit
+    #: ITS OWN IDENTITY, NO DATA (Codex adversarial review of af80ec15): never the app's user, nothing writable
+    lines = unit.splitlines()
+    assert "DynamicUser=yes" in lines and "CapabilityBoundingSet=" in lines and "NoNewPrivileges=yes" in lines
+    assert not [x for x in lines if x.startswith(("User=", "Group=", "ReadWritePaths=", "Environment=HOME"))], lines
+    assert any(x.startswith("InaccessiblePaths=") and "-/var/lib/openinterests-mainnet" in x.split() for x in lines)
     assert "OnFailure=openinterests-mainnet-alert@%n.service" in unit
     assert "openinterests-mainnet-heartbeat.timer" in got
     assert "heartbeat.timer" in (ROOT / "deploy" / "mainnet-env.sh").read_text().split("STARTED=(", 1)[1].split(")", 1)[0]
