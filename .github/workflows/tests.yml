@@ -46,6 +46,7 @@ jobs:
     #: (Codex framing review, 2026-11-26: a journeys job with nothing to play still billed a minute)
     outputs:
       journeys: ${{ steps.lane.outputs.journeys }}
+      browser: ${{ steps.lane.outputs.browser }}
       guarded: ${{ steps.lane.outputs.guarded }}
     steps:
       - name: A head that will merge — no suite on a draft or a stop PR
@@ -95,17 +96,21 @@ jobs:
           if [ $EVERY = yes ] || grep -qE "$LOAD" /tmp/changed; then HEAVY="$HEAVY tests/test_load_charge.py"; fi
           echo "heavy=$HEAVY" >> "$GITHUB_OUTPUT"
           echo "heavy=${HEAVY:-none}"
-          # A PR PAYS THE TESTS ITS CHANGE CONCERNS (budget, Vincent 2026-11-26: November billed 18 336 minutes for 3 000
-          # included, each PR paying the whole suite): scripts/ci_select.py, the capital core always among them; ALL when
-          # the change touches what rules every test. The whole suite and every journey run each night on main
+          # A PR PAYS THE TESTS ITS CHANGE CONCERNS (budget, CADRAGE-r3 §2.2): scripts/ci_select.py, one rule on one
+          # dependency graph, the capital core always among them; ALL when the change touches what rules every test or a
+          # path the rule ties to no test (named in this log). The whole suite and every journey run in the proof
           # (browser-nightly.yml, the proof of a commit: scripts/full_suite_green.py). A hand run of this workflow
           # (`workflow_dispatch`) plays the fast suite and the journeys only: it proves no commit for Mainnet.
-          if [ "${{ github.event_name }}" = "pull_request" ]; then SELECT_FILES=$(python3 scripts/ci_select.py --base "$BASE"); else SELECT_FILES=ALL; fi
-          echo "files=$SELECT_FILES" >> "$GITHUB_OUTPUT"
-          if [ "$LANE" = docs ]; then J=NONE
-          elif [ "${{ github.event_name }}" = "pull_request" ]; then J=$(python3 scripts/ci_select.py --base "$BASE" --journeys)
-          else J=ALL; fi
-          echo "journeys=$J" >> "$GITHUB_OUTPUT"
+          # An error of the selection fails this step (set -e): never a silent « nothing to test ».
+          if [ "$LANE" = docs ]; then
+            printf 'files=NONE\njourneys=NONE\nbrowser=NONE\n' > /tmp/selected
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 scripts/ci_select.py --base "$BASE" --outputs > /tmp/selected
+          else
+            printf 'files=ALL\njourneys=ALL\nbrowser=NONE\n' > /tmp/selected
+          fi
+          cat /tmp/selected >> "$GITHUB_OUTPUT"
+          SELECT_FILES=$(sed -n 's/^files=//p' /tmp/selected)
           if grep -qE '^src/openinterests/(orders|account|execution)/' /tmp/changed; then echo "guarded=yes" >> "$GITHUB_OUTPUT"; else echo "guarded=no" >> "$GITHUB_OUTPUT"; fi
           echo "files=$(echo "$SELECT_FILES" | wc -w | tr -d ' ') ($SELECT_FILES)" | cut -c1-400
       - name: Documents only — nothing to pay
@@ -186,7 +191,7 @@ jobs:
     # variable CI_ECONOMY, set by `scripts/actions_minutes.py budget --apply`), on a PR only when orders, accounts or
     # execution change — the others wait for the night (browser-nightly.yml plays every journey)
     needs: tests
-    if: needs.tests.outputs.journeys != 'NONE' && (vars.CI_ECONOMY != 'on' || needs.tests.outputs.guarded == 'yes' || github.event_name != 'pull_request')
+    if: (needs.tests.outputs.journeys != 'NONE' || needs.tests.outputs.browser != 'NONE') && (vars.CI_ECONOMY != 'on' || needs.tests.outputs.guarded == 'yes' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -218,10 +223,23 @@ jobs:
           if [ "$FILES" = ALL ]; then TARGET=tests; else TARGET="$FILES"; fi
           # sans couleur : un préfixe coloré cache « SKIPPED » au grep (FORCE_COLOR) ; une sélection sans parcours
           # sort en 5 (aucun test collecté) : rien à jouer, vert
-          RC=0
-          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $TARGET \
-            -q -rs --color=no -n 2 -m journey 2>&1 | tee /tmp/pytest-journeys || RC=$?
-          if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
+          : > /tmp/pytest-journeys
+          if [ "$FILES" != NONE ]; then
+            RC=0
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest $TARGET \
+              -q -rs --color=no -n 2 -m journey 2>&1 | tee /tmp/pytest-journeys || RC=$?
+            if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
+          fi
+          # A CHANGED BROWSER TEST PLAYS ITSELF (CADRAGE-r3 §2.2; Codex framing review, 2026-11-26): the browser tests of
+          # the changed test files, journeys or not — the proof plays every other one
+          CHANGED_BROWSER="${{ needs.tests.outputs.browser }}"
+          if [ "$CHANGED_BROWSER" != NONE ]; then
+            RC=0
+            uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest \
+              $CHANGED_BROWSER -q -rs --color=no -n 2 -m "browser and not sdk_contract" 2>&1 \
+              | tee -a /tmp/pytest-journeys || RC=$?
+            if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
+          fi
           if grep -qE "^SKIPPED " /tmp/pytest-journeys; then
             echo "::error::un parcours a été SAUTÉ — un parcours non joué n'est pas une preuve"
             exit 1

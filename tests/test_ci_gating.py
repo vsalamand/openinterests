@@ -39,6 +39,7 @@ def test_both_suites_fail_at_once_on_a_draft_or_a_stop_pr_never_skip():
         if job == "tests":
             assert "if" not in j, job
         else:
-            assert j["needs"] == "tests" and j["if"].startswith("needs.tests.outputs.journeys != 'NONE'"), job
+            assert j["needs"] == "tests" and j["if"].startswith(
+                "(needs.tests.outputs.journeys != 'NONE' || needs.tests.outputs.browser != 'NONE')"), job
         first = j["steps"][0]
         assert " ".join(first["if"].split()) == GATE and "exit 1" in first["run"], job

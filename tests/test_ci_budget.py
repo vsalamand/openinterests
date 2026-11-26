@@ -45,7 +45,7 @@ def test_a_pr_pays_only_the_tests_its_change_concerns_and_stops_at_its_first_fai
     f, _ = _flow(TESTS)
     job = f["jobs"]["tests"]
     lane = _run(job, "Decide the lane from the paths the change touches")
-    assert "scripts/ci_select.py --base" in lane and 'echo "files=$SELECT_FILES"' in lane
+    assert "scripts/ci_select.py --base" in lane and 'cat /tmp/selected >> "$GITHUB_OUTPUT"' in lane
     run = _run(job, "Run the fast suite")
     assert 'TARGET="$FILES"; STOP="-x"' in run and "python -m pytest $TARGET" in run and "$STOP" in run
     assert "python -m pytest tests -q" not in run                      # never the whole tree unconditionally
@@ -54,9 +54,9 @@ def test_a_pr_pays_only_the_tests_its_change_concerns_and_stops_at_its_first_fai
 def test_the_journeys_job_is_decided_by_the_tests_job_skipped_when_none_and_deferred_in_economy():
     f, _ = _flow(TESTS)
     tests, job = f["jobs"]["tests"], f["jobs"]["journeys"]
-    assert set(tests["outputs"]) == {"journeys", "guarded"}
+    assert set(tests["outputs"]) == {"journeys", "browser", "guarded"}
     lane = _run(tests, "Decide the lane from the paths the change touches")
-    assert 'scripts/ci_select.py --base "$BASE" --journeys' in lane and "guarded=yes" in lane
+    assert 'scripts/ci_select.py --base "$BASE" --outputs' in lane and "guarded=yes" in lane
     assert job["needs"] == "tests"
     cond = job["if"]
     assert "needs.tests.outputs.journeys != 'NONE'" in cond and "vars.CI_ECONOMY != 'on'" in cond
@@ -256,13 +256,15 @@ def test_what_rules_every_test_pays_the_whole_suite(path):
 
 
 def test_a_source_change_pays_its_tests_and_the_capital_core():
-    got = ci_select.select(["src/openinterests/market/candles.py"])
-    assert isinstance(got, list) and set(ci_select.CORE) <= set(got) and any("candles" in f for f in got)
-    assert len(got) < 0.25 * len(list((ROOT / "tests").glob("test_*.py")))
+    """Its own tests, those of its package's dependants, the core — never ALL; never the whole tree either (CADRAGE-r3
+    §2.2: the selection is an economy measured on November's PRs, `ci_select.py --replay`)."""
+    got = ci_select.select(["src/openinterests/market/candles.py"], _graph())
+    assert isinstance(got, list) and set(ci_select.CORE) <= set(got) and "tests/test_capture_own_slice.py" in got
+    assert len(got) < len([t for t in _graph().py if ci_select.TEST_FILE.match(t)])
 
 
 def test_a_script_is_concerned_by_the_tests_that_name_it():
-    assert "tests/test_state_backup.py" in ci_select.select(["scripts/machine/state_backup.py"])
+    assert "tests/test_state_backup.py" in ci_select.select(["scripts/machine/state_backup.py"], _graph())
 
 
 def test_a_pinned_reference_changed_pays_every_reference_test():
@@ -276,17 +278,110 @@ def test_the_capital_core_names_files_that_exist():
 
 def test_a_changed_journey_test_plays_itself():
     """Codex framing review, 2026-11-26: a journey test changed gave `NONE`."""
-    assert ci_select.journeys(["tests/test_account_open_orders_journey.py"]) == ["tests/test_account_open_orders_journey.py"]
+    got = ci_select.journeys(["tests/test_account_open_orders_journey.py"], _graph())
+    assert "tests/test_account_open_orders_journey.py" in got
 
 
-def test_orders_accounts_execution_pay_every_test_importing_them_journeys_through_shared_scenes_included():
-    """Codex framing review, 2026-11-26: orders/relay.py missed a journey that reaches it through a shared scene."""
-    assert "tests/test_account_open_orders_journey.py" in ci_select.journeys(["src/openinterests/orders/relay.py"])
-    assert len(ci_select.select(["src/openinterests/orders/relay.py"])) > len(ci_select.select(["src/openinterests/market/candles.py"]))
+@pytest.mark.parametrize("changed", ["src/openinterests/orders/relay.py", "src/openinterests/app/web_decide.py",
+                                     "scripts/machine/dashboard_server.py"])
+def test_the_servers_exposing_orders_reach_the_journeys_of_their_scenes(changed):
+    """Codex framing reviews, 2026-11-26: orders/relay.py and app/web_decide.py missed a journey reaching them through a
+    shared scene — reached now by the test modules the journey imports (CADRAGE-r3 §2.2, rule 3), no list of sensitive
+    folders."""
+    assert "tests/test_account_open_orders_journey.py" in ci_select.journeys([changed], _graph())
 
 
 def test_no_journey_when_no_journey_is_concerned():
-    assert ci_select.journeys(["scripts/machine/state_backup.py"]) == "NONE"
+    assert ci_select.journeys(["scripts/machine/state_backup.py"], _graph()) == "NONE"
+
+
+_GRAPH = []
+
+
+def _graph():
+    """One graph of the repository for the selection's tests (it reads every Python file once)."""
+    if not _GRAPH:
+        _GRAPH.append(ci_select.Graph())
+    return _GRAPH[0]
+
+
+@pytest.mark.parametrize("changed, consumer", [
+    ("tests/test_asset_page.py", "tests/test_account_open_orders_journey.py"),
+    ("tests/test_orders_enable_journey.py", "tests/test_account_open_orders_journey.py"),
+    ("tests/test_parcours_common.py", "tests/test_asset_page_references.py"),
+    ("tests/test_parcours_common.py", "tests/test_four_journeys_references.py"),
+])
+def test_a_changed_shared_test_module_selects_its_consumers_at_any_depth(changed, consumer):
+    """Codex code review of 22f1f855 (P2): a test module others import — a scene, a double, a shared browser — changed:
+    every test importing it, at any depth, plays; its journeys in the journeys job."""
+    got = ci_select.select([changed], _graph())
+    assert consumer in got and changed in got, got
+    if "journey" in consumer and "references" not in consumer:
+        assert consumer in ci_select.journeys([changed], _graph())
+
+
+def test_a_change_selects_the_tests_of_its_package_s_dependants():
+    """CADRAGE-r3 §2.2, rule 2: `ideas/pivot4h.py` changed — `ideas/plans.py` imports it, and a test of `plans` that never
+    names `pivot4h` plays: a package's responsibility guarded by its real border, for every package."""
+    text = (ROOT / "tests" / "test_execution_partial_fills.py").read_text()
+    assert "pivot4h" not in text and "openinterests.ideas" in text
+    assert "tests/test_execution_partial_fills.py" in ci_select.select(["src/openinterests/ideas/pivot4h.py"], _graph())
+    #: and orders' own: sizing changed, a test of the relay that imports it
+    assert "tests/test_account_routes.py" in ci_select.select(["src/openinterests/orders/sizing.py"], _graph())
+
+
+#: PATHS NO FILE NAMES — written in pieces, or this file would name them
+NOWHERE = ["src/openinterests/app/vendor/" + "x.js", "deploy/nothing-" + "names-me.conf",
+           "scripts/nothing_names_" + "me_at_all.py", "web/nothing/" + "named.css"]
+
+
+@pytest.mark.parametrize("path", NOWHERE)
+def test_a_path_nothing_places_pays_everything(path):
+    """CADRAGE-r3 §2.2: a changed path no rule ties to a test pays ALL, the path said — never « the core alone »
+    (reproduced on 22f1f855: a non-Python file under src/ chose the 11 files of the core)."""
+    said = []
+    assert ci_select.select([path], _graph(), said=said.append) == "ALL" and said == [path]
+    assert ci_select.select([path, "src/openinterests/market/candles.py"], _graph(), said=said.append) == "ALL"
+
+
+def test_a_non_python_file_under_src_is_placed_by_the_tests_that_name_it():
+    got = ci_select.select(["src/openinterests/orders/signer/signer.js"], _graph())
+    assert got == "ALL" or set(got) - set(ci_select.CORE), got
+
+
+def test_a_text_plays_the_tests_that_name_it_and_never_pays_everything():
+    skill = ".claude/skills/livraison/SKILL.md"
+    got = ci_select.select([skill, "." + "claude/skills/nothing/" + "NOWHERE.md"], _graph())
+    assert got != "ALL" and "tests/test_ci_budget.py" in got
+
+
+def test_a_python_file_the_analysis_cannot_read_pays_everything(tmp_path):
+    for rel, text in {"src/openinterests/__init__.py": "", "src/openinterests/x.py": "def broken(:\n",
+                      "tests/test_x.py": "from openinterests import x\n", "tests/test_ci_budget.py": ""}.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(text)
+    import subprocess
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    g = ci_select.Graph(tmp_path)
+    said = []
+    assert ci_select.select(["src/openinterests/x.py"], g, said=said.append) == "ALL" and "not readable" in said[0]
+
+
+def test_a_changed_browser_test_is_played_by_the_journeys_job():
+    """Codex framing review, 2026-11-26: a changed browser test that is no journey was played by no PR job."""
+    assert ci_select.browser(["tests/test_markets_columns_browser.py", "tests/test_pr_says.py"], _graph()) == [
+        "tests/test_markets_columns_browser.py"]
+    assert ci_select.browser(["tests/test_pr_says.py", "src/openinterests/app/ui.py"], _graph()) == "NONE"
+    f, _ = _flow(TESTS)
+    run = _run(f["jobs"]["journeys"], "Run the journeys in a browser")
+    assert "needs.tests.outputs.browser" in run and '-m "browser and not sdk_contract"' in run
+
+
+def test_the_selection_lives_on_one_graph_without_a_list_of_sensitive_folders():
+    text = (ROOT / "scripts" / "ci_select.py").read_text()
+    for gone in ("GUARDED", "through_helpers", "named_by"):
+        assert gone not in text, gone
 
 
 # -- the budget and the proof -------------------------------------------------------------------------------------------
