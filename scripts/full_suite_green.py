@@ -9,6 +9,8 @@ contract, `fast`; every browser test, `browser`; every heavy test, `heavy`).
     python3 scripts/full_suite_green.py <sha> --record [DIR]     the same, and the record written to DIR/<sha>.json
                                                                   (default ~/.cache/openinterests/proofs) once proven
     gh workflow run browser-nightly.yml --ref main -f sha=<sha>  to prove that commit now rather than wait
+    python3 scripts/full_suite_green.py --main-fresh              exit 0: main has a green proof started within
+                                                                  FRESH_HOURS; 1: not (said why); 2: GitHub not read
 
 The record is what the Mainnet machine reads before installing (deploy/mainnet-env.sh, `proof_holds`): the commit, the
 run, its jobs and the time of the reading. A run titled for another commit never counts, nor a run still going, nor one
@@ -27,6 +29,10 @@ WORKFLOW = "browser-nightly.yml"
 FLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / WORKFLOW
 RECORDS = Path.home() / ".cache" / "openinterests" / "proofs"
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+#: MAIN'S PROOF IS FRESH WHEN STARTED WITHIN THE PROOF'S CADENCE (its `cron`, daily) PLUS A MARGIN (CADRAGE-r3 §2.6) —
+#: tests/test_ci_budget.py fails if the cron changes without these
+CADENCE_HOURS, MARGIN_HOURS = 24, 12
+FRESH_HOURS = CADENCE_HOURS + MARGIN_HOURS
 
 
 def needed(flow: Path = FLOW) -> list:
@@ -100,8 +106,59 @@ def proof(sha: str, *, runs=None, jobs_of=None) -> tuple:
                                        f"`gh workflow run {WORKFLOW} --ref main -f sha={sha}`"), None
 
 
+def _when(run: dict) -> dt.datetime:
+    return dt.datetime.fromisoformat((run.get("startedAt") or run["createdAt"]).replace("Z", "+00:00"))
+
+
+def ahead_of(sha: str) -> int:
+    """The commits of main since `sha`."""
+    got = subprocess.run(["gh", "api", f"repos/{REPO}/compare/{sha}...main", "--jq", ".ahead_by"], capture_output=True,
+                         text=True)
+    if got.returncode != 0:
+        raise RuntimeError(got.stderr.strip()[:200])
+    return int(got.stdout.strip())
+
+
+def main_fresh(*, runs=None, jobs_of=None, now=None, ahead=None) -> tuple:
+    """MAIN WITHOUT A FRESH GREEN PROOF STOPS THE MERGE LINE (CADRAGE-r3 §2.6): `(True, why)` when the newest FINISHED
+    proof of a commit of main (scheduled or run by hand) is green and started within FRESH_HOURS; else `(False, why)` —
+    its red jobs or its age, and the commits of main since the last green proof. Raises RuntimeError when GitHub is not
+    read: never taken for an absence nor for green."""
+    runs, jobs_of, ahead = runs or runs_listed, jobs_of or jobs, ahead or ahead_of
+    now = now or dt.datetime.now(dt.timezone.utc)
+    done = sorted((r for r in runs() if r.get("headBranch") == "main" and r.get("status") == "completed"
+                   and FULL_SHA.match(title_sha(r))), key=_when, reverse=True)
+    if not done:
+        return False, ("no finished proof of main — `gh workflow run browser-nightly.yml --ref main` (a scheduled run "
+                       "can be delayed or dropped by GitHub)")
+    last = done[0]
+    green = next((r for r in done if r.get("conclusion") == "success"), None)
+    try:
+        since = (f"; {ahead(title_sha(green))} commit(s) of main since the last green proof ({title_sha(green)[:8]})"
+                 if green else "; no green proof of main among the last ones read")
+    except (RuntimeError, ValueError) as exc:
+        since = f"; the commits since the last green proof not read ({exc})"
+    if last.get("conclusion") != "success":
+        js = jobs_of(last["databaseId"])
+        red = ", ".join(f"{n}={c}" for n, c in sorted(js.items()) if c != "success") or str(last.get("conclusion"))
+        return False, f"the last proof of main (run {last['databaseId']}, {title_sha(last)[:8]}) is red: {red}{since}"
+    age = (now - _when(last)).total_seconds() / 3600
+    if age > FRESH_HOURS:
+        return False, (f"the last green proof of main (run {last['databaseId']}, {title_sha(last)[:8]}) is {age:.0f} h old, "
+                       f"over {FRESH_HOURS} h{since}")
+    return True, f"main proven by run {last['databaseId']} ({title_sha(last)[:8]}), {age:.0f} h ago"
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv == ["--main-fresh"]:
+        try:
+            ok, why = main_fresh()
+        except (RuntimeError, OSError, ValueError) as exc:
+            print(f"main's proof not read: {exc}")
+            return 2
+        print(("FRESH: " if ok else "NOT FRESH: ") + why)
+        return 0 if ok else 1
     record_to = None
     if "--record" in argv:
         i = argv.index("--record")

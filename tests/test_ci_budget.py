@@ -421,6 +421,69 @@ def test_the_description_is_judged_at_merge_without_a_billed_job():
         assert "pr-says" not in (ROOT / f).read_text(), f
 
 
+NOW = dt.datetime(2026, 11, 27, 9, 0, tzinfo=dt.timezone.utc)
+
+
+def _proof_run(rid, hours_ago, conclusion="success", event="schedule", sha=A):
+    at = (NOW - dt.timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"databaseId": rid, "status": "completed", "conclusion": conclusion, "displayTitle": f"browser-nightly {sha}",
+            "headBranch": "main", "event": event, "createdAt": at, "startedAt": at, "headSha": sha}
+
+
+@pytest.mark.parametrize("case, runs, want", [
+    ("red", [_proof_run(2, 6, "failure"), _proof_run(1, 30)], "red"),
+    ("older than 36 h", [_proof_run(1, 37)], "37 h old"),
+    ("absent", [], "no finished proof of main"),
+    ("still going only", [dict(_proof_run(1, 1), status="in_progress", conclusion="")], "no finished proof of main"),
+    ("unreadable", None, None),
+    ("replaced by a proof run by hand", [_proof_run(3, 2, event="workflow_dispatch", sha=B), _proof_run(2, 30, "failure")],
+     None),
+])
+def test_main_without_a_fresh_green_proof_stops_the_merge_line(case, runs, want):
+    """CADRAGE-r3 §2.6: before any merge, a finished proof of a commit of main, green, started within 36 hours — the
+    night stayed red from 20 to 26 November while PRs kept merging. Red, too old, absent (GitHub may delay or drop a
+    scheduled run) or unreadable: refused, the red jobs or the age said, and the commits since the last green proof."""
+    m = _module("full_suite_green")
+
+    def listed():
+        if runs is None:
+            raise RuntimeError("HTTP 502")
+        return runs
+    jobs = lambda i: {"fast": "success", "browser": "failure", "heavy": "cancelled"}  # noqa: E731
+    since = lambda sha: 4  # noqa: E731
+    if case == "unreadable":
+        with pytest.raises(RuntimeError):
+            m.main_fresh(runs=listed, jobs_of=jobs, now=NOW, ahead=since)
+        return
+    ok, why = m.main_fresh(runs=listed, jobs_of=jobs, now=NOW, ahead=since)
+    if want is None:
+        assert ok, why
+        return
+    assert not ok and want in why, why
+    if case == "red":
+        assert "browser=failure" in why and "heavy=cancelled" in why
+        assert "4 commit(s) of main since the last green proof" in why
+
+
+def test_the_merge_script_asks_main_s_fresh_proof_and_its_way_out():
+    merge = (ROOT / "scripts" / "merge_when_green.sh").read_text()
+    assert 'full_suite_green.py" --main-fresh' in merge and "--repairs-night" in merge
+    assert "gh workflow run browser-nightly.yml --ref main" in merge
+    assert merge.count("fresh_or_refused") >= 3                       # defined, at the start, before `gh pr merge`
+    assert merge.rindex("fresh_or_refused") < merge.index('if gh pr merge "$PR" --merge')
+
+
+def test_the_freshness_follows_the_proof_s_schedule():
+    """The age a proof may have is the proof's cadence plus a margin: a cron changed without it fails here."""
+    import re
+    m = _module("full_suite_green")
+    cron = _flow(NIGHTLY)[1]["schedule"][0]["cron"]
+    minute, hour, dom, month, dow = cron.split()
+    assert re.fullmatch(r"\d+", minute) and re.fullmatch(r"\d+", hour) and (dom, month, dow) == ("*", "*", "*"), \
+        f"the proof's cadence is no longer daily ({cron}): FRESH_HOURS must follow it"
+    assert m.CADENCE_HOURS == 24 and m.FRESH_HOURS == m.CADENCE_HOURS + m.MARGIN_HOURS == 36
+
+
 def test_the_delivery_skill_names_the_proof_never_tests_yml():
     """CADRAGE-r3 §2.1: `tests.yml` run by hand does not prove a commit (it plays no browser test but the journeys) —
     neither the skill nor docs/LIVRAISON.md recommends it before Mainnet; both name the proof and its record."""

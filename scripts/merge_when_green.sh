@@ -6,12 +6,15 @@
 # workflow on THAT head, re-run the browser journeys once if only they failed (their known flakiness), merge; if main
 # moved in between, start again. Never --admin, never a bypass: a red `tests` stops here and says so.
 #
-#   scripts/merge_when_green.sh <pr-number> [max-rounds, default 5] [--alone "<reason>"]
+#   scripts/merge_when_green.sh <pr-number> [max-rounds, default 5] [--alone "<reason>"] [--repairs-night "<reason>"]
 set -uo pipefail
 ALONE=""
+REPAIRS=""
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
+    --repairs-night) REPAIRS="${2:-}"; [ -n "$REPAIRS" ] || { echo "--repairs-night needs its reason"; exit 2; }; shift 2 ;;
+    --repairs-night=*) REPAIRS="${1#--repairs-night=}"; [ -n "$REPAIRS" ] || { echo "--repairs-night needs its reason"; exit 2; }; shift ;;
     --alone) ALONE="${2:-}"; [ -n "$ALONE" ] || { echo "--alone needs its reason: --alone \"<reason>\""; exit 2; }; shift 2 ;;
     --alone=*) ALONE="${1#--alone=}"; [ -n "$ALONE" ] || { echo "--alone needs its reason"; exit 2; }; shift ;;
     *) args+=("$1"); shift ;;
@@ -69,8 +72,25 @@ alone_or_refused() {
   echo "(a true emergency only: --alone \"<reason>\", said in the report)"
   exit 1
 }
+# MAIN WITHOUT A FRESH GREEN PROOF STOPS THE MERGE LINE (CI budget, CADRAGE-r3 §2.6): a PR pays only the tests its
+# change concerns; the proof of main (browser-nightly.yml) sees what a selection misses — the night stayed red from 20 to
+# 26 November while PRs kept merging. Before any merge, at the start and again just before it: the newest finished proof
+# of a commit of main green and started within FRESH_HOURS (scripts/full_suite_green.py --main-fresh). Red, too old,
+# absent or unreadable: refused, zero minute. Two ways out: the PR that repairs it (`--repairs-night "<reason>"`, said in
+# the report), or a replacement proof (`gh workflow run browser-nightly.yml --ref main`).
+fresh_or_refused() {
+  [ -n "$REPAIRS" ] && return 0
+  local out
+  if out=$(python3 "$(dirname "$0")/full_suite_green.py" --main-fresh 2>&1); then return 0; fi
+  echo "PR #$PR: not merged — main has no fresh green proof: ${out#NOT FRESH: }"
+  echo "either this PR repairs it (--repairs-night \"<reason>\", said in the report), or a replacement proof:"
+  echo "  gh workflow run browser-nightly.yml --ref main"
+  exit 1
+}
 [ -n "$ALONE" ] && echo "PR #$PR: merged ALONE on purpose — reason: $ALONE"
 alone_or_refused
+[ -n "$REPAIRS" ] && echo "PR #$PR: merged while main's proof is not fresh — it repairs the night — reason: $REPAIRS"
+fresh_or_refused
 
 # ONE MERGE WINDOW AT A TIME (Vincent, 2026-11-19: « il faut faire quelque chose pour éviter ces dérives […] C'est
 # important »): parallel merges kept moving main under each other, so each small fix paid two or three CI runs (#1432:
@@ -100,6 +120,7 @@ said() {
   mins=$(python3 -c "import sys,datetime as d;f=lambda s:d.datetime.fromisoformat(s.replace('Z','+00:00'));print(int((f(sys.argv[2])-f(sys.argv[1])).total_seconds()//60))" "$opened" "$merged" 2>/dev/null)
   echo "PR #$PR: lead ${mins:-?} min from opened to merged, ${runs:-?} tests run(s), +$added/-$removed"
   [ -n "$ALONE" ] && echo "PR #$PR: merged alone — reason: $ALONE"
+  [ -n "$REPAIRS" ] && echo "PR #$PR: merged as it repairs the night — reason: $REPAIRS"
   #: ITS ACTIONS MINUTES (Vincent, 2026-11-21: « Le coût de GitHub Actions doit être maîtrisé »): what its runs billed
   billed=$(python3 "$(dirname "$0")/actions_minutes.py" pr "$PR" 2>/dev/null)
   [ -n "$billed" ] && echo "PR #$PR: ${billed} billed Actions minute(s)"
@@ -176,6 +197,7 @@ for round in $(seq 1 "$ROUNDS"); do
   fi
   rm -f "$body" "$files"
   alone_or_refused                                    # another may have turned ready while this one waited
+  fresh_or_refused                                    # main's proof may have turned red while this one waited
   if gh pr merge "$PR" --merge >/dev/null 2>&1; then echo "PR #$PR: merged at ${head:0:8}"; said; exit 0; fi
   echo "round $round: merge refused ($(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)) — again"
 done
