@@ -31,14 +31,18 @@ case "$*" in
   "pr view 7 --json headRefOid -q .headRefOid") cat "$HEAD" ;;
   "pr view 7 --json mergeStateStatus -q .mergeStateStatus") echo UNKNOWN ;;
   api*compare*) if [ "$(cat "$HEAD")" = aaaa ]; then echo 3; else echo 0; fi ;;
-  "pr update-branch 7") if [ -n "$REFUSE" ]; then echo "conflict" >&2; exit 1; fi; echo bbbb > "$HEAD" ;;
+  "pr update-branch 7") if [ -n "$REFUSE" ]; then echo "conflict" >&2; exit 1; fi; echo "${NEW_HEAD:-bbbb}" > "$HEAD" ;;
   run\ list*browser-nightly*) if [ -n "$NIGHT_RED" ]; then
                                  printf '[{"databaseId": 9, "status": "completed", "conclusion": "failure", "displayTitle": "browser-nightly %s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
                                else
                                  printf '[{"databaseId": 8, "status": "completed", "conclusion": "success", "displayTitle": "browser-nightly %s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
                                fi ;;
   run\ view\ 9*) echo '{"jobs": [{"name": "fast", "conclusion": "success"}, {"name": "browser", "conclusion": "failure"}, {"name": "heavy", "conclusion": "success"}]}' ;;
-  run\ list*) echo "completed 1" ;;
+  run\ list*--commit*) if [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo '[]'
+                       else echo '[{"databaseId": 1, "status": "completed", "conclusion": "success"}]'; fi ;;
+  run\ list*) if [ -n "$NO_RUN" ] && [ ! -f "$ASKED" ]; then echo ""; else echo "completed 1"; fi ;;
+  "pr view 7 --json isDraft -q .isDraft") echo false ;;
+  "pr ready 7") : > "$ASKED" ;;
   "pr checks 7") printf "tests\t${TESTS:-pass}\njourneys\tpass\n" ;;
   "pr view 7 --json body -q .body") if [ -n "$UNSAID" ]; then echo "**Result.** a change without its proof said"
                                     else printf '%s\n' "$SAID_BODY"; fi ;;
@@ -62,7 +66,7 @@ def _night(red=False) -> dict:
 
 
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
-         unlisted=False, night_red=False, state=None, state_late=None, state_unread=False):
+         unlisted=False, night_red=False, state=None, state_late=None, state_unread=False, no_run=False):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -77,7 +81,9 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
                LISTED=str(tmp_path / "listed"), UNLISTED="1" if unlisted else "", SAID_BODY=SAID_BODY,
                OPEN=_open(tmp_path / "open.json", open_), OPEN_LATE=_open(tmp_path / "late.json", late),
                STATED=str(tmp_path / "stated"), STATE=state or _state(), STATE_LATE=state_late or "",
-               STATE_UNREAD="1" if state_unread else "", **_night(night_red))
+               STATE_UNREAD="1" if state_unread else "", NO_RUN="1" if no_run else "", ASKED=str(tmp_path / "asked"),
+               NEW_HEAD="b" * 40 if no_run else "bbbb",
+               **_night(night_red))
     done = subprocess.run(["bash", str(SCRIPT), "7", "3", *args], env=env, capture_output=True, text=True, timeout=60)
     return done, log.read_text().splitlines() if log.exists() else []
 
@@ -131,9 +137,10 @@ def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:
     chose pour éviter ces dérives […] C'est important »)."""
     bin_ = tmp_path / "bin"
     bin_.mkdir()
-    stub = STUB.replace('  run\\ list*) echo "completed 1" ;;',
-                        '  *"-q length"*) echo "$RUNS" ;;\n  run\\ list*) echo "completed 1" ;;\n'
-                        '  *createdAt*) printf \'%s %s 40 10\\n\' "$CREATED" "$MERGED" ;;')
+    stub = STUB.replace('  run\\ list*) if',
+                        '  *"-q length"*) echo "$RUNS" ;;\n  run\\ list*) if', 1).replace('  "pr checks 7")',
+                        '  *createdAt*) printf \'%s %s 40 10\\n\' "$CREATED" "$MERGED" ;;\n  "pr checks 7")', 1)
+    assert stub.count("-q length") == 1 and stub.count("*createdAt*") == 1
     (bin_ / "gh").write_text(stub)
     (bin_ / "gh").chmod(0o755)
     (bin_ / "sleep").write_text("#!/bin/sh\nexit 0\n")
@@ -305,3 +312,12 @@ def test_stop_removed_the_green_ci_of_this_head_still_counts(tmp_path):
     done, calls = _run(tmp_path, state=_state(labels=("ux",)))
     assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
     assert not [c for c in calls if c.startswith(("run rerun", "workflow run"))]
+
+
+def test_a_head_without_its_run_is_asked_once_then_judged(tmp_path):
+    """CADRAGE-r3 §2.5 (lot 2): a push runs nothing — the final head (here updated from main) has no run of `tests.yml`;
+    the script asks for it once (`ci_ask.sh`: draft then ready), waits for it, and merges on it."""
+    done, calls = _run(tmp_path, no_run=True)
+    assert done.returncode == 0 and "merged at bbbbbbbb" in done.stdout, done.stdout + done.stderr
+    assert calls.count("pr ready 7") == 1 and "pr ready 7 --undo" in calls
+    assert calls.index("pr ready 7") < calls.index("pr merge 7 --merge")

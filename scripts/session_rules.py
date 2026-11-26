@@ -23,7 +23,8 @@ WALKS = Path.home() / ".cache/openinterests/journeys"
 #: HOW A CHANGE SPARES CI AND THIS MAC (Vincent, 2026-11-21), each held by a mechanism (docs/LIVRAISON.md, « Ce qui se
 #: déclenche seul »)
 SPARING = ("Sparing CI and this Mac (Vincent, 2026-11-21): related PRs go as one integration PR, one suite for all "
-           "(#1482); a PR waiting for Vincent carries `stop`, a PR not ready stays a draft — neither pays a suite; locally, "
+           "(#1482); the CI runs when a PR turns ready, once per head (`scripts/ci_ask.sh <n>` for a new head; a push "
+           "runs nothing); a PR waiting for Vincent carries `stop`, the merge script refuses it; locally, "
            "only `python3 scripts/local_tests.py` (targeted, one process, nice) — a whole suite or several processes here "
            "is refused by the Bash hook; the whole suite and every journey run in CI; never a whole suite on the VPS.")
 

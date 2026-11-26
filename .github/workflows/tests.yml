@@ -20,16 +20,16 @@ name: tests
 #
 # CE QUE CE VERT NE PROUVE PAS : docs/CI-LIMITS.md. Tout tourne sur doublures ;
 # aucun appel réseau ne part d'ici.
-# UNE SUITE PAR TÊTE QUI VA FUSIONNER (dépense GitHub Actions, Vincent 2026-11-21 : « moins de validations complètes
-# répétées sur les changements liés ») : une PR en brouillon ou portant `stop` (en attente de Vincent) ne paie aucune
-# suite — chaque job ÉCHOUE à sa première étape, en quelques secondes : un check rouge, jamais un check sauté que la
-# vérification obligatoire prendrait pour vert (revue de sécurité de acb2acdd) ; `stop` retiré ou la PR prête, la
-# suite complète joue sur sa tête, comme avant. Les vérifications avant fusion restent entières.
+# THE CI ON DEMAND, ONCE PER HEAD THAT COUNTS (CI budget, lot 2, CADRAGE-r3 §2.5; Vincent's GO, 2026-11-26): the
+# state « ready » is the request — the one trigger `ready_for_review`. A draft pays nothing; a push on a ready PR runs
+# nothing and leaves the required check `tests` ABSENT on its new head, so the ruleset refuses its merge until it is
+# asked (`scripts/ci_ask.sh <n>`: none when a run of that SHA exists; `scripts/merge_when_green.sh` asks on the final
+# head it merges). No other event — a label set or removed — runs or skips a job: no « skipped » check exists that the
+# required check would take for green (security review of acb2acdd). Allowing the merge is the merge script's: it
+# refuses a draft, `stop` or `checkpoint` itself, whatever this check says (tests/test_merge_when_green.py).
 on:
   pull_request:
-    # `stop` posé ou la PR repassée en brouillon : le check redevient rouge et une suite en cours s'arrête (Codex sur
-    # bbdedf6a) ; seule `stop` sert d'étiquette aux PR (les 200 dernières) — une autre changée rejouerait la suite
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]
+    types: [ready_for_review]
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -48,11 +48,6 @@ jobs:
       journeys: ${{ steps.lane.outputs.journeys }}
       browser: ${{ steps.lane.outputs.browser }}
     steps:
-      - name: A head that will merge — no suite on a draft or a stop PR
-        if: github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stop'))
-        run: |
-          echo "::error::no suite on a draft or a stop PR (GitHub Actions spending) — it runs once stop is removed or the PR is ready"
-          exit 1
       - uses: actions/checkout@v4
         with:
           # L'histoire complète : la voie se décide sur le diff contre la base
@@ -192,11 +187,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - name: A head that will merge — no suite on a draft or a stop PR
-        if: github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stop'))
-        run: |
-          echo "::error::no suite on a draft or a stop PR (GitHub Actions spending) — it runs once stop is removed or the PR is ready"
-          exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:

@@ -18,10 +18,13 @@ Autorité : `docs/LIVRAISON.md` (« Trois niveaux de risque », « Merger »). C
 ## 2. Regrouper
 
 Plusieurs changements prêts en même temps : **une PR d'intégration** (`integration/<lot>`), une CI, un merge.
-Une PR qui attend Vincent porte `stop` ; une PR pas prête reste brouillon (ni l'une ni l'autre ne paie de suite).
-**`stop` se pose une fois la CI verte, et ne se retire que pour fusionner** : chaque retrait relance la CI de la tête
-(le 2026-11-26, un aller-retour de `stop` a relancé une suite déjà verte). Une PR paie les tests que son changement
-concerne (`scripts/ci_select.py`) ; la suite complète tourne la nuit sur `main`.
+**La CI se demande, une fois par tête qui compte** (lot 2 du budget CI) : une PR en brouillon ne paie rien ; la
+passer prête lance la suite ; une poussée sur une PR prête ne lance rien et laisse le check `tests` absent sur la
+nouvelle tête — `scripts/ci_ask.sh <n>` la demande (rien si une exécution de ce SHA existe déjà), et
+`merge_when_green.sh` demande lui-même sur la tête finale. Pousser d'abord tout ce qui fait la tête, puis demander une
+fois. Une PR qui attend Vincent porte `stop` : le script de fusion la refuse lui-même, sans rejouer la suite ; `stop`
+retiré, la CI verte de cette tête vaut toujours. Une PR paie les tests que son changement concerne
+(`scripts/ci_select.py`) ; la preuve complète tourne la nuit sur `main`.
 
 ## 3. Ouvrir la PR
 

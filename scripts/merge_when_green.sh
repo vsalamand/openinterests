@@ -173,10 +173,14 @@ for round in $(seq 1 "$ROUNDS"); do
     continue
   fi
   echo "round $round: waiting for the tests workflow on ${head:0:8}"
-  #: THE NEWEST RUN OF THE HEAD (GitHub Actions spending, Vincent 2026-11-21): a draft or a `stop` PR runs no suite — its
-  #: check fails at once —; `stop` removed, a new run on the same head is the one judged, never the one before it
+  #: THE NEWEST RUN OF THE HEAD: a re-run on the same head is the one judged, never the one before it
   newest() { gh run list --branch "$branch" --workflow tests.yml --limit 10 --json headSha,status,databaseId \
                -q "[.[] | select(.headSha==\"$head\")][0] | \"\(.status) \(.databaseId)\""; }
+  #: THE CI ASKED ON THE FINAL HEAD (CI budget, lot 2, CADRAGE-r3 §2.5): a push runs nothing — this head, updated from
+  #: main or pushed, is asked once (`ci_ask.sh`: none when a run of its SHA exists)
+  if [ -z "$(newest)" ]; then
+    bash "$(dirname "$0")/ci_ask.sh" "$PR" || { echo "PR #$PR: the CI of ${head:0:8} could not be asked — not merged"; exit 1; }
+  fi
   until [ "$(newest | cut -d' ' -f1)" = completed ]; do
     sleep 30
     [ "$(head_of)" != "$head" ] && continue 2          # the head moved under us: start the round again
