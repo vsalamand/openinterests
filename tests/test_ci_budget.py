@@ -159,6 +159,85 @@ def test_every_marker_combination_is_played_by_a_job_of_the_proof(tmp_path):
         assert any(e.evaluate(matcher) for _job, e in plays), f"tests marked {sorted(on)} are played by no job"
 
 
+PROVED = "${{ inputs.sha || github.sha }}"
+A, B = "a" * 40, "b" * 40
+
+
+def test_the_proof_runs_and_names_one_exact_commit():
+    """CADRAGE-r3 §2.1: `workflow_dispatch` takes the exact SHA; the run's title, each job's checkout and each job's first
+    check (« HEAD is this SHA, and this SHA belongs to main ») read one expression — never a branch's moving head."""
+    flow, on = _flow(NIGHTLY)
+    assert on["workflow_dispatch"]["inputs"]["sha"]["type"] == "string"
+    assert flow["run-name"] == f"browser-nightly {PROVED}"
+    for name, job in flow["jobs"].items():
+        checkout, check = job["steps"][0], job["steps"][1]
+        assert checkout["uses"].startswith("actions/checkout@") and checkout["with"]["ref"] == PROVED, name
+        assert check["name"] == "The exact commit, of main" and check["env"]["SHA"] == PROVED, name
+        assert 'git rev-parse HEAD)" = "$SHA"' in check["run"] and "compare/$SHA...main" in check["run"], name
+        assert "inputs.sha" not in check["run"]                         # never interpolated into the shell's text
+
+
+def _green_jobs():
+    return {n: "success" for n in _module("full_suite_green").needed()}
+
+
+def _run_of(sha, **more):
+    return dict({"databaseId": 7, "status": "completed", "conclusion": "success", "displayTitle": f"browser-nightly {sha}",
+                 "headBranch": "main", "event": "workflow_dispatch", "createdAt": "2026-11-26T03:00:00Z"}, **more)
+
+
+def test_a_commit_is_proven_only_by_a_finished_nightly_run_on_it_with_every_job_green():
+    m = _module("full_suite_green")
+    ok, why = m.proven(A, runs=lambda: [_run_of(A)], jobs_of=lambda i: _green_jobs())
+    assert ok and "green" in why
+    ok, why = m.proven(A, runs=lambda: [_run_of(A)], jobs_of=lambda i: dict(_green_jobs(), browser="failure"))
+    assert not ok and "browser=failure" in why
+    ok, why = m.proven(A, runs=lambda: [_run_of(A, status="in_progress")], jobs_of=lambda i: _green_jobs())
+    assert not ok and "still" in why
+    ok, why = m.proven(A, runs=lambda: [], jobs_of=lambda i: _green_jobs())
+    assert not ok and "no browser-nightly run" in why
+
+
+def test_a_run_titled_for_another_commit_never_proves_this_one():
+    """The scheduled run's head is main's head; a run dispatched for B is titled B: neither proves A unless titled A —
+    and never a run on another branch, whose workflow is not the proof's definition."""
+    m = _module("full_suite_green")
+    green = lambda i: _green_jobs()  # noqa: E731
+    assert not m.proven(A, runs=lambda: [_run_of(B, headSha=A)], jobs_of=green)[0]
+    assert not m.proven(A, runs=lambda: [_run_of(A + "0")], jobs_of=green)[0]
+    assert not m.proven(A, runs=lambda: [_run_of(A, headBranch="ci/other")], jobs_of=green)[0]
+    assert m.main(["a" * 7]) == 2                                      # a full SHA only
+
+
+def test_the_needed_jobs_are_the_workflow_s_own():
+    """A job added to the proof is required by the reader without a second edit: read from the workflow, never copied."""
+    m = _module("full_suite_green")
+    assert set(m.needed()) == set(_flow(NIGHTLY)[0]["jobs"]) == {"fast", "browser", "heavy"}
+    assert "NEEDED" not in (ROOT / "scripts" / "full_suite_green.py").read_text()
+    ok, why = m.proven(A, runs=lambda: [_run_of(A)], jobs_of=lambda i: {"fast": "success", "browser": "success"})
+    assert not ok and "heavy=None" in why
+
+
+def test_the_record_names_the_commit_its_run_and_its_jobs(tmp_path, monkeypatch, capsys):
+    """`--record` writes what the Mainnet machine reads before installing (deploy/mainnet-env.sh, `proof_holds`)."""
+    import json
+    m = _module("full_suite_green")
+    monkeypatch.setattr(m, "runs_listed", lambda: [_run_of(A)])
+    monkeypatch.setattr(m, "jobs", lambda i: _green_jobs())
+    assert m.main([A, "--record", str(tmp_path)]) == 0
+    rec = json.loads((tmp_path / f"{A}.json").read_text())
+    assert rec["commit"] == A and rec["run"] == 7 and rec["workflow"] == "browser-nightly.yml"
+    assert rec["jobs"] == _green_jobs() and rec["read_at"].endswith("Z")
+    assert "PROVEN" in capsys.readouterr().out
+    monkeypatch.setattr(m, "jobs", lambda i: dict(_green_jobs(), heavy="cancelled"))
+    assert m.main([B, "--record", str(tmp_path)]) == 1 and not (tmp_path / f"{B}.json").exists()
+
+    def unread():
+        raise RuntimeError("HTTP 502")
+    monkeypatch.setattr(m, "runs_listed", unread)
+    assert m.main([A]) == 2 and "not read" in capsys.readouterr().out
+
+
 def test_the_night_is_the_whole_proof_of_a_commit():
     f, on = _flow(NIGHTLY)
     assert on["schedule"] and "workflow_dispatch" in on
@@ -242,19 +321,3 @@ def test_each_merge_applies_the_budget_flags_a_costly_pr_and_takes_a_skipped_jou
     text = (ROOT / "scripts" / "merge_when_green.sh").read_text()
     assert "COST DRIFT" in text and 'actions_minutes.py" budget --apply' in text
     assert "^journeys\\s+pass" not in text and "^journeys\\s+(pass|skipping)" in text
-
-
-def test_a_commit_is_proven_only_by_a_finished_nightly_run_on_it_with_every_job_green():
-    m = _module("full_suite_green")
-    green = {"fast": "success", "browser": "success", "heavy": "success"}
-    ok, why = m.proven("abc1234", runs=lambda s: [{"databaseId": 1, "status": "completed", "headSha": s}],
-                       jobs_of=lambda i: green)
-    assert ok and "green" in why
-    ok, why = m.proven("abc1234", runs=lambda s: [{"databaseId": 1, "status": "completed", "headSha": s}],
-                       jobs_of=lambda i: dict(green, browser="failure"))
-    assert not ok and "browser=failure" in why
-    ok, why = m.proven("abc1234", runs=lambda s: [{"databaseId": 1, "status": "in_progress", "headSha": s}],
-                       jobs_of=lambda i: green)
-    assert not ok and "still" in why
-    ok, why = m.proven("abc1234", runs=lambda s: [], jobs_of=lambda i: green)
-    assert not ok and "no browser-nightly run" in why

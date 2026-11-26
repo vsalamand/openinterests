@@ -9,12 +9,24 @@
 # PR affecte leur périmètre ») — job `heavy`: the tests marked `heavy` (mutation campaigns' resume and frontier, the
 # Markets facts pass simulated hour by hour), which a PR outside their perimeter does not pay (tests.yml). The proofs
 # required before real capital are unchanged: the full mutation campaign runs on the dev box at each capital gate.
+# THE PROOF OF ONE EXACT COMMIT (CI budget, CADRAGE-r3 §2.1): each night main's head; by hand any commit of main —
+# `gh workflow run browser-nightly.yml --ref main -f sha=<sha>` (the definition is always main's, the code proved the
+# SHA's). The title, each job's checkout and each job's first check read ONE expression; `scripts/full_suite_green.py
+# <sha>` reads a run titled with that SHA, every job green, and writes the record Mainnet's machine requires.
 name: browser-nightly
+run-name: browser-nightly ${{ inputs.sha || github.sha }}
 
 on:
   schedule:
+    #: THE CADENCE OF THE PROOF — `scripts/full_suite_green.py` FRESH_HOURS (a merge needs a green proof of main started
+    #: within it) is this cadence plus its margin; tests/test_ci_budget.py fails if one changes without the other
     - cron: "40 2 * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "The exact commit of main to prove (40 hex characters); empty: main's head"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -25,6 +37,24 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - name: The exact commit, of main
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the proof takes a full commit SHA (40 hex characters)"; exit 1; }
+          [ "$REF" = refs/heads/main ] || { echo "::error::the proof's definition is main's: run it with --ref main"; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$SHA" ] || { echo "::error::checked out $(git rev-parse HEAD), not $SHA"; exit 1; }
+          STATUS=$(gh api "repos/$REPO/compare/$SHA...main" --jq .status)
+          case "$STATUS" in
+            ahead|identical) echo "$SHA belongs to main ($STATUS)" ;;
+            *) echo "::error::$SHA does not belong to main (compare: $STATUS)"; exit 1 ;;
+          esac
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -49,6 +79,24 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - name: The exact commit, of main
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the proof takes a full commit SHA (40 hex characters)"; exit 1; }
+          [ "$REF" = refs/heads/main ] || { echo "::error::the proof's definition is main's: run it with --ref main"; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$SHA" ] || { echo "::error::checked out $(git rev-parse HEAD), not $SHA"; exit 1; }
+          STATUS=$(gh api "repos/$REPO/compare/$SHA...main" --jq .status)
+          case "$STATUS" in
+            ahead|identical) echo "$SHA belongs to main ($STATUS)" ;;
+            *) echo "::error::$SHA does not belong to main (compare: $STATUS)"; exit 1 ;;
+          esac
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -90,6 +138,24 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - name: The exact commit, of main
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the proof takes a full commit SHA (40 hex characters)"; exit 1; }
+          [ "$REF" = refs/heads/main ] || { echo "::error::the proof's definition is main's: run it with --ref main"; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$SHA" ] || { echo "::error::checked out $(git rev-parse HEAD), not $SHA"; exit 1; }
+          STATUS=$(gh api "repos/$REPO/compare/$SHA...main" --jq .status)
+          case "$STATUS" in
+            ahead|identical) echo "$SHA belongs to main ($STATUS)" ;;
+            *) echo "::error::$SHA does not belong to main (compare: $STATUS)"; exit 1 ;;
+          esac
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
