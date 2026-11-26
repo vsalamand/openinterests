@@ -201,7 +201,8 @@ def seal(root, recipient, out, *, now_s: float, run=None) -> dict:
                    "--recipient-file", str(recipient), "--encrypt", "--output", "-", str(archive)],
                   capture_output=True)
         if got.returncode != 0 or not got.stdout:
-            raise BackupRefusal(f"gpg could not seal the archive (exit {got.returncode})")
+            said = (got.stderr or b"").decode("utf-8", "replace").strip().splitlines()[-3:]
+            raise BackupRefusal(f"gpg could not seal the archive (exit {got.returncode}): {' | '.join(said)}")
         out.write(got.stdout)
         out.flush()
     return manifest
