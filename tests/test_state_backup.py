@@ -43,6 +43,7 @@ TREE = {
     "spot/coinbase/1h/SOL-USD.jsonl": True,
     # secrets: never copied, wherever they sit
     "approval/web-sessions.json": False,
+    "momentum-breakout/account-sessions.json": False,
     "agents/.admin-form-token": False,
     "momentum-breakout/testnet/testnet.env": False,
     "momentum-breakout/testnet/agent.key": False,
@@ -240,7 +241,105 @@ def test_the_existing_workflow_copies_daily_verifies_the_restore_and_keeps_a_bou
     assert "git push" not in text and "git commit" not in text and flow["permissions"] == {"contents": "write"}
     #: the secrets it uses are the SSH access it already had, and nothing else
     import re
-    assert set(re.findall(r"secrets\.(\w+)", text)) == {"VPS_SSH_KEY", "VPS_USER", "VPS_HOST"}
+    assert set(re.findall(r"secrets\.(\w+)", text)) == {"VPS_SSH_KEY", "VPS_USER", "VPS_HOST",
+                                                        "MAINNET_BACKUP_SSH_KEY", "MAINNET_HOST"}
+
+
+def test_each_machine_has_its_own_archive_mainnet_s_from_its_own_root():
+    """STABILISATION (2026-11-26): Mainnet alone on its machine since 2026-11-25, its state under
+    /var/lib/openinterests-mainnet had no copy — each machine its own archive, its own release, its own root."""
+    import yaml
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["backup"]
+    assert job["strategy"]["matrix"]["machine"] == ["testnet", "mainnet"] and job["strategy"]["fail-fast"] is False
+    env = job["env"]
+    assert "'mainnet' && 'state-backup-mainnet' || 'state-backup'" in env["RELEASE"]
+    assert "'mainnet' && '/var/lib/openinterests-mainnet' || '/var/lib/openinterests'" in env["ROOT_DIR"]
+    pull = next(s["run"] for s in job["steps"] if "ssh " in s.get("run", "") or "SSH=(" in s.get("run", ""))
+    assert "secrets.MAINNET_BACKUP_SSH_KEY || secrets.VPS_SSH_KEY" in pull
+    #: MAINNET SENDS NO CODE, READS AS THE APP'S USER, LEAVES SEALED (security reviews, 2026-11-26): its key's forced
+    #: command runs the installed release's script as `oi-mainnet` — `python3 -` would run whatever the run sends, and
+    #: root reading a tree the app writes would follow a planted link to a secret
+    mainnet = pull.split('= mainnet ]; then', 1)[1].split("else", 1)[0]
+    assert 'root@${{ secrets.MAINNET_HOST }}" sealed < /dev/null' in mainnet and "python3" not in mainnet
+    assert "gpg --batch --list-only --list-packets" in mainnet
+    text = WORKFLOW.read_text()
+    assert ('restrict,command="setpriv --reuid=oi-mainnet --regid=oi-mainnet --clear-groups nice -n 19 ionice -c3 '
+            '/usr/bin/python3 /srv/openinterests-mainnet/current/scripts/machine/state_backup.py sealed --root '
+            '/var/lib/openinterests-mainnet --recipient /etc/openinterests-mainnet/backup-recipient.asc"') in text
+    restore = next(s for s in job["steps"] if "state_backup.py restore" in s.get("run", ""))
+    assert restore["if"] == "matrix.machine != 'mainnet'"
+
+
+class _Gpg:
+    """gpg as the machine runs it: the archive it is given, sealed (here: marked) on its output."""
+    def __init__(self, code=0):
+        self.code, self.calls = code, []
+
+    def __call__(self, cmd, **kw):
+        self.calls.append(cmd)
+        import types
+        data = b"SEALED:" + Path(cmd[-1]).read_bytes() if self.code == 0 else b""
+        return types.SimpleNamespace(returncode=self.code, stdout=data, stderr=b"")
+
+
+def _state(tmp_path):
+    root = tmp_path / "openinterests-mainnet"
+    (root / "momentum-breakout").mkdir(parents=True)
+    (root / "momentum-breakout" / "journal-nets.json").write_text("{}")
+    key = tmp_path / "recipient.asc"
+    key.write_text("-----BEGIN PGP PUBLIC KEY BLOCK-----\n")
+    return root, key
+
+
+def test_mainnet_s_archive_leaves_only_sealed_to_vincent_s_key_after_a_restore(tmp_path):
+    """The beta's users' state never leaves in clear: built, RESTORED on the machine (every digest), then sealed with
+    gpg to the recipient's public key; what goes out is gpg's output only."""
+    m = script()
+    root, key = _state(tmp_path)
+    gpg, out = _Gpg(), io.BytesIO()
+    manifest = m.seal(root, key, out, now_s=1_800_000_000, run=gpg)
+    assert manifest["files"] and out.getvalue().startswith(b"SEALED:")
+    cmd = gpg.calls[0]
+    assert cmd[0] == "gpg" and cmd[cmd.index("--recipient-file") + 1] == str(key) and "--encrypt" in cmd
+
+
+@pytest.mark.parametrize("why", ["absent", "empty", "gpg fails"])
+def test_without_its_recipient_or_its_seal_nothing_leaves(tmp_path, why):
+    m = script()
+    root, key = _state(tmp_path)
+    if why == "absent":
+        key.unlink()
+    if why == "empty":
+        key.write_text("")
+    out = io.BytesIO()
+    with pytest.raises(m.BackupRefusal):
+        m.seal(root, key, out, now_s=1_800_000_000, run=_Gpg(code=0 if why != "gpg fails" else 2))
+    assert out.getvalue() == b""
+
+
+def test_a_damaged_archive_is_never_sealed(tmp_path, monkeypatch):
+    """The restore runs before the seal: an archive it cannot restore never reaches gpg."""
+    m = script()
+    root, key = _state(tmp_path)
+    monkeypatch.setattr(m, "restore_archive", lambda *a, **k: (_ for _ in ()).throw(m.BackupRefusal("damaged")))
+    gpg = _Gpg()
+    with pytest.raises(m.BackupRefusal):
+        m.seal(root, key, io.BytesIO(), now_s=1_800_000_000, run=gpg)
+    assert gpg.calls == []
+
+
+def test_an_archive_from_another_root_holds_that_root_s_files(tmp_path):
+    """`--root` reads Mainnet's state folder, never Testnet's default."""
+    m = script()
+    root = tmp_path / "openinterests-mainnet"
+    (root / "momentum-breakout").mkdir(parents=True)
+    (root / "momentum-breakout" / "journal-nets.json").write_text("{}")
+    (root / "momentum-breakout" / "account-sessions.json").write_text("{}")
+    out = tmp_path / "a.tar.gz"
+    assert m.main(["archive", "--out", str(out), "--root", str(root)]) == 0
+    assert m.main(["restore", "--archive", str(out), "--into", str(tmp_path / "back")]) == 0
+    got = sorted(str(p.relative_to(tmp_path / "back")) for p in (tmp_path / "back").rglob("*") if p.is_file())
+    assert got == ["momentum-breakout/journal-nets.json"]
 
 
 def test_the_retention_deletes_the_oldest_beyond_the_days_kept():
@@ -254,3 +353,39 @@ def test_the_retention_deletes_the_oldest_beyond_the_days_kept():
     out = subprocess.run(["bash", "-c", f"printf '%s\\n' \"$@\" | {pipe}", "_", *names], capture_output=True,
                          text=True, env={"KEEP_DAYS": "14", "PATH": "/usr/bin:/bin"}, check=True).stdout.split()
     assert out == [f"state-2026-10-{d:02d}.tar.gz" for d in (6, 5, 4, 3, 2, 1)]
+
+
+def test_a_real_sealed_archive_passes_the_runner_s_check_without_any_private_key(tmp_path):
+    """Codex review of 76ad309b: without `--list-only`, gpg on the runner tries to decrypt and fails — no Mainnet backup
+    would ever be kept. Real gpg: a key made here, the archive sealed by `seal`, then the workflow's own check run in an
+    empty keyring. Skipped where gpg is absent (this Mac); the CI runner has it."""
+    import re
+    import subprocess
+    gpg = shutil.which("gpg")
+    if gpg is None:
+        pytest.skip("gpg absent here; the CI runner runs it")
+    home = tmp_path / "vincent"
+    home.mkdir(mode=0o700)
+    subprocess.run([gpg, "--batch", "--homedir", str(home), "--passphrase", "", "--quick-gen-key",
+                    "backup-test@example.invalid", "default", "default", "never"], check=True, capture_output=True)
+    pub = tmp_path / "recipient.asc"
+    pub.write_bytes(subprocess.run([gpg, "--batch", "--homedir", str(home), "--armor", "--export"], check=True,
+                                   capture_output=True).stdout)
+    m = script()
+    root, _ = _state(tmp_path)
+    sealed = tmp_path / "state-2026-11-26.tar.gz.gpg"
+    with open(sealed, "wb") as out:
+        m.seal(root, pub, out, now_s=1_800_000_000)
+    pull = next(s["run"] for s in __import__("yaml").safe_load(WORKFLOW.read_text())["jobs"]["backup"]["steps"]
+                if "SSH=(" in s.get("run", ""))
+    check = re.search(r"\n\s*(gpg --batch --list-only.*?)\n\s*else", pull, re.S).group(1)
+    empty = tmp_path / "runner"
+    empty.mkdir(mode=0o700)
+    got = subprocess.run(["bash", "-euo", "pipefail", "-c", check], cwd=tmp_path, capture_output=True, text=True,
+                         env={"OUT": sealed.name, "GNUPGHOME": str(empty), "PATH": "/usr/bin:/bin:/usr/local/bin"})
+    assert got.returncode == 0, got.stdout + got.stderr
+    plain = tmp_path / "state-plain.tar.gz"
+    plain.write_bytes(b"not sealed")
+    bad = subprocess.run(["bash", "-euo", "pipefail", "-c", check], cwd=tmp_path, capture_output=True, text=True,
+                         env={"OUT": plain.name, "GNUPGHOME": str(empty), "PATH": "/usr/bin:/bin:/usr/local/bin"})
+    assert bad.returncode != 0

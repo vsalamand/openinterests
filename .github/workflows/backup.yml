@@ -42,12 +42,27 @@ concurrency:
   group: backup
   cancel-in-progress: false
 env:
-  RELEASE: state-backup
   KEEP_DAYS: "14"
 jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # ONE ARCHIVE PER MACHINE (stabilisation, 2026-11-26): Mainnet alone on its machine since 2026-11-25, its state under
+    # /var/lib/openinterests-mainnet had no copy. Two security reviews shaped Mainnet's: its key runs only THE INSTALLED
+    # RELEASE'S script (never code sent by the run: `python3 -` under a forced command would run anything), AS THE APP'S
+    # USER (never root reading a tree that user writes: a link planted there would make root copy a secret), and the
+    # archive leaves SEALED to Vincent's public key, restored on the machine before it is sealed (the beta's users'
+    # state never in clear at GitHub). Its line in root's authorized_keys:
+    #   restrict,command="setpriv --reuid=oi-mainnet --regid=oi-mainnet --clear-groups nice -n 19 ionice -c3 /usr/bin/python3 /srv/openinterests-mainnet/current/scripts/machine/state_backup.py sealed --root /var/lib/openinterests-mainnet --recipient /etc/openinterests-mainnet/backup-recipient.asc" ssh-ed25519 …
+    # The release is root's, frozen, changed only by an installation under Vincent's GO; the run sends nothing.
+    # RESTORE MAINNET'S: `gpg -d state-<date>.tar.gz.gpg > state.tar.gz` with Vincent's private key, then as below.
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [testnet, mainnet]
+    env:
+      RELEASE: ${{ matrix.machine == 'mainnet' && 'state-backup-mainnet' || 'state-backup' }}
+      ROOT_DIR: ${{ matrix.machine == 'mainnet' && '/var/lib/openinterests-mainnet' || '/var/lib/openinterests' }}
     steps:
       - uses: actions/checkout@v4
       - name: Pull the archive from the VPS (never a secret, never a cache)
@@ -56,19 +71,32 @@ jobs:
           KEY=$(mktemp "${RUNNER_TEMP}/oi-backup-key.XXXXXX")
           trap 'rm -f "$KEY"' EXIT
           chmod 600 "$KEY"
-          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > "$KEY"
+          printf '%s\n' "${{ matrix.machine == 'mainnet' && secrets.MAINNET_BACKUP_SSH_KEY || secrets.VPS_SSH_KEY }}" > "$KEY"
           DAY=$(date -u +%F)
           # THE SCRIPT TRAVELS WITH THE RUN: the checkout's state_backup.py is read by the VPS's own python3
           # from standard input — the backup never depends on the code version the VPS runs, and writes
           # nothing there (stdlib only, read-only on the state).
-          ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i "$KEY" \
-            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'nice -n 19 ionice -c3 python3 - archive --out -' \
-            < scripts/machine/state_backup.py > "state-$DAY.tar.gz"
-          test -s "state-$DAY.tar.gz"
-          ls -l "state-$DAY.tar.gz"
-          echo "ARCHIVE=state-$DAY.tar.gz" >> "$GITHUB_ENV"
+          SSH=(ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i "$KEY")
+          if [ "${{ matrix.machine }}" = mainnet ]; then
+            # the forced command answers with the sealed archive; nothing is sent to run
+            OUT="state-$DAY.tar.gz.gpg"
+            "${SSH[@]}" "root@${{ secrets.MAINNET_HOST }}" sealed < /dev/null > "$OUT"
+            # sealed to a public key, never in clear: an OpenPGP message whose first packet is a public-key session key.
+            # `--list-only`: the runner holds no private key, so gpg must not try to decrypt (Codex review of 76ad309b)
+            gpg --batch --list-only --list-packets "$OUT" > packets.txt 2>&1 || true
+            grep -q '^:pubkey enc packet:' packets.txt
+          else
+            OUT="state-$DAY.tar.gz"
+            "${SSH[@]}" "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+              'nice -n 19 ionice -c3 python3 - archive --out -' \
+              < scripts/machine/state_backup.py > "$OUT"
+          fi
+          test -s "$OUT"
+          ls -l "$OUT"
+          echo "ARCHIVE=$OUT" >> "$GITHUB_ENV"
       - name: Restore it here, every file against its digest — or keep nothing
+        # Mainnet's is restored on its machine before it is sealed (state_backup.py sealed): never readable here
+        if: matrix.machine != 'mainnet'
         run: |
           set -euo pipefail
           python3 scripts/machine/state_backup.py restore --archive "$ARCHIVE" --into "${RUNNER_TEMP}/restore-check"
@@ -80,9 +108,9 @@ jobs:
         run: |
           set -euo pipefail
           gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease \
-            --title "Production state backups" --notes "Daily archives of /var/lib/openinterests (.github/workflows/backup.yml)."
+            --title "State backups ($RELEASE)" --notes "Daily archives of $ROOT_DIR (.github/workflows/backup.yml)."
           gh release upload "$RELEASE" "$ARCHIVE" --clobber
-          gh release view "$RELEASE" --json assets --jq '.assets[].name' | grep -E '^state-[0-9-]{10}\.tar\.gz$' \
+          gh release view "$RELEASE" --json assets --jq '.assets[].name' | grep -E '^state-[0-9-]{10}\.tar\.gz(\.gpg)?$' \
             | sort -r | tail -n +$((KEEP_DAYS + 1)) | while read -r old; do
               gh release delete-asset "$RELEASE" "$old" --yes
             done

@@ -45,7 +45,9 @@ SCHEMA = "state-backup/1"
 #: SECRETS — never copied, whatever directory holds them
 SECRET_SUFFIXES = (".env", ".pem", ".key")
 SECRET_WORDS = ("secret", "credential", "token")
-SECRET_NAMES = ("web-sessions.json",)
+#: the sessions' store: digests only, never a token, but a session is rebuilt by signing in again — never kept off the
+#: machine (Mainnet's state, 2026-11-26)
+SECRET_NAMES = ("web-sessions.json", "account-sessions.json")
 #: RE-FETCHABLE OR REBUILT BY THE CODE — directories and files relative to the state root
 CACHE_DIRS = ("momentum-breakout/candles-4h", "momentum-breakout/charts", "momentum-breakout/context",
               "momentum-breakout/reads", "paper/site", "alerts")
@@ -175,6 +177,36 @@ def restore_archive(archive, into) -> dict:
     return manifest
 
 
+def seal(root, recipient, out, *, now_s: float, run=None) -> dict:
+    """MAINNET'S ARCHIVE, VERIFIED THEN SEALED ON ITS MACHINE (stabilisation, 2026-11-26, security review: the beta's
+    users' state — addresses, journals, profiles — never leaves in clear). The archive is built in a private temporary
+    folder, RESTORED there (every digest checked: an archive one cannot restore is not a backup), then encrypted with
+    gpg to `recipient`, a public key whose private half Vincent alone holds, and written to `out` (a binary stream).
+    No recipient: refused, nothing written. Run by the backup key's forced command as the app's own user, never root —
+    the state is that user's to read, so no link it plants can make the archive read anything else."""
+    import subprocess
+    import tempfile
+    run = run or subprocess.run
+    recipient = Path(recipient)
+    if not recipient.is_file() or recipient.stat().st_size == 0:
+        raise BackupRefusal(f"no recipient public key at {recipient}: nothing leaves in clear")
+    with tempfile.TemporaryDirectory(prefix="oi-backup-") as tmp:
+        os.chmod(tmp, 0o700)
+        archive = Path(tmp) / "state.tar.gz"
+        manifest = build_archive(root, archive, now_s=now_s)
+        restore_archive(archive, Path(tmp) / "restored")
+        home = Path(tmp) / "gnupg"
+        home.mkdir(mode=0o700)
+        got = run(["gpg", "--batch", "--no-tty", "--quiet", "--homedir", str(home), "--trust-model", "always",
+                   "--recipient-file", str(recipient), "--encrypt", "--output", "-", str(archive)],
+                  capture_output=True)
+        if got.returncode != 0 or not got.stdout:
+            raise BackupRefusal(f"gpg could not seal the archive (exit {got.returncode})")
+        out.write(got.stdout)
+        out.flush()
+    return manifest
+
+
 def _arg(argv: list, name: str, default=None):
     return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else default
 
@@ -182,8 +214,16 @@ def _arg(argv: list, name: str, default=None):
 def main(argv=None, *, stdout=None, clock=time.time) -> int:
     argv = sys.argv[1:] if argv is None else argv
     try:
-        if not argv or argv[0] not in ("archive", "restore"):
-            raise BackupRefusal("usage: archive --out (FILE | -) [--root DIR] | restore --archive FILE --into DIR")
+        if not argv or argv[0] not in ("archive", "restore", "sealed"):
+            raise BackupRefusal("usage: archive --out (FILE | -) [--root DIR] | restore --archive FILE --into DIR"
+                                " | sealed --root DIR --recipient PUBKEY")
+        if argv[0] == "sealed":
+            root, recipient = _arg(argv, "--root"), _arg(argv, "--recipient")
+            if not root or not recipient:
+                raise BackupRefusal("sealed needs --root DIR and --recipient PUBKEY")
+            manifest = seal(Path(root), Path(recipient), stdout or sys.stdout.buffer, now_s=clock())
+            print(f"sealed {len(manifest['files'])} files, verified by a restore", file=sys.stderr, flush=True)
+            return 0
         if argv[0] == "archive":
             out = _arg(argv, "--out")
             if not out:

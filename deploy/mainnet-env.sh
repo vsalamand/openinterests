@@ -68,7 +68,7 @@ MEM_FLOOR_MIB="${OI_MAINNET_MEM_FLOOR_MIB:-300}"
 BEFORE="$BACKUP/before.txt"
 PERMANENT=(approval strategy-editor dashboard)
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
-         momentum-capture.timer spot-trades.timer strategies-scan.path)
+         momentum-capture.timer spot-trades.timer strategies-scan.path heartbeat.timer)
 #: TESTNET'S LONG SERVICES, restarted so that the drop-in that keeps Mainnet out of their reach holds
 TESTNET_LONG=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer
               openinterests-admin)
