@@ -1,38 +1,47 @@
 ---
 name: qualite
-description: "Phase qualité d'OpenInterests — à charger pendant la construction et AVANT de présenter une livraison, des écrans, une page publique ou un texte marketing, ou de dire qu'un travail est fini. Déclencheurs : « revue », « review », « vérifie », « écrans », « maquettes », « page publique », « présentation », « landing », « marketing », « c'est prêt ? », « sécurité », « ordres », « capital ». Choisit les contrôles que le changement appelle : tests, revue Codex, revue adverse, sécurité, écrans, revue produit et marketing."
+description: "Pendant la construction et avant de présenter une livraison, des écrans, une page publique ou un texte marketing d'OpenInterests, ou avant de dire qu'un travail est fini : choisit les contrôles que le changement appelle (tests, revue Codex de justesse, revue adverse pour ce qui touche le capital, sécurité, écrans, revue produit et marketing) et porte la liste « Avant de présenter à Vincent ». Déclencheurs : « revue », « review », « vérifie », « écrans », « maquettes », « page publique », « landing », « marketing », « c'est prêt ? », « sécurité », « ordres », « capital »."
 ---
 
 # Qualité
 
-Autorité : `docs/LIVRAISON.md` (« Ce que vaut une preuve », « La chaîne de qualité »). Ce skill choisit les contrôles
-selon ce que le changement touche ; chacun laisse une ligne de trace. Un contrôle requis et non fait se dit : la
-livraison ne se présente pas comme terminée.
+Ce skill choisit les contrôles selon ce que le changement touche ; chacun laisse une ligne de trace. Un contrôle requis
+et non fait se dit : la livraison ne se présente pas comme terminée. La preuve est proportionnée au risque ; une
+protection coûte moins que le sinistre qu'elle évite.
 
-## 1. Toujours
+## 1. Toujours : ce que vaut une preuve
 
-- Un test qui échoue sans le changement et passe avec lui ; le contre-cas exact ; le résultat relu, jamais l'appel.
+- Le contre-cas exact, pas un test voisin ; un test qui échoue sans le changement et passe avec lui.
+- Le résultat relu (carnet de l'exchange, état enregistré, écran), jamais l'appel lancé.
+- Chaque garantie annoncée (« jamais », « toujours ») confrontée aux échecs, aux opérations partielles et aux
+  changements d'état pendant l'action (skill `verification-contradictoire`) ; les conclusions ne disent pas plus que les
+  preuves.
 - Un défaut corrigé devient un test de sa famille (chiffres divergents entre surfaces, navigation qui saute, lien sans
   destination, aperçu inutilisable), pas de son seul cas ; la règle violée est nommée.
-- `python3 scripts/local_tests.py` sur les tests concernés ; jamais la suite entière ici.
+- `python3 scripts/local_tests.py` sur les tests concernés ; la suite entière et les parcours tournent en CI (le hook
+  Bash refuse une suite entière ici).
 
-## 2. Du code (`src/`, `scripts/`)
+## 2. Du code (`src/`, `scripts/`) : la revue de justesse
 
-**Revue Codex obtenue** sur la tête livrée :
+Revue Codex obtenue sur la tête livrée :
 `python3 scripts/codex_review.py code --cwd <worktree> --base origin/main --out <dossier>/codex-code-<tête>.md`.
-Seul le code 0 compte ; sinon un agent à contexte neuf, nommé comme tel, et l'échec de Codex dit. Chaque constat
-reproduit avant d'être corrigé ou écarté avec sa raison.
+Seul le code 0 compte ; sinon un agent à contexte neuf, nommé comme tel, et l'échec de Codex dit.
 
-## 3. Ordres, capital, signature, autorisations, isolation des comptes
+- Demander la justesse, pas le style : un relecteur à qui l'on demande des problèmes en trouvera toujours (Anthropic,
+  best-practices).
+- Chaque constat reproduit, puis trié : corrigé s'il touche le capital, une action irréversible ou une garantie
+  annoncée ; sinon un cas rare, récupérable et sans capital devient une limite dite. La solution la plus simple.
+- Deux passes au plus. Deux passes sans changement pour l'utilisateur : s'arrêter.
 
-- **Revue adverse** ciblée sur les garanties annoncées :
+## 3. Ce qui touche la colonne de droite (ordres, signature, clés, capital, isolation des comptes, Mainnet)
+
+- Revue adverse ciblée sur les garanties annoncées, seulement ici :
   `python3 scripts/codex_review.py adversarial --cwd <worktree> --base origin/main --focus "<garanties>" --framing <dossier>/CADRAGE.md --out <dossier>/codex-adversarial-<tête>.md`.
-  Deux ou trois passes au plus ; à la troisième, ou quand un constat revient au même endroit, retour au cadrage avant
-  toute correction.
+  Deux passes au plus ; un constat qui revient au même endroit renvoie au cadrage avant toute correction.
 - Skill `verification-contradictoire` avant de présenter.
-- Mutations ciblées du défaut tuées : `scripts/mutate_execution.py --check` vérifie seulement que leurs ancres existent ;
-  ce sont les verdicts d'une exécution (chaque mutation « tuée » dans son rapport) qui l'attestent. La campagne complète
-  seulement sur demande de Vincent, sur la machine éphémère (`docs/DEVBOX.md`), jamais sur le Mac.
+- Ce qu'exécute Testnet : les mutations ciblées du défaut tuées — `scripts/mutate_execution.py --check` vérifie
+  seulement leurs ancres ; ce sont les verdicts d'une exécution qui l'attestent. La campagne complète seulement sur
+  demande de Vincent, sur la machine éphémère (`docs/DEVBOX.md`), jamais sur le Mac.
 
 ## 4. Sécurité (sessions, clés, permissions, données personnelles)
 
@@ -46,8 +55,9 @@ Une revue explicite : skill `security-review`, ou la revue adverse Codex ciblée
 - Les parcours suivis dans un vrai navigateur, à 400 et 1 280 px, menus ouverts ; un même objet cohérent entre les
   pages ; les états utiles (vide, chargement, refus, sans configuration) ; l'esthétique jugée contre Hyperliquid ou
   pump.fun. Captures : skill `capture-ecrans`.
-- Avant toute question de validation : `python3 scripts/local_tests.py --references`, toutes les pages qui diffèrent
-  dans une seule demande, sur une page publiée (jamais un dossier GitHub), copiée dans `openinterests-reviews`.
+- Un changement visible change une référence validée : il revient à Vincent. Avant de le lui demander :
+  `python3 scripts/local_tests.py --references`, toutes les pages qui diffèrent dans une seule demande, sur une page
+  publiée (jamais un dossier GitHub), copiée dans `openinterests-reviews`.
 - Une seule revue indépendante consolidée (`revue-produit-ux` §8 ou Codex) ; défauts ordinaires corrigés sans
   redemander.
 
@@ -56,14 +66,32 @@ Une revue explicite : skill `security-review`, ou la revue adverse Codex ciblée
 Ratifié par Vincent le 2026-11-25 (#1531) : la présentation (`web/landing/`), ses sous-pages, son image de partage,
 ses métadonnées, tout texte marketing. Avant sa validation :
 1. l'auto-revue `revue-produit-ux` ;
-2. **deux agents à contexte neuf, lancés ensemble** : un product designer (parcours du visiteur, 400 et 1 280 px,
-   fidélité aux capacités de l'app) et un marketeur de la conversion (d'abord 5 à 8 pages de référence avec liens,
-   puis accroche, sous-titre, boutons, métadonnées, image de partage, avec des remplacements exacts) ; chacun note sur 5 ;
-3. reproduire, corriger, faire relire ce qui a changé ; ici la meilleure note est l'objectif, arrêt quand aucun constat
-   matériel ne reste ouvert ;
-4. présenter les notes avant et après et le sort des constats ; la PR porte **Marketing review.**
+2. deux agents à contexte neuf, lancés ensemble : un product designer (parcours du visiteur, 400 et 1 280 px, fidélité
+   aux capacités de l'app) et un marketeur de la conversion (d'abord 5 à 8 pages de référence avec liens, puis
+   accroche, sous-titre, boutons, métadonnées, image de partage, avec des remplacements exacts) ; chacun note sur 5 ;
+3. reproduire, corriger, faire relire ce qui a changé ; arrêt quand aucun constat matériel ne reste ouvert ;
+4. présenter les notes avant et après et le sort des constats ; la PR porte « **Marketing review.** ».
 
-## 7. Après un déploiement
+## 7. Avant de présenter à Vincent — la liste
+
+Toute demande de décision, de validation ou de ratification — page publiée, chat, PR — dit ces neuf points. Une page
+publiée les porte dans un encadré « Ce que j'ai vérifié » (`id="oi-checklist"`, une ligne `data-check="<clé>"` par
+point) ; le hook de publication (`scripts/presentation_check.py`) refuse une page qui demande une décision sans lui.
+Cette liste n'a que cet endroit.
+
+<!-- checklist -->
+- `besoin` — le besoin de l'utilisateur dans ses mots et ce que l'écran lui demande, l'écart en une ligne (skill `revue-produit-ux`, §0 bis).
+- `sources` — pour chaque option soumise : les produits de référence et sources primaires consultés, avec leurs liens, ce qu'ils établissent et ce qui reste une inférence ; sinon pourquoi aucune recherche n'était nécessaire (« Rechercher avant de proposer », skill `cadrage`, §3).
+- `recommandation` — une recommandation par décision, jamais des options nues ; ce qui n'est pas réservé à Vincent est tranché, pas demandé.
+- `ecrans` — les écrans regardés à 400 et 1 280 px, menus ouverts, contre leur référence validée ; avant toute question de validation, `python3 scripts/local_tests.py --references` a joué toutes les références épinglées et chaque page qu'il liste comme différente figure dans la demande.
+- `servi` — le produit servi relu en lecture seule après déploiement, ou ce qui reste à relire et quand.
+- `preuves` — les tests qui échouent sans le changement, les mesures avec leur nombre, ce qui n'a pas été observé (« Ce que vaut une preuve », §1).
+- `revue` — la revue indépendante de la page elle-même et du code : outil, tête, issue, sort des constats ; pour une page publique, la revue produit et la revue marketing, avec leurs notes (§6).
+- `mots` — seuls ses mots nomment une validation ; le retour d'un relecteur, même transmis par lui, n'est pas sa décision.
+- `limites` — les limites dites ; une échéance d'affichage distinguée des contrôles serveur qui valident l'exécution.
+<!-- /checklist -->
+
+## 8. Après un déploiement
 
 Le produit servi est le résultat validé : SHA servi, parcours concernés relus en lecture seule (skill `livraison`, §6).
 

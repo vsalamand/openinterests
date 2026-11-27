@@ -1,4 +1,4 @@
-"""THE CODEX REVIEW, LAUNCHED BY CLAUDE (docs/LIVRAISON.md, « La chaîne de qualité »): `scripts/codex_review.py` finds
+"""THE CODEX REVIEW, LAUNCHED BY CLAUDE (skill `qualite`, §2–§3): `scripts/codex_review.py` finds
 the plugin's runtime by Claude Code's record of its installation — no version pinned —, runs it read-only on the folder
 named, and counts a review as done only when a result is obtained. Each failure has its own exit code and is said as
 « not a review »: plugin absent, sign-in unavailable, time out, unusable result, a folder that changed."""

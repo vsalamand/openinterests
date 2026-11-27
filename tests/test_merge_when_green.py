@@ -24,7 +24,8 @@ case "$*" in
              [ -n "$STATE_UNREAD" ] && exit 1
              if [ -n "$STATE_LATE" ] && [ "$n" -ge 1 ]; then echo "$STATE_LATE"
              else echo "$STATE"; fi ;;
-  "pr view 7 --json files") echo '{"files": [{"path": "scripts/merge_when_green.sh"}, {"path": "docs/PILOTAGE.md"}]}' ;;
+  "pr view 7 --json files") if [ -n "$FILES" ]; then printf '{"files": [{"path": "%s"}]}' "$FILES"
+                            else echo '{"files": [{"path": "scripts/merge_when_green.sh"}, {"path": "docs/PILOTAGE.md"}]}'; fi ;;
   pr\ list*) n=$(cat "$LISTED" 2>/dev/null || echo 0); echo $((n + 1)) > "$LISTED"
              [ -n "$UNLISTED" ] && exit 1
              if [ -n "$OPEN_LATE" ] && [ "$n" -ge 1 ]; then cat "$OPEN_LATE"; elif [ -n "$OPEN" ]; then cat "$OPEN"
@@ -51,7 +52,9 @@ case "$*" in
   "pr checks 7") printf "tests\t${TESTS:-pass}\njourneys\tpass\n" ;;
   "pr view 7 --json body -q .body") if [ -n "$UNSAID" ]; then echo "**Result.** a change without its proof said"
                                     else printf '%s\n' "$SAID_BODY"; fi ;;
-  "pr diff 7 --name-only") printf 'scripts/merge_when_green.sh\ndocs/PILOTAGE.md\n' ;;
+  "pr diff 7 --name-only") if [ -n "$FILES_LATE" ]; then printf '%s\n' "$FILES_LATE"
+                           elif [ -n "$FILES" ]; then printf '%s\n' "$FILES"
+                           else printf 'scripts/merge_when_green.sh\ndocs/PILOTAGE.md\n'; fi ;;
   pr\ merge\ 7\ --merge\ --match-head-commit\ *) for a; do last=$a; done; [ "$last" = "$(cat "$HEAD")" ] || exit 1 ;;
   *) exit 0 ;;
 esac
@@ -72,7 +75,7 @@ def _night(red=False) -> dict:
 
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
          unlisted=False, night_red=False, state=None, state_late=None, state_unread=False, no_run=False,
-         head_moves=False, never_runs=False):
+         head_moves=False, never_runs=False, files="", files_late=""):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -90,7 +93,7 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
                STATE_UNREAD="1" if state_unread else "", NO_RUN="1" if no_run else "", ASKED=str(tmp_path / "asked"), OI_CI_ASKED=str(tmp_path / "reserved"),
                NEW_HEAD="b" * 40 if no_run or never_runs else "bbbb",
                HEAD_MOVES=str(tmp_path / "moves") if head_moves else "", NEVER_RUNS="1" if never_runs else "",
-               **_night(night_red))
+               FILES=files, FILES_LATE=files_late, **_night(night_red))
     done = subprocess.run(["bash", str(SCRIPT), "7", "3", *args], env=env, capture_output=True, text=True, timeout=60)
     return done, _calls(log)
 
@@ -310,7 +313,7 @@ def _state(draft=False, labels=()):
 def test_a_stopped_checkpoint_or_draft_pr_is_never_merged_whatever_its_ci(tmp_path, case):
     """CADRAGE-r3 §2.5 (Codex framing review r3, constat 2): asking for the CI and allowing the merge are two things —
     the script reads the PR's state itself, at the start and just before `gh pr merge`, and refuses a draft, `stop` or
-    `checkpoint` (docs/LIVRAISON.md, « Merger ») whatever its CI says; never a red check doing it for it."""
+    `checkpoint` (skill `livraison`, §5) whatever its CI says; never a red check doing it for it."""
     kw = {"draft": dict(state=_state(draft=True)), "stop": dict(state=_state(labels=("stop",))),
           "checkpoint": dict(state=_state(labels=("checkpoint", "ux"))),
           "stop set while its CI ran": dict(state_late=_state(labels=("stop",))),
@@ -358,3 +361,41 @@ def test_a_run_never_appearing_after_its_request_is_refused_not_awaited_for_ever
     assert done.returncode == 1 and "no run of tests.yml appeared" in done.stdout, done.stdout
     assert "pr merge 7 --merge" not in calls and not (tmp_path / "merge.lock").exists()
     assert [c for c in calls if c.startswith("run list") and "--commit" in c and " -q " in c]
+
+
+@pytest.mark.parametrize("path", ["docs/CONTRAT-CAPITAL.md", "tests/fixtures/manual/web/VALIDATED.json",
+                                  "tests/test_ux_coverage.py", "deploy/mainnet.env"])
+def test_a_pr_touching_vincent_s_column_is_held_at_once_whatever_its_ci(tmp_path, path):
+    """Vincent's « Ok » of 2026-11-27 (reviews/73 §4: « son accord seulement pour ce qui ne se défait pas »): the
+    contract, the references he validated, a secret — held before any CI is asked or awaited, the paths said."""
+    done, calls = _run(tmp_path, files=path)
+    assert done.returncode == 1 and "not merged" in done.stdout and path in done.stdout, done.stdout
+    assert "pr merge 7 --merge" not in calls
+    assert not any(c.startswith(("pr checks", "pr update-branch", "pr ready")) for c in calls)
+
+
+def test_a_reserved_path_arriving_with_the_final_head_is_held_before_the_merge(tmp_path):
+    """Judged again on the files of the head about to merge: one pushed late is seen."""
+    done, calls = _run(tmp_path, files_late="src/x.py\ndocs/CONTRAT-CAPITAL.md")
+    assert done.returncode == 1 and "docs/CONTRAT-CAPITAL.md" in done.stdout, done.stdout
+    assert "pr merge 7 --merge" not in calls and "pr checks 7" in calls
+
+
+def test_his_words_release_it_and_are_said(tmp_path):
+    done, calls = _run(tmp_path, files="docs/CONTRAT-CAPITAL.md", args=("--ratified", "« ok go R8 » on bbbbbbbb"))
+    assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
+    assert "ratified by Vincent — his words: « ok go R8 »" in done.stdout
+    assert "merged on Vincent's words: « ok go R8 »" in done.stdout
+
+
+def test_ratified_without_his_words_is_refused(tmp_path):
+    done, calls = _run(tmp_path, args=("--ratified",))
+    assert done.returncode == 2 and "pr merge 7 --merge" not in calls
+
+
+@pytest.mark.parametrize("path", ["CLAUDE.md", ".github/workflows/tests.yml", "deploy/mainnet-env.sh",
+                                  ".claude/skills/checkpoint/SKILL.md", ".claude/settings.json"])
+def test_the_left_column_merges_on_its_proof_alone(tmp_path, path):
+    """What a revert undoes — workflows, CLAUDE.md, skills, deploy scripts — no longer waits for a ratification."""
+    done, calls = _run(tmp_path, files=path)
+    assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout

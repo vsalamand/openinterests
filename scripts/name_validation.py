@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ONE PUSH FOR A VALIDATION (Vincent, 2026-11-13: « regroupe réépinglage et nommage des références en un seul push, en
-conservant les contrôles et la CI sur la tête finale »; rule: docs/LIVRAISON.md, « Merger » and « La chaîne de
+conservant les contrôles et la CI sur la tête finale »; rule: skill `livraison`, §4, and « La chaîne de
 qualité »).
 
 After Vincent's validation of screens or texts, in ONE commit:

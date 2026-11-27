@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """THE LIST BEFORE PRESENTING TO VINCENT, APPLIED BY THE TOOL (Vincent, 2026-11-15: « je veux surtout que cette règle soit
 complètement intégrée et durable […] ça vaut pour toutes les règles d'améliorations de la livraison et de la qualité »;
-docs/LIVRAISON.md, « Avant de présenter à Vincent — la liste »).
+the skill `qualite`, « Avant de présenter à Vincent — la liste », its one home since the delivery page was retired on
+2026-11-27).
 
-    python3 scripts/presentation_check.py list       the list, as docs/LIVRAISON.md holds it
+    python3 scripts/presentation_check.py list       the list, as the skill `qualite` holds it
     python3 scripts/presentation_check.py hook       Claude Code's PreToolUse hook on `Artifact` (event JSON on stdin)
 
 As a hook: a page that asks Vincent a decision, a validation or a ratification is refused (exit 2, the reason and the list
@@ -20,6 +21,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+HOME = Path(".claude") / "skills" / "qualite" / "SKILL.md"
 START, END = "<!-- checklist -->", "<!-- /checklist -->"
 #: A PAGE THAT ASKS VINCENT TO DECIDE — any word of deciding, validating, ratifying, choosing, approving or recommending
 #: (Codex's review: « peux-tu valider » passed); a page saying none of them asks nothing
@@ -27,8 +29,8 @@ ASKS = re.compile(r"(décision|décide|valid|ratifi|tranch|choisi|choix|approuv|
 
 
 def checklist(root=ROOT) -> list:
-    """`[(key, text)]`, the list between its markers in docs/LIVRAISON.md."""
-    doc = (Path(root) / "docs" / "LIVRAISON.md").read_text(encoding="utf-8")
+    """`[(key, text)]`, the list between its markers in the skill `qualite`."""
+    doc = (Path(root) / HOME).read_text(encoding="utf-8")
     body = doc.split(START, 1)[1].split(END, 1)[0]
     return [(m.group(1), m.group(2).strip()) for m in re.finditer(r"^- `([a-z]+)` — (.+)$", body, re.M)]
 
@@ -93,7 +95,7 @@ def judge(html: str, root=ROOT) -> "str | None":
         return None
     return ("Publication refused: this page asks Vincent to decide, and its box « Ce que j'ai vérifié » "
             f'(id="oi-checklist", one data-check per key) lacks: {", ".join(lack)}.\n'
-            "docs/LIVRAISON.md, « Avant de présenter à Vincent — la liste »:\n" + said(root))
+            "The skill `qualite`, « Avant de présenter à Vincent — la liste »:\n" + said(root))
 
 
 def hook(stdin) -> int:

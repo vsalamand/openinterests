@@ -10,8 +10,8 @@ instruction en cours.
 | Document | Rôle |
 |---|---|
 | [`PILOTAGE.md`](PILOTAGE.md) | **Le seul document de l'état courant** : en service, phase, prochaines décisions, qui agit |
-| [`LIVRAISON.md`](LIVRAISON.md) | **Le contrat de livraison** : niveaux de risque et leur preuve, chemin ordinaire, règles de merge, ce qui reste protégé, DORA |
-| [`CONTRAT-CAPITAL.md`](CONTRAT-CAPITAL.md) 🔒 | **Le contrat de capital** : révision R5 : clé d'agent jamais maîtresse, consentement Mainnet explicite, chaque entrée confirmée par Vincent ; paramètres économiques au Profil, aucun montant. Protégé par empreinte (`LIVRAISON.md`) ; toute révision est décidée par Vincent |
+| [`../CLAUDE.md`](../CLAUDE.md), [`../.claude/rules/`](../.claude/rules/), [`../.claude/skills/`](../.claude/skills/) | **Le process** : ce qui revient à Vincent et ce que l'agent fait seul, appliqué par `.claude/settings.json` et le script de fusion ; les règles d'un domaine ; les procédures de cadrage, livraison et qualité, DORA. L'ancienne page de livraison, retirée le 2026-11-27 : `git show 2efad1c5:docs/LIVRAISON.md` |
+| [`CONTRAT-CAPITAL.md`](CONTRAT-CAPITAL.md) 🔒 | **Le contrat de capital** : révision R5 : clé d'agent jamais maîtresse, consentement Mainnet explicite, chaque entrée confirmée par Vincent ; paramètres économiques au Profil, aucun montant. Protégé par empreinte (`../CLAUDE.md`) ; toute révision est décidée par Vincent |
 | [`machine/MANUAL-TRADE-PROCESS-MANDATE.md`](machine/MANUAL-TRADE-PROCESS-MANDATE.md) | **Le chantier en cours** : le trade manuel, de Markets à la position (révisions datées en tête) |
 | [`machine/STRATEGIES-IDEAS-MANDATE.md`](machine/STRATEGIES-IDEAS-MANDATE.md) | Le chantier Strategies : Ideas en deux colonnes Long et Short, Library à la place du Playbook, la liste d'idées sur l'actif, la colonne Trade Ideas retirée de Markets (ratifié le 2026-11-14) |
 | [`machine/IDEAS-MANDATE.md`](machine/IDEAS-MANDATE.md) | Le chantier Trade Ideas : stratégies simples actives, idées dans Markets et sur la page de l'actif, « Use this plan », lectures de Data, notification (ratifié le 2026-11-12) |

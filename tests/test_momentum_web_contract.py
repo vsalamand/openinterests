@@ -6,8 +6,8 @@ The AAVE journey's pages — the plan before its trade and after its fill, the
 Screener, Positions and Performance — rendered from the real plans of
 2026-10-03/04 (`fixtures/momentum/web/data/`), each pinned as a reference file
 and by its sha256 in `fixtures/momentum/web/VALIDATED.json`. A visible change
-fails here until Vincent validates it; docs/LIVRAISON.md keeps the folder out
-of any autonomous merge. The vendored chart library is replaced by its own
+fails here until Vincent validates it; the merge script holds the folder for
+him (`scripts/pr_says.py --reserved`). The vendored chart library is replaced by its own
 digest in the references (its version is pinned apart)."""
 from __future__ import annotations
 

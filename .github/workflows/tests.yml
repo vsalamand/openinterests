@@ -1,7 +1,7 @@
 name: tests
 # LA SUITE ORDINAIRE — une voie de test et une voie documentaire, moins de
 # cinq minutes visées (réforme du modèle opérationnel, décision Vincent
-# 2026-09-21 ; les règles sont dans docs/LIVRAISON.md, ce fichier les exécute).
+# 2026-09-21 ; les règles sont dans CLAUDE.md et .claude/rules/ci.md, ce fichier les exécute).
 #
 # DÉCLENCHEURS
 # - `pull_request`, QUELLE QUE SOIT SA BASE (Vincent, 2026-10-15) : chaque PR

@@ -89,7 +89,7 @@ grâce) : **preuve**, run 45931835380 du 2026-11-27, Mainnet et Testnet verts, s
 de 30 $/mois, jamais d'arrêt — à créer le 1er décembre. Projection (Fable, une estimation) : ≈ 7 900 min/mois au rythme
 de novembre.
 
-**Le process remis à plat** (#1545, ratifiée par Vincent) : `docs/LIVRAISON.md` en une page ; les skills de phase
+**Le process remis à plat** (#1545, ratifiée par Vincent) : la page de livraison en une page (retirée ensuite par l'alignement sur Anthropic) ; les skills de phase
 `cadrage`, `livraison`, `qualite` ; un rappel de phase à chaque message (essai : 5 sur 5 au chargement en session
 neuve, non mesuré en cours de session) ; `superpowers` coupé pour ce projet ; une PR ratifiée encore ouverte dite à
 chaque démarrage. **Ratifier** : un « ok » de Vincent sur la tête présentée suffit — l'agent l'inscrit sur la PR.
@@ -125,7 +125,7 @@ où chaque phase commence.
 | 1 | **Regrouper les PR pour réduire encore les minutes** (Vincent, 2026-11-26) : mesurer une semaine de CI à la demande, rejouer des fenêtres de fusion, proposer un regroupement automatique | proposition à Vincent | Après une semaine de mesure |
 | 1b | **Le budget GitHub en alertes seulement** (30 $/mois, 75 et 90 %, jamais d'arrêt) | autonome (décidé) | Le 1er décembre |
 | 1c | **`mainnet-env.sh check` lit `OI_TRADING` comme un défaut** depuis l'ouverture : la marque « servi ici » ne se gagne plus ; l'accepter quand le GO est ouvert (touche `deploy/`) | ratification | À faire |
-| 1d | **Revoir les règles de ratification et de GO pour plus d'autonomie** (Vincent, 2026-11-26), avec l'alignement sur les pratiques d'Anthropic (LIVRAISON.md redistribué) | Vincent | À cadrer |
+| 1d | **Revoir les règles de ratification et de GO pour plus d'autonomie** (Vincent, 2026-11-26), avec l'alignement sur les pratiques d'Anthropic (la page de livraison redistribuée) | Vincent | Cadré (reviews/73, « Ok » du 2026-11-27) ; PR en brouillon |
 | 2 | **Alerte si les clés SSH acceptées par Mainnet changent** (touche `deploy/`) | ratification | À faire |
 | 3 | **Seconde clé de secours sur Testnet** (même risque d'accès ; porte la seule copie de l'état Mainnet d'avant le 26) | autonome | À faire |
 | 4 | **Retirer de Mainnet l'ancienne clé partagée avec Testnet** (reposée par Dedibox) | autonome | À faire |
@@ -140,7 +140,7 @@ où chaque phase commence.
 
 **Vincent** : les décisions du §4 ; les gestes de son wallet pour les essais signés ; les validations d'écrans, sur une
 page publiée, jamais dans GitHub. **Claude, builder (Opus)** construit, fusionne — un lot, une fusion — et déploie sur
-Testnet dans les bornes de `docs/LIVRAISON.md`, sans revenir pour un choix ordinaire. **Codex** tient les revues de code et les revues adverses,
+Testnet dans les bornes de `CLAUDE.md` (« Ce qui revient à Vincent »), sans revenir pour un choix ordinaire. **Codex** tient les revues de code et les revues adverses,
 lancé par `scripts/codex_review.py`. **Fable**, avec parcimonie (forfait depuis le 2026-11-20) : seulement les sujets
 sensibles et complexes, en amont. **ChatGPT** : revue en lecture seule, à la demande de Vincent, depuis
 `openinterests-reviews`.
@@ -158,6 +158,6 @@ IMPORTANT / MINOR. Le retour d'un relecteur, même transmis par Vincent, n'est p
 *Sources : carte de `docs/` `docs/README.md` · mandat en cours `docs/machine/BETA-MAINNET-MANDATE.md` · plan Mainnet
 `docs/machine/MAINNET-READINESS-PLAN.md` · mandats du produit `docs/machine/STRATEGIES-IDEAS-MANDATE.md`,
 `docs/machine/IDEAS-MANDATE.md`, `docs/machine/METRICS-MANDATE.md`, `docs/machine/PORTFOLIO-MANDATE.md`,
-`docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md` · contrat de livraison `docs/LIVRAISON.md` · contrat de capital
+`docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md` · process `CLAUDE.md` et `.claude/skills/` · contrat de capital
 `docs/CONTRAT-CAPITAL.md` · histoire de Machine et preuves `docs/README.md` §3 · le récit des phases précédentes :
 `git log -p docs/PILOTAGE.md`.*

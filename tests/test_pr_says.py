@@ -81,3 +81,24 @@ def test_a_public_page_needs_its_marketing_review():
     assert P.missing(body, ["web/landing/index.html"]) == []
     assert P.missing(FULL, ["web/landing/index.html"]) == ["Marketing review"]
     assert "Marketing review" not in P.needed(["src/openinterests/app/ui.py"])
+
+
+def test_what_does_not_undo_itself_is_held_for_vincent_and_nothing_else():
+    """Vincent's « Ok » of 2026-11-27 (reviews/73 §4): his column only — the capital contract, the references he
+    validated (every folder a VALIDATED.json pins, a new one included, the UX registry and its guard), a path naming a
+    secret. Code, tests, workflows, CLAUDE.md, skills, documents and `deploy/` merge on their proof."""
+    his = ["docs/CONTRAT-CAPITAL.md", "tests/fixtures/manual/web/asset.html", "tests/fixtures/momentum/ux/VALIDATED.json",
+           "tests/fixtures/new_surface/web/VALIDATED.json", "tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py",
+           ".env", "deploy/mainnet.env", "deploy/client_secret.json", "keys/agent.pem", "deploy/tls.key"]
+    left = ["src/openinterests/orders/relay.py", "tests/test_relay.py", ".github/workflows/tests.yml", "CLAUDE.md",
+            ".claude/skills/livraison/SKILL.md", ".claude/settings.json", "docs/PILOTAGE.md", "deploy/mainnet-env.sh",
+            "deploy/.envsync", "tests/fixtures/momentum/btc_plan.json", ".claude/skills/checkpoint/SKILL.md"]
+    assert P.reserved(his + left) == his
+
+
+def test_the_reserved_exit_says_the_paths(tmp_path, capsys):
+    f = tmp_path / "files"
+    f.write_text("src/x.py\ndocs/CONTRAT-CAPITAL.md\n")
+    assert P.main(["--reserved", str(f)]) == 1 and capsys.readouterr().out.split() == ["docs/CONTRAT-CAPITAL.md"]
+    f.write_text("src/x.py\nCLAUDE.md\n")
+    assert P.main(["--reserved", str(f)]) == 0

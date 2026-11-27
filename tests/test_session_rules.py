@@ -1,7 +1,7 @@
 """THE RULES IN FORCE AT EACH SESSION (Vincent, 2026-11-13: « la session doit retrouver les règles en vigueur et vérifier
 qu'elle ne travaille pas avec des instructions périmées d'un ancien worktree »): the project's SessionStart hook runs
-`scripts/session_rules.py`, which names the authority — docs/LIVRAISON.md as on main — and says when this worktree's
-rules are older than main's. It never blocks a session."""
+`scripts/session_rules.py`, which names the authority — CLAUDE.md as on main, with its rules and skills — and says when
+this worktree's rules are older than main's. It never blocks a session."""
 from __future__ import annotations
 
 import subprocess
@@ -27,13 +27,11 @@ def repos(tmp_path):
     subprocess.run(["git", "clone", "-q", str(origin), str(main)], check=True, capture_output=True)
     for c in (["config", "user.email", "a@b"], ["config", "user.name", "a"]):
         git(main, *c)
-    (main / "docs").mkdir()
-    (main / "docs" / "LIVRAISON.md").write_text("rules v1\n")
-    (main / "CLAUDE.md").write_text("pointer\n")
+    (main / "CLAUDE.md").write_text("rules v1\n")
     git(main, "add", "-A"); git(main, "commit", "-qm", "v1"); git(main, "push", "-q", "origin", "HEAD:main")
     old = tmp_path / "old"
     git(main, "worktree", "add", "-q", "-b", "feature", str(old))
-    (main / "docs" / "LIVRAISON.md").write_text("rules v2\n")
+    (main / "CLAUDE.md").write_text("rules v2\n")
     git(main, "commit", "-qam", "v2"); git(main, "push", "-q", "origin", "HEAD:main")
     return main, old
 
@@ -41,71 +39,69 @@ def repos(tmp_path):
 def test_a_worktree_on_main_s_rules_names_them(repos):
     main, _ = repos
     out = sr.report(main)
-    assert "docs/LIVRAISON.md" in out and "as on main" in out and "STALE" not in out
+    assert "CLAUDE.md" in out and "as on main" in out and ".claude/rules/" in out and "STALE" not in out
 
 
 def test_an_old_worktree_is_told_its_rules_are_stale_and_where_main_s_are(repos):
     _, old = repos
     out = sr.report(old)
-    assert out.startswith("STALE RULES") and "docs/LIVRAISON.md" in out
-    assert "git show origin/main:docs/LIVRAISON.md" in out
+    assert out.startswith("STALE RULES") and "CLAUDE.md" in out
+    assert "git show origin/main:CLAUDE.md" in out
 
 
 def test_a_branch_on_current_main_that_changes_the_rules_says_so_never_stale(repos):
     main, old = repos
     git(old, "merge", "-q", "origin/main")
-    (old / "docs" / "LIVRAISON.md").write_text("rules v3, this branch's\n")
+    (old / "CLAUDE.md").write_text("rules v3, this branch's\n")
     git(old, "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qam", "v3")
     out = sr.report(old)
-    assert "STALE" not in out and "this branch changes" in out and "docs/LIVRAISON.md" in out
+    assert "STALE" not in out and "this branch changes" in out and "CLAUDE.md" in out
 
 
 def test_outside_git_or_without_main_it_says_so_and_never_fails(tmp_path):
     assert "not read" in sr.report(tmp_path) and sr.main([str(tmp_path)]) == 0
 
 
-def test_each_session_hears_the_actions_spending_and_how_to_spare_it(monkeypatch, capsys):
+def test_each_session_hears_the_actions_spending(monkeypatch, capsys):
     """Vincent, 2026-11-21: « Assure toi aussi que toutes les améliorations de process soient persistantes et déclenchent
-    automatiquement à travers les sessions et le projet » — the month's Actions minutes and the sparing rules, at start."""
+    automatiquement à travers les sessions et le projet » — the month's Actions minutes, at start. How to spare them is
+    held by mechanisms (the Bash hook, `ci_ask.sh`, the merge script) and said in the skill `livraison`."""
     import actions_minutes
+    import daily_digest
     monkeypatch.setattr(actions_minutes, "collect", lambda **_k: ({"1": {"created_at": "2026-11-20T00:00:00Z",
                                                                              "jobs": [{"min": 42}]}}, True))
+    monkeypatch.setattr(daily_digest, "said", lambda: "DIGEST")
     sr.main(["."])
     out = capsys.readouterr().out
-    assert "GitHub Actions," in out and "billed min" in out
-    assert "scripts/local_tests.py" in out and "one integration PR" in out and "`stop`" in out
+    assert "GitHub Actions," in out and "billed min" in out and "DIGEST" in out
+    skill = (ROOT / ".claude" / "skills" / "livraison" / "SKILL.md").read_text(encoding="utf-8")
+    assert "scripts/local_tests.py" in skill and "intégration" in skill and "`stop`" in skill and "ci_ask.sh" in skill
 
 
-def test_each_session_hears_how_to_decide_and_move_on_read_from_livraison(monkeypatch, capsys, tmp_path):
-    """Vincent, 2026-11-23: « J'attends de toi une recommandation assumée et un résultat livré, pas une succession de
-    choix à faire à ta place » ; « et que cela soit ancré automatiquement, à travers les sessions et le projet » — the
-    section « Décider et avancer » of docs/LIVRAISON.md, its text itself, at each session's start and after each
-    summary; read from the document, never a copy that could drift."""
+def test_the_session_no_longer_repeats_what_claude_code_loads_itself(monkeypatch, capsys):
+    """Anthropic (code.claude.com/docs/en/memory): CLAUDE.md is loaded at each session; printing its sections again,
+    and the list before presenting (now the skill `qualite`'s, enforced by the Artifact hook), doubled the context."""
     import actions_minutes
+    import daily_digest
     monkeypatch.setattr(actions_minutes, "collect", lambda **_k: ({}, True))
-    (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "LIVRAISON.md").write_text((ROOT / "docs" / "LIVRAISON.md").read_text(encoding="utf-8"),
-                                                     encoding="utf-8")
-    sr.main([str(tmp_path)])
+    monkeypatch.setattr(daily_digest, "said", lambda: "DIGEST")
+    monkeypatch.setattr(sr, "ratified_open", lambda: "REMINDER")
+    sr.main([str(ROOT)])
     out = capsys.readouterr().out
-    body = sr.section(tmp_path, "Décider et avancer")
-    assert body and "Approche retenue" in body and "geste humain réservé" in body
-    assert "Décider et avancer" in out and body in out
+    assert "Décider et avancer" not in out and "Avant de présenter" not in out and len(out.splitlines()) <= 8
+    assert "Décider et avancer" in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
 
 
-def test_a_missing_section_is_said_never_a_failure(tmp_path, capsys):
-    (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "LIVRAISON.md").write_text("## Autre\ntexte\n")
-    assert sr.section(tmp_path, "Décider et avancer") is None
+def test_the_day_s_digest_unread_is_said_never_a_failure(monkeypatch, capsys):
+    import actions_minutes
+    import daily_digest
+    monkeypatch.setattr(actions_minutes, "collect", lambda **_k: ({}, True))
+    monkeypatch.setattr(sr, "ratified_open", lambda: "REMINDER")
 
-
-def test_a_worktree_older_than_main_hears_main_s_rule_not_its_own(repos):
-    """A worktree branched before the rule changed: the section printed is main's, read from origin/main."""
-    main, old = repos
-    (main / "docs" / "LIVRAISON.md").write_text("rules v3\n\n## Décider et avancer\n\nmain's text\n\n## Next\nx\n")
-    git(main, "commit", "-qam", "v3"); git(main, "push", "-q", "origin", "HEAD:main")
-    git(old, "fetch", "-q", "origin")
-    assert sr.section(old, "Décider et avancer") == "main's text"
+    def boom():
+        raise RuntimeError("gh timed out")
+    monkeypatch.setattr(daily_digest, "said", boom)
+    assert sr.main([str(ROOT)]) == 0 and "The day's digest not read (gh timed out)" in capsys.readouterr().out
 
 
 def test_a_pr_vincent_ratified_and_nobody_merged_is_said_at_each_session():
@@ -151,10 +147,12 @@ def test_the_filter_gh_runs_compiles_and_finds_a_ratified_pr():
 
 
 def test_the_ratified_reminder_comes_last_so_a_slow_github_never_costs_the_rules(monkeypatch, capsys):
-    """Codex review of f4c3ead2: the hook has 30 s in all; the PR read comes after the rules and the list, bounded."""
+    """Codex review of f4c3ead2: the hook has 30 s in all; the PR read comes after the rules, bounded."""
     import actions_minutes
+    import daily_digest
     monkeypatch.setattr(actions_minutes, "collect", lambda **_k: ({}, True))
+    monkeypatch.setattr(daily_digest, "said", lambda: "DIGEST")
     monkeypatch.setattr(sr, "ratified_open", lambda: "REMINDER")
     sr.main([str(ROOT)])
     out = capsys.readouterr().out
-    assert out.rstrip().endswith("REMINDER") and out.index("Décider et avancer") < out.index("REMINDER")
+    assert out.rstrip().endswith("REMINDER") and out.index("Rules in force") < out.index("DIGEST") < out.index("REMINDER")

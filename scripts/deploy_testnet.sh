@@ -109,7 +109,7 @@ echo "/ $root"
 echo "serving $(ssh_vps "git -C $REMOTE_DIR rev-parse --short HEAD")"
 
 #: THE SERVED PRODUCT WALKED BY A BROWSER, EVERY DEPLOYMENT (Vincent, 2026-11-21: « fais ce qu'il faut pour déclencher les
-#: règles automatiquement à travers les sessions et les chantiers »; docs/LIVRAISON.md, « Les contrôles de parcours,
+#: règles automatiquement à travers les sessions et les chantiers »; skill `qualite`, §5, « Les contrôles de parcours,
 #: systématiques », « Après un déploiement »): every page a visitor reaches, at 400 and 1280 px, read only
 #: (`scripts/journey_check.py`), compared with the last deployment's walk. Its own tunnel, on its own port; the walk kept
 #: under ~/.cache/openinterests/journeys/<sha>, `last` the previous one. Never skipped in silence: not walked, or anything

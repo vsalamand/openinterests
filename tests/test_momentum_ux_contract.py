@@ -316,8 +316,8 @@ def test_no_visible_text_changes_without_vincent_s_validation():
     """Vincent, 2026-10-03: « un changement doit être validé, toujours ». Each
     reference text is pinned by its sha256 in VALIDATED.json; a visible
     change — wanted or not — fails here until he validates it and the file is
-    updated with it. docs/LIVRAISON.md keeps that file out of any autonomous
-    merge."""
+    updated with it. the merge script holds that file for him
+    (`scripts/pr_says.py --reserved`)."""
     import hashlib
     manifest = json.loads((GOLDEN / "VALIDATED.json").read_text())
     got = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest()

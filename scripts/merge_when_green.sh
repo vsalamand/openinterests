@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
-# MERGE A PR ONCE ITS CI IS GREEN ON ITS FINAL HEAD — the one path every autonomous merge takes (docs/LIVRAISON.md,
-# « Merger »). The repository requires a branch up to date with main: when several PRs move in parallel, each merge
+# MERGE A PR ONCE ITS CI IS GREEN ON ITS FINAL HEAD — the one path every merge takes (skill `livraison`, §5; a
+# `gh pr merge` by hand is a deny rule of .claude/settings.json). The repository requires a branch up to date with main: when several PRs move in parallel, each merge
 # leaves the others behind. Waiting for the CI and then merging a branch that fell behind failed four times on
 # 2026-11-16/17 (#1364, #1369, #1377, #1378). So, in a loop: update the branch if it is behind, wait for the `tests`
 # workflow on THAT head, re-run the browser journeys once if only they failed (their known flakiness), merge; if main
 # moved in between, start again. Never --admin, never a bypass: a red `tests` stops here and says so.
 #
 #   scripts/merge_when_green.sh <pr-number> [max-rounds, default 5] [--alone "<reason>"] [--repairs-night "<reason>"]
+#                               [--ratified "<Vincent's words>"]
 set -uo pipefail
 ALONE=""
 REPAIRS=""
+RATIFIED=""
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --repairs-night) REPAIRS="${2:-}"; [ -n "$REPAIRS" ] || { echo "--repairs-night needs its reason"; exit 2; }; shift 2 ;;
     --repairs-night=*) REPAIRS="${1#--repairs-night=}"; [ -n "$REPAIRS" ] || { echo "--repairs-night needs its reason"; exit 2; }; shift ;;
+    --ratified) RATIFIED="${2:-}"; [ -n "$RATIFIED" ] || { echo "--ratified needs Vincent's words"; exit 2; }; shift 2 ;;
+    --ratified=*) RATIFIED="${1#--ratified=}"; [ -n "$RATIFIED" ] || { echo "--ratified needs Vincent's words"; exit 2; }; shift ;;
     --alone) ALONE="${2:-}"; [ -n "$ALONE" ] || { echo "--alone needs its reason: --alone \"<reason>\""; exit 2; }; shift 2 ;;
     --alone=*) ALONE="${1#--alone=}"; [ -n "$ALONE" ] || { echo "--alone needs its reason"; exit 2; }; shift ;;
     *) args+=("$1"); shift ;;
@@ -30,7 +34,7 @@ base=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
 # ONE LOT, ONE MERGE (rule #1482; Vincent, 2026-11-25: « Nous avons à plusieurs reprises ancré les bons process pour
 # rester agiles. Et régulièrement on perd tous ce que nous avions amélioré »): successive merges of PRs ready together
 # made each one behind main and re-paid its CI. A PR is not merged alone while ANOTHER is ready — open, not a draft, on
-# the same base, without `stop` or `checkpoint` (which keep it from merging now; docs/LIVRAISON.md, « Merger »), and
+# the same base, without `stop` or `checkpoint` (which keep it from merging now), and
 # either its newest `tests` check on its head concluded SUCCESS (the check the ruleset requires: it could merge now,
 # and would re-run its CI behind this merge), or it changes a file this PR changes (they are one lot: they conflict or
 # are judged together). A PR still running or red on other files is not ready: waiting on it would hold an urgent fix
@@ -87,7 +91,7 @@ fresh_or_refused() {
   echo "  gh workflow run browser-nightly.yml --ref main"
   exit 1
 }
-# A PR HELD IS NEVER MERGED, WHATEVER ITS CI (CI budget, CADRAGE-r3 §2.5; docs/LIVRAISON.md, « Merger »): a draft, or one
+# A PR HELD IS NEVER MERGED, WHATEVER ITS CI (CI budget, CADRAGE-r3 §2.5; skill `livraison`, §5): a draft, or one
 # carrying `stop` (waiting for Vincent) or `checkpoint` — read here, at the start and again just before the merge, never
 # left to a red check. `stop` set during or after a green CI: refused, no suite replayed; `stop` removed: the green CI
 # of that head still counts. A state that cannot be read refuses (an absence is proven, never inferred from a failure).
@@ -100,10 +104,40 @@ print(" ".join((["draft"] if s["isDraft"] else []) + sorted({l["name"] for l in 
     echo "PR #$PR: its state (draft, stop, checkpoint) could not be read — not merged"; exit 1
   fi
   [ -z "$held" ] && return 0
-  echo "PR #$PR: ${held// /, } — not merged (docs/LIVRAISON.md, « Merger »: a draft, \`stop\` or \`checkpoint\` is held)"
+  echo "PR #$PR: ${held// /, } — not merged (a draft, \`stop\` or \`checkpoint\` is held)"
   exit 1
 }
+# WHAT DOES NOT UNDO ITSELF WAITS FOR VINCENT, AND NOTHING ELSE DOES (his « Ok » of 2026-11-27 on reviews/73 §4: « son
+# accord seulement pour ce qui ne se défait pas »): a PR changing a path of his column — the capital contract, the
+# references he validated, a secret (`scripts/pr_says.py --reserved`) — is held, at the start before any CI is asked
+# and again on the files of the head about to merge. His words release it: `--ratified "<his words>"`, said in the
+# report. Code, tests, workflows, CLAUDE.md, skills, documents and `deploy/` merge on their proof. Files that cannot be
+# read refuse (an absence is proven, never inferred from a failure).
+reserved_or_refused() {
+  local list="$1" held
+  [ -s "$list" ] || { echo "PR #$PR: its files could not be read — not merged"; exit 1; }
+  held=$(python3 "$(dirname "$0")/pr_says.py" --reserved "$list") && return 0
+  [ -n "$held" ] || { echo "PR #$PR: its files could not be judged — not merged"; exit 1; }
+  if [ -n "$RATIFIED" ]; then
+    echo "PR #$PR: ratified by Vincent — his words: $RATIFIED — for: $(echo "$held" | paste -sd ' ' -)"; return 0
+  fi
+  echo "PR #$PR: changes what is Vincent's to decide — not merged:"
+  echo "$held" | sed 's/^/  /'
+  echo "present it once (skill \`livraison\`, §4); on his words: --ratified \"<his words>\""
+  exit 1
+}
+reserved_at_start() {
+  local list
+  list=$(mktemp "${TMPDIR:-/tmp}/oi-pr-files.XXXXXX")
+  if ! gh pr view "$PR" --json files 2>/dev/null \
+       | python3 -c 'import json, sys; print("\n".join(f["path"] for f in json.load(sys.stdin)["files"]))' > "$list" 2>/dev/null; then
+    : > "$list"
+  fi
+  ( reserved_or_refused "$list" ) || { rm -f "$list"; exit 1; }
+  rm -f "$list"
+}
 held_or_refused
+reserved_at_start
 [ -n "$ALONE" ] && echo "PR #$PR: merged ALONE on purpose — reason: $ALONE"
 alone_or_refused
 [ -n "$REPAIRS" ] && echo "PR #$PR: merged while main's proof is not fresh — it repairs the night — reason: $REPAIRS"
@@ -138,6 +172,7 @@ said() {
   echo "PR #$PR: lead ${mins:-?} min from opened to merged, ${runs:-?} tests run(s), +$added/-$removed"
   [ -n "$ALONE" ] && echo "PR #$PR: merged alone — reason: $ALONE"
   [ -n "$REPAIRS" ] && echo "PR #$PR: merged as it repairs the night — reason: $REPAIRS"
+  [ -n "$RATIFIED" ] && echo "PR #$PR: merged on Vincent's words: $RATIFIED"
   #: ITS ACTIONS MINUTES (Vincent, 2026-11-21: « Le coût de GitHub Actions doit être maîtrisé »): what its runs billed
   billed=$(python3 "$(dirname "$0")/actions_minutes.py" pr "$PR" 2>/dev/null)
   [ -n "$billed" ] && echo "PR #$PR: ${billed} billed Actions minute(s)"
@@ -226,6 +261,7 @@ for round in $(seq 1 "$ROUNDS"); do
     rm -f "$body" "$files"; echo "PR #$PR: its description or its files could not be read — not merged"; exit 1
   fi
   if [ "$(head_of)" != "$head" ]; then rm -f "$body" "$files"; continue; fi       # the head moved: judged again
+  ( reserved_or_refused "$files" ) || { rm -f "$body" "$files"; exit 1; }
   if ! says=$(python3 "$(dirname "$0")/pr_says.py" "$body" "$files"); then
     rm -f "$body" "$files"; echo "PR #$PR: its description does not say what was checked — not merged"; echo "$says"
     exit 1

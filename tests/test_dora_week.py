@@ -1,4 +1,4 @@
-"""DORA (docs/LIVRAISON.md): merge and service apart — the VPS repository's reflog dates each deployment and each roll
+"""DORA (skill `dora`): merge and service apart — the VPS repository's reflog dates each deployment and each roll
 back; a figure not read is « unknown », never zero."""
 from __future__ import annotations
 
