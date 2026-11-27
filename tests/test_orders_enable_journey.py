@@ -152,6 +152,11 @@ PLACE = f"(() => {{ const b = document.querySelector('{GO}'); return b && b.text
 #: THE TICKET ENABLED, NOTHING PREPARED YET: its button names the first level missing (manual-trade mandate §1.3)
 NO_STOP_YET = (f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Set a stop'"
                " && b.disabled; })")
+#: THE TICKET BACK BLANK AFTER ITS ORDER OR ITS POSITION ENDED (Vincent, 2026-11-27): its button names the stop missing,
+#: no price of the trade left in it
+BLANK = (f"(() => {{ const b = document.querySelector('{GO}'), P = document.querySelector('#oiprep');"
+         " return b && b.textContent === 'Set a stop' && !P.hasAttribute('aria-busy')"
+         " && !P.querySelector('[data-menu=stop].eb,[data-menu=target].eb,[data-menu=entry].eb'); })")
 
 
 @pytest.mark.parametrize("width", (1280, 400))
@@ -442,7 +447,8 @@ def test_place_order_then_close_position_signed_by_the_browser_alone(stack, brow
     assert "limit 1% from mid" in p.inner_text(".wz .wzc"), {"windows": wins, "block": block}
     p.click(".wz .cl")
     busy("Closing…", "07b-button-closing")
-    p.wait_for_function(PLACE, timeout=20000)
+    #: THE TICKET BACK BLANK ONCE THE POSITION IS CLOSED (Vincent, 2026-11-27): its preparation consumed by its entry
+    p.wait_for_function(BLANK, timeout=20000)
     assert "Closed" in p.evaluate("[...document.querySelectorAll('.oitoast:not(.no)')].map(t => t.innerText).join(' ')")                 # its end said, as a success
     if shots:
         p.wait_for_timeout(300)
@@ -503,7 +509,10 @@ def test_a_limit_rests_on_the_book_then_cancel_order_removes_it_and_its_stop(sta
     p.click('#oiprep [data-go="cancel-order"]')
     p.wait_for_function("(() => { const b = document.querySelector('#oiprep [aria-busy=true]'); return b && "
                         "b.textContent === 'Cancelling…'; })", timeout=15000)
-    p.wait_for_function(PLACE, timeout=30000)
+    #: THE TICKET BACK BLANK (Vincent, 2026-11-27: « le bloc de trade ne se réinitialise pas après l'annulation d'un
+    #: ordre : il garde les chiffres précédents »): the preparation its entry took is consumed, as the trader's Review
+    #: order consumes it — never the cancelled order's figures offered again
+    p.wait_for_function(BLANK, timeout=30000)
     assert "Cancelled" in p.evaluate("[...document.querySelectorAll('.oitoast:not(.no)')].map(t => t.innerText).join(' ')")
     assert stack.hl.resting == {} and stack.hl.position == 0
     assert [c["method"] for c in p.evaluate("window.__fwCalls || []")].count("eth_signTypedData_v4") == 1

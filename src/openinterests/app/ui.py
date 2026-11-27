@@ -1519,8 +1519,15 @@ def seed_now(page: str, now_ms: int) -> str:
     return re.sub(r'(<script>window\.oiNow=\{[^<]*?"now":)-?\d+', lambda m: m.group(1) + str(int(now_ms)), page, count=1)
 
 
+def logo_url(coin: str) -> str:
+    """A MARKET'S IMAGE BY HYPERLIQUID'S OWN NAME FOR IT (Vincent, 2026-11-27: « beaucoup d'images d'assets manquent »):
+    a thousand-unit market's after its token — `kPEPE` drawn from `PEPE.svg` —, the `km:` dex's markets aside, as its
+    app names them; `columns.SCRIPT`'s `logoUrl`, the browser's same rule."""
+    return LOGO.format(coin[1:] if coin.startswith("k") and not coin.startswith("km:") else coin)
+
+
 def logo(coin: str) -> str:
-    return (f'<img class="logo" src="{h(LOGO.format(coin))}" alt="" loading="lazy" '
+    return (f'<img class="logo" src="{h(logo_url(coin))}" alt="" loading="lazy" '
             f'onerror="this.style.visibility=\'hidden\'">')
 
 
@@ -1892,7 +1899,7 @@ def search_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None)
                      "d": "—" if ch is None else signed_pct(ch), "t": "" if ch is None else tone_of(ch),
                      "v": "—" if f.get("volume") is None else money_short(f["volume"]),
                      "o": "—" if f.get("oi") is None else money_short(f["oi"]), "h": asset_href(coin),
-                     "l": LOGO.format(coin)})
+                     "l": logo_url(coin)})
     return {"t_ms": (capture or {}).get("t_ms"), "rows": rows}
 
 

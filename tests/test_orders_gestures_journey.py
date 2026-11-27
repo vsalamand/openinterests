@@ -18,7 +18,7 @@ import pytest
 
 from tests.inplace_harness import Held
 from tests.test_asset_page import browser  # noqa: F401
-from tests.test_orders_enable_journey import GO, PLACE, _head, _trading, stack  # noqa: F401
+from tests.test_orders_enable_journey import BLANK, GO, PLACE, _head, _trading, stack  # noqa: F401
 
 pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.real_account]
 
@@ -170,7 +170,7 @@ def test_cancel_order_says_cancelled_once_the_ticket_is_back(stack, browser):
     p.wait_for_timeout(1500)
     release(h)
     _toasted(p, "Cancelled")
-    p.wait_for_function(PLACE + "()")
+    p.wait_for_function(BLANK)
     seen = after_wait(states(p))
     toast = next(i for i, s in enumerate(seen) if s.get("toast"))
     assert all(s.get("busy") for s in seen[:toast] if s.get("head") == "Long · Limit"), seen
@@ -203,8 +203,8 @@ def test_the_end_is_said_only_once_a_view_read_after_it_is_drawn_never_on_a_fail
     _toasted(p, "Cancelled")
     #: SAID BY THE RELAY'S ANSWER WITHIN ITS BOUND (Testnet session of 2026-11-23: `oiSigned`'s END_WAIT_MS), NEVER OVER
     #: THE ORDER STILL DRAWN: the ticket drawn by then, or the block in the page's loading blur until it is
-    assert p.evaluate(PLACE + "()") or p.evaluate("!!document.querySelector('#oiprep').closest('.oi-view')")
-    p.wait_for_function(PLACE + "()", timeout=10000)
+    assert p.evaluate(BLANK) or p.evaluate("!!document.querySelector('#oiprep').closest('.oi-view')")
+    p.wait_for_function(BLANK, timeout=10000)
 
 
 def test_a_press_whose_wallet_module_does_not_load_is_given_back_and_the_next_one_places(stack, browser):
@@ -253,7 +253,7 @@ def test_close_position_keeps_closing_on_its_button_whatever_read_lands_meanwhil
     p.wait_for_timeout(800)
     assert p.evaluate(closing) == "Closing…"
     _toasted(p, "Closed")
-    p.wait_for_function(PLACE + "()")
+    p.wait_for_function(BLANK)
     seen = after_wait(states(p))
     toast = next(i for i, s in enumerate(seen) if s.get("toast"))
     assert all(s.get("busy") for s in seen[:toast] if s.get("head") == "Long"), seen
@@ -300,7 +300,7 @@ def test_the_title_s_word_follows_the_block_in_place_pending_long_and_none(stack
     _head(p, "Long · Limit")
     _pill(p, "")                                              # no word for an order resting (2026-11-21)
     p.click('#oiprep [data-go="cancel-order"]')
-    p.wait_for_function(PLACE + "()", timeout=30000)
+    p.wait_for_function(BLANK, timeout=30000)
     _pill(p, "")
     from openinterests.orders import manual
     from openinterests.account import files as af
@@ -370,7 +370,7 @@ def test_a_toast_never_covers_the_ticket_s_buttons(stack, browser, width, height
     p.evaluate("document.querySelector('#oiprep [data-go=cancel-order]').scrollIntoView({block: 'end'})")
     p.click('#oiprep [data-go="cancel-order"]')
     _toasted(p, "Cancelled")
-    p.wait_for_function(PLACE + "()")
+    p.wait_for_function(BLANK)
     if __import__("os").environ.get("OI_SHOTS"):
         p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/toast-cancelled-{width}.png")
     assert p.evaluate(COVERED) == []
