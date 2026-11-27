@@ -127,6 +127,50 @@ def _heartbeat_sandbox() -> list:
             "InaccessiblePaths=" + " ".join(f"-{p}" for p in (*TESTNET_PATHS, DATA))]
 
 
+#: THE SSH KEYS MAINNET ACCEPTS, COMPARED TO THEIR PIN (the 2026-11-26 incident: root's authorized_keys changed underneath
+#: us and nothing said it). A unit of Mainnet's own, not the heartbeat: the heartbeat's transient user can read neither
+#: /root nor oi-rescue's 0600 file, and opening its sandbox would undo its review. Root, reading only — every path
+#: read-only, homes included —, one capability (CAP_DAC_READ_SEARCH: oi-rescue's file is not root's), no network,
+#: Testnet's paths and Mainnet's data out of reach. Failed, it alerts through Mainnet's own alert, and the heartbeat —
+#: which pings `<url>/fail` for any failed `openinterests-*` unit — says it outside, two minutes later at most
+SSH_KEYS, SSH_KEYS_PIN = "openinterests-mainnet-ssh-keys", f"{ETC}/ssh-keys.pin"
+SSH_KEYS_SERVICE = f"""[Unit]
+# THE SSH KEYS MAINNET ACCEPTS, COMPARED TO THEIR PIN (deploy/mainnet/units.py; written by deploy/mainnet-env.sh)
+Description=OpenInterests Mainnet - the SSH keys it accepts, compared to their pin
+OnFailure=openinterests-mainnet-alert@%n.service
+
+[Service]
+Type=oneshot
+Slice={SLICE}
+ExecStart={CODE}/.venv/bin/python {CODE}/scripts/machine/ssh_keys.py check {SSH_KEYS_PIN}
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths={" ".join(f"-{p}" for p in (*TESTNET_PATHS, DATA))}
+Environment=PYTHONDONTWRITEBYTECODE=1
+TimeoutStartSec=30
+MemoryMax=60M
+Nice=10
+"""
+SSH_KEYS_TIMER = """[Unit]
+# Every 5 minutes at two past the grid (:02, :07, …): before the heartbeat of the same five minutes (:04, :09, …)
+Description=OpenInterests Mainnet - the SSH keys it accepts, every 5 minutes
+
+[Timer]
+OnCalendar=*-*-* *:02/5:00 UTC
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
+"""
+
+
 def _sandbox(unit: str) -> list:
     if unit == ALERT:
         return _alert_sandbox()
@@ -198,6 +242,8 @@ def units(deploy: Path) -> dict:
     for f, rendered in classify(deploy).items():
         if rendered:
             out[name(f)] = render(f, (deploy / f).read_text())
+    #: MAINNET'S OWN, WITH NO TESTNET TWIN: the SSH keys it accepts
+    out[f"{SSH_KEYS}.service"], out[f"{SSH_KEYS}.timer"] = SSH_KEYS_SERVICE, SSH_KEYS_TIMER
     return out
 
 
