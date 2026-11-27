@@ -61,7 +61,7 @@ MACHINE = Path(__file__).resolve().parents[1] / \
 #: `execution.py`, `hl_transport.py` et `safety.py` NE LE SONT PLUS (révision
 #: vivante du 2026-10-02, `docs/history/MACHINE-V2.md`) : « L1 + L2 inchangés
 #: (bytes) » était le critère du lot de la sonde testnet (§2quater.6, L3),
-#: clos le 2026-09-21 ; depuis, `docs/LIVRAISON.md` ne gèle par empreinte que
+#: clos le 2026-09-21 ; depuis, la page de livraison ne gèle par empreinte que
 #: le contrat de capital et les protocoles, « et rien d'autre ». Une
 #: modification de ces fichiers se prouve selon son niveau de risque : tests
 #: nommés et mutations ciblées tuées pour un usage testnet ; campagne complète
@@ -702,7 +702,7 @@ def test_the_frozen_files_are_untouched_byte_for_byte(name):
 
 @pytest.mark.parametrize("name", EXECUTION_LAYER)
 def test_the_execution_layer_stays_under_the_mutation_campaign(name):
-    """La preuve qui remplace l'empreinte (`docs/LIVRAISON.md`) : chaque
+    """La preuve qui remplace l'empreinte (skill `qualite`, §3) : chaque
     fichier du noyau d'exécution est porté par la campagne de mutations et
     muté par elle — une modification de ses protections est donc mesurée au
     gate de capital, sur le SHA candidat, au lieu d'être interdite."""

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """THE CODEX REVIEW, LAUNCHED BY CLAUDE (Vincent, 2026-11-13: « il faut que tu puisses effectivement lancer la revue et
-récupérer son résultat sans mon intervention »; rule: docs/LIVRAISON.md, « La chaîne de qualité »).
+récupérer son résultat sans mon intervention »; rule: skill `qualite`, §2–§3).
 
 The plugin's slash commands (/codex:review, /codex:adversarial-review) are `disable-model-invocation`: only a human can
 type them. They run the plugin's own runtime, `scripts/codex-companion.mjs`; this script runs that same runtime,

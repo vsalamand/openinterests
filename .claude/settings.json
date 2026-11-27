@@ -17,11 +17,40 @@
       "Bash(python3 analysis/*)",
       "Bash(python3 -m pytest*)"
     ],
+    "ask": [
+      "Bash(ssh *104.223.114.59*)",
+      "Bash(scp *104.223.114.59*)",
+      "Bash(rsync *104.223.114.59*)",
+      "Bash(ssh *vps-mainnet*)",
+      "Bash(scp *vps-mainnet*)",
+      "Bash(rsync *vps-mainnet*)",
+      "Bash(*mainnet-gestes*)",
+      "Bash(*oi-dev.sh up*)",
+      "Bash(*oi-dev.sh prolonger*)",
+      "Bash(scw * create *)",
+      "Bash(gh api *budgets*)",
+      "Bash(*merge_when_green.sh* --ratified*)"
+    ],
     "deny": [
       "Bash(git push origin main*)",
       "Bash(git push --force origin main*)",
       "Read(.env)",
-      "Read(**/.env)"
+      "Read(**/.env)",
+      "Bash(gh pr merge *)",
+      "Bash(* --admin *)",
+      "Bash(* --admin)",
+      "Bash(gh repo delete *)",
+      "Edit(/docs/CONTRAT-CAPITAL.md)",
+      "Edit(/tests/fixtures/ideas/web/**)",
+      "Edit(/tests/fixtures/manual/web/**)",
+      "Edit(/tests/fixtures/momentum/journeys/**)",
+      "Edit(/tests/fixtures/momentum/ux/**)",
+      "Edit(/tests/fixtures/momentum/ux-prepared/**)",
+      "Edit(/tests/fixtures/momentum/web/**)",
+      "Edit(/tests/fixtures/strategies/telegram/**)",
+      "Edit(/tests/fixtures/strategies/web/**)",
+      "Edit(/tests/fixtures/strategies_ideas/web/**)",
+      "Edit(/tests/fixtures/ux/**)"
     ]
   },
   "hooks": {

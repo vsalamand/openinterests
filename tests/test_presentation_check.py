@@ -1,7 +1,6 @@
 """THE LIST BEFORE PRESENTING TO VINCENT, APPLIED BY THE TOOL (Vincent, 2026-11-15: « je veux surtout que cette règle soit
 complètement intégrée et durable […] ça vaut pour toutes les règles d'améliorations de la livraison et de la qualité »):
-- the list lives once, in docs/LIVRAISON.md, between its markers;
-- the session's first context — after a conversation's summary too — carries its text, not a pointer;
+- the list lives once, in the skill `qualite`, between its markers (the delivery page retired on 2026-11-27);
 - a page asking Vincent a decision is refused at publication without its box, each line filled; other pages pass."""
 from __future__ import annotations
 
@@ -31,9 +30,12 @@ def _hook(tmp_path, html, **extra):
                           input=json.dumps(ev), capture_output=True, text=True)
 
 
-def test_the_list_lives_once_in_livraison_with_its_nine_keys():
+def test_the_list_lives_once_in_the_quality_skill_with_its_nine_keys():
     got = pc.checklist(ROOT)
     assert [k for k, _ in got] == KEYS and all(len(t) > 40 for _, t in got)
+    homes = [p for p in [ROOT / "CLAUDE.md", *(ROOT / ".claude").rglob("*.md")]
+             if "<!-- checklist -->" in p.read_text(encoding="utf-8")]
+    assert homes == [ROOT / ".claude" / "skills" / "qualite" / "SKILL.md"]
 
 
 def test_a_decision_page_without_its_box_is_refused_and_given_the_list(tmp_path):
@@ -65,12 +67,6 @@ def test_a_hook_that_cannot_read_its_input_never_blocks():
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "presentation_check.py"), "hook"], input="not json",
                        capture_output=True, text=True)
     assert r.returncode == 0
-
-
-def test_the_session_s_first_context_carries_the_list_itself():
-    out = subprocess.run([sys.executable, str(ROOT / "scripts" / "session_rules.py"), str(ROOT)], capture_output=True,
-                         text=True, timeout=60).stdout
-    assert "Avant de présenter à Vincent" in out and all(f"`{k}`" in out for k in KEYS)
 
 
 def test_the_hooks_are_declared_for_the_session_and_before_each_page():

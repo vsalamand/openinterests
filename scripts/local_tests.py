@@ -11,7 +11,7 @@ otherwise they are left to CI. `--repin` rewrites the pinned references with EVE
 `OI_UX_GOLDENS=write`), never only those a change concerns, and lists the pinned pages it rewrote: one re-pin shows
 every page that changes — the step before `scripts/name_validation.py`. `--references` runs them all the same way, lists
 the pinned pages that differ, then puts every fixture back as it was: THE COMMAND BEFORE ANY VALIDATION QUESTION
-(docs/LIVRAISON.md, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). One process,
+(skill `qualite`, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). One process,
 `nice -n 19`; the whole suite and every journey run in CI. Exit: pytest's, 0 when nothing is concerned; with
 `--references`, 1 when a pinned page differs."""
 from __future__ import annotations

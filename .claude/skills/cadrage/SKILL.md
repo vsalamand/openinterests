@@ -1,12 +1,12 @@
 ---
 name: cadrage
-description: "Phase de cadrage d'OpenInterests — à charger AVANT de proposer un plan, un mandat, un chantier, une règle, une architecture, une remise à plat, ou de demander une décision à Vincent. Déclencheurs : « cadrage », « cadrer », « plan », « propose », « que faut-il faire », « stabiliser », « mandat », « regarde ce qu'il y a à faire », « architecture », « remettre à plat ». Étapes : besoin, existant lu, recherche sourcée, approche retenue, revue Codex du cadrage, une seule présentation."
+description: "Avant de proposer un plan, un mandat, un chantier, une règle, une architecture ou une remise à plat d'OpenInterests, ou de demander une décision à Vincent : besoin dans ses mots, existant lu, recherche sourcée, approche retenue, revue Codex du cadrage, une seule présentation. Déclencheurs : « cadrage », « cadrer », « plan », « propose », « que faut-il faire », « stabiliser », « mandat », « regarde ce qu'il y a à faire », « architecture », « remettre à plat »."
 ---
 
 # Cadrage
 
-Autorité : `docs/LIVRAISON.md` (« Décider et avancer », « Avant de présenter à Vincent — la liste »). Ce skill en est
-le déroulé. Chaque étape finit par une ligne de trace ; une étape sautée se dit, avec sa raison.
+Les règles : CLAUDE.md (« Décider et avancer », « Ce qui revient à Vincent ») ; la liste avant de présenter :
+skill `qualite`, §7. Chaque étape finit par une ligne de trace ; une étape sautée se dit, avec sa raison.
 
 ## 1. Situer
 
@@ -56,7 +56,7 @@ sans PR) avec `CADRAGE.md` : besoin, existant, sources, approche retenue, lots d
 ## 7. Présenter une fois
 
 Une seule présentation : en tête, l'approche retenue et ce que Vincent doit décider (rien d'autre). Les neuf points de
-la liste ; une page publiée quand il y a une décision ou des écrans (encadré `oi-checklist`). Puis avancer sur tout ce
+la liste (skill `qualite`, §7) ; une page publiée quand il y a une décision ou des écrans (encadré `oi-checklist`). Puis avancer sur tout ce
 qui ne lui est pas réservé, sans attendre.
 
 ## Trace

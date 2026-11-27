@@ -81,3 +81,49 @@ def test_a_public_page_needs_its_marketing_review():
     assert P.missing(body, ["web/landing/index.html"]) == []
     assert P.missing(FULL, ["web/landing/index.html"]) == ["Marketing review"]
     assert "Marketing review" not in P.needed(["src/openinterests/app/ui.py"])
+
+
+def test_what_does_not_undo_itself_is_held_for_vincent_and_nothing_else():
+    """Vincent's « Ok » of 2026-11-27 (reviews/73 §4): his column only — the capital contract, the references he
+    validated (every folder a VALIDATED.json pins, a new one included, the UX registry and its guard), a path naming a
+    secret. Code, tests, workflows, CLAUDE.md, skills, documents and `deploy/` merge on their proof."""
+    his = ["docs/CONTRAT-CAPITAL.md", "tests/fixtures/manual/web/asset.html", "tests/fixtures/momentum/ux/VALIDATED.json",
+           "tests/fixtures/new_surface/web/VALIDATED.json", "tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py",
+           ".env", "deploy/mainnet.env", "deploy/client_secret.json", "keys/agent.pem", "deploy/tls.key",
+           ".claude/settings.json", "scripts/pr_says.py", "scripts/merge_when_green.sh", "tests/test_harness_rules.py",
+           "scripts/session_rules.py", "scripts/presentation_check.py", "scripts/local_tests_guard.py",
+           "scripts/phase_hint.py", "scripts/full_suite_green.py", "scripts/ci_ask.sh", "scripts/actions_minutes.py", "scripts/daily_digest.py"]
+    left = ["src/openinterests/orders/relay.py", "tests/test_relay.py", ".github/workflows/tests.yml", "CLAUDE.md",
+            ".claude/skills/livraison/SKILL.md", "docs/PILOTAGE.md", "deploy/mainnet-env.sh", "scripts/dora_week.py",
+            "deploy/.envsync", "tests/fixtures/momentum/btc_plan.json", ".claude/skills/checkpoint/SKILL.md"]
+    assert P.reserved(his + left) == his
+
+
+def test_the_reserved_exit_says_the_paths(tmp_path, capsys):
+    f = tmp_path / "files"
+    f.write_text("src/x.py\ndocs/CONTRAT-CAPITAL.md\n")
+    assert P.main(["--reserved", str(f)]) == 1 and capsys.readouterr().out.split() == ["docs/CONTRAT-CAPITAL.md"]
+    f.write_text("src/x.py\nCLAUDE.md\n")
+    assert P.main(["--reserved", str(f)]) == 0
+
+
+def test_the_guardrails_cover_every_script_the_harness_runs():
+    """Security review of this lot: a PR relaxing a hook would merge on the hook it relaxed. Each script a hook of
+    `.claude/settings.json` runs is in the gate, held for Vincent."""
+    import json
+    import re
+    from pathlib import Path
+    settings = json.loads((Path(__file__).resolve().parents[1] / ".claude" / "settings.json").read_text())
+    run = {m for e in settings["hooks"].values() for g in e for h in g["hooks"]
+           for m in re.findall(r"(scripts/[\w/]+\.py)", h["command"])}
+    assert run and run <= P.GATE, run - P.GATE
+
+
+def test_the_root_of_the_validated_folders_can_be_named(tmp_path, capsys):
+    """Main's copy runs from a temporary file: the folders it reads are the repository's, named by `--root`."""
+    (tmp_path / "tests" / "fixtures" / "shots").mkdir(parents=True)
+    (tmp_path / "tests" / "fixtures" / "shots" / "VALIDATED.json").write_text("{}")
+    f = tmp_path / "files"
+    f.write_text("tests/fixtures/shots/a.html\n")
+    assert P.main(["--reserved", str(f), "--root", str(tmp_path)]) == 1
+    assert capsys.readouterr().out.split() == ["tests/fixtures/shots/a.html"]

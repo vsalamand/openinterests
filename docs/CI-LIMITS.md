@@ -5,7 +5,7 @@ réforme du modèle opérationnel. Le workflow `tests.yml` tourne sur chaque
 PR — **tout sur doublures**. Un vert CI qui se ferait passer pour une
 preuve de production est le défaut « green-by-absence », déjà payé. Ce
 fichier fixe la frontière pour qu'elle ne glisse pas. Les règles de
-livraison sont dans `docs/LIVRAISON.md` ; ce fichier dit ce que la CI fait
+livraison sont dans `CLAUDE.md` et le skill `livraison` ; ce fichier dit ce que la CI fait
 et ne fait pas. Son histoire (marqueur `deploy/.qa`, contrôle de cadrage,
 carte des dépendances historiques, décision de rendu) se lit par
 `git log -p docs/CI-LIMITS.md`.
@@ -82,5 +82,5 @@ résiduel accepté : dépôt privé, écrivains de confiance.
 ## Les workflows legacy
 
 Les workflows du produit éditorial mort vivent au tag `legacy-v4-2026-09-21`
-(`docs/LIVRAISON.md`, « Le legacy »). Restent : `tests`, `qa`, `runner`,
+(`git show 2efad1c5:docs/LIVRAISON.md`, « Le legacy », historique). Restent : `tests`, `qa`, `runner`,
 `backup`, `envsync`.

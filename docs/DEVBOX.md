@@ -8,7 +8,7 @@
 > premier capital réel, avant une hausse matérielle de capital, après une
 > modification des protections de capital et avant leur usage réel — sur le
 > SHA candidat, et son rapport `docs/machine/MUTATION-EXECUTION.json` nomme
-> ce SHA. Règles : `docs/LIVRAISON.md`.
+> ce SHA. Règles : `CLAUDE.md` et le skill `qualite`, §3.
 
 *Décision Vincent 2026-09-16 : les tests lourds et les campagnes de mutations
 ne tournent plus sur le Mac. Scaleway est retenu. Aucune machine permanente :
@@ -54,7 +54,7 @@ $S cost            # durée réelle et coût de la session
 ```
 
 `provision autre-branche` installe une branche **déjà poussée** : une machine
-repart toujours de GitHub (`docs/LIVRAISON.md`, « Où vit le travail »).
+repart toujours de GitHub (`CLAUDE.md`, « Livrer »).
 
 ## Une session, plusieurs campagnes
 

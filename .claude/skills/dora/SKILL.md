@@ -1,6 +1,6 @@
 ---
 name: dora
-description: Calculer les cinq lignes DORA de la semaine (docs/LIVRAISON.md, « DORA ») avec les sources existantes — PR mergées, leurs commits, leurs runs tests.yml, le reflog du dépôt du VPS pour ses mises à jour — et les écrire dans docs/PILOTAGE.md. Sans rappel : à la clôture de chaque chantier livré et au moins une fois par semaine, ou quand Vincent demande la performance de livraison.
+description: Calculer les cinq lignes DORA de la semaine (skill `livraison`, §7) avec les sources existantes — PR mergées, leurs commits, leurs runs tests.yml, le reflog du dépôt du VPS pour ses mises à jour — et les écrire dans docs/PILOTAGE.md. Sans rappel : à la clôture de chaque chantier livré et au moins une fois par semaine, ou quand Vincent demande la performance de livraison.
 ---
 
 # DORA de la semaine
@@ -15,10 +15,12 @@ mise à jour du dépôt et chaque retour arrière datés — jamais une preuve d
 calculer s'écrit « unknown », jamais zéro. Chaque ligne porte la semaine d'avant entre crochets.
 
 Écrire les cinq lignes, datées, dans `docs/PILOTAGE.md`, section « DORA », en remplaçant celles de la semaine
-précédente (PILOTAGE se réécrit, ne s'empile pas). Comparer aux cibles de `docs/LIVRAISON.md` : délai médian sous une
-heure, 90e percentile sous quatre heures pour les changements sans capital.
+précédente (PILOTAGE se réécrit, ne s'empile pas). Comparer aux cibles : délai médian sous une heure, 90e percentile sous quatre heures pour les changements sans
+capital ; capital réel : livraison en moins d'une journée ouvrée après les autorisations, rétablissement en moins d'une
+heure. Les cinq lignes : Change Lead Time (KPI principal, du premier commit au merge, puis au déploiement), Deployment
+Frequency, Change Fail Rate, Failed Deployment Recovery Time, Deployment Rework Rate.
 
-Lire la comparaison (`docs/LIVRAISON.md`, « DORA », « Sans rappel ») : la chaîne de qualité réduit-elle les correctifs
+Lire la comparaison : la chaîne de qualité réduit-elle les correctifs
 après livraison et les reprises sans allonger le délai ? Une dégradation fait corriger le processus, jamais affaiblir une
 protection de capital.
 

@@ -17,8 +17,7 @@ OI_VPS=<user@host> scripts/deploy_testnet.sh <sha-de-main>
 ## Avant
 
 - Le SHA est mergé sur `main` (le script le vérifie et refuse sinon).
-- Une PR qui touche `deploy/` reste à ratifier avant merge (`docs/LIVRAISON.md`, « Merger ») ; ce skill ne déploie que
-  `main`.
+- Ce skill ne déploie que `main`.
 
 ## Ce que fait le script, et quand il s'arrête
 
@@ -30,7 +29,7 @@ OI_VPS=<user@host> scripts/deploy_testnet.sh <sha-de-main>
 ## Après
 
 Relire ensuite, en lecture seule, les parcours que la livraison change sur le produit servi : il doit être le résultat
-validé (`docs/LIVRAISON.md`, skill `qualite`, §5) ; aucun ordre, aucune opération réelle de
+validé (skill `qualite`, §5) ; aucun ordre, aucune opération réelle de
 plus. Rapporter à Vincent le SHA servi et les contrôles ; si un contrôle échoue, revenir au commit précédent par le même
 script (il refuse un retour en arrière : faire alors `git -C /root/openinterests reset --hard <précédent>` sur le VPS,
 couvert par « retour à la version précédente en cas d'échec », puis relancer les services) et le dire.

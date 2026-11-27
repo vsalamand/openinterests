@@ -23,6 +23,8 @@ SEEN = [
     ("Oui je valide.", "livraison"),
     ("déploie le commit sur testnet", "livraison"),
     ("les écrans du portfolio à 400 px", "qualite"),
+    ("ok go pour #1560 à 3f2a9c1d", "livraison"),
+    ("go sur 3f2a9c1d", "livraison"),
 ]
 
 
@@ -46,7 +48,21 @@ def test_the_hook_adds_the_phase_and_its_skill_as_context(monkeypatch, capsys):
     code, out = _run(monkeypatch, capsys, json.dumps({"prompt": "propose un plan de cadrage"}))
     got = json.loads(out)["hookSpecificOutput"]
     assert code == 0 and got["hookEventName"] == "UserPromptSubmit"
-    assert "`cadrage`" in got["additionalContext"] and "docs/LIVRAISON.md" in got["additionalContext"]
+    assert "`cadrage`" in got["additionalContext"] and "CLAUDE.md" in got["additionalContext"]
+
+
+@pytest.mark.parametrize("prompt", [
+    "<task-notification>\n<task-id>b0cnw0533</task-id>\n<status>completed</status>\n<summary>Agent \"review the PR\" "
+    "completed</summary>\n<result>The tests pass; the PR is ready to merge.</result>\n</task-notification>",
+    "<teammate-message teammate_id=\"builder\">PR #1553 opened, Codex review done</teammate-message>",
+    "<local-command-stdout>deploy done</local-command-stdout>"])
+def test_a_message_claude_code_delivers_for_an_agent_or_a_command_names_no_phase(prompt):
+    """Reviews/73, item 7: an agent's return is not Vincent opening a phase."""
+    assert ph.phases(prompt) == []
+
+
+def test_vincent_quoting_a_tag_in_his_own_words_still_names_his_phase():
+    assert "livraison" in ph.phases("pourquoi la <task-notification> n'a pas fusionné la PR ?")
 
 
 def test_an_unreadable_event_never_blocks_the_message(monkeypatch, capsys):

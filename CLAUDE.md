@@ -1,163 +1,120 @@
 # OpenInterests — mémoire projet
 
-**Une app pour aider les traders à suivre facilement un process de trading de
-bout en bout** : découvrir dans Markets, ouvrir la page d'un asset, préparer
-le trade et son risque, l'exécuter sur Hyperliquid après décision de
-l'utilisateur, le suivre, le retrouver dans le Journal. L'utilisateur décide
-toujours (cap : [`docs/PILOTAGE.md`](docs/PILOTAGE.md) §1). Un lecteur : Vincent.
-**Répondre en français ; code, commits et docs techniques en anglais.**
-Mainnet tourne sur sa machine, Testnet sur la sienne ; ce repo est tout le système.
+Une app pour aider les traders à suivre un process de trading de bout en bout : découvrir dans Markets, ouvrir la page
+d'un asset, préparer le trade et son risque, l'exécuter sur Hyperliquid après décision de l'utilisateur, le suivre, le
+retrouver dans le Journal. L'utilisateur décide toujours (cap : `docs/PILOTAGE.md` §1). Un lecteur : Vincent.
+Répondre en français ; code, commits et docs techniques en anglais. Mainnet et Testnet tournent chacun sur sa machine ;
+ce dépôt est tout le système.
 
-**Pilotage — lire d'abord [`docs/PILOTAGE.md`](docs/PILOTAGE.md)** (règle
-Vincent 2026-09-01) : le point unique « où/pourquoi/ensuite/qui », à
-rafraîchir à chaque changement de phase, et dont le format en 5 points ouvre
-chaque nouvelle conversation et chaque décision importante. Les passages
-Claude ↔ ChatGPT passent par le dépôt `openinterests-reviews`, bornés à une
-décision par échange.
+## Se situer
 
-**Le process — [`docs/LIVRAISON.md`](docs/LIVRAISON.md), une page** (remise à
-plat, Vincent 2026-11-26). Ses étapes vivent dans trois skills de phase,
-chargés au moment où la phase commence : **`cadrage`** (avant tout plan,
-mandat, règle ou décision demandée), **`livraison`** (branche, PR, fusion,
-ratification, déploiement, clôture), **`qualite`** (contrôles avant de
-présenter, dont la revue marketing d'une page publique). Un hook sur chaque
-message nomme la phase ; le hook de démarrage donne l'état du jour.
+- `docs/PILOTAGE.md` : l'état courant, les prochaines décisions, qui agit. Lu d'abord ; il se réécrit, ne s'empile pas ;
+  son format en cinq points ouvre chaque conversation et chaque décision importante.
+- `README.md` : l'app et le code en 30 secondes ; `docs/README.md` : la carte de `docs/`. Cadrages, maquettes et revues :
+  le dépôt `openinterests-reviews` (poussé sur `main`, sans PR), une décision par échange.
 
-**Pour se situer :** [`README.md`](README.md) (ce que fait l'app, le code en
-30 secondes) · état courant → [`docs/PILOTAGE.md`](docs/PILOTAGE.md), seul à
-le porter · carte de `docs/`, ce qui fait foi et ce qui est histoire →
-[`docs/README.md`](docs/README.md)
+## Ce qui fait foi
 
----
-
-## 1. Ce qui fait foi — ne pas se tromper de source
-
-| Chemin | Rôle | Règle |
-|---|---|---|
-| `docs/PILOTAGE.md` | 🟢 l'état courant et les prochaines décisions | Se réécrit, ne s'empile pas |
-| le mandat que PILOTAGE désigne, sous `docs/machine/` | 🟢 le chantier en cours | Ratifié par Vincent ; ses révisions datées en tête |
-| `docs/LIVRAISON.md` | 🟢 le process : risque et preuve, phases, merge, DORA | Une seule autorité ; les skills `cadrage`, `livraison`, `qualite` en sont le déroulé |
-| `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, protégé par empreinte | Révision R7 ; toute modification = révision hashée décidée par Vincent ; son empreinte est dans `docs/LIVRAISON.md` |
-| `docs/machine/MOMENTUM-TESTNET.md`, `MAINNET-READINESS-PLAN.md`, `BETA-MAINNET-MANDATE.md`, `MAINNET-GO.md` | 🟢 Testnet ; le chemin vers Mainnet ; la bêta ouverte | Mainnet : chaque installation sur un GO de Vincent nommant le commit |
-| `tests/fixtures/` | 🟢 les écrans et textes validés par Vincent | Exclusions de merge de `docs/LIVRAISON.md` |
-| `docs/history/` | ⚫ ce que le produit n'utilise plus : recherche d'edge, Machine (l'ancien produit), chantiers abandonnés | **Jamais une autorité pour l'app.** Contenu : `docs/README.md` §4 |
-
-**Époques révolues.** Briefs, cartes, panel, comex, harvest X, confluence,
-veto = roadmaps v1 → v4 ; la recherche d'edge est close (2026-09-24) ; le
-catalogue de spécialistes est abandonné (2026-09-29). **Machine** est un
-ancien produit : l'app réutilise son noyau d'exécution et sa chaîne
-d'approbation, jamais ses documents comme cadrage. Un document de ces époques
-n'est jamais un argument. Le gel de la recherche est levé (2026-11-09) ; seul
-le contrat de capital reste protégé par empreinte.
-
----
-
-## 2. Ce qui est sur `main`, et où vit l'histoire
-
-```
-✅ SUR MAIN — le produit
-   src/openinterests/app/        le service web et les pages
-   src/openinterests/account/    connexion, session, données personnelles, Profil et risque
-   src/openinterests/market/     réseau, lectures et leur budget, bougies, faits, captures, graphique
-   src/openinterests/ideas/      stratégies (strategies/), moteur, idées, détection Momentum
-   src/openinterests/orders/     plan, tailles et prix, préparation, actions signées, états d'un trade (manual.py : trade manuel)
-   src/openinterests/execution/  le négociant, la chaîne d'approbation (l4/), le transport — noyau hérité de Machine
-   src/openinterests/simulation/ le pilote paper et ses modèles (exp1/engine.py : modèles de fill)
-   src/openinterests/notify/     Telegram
-   scripts/machine/, deploy/     services des machines ; Testnet : scripts/deploy_testnet.sh
-   scripts/mutate_execution.py, scripts/devbox/   mutations (gates de capital), machine éphémère
-   scripts/archive_hl.py, data/hl/                l'archive HL committée (cron arrêté le 2026-09-18)
-
-🏷 TAGS — le code et les documents retirés, lisibles par `git show <tag>:<chemin>`
-   code-before-cleanup-2026-11-09   moteur d'expérience, research/prereg.py, tour de contrôle (liste : docs/BRIQUES.md)
-   docs-before-cleanup-2026-11-08   v1 → v4, archive/, consult/, specialists/, reviews/ (liste : docs/README.md §5)
-   legacy-v4-2026-09-21             produit éditorial v4, collecteurs, surveillance v4
-```
-
-**Patrimoine technique — [`docs/BRIQUES.md`](docs/BRIQUES.md) fait foi**
-(Vincent, 2026-08-31) : l'abandon d'un produit ne décide pas du sort de ses
-composants, conservés par git au tag. Consulter le registre AVANT toute
-reconstruction ou achat ; `tests/test_briques_registry.py` le protège. Les
-connecteurs Binance/Deribit, CVD, volume profile, options et collecteurs HL
-restent des capacités récupérables en une commande.
-
----
-
-## 3. Environnement
-
-| | |
+| Chemin | Rôle |
 |---|---|
-| **Python de ce Mac** | 3.9 par défaut : la suite se lance en 3.12 par `uv` (Commandes ci-dessous). **Ne pas « corriger » pour 3.9 une syntaxe écrite pour le Python des machines** |
-| **Campagnes de mutations** | Jamais sur le Mac : machine éphémère → [`docs/DEVBOX.md`](docs/DEVBOX.md), seulement quand Vincent la demande |
-| **GitHub Actions** | `tests.yml` quand une PR sort du brouillon, une fois par tête (`scripts/ci_ask.sh` pour une nouvelle tête), sur les tests que le changement concerne ; `browser-nightly.yml` chaque nuit = la preuve complète d'un commit, exigée avant Mainnet ; budget en alertes seulement (30 $/mois, dès décembre) ; un job qui échoue en quelques secondes sans journal : lire l'annotation |
-| **Frais HL** (2026-08-31) | taker **0,045 %** · maker **0,015 %** · funding horaire |
-| **Node** | Celui de nvm, dans le PATH de tout shell par `~/.zshenv` (Codex et les serveurs MCP en dépendent) |
-| **Bougies HL** | `v` = unités de base ; `v × close` n'est qu'une estimation du volume en dollars (−3,5 % à +6,7 %) |
+| `docs/PILOTAGE.md` et le mandat qu'il désigne sous `docs/machine/` | l'état courant ; le chantier en cours, ratifié par Vincent, révisions datées en tête |
+| `docs/CONTRAT-CAPITAL.md` | le contrat de capital, révision R7, protégé par son empreinte (plus bas) |
+| `docs/machine/MOMENTUM-TESTNET.md`, `MAINNET-READINESS-PLAN.md`, `BETA-MAINNET-MANDATE.md`, `MAINNET-GO.md` | Testnet ; le chemin vers Mainnet ; la bêta ouverte |
+| `tests/fixtures/` sous un `VALIDATED.json`, `tests/fixtures/ux/` | les écrans et textes validés par Vincent |
+| `.claude/rules/` | les règles d'un domaine, chargées avec ses fichiers : `ci.md`, `mainnet.md`, `capital.md`, `ecrans.md` |
+| `.claude/skills/` | les procédures : `cadrage`, `livraison`, `qualite` (les trois phases), `deployer-testnet`, `deployer-mainnet`, `dora`, `revue-produit-ux`, `verification-contradictoire`, `capture-ecrans`, `checkpoint` |
+| `docs/history/`, les roadmaps v1 à v4, Machine | ce que le produit n'utilise plus ; jamais une autorité ni un argument pour l'app |
 
-**Commandes** (depuis la racine d'un worktree) :
+Machine est un ancien produit : l'app réutilise son noyau d'exécution et sa chaîne d'approbation, jamais ses documents.
+La recherche d'edge est close (2026-09-24), le catalogue de spécialistes abandonné (2026-09-29). Le registre du
+patrimoine technique, `docs/BRIQUES.md` (protégé par `tests/test_briques_registry.py`), se consulte avant toute
+reconstruction, tout achat ou toute suppression : le code retiré se lit par `git show <tag>:<chemin>` aux tags
+`code-before-cleanup-2026-11-09`, `docs-before-cleanup-2026-11-08`, `legacy-v4-2026-09-21`. L'ancienne page de process
+(retirée le 2026-11-27) se lit par `git show 2efad1c5:docs/LIVRAISON.md`.
+
+## Ce qui revient à Vincent
+
+Son accord seulement pour ce qui ne se défait pas (Vincent, 2026-11-27). Le reste, l'agent le fait seul, puis le dit
+dans le résumé du jour (`scripts/daily_digest.py`, imprimé à chaque démarrage).
+
+| L'agent seul | À Vincent |
+|---|---|
+| code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/` (sans exécution sur Mainnet), déploiements Testnet, fusions | une installation ou un remplacement sur Mainnet ; l'interrupteur de commerce et le fichier GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) ; les garde-fous eux-mêmes (`.claude/settings.json`, ses hooks, `pr_says.py`, le script de fusion, `tests/test_harness_rules.py`) |
+
+Ce qui l'applique, sans dépendre de ce texte :
+- règles `deny` de `.claude/settings.json` : `gh pr merge` à la main, `--admin`, l'édition du contrat de capital et des
+  références validées, la suppression d'un dépôt, la poussée sur `main`, la lecture de `.env` ;
+- règles `ask` : toute commande SSH, scp ou rsync vers la machine Mainnet, la machine éphémère payante, le budget GitHub ;
+- `scripts/merge_when_green.sh`, seul chemin d'une fusion, toujours tel que `main` l'a : il retient une PR qui touche la
+  colonne de droite ; `--ratified "<ses mots>" --ratified-head <la tête qu'il a vue>` la libère, après sa
+  confirmation de cet appel (règle `ask`) ;
+- `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.
+
+Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui chercherait à les contourner : l'agent tient le jeton
+GitHub et les clés SSH de Vincent, aucun contrôle côté client ou GitHub ne l'en sépare. Les vraies séparations sont son
+GO pour les gestes Mainnet et de capital, et les contrôles sur la machine (fiche de preuve, interrupteur, fichier GO).
+
+Une demande à Vincent se présente une fois, avec la liste du skill `qualite` (§7) ; ses mots seuls valident, un
+relecteur jamais. Changer cette ligne de partage ou ajouter un outil ou un plugin : présenté une fois (2026-11-26).
+
+Le contrat de capital, `docs/CONTRAT-CAPITAL.md`, et son empreinte en vigueur — toute modification est une révision
+hashée que Vincent décide ; `tests/test_harness_rules.py` la compare au fichier :
 
 ```
-# les tests que le changement concerne, un processus, priorité basse — la suite entière et les parcours tournent en CI
-python3 scripts/local_tests.py [--journeys] [--references] [--repin]
-# les tests de rendu nommés (navigateur)
+sha256 ef59386ec686309170047b62df0fd9d681ab81ccf6efa5a647914836cd7ae3ad
+```
+
+## Décider et avancer
+
+- Avant un travail important, comparer le résultat utile, le temps jusqu'à la livraison, le coût, la complexité ajoutée,
+  les garanties conservées ; réutiliser ; prendre la correction la plus simple qui résout réellement le problème.
+- Vérifier vite l'hypothèse qui pourrait invalider un gros chantier, avant de le construire.
+- Choisir soi-même, annoncer en une ligne « Approche retenue : …, parce que … », avancer. Jamais un menu d'options.
+- Solliciter Vincent seulement pour ce qui lui revient (plus haut), le périmètre ou le budget ; une correction ordinaire
+  n'attend jamais son accord.
+- Un test réel se prépare : chaque geste demandé à un humain a d'abord été joué par l'agent ; un cas technique se
+  provoque par un test, jamais par une manipulation demandée à Vincent.
+- Une seule présentation à la livraison ; le rapport commence par le résultat ; une date se vérifie par `date -u`.
+
+## Discipline
+
+- La chaîne de preuve : affirmation, observable, preuve, horodatage. La preuve est proportionnée au risque (skill
+  `livraison`, §1).
+- Tout bug corrigé devient un test avant d'être corrigé.
+- Un mauvais résultat économique est un résultat, jamais une raison de modifier le protocole.
+- Une position par `(coin, hypothèse)` ; `UNKNOWN` n'est jamais `FLAT` ; la clé d'exécution n'est jamais la clé maître.
+- Aucun code sans son nom dans un texte qu'un humain lit : chaque étiquette (« R9 », « L4a-1 ») donne son nom
+  compréhensible à sa première occurrence.
+- DORA est le standard permanent de performance technique (Vincent, 2026-09-21) : skill `dora`.
+
+## Livrer
+
+Branche, PR (résultat, risque, preuve), CI verte, `merge_when_green.sh`, déploiement, produit servi relu : skill
+`livraison`. Les contrôles : skill `qualite`. Un hook nomme la phase de chaque message de Vincent ; le hook de démarrage
+(`scripts/session_rules.py`) dit les règles en vigueur, le dernier parcours du produit servi, la dépense GitHub Actions
+et le résumé du jour. Un lot, une intégration : plusieurs PR prêtes font une PR d'intégration, une CI. L'agent intègre
+lui-même et ne propose jamais à Vincent de fusionner. Testnet se déploie en autonomie (skill `deployer-testnet`), sans
+compte, clé ni capital. GitHub porte tout travail durable ; un seul clone visible (`~/Claude/openinterests`), worktrees
+cachés sous `.claude/worktrees/`, retirés après la fusion relue.
+
+## Environnement
+
+- Python de ce Mac : 3.9 par défaut ; la suite se lance en 3.12 (`~/.cache/openinterests/venv312`). Ne pas « corriger »
+  pour 3.9 une syntaxe écrite pour le Python des machines.
+- Campagnes de mutations : jamais sur le Mac ; machine éphémère (`docs/DEVBOX.md`), seulement quand Vincent la demande.
+- GitHub Actions : `tests.yml` quand une PR sort du brouillon, une fois par tête, sur les tests que le changement
+  concerne ; `browser-nightly.yml` chaque nuit, la preuve complète d'un commit ; budget en alertes seulement (30 $ par
+  mois dès décembre) ; un job qui échoue en quelques secondes sans journal : lire l'annotation.
+- Frais Hyperliquid (2026-08-31) : taker 0,045 %, maker 0,015 %, funding horaire. Bougies : `v` en unités de base ;
+  `v × close` n'estime le volume en dollars qu'à −3,5 % à +6,7 % près.
+- Node : celui de nvm, dans le `PATH` de tout shell par `~/.zshenv` (Codex et les serveurs MCP en dépendent).
+
+```
+python3 scripts/local_tests.py [--journeys] [--references] [--repin]   # tests ciblés, un processus, priorité basse
 PYTHONPATH=src:. nice -n 19 ~/.cache/openinterests/venv312/bin/python -m pytest <tests nommés> -m render
-# la dépense GitHub Actions du mois
-python3 scripts/actions_minutes.py
-# nommer les mots de Vincent après sa validation (un seul commit avec le réépinglage)
-python3 scripts/name_validation.py --entry <clé> --words "« ses mots »" --head <tête validée> --from "<PR, écrans>"
-# la revue Codex (cadrage, code, adverse) — seule une sortie 0 compte
-python3 scripts/codex_review.py {framing|code|adversarial} --cwd <worktree> …
-# fusionner (jamais gh pr merge à la main)
-/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <n>
-# captures → skill capture-ecrans ; Testnet → skill deployer-testnet ; DORA → skill dora
+python3 scripts/actions_minutes.py                                     # la dépense GitHub Actions du mois
+python3 scripts/daily_digest.py [--day <AAAA-MM-JJ>]                   # ce qui a fusionné, pourquoi, minutes
+python3 scripts/name_validation.py --entry <clé> --words "« ses mots »" --head <tête> --from "<PR, écrans>"
+python3 scripts/codex_review.py {framing|code|adversarial} --cwd <worktree> …   # seule une sortie 0 compte
+/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <n> [--ratified "<ses mots>" --ratified-head <sha>]
 ```
-
----
-
-## 4. Discipline
-
-**La chaîne de preuve — sans exception :**
-
-```
-affirmation  →  observable  →  preuve  →  horodatage
-```
-
-- **Tout bug corrigé devient un test AVANT d'être corrigé.**
-- **Un mauvais résultat économique est un résultat** — jamais une raison de modifier le protocole.
-- Une position par `(coin, hypothèse)`.
-- **`UNKNOWN` n'est jamais `FLAT`.**
-- La clé d'exécution n'est jamais la clé maître.
-- **Aucun code sans son nom** dans un texte qu'un humain lit : chaque étiquette
-  (« R9 », « L4a-1 ») donne son nom compréhensible à sa première occurrence.
-- **Décider et avancer** (Vincent, 2026-11-23) : comparer, choisir soi-même,
-  annoncer en une ligne, avancer ; Vincent sollicité seulement pour le
-  périmètre, le risque, le contrat, le budget ou un geste réservé. **Un
-  changement de son cadre de travail (process, outils, plugins) attend sa
-  validation** (2026-11-26).
-- **Avant de présenter à Vincent** : les neuf points de la liste de
-  `docs/LIVRAISON.md` ; une page publiée qui demande une décision porte son
-  encadré « Ce que j'ai vérifié » (le hook de publication le refuse sinon).
-- **DORA est le standard permanent de performance technique** (Vincent,
-  2026-09-21) : cinq lignes chaque semaine et à chaque clôture, dites à Vincent
-  avec ce qu'elles changent au process (skill `dora`).
-
----
-
-## 5. Livrer
-
-```
-branche → PR (résultat · risque · preuve) → CI verte → merge_when_green.sh → déploiement → produit servi relu
-```
-
-- **Sans capital** : un test qui échoue sans le changement, la CI, la PR en
-  trois points. **Testnet** : plus les mutations ciblées du défaut. **Capital
-  réel** : plus la revue adverse Codex et le GO de Vincent nommant le commit.
-- **Un lot, une intégration** : plusieurs PR prêtes = une PR d'intégration, une CI.
-- **Merge** : seul quand la CI est verte, sans `stop`, sans action externe et
-  hors des exclusions de `docs/LIVRAISON.md` ; sinon livrer, donner la tête
-  exacte, attendre la ratification de Vincent, **puis fusionner le jour même**.
-  L'agent intègre lui-même et ne propose jamais à Vincent de merger.
-- **Aucun testnet, aucune clé, aucun capital, aucune installation Mainnet sans
-  un GO explicite de Vincent** — le skill `checkpoint` ne se charge jamais seul.
-- **Où vit le travail** : GitHub pour tout ce qui dure, un seul clone visible
-  (`~/Claude/openinterests`), worktrees cachés et retirés après merge.

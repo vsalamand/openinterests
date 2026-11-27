@@ -10,7 +10,7 @@ description: Exécute UNE mesure externe déjà autorisée par Vincent (réseau,
 un **GO explicite de Vincent**, et il exécute **exactement une** mesure
 externe déjà autorisée.
 
-Contrat complet : [`docs/LIVRAISON.md`](../../../docs/LIVRAISON.md).
+Ce qui revient à Vincent : `CLAUDE.md`, section du même nom ; Mainnet : skill `deployer-mainnet`.
 
 ## Entrées — les sept, ou rien
 

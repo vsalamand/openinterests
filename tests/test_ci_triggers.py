@@ -25,7 +25,7 @@ def test_every_pull_request_triggers_the_suite_whatever_its_base():
 
 def test_a_bare_push_still_triggers_nothing_and_the_manual_run_stays():
     on = _triggers()
-    assert "push" not in on, "pushing secures, it does not test (docs/LIVRAISON.md)"
+    assert "push" not in on, "pushing secures, it does not test (.claude/rules/ci.md)"
     assert "workflow_dispatch" in on
 
 

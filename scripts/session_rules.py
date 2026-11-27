@@ -5,9 +5,12 @@ qu'elle ne travaille pas avec des instructions périmées d'un ancien worktree �
 
     python3 scripts/session_rules.py [<worktree>]
 
-It names the one authority — docs/LIVRAISON.md as on main, and the phase skills — and compares this worktree's
-instructions (docs/LIVRAISON.md, CLAUDE.md, .claude/skills) with origin/main's, after a short fetch. A worktree whose base
-is older than main and whose instructions differ is told STALE, with how to read main's. It never blocks a session:
+It names the rules in force — CLAUDE.md as on main, the path-scoped rules (.claude/rules/) and the phase skills — and
+compares this worktree's instructions (CLAUDE.md, .claude/rules, .claude/skills) with origin/main's, after a short fetch.
+A worktree whose base is older than main and whose instructions differ is told STALE, with how to read main's. Then the
+served product's last walk, the month's Actions minutes, the day's digest of what merged without asking (reviews/73,
+item 6), and the ratified PRs still open. CLAUDE.md itself is loaded by Claude Code: nothing of it is printed again
+here (Anthropic, code.claude.com/docs/en/memory: every line loaded costs context and adherence). It never blocks a session:
 whatever fails is said, and it exits 0."""
 from __future__ import annotations
 
@@ -15,18 +18,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-WATCHED = ("docs/LIVRAISON.md", "CLAUDE.md", ".claude/skills")
+WATCHED = ("CLAUDE.md", ".claude/rules", ".claude/skills")
+AUTHORITY = "CLAUDE.md"
 #: THE SERVED PRODUCT'S LAST WALK (`scripts/journey_check.py`, run by `scripts/deploy_testnet.sh` at each deployment)
 WALKS = Path.home() / ".cache/openinterests/journeys"
-
-
-#: HOW A CHANGE SPARES CI AND THIS MAC (Vincent, 2026-11-21), each held by a mechanism (docs/LIVRAISON.md, « Ce qui se
-#: déclenche seul »)
-SPARING = ("Sparing CI and this Mac (Vincent, 2026-11-21): related PRs go as one integration PR, one suite for all "
-           "(#1482); the CI runs when a PR turns ready, once per head (`scripts/ci_ask.sh <n>` for a new head; a push "
-           "runs nothing); a PR waiting for Vincent carries `stop`, the merge script refuses it; locally, "
-           "only `python3 scripts/local_tests.py` (targeted, one process, nice) — a whole suite or several processes here "
-           "is refused by the Bash hook; the whole suite and every journey run in CI; never a whole suite on the VPS.")
 
 
 def _git(root, *args, timeout=20) -> "str | None":
@@ -41,11 +36,12 @@ def report(root) -> str:
     root = Path(root)
     top = _git(root, "rev-parse", "--show-toplevel")
     if top is None:
-        return "Rules in force not read: not a git worktree. The authority is docs/LIVRAISON.md on main (vsalamand/openinterests)."
-    fetched = _git(top, "fetch", "-q", "origin", "main") is not None
+        return "Rules in force not read: not a git worktree. The authority is CLAUDE.md on main (vsalamand/openinterests)."
+    #: 8 S, NOT 20 (fresh-context review): fetch, minutes, digest and the PR read must fit the hook's 30 s together
+    fetched = _git(top, "fetch", "-q", "origin", "main", timeout=8) is not None
     main = _git(top, "rev-parse", "--short", "origin/main")
     if main is None:
-        return ("Rules in force not read: origin/main unknown here. The authority is docs/LIVRAISON.md on main "
+        return ("Rules in force not read: origin/main unknown here. The authority is CLAUDE.md on main "
                 ": read it before working.")
     differ = [p for p in WATCHED if _git(top, "rev-parse", f"HEAD:{p}") != _git(top, "rev-parse", f"origin/main:{p}")]
     based = subprocess.run(["git", "-C", top, "merge-base", "--is-ancestor", "origin/main", "HEAD"],
@@ -54,10 +50,11 @@ def report(root) -> str:
     fresh = "" if fetched else " (main not refreshed: the fetch failed — offline?)"
     if differ and not based:
         return (f"STALE RULES: this worktree (branch {branch}) is based before main {main}{fresh} and its "
-                f"{', '.join(differ)} differ from main's. Do not rely on them: read `git show origin/main:docs/LIVRAISON.md` "
-                f"and main's CLAUDE.md and skills, or merge main into this branch first.")
-    said = (f"Rules in force: docs/LIVRAISON.md as on main {main}{fresh}, one page; the steps of each phase are the "
-            f"project skills `cadrage`, `livraison` and `qualite` (.claude/skills/), each ending with its trace.")
+                f"{', '.join(differ)} differ from main's. Do not rely on them: read `git show origin/main:CLAUDE.md` "
+                f"and main's rules and skills, or merge main into this branch first.")
+    said = (f"Rules in force: CLAUDE.md as on main {main}{fresh}, with the rules of .claude/rules/ (loaded with the files "
+            f"they govern); the steps of each phase are the project skills `cadrage`, `livraison` and `qualite` "
+            f"(.claude/skills/), each ending with its trace.")
     if differ:
         said += f" On main's base, this branch changes {', '.join(differ)}: its own version applies to its work."
     return said
@@ -106,27 +103,17 @@ def ratified_open(run=subprocess.run) -> str:
             if nums else "No ratified PR is waiting.")
 
 
-DECIDE = "Décider et avancer"
-
-
-def section(root, heading: str) -> "str | None":
-    """The body of `## <heading>` in docs/LIVRAISON.md, to the next `## ` — None when there is none. MAIN'S TEXT FIRST
-    (origin/main, as fetched by `report`): a worktree branched before the rule changed hears the rule in force, never
-    its own older copy; outside git, the file here."""
-    doc = _git(root, "show", "origin/main:docs/LIVRAISON.md") or \
-        (Path(root) / "docs" / "LIVRAISON.md").read_text(encoding="utf-8")
-    parts = doc.split(f"\n## {heading}\n", 1)
-    if len(parts) < 2:
-        return None
-    return parts[1].split("\n## ", 1)[0].strip()
-
-
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    #: EACH LINE OUT AS IT IS SAID (fresh-context review): a hook killed at its timeout keeps what was printed
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except (AttributeError, ValueError):
+        pass
     try:
         print(report(argv[0] if argv else "."))
     except Exception as exc:                            # noqa: BLE001 — a session is never blocked by this check
-        print(f"Rules in force not read ({exc}). The authority is docs/LIVRAISON.md on main.")
+        print(f"Rules in force not read ({exc}). The authority is CLAUDE.md on main.")
     try:
         print(walked())
     except Exception as exc:                            # noqa: BLE001
@@ -141,26 +128,13 @@ def main(argv=None) -> int:
         print(actions_minutes.line(actions_minutes.summary(runs), complete, approx=True))
     except Exception as exc:                            # noqa: BLE001
         print(f"GitHub Actions spending not read ({exc}); `python3 scripts/actions_minutes.py` reads it.")
-    print(SPARING)
-    #: HOW TO DECIDE AND MOVE ON, ITS TEXT ITSELF (Vincent, 2026-11-23: « J'attends de toi une recommandation assumée et
-    #: un résultat livré » ; « que cela soit ancré automatiquement, à travers les sessions et le projet »)
+    #: WHAT MERGED WITHOUT ASKING, AND WHY (Vincent's « Ok » of 2026-11-27, reviews/73 item 6: the digest after, in place
+    #: of the ratification before) — yesterday and today, from GitHub and the minutes' cache just refreshed above
     try:
-        body = section(Path(argv[0]) if argv else Path("."), DECIDE)
-        print(f"\n{DECIDE} (docs/LIVRAISON.md):\n{body}" if body else
-              f"\n« {DECIDE} » not found in docs/LIVRAISON.md: read it on main.")
+        import daily_digest
+        print(daily_digest.said())
     except Exception as exc:                            # noqa: BLE001
-        print(f"« {DECIDE} » not read ({exc}): docs/LIVRAISON.md on main.")
-    #: THE LIST ITSELF, NOT A POINTER (Vincent, 2026-11-15: « je veux surtout que cette règle soit complètement intégrée
-    #: et durable »): this hook runs at each session's start and after each summary of the conversation, which lost the
-    #: rules a pointer named
-    try:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        import presentation_check
-        print("\nAvant de présenter à Vincent — la liste (docs/LIVRAISON.md; a page asking a decision carries its box "
-              "id=\"oi-checklist\", one data-check per key; the Artifact hook refuses it otherwise):\n"
-              + presentation_check.said(Path(argv[0]) if argv else Path(".")))
-    except Exception as exc:                            # noqa: BLE001
-        print(f"The list before presenting not read ({exc}): docs/LIVRAISON.md, « Avant de présenter à Vincent ».")
+        print(f"The day's digest not read ({exc}); `python3 scripts/daily_digest.py` reads it.")
     #: LAST, AND SHORT (Codex review of f4c3ead2): a slow GitHub may only cost this reminder, never the rules above —
     #: the hook has 30 s in all (.claude/settings.json)
     try:

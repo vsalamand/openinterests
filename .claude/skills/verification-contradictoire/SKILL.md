@@ -7,14 +7,14 @@ description: Avant de présenter une livraison qui touche des ordres, des positi
 
 Une fonctionnalité qui marche dans l'exemple testé n'est pas une garantie démontrée. Cette vérification est celle du
 constructeur, faite avant la revue indépendante et avant Vincent (décision Vincent 2026-11-08). Elle complète
-`docs/LIVRAISON.md`, « Ce que vaut une preuve », qui fait foi. Elle n'autorise aucun merge ; l'intégration reste celle
-de `docs/LIVRAISON.md`, « Merger » : l'agent merge lui-même, sans jamais le proposer à Vincent.
+le skill `qualite`, §1 « Ce que vaut une preuve », qui fait foi. Elle n'autorise aucun merge ; l'intégration reste celle
+du skill `livraison`, §5 : l'agent merge lui-même, sans jamais le proposer à Vincent.
 
 Pour les ordres, le capital, les autorisations et l'isolation, la revue indépendante qui suit est de préférence la revue
 **adverse de Codex**, ciblée sur les garanties listées ici : `python3 scripts/codex_review.py adversarial --cwd <worktree>
---base origin/main --focus "<garanties>"` (`docs/LIVRAISON.md`, « La chaîne de qualité »).
+--base origin/main --focus "<garanties>"` (skill `qualite`, §3).
 
-**Proportion.** La profondeur suit le risque (`docs/LIVRAISON.md`, les trois niveaux) : un affichage sans état, une
+**Proportion.** La profondeur suit le risque (skill `livraison`, §1, les trois niveaux) : un affichage sans état, une
 passe sur les affirmations du bilan ; ce qui envoie, modifie ou annule des ordres, ou touche le capital, les cinq
 étapes complètes.
 
@@ -49,7 +49,7 @@ Pour chaque repli, écrire l'état où il laisse l'utilisateur : exposition, pro
 S'il laisse moins de protection qu'annoncé, une autre taille, ou une action que l'utilisateur n'a pas demandée, ce
 n'est pas une finition : le ramener à un état sûr conforme au mandat ; si le mandat ne tranche pas, c'est un
 changement matériel, présenté à Vincent. Un résultat partiel ne s'annonce jamais comme un succès. Tout le reste se
-tranche sans lui (`docs/LIVRAISON.md`, « Décider et avancer »).
+tranche sans lui (CLAUDE.md, « Décider et avancer »).
 
 ## 4. Vérifier que la preuve établit la garantie
 

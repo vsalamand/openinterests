@@ -437,7 +437,7 @@ def test_the_description_is_judged_at_merge_without_a_billed_job():
     merge = (ROOT / "scripts" / "merge_when_green.sh").read_text()
     assert 'pr_says.py" "$body" "$files"' in merge and "gh pr diff \"$PR\" --name-only" in merge
     assert "^says" not in merge and "pr-says.yml" not in merge
-    for f in ("scripts/pr_says.py", "docs/LIVRAISON.md", ".claude/skills/livraison/SKILL.md"):
+    for f in ("scripts/pr_says.py", "CLAUDE.md", ".claude/skills/livraison/SKILL.md"):
         assert "pr-says" not in (ROOT / f).read_text(), f
 
 
@@ -532,12 +532,12 @@ def test_the_freshness_follows_the_proof_s_schedule():
 
 def test_the_delivery_skill_names_the_proof_never_tests_yml():
     """CADRAGE-r3 §2.1: `tests.yml` run by hand does not prove a commit (it plays no browser test but the journeys) —
-    neither the skill nor docs/LIVRAISON.md recommends it before Mainnet; both name the proof and its record."""
-    skill = (ROOT / ".claude" / "skills" / "livraison" / "SKILL.md").read_text()
-    rules = (ROOT / "docs" / "LIVRAISON.md").read_text()
-    for text in (skill, rules):
-        assert "gh workflow run tests.yml" not in text
-        assert "scripts/full_suite_green.py <sha>" in text and "browser-nightly.yml --ref main -f sha=<sha>" in text
+    neither the Mainnet skill nor the Mainnet rule recommends it; the skill names the proof and its record."""
+    skill = (ROOT / ".claude" / "skills" / "deployer-mainnet" / "SKILL.md").read_text()
+    rules = (ROOT / ".claude" / "rules" / "mainnet.md").read_text() + (ROOT / ".claude" / "skills" / "livraison" / "SKILL.md").read_text()
+    assert "gh workflow run tests.yml" not in skill + rules
+    assert "scripts/full_suite_green.py <sha>" in skill and "browser-nightly.yml --ref main -f sha=<sha>" in skill
+    assert "scripts/full_suite_green.py <sha> --record" in rules
     assert "deploy/mainnet-env.sh replace <sha>" in skill and "apply <sha>" in skill
     tests_yml = TESTS.read_text()
     assert "before any Mainnet installation" not in tests_yml and "avant toute installation Mainnet" not in tests_yml

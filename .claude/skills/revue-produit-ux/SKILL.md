@@ -14,13 +14,13 @@ la section 0 bis se fait en premier, à chaque revue, et ses conclusions ouvrent
 
 Cette revue est celle du constructeur, nommée **auto-revue**. Elle prépare la présentation. Elle ne remplace ni une
 revue indépendante, ni la validation de Vincent. Elle n'autorise aucun développement, merge, déploiement ou opération :
-ces règles restent dans `docs/LIVRAISON.md` (« Merger » et le skill `qualite`) et `CLAUDE.md`. Après la
-validation de Vincent, l'agent merge lui-même ; il ne lui propose jamais de merger (`docs/LIVRAISON.md`, « Merger »).
+ces règles restent dans les skills `livraison` et `qualite` et `CLAUDE.md`. Après la
+validation de Vincent, l'agent merge lui-même ; il ne lui propose jamais de merger (skill `livraison`, §5).
 
 ## 0. Cadrer ce qui est revu
 
 Nommer le stade : cadrage, maquette, produit construit, scène de test ou exécution réelle. Nommer aussi la tête exacte,
-les surfaces touchées et les références validées dont on part (`docs/LIVRAISON.md`, mémoire du projet). Regarder
+les surfaces touchées et les références validées dont on part (skill `qualite`, §5, mémoire du projet). Regarder
 soi-même chaque capture, à 400 et 1 280 px. Un rapport de sous-agent est une déclaration à vérifier, pas une preuve.
 
 ## 0 bis. Le point de vue de l'utilisateur, d'abord
@@ -133,7 +133,7 @@ chercher ce qui les casse :
   doivent suivre l'état, pas l'écran de départ.
 - **Ce que l'utilisateur voit doit être vrai** : un message de succès, une valeur dans un champ ou un état affiché
   correspondent à ce qui est tenu, jamais à une demande seulement envoyée. La preuve technique de chaque contre-cas
-  (contre-cas exact, test qui échoue sans la correction, résultat observable) suit `docs/LIVRAISON.md`, « Ce que vaut
+  (contre-cas exact, test qui échoue sans la correction, résultat observable) suit le skill `qualite`, §1 « Ce que vaut
   une preuve » ; pour les réponses retardées, `tests/inplace_harness.py`.
 
 Principes de conception qui en découlent : [parcours-et-pieges.md](references/parcours-et-pieges.md), « Interfaces
@@ -147,7 +147,7 @@ entre producteur et consommateur. Nommer ce qui n'a pas été observé.
 
 ## 5 bis. Contrôles obligatoires avant de noter
 
-Ils appliquent `docs/LIVRAISON.md`, skill `qualite`, §5 (Vincent, 2026-11-13), qui fait foi :
+Ils appliquent le skill `qualite`, §5 (Vincent, 2026-11-13), qui fait foi :
 parcours suivis dans le navigateur, cohérence d'un même objet entre les pages, rendu final, états utiles (scène isolée
 quand le compte ne les montre pas), tests de comportement pour chaque famille de défaut rencontrée. Vincent n'a pas à
 les demander.
@@ -182,14 +182,14 @@ ordinaire. S'il est matériel, il va dans les arbitrages.
 
 ## 6. Noter et conclure en une passe
 
-La page présentée porte l'encadré « Ce que j'ai vérifié » de `docs/LIVRAISON.md`, « Avant de présenter à Vincent — la
+La page présentée porte l'encadré « Ce que j'ai vérifié » du skill `qualite`, §7 « Avant de présenter à Vincent — la
 liste » (neuf lignes `data-check`) ; le hook de publication refuse la page sans lui.
 
 Joindre l'auto-revue au dossier de revue (`REVIEW.md` dans `openinterests-reviews`), puis la citer dans la PR qui livre
 les écrans :
 
 0. **Le besoin de l'utilisateur et ce que l'écran lui demande** (section 0 bis), l'écart en une ligne.
-1. **Verdict et note sur cinq — sur la solution pour l'utilisateur, jamais sur le document** (`docs/LIVRAISON.md`,
+1. **Verdict et note sur cinq — sur la solution pour l'utilisateur, jamais sur le document** (skill `qualite`,
    « La note juge la solution pour l'utilisateur »), argumentés et bornés au stade revu :
    - 3 : présent mais ambigu ;
    - 4 : parcours principal autonome, limites dites ;
@@ -204,18 +204,18 @@ les écrans :
 ## 7. S'arrêter quand c'est démontré
 
 - **Une revue indépendante consolidée avant de présenter** (§8), puis les défauts ordinaires corrigés et prouvés en
-  autonomie, dans le mandat (`docs/LIVRAISON.md`).
+  autonomie, dans le mandat (skill `livraison`).
 - **S'arrêter** quand les critères du stade sont démontrés et qu'aucun défaut matériel ne reste ouvert. La recherche
   d'une meilleure note ne justifie pas une nouvelle passe ; une nouvelle revue seulement si une correction change ce
   qu'un utilisateur voit ou risque.
 - **Deux passes sur un document sans changement pour l'utilisateur : s'arrêter**, puis prototyper ou mesurer sur les
   données d'usage ; un défaut du produit en service trouvé en chemin part seul, tout de suite, test d'abord.
-- **Fermer explicitement** chaque objection : « fermée par … », après l'avoir reproduite (`docs/LIVRAISON.md`, « Ce que
+- **Fermer explicitement** chaque objection : « fermée par … », après l'avoir reproduite (skill `qualite`, §1 « Ce que
   vaut une preuve »). Ne pas la rouvrir sous une autre forme ; ne pas rouvrir une surface validée sans conséquence
   démontrée.
 - **Un seul bilan au checkpoint prévu.** Solliciter Vincent entre-temps seulement pour une décision réservée :
   changement matériel de parcours ou de contrat, règle économique, budget, autorisation indispensable. Le reste se
-  tranche selon `docs/LIVRAISON.md`, « Décider et avancer » : comparer, choisir soi-même, annoncer en une ligne,
+  tranche selon CLAUDE.md, « Décider et avancer » : comparer, choisir soi-même, annoncer en une ligne,
   avancer — jamais un menu d'options à trancher.
 
 ## 8. Revue indépendante avant présentation
@@ -223,7 +223,7 @@ les écrans :
 Après l'auto-revue et avant de présenter à validation, confier la revue à un **agent distinct, à contexte neuf**, dans
 les budgets et limites du mandat. Consigne type : [revue-independante.md](references/revue-independante.md).
 
-**Codex tient cette revue quand il convient** (`docs/LIVRAISON.md`, « La chaîne de qualité », qui fait foi) : au cadrage,
+**Codex tient cette revue quand il convient** (skill `qualite`, §2 et §3, qui font foi) : au cadrage,
 `python3 scripts/codex_review.py framing --cwd <dépôt> --dir <dossier> --brief <consigne>` ; sur du code, `… code --cwd
 <worktree> --base origin/main`, ou `… adversarial --focus "<garanties>"` pour les ordres, le capital, les autorisations
 et l'isolation. Seul le code de sortie 0 est une revue obtenue ; sinon l'échec se dit et le repli est l'agent à contexte

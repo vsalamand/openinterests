@@ -1,25 +1,61 @@
 #!/usr/bin/env bash
-# MERGE A PR ONCE ITS CI IS GREEN ON ITS FINAL HEAD — the one path every autonomous merge takes (docs/LIVRAISON.md,
-# « Merger »). The repository requires a branch up to date with main: when several PRs move in parallel, each merge
+# MERGE A PR ONCE ITS CI IS GREEN ON ITS FINAL HEAD — the one path every merge takes (skill `livraison`, §5; a
+# `gh pr merge` by hand is a deny rule of .claude/settings.json). The repository requires a branch up to date with main: when several PRs move in parallel, each merge
 # leaves the others behind. Waiting for the CI and then merging a branch that fell behind failed four times on
 # 2026-11-16/17 (#1364, #1369, #1377, #1378). So, in a loop: update the branch if it is behind, wait for the `tests`
 # workflow on THAT head, re-run the browser journeys once if only they failed (their known flakiness), merge; if main
 # moved in between, start again. Never --admin, never a bypass: a red `tests` stops here and says so.
 #
 #   scripts/merge_when_green.sh <pr-number> [max-rounds, default 5] [--alone "<reason>"] [--repairs-night "<reason>"]
+#                               [--ratified "<Vincent's words>" --ratified-head <the head he saw>]
 set -uo pipefail
+# THE SCRIPT THAT JUDGES IS MAIN'S (second security review of this lot): a branch that changed this script, or the
+# gate it runs, must never be judged by its own copy. At start — unless it already is main's copy — main is fetched
+# by its ref (`refs/heads/main`, into a ref of this run, never a remote-tracking ref that may be stale), its `scripts/`,
+# workflows and the VALIDATED.json of its reference folders are extracted to a temporary folder, and that copy runs with the same arguments. A failed fetch or
+# extraction refuses: fail closed. The marker is a guard against error, not against an agent that sets it on purpose
+# (CLAUDE.md, « Ce qui revient à Vincent »: these guardrails catch mistakes and drift).
+if [ "${OI_MERGE_AS_MAIN:-}" != 1 ]; then
+  repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null) || { echo "not merged — no repository here"; exit 1; }
+  self=$(mktemp -d "${TMPDIR:-/tmp}/oi-merge-main.XXXXXX")
+  #: A REF OF ITS OWN (adversarial pass on this script): FETCH_HEAD is shared by every fetch of the worktree, and another
+  #: fetch between the two lines would hand over another branch's scripts; main's validated folders come with it
+  ref="refs/oi-merge/main-$$"
+  if ! git -C "$repo" fetch -q origin "+refs/heads/main:$ref" 2>/dev/null \
+     || ! pins=$(git -C "$repo" ls-tree -r --name-only "$ref" -- tests/fixtures 2>/dev/null) \
+     || ! git -C "$repo" archive "$ref" scripts .github/workflows $(grep '/VALIDATED\.json$' <<<"$pins") 2>/dev/null \
+          | tar -x -C "$self" 2>/dev/null \
+     || [ ! -s "$self/scripts/merge_when_green.sh" ]; then
+    git -C "$repo" update-ref -d "$ref" 2>/dev/null
+    rm -rf "$self"; echo "not merged — main could not be fetched (refs/heads/main): the merge runs main's script only"
+    exit 1
+  fi
+  git -C "$repo" update-ref -d "$ref" 2>/dev/null
+  OI_MERGE_AS_MAIN=1 OI_MERGE_REPO="$repo" OI_MERGE_SELF="$self" exec bash "$self/scripts/merge_when_green.sh" "$@"
+fi
+trap 'rm -rf "${OI_MERGE_SELF:-}"' EXIT                 # main's copy, removed however this ends
 ALONE=""
 REPAIRS=""
+RATIFIED=""
+RATIFIED_HEAD=""
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --repairs-night) REPAIRS="${2:-}"; [ -n "$REPAIRS" ] || { echo "--repairs-night needs its reason"; exit 2; }; shift 2 ;;
     --repairs-night=*) REPAIRS="${1#--repairs-night=}"; [ -n "$REPAIRS" ] || { echo "--repairs-night needs its reason"; exit 2; }; shift ;;
+    --ratified-head) RATIFIED_HEAD="${2:-}"; shift 2 ;;
+    --ratified-head=*) RATIFIED_HEAD="${1#--ratified-head=}"; shift ;;
+    --ratified) RATIFIED="${2:-}"; [ -n "$RATIFIED" ] || { echo "--ratified needs Vincent's words"; exit 2; }; shift 2 ;;
+    --ratified=*) RATIFIED="${1#--ratified=}"; [ -n "$RATIFIED" ] || { echo "--ratified needs Vincent's words"; exit 2; }; shift ;;
     --alone) ALONE="${2:-}"; [ -n "$ALONE" ] || { echo "--alone needs its reason: --alone \"<reason>\""; exit 2; }; shift 2 ;;
     --alone=*) ALONE="${1#--alone=}"; [ -n "$ALONE" ] || { echo "--alone needs its reason"; exit 2; }; shift ;;
     *) args+=("$1"); shift ;;
   esac
 done
+#: HIS WORDS NAME THE HEAD HE SAW (second adversarial pass): read from him, never from the PR when the script starts
+if [ -n "$RATIFIED" ] && ! [[ "$RATIFIED_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "--ratified needs --ratified-head <the full sha of the head he saw>"; exit 2
+fi
 PR="${args[0]:-}"
 [ -n "$PR" ] || { echo "usage: merge_when_green.sh <pr-number> [max-rounds] [--alone \"<reason>\"]"; exit 2; }
 ROUNDS="${args[1]:-5}"
@@ -30,7 +66,7 @@ base=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
 # ONE LOT, ONE MERGE (rule #1482; Vincent, 2026-11-25: « Nous avons à plusieurs reprises ancré les bons process pour
 # rester agiles. Et régulièrement on perd tous ce que nous avions amélioré »): successive merges of PRs ready together
 # made each one behind main and re-paid its CI. A PR is not merged alone while ANOTHER is ready — open, not a draft, on
-# the same base, without `stop` or `checkpoint` (which keep it from merging now; docs/LIVRAISON.md, « Merger »), and
+# the same base, without `stop` or `checkpoint` (which keep it from merging now), and
 # either its newest `tests` check on its head concluded SUCCESS (the check the ruleset requires: it could merge now,
 # and would re-run its CI behind this merge), or it changes a file this PR changes (they are one lot: they conflict or
 # are judged together). A PR still running or red on other files is not ready: waiting on it would hold an urgent fix
@@ -87,7 +123,7 @@ fresh_or_refused() {
   echo "  gh workflow run browser-nightly.yml --ref main"
   exit 1
 }
-# A PR HELD IS NEVER MERGED, WHATEVER ITS CI (CI budget, CADRAGE-r3 §2.5; docs/LIVRAISON.md, « Merger »): a draft, or one
+# A PR HELD IS NEVER MERGED, WHATEVER ITS CI (CI budget, CADRAGE-r3 §2.5; skill `livraison`, §5): a draft, or one
 # carrying `stop` (waiting for Vincent) or `checkpoint` — read here, at the start and again just before the merge, never
 # left to a red check. `stop` set during or after a green CI: refused, no suite replayed; `stop` removed: the green CI
 # of that head still counts. A state that cannot be read refuses (an absence is proven, never inferred from a failure).
@@ -100,10 +136,81 @@ print(" ".join((["draft"] if s["isDraft"] else []) + sorted({l["name"] for l in 
     echo "PR #$PR: its state (draft, stop, checkpoint) could not be read — not merged"; exit 1
   fi
   [ -z "$held" ] && return 0
-  echo "PR #$PR: ${held// /, } — not merged (docs/LIVRAISON.md, « Merger »: a draft, \`stop\` or \`checkpoint\` is held)"
+  echo "PR #$PR: ${held// /, } — not merged (a draft, \`stop\` or \`checkpoint\` is held)"
   exit 1
 }
+# WHAT DOES NOT UNDO ITSELF WAITS FOR VINCENT, AND NOTHING ELSE DOES (his « Ok » of 2026-11-27 on reviews/73 §4: « son
+# accord seulement pour ce qui ne se défait pas »): a PR changing a path of his column — the capital contract, the
+# references he validated, a secret (`scripts/pr_says.py --reserved`) — is held, at the start before any CI is asked
+# and again on the files of the head about to merge. His words release it: `--ratified "<his words>"`, said in the
+# report. Code, tests, workflows, CLAUDE.md, skills, documents and `deploy/` merge on their proof. Files that cannot be
+# read refuse (an absence is proven, never inferred from a failure).
+#: THE GATE AS ON MAIN (security review of this lot): this script runs as main's copy (above); the `pr_says.py` beside it
+#: and the reference folders it reads (`--root`, main's VALIDATED.json extracted with it) are main's too — never the
+#: checkout's, never a stale clone's.
+GATE_ROOT="${OI_MERGE_SELF:-}"
+#: THE FILES OF THE PR, EVERY ONE, AND THE OLD PATH OF EACH RENAMED (adversarial pass on this script): `gh pr diff
+#: --name-only` and `gh pr view --json files` give a rename's new path only, and the latter stops at 100 files — moving
+#: the contract or a pinned picture out of its folder would have passed
+pr_files() {
+  gh api "repos/{owner}/{repo}/pulls/$PR/files" --paginate -q '.[] | .filename, (.previous_filename // empty)' \
+    > "$1" 2>/dev/null || : > "$1"
+}
+#: WHAT THE RATIFICATION COVERS: the reserved paths seen at the start, when his words were given — one that arrives
+#: later, with a new head, is held again (adversarial pass on this script)
+HELD_AT_START=""
+reserved_or_refused() {
+  local list="$1" phase="$2" held extra
+  [ -s "$list" ] || { echo "PR #$PR: its files could not be read — not merged"; exit 1; }
+  [ -n "$GATE_ROOT" ] || { echo "PR #$PR: main's gate could not be read — not merged"; exit 1; }
+  held=$(python3 "$(dirname "$0")/pr_says.py" --reserved "$list" --root "$GATE_ROOT"); local rc=$?
+  [ "$rc" = 0 ] && return 0
+  [ -n "$held" ] || { echo "PR #$PR: its files could not be judged — not merged"; exit 1; }
+  if [ -n "$RATIFIED" ]; then
+    if [ "$phase" = start ]; then
+      HELD_AT_START="$held"
+    else
+      extra=$(grep -vxF -f <(printf '%s\n' "$HELD_AT_START") <<<"$held")
+      if [ -n "$extra" ]; then
+        echo "PR #$PR: changes what is Vincent's after his words were given — not merged:"
+        echo "$extra" | sed 's/^/  /'
+        exit 1
+      fi
+      #: HIS WORDS COVER THE HEAD HE SAW (fresh-context review): a held path changed since that head is held again —
+      #: both heads fetched by their SHA and compared here, every file (GitHub's compare stops at 300), each path as it
+      #: is — NUL-separated, never quoted (fourth security review: a non-ASCII name came back quoted and was missed); the
+      #: statuses among them only add lines; any failure refuses
+      if [ "$head" != "$RATIFIED_HEAD" ]; then
+        local moved
+        if ! git -C "$OI_MERGE_REPO" fetch -q origin "$RATIFIED_HEAD" "$head" 2>/dev/null \
+           || ! moved=$(git -C "$OI_MERGE_REPO" -c core.quotePath=false diff -z --name-status -M "$RATIFIED_HEAD" "$head" \
+                          2>/dev/null | tr '\0' '\n'); then
+          echo "PR #$PR: what changed since his words could not be read — not merged"; exit 1
+        fi
+        extra=$(grep -xF -f <(printf '%s\n' "$held") <<<"$moved")
+        if [ -n "$extra" ]; then
+          echo "PR #$PR: changes what is Vincent's after his words were given — not merged:"
+          echo "$extra" | sed 's/^/  /'
+          exit 1
+        fi
+      fi
+    fi
+    echo "PR #$PR: ratified by Vincent — his words: $RATIFIED — for: $(echo "$held" | paste -sd ' ' -)"; return 0
+  fi
+  echo "PR #$PR: changes what is Vincent's to decide — not merged:"
+  echo "$held" | sed 's/^/  /'
+  echo "present it once (skill \`livraison\`, §4); on his words: --ratified \"<his words>\" --ratified-head <sha>, which the harness asks him to confirm"
+  exit 1
+}
+reserved_at_start() {
+  local list
+  list=$(mktemp "${TMPDIR:-/tmp}/oi-pr-files.XXXXXX")
+  pr_files "$list"
+  reserved_or_refused "$list" start
+  rm -f "$list"
+}
 held_or_refused
+reserved_at_start
 [ -n "$ALONE" ] && echo "PR #$PR: merged ALONE on purpose — reason: $ALONE"
 alone_or_refused
 [ -n "$REPAIRS" ] && echo "PR #$PR: merged while main's proof is not fresh — it repairs the night — reason: $REPAIRS"
@@ -126,7 +233,7 @@ until mkdir "$LOCK" 2>/dev/null; do
   sleep 30; waited=$((waited + 30))
 done
 echo "$$ $PR" > "$LOCK/holder"
-trap 'rm -rf "$LOCK"' EXIT
+trap 'rm -rf "$LOCK" "${OI_MERGE_SELF:-}"' EXIT
 
 # THE LEAD TIME OF EACH MERGE, SAID (same decision): opened → merged, the tests runs it took; a small change past 45
 # minutes or three runs is flagged « DRIFT », never hidden.
@@ -138,6 +245,7 @@ said() {
   echo "PR #$PR: lead ${mins:-?} min from opened to merged, ${runs:-?} tests run(s), +$added/-$removed"
   [ -n "$ALONE" ] && echo "PR #$PR: merged alone — reason: $ALONE"
   [ -n "$REPAIRS" ] && echo "PR #$PR: merged as it repairs the night — reason: $REPAIRS"
+  [ -n "$RATIFIED" ] && echo "PR #$PR: merged on Vincent's words: $RATIFIED"
   #: ITS ACTIONS MINUTES (Vincent, 2026-11-21: « Le coût de GitHub Actions doit être maîtrisé »): what its runs billed
   billed=$(python3 "$(dirname "$0")/actions_minutes.py" pr "$PR" 2>/dev/null)
   [ -n "$billed" ] && echo "PR #$PR: ${billed} billed Actions minute(s)"
@@ -226,6 +334,10 @@ for round in $(seq 1 "$ROUNDS"); do
     rm -f "$body" "$files"; echo "PR #$PR: its description or its files could not be read — not merged"; exit 1
   fi
   if [ "$(head_of)" != "$head" ]; then rm -f "$body" "$files"; continue; fi       # the head moved: judged again
+  held_files=$(mktemp "${TMPDIR:-/tmp}/oi-pr-files.XXXXXX"); pr_files "$held_files"
+  if [ "$(head_of)" != "$head" ]; then rm -f "$body" "$files" "$held_files"; continue; fi   # the head moved: judged again
+  ( reserved_or_refused "$held_files" final ) || { rm -f "$body" "$files" "$held_files"; exit 1; }
+  rm -f "$held_files"
   if ! says=$(python3 "$(dirname "$0")/pr_says.py" "$body" "$files"); then
     rm -f "$body" "$files"; echo "PR #$PR: its description does not say what was checked — not merged"; echo "$says"
     exit 1

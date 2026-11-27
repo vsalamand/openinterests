@@ -1,6 +1,6 @@
 """THE SERVED PRODUCT WALKED BY A BROWSER, AFTER EACH DEPLOYMENT AND EACH NIGHT (Vincent, 2026-11-21: « fais ce qu'il faut
 pour déclencher les règles automatiquement à travers les sessions et les chantiers »; the rule it carries:
-docs/LIVRAISON.md, skill `qualite`, §5 — « Après un déploiement […] les parcours relus sur le
+skill `qualite`, §5 — « Après un déploiement […] les parcours relus sur le
 produit, en lecture seule »).
 
     python scripts/journey_check.py run OUT [--base http://127.0.0.1:8787/] [--widths 400,1280] [--idle 60]

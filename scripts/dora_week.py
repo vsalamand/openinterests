@@ -1,4 +1,4 @@
-"""THE FIVE DORA LINES OF A WEEK (docs/LIVRAISON.md, « DORA »), from the sources it names and no other: the merged PRs
+"""THE FIVE DORA LINES OF A WEEK (skill `dora`), from the sources it names and no other: the merged PRs
 and their commits (`gh pr list`), their `tests.yml` runs (`gh run list`), the merges on main. A figure that cannot be
 computed is printed « unknown », never zero.
 
