@@ -42,7 +42,11 @@ _BUILT = {}
 def _script() -> Path:
     import tempfile
     if "repo" not in _BUILT:
-        _BUILT["repo"] = _repo(Path(tempfile.mkdtemp(prefix="oi-merge-")))
+        import atexit
+        import shutil
+        base = Path(tempfile.mkdtemp(prefix="oi-merge-"))
+        atexit.register(shutil.rmtree, base, True)
+        _BUILT["repo"] = _repo(base)
     return _BUILT["repo"] / "scripts" / "merge_when_green.sh"
 
 
