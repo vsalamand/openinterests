@@ -819,7 +819,7 @@ window.oiHeldName = oiHeldName; window.oiEmaCurve = oiEmaCurve; window.oiEmaOn =
 //: browser as the unit is (`oi.ind`; EMA 20 and 50 until a choice). THE PRODUCT'S OWN EMA (`simulation.strategy_ema.ema`,
 //: the proposed « EMA n » limits' — TradingView's `ta.ema`): 2 ÷ (n + 1), seeded by the simple mean of the first n
 //: closes, its first point at the n-th candle; on the candles the chart holds, none when it holds fewer than n
-var OI_EMAS = [[20, "#F0A93B"], [50, "#58A6FF"], [200, "#C084FC"]];
+var OI_EMAS = [[20, "#F0A93B"], [50, "#58A6FF"], [200, "#C8C8C4"]];
 function oiEma(closes, n) {
   if (closes.length < n) return null;
   var a = 2 / (n + 1), v = 0, i;

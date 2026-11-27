@@ -113,7 +113,7 @@ def test_the_positions_tab_is_first_and_open_while_a_position_is_held(tmp_path, 
     srv.server.shutdown()
 
 
-@pytest.mark.parametrize("width,height", ((1280, 800), (1440, 900)))
+@pytest.mark.parametrize("width,height", ((900, 800), (1000, 800), (1280, 800), (1440, 900)))
 def test_a_toast_covers_neither_place_order_nor_the_tabs(tmp_path, sdk_types, browser, width, height):
     """Criterion 8: on the terminal, the toast at the top of the chart — never over the ticket's button nor a line of
     the tabs (the gestures of lot 3)."""
@@ -122,7 +122,7 @@ def test_a_toast_covers_neither_place_order_nor_the_tabs(tmp_path, sdk_types, br
     srv, p = _open(s, tmp_path, browser, width, height)
     p.evaluate("window.oiUI.toast(true, 'Order placed', '')")
     covered = p.evaluate("""(() => { const t = document.querySelector('.oitoast').getBoundingClientRect();
-      return [...document.querySelectorAll('#oiprep .go, .dpos, .dside button')].filter(b => {
+      return [...document.querySelectorAll('#oiprep .go, .dpos, .dside button, .dside .idea')].filter(b => {
         const r = b.getBoundingClientRect(); return r.width && r.height && r.left < t.right && r.right > t.left
           && r.top < t.bottom && r.bottom > t.top; }).map(b => b.className || b.textContent); })()""")
     assert covered == []

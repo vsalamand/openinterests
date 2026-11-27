@@ -241,7 +241,7 @@ def test_the_line_and_the_background_said_by_the_readers_are_the_budget_s():
 
 #: THE JOURNEY'S TERMS, SIZED ONCE (`candles.ENTRY_JOURNEY`), each measured here on the real paths: what a press holds
 #: at most (`relay.R0_*`; on a builder's market of Testnet its top-up: 578 measured, the framing's 575 « 509 + 3 × 22 »
-#: and the 3 its answers' rows add), a cold ticket's reads (86, 106, 146), an early reconfirmation's press's
+#: and the 3 its answers' rows add), a cold ticket's reads (64, 84, 124 since framing 74's top bar; 86, 106, 146 before), an early reconfirmation's press's
 ENTRY = {k: j["entry"] for k, j in cd.ENTRY_JOURNEY.items()}
 TICKET = {k: j["ticket"] for k, j in cd.ENTRY_JOURNEY.items()}
 
@@ -275,8 +275,8 @@ def test_the_addition_closes_under_the_line_entry_read_on_a_real_press_view_room
         tmp_path, monkeypatch, sdk_types, net, market):
     """PAGES + BACKGROUND(network, a signed asset page open) + ENTRY(network) ≤ the entries' line: ENTRY what a real
     press reserves and tops up to, on Hyperliquid's own market and a builder's (Testnet's 575 the dearer); VIEW_ROOM at
-    least the cold ticket on Hyperliquid's own market, read on the real preparation (86), and a builder's on Mainnet
-    (106). Falls if a constant moves."""
+    least the cold ticket on Hyperliquid's own market, read on the real preparation (64), and a builder's on Mainnet
+    (84). Falls if a constant moves."""
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
     before = _spent(s)
     quote = _usable(_cold_ticket(s))
@@ -287,7 +287,7 @@ def test_the_addition_closes_under_the_line_entry_read_on_a_real_press_view_room
     assert (max(got), ticket) == (ENTRY[net, market], TICKET[net, market])
     assert B.PAGES + cd.BACKGROUND_SHARE[net][1] + max(got) <= LINE
     #: THE COLD TICKET ON THE REAL PREPARATION: Hyperliquid's own market within the signed sessions' room on both
-    #: networks, a builder's too on Mainnet — Testnet's (146) drawn in two answers beside the visitors' 40
+    #: networks, a builder's too on Mainnet — Testnet's (124) drawn in two answers beside the visitors' 40
     if market == "own" or net == "mainnet":
         assert B.VIEW_ROOM >= ticket
     assert B.PAGES - B.VIEW_ROOM == 40
@@ -633,7 +633,8 @@ def test_the_room_a_ticket_still_needs_to_complete_is_what_its_real_preparation_
                                                                                     net, market):
     """`candles.TICKET_ROOM`, what the proposed prices leave in the pages' share, is what the change completing a ticket
     reads on the real preparation after its first view (stop, then Target): its markets, the builders' dexes, its free
-    margin — 44 on Hyperliquid's own market, 64 on a builder's."""
+    margin — 22 on Hyperliquid's own market, 42 on a builder's (its mode and spot state given by its page's view
+    since framing 74's top bar)."""
     s = _signed_scene(tmp_path, monkeypatch, PATH[net], market, net=net)
     _view(s)
     _prepare(s, {"stop": "10"})

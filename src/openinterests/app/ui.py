@@ -619,7 +619,7 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
  .oiacc{flex:1;justify-content:space-between;gap:8px;margin-right:2px}
  .avl{flex-direction:column;align-items:flex-start;gap:0;line-height:1.2}.avl i{font-size:var(--oi-fs-xs)}
  .pbtn i{display:none}}
-.cpop[data-of=oipos]{width:440px}.cpop.sheet[data-of=oipos]{width:auto}
+.cpop[data-of=oipos]{width:440px;max-height:calc(100vh - 80px);overflow:auto}.cpop.sheet[data-of=oipos]{width:auto}
 .apc{padding:12px 2px;border-bottom:1px solid var(--oi-line);font-variant-numeric:tabular-nums}.apc:last-child{border-bottom:0}
 .apc1{display:flex;align-items:center;gap:8px}.apc1 .grow{flex:1}.apc1>b{font-weight:600}
 .apc1 small,.apr small{display:block;font-size:var(--oi-fs-sm)}.apc1 small{display:inline;margin-left:8px}
@@ -1154,11 +1154,15 @@ window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0,fresh=
 //: gesture, each minute; unread, what is shown stays. THE BANNER « <COIN> POSITION HAS NO STOP » LEFT (decision of
 //: 2026-11-27): a position without a stop says « Set stop » on its line, which opens its page on its stop's window
 window.oiNoStop=function(){if(window.oiNoStopByView)return;var n=++NS;window.oiOwnRead("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
-  .then(function(j){if(n===NS&&j&&j.account)window.oiAccountDraw(j.account);}).catch(function(){});};
+  .then(function(j){if(n===NS&&j&&j.account!==undefined)window.oiAccountDraw(j.account);}).catch(function(){});};
 //: AN ASSET'S VIEW READ THE SAME ACCOUNT (`Desk.shown_view`): an older answer of the route outnumbered
 window.oiNoStopDraw=function(){++NS;};
-window.oiAccountDraw=function(a){if(!a||typeof a.bar!=="string")return;
-  var s=document.querySelector(".top [data-oi-acc]");if(s){s.innerHTML=a.bar;s.hidden=false;}
+window.oiAccountDraw=function(a){var s=document.querySelector(".top [data-oi-acc]");
+  //: AN ACCOUNT NOT TRADING HERE (none enabled, its agent expired): no bar, the page's title back on a phone
+  if(a===null){if(s){s.hidden=true;s.innerHTML="";}document.documentElement.classList.remove("oi-acc");
+    var q=document.querySelector('.cpop[data-of="oipos"]');if(q&&window.oiUI)window.oiUI.close();return;}
+  if(!a||typeof a.bar!=="string")return;
+  if(s){s.innerHTML=a.bar;s.hidden=false;}
   document.documentElement.classList.add("oi-acc");
   var t=document.getElementById("oipos");if(t)t.innerHTML=a.list;
   //: THE LIST OPEN, DRAWN AGAIN IN PLACE; NO POSITION LEFT, CLOSED

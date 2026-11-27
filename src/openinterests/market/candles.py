@@ -711,14 +711,16 @@ PROPOSED_LEND = 102
 #: - `entry`: the reconfirmation's whole reservation at its press (`relay.R0_*`, a builder's top-up on Testnet).
 #: The line's remainder, line - pages - early - entry, less LINE_MARGIN of it, is what the background may read
 #: (`sized`). A network without a builder's market in its envelope is sized on both all the same
+#: THE TICKET AND ITS COMPLETION 22 LESS SINCE FRAMING 74, LOT 1 (2026-11-27): the account's mode and spot state (20 + 2)
+#: read by the page's own view for its top bar's Available, given — the server's ticket no longer reads them itself
 ENTRY_JOURNEY = {
-    ("mainnet", "own"): {"ticket": 86, "completion": 44, "correction": 0, "proposed": 102, "pages": 150, "early": 92,
+    ("mainnet", "own"): {"ticket": 64, "completion": 22, "correction": 0, "proposed": 102, "pages": 150, "early": 92,
                          "entry": 330},
-    ("mainnet", "builder"): {"ticket": 106, "completion": 64, "correction": 0, "proposed": 102, "pages": 150,
+    ("mainnet", "builder"): {"ticket": 84, "completion": 42, "correction": 0, "proposed": 102, "pages": 150,
                              "early": 96, "entry": 330},
-    ("testnet", "own"): {"ticket": 86, "completion": 44, "correction": 0, "proposed": 102, "pages": 150, "early": 152,
+    ("testnet", "own"): {"ticket": 64, "completion": 22, "correction": 0, "proposed": 102, "pages": 150, "early": 152,
                          "entry": 509},
-    ("testnet", "builder"): {"ticket": 146, "completion": 64, "correction": 0, "proposed": 102, "pages": 150,
+    ("testnet", "builder"): {"ticket": 124, "completion": 42, "correction": 0, "proposed": 102, "pages": 150,
                              "early": 215, "entry": 578},
 }
 #: THE MARGIN KEPT, A SHARE OF THE LINE'S REMAINDER (the owner's method: 15 % at least)

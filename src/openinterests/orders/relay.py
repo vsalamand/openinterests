@@ -471,6 +471,31 @@ def _positions(account_state) -> list:
     return held
 
 
+def held_positions(states: dict, book: list) -> list:
+    """THE ACCOUNT'S POSITIONS FOR ITS PAGES (framing 74, lot 1, `account_read`): each dex's (`states`, by its name) as
+    Hyperliquid states them — none flat —, its stop the active one that protects it (`protections.stops`, the pause's
+    own rule), its Target the active take-profit that would close it; a value not stated None, never zero."""
+    out = []
+    for st in states.values():
+        for r in _positions(st):
+            p = r["position"]
+            q = D(str(p["szi"]))
+            if not q:
+                continue
+            coin = p["coin"]
+            stops = P.stops(coin, q, book)
+            tps = [o for o in book if o.get("coin") == coin and _tp(o) and P.state(o, q, book) == P.ACTIVE]
+            num = lambda k: D(str(p[k])) if p.get(k) is not None else None                    # noqa: E731
+            value = num("positionValue")
+            out.append({"coin": coin, "long": q > 0, "size": abs(q), "value": value, "entry": num("entryPx"),
+                        "mark": value / abs(q) if value is not None else None, "pnl": num("unrealizedPnl"),
+                        "roe": num("returnOnEquity"), "liq": num("liquidationPx"),
+                        "lev": (p.get("leverage") or {}).get("value"),
+                        "stop": D(str(stops[0]["triggerPx"])) if stops else None,
+                        "target": D(str(tps[0]["triggerPx"])) if tps else None})
+    return out
+
+
 #: WHAT CLASSIFIES A PROTECTION (`protections.is_stop`, `state`): booleans as Hyperliquid states them, never a truthy
 #: string (Codex adversarial review of 2c6c3fec: « "false" » read as a stop, the pause passed)
 _ORDER_FLAGS = ("isTrigger", "reduceOnly", "isPositionTpsl")
@@ -1031,7 +1056,8 @@ class Trading:
             #: AN ACCOUNT TRADING HERE ONLY (its new entries are the ones paused): none enabled, nothing read; else read
             #: by its browser (lot L5, `shown`)
             if not self.enabled(account):
-                return 200, {"coins": []}, []
+                #: NOR ITS TOP BAR (framing 74, lot 1): none drawn — an agent expired meanwhile takes it away
+                return 200, {"coins": [], "account": None}, []
             #: FROM WHAT ITS PAGE LATELY GAVE (`given`; the browser's reads of 2026-11-20: the banner computed twice a
             #: minute beside the view's own) — only what it did not, asked of it
             with self.shown(account, body.get("reads"), kept=self.given(account)) as got:
@@ -1535,7 +1561,13 @@ class Trading:
             pairs, named = got[2:] + (self._read(more)() if found else []), bodies[2:] + more
             states = {b.get("dex", ""): st for b, st in zip(named[::2], pairs[::2])}
             book = [o for x in pairs[1::2] for o in _orders(x)]
-        return account_bar.payload(account_bar.figures(states, book, mode, spot))
+        #: AVAILABLE ON PORTFOLIO'S DEXES (`trades.DEXES`, and each the account trades here): Portfolio's figure, never a
+        #: dex Portfolio does not read (its collateral perhaps not USDC, `NOT_USDC`)
+        from openinterests.app.trades import DEXES
+        own = set(DEXES) | set(self._state(account).dexes())
+        return account_bar.payload(account_bar.figures(
+            held_positions(states, book), {d: st for d, st in states.items() if d in own}, mode, spot,
+            net="test" if self.net == "testnet" else "main"))
 
     def _discovered(self, account: str, fills, funding) -> list:
         """The builders' dexes `fills` and `funding` name, besides those the account trades here — read or `Unseen`."""

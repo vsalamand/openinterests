@@ -1386,9 +1386,15 @@ class Desk:
                 #: never the asset's alone — its Positions tab the account's, its count theirs, the tab it opens on
                 #: Positions while the account holds one (else Orders with an order open, else Data; History from the
                 #: Journal)
-                if self.trading.enabled(account):
+                #: A VIEW ITS PAGE ASKED ONLY (`fill` False): a ticket drawn after a change reads here what its page did
+                #: not give — never the bar's figures, the read budget's ticket kept (`tests/test_entry_budget_compartments`)
+                if self.trading.enabled(account) and not fill:
+                    #: UNREAD, WHAT IS SHOWN STAYS: the asset's own position never written over the account's
+                    out.get("panes", {}).pop("Positions", None)
                     with suppress(Unseen, ArithmeticError, KeyError, TypeError, ValueError):
                         _account_tab(out, self.trading.account_read(account))
+                elif not self.trading.enabled(account):
+                    out["account"] = None                        # no top bar for an account not trading here
             except Wanted:
                 out = {}
         return self.trading.said(got, out)

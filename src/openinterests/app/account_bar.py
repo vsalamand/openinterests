@@ -15,33 +15,13 @@ from decimal import Decimal as D
 from . import ui
 
 
-def figures(states: dict, book: list, mode, spot) -> dict:
-    """THE ACCOUNT'S POSITIONS AND ITS AVAILABLE, from its reads: `states` each dex's `clearinghouseState` by its name
-    ("" Hyperliquid's own), `book` its open orders where a position is held, `mode` its `userAbstraction`, `spot` its
-    `spotClearinghouseState`. Each position as Hyperliquid states it — its stop the active one that protects it
-    (`protections.stops`, the pause's own rule), its Target the take-profit that would close it —; Available Portfolio's
-    figure on the same reads, None while one is not read (never a part said as the whole)."""
-    from openinterests.orders import protections as P
-    from openinterests.orders.relay import _positions, _tp
-    out = []
-    for dex, st in states.items():
-        for r in _positions(st):
-            p = r["position"]
-            q = D(str(p["szi"]))
-            if not q:
-                continue
-            coin = p["coin"]
-            stops = P.stops(coin, q, book)
-            tps = [o for o in book if o.get("coin") == coin and _tp(o) and P.state(o, q, book) == P.ACTIVE]
-            num = lambda k: D(str(p[k])) if p.get(k) is not None else None              # noqa: E731
-            value = num("positionValue")
-            out.append({"coin": coin, "long": q > 0, "size": abs(q), "value": value, "entry": num("entryPx"),
-                        "mark": value / abs(q) if value is not None else None, "pnl": num("unrealizedPnl"),
-                        "roe": num("returnOnEquity"), "liq": num("liquidationPx"),
-                        "lev": (p.get("leverage") or {}).get("value"),
-                        "stop": D(str(stops[0]["triggerPx"])) if stops else None,
-                        "target": D(str(tps[0]["triggerPx"])) if tps else None})
-    return {"positions": out, "available": available(states, mode, spot)}
+def figures(positions: list, states: dict, mode, spot, *, net: str = "test") -> dict:
+    """THE ACCOUNT'S POSITIONS AND ITS AVAILABLE: `positions` as its read states them (`orders.relay.held_positions`:
+    each its stop the active one that protects it, the pause's own rule, its Target the take-profit that would close
+    it), `states` each dex's `clearinghouseState` by its name ("" Hyperliquid's own), `mode` its `userAbstraction`,
+    `spot` its `spotClearinghouseState` — Available Portfolio's figure on the same reads, None while one is not read
+    (never a part said as the whole)."""
+    return {"positions": positions, "available": available(states, mode, spot), "net": net}
 
 
 def available(states: dict, mode, spot) -> "D | None":
@@ -83,9 +63,9 @@ def _tone(x) -> str:
 def _pnl(p: dict) -> str:
     if p["pnl"] is None:
         return "—"
-    roe = (f'<small class="{_tone(p["roe"])}">{ui.h(ui.signed_pct(p["roe"] * 100))}</small>'
+    roe = (f'<small class="{_tone(p["roe"])}" data-pct data-tone>{ui.h(ui.signed_pct(p["roe"] * 100))}</small>'
            if p["roe"] is not None else "")
-    return f'<b class="{_tone(p["pnl"])}">{_usd(p["pnl"], sign=True)}</b>{roe}'
+    return f'<b class="{_tone(p["pnl"])}"><span data-pnl>{_usd(p["pnl"], sign=True)}</span></b>{roe}'
 
 
 def _qty(x: D) -> str:
@@ -102,6 +82,16 @@ def _stop(p: dict) -> str:
     if p["stop"] is not None:
         return _px(p["stop"])
     return f'<a class="pset" href="{ui.h(ui.asset_href(p["coin"]))}#stop" data-coin="{ui.h(p["coin"])}">Set stop</a>'
+
+
+def _live(p: dict, net: str) -> str:
+    """ITS FIGURES FOLLOW THE PRICE, as the position's own panel (`ui.LIVE_JS`, `held`): its mark, P&L and ROE at each
+    tick of its network — never two P&L for one position on one screen."""
+    if p["entry"] is None:
+        return ""
+    lev = f' data-lev="{ui.h(p["lev"])}"' if p.get("lev") else ""
+    return (f' data-net="{net}" data-kind="held" data-entry="{ui.h(p["entry"])}"'
+            f' data-size="{ui.h(p["size"] if p["long"] else -p["size"])}"{lev}')
 
 
 def _asset(p: dict) -> str:
@@ -124,10 +114,11 @@ def tab(fig: dict) -> str:
     head = "".join(f'<span class="th">{c}</span>' for c in COLS)
     cells = ""
     for p in rows:
-        cells += (f'<div class="apr" data-coin="{ui.h(p["coin"])}"><span class="td an">{_asset(p)}</span>'
+        cells += (f'<div class="apr" data-coin="{ui.h(p["coin"])}"{_live(p, fig.get("net", "test"))}>'
+                  f'<span class="td an">{_asset(p)}</span>'
                   f'<span class="td" data-l="Size">{ui.h(_qty(p["size"]))} {ui.h(ui.short(p["coin"]))}'
                   f'<small>{_usd(p["value"]) if p["value"] is not None else "—"}</small></span>'
-                  f'<span class="td" data-l="Entry · Mark">{_px(p["entry"])}<small>{_px(p["mark"])}</small></span>'
+                  f'<span class="td" data-l="Entry · Mark">{_px(p["entry"])}<small data-px>{_px(p["mark"])}</small></span>'
                   f'<span class="td" data-l="P&amp;L">{_pnl(p)}</span>'
                   f'<span class="td" data-l="Liq. price">{_px(p["liq"])}</span>'
                   f'<span class="td" data-l="Stop">{_stop(p)}</span>'
@@ -140,10 +131,11 @@ def listing(fig: dict) -> str:
     side and leverage, its P&L and ROE; its size and value, its entry → the mark; its stop and its Target."""
     out = ""
     for p in fig.get("positions") or []:
-        out += (f'<div class="apc" data-coin="{ui.h(p["coin"])}"><div class="apc1">{_asset(p)}<span class="grow"></span>'
+        out += (f'<div class="apc" data-coin="{ui.h(p["coin"])}"{_live(p, fig.get("net", "test"))}><div class="apc1">'
+                f'{_asset(p)}<span class="grow"></span>'
                 f'{_pnl(p)}</div><div class="apc2"><span>{ui.h(_qty(p["size"]))} {ui.h(ui.short(p["coin"]))} · '
                 f'{_usd(p["value"]) if p["value"] is not None else "—"}</span>'
-                f'<span>{_px(p["entry"])} → {_px(p["mark"])}</span></div>'
+                f'<span>{_px(p["entry"])} → <span data-px>{_px(p["mark"])}</span></span></div>'
                 f'<div class="apc3"><span>Stop <b>{_stop(p)}</b></span><span>Target <b>{_px(p["target"])}</b></span>'
                 f'</div></div>')
     return out

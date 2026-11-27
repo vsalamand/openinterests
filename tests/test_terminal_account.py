@@ -12,7 +12,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.app import account_bar, portfolio_page as pf
-from openinterests.orders.relay import NOSTOP_PATH
+from openinterests.orders.relay import NOSTOP_PATH, held_positions
 from tests.test_orders_desk import B
 from tests.test_orders_protections import _browser, _mine, s  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -37,6 +37,10 @@ def _tp(coin, px):
     return dict(_stop(coin, px), orderType="Take Profit Market")
 
 
+def _fig(states, book):
+    return account_bar.figures(held_positions(states, book), states, "default", SPOT)
+
+
 STATES = {"": _state([_pos("ETH", "-0.5", "1768.0", "865.05", "18.95", "0.107", "2078.3"),
                       _pos("SOL", "6", "71.5", "439.284", "10.28", "0.12", "58.74")], withdrawable="1500.0"),
           "xyz": _state([_pos("xyz:NVDA", "2", "180", "370", "10", "0.05", "150", lev=10)], withdrawable="568.87")}
@@ -45,7 +49,7 @@ SPOT = {"balances": [{"coin": "USDC", "total": "0"}], "tokenToAvailableAfterMain
 
 
 def test_each_position_of_the_account_as_hyperliquid_states_it_its_stop_the_active_one():
-    fig = account_bar.figures(STATES, BOOK, "default", SPOT)
+    fig = _fig(STATES, BOOK)
     got = {p["coin"]: p for p in fig["positions"]}
     assert list(got) == ["ETH", "SOL", "xyz:NVDA"]
     eth = got["ETH"]
@@ -56,7 +60,7 @@ def test_each_position_of_the_account_as_hyperliquid_states_it_its_stop_the_acti
     assert got["xyz:NVDA"]["stop"] is None and got["xyz:NVDA"]["target"] is None
     waiting = [_stop("xyz:NVDA", "170", pos=False), {"coin": "xyz:NVDA", "reduceOnly": False, "isTrigger": False,
                                                        "isPositionTpsl": False, "orderType": "Limit"}]
-    nv = {p["coin"]: p for p in account_bar.figures(STATES, BOOK + waiting, "default", SPOT)["positions"]}["xyz:NVDA"]
+    nv = {p["coin"]: p for p in _fig(STATES, BOOK + waiting)["positions"]}["xyz:NVDA"]
     assert nv["stop"] is None
 
 
@@ -73,7 +77,7 @@ def test_available_is_portfolio_s_figure_on_the_same_reads():
 
 def test_the_bar_says_the_count_and_the_sum_of_the_p_and_l_and_nothing_else():
     """Vincent's decision of 2026-11-27: the positions button its count and P&L only — no « no stop » mark, no alert."""
-    fig = account_bar.figures(STATES, BOOK, "default", SPOT)
+    fig = _fig(STATES, BOOK)
     bar = account_bar.bar(fig)
     text = " ".join(re.sub(r"<[^>]+>", " ", bar).split())
     assert text == "Available $2,068.87 3 positions +$39.23"
@@ -89,7 +93,7 @@ def test_the_bar_says_the_count_and_the_sum_of_the_p_and_l_and_nothing_else():
 def test_a_position_without_a_stop_says_set_stop_on_its_line_which_opens_its_page_on_the_stop():
     """The banner « <COIN> position has no stop · Set stop » left (decision of 2026-11-27): its gesture on the line —
     in the tab and in the button's list — to the position's page, its stop's window (`#stop`)."""
-    fig = account_bar.figures(STATES, BOOK, "default", SPOT)
+    fig = _fig(STATES, BOOK)
     for html in (account_bar.tab(fig), account_bar.listing(fig)):
         line = html[html.index('data-coin="xyz:NVDA"'):]
         assert '<a class="pset" href="/asset/xyz-nvda/#stop" data-coin="xyz:NVDA">Set stop</a>' in line
@@ -98,13 +102,13 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_which_opens_its_pag
 
 
 def test_the_tab_has_the_position_tab_s_figures_for_every_position():
-    fig = account_bar.figures(STATES, BOOK, "default", SPOT)
+    fig = _fig(STATES, BOOK)
     tab = account_bar.tab(fig)
     assert [re.sub(r"<[^>]+>", "", x) for x in re.findall(r'<span class="th">(.*?)</span>', tab)] == [
         "Asset", "Size", "Entry · Mark", "P&amp;L", "Liq. price", "Stop", "Target"]
-    rows = re.findall(r'<div class="apr" data-coin="([^"]+)">', tab)
+    rows = re.findall(r'<div class="apr" data-coin="([^"]+)"', tab)
     assert rows == ["ETH", "SOL", "xyz:NVDA"]
-    eth = re.search(r'<div class="apr" data-coin="ETH">(.*?)</div>', tab).group(1)
+    eth = re.search(r'<div class="apr" data-coin="ETH"[^>]*>(.*?)</div>', tab).group(1)
     eth = " ".join(re.sub(r"<[^>]+>", " ", eth).split())
     assert eth == "ETH Short 5× 0.5 ETH $865.05 $1,768.0 $1,730.1 +$18.95 +10.7% $2,078.3 $1,820.0 $1,650.0"
     #: an asset's page link on each name
@@ -151,3 +155,41 @@ def test_an_asset_s_view_opens_on_the_account_s_positions_whatever_the_asset(s):
     s.hl.position = D(0)
     v = _browser(s, s.desk.shown_view, "BTC")[0]
     assert v["account"]["n"] == 0 and v["active"] == "Data" and v["counts"]["Positions"] == 0
+
+
+def test_the_tab_s_lines_follow_the_price_as_the_position_s_panel():
+    """Review of lot 1, finding 1: the tab and the button's list follow each tick of the order network (`ui.LIVE_JS`,
+    `held`) — its mark, P&L and ROE — never a second, older P&L beside the panel's."""
+    fig = dict(_fig(STATES, BOOK), net="main")
+    for html in (account_bar.tab(fig), account_bar.listing(fig)):
+        eth = re.search(r'<div class="ap[rc]" data-coin="ETH"([^>]*)>', html).group(1)
+        assert ' data-net="main" data-kind="held" data-entry="1768.0" data-size="-0.5" data-lev="5"' == eth
+        assert "<span data-pnl>+$18.95</span>" in html and "data-pct data-tone" in html and "data-px" in html
+
+
+def test_an_account_not_trading_here_has_no_top_bar(s):  # noqa: F811
+    """Review of lot 1, finding 3: none enabled, or its agent expired, the route and the view say so (`account`
+    None): the page takes the bar away, never leaves its last figures."""
+    from openinterests.orders import state as ST
+    ST.State(s.root, B, "testnet").set_agent({"address": "0x" + "e5" * 20, "valid_until": 1})
+    with s.desk.trading.reading():
+        status, out, _h = s.desk.trading._route("POST", NOSTOP_PATH, {"reads": None}, None, {}, B, None)
+    assert (status, out) == (200, {"coins": [], "account": None})
+    assert _browser(s, s.desk.shown_view, "AVAX")[0]["account"] is None
+
+
+def test_available_counts_portfolio_s_dexes_only(s):  # noqa: F811
+    """Review of lot 1, finding 5: a dex Hyperliquid lists that Portfolio does not read (`trades.DEXES`, the account's
+    own) is never added to Available."""
+    real = s.info_
+
+    def info(body):
+        if body["type"] == "perpDexs":
+            return [None, {"name": "xyz"}, {"name": "far"}]
+        got = real(body)
+        if body["type"] == "clearinghouseState" and body.get("dex") == "far":
+            return dict(got, withdrawable="777.0")
+        return got
+    s.info_ = info
+    out, _seen = _route(s)
+    assert " ".join(re.sub(r"<[^>]+>", " ", out["account"]["bar"]).split()) == "Available $2,000.00"

@@ -1790,7 +1790,7 @@ var LIVE=false,HELD=false,SAID={},POLL=false;
 function live(j){var s=j.state||{};LIVE=!!(s.signed&&(s.panel==="filled"||s.on_book));HELD=!!(s.signed&&s.panel==="filled"&&s.guarded);
   if(j.nostop&&window.oiNoStopDraw)window.oiNoStopDraw(j.nostop);
   //: THE ACCOUNT'S POSITIONS AND AVAILABLE, FROM THE SAME READS (framing 74, lot 1): the top bar and the Positions tab
-  if(j.account&&window.oiAccountDraw)window.oiAccountDraw(j.account);
+  if(j.account!==undefined&&window.oiAccountDraw)window.oiAccountDraw(j.account);
   if(s.said&&!SAID[s.said.id]){SAID[s.said.id]=1;toast(false,s.said.title,s.said.line);}}
 //: EVERY 15 s (Vincent, 2026-11-21: « L'app n'a pas besoin d'un affichage en temps réel »); a gesture reads afresh
 setInterval(function(){if(!LIVE||POLL||document.visibilityState!=="visible")return;POLL=true;
@@ -2819,10 +2819,11 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .dh.pf .kst em{font-size:var(--oi-fs-xs)}
  .tri .dh.pf .kst>div:first-child{grid-row:auto;align-self:auto}
  /* A TOAST NEVER OVER « PLACE ORDER » NOR A LINE'S GESTURE (criterion 8): at the top of the chart, centred */
- body:has(.page.tri) .oitoast{right:auto;left:50%;bottom:auto;top:72px;transform:translateX(-50%)}
+ body:has(.page.tri) .oitoast{right:auto;left:calc((100vw - 312px) / 2);bottom:auto;top:72px;transform:translateX(-50%)}
 }
 @media (min-width:1180px) and (min-height:680px){
  .page.tri{grid-template-columns:248px minmax(0,1fr)}
+ body:has(.page.tri) .oitoast{left:calc(248px + (100vw - 248px - 312px) / 2)}
  .tri .lp{position:static;max-height:none;height:100%;min-height:0}
 }
 """
