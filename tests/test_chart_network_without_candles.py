@@ -52,7 +52,7 @@ def run(p, *, test_answer, click=None):
             page = b.new_page(viewport={"width": 1280, "height": 900})
             page.route(TEST, info("test"))
             page.route(MAIN, info("main"))
-            page.route("**/api.binance.com/**", lambda r: r.abort())
+            page.route("**/data-api.binance.vision/**", lambda r: r.abort())
             page.route("**/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
                                                         body=chart.library()))
             page.set_content(f'<!doctype html><base href="http://localhost/">{market.chart_html(p)}')

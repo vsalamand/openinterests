@@ -134,14 +134,14 @@ def info(market: Market, body: dict):
 
 def outside(market: Market, host: str, path: str, query: dict):
     """Binance and Coinbase, from the same candles; KeyError for a path the bench does not know."""
-    if host in ("api.binance.com", "fapi.binance.com") and path.endswith("/klines"):
+    if host in ("data-api.binance.vision", "fapi.binance.com") and path.endswith("/klines"):
         coin, iv = query["symbol"][0].removesuffix("USDT"), query.get("interval", ["4h"])[0]
         step = INTERVAL_MS[iv]
         end = int(query.get("endTime", [time.time() * 1e3])[0])
         start = int(query.get("startTime", [end - step * int(query.get("limit", ["500"])[0])])[0])
         return [[r["t"], r["o"], r["h"], r["l"], r["c"], r["v"], r["T"], "0", 100, "0", "0", "0"]
                 for r in market.candles(coin, iv, start, end)]
-    if host == "api.binance.com" and path.endswith("/depth"):
+    if host == "data-api.binance.vision" and path.endswith("/depth"):
         return {"lastUpdateId": 1, "bids": [], "asks": []}
     if host == "api.exchange.coinbase.com" and path.endswith("/trades"):
         return trades(market, path.split("/")[2], int(query.get("after", ["0"])[0]), int(time.time() * 1000))

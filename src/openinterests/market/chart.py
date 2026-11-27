@@ -691,7 +691,7 @@ function oiCvdDone(el, shown) { el.classList.remove("oi-sk", "blk"); el.removeAt
 function oiCvd(el, symbol, label, tfs, count, main, endMs, cb) {
   if (!el || !symbol || !OI_CVD_TF[tfs]) { if (el) oiCvdDone(el, false); return; }
   var L = LightweightCharts, ask = el.oiCvdAsk = {};
-  fetch("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + OI_CVD_TF[tfs]
+  fetch("https://data-api.binance.vision/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + OI_CVD_TF[tfs]
         + "&limit=" + Math.max(2, Math.min(1000, (count || 160) + 1)) + (endMs ? "&endTime=" + endMs : ""))
     .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
     .then(function (rows) {
