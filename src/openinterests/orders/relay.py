@@ -1346,6 +1346,17 @@ class Trading:
         if not own.put(written, was=was, say=say, opened=opened):
             return 409, {"say": ONE_AT_A_TIME}, []
         self._released(was, written)
+        if seq is None and was["kind"] == "entry" and opened is not None and opened[1] is not None:
+            #: THE PREPARATION ITS ENTRY TOOK, CONSUMED ONCE THE ENTRY HOLDS AT HYPERLIQUID (Vincent, 2026-11-27: « le bloc
+            #: de trade ne se réinitialise pas après l'annulation d'un ordre ») — as the trader's Review order consumes it
+            #: (`Desk.approve_asset`): the ticket after its order or its position is a blank one. Never the relay's
+            #: answer changed by it
+            consumed = getattr(self.desk, "entry_placed", None)
+            if consumed is not None:
+                try:
+                    consumed(was["coin"])
+                except Exception as exc:                # noqa: BLE001 — a preparation left as it was, said in the log
+                    _log.info("orders %s: preparation not consumed (%s)", was["coin"], type(exc).__name__)
         if seq is None and was["kind"] in ("close", "reduce", "cancel") and f is not None and not f["position"]:
             #: ENDED FLAT: THE ACCOUNT'S HISTORY RECONCILED NOW, BEFORE THE RELAY ANSWERS (C1)
             self.reconcile_soon(own.account)

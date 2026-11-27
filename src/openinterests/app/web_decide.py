@@ -2238,10 +2238,16 @@ class Desk:
 
     def markets_facts(self) -> dict:
         """MARKETS' FACTS WHOLE, AS AN ASSET'S PANE DRAWS FROM THEM (`asset_page.FACTS_PATH`): the kept left table's
-        (`_left_table`), read when the pane is about to change — its page carries its column's only."""
+        (`_left_table`), read when the pane is about to change — its page carries its column's only. AND EACH MINUTE THE
+        PAGE IS OPEN (Vincent, 2026-11-27: « au bout d'un moment la colonne de gauche se vide et affiche data delayed »):
+        with its capture's lateness (D4), as Markets' minute brings it — `stale`, `late_at`."""
         from openinterests.app import columns
-        _cap, _bases, _extra, (table, per) = self._left_table(Path(self.service._momentum), int(self.clock() * 1000))
-        return {"facts": per if per is not None else columns.per_market(table)}
+        now_ms = int(self.clock() * 1000)
+        cap, _bases, _extra, (table, per) = self._left_table(Path(self.service._momentum), now_ms)
+        late = columns.late_at(cap)
+        return {"facts": per if per is not None else columns.per_market(table),
+                **({"stale": True} if columns.is_stale(cap, now_ms) else {}),
+                **({"late_at": late} if late is not None else {})}
 
     def _follow(self, plan_id) -> dict:
         """A TRADE'S STATE FOR ITS ASSET'S PAGE, manual or a strategy's: the desk's own (`state`), with its position's
@@ -2545,6 +2551,16 @@ class Desk:
             #: ITS TICKET NOT READ, THE PAGES' SHARE SPENT: its page asks its view (`PREPARE_WAIT_S`), which draws it
             log.info("web prepare %s: %s", coin, busy)
             return {**saved, "say": str(busy), "wait": PREPARE_WAIT_S}
+
+    def entry_placed(self, coin) -> None:
+        """A SIGNED ENTRY HELD AT HYPERLIQUID (`relay.Trading._put`): the preparation it was sent from dropped, as Review
+        order drops the trader's (`approve_asset`) — its order cancelled or its position closed, the ticket is a blank one
+        (Vincent, 2026-11-27: « il garde les chiffres précédents »); the new price a press showed forgotten with it. NO LOCK
+        TAKEN (adversarial review of 902f1d3d: the relay's answer waited on a view holding the account's): a file removed
+        and a memo forgotten, each whole on its own — a change saved meanwhile lands before or after, either a ticket."""
+        from openinterests.orders import manual
+        self._per_account("requoted").pop(coin, None)
+        manual.drop_draft(Path(self.service._momentum), coin)
 
     def leave(self, coin, base=None) -> dict:
         """AN ASSET'S NEW VISIT (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset »): its

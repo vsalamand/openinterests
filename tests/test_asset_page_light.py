@@ -82,8 +82,11 @@ def test_markets_page_keeps_every_fact(tmp_path, sdk_types):
 
 def test_the_desk_serves_markets_facts_whole(tmp_path, sdk_types):
     s = scene(tmp_path)
-    _cap, _bases, _extra, (table, per) = s.desk._left_table(s.root, s.now_ms())
-    assert s.desk.markets_facts() == {"facts": per}
+    cap, _bases, _extra, (table, per) = s.desk._left_table(s.root, s.now_ms())
+    #: WITH ITS CAPTURE'S LATENESS (Vincent, 2026-11-27): what the asset's pane judges at its minute read
+    assert s.desk.markets_facts() == {"facts": per, "late_at": columns.late_at(cap)}
+    s.tn.sc.t += 16 * 60
+    assert s.desk.markets_facts()["stale"] is True
 
 
 @pytest.mark.render
