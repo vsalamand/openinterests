@@ -45,7 +45,7 @@ M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
 recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
 récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
-## 2 · Position actuelle (2026-11-26, fin d'après-midi)
+## 2 · Position actuelle (2026-11-27, nuit)
 
 **La bêta fermée est ouverte sur Mainnet** depuis le 2026-11-25, sous le GO d'ouverture général de Vincent (aucune liste
 de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25). Elle tourne seule sur sa machine, **Dedibox VPS
@@ -73,28 +73,44 @@ gardé 14 jours dans `state-backup-mainnet`. **Preuve** : la première archive, 
 restaurée hors de Mainnet le 2026-11-26 — 1 085 fichiers, 1 084 identiques à la machine, 1 réécrit depuis, 0 absent.
 Le signal toutes les cinq minutes vers healthchecks.io est en service. **Preuve** : le 2026-11-26, l'e-mail « DOWN » est arrivé à Vincent pour un échec signalé par Mainnet (16:21 UTC) puis pour un silence du signal, minuteur arrêté (vers 16:41 UTC) ; « UP » au retour. Le contrôle était resté sur sa période par défaut (1 jour, 1 h de grâce) : réglé à 5 min et 10 min.
 
+**La CI tenue par sa forme, et la preuve complète avant Mainnet** (#1547, conception de Fable revue par Codex, GO de
+Vincent sur les lots 1 et 2 et ratification déléguée le 2026-11-26 ; #1549, #1550). Une PR ne paie que les tests que son
+changement atteint (un graphe de dépendances, modules de test partagés compris ; un chemin que rien ne place paie tout) ;
+la CI tourne quand une PR sort du brouillon, une fois par tête (`scripts/ci_ask.sh`) ; la description est jugée à la
+fusion, sans job. La nuit est la **preuve complète d'un commit exact** (suite rapide et contrat du SDK, navigateur,
+lourds ; titrée de son SHA) : `merge_when_green.sh` refuse une fusion sans preuve verte de `main` de moins de 36 h, et
+`deploy/mainnet-env.sh` n'installe qu'un commit qui a son enregistrement (`full_suite_green.py <sha> --record`).
+**Preuves** : la nuit verte sur `12e4a102` (première depuis le 20, 8 tests de rendu remis au produit) puis la preuve
+titrée verte sur **`ef0f27e4`** (run 45923347827 : fast 12 min, browser 24, heavy 11) ; la signature des ordres
+(`test_orders_sdk.py`, jamais jouée en CI jusque-là) : 49 puis 97 réussis. Sur Mainnet (GO de Vincent pour ce commit) :
+le clone à `ef0f27e4`, son enregistrement de preuve posé ; la version servie reste `041e683f`, le produit étant
+identique. La sauvegarde signale chaque archive vérifiée hors d'Actions (second contrôle healthchecks.io, 1 jour, 3 h de
+grâce) : **preuve**, run 45931835380 du 2026-11-27, Mainnet et Testnet verts, signal envoyé. **Budget GitHub** (décision du 2026-11-26) : compté à partir de décembre, **alertes seulement** à 75 et 90 %
+de 30 $/mois, jamais d'arrêt — à créer le 1er décembre. Projection (Fable, une estimation) : ≈ 7 900 min/mois au rythme
+de novembre.
+
 **Le process remis à plat** (#1545, ratifiée par Vincent) : `docs/LIVRAISON.md` en une page ; les skills de phase
 `cadrage`, `livraison`, `qualite` ; un rappel de phase à chaque message (essai : 5 sur 5 au chargement en session
 neuve, non mesuré en cours de session) ; `superpowers` coupé pour ce projet ; une PR ratifiée encore ouverte dite à
 chaque démarrage. **Ratifier** : un « ok » de Vincent sur la tête présentée suffit — l'agent l'inscrit sur la PR.
 
 **Contraintes actives.** Contrat de capital R7 ; mutations ciblées du défaut exigées, campagne complète seulement sur
-demande de Vincent ; déploiement autonome Testnet seul, Mainnet sur un GO qui nomme le commit ; **GitHub Actions** :
-18 333 min facturées ce mois (~24 800 projetées, ~131 $), une suite par tête qui va fusionner ; aucun achat sans
+demande de Vincent ; déploiement autonome Testnet seul, Mainnet sur un GO qui nomme le commit et sa preuve complète ;
+**GitHub Actions** : ≈ 18 800 min facturées en novembre (hors budget par décision de Vincent) ; aucun achat sans
 Vincent.
 
-**DORA, semaine au 2026-11-26** (`scripts/dora_week.py --until 2026-11-26` ; la semaine d'avant entre crochets) :
-- Change Lead Time : jusqu'au merge, médiane 1,7 h, 90e percentile 9,2 h sur 98 PR [58 min · 10,5 h] — **cibles non
-  tenues** (1 h, 4 h) ; jusqu'au dépôt du VPS Testnet : médiane 2,7 h, 90e percentile 10,6 h ; mise en service : inconnue ;
-- Deployment Frequency : 98 merges sur `main` [100], 49 mises à jour du dépôt Testnet [71] ;
-- Change Fail Rate : 2 % (2 PR sur 98) [0 %] ;
-- Failed Deployment Recovery Time : aucun retour arrière ; l'incident Mainnet n'est pas un déploiement défaillant ;
-- Deployment Rework Rate : 57 % (56 sur 98) [54 %] — objectif (sous 45 %) **non tenu**.
+**DORA, semaine au 2026-11-27** (`scripts/dora_week.py --until 2026-11-27` ; la semaine d'avant entre crochets) :
+- Change Lead Time : jusqu'au merge, médiane 1,8 h, 90e percentile 8,3 h sur 82 PR [1,0 h · 10,8 h] — **cibles non
+  tenues** (1 h, 4 h) ; jusqu'au dépôt du VPS Testnet : médiane 3,3 h, 90e percentile 10,6 h ; mise en service : inconnue ;
+- Deployment Frequency : 82 merges sur `main` [100], 37 mises à jour du dépôt Testnet [74] ;
+- Change Fail Rate : 1 % (1 PR sur 82) [1 %] ;
+- Failed Deployment Recovery Time : aucun retour arrière ;
+- Deployment Rework Rate : 60 % (49 sur 82) [55 %] — objectif (sous 45 %) **non tenu**.
 
-**Ce que ces chiffres changent.** La CI elle-même ralentit (la suite rapide : 12 min la nuit, 31 à 35+ min l'après-midi,
-coupée deux fois par son plafond de 35 min sur #1545) : elle pèse sur le délai et sur les reprises plus que nos
-relances. Décision à prendre (§4, n° 1). Chiffre qui jugera : la durée de `tests` et le taux de reprise à la DORA
-suivante.
+**Ce que ces chiffres changent.** Les reprises viennent surtout des passages de CI (2,36 par PR en novembre, mesure de
+Fable) : la CI à la demande en fait un par tête qui compte, et deux parcours instables sous charge sont devenus
+déterministes (#1550). Prochaine étape mesurée : le regroupement des PR (§4). Chiffres qui jugeront : le taux de reprise
+et les minutes facturées de la première semaine de décembre.
 
 ## 3 · Pourquoi cette étape
 
@@ -106,12 +122,14 @@ où chaque phase commence.
 
 | # | Sujet | Qui décide | État |
 |---|---|---|---|
-| 1 | **La durée de la CI** (`tests` 12 à 35+ min selon l'heure, plafond 35 min) : découper la suite ou relever le plafond | Vincent (coût GitHub Actions) | Décision attendue |
+| 1 | **Regrouper les PR pour réduire encore les minutes** (Vincent, 2026-11-26) : mesurer une semaine de CI à la demande, rejouer des fenêtres de fusion, proposer un regroupement automatique | proposition à Vincent | Après une semaine de mesure |
+| 1b | **Le budget GitHub en alertes seulement** (30 $/mois, 75 et 90 %, jamais d'arrêt) | autonome (décidé) | Le 1er décembre |
+| 1c | **`mainnet-env.sh check` lit `OI_TRADING` comme un défaut** depuis l'ouverture : la marque « servi ici » ne se gagne plus ; l'accepter quand le GO est ouvert (touche `deploy/`) | ratification | À faire |
+| 1d | **Revoir les règles de ratification et de GO pour plus d'autonomie** (Vincent, 2026-11-26), avec l'alignement sur les pratiques d'Anthropic (LIVRAISON.md redistribué) | Vincent | À cadrer |
 | 2 | **Alerte si les clés SSH acceptées par Mainnet changent** (touche `deploy/`) | ratification | À faire |
 | 3 | **Seconde clé de secours sur Testnet** (même risque d'accès ; porte la seule copie de l'état Mainnet d'avant le 26) | autonome | À faire |
 | 4 | **Retirer de Mainnet l'ancienne clé partagée avec Testnet** (reposée par Dedibox) | autonome | À faire |
 | 5 | **Mise en production Mainnet reproductible** (`deploy_mainnet.sh <sha>`, lot B du plan `openinterests-reviews/71`) | ratification | À faire |
-| 6 | **Le parcours Watchlist instable** (`test_common_pages_browser.py:442`) rendu déterministe | correctif ordinaire | À faire |
 | 7 | **La règle de marge entre le stop et la liquidation** (#1435) | Vincent | Décision attendue |
 | 8 | **Correctifs du produit en un lot** (lot C) et **preuves en usage réel** (lot D) | autonome, une validation d'écrans | À faire |
 | 9 | **Mentions légales et MiCA** | Vincent | Ouvert |
