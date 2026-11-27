@@ -1037,6 +1037,10 @@ class Trading:
             with self.shown(account, body.get("reads"), kept=self.given(account)) as got:
                 try:
                     out = {"coins": self.unprotected(account)}
+                    #: AND THE ACCOUNT FOR ITS TOP BAR (framing 74, lot 1): its positions and its Available, from the
+                    #: same reads and its mode and spot state — a display: not stated, none drawn, the coins kept
+                    with contextlib.suppress(Unseen, ArithmeticError, KeyError, TypeError, ValueError):
+                        out["account"] = self.account_read(account)
                 except Wanted:
                     out = {}
             return 200, self.said(got, out), []
@@ -1509,6 +1513,29 @@ class Trading:
         found = self._discovered(account, got[0], got[1])
         got = got[2:] + (self._read(_books(account, found))() if found else [])
         return self._unprotected(got)
+
+    def account_read(self, account: str) -> dict:
+        """THE ACCOUNT'S POSITIONS AND ITS AVAILABLE FOR ITS PAGES' TOP BAR AND AN ASSET'S POSITIONS TAB (framing 74, lot
+        1): the pause's own reads (`pause_reads`, each dex's state; its orders where a position is held) — a display,
+        never a check — and, FOR AVAILABLE, the account's mode and spot state (`userAbstraction`, `spotClearinghouseState`:
+        the two reads this adds to a page of a session, once a minute). What its page draws (`app.account_bar.payload`).
+        A read that fails raises, as `unprotected`'s."""
+        from openinterests.app import account_bar
+        from openinterests.execution import margin
+        bodies = self.pause_reads(account)
+        mode, spot, *got = self._read([margin.mode_query(account), {"type": "spotClearinghouseState", "user": account}]
+                                      + bodies)()
+        if bodies[0]["type"] == "clearinghouseState":
+            states = {b.get("dex", ""): st for b, st in zip(bodies, got)}
+            held_on = [d for d, st in states.items() if any(D(str(r["position"]["szi"])) for r in _positions(st))]
+            book = [o for x in (self._read(_books(account, held_on)[1::2])() if held_on else []) for o in _orders(x)]
+        else:
+            found = self._discovered(account, got[0], got[1])
+            more = _books(account, found)
+            pairs, named = got[2:] + (self._read(more)() if found else []), bodies[2:] + more
+            states = {b.get("dex", ""): st for b, st in zip(named[::2], pairs[::2])}
+            book = [o for x in pairs[1::2] for o in _orders(x)]
+        return account_bar.payload(account_bar.figures(states, book, mode, spot))
 
     def _discovered(self, account: str, fills, funding) -> list:
         """The builders' dexes `fills` and `funding` name, besides those the account trades here — read or `Unseen`."""

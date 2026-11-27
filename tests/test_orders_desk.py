@@ -132,7 +132,7 @@ def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path,
     assert mine.pop("Fees · Funding") == "unknown" and theirs.pop("Fees · Funding")
     assert mine == theirs and len(mine) == 9 and "Liq. price" in mine, (mine, theirs)
     strip = lambda h: " ".join(unescape(re.sub(r"<[^>]+>", " ", h)).split())             # noqa: E731
-    assert strip(beta["panes"]["Position"]) == strip(trader["panes"]["Position"])
+    assert strip(beta["panes"]["Positions"]) == strip(trader["panes"]["Positions"])
     assert 'data-go="close">Close position</button><template data-oi-close>' in beta["panel"]
     controls = lambda h: re.findall(r'(data-(?:menu|wz|go)="[^"]+")', h)                  # noqa: E731
     assert controls(beta["panel"]) == controls(trader["panel"]) == [

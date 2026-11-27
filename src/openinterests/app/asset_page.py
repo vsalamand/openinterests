@@ -125,7 +125,7 @@ def side_of(word: "str | None", state: dict) -> "str | None":
 def opened_tab(chosen, hist: str, position: str, rows) -> str:
     """THE TAB A PAGE OPENS ON: opened from the Journal, its History (independent review, objection 3); else its
     position, its orders open, Data."""
-    return ("History" if chosen is not None and hist else "Position" if position
+    return ("History" if chosen is not None and hist else "Positions" if position
             else "Orders" if any(o["open"] for o in rows) else "Data")
 
 
@@ -162,12 +162,16 @@ def payload(coin: str, candles: list, *, draft: dict, price, now_ms: int, net: s
             "entry": entry if complete else None, "entry_label": "Entry", "limit": None,
             #: THE BOX FROM THE CANDLE FORMING NOW, whatever candles the browser reads (none kept here)
             "from": now_ms // H4_MS * H4_MS // 1000, "dec": chart.price_decimals(D(str(ref))),
-            "levels": [], "keys": [], "abc": [], "fills": [], "net": net, "held": held, "legend": True}
+            "levels": [], "keys": [], "abc": [], "fills": [], "net": net, "held": held, "legend": True,
+            #: ITS INDICATORS (framing 74, lot 2): EMA 20 · 50 · 200 under « Indicators »
+            "indicators": True}
 
 
 # -- the tabs ------------------------------------------------------------------------------------------------------
 
-TABS = ("Data", "Position", "Orders", "History")
+#: POSITIONS FIRST, DATA LAST (framing 74, lot 1; Vincent, 2026-11-27): the account's positions under the chart, where
+#: Hyperliquid and Bybit show them — Orders, History and Data the asset's, as before
+TABS = ("Positions", "Orders", "History", "Data")
 #: THE WORDS OF THE TWO STEPS (Vincent, 2026-11-02, on UX-M2: « Place order » rather than « Approve trade »): the
 #: preparation is reviewed, then its order placed — market or limit, Hyperliquid's own word; a wait keeps its own
 REVIEW, PLACE = "Review order", "Place order"
@@ -1578,8 +1582,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     active = opened_tab(trade, hist, position, rows)
     below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books,
                                    tf=period or (cfg.get("scope") or {}).get("tf") or "24h", extra=extra),
-                  "Orders": orders, "Position": position, "History": hist}, active=active,
-                 counts={"Orders": sum(1 for o in rows if o["open"]), "Position": 1 if position else 0,
+                  "Orders": orders, "Positions": position, "History": hist}, active=active,
+                 counts={"Orders": sum(1 for o in rows if o["open"]), "Positions": 1 if position else 0,
                          "History": len(history)})
     #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under
     #: the chart, the panel beside them
@@ -1625,9 +1629,6 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
   if(box)box.style.minHeight=Math.max(box.offsetHeight,parseFloat(box.style.minHeight)||0)+"px";
   document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
   ps.forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
-//: ON A PHONE, THE POSITION IS THE PANEL (review of the journeys): a page opening on its Position tab shows Data instead
-function phoneData(){var on=document.querySelector('.btabs [data-tab="Position"].on'),d=document.querySelector('.btabs [data-tab="Data"]');
-  if(on&&d&&window.matchMedia&&window.matchMedia("(max-width:899px)").matches)d.click();}
 //: OPENED ON A CLOSED TRADE, THE PAGE SHOWS IT (independent review of 989672ec: on a laptop it sat under the fold): its
 //: row in History brought into view — a phone already shows History first
 function toClosed(){var q=new URLSearchParams(location.search),r=document.querySelector('.bpanel[data-panel="History"]:not([hidden]) .td.sel');
@@ -1639,7 +1640,7 @@ var VIEWING=document.documentElement.hasAttribute("data-oi-view");
 //: never read again on its own route here (Testnet session of 2026-11-23: the same reads at Hyperliquid twice a minute
 //: and after each gesture, `ui.LIVE_JS`)
 window.oiNoStopByView=true;
-if(!VIEWING){phoneData();toClosed();}
+if(!VIEWING)toClosed();
 //: ONE IDEA OPEN AT A TIME (Trade Ideas mandate §5.1): another one opened is the page of that idea — its card and its
 //: lines on the chart
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea.shut .ih");if(!b)return;
@@ -1725,7 +1726,7 @@ var SIGNING=false,DRAWN=null,END_WAIT_MS=4000,STALE=false;
 window.oiSigned={start:function(){SIGNING=true;++gen;},
   end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;
     setTimeout(function(){if(DRAWN!==ok)return;DRAWN=null;unknown(true);ok();},END_WAIT_MS);view();});}};
-function unknown(on){STALE=on;[].forEach.call(document.querySelectorAll('#oiprep,.bpanel[data-panel="Position"],'+
+function unknown(on){STALE=on;[].forEach.call(document.querySelectorAll('#oiprep,.bpanel[data-panel="Positions"],'+
     '.bpanel[data-panel="Orders"],.dh .name .pill'),function(e){e.classList.toggle("oi-view",on);
     if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});}
 function drawn(){FAILS=0;if(STALE)unknown(false);if(DRAWN){var d=DRAWN;DRAWN=null;d();}}
@@ -1788,6 +1789,8 @@ function after(){if(later){later=false;view();}}
 var LIVE=false,HELD=false,SAID={},POLL=false;
 function live(j){var s=j.state||{};LIVE=!!(s.signed&&(s.panel==="filled"||s.on_book));HELD=!!(s.signed&&s.panel==="filled"&&s.guarded);
   if(j.nostop&&window.oiNoStopDraw)window.oiNoStopDraw(j.nostop);
+  //: THE ACCOUNT'S POSITIONS AND AVAILABLE, FROM THE SAME READS (framing 74, lot 1): the top bar and the Positions tab
+  if(j.account&&window.oiAccountDraw)window.oiAccountDraw(j.account);
   if(s.said&&!SAID[s.said.id]){SAID[s.said.id]=1;toast(false,s.said.title,s.said.line);}}
 //: EVERY 15 s (Vincent, 2026-11-21: « L'app n'a pas besoin d'un affichage en temps réel »); a gesture reads afresh
 setInterval(function(){if(!LIVE||POLL||document.visibilityState!=="visible")return;POLL=true;
@@ -2443,13 +2446,16 @@ function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWi
     var pn=document.querySelector('.bpanel[data-panel="'+b.dataset.tab+'"]');if(pn)pn.hidden=b.dataset.tab!==j.active;});
   var l=document.querySelector(".dlist");if(l&&j.tf){l.dataset.period=j.tf;
     l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x.dataset.p===j.tf?"true":"false");});}}
-function filled(){FILLED=true;if(window.oiVisitor)window.oiVisitor(false);unblur();if(window.oiRepaint)window.oiRepaint();phoneData();toClosed();warm();originMarks();checkOpts();
+function filled(){FILLED=true;if(window.oiVisitor)window.oiVisitor(false);unblur();if(window.oiRepaint)window.oiRepaint();toClosed();warm();originMarks();checkOpts();
   visit(false);done();setStop();noStop();}
 //: A POSITION WITHOUT A STOP, ITS BANNER (UX-B1 10c, `ui.LIVE_JS`), for an account: read with the page, and each minute
 function noStop(){if(FILLED&&!NOBODY&&window.oiNoStop)window.oiNoStop();}
 //: « SET STOP » OF THE BANNER (UX-B1 10c, `ui.LIVE_JS`): the position's page opened on its stop's window, once
 function setStop(){if(location.hash!=="#stop")return;try{history.replaceState(null,"",location.pathname+location.search);}catch(x){}
   var s=P.querySelector('.set[data-menu="stop"]');if(s)s.click();}
+//: « SET STOP » ON A LINE OF THIS VERY ASSET (framing 74, lot 1: the banner's gesture on the position's line): the page
+//: is not opened again — its stop's window opens here
+window.addEventListener("hashchange",function(){if(FILLED&&!NOBODY)setStop();});
 //: A VISITOR'S (401; plan A5 §6, mockup UX-B1 02): the chip « Connect », the ticket as it opens and its one step
 //: « Connect to trade » — its gestures inert (`NOBODY`). ANOTHER ACCOUNT'S (403): no ticket; its own chip and menu, from
 //: its part, its wallet listened to as well
@@ -2508,9 +2514,6 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
  color:var(--oi-sub)}.ohlc .pos{color:var(--oi-up)}.ohlc .neg{color:var(--oi-down)}.ohlc .vl{margin-top:3px}
 @media(max-width:899px){.ohlc .ohl{display:none}}
 @media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px;max-width:calc(100% - 92px)}}
-/* THE POSITION ONCE ON A PHONE (review of the journeys, 2026-11-13): the trade panel above the tabs is the position —
-   its Position tab, the same rows again, is not shown there; a desktop keeps its table under the chart */
-@media (max-width:899px){.btabs [data-tab="Position"],.bpanel[data-panel="Position"]{display:none!important}}
 .dh.pf .name{font-size:var(--oi-fs-xl);font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}
 .kst{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-end}.kst div{display:flex;flex-direction:column;gap:2px}
 .kst em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.kst b{font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-text);white-space:nowrap}
@@ -2776,5 +2779,50 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .dh.pf .hrow{gap:12px 14px}
  .kst{display:grid;grid-template-columns:repeat(3,max-content);gap:8px 28px;flex-basis:100%;align-items:end}
  .kst>div:first-child{grid-row:span 2;align-self:center}.kst .kmd{grid-column:2/4}
+}
+/* THE INDICATORS (framing 74, lot 2): « Indicators » after the units, the EMAs drawn named in their colour */
+.tfrow{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}.tfrow .tfbar{flex:none}
+.indb{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--oi-line2);
+ background:none;color:var(--oi-text);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.indb svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.indl{display:flex;gap:12px;font-size:var(--oi-fs-sm);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.cpop[data-of=oiind]{width:220px}.cpop [data-ema] b{color:var(--oi-up);visibility:hidden}
+.cpop [data-ema][aria-pressed=true] b{visibility:visible}
+@media (max-width:899px){.tfrow{padding:0 16px}.tfrow .tfbar{padding:0}}
+/* THE TERMINAL (framing 74, lot 1; Vincent, 2026-11-27: « les blocs fixes, chacun défilant en lui-même, comme un
+   terminal »): on a desktop the page fits the window — the top bar, then the list on the left (from 1 180 px), the
+   asset's header on one line, its chart taking the height left, the tabs under it, the ideas and the ticket on the
+   right — and each panel scrolls in itself; the page never does. A window under 680 px high scrolls as before (the
+   chart would fall under 280 px) */
+@media (min-width:900px) and (min-height:680px){
+ html:has(.page.tri),body:has(.page.tri){height:100%;overflow:hidden}
+ body:has(.page.tri){padding-bottom:0}
+ .wrap:has(.page.tri){height:100%;display:flex;flex-direction:column}
+ .wrap:has(.page.tri)>.top{flex:none}
+ .page.tri{flex:1;min-height:0}
+ .page.tri>div[data-net]{height:100%;min-height:0}
+ .tri .v6{height:100%;padding:0}
+ .tri .v6 .dgrid{height:100%;grid-template-columns:minmax(0,1fr) 312px;grid-template-rows:minmax(0,1fr) 250px;
+  grid-template-areas:"chart side" "pos side";column-gap:0}
+ .tri .v6 .dgrid>*{align-self:stretch}
+ .tri .v6 .dchart{display:flex;flex-direction:column;min-height:0;padding:0 16px}
+ .tri .v6 .dchart .chartcard{flex:1;display:flex;flex-direction:column;min-height:0}
+ .tri .v6 .dchart .chartbox{flex:1;min-height:0;height:auto}
+ .tri .v6 .dside{position:static;align-self:stretch;min-height:0;overflow:auto;padding:14px 16px;border-left:1px solid var(--oi-line)}
+ .tri .v6 .dpos{min-height:0;overflow:auto;border-top:1px solid var(--oi-line);padding:0 16px}
+ .tri .v6 .dpos .btabs{position:sticky;top:0;z-index:2;margin-top:0;background:var(--oi-bg)}
+ .tri .v6 .dpos .bpanel{padding-top:4px}
+ /* THE HEADER ON ONE LINE (Hyperliquid's, Rialto's): the asset, its Mark, its four facts */
+ .tri .dh.pf{padding:10px 0}.tri .dh.pf .hrow{flex-wrap:nowrap;gap:12px 18px}.tri .dh.pf .hrow .logo{width:32px;height:32px}
+ .tri .dh.pf .name{font-size:var(--oi-fs-lg)}
+ .tri .dh.pf .kst{display:flex;flex-wrap:wrap;flex:1;min-width:0;flex-basis:auto;gap:4px 16px;align-items:flex-end}
+ .tri .dh.pf .kst em{font-size:var(--oi-fs-xs)}
+ .tri .dh.pf .kst>div:first-child{grid-row:auto;align-self:auto}
+ /* A TOAST NEVER OVER « PLACE ORDER » NOR A LINE'S GESTURE (criterion 8): at the top of the chart, centred */
+ body:has(.page.tri) .oitoast{right:auto;left:50%;bottom:auto;top:72px;transform:translateX(-50%)}
+}
+@media (min-width:1180px) and (min-height:680px){
+ .page.tri{grid-template-columns:248px minmax(0,1fr)}
+ .tri .lp{position:static;max-height:none;height:100%;min-height:0}
 }
 """

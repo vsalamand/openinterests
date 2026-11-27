@@ -190,23 +190,24 @@ def test_a_phone_s_choice_stays_on_reload(tmp_path, browser):
 
 @pytest.mark.render
 @pytest.mark.journey
-def test_on_a_phone_the_position_is_said_once_by_its_panel(tmp_path, sdk_types, browser):
-    """Counter-case observed on the served product (review of the journeys): on a phone, BTC's position stood in the trade
-    panel and again, the same rows, in the Position tab under it. A desktop keeps its table under the chart."""
+def test_on_a_phone_the_positions_tab_exists_and_opens(tmp_path, sdk_types, browser):
+    """Framing 74, lot 1 (criterion 3; inventory §4.6): the Positions tab, hidden on a phone until then (review of the
+    journeys: the trade panel said the position once), is shown at both widths — first, the page opening on it while a
+    position is held; the script that brought a phone back to Data is gone."""
     import re
     from tests.test_asset_page import Served, _confirmed, scene
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
     srv = Served(s, tmp_path)
-    for width, tab in ((400, False), (1280, True)):
+    for width in (400, 1280):
         p = browser.new_page(viewport={"width": width, "height": 900})
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.goto(srv.url())
-        assert p.is_visible('.btabs [data-tab="Position"]') is tab
+        assert p.is_visible('.btabs [data-tab="Positions"]')
         shown = p.evaluate("[].filter.call(document.querySelectorAll('.bpanel'),function(x){return x.offsetHeight>0;})"
                            ".map(function(x){return x.dataset.panel;})")
-        assert shown == (["Position"] if tab else ["Data"])
+        assert shown == ["Positions"], (width, shown)
     srv.server.shutdown()
 
 

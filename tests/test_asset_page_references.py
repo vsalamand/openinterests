@@ -76,7 +76,7 @@ def test_the_position_tab_reads_portfolio_s_columns_and_the_live_roe_its_leverag
     row in Portfolio, its Stop · Target as they stand; the live ROE is given its leverage — the trade block's facts
     hold it, never `held` (it read none, the percent never followed the price)."""
     #: THE TAB AS THE ACCOUNT'S VIEW FILLS IT (plan A3, lot 3)
-    page = states(tmp_path)["asset-position"][1]["/api/asset/view"]["panes"]["Position"]
+    page = states(tmp_path)["asset-position"][1]["/api/asset/view"]["panes"]["Positions"]
     i = page.index('<div class="ptab" data-net="test" data-coin="AVAX" data-kind="held"')
     tab = page[i:]
     #: its figures follow the price, as the panel's (independent review of #1280)

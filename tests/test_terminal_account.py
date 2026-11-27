@@ -1,0 +1,153 @@
+"""THE ACCOUNT ON EVERY PAGE AND UNDER AN ASSET'S CHART (framing 74, the trading screen, lot 1; Vincent, 2026-11-27 « ok »
+on the decision page v3): the top bar's Available — Portfolio's own figure on the same reads (criterion 5) — and its
+positions button — their number and the sum of their P&L, a click listing them (criterion 4) —; an asset's Positions
+tab, the ACCOUNT's positions, whatever the asset shown, first among the tabs (criterion 3; inventory §4.6); « Set stop »
+on the line of a position without a stop, the banner gone (decision of 2026-11-27). Read by the browser, never by the
+server (§4.3), from the reads the pause already makes and the account's mode and spot state."""
+from __future__ import annotations
+
+import re
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.app import account_bar, portfolio_page as pf
+from openinterests.orders.relay import NOSTOP_PATH
+from tests.test_orders_desk import B
+from tests.test_orders_protections import _browser, _mine, s  # noqa: F401 — the fixture
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+
+def _pos(coin, szi, entry, value, pnl, roe, liq="8.0", lev=5):
+    return {"type": "oneWay", "position": {"coin": coin, "szi": szi, "entryPx": entry, "positionValue": value,
+                                           "unrealizedPnl": pnl, "returnOnEquity": roe, "liquidationPx": liq,
+                                           "leverage": {"type": "isolated", "value": lev}, "marginUsed": "1"}}
+
+
+def _state(rows, withdrawable="100.0", value="500.0"):
+    return {"withdrawable": withdrawable, "marginSummary": {"accountValue": value}, "assetPositions": rows}
+
+
+def _stop(coin, px, *, pos=True):
+    return {"coin": coin, "isTrigger": True, "reduceOnly": True, "isPositionTpsl": pos, "orderType": "Stop Market",
+            "triggerPx": px, "sz": "0.0", "side": "A"}
+
+
+def _tp(coin, px):
+    return dict(_stop(coin, px), orderType="Take Profit Market")
+
+
+STATES = {"": _state([_pos("ETH", "-0.5", "1768.0", "865.05", "18.95", "0.107", "2078.3"),
+                      _pos("SOL", "6", "71.5", "439.284", "10.28", "0.12", "58.74")], withdrawable="1500.0"),
+          "xyz": _state([_pos("xyz:NVDA", "2", "180", "370", "10", "0.05", "150", lev=10)], withdrawable="568.87")}
+BOOK = [_stop("ETH", "1820.0"), _tp("ETH", "1650.0"), _stop("SOL", "69.0")]
+SPOT = {"balances": [{"coin": "USDC", "total": "0"}], "tokenToAvailableAfterMaintenance": [[0, "0"]]}
+
+
+def test_each_position_of_the_account_as_hyperliquid_states_it_its_stop_the_active_one():
+    fig = account_bar.figures(STATES, BOOK, "default", SPOT)
+    got = {p["coin"]: p for p in fig["positions"]}
+    assert list(got) == ["ETH", "SOL", "xyz:NVDA"]
+    eth = got["ETH"]
+    assert (eth["long"], eth["size"], eth["entry"], eth["pnl"], eth["roe"], eth["liq"], eth["lev"]) == (
+        False, D("0.5"), D("1768.0"), D("18.95"), D("0.107"), D("2078.3"), 5)
+    assert eth["mark"] == D("865.05") / D("0.5") and eth["stop"] == D("1820.0") and eth["target"] == D("1650.0")
+    #: NO STOP: none said — never the plan's, never a waiting one (`protections.stops`)
+    assert got["xyz:NVDA"]["stop"] is None and got["xyz:NVDA"]["target"] is None
+    waiting = [_stop("xyz:NVDA", "170", pos=False), {"coin": "xyz:NVDA", "reduceOnly": False, "isTrigger": False,
+                                                       "isPositionTpsl": False, "orderType": "Limit"}]
+    nv = {p["coin"]: p for p in account_bar.figures(STATES, BOOK + waiting, "default", SPOT)["positions"]}["xyz:NVDA"]
+    assert nv["stop"] is None
+
+
+def test_available_is_portfolio_s_figure_on_the_same_reads():
+    """Criterion 5: the bar's figure = `portfolio_page.free_to_trade` of the same read — a standard account the sum of its
+    dexes' free margin, a unified one its USDC available; the mode not served, None (never zero)."""
+    book = {"mode": "default", "dexes": {d: {"positions": True, "value": D(st["marginSummary"]["accountValue"]),
+                                              "usable": D(st["withdrawable"])} for d, st in STATES.items()}}
+    assert account_bar.available(STATES, "default", SPOT) == pf.free_to_trade(pf.balances(book, SPOT)) == D("2068.87")
+    unified = {"balances": [{"coin": "USDC", "total": "900"}], "tokenToAvailableAfterMaintenance": [[0, "812.5"]]}
+    assert account_bar.available(STATES, "unifiedAccount", unified) == D("812.5")
+    assert account_bar.available(STATES, "portfolioMargin", SPOT) is None
+
+
+def test_the_bar_says_the_count_and_the_sum_of_the_p_and_l_and_nothing_else():
+    """Vincent's decision of 2026-11-27: the positions button its count and P&L only — no « no stop » mark, no alert."""
+    fig = account_bar.figures(STATES, BOOK, "default", SPOT)
+    bar = account_bar.bar(fig)
+    text = " ".join(re.sub(r"<[^>]+>", " ", bar).split())
+    assert text == "Available $2,068.87 3 positions +$39.23"
+    assert 'data-sheet="oipos"' in bar and "stop" not in bar.lower()
+    #: NO POSITION: Available alone
+    assert " ".join(re.sub(r"<[^>]+>", " ", account_bar.bar({"positions": [], "available": D("5")})).split()) == \
+        "Available $5.00"
+    #: A P&L NOT STATED: « — », never a partial sum
+    some = dict(fig, positions=fig["positions"][:1] + [dict(fig["positions"][1], pnl=None)])
+    assert "+$" not in account_bar.bar(some).split("pbtn")[1]
+
+
+def test_a_position_without_a_stop_says_set_stop_on_its_line_which_opens_its_page_on_the_stop():
+    """The banner « <COIN> position has no stop · Set stop » left (decision of 2026-11-27): its gesture on the line —
+    in the tab and in the button's list — to the position's page, its stop's window (`#stop`)."""
+    fig = account_bar.figures(STATES, BOOK, "default", SPOT)
+    for html in (account_bar.tab(fig), account_bar.listing(fig)):
+        line = html[html.index('data-coin="xyz:NVDA"'):]
+        assert '<a class="pset" href="/asset/xyz-nvda/#stop" data-coin="xyz:NVDA">Set stop</a>' in line
+        eth = html[html.index('data-coin="ETH"'):html.index('data-coin="SOL"')]
+        assert "Set stop" not in eth and "$1,820.0" in eth
+
+
+def test_the_tab_has_the_position_tab_s_figures_for_every_position():
+    fig = account_bar.figures(STATES, BOOK, "default", SPOT)
+    tab = account_bar.tab(fig)
+    assert [re.sub(r"<[^>]+>", "", x) for x in re.findall(r'<span class="th">(.*?)</span>', tab)] == [
+        "Asset", "Size", "Entry · Mark", "P&amp;L", "Liq. price", "Stop", "Target"]
+    rows = re.findall(r'<div class="apr" data-coin="([^"]+)">', tab)
+    assert rows == ["ETH", "SOL", "xyz:NVDA"]
+    eth = re.search(r'<div class="apr" data-coin="ETH">(.*?)</div>', tab).group(1)
+    eth = " ".join(re.sub(r"<[^>]+>", " ", eth).split())
+    assert eth == "ETH Short 5× 0.5 ETH $865.05 $1,768.0 $1,730.1 +$18.95 +10.7% $2,078.3 $1,820.0 $1,650.0"
+    #: an asset's page link on each name
+    assert '<a class="pnm" href="/asset/xyz-nvda/">' in tab
+    assert account_bar.tab({"positions": [], "available": None}) == ""
+
+
+def _route(s):
+    """The top bar's read as its page asks it (`ui.LIVE_JS`, `oiNoStop`): the reads it lacks named, made by the page."""
+    reads, seen = None, []
+    for _ in range(4):
+        with s.desk.trading.reading():
+            status, out, _h = s.desk.trading._route("POST", NOSTOP_PATH, {"reads": reads}, None, {}, B, None)
+        assert status == 200
+        if not out.get("reads"):
+            return out, seen
+        seen += [b["type"] for b in out["reads"]]
+        reads = (reads or []) + [[b, s.info_(b)] for b in out["reads"]]
+    raise AssertionError("reads named again and again")
+
+
+def test_the_route_and_an_asset_s_view_draw_the_account_from_the_browser_s_reads(s):  # noqa: F811
+    """§4.3: the server never reads the account for a display — the top bar's read is the browser's, the pause's own
+    reads plus the account's mode and spot state (the two it adds, named: criterion 13)."""
+    s.hl.position, s.hl.entry = D("2"), D("10.2")
+    s.hl.resting = {7: {"c": "0x" + "1" * 32, "tpsl": "sl", "px": "10", "b": False, "pos": True, "sz": "0.0"}}
+    s.server_.clear()
+    out, seen = _route(s)
+    assert _mine(s) == []
+    assert set(seen) == {"clearinghouseState", "frontendOpenOrders", "userAbstraction", "spotClearinghouseState"}
+    acc = out["account"]
+    assert out["coins"] == [] and acc["n"] == 1 and 'data-coin="AVAX"' in acc["tab"]
+    assert " ".join(re.sub(r"<[^>]+>", " ", acc["bar"]).split()).startswith("Available $1,000.00 1 position ")
+    v = _browser(s, s.desk.shown_view, "AVAX")[0]
+    assert v["account"]["n"] == 1 and "Positions" not in v["panes"] and v["counts"]["Positions"] == 1
+    assert v["active"] == "Positions" and _mine(s) == []
+
+
+def test_an_asset_s_view_opens_on_the_account_s_positions_whatever_the_asset(s):  # noqa: F811
+    """Criterion 3: a page of an asset NOT held, the account holding another — its Positions tab the account's, open."""
+    s.hl.position, s.hl.entry = D("2"), D("10.2")
+    v = _browser(s, s.desk.shown_view, "BTC")[0]
+    assert v["account"]["n"] == 1 and v["active"] == "Positions" and 'data-coin="AVAX"' in v["account"]["tab"]
+    s.hl.position = D(0)
+    v = _browser(s, s.desk.shown_view, "BTC")[0]
+    assert v["account"]["n"] == 0 and v["active"] == "Data" and v["counts"]["Positions"] == 0
