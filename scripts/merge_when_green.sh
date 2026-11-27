@@ -113,17 +113,32 @@ print(" ".join((["draft"] if s["isDraft"] else []) + sorted({l["name"] for l in 
 # and again on the files of the head about to merge. His words release it: `--ratified "<his words>"`, said in the
 # report. Code, tests, workflows, CLAUDE.md, skills, documents and `deploy/` merge on their proof. Files that cannot be
 # read refuse (an absence is proven, never inferred from a failure).
+#: THE GATE AS ON MAIN, NEVER THE CHECKOUT'S (security review of this lot): a PR relaxing `pr_says.py` would otherwise be
+#: judged by the list it relaxed. Main's copy is read into a temporary file and run against this repository's folders;
+#: unreadable, the merge is refused.
+GATE_REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null || echo "")
+gate_of_main() {
+  [ -n "$GATE_REPO" ] || return 1
+  git -C "$GATE_REPO" fetch -q origin main 2>/dev/null       # a failed fetch keeps the last main read
+  git -C "$GATE_REPO" show origin/main:scripts/pr_says.py 2>/dev/null
+}
 reserved_or_refused() {
-  local list="$1" held
+  local list="$1" held gate
   [ -s "$list" ] || { echo "PR #$PR: its files could not be read — not merged"; exit 1; }
-  held=$(python3 "$(dirname "$0")/pr_says.py" --reserved "$list") && return 0
+  gate=$(mktemp "${TMPDIR:-/tmp}/oi-gate.XXXXXX")
+  if ! gate_of_main > "$gate" || [ ! -s "$gate" ]; then
+    rm -f "$gate"; echo "PR #$PR: main's gate could not be read (scripts/pr_says.py on origin/main) — not merged"; exit 1
+  fi
+  held=$(python3 "$gate" --reserved "$list" --root "$GATE_REPO"); local rc=$?
+  rm -f "$gate"
+  [ "$rc" = 0 ] && return 0
   [ -n "$held" ] || { echo "PR #$PR: its files could not be judged — not merged"; exit 1; }
   if [ -n "$RATIFIED" ]; then
     echo "PR #$PR: ratified by Vincent — his words: $RATIFIED — for: $(echo "$held" | paste -sd ' ' -)"; return 0
   fi
   echo "PR #$PR: changes what is Vincent's to decide — not merged:"
   echo "$held" | sed 's/^/  /'
-  echo "present it once (skill \`livraison\`, §4); on his words: --ratified \"<his words>\""
+  echo "present it once (skill \`livraison\`, §4); on his words: --ratified \"<his words>\", which the harness asks him to confirm"
   exit 1
 }
 reserved_at_start() {

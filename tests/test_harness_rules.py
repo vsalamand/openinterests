@@ -72,6 +72,33 @@ def test_spending_asks_vincent():
             "Bash(gh api *budgets*)"} <= ask
 
 
+RATIFIED = "Bash(*merge_when_green.sh* --ratified*)"
+
+
+def _matches(rule: str, command: str) -> bool:
+    """A Bash rule as code.claude.com/docs/en/permissions documents it: the whole command text, `*` any text."""
+    import fnmatch
+    return fnmatch.fnmatchcase(command, rule[len("Bash("):-1])
+
+
+@pytest.mark.parametrize("command", [
+    '/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh 1553 --ratified "« ok go » on abcd1234"',
+    'scripts/merge_when_green.sh 1553 3 --ratified="ok"',
+    'bash scripts/merge_when_green.sh --ratified "ok" 1553',
+    'cd /x && /Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh 1553 --alone "y" --ratified "ok"'])
+def test_a_merge_on_vincent_s_words_asks_him_to_confirm_that_exact_call(command):
+    """Security review of this lot: `--ratified "<words>"` is free text the agent could write itself; the harness asks
+    the human to confirm the call (his words in chat, then his click on that prompt)."""
+    assert RATIFIED in PERMS["ask"]
+    assert _matches(RATIFIED, command.split(" && ")[-1])
+
+
+@pytest.mark.parametrize("command", ["/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh 1553",
+                                     'scripts/merge_when_green.sh 1553 --alone "urgent"'])
+def test_an_ordinary_merge_asks_nothing(command):
+    assert not any(_matches(r, command) for r in PERMS["ask"] + PERMS["deny"] if r.startswith("Bash("))
+
+
 def test_deleting_a_repository_is_denied():
     assert "Bash(gh repo delete *)" in PERMS["deny"]
 
@@ -92,6 +119,8 @@ RIGHT_COLUMN = {
     "dépenses": ["Bash(*oi-dev.sh up*)", "Bash(gh api *budgets*)"],
     "suppression de données": ["Bash(gh repo delete *)", "Bash(ssh *104.223.114.59*)"],
     "écrans": ["Edit(/tests/fixtures/manual/web/**)", "reserved:tests/fixtures/manual/web/VALIDATED.json"],
+    "garde-fous": ["reserved:.claude/settings.json", "reserved:scripts/pr_says.py", "reserved:scripts/merge_when_green.sh",
+                   "reserved:tests/test_harness_rules.py", "Bash(*merge_when_green.sh* --ratified*)"],
 }
 
 

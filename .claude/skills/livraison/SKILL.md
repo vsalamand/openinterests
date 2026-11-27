@@ -45,17 +45,21 @@ celle que le résumé du jour reprend : elle dit ce qui change et pourquoi. Fini
 ## 4. Ce qui revient à Vincent
 
 Une PR qui touche sa colonne — le contrat de capital, une référence validée (`tests/fixtures/` sous un
-`VALIDATED.json`, `tests/fixtures/ux/`, `tests/test_ux_coverage.py`), un chemin qui nomme un secret — est retenue par
-le script (`scripts/pr_says.py --reserved`). Elle se présente une fois :
+`VALIDATED.json`, `tests/fixtures/ux/`, `tests/test_ux_coverage.py`), un chemin qui nomme un secret, les garde-fous
+eux-mêmes (`.claude/settings.json`, les scripts de ses hooks, `pr_says.py`, `merge_when_green.sh`,
+`tests/test_harness_rules.py`) — est retenue par le script, qui lit la liste de `pr_says.py` telle que `origin/main`
+l'a. Elle se présente une fois :
 - la demande dit la tête exacte et les neuf points (skill `qualite`, §7) ; une validation d'écrans se demande sur une
   page publiée, après `python3 scripts/local_tests.py --references` sur cette tête ;
 - ses mots seuls valident (« ok », « go », « je valide » sur la tête présentée) ; un relecteur ne valide jamais ;
 - dès ses mots, la fusion part le jour même : retirer `stop`, sortir du brouillon, réépingler et nommer ses mots en un
   seul commit (`local_tests.py --repin`, `scripts/name_validation.py`), puis
-  `merge_when_green.sh <n> --ratified "<ses mots>"`. Une PR ratifiée ne reste jamais ouverte (le hook de démarrage la
-  signale).
+  `merge_when_green.sh <n> --ratified "<ses mots>"` ; le harnais lui demande de confirmer cet appel exact (règle `ask`
+  de `.claude/settings.json`) : la fusion de sa colonne, ce sont ses mots dans la conversation, puis son clic sur cette
+  demande. Une PR ratifiée ne reste jamais ouverte (le hook de démarrage la signale).
 
-Tout le reste — code, tests, workflows, CLAUDE.md, skills, documents, scripts de `deploy/` — ne lui est pas demandé.
+Tout le reste — code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/` — ne lui est pas
+demandé.
 
 ## 5. Fusionner
 

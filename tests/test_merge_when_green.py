@@ -11,7 +11,41 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "merge_when_green.sh"
+SOURCE = Path(__file__).resolve().parents[1] / "scripts"
+
+
+def _repo(base: Path, pr_says_on_main: "str | None" = None) -> Path:
+    """The merge script in a repository of its own, whose origin/main holds the scripts as this checkout has them —
+    the script judges a PR's reserved paths with `scripts/pr_says.py` AS ON origin/main (security review of this lot),
+    so the tests give it a main to read. `pr_says_on_main`: main's copy, when it differs from the checkout's."""
+    import shutil
+    repo, origin = base / "repo", base / "origin.git"
+    (repo / "scripts").mkdir(parents=True)
+    for f in SOURCE.iterdir():
+        if f.is_file():
+            shutil.copy2(f, repo / "scripts" / f.name)
+    if pr_says_on_main is not None:
+        (repo / "scripts" / "pr_says.py").write_text(pr_says_on_main)
+    q = dict(capture_output=True, check=True)
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], **q)
+    for argv in (["init", "-q", "-b", "main"], ["add", "-A"],
+                 ["-c", "user.email=t@l", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-qm", "main"],
+                 ["remote", "add", "origin", str(origin)], ["push", "-q", "origin", "main"], ["fetch", "-q", "origin"]):
+        subprocess.run(["git", "-C", str(repo), *argv], **q)
+    return repo
+
+
+_BUILT = {}
+
+
+def _script() -> Path:
+    import tempfile
+    if "repo" not in _BUILT:
+        _BUILT["repo"] = _repo(Path(tempfile.mkdtemp(prefix="oi-merge-")))
+    return _BUILT["repo"] / "scripts" / "merge_when_green.sh"
+
+
+SCRIPT = SOURCE / "merge_when_green.sh"
 
 STUB = r"""#!/usr/bin/env bash
 echo "$*" >> "$LOG"
@@ -25,7 +59,7 @@ case "$*" in
              if [ -n "$STATE_LATE" ] && [ "$n" -ge 1 ]; then echo "$STATE_LATE"
              else echo "$STATE"; fi ;;
   "pr view 7 --json files") if [ -n "$FILES" ]; then printf '{"files": [{"path": "%s"}]}' "$FILES"
-                            else echo '{"files": [{"path": "scripts/merge_when_green.sh"}, {"path": "docs/PILOTAGE.md"}]}'; fi ;;
+                            else echo '{"files": [{"path": "scripts/ci_ask.sh"}, {"path": "docs/PILOTAGE.md"}]}'; fi ;;
   pr\ list*) n=$(cat "$LISTED" 2>/dev/null || echo 0); echo $((n + 1)) > "$LISTED"
              [ -n "$UNLISTED" ] && exit 1
              if [ -n "$OPEN_LATE" ] && [ "$n" -ge 1 ]; then cat "$OPEN_LATE"; elif [ -n "$OPEN" ]; then cat "$OPEN"
@@ -54,7 +88,7 @@ case "$*" in
                                     else printf '%s\n' "$SAID_BODY"; fi ;;
   "pr diff 7 --name-only") if [ -n "$FILES_LATE" ]; then printf '%s\n' "$FILES_LATE"
                            elif [ -n "$FILES" ]; then printf '%s\n' "$FILES"
-                           else printf 'scripts/merge_when_green.sh\ndocs/PILOTAGE.md\n'; fi ;;
+                           else printf 'scripts/ci_ask.sh\ndocs/PILOTAGE.md\n'; fi ;;
   pr\ merge\ 7\ --merge\ --match-head-commit\ *) for a; do last=$a; done; [ "$last" = "$(cat "$HEAD")" ] || exit 1 ;;
   *) exit 0 ;;
 esac
@@ -75,7 +109,7 @@ def _night(red=False) -> dict:
 
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
          unlisted=False, night_red=False, state=None, state_late=None, state_unread=False, no_run=False,
-         head_moves=False, never_runs=False, files="", files_late=""):
+         head_moves=False, never_runs=False, files="", files_late="", script=None):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -94,7 +128,8 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
                NEW_HEAD="b" * 40 if no_run or never_runs else "bbbb",
                HEAD_MOVES=str(tmp_path / "moves") if head_moves else "", NEVER_RUNS="1" if never_runs else "",
                FILES=files, FILES_LATE=files_late, **_night(night_red))
-    done = subprocess.run(["bash", str(SCRIPT), "7", "3", *args], env=env, capture_output=True, text=True, timeout=60)
+    done = subprocess.run(["bash", str(script or _script()), "7", "3", *args], env=env, capture_output=True, text=True,
+                          timeout=60)
     return done, _calls(log)
 
 
@@ -173,7 +208,7 @@ def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log), REFUSE="",
                OI_MERGE_LOCK=str(lock), OI_MERGE_LOCK_WAIT="3", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"), RUNS=runs, CREATED=created, MERGED=merged,
                SAID_BODY=SAID_BODY, STATE=_state(), STATED=str(tmp_path / "stated"), **_night())
-    done = subprocess.run(["bash", str(SCRIPT), "7", "3"], env=env, capture_output=True, text=True, timeout=60)
+    done = subprocess.run(["bash", str(_script()), "7", "3"], env=env, capture_output=True, text=True, timeout=60)
     return done, _calls(log), lock
 
 
@@ -394,8 +429,38 @@ def test_ratified_without_his_words_is_refused(tmp_path):
 
 
 @pytest.mark.parametrize("path", ["CLAUDE.md", ".github/workflows/tests.yml", "deploy/mainnet-env.sh",
-                                  ".claude/skills/checkpoint/SKILL.md", ".claude/settings.json"])
+                                  ".claude/skills/checkpoint/SKILL.md", "scripts/ci_ask.sh"])
 def test_the_left_column_merges_on_its_proof_alone(tmp_path, path):
     """What a revert undoes — workflows, CLAUDE.md, skills, deploy scripts — no longer waits for a ratification."""
     done, calls = _run(tmp_path, files=path)
     assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
+
+
+@pytest.mark.parametrize("path", ["scripts/pr_says.py", "scripts/merge_when_green.sh", ".claude/settings.json",
+                                  "tests/test_harness_rules.py", "scripts/local_tests_guard.py"])
+def test_a_pr_changing_the_guardrails_is_held_for_vincent(tmp_path, path):
+    """Security review of this lot: a PR relaxing the gate — the reserved list, the merge script, the deny rules, the
+    hooks — would otherwise merge on the gate it relaxed."""
+    done, calls = _run(tmp_path, files=path)
+    assert done.returncode == 1 and path in done.stdout and "pr merge 7 --merge" not in calls, done.stdout
+
+
+def test_the_reserved_list_read_is_main_s_never_the_checkout_s(tmp_path):
+    """The checkout running the script carries a pr_says.py whose reserved list is empty (a relaxed gate, not yet on
+    main): the contract is still held, by main's list."""
+    repo = _repo(tmp_path / "gate")
+    relaxed = (repo / "scripts" / "pr_says.py").read_text().replace(
+        "def reserved(changed: list, root=Path(__file__).resolve().parents[1]) -> list:",
+        "def reserved(changed: list, root=Path(__file__).resolve().parents[1]) -> list:\n    return []", 1)
+    assert "    return []" in relaxed
+    (repo / "scripts" / "pr_says.py").write_text(relaxed)
+    done, calls = _run(tmp_path, files="docs/CONTRAT-CAPITAL.md", script=repo / "scripts" / "merge_when_green.sh")
+    assert done.returncode == 1 and "docs/CONTRAT-CAPITAL.md" in done.stdout and "pr merge 7 --merge" not in calls
+
+
+def test_main_s_gate_unreadable_refuses(tmp_path):
+    repo = _repo(tmp_path / "gate")
+    subprocess.run(["git", "-C", str(repo), "update-ref", "-d", "refs/remotes/origin/main"], check=True)
+    subprocess.run(["git", "-C", str(repo), "remote", "remove", "origin"], check=True)
+    done, calls = _run(tmp_path, script=repo / "scripts" / "merge_when_green.sh")
+    assert done.returncode == 1 and "main's gate could not be read" in done.stdout and "pr merge 7 --merge" not in calls

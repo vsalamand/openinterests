@@ -41,20 +41,20 @@ dans le résumé du jour (`scripts/daily_digest.py`, imprimé à chaque démarra
 
 | L'agent seul | À Vincent |
 |---|---|
-| code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/` (sans exécution sur Mainnet), déploiements Testnet, fusions | une installation ou un remplacement sur Mainnet ; l'interrupteur de commerce et le fichier GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) |
+| code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/` (sans exécution sur Mainnet), déploiements Testnet, fusions | une installation ou un remplacement sur Mainnet ; l'interrupteur de commerce et le fichier GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) ; les garde-fous eux-mêmes (`.claude/settings.json`, ses hooks, `pr_says.py`, le script de fusion, `tests/test_harness_rules.py`) |
 
 Ce qui l'applique, sans dépendre de ce texte :
 - règles `deny` de `.claude/settings.json` : `gh pr merge` à la main, `--admin`, l'édition du contrat de capital et des
   références validées, la suppression d'un dépôt, la poussée sur `main`, la lecture de `.env` ;
 - règles `ask` : toute commande SSH, scp ou rsync vers la machine Mainnet, la machine éphémère payante, le budget GitHub ;
-- `scripts/merge_when_green.sh`, seul chemin d'une fusion : il retient une PR qui touche la colonne de droite
-  (`scripts/pr_says.py --reserved`) jusqu'à ses mots ; le skill `deployer-mainnet` ne se charge qu'à la main ;
+- `scripts/merge_when_green.sh`, seul chemin d'une fusion : il retient une PR qui touche la colonne de droite (la liste
+  de `scripts/pr_says.py` telle que `main` l'a) ; `--ratified "<ses mots>"` la libère, et le harnais lui demande de
+  confirmer cet appel (règle `ask`) : ses mots, puis son clic ; le skill `deployer-mainnet` ne se charge qu'à la main ;
 - `tests/test_harness_rules.py` échoue si l'une de ces règles disparaît ou si un point de la colonne de droite n'a plus
   son mécanisme.
 
 Une demande à Vincent se présente une fois, avec la liste du skill `qualite` (§7) ; ses mots seuls valident, un
-relecteur jamais. Changer cette ligne de partage, retirer une règle deny ou un refus du script de fusion, ajouter un
-outil ou un plugin : présenté une fois (2026-11-26).
+relecteur jamais. Changer cette ligne de partage ou ajouter un outil ou un plugin : présenté une fois (2026-11-26).
 
 Le contrat de capital, `docs/CONTRAT-CAPITAL.md`, et son empreinte en vigueur — toute modification est une révision
 hashée que Vincent décide ; `tests/test_harness_rules.py` la compare au fichier :
