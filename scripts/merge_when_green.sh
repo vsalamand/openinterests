@@ -7,7 +7,7 @@
 # moved in between, start again. Never --admin, never a bypass: a red `tests` stops here and says so.
 #
 #   scripts/merge_when_green.sh <pr-number> [max-rounds, default 5] [--alone "<reason>"] [--repairs-night "<reason>"]
-#                               [--ratified "<Vincent's words>"]
+#                               [--ratified "<Vincent's words>" --ratified-head <the head he saw>]
 set -uo pipefail
 # THE SCRIPT THAT JUDGES IS MAIN'S (second security review of this lot): a branch that changed this script, or the
 # gate it runs, must never be judged by its own copy. At start — unless it already is main's copy — main is fetched
@@ -37,11 +37,14 @@ trap 'rm -rf "${OI_MERGE_SELF:-}"' EXIT                 # main's copy, removed h
 ALONE=""
 REPAIRS=""
 RATIFIED=""
+RATIFIED_HEAD=""
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --repairs-night) REPAIRS="${2:-}"; [ -n "$REPAIRS" ] || { echo "--repairs-night needs its reason"; exit 2; }; shift 2 ;;
     --repairs-night=*) REPAIRS="${1#--repairs-night=}"; [ -n "$REPAIRS" ] || { echo "--repairs-night needs its reason"; exit 2; }; shift ;;
+    --ratified-head) RATIFIED_HEAD="${2:-}"; shift 2 ;;
+    --ratified-head=*) RATIFIED_HEAD="${1#--ratified-head=}"; shift ;;
     --ratified) RATIFIED="${2:-}"; [ -n "$RATIFIED" ] || { echo "--ratified needs Vincent's words"; exit 2; }; shift 2 ;;
     --ratified=*) RATIFIED="${1#--ratified=}"; [ -n "$RATIFIED" ] || { echo "--ratified needs Vincent's words"; exit 2; }; shift ;;
     --alone) ALONE="${2:-}"; [ -n "$ALONE" ] || { echo "--alone needs its reason: --alone \"<reason>\""; exit 2; }; shift 2 ;;
@@ -49,6 +52,10 @@ while [ $# -gt 0 ]; do
     *) args+=("$1"); shift ;;
   esac
 done
+#: HIS WORDS NAME THE HEAD HE SAW (second adversarial pass): read from him, never from the PR when the script starts
+if [ -n "$RATIFIED" ] && ! [[ "$RATIFIED_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "--ratified needs --ratified-head <the full sha of the head he saw>"; exit 2
+fi
 PR="${args[0]:-}"
 [ -n "$PR" ] || { echo "usage: merge_when_green.sh <pr-number> [max-rounds] [--alone \"<reason>\"]"; exit 2; }
 ROUNDS="${args[1]:-5}"
@@ -152,7 +159,6 @@ pr_files() {
 #: WHAT THE RATIFICATION COVERS: the reserved paths seen at the start, when his words were given — one that arrives
 #: later, with a new head, is held again (adversarial pass on this script)
 HELD_AT_START=""
-RATIFIED_HEAD=""
 reserved_or_refused() {
   local list="$1" phase="$2" held extra
   [ -s "$list" ] || { echo "PR #$PR: its files could not be read — not merged"; exit 1; }
@@ -162,14 +168,21 @@ reserved_or_refused() {
   [ -n "$held" ] || { echo "PR #$PR: its files could not be judged — not merged"; exit 1; }
   if [ -n "$RATIFIED" ]; then
     if [ "$phase" = start ]; then
-      HELD_AT_START="$held"; RATIFIED_HEAD=$(head_of)
+      HELD_AT_START="$held"
     else
+      extra=$(grep -vxF -f <(printf '%s\n' "$HELD_AT_START") <<<"$held")
+      if [ -n "$extra" ]; then
+        echo "PR #$PR: changes what is Vincent's after his words were given — not merged:"
+        echo "$extra" | sed 's/^/  /'
+        exit 1
+      fi
       #: HIS WORDS COVER THE HEAD HE SAW (fresh-context review): a held path changed since that head is held again —
-      #: the files changed between the two heads, from GitHub; unreadable, refused
+      #: both heads fetched by their SHA and compared here, every file (GitHub's compare stops at 300); any failure
+      #: refuses
       if [ "$head" != "$RATIFIED_HEAD" ]; then
         local moved
-        if ! moved=$(gh api "repos/{owner}/{repo}/compare/${RATIFIED_HEAD}...${head}" --paginate \
-                       -q '.files[] | .filename, (.previous_filename // empty)' 2>/dev/null); then
+        if ! git -C "$OI_MERGE_REPO" fetch -q origin "$RATIFIED_HEAD" "$head" 2>/dev/null \
+           || ! moved=$(git -C "$OI_MERGE_REPO" diff --name-status -M "$RATIFIED_HEAD" "$head" 2>/dev/null | cut -f2- | tr '\t' '\n'); then
           echo "PR #$PR: what changed since his words could not be read — not merged"; exit 1
         fi
         extra=$(grep -xF -f <(printf '%s\n' "$held") <<<"$moved")
@@ -179,18 +192,12 @@ reserved_or_refused() {
           exit 1
         fi
       fi
-      extra=$(grep -vxF -f <(printf '%s\n' "$HELD_AT_START") <<<"$held")
-      if [ -n "$extra" ]; then
-        echo "PR #$PR: changes what is Vincent's after his words were given — not merged:"
-        echo "$extra" | sed 's/^/  /'
-        exit 1
-      fi
     fi
     echo "PR #$PR: ratified by Vincent — his words: $RATIFIED — for: $(echo "$held" | paste -sd ' ' -)"; return 0
   fi
   echo "PR #$PR: changes what is Vincent's to decide — not merged:"
   echo "$held" | sed 's/^/  /'
-  echo "present it once (skill \`livraison\`, §4); on his words: --ratified \"<his words>\", which the harness asks him to confirm"
+  echo "present it once (skill \`livraison\`, §4); on his words: --ratified \"<his words>\" --ratified-head <sha>, which the harness asks him to confirm"
   exit 1
 }
 reserved_at_start() {

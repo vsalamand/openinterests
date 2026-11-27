@@ -46,7 +46,8 @@ Ce qui l'applique, sans dépendre de ce texte :
   références validées, la suppression d'un dépôt, la poussée sur `main`, la lecture de `.env` ;
 - règles `ask` : toute commande SSH, scp ou rsync vers la machine Mainnet, la machine éphémère payante, le budget GitHub ;
 - `scripts/merge_when_green.sh`, seul chemin d'une fusion, toujours tel que `main` l'a : il retient une PR qui touche la
-  colonne de droite ; `--ratified "<ses mots>"` la libère, après sa confirmation de cet appel (règle `ask`) ;
+  colonne de droite ; `--ratified "<ses mots>" --ratified-head <la tête qu'il a vue>` la libère, après sa
+  confirmation de cet appel (règle `ask`) ;
 - `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.
 
 Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui chercherait à les contourner : l'agent tient le jeton
@@ -73,8 +74,7 @@ sha256 ef59386ec686309170047b62df0fd9d681ab81ccf6efa5a647914836cd7ae3ad
   n'attend jamais son accord.
 - Un test réel se prépare : chaque geste demandé à un humain a d'abord été joué par l'agent ; un cas technique se
   provoque par un test, jamais par une manipulation demandée à Vincent.
-- Une seule présentation consolidée à la livraison ; le rapport commence par le résultat ; une date se vérifie avec
-  `date -u`.
+- Une seule présentation à la livraison ; le rapport commence par le résultat ; une date se vérifie par `date -u`.
 
 ## Discipline
 
@@ -116,5 +116,5 @@ python3 scripts/actions_minutes.py                                     # la dép
 python3 scripts/daily_digest.py [--day <AAAA-MM-JJ>]                   # ce qui a fusionné, pourquoi, minutes
 python3 scripts/name_validation.py --entry <clé> --words "« ses mots »" --head <tête> --from "<PR, écrans>"
 python3 scripts/codex_review.py {framing|code|adversarial} --cwd <worktree> …   # seule une sortie 0 compte
-/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <n> [--ratified "<ses mots>"]
+/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <n> [--ratified "<ses mots>" --ratified-head <sha>]
 ```

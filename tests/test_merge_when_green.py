@@ -29,6 +29,7 @@ def _repo(base: Path, pr_says_on_main: "str | None" = None) -> Path:
         (repo / "scripts" / "pr_says.py").write_text(pr_says_on_main)
     q = dict(capture_output=True, check=True)
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], **q)
+    subprocess.run(["git", "-C", str(origin), "config", "uploadpack.allowAnySHA1InWant", "true"], **q)   # as GitHub
     for argv in (["init", "-q", "-b", "main"], ["add", "-A"],
                  ["-c", "user.email=t@l", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-qm", "main"],
                  ["remote", "add", "origin", str(origin)], ["push", "-q", "origin", "main"], ["fetch", "-q", "origin"]):
@@ -77,8 +78,7 @@ case "$*" in
                       if [ -n "$FILES_LATE" ] && [ "$n" -ge 1 ]; then printf '%s\n' "$FILES_LATE"
                       elif [ -n "$FILES" ]; then printf '%s\n' "$FILES"
                       else printf 'scripts/dora_week.py\ndocs/PILOTAGE.md\n'; fi ;;
-  api*compare*.files*) [ -n "$COMPARE_UNREAD" ] && exit 1; printf '%s\n' "${COMPARE_FILES:-src/x.py}" ;;
-  api*compare*) if [ "$(cat "$HEAD")" = aaaa ]; then echo 3; else echo 0; fi ;;
+  api*compare*) if [ "$(cat "$HEAD")" = "${HEAD0:-aaaa}" ]; then echo 3; else echo 0; fi ;;
   "pr update-branch 7") if [ -n "$REFUSE" ]; then echo "conflict" >&2; exit 1; fi; echo "${NEW_HEAD:-bbbb}" > "$HEAD" ;;
   run\ list*browser-nightly*) if [ -n "$NIGHT_RED" ]; then
                                  printf '[{"databaseId": 9, "status": "completed", "conclusion": "failure", "displayTitle": "browser-nightly %s", "headSha": "%s", "headBranch": "main", "event": "schedule", "createdAt": "%s", "startedAt": "%s"}]' "$NIGHT_SHA" "$NIGHT_SHA" "$NIGHT_AT" "$NIGHT_AT"
@@ -121,7 +121,7 @@ def _night(red=False) -> dict:
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
          unlisted=False, night_red=False, state=None, state_late=None, state_unread=False, no_run=False,
          head_moves=False, never_runs=False, files="", files_late="", script=None, files_unread=False,
-         compare_files="", compare_unread=False):
+         head0="aaaa", new_head=None):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -129,7 +129,7 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
     (bin_ / "sleep").write_text("#!/bin/sh\nexit 0\n")
     (bin_ / "sleep").chmod(0o755)
     head, log = tmp_path / "head", tmp_path / "log"
-    head.write_text("aaaa\n")
+    head.write_text(head0 + "\n")
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log),
                REFUSE="1" if refuse else "", UNSAID="1" if unsaid else "", TESTS=tests, OI_MERGE_LOCK=str(tmp_path / "merge.lock"), RUNS="1", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"),
                CREATED="2026-11-19T14:00:00Z", MERGED="2026-11-19T14:10:00Z", BRANCH=branch,
@@ -137,11 +137,10 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
                OPEN=_open(tmp_path / "open.json", open_), OPEN_LATE=_open(tmp_path / "late.json", late),
                STATED=str(tmp_path / "stated"), STATE=state or _state(), STATE_LATE=state_late or "",
                STATE_UNREAD="1" if state_unread else "", NO_RUN="1" if no_run else "", ASKED=str(tmp_path / "asked"), OI_CI_ASKED=str(tmp_path / "reserved"),
-               NEW_HEAD="b" * 40 if no_run or never_runs else "bbbb",
+               NEW_HEAD=new_head or ("b" * 40 if no_run or never_runs else "bbbb"),
                HEAD_MOVES=str(tmp_path / "moves") if head_moves else "", NEVER_RUNS="1" if never_runs else "",
                FILES=files, FILES_LATE=files_late, FILED=str(tmp_path / "filed"),
-               FILES_UNREAD="1" if files_unread else "", COMPARE_FILES=compare_files,
-               COMPARE_UNREAD="1" if compare_unread else "", **_night(night_red))
+               FILES_UNREAD="1" if files_unread else "", HEAD0=head0, **_night(night_red))
     done = subprocess.run(["bash", str(script or _script()), "7", "3", *args], env=env, capture_output=True, text=True,
                           timeout=60)
     return done, _calls(log)
@@ -431,10 +430,20 @@ def test_a_reserved_path_arriving_with_the_final_head_is_held_before_the_merge(t
 
 
 def test_his_words_release_it_and_are_said(tmp_path):
-    done, calls = _run(tmp_path, files="docs/CONTRAT-CAPITAL.md", args=("--ratified", "« ok go R8 » on bbbbbbbb"))
+    repo = _repo(tmp_path / "gate")
+    first, second = _heads(repo, "src/other.py")
+    done, calls = _run(tmp_path, files="docs/CONTRAT-CAPITAL.md", head0=first, new_head=second,
+                       args=("--ratified", "« ok go R8 »", "--ratified-head", first),
+                       script=repo / "scripts" / "merge_when_green.sh")
     assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
     assert "ratified by Vincent — his words: « ok go R8 »" in done.stdout
     assert "merged on Vincent's words: « ok go R8 »" in done.stdout
+
+
+def test_his_words_without_the_head_he_saw_are_refused(tmp_path):
+    """Second adversarial pass: the head his words cover is his, never the PR's head when the script starts."""
+    done, calls = _run(tmp_path, files="docs/CONTRAT-CAPITAL.md", args=("--ratified", "« ok go »"))
+    assert done.returncode == 2 and "--ratified-head" in done.stdout and "pr merge 7 --merge" not in calls
 
 
 def test_ratified_without_his_words_is_refused(tmp_path):
@@ -513,7 +522,7 @@ def test_his_words_cover_the_reserved_paths_seen_when_he_gave_them_never_one_add
     """Adversarial pass on this script: ratified for a reference, a later push adding the contract is held again."""
     done, calls = _run(tmp_path, files="tests/fixtures/ux/SURFACES.json",
                        files_late="tests/fixtures/ux/SURFACES.json\ndocs/CONTRAT-CAPITAL.md",
-                       args=("--ratified", "« je valide » on bbbbbbbb"))
+                       args=("--ratified", "« je valide »", "--ratified-head", "a" * 40))
     assert done.returncode == 1 and "after his words were given" in done.stdout and "docs/CONTRAT-CAPITAL.md" in done.stdout
     assert "pr merge 7 --merge" not in calls
 
@@ -546,15 +555,42 @@ def test_main_is_fetched_into_a_ref_of_its_own_and_the_ref_removed(tmp_path):
     assert "refs/oi-merge/main-$$" in (SOURCE / "merge_when_green.sh").read_text()
 
 
-def test_his_words_cover_the_head_he_saw_a_held_path_changed_since_is_held(tmp_path):
-    """Fresh-context review: ratified on aaaa, the branch moves (here, updated with main) and the contract changed
-    between the two heads — held again; unchanged, the merge goes on his words."""
-    kw = dict(files="docs/CONTRAT-CAPITAL.md", args=("--ratified", "« ok go » on aaaa"))
-    for d in ("changed", "same", "unread"):
-        (tmp_path / d).mkdir()
-    done, calls = _run(tmp_path / "changed", compare_files="docs/CONTRAT-CAPITAL.md", **kw)
-    assert done.returncode == 1 and "after his words were given" in done.stdout and "pr merge 7 --merge" not in calls
-    done, calls = _run(tmp_path / "same", compare_files="src/other.py", **kw)
-    assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
-    done, calls = _run(tmp_path / "unread", compare_unread=True, **kw)
+def _heads(repo: Path, change: str) -> tuple:
+    """Two commits of a PR branch on the test origin: the head he ratified, then one changing `change`."""
+    q = dict(capture_output=True, check=True, text=True)
+    git = ["git", "-C", str(repo), "-c", "user.email=t@l", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+    subprocess.run(git + ["checkout", "-q", "-b", "pr"], **q)
+    (repo / "docs").mkdir(exist_ok=True)
+    (repo / "docs" / "CONTRAT-CAPITAL.md").write_text("R7\n")
+    subprocess.run(git + ["add", "-A"], **q); subprocess.run(git + ["commit", "-qm", "ratified"], **q)
+    first = subprocess.run(git + ["rev-parse", "HEAD"], **q).stdout.strip()
+    (repo / change).parent.mkdir(parents=True, exist_ok=True)
+    (repo / change).write_text("changed after his words\n")
+    subprocess.run(git + ["add", "-A"], **q); subprocess.run(git + ["commit", "-qm", "later"], **q)
+    second = subprocess.run(git + ["rev-parse", "HEAD"], **q).stdout.strip()
+    subprocess.run(git + ["push", "-q", "origin", "pr"], **q)
+    subprocess.run(git + ["checkout", "-q", "main"], **q)
+    subprocess.run(git + ["branch", "-qD", "pr"], **q)
+    subprocess.run(git + ["update-ref", "-d", "refs/remotes/origin/pr"], **q)      # only a fetch by SHA finds them
+    return first, second
+
+
+@pytest.mark.parametrize("change,merged", [("docs/CONTRAT-CAPITAL.md", False), ("src/other.py", True)])
+def test_his_words_cover_the_head_he_saw_a_held_path_changed_since_is_held(tmp_path, change, merged):
+    """Fresh-context review, then the third security review (GitHub's compare stops at 300 files): ratified on one head,
+    the branch moves; both heads are fetched by SHA and diffed here — the contract changed between them is held again,
+    another file is not."""
+    repo = _repo(tmp_path / "gate")
+    first, second = _heads(repo, change)
+    done, calls = _run(tmp_path, files="docs/CONTRAT-CAPITAL.md", args=("--ratified", "« ok go »", "--ratified-head", first),
+                       head0=first, new_head=second, script=repo / "scripts" / "merge_when_green.sh")
+    assert ("pr merge 7 --merge" in calls) is merged, done.stdout
+    if not merged:
+        assert "after his words were given" in done.stdout and "docs/CONTRAT-CAPITAL.md" in done.stdout
+
+
+def test_heads_that_cannot_be_fetched_refuse_a_ratified_merge(tmp_path):
+    repo = _repo(tmp_path / "gate")
+    done, calls = _run(tmp_path, files="docs/CONTRAT-CAPITAL.md", args=("--ratified", "« ok go »", "--ratified-head", "c" * 40),
+                       head0="a" * 40, new_head="b" * 40, script=repo / "scripts" / "merge_when_green.sh")
     assert done.returncode == 1 and "could not be read" in done.stdout and "pr merge 7 --merge" not in calls
