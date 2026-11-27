@@ -594,3 +594,16 @@ def test_heads_that_cannot_be_fetched_refuse_a_ratified_merge(tmp_path):
     done, calls = _run(tmp_path, files="docs/CONTRAT-CAPITAL.md", args=("--ratified", "« ok go »", "--ratified-head", "c" * 40),
                        head0="a" * 40, new_head="b" * 40, script=repo / "scripts" / "merge_when_green.sh")
     assert done.returncode == 1 and "could not be read" in done.stdout and "pr merge 7 --merge" not in calls
+
+
+def test_a_held_path_with_an_unusual_name_changed_since_his_head_is_held(tmp_path):
+    """Fourth security review: git quotes a non-ASCII path (`"tests/fixtures/ux/\\303\\251cran.html"`) and the exact
+    match missed it; the diff is read NUL-separated, unquoted."""
+    name = "tests/fixtures/ux/écran du jour.html"
+    repo = _repo(tmp_path / "gate")
+    first, second = _heads(repo, name)
+    done, calls = _run(tmp_path, files=name, head0=first, new_head=second,
+                       args=("--ratified", "« ok go »", "--ratified-head", first),
+                       script=repo / "scripts" / "merge_when_green.sh")
+    assert done.returncode == 1 and "after his words were given" in done.stdout and name in done.stdout, done.stdout
+    assert "pr merge 7 --merge" not in calls

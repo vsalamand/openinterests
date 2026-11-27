@@ -177,12 +177,14 @@ reserved_or_refused() {
         exit 1
       fi
       #: HIS WORDS COVER THE HEAD HE SAW (fresh-context review): a held path changed since that head is held again —
-      #: both heads fetched by their SHA and compared here, every file (GitHub's compare stops at 300); any failure
-      #: refuses
+      #: both heads fetched by their SHA and compared here, every file (GitHub's compare stops at 300), each path as it
+      #: is — NUL-separated, never quoted (fourth security review: a non-ASCII name came back quoted and was missed); the
+      #: statuses among them only add lines; any failure refuses
       if [ "$head" != "$RATIFIED_HEAD" ]; then
         local moved
         if ! git -C "$OI_MERGE_REPO" fetch -q origin "$RATIFIED_HEAD" "$head" 2>/dev/null \
-           || ! moved=$(git -C "$OI_MERGE_REPO" diff --name-status -M "$RATIFIED_HEAD" "$head" 2>/dev/null | cut -f2- | tr '\t' '\n'); then
+           || ! moved=$(git -C "$OI_MERGE_REPO" -c core.quotePath=false diff -z --name-status -M "$RATIFIED_HEAD" "$head" \
+                          2>/dev/null | tr '\0' '\n'); then
           echo "PR #$PR: what changed since his words could not be read — not merged"; exit 1
         fi
         extra=$(grep -xF -f <(printf '%s\n' "$held") <<<"$moved")
