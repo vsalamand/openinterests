@@ -310,7 +310,7 @@ def test_the_title_s_word_follows_the_block_in_place_pending_long_and_none(stack
     p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
     p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
     p.click(GO)
-    _head(p, "Long")
+    _head(p, "Long", timeout=45000)        # a market order opened and read back: 20 s ran out twice under CI load
     _pill(p, "Long")
     p.click('#oiprep [data-go="close"]')
     p.click(".wz .cl")

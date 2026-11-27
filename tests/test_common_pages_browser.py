@@ -439,8 +439,16 @@ def test_ideas_recovering_from_a_failed_part_keeps_the_minute_s_newer_version(tm
     s.files["watchlist/index.html"] = s.files["watchlist/index.html"].replace(">Browse Library<", ">Browse Library <", 1)
     s.answer = (200, PART)
     p.clock.run_for(61_000)
-    p.wait_for_function("document.getElementById('sideas').innerHTML.indexOf('Browse Library <')>=0"
-                        "&&!document.querySelector('[data-idea=\"" + TAKEN + "\"]')", timeout=8000)
+    #: THE PAGE'S CLOCK DRIVEN UNTIL IT SHOWS (the CI's journeys, 2026-11-26/27, red twice under load): the minute's
+    #: read answers in real time, then its follow-up waits on the page's own timers — paused here unless driven
+    want = ("document.getElementById('sideas').innerHTML.indexOf('Browse Library <')>=0"
+            "&&!document.querySelector('[data-idea=\"" + TAKEN + "\"]')")
+    for _ in range(300):
+        if p.evaluate(want):
+            break
+        p.clock.run_for(1_000)
+        p.wait_for_timeout(50)
+    assert p.evaluate(want)
 
 
 #: A CHANGE MADE HERE BEFORE ANY PART: a filter saved, a filter's save under way then saved or refused, views chosen
