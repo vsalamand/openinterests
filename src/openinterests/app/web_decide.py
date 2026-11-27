@@ -2555,11 +2555,12 @@ class Desk:
     def entry_placed(self, coin) -> None:
         """A SIGNED ENTRY HELD AT HYPERLIQUID (`relay.Trading._put`): the preparation it was sent from dropped, as Review
         order drops the trader's (`approve_asset`) — its order cancelled or its position closed, the ticket is a blank one
-        (Vincent, 2026-11-27: « il garde les chiffres précédents »); the new price a press showed forgotten with it."""
+        (Vincent, 2026-11-27: « il garde les chiffres précédents »); the new price a press showed forgotten with it. NO LOCK
+        TAKEN (adversarial review of 902f1d3d: the relay's answer waited on a view holding the account's): a file removed
+        and a memo forgotten, each whole on its own — a change saved meanwhile lands before or after, either a ticket."""
         from openinterests.orders import manual
-        with self.lock():
-            self._per_account("requoted").pop(coin, None)
-            manual.drop_draft(Path(self.service._momentum), coin)
+        self._per_account("requoted").pop(coin, None)
+        manual.drop_draft(Path(self.service._momentum), coin)
 
     def leave(self, coin, base=None) -> dict:
         """AN ASSET'S NEW VISIT (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset »): its

@@ -1444,6 +1444,24 @@ def ticket(state: dict, row: "dict | None") -> str:
     return panel(dict(state, funding_rate=(row or {}).get("funding")))
 
 
+#: THE PANE'S FIGURES READ AGAIN IN PLACE EACH MINUTE (Vincent, 2026-11-27: « sur une page d'asset, au bout d'un moment la
+#: colonne de gauche se vide et affiche data delayed »): an asset's page is never written again (`ui`'s minute skips a
+#: page with a ticket) while its pane's own clock judged the capture it was drawn from (D4, `age`) — fifteen minutes
+#: later it emptied whatever the captures since. Each minute the pane (`D.only`) reads Markets' facts whole with their
+#: capture's lateness (`Desk.markets_facts`) and draws them as Markets' minute does (`oiColumns.refresh`, never adopting
+#: a setting: the page's own is kept); a menu open, a setting being saved, the page hidden: the next minute. In the
+#: pages' shared script (`ui.assets`), the pages' own scripts untouched
+PANE_MINUTE_JS = r"""
+(function(){var FACTS=%s;
+setInterval(function(){var O=window.oiColumns;if(!O||!O.ctx||!O.refresh||document.hidden)return;var D=O.ctx().D;
+  if(D.only==null||O.saving()||(window.oiFilters&&window.oiFilters.busy())||document.querySelector(".cpop,.cscrim"))return;
+  fetch(FACTS,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){
+    if(!j||!j.facts||O.saving()||document.querySelector(".cpop,.cscrim"))return;D.full=null;
+    O.refresh({facts:j.stale?{}:j.facts,states:D.states,hrefs:D.hrefs,nocats:D.nocats,stale:!!j.stale,late_at:j.late_at||null,
+               config:{v:-1,scope_v:-1,views_v:-1}});}).catch(function(){});},60000);})();
+""" % _json.dumps(FACTS_PATH)
+
+
 #: THE COLUMN READ APART, PUT IN ITS PLACE (Vincent, 2026-11-15): asked as soon as its place is parsed, its scripts run
 #: as the page's would have; a failed read asked again every 1.5 s, five times, then its place says « — »
 PANE_JS = r"""(function(){var A=document.currentScript&&document.currentScript.previousElementSibling,n=0;

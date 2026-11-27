@@ -1522,8 +1522,23 @@ def seed_now(page: str, now_ms: int) -> str:
 def logo_url(coin: str) -> str:
     """A MARKET'S IMAGE BY HYPERLIQUID'S OWN NAME FOR IT (Vincent, 2026-11-27: « beaucoup d'images d'assets manquent »):
     a thousand-unit market's after its token — `kPEPE` drawn from `PEPE.svg` —, the `km:` dex's markets aside, as its
-    app names them; `columns.SCRIPT`'s `logoUrl`, the browser's same rule."""
+    app names them; `LOGO_JS`'s `oiLogoName`, the browser's same rule."""
     return LOGO.format(coin[1:] if coin.startswith("k") and not coin.startswith("km:") else coin)
+
+
+#: THE SAME NAME FOR THE IMAGES A PAGE'S SCRIPT DRAWS (Markets' rows, the asset's pane, `columns.SCRIPT`'s `lg`), in the
+#: pages' shared script: an image asked by the market's own name that Hyperliquid does not serve (`kPEPE.svg`: its app's
+#: HTML page) asked again once by Hyperliquid's (`PEPE.svg`), shown when it loads — every other image as before
+LOGO_JS = r"""
+function oiLogoName(c){return c.charAt(0)==="k"&&c.indexOf("km:")!==0?c.slice(1):c;}
+function oiLogoFix(i){if(!i||i.tagName!=="IMG"||!i.classList.contains("logo")||i.dataset.oiRenamed)return;
+  var m=/\/coins\/([^\/?#]+)\.svg$/.exec(i.src||""),c=m&&decodeURIComponent(m[1]);if(!c||oiLogoName(c)===c)return;
+  i.dataset.oiRenamed="1";i.addEventListener("load",function(){i.style.visibility="";},{once:true});
+  i.src=i.src.slice(0,m.index)+"/coins/"+encodeURIComponent(oiLogoName(c)).replace(/%3A/g,":")+".svg";}
+document.addEventListener("error",function(e){oiLogoFix(e.target);},true);
+//: AND THOSE THAT FAILED BEFORE THIS SCRIPT RAN
+[].forEach.call(document.querySelectorAll("img.logo"),function(i){if(i.complete&&!i.naturalWidth)oiLogoFix(i);});
+"""
 
 
 def logo(coin: str) -> str:
@@ -1916,7 +1931,8 @@ def assets() -> dict:
     from openinterests.app import idea_card, idea_list, wallet
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
             + idea_card.CSS + idea_list.CSS,
-            SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS, wallet.FILE: wallet.script()}
+            SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS + typed.PLAIN_JS + LOGO_JS + asset_page.PANE_MINUTE_JS,
+            wallet.FILE: wallet.script()}
 
 
 def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None, ideas=None,

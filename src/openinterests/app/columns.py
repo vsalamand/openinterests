@@ -1318,9 +1318,7 @@ function title(s){return s.name||M[s.metric].name;}
 //: ON A PHONE, « 1/3 »: the column's place among those drawn
 function nth(i){var n=0,k=0;C.columns.forEach(function(s,j){if(real(s)){n++;if(j<i)k++;}});
   return n>1?'<span class="nth">'+(k+1)+"/"+n+"</span>":"";}
-//: A MARKET'S IMAGE BY HYPERLIQUID'S OWN NAME FOR IT (`ui.logo_url`, Vincent 2026-11-27): `kPEPE` drawn from `PEPE.svg`
-function logoUrl(c){return "https://app.hyperliquid.xyz/coins/"+(c.charAt(0)==="k"&&c.indexOf("km:")!==0?c.slice(1):c)+".svg";}
-function lg(c){return '<img class="logo" src="'+esc(logoUrl(c))+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';}
+function lg(c){return '<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';}
 function tagOf(st){if(st==="On the book")st="";return st?'<span class="'+(st==="Short"?"pill side short":st==="On the book"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"";}
 function level(f,s){var u=f.u[s.metric]||"",p=LP[s.metric];return u&&p&&s.window&&s.window!==p?u+" · "+p:u;}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
@@ -1376,7 +1374,7 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
   var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
   return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
-   +lg(c)
+   +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
    +'<div class="mid"><div class="name">'+f.name+(st&&st!=="On the book"?'<span class="'+(st==="Short"?"pill side short":st==="On the book"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"")+"</div>"
    +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(fig(s,f.t[k]))+"</div>"
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
@@ -1804,16 +1802,6 @@ draw=function(){if(missing()){again(function(){draw0();},0);return;}draw0();};
 var ranked0=ranked;
 ranked=function(s){return missing()?[]:ranked0(s);};
 window.oiColumns.draw=draw;
-//: THE MINUTE'S FIGURES READ AGAIN IN PLACE (Vincent, 2026-11-27: « au bout d'un moment la colonne de gauche se vide et
-//: affiche data delayed »): an asset's page is never written again, its pane judged the capture it was drawn from past
-//: fifteen minutes (`age`) — it reads Markets' facts whole each minute, with their capture's lateness (D4), and draws
-//: them as Markets' minute does (`refresh`); a menu open, a setting being saved or the page hidden waits for the next
-var FACTS=D.full;
-setInterval(function(){if(!FACTS||document.hidden||saving()||(window.oiFilters&&window.oiFilters.busy())
-    ||document.querySelector(".cpop,.cscrim"))return;
-  fetch(FACTS,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){
-    if(!j||!j.facts||saving()||document.querySelector(".cpop,.cscrim"))return;
-    F=j.stale?{}:j.facts;D.full=null;D.stale=!!j.stale;D.late_at=j.late_at||null;draw();}).catch(function(){});},60000);
 """
 assert SCRIPT.count(_GESTURES) == 1
 PANE_SCRIPT = SCRIPT.replace(_GESTURES, _LAZY + _GESTURES)
