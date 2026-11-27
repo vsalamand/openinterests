@@ -37,7 +37,8 @@ def report(root) -> str:
     top = _git(root, "rev-parse", "--show-toplevel")
     if top is None:
         return "Rules in force not read: not a git worktree. The authority is CLAUDE.md on main (vsalamand/openinterests)."
-    fetched = _git(top, "fetch", "-q", "origin", "main") is not None
+    #: 8 S, NOT 20 (fresh-context review): fetch, minutes, digest and the PR read must fit the hook's 30 s together
+    fetched = _git(top, "fetch", "-q", "origin", "main", timeout=8) is not None
     main = _git(top, "rev-parse", "--short", "origin/main")
     if main is None:
         return ("Rules in force not read: origin/main unknown here. The authority is CLAUDE.md on main "
@@ -104,6 +105,11 @@ def ratified_open(run=subprocess.run) -> str:
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    #: EACH LINE OUT AS IT IS SAID (fresh-context review): a hook killed at its timeout keeps what was printed
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except (AttributeError, ValueError):
+        pass
     try:
         print(report(argv[0] if argv else "."))
     except Exception as exc:                            # noqa: BLE001 — a session is never blocked by this check

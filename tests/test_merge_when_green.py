@@ -64,7 +64,7 @@ case "$*" in
              if [ -n "$STATE_LATE" ] && [ "$n" -ge 1 ]; then echo "$STATE_LATE"
              else echo "$STATE"; fi ;;
   "pr view 7 --json files") if [ -n "$FILES" ]; then printf '{"files": [{"path": "%s"}]}' "$FILES"
-                            else echo '{"files": [{"path": "scripts/ci_ask.sh"}, {"path": "docs/PILOTAGE.md"}]}'; fi ;;
+                            else echo '{"files": [{"path": "scripts/dora_week.py"}, {"path": "docs/PILOTAGE.md"}]}'; fi ;;
   pr\ list*) n=$(cat "$LISTED" 2>/dev/null || echo 0); echo $((n + 1)) > "$LISTED"
              [ -n "$UNLISTED" ] && exit 1
              if [ -n "$OPEN_LATE" ] && [ "$n" -ge 1 ]; then cat "$OPEN_LATE"; elif [ -n "$OPEN" ]; then cat "$OPEN"
@@ -72,6 +72,12 @@ case "$*" in
   "pr view 7 --json baseRefName -q .baseRefName") echo main ;;
   "pr view 7 --json headRefOid -q .headRefOid") cat "$HEAD" ;;
   "pr view 7 --json mergeStateStatus -q .mergeStateStatus") echo UNKNOWN ;;
+  api*pulls/7/files*) n=$(cat "$FILED" 2>/dev/null || echo 0); echo $((n + 1)) > "$FILED"
+                      [ -n "$FILES_UNREAD" ] && exit 1
+                      if [ -n "$FILES_LATE" ] && [ "$n" -ge 1 ]; then printf '%s\n' "$FILES_LATE"
+                      elif [ -n "$FILES" ]; then printf '%s\n' "$FILES"
+                      else printf 'scripts/dora_week.py\ndocs/PILOTAGE.md\n'; fi ;;
+  api*compare*.files*) [ -n "$COMPARE_UNREAD" ] && exit 1; printf '%s\n' "${COMPARE_FILES:-src/x.py}" ;;
   api*compare*) if [ "$(cat "$HEAD")" = aaaa ]; then echo 3; else echo 0; fi ;;
   "pr update-branch 7") if [ -n "$REFUSE" ]; then echo "conflict" >&2; exit 1; fi; echo "${NEW_HEAD:-bbbb}" > "$HEAD" ;;
   run\ list*browser-nightly*) if [ -n "$NIGHT_RED" ]; then
@@ -93,7 +99,7 @@ case "$*" in
                                     else printf '%s\n' "$SAID_BODY"; fi ;;
   "pr diff 7 --name-only") if [ -n "$FILES_LATE" ]; then printf '%s\n' "$FILES_LATE"
                            elif [ -n "$FILES" ]; then printf '%s\n' "$FILES"
-                           else printf 'scripts/ci_ask.sh\ndocs/PILOTAGE.md\n'; fi ;;
+                           else printf 'scripts/dora_week.py\ndocs/PILOTAGE.md\n'; fi ;;
   pr\ merge\ 7\ --merge\ --match-head-commit\ *) for a; do last=$a; done; [ "$last" = "$(cat "$HEAD")" ] || exit 1 ;;
   *) exit 0 ;;
 esac
@@ -114,7 +120,8 @@ def _night(red=False) -> dict:
 
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
          unlisted=False, night_red=False, state=None, state_late=None, state_unread=False, no_run=False,
-         head_moves=False, never_runs=False, files="", files_late="", script=None):
+         head_moves=False, never_runs=False, files="", files_late="", script=None, files_unread=False,
+         compare_files="", compare_unread=False):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -132,7 +139,9 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
                STATE_UNREAD="1" if state_unread else "", NO_RUN="1" if no_run else "", ASKED=str(tmp_path / "asked"), OI_CI_ASKED=str(tmp_path / "reserved"),
                NEW_HEAD="b" * 40 if no_run or never_runs else "bbbb",
                HEAD_MOVES=str(tmp_path / "moves") if head_moves else "", NEVER_RUNS="1" if never_runs else "",
-               FILES=files, FILES_LATE=files_late, **_night(night_red))
+               FILES=files, FILES_LATE=files_late, FILED=str(tmp_path / "filed"),
+               FILES_UNREAD="1" if files_unread else "", COMPARE_FILES=compare_files,
+               COMPARE_UNREAD="1" if compare_unread else "", **_night(night_red))
     done = subprocess.run(["bash", str(script or _script()), "7", "3", *args], env=env, capture_output=True, text=True,
                           timeout=60)
     return done, _calls(log)
@@ -434,7 +443,7 @@ def test_ratified_without_his_words_is_refused(tmp_path):
 
 
 @pytest.mark.parametrize("path", ["CLAUDE.md", ".github/workflows/tests.yml", "deploy/mainnet-env.sh",
-                                  ".claude/skills/checkpoint/SKILL.md", "scripts/ci_ask.sh"])
+                                  ".claude/skills/checkpoint/SKILL.md", "scripts/dora_week.py"])
 def test_the_left_column_merges_on_its_proof_alone(tmp_path, path):
     """What a revert undoes — workflows, CLAUDE.md, skills, deploy scripts — no longer waits for a ratification."""
     done, calls = _run(tmp_path, files=path)
@@ -483,3 +492,69 @@ def test_a_branch_modified_script_is_never_the_one_that_judges(tmp_path):
     script.write_text(text.replace("\nheld_or_refused\n", "\necho BRANCH-COPY-JUDGED; exit 0\n", 1))
     done, calls = _run(tmp_path, files="docs/CONTRAT-CAPITAL.md", script=script)
     assert "BRANCH-COPY-JUDGED" not in done.stdout and done.returncode == 1 and "docs/CONTRAT-CAPITAL.md" in done.stdout
+
+
+def test_the_files_judged_are_every_file_with_the_old_path_of_each_rename(tmp_path):
+    """Adversarial pass on this script: `gh pr diff --name-only` and `gh pr view --json files` give a rename's new path
+    only, the latter 100 files at most — moving the contract out of `docs/` passed. The list read is GitHub's files of
+    the PR, paginated, each rename's previous path with it."""
+    done, calls = _run(tmp_path, files="docs/history/old-contract.md\ndocs/CONTRAT-CAPITAL.md")
+    assert done.returncode == 1 and "docs/CONTRAT-CAPITAL.md" in done.stdout
+    asked = [c for c in calls if "pulls/7/files" in c]
+    assert asked and all("--paginate" in c and "previous_filename" in c for c in asked)
+
+
+def test_files_that_cannot_be_read_refuse(tmp_path):
+    done, calls = _run(tmp_path, files_unread=True)
+    assert done.returncode == 1 and "its files could not be read" in done.stdout and "pr merge 7 --merge" not in calls
+
+
+def test_his_words_cover_the_reserved_paths_seen_when_he_gave_them_never_one_added_later(tmp_path):
+    """Adversarial pass on this script: ratified for a reference, a later push adding the contract is held again."""
+    done, calls = _run(tmp_path, files="tests/fixtures/ux/SURFACES.json",
+                       files_late="tests/fixtures/ux/SURFACES.json\ndocs/CONTRAT-CAPITAL.md",
+                       args=("--ratified", "« je valide » on bbbbbbbb"))
+    assert done.returncode == 1 and "after his words were given" in done.stdout and "docs/CONTRAT-CAPITAL.md" in done.stdout
+    assert "pr merge 7 --merge" not in calls
+
+
+def test_the_validated_folders_read_are_main_s_never_the_checkout_s(tmp_path):
+    """Adversarial pass on this script: a clone not up to date lacks a folder validated since; main's VALIDATED.json
+    are extracted with main's script, and a picture of that folder is held."""
+    repo = _repo(tmp_path / "gate")
+    folder = repo / "tests" / "fixtures" / "fresh" / "web"
+    folder.mkdir(parents=True)
+    (folder / "VALIDATED.json").write_text("{}")
+    q = dict(capture_output=True, check=True)
+    for argv in (["add", "-A"], ["-c", "user.email=t@l", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-qm",
+                                 "a folder validated"], ["push", "-q", "origin", "main"], ["reset", "-q", "--hard", "HEAD~1"]):
+        subprocess.run(["git", "-C", str(repo), *argv], **q)
+    assert not folder.exists()                                     # this clone does not have it
+    done, calls = _run(tmp_path, files="tests/fixtures/fresh/web/page.html",
+                       script=repo / "scripts" / "merge_when_green.sh")
+    assert done.returncode == 1 and "tests/fixtures/fresh/web/page.html" in done.stdout, done.stdout
+
+
+def test_main_is_fetched_into_a_ref_of_its_own_and_the_ref_removed(tmp_path):
+    """Adversarial pass on this script: FETCH_HEAD is shared by every fetch of the worktree; the run's own ref is used,
+    then deleted."""
+    repo = _repo(tmp_path / "gate")
+    done, _ = _run(tmp_path, script=repo / "scripts" / "merge_when_green.sh")
+    assert done.returncode == 0, done.stdout
+    refs = subprocess.run(["git", "-C", str(repo), "for-each-ref", "refs/oi-merge/"], capture_output=True, text=True).stdout
+    assert refs == ""
+    assert "refs/oi-merge/main-$$" in (SOURCE / "merge_when_green.sh").read_text()
+
+
+def test_his_words_cover_the_head_he_saw_a_held_path_changed_since_is_held(tmp_path):
+    """Fresh-context review: ratified on aaaa, the branch moves (here, updated with main) and the contract changed
+    between the two heads — held again; unchanged, the merge goes on his words."""
+    kw = dict(files="docs/CONTRAT-CAPITAL.md", args=("--ratified", "« ok go » on aaaa"))
+    for d in ("changed", "same", "unread"):
+        (tmp_path / d).mkdir()
+    done, calls = _run(tmp_path / "changed", compare_files="docs/CONTRAT-CAPITAL.md", **kw)
+    assert done.returncode == 1 and "after his words were given" in done.stdout and "pr merge 7 --merge" not in calls
+    done, calls = _run(tmp_path / "same", compare_files="src/other.py", **kw)
+    assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
+    done, calls = _run(tmp_path / "unread", compare_unread=True, **kw)
+    assert done.returncode == 1 and "could not be read" in done.stdout and "pr merge 7 --merge" not in calls

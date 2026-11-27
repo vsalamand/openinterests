@@ -11,19 +11,26 @@
 set -uo pipefail
 # THE SCRIPT THAT JUDGES IS MAIN'S (second security review of this lot): a branch that changed this script, or the
 # gate it runs, must never be judged by its own copy. At start — unless it already is main's copy — main is fetched
-# by its ref (`refs/heads/main`, read from FETCH_HEAD, never a remote-tracking ref that may be stale), its `scripts/`
-# and workflows are extracted to a temporary folder, and that copy runs with the same arguments. A failed fetch or
+# by its ref (`refs/heads/main`, into a ref of this run, never a remote-tracking ref that may be stale), its `scripts/`,
+# workflows and the VALIDATED.json of its reference folders are extracted to a temporary folder, and that copy runs with the same arguments. A failed fetch or
 # extraction refuses: fail closed. The marker is a guard against error, not against an agent that sets it on purpose
 # (CLAUDE.md, « Ce qui revient à Vincent »: these guardrails catch mistakes and drift).
 if [ "${OI_MERGE_AS_MAIN:-}" != 1 ]; then
   repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null) || { echo "not merged — no repository here"; exit 1; }
   self=$(mktemp -d "${TMPDIR:-/tmp}/oi-merge-main.XXXXXX")
-  if ! git -C "$repo" fetch -q origin refs/heads/main 2>/dev/null \
-     || ! git -C "$repo" archive FETCH_HEAD scripts .github/workflows 2>/dev/null | tar -x -C "$self" 2>/dev/null \
+  #: A REF OF ITS OWN (adversarial pass on this script): FETCH_HEAD is shared by every fetch of the worktree, and another
+  #: fetch between the two lines would hand over another branch's scripts; main's validated folders come with it
+  ref="refs/oi-merge/main-$$"
+  if ! git -C "$repo" fetch -q origin "+refs/heads/main:$ref" 2>/dev/null \
+     || ! pins=$(git -C "$repo" ls-tree -r --name-only "$ref" -- tests/fixtures 2>/dev/null) \
+     || ! git -C "$repo" archive "$ref" scripts .github/workflows $(grep '/VALIDATED\.json$' <<<"$pins") 2>/dev/null \
+          | tar -x -C "$self" 2>/dev/null \
      || [ ! -s "$self/scripts/merge_when_green.sh" ]; then
+    git -C "$repo" update-ref -d "$ref" 2>/dev/null
     rm -rf "$self"; echo "not merged — main could not be fetched (refs/heads/main): the merge runs main's script only"
     exit 1
   fi
+  git -C "$repo" update-ref -d "$ref" 2>/dev/null
   OI_MERGE_AS_MAIN=1 OI_MERGE_REPO="$repo" OI_MERGE_SELF="$self" exec bash "$self/scripts/merge_when_green.sh" "$@"
 fi
 trap 'rm -rf "${OI_MERGE_SELF:-}"' EXIT                 # main's copy, removed however this ends
@@ -131,17 +138,54 @@ print(" ".join((["draft"] if s["isDraft"] else []) + sorted({l["name"] for l in 
 # and again on the files of the head about to merge. His words release it: `--ratified "<his words>"`, said in the
 # report. Code, tests, workflows, CLAUDE.md, skills, documents and `deploy/` merge on their proof. Files that cannot be
 # read refuse (an absence is proven, never inferred from a failure).
-#: THE GATE AS ON MAIN (security review of this lot): this script runs as main's copy (above), and the `pr_says.py` beside
-#: it is main's too — never the checkout being merged; it reads the validated folders of the repository it was run from.
-GATE_REPO="${OI_MERGE_REPO:-}"
+#: THE GATE AS ON MAIN (security review of this lot): this script runs as main's copy (above); the `pr_says.py` beside it
+#: and the reference folders it reads (`--root`, main's VALIDATED.json extracted with it) are main's too — never the
+#: checkout's, never a stale clone's.
+GATE_ROOT="${OI_MERGE_SELF:-}"
+#: THE FILES OF THE PR, EVERY ONE, AND THE OLD PATH OF EACH RENAMED (adversarial pass on this script): `gh pr diff
+#: --name-only` and `gh pr view --json files` give a rename's new path only, and the latter stops at 100 files — moving
+#: the contract or a pinned picture out of its folder would have passed
+pr_files() {
+  gh api "repos/{owner}/{repo}/pulls/$PR/files" --paginate -q '.[] | .filename, (.previous_filename // empty)' \
+    > "$1" 2>/dev/null || : > "$1"
+}
+#: WHAT THE RATIFICATION COVERS: the reserved paths seen at the start, when his words were given — one that arrives
+#: later, with a new head, is held again (adversarial pass on this script)
+HELD_AT_START=""
+RATIFIED_HEAD=""
 reserved_or_refused() {
-  local list="$1" held
+  local list="$1" phase="$2" held extra
   [ -s "$list" ] || { echo "PR #$PR: its files could not be read — not merged"; exit 1; }
-  [ -n "$GATE_REPO" ] || { echo "PR #$PR: main's gate could not be read — not merged"; exit 1; }
-  held=$(python3 "$(dirname "$0")/pr_says.py" --reserved "$list" --root "$GATE_REPO"); local rc=$?
+  [ -n "$GATE_ROOT" ] || { echo "PR #$PR: main's gate could not be read — not merged"; exit 1; }
+  held=$(python3 "$(dirname "$0")/pr_says.py" --reserved "$list" --root "$GATE_ROOT"); local rc=$?
   [ "$rc" = 0 ] && return 0
   [ -n "$held" ] || { echo "PR #$PR: its files could not be judged — not merged"; exit 1; }
   if [ -n "$RATIFIED" ]; then
+    if [ "$phase" = start ]; then
+      HELD_AT_START="$held"; RATIFIED_HEAD=$(head_of)
+    else
+      #: HIS WORDS COVER THE HEAD HE SAW (fresh-context review): a held path changed since that head is held again —
+      #: the files changed between the two heads, from GitHub; unreadable, refused
+      if [ "$head" != "$RATIFIED_HEAD" ]; then
+        local moved
+        if ! moved=$(gh api "repos/{owner}/{repo}/compare/${RATIFIED_HEAD}...${head}" --paginate \
+                       -q '.files[] | .filename, (.previous_filename // empty)' 2>/dev/null); then
+          echo "PR #$PR: what changed since his words could not be read — not merged"; exit 1
+        fi
+        extra=$(grep -xF -f <(printf '%s\n' "$held") <<<"$moved")
+        if [ -n "$extra" ]; then
+          echo "PR #$PR: changes what is Vincent's after his words were given — not merged:"
+          echo "$extra" | sed 's/^/  /'
+          exit 1
+        fi
+      fi
+      extra=$(grep -vxF -f <(printf '%s\n' "$HELD_AT_START") <<<"$held")
+      if [ -n "$extra" ]; then
+        echo "PR #$PR: changes what is Vincent's after his words were given — not merged:"
+        echo "$extra" | sed 's/^/  /'
+        exit 1
+      fi
+    fi
     echo "PR #$PR: ratified by Vincent — his words: $RATIFIED — for: $(echo "$held" | paste -sd ' ' -)"; return 0
   fi
   echo "PR #$PR: changes what is Vincent's to decide — not merged:"
@@ -152,11 +196,8 @@ reserved_or_refused() {
 reserved_at_start() {
   local list
   list=$(mktemp "${TMPDIR:-/tmp}/oi-pr-files.XXXXXX")
-  if ! gh pr view "$PR" --json files 2>/dev/null \
-       | python3 -c 'import json, sys; print("\n".join(f["path"] for f in json.load(sys.stdin)["files"]))' > "$list" 2>/dev/null; then
-    : > "$list"
-  fi
-  ( reserved_or_refused "$list" ) || { rm -f "$list"; exit 1; }
+  pr_files "$list"
+  reserved_or_refused "$list" start
   rm -f "$list"
 }
 held_or_refused
@@ -284,7 +325,10 @@ for round in $(seq 1 "$ROUNDS"); do
     rm -f "$body" "$files"; echo "PR #$PR: its description or its files could not be read — not merged"; exit 1
   fi
   if [ "$(head_of)" != "$head" ]; then rm -f "$body" "$files"; continue; fi       # the head moved: judged again
-  ( reserved_or_refused "$files" ) || { rm -f "$body" "$files"; exit 1; }
+  held_files=$(mktemp "${TMPDIR:-/tmp}/oi-pr-files.XXXXXX"); pr_files "$held_files"
+  if [ "$(head_of)" != "$head" ]; then rm -f "$body" "$files" "$held_files"; continue; fi   # the head moved: judged again
+  ( reserved_or_refused "$held_files" final ) || { rm -f "$body" "$files" "$held_files"; exit 1; }
+  rm -f "$held_files"
   if ! says=$(python3 "$(dirname "$0")/pr_says.py" "$body" "$files"); then
     rm -f "$body" "$files"; echo "PR #$PR: its description does not say what was checked — not merged"; echo "$says"
     exit 1

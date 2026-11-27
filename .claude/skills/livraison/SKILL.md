@@ -54,7 +54,8 @@ l'a. Elle se présente une fois :
 - ses mots seuls valident (« ok », « go », « je valide » sur la tête présentée) ; un relecteur ne valide jamais ;
 - dès ses mots, la fusion part le jour même : retirer `stop`, sortir du brouillon, réépingler et nommer ses mots en un
   seul commit (`local_tests.py --repin`, `scripts/name_validation.py`), puis
-  `merge_when_green.sh <n> --ratified "<ses mots>"` ; le harnais lui demande de confirmer cet appel exact (règle `ask`
+  `merge_when_green.sh <n> --ratified "<ses mots et la tête>"` — ils couvrent les chemins réservés vus au départ et
+  la tête qu'il a vue : un chemin réservé ajouté ou modifié ensuite est retenu à nouveau ; le harnais lui demande de confirmer cet appel exact (règle `ask`
   de `.claude/settings.json`) : la fusion de sa colonne, ce sont ses mots dans la conversation, puis son clic sur cette
   demande. Une PR ratifiée ne reste jamais ouverte (le hook de démarrage la signale).
 
