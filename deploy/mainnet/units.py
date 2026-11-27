@@ -49,6 +49,9 @@ RENDERED = {
     "openinterests-spot-trades.service": "the spot trades collector",
     "openinterests-spot-trades.timer": "",
     "openinterests-strategies-scan.service": "the Builder's « Scan now »",
+    #: THE PERPS' FLOW IS HYPERLIQUID'S OWN, COLLECTED HERE (Vincent, 2026-11-27: « oui […] c'est la base du système de
+    #: data »; left out on 2026-11-24 as a shadow): bounded by its unit for this 1-vCPU, 961 MB machine
+    "openinterests-markets-ws.service": "Markets' candle and trades collector: the perps' buy/sell flow (CVD Perps)",
     "openinterests-strategies-scan.path": "",
     #: MAINNET'S OWN FAILURE ALERT (the new host, 2026-11-25: its nine services named Testnet's template, whose bot and
     #: venv are not on a Mainnet-only machine — a failure alerted nobody): Mainnet's bot settings (approval.env, read by
@@ -65,8 +68,6 @@ LEFT_OUT = {
     "openinterests-momentum-trader.service": "no trader on Mainnet: no automatism (capital contract, R7 in preparation)",
     "openinterests-momentum-follow.service": "the trader's feed",
     "openinterests-momentum-watch.service": "the trader's watch",
-    "openinterests-markets-ws.service": "Markets' candle collector, a shadow on Testnet until its comparison holds "
-                                        "(Vincent, 2026-11-24)",
     "openinterests-momentum-watch.timer": "the trader's watch",
     "openinterests-admin.service": "the specialists' admin, Testnet's internal tool, never public",
     "openinterests-momentum-charts.service": "Telegram cards' pictures (Chromium, 600M): Telegram per account comes after "

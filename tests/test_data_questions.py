@@ -339,7 +339,7 @@ def test_data_s_collapsed_rows_say_words_only_and_each_detail_one_source():
     assert all(re.search(r'<div class="msrc">[^<]+</div>$', d) for d in details)
     srcs = re.findall(r'<div class="msrc">([^<]+)', html)
     assert srcs == ["Source · Hyperliquid", "Source · Hyperliquid", "Source · Hyperliquid",
-                    "Source · Binance only (spot, USDⓈ-M perps)", "Source · Hyperliquid",
+                    "Source · spot Binance · perps Hyperliquid", "Source · Hyperliquid",
                     "Source · depth Binance spot, Coinbase · funding Hyperliquid"]
     #: THE PERIOD-BOUND QUESTIONS: one line per period, the band shows one
     act = html.split('data-q="activity"')[1].split("</summary>")[0]

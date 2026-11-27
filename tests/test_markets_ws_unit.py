@@ -1,7 +1,7 @@
 """MARKETS' CANDLE COLLECTOR'S UNIT, IN SHADOW (framing 68, step A; Vincent 2026-11-24: « J'autorise le démarrage du
 collecteur de bougies en mode ombre, dans le périmètre annoncé »): it runs the collector and nothing else, bounded on a
 1-vCPU machine, restarted later each time it fails and said when it keeps failing; it sets no serving switch; a Testnet
-deploy installs and restarts it like the other long services; Mainnet leaves it out."""
+deploy installs and restarts it like the other long services; Mainnet runs it too since 2026-11-27 (the perps' flow)."""
 from __future__ import annotations
 
 import re
@@ -37,7 +37,7 @@ def test_the_unit_sets_no_serving_switch_and_no_key():
     assert not re.search(r"KEY|SECRET|PRIVATE", code)
 
 
-def test_a_testnet_deploy_installs_and_restarts_it_and_mainnet_leaves_it_out():
+def test_a_testnet_deploy_installs_and_restarts_it_and_mainnet_renders_it():
     deploy = (ROOT / "scripts" / "deploy_testnet.sh").read_text()
     services = re.search(r"^SERVICES=\((.*?)\)$", deploy, re.M | re.S).group(1).split()
     installed = re.search(r"^INSTALLED=\((.*?)\)$", deploy, re.M).group(1).split()
@@ -49,7 +49,9 @@ def test_a_testnet_deploy_installs_and_restarts_it_and_mainnet_leaves_it_out():
     assert "openinterests-markets-ws.service" in install
     assert "systemctl enable openinterests-markets-ws.service" in install
     mainnet = (ROOT / "deploy" / "mainnet" / "units.py").read_text()
-    assert '"openinterests-markets-ws.service":' in mainnet.split("LEFT_OUT = {", 1)[1].split("}", 1)[0]
+    #: MAINNET RUNS IT SINCE 2026-11-27 (the perps' flow, `perp_flow`): rendered, no longer left out
+    assert '"openinterests-markets-ws.service":' in mainnet.split("RENDERED = {", 1)[1].split("}", 1)[0]
+    assert '"openinterests-markets-ws.service":' not in mainnet.split("LEFT_OUT = {", 1)[1].split("}", 1)[0]
 
 
 def _value(text: str, key: str) -> int:

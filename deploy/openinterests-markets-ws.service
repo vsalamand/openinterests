@@ -1,11 +1,13 @@
 [Unit]
-# MARKETS' CANDLE COLLECTOR, IN SHADOW (framing 68, step A; Vincent 2026-11-24: « J'autorise le démarrage du
-# collecteur de bougies en mode ombre, dans le périmètre annoncé »): one WebSocket connection to Hyperliquid, the
-# candles of every market Markets shows, written under OI_MOMENTUM_DIR/markets-ws/ for the hourly pass to COMPARE with
-# its REST reads. It replaces no read: the pass reads REST exactly as before (the serving switches, off, are not set
-# here). Public reads only: no key (it refuses to run next to one), no order, no message; none of the REST minute.
-# At most 600 subscriptions of Hyperliquid's 1 000 per IP, one connection of 10 (`candle_feed.ceiling`).
-Description=OpenInterests - Markets candle collector (shadow, compares only)
+# MARKETS' CANDLE AND TRADES COLLECTOR (framing 68, step A; Vincent 2026-11-24: « J'autorise le démarrage du
+# collecteur de bougies en mode ombre, dans le périmètre annoncé »; 2026-11-27, the perps' flow: « oui […] c'est la base
+# du système de data »): one WebSocket connection to Hyperliquid, the 1h candles and the trades of every market Markets
+# shows, written under OI_MOMENTUM_DIR/markets-ws/ — the candles for the hourly pass to COMPARE with its REST reads (it
+# replaces none: the serving switches, off, are not set here), the trades' hourly buy/sell flow for CVD Perps
+# (`perp_flow`). Public reads only: no key (it refuses to run next to one), no order, no message; none of the REST
+# minute. At most 750 subscriptions of Hyperliquid's 1 000 per IP — two a market —, one connection of 10
+# (`candle_feed.ceiling`). Run by Testnet and by Mainnet (deploy/mainnet/units.py).
+Description=OpenInterests - Markets candle and trades collector
 OnFailure=openinterests-alert@%n.service
 # A LOOP ENDS FAILED, AND IS SAID (review of 2026-10-15): five failed starts in half an hour, then the alert. The window
 # fits the growing delays below (Codex's review of 0823bfda: in ten minutes, the sixth start at about 695 s was past
@@ -29,7 +31,8 @@ RestartSec=30
 RestartSteps=5
 RestartMaxDelaySec=600
 TimeoutStopSec=20
-# BOUNDED ON A 1-vCPU, 961 MB MACHINE: never more than this, behind every other service
+# BOUNDED ON A 1-vCPU, 961 MB MACHINE (Mainnet's as Testnet's): never more than this, behind every other service —
+# measured 2026-11-27 for the trades of 304 markets, 32 MB and 0.3 % of a core
 MemoryMax=120M
 CPUQuota=30%
 Nice=15

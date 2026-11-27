@@ -7,7 +7,7 @@ silence is a measured fact. `Connection.recv` returns one decoded message,
 None when nothing arrived within the timeout, and raises `Dropped` when
 the connection is gone. The follow pings every 5 seconds (`ping`).
 Markets' candle collector (`candle_feed`) subscribes to the 1h `candle`
-feed of every market Markets shows, on its own connection
+and the `trades` feeds of every market Markets shows, on its own connection
 (`subscribe_to`); measured on 2026-11-23 from the Mac, a subscription to
 a coin Hyperliquid does not know closed the connection.
 

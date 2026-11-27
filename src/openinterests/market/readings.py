@@ -1,7 +1,7 @@
 """THE STANDARD READINGS (Trade Ideas mandate, `docs/machine/IDEAS-MANDATE.md` §2, §3): a reading is a named
 combination of Data's measures — one definition, read by the Markets column that ranks it and by a strategy's
 condition (`strategies` element `m.reading`). Data's rows say the trader's questions instead (`QUESTIONS`, below). The names are the desks' standard terms; they are
-names of setups, not facts: open interest does not say who opens or closes, Binance's taker flows do not say which
+names of setups, not facts: open interest does not say who opens or closes, the taker flows do not say which
 market leads.
 
 Each reading: the metric its column ranks (and in which order), and its conditions — every one to hold, at the
@@ -31,8 +31,8 @@ NAMES = tuple(READINGS)
 #: WHAT A READING'S COLUMN SAYS UNDER ITS NAME (Vincent, 2026-11-12: « Spot bid en titre et les metrics en description »):
 #: its measures, the facts its name stands for
 FACTS = {"Long build-up": "Price ↑ · OI ↑", "Short build-up": "Price ↓ · OI ↑", "Short covering": "Price ↑ · OI ↓",
-         "Long unwinding": "Price ↓ · OI ↓", "Spot bid": "Spot + · Perps − · Binance",
-         "Spot offer": "Spot − · Perps + · Binance", "Volume spike": "Volume × ≥ 2"}
+         "Long unwinding": "Price ↓ · OI ↓", "Spot bid": "Spot + · Perps −",
+         "Spot offer": "Spot − · Perps +", "Volume spike": "Volume × ≥ 2"}
 #: THE PERIODS A READING IS READ AT: the columns' timeframes
 WINDOWS = ("1h", "4h", "24h", "7d")
 
@@ -324,7 +324,7 @@ def spot_floor():
 
 
 def pressure(f: dict, window: str, *, spot=None, spot_volume=None) -> dict:
-    """SPOT / PERPS PRESSURE (Binance): each CVD's share of its own volume, both 2 % or more — « Spot buying, perps
+    """SPOT / PERPS PRESSURE (Binance's spot, Hyperliquid's perps): each CVD's share of its own volume, both 2 % or more — « Spot buying, perps
     selling », the inverse, « Buying on both », « Selling on both »; else « No clear pressure ». Under the spot floor
     (`SPOT_FLOOR`, $1M of spot volume on the period) the share means nothing — « Spot volume too thin to read », read
     and usual (third review); a share or a volume not read: « Not available ». `spot`, `spot_volume`: the browser's
@@ -400,7 +400,7 @@ def interpret(f: dict, window: str, *, coin: "str | None" = None, spot_market: "
 
 
 def has_pressure(f: dict, spot_market: "bool | None" = None) -> bool:
-    """SPOT / PERPS PRESSURE IS BINANCE'S, A CRYPTO'S WITH A SPOT MARKET THERE: no Binance spot market (`spot_market`
+    """SPOT / PERPS PRESSURE NEEDS A SPOT, BINANCE'S — A CRYPTO'S WITH A SPOT MARKET THERE: no Binance spot market (`spot_market`
     False) — no question, as a HIP-3 market (third review); otherwise asked for a « Crypto » and for an asset whose type
     is not read (a late capture's) — unknown is not absent: its row stays, « Not available »."""
     return spot_market is not False and f.get("type") in ("Crypto", None)
@@ -450,8 +450,8 @@ ANSWERS = {
 #: WHAT AN ANSWER'S COLUMN SAYS UNDER ITS TITLE: its rule's measures
 ANSWER_FACTS = {"OI rising as price rises": "OI ≥ +2% · Price ↑", "OI rising as price falls": "OI ≥ +2% · Price ↓",
                 "OI falling as price rises": "OI ≤ −2% · Price ↑", "OI falling as price falls": "OI ≤ −2% · Price ↓",
-                "Spot buying, perps selling": "Spot ≥ +2% · Perps ≤ −2% of volume · Binance",
-                "Spot selling, perps buying": "Spot ≤ −2% · Perps ≥ +2% of volume · Binance",
+                "Spot buying, perps selling": "Spot ≥ +2% · Perps ≤ −2% of volume",
+                "Spot selling, perps buying": "Spot ≤ −2% · Perps ≥ +2% of volume",
                 "Heavy volume": "Volume ≥ 2× the usual"}
 #: A SAVED COLUMN OF A NAMED SETUP opens as the answer that says it (Markets' views kept, fourth review)
 FORMER = {"Long build-up": "OI rising as price rises", "Short build-up": "OI rising as price falls",

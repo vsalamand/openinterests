@@ -31,14 +31,14 @@ FAMILIES = (
     {"id": "flows", "name": "Flows", "question": "Which way do market orders lean, on spot and on perps?",
      "metrics": ("spot_cvd", "spot_cvd_pct", "cvd_perps", "cvd_perps_pct"),
      "readings": (
-         ("Price and CVD in the same direction", "On Binance, aggressive orders leaned the way price moved. The data "
-          "does not show that they caused the move."),
-         ("Price up, CVD negative", "Price rose while aggressive selling was larger on Binance. May be read as resting "
-          "buy orders taking that selling. The data does not show the orders, nor Hyperliquid's."),
-         ("Price down, CVD positive", "Price fell while aggressive buying was larger on Binance. May be read as resting "
-          "sell orders taking that buying. The data does not show the orders, nor Hyperliquid's."),
-         ("Spot and perps of opposite signs", "Aggressive orders leaned one way on Binance spot and the other on Binance "
-          "perps. The data does not show why, nor which market leads."))},
+         ("Price and CVD in the same direction", "Aggressive orders leaned the way price moved. The data does not show "
+          "that they caused the move."),
+         ("Price up, CVD negative", "Price rose while aggressive selling was larger. May be read as resting buy orders "
+          "taking that selling. The data does not show the orders."),
+         ("Price down, CVD positive", "Price fell while aggressive buying was larger. May be read as resting sell orders "
+          "taking that buying. The data does not show the orders."),
+         ("Spot and perps of opposite signs", "Aggressive orders leaned one way on Binance spot and the other on "
+          "Hyperliquid perps. The data does not show why, nor which market leads."))},
     {"id": "risk", "name": "Risk & liquidity", "question": "How much does it move, and can I get in?",
      "metrics": ("volatility", "ob_depth")},
 )
@@ -107,10 +107,14 @@ REGISTRY = {
                      "venue": "Hyperliquid", "freq": HOURLY,
                      "desc": "Price change", "short": "Price",
                      "sheet": "Price change over the period, on closed hours."},
+    #: THE PERPS' FLOW, HYPERLIQUID'S OWN (Vincent, 2026-11-27: « oui […] c'est la base du système de data »): from each
+    #: trade's aggressor, hour by hour, an hour served only when it matches Hyperliquid's own 1h candle (`perp_flow`)
     "cvd_perps": {"name": "CVD Perps $", "family": "flows", "unit": "$", "windows": ("1h", "4h", "24h", "7d"),
-                  "default": "24h", "source": "Binance", "venue": "Binance USDⓈ-M", "freq": HOURLY,
-                  "desc": "Perps buyers minus sellers · Binance", "short": "Perps",
-                  "sheet": "The same on Binance perps. It is not Hyperliquid's flow."},
+                  "default": "24h", "source": "Hyperliquid", "venue": "Hyperliquid", "freq": HOURLY,
+                  "desc": "Perps buyers minus sellers", "short": "Perps",
+                  "sheet": "On Hyperliquid perps: dollars bought by aggressive buyers (market orders lifting the offer) "
+                           "minus dollars sold by aggressive sellers, summed trade by trade over the period. The % is "
+                           "its share of the volume traded there."},
     "spot_volume_change": {"name": "Spot volume %", "family": "activity", "unit": "%",
                            "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance",
                            "sources": ("Binance", "Coinbase"), "venue": "Binance spot", "freq": HOURLY,
@@ -122,9 +126,9 @@ REGISTRY = {
                      "sheet": "CVD Spot $ as a share of the spot volume traded on Binance over the period."},
     #: THE PERPS' SHARE, as the spot's (lot 2, fourth review: Markets' « Spot / perps pressure » answers read it)
     "cvd_perps_pct": {"name": "CVD Perps %", "family": "flows", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
-                      "default": "24h", "source": "Binance", "venue": "Binance USDⓈ-M", "freq": HOURLY,
-                      "desc": "Perps buying pressure · Binance", "short": "Perps",
-                      "sheet": "CVD Perps $ as a share of the perps volume traded on Binance over the period."},
+                      "default": "24h", "source": "Hyperliquid", "venue": "Hyperliquid", "freq": HOURLY,
+                      "desc": "Perps buying pressure", "short": "Perps",
+                      "sheet": "CVD Perps $ as a share of the perps volume traded on Hyperliquid over the period."},
     #: THE INDICATOR'S LENGTH SAID, as TradingView says it (Vincent, 2026-11-09): 14 candles of the timeframe's unit
     "rsi": {"name": "RSI 14", "family": "price", "unit": "", "windows": ("1h", "4h", "1D", "1W"), "default": "1D",
             "source": "Hyperliquid", "venue": "Hyperliquid", "freq": HOURLY,

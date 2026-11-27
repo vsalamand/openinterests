@@ -141,7 +141,7 @@ def test_markets_draws_explore_without_the_ideas():
     data = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
     assert not {"ideas", "strategies", "untraded"} & set(data)
     assert data["readings"]["OI rising as price falls"]["reading"] == "OI rising as price falls"
-    assert data["rfacts"]["Spot buying, perps selling"] == "Spot ≥ +2% · Perps ≤ −2% of volume · Binance"
+    assert data["rfacts"]["Spot buying, perps selling"] == "Spot ≥ +2% · Perps ≤ −2% of volume"
     assert "Short build-up" not in data["readings"]
     assert 'id="oitabs"' not in page
 

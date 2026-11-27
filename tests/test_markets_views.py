@@ -182,13 +182,13 @@ def test_flows_spot_floor_keeps_a_tiny_spot_volume_out_of_every_column_ranked_by
     #: AN ANSWER'S COLUMN SAYS DATA'S WORDS AND ITS RULE UNDER THEM (lot 2, fourth review); its floor in « Combined with »
     e = columns.effective(columns.PROPOSED["flows"][2], {"tf": "4h"})
     assert columns.title(e) == "Spot buying, perps selling"
-    assert columns.rule_text(e) == "Spot ≥ +2% · Perps ≤ −2% of volume · Binance"
+    assert columns.rule_text(e) == "Spot ≥ +2% · Perps ≤ −2% of volume"
     assert columns.cond_text(e["where"][2]) == "Volume Spot $ 4h ≥ $1M"
 
 
 def test_a_combined_column_says_its_rule_and_its_second_measure():
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="flows", scope=NO_FILTER))
-    assert '<div class="cdsc rule">Spot ≥ +2% · Perps ≤ −2% of volume · Binance</div>' in page
+    assert '<div class="cdsc rule">Spot ≥ +2% · Perps ≤ −2% of volume</div>' in page
     #: ITS RULE SAYS ITS METRIC: no second line repeating it (one thing, one place)
     assert 'class="chd2"' not in page.split('data-col="2"')[1].split("</section>")[0]
     aero = page.split('data-col="2"')[1].split('data-coin="AERO"')[1].split("</a>")[0]

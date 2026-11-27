@@ -6,8 +6,8 @@ and its report. Public reads only, no key, no order; the collector spends none o
     OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout python3 scripts/machine/markets_ws_shadow.py report \
         [--days 7]
 
-`collect` runs until SIGTERM: one WebSocket connection, the 1h candles of every market of the latest capture, written
-under `<root>/markets-ws/`; Markets' hourly pass then compares its 1h reads with them, REST answering as before.
+`collect` runs until SIGTERM: one WebSocket connection, the 1h candles and the trades of every market of the latest
+capture, written under `<root>/markets-ws/` (the trades as hourly buy/sell flow, `perp_flow`); Markets' hourly pass then compares its 1h reads with them, REST answering as before.
 `report` reads what both wrote — nothing on the network — and says the comparison and the weight the tails would have
 saved. Exit 0; 2 when refused.
 """
@@ -50,8 +50,9 @@ def main(argv=None, environ=None) -> int:
     except ValueError:                                  # not the main thread (tests)
         pass
     from openinterests.market import candle_feed
-    logging.info("markets ws: collecting the 1h candles under %s, ceiling %s subscriptions", root,
-                 candle_feed.ceiling(candle_feed.follow_subscriptions(root)))
+    logging.info("markets ws: collecting the 1h candles and the trades under %s, ceiling %s subscriptions (%s markets)",
+                 root, candle_feed.ceiling(candle_feed.follow_subscriptions(root)),
+                 candle_feed.markets(candle_feed.follow_subscriptions(root)))
     candle_feed.Collector(root).run(stop=lambda: bool(stopping))
     return 0
 

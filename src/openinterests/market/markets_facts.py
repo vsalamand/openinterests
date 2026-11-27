@@ -8,8 +8,8 @@ never valued and the oldest first (`run`); the minute's render and the desk read
 What it reads (measured, A5 — `openinterests-reviews/43-manual-trade-process/A5-MEASURE.md`): Hyperliquid's closed 1h,
 4h and 12h candles of each market, kept per market and interval (`KEEP`) and read again from their last candle only once
 it has closed — one request each, about 20 of the shared quota's weight —; its Daily candles from the engine's own
-cache (`daily_cache`); Binance's spot candles (the spot CVD and volume) and USDⓈ-M candles (the perps' CVD), one request
-per interval — its delta and its volume, the perps CVD's share of volume (metrics mandate §1.2). Paced by the shared
+cache (`daily_cache`); Binance's spot candles (the spot CVD and volume), one request per interval; the perps' CVD and
+its share of volume (metrics mandate §1.2) from Hyperliquid's own trades, the collector's verified hours (`perp_flow`). Paced by the shared
 pacer, below the engine (never its priority). Volume × (metrics mandate §1.3) is computed from the candles already kept,
 nothing more read. A value not read is absent, its reason kept: never zero, never guessed."""
 from __future__ import annotations
@@ -25,6 +25,7 @@ from openinterests.market import candles as cd
 from openinterests.ideas import indicators
 
 from . import binance
+from . import perp_flow
 from openinterests.ideas.strategies import evaluate as ev
 
 FILE = "markets-facts.json"
@@ -72,14 +73,14 @@ VOLATILITY = ("1D",)
 #: « 4h » IS THE LAST 4 HOURS (D5, validated by Vincent 2026-11-09): every change and every sum of Markets over the last
 #: N closed hours — Markets' own definition; the strategies keep theirs (the Builder's judge, untouched)
 HOURS = {"1h": 1, "4h": 4, "24h": 24, "7d": 168}
-#: each metric over its windows: Hyperliquid's 1h candles (price, volume), Binance's spot 1h rows, its USDⓈ-M 1h rows
+#: each metric over its windows: Hyperliquid's 1h candles (price, volume), Binance's spot 1h rows, Hyperliquid's flow
 CANDLE_HOURS = {"price_change": ("1h", "4h", "24h", "7d"), "volume_change": ("1h", "4h", "24h", "7d"),
                 "volume_usd": ("1h", "4h", "7d")}
 SPOT_HOURS = {"spot_volume_change": ("1h", "4h", "24h", "7d"), "spot_cvd": ("1h", "4h", "24h", "7d"),
               "spot_cvd_pct": ("1h", "4h", "24h", "7d"), "volume_spot": ("1h", "4h", "24h", "7d")}
 PERPS_HOURS = ("1h", "4h", "24h", "7d")
-#: THE READS, LONGER, NEVER MORE: the spot over 15 days (two weeks for Spot volume % 7d), the USDⓈ-M 1h over 8 days —
-#: one request each, under 1 000 rows
+#: THE READS, LONGER, NEVER MORE: the spot over 15 days (two weeks for Spot volume % 7d) — one request, under 1 000
+#: rows —; Hyperliquid's flow over 8 days, the collector's files
 SPOT_DAYS, PERPS_DAYS = 15, 8
 #: VOLUME × (metrics mandate rev. 3, §1.3): the perps' volume of the period against its usual for this market — in 1h,
 #: 4h and 24h each closed hour against the median of the same UTC hour on the days of the same kind AS THAT HOUR
@@ -432,13 +433,23 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
                     put(m, w, (vol / prev - 1) * 100)
                 else:
                     why[f"{m}|{w}"] = "no spot volume in the window before"
-    #: BINANCE'S USDⓈ-M 1H ROWS {open: (delta $, volume $)}: the perps' CVD over the last N closed hours, and ITS SHARE
-    #: OF THE VOLUME OF THE SAME HOURS (§1.2) — A RATIO, Σ delta ÷ Σ volume, as the spot's; a row without its volume (a
-    #: former reader's, `{open: delta $}`) gives the CVD alone
+    #: HYPERLIQUID'S OWN FLOW, 1H ROWS {open: (delta $, volume $, volume in base units)} (`perp_flow`; Vincent,
+    #: 2026-11-27): the perps' CVD over the last N closed hours, and ITS SHARE OF THE VOLUME OF THE SAME HOURS (§1.2) — A
+    #: RATIO, Σ delta ÷ Σ volume, as the spot's. EACH HOUR VERIFIED ONCE MORE AGAINST THE 1H CANDLE THIS PASS READ
+    #: ITSELF: its volume equal to the flow's, else a hole; A WINDOW ONLY WHEN EVERY HOUR OF IT IS VERIFIED, never a part
+    #: presented as the whole. A row of two (a former reader's, `(delta $, volume $)`) or one (`delta $`) is not checked
     p1 = perps.get("1h") if isinstance(perps, dict) else perps
+
+    def verified(t):
+        x = p1.get(t)
+        if x is None:
+            return False
+        if not isinstance(x, tuple) or len(x) < 3:
+            return True
+        return t in by and by[t]["v"] == x[2]
     for w in PERPS_HOURS:
         now_ = _hours(end, HOURS[w])
-        if not isinstance(p1, dict) or not all(t in p1 for t in now_):
+        if not isinstance(p1, dict) or not all(verified(t) for t in now_):
             why[f"cvd_perps|{w}"] = why[f"cvd_perps_pct|{w}"] = p1 if isinstance(p1, str) else "an hour missing in the window"
             continue
         got = [p1[t] for t in now_]
@@ -544,7 +555,9 @@ def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance
              get(daily_read, coin, "1d", start, now_ms, renew=False))
     #: THE BUILDER'S SPOT CRITERIA READ THE SPOT 1H CANDLES ALONE (`evaluate._spot`): two days serve every window
     spot = {"1h": get(spot_rows, coin, "1h", now_ms - SPOT_DAYS * 86_400_000, now_ms)}
-    perps = {"1h": get(perps_rows or usdm_rows, coin, "1h", now_ms - PERPS_DAYS * 86_400_000, now_ms)}
+    #: THE PERPS' FLOW, HYPERLIQUID'S OWN (`perp_flow`, the collector's verified hours; Vincent, 2026-11-27) — Binance
+    #: USDⓈ-M's no longer read
+    perps = {"1h": get(perps_rows or perp_flow.reader(root), coin, "1h", now_ms - PERPS_DAYS * 86_400_000, now_ms)}
     r = ev.Reading(coin=coin, signal_candle_ms=now_ms // H4 * H4 - H4, at_ms=now_ms, daily=daily, four_hours=c4,
                    candles={"1h": c1, "12h": c12}, spot=spot, closed_at_ms=now_ms // H * H)
     return r, perps
@@ -610,6 +623,8 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
     metrics read on that source too (`markets_sources`), under `src`. `on_valued(coin, reading, facts, instant)`: told of
     each market valued, its reading and its facts — the trade ideas' judge (Trade Ideas mandate §4.3), never here."""
     from . import markets_sources as ms
+    #: ONE READER OF HYPERLIQUID'S FLOW FOR THE WHOLE PASS: its files read once, then only what was added
+    perps_rows = perps_rows or perp_flow.reader(root)
     readers = readers or ms.READERS
     coins = list(dict.fromkeys(coins))
     prev = load(root)

@@ -84,7 +84,8 @@ MEM_FLOOR_MIB="${OI_MAINNET_MEM_FLOOR_MIB:-300}"
 BEFORE="$BACKUP/before.txt"
 PERMANENT=(approval strategy-editor dashboard)
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
-         momentum-capture.timer spot-trades.timer strategies-scan.path heartbeat.timer ssh-keys.timer)
+         momentum-capture.timer spot-trades.timer strategies-scan.path heartbeat.timer ssh-keys.timer
+         markets-ws.service)
 #: TESTNET'S LONG SERVICES, restarted so that the drop-in that keeps Mainnet out of their reach holds
 TESTNET_LONG=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer
               openinterests-admin)
@@ -111,12 +112,13 @@ refuse() { echo "mainnet: REFUSED — $*" >&2; exit 1; }
 applied() { [ -f "$BEFORE" ]; }
 unit() { echo "openinterests-mainnet-$1"; }
 #: carried <unit> [release]: the release (the served one by default) renders it (its .mainnet-units, written by
-#: `prepare`). Only the SSH keys' check may be absent — a release older than it (041e683f) is applied, checked and
-#: replaced without it, `replace`'s way back never blocked; every other unit, and any unit when the folder is unread,
+#: `prepare`). Only the SSH keys' check and the markets' collector (Mainnet's since 2026-11-27) may be absent — a release
+#: older than them is applied, checked and replaced without them, `replace`'s way back never blocked; every other unit,
+#: and any unit when the folder is unread,
 #: is required, never skipped (relecteur, second pass)
 carried() {
   local rel="${2:-$SRV/current}"
-  case "$1" in ssh-keys.*) ;; *) return 0 ;; esac
+  case "$1" in ssh-keys.*|markets-ws.*) ;; *) return 0 ;; esac
   [ ! -d "$rel/.mainnet-units" ] || [ -f "$rel/.mainnet-units/$(unit "$1")" ]
 }
 PRE_REFUSED=0

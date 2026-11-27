@@ -352,7 +352,8 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
             if at("oi_change", w) is not None else _na(f"Open interest % · {w}", w) for w in PERIODS]
     rows += [_mr("Open interest $", h(ui.money_short(f["oi"])))] if f.get("oi") is not None else []
     out.append(("positioning", "".join(_said(rd.positioning(f, w), w) for w in PERIODS), rows, "Hyperliquid"))
-    #: SPOT / PERPS PRESSURE ON THE PERIOD, BINANCE'S (crypto only): each CVD and its share of its own volume
+    #: SPOT / PERPS PRESSURE ON THE PERIOD, BINANCE'S SPOT AND HYPERLIQUID'S PERPS (crypto only): each CVD and its share
+    #: of its own volume
     if crypto:
         rows, lines = [], []
         for w in PERIODS:
@@ -393,7 +394,7 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
                                           "fail": rd.said(rd.NOT_AVAILABLE, rd.NA)},
                              f' data-end="{perps_end}" data-floor="{floor}"')
             lines.append(_said(rd.pressure(f, w), w, live))
-        out.append(("pressure", "".join(lines), rows, "Binance only (spot, USDⓈ-M perps)"))
+        out.append(("pressure", "".join(lines), rows, "spot Binance · perps Hyperliquid"))
     #: VOLATILITY ON THE DAY, against its 90 days
     vol, vx = at("volatility", "1D"), at("volatility_x", "90d")
     rows = [_mr("Volatility · 1D", h(columns.value_text("volatility", vol)))] if vol is not None else []

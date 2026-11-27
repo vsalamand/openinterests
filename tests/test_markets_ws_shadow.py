@@ -204,8 +204,9 @@ def test_no_hour_is_closed_on_a_silent_connection():
 def test_the_ceiling_counts_the_follow_the_tickets_and_a_margin_under_hyperliquid_s_thousand():
     assert cf.PER_IP_SUBSCRIPTIONS == 1000 and cf.PER_IP_CONNECTIONS == 10
     assert cf.CEILING + cf.FOLLOW_RESERVED + cf.TICKETS_RESERVED + cf.MARGIN == cf.PER_IP_SUBSCRIPTIONS
-    assert cf.ceiling(0) == cf.CEILING == 600
-    assert cf.ceiling(250) == 450 and cf.ceiling(10_000) == 0
+    #: TWO SUBSCRIPTIONS A MARKET SINCE 2026-11-27 (its candle and its trades, `perp_flow`): 750, 375 markets
+    assert cf.ceiling(0) == cf.CEILING == 750
+    assert cf.ceiling(250) == 600 and cf.ceiling(10_000) == 0
     #: ITS SENDS: subscriptions and pings under the 2 000 messages a minute
     assert cf.SENDS_PER_MIN + 60 // cf.PING_S < cf.PER_IP_SENDS_PER_MIN
     #: ITS RECONNECTIONS: never more than the 30 new connections a minute, the follow's beside it
@@ -222,6 +223,10 @@ class Conn:
         self.acks, self.bad, self.dead = acks, set(bad), False
 
     def subscribe_to(self, sub):
+        #: ITS TRADES, SENT WITH ITS CANDLE (`perp_flow`): recorded apart, answered with the candle's
+        if sub["type"] == "trades":
+            self.sent.append(("trades", sub["coin"]))
+            return
         self.sent.append(("sub", sub["coin"]))
         if sub["coin"] in self.bad:
             self.dead = True
@@ -229,7 +234,8 @@ class Conn:
             self.inbox.append(ack(sub["coin"]))
 
     def unsubscribe_from(self, sub):
-        self.sent.append(("unsub", sub["coin"]))
+        if sub["type"] != "trades":
+            self.sent.append(("unsub", sub["coin"]))
 
     def ping(self):
         self.sent.append(("ping", None))
@@ -281,17 +287,17 @@ def test_the_collector_holds_at_most_its_ceiling_paced_and_leaves_the_rest_to_re
         c.step()
         clock.t += 0.05
     subs = [x for x in made[0].sent if x[0] == "sub"]
-    #: TEN A SECOND AT MOST: 10 s of loop, 100 subscriptions
-    assert len(subs) == 100
+    #: TEN A SECOND AT MOST, TWO A MARKET: 10 s of loop, 50 markets
+    assert len(subs) == 50 and len([x for x in made[0].sent if x[0] == "trades"]) == 50
     for _ in range(4000):
         c.step()
         clock.t += 0.1
     subs = [x for x in made[0].sent if x[0] == "sub"]
-    assert len(subs) == cf.ceiling(150) == 550 and len(c.subscribed) == 550
-    assert c.left_out == coins[550:]
+    assert cf.ceiling(150) == 700 and len(subs) == cf.markets(150) == 350 and len(c.subscribed) == 350
+    assert c.left_out == coins[350:]
     status = json.loads((tmp_path / ct.FOLDER / "status.json").read_text())
-    assert status["ceiling"] == 550 and status["follow"] == 150 and status["subscribed"] == 550
-    assert status["universe"] == 700 and len(status["left_out"]) == 150
+    assert status["ceiling"] == 700 and status["follow"] == 150 and status["subscribed"] == 700
+    assert status["markets"] == 350 and status["universe"] == 700 and len(status["left_out"]) == 350
 
 
 def test_a_reconnection_waits_its_backoff_then_resubscribes_at_the_same_pace(tmp_path):

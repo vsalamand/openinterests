@@ -1,8 +1,10 @@
-"""MARKETS' 1H CANDLE COLLECTOR — framing 68, step A, first slice (`candle_tails`: the shadow it feeds).
+"""MARKETS' 1H CANDLE AND TRADES COLLECTOR — framing 68, step A, first slice (`candle_tails`: the shadow it feeds);
+the perps' buy/sell flow from Hyperliquid's own trades (`perp_flow`; Vincent, 2026-11-27).
 
-One process of the server subscribes, on one connection (`ws.py`), to the 1h `candle` feed of every market Markets
-shows (`universe_of`, the latest capture's), and writes each hour it holds closed under `<root>/markets-ws/`
-(`candle_tails.Store`), with its status.
+One process of the server subscribes, on one connection (`ws.py`), to the 1h `candle` feed AND the `trades` feed of
+every market Markets shows (`universe_of`, the latest capture's) — two subscriptions a market (`PER_MARKET`) —, and
+writes each hour it holds closed under `<root>/markets-ws/` (`candle_tails.Store`; the flow's `perp_flow.write`), with
+its status.
 
 FRESHNESS, three states never confused (review point 6): the connection ALIVE (a message or a pong within `SILENT_S`);
 the market's subscription INITIALISED (Hyperliquid's `subscriptionResponse`, on this connection); the hour's CLOSE
@@ -10,11 +12,13 @@ RECEIVED — a message for a later hour on the same connection (`next`), or, the
 `GRACE_MS` on a connection alive (`clock`). A market silent the whole hour on a connection that had it initialised
 before the hour opened is written `none`: no trade seen.
 
-THE LIMITS, PER IP ADDRESS (Hyperliquid's « Rate limits and user limits », read 2026-11-23): 10 connections, 30 new
-ones a minute, 1 000 subscriptions, 2 000 messages sent a minute. The collector holds one connection (the follow
-service another: 2 of 10), at most `ceiling()` subscriptions — counted against the follow's and those kept for the
-tickets' books, with a margin never planned —, sends at most `SENDS_PER_MIN` subscriptions a minute plus its pings,
-and reconnects after `BACKOFF_S` (at most 12 new connections a minute). The pages' WebSockets are opened by each
+THE LIMITS, PER IP ADDRESS (Hyperliquid's « Rate limits and user limits », read 2026-11-23 and again 2026-11-27: « The
+following rate limits apply per IP address »): 10 connections, 30 new ones a minute, 1 000 subscriptions, 2 000
+messages sent a minute. The subscriptions are counted per address, not per connection: a second connection from the
+same machine would add none. The collector holds one connection (the follow service another: 2 of 10), at most
+`ceiling()` subscriptions — counted against the follow's and those kept for the tickets' books, with a margin never
+planned —, that is `markets()` markets, sends at most `SENDS_PER_MIN` subscriptions a minute plus its pings, and
+reconnects after `BACKOFF_S` (at most 12 new connections a minute). The pages' WebSockets are opened by each
 trader's browser, on the trader's address: not counted here.
 """
 from __future__ import annotations
@@ -28,22 +32,26 @@ from collections import Counter, deque
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from openinterests.market import ws
+from openinterests.market import perp_flow, ws
 from openinterests.market.candle_tails import FIELDS, INTERVAL, STEP, Store, _last_closed
 
 log = logging.getLogger(__name__)
 
 #: HYPERLIQUID'S LIMITS PER IP ADDRESS (documented, read 2026-11-23)
 PER_IP_SUBSCRIPTIONS, PER_IP_CONNECTIONS, PER_IP_NEW_CONNECTIONS_PER_MIN, PER_IP_SENDS_PER_MIN = 1000, 10, 30, 2000
-#: NEVER PLANNED: a fifth of the subscriptions
-MARGIN = 200
+#: NEVER PLANNED: a tenth of the subscriptions (a fifth until 2026-11-27: two subscriptions a market since, the 357
+#: markets' 714 held)
+MARGIN = 100
 #: THE FOLLOW SERVICE'S (`follow_service`, one `activeAssetCtx` per followed market; strategies paused, none today):
 #: this much kept for it, more when its heartbeat says more
 FOLLOW_RESERVED = 100
-#: THE TICKETS' BOOKS (step A, later: one `l2Book` per ticket open): kept now, so that adding them crosses no line
-TICKETS_RESERVED = 100
-#: THE COLLECTOR'S EXPLICIT CEILING: 1 000 − 200 − 100 − 100 = 600 (Markets shows about 350 markets)
+#: THE TICKETS' BOOKS (step A, later: one `l2Book` per ticket open, none built yet): kept now, so that adding them
+#: crosses no line
+TICKETS_RESERVED = 50
+#: THE COLLECTOR'S EXPLICIT CEILING: 1 000 − 100 − 100 − 50 = 750 subscriptions, 375 markets (Markets shows 357)
 CEILING = PER_IP_SUBSCRIPTIONS - MARGIN - FOLLOW_RESERVED - TICKETS_RESERVED
+#: A MARKET'S SUBSCRIPTIONS: its 1h candle and its trades, sent together, held together
+PER_MARKET = 2
 #: ITS SUBSCRIPTIONS SENT, at most this many a minute and a second (a reconnection resubscribes at that pace); its
 #: pings, one every `PING_S`, beside them: at most 612 messages a minute of the 2 000
 SENDS_PER_MIN, SENDS_PER_S = 600, 10
@@ -70,6 +78,11 @@ STATUS_S = 5
 def ceiling(follow: int = 0) -> int:
     """The subscriptions the collector may hold, the follow service holding `follow`: never more than `CEILING`."""
     return max(0, min(CEILING, PER_IP_SUBSCRIPTIONS - MARGIN - TICKETS_RESERVED - max(int(follow), FOLLOW_RESERVED)))
+
+
+def markets(follow: int = 0) -> int:
+    """The markets the collector may hold, two subscriptions each."""
+    return ceiling(follow) // PER_MARKET
 
 
 def follow_subscriptions(root) -> int:
@@ -228,13 +241,14 @@ class Sends:
         self.clock, self.per_min, self.per_s = clock, per_min, per_s
         self.sent = deque()
 
-    def take(self) -> bool:
+    def take(self, n: int = 1) -> bool:
+        """`n` sends at once, or none."""
         now = self.clock()
         while self.sent and self.sent[0] <= now - 60:
             self.sent.popleft()
-        if len(self.sent) >= self.per_min or sum(1 for s in self.sent if s > now - 1) >= self.per_s:
+        if len(self.sent) + n > self.per_min or sum(1 for s in self.sent if s > now - 1) + n > self.per_s:
             return False
-        self.sent.append(now)
+        self.sent.extend([now] * n)
         return True
 
 
@@ -243,7 +257,7 @@ class Sends:
 class Collector:
     def __init__(self, root, *, connect=ws.connect, clock=time.time, sleep=time.sleep, universe=None, follow=None):
         from openinterests.market import capture
-        self.root, self.store, self.tails = Path(root), Store(root), Tails()
+        self.root, self.store, self.tails, self.flow = Path(root), Store(root), Tails(), perp_flow.Buckets()
         self.connect, self.clock, self.sleep = connect, clock, sleep
         self.universe = universe or (lambda now_ms: universe_of(capture.latest(root, now_ms=now_ms)))
         self.follow = follow or (lambda: follow_subscriptions(root))
@@ -260,14 +274,14 @@ class Collector:
         return int(self.clock() * 1000)
 
     def plan(self) -> None:
-        """The markets to hold: the universe's, those left out after `STRIKES` drops excepted, up to `ceiling()`."""
+        """The markets to hold: the universe's, those left out after `STRIKES` drops excepted, up to `markets()`."""
         try:
             coins = list(self.universe(self.now_ms()))
         except Exception:                                # noqa: BLE001 — the former universe kept
             log.exception("markets ws: the universe not read")
             return
         self.followed = self.follow()
-        self.limit = ceiling(self.followed)
+        self.limit = markets(self.followed)
         kept = [c for c in coins if self.strikes[c] < STRIKES]
         self.wanted = kept[:self.limit]
         self.left_out = [c for c in coins if c not in set(self.wanted)]
@@ -282,13 +296,15 @@ class Collector:
         wanted = set(self.wanted)
         gone = False
         for coin in [c for c in self.subscribed if c not in wanted]:
-            if not self.sends.take():
+            if not self.sends.take(PER_MARKET):
                 break
             #: ITS GENERATION ENDS AS IT IS UNSUBSCRIBED, PUBLISHED AT ONCE (Codex's review of bf4026f0): never servable
             #: in the moment before its answer or the next status
             self.tails.initialised.pop(coin, None)
             self.tails.open.pop(coin, None)
+            self.flow.unsubscribed(coin)
             self.conn.unsubscribe_from(subscription(coin))
+            self.conn.unsubscribe_from(perp_flow.subscription(coin))
             del self.subscribed[coin]
             gone = True
         if gone:
@@ -307,9 +323,12 @@ class Collector:
                 continue
             if coin in self.suspects and pending:
                 return                                  # alone: once what is in flight is answered
-            if len(self.subscribed) >= self.limit or not self.sends.take():
+            if len(self.subscribed) >= self.limit or not self.sends.take(PER_MARKET):
                 return
+            #: ITS CANDLE FIRST — A COIN HYPERLIQUID DOES NOT KNOW CLOSES THE CONNECTION ON IT (the suspects' rule) —, ITS
+            #: TRADES WITH IT
             self.conn.subscribe_to(subscription(coin))
+            self.conn.subscribe_to(perp_flow.subscription(coin))
             self.subscribed[coin] = self.now_ms()
             if coin in self.suspects:
                 return
@@ -317,7 +336,8 @@ class Collector:
         self.dirty = len(self.subscribed) < min(self.limit, len(self.wanted))
 
     def _pending(self) -> list:
-        """The subscriptions sent on this connection and not answered yet."""
+        """The markets whose candle subscription, sent on this connection, is not answered yet (their trades', sent with
+        it, judged on it: the same coin)."""
         return [c for c in self.subscribed if c not in self.tails.initialised]
 
     def _answered(self) -> None:
@@ -339,6 +359,7 @@ class Collector:
         self.connected_at = self.last_message = self.last_ping = self.clock()
         self.subscribed, self.dirty = {}, True
         self.store.session(self.tails.opened(f"{os.getpid()}-{self.now_ms()}", self.now_ms()))
+        self.flow.opened(self.tails.session, self.now_ms())
 
     def _wait(self, why: str) -> None:
         if self.connected_at is not None and self.clock() - self.connected_at >= HEALTHY_S:
@@ -355,7 +376,9 @@ class Collector:
             self.strikes[pending[0]] += 1
         else:
             self.suspects.update(pending)
-        self.store.session(self.tails.dropped(self.now_ms(), why))
+        line = self.tails.dropped(self.now_ms(), why)
+        line["flow_lost"] = self.flow.dropped(self.now_ms())
+        self.store.session(line)
         self.drops += 1
         if self.conn is not None:
             self.conn.close()
@@ -395,6 +418,7 @@ class Collector:
                     if isinstance(message, dict) and message.get("channel") == "error":
                         log.warning("markets ws: %s", str(message.get("data"))[:200])
                     self.store.hours(self.tails.message(message, self.now_ms()))
+                    perp_flow.write(self.root, self.flow.message(message, self.now_ms()))
                     if self.suspects:
                         self._answered()
                 elif self.clock() - self.last_message > SILENT_S:
@@ -404,6 +428,7 @@ class Collector:
         if self.clock() - self.last_tick >= 1:
             self.last_tick = self.clock()
             self.store.hours(self.tails.tick(self.now_ms()))
+            perp_flow.write(self.root, self.flow.tick(self.now_ms()))
         if self.clock() - self.last_status >= STATUS_S:
             self.last_status = self.clock()
             self.store.status(self.status())
@@ -415,9 +440,11 @@ class Collector:
         now = self.now_ms()
         alive = self.conn is not None and self.clock() - self.last_message <= SILENT_S
         return {"at": now, "pid": os.getpid(), "session": self.tails.session, "connected": self.conn is not None,
-                "alive": alive, "subscribed": len(self.subscribed), "initialised": len(self.tails.initialised),
+                "alive": alive, "subscribed": PER_MARKET * len(self.subscribed), "markets": len(self.subscribed),
+                "initialised": len(self.tails.initialised), "trades_initialised": len(self.flow.since),
                 "closed_last_hour": self.tails.closed(_last_closed(now)), "universe": len(self.wanted)
-                + len(self.left_out), "ceiling": self.limit, "follow": self.followed, "left_out": self.left_out,
+                + len(self.left_out), "ceiling": PER_MARKET * self.limit, "follow": self.followed,
+                "left_out": self.left_out,
                 "suspects": sorted(self.suspects),
                 "connects": self.connects, "drops": self.drops,
                 #: ITS LAST MESSAGE OR PONG RECEIVED: a reader needs it recent as well (Codex's review of 331734a4)
@@ -430,6 +457,7 @@ class Collector:
             self.step()
         if self.conn is not None:
             self.store.session(self.tails.dropped(self.now_ms(), "stopped"))
+            self.flow.dropped(self.now_ms())
             self.conn.close()
             self.conn = None
         self.store.status(self.status())

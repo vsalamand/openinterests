@@ -97,7 +97,7 @@ def test_ports_plus_1000_the_signer_waits_for_trading_and_the_facts_pass_moves_t
 
 
 def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release():
-    """THE NEW HOST (2026-11-25): nine Mainnet services (ten with the heartbeat, 2026-11-26, eleven with the SSH keys check, 2026-11-27) named Testnet's alert template in their OnFailure=, which sends
+    """THE NEW HOST (2026-11-25): nine Mainnet services (ten with the heartbeat, 2026-11-26, eleven with the SSH keys check, twelve with the markets collector, 2026-11-27) named Testnet's alert template in their OnFailure=, which sends
     with Testnet's bot and venv — neither on a Mainnet-only machine: a failure alerted nobody. Each names Mainnet's own
     alert, rendered from Testnet's: Mainnet's bot settings (read by systemd, never printed), the release's Python, its
     network said so that it sends.
@@ -120,7 +120,7 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
                                                   "ReadWritePaths="))], lines
     assert not [x for x in lines if x.startswith("OnFailure=")]               # never an alert about itself
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
-    assert len(failing) == 11 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    assert len(failing) == 12 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -539,7 +539,7 @@ def test_prepare_builds_the_frozen_release_and_changes_nothing_that_runs(box):
     done = box.run("prepare", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
     rel = box.path / "srv" / "releases" / SHA
-    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 20
+    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 21
     assert f"ok       settings: session, no trader; app {APP}, signer {SIGNER}; network mainnet, no trading" in done.stdout
     assert "ok       trading: off" in done.stdout and "ok       memory: 400 MiB" in done.stdout
     assert box.changes() == [] and box.mainnet_units() == []
@@ -591,7 +591,7 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
     assert box.run("prepare", SHA).returncode == 0
     done = box.run("apply", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert len(box.mainnet_units()) == 20
+    assert len(box.mainnet_units()) == 21
     calls = box.changes()
     assert [c for c in calls if c.startswith("useradd --system --user-group")]
     for u in ("approval.service", "dashboard.service", "paper.timer", "markets-facts.timer", "strategies-scan.path"):
@@ -723,7 +723,7 @@ def test_rollback_stops_the_jobs_their_triggers_started_before_removing_anything
     (box.path / "state" / "openinterests-mainnet-markets-facts.service").write_text("active")
     stuck = box.run("rollback", FAKE_STUCK="openinterests-mainnet-markets-facts.service")
     assert stuck.returncode == 1 and "markets-facts.service did not stop" in stuck.stderr
-    assert len(box.mainnet_units()) == 20 and (box.path / "srv" / "current").exists()
+    assert len(box.mainnet_units()) == 21 and (box.path / "srv" / "current").exists()
     done = box.run("rollback")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "systemctl stop openinterests-mainnet-markets-facts.service" in box.calls()
@@ -1181,7 +1181,7 @@ def test_replace_without_a_proof_record_is_refused_and_the_served_release_stays(
     done = box.run("replace", SHA2)
     assert done.returncode == 1 and "no proof" in done.stderr and f"{SHA[:8]}" in done.stderr, done.stdout + done.stderr
     assert not [c for c in box.changes() if c.startswith(("systemctl", "useradd"))], box.changes()
-    assert _units_state(box) == before and len(box.mainnet_units()) == 20
+    assert _units_state(box) == before and len(box.mainnet_units()) == 21
     assert box.run("check").returncode == 0
 
 
@@ -1208,7 +1208,7 @@ def test_replace_with_its_record_serves_the_new_release(box):
     assert done.returncode == 0, done.stdout + done.stderr
     assert f"replaced: {SHA[:8]} → {SHA2[:8]}" in done.stdout
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA2)
-    assert len(box.mainnet_units()) == 20 and box.run("check").returncode == 0
+    assert len(box.mainnet_units()) == 21 and box.run("check").returncode == 0
     calls = box.changes()
     assert calls.index("systemctl disable --now openinterests-mainnet-approval.service") \
         < calls.index("systemctl enable --now openinterests-mainnet-approval.service")
@@ -1229,7 +1229,7 @@ def test_replace_whose_new_release_fails_once_applied_serves_the_old_one_again(b
     done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
     assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA)
-    assert len(box.mainnet_units()) == 20 and box.run("check").returncode == 0
+    assert len(box.mainnet_units()) == 21 and box.run("check").returncode == 0
 
 
 def test_replace_says_mainnet_is_no_longer_served_when_the_old_release_does_not_come_back(box):
