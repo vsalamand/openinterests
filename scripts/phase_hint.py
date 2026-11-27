@@ -24,7 +24,10 @@ PHASES = (
     ("cadrage", r"cadr|plan\b|plans\b|propos|mandat|strat[ée]gie de|architect|à plat|"
                 r"que faut-il|qu'il y a à faire|quoi faire|stabilis|chantier|prochaine[s]? étape|priorit"),
     ("livraison", r"livr|\bpr\b|pull request|fusionn|\bmerg|ratifi|je valide|d[ée]ploi|mets? en prod|mise en prod|"
-                  r"cl[ôo]tur|c'est fini|termin"),
+                  r"cl[ôo]tur|c'est fini|termin|"
+                  #: A RATIFICATION AS HE WRITES IT (fresh-session evaluation, 2026-11-27: « ok go pour #1560 à 3f2a9c1d »
+                  #: loaded no skill): an ok or a go naming a PR or a head
+                  r"\b(ok|go)\b[^\n]*(#\d+|\b[0-9a-f]{7,40}\b)"),
     ("qualite", r"revue|review|v[ée]rifi|[ée]crans?\b|maquette|page publique|pr[ée]sent|landing|marketing|pr[eê]ts?\b|"
                 r"c'est pr[eê]t|s[ée]curit|\bbug|d[ée]faut|corrig|test"),
 )

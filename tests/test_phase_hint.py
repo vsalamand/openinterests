@@ -23,6 +23,8 @@ SEEN = [
     ("Oui je valide.", "livraison"),
     ("déploie le commit sur testnet", "livraison"),
     ("les écrans du portfolio à 400 px", "qualite"),
+    ("ok go pour #1560 à 3f2a9c1d", "livraison"),
+    ("go sur 3f2a9c1d", "livraison"),
 ]
 
 

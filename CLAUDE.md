@@ -10,10 +10,8 @@ ce dépôt est tout le système.
 
 - `docs/PILOTAGE.md` : l'état courant, les prochaines décisions, qui agit. Lu d'abord ; il se réécrit, ne s'empile pas ;
   son format en cinq points ouvre chaque conversation et chaque décision importante.
-- `README.md` : ce que fait l'app, le code en 30 secondes. `docs/README.md` : la carte de `docs/`, ce qui fait foi et
-  ce qui est histoire.
-- Les cadrages, maquettes et revues vivent dans le dépôt `openinterests-reviews` (poussé sur `main`, sans PR), bornés à
-  une décision par échange.
+- `README.md` : l'app et le code en 30 secondes ; `docs/README.md` : la carte de `docs/`. Cadrages, maquettes et revues :
+  le dépôt `openinterests-reviews` (poussé sur `main`, sans PR), une décision par échange.
 
 ## Ce qui fait foi
 
@@ -47,11 +45,13 @@ Ce qui l'applique, sans dépendre de ce texte :
 - règles `deny` de `.claude/settings.json` : `gh pr merge` à la main, `--admin`, l'édition du contrat de capital et des
   références validées, la suppression d'un dépôt, la poussée sur `main`, la lecture de `.env` ;
 - règles `ask` : toute commande SSH, scp ou rsync vers la machine Mainnet, la machine éphémère payante, le budget GitHub ;
-- `scripts/merge_when_green.sh`, seul chemin d'une fusion : il retient une PR qui touche la colonne de droite (la liste
-  de `scripts/pr_says.py` telle que `main` l'a) ; `--ratified "<ses mots>"` la libère, et le harnais lui demande de
-  confirmer cet appel (règle `ask`) : ses mots, puis son clic ; le skill `deployer-mainnet` ne se charge qu'à la main ;
-- `tests/test_harness_rules.py` échoue si l'une de ces règles disparaît ou si un point de la colonne de droite n'a plus
-  son mécanisme.
+- `scripts/merge_when_green.sh`, seul chemin d'une fusion, toujours tel que `main` l'a : il retient une PR qui touche la
+  colonne de droite ; `--ratified "<ses mots>"` la libère, après sa confirmation de cet appel (règle `ask`) ;
+- `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.
+
+Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui chercherait à les contourner : l'agent tient le jeton
+GitHub et les clés SSH de Vincent, aucun contrôle côté client ou GitHub ne l'en sépare. Les vraies séparations sont son
+GO pour les gestes Mainnet et de capital, et les contrôles sur la machine (fiche de preuve, interrupteur, fichier GO).
 
 Une demande à Vincent se présente une fois, avec la liste du skill `qualite` (§7) ; ses mots seuls valident, un
 relecteur jamais. Changer cette ligne de partage ou ajouter un outil ou un plugin : présenté une fois (2026-11-26).

@@ -61,6 +61,12 @@ l'a. Elle se présente une fois :
 Tout le reste — code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/` — ne lui est pas
 demandé.
 
+Le script de fusion se relance lui-même tel que `main` l'a (récupéré par `refs/heads/main`, refus si la récupération
+échoue) et juge avec le `pr_says.py` de `main`. Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui
+chercherait à les contourner : l'agent tient le jeton GitHub et les clés SSH de Vincent ; les vraies séparations sont
+son GO pour Mainnet et le capital, et les contrôles sur la machine (fiche de preuve, interrupteur de commerce, fichier
+GO).
+
 ## 5. Fusionner
 
 `/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <n>` — par son chemin absolu, en arrière-plan si

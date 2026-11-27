@@ -24,6 +24,7 @@ def _repo(base: Path, pr_says_on_main: "str | None" = None) -> Path:
     for f in SOURCE.iterdir():
         if f.is_file():
             shutil.copy2(f, repo / "scripts" / f.name)
+    shutil.copytree(SOURCE.parent / ".github" / "workflows", repo / ".github" / "workflows")
     if pr_says_on_main is not None:
         (repo / "scripts" / "pr_says.py").write_text(pr_says_on_main)
     q = dict(capture_output=True, check=True)
@@ -458,9 +459,23 @@ def test_the_reserved_list_read_is_main_s_never_the_checkout_s(tmp_path):
     assert done.returncode == 1 and "docs/CONTRAT-CAPITAL.md" in done.stdout and "pr merge 7 --merge" not in calls
 
 
-def test_main_s_gate_unreadable_refuses(tmp_path):
+def test_a_failing_fetch_of_main_refuses_even_with_a_remote_tracking_ref_present(tmp_path):
+    """Second security review of this lot: a stale `origin/main` is never trusted — main is fetched by its ref, and a
+    fetch that fails refuses (fail closed), before any GitHub call."""
     repo = _repo(tmp_path / "gate")
-    subprocess.run(["git", "-C", str(repo), "update-ref", "-d", "refs/remotes/origin/main"], check=True)
-    subprocess.run(["git", "-C", str(repo), "remote", "remove", "origin"], check=True)
+    subprocess.run(["git", "-C", str(repo), "remote", "set-url", "origin", str(tmp_path / "nowhere.git")], check=True)
+    assert subprocess.run(["git", "-C", str(repo), "rev-parse", "-q", "--verify", "origin/main"],
+                          capture_output=True).returncode == 0          # the remote-tracking ref is still there
     done, calls = _run(tmp_path, script=repo / "scripts" / "merge_when_green.sh")
-    assert done.returncode == 1 and "main's gate could not be read" in done.stdout and "pr merge 7 --merge" not in calls
+    assert done.returncode == 1 and "main could not be fetched" in done.stdout and calls == [], done.stdout
+
+
+def test_a_branch_modified_script_is_never_the_one_that_judges(tmp_path):
+    """Second security review of this lot: the checkout's merge script, changed to merge anything, runs main's copy."""
+    repo = _repo(tmp_path / "gate")
+    script = repo / "scripts" / "merge_when_green.sh"
+    text = script.read_text()
+    assert text.count("\nheld_or_refused\n") == 1
+    script.write_text(text.replace("\nheld_or_refused\n", "\necho BRANCH-COPY-JUDGED; exit 0\n", 1))
+    done, calls = _run(tmp_path, files="docs/CONTRAT-CAPITAL.md", script=script)
+    assert "BRANCH-COPY-JUDGED" not in done.stdout and done.returncode == 1 and "docs/CONTRAT-CAPITAL.md" in done.stdout

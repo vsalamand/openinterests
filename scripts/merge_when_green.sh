@@ -9,6 +9,24 @@
 #   scripts/merge_when_green.sh <pr-number> [max-rounds, default 5] [--alone "<reason>"] [--repairs-night "<reason>"]
 #                               [--ratified "<Vincent's words>"]
 set -uo pipefail
+# THE SCRIPT THAT JUDGES IS MAIN'S (second security review of this lot): a branch that changed this script, or the
+# gate it runs, must never be judged by its own copy. At start — unless it already is main's copy — main is fetched
+# by its ref (`refs/heads/main`, read from FETCH_HEAD, never a remote-tracking ref that may be stale), its `scripts/`
+# and workflows are extracted to a temporary folder, and that copy runs with the same arguments. A failed fetch or
+# extraction refuses: fail closed. The marker is a guard against error, not against an agent that sets it on purpose
+# (CLAUDE.md, « Ce qui revient à Vincent »: these guardrails catch mistakes and drift).
+if [ "${OI_MERGE_AS_MAIN:-}" != 1 ]; then
+  repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null) || { echo "not merged — no repository here"; exit 1; }
+  self=$(mktemp -d "${TMPDIR:-/tmp}/oi-merge-main.XXXXXX")
+  if ! git -C "$repo" fetch -q origin refs/heads/main 2>/dev/null \
+     || ! git -C "$repo" archive FETCH_HEAD scripts .github/workflows 2>/dev/null | tar -x -C "$self" 2>/dev/null \
+     || [ ! -s "$self/scripts/merge_when_green.sh" ]; then
+    rm -rf "$self"; echo "not merged — main could not be fetched (refs/heads/main): the merge runs main's script only"
+    exit 1
+  fi
+  OI_MERGE_AS_MAIN=1 OI_MERGE_REPO="$repo" OI_MERGE_SELF="$self" exec bash "$self/scripts/merge_when_green.sh" "$@"
+fi
+trap 'rm -rf "${OI_MERGE_SELF:-}"' EXIT                 # main's copy, removed however this ends
 ALONE=""
 REPAIRS=""
 RATIFIED=""
@@ -113,24 +131,14 @@ print(" ".join((["draft"] if s["isDraft"] else []) + sorted({l["name"] for l in 
 # and again on the files of the head about to merge. His words release it: `--ratified "<his words>"`, said in the
 # report. Code, tests, workflows, CLAUDE.md, skills, documents and `deploy/` merge on their proof. Files that cannot be
 # read refuse (an absence is proven, never inferred from a failure).
-#: THE GATE AS ON MAIN, NEVER THE CHECKOUT'S (security review of this lot): a PR relaxing `pr_says.py` would otherwise be
-#: judged by the list it relaxed. Main's copy is read into a temporary file and run against this repository's folders;
-#: unreadable, the merge is refused.
-GATE_REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null || echo "")
-gate_of_main() {
-  [ -n "$GATE_REPO" ] || return 1
-  git -C "$GATE_REPO" fetch -q origin main 2>/dev/null       # a failed fetch keeps the last main read
-  git -C "$GATE_REPO" show origin/main:scripts/pr_says.py 2>/dev/null
-}
+#: THE GATE AS ON MAIN (security review of this lot): this script runs as main's copy (above), and the `pr_says.py` beside
+#: it is main's too — never the checkout being merged; it reads the validated folders of the repository it was run from.
+GATE_REPO="${OI_MERGE_REPO:-}"
 reserved_or_refused() {
-  local list="$1" held gate
+  local list="$1" held
   [ -s "$list" ] || { echo "PR #$PR: its files could not be read — not merged"; exit 1; }
-  gate=$(mktemp "${TMPDIR:-/tmp}/oi-gate.XXXXXX")
-  if ! gate_of_main > "$gate" || [ ! -s "$gate" ]; then
-    rm -f "$gate"; echo "PR #$PR: main's gate could not be read (scripts/pr_says.py on origin/main) — not merged"; exit 1
-  fi
-  held=$(python3 "$gate" --reserved "$list" --root "$GATE_REPO"); local rc=$?
-  rm -f "$gate"
+  [ -n "$GATE_REPO" ] || { echo "PR #$PR: main's gate could not be read — not merged"; exit 1; }
+  held=$(python3 "$(dirname "$0")/pr_says.py" --reserved "$list" --root "$GATE_REPO"); local rc=$?
   [ "$rc" = 0 ] && return 0
   [ -n "$held" ] || { echo "PR #$PR: its files could not be judged — not merged"; exit 1; }
   if [ -n "$RATIFIED" ]; then
@@ -175,7 +183,7 @@ until mkdir "$LOCK" 2>/dev/null; do
   sleep 30; waited=$((waited + 30))
 done
 echo "$$ $PR" > "$LOCK/holder"
-trap 'rm -rf "$LOCK"' EXIT
+trap 'rm -rf "$LOCK" "${OI_MERGE_SELF:-}"' EXIT
 
 # THE LEAD TIME OF EACH MERGE, SAID (same decision): opened → merged, the tests runs it took; a small change past 45
 # minutes or three runs is flagged « DRIFT », never hidden.
