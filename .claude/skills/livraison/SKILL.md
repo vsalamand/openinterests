@@ -20,7 +20,7 @@ L'agent intègre jusqu'au résultat livré. Son accord, Vincent ne le donne que 
 |---|---|---|---|
 | sans capital | outillage, documents, pages sans ordre, tests | un test qui échoue sans le changement ; la CI verte ; la PR en trois points | rien de plus |
 | testnet | ce que Testnet exécute | idem, plus les mutations ciblées du défaut tuées (skill `qualite`, §3) | autorisation permanente Testnet |
-| capital réel | ordres, protections, clé, signature, isolation des comptes | idem, plus la revue adverse Codex obtenue | GO de Vincent nommant le commit (skill `deployer-mainnet`) |
+| capital réel | ordres, protections, clé, signature, isolation des comptes | idem, plus la revue adverse (agent `relecteur-adverse`, Fable) | GO de Vincent nommant le commit (skill `deployer-mainnet`) |
 
 - Les contrôles que le changement appelle : skill `qualite`.
 

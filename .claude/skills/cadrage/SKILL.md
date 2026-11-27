@@ -1,6 +1,6 @@
 ---
 name: cadrage
-description: "Avant de proposer un plan, un mandat, un chantier, une règle, une architecture ou une remise à plat d'OpenInterests, ou de demander une décision à Vincent : besoin dans ses mots, existant lu, recherche sourcée, approche retenue, revue Codex du cadrage, une seule présentation. Déclencheurs : « cadrage », « cadrer », « plan », « propose », « que faut-il faire », « stabiliser », « mandat », « regarde ce qu'il y a à faire », « architecture », « remettre à plat »."
+description: "Avant de proposer un plan, un mandat, un chantier, une règle, une architecture ou une remise à plat d'OpenInterests, ou de demander une décision à Vincent : besoin dans ses mots, existant lu, recherche sourcée, approche retenue, revue du cadrage par un relecteur à contexte neuf, une seule présentation. Déclencheurs : « cadrage », « cadrer », « plan », « propose », « que faut-il faire », « stabiliser », « mandat », « regarde ce qu'il y a à faire », « architecture », « remettre à plat »."
 ---
 
 # Cadrage
@@ -48,10 +48,11 @@ sans PR) avec `CADRAGE.md` : besoin, existant, sources, approche retenue, lots d
 
 - Parcours ou écrans touchés : auto-revue `revue-produit-ux` (note sur cinq pour l'utilisateur, pas pour le document).
 - Page publique ou texte marketing : la revue produit et la revue marketing du skill `qualite`, §6.
-- **Revue Codex du cadrage**, obtenue :
-  `python3 scripts/codex_review.py framing --cwd <dépôt> --dir <dossier> --brief <fichier> --out <dossier>/codex-framing.md`
-  — seul le code 0 compte ; sinon un agent à contexte neuf, nommé comme tel. Chaque constat reproduit, puis corrigé ou
-  écarté avec sa raison. Deux passes sans changement pour l'utilisateur : s'arrêter.
+- Revue du cadrage par l'agent `relecteur` (`.claude/agents/relecteur.md`, Opus, lecture seule), le cadrage et la
+  question posée écrits dans un fichier ; ce qui touche la colonne de Vincent : l'agent `relecteur-adverse` (Fable).
+  Codex en second avis facultatif (`python3 scripts/codex_review.py framing …`, seul le code 0 compte). Chaque constat
+  reproduit, puis corrigé ou écarté avec sa raison. Deux passes au plus ; deux passes sans changement pour
+  l'utilisateur : s'arrêter.
 
 ## 7. Présenter une fois
 
@@ -61,5 +62,5 @@ qui ne lui est pas réservé, sans attendre.
 
 ## Trace
 
-En fin de cadrage, une ligne par étape : `1 situer · 2 existant · 3 recherche · 4 approche · 5 dossier · 6 revue Codex
-(tête, code de sortie, constats) · 7 présenté`, chacune avec son fait ou « sautée : raison ».
+En fin de cadrage, une ligne par étape : `1 situer · 2 existant · 3 recherche · 4 approche · 5 dossier · 6 revue
+(relecteur, tête, constats) · 7 présenté`, chacune avec son fait ou « sautée : raison ».
