@@ -639,6 +639,46 @@ def test_check_fails_once_trading_is_on(box, trading):
         assert "OI_TRADING in its running environment" in done.stdout
 
 
+def _trading_open(box, *, commit=None, env=b"OI_NETWORK=mainnet\0OI_TRADING=mainnet\0", go=True, signer="active"):
+    """Trading opened by Vincent's gestures (docs/machine/MAINNET-GO.md, « Turning it on and off »): the GO file for the
+    served commit, the switch, the signer started, every running process holding OI_TRADING=mainnet."""
+    if go:
+        (box.path / "metc" / "go.json").write_text(json.dumps({"scope": "opening", "network": "mainnet",
+                                                               "commit": commit or SHA}))
+    (box.path / "metc" / "trading.env").write_text("OI_TRADING=mainnet\n")
+    (box.path / "state" / "openinterests-mainnet-signer.service").write_text(signer)
+    (box.path / "proc" / "4242" / "environ").write_bytes(env)
+
+
+def test_check_reads_trading_open_under_its_go_as_served(box):
+    """Mainnet's check, 2026-11-27: since the opening (2026-11-25) it read OI_TRADING in every running process as a
+    defect — written for the environment before trading — so the release served was never marked « served here ».
+    Trading open by Vincent's gestures, consistent everywhere and under a GO for the served commit: served."""
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    _trading_open(box)
+    done = box.run("check")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "trading open, a GO for the commit served" in done.stdout
+    assert sorted(p.name for p in (box.path / "backups" / "served").iterdir()) == [SHA]
+
+
+@pytest.mark.parametrize("case", ["no GO file", "a GO for another commit", "the signer stopped",
+                                  "a process without the switch", "a process on another network's switch"])
+def test_check_with_trading_open_reads_every_inconsistency_as_a_defect(box, case):
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    _trading_open(box, go=case != "no GO file", commit=SHA2 if case == "a GO for another commit" else None,
+                  signer="inactive" if case == "the signer stopped" else "active",
+                  env={"a process without the switch": b"OI_NETWORK=mainnet\0",
+                       "a process on another network's switch": b"OI_NETWORK=mainnet\0OI_TRADING=testnet\0"}.get(
+                      case, b"OI_NETWORK=mainnet\0OI_TRADING=mainnet\0"))
+    done = box.run("check")
+    assert done.returncode == 1, done.stdout
+    assert not (box.path / "backups" / "served").exists()
+    if case == "a process without the switch":
+        #: the signer's own process read as the others are, trading open (Codex code review of e119d4e9)
+        assert "signer: no OI_TRADING in its running environment" in done.stdout, done.stdout
+
+
 def test_check_fails_when_a_running_process_s_environment_is_unread(box):
     assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
     (box.path / "proc" / "4242" / "environ").unlink()

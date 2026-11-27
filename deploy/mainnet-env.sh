@@ -424,10 +424,38 @@ check_env() {
   for u in "${STARTED[@]}"; do
     st=$("$SYSTEMCTL" is-active "$(unit "$u")" || true); echo "  $(unit "$u") $st"; [ "$st" = active ] || bad=1
   done
-  #: NO TRADING: the switch absent, the signer's page not started
-  st=$("$SYSTEMCTL" is-active "$(unit signer).service" || true); echo "  $(unit signer).service $st (no trading)"
-  [ "$st" != active ] && [ ! -e "$METC/trading.env" ] || bad=1
-  for u in "${PERMANENT[@]}"; do
+  #: TRADING OFF OR OPEN, NEVER BETWEEN (Mainnet's check, 2026-11-27: written before the opening, it read every running
+  #: process's OI_TRADING as a defect and the release served was never marked « served here »). Off: the switch absent,
+  #: the signer stopped, OI_TRADING in no process. Open — Vincent's gestures (docs/machine/MAINNET-GO.md, « Turning it
+  #: on and off »): the switch, the signer started, OI_TRADING=mainnet in every running process, and a GO file for
+  #: mainnet naming THE COMMIT SERVED. Anything else is a defect.
+  local open=0 want served_sha go
+  [ -e "$METC/trading.env" ] && open=1
+  st=$("$SYSTEMCTL" is-active "$(unit signer).service" || true)
+  if [ "$open" = 1 ]; then
+    echo "  $(unit signer).service $st (trading open)"; [ "$st" = active ] || bad=1
+    served_sha=$(basename "$(readlink "$SRV/current" 2>/dev/null || true)")
+    go=$("$PYTHON3" -c 'import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(1)
+print("ok" if d.get("network") == "mainnet" and d.get("commit") == sys.argv[2] else "other")' "$METC/go.json" "$served_sha" 2>/dev/null || echo none)
+    case "$go" in
+      #: THE FILE READ, NOT JUDGED: its window, origin and fields are the service's to judge (orders/mainnet_go.py) — an
+      #: expired GO refuses new entries, the release served stays healthy (Codex code review of e119d4e9)
+      ok) echo "  trading open, a GO for the commit served (${served_sha:0:8}); its window and fields judged by the service" ;;
+      other) echo "  trading open, but the GO names another commit or network than ${served_sha:0:8}"; bad=1 ;;
+      *) echo "  trading open without a readable GO file ($METC/go.json)"; bad=1 ;;
+    esac
+  else
+    echo "  $(unit signer).service $st (no trading)"; [ "$st" != active ] || bad=1
+  fi
+  local procs=("${PERMANENT[@]}")
+  #: TRADING OPEN, THE SIGNER READ AS THE OTHERS: its user, its network, its running environment (Codex code review of
+  #: e119d4e9 — only its state was read)
+  [ "$open" = 1 ] && procs+=(signer)
+  for u in "${procs[@]}"; do
     v=$("$SYSTEMCTL" show -p User --value "$(unit "$u").service"); [ "$v" = "$MUSER" ] || { echo "  $u runs as ${v:-root}"; bad=1; }
     v=$("$SYSTEMCTL" show -p Environment --value "$(unit "$u").service")
     #: THE DASHBOARD RUNS NO TRADING CODE AND DECLARES NO NETWORK (tests/test_units_declare_the_network.py)
@@ -438,12 +466,16 @@ check_env() {
     #: OI_TRADING=mainnet. Each running process's own environment, as the kernel keeps it
     pid=$("$SYSTEMCTL" show -p MainPID --value "$(unit "$u").service" || true)
     if [ -n "$pid" ] && [ "$pid" != 0 ] && [ -r "$PROC/$pid/environ" ]; then
-      if tr '\0' '\n' < "$PROC/$pid/environ" | grep -q '^OI_TRADING='; then
+      want=$(tr '\0' '\n' < "$PROC/$pid/environ" | grep '^OI_TRADING=' || true)
+      if [ "$open" = 1 ]; then
+        [ "$want" = "OI_TRADING=mainnet" ] || { echo "  $u: ${want:-no OI_TRADING} in its running environment, trading open"; bad=1; }
+      elif [ -n "$want" ]; then
         echo "  $u: OI_TRADING in its running environment"; bad=1
       fi
     else echo "  $u: its running environment unread (pid ${pid:-none})"; bad=1; fi
   done
-  echo "  user $MUSER; network mainnet; no OI_TRADING in any running process"
+  if [ "$open" = 1 ]; then echo "  user $MUSER; network mainnet; OI_TRADING=mainnet in every running process"
+  else echo "  user $MUSER; network mainnet; no OI_TRADING in any running process"; fi
   while read -r addr; do
     port=${addr##*:}
     case " $LOCAL_PORTS " in *" $port "*) case "$addr" in 127.0.0.1:*|'[::1]':*) ;; *) echo "  EXPOSED $addr"; bad=1 ;; esac ;; esac
