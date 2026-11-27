@@ -1449,16 +1449,19 @@ def ticket(state: dict, row: "dict | None") -> str:
 #: page with a ticket) while its pane's own clock judged the capture it was drawn from (D4, `age`) — fifteen minutes
 #: later it emptied whatever the captures since. Each minute the pane (`D.only`) reads Markets' facts whole with their
 #: capture's lateness (`Desk.markets_facts`) and draws them as Markets' minute does (`oiColumns.refresh`, never adopting
-#: a setting: the page's own is kept); a menu open, a setting being saved, the page hidden: the next minute. In the
+#: a setting: the page's own is kept); a menu open or a setting being saved: the next minute; back on screen: at once. In the
 #: pages' shared script (`ui.assets`), the pages' own scripts untouched
 PANE_MINUTE_JS = r"""
 (function(){var FACTS=%s;
-setInterval(function(){var O=window.oiColumns;if(!O||!O.ctx||!O.refresh||document.hidden)return;var D=O.ctx().D;
+function read(){var O=window.oiColumns;if(!O||!O.ctx||!O.refresh)return;var D=O.ctx().D;
   if(D.only==null||O.saving()||(window.oiFilters&&window.oiFilters.busy())||document.querySelector(".cpop,.cscrim"))return;
   fetch(FACTS,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){
     if(!j||!j.facts||O.saving()||document.querySelector(".cpop,.cscrim"))return;D.full=null;
     O.refresh({facts:j.stale?{}:j.facts,states:D.states,hrefs:D.hrefs,nocats:D.nocats,stale:!!j.stale,late_at:j.late_at||null,
-               config:{v:-1,scope_v:-1,views_v:-1}});}).catch(function(){});},60000);})();
+               config:{v:-1,scope_v:-1,views_v:-1}});}).catch(function(){});}
+//: EVEN HIDDEN, AS MARKETS' MINUTE; BACK ON SCREEN, AT ONCE (review of 902f1d3d: a tab hidden twenty minutes came back
+//: empty for up to a minute — the browser slows a hidden page's timers)
+setInterval(read,60000);document.addEventListener("visibilitychange",function(){if(!document.hidden)read();});})();
 """ % _json.dumps(FACTS_PATH)
 
 

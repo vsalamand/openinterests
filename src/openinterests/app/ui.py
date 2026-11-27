@@ -1519,16 +1519,12 @@ def seed_now(page: str, now_ms: int) -> str:
     return re.sub(r'(<script>window\.oiNow=\{[^<]*?"now":)-?\d+', lambda m: m.group(1) + str(int(now_ms)), page, count=1)
 
 
-def logo_url(coin: str) -> str:
-    """A MARKET'S IMAGE BY HYPERLIQUID'S OWN NAME FOR IT (Vincent, 2026-11-27: « beaucoup d'images d'assets manquent »):
-    a thousand-unit market's after its token — `kPEPE` drawn from `PEPE.svg` —, the `km:` dex's markets aside, as its
-    app names them; `LOGO_JS`'s `oiLogoName`, the browser's same rule."""
-    return LOGO.format(coin[1:] if coin.startswith("k") and not coin.startswith("km:") else coin)
-
-
-#: THE SAME NAME FOR THE IMAGES A PAGE'S SCRIPT DRAWS (Markets' rows, the asset's pane, `columns.SCRIPT`'s `lg`), in the
-#: pages' shared script: an image asked by the market's own name that Hyperliquid does not serve (`kPEPE.svg`: its app's
-#: HTML page) asked again once by Hyperliquid's (`PEPE.svg`), shown when it loads — every other image as before
+#: A MARKET'S IMAGE BY HYPERLIQUID'S OWN NAME FOR IT (Vincent, 2026-11-27: « beaucoup d'images d'assets manquent, notamment
+#: sur la page Markets »): Hyperliquid names a thousand-unit market's icon after its token (its app: `kPEPE` drawn from
+#: `PEPE.svg`, the `km:` dex's markets aside) — `kPEPE.svg` answers its app's HTML page. Every image a page draws, the
+#: server's rows and its scripts' (Markets, the asset's pane, the lists), asked by the market's name and refused, is asked
+#: again once by Hyperliquid's in the pages' shared script, and shown when it loads — every other image as before; the
+#: pages and their scripts, pinned references, untouched
 LOGO_JS = r"""
 function oiLogoName(c){return c.charAt(0)==="k"&&c.indexOf("km:")!==0?c.slice(1):c;}
 function oiLogoFix(i){if(!i||i.tagName!=="IMG"||!i.classList.contains("logo")||i.dataset.oiRenamed)return;
@@ -1542,7 +1538,7 @@ document.addEventListener("error",function(e){oiLogoFix(e.target);},true);
 
 
 def logo(coin: str) -> str:
-    return (f'<img class="logo" src="{h(logo_url(coin))}" alt="" loading="lazy" '
+    return (f'<img class="logo" src="{h(LOGO.format(coin))}" alt="" loading="lazy" '
             f'onerror="this.style.visibility=\'hidden\'">')
 
 
@@ -1914,7 +1910,7 @@ def search_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None)
                      "d": "—" if ch is None else signed_pct(ch), "t": "" if ch is None else tone_of(ch),
                      "v": "—" if f.get("volume") is None else money_short(f["volume"]),
                      "o": "—" if f.get("oi") is None else money_short(f["oi"]), "h": asset_href(coin),
-                     "l": logo_url(coin)})
+                     "l": LOGO.format(coin)})
     return {"t_ms": (capture or {}).get("t_ms"), "rows": rows}
 
 

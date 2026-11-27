@@ -1,8 +1,9 @@
 """A MARKET'S IMAGE IS HYPERLIQUID'S, BY HYPERLIQUID'S OWN NAME FOR IT (Vincent, 2026-11-27: « beaucoup d'images
 d'assets manquent, notamment sur la page Markets »). Hyperliquid names a thousand-unit market's icon after its token
 (its app, `config` bundle: `e.startsWith("k") && !e.startsWith("km:") ? e.slice(1) : e`): `kPEPE` is drawn from
-`PEPE.svg`, `kPEPE.svg` answers its app's HTML page. The server's rows ask that name (`ui.logo_url`); the rows a page's
-script draws (Markets, the asset's pane) are asked again by it in the pages' shared script (`ui.LOGO_JS`)."""
+`PEPE.svg`, `kPEPE.svg` answers its app's HTML page. Every image a page draws by the market's name and refused — the
+server's rows, Markets' and the pane's scripts — is asked again by Hyperliquid's in the pages' shared script
+(`ui.LOGO_JS`); the pinned pages untouched."""
 from __future__ import annotations
 
 import json
@@ -22,13 +23,7 @@ CASES = [("kPEPE", "PEPE"), ("kBONK", "BONK"), ("BTC", "BTC"), ("xyz:NVDA", "xyz
          ("KAITO", "KAITO")]
 
 
-@pytest.mark.parametrize("coin, name", CASES)
-def test_the_server_s_logo_asks_hyperliquid_s_name(coin, name):
-    assert f'src="{BASE}{name}.svg"' in ui.logo(coin)
-    assert ui.logo_url(coin) == f"{BASE}{name}.svg"
-
-
-def test_the_shared_script_names_it_as_the_server_does():
+def test_the_shared_script_names_it_as_hyperliquid_does():
     node = shutil.which("node")
     if node is None:
         pytest.skip("no node")
@@ -36,7 +31,7 @@ def test_the_shared_script_names_it_as_the_server_does():
     coins = [c for c, _ in CASES]
     out = subprocess.run([node, "-e", fn + f"console.log(JSON.stringify({json.dumps(coins)}.map(oiLogoName)))"],
                          capture_output=True, text=True, check=True).stdout
-    assert [BASE + n + ".svg" for n in json.loads(out)] == [ui.logo_url(c) for c in coins]
+    assert json.loads(out) == [n for _, n in CASES]
     assert ui.LOGO_JS in ui.assets()[ui.SCRIPT_FILE]
 
 
@@ -45,9 +40,9 @@ SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width
 
 @pytest.mark.render
 def test_an_image_a_script_drew_by_the_market_s_name_is_asked_again_by_hyperliquid_s(browser):
-    """As Hyperliquid answers: `PEPE.svg` an image, `kPEPE.svg` its app's HTML page. The row drawn as `columns.SCRIPT`
-    draws it — its own handler hiding a failed image — shows PEPE's, before and after the shared script runs; an image
-    Hyperliquid has under no name stays hidden as before."""
+    """As Hyperliquid answers: `PEPE.svg` an image, `kPEPE.svg` its app's HTML page. An image drawn as `ui.logo` and
+    `columns.SCRIPT` draw it — its own handler hiding a failed image — shows PEPE's, failed before the shared script ran or
+    drawn after it; an image Hyperliquid has under no name stays hidden as before."""
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             return
