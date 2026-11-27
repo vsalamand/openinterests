@@ -256,10 +256,12 @@ def test_before_the_opening_both_pages_say_noindex_and_the_beta_as_live():
     assert "sized to your risk" in home and "One click fills your ticket" in home and "tap" not in home
     #: THE FIRST SCREEN VINCENT CHOSE (2026-11-25: « ok applique cette version sur la page »): the promise in the title,
     #: the review and the confirmation the trader's; the title said alike in the tab, the description and the share card
-    assert "<h1><span>Your setups,</span> <span>ready to trade.</span></h1>" in home and "Every market." not in home
+    #: THE COPY OF 2026-11-27 (Vincent: « Setups ready to trade. Across crypto, stocks and commodities on Hyperliquid. »)
+    assert "<h1><span>Setups ready</span> <span>to trade.</span></h1>" in home and "Every market." not in home
+    assert "Across crypto, stocks and commodities on Hyperliquid." in home
     #: the lede in Vincent's words (2026-11-25, « Mets ça »)
-    assert "for the strategies you follow, shows you why each setup triggered, and pre-fills the order ticket in one click. You review and confirm every trade." in home
-    assert home.count("Your setups, ready to trade") == 2                     # <title>, og:title
+    assert home.count("Open Interests watches the markets for trade signals, shows you why setups are triggered, and pre-fills the order ticket in one click.") == 3
+    assert "Open Interests — Setups ready to trade</title>" in home and 'content="Setups ready to trade."' in home
     #: one action on the first screen (Vincent, 2026-11-25, on the Library link: « supprime ça n'apporte rien ici »)
     assert "watchlist/library/" not in home
     #: the wall's names as Markets writes them; the wallets said as verified
