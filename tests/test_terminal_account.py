@@ -193,3 +193,14 @@ def test_available_counts_portfolio_s_dexes_only(s):  # noqa: F811
     s.info_ = info
     out, _seen = _route(s)
     assert " ".join(re.sub(r"<[^>]+>", " ", out["account"]["bar"]).split()) == "Available $2,000.00"
+
+
+def test_a_ticket_s_answer_never_writes_the_asset_s_own_position_over_the_account_s(s):  # noqa: F811
+    """Second review of lot 1: a change of the ticket answers with its view drawn after it (`fill`): for an account
+    trading here, no Positions pane in it — the account's lines stay as drawn, never the asset's alone."""
+    from tests.test_orders_desk import _as_b
+    s.hl.position, s.hl.entry = D("2"), D("10.2")
+    s.hl.resting = {7: {"c": "0x" + "1" * 32, "tpsl": "sl", "px": "10", "b": False, "pos": True, "sz": "0.0"}}
+    _browser(s, s.desk.shown_view, "AVAX")
+    out = _as_b(s, s.desk.shown_view, "AVAX", fill=True)
+    assert "panes" in out and "Positions" not in out["panes"] and "Positions" not in out.get("counts", {})

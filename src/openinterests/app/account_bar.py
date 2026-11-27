@@ -117,7 +117,7 @@ def tab(fig: dict) -> str:
         cells += (f'<div class="apr" data-coin="{ui.h(p["coin"])}"{_live(p, fig.get("net", "test"))}>'
                   f'<span class="td an">{_asset(p)}</span>'
                   f'<span class="td" data-l="Size">{ui.h(_qty(p["size"]))} {ui.h(ui.short(p["coin"]))}'
-                  f'<small>{_usd(p["value"]) if p["value"] is not None else "—"}</small></span>'
+                  f'<small data-val>{_usd(p["value"]) if p["value"] is not None else "—"}</small></span>'
                   f'<span class="td" data-l="Entry · Mark">{_px(p["entry"])}<small data-px>{_px(p["mark"])}</small></span>'
                   f'<span class="td" data-l="P&amp;L">{_pnl(p)}</span>'
                   f'<span class="td" data-l="Liq. price">{_px(p["liq"])}</span>'
@@ -134,7 +134,7 @@ def listing(fig: dict) -> str:
         out += (f'<div class="apc" data-coin="{ui.h(p["coin"])}"{_live(p, fig.get("net", "test"))}><div class="apc1">'
                 f'{_asset(p)}<span class="grow"></span>'
                 f'{_pnl(p)}</div><div class="apc2"><span>{ui.h(_qty(p["size"]))} {ui.h(ui.short(p["coin"]))} · '
-                f'{_usd(p["value"]) if p["value"] is not None else "—"}</span>'
+                f'<span data-val>{_usd(p["value"]) if p["value"] is not None else "—"}</span></span>'
                 f'<span>{_px(p["entry"])} → <span data-px>{_px(p["mark"])}</span></span></div>'
                 f'<div class="apc3"><span>Stop <b>{_stop(p)}</b></span><span>Target <b>{_px(p["target"])}</b></span>'
                 f'</div></div>')
