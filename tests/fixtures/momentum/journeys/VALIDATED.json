@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "889e4251f52892d7e193d1ab02683d5152ec6c824dde10915ad647b0dc8920c0",
-  "journeys-wait-page-b": "a9a51c99c7d467ab94debb721db5f72c01a3892a10c1cc9598cff2411dba4588",
-  "journeys-wait-page-c": "f3f32a3b4513805c18972030a90041d4b03399899a1657171d0d111c94d99b86"
+  "journeys-positions-orders": "58be0938593fa394a2a97686b8cbae9f9a147fd4aa2efe74771e28654fa9a3b5",
+  "journeys-wait-page-b": "baaaf3b1fc70ad4e20a655142ef06e2d27356da5a6617862ed5cf030267b4288",
+  "journeys-wait-page-c": "13fb4ca2e7bc8b2eb97de2d3b54ba28df95e11d066fc4e13fd1fdca4aab5bb0e"
  },
  "validated": {
   "by": "Vincent",
@@ -264,5 +264,18 @@
   "from": "the app's tab icon (Mainnet, 2026-11-25): the landing's favicon inline on every app page, 34 references differing by that <link> only",
   "head": "ab8bf1a94ef34f9e1cf31dabc49759e0070d0d14",
   "status": "validated by Vincent, 2026-11-25"
+ },
+ "terminal-lot-1-2": {
+  "at": "2026-11-27",
+  "by": "Vincent",
+  "words": "« ok »",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "PR #1558, écrans construits des lots 1 et 2 (page https://claude.ai/artifact/DLkBXLDWKdKbDoqvBHBcNt, 2026-11-27)",
+  "head": "c1608a0e",
+  "status": "validated by Vincent, 2026-11-27"
  }
 }

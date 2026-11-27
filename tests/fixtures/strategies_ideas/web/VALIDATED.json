@@ -1,10 +1,10 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "c36ebd3d2b890693b964b37d3c7ab626aaca1fff899dfd9c3339c3450bc13a9c",
-  "strategies-ideas": "5c10440fe7793a834ce30f33ff176fafea4607edc02d17f80ea1dd4af9707d57",
-  "strategies-library": "c7b61f9d484587cf308da3f1a1bf44fba27dd6f84e8e06800b3b99b13158af76",
-  "watchlist-profile": "fa2e2d081525a5d7bc16837c55791fab7a16e9ceca640889d05f73818cd56678"
+  "strategies-ideas-empty": "0b563d4beac09e15d2a37d52ed044bab07cb409c423fe7a42d55369ca0cd907e",
+  "strategies-ideas": "b65eec8a52ff210eac111552972a6f209d7d1424d2e5d50a8470e5bebc748e00",
+  "strategies-library": "39400baad30a1f3af33189c82adec56cf562beb4bae72c065c52cd5ee41e6564",
+  "watchlist-profile": "619f01bf096e260b84c53039e52df3c9d3cacdd44015abbc3ef5b0d02dd8d97f"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -210,5 +210,19 @@
   "from": "the app's tab icon (Mainnet, 2026-11-25): the landing's favicon inline on every app page, 34 references differing by that <link> only",
   "head": "ab8bf1a94ef34f9e1cf31dabc49759e0070d0d14",
   "status": "validated by Vincent, 2026-11-25"
+ },
+ "terminal-lot-1-2": {
+  "at": "2026-11-27",
+  "by": "Vincent",
+  "words": "« ok »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library",
+   "watchlist-profile"
+  ],
+  "from": "PR #1558, écrans construits des lots 1 et 2 (page https://claude.ai/artifact/DLkBXLDWKdKbDoqvBHBcNt, 2026-11-27)",
+  "head": "c1608a0e",
+  "status": "validated by Vincent, 2026-11-27"
  }
 }
