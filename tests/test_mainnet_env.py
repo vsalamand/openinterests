@@ -658,7 +658,7 @@ def test_check_reads_trading_open_under_its_go_as_served(box):
     _trading_open(box)
     done = box.run("check")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "trading open under the GO" in done.stdout
+    assert "trading open, a GO for the commit served" in done.stdout
     assert sorted(p.name for p in (box.path / "backups" / "served").iterdir()) == [SHA]
 
 
@@ -674,6 +674,9 @@ def test_check_with_trading_open_reads_every_inconsistency_as_a_defect(box, case
     done = box.run("check")
     assert done.returncode == 1, done.stdout
     assert not (box.path / "backups" / "served").exists()
+    if case == "a process without the switch":
+        #: the signer's own process read as the others are, trading open (Codex code review of e119d4e9)
+        assert "signer: no OI_TRADING in its running environment" in done.stdout, done.stdout
 
 
 def test_check_fails_when_a_running_process_s_environment_is_unread(box):

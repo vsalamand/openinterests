@@ -442,14 +442,20 @@ except Exception:
     sys.exit(1)
 print("ok" if d.get("network") == "mainnet" and d.get("commit") == sys.argv[2] else "other")' "$METC/go.json" "$served_sha" 2>/dev/null || echo none)
     case "$go" in
-      ok) echo "  trading open under the GO for ${served_sha:0:8}" ;;
+      #: THE FILE READ, NOT JUDGED: its window, origin and fields are the service's to judge (orders/mainnet_go.py) — an
+      #: expired GO refuses new entries, the release served stays healthy (Codex code review of e119d4e9)
+      ok) echo "  trading open, a GO for the commit served (${served_sha:0:8}); its window and fields judged by the service" ;;
       other) echo "  trading open, but the GO names another commit or network than ${served_sha:0:8}"; bad=1 ;;
       *) echo "  trading open without a readable GO file ($METC/go.json)"; bad=1 ;;
     esac
   else
     echo "  $(unit signer).service $st (no trading)"; [ "$st" != active ] || bad=1
   fi
-  for u in "${PERMANENT[@]}"; do
+  local procs=("${PERMANENT[@]}")
+  #: TRADING OPEN, THE SIGNER READ AS THE OTHERS: its user, its network, its running environment (Codex code review of
+  #: e119d4e9 — only its state was read)
+  [ "$open" = 1 ] && procs+=(signer)
+  for u in "${procs[@]}"; do
     v=$("$SYSTEMCTL" show -p User --value "$(unit "$u").service"); [ "$v" = "$MUSER" ] || { echo "  $u runs as ${v:-root}"; bad=1; }
     v=$("$SYSTEMCTL" show -p Environment --value "$(unit "$u").service")
     #: THE DASHBOARD RUNS NO TRADING CODE AND DECLARES NO NETWORK (tests/test_units_declare_the_network.py)
