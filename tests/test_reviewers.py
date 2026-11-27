@@ -35,4 +35,15 @@ def test_the_quality_and_framing_skills_name_the_reviewers_and_keep_codex_option
     for name in MODELS:
         assert f"`{name}`" in qualite, name
     assert "/code-review" in qualite and "second avis facultatif" in qualite
-    assert "`relecteur`" in cadrage and "`relecteur-adverse`" in cadrage and "Revue Codex du cadrage" not in cadrage
+    assert "`relecteur`" in cadrage and "`relecteur-adverse`" in cadrage
+    assert "`relecteur-adverse`" in (ROOT / ".claude" / "skills" / "livraison" / "SKILL.md").read_text()
+
+
+def test_no_skill_nor_rule_sends_a_review_to_codex_except_as_an_optional_second_opinion():
+    """Routine review of 0868c52b: revue-produit-ux, verification-contradictoire and rules/capital.md still sent the
+    review to Codex — a skill followed while Codex is at its usage limit leads nowhere. Every paragraph that names Codex
+    says it is optional."""
+    for p in sorted([*(ROOT / ".claude" / "skills").rglob("*.md"), *(ROOT / ".claude" / "rules").rglob("*.md")]):
+        for para in p.read_text().split("\n\n"):
+            if "codex" in para.lower():
+                assert "facultatif" in para, (p.relative_to(ROOT), para[:160])
