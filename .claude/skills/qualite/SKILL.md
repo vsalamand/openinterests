@@ -1,6 +1,6 @@
 ---
 name: qualite
-description: "Pendant la construction et avant de présenter une livraison, des écrans, une page publique ou un texte marketing d'OpenInterests, ou avant de dire qu'un travail est fini : choisit les contrôles que le changement appelle (tests, revue Codex de justesse, revue adverse pour ce qui touche le capital, sécurité, écrans, revue produit et marketing) et porte la liste « Avant de présenter à Vincent ». Déclencheurs : « revue », « review », « vérifie », « écrans », « maquettes », « page publique », « landing », « marketing », « c'est prêt ? », « sécurité », « ordres », « capital »."
+description: "Pendant la construction et avant de présenter une livraison, des écrans, une page publique ou un texte marketing d'OpenInterests, ou avant de dire qu'un travail est fini : choisit les contrôles que le changement appelle (tests, revue de justesse à contexte neuf, revue adverse pour ce qui touche le capital, sécurité, écrans, revue produit et marketing) et porte la liste « Avant de présenter à Vincent ». Déclencheurs : « revue », « review », « vérifie », « écrans », « maquettes », « page publique », « landing », « marketing », « c'est prêt ? », « sécurité », « ordres », « capital »."
 ---
 
 # Qualité
@@ -23,9 +23,13 @@ protection coûte moins que le sinistre qu'elle évite.
 
 ## 2. Du code (`src/`, `scripts/`) : la revue de justesse
 
-Revue Codex obtenue sur la tête livrée :
-`python3 scripts/codex_review.py code --cwd <worktree> --base origin/main --out <dossier>/codex-code-<tête>.md`.
-Seul le code 0 compte ; sinon un agent à contexte neuf, nommé comme tel, et l'échec de Codex dit.
+Un relecteur à contexte neuf, en lecture seule, sur la tête livrée (Vincent, 2026-11-27 ; Anthropic, best-practices :
+un relecteur qui n'a pas vu le code s'écrire, ses outils limités par Claude Code). Le modèle est fixé dans sa définition :
+- le code du produit, les scripts, les workflows : `/code-review` (skill `code-review`, sous-agent neuf, Opus) ;
+- un cadrage ou un texte : l'agent `relecteur` (`.claude/agents/relecteur.md`, Opus), le diff écrit dans un fichier ;
+- la routine (documents, tests seuls, petits changements) : l'agent `relecteur-routine` (Sonnet).
+Codex reste un second avis facultatif, d'un autre fournisseur, quand il est disponible
+(`python3 scripts/codex_review.py code …`, seul le code 0 compte).
 
 - Demander la justesse, pas le style : un relecteur à qui l'on demande des problèmes en trouvera toujours (Anthropic,
   best-practices).
@@ -35,8 +39,9 @@ Seul le code 0 compte ; sinon un agent à contexte neuf, nommé comme tel, et l'
 
 ## 3. Ce qui touche la colonne de droite (ordres, signature, clés, capital, isolation des comptes, Mainnet)
 
-- Revue adverse ciblée sur les garanties annoncées, seulement ici :
-  `python3 scripts/codex_review.py adversarial --cwd <worktree> --base origin/main --focus "<garanties>" --framing <dossier>/CADRAGE.md --out <dossier>/codex-adversarial-<tête>.md`.
+- Revue adverse ciblée sur les garanties annoncées, seulement ici : l'agent `relecteur-adverse`
+  (`.claude/agents/relecteur-adverse.md`, Fable), le diff et les garanties écrits dans un fichier. Codex adverse en
+  second avis facultatif.
   Deux passes au plus ; un constat qui revient au même endroit renvoie au cadrage avant toute correction.
 - Skill `verification-contradictoire` avant de présenter.
 - Ce qu'exécute Testnet : les mutations ciblées du défaut tuées — `scripts/mutate_execution.py --check` vérifie
@@ -45,7 +50,7 @@ Seul le code 0 compte ; sinon un agent à contexte neuf, nommé comme tel, et l'
 
 ## 4. Sécurité (sessions, clés, permissions, données personnelles)
 
-Une revue explicite : skill `security-review`, ou la revue adverse Codex ciblée. Les alertes automatiques du plugin
+Une revue explicite : skill `security-review`, ou l'agent `relecteur-adverse`. Les alertes automatiques du plugin
 `security-guidance` ne la remplacent pas.
 
 ## 5. Ce qu'un utilisateur voit ou fait
@@ -58,7 +63,7 @@ Une revue explicite : skill `security-review`, ou la revue adverse Codex ciblée
 - Un changement visible change une référence validée : il revient à Vincent. Avant de le lui demander :
   `python3 scripts/local_tests.py --references`, toutes les pages qui diffèrent dans une seule demande, sur une page
   publiée (jamais un dossier GitHub), copiée dans `openinterests-reviews`.
-- Une seule revue indépendante consolidée (`revue-produit-ux` §8 ou Codex) ; défauts ordinaires corrigés sans
+- Une seule revue indépendante consolidée (`revue-produit-ux` §8 ou l'agent `relecteur`) ; défauts ordinaires corrigés sans
   redemander.
 
 ## 6. Une page publique ou un texte marketing

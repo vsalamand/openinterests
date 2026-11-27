@@ -115,6 +115,6 @@ PYTHONPATH=src:. nice -n 19 ~/.cache/openinterests/venv312/bin/python -m pytest 
 python3 scripts/actions_minutes.py                                     # la dépense GitHub Actions du mois
 python3 scripts/daily_digest.py [--day <AAAA-MM-JJ>]                   # ce qui a fusionné, pourquoi, minutes
 python3 scripts/name_validation.py --entry <clé> --words "« ses mots »" --head <tête> --from "<PR, écrans>"
-python3 scripts/codex_review.py {framing|code|adversarial} --cwd <worktree> …   # seule une sortie 0 compte
+python3 scripts/codex_review.py {framing|code|adversarial} --cwd <worktree> …   # second avis facultatif ; relecteurs : .claude/agents/
 /Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh <n> [--ratified "<ses mots>" --ratified-head <sha>]
 ```
