@@ -1577,10 +1577,18 @@ def seed_now(page: str, now_ms: int) -> str:
 #: pages and their scripts, pinned references, untouched
 LOGO_JS = r"""
 function oiLogoName(c){return c.charAt(0)==="k"&&c.indexOf("km:")!==0?c.slice(1):c;}
-function oiLogoFix(i){if(!i||i.tagName!=="IMG"||!i.classList.contains("logo")||i.dataset.oiRenamed)return;
-  var m=/\/coins\/([^\/?#]+)\.svg$/.exec(i.src||""),c=m&&decodeURIComponent(m[1]);if(!c||oiLogoName(c)===c)return;
-  i.dataset.oiRenamed="1";i.addEventListener("load",function(){i.style.visibility="";},{once:true});
-  i.src=i.src.slice(0,m.index)+"/coins/"+encodeURIComponent(oiLogoName(c)).replace(/%3A/g,":")+".svg";}
+//: AND A BUILDER'S MARKET WHOSE ICON HYPERLIQUID DOES NOT SERVE, THE SAME TICKER'S ON ANOTHER DEX (Vincent, 2026-11-27
+//: « ok go »: `io:NVDA` drawn from `xyz:NVDA.svg`): after its own, Hyperliquid's name for it, the builder `xyz`'s, its
+//: own dex's — each asked once, in turn, as the one before is refused
+function oiLogoNames(c){var out=[],n=oiLogoName(c),i=c.indexOf(":");if(n!==c)out.push(n);
+  if(i>0){var t=c.slice(i+1);if(c.slice(0,i)!=="xyz")out.push("xyz:"+t);out.push(oiLogoName(t));}
+  return out.filter(function(x,k){return x!==c&&out.indexOf(x)===k;});}
+function oiLogoFix(i){if(!i||i.tagName!=="IMG"||!i.classList.contains("logo"))return;
+  var m=/\/coins\/([^\/?#]+)\.svg$/.exec(i.src||"");if(!m)return;
+  var first=i.dataset.oiFirst||decodeURIComponent(m[1]),k=+(i.dataset.oiTry||0),names=oiLogoNames(first);
+  if(k>=names.length)return;i.dataset.oiFirst=first;i.dataset.oiTry=String(k+1);
+  if(!i.dataset.oiLoad){i.dataset.oiLoad="1";i.addEventListener("load",function(){i.style.visibility="";});}
+  i.src=i.src.slice(0,m.index)+"/coins/"+encodeURIComponent(names[k]).replace(/%3A/g,":")+".svg";}
 document.addEventListener("error",function(e){oiLogoFix(e.target);},true);
 //: AND THOSE THAT FAILED BEFORE THIS SCRIPT RAN
 [].forEach.call(document.querySelectorAll("img.logo"),function(i){if(i.complete&&!i.naturalWidth)oiLogoFix(i);});
