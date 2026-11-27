@@ -2811,7 +2811,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .v6 .dside{position:static;align-self:stretch;min-height:0;overflow:auto;padding:14px 16px;border-left:1px solid var(--oi-line)}
  .tri .v6 .dpos{min-height:0;overflow:auto;border-top:1px solid var(--oi-line);padding:0 16px}
  .tri .v6 .dpos .btabs{position:sticky;top:0;z-index:2;margin-top:0;background:var(--oi-bg)}
- .tri .v6 .dpos .bpanel{padding-top:4px}
+ .tri .v6 .dpos .bpanel{padding-top:0}.tri .v6 .dpos .btabs button{padding:11px 0 9px}
  /* THE HEADER ON ONE LINE (Hyperliquid's, Rialto's): the asset, its Mark, its four facts */
  .tri .dh.pf{padding:10px 0}.tri .dh.pf .hrow{flex-wrap:nowrap;gap:12px 18px}.tri .dh.pf .hrow .logo{width:32px;height:32px}
  .tri .dh.pf .name{font-size:var(--oi-fs-lg)}

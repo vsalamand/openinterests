@@ -426,6 +426,12 @@ def test_use_this_plan_folds_the_idea_and_brings_the_trade_block_forward(tmp_pat
     assert not p.is_visible(".idea.used .ib")
     assert p.evaluate("document.getElementById('oiprep').classList.contains('flash')")
     assert p.evaluate("!!document.activeElement && document.activeElement.closest('#oiprep') !== null")
+    #: ON THE TERMINAL (framing 74, lot 1, criterion 14): the ticket brought into view WITHIN the right panel, which
+    #: scrolls in itself — the page never scrolls
+    p.wait_for_timeout(800)
+    assert p.evaluate("window.scrollY") == 0 and p.evaluate("document.documentElement.scrollHeight") == 800
+    assert p.evaluate("""(() => { const s = document.querySelector('.dside').getBoundingClientRect(),
+      g = document.querySelector('#oiprep .go').getBoundingClientRect(); return g.top >= s.top && g.bottom <= s.bottom; })()""")
     #: FOLDED, NEVER LOCKED (Vincent, 2026-11-15, BERA: « je ne peux pas déplier le bloc idea »): its header unfolds the
     #: card the plan came from, and folds it again — it says which
     assert p.get_attribute(".idea.used .ih", "aria-expanded") == "false"

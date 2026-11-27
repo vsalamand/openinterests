@@ -175,3 +175,24 @@ def test_an_ema_longer_than_the_candles_is_not_drawn(tmp_path, sdk_types, browse
                       " Object.keys(c.oiIndN).forEach(k => { o[k] = c.oiIndN[k].data().length; }); return o; })()")
     assert lens == {"20": 101, "50": 71, "200": 0} and "EMA 200" not in p.inner_text("#oiindl")
     srv.server.shutdown()
+
+
+@pytest.mark.journey
+def test_opened_from_ideas_the_list_on_the_left_the_card_above_the_ticket_its_lines_on_the_chart(tmp_path, sdk_types,
+                                                                                                browser):
+    """Criterion 14 (parity, §4.6): opened from Ideas, the terminal keeps the list of ideas on the left (its mode), the
+    open card and « Copy trade » above the ticket in the right panel, the idea's levels on the chart — in one screen."""
+    from tests.test_asset_idea_list import _desk_scene
+    s, _short = _desk_scene(tmp_path)
+    srv, p = _open(s, tmp_path, browser, 1280, 800, path="/asset/avax/?from=ideas&idea=avax-long")
+    assert p.is_visible(".lp a.irow.here[data-idea='avax-long']")
+    assert p.evaluate("document.documentElement.scrollHeight") == 800
+    #: THE CARD, THEN THE TICKET, IN THE RIGHT PANEL
+    assert p.evaluate("""(() => { const c = document.querySelector('.dside .idea:not(.shut)'),
+      t = document.querySelector('.dside #oiprep'); return !!c && !!t
+        && (c.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; })()""")
+    assert p.is_visible(".dside [data-use]")
+    names = p.evaluate("(window.oiPlanP && window.oiPlanP.held || document.getElementById('oichart').oiChart.oiP.held"
+                       " || []).map(l => l.name || l.title)")
+    assert {"Idea stop", "Idea target"} <= set(names), names
+    srv.server.shutdown()

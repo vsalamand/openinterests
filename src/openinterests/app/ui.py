@@ -609,14 +609,14 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .oiacc{display:flex;align-items:center;gap:12px;min-width:0}.oiacc[hidden]{display:none}
 .avl{display:flex;align-items:baseline;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .avl i{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}.avl b{font-size:var(--oi-fs-md);font-weight:600}
-.pbtn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 8px 0 12px;border-radius:999px;border:1px solid #2E2E34;
+.pbtn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 8px 0 12px;border-radius:999px;border:1px solid var(--oi-line2);
  background:var(--oi-raise);color:var(--oi-text);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer;white-space:nowrap;
  font-variant-numeric:tabular-nums}
 .pbtn b{font-weight:600;font-size:var(--oi-fs-md)}.pbtn i{font-style:normal;color:var(--oi-sub)}
 .pbtn span{font-weight:600;font-size:var(--oi-fs-md)}.pbtn .pos{color:var(--oi-up)}.pbtn .neg{color:var(--oi-down)}
 .pbtn .ich{width:16px;height:16px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media (max-width:899px){html.oi-acc .top .ttl{display:none}html.oi-acc .top .grow{display:none}
- .oiacc{flex:1;justify-content:space-between;gap:8px}
+ .oiacc{flex:1;justify-content:space-between;gap:8px;margin-right:2px}
  .avl{flex-direction:column;align-items:flex-start;gap:0;line-height:1.2}.avl i{font-size:var(--oi-fs-xs)}
  .pbtn i{display:none}}
 .cpop[data-of=oipos]{width:440px}.cpop.sheet[data-of=oipos]{width:auto}
@@ -632,11 +632,11 @@ a.pset{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;bor
  color:var(--oi-amber);font-weight:500;font-size:var(--oi-fs-sm);white-space:nowrap}
 /* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S (§4.6): a line per position on a desktop, a card on a phone */
 .apos{font-variant-numeric:tabular-nums}
-.apos .aph,.apos .apr{display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)
+.apos .aph,.apos .apr{display:grid;grid-template-columns:minmax(170px,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)
  minmax(0,.9fr) minmax(0,.9fr) minmax(0,.9fr);gap:0 12px;align-items:center}
-.apos .aph{padding:8px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm);border-bottom:1px solid var(--oi-line)}
-.apos .apr{padding:8px 0;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-sm);color:var(--oi-text)}
-.apos .apr .td{min-width:0;white-space:nowrap}.apos .apr .an{display:flex;align-items:center;gap:8px}
+.apos .aph{padding:6px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm);border-bottom:1px solid var(--oi-line)}
+.apos .apr{padding:6px 0;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-sm);color:var(--oi-text)}
+.apos .apr .td{min-width:0;white-space:nowrap}.apos .apr .an{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
 .apos .apr small{color:var(--oi-sub)}.apos .apr small.pos{color:var(--oi-up)}.apos .apr small.neg{color:var(--oi-down)}
 .apos .apr b{font-weight:600}
 @media (max-width:899px){.apos{padding:0 16px}.apos .aph{display:none}

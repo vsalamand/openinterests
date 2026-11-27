@@ -99,7 +99,7 @@ validation.
 | **Skeleton** | `.oi-sk` | a figure not read yet | no words; the size of what it replaces |
 | **Tabs** | `.btabs`, `.ptab` | sections of one page | the active one underlined in green |
 | **List row** | `.krow` | Markets, Ideas, Library | 48 px; logo, name, figures right-aligned |
-| **Account chip** | `.achip` | the connected address, top right | with the **available balance** beside it (to build, decision 5 of UX-B1); a tap opens the breakdown |
+| **Account chip** | `.achip` | the connected address, top right | the **available balance** and the positions button beside it (`.oiacc`: `.avl`, `.pbtn`; built by framing 74, lot 1, `app/account_bar.py`); the button opens the positions' list |
 
 **Connect** (decided 2026-11-16: our own dialog, the `wagmi` library, the wallets the browser holds; WalletConnect and
 Privy stay outside the beta, beta mandate §2): pump.fun's head — the logo centred, a title, one line under it — over
