@@ -11,6 +11,12 @@
 #     bash deploy/mainnet-env.sh replace <sha>   # a machine already served: everything read first, then rollback and
 #                                                # apply <sha>; refused, the served release stays, untouched
 #     bash deploy/mainnet-env.sh rollback        # every Mainnet unit and site removed; its data, user and releases kept
+#     bash deploy/mainnet-env.sh keys            # the SSH keys accepted here pinned again, after a deliberate change
+#
+# THE SSH KEYS THE MACHINE ACCEPTS (the 2026-11-26 incident: root's authorized_keys changed underneath us): `apply` pins
+# their fingerprints once ($METC/ssh-keys.pin, root's, 0600 — never a key), a pin already there is kept, so that no
+# installation accepts a change silently; `openinterests-mainnet-ssh-keys` compares them every five minutes and fails on
+# a difference — Mainnet's alert records it and the heartbeat pings /fail. `keys` pins a change once it is understood.
 #
 # THE PROOF OF A COMMIT BEFORE IT IS SERVED (CI budget, CADRAGE-r3 §2.1): `apply` and `replace` require the commit's
 # record — /etc/openinterests-mainnet/proofs/<sha>.json, written by `python3 scripts/full_suite_green.py <sha> --record`
@@ -78,7 +84,7 @@ MEM_FLOOR_MIB="${OI_MAINNET_MEM_FLOOR_MIB:-300}"
 BEFORE="$BACKUP/before.txt"
 PERMANENT=(approval strategy-editor dashboard)
 STARTED=(approval.service strategy-editor.service dashboard.service paper.timer markets-facts.timer
-         momentum-capture.timer spot-trades.timer strategies-scan.path heartbeat.timer)
+         momentum-capture.timer spot-trades.timer strategies-scan.path heartbeat.timer ssh-keys.timer)
 #: TESTNET'S LONG SERVICES, restarted so that the drop-in that keeps Mainnet out of their reach holds
 TESTNET_LONG=(openinterests-approval openinterests-strategy-editor openinterests-dashboard openinterests-signer
               openinterests-admin)
@@ -97,11 +103,17 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]
 #: THE PROOFS' RECORDS (the operator's, root's) AND THE MARKS « SERVED HERE » (written by `check` only)
 PROOFS="$METC/proofs"
 SERVED="$BACKUP/served"
+#: THE SSH KEYS ACCEPTED HERE, PINNED (scripts/machine/ssh_keys.py)
+SSH_PIN="$METC/ssh-keys.pin"
 
 say() { echo "mainnet: $*"; }
 refuse() { echo "mainnet: REFUSED — $*" >&2; exit 1; }
 applied() { [ -f "$BEFORE" ]; }
 unit() { echo "openinterests-mainnet-$1"; }
+#: carried <unit> [release]: the release (the served one by default) renders it (its .mainnet-units, written by
+#: `prepare`) — its folder unread, every unit is required, never skipped. A release older than a unit (the SSH keys'
+#: check: 041e683f) is applied, checked and replaced without it — `replace`'s way back to it is never blocked
+carried() { local rel="${2:-$SRV/current}"; [ ! -d "$rel/.mainnet-units" ] || [ -f "$rel/.mainnet-units/$(unit "$1")" ]; }
 PRE_REFUSED=0
 ok() { echo "ok       $*"; }
 no() { echo "REFUSED  $*"; PRE_REFUSED=$((PRE_REFUSED + 1)); }
@@ -422,6 +434,9 @@ moved_of() {  # moved_of <url>: « status target » of a redirect
 check_env() {
   local bad=0 st u v h addr port pid
   for u in "${STARTED[@]}"; do
+    #: A UNIT THE SERVED RELEASE DOES NOT CARRY (one older than it, as the SSH keys' check): said, not required — the
+    #: release served before it still reads as served, so that `replace` can leave it
+    if ! carried "$u"; then echo "  $(unit "$u") not carried by the served release"; continue; fi
     st=$("$SYSTEMCTL" is-active "$(unit "$u")" || true); echo "  $(unit "$u") $st"; [ "$st" = active ] || bad=1
   done
   #: TRADING OFF OR OPEN, NEVER BETWEEN (Mainnet's check, 2026-11-27: written before the opening, it read every running
@@ -510,13 +525,19 @@ oct(stat.S_IMODE(s.st_mode))[2:])' "$DATA")
   v=$(moved_of "https://www.openinterests.trade/x"); echo "  www $v"; [ "$v" = "301 $HOME_SITE/x" ] || bad=1
   v=$(code_of "$SIGNER/"); echo "  $SIGNER/ $v (its certificate served; the page waits for trading)"
   [ "$v" != 000 ] || bad=1
+  #: THE SSH KEYS ACCEPTED HERE, AS PINNED: the pin there, its check not failed — once the served release carries it
+  if ! carried ssh-keys.service; then echo "  SSH keys: no check in the served release"
+  elif [ ! -f "$SSH_PIN" ]; then echo "  no SSH keys pinned ($SSH_PIN)"; bad=1
+  elif [ "$("$SYSTEMCTL" is-active "$(unit ssh-keys.service)" || true)" = failed ]; then
+    echo "  SSH keys changed since their pin: journalctl -u $(unit ssh-keys.service)"; bad=1
+  else echo "  SSH keys as pinned (last check not failed)"; fi
   v=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' "$MEMINFO")
   echo "  memory: $v MiB available; Mainnet's slice $("$SYSTEMCTL" show -p MemoryCurrent --value openinterests-mainnet.slice)"
   return $bad
 }
 
 VERB="${1:-}"
-case "$VERB" in prepare|apply|check|replace|landing|rollback) deploy_lock ;; esac
+case "$VERB" in prepare|apply|check|replace|landing|rollback|keys) deploy_lock ;; esac
 case "$VERB" in
   prepare)
     release_of "${2:-}"
@@ -528,6 +549,12 @@ case "$VERB" in
     release_of "${2:-}"
     ! applied || refuse "already applied ($BEFORE)"
     preconditions || refuse "a precondition does not hold; nothing changed"
+    #: THE SSH KEYS PINNED BEFORE ANYTHING CHANGES, ONCE: a pin already there is kept (a change since is never accepted
+    #: by an installation — `keys` is the deliberate gesture)
+    if carried ssh-keys.service "$REL" && [ ! -f "$SSH_PIN" ]; then
+      "$PYTHON3" "$REL/scripts/machine/ssh_keys.py" pin "$SSH_PIN" \
+        || refuse "the SSH keys accepted here are unread, not pinned; nothing changed"
+    fi
     landing_lock
     install -d -m 700 "$BACKUP"
     {
@@ -596,7 +623,9 @@ case "$VERB" in
     for u in "${TESTNET_LONG[@]}"; do
       if [ "$("$SYSTEMCTL" is-active "$u.service" || true)" = active ]; then "$SYSTEMCTL" restart "$u.service"; fi
     done
-    for u in "${STARTED[@]}"; do "$SYSTEMCTL" enable --quiet --now "$(unit "$u")"; done
+    for u in "${STARTED[@]}"; do
+      if carried "$u" "$REL"; then "$SYSTEMCTL" enable --quiet --now "$(unit "$u")"; fi
+    done
     #: ENABLED, NOT STARTED: its condition is the trading switch, absent
     "$SYSTEMCTL" enable --quiet "$(unit signer).service"
     "$SYSTEMCTL" reload caddy
@@ -701,8 +730,18 @@ case "$VERB" in
     [ "$v" = 000 ] || refuse "rolled back, but $APP still answers $v"
     say "rolled back: no Mainnet unit nor site; its data ($DATA), settings ($METC), user and releases kept"
     ;;
+  keys)
+    #: A DELIBERATE CHANGE OF THE SSH KEYS (a key retired, the second door's renewed), PINNED ONCE UNDERSTOOD: the
+    #: release's own script, then the check run again — its failure cleared only by a check that passes
+    applied || refuse "Mainnet is not applied: \`apply\` pins the SSH keys"
+    carried ssh-keys.service || refuse "the served release carries no SSH keys check: \`replace\` with one that does"
+    "$PYTHON3" "$SRV/current/scripts/machine/ssh_keys.py" pin "$SSH_PIN" || refuse "a file watched is unread; pin kept"
+    "$SYSTEMCTL" reset-failed "$(unit ssh-keys.service)" || true
+    "$SYSTEMCTL" start "$(unit ssh-keys.service)" || refuse "pinned, but the check still fails: journalctl -u $(unit ssh-keys.service)"
+    say "SSH keys pinned again; the check passes"
+    ;;
   *)
-    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|replace <sha>|landing <sha>|rollback" >&2
+    echo "usage: mainnet-env.sh prepare <sha>|apply <sha>|check|replace <sha>|landing <sha>|rollback|keys" >&2
     exit 2
     ;;
 esac

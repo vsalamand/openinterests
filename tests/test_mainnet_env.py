@@ -67,8 +67,9 @@ def test_the_rendered_units_name_no_testnet_path_network_or_unit():
 def test_each_service_runs_as_its_user_in_its_slice_on_mainnet_with_testnet_out_of_reach():
     for name, text in _rendered().items():
         if not name.endswith(".service") or name in ("openinterests-mainnet-alert@.service",
-                                                      "openinterests-mainnet-heartbeat.service"):
-            continue                                    # the alert and the heartbeat: their own sandboxes (tests below)
+                                                      "openinterests-mainnet-heartbeat.service",
+                                                      "openinterests-mainnet-ssh-keys.service"):
+            continue                                    # the alert, the heartbeat, the keys: own sandboxes (tests below)
         service = text.split("[Service]\n", 1)[1]
         for line in ("User=oi-mainnet", "Slice=openinterests-mainnet.slice", "ProtectSystem=strict",
                      "ReadWritePaths=/var/lib/openinterests-mainnet",
@@ -96,7 +97,7 @@ def test_ports_plus_1000_the_signer_waits_for_trading_and_the_facts_pass_moves_t
 
 
 def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release():
-    """THE NEW HOST (2026-11-25): nine Mainnet services (ten with the heartbeat, 2026-11-26) named Testnet's alert template in their OnFailure=, which sends
+    """THE NEW HOST (2026-11-25): nine Mainnet services (ten with the heartbeat, 2026-11-26, eleven with the SSH keys check, 2026-11-27) named Testnet's alert template in their OnFailure=, which sends
     with Testnet's bot and venv — neither on a Mainnet-only machine: a failure alerted nobody. Each names Mainnet's own
     alert, rendered from Testnet's: Mainnet's bot settings (read by systemd, never printed), the release's Python, its
     network said so that it sends.
@@ -119,7 +120,7 @@ def test_a_mainnet_unit_s_failure_alerts_through_mainnet_s_own_bot_and_release()
                                                   "ReadWritePaths="))], lines
     assert not [x for x in lines if x.startswith("OnFailure=")]               # never an alert about itself
     failing = {n: re.findall(r"^OnFailure=.*$", t, re.M) for n, t in r.items() if re.search(r"^OnFailure=", t, re.M)}
-    assert len(failing) == 10 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
+    assert len(failing) == 11 and set(map(tuple, failing.values())) == {("OnFailure=openinterests-mainnet-alert@%n.service",)}
 
 
 def test_a_testnet_path_left_in_a_unit_refuses_the_rendering():
@@ -498,6 +499,9 @@ def box(tmp_path):
     #: EACH RUNNING PROCESS'S ENVIRONMENT, AS /proc/<pid>/environ HOLDS IT (systemd's EnvironmentFile= included)
     (tmp_path / "proc" / "4242").mkdir(parents=True)
     (tmp_path / "proc" / "4242" / "environ").write_bytes(b"HOME=/var/lib/x\0OI_NETWORK=mainnet\0")
+    #: THE SSH FILES THE MACHINE ACCEPTS KEYS BY (scripts/machine/ssh_keys.py reads them under OI_SSH_ROOT)
+    (tmp_path / "sshroot" / "root" / ".ssh").mkdir(parents=True)
+    (tmp_path / "sshroot" / "root" / ".ssh" / "authorized_keys").write_text("ssh-ed25519 AAAAroot vincent\n")
     me = pwd.getpwuid(os.getuid()).pw_name
     env = {**os.environ, "OI_HOME": str(home), "OI_MAINNET_SRV": str(tmp_path / "srv"),
            "OI_MAINNET_DATA": str(tmp_path / "data"), "OI_MAINNET_ETC": str(metc), "OI_ETC": str(tetc),
@@ -508,7 +512,7 @@ def box(tmp_path):
            "CHOWN": str(bins / "chown"), "OI_MEMINFO": str(tmp_path / "meminfo"), "OI_MAINNET_USER": me,
            "OI_MAINNET_SETTLE_S": "0", "FAKE_STATE": str(state), "FAKE_LOG": str(tmp_path / "calls.log"),
            "FAKE_TREE": str(tree), "FAKE_DNS4": HERE_IP, "OI_PROC": str(tmp_path / "proc"), "FAKE_PID": "4242",
-           "OI_CADDY_LOG": str(tmp_path / "caddylog"), "OI_CADDY_USER": me}
+           "OI_CADDY_LOG": str(tmp_path / "caddylog"), "OI_CADDY_USER": me, "OI_SSH_ROOT": str(tmp_path / "sshroot")}
 
     class Box:
         path, log = tmp_path, tmp_path / "calls.log"
@@ -533,7 +537,7 @@ def test_prepare_builds_the_frozen_release_and_changes_nothing_that_runs(box):
     done = box.run("prepare", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
     rel = box.path / "srv" / "releases" / SHA
-    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 18
+    assert (rel / ".venv" / "bin" / "python").exists() and len(list((rel / ".mainnet-units").iterdir())) == 20
     assert f"ok       settings: session, no trader; app {APP}, signer {SIGNER}; network mainnet, no trading" in done.stdout
     assert "ok       trading: off" in done.stdout and "ok       memory: 400 MiB" in done.stdout
     assert box.changes() == [] and box.mainnet_units() == []
@@ -585,7 +589,7 @@ def test_apply_starts_mainnet_without_trading_and_keeps_testnet_out_of_its_reach
     assert box.run("prepare", SHA).returncode == 0
     done = box.run("apply", SHA)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert len(box.mainnet_units()) == 18
+    assert len(box.mainnet_units()) == 20
     calls = box.changes()
     assert [c for c in calls if c.startswith("useradd --system --user-group")]
     for u in ("approval.service", "dashboard.service", "paper.timer", "markets-facts.timer", "strategies-scan.path"):
@@ -715,7 +719,7 @@ def test_rollback_stops_the_jobs_their_triggers_started_before_removing_anything
     (box.path / "state" / "openinterests-mainnet-markets-facts.service").write_text("active")
     stuck = box.run("rollback", FAKE_STUCK="openinterests-mainnet-markets-facts.service")
     assert stuck.returncode == 1 and "markets-facts.service did not stop" in stuck.stderr
-    assert len(box.mainnet_units()) == 18 and (box.path / "srv" / "current").exists()
+    assert len(box.mainnet_units()) == 20 and (box.path / "srv" / "current").exists()
     done = box.run("rollback")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "systemctl stop openinterests-mainnet-markets-facts.service" in box.calls()
@@ -964,6 +968,121 @@ def test_mainnet_s_machine_sends_its_own_external_signal():
     assert "heartbeat.timer" in (ROOT / "deploy" / "mainnet-env.sh").read_text().split("STARTED=(", 1)[1].split(")", 1)[0]
 
 
+# -- the SSH keys Mainnet accepts (the 2026-11-26 incident: root's authorized_keys changed underneath us) --------------
+
+def test_mainnet_checks_the_ssh_keys_it_accepts_as_root_reading_only_without_network():
+    """A ROOT UNIT OF ITS OWN, NOT THE HEARTBEAT: the heartbeat's transient user (DynamicUser, ProtectHome=yes) can read
+    neither /root nor oi-rescue's 0600 file — opening its sandbox would undo its review. Root here, reading only: every
+    path read-only, homes included, one capability (to read oi-rescue's file), no network. Failed, it alerts through
+    Mainnet's own alert and the heartbeat, which pings /fail for any failed openinterests unit, says it outside."""
+    got = U.units(ROOT / "deploy")
+    unit = got["openinterests-mainnet-ssh-keys.service"]
+    lines = unit.splitlines()
+    for line in ("Type=oneshot", "ExecStart=/srv/openinterests-mainnet/current/.venv/bin/python "
+                 "/srv/openinterests-mainnet/current/scripts/machine/ssh_keys.py check "
+                 "/etc/openinterests-mainnet/ssh-keys.pin",
+                 "OnFailure=openinterests-mainnet-alert@%n.service", "Slice=openinterests-mainnet.slice",
+                 "ProtectSystem=strict", "ProtectHome=read-only", "PrivateNetwork=yes", "NoNewPrivileges=yes",
+                 "CapabilityBoundingSet=CAP_DAC_READ_SEARCH", "AmbientCapabilities=",
+                 "InaccessiblePaths=-/var/lib/openinterests -/etc/openinterests -/root/openinterests "
+                 "-/run/openinterests-momentum -/var/lib/openinterests-mainnet"):
+        assert line in lines, line
+    assert not [x for x in lines if x.startswith(("User=", "DynamicUser=", "ReadWritePaths=", "StateDirectory=",
+                                                  "EnvironmentFile="))], lines
+    timer = got["openinterests-mainnet-ssh-keys.timer"]
+    #: BEFORE THE HEARTBEAT OF THE SAME FIVE MINUTES (:04/5): a change is pinged /fail within two minutes
+    assert "OnCalendar=*-*-* *:02/5:00 UTC" in timer and "WantedBy=timers.target" in timer
+    assert "ssh-keys.timer" in (ROOT / "deploy" / "mainnet-env.sh").read_text().split("STARTED=(", 1)[1].split(")", 1)[0]
+    #: THE HEARTBEAT ITSELF UNCHANGED: its sandbox stays the reviewed one
+    assert "ProtectHome=yes" in got["openinterests-mainnet-heartbeat.service"].splitlines()
+
+
+def test_apply_pins_the_ssh_keys_once_and_a_pin_already_there_is_kept(box):
+    assert box.run("prepare", SHA).returncode == 0
+    done = box.run("apply", SHA)
+    assert done.returncode == 0, done.stdout + done.stderr
+    pin = box.path / "metc" / "ssh-keys.pin"
+    assert stat.S_IMODE(pin.stat().st_mode) == 0o600
+    assert json.loads(pin.read_text())["/root/.ssh/authorized_keys"].startswith("sha256:")
+    assert "AAAAroot" not in done.stdout + done.stderr + pin.read_text()
+    assert "systemctl enable --now openinterests-mainnet-ssh-keys.timer" in box.changes()
+    #: A CHANGE SINCE IS NEVER PINNED BY AN INSTALLATION: replace's apply keeps the pin it finds
+    assert box.run("rollback").returncode == 0
+    (box.path / "sshroot" / "root" / ".ssh" / "authorized_keys").write_text("ssh-ed25519 AAAAother x\n")
+    before = pin.read_text()
+    assert box.run("apply", SHA).returncode == 0
+    assert pin.read_text() == before
+
+
+def test_apply_with_the_ssh_keys_unread_is_refused_and_changes_nothing(box):
+    assert box.run("prepare", SHA).returncode == 0
+    box.log.unlink()
+    (box.path / "sshroot-unread" / "etc" / "ssh" / "sshd_config").mkdir(parents=True)   # a folder for a file: unread
+    done = box.run("apply", SHA, OI_SSH_ROOT=str(box.path / "sshroot-unread"))
+    assert done.returncode == 1 and "SSH keys" in done.stderr and "nothing changed" in done.stderr, done.stderr
+    assert box.mainnet_units() == [] and not (box.path / "metc" / "ssh-keys.pin").exists()
+
+
+def test_check_fails_when_the_ssh_keys_check_failed(box):
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    assert box.run("check").returncode == 0
+    (box.path / "state" / "openinterests-mainnet-ssh-keys.service").write_text("failed")
+    done = box.run("check")
+    assert done.returncode == 1 and "SSH keys changed" in done.stdout, done.stdout
+    (box.path / "state" / "openinterests-mainnet-ssh-keys.service").write_text("inactive")
+    (box.path / "metc" / "ssh-keys.pin").unlink()
+    done = box.run("check")
+    assert done.returncode == 1 and "no SSH keys pinned" in done.stdout, done.stdout
+
+
+def test_a_served_release_older_than_the_keys_check_still_reads_as_served(box):
+    """Mainnet serves 041e683f, which renders no SSH keys check: `replace` reads it served first — the script's new
+    check must not refuse it, or the release that brings the check could never replace it."""
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    for suffix in ("service", "timer"):
+        (box.path / "srv" / "current" / ".mainnet-units" / f"openinterests-mainnet-ssh-keys.{suffix}").unlink()
+        (box.path / "systemd" / f"openinterests-mainnet-ssh-keys.{suffix}").unlink()
+        (box.path / "state" / f"openinterests-mainnet-ssh-keys.{suffix}").write_text("inactive")
+    (box.path / "metc" / "ssh-keys.pin").unlink()
+    done = box.run("check")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "ssh-keys.timer not carried by the served release" in done.stdout
+    assert "SSH keys: no check in the served release" in done.stdout
+    #: ANY OTHER UNIT IT CARRIES STILL REQUIRED
+    (box.path / "state" / "openinterests-mainnet-heartbeat.timer").write_text("inactive")
+    assert box.run("check").returncode == 1
+
+
+def test_a_release_older_than_the_keys_check_is_applied_without_it_and_keys_refuses_it(box):
+    """`replace`'s way back (relecteur's review of this change): B refused, `apply OLD` must serve 041e683f again — a
+    release without the check, whose tree has no ssh_keys.py. Nothing pinned, no keys timer enabled, served."""
+    assert box.run("prepare", SHA).returncode == 0
+    for suffix in ("service", "timer"):
+        (box.path / "srv" / "releases" / SHA / ".mainnet-units" / f"openinterests-mainnet-ssh-keys.{suffix}").unlink()
+    box.log.unlink()
+    done = box.run("apply", SHA, OI_SSH_ROOT=str(box.path / "sshroot-unread"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not (box.path / "metc" / "ssh-keys.pin").exists()
+    assert not [c for c in box.calls() if "ssh-keys" in c or "ssh_keys" in c]
+    assert "SSH keys: no check in the served release" in done.stdout
+    done = box.run("keys")
+    assert done.returncode == 1 and "carries no SSH keys check" in done.stderr, done.stderr
+    assert not (box.path / "metc" / "ssh-keys.pin").exists()
+
+
+def test_the_keys_verb_pins_a_deliberate_change_and_runs_the_check_again(box):
+    assert box.run("keys").returncode == 1                                   # not applied: nothing to pin for
+    assert box.run("prepare", SHA).returncode == 0 and box.run("apply", SHA).returncode == 0
+    (box.path / "state" / "openinterests-mainnet-ssh-keys.service").write_text("failed")
+    (box.path / "sshroot" / "root" / ".ssh" / "authorized_keys").write_text("ssh-ed25519 AAAAnew vincent\n")
+    done = box.run("keys")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "AAAAnew" not in done.stdout + done.stderr
+    assert "systemctl reset-failed openinterests-mainnet-ssh-keys.service" in box.changes()
+    assert "systemctl start openinterests-mainnet-ssh-keys.service" in box.changes()
+    assert box.run("check").returncode == 0
+
+
 # -- the proof of a commit before Mainnet serves it (CI budget, CADRAGE-r3 §2.1) ----------------------------------------
 
 def _units_state(box):
@@ -1050,7 +1169,7 @@ def test_replace_without_a_proof_record_is_refused_and_the_served_release_stays(
     done = box.run("replace", SHA2)
     assert done.returncode == 1 and "no proof" in done.stderr and f"{SHA[:8]}" in done.stderr, done.stdout + done.stderr
     assert not [c for c in box.changes() if c.startswith(("systemctl", "useradd"))], box.changes()
-    assert _units_state(box) == before and len(box.mainnet_units()) == 18
+    assert _units_state(box) == before and len(box.mainnet_units()) == 20
     assert box.run("check").returncode == 0
 
 
@@ -1077,7 +1196,7 @@ def test_replace_with_its_record_serves_the_new_release(box):
     assert done.returncode == 0, done.stdout + done.stderr
     assert f"replaced: {SHA[:8]} → {SHA2[:8]}" in done.stdout
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA2)
-    assert len(box.mainnet_units()) == 18 and box.run("check").returncode == 0
+    assert len(box.mainnet_units()) == 20 and box.run("check").returncode == 0
     calls = box.changes()
     assert calls.index("systemctl disable --now openinterests-mainnet-approval.service") \
         < calls.index("systemctl enable --now openinterests-mainnet-approval.service")
@@ -1098,7 +1217,7 @@ def test_replace_whose_new_release_fails_once_applied_serves_the_old_one_again(b
     done = box.run("replace", SHA2, FAKE_BROKEN_SHA=SHA2)
     assert done.returncode == 1 and f"{SHA[:8]} served again" in done.stderr, done.stdout + done.stderr
     assert os.readlink(box.path / "srv" / "current") == str(box.path / "srv" / "releases" / SHA)
-    assert len(box.mainnet_units()) == 18 and box.run("check").returncode == 0
+    assert len(box.mainnet_units()) == 20 and box.run("check").returncode == 0
 
 
 def test_replace_says_mainnet_is_no_longer_served_when_the_old_release_does_not_come_back(box):
