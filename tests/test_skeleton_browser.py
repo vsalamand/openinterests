@@ -87,7 +87,7 @@ class Site:
                 return route.fulfill(status=404, body="")
             route.fulfill(status=200, content_type=kinds.get(path, "text/html"), body=body)
         self.p.route(SITE + "**", site)
-        self.p.route(re.compile(r"https://(api\.binance\.com|api\.exchange\.coinbase\.com)/.*"),
+        self.p.route(re.compile(r"https://(data-api\.binance\.vision|api\.exchange\.coinbase\.com)/.*"),
                      lambda r: self._maybe("spot", r))
         self.p.route(re.compile(r"https://(fonts|app\.hyperliquid).*"), lambda r: r.abort())
         self.p.route_web_socket(re.compile(r"wss://.*"), lambda ws: None)            # no tick: a sealed stream

@@ -18,12 +18,13 @@ import time
 import urllib.request
 from decimal import Decimal, InvalidOperation
 
+from openinterests.market.binance import SPOT_HOST
 from openinterests.market.spot import lists, store
 
 VENUE = "binance-spot"
-KLINES = "https://api.binance.com/api/v3/klines"
+KLINES = f"{SPOT_HOST}/api/v3/klines"
 #: one symbol's exchangeInfo carries the same rateLimits; the full one is 17.7 MB (measured 2026-10-13)
-INFO = "https://api.binance.com/api/v3/exchangeInfo?symbol=BTCUSDT"
+INFO = f"{SPOT_HOST}/api/v3/exchangeInfo?symbol=BTCUSDT"
 PERIODS = ("1d", "4h", "1h")
 LIMIT, WEIGHT, SHARE = 1000, 2, 4
 WHY = "not served by Binance spot"

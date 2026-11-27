@@ -3,11 +3,11 @@ from __future__ import annotations
 import time
 
 from openinterests.data.http import get_json
+from openinterests.market.binance import SPOT_HOST
 
 FAPI = "https://fapi.binance.com/fapi/v1/klines"
-SPOT = "https://api.binance.com/api/v3/klines"
+SPOT = f"{SPOT_HOST}/api/v3/klines"
 FAPI_HOST = "https://fapi.binance.com"
-SPOT_HOST = "https://api.binance.com"
 
 
 def fetch_candles(interval, from_ts, to_ts, *, symbol="BTCUSDT", market="fapi", getter=get_json) -> list:

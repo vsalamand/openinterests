@@ -57,7 +57,7 @@ def test_fetch_candles_market_selects_host():
     binance.fetch_candles("1h", 1000, 2000, market="spot", getter=g)  # spot
     assert "fapi.binance.com/fapi/v1/klines" in seen["urls"][0]
     assert "fapi.binance.com/fapi/v1/klines" in seen["urls"][1]
-    assert "api.binance.com/api/v3/klines" in seen["urls"][2]
+    assert "data-api.binance.vision/api/v3/klines" in seen["urls"][2]
 
 
 def test_fetch_oi_emits_usd_notional():
@@ -230,7 +230,7 @@ def test_fetch_depth_builds_correct_url():
         return {"bids": [], "asks": []}
 
     binance.fetch_depth(getter=g)
-    assert seen["url"] == "https://api.binance.com/api/v3/depth?symbol=BTCUSDT&limit=5000"
+    assert seen["url"] == "https://data-api.binance.vision/api/v3/depth?symbol=BTCUSDT&limit=5000"
 
 
 def test_fetch_depth_samples_returns_requested_length():

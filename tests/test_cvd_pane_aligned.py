@@ -101,7 +101,7 @@ def test_zoom_and_pan_keep_both_panes_on_the_same_bars(width):
         page = b.new_page(viewport={"width": width, "height": 900})
         page.route("https://api.hyperliquid.xyz/info", lambda r: r.fulfill(status=200, content_type="application/json",
                                                                          body="[]"))
-        page.route("https://api.binance.com/**", lambda r: r.fulfill(status=200, content_type="application/json",
+        page.route("https://data-api.binance.vision/**", lambda r: r.fulfill(status=200, content_type="application/json",
                                                                    body=json.dumps(rows)))
         page.route("**/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
                                                    body=chart.library()))
@@ -163,7 +163,7 @@ def test_the_line_is_drawn_under_its_own_bars_only_even_panned_off_them():
         page = b.new_page(viewport={"width": 700, "height": 900})
         page.route("https://api.hyperliquid.xyz/info", lambda r: r.fulfill(status=200, content_type="application/json",
                                                                          body="[]"))
-        page.route("https://api.binance.com/**", lambda r: r.fulfill(status=200, content_type="application/json",
+        page.route("https://data-api.binance.vision/**", lambda r: r.fulfill(status=200, content_type="application/json",
                                                                    body=json.dumps(rows)))
         page.route("**/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
                                                    body=chart.library()))
@@ -200,7 +200,7 @@ def test_the_pane_spans_the_chart_s_whole_range_named_by_the_venues_it_sums(widt
         page = b.new_page(viewport={"width": width, "height": 900})
         page.route("https://api.hyperliquid.xyz/info", lambda r: r.fulfill(status=200, content_type="application/json",
                                                                          body="[]"))
-        page.route("https://api.binance.com/**", lambda r: r.fulfill(status=200, content_type="application/json",
+        page.route("https://data-api.binance.vision/**", lambda r: r.fulfill(status=200, content_type="application/json",
                                                                    body=json.dumps(rows)))
         page.route("**/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
                                                    body=chart.library()))

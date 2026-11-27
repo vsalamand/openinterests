@@ -30,6 +30,7 @@ import urllib.request
 from decimal import Decimal
 from pathlib import Path
 
+from openinterests.market.binance import SPOT_HOST
 from openinterests.market.spot import lists, store
 
 #: THE COINBASE PRODUCTS WHOSE TRADES ARE COLLECTED (the versioned list the collector reads; never the collector)
@@ -42,9 +43,9 @@ READ_EVERY_MS = 5 * 60_000
 TIMEOUT_S = 3
 MAX_MARKETS = 20
 BAND = D("0.05")
-KLINES = "https://api.binance.com/api/v3/klines?symbol={}&interval=4h&limit=8"
+KLINES = SPOT_HOST + "/api/v3/klines?symbol={}&interval=4h&limit=8"
 #: BINANCE'S DEEPEST BOOK (weight 250, against 6,000 a minute an IP): at most `MAX_MARKETS` a refresh, five minutes apart
-DEPTH = "https://api.binance.com/api/v3/depth?symbol={}&limit=5000"
+DEPTH = SPOT_HOST + "/api/v3/depth?symbol={}&limit=5000"
 COINBASE_BOOK = "https://api.exchange.coinbase.com/products/{}/book?level=2"
 #: THE ORDER THE VENUES ARE SUMMED AND NAMED IN; Binance spot is the one read alone when a window is incomplete
 CVD_VENUES = ("binance-spot", "coinbase")

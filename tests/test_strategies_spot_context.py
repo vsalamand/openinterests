@@ -32,7 +32,7 @@ def test_the_spot_rows_are_binance_spot_s_closed_klines_its_pair_from_the_list()
         asked.append(url)
         return [kline(T - 2 * H, 10, 6, 1000, 700), kline(T - H, 10, 4, 1000, 300), kline(T, 10, 5, 1000, 500)]
     rows = binance.spot_rows("BTC", "1h", T - 2 * H, T, get=get)
-    assert asked[0].startswith("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h")
+    assert asked[0].startswith("https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1h")
     #: the candle opened at T is not closed by T: left out; delta = 2 × taker − volume, in base and in dollars
     assert rows == {T - 2 * H: (D(2), D(1000), D(400)), T - H: (D(-2), D(1000), D(-400))}
     with pytest.raises(binance.Unavailable, match="no Binance spot pair"):

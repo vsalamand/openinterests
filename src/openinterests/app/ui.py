@@ -732,7 +732,7 @@ window.oiSk={done:function(e){e.classList.remove("oi-sk");e.removeAttribute("ari
 //: OB depth ±5%, (bids − asks) ÷ (bids + asks) within 5% of each venue's own mid, the venues summed
 (function(){
 //: BINANCE'S DEEPEST BOOK (`spot.live.DEPTH`: weight 250, one a page opened, against 6,000 a minute an IP)
-var H4=14400000,BOOK={"binance-spot":"https://api.binance.com/api/v3/depth?symbol=%s&limit=5000",
+var H4=14400000,BOOK={"binance-spot":"https://data-api.binance.vision/api/v3/depth?symbol=%s&limit=5000",
   "coinbase":"https://api.exchange.coinbase.com/products/%s/book?level=2"};
 function sg(x){return x<0?"\u2212":x>0?"+":"";}
 function r0(x){return (x<0?-1:1)*Math.round(Math.abs(x));}
@@ -781,7 +781,7 @@ function money(x){var a=Math.abs(x),u=[1e9,1e6,1e3];for(var i=0;i<3;i++)if(a>=u[
   return (x<0?-1:1)*Math.round(a);}
 window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ,money:money,share:shr};
 document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
-  getj("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
+  getj("https://data-api.binance.vision/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
     var c=cvd(rows,Date.now());if(!c)throw 0;var sh=c.vol>0?c.usd/c.vol*100:null,s=sh===null?null:r0(sh);
     //: DATA'S DETAIL (`data-dq`) SAYS THE SHARE SIGNED IN THE GREY ASIDE BEFORE ITS SIGNED DOLLARS, as its server rows
     var dq=e.hasAttribute("data-dq"),as=e.previousElementSibling;

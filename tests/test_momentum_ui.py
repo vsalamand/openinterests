@@ -116,7 +116,7 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     assert 'sessionStorage.setItem("oi.visit","")' in script
     assert 'fetch(url,{cache:"no-store"}).catch(function(){})' in script
     assert "function getj(u){return fetch(u)" in script
-    assert set(re.findall(r'"(https://[^/"]+)/', script)) == {"https://api.binance.com", "https://api.exchange.coinbase.com"}
+    assert set(re.findall(r'"(https://[^/"]+)/', script)) == {"https://data-api.binance.vision", "https://api.exchange.coinbase.com"}
     #: THE NETWORK IN THE ACCOUNT MENU (framing 61, N3), never a label of the bar
     assert "OpenInterests</span>" not in page and "netl" not in page
 
