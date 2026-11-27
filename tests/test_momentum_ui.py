@@ -101,8 +101,10 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     #: lot L2, reads through the wallet's module: `wallet.py`); and a position without a stop named for the banner (UX-B1
     #: 10c, L3 + L4 scene), the account's own state — never a price, read by the browser at Hyperliquid and given back
     #: for its display (lot L5, `oiOwnRead`: the desk's view, then Hyperliquid's `info`, its account's reads only); and
-    #: « Cancel » of a new price at a signed press (Vincent, 2026-11-19): the account's preparation saved — never a price
-    assert "allMids" in script and script.count("fetch(") == 11 and "fetch(location.href" in script
+    #: « Cancel » of a new price at a signed press (Vincent, 2026-11-19): the account's preparation saved — never a price;
+    #: and an asset's left pane, Markets' facts read again each minute (Vincent, 2026-11-27) — the capture's, never a price
+    assert "allMids" in script and script.count("fetch(") == 12 and "fetch(location.href" in script
+    assert "fetch(FACTS,{cache:\"no-store\"})" in script
     assert 'fetch("/api/asset/prepare",{method:"POST"' in script
     assert 'window.oiOwnRead("/api/orders/nostop",{cache:"no-store"})' in script and "fetch(INFO," in script
     assert 'fetch("/api/account/part",{cache:"no-store"' in script
