@@ -111,9 +111,14 @@ refuse() { echo "mainnet: REFUSED — $*" >&2; exit 1; }
 applied() { [ -f "$BEFORE" ]; }
 unit() { echo "openinterests-mainnet-$1"; }
 #: carried <unit> [release]: the release (the served one by default) renders it (its .mainnet-units, written by
-#: `prepare`) — its folder unread, every unit is required, never skipped. A release older than a unit (the SSH keys'
-#: check: 041e683f) is applied, checked and replaced without it — `replace`'s way back to it is never blocked
-carried() { local rel="${2:-$SRV/current}"; [ ! -d "$rel/.mainnet-units" ] || [ -f "$rel/.mainnet-units/$(unit "$1")" ]; }
+#: `prepare`). Only the SSH keys' check may be absent — a release older than it (041e683f) is applied, checked and
+#: replaced without it, `replace`'s way back never blocked; every other unit, and any unit when the folder is unread,
+#: is required, never skipped (relecteur, second pass)
+carried() {
+  local rel="${2:-$SRV/current}"
+  case "$1" in ssh-keys.*) ;; *) return 0 ;; esac
+  [ ! -d "$rel/.mainnet-units" ] || [ -f "$rel/.mainnet-units/$(unit "$1")" ]
+}
 PRE_REFUSED=0
 ok() { echo "ok       $*"; }
 no() { echo "REFUSED  $*"; PRE_REFUSED=$((PRE_REFUSED + 1)); }
@@ -707,6 +712,9 @@ case "$VERB" in
     for f in "$rendered"/*.service; do
       case "$f" in *@.service) continue ;; esac
       "$SYSTEMCTL" stop "$(basename "$f")" || true
+      #: A FAILED STATE DOES NOT OUTLIVE ITS UNIT (relecteur, second pass): `stop` keeps it, and a failed keys check
+      #: would come back failed with the next release that installs it — and the heartbeat ping /fail meanwhile
+      "$SYSTEMCTL" reset-failed "$(basename "$f")" 2>/dev/null || true
     done
     for f in "$rendered"/*.service "$rendered"/*.timer "$rendered"/*.path; do
       case "$f" in *@.service) continue ;; esac
@@ -734,7 +742,14 @@ case "$VERB" in
     #: A DELIBERATE CHANGE OF THE SSH KEYS (a key retired, the second door's renewed), PINNED ONCE UNDERSTOOD: the
     #: release's own script, then the check run again — its failure cleared only by a check that passes
     applied || refuse "Mainnet is not applied: \`apply\` pins the SSH keys"
-    carried ssh-keys.service || refuse "the served release carries no SSH keys check: \`replace\` with one that does"
+    #: THE SERVED RELEASE WITHOUT THE CHECK (041e683f): pinned by this script's own tree, so that the release bringing
+    #: the check does not fail on a pin older than a deliberate change (relecteur, second pass); nothing to run here
+    if ! carried ssh-keys.service; then
+      "$PYTHON3" "$(dirname "$SELF")/../scripts/machine/ssh_keys.py" pin "$SSH_PIN" \
+        || refuse "a file watched is unread; pin kept"
+      say "SSH keys pinned again; the served release runs no check — the next release that carries it reads this pin"
+      exit 0
+    fi
     "$PYTHON3" "$SRV/current/scripts/machine/ssh_keys.py" pin "$SSH_PIN" || refuse "a file watched is unread; pin kept"
     "$SYSTEMCTL" reset-failed "$(unit ssh-keys.service)" || true
     "$SYSTEMCTL" start "$(unit ssh-keys.service)" || refuse "pinned, but the check still fails: journalctl -u $(unit ssh-keys.service)"

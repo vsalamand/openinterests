@@ -701,6 +701,8 @@ def test_rollback_removes_every_unit_and_site_and_keeps_mainnet_s_data(box):
     assert not (box.path / "srv" / "current").exists() and (box.path / "srv" / "releases" / SHA).is_dir()
     assert (box.path / "data" / "momentum-breakout" / "kept.json").exists()
     assert (box.path / "metc" / "approval.env").exists() and "000" in done.stdout
+    #: A FAILED STATE CLEARED WITH ITS UNIT: a failed keys check never comes back with the next release
+    assert "systemctl reset-failed openinterests-mainnet-ssh-keys.service" in box.calls()
     assert "systemctl disable --now openinterests-mainnet-approval.service" in box.calls()
     assert box.run("rollback").returncode == 1
 
@@ -1065,9 +1067,17 @@ def test_a_release_older_than_the_keys_check_is_applied_without_it_and_keys_refu
     assert not (box.path / "metc" / "ssh-keys.pin").exists()
     assert not [c for c in box.calls() if "ssh-keys" in c or "ssh_keys" in c]
     assert "SSH keys: no check in the served release" in done.stdout
+    #: `keys` UNDER IT pins with this script's own tree (a deliberate change made while it serves), runs nothing
+    (box.path / "home" / "scripts").symlink_to(ROOT / "scripts")
+    box.log.unlink()
     done = box.run("keys")
-    assert done.returncode == 1 and "carries no SSH keys check" in done.stderr, done.stderr
-    assert not (box.path / "metc" / "ssh-keys.pin").exists()
+    assert done.returncode == 0 and "the served release runs no check" in done.stdout, done.stdout + done.stderr
+    assert json.loads((box.path / "metc" / "ssh-keys.pin").read_text())["/root/.ssh/authorized_keys"].startswith("sha256:")
+    assert not [c for c in box.calls() if c.startswith("systemctl") and "ssh-keys" in c]
+    #: ONLY THE KEYS' CHECK MAY BE ABSENT FROM A RELEASE: any other unit missing is a defect
+    (box.path / "srv" / "current" / ".mainnet-units" / "openinterests-mainnet-heartbeat.timer").unlink()
+    (box.path / "state" / "openinterests-mainnet-heartbeat.timer").write_text("inactive")
+    assert box.run("check").returncode == 1
 
 
 def test_the_keys_verb_pins_a_deliberate_change_and_runs_the_check_again(box):
