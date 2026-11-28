@@ -1,5 +1,5 @@
 """THE ACCOUNT ON EVERY PAGE (framing 74, the trading screen, lot 1; Vincent, 2026-11-27 « ok » on the decision page v3):
-the top bar's Available — the account's free margin, Portfolio's own figure (`portfolio_page.free_to_trade`) — and its
+the top bar's Available — the account's free margin, Portfolio's own figure (`balances.free_to_trade`) — and its
 positions button — their number and the sum of their P&L —, a click on it listing them; and an asset's Positions tab,
 the account's positions under the chart, whatever the asset shown (Hyperliquid's and Bybit's terminals).
 
@@ -25,10 +25,10 @@ def figures(positions: list, states: dict, mode, spot, *, net: str = "test") -> 
 
 
 def available(states: dict, mode, spot) -> "D | None":
-    """PORTFOLIO'S AVAILABLE ON THESE READS (`portfolio_page.balances`, `free_to_trade`): each dex's value and free margin
+    """PORTFOLIO'S AVAILABLE ON THESE READS (`balances.balances`, `free_to_trade`): each dex's value and free margin
     as the account's mode states it (`margin.free_margin`) — the mode not served, a balance unread: None."""
     from openinterests.execution import margin
-    from . import portfolio_page as pf
+    from . import balances as pf
     dexes = {}
     for d, st in states.items():
         try:
@@ -52,7 +52,7 @@ def _px(x) -> str:
 
 
 def _usd(x, *, sign: bool = False) -> str:
-    from .portfolio_page import _usd as usd
+    from .balances import usd
     return ui.h(usd(x, sign=sign))
 
 
@@ -81,7 +81,7 @@ def _stop(p: dict) -> str:
     page opened on the stop's window (`#stop`)."""
     if p["stop"] is not None:
         return _px(p["stop"])
-    return f'<a class="pset" href="{ui.h(ui.asset_href(p["coin"]))}#stop" data-coin="{ui.h(p["coin"])}">Set stop</a>'
+    return f'<a class="setstp" href="{ui.h(ui.asset_href(p["coin"]))}#stop" data-coin="{ui.h(p["coin"])}">Set stop</a>'
 
 
 def _live(p: dict, net: str) -> str:
@@ -150,7 +150,7 @@ def bar(fig: dict) -> str:
     if rows:
         pnls = [p["pnl"] for p in rows]
         total = None if any(x is None for x in pnls) else sum(pnls, D(0))
-        out += (f'<button type="button" class="pbtn" data-sheet="oipos" aria-haspopup="dialog">'
+        out += (f'<button type="button" class="posb" data-sheet="oipos" aria-haspopup="dialog">'
                 f'<b>{len(rows)}</b><i>{"position" if len(rows) == 1 else "positions"}</i>'
                 f'<span class="{_tone(total)}">{_usd(total, sign=True) if total is not None else "—"}</span>'
                 f'{ui.ICON_DOWN}</button>')

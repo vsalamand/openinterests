@@ -609,16 +609,16 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .oiacc{display:flex;align-items:center;gap:12px;min-width:0}.oiacc[hidden]{display:none}
 .avl{display:flex;align-items:baseline;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .avl i{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}.avl b{font-size:var(--oi-fs-md);font-weight:600}
-.pbtn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 8px 0 12px;border-radius:999px;border:1px solid var(--oi-line2);
+.posb{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 8px 0 12px;border-radius:999px;border:1px solid var(--oi-line2);
  background:var(--oi-raise);color:var(--oi-text);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer;white-space:nowrap;
  font-variant-numeric:tabular-nums}
-.pbtn b{font-weight:600;font-size:var(--oi-fs-md)}.pbtn i{font-style:normal;color:var(--oi-sub)}
-.pbtn span{font-weight:600;font-size:var(--oi-fs-md)}.pbtn .pos{color:var(--oi-up)}.pbtn .neg{color:var(--oi-down)}
-.pbtn .ich{width:16px;height:16px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.posb b{font-weight:600;font-size:var(--oi-fs-md)}.posb i{font-style:normal;color:var(--oi-sub)}
+.posb span{font-weight:600;font-size:var(--oi-fs-md)}.posb .pos{color:var(--oi-up)}.posb .neg{color:var(--oi-down)}
+.posb .ich{width:16px;height:16px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media (max-width:899px){html.oi-acc .top .ttl{display:none}html.oi-acc .top .grow{display:none}
  .oiacc{flex:1;justify-content:space-between;gap:8px;margin-right:2px}
  .avl{flex-direction:column;align-items:flex-start;gap:0;line-height:1.2}.avl i{font-size:var(--oi-fs-xs)}
- .pbtn i{display:none}}
+ .posb i{display:none}}
 .cpop[data-of=oipos]{width:440px;max-height:calc(100vh - 80px);overflow:auto}.cpop.sheet[data-of=oipos]{width:auto}
 .apc{padding:12px 2px;border-bottom:1px solid var(--oi-line);font-variant-numeric:tabular-nums}.apc:last-child{border-bottom:0}
 .apc1{display:flex;align-items:center;gap:8px}.apc1 .grow{flex:1}.apc1>b{font-weight:600}
@@ -628,7 +628,7 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .pnm{display:inline-flex;align-items:center;gap:8px;color:var(--oi-text)}.pnm b{font-weight:600;display:inline-flex;align-items:center;gap:6px}
 .pnm .logo{width:22px;height:22px}
 .apc1 em,.apr em{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
-a.pset{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(240,169,59,.55);
+a.setstp{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(240,169,59,.55);
  color:var(--oi-amber);font-weight:500;font-size:var(--oi-fs-sm);white-space:nowrap}
 /* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S (§4.6): a line per position on a desktop, a card on a phone */
 .apos{font-variant-numeric:tabular-nums}

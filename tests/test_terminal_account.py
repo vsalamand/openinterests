@@ -87,7 +87,7 @@ def test_the_bar_says_the_count_and_the_sum_of_the_p_and_l_and_nothing_else():
         "Available $5.00"
     #: A P&L NOT STATED: « — », never a partial sum
     some = dict(fig, positions=fig["positions"][:1] + [dict(fig["positions"][1], pnl=None)])
-    assert "+$" not in account_bar.bar(some).split("pbtn")[1]
+    assert "+$" not in account_bar.bar(some).split("posb")[1]
 
 
 def test_a_position_without_a_stop_says_set_stop_on_its_line_which_opens_its_page_on_the_stop():
@@ -96,7 +96,7 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_which_opens_its_pag
     fig = _fig(STATES, BOOK)
     for html in (account_bar.tab(fig), account_bar.listing(fig)):
         line = html[html.index('data-coin="xyz:NVDA"'):]
-        assert '<a class="pset" href="/asset/xyz-nvda/#stop" data-coin="xyz:NVDA">Set stop</a>' in line
+        assert '<a class="setstp" href="/asset/xyz-nvda/#stop" data-coin="xyz:NVDA">Set stop</a>' in line
         eth = html[html.index('data-coin="ETH"'):html.index('data-coin="SOL"')]
         assert "Set stop" not in eth and "$1,820.0" in eth
 
@@ -204,3 +204,28 @@ def test_a_ticket_s_answer_never_writes_the_asset_s_own_position_over_the_accoun
     _browser(s, s.desk.shown_view, "AVAX")
     out = _as_b(s, s.desk.shown_view, "AVAX", fill=True)
     assert "panes" in out and "Positions" not in out["panes"] and "Positions" not in out.get("counts", {})
+
+
+#: THE COMPONENTS THE TOP BAR'S LINES SHARE WITH THE APP (the side's pill, the market's logo and name)
+SHARED = {"logo", "pill", "side", "short", "grow", "pos", "neg", "td", "th", "dex", "ich"}
+
+
+def test_the_bar_s_classes_are_its_own_never_another_page_s():
+    """Integration CI of #1560 (`test_css_collisions`): the positions button was `.pbtn`, Profile's and Portfolio's
+    full-width button — each restyled the other; « Set stop » was `a.pset`, Portfolio › Settings' row (54 px high, its
+    border). Every class the bar, its list and the tab draw, the shared components aside, is styled by the account
+    bar's own rules only."""
+    import importlib
+    from openinterests.app import ui
+    fig = _fig(STATES, BOOK)
+    html = account_bar.bar(fig) + account_bar.listing(fig) + account_bar.tab(fig)
+    drawn = {c for v in re.findall(r'class="([^"]+)"', html) for c in v.split()} - SHARED
+    start, end = ui.CSS.index("/* THE ACCOUNT IN THE TOP BAR"), ui.CSS.index("/* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S")
+    own_end = ui.CSS.index("}}", end) + 2
+    others = ui.CSS[:start] + ui.CSS[own_end:]
+    for mod, name in (("app.profile_page", "CSS"), ("app.trade_view", "CSS"), ("app.market_page", "CSS"),
+                      ("app.columns", "CSS"), ("app.columns", "POP_CSS"), ("app.asset_page", "CSS"),
+                      ("app.markets_filters", "CSS")):
+        others += getattr(importlib.import_module(f"openinterests.{mod}"), name, "")
+    clash = sorted(c for c in drawn if re.search(rf"\.{re.escape(c)}(?![\w-])", others))
+    assert clash == [], clash
