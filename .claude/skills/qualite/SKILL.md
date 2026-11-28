@@ -16,6 +16,12 @@ protection coûte moins que le sinistre qu'elle évite.
 - Chaque garantie annoncée (« jamais », « toujours ») confrontée aux échecs, aux opérations partielles et aux
   changements d'état pendant l'action (skill `verification-contradictoire`) ; les conclusions ne disent pas plus que les
   preuves.
+- La cause avant le correctif (Vincent, 2026-11-28 : « As-tu au moins cherché à comprendre le problème ? ») : un
+  défaut, un refus d'un service extérieur ou une source vide se reproduit, se relit une seconde fois, se compare à un
+  cas qui marche (autre machine, autre chemin, le client même de l'app) et sa cause est établie par une lecture ;
+  tant qu'elle ne l'est pas, elle se dit « cause non prouvée » et aucun contournement ne se construit. Le
+  2026-11-27, un refus de Binance pris pour définitif sans relecture a fait construire deux contournements et
+  proposer un collecteur ; relu le lendemain, Binance répondait.
 - Un défaut corrigé devient un test de sa famille (chiffres divergents entre surfaces, navigation qui saute, lien sans
   destination, aperçu inutilisable), pas de son seul cas ; la règle violée est nommée.
 - `python3 scripts/local_tests.py` sur les tests concernés ; la suite entière et les parcours tournent en CI (le hook
