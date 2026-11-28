@@ -601,8 +601,9 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
  .row .logo{width:28px;height:28px}.row .name{font-size:var(--oi-fs-md)}
 }
 /* THE TOP BAR STAYS ON A PHONE TOO (framing 74, lot 1; Vincent, 2026-11-27: « la barre de navigation du haut fixe »):
-   opaque, short, never animated (NN/g, sticky headers) */
-@media (max-width:899px){.top{position:sticky;top:0;z-index:40;background:var(--oi-bg);padding-bottom:8px}}
+   opaque, short, never animated (NN/g, sticky headers) — UNDER A SHEET'S SCRIM (`.cscrim`, 39), as when the bar was
+   not sticky: a tap outside an open sheet closes it, never reaches the bar (proof 46191541804 on 195d20ea) */
+@media (max-width:899px){.top{position:sticky;top:0;z-index:38;background:var(--oi-bg);padding-bottom:8px}}
 /* THE ACCOUNT IN THE TOP BAR (framing 74, §4.1): Available, then the positions button — their number and the sum of
    their P&L —, its list under it on a desktop, a bottom sheet on a phone. On a phone, an account's bar gives the page's
    title its place (the bottom bar names the section); a visitor's keeps it */
