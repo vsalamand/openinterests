@@ -132,7 +132,7 @@ def test_a_beta_account_s_position_reads_as_the_trader_s_same_position(tmp_path,
     assert mine.pop("Fees · Funding") == "unknown" and theirs.pop("Fees · Funding")
     assert mine == theirs and len(mine) == 9 and "Liq. price" in mine, (mine, theirs)
     strip = lambda h: " ".join(unescape(re.sub(r"<[^>]+>", " ", h)).split())             # noqa: E731
-    assert strip(beta["panes"]["Position"]) == strip(trader["panes"]["Position"])
+    assert strip(beta["panes"]["Positions"]) == strip(trader["panes"]["Positions"])
     assert 'data-go="close">Close position</button><template data-oi-close>' in beta["panel"]
     controls = lambda h: re.findall(r'(data-(?:menu|wz|go)="[^"]+")', h)                  # noqa: E731
     assert controls(beta["panel"]) == controls(trader["panel"]) == [
@@ -166,7 +166,9 @@ def test_a_signed_position_s_fees_and_funding_so_far_are_read_never_unknown(tmp_
 
     def fees(given_fills):
         """The view as its browser gives its reads (lot H3: its position, its orders and the pause's)."""
-        bodies = [margin.state_query(B, "AVAX"), margin.orders_query(B, "AVAX")] + pause
+        #: AND THE ACCOUNT'S MODE AND SPOT STATE, THE TOP BAR'S AVAILABLE (framing 74, lot 1, `Trading.account_read`)
+        bodies = [margin.state_query(B, "AVAX"), margin.orders_query(B, "AVAX")] + pause + [
+            margin.mode_query(B), {"type": "spotClearinghouseState", "user": B}]
         reads = [[b, given_fills if b["type"] == "userFillsByTime" else s.hl.info(b)] for b in bodies]
         v = _as_b(s, s.desk.shown_view, "AVAX", reads=reads)
         assert "reads" not in v                         # never a read asked for this figure alone (Codex, 3273ce2b)

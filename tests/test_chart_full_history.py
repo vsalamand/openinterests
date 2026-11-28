@@ -81,7 +81,7 @@ def run(steps=None, spent=0, hold=None, page_of=None):
         try:
             page = b.new_page(viewport={"width": 1280, "height": 900})
             page.route(MAIN, serve)
-            page.route("**/api.binance.com/**", lambda r: r.abort())
+            page.route("**/data-api.binance.vision/**", lambda r: r.abort())
             page.route("**/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
                                                         body=chart.library()))
             if spent:

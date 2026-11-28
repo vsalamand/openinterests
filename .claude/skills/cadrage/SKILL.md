@@ -32,7 +32,8 @@ recherche n'est nécessaire, le dire en une ligne et pourquoi. Étude large : `a
 ## 4. Choisir
 
 - Comparer : résultat utile, temps jusqu'à la livraison, coût, complexité ajoutée, garanties conservées.
-- Vérifier vite l'hypothèse qui invaliderait le chantier, sans en faire un chantier.
+- Vérifier vite l'hypothèse qui invaliderait le chantier, sans en faire un chantier. Un chantier né d'une panne
+  part de sa cause établie (skill `qualite`, §1, « La cause avant le correctif »), jamais d'une déduction.
 - **« Approche retenue : …, parce que … »** — tranchée, pas demandée. Ne remonte à Vincent que le périmètre, le risque,
   le contrat, le budget ou un geste réservé, avec une recommandation.
 - Pas de durée estimée sans mesure ; pas de chantier qui crée un régime de livraison séparé.

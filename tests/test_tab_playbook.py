@@ -20,8 +20,11 @@ def test_three_tabs_markets_watchlist_portfolio_in_both_bars():
     assert re.findall(r'>(\w+)</a>', desk) == ["Markets", "Watchlist", "Portfolio"]
     assert re.findall(r'href="([^"]+)"><svg', tabs) == ["markets/", "watchlist/", "portfolio/"]
     assert re.findall(r"</svg>(\w+)</a>", tabs) == ["Markets", "Watchlist", "Portfolio"]
+    #: NO TAB OF THESE (the account's positions are the top bar's button since framing 74, lot 1: its sheet's title)
+    bars = tabs + desk
     for gone in ("Playbook", "Performance", "Positions", "Journal", "acctm", "Capital and risk"):
-        assert gone not in page
+        assert gone not in bars
+    assert "Playbook" not in page and "Capital and risk" not in page
 
 
 def test_search_stays_reachable_on_every_page_and_lights_markets():
@@ -29,7 +32,7 @@ def test_search_stays_reachable_on_every_page_and_lights_markets():
     too; its page lights Markets in both bars."""
     for page in (ui.shell("Markets", "Markets", ""), ui.shell("BTC", "Markets", "", tabs=False),
                  ui.shell("Portfolio", "Portfolio", "")):
-        top = re.search(r'<div class="top">(.*?)</div><div class="page', page).group(1)
+        top = re.search(r'<div class="top">(.*?)</div><template id="oipos"', page).group(1)
         assert '<a class="sfind" href="search.html" data-palette aria-label="Search"' in top
         assert "<kbd>⌘K</kbd>" in top
     page = ui.shell("Search", "Search", "", network="Testnet")

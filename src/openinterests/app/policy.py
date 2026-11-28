@@ -20,7 +20,7 @@ import re
 HANDLER = "this.style.visibility='hidden'"
 #: WHERE THE PAGES READ (the policy reported until now; L5: the browser reads Hyperliquid itself)
 CONNECT = ("'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz https://api.hyperliquid-testnet.xyz "
-           "wss://api.hyperliquid-testnet.xyz https://api.binance.com https://api.exchange.coinbase.com")
+           "wss://api.hyperliquid-testnet.xyz https://data-api.binance.vision https://api.exchange.coinbase.com")
 _SCRIPT = re.compile(r"<script[^>]*>(.*?)</script>", re.S | re.I)
 #: THE TWO SCRIPTS THAT CARRY THE RENDER'S DATA, by what precedes and follows it (`ui.seed_script`, `chart.web_script`)
 _CHART = ('oiTimeframes(document.getElementById("oichart"),document.getElementById("oitf"),', ");")

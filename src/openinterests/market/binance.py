@@ -51,7 +51,13 @@ def _get(url: str):
 #: endpoint the collector's (`spot.binance.KLINES`, not imported: the collector stays out of the order path's closure) —
 #: never a live search; a contract without a pair is undecidable
 SPOT_NAME = "Binance spot"
-SPOT_KLINES = "https://api.binance.com/api/v3/klines"
+#: BINANCE SPOT'S MARKET DATA HOST, every spot read's — the server's (`spot.binance`, `spot.live`, the restored
+#: connector) and the browser's (`chart.CVD_JS`, `ui.LIVE_JS`, allowed by `policy.CONNECT`) — (Vincent, 2026-11-27):
+#: Binance's main API host answers HTTP 451 « Service unavailable from a restricted location » to Mainnet's machine (Canada)
+#: and to a browser in a restricted country; `data-api.binance.vision` serves the same public /api/v3 market-data
+#: routes, the same klines, with `Access-Control-Allow-Origin: *` (measured 2026-11-27). Market data only
+SPOT_HOST = "https://data-api.binance.vision"
+SPOT_KLINES = f"{SPOT_HOST}/api/v3/klines"
 SPOT_STEP = dict(STEP, **{"12h": 12 * 3_600_000})
 
 

@@ -223,7 +223,7 @@ def test_the_browser_reads_only_the_books_that_reach_five_percent(browser, binan
         r.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
                   body=json.dumps(b if "api/v3/depth" in r.request.url else c))
     p = browser.new_page()
-    p.route(re.compile(r"https://(api\.binance\.com|api\.exchange\.coinbase\.com)/.*"), venue)
+    p.route(re.compile(r"https://(data-api\.binance\.vision|api\.exchange\.coinbase\.com)/.*"), venue)
     p.set_content('<body><b id="ob" class="oi-sk" data-sk="book" data-fail="Not available" '
                   f'data-books="binance-spot:BTCUSDT coinbase:BTC-USD"></b><script>{ui.LIVE_JS}</script></body>')
     p.wait_for_function("!document.getElementById('ob').classList.contains('oi-sk')")

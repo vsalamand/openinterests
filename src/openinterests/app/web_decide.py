@@ -260,6 +260,20 @@ def _sig(html: str, ident: str) -> str:
     import re
     got = re.search(rf'id="{ident}" data-sig="([^"]*)"', html)
     return _html.unescape(got.group(1)) if got else ""
+
+
+def _account_tab(view: dict, account: dict) -> None:
+    """AN ASSET'S VIEW WITH ITS ACCOUNT (framing 74, lot 1, `account_bar.payload`): the top bar's part and the Positions
+    tab drawn from it (`ui.LIVE_JS`, `oiAccountDraw`) — the asset's own position never written over it —, the tab's count
+    the account's positions, the tab the page opens on Positions while it holds one; from the Journal, History."""
+    view["account"] = account
+    if "panes" in view:
+        view["panes"].pop("Positions", None)
+        view.setdefault("counts", {})["Positions"] = account["n"]
+        if view.get("active") != "History":
+            view["active"] = "Positions" if account["n"] else "Orders" if view["counts"].get("Orders") else "Data"
+
+
 #: A PRESS ON FIGURES NOT SHOWN — or no longer — sends nothing; the new ones are shown (the service's own words)
 NEW_FIGURES = "New figures — confirm again."
 #: A SIGNED « PLACE ORDER » RE-QUOTED AT ITS PRESS, its figures no longer sendable as shown: nothing sent, the new ones
@@ -1368,6 +1382,22 @@ class Desk:
                 #: its position's gestures with it — the banner as it was
                 with suppress(Unseen):
                     out["nostop"] = self.trading.unprotected(account) if self.trading.enabled(account) else []
+                #: THE ACCOUNT'S POSITIONS UNDER THE CHART AND IN THE TOP BAR (framing 74, lot 1): from the same reads,
+                #: never the asset's alone — its Positions tab the account's, its count theirs, the tab it opens on
+                #: Positions while the account holds one (else Orders with an order open, else Data; History from the
+                #: Journal)
+                #: A VIEW ITS PAGE ASKED ONLY (`fill` False): a ticket drawn after a change reads here what its page did
+                #: not give — never the bar's figures, the read budget's ticket kept (`tests/test_entry_budget_compartments`)
+                if self.trading.enabled(account):
+                    #: UNREAD, OR A TICKET'S ANSWER (`fill`), WHAT IS SHOWN STAYS: the asset's own position never written
+                    #: over the account's (second review of lot 1)
+                    out.get("panes", {}).pop("Positions", None)
+                    out.get("counts", {}).pop("Positions", None)
+                    if not fill:
+                        with suppress(Unseen, ArithmeticError, KeyError, TypeError, ValueError):
+                            _account_tab(out, self.trading.account_read(account))
+                else:
+                    out["account"] = None                        # no top bar for an account not trading here
             except Wanted:
                 out = {}
         return self.trading.said(got, out)
@@ -2672,10 +2702,10 @@ class Desk:
                 "active": asset_page.opened_tab(chosen, hist, position, rows),
                 "tf": (idea_card.DATA_PERIOD.get(born["unit"]) if born else None)
                 or (columns.load(root).get("scope") or {}).get("tf") or "24h",
-                "panes": {"Orders": orders, "Position": position, "History": hist},
+                "panes": {"Orders": orders, "Positions": position, "History": hist},
                 #: ASKED WITH THE PAGE'S ADDRESS: its History marks the trade opened, and the page draws it
                 "kept": closed is not None or trade is not None,
-                "counts": {"Orders": sum(1 for r in rows if r["open"]), "Position": 1 if position else 0,
+                "counts": {"Orders": sum(1 for r in rows if r["open"]), "Positions": 1 if position else 0,
                            "History": len(history)}}
 
     def _order_mark(self, coin, live):

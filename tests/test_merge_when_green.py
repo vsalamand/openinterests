@@ -73,6 +73,13 @@ case "$*" in
   "pr view 7 --json baseRefName -q .baseRefName") echo main ;;
   "pr view 7 --json headRefOid -q .headRefOid") cat "$HEAD" ;;
   "pr view 7 --json mergeStateStatus -q .mergeStateStatus") echo UNKNOWN ;;
+  api*pulls/7/files*tojson*) [ -n "$FILES_UNREAD" ] && exit 1
+                             if [ -n "$FILES_JSON" ]; then printf '%s\n' "$FILES_JSON"; else
+                               printf '%s\n' "${FILES_LATE:-${FILES:-scripts/dora_week.py
+docs/PILOTAGE.md}}" | while IFS= read -r f; do
+                                 printf '{"filename": "%s", "status": "modified", "patch": ""}\n' "$f"; done; fi ;;
+  api*pulls/7/commits*) [ -n "$COMMITS_UNREAD" ] && exit 1
+                        printf '%s\n' "${COMMITS:-A change}" ;;
   api*pulls/7/files*) n=$(cat "$FILED" 2>/dev/null || echo 0); echo $((n + 1)) > "$FILED"
                       [ -n "$FILES_UNREAD" ] && exit 1
                       if [ -n "$FILES_LATE" ] && [ "$n" -ge 1 ]; then printf '%s\n' "$FILES_LATE"
@@ -121,7 +128,7 @@ def _night(red=False) -> dict:
 def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="feature", open_=None, late=None,
          unlisted=False, night_red=False, state=None, state_late=None, state_unread=False, no_run=False,
          head_moves=False, never_runs=False, files="", files_late="", script=None, files_unread=False,
-         head0="aaaa", new_head=None):
+         head0="aaaa", new_head=None, said_body=SAID_BODY, commits="", files_json="", commits_unread=False):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "gh").write_text(STUB)
@@ -131,9 +138,10 @@ def _run(tmp_path, refuse=False, unsaid=False, tests="pass", args=(), branch="fe
     head, log = tmp_path / "head", tmp_path / "log"
     head.write_text(head0 + "\n")
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HEAD=str(head), LOG=str(log),
-               REFUSE="1" if refuse else "", UNSAID="1" if unsaid else "", TESTS=tests, OI_MERGE_LOCK=str(tmp_path / "merge.lock"), RUNS="1", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"),
+               REFUSE="1" if refuse else "", UNSAID="1" if unsaid else "", COMMITS=commits, FILES_JSON=files_json,
+               COMMITS_UNREAD="1" if commits_unread else "", TESTS=tests, OI_MERGE_LOCK=str(tmp_path / "merge.lock"), RUNS="1", OI_ACTIONS_CACHE=str(tmp_path / "actions.json"),
                CREATED="2026-11-19T14:00:00Z", MERGED="2026-11-19T14:10:00Z", BRANCH=branch,
-               LISTED=str(tmp_path / "listed"), UNLISTED="1" if unlisted else "", SAID_BODY=SAID_BODY,
+               LISTED=str(tmp_path / "listed"), UNLISTED="1" if unlisted else "", SAID_BODY=said_body,
                OPEN=_open(tmp_path / "open.json", open_), OPEN_LATE=_open(tmp_path / "late.json", late),
                STATED=str(tmp_path / "stated"), STATE=state or _state(), STATE_LATE=state_late or "",
                STATE_UNREAD="1" if state_unread else "", NO_RUN="1" if no_run else "", ASKED=str(tmp_path / "asked"), OI_CI_ASKED=str(tmp_path / "reserved"),
@@ -198,6 +206,38 @@ def test_a_pr_whose_description_does_not_say_what_was_checked_is_never_merged(tm
     assert "**Risk.**" in done.stdout and "**Review.**" in done.stdout
     assert "pr merge 7 --merge" not in calls
     assert calls.index("pr diff 7 --name-only") > calls.index("pr checks 7")      # the head judged, after its CI
+
+
+def test_a_fix_is_merged_only_when_its_description_says_its_cause(tmp_path):
+    """Vincent, 2026-11-28 (« Il faut aussi automatiser ces réflexes dans le process »): a PR from a `fix/` branch, or a
+    lot merging one, says what was read to establish its cause — judged here with its lineage, read from GitHub."""
+    done, calls = _run(tmp_path, branch="fix/binance-451")
+    assert done.returncode == 1 and "**Cause.**" in done.stdout and "pr merge 7 --merge" not in calls, done.stdout
+    assert any("pulls/7/commits --paginate" in c for c in calls)
+
+
+def test_a_lot_merging_a_fix_branch_says_its_cause_and_then_merges(tmp_path):
+    lot = dict(branch="integration/lot", commits="Merge remote-tracking branch 'origin/fix/flux' into integration/lot")
+    (tmp_path / "a").mkdir()
+    done, _ = _run(tmp_path / "a", **lot)
+    assert done.returncode == 1 and "**Cause.**" in done.stdout, done.stdout
+    body = SAID_BODY + ("\n**Cause.** Read twice from the VPS with curl -v: 451 from its US address only, 200 from "
+                        "data-api.binance.vision.\n")
+    (tmp_path / "b").mkdir()
+    done, calls = _run(tmp_path / "b", said_body=body, **lot)
+    assert done.returncode == 0 and "pr merge 7 --merge" in calls, done.stdout
+
+
+def test_a_new_source_is_merged_only_when_its_description_cites_its_framing(tmp_path):
+    added = json.dumps({"filename": "scripts/machine/flows_collect.py", "status": "added", "patch": ""})
+    done, calls = _run(tmp_path, files="scripts/machine/flows_collect.py", files_json=added)
+    assert done.returncode == 1 and "**Framing.**" in done.stdout and "pr merge 7 --merge" not in calls, done.stdout
+
+
+@pytest.mark.parametrize("unread", ["commits_unread", "files_unread"])
+def test_a_lineage_or_files_that_cannot_be_read_refuse(tmp_path, unread):
+    done, calls = _run(tmp_path, **{unread: True})
+    assert done.returncode == 1 and "could not be read" in done.stdout and "pr merge 7 --merge" not in calls
 
 
 def _run_lock(tmp_path, *, holder_pid=None, runs="1", created="2026-11-19T14:00:00Z", merged="2026-11-19T14:20:00Z"):

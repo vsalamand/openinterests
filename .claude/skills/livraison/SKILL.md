@@ -23,6 +23,10 @@ L'agent intègre jusqu'au résultat livré. Son accord, Vincent ne le donne que 
 | capital réel | ordres, protections, clé, signature, isolation des comptes | idem, plus la revue adverse (agent `relecteur-adverse`, Fable) | GO de Vincent nommant le commit (skill `deployer-mainnet`) |
 
 - Les contrôles que le changement appelle : skill `qualite`.
+- Le brief d'un agent qui construit ou corrige cite son cadrage (`CADRAGE.md`, `openinterests-reviews/<NN>-…`) ou dit
+  « Cause : <ce qui a été lu> », de même tout message qui réoriente un agent déjà lancé — le hook `Agent` et
+  `SendMessage` (`scripts/brief_guard.py`) refuse sinon ; une PR de correctif porte
+  « **Cause.** », une nouvelle source, un collecteur ou un service « **Framing.** » citant son cadrage (`pr_says.py`).
 
 ## 2. Regrouper, et ménager la CI et ce Mac
 

@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "4d46bf4805d056423e77545ec74ddd7b7debb7cb8589715ae54b0494e5694c96",
-  "asset-empty": "4d46bf4805d056423e77545ec74ddd7b7debb7cb8589715ae54b0494e5694c96",
-  "asset-history": "ff28b32bd646c4b3d094a1b50ae2ae7e057396c9635652979d6d0a31c60b9080",
-  "asset-order-on-the-book": "0b291650fbb130f7541d043ac389583dad48f9b428b9d68e81c9426948a5a02b",
-  "asset-position": "3f495df6b661ef3a2601fb782705ac191bb967fdae375fdfc8a555990ce5e37b",
-  "asset-prepared": "4d46bf4805d056423e77545ec74ddd7b7debb7cb8589715ae54b0494e5694c96"
+  "asset-confirm": "a21669e8a8a6fefb240009b75c28edbbf60f7f7cb13d4a1227c8efc81ae972aa",
+  "asset-empty": "a21669e8a8a6fefb240009b75c28edbbf60f7f7cb13d4a1227c8efc81ae972aa",
+  "asset-history": "5c3d433c0eb94b66674338dc236a3e3976a25e70c136a4ab3004f5cdf5c2e1d2",
+  "asset-order-on-the-book": "743f9967b426dfe0aa36161cd035bcf4c8c38c34d36e9b6b28cd83ef7bc9bb76",
+  "asset-position": "1ac7b5602d4109425b75b5979b92257668f3a9103889ced7af8814a50657b410",
+  "asset-prepared": "a21669e8a8a6fefb240009b75c28edbbf60f7f7cb13d4a1227c8efc81ae972aa"
  },
  "validated": {
   "by": "Vincent",
@@ -710,5 +710,21 @@
   "from": "#1533 9074fd03: the Liquidation line on the asset page's chart while a position is held (amber dashed line, its price on the axis); validation page https://claude.ai/artifact/4FejGUiYAPN5ckdYCTyzD7",
   "head": "9074fd03",
   "status": "validated by Vincent, 2026-11-25"
+ },
+ "terminal-lot-1-2": {
+  "at": "2026-11-27",
+  "by": "Vincent",
+  "words": "« ok »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1558, écrans construits des lots 1 et 2 (page https://claude.ai/artifact/DLkBXLDWKdKbDoqvBHBcNt, 2026-11-27)",
+  "head": "c1608a0e",
+  "status": "validated by Vincent, 2026-11-27"
  }
 }

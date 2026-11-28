@@ -319,34 +319,47 @@ def test_the_title_s_word_follows_the_block_in_place_pending_long_and_none(stack
     assert p.evaluate("window.__same") == 1                                                  # in place, never reloaded
 
 
-def test_a_position_without_a_stop_is_said_on_every_page_its_set_stop_leading_to_it(stack, browser):
-    """UX-B1 10c: « AVAX position has no stop » under the top bar of every page while it lasts, « Set stop » leading to
-    the position's page, its stop's window open; on that page the banner without its button (« Set stop › » is on
-    screen, 10); the stop set, the banner gone. (The ticket of another market keeps « New orders paused »:
-    `test_orders_desk`.)"""
-    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10", "target": "12"})
+@pytest.mark.parametrize("width", (1280, 400))
+def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leading_to_it(stack, browser, width):
+    """Framing 74, lot 1 (Vincent's decision of 2026-11-27: the banner « AVAX position has no stop » removed): on every
+    page the top bar's positions button — their number and P&L, nothing else —, a click listing them, the line of a
+    position without a stop saying « Set stop »; on an asset's page, another market's, its Positions tab the account's,
+    open, the same line. « Set stop » opens the position's page on its stop's window; the stop set, the line says it.
+    On a phone, the page's title gives its place to Available and the button (decision of 2026-11-27)."""
+    p = _trading(stack, browser, width, {"kind": "market", "stop": "10", "target": "12"})
     stack.hl.position, stack.hl.entry = D("2"), D("10.5")
-    #: THE POSITION OPENED ELSEWHERE, AFTER THE READS ITS PAGES GAVE: the banner answers from them up to GIVEN_MS (the
-    #: read budget, #1445: computed twice a minute) — their minute passed here, as for a page opened a minute later.
-    #: Never left to the order of the requests (CI on the lot L2 branch: the view after « Enable trading » kept its
-    #: reads before the position existed, the banner empty for 60 s)
+    #: THE POSITION OPENED ELSEWHERE, AFTER THE READS ITS PAGES GAVE: the bar answers from them up to GIVEN_MS (the
+    #: read budget, #1445) — their minute passed here, as for a page opened a minute later
     with stack.desk.trading._lock:
         stack.desk.trading._given.clear()
-    for page in ("/", "/asset/btc/"):                           # a common page, another market's page
+    #: CRITERION 4: Markets, Watchlist, Portfolio and another market's page
+    for page in ("/", "/watchlist/", "/portfolio/", "/asset/btc/"):
         p.goto(stack.origin + page)
-        p.wait_for_selector(".oiban", timeout=15000)
-        assert p.inner_text(".oiban span") == "AVAX position has no stop"
-        assert p.get_attribute(".oiban a", "href") == "/asset/avax/#stop" and p.inner_text(".oiban a") == "Set stop"
+        p.wait_for_selector(".top .posb", timeout=15000)
+        assert " ".join(p.inner_text(".top .posb").split()).startswith("1 position " if width >= 900 else "1 ")
+        assert not p.is_visible(".top .ttl")
+        assert p.inner_text(".top .avl i") == "Available" and "oiban" not in p.content()
+        assert "stop" not in p.inner_text(".top .oiacc").lower()               # count and P&L only (2026-11-27)
+        p.click(".top .posb")
+        p.wait_for_selector('.cpop[data-of="oipos"] .apc[data-coin="AVAX"]')
+        link = '.cpop[data-of="oipos"] .apc[data-coin="AVAX"] a.setstp'
+        assert p.get_attribute(link, "href") == "/asset/avax/#stop" and p.inner_text(link) == "Set stop"
         if __import__("os").environ.get("OI_SHOTS"):
-            p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/10c-banner{page.replace('/', '-')}1280.png")
-    p.click(".oiban a")
+            p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/74-positions{page.replace('/', '-')}{width}.png")
+        p.keyboard.press("Escape")
+        if page == "/asset/btc/":
+            assert p.get_attribute('.btabs [data-tab="Positions"]', "class") == "on"
+            assert p.query_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] a.setstp')
+    p.click('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] a.setstp')
     p.wait_for_selector(".pm .pin", timeout=15000)              # its stop's window, open on the position's page
-    assert p.evaluate("location.hash") == "" and "Stop" in p.inner_text(".pm h3")
-    assert p.query_selector(".oiban") and not p.query_selector(".oiban a")
+    assert p.evaluate("location.pathname") == "/asset/avax/" and p.evaluate("location.hash") == ""
+    assert "Stop" in p.inner_text(".pm h3")
     p.fill(".pm .pin", "9,5")
     p.click(".pm .pmt .pgo")
     _toasted(p, "Stop set")
-    p.wait_for_selector(".oiban", state="detached", timeout=10000)
+    p.wait_for_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] a.setstp', state="detached",
+                        timeout=10000)
+    assert "$9.5" in p.inner_text('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"]')
 
 
 #: THE TICKET'S BUTTONS THE GESTURE'S TOAST COVERS, as drawn: none (Vincent: « a message never shifts an element » —
@@ -442,8 +455,8 @@ def test_a_stop_triggered_in_part_is_said_once_its_account_read_by_the_page_a_la
     _toasted(p, "Stop triggered")
     assert "1.2 of 2 AVAX sold" in p.inner_text(".oitoast.no")
     p.wait_for_function("document.querySelector('#oiprep [data-row=stop]').innerText.indexOf('Set stop') >= 0")
-    p.wait_for_selector(".oiban", timeout=10000)
-    assert p.inner_text(".oiban span") == "AVAX position has no stop" and not p.query_selector(".oiban a")
+    #: ITS LINE IN THE ACCOUNT'S POSITIONS SAYS « SET STOP » (framing 74, lot 1: the banner gone)
+    p.wait_for_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] a.setstp', state="attached", timeout=10000)
     if __import__("os").environ.get("OI_SHOTS"):
         p.screenshot(path=f"{__import__('os').environ['OI_SHOTS']}/20-stop-triggered-{width}.png", full_page=width < 900)
     old.release(0)                                             # the stop still active in its reads: never drawn

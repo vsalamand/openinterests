@@ -581,6 +581,8 @@ function oiDrawChart(el, p, o) {
   c.oiBarTimes = {}; p.bars.forEach(function (k) { c.oiBarTimes[k.time] = 1; });
   //: THE EMA A CHOSEN LIMIT SITS ON, kept across a timeframe switch (`oiEmaCurve`)
   if (web && window.oiEmaOn) window.oiEmaOn(c);
+  //: THE INDICATORS THE PAGE OFFERS (framing 74, lot 2: an asset's page), each on the candles drawn
+  if (web && p.indicators && window.oiIndOn) window.oiIndOn(c);
   (window.oiCharts = window.oiCharts || []).push(c);
   //: THE TIMEFRAME, named on the chart (Vincent, 2026-10-04).
   if (!small && L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
@@ -689,7 +691,7 @@ function oiCvdDone(el, shown) { el.classList.remove("oi-sk", "blk"); el.removeAt
 function oiCvd(el, symbol, label, tfs, count, main, endMs, cb) {
   if (!el || !symbol || !OI_CVD_TF[tfs]) { if (el) oiCvdDone(el, false); return; }
   var L = LightweightCharts, ask = el.oiCvdAsk = {};
-  fetch("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + OI_CVD_TF[tfs]
+  fetch("https://data-api.binance.vision/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + OI_CVD_TF[tfs]
         + "&limit=" + Math.max(2, Math.min(1000, (count || 160) + 1)) + (endMs ? "&endTime=" + endMs : ""))
     .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
     .then(function (rows) {
@@ -812,6 +814,67 @@ function oiEmaCurve(points) {
   (window.oiCharts || []).forEach(function (c) { try { oiEmaOn(c); } catch (e) {} });   //: a chart removed by a switch
 }
 window.oiHeldName = oiHeldName; window.oiEmaCurve = oiEmaCurve; window.oiEmaOn = oiEmaOn;
+//: THE INDICATORS (framing 74, lot 2; Vincent, 2026-11-27: « des indicateurs sur le graphique, par exemple l'EMA »): EMA
+//: 20, 50 and 200, the periods the ideas' and the market's code cite, chosen under « Indicators » and kept in this
+//: browser as the unit is (`oi.ind`; EMA 20 and 50 until a choice). THE PRODUCT'S OWN EMA (`simulation.strategy_ema.ema`,
+//: the proposed « EMA n » limits' — TradingView's `ta.ema`): 2 ÷ (n + 1), seeded by the simple mean of the first n
+//: closes, its first point at the n-th candle; on the candles the chart holds, none when it holds fewer than n
+var OI_EMAS = [[20, "#F0A93B"], [50, "#58A6FF"], [200, "#C8C8C4"]];
+function oiEma(closes, n) {
+  if (closes.length < n) return null;
+  var a = 2 / (n + 1), v = 0, i;
+  for (i = 0; i < n; i++) v += closes[i];
+  v = v / n;
+  var out = [v];
+  for (i = n; i < closes.length; i++) { v = a * closes[i] + (1 - a) * v; out.push(v); }
+  return out;
+}
+function oiIndShown() {
+  try { var k = JSON.parse(localStorage.getItem("oi.ind")); if (Array.isArray(k)) return k.filter(function (n) {
+    return OI_EMAS.some(function (e) { return e[0] === n; }); }); } catch (e) {}
+  return [20, 50];
+}
+function oiIndData(c) {
+  var d = c.oiSeries.data(), cl = d.map(function (k) { return k.close; }), last = {};
+  OI_EMAS.forEach(function (e) { var ser = (c.oiIndN || {})[e[0]]; if (!ser) return; var v = oiEma(cl, e[0]);
+    ser.setData(v ? v.map(function (x, i) { return {time: d[i + e[0] - 1].time, value: x}; }) : []);
+    if (v) last[e[0]] = v[v.length - 1]; });
+  c.oiIndLast = last;
+  var l = document.getElementById("oiindl");
+  if (l) l.replaceChildren.apply(l, oiIndShown().filter(function (n) {
+    return last[n] !== undefined; }).map(function (n) { var s = document.createElement("span"), e = OI_EMAS.filter(function (x) {
+      return x[0] === n; })[0]; s.style.color = e[1]; s.textContent = "EMA " + n + " " + oiPrice(last[n]); return s; }));
+}
+function oiIndOn(c) {
+  Object.keys(c.oiIndN || {}).forEach(function (k) { try { c.removeSeries(c.oiIndN[k]); } catch (e) {} });
+  c.oiIndN = {};
+  var on = oiIndShown();
+  OI_EMAS.forEach(function (e) { if (on.indexOf(e[0]) < 0) return;
+    c.oiIndN[e[0]] = c.addSeries(LightweightCharts.LineSeries, {color: e[1], lineWidth: 1, priceLineVisible: false,
+      lastValueVisible: false, crosshairMarkerVisible: false}); });
+  oiIndData(c);
+}
+//: AN INDICATOR CHECKED OR UNCHECKED: kept, every chart of the page drawn again with it
+function oiIndSet(n, on) {
+  var k = oiIndShown().filter(function (x) { return x !== n; });
+  if (on) k.push(n);
+  try { localStorage.setItem("oi.ind", JSON.stringify(k)); } catch (e) {}
+  (window.oiCharts || []).forEach(function (c) { if (c.oiIndN) { try { oiIndOn(c); } catch (e) {} } });
+  oiIndMenu();
+}
+//: ITS MENU SAYS WHAT IS CHECKED (the sheet `oiind`, its copy open and its template)
+function oiIndMenu() {
+  var on = oiIndShown();
+  [].forEach.call(document.querySelectorAll("[data-ema]"), function (b) {
+    b.setAttribute("aria-pressed", on.indexOf(+b.dataset.ema) >= 0 ? "true" : "false"); });
+  var t = document.getElementById("oiind");
+  if (t) [].forEach.call(t.content.querySelectorAll("[data-ema]"), function (b) {
+    b.setAttribute("aria-pressed", on.indexOf(+b.dataset.ema) >= 0 ? "true" : "false"); });
+}
+document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest(".cpop [data-ema]");
+  if (b) oiIndSet(+b.dataset.ema, b.getAttribute("aria-pressed") !== "true"); });
+window.oiEma = oiEma; window.oiIndOn = oiIndOn; window.oiIndData = oiIndData; window.oiIndShown = oiIndShown;
+window.oiIndMenu = oiIndMenu;
 window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines; window.oiOnBook = oiOnBook;
 function oiPlanEntry(price) {
   window.oiPlanEntryAt = price;
@@ -872,6 +935,7 @@ function oiTimeframes(el, bar, p) {
                      q.to ? ((q.end || q.to) + (q.tf_s || 14400)) * 1000 : null, p.cvd.coinbase); }
   //: THE SIGNAL'S TIMEFRAME FIRST (Vincent, 2026-10-13: a Daily divergence opens on 1D)
   var first = p.open_tf || "4h";
+  if (p.indicators) oiIndMenu();
   if ((base.length || p.net !== "test") && first === "4h") draw(p);
   //: THE LAST CANDLE FOLLOWS THE PAGE'S PRICE (2026-10-06): the header and the chart read
   //: the same live mid of the same network, never two prices for one market.
@@ -885,6 +949,7 @@ function oiTimeframes(el, bar, p) {
     if (k && sec < 604800 && t0 > k.time) chart.oiSeries.update({time: t0, open: x, high: x, low: x, close: x});
     else if (k) chart.oiSeries.update({time: k.time, open: k.open, high: Math.max(k.high, x), low: Math.min(k.low, x), close: x});
     if (k && chart.oiLegend) chart.oiLegend();
+    if (k && chart.oiIndN) oiIndData(chart);
   });
   //: THE CANDLES SINCE THE LAST ONE DRAWN, READ AGAIN ON THE SAME CHART (independent review of df7f6d4b): the page
   //: asks it each minute — the unit, the zoom and the plan's lines kept
@@ -929,7 +994,8 @@ function oiTimeframes(el, bar, p) {
             c.oiSeries.update({time: q.time, open: q.open, high: q.high, low: q.low, close: q.close});
             if (c.oiVol && q.v !== undefined) c.oiVol.update(vol(q)); });
         }
-        if (c.oiLegend) c.oiLegend(); })
+        if (c.oiLegend) c.oiLegend();
+        if (c.oiIndN) oiIndData(c); })
       .catch(function () {});
   };
   var buttons = bar.querySelectorAll("button"), done4h = false;

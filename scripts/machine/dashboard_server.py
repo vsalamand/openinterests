@@ -70,7 +70,7 @@ FRAMING = (("Content-Security-Policy", "frame-ancestors 'self'; object-src 'none
            ("X-Frame-Options", "SAMEORIGIN"),
            ("Content-Security-Policy-Report-Only",
             "script-src 'self'; connect-src 'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz "
-            "https://api.hyperliquid-testnet.xyz wss://api.hyperliquid-testnet.xyz https://api.binance.com "
+            "https://api.hyperliquid-testnet.xyz wss://api.hyperliquid-testnet.xyz https://data-api.binance.vision "
             "https://api.exchange.coinbase.com; img-src 'self' data: https://app.hyperliquid.xyz"))
 
 

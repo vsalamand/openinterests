@@ -47,3 +47,17 @@ def test_no_skill_nor_rule_sends_a_review_to_codex_except_as_an_optional_second_
         for para in p.read_text().split("\n\n"):
             if "codex" in para.lower():
                 assert "facultatif" in para, (p.relative_to(ROOT), para[:160])
+
+
+def test_the_cause_comes_before_any_fix_in_the_process_and_the_reviewers():
+    """Vincent, 2026-11-28: « As-tu au moins cherché à comprendre le problème ? […] Il faut en tirer une leçon et ne pas
+    le reproduire. À compléter dans le process » — a Binance refusal taken as final without a second read led to two
+    workarounds and a proposed collector; read again the next day, Binance answered. The rule lives in the quality and
+    framing skills and in each correctness reviewer's instruction."""
+    qualite = (ROOT / ".claude" / "skills" / "qualite" / "SKILL.md").read_text()
+    cadrage = (ROOT / ".claude" / "skills" / "cadrage" / "SKILL.md").read_text()
+    assert "La cause avant le correctif" in qualite and "« cause non prouvée »" in qualite
+    assert "La cause avant le correctif" in cadrage
+    for name in ("relecteur", "relecteur-routine"):
+        _, body = _agent(name)
+        assert "dont la cause n'est pas établie par une\nlecture" in body, name

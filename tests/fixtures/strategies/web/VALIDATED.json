@@ -1,12 +1,12 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "61715b165cb37e11200d4975db726d4ea2137865daa7f5a503ae62c734fdbdda",
-  "rec-trade-page-conditions-roles": "04061ae305c99352de6a2310a1110d103cc32f43daecdba02181a6c2d392c495",
-  "rec-trade-page-conditions": "671f9d502507db98f1dac5e2d66de7bd1a706ac10bf03f21dbfed257498dea6e",
-  "rec-trade-page-thesis-exit": "96760183783a86b8f1d9723a773e23e22242a1cf7bfa5acc126dfc17b3193740",
-  "rec-trade-page-time-exit": "4f98a769675e2fdc247ae2b76f72067b85dd1d7ec427205c5f90945b043bd15f",
-  "rec-trade-page": "97267ff47c6eb549d42ca74ec33afb124c6c41c6c511bbc53d81e8625d22f01d"
+  "rec-markets": "47fb94ef441d0e1796133b54d05c4efc44d17be21a06844635a6ffc3fd024885",
+  "rec-trade-page-conditions-roles": "87a88f59dfe1d0c27367d971e1650eb28eee48c4b75119f8389c3f5f4464b98f",
+  "rec-trade-page-conditions": "1855d13c938215694485f975a3cf444ff2279c9338f0ec3e621f51ea24c8f2cd",
+  "rec-trade-page-thesis-exit": "b9bc8376b5bcb7536bd253288ede33ade2698a138c456db4343a54cd62581cde",
+  "rec-trade-page-time-exit": "7ad666926647e9926330cc99a3b0412837fdff1e096fb5e91c521cf3eefe6deb",
+  "rec-trade-page": "bad4cef3bc385cfb3f1e6bdae17f4a6a763312e802ee14277ae4bc093edd0656"
  },
  "validated": {
   "by": "Vincent",
@@ -638,5 +638,21 @@
   "from": "#1534 tab icon on the three strategy trade pages (time exit, thesis exit, conditions with roles), only the icon link changes; asked in Vincent's session ~17:15Z",
   "head": "85e348dc",
   "status": "validated by Vincent, 2026-11-25"
+ },
+ "terminal-lot-1-2": {
+  "at": "2026-11-27",
+  "by": "Vincent",
+  "words": "« ok »",
+  "pages": [
+   "rec-markets",
+   "rec-trade-page",
+   "rec-trade-page-conditions",
+   "rec-trade-page-conditions-roles",
+   "rec-trade-page-thesis-exit",
+   "rec-trade-page-time-exit"
+  ],
+  "from": "PR #1558, écrans construits des lots 1 et 2 (page https://claude.ai/artifact/DLkBXLDWKdKbDoqvBHBcNt, 2026-11-27)",
+  "head": "c1608a0e",
+  "status": "validated by Vincent, 2026-11-27"
  }
 }

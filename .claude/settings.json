@@ -85,6 +85,16 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/local_tests_guard.py\" hook"
           }
         ]
+      },
+      {
+        "matcher": "Agent|Task|SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/brief_guard.py\" hook"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [

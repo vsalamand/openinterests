@@ -34,6 +34,7 @@
      "title": "Target"
     }
    ],
+   "indicators": true,
    "keys": [],
    "legend": true,
    "levels": [],
@@ -50,7 +51,7 @@
   "counts": {
    "History": 0,
    "Orders": 0,
-   "Position": 0
+   "Positions": 0
   },
   "ideas": {
    "html": "",
@@ -61,7 +62,7 @@
   "panes": {
    "History": "",
    "Orders": "",
-   "Position": ""
+   "Positions": ""
   },
   "pill": "",
   "signal": "",

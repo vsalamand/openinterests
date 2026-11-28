@@ -287,10 +287,6 @@ body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-
 .acct b{display:block;font-size:var(--oi-fs-xxl);font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
 .acct span{font-size:var(--oi-fs-md);color:var(--oi-sub)}
 .amb,.acct b.amb{font-style:normal;color:var(--oi-amber)}
-.oiban{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 8px 6px 16px;margin:12px 24px 0;border:1px solid rgba(240,169,59,.35);border-radius:12px;background:var(--oi-panel);color:var(--oi-text);font-size:var(--oi-fs-md)}
-.oiban>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--oi-amber)}.oiban>span{flex:1;min-width:0}
-.oiban>a{flex:none;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-text);font-weight:500;text-decoration:none}
-@media (max-width:899px){.oiban{margin:12px 12px 0}}
 .acct.stack{display:block}.acct.stack b{white-space:nowrap}.acct.stack>span{display:block;margin-top:6px}
 .acct.risk{flex-wrap:wrap}.acct.risk .sides{flex-basis:100%;display:flex;gap:18px;margin-top:10px;padding-top:10px;border-top:1px solid var(--oi-line);font-size:var(--oi-fs-md);color:var(--oi-sub)}
 .acct.risk .sides b{display:inline;font-size:var(--oi-fs-md);font-weight:600;margin:0 0 0 6px;color:var(--oi-text)}
@@ -604,6 +600,48 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
  .lh .col{font-size:var(--oi-fs-xs)}
  .row .logo{width:28px;height:28px}.row .name{font-size:var(--oi-fs-md)}
 }
+/* THE TOP BAR STAYS ON A PHONE TOO (framing 74, lot 1; Vincent, 2026-11-27: « la barre de navigation du haut fixe »):
+   opaque, short, never animated (NN/g, sticky headers) */
+@media (max-width:899px){.top{position:sticky;top:0;z-index:40;background:var(--oi-bg);padding-bottom:8px}}
+/* THE ACCOUNT IN THE TOP BAR (framing 74, §4.1): Available, then the positions button — their number and the sum of
+   their P&L —, its list under it on a desktop, a bottom sheet on a phone. On a phone, an account's bar gives the page's
+   title its place (the bottom bar names the section); a visitor's keeps it */
+.oiacc{display:flex;align-items:center;gap:12px;min-width:0}.oiacc[hidden]{display:none}
+.avl{display:flex;align-items:baseline;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.avl i{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}.avl b{font-size:var(--oi-fs-md);font-weight:600}
+.posb{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 8px 0 12px;border-radius:999px;border:1px solid var(--oi-line2);
+ background:var(--oi-raise);color:var(--oi-text);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer;white-space:nowrap;
+ font-variant-numeric:tabular-nums}
+.posb b{font-weight:600;font-size:var(--oi-fs-md)}.posb i{font-style:normal;color:var(--oi-sub)}
+.posb span{font-weight:600;font-size:var(--oi-fs-md)}.posb .pos{color:var(--oi-up)}.posb .neg{color:var(--oi-down)}
+.posb .ich{width:16px;height:16px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:899px){html.oi-acc .top .ttl{display:none}html.oi-acc .top .grow{display:none}
+ .oiacc{flex:1;justify-content:space-between;gap:8px;margin-right:2px}
+ .avl{flex-direction:column;align-items:flex-start;gap:0;line-height:1.2}.avl i{font-size:var(--oi-fs-xs)}
+ .posb i{display:none}}
+.cpop[data-of=oipos]{width:440px;max-height:calc(100vh - 80px);overflow:auto}.cpop.sheet[data-of=oipos]{width:auto}
+.apc{padding:12px 2px;border-bottom:1px solid var(--oi-line);font-variant-numeric:tabular-nums}.apc:last-child{border-bottom:0}
+.apc1{display:flex;align-items:center;gap:8px}.apc1 .grow{flex:1}.apc1>b{font-weight:600}
+.apc1 small,.apr small{display:block;font-size:var(--oi-fs-sm)}.apc1 small{display:inline;margin-left:8px}
+.apc2,.apc3{display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+.apc3{align-items:center}.apc3 b{color:var(--oi-text);font-weight:500;margin-left:4px}
+.pnm{display:inline-flex;align-items:center;gap:8px;color:var(--oi-text)}.pnm b{font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.pnm .logo{width:22px;height:22px}
+.apc1 em,.apr em{font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+a.setstp{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:8px;border:1px solid rgba(240,169,59,.55);
+ color:var(--oi-amber);font-weight:500;font-size:var(--oi-fs-sm);white-space:nowrap}
+/* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S (§4.6): a line per position on a desktop, a card on a phone */
+.apos{font-variant-numeric:tabular-nums}
+.apos .aph,.apos .apr{display:grid;grid-template-columns:minmax(170px,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)
+ minmax(0,.9fr) minmax(0,.9fr) minmax(0,.9fr);gap:0 12px;align-items:center}
+.apos .aph{padding:6px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm);border-bottom:1px solid var(--oi-line)}
+.apos .apr{padding:6px 0;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-sm);color:var(--oi-text)}
+.apos .apr .td{min-width:0;white-space:nowrap}.apos .apr .an{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.apos .apr small{color:var(--oi-sub)}.apos .apr small.pos{color:var(--oi-up)}.apos .apr small.neg{color:var(--oi-down)}
+.apos .apr b{font-weight:600}
+@media (max-width:899px){.apos{padding:0 16px}.apos .aph{display:none}
+ .apos .apr{grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0}.apos .apr .an{grid-column:1/-1}
+ .apos .apr .td:not(.an)::before{content:attr(data-l);display:block;font-size:var(--oi-fs-xs);color:var(--oi-sub)}}
 """
 
 ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
@@ -732,7 +770,7 @@ window.oiSk={done:function(e){e.classList.remove("oi-sk");e.removeAttribute("ari
 //: OB depth ±5%, (bids − asks) ÷ (bids + asks) within 5% of each venue's own mid, the venues summed
 (function(){
 //: BINANCE'S DEEPEST BOOK (`spot.live.DEPTH`: weight 250, one a page opened, against 6,000 a minute an IP)
-var H4=14400000,BOOK={"binance-spot":"https://api.binance.com/api/v3/depth?symbol=%s&limit=5000",
+var H4=14400000,BOOK={"binance-spot":"https://data-api.binance.vision/api/v3/depth?symbol=%s&limit=5000",
   "coinbase":"https://api.exchange.coinbase.com/products/%s/book?level=2"};
 function sg(x){return x<0?"\u2212":x>0?"+":"";}
 function r0(x){return (x<0?-1:1)*Math.round(Math.abs(x));}
@@ -781,7 +819,7 @@ function money(x){var a=Math.abs(x),u=[1e9,1e6,1e3];for(var i=0;i<3;i++)if(a>=u[
   return (x<0?-1:1)*Math.round(a);}
 window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ,money:money,share:shr};
 document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
-  getj("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
+  getj("https://data-api.binance.vision/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
     var c=cvd(rows,Date.now());if(!c)throw 0;var sh=c.vol>0?c.usd/c.vol*100:null,s=sh===null?null:r0(sh);
     //: DATA'S DETAIL (`data-dq`) SAYS THE SHARE SIGNED IN THE GREY ASIDE BEFORE ITS SIGNED DOLLARS, as its server rows
     var dq=e.hasAttribute("data-dq"),as=e.previousElementSibling;
@@ -1009,7 +1047,7 @@ var FB=null;
 function shut(){if(P){P.remove();P=null;if(FB&&document.contains(FB))FB.focus();FB=null;}if(S){S.remove();S=null;}if(T){T.remove();T=null;}}
 function focusIn(){if(!P)return;var f=P.querySelector("input,select,textarea,button,a[href]");if(f)f.focus({preventScroll:true});}
 function sheet(b){var t=document.getElementById(b.dataset.sheet);if(!t)return;shut();FB=b;P=document.createElement("div");
-  P.className="cpop";P.setAttribute("role","dialog");P.setAttribute("aria-modal","true");P.setAttribute("aria-label",t.dataset.title||"");
+  P.className="cpop";P.dataset.of=b.dataset.sheet;P.setAttribute("role","dialog");P.setAttribute("aria-modal","true");P.setAttribute("aria-label",t.dataset.title||"");
   P.innerHTML=(t.dataset.title?'<div class="ph3">'+t.dataset.title+"</div>":"")+t.innerHTML;
   if(window.innerWidth<900&&!b.hasAttribute("data-anchor")){S=document.createElement("div");S.className="cscrim";document.body.appendChild(S);
     P.classList.add("sheet");document.body.appendChild(P);focusIn();return;}
@@ -1071,13 +1109,8 @@ try{if(sessionStorage.getItem("oiSaved")){sessionStorage.removeItem("oiSaved");
 //: the change, the curve and Stats show the period set — 24H on a phone, 7D on a desktop until one is chosen
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".pper [data-c]");
   if(c)document.documentElement.dataset.period=c.dataset.c;});})();
-//: A POSITION THAT NO STOP PROTECTS, SAID ON EVERY PAGE WHILE IT LASTS (UX-B1 10c; L3 + L4 scene, Vincent: « New orders
-//: paused » « peu utile et peu voyant »): under the top bar, « AVAX position has no stop » and « Set stop », which opens
-//: the position's page on its stop's window — none on that page, where « Set stop › » is on screen (UX-B1 10). Read for
-//: an account trading here (`orders.relay`, its positions read now) — by a page of a session's part, an asset's page
-//: of a signed account, after each signed gesture; unread, what is shown stays. The ticket keeps its paused button
-//: A SIGNED ACCOUNT READ BY ITS OWN BROWSER (trading plan, lot L5; mandate §4.3): a view of it — an asset's, this banner
-//: — is asked as before; when the desk names the reads of the account it lacks (`reads`), the page makes them at
+//: A SIGNED ACCOUNT READ BY ITS OWN BROWSER (trading plan, lot L5; mandate §4.3): a view of it — an asset's, its top
+//: bar's — is asked as before; when the desk names the reads of the account it lacks (`reads`), the page makes them at
 //: Hyperliquid (`info`) and asks again with them — the server never reads the account for a display. The reads the
 //: last answer used are made first the next time; any other answer handed back as it came
 //: HYPERLIQUID'S MINUTE IS THE BROWSER'S ADDRESS'S, NOT THE SERVER'S (Testnet session of 2026-11-23: its 429 answered
@@ -1115,19 +1148,36 @@ window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0,fresh=
       if(++n>3)throw "reads";INFO=j.info;return hl(j.reads,fresh).then(function(x){got=got.concat(x);return ask();});});});}
   return (USED[path]&&INFO&&!fresh?hl(USED[path]).then(function(x){got=x;}):Promise.resolve()).then(ask);};})();
 (function(){var NS=0;
+//: THE ACCOUNT ON EVERY PAGE (framing 74, lot 1; Vincent, 2026-11-27): its Available and its positions button in the top
+//: bar, the button's list, an asset's Positions tab — read for an account trading here (`orders.relay.account_read`), by
+//: a page of a session's part, an asset's page of a signed account (its view, `oiAccountDraw`), after each signed
+//: gesture, each minute; unread, what is shown stays. THE BANNER « <COIN> POSITION HAS NO STOP » LEFT (decision of
+//: 2026-11-27): a position without a stop says « Set stop » on its line, which opens its page on its stop's window
 window.oiNoStop=function(){if(window.oiNoStopByView)return;var n=++NS;window.oiOwnRead("/api/orders/nostop",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
-  .then(function(j){if(n===NS&&j&&j.coins)draw(j.coins);}).catch(function(){});};
-//: THE SAME POSITIONS AS A SIGNED ASSET'S VIEW READ THEM (`Desk.shown_view`), drawn at once — an older answer outnumbered
-window.oiNoStopDraw=function(coins){++NS;draw(coins);};
-function draw(coins){var b=document.querySelector(".oiban"),c=coins[0];
-    if(!c){if(b)b.remove();return;}
-    var top=document.querySelector(".wrap > .top");if(!top)return;
-    if(!b){b=document.createElement("div");b.className="oiban";b.setAttribute("role","status");top.after(b);}
-    var name=String(c).split(":").pop(),s=String(c).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,""),
-      here=[].some.call(document.querySelectorAll("#oiprep[data-coin]"),function(x){return x.dataset.coin===c;}),
-      i=document.createElement("i"),t=document.createElement("span");t.textContent=name+" position has no stop";
-    var kids=[i,t];if(!here){var a=document.createElement("a");a.href="/asset/"+s+"/#stop";a.textContent="Set stop";kids.push(a);}
-    b.replaceChildren.apply(b,kids);}})();
+  .then(function(j){if(n===NS&&j&&j.account!==undefined)window.oiAccountDraw(j.account);}).catch(function(){});};
+//: AN ASSET'S VIEW READ THE SAME ACCOUNT (`Desk.shown_view`): an older answer of the route outnumbered
+window.oiNoStopDraw=function(){++NS;};
+window.oiAccountDraw=function(a){var s=document.querySelector(".top [data-oi-acc]");
+  //: AN ACCOUNT NOT TRADING HERE (none enabled, its agent expired): no bar, the page's title back on a phone
+  if(a===null){if(s){s.hidden=true;s.innerHTML="";}document.documentElement.classList.remove("oi-acc");
+    var q=document.querySelector('.cpop[data-of="oipos"]');if(q&&window.oiUI)window.oiUI.close();return;}
+  if(!a||typeof a.bar!=="string")return;
+  if(s){s.innerHTML=a.bar;s.hidden=false;}
+  document.documentElement.classList.add("oi-acc");
+  var t=document.getElementById("oipos");if(t)t.innerHTML=a.list;
+  //: THE LIST OPEN, DRAWN AGAIN IN PLACE; NO POSITION LEFT, CLOSED
+  var o=document.querySelector('.cpop[data-of="oipos"]');
+  if(o){if(!a.n&&window.oiUI)window.oiUI.close();else{var h=o.querySelector(".ph3");o.innerHTML=(h?h.outerHTML:"")+a.list;}}
+  var pn=document.querySelector('.bpanel[data-panel="Positions"]');if(pn)pn.innerHTML=a.tab;
+  var b=document.querySelector('.btabs [data-tab="Positions"]');if(b){var c=b.querySelector(".tc");
+    if(a.n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}};
+//: A PAGE OF AN ACCOUNT THAT IS NOT A COMMON ONE (Portfolio, its pages): its account read at once, then each minute —
+//: never while a menu or a sheet is open
+if(!document.documentElement.hasAttribute("data-oi-part")&&!document.getElementById("oiprep")){
+  var go=function(){if(document.querySelector(".top .achip")&&document.visibilityState==="visible"
+    &&!document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal"))window.oiNoStop();};
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",go,{once:true});else setTimeout(go,0);
+  setInterval(go,60000);}})();
 //: THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 2): Markets, Search, Ideas and Library are the same bytes for
 //: everybody (`<html data-oi-part="wait">`), drawn blurred at the product's setting; the account's part comes by its own
 //: request (`/api/account/part`) and is put in its place — the chip, Markets' setting and words, Ideas' follows, taken
@@ -1527,10 +1577,18 @@ def seed_now(page: str, now_ms: int) -> str:
 #: pages and their scripts, pinned references, untouched
 LOGO_JS = r"""
 function oiLogoName(c){return c.charAt(0)==="k"&&c.indexOf("km:")!==0?c.slice(1):c;}
-function oiLogoFix(i){if(!i||i.tagName!=="IMG"||!i.classList.contains("logo")||i.dataset.oiRenamed)return;
-  var m=/\/coins\/([^\/?#]+)\.svg$/.exec(i.src||""),c=m&&decodeURIComponent(m[1]);if(!c||oiLogoName(c)===c)return;
-  i.dataset.oiRenamed="1";i.addEventListener("load",function(){i.style.visibility="";},{once:true});
-  i.src=i.src.slice(0,m.index)+"/coins/"+encodeURIComponent(oiLogoName(c)).replace(/%3A/g,":")+".svg";}
+//: AND A BUILDER'S MARKET WHOSE ICON HYPERLIQUID DOES NOT SERVE, THE SAME TICKER'S ON ANOTHER DEX (Vincent, 2026-11-27
+//: « ok go »: `io:NVDA` drawn from `xyz:NVDA.svg`): after its own, Hyperliquid's name for it, the builder `xyz`'s, its
+//: own dex's — each asked once, in turn, as the one before is refused
+function oiLogoNames(c){var out=[],n=oiLogoName(c),i=c.indexOf(":");if(n!==c)out.push(n);
+  if(i>0){var t=c.slice(i+1);if(c.slice(0,i)!=="xyz")out.push("xyz:"+t);out.push(oiLogoName(t));}
+  return out.filter(function(x,k){return x!==c&&out.indexOf(x)===k;});}
+function oiLogoFix(i){if(!i||i.tagName!=="IMG"||!i.classList.contains("logo"))return;
+  var m=/\/coins\/([^\/?#]+)\.svg$/.exec(i.src||"");if(!m)return;
+  var first=i.dataset.oiFirst||decodeURIComponent(m[1]),k=+(i.dataset.oiTry||0),names=oiLogoNames(first);
+  if(k>=names.length)return;i.dataset.oiFirst=first;i.dataset.oiTry=String(k+1);
+  if(!i.dataset.oiLoad){i.dataset.oiLoad="1";i.addEventListener("load",function(){i.style.visibility="";});}
+  i.src=i.src.slice(0,m.index)+"/coins/"+encodeURIComponent(names[k]).replace(/%3A/g,":")+".svg";}
 document.addEventListener("error",function(e){oiLogoFix(e.target);},true);
 //: AND THOSE THAT FAILED BEFORE THIS SCRIPT RAN
 [].forEach.call(document.querySelectorAll("img.logo"),function(i){if(i.complete&&!i.naturalWidth)oiLogoFix(i);});
@@ -1691,6 +1749,13 @@ def search_field() -> str:
 CHIP_SLOT = (f'<span class="oi-sk achk" data-oi-chip aria-busy="true">0x6a6a\u20266a6a{ICON_DOWN}</span>')
 
 
+#: THE ACCOUNT'S PLACE IN THE TOP BAR (framing 74, lot 1; Vincent, 2026-11-27): Available and the positions button, put
+#: there by the account's read (`LIVE_JS`, `oiAccountDraw`) — empty and hidden for a visitor and until it answers;
+#: their list, the button's sheet (`account_bar`)
+ACCOUNT_SLOT = '<span class="oiacc" data-oi-acc hidden></span>'
+POSITIONS_SHEET = '<template id="oipos" data-title="Positions"></template>'
+
+
 CONNECT_FILE = "connect.html"
 
 
@@ -1746,8 +1811,8 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             f'<base href="/"><title>{h(title)} · Open Interests</title>{ICON_LINK}<link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
-            f'<div class="top">{named}<nav class="desk">{desk}</nav><span class="grow"></span>'
-            f'{search_field()}{CHIP_SLOT if common else account_chip(network)}</div>'
+            f'<div class="top">{named}<nav class="desk">{desk}</nav><span class="grow"></span>{ACCOUNT_SLOT}'
+            f'{search_field()}{CHIP_SLOT if common else account_chip(network)}</div>{POSITIONS_SHEET}'
             f'<div class="page{" wide" if wide else ""}">{body}</div></div>' + (f'<nav class="tabs">{bar}</nav>' if tabs else "")
             + f'<script src="{SCRIPT_FILE}"></script></body></html>')
 

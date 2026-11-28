@@ -45,4 +45,4 @@ def test_the_trades_run_first_and_a_failure_is_named_while_the_others_run(tmp_pa
 
 
 def test_the_weight_limit_is_read_from_one_symbol_never_the_full_exchange_info():
-    assert binance.INFO == "https://api.binance.com/api/v3/exchangeInfo?symbol=BTCUSDT"
+    assert binance.INFO == "https://data-api.binance.vision/api/v3/exchangeInfo?symbol=BTCUSDT"

@@ -338,11 +338,27 @@ for round in $(seq 1 "$ROUNDS"); do
   if [ "$(head_of)" != "$head" ]; then rm -f "$body" "$files" "$held_files"; continue; fi   # the head moved: judged again
   ( reserved_or_refused "$held_files" final ) || { rm -f "$body" "$files" "$held_files"; exit 1; }
   rm -f "$held_files"
-  if ! says=$(python3 "$(dirname "$0")/pr_says.py" "$body" "$files"); then
-    rm -f "$body" "$files"; echo "PR #$PR: its description does not say what was checked — not merged"; echo "$says"
+  #: A FIX SAYS ITS CAUSE, A NEW SOURCE ITS FRAMING (Vincent, 2026-11-28: « Il faut aussi automatiser ces réflexes dans
+  #: le process »): the PR's lineage — its head branch, its commits' first lines, every page (a lot merges its `fix/…`
+  #: branches; GitHub's headlines are cut, the PR view's list is not paginated) — and its files with their status and
+  #: patch; neither read: refused
+  lineage=$(mktemp "${TMPDIR:-/tmp}/oi-pr-lineage.XXXXXX"); filesjson=$(mktemp "${TMPDIR:-/tmp}/oi-pr-files.XXXXXX")
+  if ! { echo "$branch"; gh api "repos/{owner}/{repo}/pulls/$PR/commits" --paginate \
+                          -q '.[].commit.message | split("\n")[0]'; } > "$lineage" 2>/dev/null \
+     || [ "$(wc -l < "$lineage")" -lt 2 ] \
+     || ! gh api "repos/{owner}/{repo}/pulls/$PR/files" --paginate \
+            -q '.[] | {filename, status, previous_filename, patch: (.patch // "")} | tojson' > "$filesjson" 2>/dev/null \
+     || [ ! -s "$filesjson" ]; then
+    rm -f "$body" "$files" "$lineage" "$filesjson"
+    echo "PR #$PR: its commits or its files could not be read — not merged"; exit 1
+  fi
+  if [ "$(head_of)" != "$head" ]; then rm -f "$body" "$files" "$lineage" "$filesjson"; continue; fi   # judged again
+  if ! says=$(python3 "$(dirname "$0")/pr_says.py" "$body" "$files" --lineage "$lineage" --files-json "$filesjson"); then
+    rm -f "$body" "$files" "$lineage" "$filesjson"
+    echo "PR #$PR: its description does not say what was checked — not merged"; echo "$says"
     exit 1
   fi
-  rm -f "$body" "$files"
+  rm -f "$body" "$files" "$lineage" "$filesjson"
   alone_or_refused                                    # another may have turned ready while this one waited
   fresh_or_refused                                    # main's proof may have turned red while this one waited
   held_or_refused                                     # `stop` or a draft may have come while this one waited

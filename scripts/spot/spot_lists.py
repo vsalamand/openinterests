@@ -43,9 +43,9 @@ def marks() -> dict:
 
 def prices(venue: str) -> dict:
     if venue == "binance-spot":
-        trading = {s["symbol"] for s in _get("https://api.binance.com/api/v3/exchangeInfo")["symbols"]
+        trading = {s["symbol"] for s in _get("https://data-api.binance.vision/api/v3/exchangeInfo")["symbols"]
                    if s["status"] == "TRADING"}
-        return {p["symbol"]: p["price"] for p in _get("https://api.binance.com/api/v3/ticker/price")
+        return {p["symbol"]: p["price"] for p in _get("https://data-api.binance.vision/api/v3/ticker/price")
                 if p["symbol"] in trading}
     products = _get("https://api.coinbase.com/api/v3/brokerage/market/products?product_type=SPOT")["products"]
     return {p["product_id"]: p["price"] for p in products

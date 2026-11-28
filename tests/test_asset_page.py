@@ -99,7 +99,7 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     s = scene(tmp_path)
 
     def panel():
-        return s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0]
+        return s.desk.asset_page("avax").split('data-panel="Data"')[1].split('<div class="adock"')[0]
 
     def row(html, label, period=None):
         """The text of a measure, at its period when it follows one."""
@@ -574,7 +574,7 @@ def test_a_position_its_block_and_a_stop_moved_in_place(tmp_path, sdk_types, bro
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
     #: NO MARK BESIDE A PRICE THAT HOLDS (Vincent, 2026-11-08: « je ne veux pas la petite checkbox »)
     assert panel.startswith("Long P&L") and "Entry $10.200 Stop $10.000 Target $12.000 RR 9.0 Risk $50.00" in panel
-    assert "Reduce › Close position" in panel and '<button type="button" data-tab="Position" class="on">' in page
+    assert "Reduce › Close position" in panel and '<button type="button" data-tab="Positions" class="on">' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
@@ -653,7 +653,7 @@ def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk
     assert "Risk $25.00 Size 125 of 250 AVAX · $1,275" in block, block
     assert "Order 125 at $10.200 · +$25.00 risk" in block, block
     assert 'data-wz="cancel-rest"' in page
-    assert '<button type="button" data-tab="Position" class="on">' in page
+    assert '<button type="button" data-tab="Positions" class="on">' in page
 
 
 @pytest.mark.journey
@@ -1346,11 +1346,12 @@ def test_a_market_has_no_entry_line(tmp_path, sdk_types):
 
 def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
     """Vincent, 2026-11-05: « je n'ai jamais validé ou demandé d'enlever les onglets Position et Orders ». The tabs stay
-    as validated at UX-M2 — Data · Position · Orders · History, a count beside a tab that holds something, the trade's
+    as validated at UX-M2 — Positions · Orders · History · Data since framing 74 (lot 1), a count beside a tab that holds something, the trade's
     tab open — beside the trade block."""
     s = scene(tmp_path)
     page = s.desk.asset_page("avax")
-    assert all(f'data-tab="{t}"' in page for t in ("Data", "Position", "Orders", "History"))
+    #: POSITIONS FIRST, DATA LAST (framing 74, lot 1)
+    assert re.findall(r'<button type="button" data-tab="(\w+)"', page) == ["Positions", "Orders", "History", "Data"]
     _confirmed(s)
     page = s.desk.asset_page("avax")
     orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
@@ -1364,11 +1365,11 @@ def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
     page = s.desk.asset_page("avax")
     orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
     assert "Limit buy $10.200 $10.000 $12.000 250 AVAX 125 filled" in orders, orders
-    assert '<button type="button" data-tab="Position" class="on">' in page
+    assert '<button type="button" data-tab="Positions" class="on">' in page
     s.fill_at("10.2")
     page = s.desk.asset_page("avax")
-    assert '<button type="button" data-tab="Position" class="on">' in page
-    assert text(page.split('data-panel="Position"')[1].split('data-panel="Orders"')[0]).strip()
+    assert '<button type="button" data-tab="Positions" class="on">' in page
+    assert text(page.split('data-panel="Positions"')[1].split('data-panel="Orders"')[0]).strip()
 
 
 @pytest.mark.journey

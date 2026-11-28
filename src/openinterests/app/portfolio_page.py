@@ -68,6 +68,8 @@ from contextvars import ContextVar                                              
 from decimal import Decimal                                                                  # noqa: E402
 
 D = Decimal
+#: ITS MONEY, READ AS THE TOP BAR READS IT (`balances`, framing 74): one place
+from .balances import balances, free_to_trade, usd as _usd                       # noqa: E402,F401
 #: A READ OLDER THAN THIS IS NOT NOW'S (§1.2): every figure loads, blurred — never a former value that looks current
 STALE_MS = 3 * 60_000
 #: THE PERIODS (§1.2): their chip, Hyperliquid's period, the word after the change
@@ -154,11 +156,6 @@ def head(pf, state, *, now_ms: int) -> str:
     return f'<div class="phead">{out}</div>'
 
 
-def _usd(x, *, sign: bool = False) -> str:
-    """$1,234.56, its sign when asked (« +$13.22 », « −$6.16 »)."""
-    q = D(str(x)).quantize(D("0.01"))
-    s = f"${abs(q):,.2f}"
-    return ("+" if q > 0 else "−" if q < 0 else "") + s if sign else ("−" if q < 0 else "") + s
 
 
 #: THE TRADER'S STATE, READ (`reads`): the minute's account's — a session's account gives its own (`account_page`)
@@ -422,40 +419,6 @@ def side_cards(numbers=(), rows=None, when=None, latest=None) -> str:
 # -- Balances (framing 61, « Où est l'argent ») ----------------------------------------------------------------------
 
 
-def balances(book, spot) -> "list | None":
-    """WHERE THE MONEY IS, PER PLATFORM: each perp DEX the book read (`trades.book`, its `clearinghouseState`: its value
-    and its free margin as the account's mode states it), then the spot USDC (`spotClearinghouseState`) — `[(label, value, free)]`, a
-    value not read None, never 0; None without a book (no account, no read)."""
-    if not book:
-        return None
-    from openinterests.execution import margin
-    out = []
-    #: A UNIFIED ACCOUNT HAS ONE USDC BALANCE (beta Mainnet mandate §8; Hyperliquid's account abstraction modes: its
-    #: perps dexes' states « are not meaningful »): no perps line, its free margin said on its USDC — the book's, one
-    #: figure for every DEX (`margin.free_margin`)
-    unified = book.get("mode") == margin.UNIFIED
-    #: A MODE UNREAD OR NOT SERVED (Codex adversarial review of e3ef38d0): its perps lines « — », never its perps state
-    #: read as a standard account's
-    known = book.get("mode") in margin.SERVED_MODES
-    for d in sorted(book.get("dexes") or {}, key=lambda d: (d != "", d != "xyz", d)):
-        x = book["dexes"][d]
-        read = known and x.get("positions") and x.get("value") is not None
-        if not unified:
-            out.append((margin.platform(f"{d}:" if d else ""), x["value"] if read else None,
-                        x.get("usable") if read else None))
-    usdc = None if spot is None else next((D(str(b["total"])) for b in spot.get("balances") or () if b.get("coin") == "USDC"),
-                                          D(0))
-    main = (book.get("dexes") or {}).get("") or {}
-    out.append(("Spot USDC", usdc, main.get("usable") if unified and usdc is not None and main.get("positions") else None))
-    #: THE OTHER SPOT TOKENS (independent review of lot 3: Portfolio's value counts them): their prices are not read
-    #: here — « — », never a figure that would look like their value; no line when the account holds none
-    held = [str(b["coin"]) for b in (spot or {}).get("balances") or ()
-            if b.get("coin") != "USDC" and D(str(b.get("total") or 0)) > 0]
-    if spot is not None and held:
-        #: WHAT IT HOLDS, NAMED (second review of lot 3): « Other spot · HYPE, PURR », four names at most
-        names = ", ".join(held[:4]) + (f" +{len(held) - 4}" if len(held) > 4 else "")
-        out.append((f"Other spot · {names}", None, None))
-    return out
 
 
 #: TWO READS THIS FAR APART ARE NOT ONE INSTANT: the card says when it was read
@@ -476,15 +439,6 @@ def when_words(at_ms: int, now_ms: "int | None" = None) -> str:
     return ui.at(at_ms, "hm" if now_ms is None or day(at_ms) == day(now_ms) else "dhm")
 
 
-def free_to_trade(rows) -> "D | None":
-    """The free margin of the perp DEXes, the sum — None while one is not read: never a part shown as the whole. A
-    unified account's, its one USDC balance's (`balances`: no perps line, its free on « Spot USDC »)."""
-    perps = [r for r in rows or () if r[0].endswith(" perps")]
-    if not perps:
-        return next((r[2] for r in rows or () if r[0] == "Spot USDC" and r[2] is not None), None)
-    if any(r[2] is None for r in perps):
-        return None
-    return sum((r[2] for r in perps), D(0))
 
 
 def balances_list(rows, at_ms=None, now_ms=None) -> str:

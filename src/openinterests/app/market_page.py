@@ -478,12 +478,24 @@ def dock_decision(f) -> str:
     return (f'<div class="grow"></div><div class="dock">{web.decision_panel(f)}</div>')
 
 
+INDICATORS_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9"></path></svg>')
+
+
 def chart_html(p) -> str:
     #: THE SPOT CVD PANE under the chart, only with a Binance spot pair (2026-10-14): hidden until the browser reads it
     #: A BLOCK OF ITS HEIGHT UNTIL THEY ARRIVE, never an empty pane (2026-10-14); hidden when they cannot be read
     cvd = '<div class="cvdbox oi-sk blk" id="oicvd" aria-busy="true"></div>' if (p or {}).get("cvd") else ""
     #: THE TIMEFRAMES ABOVE THE CHART, for its price and CVD panes, on the blocks' surface (Vincent, 2026-10-16)
-    return ('<div class="chartcard">' + chart.switch_bar("oitf") + '<div class="chartbox" id="oichart"></div>' + cvd
+    #: AN ASSET'S PAGE OFFERS ITS INDICATORS (framing 74, lot 2): « Indicators » beside the units, its menu EMA 20 · 50 ·
+    #: 200, the ones drawn named with their value (`chart.SWITCH_JS`, `oiIndOn`)
+    bar = chart.switch_bar("oitf")
+    if (p or {}).get("indicators"):
+        bar = (f'<div class="tfrow">{bar}<button type="button" class="indb" data-sheet="oiind" data-anchor '
+               f'aria-haspopup="dialog">{INDICATORS_ICON}Indicators</button><span class="indl" id="oiindl"></span></div>'
+               + ui.sheet("oiind", "", "".join(f'<button type="button" class="srow mrow" data-ema="{n}" '
+                                             f'aria-pressed="false"><span>EMA {n}</span><b>✓</b></button>'
+                                             for n in (20, 50, 200))))
+    return ('<div class="chartcard">' + bar + '<div class="chartbox" id="oichart"></div>' + cvd
             + chart.web_script("oichart", "oitf", p, library_src="lwc.js") + "</div>")
 
 

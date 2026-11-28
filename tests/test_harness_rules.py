@@ -238,3 +238,31 @@ def test_the_phase_skills_carry_the_procedures_that_left_livraison():
     l_ = (ROOT / ".claude" / "skills" / "livraison" / "SKILL.md").read_text(encoding="utf-8")
     assert "<!-- checklist -->" in q and "deux passes au plus" in q.lower() and "justesse" in q
     assert "merge_when_green.sh" in l_ and "daily_digest.py" in l_ and "DORA" in l_
+
+
+# --------------------------------------------------------------------------- the cause before the fix, the framing first
+
+def test_a_builder_s_brief_is_judged_before_every_agent_launch():
+    """Vincent, 2026-11-28 (« Il faut aussi automatiser ces réflexes dans le process. Contrôle, hook ») — twice a builder
+    agent was launched to build or fix with neither a framing nor an established cause: the `Agent` hook refuses it."""
+    for tool in ("Agent", "SendMessage"):          # a launch, and a message redirecting an agent already running
+        hooks = [h for e in SETTINGS["hooks"]["PreToolUse"] if tool in e.get("matcher", "").split("|")
+                 for h in e["hooks"]]
+        assert any(h["command"] == 'python3 "$CLAUDE_PROJECT_DIR/scripts/brief_guard.py" hook' for h in hooks), tool
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import brief_guard
+    import pr_says
+    assert brief_guard.refused({"prompt": "Fix the collector.", "subagent_type": "general-purpose"})
+    assert "scripts/brief_guard.py" in pr_says.GATE
+
+
+def test_a_fix_says_its_cause_and_a_new_source_its_framing_at_merge():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pr_says
+    assert "Cause" in pr_says.needed(["scripts/x.py"], lineage=["fix/x"])
+    added = [{"filename": "src/openinterests/market/new_source.py", "status": "added", "patch": ""}]
+    assert "Framing" in pr_says.needed(["src/openinterests/market/new_source.py"], files=added)
+    merge = (ROOT / "scripts" / "merge_when_green.sh").read_text(encoding="utf-8")
+    assert '--lineage "$lineage" --files-json "$filesjson"' in merge

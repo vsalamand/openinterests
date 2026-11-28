@@ -7,6 +7,8 @@ preparation. What goes: the waits between reads — the facts of a step read at 
 made in the same request reused (the pause beside the facts, a step begun), never across a send."""
 from __future__ import annotations
 
+import json
+
 import re
 import threading
 from decimal import Decimal as D
@@ -198,16 +200,21 @@ def test_the_positions_without_a_stop_are_named(s):
             assert status == 200 and got["info"] == "https://api.hyperliquid-testnet.xyz/info" and s.reads_ == []
             reads += [[b, s.info_(b)] for b in got["reads"]]
             status, got, _h = call(s, RL.NOSTOP_PATH, {"reads": reads})
-        assert s.reads_ == [] and got["used"] == [b for b, _ in reads]
+        key = lambda b: json.dumps(b, sort_keys=True)                                    # noqa: E731
+        assert s.reads_ == [] and sorted(map(key, got["used"])) == sorted(key(b) for b, _ in reads)
+        #: AND THE ACCOUNT FOR ITS TOP BAR (framing 74, lot 1), from the same reads and its mode and spot state
+        assert "Available" in got["account"]["bar"]
         return status, {"coins": got["coins"]}
     s.reads_.clear()
     assert banner() == (200, {"coins": []})
     #: AGAIN WITHIN GIVEN_MS: FROM WHAT ITS PAGE GAVE (the browser's reads of 2026-11-20), nothing read by it again
-    assert call(s, RL.NOSTOP_PATH, method="GET")[:2] == (200, {"coins": [], "used": []}) and s.reads_ == []
+    again = call(s, RL.NOSTOP_PATH, method="GET")[:2]
+    assert again[0] == 200 and (again[1]["coins"], again[1]["used"]) == ([], []) and s.reads_ == []
     s.hl_.position, s.hl_.entry = D("2"), D("10.5")
     s.clock_.t += RL.GIVEN_MS / 1000 + 1
     assert banner() == (200, {"coins": ["AVAX"]})
-    assert call(s, RL.NOSTOP_PATH, method="GET", who="B")[:2] == (200, {"coins": []})   # no trading: nothing read
+    #: no trading: nothing read, and no top bar (framing 74, lot 1)
+    assert call(s, RL.NOSTOP_PATH, method="GET", who="B")[:2] == (200, {"coins": [], "account": None})
     assert call(s, RL.NOSTOP_PATH, method="GET", who="nobody")[0] == 401
     from tests.test_orders_relay import B
     assert call(s, RL.NOSTOP_PATH, {"reads": [[{"type": "clearinghouseState", "user": B}, {}]]})[0] == 400
