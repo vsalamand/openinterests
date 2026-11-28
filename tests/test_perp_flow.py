@@ -262,3 +262,54 @@ def test_mainnet_runs_the_collector_bounded_and_starts_it():
     assert "markets-ws.service" in script.split("STARTED=(", 1)[1].split(")", 1)[0]
     #: A RELEASE SERVED BEFORE IT, WITHOUT THE UNIT, STILL READS AS SERVED (`carried`): `replace` can leave it
     assert re.search(r"case \"\$1\" in [^)]*markets-ws\.\*", script)
+
+
+# -- the relecteur's review of f0accce0 --------------------------------------------------------------------------
+
+def test_the_snapshot_after_a_reconnection_never_marks_an_hour_already_verified(tmp_path):
+    """Relecteur, finding 3: a reconnection in the same process, the snapshot of the last trades sent on subscribing
+    reached back into hours the previous session had written — each marked `late`, a hole for good. A trade older than
+    its subscription's answer is never judged: it can neither fill nor mark an hour."""
+    b = play(tmp_path, [(H0 - 2 * M, "open"), (H0 - M, answered("BTC")),
+                        (H0 + 10 * M, trades(trade("BTC", H0 + 10 * M, "B", "100", "1", 1))),
+                        (H0 + H + M, trades(trade("BTC", H0 + H + M, "B", "100", "1", 2)))])
+    assert [(x["k"], x["t"]) for x in flow_lines(tmp_path)] == [("flow", H0)]
+    b.dropped(H0 + H + 2 * M)
+    b.opened("s2", H0 + H + 3 * M)
+    pf.write(tmp_path, b.message(answered("BTC"), H0 + H + 3 * M))
+    #: ITS SNAPSHOT: trades of H0, written by the previous session, and of the hour open at the drop
+    pf.write(tmp_path, b.message(trades(trade("BTC", H0 + 10 * M, "B", "100", "1", 1),
+                                        trade("BTC", H0 + H + M, "B", "100", "1", 2)), H0 + H + 3 * M))
+    pf.write(tmp_path, b.message(trades(trade("BTC", H0 + 2 * H + M, "B", "100", "1", 3)), H0 + 2 * H + M))
+    assert [(x["k"], x["t"]) for x in flow_lines(tmp_path)] == [("flow", H0)]
+
+
+def test_the_pass_s_reader_holds_eight_days_of_four_hundred_markets_in_little_memory(tmp_path):
+    """Relecteur, finding 1: the reader held 9 days of every market's candle and flow lines as Decimals — 80 MB
+    measured for 400 markets, under the facts pass's MemoryMax of 300 MB. The hours the pass asks (8 days) only, kept
+    as text, parsed when an hour is verified."""
+    import tracemalloc
+    end = H0 + 9 * 24 * H
+    coins = [f"C{i:03d}" for i in range(400)]
+    candles, flows = [], []
+    for h in range(9 * 24):
+        t = end - (h + 1) * H
+        for c in coins:
+            candles.append({"k": "c", "coin": c, "t": t, "T": t + H - 1, "o": "1.2345", "h": "1.2399", "l": "1.2301",
+                            "c": "1.2377", "v": "123456.78", "n": 1234, "at": t + H - 1, "s": "123-456", "g": 1,
+                            "by": "next"})
+            flows.append({"k": "flow", "coin": c, "t": t, "buy": "76543.123456", "sell": "65432.987654", "n": 1234,
+                          "v": "123456.78", "s": "123-456", "by": "next"})
+    ct.Store(tmp_path).hours(candles)
+    pf.write(tmp_path, flows)
+    del candles, flows
+    tracemalloc.start()
+    try:
+        f = pf.Flow(tmp_path)
+        rows = f.rows("C000", "1h", end - 8 * 24 * H, end)
+        _cur, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert len(rows) == 8 * 24 and rows[end - H] == (D("76543.123456") - D("65432.987654"),
+                                                    D("76543.123456") + D("65432.987654"), D("123456.78"))
+    assert peak < 40e6, peak

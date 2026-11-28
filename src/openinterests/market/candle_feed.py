@@ -19,7 +19,10 @@ same machine would add none. The collector holds one connection (the follow serv
 `ceiling()` subscriptions — counted against the follow's and those kept for the tickets' books, with a margin never
 planned —, that is `markets()` markets, sends at most `SENDS_PER_MIN` subscriptions a minute plus its pings, and
 reconnects after `BACKOFF_S` (at most 12 new connections a minute). The pages' WebSockets are opened by each
-trader's browser, on the trader's address: not counted here.
+trader's browser, on the trader's address: not counted here. ONE ENVIRONMENT PER ADDRESS (the relecteur's review of
+f0accce0): Testnet and Mainnet each run this collector, on their own machines since 2026-11-25; two collectors behind
+one address (Mainnet installed beside Testnet, as `deploy/mainnet-env.sh` still can) would hold 1 428 subscriptions of
+the 1 000 — this ceiling does not see the other's.
 """
 from __future__ import annotations
 

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -135,6 +136,11 @@ class Buckets:
             self.last[coin] = (t, {tid})
         hour = t // STEP * STEP
         held = self.open.setdefault(coin, {})
+        #: A TRADE OLDER THAN ITS SUBSCRIPTION'S ANSWER (the snapshot sent on subscribing, after a reconnection or a
+        #: subscription again; the relecteur's review of f0accce0): never judged — neither filling an hour nor marking one
+        #: the previous session wrote; an hour it belongs to is a part, never written
+        if hour < self.since[coin] and ((coin, hour) in self.done or (held and hour < max(held))):
+            return []
         if (coin, hour) in self.done or (held and hour < max(held)):
             if self.done.get((coin, hour)) == "late":
                 return []
@@ -194,17 +200,28 @@ def _dec(x) -> "Decimal | None":
     return d if d.is_finite() else None
 
 
+def _count(x) -> "int | None":
+    try:
+        return int(x) if x not in ("", "None") else None
+    except (TypeError, ValueError):
+        return None
+
+
 class Flow:
     """What the collector wrote — its hours of flow and its 1h candles —, read once a pass, incrementally: `rows` the
-    verified hours of a market."""
+    verified hours of a market. HELD AS TEXT, `KEEP_HOURS` ONLY (the relecteur's review of f0accce0: 9 days of every
+    market's lines as Decimals, 80 MB measured for 400 markets, under the pass's MemoryMax of 300 MB): a line is parsed
+    into numbers only when its hour is verified."""
 
-    #: THE DAYS KEPT IN MEMORY: the 7d window and its hour of margin, a day more
-    DAYS = 9
+    #: THE HOURS KEPT: the eight days the pass asks (`markets_facts.PERPS_DAYS`), and the hour being read
+    KEEP_HOURS = 8 * 24 + 1
 
     def __init__(self, root):
         self.folder = Path(root) / FOLDER
         self.offsets = {}
+        #: coin → {hour: "kind|n|v"} and coin → {hour: "n|v|buy|sell"}: the latest line of each hour
         self.candles, self.flows, self.late, self.coins = {}, {}, set(), set()
+        self.horizon = None
 
     def _read(self, name: str):
         try:
@@ -222,48 +239,54 @@ class Flow:
                 continue
 
     def load(self, start_ms: int, end_ms: int) -> None:
-        first = _day(end_ms - self.DAYS * DAY_MS)
-        for day in sorted({_day(t) for t in range(start_ms // DAY_MS * DAY_MS, end_ms + 1, DAY_MS)}):
-            if day < first:
-                continue
+        horizon = (end_ms // STEP - self.KEEP_HOURS) * STEP
+        if horizon != self.horizon:
+            #: THE HOURS PAST THE HORIZON LET GO, once an hour
+            self.horizon = horizon
+            for held in (*self.candles.values(), *self.flows.values()):
+                for t in [t for t in held if t < horizon]:
+                    del held[t]
+            self.late = {k for k in self.late if k[1] >= horizon}
+            first = _day(horizon)
+            for name in [n for n in self.offsets if n[-16:-6] < first]:
+                del self.offsets[name]
+        for day in sorted({_day(t) for t in range(max(start_ms, horizon) // DAY_MS * DAY_MS, end_ms + 1, DAY_MS)}):
             for x in self._read(f"1h-{day}.jsonl"):
                 try:
-                    key, kind = (x["coin"], int(x["t"])), x["k"]
+                    coin, t, kind = sys.intern(x["coin"]), int(x["t"]), x["k"]
                 except (KeyError, TypeError, ValueError):
                     continue
-                #: THE LATEST LINE WINS: a correction after the close (`late`) is the candle then
-                self.candles[key] = ("none", 0, Decimal(0)) if kind == "none" else (kind, x.get("n"), _dec(x.get("v")))
+                if t >= horizon:
+                    #: THE LATEST LINE WINS: a correction after the close (`late`) is the candle then
+                    self.candles.setdefault(coin, {})[t] = "none|0|0" if kind == "none" else \
+                        f"{kind}|{x.get('n')}|{x.get('v')}"
             for x in self._read(FILE.format(day)):
                 try:
-                    key, kind = (x["coin"], int(x["t"])), x["k"]
+                    coin, t, kind = sys.intern(x["coin"]), int(x["t"]), x["k"]
                 except (KeyError, TypeError, ValueError):
                     continue
-                self.coins.add(key[0])
+                self.coins.add(coin)
+                if t < horizon:
+                    continue
                 if kind == "late":
-                    self.late.add(key)
+                    self.late.add((coin, t))
                 elif kind == "flow":
-                    self.flows[key] = (x.get("n"), _dec(x.get("v")), _dec(x.get("buy")), _dec(x.get("sell")))
-        #: A FILE'S DAY, ITS NAME'S LAST TEN CHARACTERS BEFORE « .jsonl »
-        for name in [n for n in self.offsets if n[-16:-6] < first]:
-            del self.offsets[name]
-        for d in (self.candles, self.flows):
-            for key in [k for k in d if _day(k[1]) < first]:
-                del d[key]
-        self.late = {k for k in self.late if _day(k[1]) >= first}
+                    self.flows.setdefault(coin, {})[t] = f"{x.get('n')}|{x.get('v')}|{x.get('buy')}|{x.get('sell')}"
 
     def verified(self, coin: str, t: int) -> "tuple | None":
         """`(delta $, volume $, volume in base units)` of the hour, or None: a hole."""
-        f, k = self.flows.get((coin, t)), self.candles.get((coin, t))
+        f, k = self.flows.get(coin, {}).get(t), self.candles.get(coin, {}).get(t)
         if f is None or k is None or (coin, t) in self.late:
             return None
-        n, v, buy, sell = f
-        if not isinstance(n, int) or isinstance(n, bool) or None in (v, buy, sell):
+        n, v, buy, sell = f.split("|")
+        n, v, buy, sell = _count(n), _dec(v), _dec(buy), _dec(sell)
+        if n is None or None in (v, buy, sell):
             return None
-        kind, kn, kv = k
+        kind, kn, kv = k.split("|")
         if kind == "none":
             ok = n == 0
         else:
-            ok = kind in ("c", "late") and isinstance(kn, int) and kn == n and kv is not None and kv == v
+            ok = kind in ("c", "late") and _count(kn) == n and _dec(kv) == v
         return (buy - sell, buy + sell, v) if ok else None
 
     def rows(self, coin: str, interval: str, start_ms: int, end_ms: int) -> dict:
@@ -275,7 +298,7 @@ class Flow:
         if coin not in self.coins:
             raise cd.Unavailable("Hyperliquid's trades not collected for this market")
         out = {}
-        for t in range(start_ms // STEP * STEP, end_ms - STEP + 1, STEP):
+        for t in range(max(start_ms, self.horizon) // STEP * STEP, end_ms - STEP + 1, STEP):
             got = self.verified(coin, t)
             if got is not None:
                 out[t] = got
