@@ -58,6 +58,15 @@ Any field missing, another value, another commit or name, a window not holding n
 3. To stop new entries at once: remove the GO file (or let its window end). Exits keep working, a restart included.
 4. To stop the service itself (no exit by our pages either, the app of Hyperliquid remaining): remove `trading.env`.
 
+**Replacing the release served under a GO in force — the agent's gesture** (Vincent, 2026-11-28: « Avance en autonomie
+jusqu'à la livraison du chantier. Nous avions revu les process pour que je ne sois pas sollicité à chaque go »):
+`deploy/mainnet-swap.sh <sha>`, for a commit of `main` whose full proof is green and recorded on the machine. It starts
+only if the GO in force names the release served (network mainnet) and `trading.env` is there; it copies both files,
+closes trading, replaces, rewrites the GO's `commit` field alone to the release then served — scope, window, origin and
+every other field unchanged — restores `trading.env` from its copy, reopens and checks. If the replace fails, the
+previous release stays served and trading reopens on it; if Mainnet is no longer served, trading stays closed. Writing a
+GO, changing its scope, window or origin, and opening or closing trading as a decision remain Vincent's.
+
 **No password in front of the Mainnet app, at any moment** (beta mandate, amendment 3.7, Vincent 2026-11-24: « il ne
 doit jamais y avoir de mot de passe pour accéder à l'app mainnet »). The app at `https://app.openinterests.trade` reads
 without one as soon as its name points at the machine; what keeps trading closed is the GO above, read at every entry,

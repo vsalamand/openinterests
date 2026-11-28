@@ -1,21 +1,21 @@
 ---
 name: deployer-mainnet
 disable-model-invocation: true
-description: "Installer ou remplacer un commit de main sur la machine Mainnet d'OpenInterests, après le GO de Vincent qui nomme ce commit : preuve complète du commit, sa fiche déposée, deploy/mainnet-env.sh replace ou apply, contrôles. Invocation manuelle seulement : une installation Mainnet ne se défait pas."
+description: "Installer ou remplacer un commit de main sur la machine Mainnet d'OpenInterests dont la preuve complète est verte : sa fiche déposée, deploy/mainnet-swap.sh (fermer le commerce, remplacer, porter le commit du GO, rouvrir, contrôler) ou deploy/mainnet-env.sh apply, contrôles. Le geste de l'agent depuis le 2026-11-28 ; invocable à la main par Vincent."
 ---
 
 # Déployer sur Mainnet
 
-Une installation ou un remplacement sur Mainnet revient à Vincent (CLAUDE.md, « Ce qui revient à Vincent ») : ce skill
-ne part que sur son GO qui nomme le commit, ses mots cités dans le rapport. Toute commande SSH vers la machine Mainnet
-lui est demandée par le harnais (règle `ask` de `.claude/settings.json`). Jamais de compte, de clé, de secret, ni
-l'interrupteur de commerce ou le fichier GO par l'agent : ce sont ses gestes (`docs/machine/MAINNET-GO.md`).
+Installer sur Mainnet un commit de `main` dont la preuve complète est verte est le geste de l'agent (Vincent,
+2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») ; le résumé du jour le dit.
+Toute commande SSH vers la machine Mainnet passe par la règle `ask` de `.claude/settings.json`. Restent à Vincent :
+décider d'ouvrir ou de fermer le commerce, écrire un GO ou changer sa portée, sa fenêtre ou son origine, les comptes, clés
+et secrets, le contrat de capital (`docs/machine/MAINNET-GO.md`).
 
 ## Entrées
 
-1. le GO de Vincent, ses mots, nommant le commit (sha) ;
-2. ce commit sur `origin/main` ;
-3. la machine (`docs/PILOTAGE.md` la nomme).
+1. un commit sur `origin/main`, le dernier d'un chantier livré ;
+2. la machine (`docs/PILOTAGE.md` la nomme) et son accès (`~/.cache/openinterests/mainnet-gestes/acces/ssh_config`).
 
 Une entrée manquante arrête. On ne la déduit pas.
 
@@ -23,15 +23,19 @@ Une entrée manquante arrête. On ne la déduit pas.
 
 1. La preuve complète de ce commit : `python3 scripts/full_suite_green.py <sha>` sort 0 (« PROVEN »). Sinon la lancer
    et l'attendre : `gh workflow run browser-nightly.yml --ref main -f sha=<sha>`. `tests.yml` lancé à la main ne prouve
-   pas un commit : il ne joue pas tous les tests navigateur.
-2. Sa fiche : `python3 scripts/full_suite_green.py <sha> --record`, déposée sur la machine ; `deploy/mainnet-env.sh`
-   l'exige (`proof_holds`).
-3. `deploy/mainnet-env.sh replace <sha>` (machine déjà servie) ou `apply <sha>` (première installation) ; il refuse
-   sans la fiche et laisse servie la version en place.
-4. Contrôles : le SHA servi relu, `python scripts/machine/incidents.py check`, les parcours touchés relus en lecture
-   seule, sans aucun ordre.
+   pas un commit : il ne joue pas tous les tests navigateur. Une preuve rouge : sa cause lue d'abord (skill `qualite`).
+2. Sa fiche : `python3 scripts/full_suite_green.py <sha> --record`, déposée sur la machine sous
+   `/etc/openinterests-mainnet/proofs/<sha>.json` ; `deploy/mainnet-env.sh` l'exige (`proof_holds`).
+3. Le commit sur la machine : un paquet git (`refs/deploy/mainnet`), puis `git merge --ff-only` dans `/root/openinterests`.
+4. Machine déjà servie, commerce ouvert : `deploy/mainnet-swap.sh <sha>`, lancé détaché
+   (`systemd-run --unit=oi-swap-<stamp> --property=StandardOutput=file:/root/oi-swap-<stamp>.log …`), son journal lu
+   jusqu'à `DONE` ou `STOP`. Commerce fermé : `deploy/mainnet-env.sh replace <sha>`, sans le rouvrir. Première
+   installation : `apply <sha>`. Chacun refuse sans la fiche et laisse servie la version en place.
+5. Contrôles : le SHA servi relu, le fichier GO comparé à sa copie (seul `commit` a changé),
+   `python scripts/machine/incidents.py check`, les pages servies relues en lecture seule, sans aucun ordre.
 
 ## Sortie
 
-Le SHA servi, la preuve et sa fiche, les contrôles, les mots du GO ; `docs/PILOTAGE.md` mis à jour (position, ensuite).
-Un contrôle qui échoue : la version précédente reste ou revient (`replace` sur le commit précédent), et cela se dit.
+Le SHA servi, la preuve et sa fiche, le journal de la bascule, les contrôles ; `docs/PILOTAGE.md` mis à jour (position,
+ensuite). Un contrôle qui échoue : la version précédente reste ou revient (`deploy/mainnet-swap.sh` sur le commit
+précédent), et cela se dit. Une sortie 3 (Mainnet n'est plus servi) laisse le commerce fermé et se dit à Vincent.

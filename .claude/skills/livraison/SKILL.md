@@ -20,7 +20,7 @@ L'agent intègre jusqu'au résultat livré. Son accord, Vincent ne le donne que 
 |---|---|---|---|
 | sans capital | outillage, documents, pages sans ordre, tests | un test qui échoue sans le changement ; la CI verte ; la PR en trois points | rien de plus |
 | testnet | ce que Testnet exécute | idem, plus les mutations ciblées du défaut tuées (skill `qualite`, §3) | autorisation permanente Testnet |
-| capital réel | ordres, protections, clé, signature, isolation des comptes | idem, plus la revue adverse (agent `relecteur-adverse`, Fable) | GO de Vincent nommant le commit (skill `deployer-mainnet`) |
+| capital réel | ordres, protections, clé, signature, isolation des comptes | idem, plus la revue adverse (agent `relecteur-adverse`, Fable) | la preuve complète du commit verte, puis l'installation par l'agent (skill `deployer-mainnet`) sous le GO en vigueur |
 
 - Les contrôles que le changement appelle : skill `qualite`.
 - Le brief d'un agent qui construit ou corrige cite son cadrage (`CADRAGE.md`, `openinterests-reviews/<NN>-…`) ou dit
@@ -70,8 +70,8 @@ demandé.
 Le script de fusion se relance lui-même tel que `main` l'a (récupéré par `refs/heads/main`, refus si la récupération
 échoue) et juge avec le `pr_says.py` de `main`. Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui
 chercherait à les contourner : l'agent tient le jeton GitHub et les clés SSH de Vincent ; les vraies séparations sont
-son GO pour Mainnet et le capital, et les contrôles sur la machine (fiche de preuve, interrupteur de commerce, fichier
-GO).
+son GO (sa portée, sa fenêtre) et son contrat de capital, et les contrôles sur la machine (fiche de preuve, interrupteur
+de commerce, fichier GO lu à chaque entrée).
 
 ## 5. Fusionner
 
@@ -87,7 +87,8 @@ déterministe dans le lot suivant.
 
 - Testnet : skill `deployer-testnet` (autorisation permanente) ; le parcours du produit servi suit (sortie 3 sur tout
   constat nouveau).
-- Mainnet : skill `deployer-mainnet`, invoqué par Vincent ou sur son GO nommant le commit.
+- Mainnet : le dernier commit d'un chantier livré, dès sa preuve complète verte, sans le demander (skill
+  `deployer-mainnet`, `deploy/mainnet-swap.sh`) ; le résumé du jour le dit.
 - Après chaque déploiement : le SHA servi relu, `python scripts/machine/incidents.py check` sur la machine, les
   parcours touchés relus en lecture seule.
 
