@@ -4,7 +4,11 @@ déclencher les règles automatiquement à travers les sessions et les chantiers
 for three points — « résultat · risque · preuve » — and, « Le résumé tient dans ce qui existe », the journeys followed and the
 tools really used with their outcome. Written rules were skipped; this check makes them the merge's condition.
 
-    python3 scripts/pr_says.py BODY_FILE CHANGED_FILE        # CHANGED_FILE: the paths the PR changes, one per line
+    python3 scripts/pr_says.py BODY_FILE CHANGED_FILE [--lineage LINEAGE_FILE] [--files-json FILES_FILE]
+
+CHANGED_FILE: the paths the PR changes, one per line. LINEAGE_FILE: its head branch, then its commits' headlines, one
+per line. FILES_FILE: GitHub's files of the PR, one JSON object a line (`filename`, `status`, `patch`) — a line that is
+not one stops the judgement (an absence is proven, never inferred from a failure).
 
 Required, each a bold label followed by its words on the same paragraph (« **Result.** … »):
 - always: **Result.**, **Risk.**, **Proof.**;
@@ -15,7 +19,16 @@ Required, each a bold label followed by its words on the same paragraph (« **Re
   systématiques »);
 - a change of a public page (the presentation under `web/landing/`, its share image included): **Marketing review.** —
   the independent product and marketing reviews, their references, their notes and the fate of their findings
-  (skill `qualite`, §6; Vincent, 2026-11-25).
+  (skill `qualite`, §6; Vincent, 2026-11-25);
+- a fix (`--lineage`: the PR's head branch is `fix/…`, or one of its commits merges a `fix/…` branch): **Cause.** —
+  what was read to establish it, never « unknown » or « non prouvée » (skill `qualite` §1, « La cause avant le
+  correctif »);
+- a new data source, collector or service (`--files-json`, see `new_sources`): **Framing.** — citing its framing,
+  a `CADRAGE….md` or a folder `openinterests-reviews/<NN>-…` (skill `cadrage`).
+The last two after two errors (Vincent, 2026-11-28: « Il faut aussi automatiser ces réflexes dans le process. Contrôle,
+hook, je ne sais pas ce qu'il faut »): a Binance 451 taken as final without a second read built two workarounds; a
+Hyperliquid collector was reworked on a stated preference without checking it answered the data need. The same words
+are asked of a builder agent's brief at its launch (`scripts/brief_guard.py`).
 A document-only change (`docs/`, `*.md`, `memory/`) needs the three points only. Exit 0 when it says them all, 1 with
 what is missing. Run by `scripts/merge_when_green.sh` on the description and the files of the head it merges — no billed
 job (CI budget, CADRAGE-r3 §2.3).
@@ -32,6 +45,7 @@ when there is none, 1 with them, one per line: the merge script holds such a PR 
 code, tests, workflows, CLAUDE.md, skills, documents, `deploy/` — merges on its proof alone."""
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -62,13 +76,53 @@ UX_GUARD = "tests/test_ux_coverage.py"
 #: THE GUARDRAILS: what decides what is held, and the harness rules that refuse Claude's own gestures
 GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_when_green.sh",
                   "tests/test_harness_rules.py", "scripts/session_rules.py", "scripts/presentation_check.py",
-                  "scripts/local_tests_guard.py", "scripts/phase_hint.py",
+                  "scripts/local_tests_guard.py", "scripts/phase_hint.py", "scripts/brief_guard.py",
                   #: what the merge script's other refusals run (adversarial pass: a broken `--main-fresh` would merge
                   #: on its own proof, then disable the check for every merge after it)
                   "scripts/full_suite_green.py", "scripts/ci_ask.sh",
                   #: what the session hook imports (fresh-context review)
                   "scripts/actions_minutes.py", "scripts/daily_digest.py"})
 SECRET = re.compile(r"\.env($|\.)|secret|credential|\.pem$|\.key$", re.I)
+
+#: A FRAMING CITED: its file, or its folder in the reviews repository (or that repository's clone, skill `cadrage` §5)
+FRAMED = re.compile(r"CADRAGE[\w.-]*\.md|(?:openinterests-reviews|reviews-repo)/\d{2,}-")
+#: A CAUSE THAT IS NONE: said unknown or unproven, as the claim itself — « Unknown, not read », « unknown for now »,
+#: « still unknown », « not established yet », « non prouvée à ce stade » — never an error's own words (« Unknown asset
+#: error returned by HL, read twice ») (skill `qualite` §1: no workaround is built on it)
+UNPROVEN = re.compile(r"\W*(?:still |yet |toujours |encore )?(unknown|unproven|tbd|inconnue?|à établir)"
+                      r"\s*(?:[,.;:!?(—–-]|$|for now|yet|so far|at this stage|until|pour l'instant|à ce stade|jusqu)"
+                      r"|\b(not|non|pas) (yet |encore )?(proven|established|prouvée?|établie?)\b"
+                      r"|\bto be (found|established|read)\b|\W*\?+\s*$", re.I)
+#: WHAT WAS READ: a cause names its reading (Vincent, 2026-11-28: the 451 was believed, not read twice) — a word of a
+#: reading done, English or French, never the product's own vocabulary (« reads », « journal », « headers »)
+EVIDENCE = re.compile(r"\b(read|re-?read|measured|reproduced|compared|observed|seen|saw|tested|verified|checked|confirmed|"
+                      r"found|ran|logs|transcripts?|curl|grep|bisect(ed)?|"
+                      r"relu|relue|relus|relues|lu|lue|lus|lues|mesurée?s?|reproduite?s?|comparée?s?|observée?s?|vue?s?|"
+                      r"testée?s?|vérifiée?s?|constatée?s?)\b", re.I)
+
+
+def established(words: str) -> bool:
+    """A cause's words: a few, naming what was read, never an unproven one."""
+    words = re.sub(r"\s+", " ", words or "").strip()
+    return len(words) >= SAID and not UNPROVEN.match(words) and bool(EVIDENCE.search(words))
+#: A FIX IN THE PR'S LINEAGE: its head branch (`fix/…`, `hotfix/…`, `bugfix/…`, `claude/fix-…`), or a commit merging
+#: one (an integration lot carries its fixes by merges)
+FIX_BRANCH = re.compile(r"^(?:[\w.-]+/)?(?:hot|bug)?fix[/-]")
+#: THE BRANCH A MERGE COMMIT BRINGS IN — never the one it lands « into » (adversarial review of aeb9b510)
+MERGED = re.compile(r"^Merge (?:remote-tracking )?branch '(?:origin/)?([^']+)'|^Merge pull request #\d+ from [^/\s]+/(\S+)"
+                    r"|^Merge #\d+ \(([^,)\s]+)")
+#: WHAT ADDS A SOURCE, A COLLECTOR OR A SERVICE, AS FILES THE PR ADDS: a module of `market/`, a script of the machines'
+#: services, a systemd unit — never a private module or a package's `__init__.py` (a name opening with `_`)
+NEW_SOURCE = re.compile(r"^(src/openinterests/market/(?:[^/_][^/]*/)*[^/_][^/]*\.py|scripts/machine/[^/_][^/]*\.py"
+                        r"|deploy/[^/]+\.(service|timer|path))$")
+#: AND A UNIT MAINNET RUNS: a line of `deploy/mainnet/units.py`'s RENDERED naming a unit that no removed line of RENDERED
+#: names — a unit moved there from LEFT_OUT, or a new one; a description edited names it on both sides
+UNITS = "deploy/mainnet/units.py"
+UNIT_KEY = re.compile(r'^\s*"(openinterests-[\w@.-]+\.(?:service|timer|path))"\s*:')
+UNITS_LIST = re.compile(r"^(RENDERED|LEFT_OUT|[A-Z_]+)\s*=")
+#: OR A UNIT WRITTEN BESIDE THEM (adversarial review of b04bda80: the SSH keys' check is rendered by name, outside
+#: RENDERED): a line putting a unit in the rendered output (`out[…] = …`); the render loops' own lines are not changed
+UNIT_BESIDE = re.compile(r"^\s*out\[[^\]]+\](?:\s*,\s*out\[[^\]]+\])*\s*=")
 
 
 def validated(root) -> list:
@@ -87,7 +141,49 @@ def reserved(changed: list, root=Path(__file__).resolve().parents[1]) -> list:
             or p.rsplit("/", 1)[-1] == "VALIDATED.json" or any(p.startswith(d) for d in folders)]
 
 
-def needed(changed: list) -> tuple:
+def mainnet_units_added(patch: str) -> list:
+    """The units a patch of `deploy/mainnet/units.py` adds to what Mainnet runs: to RENDERED, or beside it by name
+    (`UNIT_BESIDE`); a line changed only in its words names the same unit on both sides. The list a line is in is told by the last
+    module-level assignment seen — in a hunk's header (git names the enclosing line) or in its lines; a unit line whose
+    list cannot be told counts as RENDERED's (it asks for a framing rather than lose one)."""
+    plus, minus, where = set(), set(), None
+    for line in (patch or "").split("\n"):
+        if line.startswith("@@"):
+            m = UNITS_LIST.match(line.split("@@", 2)[-1].strip())
+            where = m.group(1) if m else None
+            continue
+        body = line[1:]
+        m = UNITS_LIST.match(body)
+        if m:
+            where = m.group(1)
+        side = plus if line.startswith("+") else minus if line.startswith("-") else set()
+        k = UNIT_KEY.match(body)
+        if k and where in (None, "RENDERED"):
+            side.add(k.group(1))
+        elif UNIT_BESIDE.search(body):
+            side.add(body.strip())
+    return sorted(plus - minus)
+
+
+def new_sources(files: list) -> list:
+    """The data sources, collectors and services a PR adds: a file added under `src/openinterests/market/` (a module),
+    `scripts/machine/` (a service's script) or `deploy/` (a systemd unit), and a unit added to what Mainnet runs. A file
+    changed, moved or renamed adds none."""
+    out = [f["filename"] for f in files if f.get("status") == "added" and NEW_SOURCE.match(f.get("filename", ""))]
+    for f in files:
+        if f.get("filename") == UNITS:
+            out += [f"{UNITS}: {u}" for u in mainnet_units_added(f.get("patch") or "")]
+    return out
+
+
+def fixes(lineage: list) -> bool:
+    """Its head branch (the first line) is a fix, or a commit merges one in."""
+    lines = [x.strip() for x in lineage]
+    names = lines[:1] + [next(g for g in m.groups() if g) for m in map(MERGED.match, lines[1:]) if m]
+    return any(FIX_BRANCH.match(n) for n in names)
+
+
+def needed(changed: list, lineage=(), files=()) -> tuple:
     labels = list(ALWAYS)
     if any(CODE.match(p) for p in changed):
         labels.append("Review")
@@ -95,16 +191,22 @@ def needed(changed: list) -> tuple:
         labels.append("Journeys")
     if any(PUBLIC.match(p) for p in changed):
         labels.append("Marketing review")
+    if fixes(list(lineage)) and not all(DOCS.match(p) for p in changed):
+        labels.append("Cause")
+    if new_sources(list(files)):
+        labels.append("Framing")
     return tuple(labels)
 
 
-def missing(body: str, changed: list) -> list:
+def missing(body: str, changed: list, lineage=(), files=()) -> list:
     out = []
-    for label in needed(changed):
+    for label in needed(changed, lineage, files):
         #: ITS WORDS UP TO A BLANK LINE, THE NEXT LABEL OR THE END (Codex review of a129f33b: labels on following lines
         #: lent their words to the empty ones before them)
         m = re.search(rf"\*\*{label}\.?\*\*\.?(.*?)(?=\n\s*\n|\n\s*\*\*[A-Z]|\Z)", body or "", re.S)
-        if not m or len(re.sub(r"\s+", " ", m.group(1)).strip()) < SAID:
+        words = re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
+        if (len(words) < SAID or (label == "Cause" and not established(words))
+                or (label == "Framing" and not FRAMED.search(words))):
             out.append(label)
     return out
 
@@ -118,14 +220,22 @@ def main(argv=None) -> int:
         return 1 if held else 0
     body = Path(argv[0]).read_text(encoding="utf-8") if Path(argv[0]).exists() else ""
     changed = [x for x in Path(argv[1]).read_text().split("\n") if x.strip()]
-    gone = missing(body, changed)
+    opts = dict(zip(argv[2::2], argv[3::2]))
+    lineage = ([x for x in Path(opts["--lineage"]).read_text(encoding="utf-8").split("\n") if x.strip()]
+               if "--lineage" in opts else [])
+    files = ([json.loads(x) for x in Path(opts["--files-json"]).read_text(encoding="utf-8").split("\n") if x.strip()]
+             if "--files-json" in opts else [])
+    if not all(isinstance(f, dict) for f in files):
+        raise ValueError("--files-json: one JSON object a line")
+    gone = missing(body, changed, lineage, files)
     if gone:
         print("The PR's description does not say: " + ", ".join(f"**{x}.**" for x in gone)
-              + f" — required for the paths it changes ({', '.join(needed(changed))}); the skill `livraison`, "
+              + f" — required for the paths it changes ({', '.join(needed(changed, lineage, files))}); a **Cause.** "
+              "says what was read, never an unproven one; a **Framing.** cites its CADRAGE; the skill `livraison`, "
               "§3. Edit the description: the merge "
               "script judges it again.")
         return 1
-    print("The PR says " + ", ".join(needed(changed)) + ".")
+    print("The PR says " + ", ".join(needed(changed, lineage, files)) + ".")
     return 0
 
 

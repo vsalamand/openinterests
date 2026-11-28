@@ -22,6 +22,10 @@ protection coûte moins que le sinistre qu'elle évite.
   tant qu'elle ne l'est pas, elle se dit « cause non prouvée » et aucun contournement ne se construit. Le
   2026-11-27, un refus de Binance pris pour définitif sans relecture a fait construire deux contournements et
   proposer un collecteur ; relu le lendemain, Binance répondait.
+- Appliqué sans dépendre de ce texte (Vincent, 2026-11-28) : le brief d'un agent qui construit ou corrige cite son
+  cadrage ou dit « Cause : <ce qui a été lu> », un message qui réoriente un agent lancé aussi, sinon le hook le
+  refuse (`scripts/brief_guard.py`, sur `Agent` et `SendMessage`) ; au merge,
+  une PR de correctif porte « **Cause.** », une nouvelle source, un collecteur ou un service « **Framing.** » (`pr_says.py`).
 - Un défaut corrigé devient un test de sa famille (chiffres divergents entre surfaces, navigation qui saute, lien sans
   destination, aperçu inutilisable), pas de son seul cas ; la règle violée est nommée.
 - `python3 scripts/local_tests.py` sur les tests concernés ; la suite entière et les parcours tournent en CI (le hook
