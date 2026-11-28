@@ -242,8 +242,8 @@
   "profile-notifications-close": "3c0c8844039b34d12562ae82bdcba6b827cfdabba601d44eb2a68ac45c4e3e68",
   "profile-notifications-times": "fd230437dfc35b215aa730bf4c8e270ee40562816f3fc207cb1a53188ef968ed",
   "scan-0600": "db605177e9f1f9a139634f9f6bf804cd58ea5dc49730a08d1b3746882c7b5ce6",
-  "screener-0601": "3d5f642f5b8e919c9a7eddd3f1e68ae34b04bd1cf75f40198fd6ca9dcf664855",
-  "screener": "c6e625d9c15dfb71852a76d8b2a399ac8f423de087ffaa6d507fddfbead238c0",
+  "screener-0601": "a049356271706eb56be7857c7581e1d148736460b28f46f03d1ffdc9530e0f32",
+  "screener": "bed0b126ee191746e1520b69fdd669ebc517463db5f10ba689def9141339ee14",
   "search": "f07a69881211e0d6e5445453eaa5b5e33027d276b6ced08d575ef45825b6e91e",
   "trade-closed": "dc9dcfb00f714b333804c374c34101274c73a87be192cdd3de5252ab16a22f2c"
  },
@@ -969,5 +969,17 @@
   "from": "the app's tab icon (Mainnet, 2026-11-25): the notifications and conditions references, differing by the icon's <link> only",
   "head": "32f549a6b7b3f60dc4ddca00965ad12901155bec",
   "status": "validated by Vincent, 2026-11-25"
+ },
+ "flux-perps-hyperliquid": {
+  "at": "2026-11-28",
+  "by": "Vincent",
+  "words": "« ne me montre pas, fait le et continue jusqu'à ce que le chantier soit livré sur mainnet »",
+  "pages": [
+   "screener",
+   "screener-0601"
+  ],
+  "from": "the perp flow from Hyperliquid's trades, 2026-11-27",
+  "head": "0b0d4088",
+  "status": "validated by Vincent, 2026-11-28"
  }
 }

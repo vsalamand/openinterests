@@ -1,7 +1,7 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "61715b165cb37e11200d4975db726d4ea2137865daa7f5a503ae62c734fdbdda",
+  "rec-markets": "ab835c25f304e97b7c780d7c165c92bc53b4ab9970ddaef845b25c393a4e09eb",
   "rec-trade-page-conditions-roles": "04061ae305c99352de6a2310a1110d103cc32f43daecdba02181a6c2d392c495",
   "rec-trade-page-conditions": "671f9d502507db98f1dac5e2d66de7bd1a706ac10bf03f21dbfed257498dea6e",
   "rec-trade-page-thesis-exit": "96760183783a86b8f1d9723a773e23e22242a1cf7bfa5acc126dfc17b3193740",
@@ -638,5 +638,16 @@
   "from": "#1534 tab icon on the three strategy trade pages (time exit, thesis exit, conditions with roles), only the icon link changes; asked in Vincent's session ~17:15Z",
   "head": "85e348dc",
   "status": "validated by Vincent, 2026-11-25"
+ },
+ "flux-perps-hyperliquid": {
+  "at": "2026-11-28",
+  "by": "Vincent",
+  "words": "« ne me montre pas, fait le et continue jusqu'à ce que le chantier soit livré sur mainnet »",
+  "pages": [
+   "rec-markets"
+  ],
+  "from": "the perp flow from Hyperliquid's trades, 2026-11-27",
+  "head": "0b0d4088",
+  "status": "validated by Vincent, 2026-11-28"
  }
 }

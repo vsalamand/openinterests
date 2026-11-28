@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "4d46bf4805d056423e77545ec74ddd7b7debb7cb8589715ae54b0494e5694c96",
-  "asset-empty": "4d46bf4805d056423e77545ec74ddd7b7debb7cb8589715ae54b0494e5694c96",
-  "asset-history": "ff28b32bd646c4b3d094a1b50ae2ae7e057396c9635652979d6d0a31c60b9080",
-  "asset-order-on-the-book": "0b291650fbb130f7541d043ac389583dad48f9b428b9d68e81c9426948a5a02b",
-  "asset-position": "3f495df6b661ef3a2601fb782705ac191bb967fdae375fdfc8a555990ce5e37b",
-  "asset-prepared": "4d46bf4805d056423e77545ec74ddd7b7debb7cb8589715ae54b0494e5694c96"
+  "asset-confirm": "078b8aa4328194c5dca17e04fdc7fd0f5e6ddc66abdbd3fa9377d053127abe8b",
+  "asset-empty": "078b8aa4328194c5dca17e04fdc7fd0f5e6ddc66abdbd3fa9377d053127abe8b",
+  "asset-history": "761e6641f5e9e72ea72f5394d12bfa7188a9058b07cf7a9e36b8be9f5101a5cf",
+  "asset-order-on-the-book": "549dbde7f466dd7522ff76172b82f11863cb93e3df7dde0439a4f37b3450a74c",
+  "asset-position": "e84cb9327c441c110cc0f5c318719b8f9f4e040a62c5bc12866e00a31308c484",
+  "asset-prepared": "078b8aa4328194c5dca17e04fdc7fd0f5e6ddc66abdbd3fa9377d053127abe8b"
  },
  "validated": {
   "by": "Vincent",
@@ -710,5 +710,21 @@
   "from": "#1533 9074fd03: the Liquidation line on the asset page's chart while a position is held (amber dashed line, its price on the axis); validation page https://claude.ai/artifact/4FejGUiYAPN5ckdYCTyzD7",
   "head": "9074fd03",
   "status": "validated by Vincent, 2026-11-25"
+ },
+ "flux-perps-hyperliquid": {
+  "at": "2026-11-28",
+  "by": "Vincent",
+  "words": "« ne me montre pas, fait le et continue jusqu'à ce que le chantier soit livré sur mainnet »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "the perp flow from Hyperliquid's trades, 2026-11-27",
+  "head": "0b0d4088",
+  "status": "validated by Vincent, 2026-11-28"
  }
 }
