@@ -115,9 +115,26 @@ def browser():
         b.close()
 
 
+#: EVERY MARKET'S ICON ANSWERED AS HYPERLIQUID ANSWERS ONE IT HAS (main 195d20ea, proof 46191541804: ten browser tests
+#: failed): with icons refused, the shared script's fallback (`ui.LOGO_JS`, c1608a0e — a builder's market whose icon is
+#: refused takes the same ticker's on another dex) rewrites each dex row's image in the browser (`src`, `data-oi-first`,
+#: `data-oi-try`), and the board no longer reads as the markup the server wrote. Production's own icons load, and a
+#: redraw's images are refused and rewritten alike, so the guarantee compared here — the script redraws exactly what
+#: the server wrote — is the markup's, never the network's; the fallback itself is proven by
+#: `tests/test_market_logo.py::test_an_image_refused_is_drawn_from_the_same_ticker_on_another_dex`.
+ICON = re.compile(r"^https://app\.hyperliquid\.xyz/coins/[^/?#]+\.svg$")
+SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>'
+
+
+def _answer_icons(p):
+    """Every route outside the scene refused, Hyperliquid's icons served (a route added later is asked first)."""
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.route(ICON, lambda r: r.fulfill(status=200, content_type="image/svg+xml", body=SVG))
+
+
 def _open(browser, url, width=1280):
     p = browser.new_page(viewport={"width": width, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    _answer_icons(p)
     p.goto(url)
     return p
 
@@ -142,6 +159,7 @@ def _same_as_the_server(p, scene):
     drawn = _board(p)
     q = p.context.browser.new_page()
     q.route(re.compile(r".*"), lambda r: r.abort())
+    q.route(ICON, lambda r: r.fulfill(status=200, content_type="image/svg+xml", body=SVG))
     q.set_content(f'<div class="board">{_server_board(scene)}</div>')
     assert drawn == _board(q)
     q.close()
@@ -150,9 +168,13 @@ def _same_as_the_server(p, scene):
 def test_the_script_redraws_exactly_what_the_server_wrote(tmp_path, browser):
     scene = Scene(tmp_path)
     p = _open(browser, scene.serve())
+    #: A DEX'S MARKET AMONG THEM, ITS ICON SHOWN: the fallback never rewrote what is compared
+    p.wait_for_function("(()=>{const i=document.querySelector('.board .row.cr:has(.dex) img.logo');"
+                        "return !!i&&i.complete&&i.naturalWidth>0})()")
     before = _board(p)
     p.evaluate("oiColumns.draw()")
     assert _board(p) == before and before.count('class="row cr"') > 0
+    assert "data-oi-" not in before
 
 
 def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser):
