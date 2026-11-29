@@ -21,7 +21,8 @@
       "Bash(*oi-dev.sh up*)",
       "Bash(*oi-dev.sh prolonger*)",
       "Bash(scw * create *)",
-      "Bash(gh api *budgets*)"
+      "Bash(gh api *budgets*)",
+      "Bash(*auto_mode.py install*)"
     ],
     "deny": [
       "Bash(git push origin main*)",
@@ -80,6 +81,11 @@
             "type": "command",
             "timeout": 10,
             "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/push_guard.py\" hook"
+          },
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/mainnet_guard.py\" pre"
           }
         ]
       },
@@ -101,6 +107,18 @@
             "type": "command",
             "timeout": 5,
             "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/phase_hint.py\" hook"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/mainnet_guard.py\" post"
           }
         ]
       }

@@ -123,8 +123,8 @@ def main(argv=None) -> int:
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import auto_mode
-        rules = Path(argv[0] if argv else ".") / ".claude" / "auto-mode.json"
-        said = auto_mode.check(rules) if rules.exists() else ""
+        versioned = (Path(argv[0] if argv else ".") / ".claude" / "auto-mode.json").exists()
+        said = auto_mode.check() if versioned else ""
         if said:
             print(said)
     except Exception as exc:                            # noqa: BLE001

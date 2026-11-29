@@ -14,7 +14,8 @@ paths:
   2026-11-28 : « Avance en autonomie jusqu'à la livraison du chantier. Nous avions revu les process pour que je ne sois
   pas sollicité à chaque go ») : sa fiche déposée, puis `deploy/mainnet-swap.sh <sha>` lancé détaché sur la machine
   (skill `deployer-mainnet`). Les règles du mode automatique (`.claude/auto-mode.json`) laissent passer ses lectures et cette installation
-  sans clic, et retiennent les gestes de Vincent.
+  sans clic ; `scripts/mainnet_guard.py` demande le clic de Vincent pour ses gestes (interrupteur, GO, secrets,
+  suppression, arrêt de service, commit hors `main`).
 - `deploy/mainnet-env.sh` refuse un commit sans la fiche de sa preuve complète (`proof_holds`,
   `scripts/full_suite_green.py <sha> --record`) et laisse servie la version en place quand une lecture échoue.
 - La bascule est de l'agent, la décision de commerce de Vincent : `deploy/mainnet-swap.sh` ne part que si le GO en

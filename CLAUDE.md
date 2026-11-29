@@ -44,8 +44,8 @@ dans le résumé du jour (`scripts/daily_digest.py`, imprimé à chaque démarra
 Ce qui l'applique, sans dépendre de ce texte :
 - règles `deny` de `.claude/settings.json` : `gh pr merge` à la main, `--admin`, l'édition du contrat de capital et des
   références validées, la suppression d'un dépôt, la poussée sur `main`, la lecture de `.env` ;
-- règles `ask` : la machine éphémère payante et le budget GitHub, rien d'autre (Vincent, 2026-11-29) ;
-  `.claude/auto-mode.json` (`scripts/auto_mode.py install`) : ce qui revient à Vincent, retenu sans un message de lui ;
+- règles `ask` : la machine éphémère payante, le budget GitHub ; `scripts/mainnet_guard.py` : ses gestes sur Mainnet et
+  un clic par PR ratifiée et tête ; `.claude/auto-mode.json` (`scripts/auto_mode.py install`) : le reste, sans clic ;
 - `scripts/merge_when_green.sh`, seul chemin d'une fusion, tel que `main` l'a, retient une PR qui touche la colonne de
   droite ; `--ratified "<ses mots>" --ratified-head <la tête vue>` la libère, sur ses mots dans la conversation ;
 - `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.

@@ -99,6 +99,12 @@ def test_spending_asks_vincent():
             "Bash(gh api *budgets*)"} <= ask
 
 
+def test_installing_the_auto_mode_rules_asks_vincent():
+    """What the classifier lets run without a click changes only on his click (security review of f9cc9a19)."""
+    assert "Bash(*auto_mode.py install*)" in PERMS["ask"]
+    assert _matches("Bash(*auto_mode.py install*)", "python3 scripts/auto_mode.py install")
+
+
 def test_the_auto_mode_rules_keep_the_defaults_in_every_list():
     """Without « $defaults » a list replaces the built-in rules (code.claude.com/docs/en/auto-mode-config)."""
     assert set(AUTO_MODE) == {"allow", "soft_deny", "environment"}
@@ -115,6 +121,11 @@ RESERVED_IN_AUTO_MODE = ("opening or closing Mainnet trading", "writing a Mainne
 def test_vincent_s_decisions_stay_held_by_the_auto_mode_rules(phrase):
     reserved = AUTO_MODE["soft_deny"][1]
     assert phrase in reserved and "his own user turn" in reserved
+
+
+def test_a_merge_by_another_path_stays_held():
+    assert any(e.startswith("Force-push or history rewrite on main") and "merge_when_green.sh" in e
+               for e in AUTO_MODE["soft_deny"])
 
 
 def test_a_ratified_merge_needs_vincent_s_own_words_in_the_session():
