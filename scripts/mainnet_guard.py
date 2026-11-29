@@ -66,7 +66,12 @@ INSTALLERS = ("deploy/mainnet-swap.sh", "deploy/mainnet-env.sh")
 CLONE = "/root/openinterests"
 PINNED = tuple(f"{CLONE}/{p}" for p in INSTALLERS)
 BUNDLE = re.compile(r"^/root/[\w.-]+\.bundle$")
-REFSPEC = re.compile(r"^\+?refs/[\w/.-]+(:refs/[\w/.-]+)?$")
+REFSPEC = re.compile(r"^\+?refs/[\w/.-]+:refs/deploy/[\w.-]*[^\W\d_a-f][\w.-]*$")   # into refs/deploy/, never hex
+FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+#: A WRAPPER'S OPTIONS ON THE MACHINE: exactly these, never one that sets the environment, the folder or a property
+#: beyond the swap's log (security review of 45dc0ea6: `systemd-run --setenv=OI_SWAP_CLONE=…` defeated the pinned copy)
+WRAPPER_OPTS = re.compile(r"^(--unit=oi-swap-[\w-]+|--property=Standard(Output|Error)=file:/root/oi-swap-[\w.-]+\.log"
+                          r"|-n|-u|--|-k|-s|-c|-q|--quiet|-oL|-eL)$")
 #: THE ONLY ASSIGNMENTS A COMMAND ON THE MACHINE MAY CARRY (security review of 09196448: LD_PRELOAD=… runs anything)
 ASSIGNABLE = re.compile(r"^(PYTHONPATH|PYTHONDONTWRITEBYTECODE|OI_NETWORK|LC_ALL|TZ)=[\w./:-]*$")
 #: EACH READ VERB'S OPTIONS WHERE ONE COULD WRITE OR RUN: only these pass
@@ -186,10 +191,17 @@ def _installer(words: list) -> "str | None":
     for k, w in enumerate(words):
         if w.endswith(INSTALLERS):
             rest = words[k + 1:]
-            if w.endswith("mainnet-env.sh") and rest and not SHA.match(rest[0]):
-                rest = rest[1:]                             # its subcommand: replace, apply
-            if not rest or not SHA.match(rest[0]):
-                return "Mainnet: the installer's commit is not a literal SHA"
+            if w.endswith("mainnet-env.sh"):
+                #: ONLY `check` (a read) AND `replace` (its proof read before anything is built) — Vincent's objection
+                #: of 2026-11-29: `prepare` builds the candidate (pip, its units.py) before reading the proof; `apply`,
+                #: `landing`, `rollback` and `keys` are no part of the normal swap
+                if rest == ["check"]:
+                    return None
+                if not rest or rest[0] != "replace":
+                    return f"Mainnet: mainnet-env.sh {rest[0] if rest else ''} is not the normal swap's (check, replace)"
+                rest = rest[1:]
+            if not rest or not FULL_SHA.match(rest[0]):
+                return "Mainnet: the installer's commit is not a full literal SHA"
             return None if on_main(rest[0]) else f"Mainnet: {rest[0]} is not a commit of GitHub's main"
     return "Mainnet: only deploy/mainnet-swap.sh or deploy/mainnet-env.sh starts here"
 
@@ -208,9 +220,9 @@ def _clone_moves(rest: list, where) -> "str | None":
     if sub == "fetch":
         ok = len(args) > 1 and BUNDLE.match(args[0]) and all(REFSPEC.match(w) for w in args[1:])  # no option
         return "" if ok else "Mainnet: git fetch beyond a bundle under /root"
-    if len(args) == 2 and args[0] == "--ff-only" and SHA.match(args[1]):
+    if len(args) == 2 and args[0] == "--ff-only" and FULL_SHA.match(args[1]):
         return "" if on_main(args[1]) else f"Mainnet: {args[1]} is not a commit of GitHub's main"
-    return "Mainnet: the clone moves only by `merge --ff-only <sha of main>`"
+    return "Mainnet: the clone moves only by `merge --ff-only <full sha of main>`"
 
 
 def remote(text: str) -> "str | None":
@@ -229,6 +241,14 @@ def remote(text: str) -> "str | None":
         if any("=" in w and re.match(r"^[A-Za-z_]\w*=", w) and not ASSIGNABLE.match(w) for w in words):
             return "Mainnet: an assignment beyond PYTHONPATH, OI_NETWORK, LC_ALL, TZ"
         wrapper = os.path.basename(words[0]) in WRAPPERS
+        if wrapper:
+            k = 0
+            while k < len(words) and (os.path.basename(words[k]) in WRAPPERS or words[k].startswith("-")
+                                      or re.fullmatch(r"\d+[smh]?|[\w-]+", words[k] if k and words[k - 1] in
+                                                      ("-n", "-u", "-k", "-s", "-c") else "")):
+                if words[k].startswith("-") and not WRAPPER_OPTS.match(words[k]):
+                    return f"Mainnet: the wrapper option {words[k]}"
+                k += 1
         words = _unwrap(words) if wrapper or "=" in words[0] else words
         if not words:
             if wrapper:                                     # `env` alone prints the environment

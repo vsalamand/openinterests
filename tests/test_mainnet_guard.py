@@ -53,6 +53,7 @@ PASS = [
     'git commit -qm "The swap on vps-mainnet reads its proof"',
     "ssh vps-mainnet 'curl -fsS http://localhost:8787/health'",
     "ssh vps-mainnet 'date -u +%FT%T; sort -nr /srv/x | uniq -c'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh check'",
     # the clone moves to a commit of main, the installation's own steps (deployer-mainnet, step 3)
     "scp -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config /tmp/s/mainnet-1184537c.bundle mnew:/root/",
     f"{KIT} 'git bundle verify -q /root/mainnet-1184537c.bundle && git -C /root/openinterests fetch -q "
@@ -136,6 +137,23 @@ ASK = [
     "scp -S ./evil.bundle /tmp/s/x.bundle mnew:/root/",
     "scp -o ProxyCommand=touch /tmp/s/x.bundle mnew:/root/",
     "scp -F /tmp/other_config /tmp/s/x.bundle mnew:/root/",
+    # the security review of 45dc0ea6
+    f"{KIT} 'systemd-run --setenv=OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'systemd-run -E OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'systemd-run --working-directory=/tmp bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'systemd-run --property=Environment=OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'sudo -E bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-swap.sh 1184537c'",
+    f"{KIT} 'git -C /root/openinterests merge --ff-only 1184537c'",
+    f"{KIT} 'git -C /root/openinterests fetch /root/x.bundle refs/x:refs/heads/main'",
+    f"{KIT} 'git -C /root/openinterests fetch /root/x.bundle refs/x:refs/deploy/1184537c'",
+    # Vincent's objection of 2026-11-29: only check and replace of the installer pass
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh prepare {MAIN_SHA}'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh apply {MAIN_SHA}'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh landing {MAIN_SHA}'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh rollback'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh keys'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh {MAIN_SHA}'",
     # the security review of 09196448
     "ssh vps-mainnet 'LD_PRELOAD=/tmp/x.so cat /srv/a'",
     "ssh vps-mainnet 'env BASH_ENV=/tmp/x cat /srv/a'",
@@ -161,6 +179,16 @@ def test_a_decided_gesture_passes_to_auto_mode(command):
 @pytest.mark.parametrize("command", ASK)
 def test_vincent_s_gesture_or_an_unreadable_command_asks(command):
     assert _reason(command), command
+
+
+def test_replace_reads_its_proof_before_it_builds_anything():
+    """Vincent's objection of 2026-11-29: the only installer verb that passes without a click must read the proof before
+    the candidate's code runs (build_release: pip, its units.py)."""
+    text = (ROOT / "deploy" / "mainnet-env.sh").read_text(encoding="utf-8")
+    block = text.split("\n  replace)\n", 1)[1].split("\n    ;;\n", 1)[0]
+    assert block.index('proof_holds "$NEW"') < block.index("build_release")
+    prepare = text.split("\n  prepare)\n", 1)[1].split("\n    ;;\n", 1)[0]
+    assert prepare.index("build_release") < prepare.index("preconditions")   # why `prepare` asks
 
 
 def test_without_main_s_auto_mode_rules_a_mainnet_read_asks():
