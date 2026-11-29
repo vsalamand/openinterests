@@ -1029,11 +1029,12 @@ class Desk:
         #: the margin rule's, or the one chosen for this trade, up to the asset's maximum on Hyperliquid
         out.update(self._leverages(m, price, stop, short))
         lev = out.get("lev")
-        #: ITS ESTIMATED LIQUIDATION (lot 4, « Liq. price »): the leverage does not depend on the size — said with it
-        out["liq"] = self._liq(price, lev, out.get("lev_max"), short)
         qty, no = sizing.size_at(plan, price, szd)
         if qty is None:
+            #: NO SIZE, NO LIQUIDATION (the built screens under R8: « Liq. price » beside a Size of 0): « — »
             return dict(out, why=no)
+        #: ITS ESTIMATED LIQUIDATION (lot 4, « Liq. price »): at the leverage, once a size exists
+        out["liq"] = self._liq(price, lev, out.get("lev_max"), short)
         if lev is None or out.get("lev_auto") is None:
             return dict(out, why="no leverage keeps the liquidation beyond the stop")
         q = Decimal(str(qty))
@@ -1081,10 +1082,11 @@ class Desk:
                "cap": (profile.allocated(Path(self.service._momentum)) or {}).get("amount"),
                **self._leverages(m, price, None, short)}
         lev = out.get("lev")
-        out["liq"] = self._liq(price, lev, out.get("lev_max"), short)
         qty, no = sizing.size_at(plan, price, szd)
         if qty is None:
+            #: NO SIZE TYPED, NO LIQUIDATION: « — » (a liquidation is a position's, never one of nothing)
             return dict(out, why=no)
+        out["liq"] = self._liq(price, lev, out.get("lev_max"), short)
         if lev is None:
             from openinterests.execution import margin as mg
             return dict(out, why=mg.NO_LEVERAGE)

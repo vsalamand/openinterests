@@ -449,6 +449,9 @@ def test_4b_r8_a_signed_market_without_a_stop_waits_for_its_size(tmp_path, monke
     assert _go_label(panel) == "Set a size" and 'data-menu="stop">Add<i>' in panel and 'data-menu="target">Add<i>' in panel
     #: ITS LEVERAGE, HYPERLIQUID'S HELD ON THE ACCOUNT FOR THIS MARKET, READ (the double's 5×): never the product's
     assert rows(panel)["Leverage"].startswith("5× isolated") and "New orders paused" not in panel
+    #: NO SIZE, NO LIQUIDATION (the built screens under R8: « Liq. price $8.8532 » beside a Size of 0): « — » until a
+    #: size is typed — a liquidation is a position's, never one of nothing
+    assert rows(panel)["Liq. price"] == "—"
 
 
 def test_4b_r8_a_signed_market_with_its_size_alone_is_pressable(tmp_path, monkeypatch, sdk_types, r8):
