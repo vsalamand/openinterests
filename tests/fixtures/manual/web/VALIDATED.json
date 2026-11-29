@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "7ca4da277b735fc6eef8c2b65c1cc6b9d25c8b040e3e6aefab6025adef89312c",
-  "asset-empty": "7ca4da277b735fc6eef8c2b65c1cc6b9d25c8b040e3e6aefab6025adef89312c",
-  "asset-history": "32a2aeabf0943e749bfbeddf37cb15336825ee1654efb81044c21bba759ab61d",
-  "asset-order-on-the-book": "27533eb1577c710a59e69e5a205445dc70bb77dc2a8947bd9ff2354486a339b2",
-  "asset-position": "abf23cf802649e4803ce39bde3eed8106ff4b72f03da901980db144090189d83",
-  "asset-prepared": "7ca4da277b735fc6eef8c2b65c1cc6b9d25c8b040e3e6aefab6025adef89312c"
+  "asset-confirm": "db2400ee7d6842199922977cd544ea01273811b74a024d082fe670b3211f9913",
+  "asset-empty": "db2400ee7d6842199922977cd544ea01273811b74a024d082fe670b3211f9913",
+  "asset-history": "d743e0a067770bdf885bb9c6c979f2e2098c6f750389c796fa57956ab30cb4e1",
+  "asset-order-on-the-book": "6255ca3474643d4f71d1708fdf8a566299990f28be434b16ca664ae3c13fc980",
+  "asset-position": "018139c84a2def7f4b3b189b326c7679d2403e8153e140e6e3b9bac5037a8a77",
+  "asset-prepared": "db2400ee7d6842199922977cd544ea01273811b74a024d082fe670b3211f9913"
  },
  "validated": {
   "by": "Vincent",
@@ -741,6 +741,22 @@
   ],
   "from": "#1568 (lots 3 and 4 of framing 74, contract R8), 7 screens on https://claude.ai/artifact/MBsgk6aqEFkMaZa2xxN9y4 v3",
   "head": "eb5175c9",
+  "status": "validated by Vincent, 2026-11-29"
+ },
+ "terminal-lots-3-4-ci-fixes": {
+  "at": "2026-11-29",
+  "by": "Vincent",
+  "words": "« Ok go et fini le chantier »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "#1568, page MBsgk6aqEFkMaZa2xxN9y4 v4: the size field's attribute, the Positions tab's gaps",
+  "head": "cd58127a",
   "status": "validated by Vincent, 2026-11-29"
  }
 }
