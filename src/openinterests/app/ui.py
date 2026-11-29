@@ -648,12 +648,13 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 /* ITS COLUMNS ONE GRID FOR EVERY LINE AND THE HEADER (subgrid), NONE NARROWER THAN ITS CONTENT (the built screens of lots 3
    and 4: « 1.91 AVAX$10.500 », the Target's button under « Reduce »); « asset · side » on one line, the titles on one
    line — the mockup's line (`mockup-1280-positions.png`): its leverage and its prices' pencil left to the position's
-   block and to the bar's list, where they fit; too wide for the panel, the table scrolls in it */
+   block and to the bar's list, where they fit; too wide for the panel, the table scrolls in it. Its gaps 6px, its
+   buttons' padding 6px: the line fits 1280 with a wider system font too (CI's Linux: 698 and 713 for 688, 8px gaps) */
 .apos{font-variant-numeric:tabular-nums;display:grid;grid-template-columns:minmax(max-content,1.4fr)
- repeat(3,minmax(max-content,1fr)) repeat(3,minmax(max-content,.9fr)) max-content;column-gap:8px;overflow-x:auto}
+ repeat(3,minmax(max-content,1fr)) repeat(3,minmax(max-content,.9fr)) max-content;column-gap:6px;overflow-x:auto}
 .apos .aph .th{white-space:nowrap}
 .apos .apr .an{flex-wrap:nowrap}.apos .apr .an em,.apos .apr .lgi{display:none}
-.apos .apr .setstp{padding:0 8px}.apos .apr .lgb{padding:0 8px}.apos .apr .lgv{padding:0 7px}.apos .apr .lga{gap:5px}
+.apos .apr .setstp{padding:0 6px}.apos .apr .lgb{padding:0 6px}.apos .apr .lgv{padding:0 6px}.apos .apr .lga{gap:4px}
 .bpanel .apos .apr .an .nm{display:none}
 /* PORTFOLIO'S, WIDER: its leverage and « Not managed » said, as its rows said them */
 .posx .apos .apr .an em{display:inline}

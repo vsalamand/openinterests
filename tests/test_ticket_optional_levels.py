@@ -407,7 +407,7 @@ def test_criterion_6_on_a_blank_ticket_the_size_field_takes_a_size(tmp_path, mon
     (`test_4b_r8_a_signed_market_with_its_size_alone_is_pressable`) — under R7 Liq. price is « — »."""
     _s, panel, _st = _ticket(tmp_path, monkeypatch, {"kind": "market"})
     field = re.search(r'<input id="oiszi"[^>]*>', panel).group(0)
-    assert "disabled" not in field and 'data-px="10.5"' in field and _labels(panel)[1] == "Size"
+    assert "disabled" not in field and 'data-spx="10.5"' in field and _labels(panel)[1] == "Size"
     assert re.search(r'<span>Liq\. price</span><b class=""><span class="dash">—</span>', panel)
 
 
@@ -441,7 +441,7 @@ def test_4a_under_r7_a_ticket_without_its_stop_says_set_a_stop(tmp_path, monkeyp
     #: ITS ROW « ADD › » AS THE TARGET'S (framing 74, §4.4, `mockup-1280.png`): under R7 its absence said by the button
     assert _go_label(panel) == "Set a stop" and 'data-menu="stop">Add<i>' in panel
     #: THE SIZE FIELD TAKES A SIZE ALL THE SAME, ITS VALUE SAID AT THE TICKET'S PRICE
-    assert re.search(r'<input id="oiszi"[^>]*data-px="10\.5"', panel)
+    assert re.search(r'<input id="oiszi"[^>]*data-spx="10\.5"', panel)
 
 
 def test_4b_r8_a_signed_market_without_a_stop_waits_for_its_size(tmp_path, monkeypatch, sdk_types, r8):

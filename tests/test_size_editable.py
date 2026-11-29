@@ -35,7 +35,7 @@ def size_for(typed: str, unit: str, a: dict) -> str:
     """THE PAGE'S ARITHMETIC (`SIZE_JS`), exact: the size typed — in the coin, or USDC at the quote's limit —, rounded
     down to the asset's step: what Confirm sends."""
     step = D(1).scaleb(-int(a["szd"]))
-    return format((D(typed) if unit == "coin" else D(typed) / D(a["px"])).quantize(step, ROUND_DOWN).normalize(), "f")
+    return format((D(typed) if unit == "coin" else D(typed) / D(a["spx"])).quantize(step, ROUND_DOWN).normalize(), "f")
 
 
 def test_the_size_line_is_a_field_in_the_coin_with_the_risk_it_gives(tmp_path, monkeypatch, sdk_types):
@@ -44,7 +44,9 @@ def test_the_size_line_is_a_field_in_the_coin_with_the_risk_it_gives(tmp_path, m
     row = re.search(r'<div class="hr ef szr" data-row="size"><span>Size</span><b class="szf">(.*?)</b></div>', page).group(1)
     a = attrs(row, "oiszi")
     #: THE QUOTE'S LIMIT AND ITS DISTANCE TO THE STOP, the asset's step, the max loss, the trading capital
-    assert (a["px"], a["dist"], a["szd"], a["max"], a["u"], a["cap"]) == ("10.2", "0.2", "2", "100", "coin", "10000")
+    assert (a["spx"], a["dist"], a["szd"], a["max"], a["u"], a["cap"]) == ("10.2", "0.2", "2", "100", "coin", "10000")
+    #: NEVER `data-px`, A PRICE SHOWN (CI on 5efce855): the live prices wrote it the price and, withdrawn, hid it
+    assert "px" not in a and not re.search(r'<input id="oiszi"[^>]* data-px', page)
     assert 'value="82.1"' in row and '<em class="szv">$837</em>' in row
     assert ('<button type="button" class="szu2" data-u="coin" aria-pressed="true">AVAX</button>'
             '<button type="button" class="szu2" data-u="usd" aria-pressed="false">USDC</button>') in row
@@ -83,10 +85,10 @@ def test_a_market_s_size_typed_stays_as_the_book_moves(tmp_path, monkeypatch, sd
     a = attrs(s.desk.asset_page("avax", "0"), "oiszi")
     q = s.desk.asset("AVAX")["figures"]["quote"]
     #: A MARKET'S SHEET COMPUTES AT ITS QUOTE'S LIMIT, the price its size is sent at
-    assert a["px"] == q["limit_px"] and D(a["dist"]) == abs(D(q["limit_px"]) - D(q["stop"]))
+    assert a["spx"] == q["limit_px"] and D(a["dist"]) == abs(D(q["limit_px"]) - D(q["stop"]))
     s.desk.prepare("AVAX", {"size": size_for("200", "usd", a)})
     q = s.desk.asset("AVAX")["figures"]["quote"]
-    assert D(q["qty"]) == (D(200) / D(a["px"])).quantize(D("0.01"), ROUND_DOWN) and D(q["qty"]) * D(q["limit_px"]) <= 200
+    assert D(q["qty"]) == (D(200) / D(a["spx"])).quantize(D("0.01"), ROUND_DOWN) and D(q["qty"]) * D(q["limit_px"]) <= 200
     for mark in ("10.1", "11.3", "10.03"):
         s.tn.book.marks["AVAX"] = D(mark)
         st = s.desk.asset("AVAX")
@@ -120,7 +122,7 @@ def test_without_a_risk_set_a_size_typed_sizes_the_order(tmp_path, sdk_types):
     page = s.desk.asset_page("avax", "0")
     a = attrs(page, "oiszi")
     assert a["v0"] == "" and 'data-sheet="oirisk">Set<i>' in page
-    assert a["px"] == "10.2" and "cap" not in a
+    assert a["spx"] == "10.2" and "cap" not in a
     s.desk.prepare("AVAX", {"size": "5"})
     st = s.desk.asset("AVAX")
     page = s.desk.asset_page("avax", "0")

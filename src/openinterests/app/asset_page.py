@@ -558,7 +558,9 @@ def _size_inputs(fig: dict, coin: "str | None") -> str:
     if dist is not None and not dist:
         return ""
     cap = f' data-cap="{h(format(D(str(fig["cap"])).normalize(), "f"))}"' if fig.get("cap") else ""
-    return (f' data-px="{h(format(px.normalize(), "f"))}"'
+    #: `data-spx`, NEVER `data-px`: `[data-px]` is a price shown, which the live prices write and withdraw (`ui.LIVE_JS`) —
+    #: the size field read as one took the price as its text and the absent mark (`abs`), hidden (CI on 5efce855)
+    return (f' data-spx="{h(format(px.normalize(), "f"))}"'
             + (f' data-dist="{h(format(dist.normalize(), "f"))}"' if dist is not None else "")
             + f' data-szd="{int(fig["szd"])}" data-coin="{h(ui.short(coin))}"{cap}')
 
@@ -595,7 +597,7 @@ def size_field(state: dict, fig: dict, d: dict, limit: bool, est: str = "") -> s
             px = D(str(px)) if px else None
         except ArithmeticError:
             px = None
-        attrs = (f' data-px="{h(format(px.normalize(), "f"))}"' if px else "") + f' data-coin="{h(ui.short(coin))}"'
+        attrs = (f' data-spx="{h(format(px.normalize(), "f"))}"' if px else "") + f' data-coin="{h(ui.short(coin))}"'
     mx = (fig.get("risk_max") or "").lstrip("$").replace(",", "")
     off = " disabled" if state.get("visitor") else ""
     #: THE SIZE QUOTED, EXACT, KEPT WITH THE VALUE SHOWN until it is edited (Codex adversarial: a value rounded read back as
@@ -1918,7 +1920,7 @@ function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=
   //: distance to the stop, rounded down, at most the trading capital's value
   var row=document.querySelector(".cpop .rkd b"),r=dz(i.value),d=dz(i.dataset.dist),k=+i.dataset.szd;if(!row||!d)return;
   if(!r||!(v>0)){row.textContent="—";return;}var u=r[0]*p10(d[1]+k)/(d[0]*p10(r[1])),c=capq(i);if(c!==null&&u>c)u=c;
-  var px=dz(i.dataset.px);row.textContent=ds(u,k)+" "+i.dataset.coin+" · $"+Math.round(Number(ds(u*px[0],k+px[1]))).toLocaleString("en-US");}
+  var px=dz(i.dataset.spx);row.textContent=ds(u,k)+" "+i.dataset.coin+" · $"+Math.round(Number(ds(u*px[0],k+px[1]))).toLocaleString("en-US");}
 function mx(m){return "Max $"+(m%1===0?m.toLocaleString("en-US"):m.toFixed(2));}
 //: A DECIMAL TYPED, EXACT (`[digits, scale]`, BigInt): a size or a risk computed as the server does, never a float's
 function dz(t){var p=window.oiPlain?window.oiPlain(t):String(t==null?"":t);if(p==null)return null;
@@ -1927,7 +1929,7 @@ function dz(t){var p=window.oiPlain?window.oiPlain(t):String(t==null?"":t);if(p=
 function p10(k){return BigInt(10)**BigInt(k);}
 function ds(n,k){var t=n.toString();while(t.length<=k)t="0"+t;return k?(t.slice(0,-k)+"."+t.slice(-k)).replace(/\.?0+$/,""):t;}
 //: THE LARGEST SIZE THE TRADING CAPITAL ALLOWS AT THE PRICE (R6 §2.2), in the asset's steps; none set, no bound
-function capq(i){var c=dz(i.dataset.cap),px=dz(i.dataset.px),k=+i.dataset.szd;return c&&px?c[0]*p10(px[1]+k)/(px[0]*p10(c[1])):null;}
+function capq(i){var c=dz(i.dataset.cap),px=dz(i.dataset.spx),k=+i.dataset.szd;return c&&px?c[0]*p10(px[1]+k)/(px[0]*p10(c[1])):null;}
 //: THE SIZE TYPED IN PLACE (framing 74, lot 4, §4.4; the Size sheet's rules, now its row): the size typed — in the coin,
 //: or USDC at the quote's limit —, rounded down to the asset's step (none known yet: eight decimals, the server's figures
 //: then floor it); the risk it gives, its size × the distance to the stop, said on the Risk line as it is typed.
@@ -1936,10 +1938,10 @@ function szk(i){return i.dataset.szd?+i.dataset.szd:8;}
 function szc(a,k){return a[1]>k?a[0]/p10(a[1]-k):a[0]*p10(k-a[1]);}
 function szq(i){var k=szk(i);if(i.dataset.q&&i.value===i.dataset.qv){var q=dz(i.dataset.q);return q?szc(q,k):null;}
   var a=dz(i.value);if(!a)return null;if(i.dataset.u==="coin")return szc(a,k);
-  var px=dz(i.dataset.px);return px&&px[0]>BigInt(0)?a[0]*p10(px[1]+k)/(px[0]*p10(a[1])):null;}
+  var px=dz(i.dataset.spx);return px&&px[0]>BigInt(0)?a[0]*p10(px[1]+k)/(px[0]*p10(a[1])):null;}
 function szr(i){var u=szq(i),d=dz(i.dataset.dist);return u===null||!d?null:[u*d[0],szk(i)+d[1]];}
 //: « ≈ » BESIDE THE FIELD: its value in USDC when typed in the coin, its size in the coin when typed in USDC
-function szShow(i){var v=P.querySelector(".szv"),u=szq(i),k=szk(i),px=dz(i.dataset.px);
+function szShow(i){var v=P.querySelector(".szv"),u=szq(i),k=szk(i),px=dz(i.dataset.spx);
   if(v)v.textContent=u===null||!px||u<=BigInt(0)?"":i.dataset.u==="coin"?"≈ "+usd([u*px[0],k+px[1]]):"≈ "+ds(u,k)+" "+i.dataset.coin;
   var rv=P.querySelector("[data-rv]"),r=szr(i);if(rv&&r)rv.textContent=usd(r);szGate(i);}
 //: A SIZE TYPED, NOT YET KEPT, HOLDS THE BUTTON (independent review of lot 4, finding 1: « 0.001 » or « 1,234 » left in
@@ -1978,7 +1980,7 @@ document.addEventListener("mousedown",function(e){if(e.target.closest&&e.target.
   document.activeElement&&document.activeElement.id==="oiszi")e.preventDefault();});
 //: CALLED BY THE BLOCK'S OWN CLICK (`P`'s listener, which stops every click of the block)
 function szUnit(b){var i=document.getElementById("oiszi");if(!i||i.dataset.u===b.dataset.u)return;
-  var u=szq(i),k=szk(i),px=dz(i.dataset.px);i.dataset.u=SZU=b.dataset.u;
+  var u=szq(i),k=szk(i),px=dz(i.dataset.spx);i.dataset.u=SZU=b.dataset.u;
   [].forEach.call(P.querySelectorAll(".szu2"),function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});
   if(u!==null&&px){i.value=b.dataset.u==="coin"?ds(u,k):usd([u*px[0],k+px[1]]).slice(1).replace(/,/g,"").replace(/\.00$/,"");
     i.dataset.q=ds(u,k);i.dataset.qv=i.value;}
