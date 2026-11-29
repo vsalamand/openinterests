@@ -42,7 +42,8 @@ guardrails themselves (security review of this lot: a PR relaxing the gate would
 the permissions and hooks of `.claude/settings.json`, the scripts its hooks run, this file, the merge script and
 `tests/test_harness_rules.py`. The merge script runs THIS FILE AS ON origin/main, never the checkout being merged. Exit 0
 when there is none, 1 with them, one per line: the merge script holds such a PR until his words. Everything else —
-code, tests, workflows, CLAUDE.md, skills, documents, `deploy/` — merges on its proof alone."""
+code, tests, workflows, CLAUDE.md, skills, documents, `deploy/` but the Mainnet swap's two scripts — merges on its
+proof alone."""
 from __future__ import annotations
 
 import json
@@ -84,7 +85,11 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   #: what the session hook imports (fresh-context review)
                   "scripts/actions_minutes.py", "scripts/daily_digest.py",
                   #: the auto mode rules (what the classifier lets run without a click) and the script that installs them
-                  ".claude/auto-mode.json", "scripts/auto_mode.py", "scripts/mainnet_guard.py"})
+                  ".claude/auto-mode.json", "scripts/auto_mode.py", "scripts/mainnet_guard.py",
+                  #: what decides the effects of the swap on Mainnet — the trading switch, the GO's commit, the release
+                  #: served — run without a click from the clone (Vincent's objection of 2026-11-29: « c'est le script
+                  #: appelé qui décide de ses effets sur Mainnet »)
+                  "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"})
 SECRET = re.compile(r"\.env($|\.)|secret|credential|\.pem$|\.key$", re.I)
 
 #: A FRAMING CITED: its file, or its folder in the reviews repository (or that repository's clone, skill `cadrage` §5)

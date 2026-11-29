@@ -41,9 +41,9 @@ PASS = [
     f"{KIT} 'systemctl is-active openinterests-mainnet-web; systemctl show openinterests-mainnet-web -p ActiveEnterTimestamp'",
     "cat ~/.cache/openinterests/mainnet-gestes/acces/ssh_config | grep -v -i identityfile",
     "ssh vps-mainnet 'cd /root/openinterests && PYTHONPATH=src python3 scripts/machine/incidents.py check'",
-    f"{KIT} '{SWAP} bash /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh {MAIN_SHA}'",
-    f"{KIT} 'nohup bash /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh {MAIN_SHA} > /tmp/swap.log 2>&1 &'",
-    f"{KIT} \"bash /srv/openinterests-mainnet/current/deploy/mainnet-env.sh replace '{MAIN_SHA}'\"",
+    f"{KIT} '{SWAP} bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'nohup bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA} > /tmp/swap.log 2>&1 &'",
+    f"{KIT} \"bash /root/openinterests/deploy/mainnet-env.sh replace '{MAIN_SHA}'\"",
     f"scp -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config /tmp/p.json mnew:/etc/openinterests-mainnet/proofs/{MAIN_SHA}.json",
     "scp vps-mainnet:/root/oi-swap-20261129.log /private/tmp/s/",
     "ssh root@64.31.63.249 'rm -rf /tmp/x'",                              # Testnet: not this guard's
@@ -53,6 +53,10 @@ PASS = [
     'git commit -qm "The swap on vps-mainnet reads its proof"',
     "ssh vps-mainnet 'curl -fsS http://localhost:8787/health'",
     "ssh vps-mainnet 'date -u +%FT%T; sort -nr /srv/x | uniq -c'",
+    # the clone moves to a commit of main, the installation's own steps (deployer-mainnet, step 3)
+    "scp -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config /tmp/s/mainnet-1184537c.bundle mnew:/root/",
+    f"{KIT} 'git bundle verify -q /root/mainnet-1184537c.bundle && git -C /root/openinterests fetch -q "
+    f"/root/mainnet-1184537c.bundle refs/deploy/mainnet:refs/deploy/mainnet && git -C /root/openinterests merge -q --ff-only {MAIN_SHA}'",
 ]
 
 #: VINCENT'S GESTURES AND WHAT CANNOT BE READ — each asks; the second pass's counter-examples among them
@@ -85,7 +89,7 @@ ASK = [
     "rm -rf ~/.cache/openinterests/mainnet-gestes",
     "tar czf /tmp/kit.tgz ~/.cache/openinterests/mainnet-gestes",
     "cat ~/.cache/openinterests/mainnet-gestes/acces/id_ed25519_mnew",
-    f"{KIT} 'bash /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh {BRANCH_SHA}'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-swap.sh {BRANCH_SHA}'",
     f"{KIT} \"bash deploy/mainnet-swap.sh $SHA\"",
     f"{KIT} 'bash deploy/mainnet-swap.sh'",
     f"scp -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config p.json mnew:/etc/openinterests-mainnet/proofs/{BRANCH_SHA}.json",
@@ -112,6 +116,19 @@ ASK = [
     f"ssh vps-mainnet 'cp /tmp/evil /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh'",
     "ssh vps-mainnet 'grep -r OI_ /'",
     "scp -r vps-mainnet:/ /tmp/x",
+    # Vincent's objection of 2026-11-29: the swap that runs is the clone's, never a copy uploaded or written
+    f"{KIT} '{SWAP} bash /root/mainnet-swap.sh {MAIN_SHA}'",             # the form of 2026-11-28
+    f"{KIT} 'bash /tmp/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'bash /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'bash deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    "scp -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config /tmp/s/mainnet-swap.sh mnew:/root/",
+    "scp -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config /tmp/s/x.bundle /tmp/s/mainnet-swap.sh mnew:/root/",
+    f"{KIT} 'git -C /root/openinterests merge --ff-only {BRANCH_SHA}'",
+    f"{KIT} 'git -C /root/openinterests checkout {MAIN_SHA}'",
+    f"{KIT} 'git -C /root/openinterests fetch -q https://example.org/x.git'",
+    f"{KIT} 'git -C /tmp/x merge --ff-only {MAIN_SHA}'",
+    f"{KIT} 'echo x > /tmp/deploy/mainnet-swap.sh; bash /tmp/deploy/mainnet-swap.sh {MAIN_SHA}'",
     # the security review of 09196448
     "ssh vps-mainnet 'LD_PRELOAD=/tmp/x.so cat /srv/a'",
     "ssh vps-mainnet 'env BASH_ENV=/tmp/x cat /srv/a'",

@@ -61,6 +61,12 @@ SYSTEMCTL_READS = {"status", "is-active", "is-enabled", "is-failed", "list-units
 GIT_READS = {"rev-parse", "log", "status", "show", "diff", "describe", "rev-list", "ls-files", "cat-file"}
 WRAPPERS = {"sudo", "nice", "timeout", "nohup", "setsid", "systemd-run", "runuser", "env", "stdbuf", "ionice"}
 INSTALLERS = ("deploy/mainnet-swap.sh", "deploy/mainnet-env.sh")
+#: THE ONLY COPY OF THEM THAT RUNS WITHOUT A CLICK: the clone's, which moves only by `merge --ff-only` to a commit of
+#: main, where both are reserved (scripts/pr_says.py) — never a copy uploaded to /root or written in /tmp
+CLONE = "/root/openinterests"
+PINNED = tuple(f"{CLONE}/{p}" for p in INSTALLERS)
+BUNDLE = re.compile(r"^/root/[\w.-]+\.bundle$")
+REFSPEC = re.compile(r"^\+?[\w/.-]+(:[\w/.-]+)?$")
 #: THE ONLY ASSIGNMENTS A COMMAND ON THE MACHINE MAY CARRY (security review of 09196448: LD_PRELOAD=… runs anything)
 ASSIGNABLE = re.compile(r"^(PYTHONPATH|PYTHONDONTWRITEBYTECODE|OI_NETWORK|LC_ALL|TZ)=[\w./:-]*$")
 #: EACH READ VERB'S OPTIONS WHERE ONE COULD WRITE OR RUN: only these pass
@@ -188,6 +194,25 @@ def _installer(words: list) -> "str | None":
     return "Mainnet: only deploy/mainnet-swap.sh or deploy/mainnet-env.sh starts here"
 
 
+def _clone_moves(rest: list, where) -> "str | None":
+    """For the clone's own moves: "" when it is a bundle verified or fetched, or a fast-forward to a commit of main;
+    a reason when it asks; None when it is not one of them."""
+    sub = rest[0] if rest else ""
+    args = [w for w in rest[1:] if w not in ("-q", "--quiet")]
+    if sub == "bundle" and args[:1] == ["verify"]:
+        return "" if len(args) == 2 and BUNDLE.match(args[1]) else "Mainnet: a bundle outside /root"
+    if sub not in ("fetch", "merge"):
+        return None
+    if where != CLONE:
+        return f"Mainnet: git {sub} outside {CLONE}"
+    if sub == "fetch":
+        ok = args and BUNDLE.match(args[0]) and all(REFSPEC.match(w) for w in args[1:])
+        return "" if ok else "Mainnet: git fetch beyond a bundle under /root"
+    if len(args) == 2 and args[0] == "--ff-only" and SHA.match(args[1]):
+        return "" if on_main(args[1]) else f"Mainnet: {args[1]} is not a commit of GitHub's main"
+    return "Mainnet: the clone moves only by `merge --ff-only <sha of main>`"
+
+
 def remote(text: str) -> "str | None":
     """None when every part of a command run on the Mainnet machine is a read of the list, else why it asks."""
     for words, redirs in segments(text):
@@ -211,8 +236,8 @@ def remote(text: str) -> "str | None":
             continue
         verb = os.path.basename(words[0])
         if verb in ("bash", "sh") or any(w.endswith(INSTALLERS) for w in words):
-            if verb not in ("bash", "sh") or len(words) < 2 or not words[1].endswith(INSTALLERS):
-                return "Mainnet: only `bash <path>/deploy/mainnet-swap.sh|mainnet-env.sh <sha>` starts here"
+            if verb not in ("bash", "sh") or len(words) < 2 or words[1] not in PINNED:
+                return f"Mainnet: only `bash {CLONE}/deploy/mainnet-swap.sh|mainnet-env.sh <sha>` starts here"
             said = _installer(words[1:])
             if said:
                 return said
@@ -243,10 +268,14 @@ def remote(text: str) -> "str | None":
             if any(w.startswith(("--vacuum", "--rotate", "--flush", "--relinquish", "--sync")) for w in words):
                 return "Mainnet: journalctl that changes the journal"
         elif verb == "git":
-            rest = words[1:]
+            rest, where = words[1:], None
             while rest and rest[0] == "-C":
-                rest = rest[2:]
-            if not rest or rest[0] not in GIT_READS:
+                where, rest = (rest[1] if len(rest) > 1 else ""), rest[2:]
+            said = _clone_moves(rest, where)
+            if said is not None:
+                if said:
+                    return said
+            elif not rest or rest[0] not in GIT_READS:
                 return f"Mainnet: git {rest[0] if rest else ''} is not a read"
         elif verb in ("python3", "python") and any(w.endswith("scripts/machine/incidents.py") for w in words):
             if not {"check", "resolve"} & set(words):
@@ -277,11 +306,13 @@ def local(words: list, redirs: list) -> "str | None":
             return f"Mainnet: {verb} copies a tree" if verb == "scp" else f"Mainnet: {verb} copies"
         files = [w for w in words[1:] if not w.startswith("-") and not w.endswith("ssh_config")]
         dest = files[-1] if files else ""
-        if ":" in dest:                                     # an upload: only a proof record of a commit of main
+        if ":" in dest:                 # an upload: a proof record of a commit of main, or git bundles into /root
             m = re.search(r":/etc/openinterests-mainnet/proofs/([0-9a-f]{7,40})\.json$", dest)
-            if not m or len(files) != 2:
-                return "Mainnet: only a proof record is uploaded"
-            return None if on_main(m.group(1)) else f"Mainnet: {m.group(1)} is not a commit of GitHub's main"
+            if m and len(files) == 2:
+                return None if on_main(m.group(1)) else f"Mainnet: {m.group(1)} is not a commit of GitHub's main"
+            if re.search(r":/root/?$", dest) and all(f.endswith(".bundle") and ":" not in f for f in files[:-1]):
+                return None             # inert until the clone fast-forwards to a commit of main
+            return "Mainnet: only a proof record or git bundles are uploaded"
         if any(GUARDED.search(f) or SECRETISH.search(f) for f in files[:-1]):
             return "Mainnet: the GO, keys and secrets are Vincent's"
         return None

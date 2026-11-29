@@ -29,8 +29,10 @@ Une entrée manquante arrête. On ne la déduit pas.
    pas un commit : il ne joue pas tous les tests navigateur. Une preuve rouge : sa cause lue d'abord (skill `qualite`).
 2. Sa fiche : `python3 scripts/full_suite_green.py <sha> --record`, déposée sur la machine sous
    `/etc/openinterests-mainnet/proofs/<sha>.json` ; `deploy/mainnet-env.sh` l'exige (`proof_holds`).
-3. Le commit sur la machine : un paquet git (`refs/deploy/mainnet`), puis `git merge --ff-only` dans `/root/openinterests`.
-4. Machine déjà servie, commerce ouvert : `deploy/mainnet-swap.sh <sha>`, lancé détaché
+3. Le commit sur la machine : un paquet git déposé sous `/root/` (`scp … mnew:/root/`), `git -C /root/openinterests fetch -q
+   /root/<nom>.bundle …`, puis `git -C /root/openinterests merge --ff-only <sha>` — sans clic (`scripts/mainnet_guard.py`).
+4. Machine déjà servie, commerce ouvert : `bash /root/openinterests/deploy/mainnet-swap.sh <sha>` — la copie du clone,
+   jamais une copie déposée ailleurs (le garde demande alors le clic de Vincent) —, lancé détaché
    (`systemd-run --unit=oi-swap-<stamp> --property=StandardOutput=file:/root/oi-swap-<stamp>.log …`), son journal lu
    jusqu'à `DONE` ou `STOP`. Ses sorties : 0 servi et rouvert ; 1 rien fait ; 2 rouvert sur la version d'avant ;
    3 commerce laissé fermé (Mainnet peut-être non servi, GO changé par Vincent pendant la bascule, version qui ne répond
