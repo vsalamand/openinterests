@@ -436,7 +436,7 @@ def test_a_position_without_a_target_its_line_says_a_dash_and_its_stop_s_window_
         line = _surface(p, stack, where)
         assert not p.query_selector(f'{line} [data-lg="move_target"]'), where
         assert p.query_selector(f'{line} [data-lg="move_stop"]'), where
-        assert "—" in p.inner_text(line), where
+        assert "Set Target" in p.inner_text(line), where                # framing 74, §4.3: « Set Target »
         p.click(f'{line} [data-lg="move_stop"]')
         p.wait_for_selector(".pm .pin")
         p.fill(".pm .pin", "10,2")
@@ -716,7 +716,7 @@ def test_r8_move_stop_of_a_position_opened_elsewhere_from_its_line_its_loss_show
     p.wait_for_selector(f'{line} [data-lg="move_stop"]', timeout=20000)
     p.click(f'{line} [data-lg="move_stop"]')
     p.fill(".pm .pin", "8")
-    p.wait_for_function("document.querySelector('.pm .tz').textContent.indexOf('At the stop') >= 0", timeout=5000)
+    p.wait_for_function("document.querySelector('.pm .pat').textContent.indexOf('At the stop') >= 0", timeout=5000)
     p.click(".pm .pmt .pgo")
     _toast(p, "Stop updated")
     (sent,) = [x["action"] for x in stack.hl.sent]

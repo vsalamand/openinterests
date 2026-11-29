@@ -359,7 +359,7 @@ def test_a_position_without_a_stop_says_set_stop_on_its_line_on_every_page_leadi
     p.fill(".pm .pin", "9,5")
     p.click(".pm .pmt .pgo")
     _toasted(p, "Stop set")
-    p.wait_for_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp', state="detached",
+    p.wait_for_selector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"] .setstp[data-lg="stop"]', state="detached",
                         timeout=10000)
     assert "$9.5" in p.inner_text('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"]')
 

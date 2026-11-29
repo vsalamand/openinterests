@@ -83,7 +83,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     +'<button type="button" class="pgo">Confirm</button></div>'
     //: ITS LEVEL REMOVED (Vincent, 2026-11-29): a discreet link under Confirm, no word beside it — given by whoever
     //: opens it where the relay takes it (`cx.remove`: its word, what it does)
-    +(cx.remove?'<button type="button" class="prm">'+esc(cx.remove.word)+'</button>':'')
+    +'<div class="pat"></div>'+(cx.remove?'<button type="button" class="prm">'+esc(cx.remove.word)+'</button>':'')
     +'<div class="psay" aria-live="polite"></div></div>'+chips+'<div class="lvl"><div class="g oi-sk blk"></div></div>';
   document.body.appendChild(me);
   if(cx.place)cx.place(me,phone);
@@ -98,11 +98,13 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   //: THE FIELD SAYS ITS PRICE'S DISTANCE, AND ITS RR ONCE THE TWO OTHER PRICES ARE SET, WHATEVER ITS SOURCE (R5)
   function tag(){var v=((window.oiPlain||String)(i.value)||"").trim();
     //: AND WHAT THE POSITION GIVES THERE (« At the stop −$x »: the loss at a new stop shown before Confirm — R8 §2.1
-    //: corrected; Vincent, 2026-11-29), its context's own figure (`at`) when it has one — its levels read or not
-    var at=v&&isFinite(+v)&&key!=="entry"&&cx.at?String(cx.at({price:v},key)||"").replace(/<[^>]+>/g,""):"";
-    if(!v||!isFinite(+v)||!ST.j){tz.textContent=at;i.style.paddingRight=at?(tz.offsetWidth+28)+"px":"";return;}
+    //: corrected; Vincent, 2026-11-29), its context's own figure (`at`) when it has one — its levels read or not —, on
+    //: its own line under the field (never in it: a long figure covered Confirm)
+    var pat=me.querySelector(".pat");if(pat)pat.textContent=v&&isFinite(+v)&&key!=="entry"&&cx.at?
+      String(cx.at({price:v},key)||"").replace(/<[^>]+>/g,""):"";
+    if(!v||!isFinite(+v)||!ST.j){tz.textContent="";i.style.paddingRight="";return;}
     var e=key==="entry"?v:(set("entry")||ST.j.price),rr=key==="entry"?rrw(v,set("stop"),set("target")):key==="stop"?rrw(e,v,set("target")):rrw(e,set("stop"),v);
-    tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"")+(at?" · "+at:"");i.style.paddingRight=(tz.offsetWidth+28)+"px";}
+    tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"");i.style.paddingRight=(tz.offsetWidth+28)+"px";}
   function chartName(o){return o.words.split(" · ").slice(0,2).join(" · ");}
   function mvOf(){var ms=(ST.j||{}).moves||[];return ms[ST.mi]||null;}
   function rowsOf(){var j=ST.j||{},xs=(j[key]||[]).filter(function(o){return !o.fib;});
