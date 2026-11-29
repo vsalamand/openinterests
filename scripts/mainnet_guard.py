@@ -305,6 +305,17 @@ def remote(text: str) -> "str | None":
     return None
 
 
+KIT_CONFIG = CACHE / "mainnet-gestes" / "acces" / "ssh_config"
+
+
+def _the_kit(path: str) -> bool:
+    """The access kit's own ssh_config — never a file of the same name elsewhere (security review of aaa52a7b)."""
+    if path == "mainnet-gestes/acces/ssh_config":            # from ~/.cache/openinterests, as the skill writes it
+        return True
+    full = os.path.expandvars(os.path.expanduser(path))
+    return ".." not in path and os.path.realpath(full) == os.path.realpath(KIT_CONFIG)
+
+
 def local(words: list, redirs: list) -> "str | None":
     joined = " ".join(words)
     if os.path.basename(words[0]) in WRAPPERS or "=" in words[0]:
@@ -327,7 +338,7 @@ def local(words: list, redirs: list) -> "str | None":
         files, k = [], 1
         while k < len(words):                           # only -F <the access kit's ssh_config>, -q, -p: an option
             w = words[k]                                # like -S or -o runs a program (security review of 4e60f0fe)
-            if w == "-F" and k + 1 < len(words) and words[k + 1].endswith("mainnet-gestes/acces/ssh_config"):
+            if w == "-F" and k + 1 < len(words) and _the_kit(words[k + 1]):
                 k += 2
                 continue
             if w.startswith("-") and w not in ("-q", "-p"):

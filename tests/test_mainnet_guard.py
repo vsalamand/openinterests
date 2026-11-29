@@ -137,6 +137,7 @@ ASK = [
     "scp -S ./evil.bundle /tmp/s/x.bundle mnew:/root/",
     "scp -o ProxyCommand=touch /tmp/s/x.bundle mnew:/root/",
     "scp -F /tmp/other_config /tmp/s/x.bundle mnew:/root/",
+    "scp -F /tmp/x/mainnet-gestes/acces/ssh_config /tmp/s/x.bundle mnew:/root/",
     # the security review of 45dc0ea6
     f"{KIT} 'systemd-run --setenv=OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
     f"{KIT} 'systemd-run -E OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
