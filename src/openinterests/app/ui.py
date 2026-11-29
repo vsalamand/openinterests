@@ -941,7 +941,18 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
   var g=b.querySelector("[data-pct]"),lv=+b.dataset.lev;if(g&&lv){var c=(+v/b.dataset.entry-1)*100*(b.dataset.size<0?-1:1)*lv;
     g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+"%";
     if(g.hasAttribute("data-tone")){g.classList.toggle("pos",c>0);g.classList.toggle("neg",c<0);}}
-  b.classList.toggle("loss",ct<0);});}
+  b.classList.toggle("loss",ct<0);});barPnl();}
+//: THE TOP BAR'S P&L, THE SUM OF ITS LINES' AT THE SAME PRICE (design review of 2026-11-29: the lines followed the price,
+//: the bar's total waited for the next account read — the same positions, two P&L); one line unread, the total kept
+//: (the lines drawn: the list open, else an asset's Positions tab, else Portfolio's — `#oipos` is a template, unread)
+function barPnl(){var t=document.querySelector(".top .posb > span");if(!t)return;var L=[];
+  ['.cpop[data-of="oipos"]','.bpanel[data-panel="Positions"]',".posx"].some(function(q){var b=document.querySelector(q);
+    L=b?b.querySelectorAll(".apr[data-coin] [data-pnl],.apc[data-coin] [data-pnl]"):[];return L.length>0;});
+  if(!L.length)return;
+  var s=0;for(var i=0;i<L.length;i++){var x=L[i].textContent;if(x.indexOf("$")<0)return;
+    var v=parseFloat(x.replace(/[^0-9.]/g,""));if(isNaN(v))return;s+=/[\u2212-]/.test(x)?-v:v;}
+  var ct=Math.round(s*100);t.textContent=(ct>0?"+":ct<0?"\u2212":"")+"$"+(Math.abs(ct)/100).toFixed(2);
+  t.classList.toggle("pos",ct>0);t.classList.toggle("neg",ct<0);}
 //: THE ASSET IN VIEW, ITS OWN TICKS (Vincent, 2026-11-15: « le prix immédiat et vivant »): beside `allMids` (a frame every
 //: 5 s or so), its own context (`activeAssetCtx`, about one a second) on each network the page shows it on — its
 //: `midPx`, the book's mid, `allMids`' definition; an `allMids` frame never takes a fresher tick of it back

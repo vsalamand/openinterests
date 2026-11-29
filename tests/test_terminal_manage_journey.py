@@ -159,6 +159,31 @@ def test_a_line_s_open_menu_stays_open_when_its_lines_are_drawn_again(stack, bro
     assert p.is_visible(f'{line} [data-lg="reduce"]')
 
 
+def test_the_top_bar_s_p_l_follows_the_price_its_position_lines_follow(stack, browser):
+    """Cause: the positions' lines follow the live price (`held`, `data-kind="held"`), the top bar's total was drawn
+    only at each account read — the same positions, two P&L until the next read (design review of 2026-11-29; Vincent:
+    « Non », fixed before Mainnet). The bar's total is the sum of its lines' P&L, at the same price."""
+    import re
+    p = _held(stack, browser)
+    socks = []
+    p.route_web_socket(re.compile(r"wss://api\.hyperliquid-testnet\.xyz/.*"), lambda ws: socks.append(ws))
+    p.reload()
+    line = _surface(p, stack, "tab")
+    for _ in range(100):
+        if socks:
+            break
+        p.wait_for_timeout(100)
+    for mid in ("13.00", "9.50"):
+        for ws in socks:
+            ws.send(json.dumps({"channel": "allMids", "data": {"mids": {"AVAX": mid}}}))
+        want = "+$" if mid == "13.00" else "−$"
+        p.wait_for_function(f"document.querySelector({json.dumps(line + ' [data-pnl]')}).textContent.indexOf("
+                            f"{json.dumps(want)}) >= 0")
+        got = p.evaluate(f"[document.querySelector({json.dumps(line + ' [data-pnl]')}).textContent,"
+                         " document.querySelector('.top .posb > span').textContent]")
+        assert got[0] == got[1], (mid, got)
+
+
 def test_reduce_from_the_list_on_a_phone_its_sheet_over_the_list(stack, browser):
     """On a phone the list is a bottom sheet: Reduce's part and review open over it, the list stays; « Reduced », a
     quarter sold reduce-only, the line read again."""
