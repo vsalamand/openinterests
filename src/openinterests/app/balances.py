@@ -51,6 +51,42 @@ def balances(book, spot) -> "list | None":
     return out
 
 
+#: THE TAKER'S FEE A CLOSE ESTIMATES ON EACH LEG (Hyperliquid, verified 2026-08-31: 0.045 %)
+TAKER = Decimal("0.00045")
+
+
+def _money(x) -> str:
+    """« +$1,234.56 », « −$6.16 » — the product's money, rounded half up (`market_page.money`)."""
+    from decimal import ROUND_HALF_UP
+    x = D(str(x)).quantize(D("0.01"), rounding=ROUND_HALF_UP)
+    return f'{"+" if x > 0 else "−" if x < 0 else ""}${abs(x):,.2f}'
+
+
+def close_estimates(facts: dict, part: Decimal) -> list:
+    """A CLOSE'S ESTIMATES (mandate §0quinquies.9; independent review of UX-M2, objection 5), for `part` of the position
+    at the mark its panel shows (`facts`, the same read): « Est. net ≈ » its P&L less the round trip's taker fees, the
+    funding not read said so; « Est. fees ≈ » those fees. No mark: none — never a guess."""
+    mark, entry = facts.get("mark"), facts.get("entry")
+    if mark is None or entry is None:
+        return [["Est. net ≈", "—", ""]]
+    qty = abs(Decimal(str(facts["qty"]))) * part
+    mark, entry = Decimal(str(mark)), Decimal(str(entry))
+    pnl = qty * (mark - entry) * (-1 if facts["short"] else 1)
+    fees = qty * (entry + mark) * TAKER
+    net = pnl - fees
+    return [["Est. net ≈", f"{_money(net)} · excl. funding", "pos" if net > 0 else "neg" if net < 0 else ""],
+            ["Est. fees ≈", f"${fees.quantize(Decimal('0.01')):,}", ""]]
+
+
+def close_review(name: str, size: Decimal, short: bool, facts: dict) -> list:
+    """A SIGNED CLOSE'S REVIEW (`ui.SIGNED_JS`, `review`): what it closes — the whole position, `name` its market's
+    short name, Hyperliquid's limit SLIPPAGE from the mid —, then its estimates (`close_estimates`). The position's
+    block and its line in the account's positions (framing 74, lot 3) draw the same review."""
+    from openinterests.execution.hl_transport import SLIPPAGE
+    return [["Close", f"{size.normalize():f} {name} · {'Short' if short else 'Long'} · "
+             f"limit {Decimal(str(SLIPPAGE)) * 100:.0f}% from mid", ""]] + close_estimates(facts, Decimal(1))
+
+
 def free_to_trade(rows) -> "D | None":
     """The free margin of the perp DEXes, the sum — None while one is not read: never a part shown as the whole. A
     unified account's, its one USDC balance's (`balances`: no perps line, its free on « Spot USDC »)."""

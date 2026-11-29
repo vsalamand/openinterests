@@ -221,10 +221,14 @@ jobs:
           # A CHANGED BROWSER TEST PLAYS ITSELF (CADRAGE-r3 §2.2; Codex framing review, 2026-11-26): the browser tests of
           # the changed test files, journeys or not — the proof plays every other one
           CHANGED_BROWSER="${{ needs.tests.outputs.browser }}"
+          # — the journeys among them already played just above, never twice (CI run 46274452380: played again, the job
+          # was cut at its 25 minutes with every journey green)
+          MARKS="browser and not sdk_contract"
+          if [ "$FILES" != NONE ]; then MARKS="$MARKS and not journey"; fi
           if [ "$CHANGED_BROWSER" != NONE ]; then
             RC=0
             uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest \
-              $CHANGED_BROWSER -q -rs --color=no -n 2 -m "browser and not sdk_contract" 2>&1 \
+              $CHANGED_BROWSER -q -rs --color=no -n 2 -m "$MARKS" 2>&1 \
               | tee -a /tmp/pytest-journeys || RC=$?
             if [ "$RC" -ne 0 ] && [ "$RC" -ne 5 ]; then exit "$RC"; fi
           fi

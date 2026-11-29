@@ -149,13 +149,14 @@ def _open(browser, stack, width):
 
 PRESS, GO = '#oiprep [data-go="enable"]', "#oiprep .go"
 PLACE = f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Place order'; }})"
-#: THE TICKET ENABLED, NOTHING PREPARED YET: its button names the first level missing (manual-trade mandate §1.3)
-NO_STOP_YET = (f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Set a stop'"
+#: THE TICKET ENABLED, NOTHING PREPARED YET: its button names the first level missing (manual-trade mandate §1.3) — under
+#: capital contract R8 (2026-11-29) the stop is optional, the size first: « Set a size »
+NO_SIZE_YET = (f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Set a size'"
                " && b.disabled; })")
-#: THE TICKET BACK BLANK AFTER ITS ORDER OR ITS POSITION ENDED (Vincent, 2026-11-27): its button names the stop missing,
+#: THE TICKET BACK BLANK AFTER ITS ORDER OR ITS POSITION ENDED (Vincent, 2026-11-27): its button names the size missing,
 #: no price of the trade left in it
 BLANK = (f"(() => {{ const b = document.querySelector('{GO}'), P = document.querySelector('#oiprep');"
-         " return b && b.textContent === 'Set a stop' && !P.hasAttribute('aria-busy')"
+         " return b && b.textContent === 'Set a size' && !P.hasAttribute('aria-busy')"
          " && !P.querySelector('[data-menu=stop].eb,[data-menu=target].eb,[data-menu=entry].eb'); })")
 
 
@@ -175,7 +176,7 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
     if os.environ.get("OI_SHOTS"):
         p.screenshot(path=f"{os.environ['OI_SHOTS']}/03-enable-{width}.png")
     p.click(".oien .eg")
-    p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Set a stop'"
+    p.wait_for_function(f"(() => {{ const b = document.querySelector('{GO}'); return b && b.textContent === 'Set a size'"
                         " && b.disabled && !document.querySelector('.oien'); })", timeout=15000)
     for _ in range(100):                                       # the first signed action follows the approval
         if len(stack.hl.sent) == 2:
@@ -191,7 +192,7 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
     calls = [c["method"] for c in p.evaluate("window.__fwCalls || []")]
     assert calls.count("eth_signTypedData_v4") == 1                       # one wallet signature, then none
     p.reload()
-    p.wait_for_function(NO_STOP_YET)
+    p.wait_for_function(NO_SIZE_YET)
     assert _me(p) == B.lower() and len(stack.hl.sent) == 2              # nothing more sent by the reload
 
 
@@ -385,7 +386,7 @@ def test_a_first_action_refused_after_the_approval_never_hides_the_approved_agen
     p.click(PRESS)
     p.click(".oien .eg")
     p.wait_for_function("document.body.innerText.indexOf('Signed action not confirmed') >= 0", timeout=15000)
-    p.wait_for_function(NO_STOP_YET)
+    p.wait_for_function(NO_SIZE_YET)
     assert not p.query_selector(".oien") and ST.State(stack.root, B, "testnet").agent() is not None
 
 
@@ -663,7 +664,7 @@ def test_the_pages_that_sign_run_under_their_policy_and_disable_trading_ends_all
     assert "script-src 'self' 'unsafe-hashes'" in r.headers["content-security-policy"]
     p.click(PRESS)
     p.click(".oien .eg")
-    p.wait_for_function(NO_STOP_YET, timeout=15000)
+    p.wait_for_function(NO_SIZE_YET, timeout=15000)
     p.wait_for_selector("aside.lp:not([data-pane]) .board", state="attached", timeout=15000)
     assert p.evaluate("window.__csp") == [] and said == []
     agent = ST.State(stack.root, B, "testnet").agent()
@@ -704,7 +705,7 @@ def test_a_wallet_disconnect_during_disable_trading_still_closes_the_session_for
     p.goto(stack.origin + "/asset/avax/")
     p.click(PRESS)
     p.click(".oien .eg")
-    p.wait_for_function(NO_STOP_YET, timeout=15000)
+    p.wait_for_function(NO_SIZE_YET, timeout=15000)
     p.goto(stack.origin + "/portfolio/settings/")
     p.wait_for_function("() => window.oiWallet !== undefined", timeout=10000)
     p.wait_for_timeout(1300)                                            # the watch set, after its second

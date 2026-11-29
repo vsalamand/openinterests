@@ -1,0 +1,768 @@
+"""A POSITION MANAGED WHERE IT IS SEEN, IN THE BROWSER (framing 74, the trading screen, lot 3, « gérer en place »; Vincent,
+2026-11-27 « ok » on the decision page v3) — the stack of the signed scenes (`tests/test_orders_enable_journey.stack`)
+over Hyperliquid's double.
+
+Criterion 7: for one position and one input, Move stop, Move Target, Reduce and Close pressed on the block, on the
+Positions tab of its own page and of another market's, and on the top bar's list of Markets and Portfolio, PREPARE THE
+SAME ACTION (each `/api/orders/prepare` the page sends, its press id aside) — the price window the block's, its preview
+on the chart only for the asset shown. Set stop and Move Target from a list, end to end: signed, said, the line read
+again. Criterion 8: the line never moves. Criterion 9: two gestures on two surfaces, one goes; the list open, the
+position closed elsewhere — its line and its window gone at the list's read; that read failing, the list greyed."""
+from __future__ import annotations
+
+import json
+import time
+from decimal import Decimal as D
+
+import pytest
+
+from tests.test_asset_page import browser  # noqa: F401
+from tests.test_orders_enable_journey import GO, INFO, PLACE, _head, _trading, stack  # noqa: F401
+
+pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.real_account]
+
+LINE = {"tab": '.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"]', "list": '.cpop[data-of="oipos"] .apc[data-coin="AVAX"]'}
+#: EVERY GESTURE AS EACH SURFACE PRESSES IT: the block's own controls, a line's `data-lg`; the same windows and sheets after
+PRESS = {"block": {"move_stop": '#oiprep [data-menu="stop"]', "move_target": '#oiprep [data-menu="target"]',
+                   "reduce": '#oiprep [data-wz="reduce"]', "close": '#oiprep [data-go="close"]'}}
+
+
+def _held(stack, browser, width=1280):
+    """A market entry placed by the ticket, its stop 10 and its Target 12: the position the surfaces manage."""
+    p = _trading(stack, browser, width, {"kind": "market", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long", timeout=45000)
+    stack.hl.sent.clear()
+    with stack.desk.trading._lock:
+        stack.desk.trading._given.clear()
+    return p
+
+
+def _clear_toasts(p):
+    p.evaluate("document.querySelectorAll('.oitoast').forEach(t => t.remove())")
+
+
+def _toast(p, word, timeout=30000):
+    p.wait_for_function("[...document.querySelectorAll('.oitoast')].some(t => t.innerText.indexOf("
+                        f"{json.dumps(word)}) >= 0)", timeout=timeout)
+
+
+def _free(p):
+    p.wait_for_function("!document.documentElement.hasAttribute('data-oi-gesture')", timeout=20000)
+
+
+def _surface(p, stack, where):
+    """The page and the line of a surface: `block` and `tab` on AVAX's page, `other` BTC's tab, `markets` and
+    `portfolio` the top bar's list."""
+    page = {"block": "/asset/avax/", "tab": "/asset/avax/", "other": "/asset/btc/", "markets": "/", "portfolio": "/portfolio/"}[where]
+    if p.evaluate("location.pathname") != page:
+        p.goto(stack.origin + page)
+    if where in ("markets", "portfolio"):
+        p.wait_for_selector(".top .posb", timeout=20000)
+        if not p.query_selector(LINE["list"]):
+            p.click(".top .posb")
+        p.wait_for_selector(LINE["list"] + " [data-lg]", timeout=10000)
+        return LINE["list"]
+    p.wait_for_selector(LINE["tab"] + " [data-lg]", state="attached", timeout=20000)
+    if where != "block":
+        p.click('.btabs [data-tab="Positions"]')               # the tab the page opened on: the account held nothing then
+        p.wait_for_selector(LINE["tab"] + " [data-lg]", timeout=5000)
+    return None if where == "block" else LINE["tab"]
+
+
+def _press(p, line, gesture):
+    """One gesture pressed on its surface, its window or sheet filled the same way, Confirm."""
+    sel = PRESS["block"][gesture] if line is None else f'{line} [data-lg="{gesture}"]'
+    if line is not None and gesture in ("reduce", "close"):
+        p.click(f'{line} .lgm summary')                       # Reduce and Close behind the line's « ⋯ », its menu
+    p.click(sel)
+    if gesture in ("move_stop", "move_target"):
+        p.wait_for_selector(".pm .pin")
+        p.fill(".pm .pin", "10,2" if gesture == "move_stop" else "13")
+        p.click(".pm .pmt .pgo")
+    elif gesture == "reduce":
+        p.click('.wz .wzp [data-v="0.25"]')
+        p.click(".wz .wzf .go")
+        p.click(".wz .wzf [data-oi-reduce]")
+    else:
+        p.click(".wz .cl")
+
+
+def test_each_surface_prepares_the_block_s_own_action_for_the_same_position_and_input(stack, browser):
+    """Criterion 7 (égalité des actions préparées): every `/api/orders/prepare` a gesture's press sends — answered
+    « Refused. » here, so that nothing changes between surfaces — is the block's, whatever the surface; the window
+    opened from a line of the asset shown stands over the trade column with the chart's preview, from any other one it
+    is centred, its unit chosen in it."""
+    p = _held(stack, browser)
+    sent = []
+
+    def refuse(route):
+        body = json.loads(route.request.post_data)
+        sent.append({k: v for k, v in body.items() if k != "gid"})
+        route.fulfill(status=409, content_type="application/json", body=json.dumps({"say": "Refused."}))
+    p.route("**/api/orders/prepare", refuse)
+    got = {}
+    for where in ("block", "tab", "other", "markets", "portfolio"):
+        for gesture in ("move_stop", "move_target", "reduce", "close"):
+            line = _surface(p, stack, where)
+            _clear_toasts(p)
+            before = len(sent)
+            _press(p, line, gesture)
+            _toast(p, "Refused.")
+            _free(p)
+            assert len(sent) == before + 1, (where, gesture, sent[before:])
+            got.setdefault(gesture, {})[where] = sent[-1]
+    for gesture, by in got.items():
+        first = by["block"]
+        assert first["coin"] == "AVAX" and first["gesture"] == gesture
+        for where, body in by.items():
+            assert body == first, (gesture, where, body, first)
+    assert stack.hl.sent == []                                  # nothing ever sent to Hyperliquid
+
+
+def test_the_window_has_the_chart_s_preview_only_for_the_asset_shown(stack, browser):
+    """Framing 74, §4.3: « son aperçu sur le graphique […] n'existe que si la position est celle de l'asset affiché »:
+    on AVAX's page its line's window stands over the trade column, its unit the chart's; on BTC's, and on Markets, it is
+    centred, no preview, its unit chosen in it (1H 4H 1D). Its title says the position's side."""
+    p = _held(stack, browser)
+    for where, side in (("tab", True), ("other", False), ("markets", False)):
+        line = _surface(p, stack, where)
+        p.click(f'{line} [data-lg="move_target"]')
+        p.wait_for_selector(".pm .pin")
+        assert p.evaluate("document.querySelector('.pm').classList.contains('side')") is side, where
+        assert bool(p.query_selector(".pm .lvu")) is (not side), where
+        assert p.inner_text(".pm h3") == "Target AVAX · Long" and p.get_attribute(".pm", "data-line") == "AVAX"
+        assert p.input_value(".pm .pin") == "12.000"                                  # the Target as held
+        p.keyboard.press("Escape")
+        p.wait_for_selector(".pm", state="detached")
+
+
+#: THE LINES' BUTTONS THE LAST TOAST COVERS, as drawn: none (criterion 8)
+COVERED = """(() => { const ts = [...document.querySelectorAll('.oitoast')].slice(-1).map(t => t.getBoundingClientRect());
+  return [...document.querySelectorAll('[data-lg]')].filter(b => { const r = b.getBoundingClientRect(); return r.width
+    && r.height && ts.some(t => r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top); })
+    .map(b => b.dataset.lg); })()"""
+
+
+@pytest.mark.parametrize("where", ("markets", "tab"))
+def test_a_line_s_open_menu_stays_open_when_its_lines_are_drawn_again(stack, browser, where):
+    """Cause: the account's lines are drawn again at the list's opening and every LIST_MS while it stays open (CI run
+    46265812140: the menu opened, then « element is not visible » — drawn again under the press). A menu opened on a
+    line stays open over a redraw of the same line; its choices still pressable."""
+    p = _held(stack, browser)
+    line = _surface(p, stack, where)
+    p.click(f"{line} .lgm summary")
+    p.evaluate("window.oiAccountRead()")
+    p.evaluate("window.oiAccountRead()")
+    assert p.evaluate(f"!!document.querySelector({json.dumps(line + ' details.lgm[open]')})")
+    assert p.is_visible(f'{line} [data-lg="reduce"]')
+
+
+def test_reduce_from_the_list_on_a_phone_its_sheet_over_the_list(stack, browser):
+    """On a phone the list is a bottom sheet: Reduce's part and review open over it, the list stays; « Reduced », a
+    quarter sold reduce-only, the line read again."""
+    p = _held(stack, browser, width=400)
+    stack.hl.position = D("4")                                  # 4 held: a quarter above Hyperliquid's $10
+    line = _surface(p, stack, "markets")
+    p.wait_for_function(f"document.querySelector({json.dumps(line)}).innerText.indexOf('4 AVAX') >= 0", timeout=15000)
+    p.click(f'{line} .lgm summary')
+    p.click(f'{line} [data-lg="reduce"]')
+    p.click('.wz .wzp [data-v="0.25"]')
+    p.click(".wz .wzf .go")
+    assert "4 AVAX · Long" in p.inner_text(".wz .wzc") and p.query_selector(line)       # the list under it
+    p.click(".wz .wzf [data-oi-reduce]")
+    _toast(p, "Reduced")
+    assert [x["action"]["type"] for x in stack.hl.sent] == ["order"] and stack.hl.sent[0]["action"]["orders"][0]["r"]
+    assert stack.hl.position == 3
+    p.wait_for_function(f"document.querySelector({json.dumps(line)}).innerText.indexOf('3 AVAX') >= 0", timeout=15000)
+
+
+def _box(p, sel):
+    return p.evaluate(f"(() => {{ const r = document.querySelector({json.dumps(sel)}).getBoundingClientRect();"
+                      " return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })()")
+
+
+def test_move_target_and_set_stop_from_the_top_bar_s_list_signed_said_and_read_again_the_line_never_moving(stack, browser):
+    """Move Target from Markets' list, end to end: its window over the line — which never moves, at its opening, its
+    Confirm, its toast (criterion 8) —; signed here, « Target updated », the line read again with its new Target. Then
+    the stop gone at Hyperliquid: « Set stop » from Portfolio's list, « Stop set », the position's stop alone sent."""
+    p = _held(stack, browser)
+    line = _surface(p, stack, "markets")
+    at = _box(p, line)
+    p.click(f'{line} [data-lg="move_target"]')
+    p.wait_for_selector(".pm .pin")
+    assert _box(p, line) == at
+    p.fill(".pm .pin", "13")
+    p.click(".pm .pmt .pgo")
+    p.wait_for_selector(".pm", state="detached", timeout=1000)                 # closed at once, as the block's
+    _toast(p, "Target updated")
+    assert p.evaluate(COVERED) == []                                           # beside the list, never over it
+    p.wait_for_function(f"document.querySelector({json.dumps(line)}).innerText.indexOf('$13.000') >= 0", timeout=15000)
+    assert _box(p, line) == at
+    assert [x["action"]["type"] for x in stack.hl.sent] == ["batchModify"]
+    #: THE STOP GONE ELSEWHERE: « Set stop » on the line, its window, Confirm
+    stack.hl.resting = {k: v for k, v in stack.hl.resting.items() if v.get("tpsl") != "sl"}
+    stack.hl.sent.clear()
+    line = _surface(p, stack, "portfolio")
+    p.wait_for_selector(f'{line} [data-lg="stop"]', timeout=20000)
+    p.click(f'{line} [data-lg="stop"]')
+    p.fill(".pm .pin", "9,5")
+    p.click(".pm .pmt .pgo")
+    _toast(p, "Stop set")
+    (sent,) = [x["action"] for x in stack.hl.sent]
+    assert sent["grouping"] == "positionTpsl" and sent["orders"][0]["t"]["trigger"]["triggerPx"] == "9.5"
+    p.wait_for_function(f"document.querySelector({json.dumps(line)}) && document.querySelector({json.dumps(line)})"
+                        ".innerText.indexOf('$9.500') >= 0", timeout=15000)
+
+
+def test_close_from_another_market_s_tab_the_line_gone(stack, browser):
+    p = _held(stack, browser)
+    line = _surface(p, stack, "other")
+    _press(p, line, "close")
+    _toast(p, "Closed")
+    p.wait_for_selector(LINE["tab"], state="detached", timeout=15000)
+    assert stack.hl.position == 0
+
+
+def test_two_gestures_on_two_surfaces_only_one_goes(stack, browser):
+    """Criterion 9: a line's Move Target under way (its steps held a moment), the block's Close and the line's Reduce
+    pressed meanwhile — neither opens nor sends anything; one gesture reached Hyperliquid."""
+    p = _held(stack, browser)
+    exchange = stack.hl.exchange
+    stack.hl.exchange = lambda pl: (time.sleep(2), exchange(pl))[1]
+    line = _surface(p, stack, "tab")
+    p.click(f'{line} [data-lg="move_target"]')
+    p.fill(".pm .pin", "13")
+    p.click(".pm .pmt .pgo")
+    p.wait_for_function("document.documentElement.hasAttribute('data-oi-gesture')")
+    p.click('#oiprep [data-go="close"]')
+    p.click(f'{line} .lgm summary', force=True)
+    p.click(f'{line} [data-lg="reduce"]', force=True)
+    assert not p.query_selector(".wz")
+    _toast(p, "Target updated")
+    assert [x["action"]["type"] for x in stack.hl.sent] == ["batchModify"]
+
+
+def test_a_line_of_another_market_on_this_page_sends_its_own_market_never_the_block_s(stack, browser):
+    """The block's own Confirm handlers (`ui.SIGNED_JS`) take its windows and its Reduce sheet; a line's never — on
+    AVAX's page, a line of another market (BTC, its line drawn as the account's read would) sends BTC's gesture."""
+    p = _held(stack, browser)
+    _surface(p, stack, "tab")
+    sent = []
+
+    def refuse(route):
+        sent.append(json.loads(route.request.post_data))
+        route.fulfill(status=409, content_type="application/json", body=json.dumps({"say": "Refused."}))
+    p.route("**/api/orders/prepare", refuse)
+    btc = '.bpanel[data-panel="Positions"] .apr[data-coin="BTC"]'
+    for gesture in ("move_target", "reduce"):
+        _clear_toasts(p)
+        #: DRAWN AGAIN AFTER EACH GESTURE (its view read back): put back each time
+        p.evaluate("""(() => { const a = document.querySelector('.bpanel[data-panel="Positions"] .apr[data-coin="AVAX"]');
+          const b = a.cloneNode(true); b.dataset.coin = 'BTC'; a.after(b); })()""")
+        _press(p, btc, gesture)
+        _toast(p, "Refused.")
+        _free(p)
+    assert [(x["coin"], x["gesture"]) for x in sent] == [("BTC", "move_target"), ("BTC", "reduce")]
+
+
+def test_the_list_open_follows_the_account_its_line_and_window_gone_its_failed_read_greyed(stack, browser):
+    """Criterion 9 on the top bar's list (outside an asset's page the minute's timer never reads under an open sheet):
+    the list reads itself while open — the position closed elsewhere, its line and its open window gone at the next
+    read; that read failing, the list greyed, none of its buttons answering."""
+    p = _held(stack, browser)
+    p.add_init_script("window.oiListEvery = 1500;")
+    line = _surface(p, stack, "markets")
+    p.reload()
+    line = _surface(p, stack, "markets")
+    #: ITS READ FAILING: greyed, its buttons inert
+    cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type"}
+    p.route(INFO, lambda r: r.fulfill(status=500, headers=cors, body=""))
+    p.wait_for_function("(() => { const c = document.querySelector('.cpop[data-of=\"oipos\"]'); return c && "
+                        "c.classList.contains('oi-view') && c.hasAttribute('inert'); })()", timeout=10000)
+    p.evaluate(f"document.querySelector({json.dumps(line + ' [data-lg=move_target]')}).click()")
+    assert not p.query_selector(".pm")
+    #: READ AGAIN: ungreyed; ITS WINDOW OPEN, THE POSITION CLOSED ELSEWHERE: both gone at the next read
+    p.unroute(INFO)                                             # the context's double answers again
+    p.wait_for_function("!document.querySelector('.cpop[data-of=\"oipos\"].oi-view')", timeout=10000)
+    p.click(f'{line} [data-lg="move_target"]')
+    p.wait_for_selector(".pm .pin")
+    stack.hl.position, stack.hl.resting = D(0), {}
+    p.wait_for_selector(".pm", state="detached", timeout=10000)
+    p.wait_for_selector(line, state="detached", timeout=10000)
+
+
+def test_a_view_drawn_after_a_gesture_s_end_waited_keeps_the_tab_greyed_when_its_account_is_not_read(stack, browser):
+    """Review of lot 3, finding 1: a gesture's end not drawn within its bound (`END_WAIT_MS`: the block and its tab in the
+    page's loading blur), then a view drawn whose account could not be read (`account_unread`) — lifting the view's
+    blur lifted the lines' too, the lines of before the gesture offered again. Now they stay greyed."""
+    p = _held(stack, browser)
+    _surface(p, stack, "tab")
+    held, state = [], {"hold": False, "unread": False}
+
+    def answer(route):
+        r = route.fetch()
+        body = r.json()
+        if state["unread"] and "account" in body:
+            body.pop("account")
+            body["account_unread"] = True
+        route.fulfill(response=r, json=body)
+
+    def handler(route):
+        if state["hold"]:
+            held.append(route)
+        else:
+            answer(route)
+    p.route("**/api/asset/view*", handler)
+    state["hold"] = True
+    p.evaluate("window.oiSigned.start(); window.oiSigned.end()")
+    for _ in range(100):
+        if held:
+            break
+        p.wait_for_timeout(50)
+    p.wait_for_timeout(4500)                                    # past END_WAIT_MS: the loading blur
+    tab = '.bpanel[data-panel="Positions"]'
+    assert p.evaluate(f"document.querySelector({json.dumps(tab)}).classList.contains('oi-view')")
+    state.update(hold=False, unread=True)
+    for r in held:
+        answer(r)
+    p.wait_for_function("!document.querySelector('#oiprep').classList.contains('oi-view')", timeout=15000)
+    p.wait_for_timeout(300)
+    assert p.evaluate(f"(() => {{ const t = document.querySelector({json.dumps(tab)}); return t.classList.contains('oi-view')"
+                      " && t.hasAttribute('inert'); })()")
+
+
+def test_the_list_drawn_again_while_its_window_is_open_the_list_s_button_carries_the_wait(stack, browser):
+    """Review of lot 3, finding 2: the list read again while a window opened from it is open (every LIST_MS), the
+    button pressed is no longer in the page — the wait put on its like in the list, never lost, never on another
+    surface's."""
+    p = _held(stack, browser)
+    exchange = stack.hl.exchange
+    stack.hl.exchange = lambda pl: (time.sleep(1.5), exchange(pl))[1]
+    line = _surface(p, stack, "markets")
+    btn = f'{line} [data-lg="move_target"]'
+    p.evaluate(f"window.__b = document.querySelector({json.dumps(btn)})")
+    p.click(btn)
+    p.wait_for_selector(".pm .pin")
+    p.evaluate("window.oiAccountRead()")
+    p.wait_for_function("!window.__b.isConnected", timeout=10000)
+    p.fill(".pm .pin", "13")
+    p.click(".pm .pmt .pgo")
+    p.wait_for_function(f"document.querySelector({json.dumps(btn)}).classList.contains('oiwait')", timeout=3000)
+    _toast(p, "Target updated")
+
+
+# -- the integration with lot 4 (the ticket's size typed in place, the Target optional): its reviews' findings ----------
+
+def test_a_line_s_press_while_the_ticket_saves_a_change_opens_its_sheet_and_its_confirm_waits_for_it(stack, browser):
+    """Correctness review of the integration, finding 1, and its second pass: a ticket's change in flight marks the block
+    busy (`hold(true)`: lot 4's size typed, saved when its field is left — by the very press on a line). The line's Move
+    Target and Close open all the same: opening sends nothing. Close confirmed meanwhile waits for the ticket — the page
+    marked (one gesture at a time), nothing sent —, then goes once it is answered: « Closed », never dropped in silence.
+    (The double trades AVAX alone: BTC's ticket has no size field, its busy mark is set as `hold` sets it.)"""
+    p = _held(stack, browser)
+    line = _surface(p, stack, "other")
+    busy = "document.querySelector('#oiprep').setAttribute('aria-busy', 'true')"
+    p.evaluate(busy)
+    p.click(f'{line} [data-lg="move_target"]')
+    p.wait_for_selector('.pm[data-line="AVAX"] .pin', timeout=1000)
+    p.keyboard.press("Escape")
+    p.wait_for_selector(".pm", state="detached", timeout=3000)
+    p.click(f'{line} .lgm summary')
+    p.click(f'{line} [data-lg="close"]')
+    p.click('.wz[data-line="AVAX"] .cl', timeout=1000)
+    p.wait_for_timeout(600)
+    assert p.evaluate("document.documentElement.getAttribute('data-oi-gesture')") == "AVAX"
+    assert stack.hl.sent == [] and stack.hl.position != 0
+    p.evaluate("document.querySelector('#oiprep').removeAttribute('aria-busy')")
+    _toast(p, "Closed")
+    assert stack.hl.position == 0
+
+
+def test_on_a_phone_a_window_from_the_shown_asset_s_line_never_moves_the_line(stack, browser):
+    """Correctness review of the integration, finding 3 (criterion 8, « une ligne garde sa position à l'ouverture d'un
+    panneau »): at 400 px the block's own window puts the page on its chart; a line's, of the asset shown, never scrolls
+    the page — its window the sheet any other line opens."""
+    p = _held(stack, browser, width=400)
+    line = _surface(p, stack, "tab")
+    p.evaluate(f"document.querySelector({json.dumps(line)}).scrollIntoView({{block: 'center'}})")
+    at = _box(p, line)
+    p.click(f'{line} [data-lg="move_target"]')
+    p.wait_for_selector(".pm .pin")
+    assert _box(p, line) == at
+    assert p.get_attribute(".pm", "data-line") == "AVAX"
+
+
+def test_on_an_asset_page_a_gesture_s_end_not_drawn_in_time_greys_the_open_list_too(stack, browser):
+    """Adversarial review of the integration, finding 1 (criterion 9): on an asset's page, Move Target from the top bar's
+    list, its view after it slower than END_WAIT_MS — the block and its tab in the loading blur, AND the open list,
+    none of its buttons answering, until a view is drawn."""
+    p = _held(stack, browser)
+    line = _surface(p, stack, "tab")
+    held = []
+    state = {"hold": False}
+
+    def handler(route):
+        if state["hold"]:
+            held.append(route)
+        else:
+            route.continue_()
+    p.route("**/api/asset/view*", handler)
+    p.click(".top .posb")
+    lst = LINE["list"]
+    p.wait_for_selector(lst + " [data-lg]", timeout=10000)
+    p.click(f'{lst} [data-lg="move_target"]')
+    p.wait_for_selector(".pm .pin")
+    p.fill(".pm .pin", "13")
+    state["hold"] = True
+    p.click(".pm .pmt .pgo")
+    _toast(p, "Target updated", timeout=30000)
+    assert p.evaluate("(() => { const c = document.querySelector('.cpop[data-of=\"oipos\"]'); return !c || "
+                      "(c.classList.contains('oi-view') && c.hasAttribute('inert')); })()")
+    if p.query_selector(lst + ' [data-lg="move_target"]'):
+        p.evaluate(f"document.querySelector({json.dumps(lst + ' [data-lg=move_target]')}).click()")
+        assert not p.query_selector(".pm")
+    state["hold"] = False
+    for r in held:
+        r.continue_()
+
+
+def test_a_size_field_left_focused_holds_no_read_of_the_account_s_lines(stack, browser):
+    """Adversarial review of the integration, finding 2: the cursor left in the ticket's size field, nothing typed in it,
+    AVAX closed at Hyperliquid meanwhile — the account read now (`oiViewRead`) draws it: its line gone, never kept as it
+    stood for as long as the field keeps the focus. (The double trades AVAX alone: on BTC's page the field is put as
+    `prepare_panel` draws it, its size kept, `data-v0`.)"""
+    p = _held(stack, browser)
+    line = _surface(p, stack, "other")
+    p.evaluate("""(() => { const i = document.createElement('input'); i.id = 'oiszi'; i.value = '0.5';
+      i.dataset.v0 = '0.5'; i.dataset.u = 'coin'; i.dataset.szd = '5';
+      document.querySelector('#oiprep').prepend(i); i.focus(); })()""")
+    stack.hl.position, stack.hl.resting = D(0), {}
+    p.evaluate("window.oiViewRead()")
+    p.wait_for_selector(line, state="detached", timeout=15000)
+
+
+def test_a_position_without_a_target_its_line_says_a_dash_and_its_stop_s_window_no_rr(stack, browser):
+    """Lot 4A with lot 3: a market placed with its stop alone — its line on the tab and on the top bar's list says « — »
+    for its Target, no Move Target offered; Move stop's window opens, its field's distance with no RR."""
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long", timeout=45000)
+    stack.hl.sent.clear()
+    for where in ("tab", "markets"):
+        line = _surface(p, stack, where)
+        assert not p.query_selector(f'{line} [data-lg="move_target"]'), where
+        assert p.query_selector(f'{line} [data-lg="move_stop"]'), where
+        assert "Set Target" in p.inner_text(line), where                # framing 74, §4.3: « Set Target »
+        p.click(f'{line} [data-lg="move_stop"]')
+        p.wait_for_selector(".pm .pin")
+        p.fill(".pm .pin", "10,2")
+        p.wait_for_timeout(300)
+        assert "RR" not in p.inner_text(".pm .pmt"), where
+        p.keyboard.press("Escape")
+        p.wait_for_selector(".pm", state="detached")
+    assert stack.hl.sent == []
+
+
+def test_a_size_field_focused_nothing_typed_takes_the_size_the_server_now_quotes(stack, browser):
+    """Second pass of the integration's reviews: the cursor in the size field of a ticket sized by the Profile, nothing
+    typed, the price moved — the view drawn under it gives the field the size now quoted, its focus kept, « Place
+    order » pressable; never the former size put back with the button greyed."""
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    was = p.get_attribute("#oiszi", "data-v0")
+    p.focus("#oiszi")
+    #: THE QUOTE'S SIZE MOVED (the price moved; the double's price is fixed): its field drawn with another size
+
+    def moved(route):
+        r = route.fetch()
+        route.fulfill(response=r, body=r.text().replace(f'=\\"{was}\\"', '=\\"1.5\\"'))
+    p.route("**/api/asset/view*", moved)
+    p.evaluate("window.oiViewRead()")
+    p.wait_for_function(f"(() => {{ const i = document.querySelector('#oiszi'); return i && i.dataset.v0 !== {json.dumps(was)}; }})()",
+                        timeout=30000)
+    p.wait_for_timeout(300)
+    assert p.evaluate("(() => { const i = document.querySelector('#oiszi'); return [i.value === i.dataset.v0,"
+                      " document.activeElement === i, !document.querySelector('#oiprep .go').disabled]; })()") == [True, True, True]
+
+
+def _held_without_target(stack, browser, width=1280):
+    """A market placed by the ticket with its stop 10 alone (lot 4A): the position held, no Target."""
+    p = _trading(stack, browser, width, {"kind": "market", "stop": "10"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long", timeout=45000)
+    stack.hl.sent.clear()
+    with stack.desk.trading._lock:
+        stack.desk.trading._given.clear()
+    return p
+
+
+#: PORTFOLIO'S POSITIONS TAB, THE ACCOUNT'S LINES (framing 74, §4.3)
+PF = '.posx>[data-ptab="pos"] .apr[data-coin="AVAX"]'
+
+
+def _line_of(p, stack, where):
+    """A line of AVAX on `where`: its own page's tab, the top bar's list on Markets, Portfolio's Positions tab."""
+    if where == "portfolio-tab":
+        if p.evaluate("location.pathname") != "/portfolio/":
+            p.goto(stack.origin + "/portfolio/")
+        p.wait_for_selector(PF + " [data-lg]", timeout=20000)
+        return PF
+    return _surface(p, stack, {"tab": "tab", "list": "markets"}[where])
+
+
+def test_set_target_from_the_tab_the_list_and_portfolio_the_same_action_signed_said_and_read_again(stack, browser):
+    """Framing 74, §4.3 « Set Target »; criterion 7 (its own tests, the action written): a position without a Target —
+    its line offers « Set Target » on the asset's tab, the top bar's list and Portfolio; each opens the price window,
+    Confirm sends the same `/api/orders/prepare` (its press id aside), Hyperliquid receives the position's Target alone
+    (`positionTpsl`, size 0, reduce-only, at market, `tp`), « Target set », the line read again with its Target."""
+    p = _held_without_target(stack, browser)
+    bodies = []
+
+    def seen(route):
+        bodies.append({k: v for k, v in json.loads(route.request.post_data).items() if k != "gid"})
+        route.continue_()
+    p.route("**/api/orders/prepare", seen)
+    for where in ("tab", "list", "portfolio-tab"):
+        line = _line_of(p, stack, where)
+        p.wait_for_selector(f'{line} [data-lg="target"]', timeout=20000)
+        assert p.inner_text(f'{line} [data-lg="target"]') == "Set Target"
+        _clear_toasts(p)
+        stack.hl.sent.clear()
+        p.click(f'{line} [data-lg="target"]')
+        p.wait_for_selector(".pm .pin")
+        assert p.inner_text(".pm h3") == "Target AVAX · Long"
+        p.fill(".pm .pin", "12")
+        p.click(".pm .pmt .pgo")
+        _toast(p, "Target set")
+        (sent,) = [x["action"] for x in stack.hl.sent]
+        assert sent["grouping"] == "positionTpsl" and [(o["b"], o["p"], o["s"], o["r"], o["t"]) for o in sent["orders"]] == [
+            (False, "12", "0", True, {"trigger": {"isMarket": True, "triggerPx": "12", "tpsl": "tp"}})], where
+        p.wait_for_function(f"(() => {{ const l = document.querySelector({json.dumps(line)});"
+                            " return l && l.innerText.indexOf('$12.000') >= 0; })()", timeout=20000)
+        #: ITS TARGET REMOVED ELSEWHERE: « Set Target » offered again on the next surface
+        stack.hl.resting = {k: v for k, v in stack.hl.resting.items() if v.get("tpsl") != "tp"}
+        with stack.desk.trading._lock:
+            stack.desk.trading._given.clear()
+        _free(p)
+    assert len(bodies) == 3 and bodies[0] == bodies[1] == bodies[2] and bodies[0]["gesture"] == "target", bodies
+
+
+def test_portfolio_s_positions_are_the_account_s_lines_with_their_gestures(stack, browser):
+    """Framing 74, §4.3 (« Portfolio · une liste qui renvoie à la page de l'asset → la même ligne, avec ses gestes »): on
+    Portfolio the Positions tab is the asset page's line — stop, Target, Reduce, Close —, its asset's name still its page's
+    link; Close from it, end to end, the line gone."""
+    p = _held(stack, browser)
+    line = _line_of(p, stack, "portfolio-tab")
+    assert [b.get_attribute("data-lg") for b in p.query_selector_all(f"{line} [data-lg]")] == [
+        "move_stop", "move_target", "reduce", "close"]
+    assert p.get_attribute(f"{line} a.pnm", "href").rstrip("/").endswith("/asset/avax")
+    _press(p, line, "close")
+    _toast(p, "Closed")
+    p.wait_for_selector(line, state="detached", timeout=20000)
+    assert stack.hl.position == 0
+
+
+#: THE LINE'S CELLS AND BUTTONS, LEFT TO RIGHT: each beside the next, none over another
+BOXES = """(sel => { const L = document.querySelector(sel);
+  const shown = el => !el.closest('details.lgm:not([open]) .lgmn');  // a closed menu's buttons: its « ⋯ » is the one
+  const items = [...L.querySelectorAll(':scope > .td')].flatMap(td => td.querySelector('button, summary')
+    ? [...td.querySelectorAll('button, summary')].filter(shown) : [td]);
+  const inner = el => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect();
+    return [b.left, b.right]; };
+  return items.map(el => el.tagName === 'BUTTON' || el.tagName === 'SUMMARY' ? [el.getBoundingClientRect().left, el.getBoundingClientRect().right]
+    : inner(el)); })"""
+#: ONE LINE OF TEXT: « asset · side » and every title — each of its parts on the same row
+ONE_ROW = """(el => { const tops = [...el.children].filter(c => c.getBoundingClientRect().width)
+  .map(c => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2));
+  return tops.every(x => Math.abs(x - tops[0]) <= 2); })"""
+
+
+@pytest.mark.parametrize("target", (True, False), ids=("its-target", "set-target"))
+def test_the_tab_s_line_at_1280_is_the_mockup_s_one_row_nothing_over_anything_nothing_scrolled(stack, browser, target):
+    """The built screens of lots 3 and 4 at 1280 × 900, framing 74's mockup (`mockup-1280-positions.png`): « asset ·
+    side » on one line, « Liq. price » on one line, each cell and button beside the next (« 1.91 AVAX$10.500 », the
+    Target's button under « Reduce » before), the header's titles over their own column, Reduce and Close in view —
+    never behind a sideways scroll; « Set stop » and « Set Target », the widest, too."""
+    p = _held(stack, browser) if target else _held_without_target(stack, browser)
+    if not target:
+        stack.hl.resting = {}                                   # its stop gone too: « Set stop » and « Set Target »
+        p.reload()
+    line = _surface(p, stack, "tab")
+    if not target:
+        p.wait_for_selector(f'{line} [data-lg="stop"]', timeout=20000)
+        p.wait_for_selector(f'{line} [data-lg="target"]', timeout=20000)
+    boxes = p.evaluate(BOXES, line)
+    for (l1, r1), (l2, r2) in zip(boxes, boxes[1:]):
+        assert r1 <= l2 + 0.5, boxes
+    heads = p.evaluate("""[...document.querySelectorAll('.apos .aph .th')].map(t => t.getBoundingClientRect().left)""")
+    cells = p.evaluate(f"""[...document.querySelector({json.dumps(line)}).querySelectorAll(':scope > .td')]
+      .map(t => t.getBoundingClientRect().left)""")
+    assert [round(x) for x in heads] == [round(x) for x in cells]
+    assert p.evaluate(f"(el => ({ONE_ROW})(el))(document.querySelector({json.dumps(line + ' .an')}))")
+    assert p.evaluate("""[...document.querySelectorAll('.apos .aph .th')].every(t => {
+      const r = document.createRange(); r.selectNodeContents(t); return r.getClientRects().length <= 1; })""")
+    assert p.evaluate("(() => { const a = document.querySelector('.apos'); return a.scrollWidth <= a.clientWidth; })()"), \
+        p.evaluate("(() => { const a = document.querySelector('.apos'); return [a.scrollWidth, a.clientWidth]; })()")
+
+
+def _portfolio_swapped(p, stack):
+    """Portfolio served again different (its minute's `again()`: the page swapped in place when its HTML changed)."""
+    def changed(route):
+        r = route.fetch()
+        route.fulfill(response=r, body=r.text().replace('<div class="posh"><b>Positions</b>',
+                                                       '<div class="posh"><b>Positions</b><i hidden data-swapped></i>'))
+    p.route("**/portfolio/", changed)
+
+
+def test_portfolio_s_minute_swap_keeps_the_account_s_lines_and_never_runs_under_an_open_window(stack, browser):
+    """The UI review of the parts, finding 1: Portfolio's own minute (`again()`) swaps its served list back in — the
+    account's lines and their gestures drawn again at once over it; and never while a line's window is open (its line
+    would leave under it)."""
+    p = _held(stack, browser)
+    p.clock.install()
+    _line_of(p, stack, "portfolio-tab")
+    _portfolio_swapped(p, stack)
+    p.clock.fast_forward("01:05")
+    p.wait_for_selector(".posh [data-swapped]", state="attached", timeout=15000)
+    p.wait_for_selector(PF + ' [data-lg="close"]', state="attached", timeout=5000)
+    assert p.evaluate("document.querySelector('.posx>[data-ptab=\"pos\"]').classList.contains('oipf')")
+    #: A LINE'S WINDOW OPEN: no swap under it
+    p.evaluate("document.querySelector('.posh [data-swapped]').remove()")
+    p.click(f'{PF} [data-lg="move_target"]')
+    p.wait_for_selector(".pm .pin")
+    p.clock.fast_forward("01:05")
+    p.wait_for_timeout(1500)
+    assert p.query_selector(".posh [data-swapped]") is None and p.query_selector(".pm .pin") and p.query_selector(PF)
+
+
+def test_on_a_phone_portfolio_says_no_position_once_its_last_line_is_closed(stack, browser):
+    """The UI review of the parts, finding 3: at 400 px Portfolio's « No position » is its own (a desktop's hidden):
+    the last line closed from Portfolio, the section says it, never blank; the count follows, and is Portfolio's own
+    again when the account no longer trades here (finding 4)."""
+    p = _held(stack, browser, width=400)
+    line = _line_of(p, stack, "portfolio-tab")
+    _press(p, line, "close")
+    _toast(p, "Closed")
+    p.wait_for_selector(line, state="detached", timeout=20000)
+    assert p.evaluate("""(() => [...document.querySelectorAll('.posx .empty')].some(e => e.offsetParent !== null
+      && e.textContent === 'No position'))()""")
+    served = p.evaluate("(() => { const p = document.querySelector('.posx>[data-ptab=\"pos\"]'); return p.oiSrvN; })()")
+    p.evaluate("window.oiAccountDraw(null)")
+    assert p.evaluate("(() => { const e = document.querySelector('.posx .otabs [data-t=\"pos\"] em');"
+                      " return e ? e.textContent : null; })()") == served
+
+
+# -- a stop and a Target set, moved or removed at any time (Vincent, 2026-11-29; R8 §1.2, §2.1 corrected) --------------
+
+@pytest.fixture
+def r8(monkeypatch):
+    """CAPITAL CONTRACT R8 APPLIED in the desk this test serves (its relay in-process), as in the code since 2026-11-29."""
+    from openinterests.orders import revision
+    monkeypatch.setattr(revision, "CONTRACT", "R8")
+
+
+def _cancelled(stack):
+    return [(c["a"], c["o"]) for x in stack.hl.sent for c in x["action"].get("cancels", ())]
+
+
+def _oid_of(stack, tpsl):
+    (oid,) = [k for k, v in stack.hl.resting.items() if v.get("tpsl") == tpsl]
+    return oid
+
+
+def test_r8_remove_stop_from_the_tab_s_window_its_oid_alone_the_line_then_set_stop(stack, browser, r8):
+    """« Remove stop » under Confirm in the window its stop's price opens (a discreet link, no word beside it): one cancel,
+    the oid Hyperliquid lists for the position's stop, nothing else; « Stop removed »; the line read again: « Set stop »."""
+    p = _held(stack, browser)
+    sl = _oid_of(stack, "sl")
+    line = _surface(p, stack, "tab")
+    p.click(f'{line} [data-lg="move_stop"]')
+    p.wait_for_selector(".pm .prm")
+    assert p.inner_text(".pm .prm") == "Remove stop"
+    p.click(".pm .prm")
+    _toast(p, "Stop removed")
+    assert _cancelled(stack) == [(1, sl)] and [x["action"]["type"] for x in stack.hl.sent] == ["cancel"]
+    p.wait_for_selector(f'{line} [data-lg="stop"]', timeout=20000)
+
+
+def test_under_r7_the_stop_s_window_has_no_remove_and_remove_target_from_the_list(stack, browser, r7):
+    """Under R7 (it requires a stop) no « Remove stop »; « Remove Target » (R7 never requires one) from the top bar's list:
+    the Target's oid alone, « Target removed », the line then « Set Target »."""
+    p = _held(stack, browser)
+    tp = _oid_of(stack, "tp")
+    line = _surface(p, stack, "markets")
+    p.click(f'{line} [data-lg="move_stop"]')
+    p.wait_for_selector(".pm .pin")
+    assert p.query_selector(".pm .prm") is None
+    p.keyboard.press("Escape")
+    p.wait_for_selector(".pm", state="detached")
+    line = _surface(p, stack, "markets")
+    p.click(f'{line} [data-lg="move_target"]')
+    p.wait_for_selector(".pm .prm")
+    assert p.inner_text(".pm .prm") == "Remove Target"
+    p.click(".pm .prm")
+    _toast(p, "Target removed")
+    assert _cancelled(stack) == [(1, tp)]
+    p.wait_for_function(f"(() => {{ const l = document.querySelector({json.dumps(line)});"
+                        " return l && l.querySelector('[data-lg=\"target\"]'); })()", timeout=20000)
+
+
+def test_r8_remove_stop_from_the_block_s_window(stack, browser, r8):
+    p = _held(stack, browser)
+    sl = _oid_of(stack, "sl")
+    p.wait_for_selector('#oiprep[data-rm~="stop"]', state="attached", timeout=20000)
+    p.click('#oiprep [data-menu="stop"]')
+    p.wait_for_selector(".pm .prm")
+    p.click(".pm .prm")
+    _toast(p, "Stop removed")
+    assert _cancelled(stack) == [(1, sl)]
+    p.wait_for_selector('#oiprep .set[data-menu="stop"]', timeout=20000)
+
+
+def test_r8_move_stop_of_a_position_opened_elsewhere_from_its_line_its_loss_shown_before_confirm(stack, browser, r8):
+    """R8 §2.1 corrected: a position held, its stop moved by the price's side alone — one opened elsewhere too, no risk
+    read; its window says the loss at the new stop before Confirm (« At the stop »)."""
+    p = _held(stack, browser)
+    from openinterests.orders import state as ST
+    from tests.test_orders_enable_journey import B
+    ST.State(stack.root, B, "testnet").set_opened("AVAX", None)            # no trade of it recorded here: elsewhere
+    line = _surface(p, stack, "markets")
+    p.reload()
+    line = _surface(p, stack, "markets")
+    p.wait_for_selector(f'{line} [data-lg="move_stop"]', timeout=20000)
+    p.click(f'{line} [data-lg="move_stop"]')
+    p.fill(".pm .pin", "8")
+    p.wait_for_function("document.querySelector('.pm .pat').textContent.indexOf('At the stop') >= 0", timeout=5000)
+    p.click(".pm .pmt .pgo")
+    _toast(p, "Stop updated")
+    (sent,) = [x["action"] for x in stack.hl.sent]
+    assert sent["type"] == "batchModify" and sent["modifies"][0]["order"]["t"]["trigger"]["triggerPx"] == "8"
+
+
+def test_an_order_on_the_book_its_target_removed_then_added_from_the_block(stack, browser):
+    """Vincent, 2026-11-29 (« Même en pending order »): the order on the book, its Target removed from its window — its
+    limit placed again alone —, then « Add › » its Target again; each « Order updated »."""
+    p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE, timeout=15000)
+    p.click(GO)
+    _head(p, "Long · Limit")
+    stack.hl.sent.clear()
+    p.click('#oiprep [data-menu="target"]')
+    p.wait_for_selector(".pm .prm")
+    p.click(".pm .prm")
+    _toast(p, "Order updated")
+    assert [x["action"]["type"] for x in stack.hl.sent][:1] == ["cancel"]
+    assert not [v for v in stack.hl.resting.values() if v.get("tpsl") == "tp"]
+    p.wait_for_selector('#oiprep .set[data-menu="target"]', timeout=20000)
+    _clear_toasts(p)
+    stack.hl.sent.clear()
+    p.click('#oiprep .set[data-menu="target"]')
+    p.fill(".pm .pin", "12,5")
+    p.click(".pm .pmt .pgo")
+    _toast(p, "Order updated")
+    assert stack.hl.sent[-1]["action"]["grouping"] == "normalTpsl"
+    p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$12.500') >= 0", timeout=20000)

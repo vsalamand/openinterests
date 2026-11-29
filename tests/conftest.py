@@ -24,6 +24,15 @@ from pathlib import Path
 import pytest
 
 
+@pytest.fixture
+def r7(monkeypatch):
+    """CAPITAL CONTRACT R7, THE REVISION BEFORE R8 (R8 in force since Vincent wrote it into the contract, 2026-11-29): a
+    test of R7's rules — every order's stop mandatory, a position without a stop pausing new entries — sets the switch
+    back (`orders.revision.CONTRACT`), so its refusals stay pinned should the contract ever return to them."""
+    from openinterests.orders import revision
+    monkeypatch.setattr(revision, "CONTRACT", "R7")
+
+
 @pytest.fixture(autouse=True)
 def _the_network_is_sealed(monkeypatch):
     """AUCUN TEST DE CETTE SUITE NE SORT SUR LE RÉSEAU.

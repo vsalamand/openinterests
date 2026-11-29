@@ -7,7 +7,7 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "58be0938593fa394a2a97686b8cbae9f9a147fd4aa2efe74771e28654fa9a3b5",
+  "journeys-positions-orders": "435698c75054d2721573669b5deaec9f1ac831a2c6a1f2b081e7c0a6a0b3f1c1",
   "journeys-wait-page-b": "baaaf3b1fc70ad4e20a655142ef06e2d27356da5a6617862ed5cf030267b4288",
   "journeys-wait-page-c": "13fb4ca2e7bc8b2eb97de2d3b54ba28df95e11d066fc4e13fd1fdca4aab5bb0e"
  },
@@ -277,5 +277,16 @@
   "from": "PR #1558, écrans construits des lots 1 et 2 (page https://claude.ai/artifact/DLkBXLDWKdKbDoqvBHBcNt, 2026-11-27)",
   "head": "c1608a0e",
   "status": "validated by Vincent, 2026-11-27"
+ },
+ "terminal-lots-3-4-r8": {
+  "at": "2026-11-29",
+  "by": "Vincent",
+  "words": "« Je valide »",
+  "pages": [
+   "journeys-positions-orders"
+  ],
+  "from": "#1568 (lots 3 and 4 of framing 74, contract R8), 7 screens on https://claude.ai/artifact/MBsgk6aqEFkMaZa2xxN9y4 v3",
+  "head": "eb5175c9",
+  "status": "validated by Vincent, 2026-11-29"
  }
 }

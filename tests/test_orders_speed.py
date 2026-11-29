@@ -145,6 +145,7 @@ def test_an_entry_s_checks_at_its_relay_read_beside_the_desk_s_and_after_its_sen
     assert sorted(s.reads_) == sorted(list(FACTS) * 2 + FIRST + PAUSE * 2 + ["userFillsByTime"])
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 def test_an_entry_is_never_sent_once_another_market_lost_its_stop_during_the_desk_s_checks(s):
     """Codex adversarial review of 757451ef: the facts read beside the desk's checks — the pause is read after them,
     never from those reads: BTC's stop removed while the desk replays its checks, the entry is not sent."""

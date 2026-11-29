@@ -292,7 +292,8 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
                          "level": ref, "max_price": worst,
                          "max_basis": r["entry"].get("how", "")},
         "initial_stop": r["stop"],
-        "target": {"price": r["target"]["price"], "kind": r["target"]["kind"]},
+        #: A MANUAL TRADE WITHOUT A TARGET (framing 74, lot 4A): none — never a price made up; a strategy's always has one
+        "target": {"price": r["target"]["price"], "kind": r["target"]["kind"]} if r.get("target") else None,
         "reference_capital_usd": None if manual else str(risk["base_amount"]),
         **({"origin": MANUAL} if manual else {"risk_fraction": str(risk["per_plan"])}),
         #: A MANUAL LIMIT RESTS WHERE IT IS SET, ONE CROSSING THE PRICE ACCEPTED (A3): no entry zone bounds it

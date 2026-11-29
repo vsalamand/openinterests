@@ -360,6 +360,8 @@ def orders_at_stops(orders) -> D:
     an order not filled yet risks this once filled, its stop placed at the fill."""
     total = D(0)
     for o in orders:
+        if not o["fiche"].get("initial_stop"):
+            continue                                    # an order without a stop (lot 4B): nothing at a stop
         side = D(-1) if o["fiche"].get("direction") == "short" else D(1)
         total += side * (o["qty"] - o["filled"]) * (D(str(o["fiche"]["initial_stop"])) - o["px"])
     return total
@@ -587,11 +589,13 @@ def orders_section(orders, marks=None) -> str:
                  prepared.RESTING: "", prepared.PARTLY: "Partly filled"}[o["state"]]
         left = o["qty"] - o["filled"]
         how = f"{'Limit' if limit else 'Market'} {price_text(o['px'])}"
-        tp, sl = (D(str(f["target"]["price"])) if f.get("target") else None), D(str(f["initial_stop"]))
+        #: EACH LEVEL THE ORDER CARRIES, « — » WITHOUT (framing 74, lot 4): no Target, or no stop and so no risk
+        tp = D(str(f["target"]["price"])) if (f.get("target") or {}).get("price") else None
+        sl = D(str(f["initial_stop"])) if f.get("initial_stop") else None
         mark = (marks or {}).get(coin)
         cols = (_cell(_usd(left * o["px"]))
                 + _cell(_px(o["px"]), h(f"{'limit' if limit else 'market'} {side}".capitalize()))
-                + _tpsl_cell(tp, sl) + _cell(_usd(left * abs(o["px"] - sl)))
+                + _tpsl_cell(tp, sl) + _cell(_usd(left * abs(o["px"] - sl)) if sl is not None else "—")
                 + _cell(h(state)))
         #: ITS SIDE AND ITS STATE'S ONE WORD (Vincent, 2026-11-10: « Long ou Short + Pending »; the word « On the book »
         #: since decision 6, 2026-11-21), as a position's — the word Markets' tag says

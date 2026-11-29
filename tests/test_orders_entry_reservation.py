@@ -375,6 +375,7 @@ def _foreign(s, held):
     s.hl_.info = answer
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 @pytest.mark.parametrize("when", ("before the fetch", "between the fetch and the relay"))
 def test_a_dex_opened_unprotected_after_the_press_is_found_at_the_entry_s_checks(s, when):
     """Codex adversarial review of 07901860, [medium]: the press's discovery kept for the gesture (B1, 60 s) — a position
@@ -667,6 +668,7 @@ def test_t4_no_wait_after_a_read(s, changed):
 
 @pytest.mark.parametrize("change", ("the stop cancelled", "a position opened", "the leverage changed",
                                     "a dex left unprotected", "the GO ended"))
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 @pytest.mark.parametrize("when", ("after the fetch's desk", "between the fetch and the relay", "after the relay's desk"))
 def test_t5_a_change_between_the_check_reads_is_never_given_nor_posted(s, change, when):
     """T5 (Codex adversarial reviews of bf7fd6fa, 07901860, f071a103): a change at Hyperliquid — or the GO ending — after

@@ -43,6 +43,10 @@ from openinterests.execution.hl_transport import SLIPPAGE
 from . import actions as A
 
 LEVERAGE, PROTECT, ENTRY, UNPROTECT, CLOSE, REST = "leverage", "protect", "entry", "unprotect", "close", "rest"
+#: « REMOVE STOP », « REMOVE TARGET »'S OWN STEP — never UNPROTECT, a cleanup any later press of the account carries out
+#: (adversarial review of these gestures, finding 1: an interrupted removal signed by an unrelated press, hours later):
+#: interrupted, it dies with its page, as « Set stop »'s
+REMOVE = "remove"
 MAX_CLOSES = 3
 #: WHAT THE PAGE SAYS AT THE END (none when the position is open: the page shows it)
 NOT_PLACED, STOP_REFUSED, NOT_FILLED = "Not placed", "Stop not placed", "Not filled"
@@ -51,6 +55,12 @@ NOT_PLACED, STOP_REFUSED, NOT_FILLED = "Not placed", "Stop not placed", "Not fil
 FILLED = "Filled"
 CLOSED, NOT_CLOSED = "Closed", "Not closed"
 CANCELLED, NOT_CANCELLED, NO_TARGET, STOP_SET = "Cancelled", "Not cancelled", "Target not placed", "Stop set"
+#: « SET TARGET » PLACED ON THE POSITION IT PROTECTS (framing 74, §4.3)
+TARGET_SET = "Target set"
+#: « REMOVE STOP », « REMOVE TARGET » ON A POSITION HELD (Vincent, 2026-11-29; R8 §1.2, §2.1 corrected)
+REMOVED = {"stop": "Stop removed", "target": "Target removed"}
+#: ITS ORDER CHANGED ELSEWHERE BEFORE ITS CANCEL WAS SENT: nothing of it done
+CHANGED = {"stop": "Stop changed - confirm again", "target": "Target changed - confirm again"}
 NOTHING = "Nothing to protect"
 #: THE MANAGEMENT GESTURES' ENDS (lot L4), the trader's words where it has them (`asset_page`, `moveNow`, `orderNow`)
 MODIFY, REDUCE = "modify", "reduce"
@@ -77,9 +87,21 @@ def _new(kind, step, coin, now_ms, **k) -> dict:
 
 def entry(plan: dict, now_ms: int) -> dict:
     """An entry, from the figures the ticket showed — `plan`: coin, long, qty, limit, stop, target (wire prices),
-    leverage, quote; `gtc` a limit, its Target attached to it."""
-    return {**plan, **_new("entry", LEVERAGE, plan["coin"], now_ms), "guard": ["stop"] if plan.get("gtc") else
-            ["stop", "target"], "cloids": {"stop": cloid(), "target": cloid(), "entry": cloid()}}
+    leverage, quote; `gtc` a limit, its Target attached to it.
+    ITS PROTECTIONS THOSE THE TRADE CARRIES (framing 74, lot 4): the Target optional (4A, no revision: R7 never requires
+    one) — a Market's PROTECT places its stop alone, a limit rests alone (`grouping: "na"`); the stop optional only
+    under R8 (4B, `revision.stop_optional`) — neither, no PROTECT at all: the leverage, then the entry. A protection the
+    trade does not carry has no cloid: nothing of it is ever placed, read or removed."""
+    stop, target = plan.get("stop"), plan.get("target")
+    if not stop:
+        from .revision import stop_optional
+        if not stop_optional():
+            raise ValueError("an entry without a stop: capital contract R7 §2.1")
+    #: WHAT ITS PROTECT STEP PLACES: a limit's Target is attached to the limit itself, never placed before it
+    guard = [k for k, v in (("stop", stop), ("target", None if plan.get("gtc") else target)) if v]
+    return {**plan, **_new("entry", LEVERAGE, plan["coin"], now_ms), "guard": guard,
+            "cloids": {**({"stop": cloid()} if stop else {}), **({"target": cloid()} if target else {}),
+                       "entry": cloid()}}
 
 
 def close(coin: str, now_ms: int, prior: "dict | None" = None, rest: "dict | None" = None) -> dict:
@@ -104,14 +126,31 @@ def cancel(coin: str, rest: dict, now_ms: int) -> dict:
     """« Cancel » a limit, from its record (`state.opened`): its rest; then flat, its stop and attached Target; in part,
     the position's Target, then the attached one."""
     c, k = rest["cloids"], cloid()
+    #: A LIMIT WITHOUT A TARGET (framing 74, lot 4A): filled in part, nothing to place for the position — no PROTECT
+    if not rest.get("target"):
+        return _new("cancel", REST, coin, now_ms, long=rest["long"], target=None, guard=[], cloids={"rest": c["entry"]},
+                    placed=sorted({x for x in (c.get("entry"), c.get("stop")) if x}))
     return _new("cancel", REST, coin, now_ms, long=rest["long"], target=rest["target"], guard=["target"],
                 cloids={"rest": c["entry"], "attached": c["target"], "target": k},
-                placed=sorted({c["entry"], c["stop"], c["target"], k}))
+                placed=sorted({x for x in (c["entry"], c.get("stop"), c["target"], k) if x}))
 
 
 def stop(coin: str, long: bool, px: str, now_ms: int) -> dict:
     """« Set stop »: the position's stop alone, on a position held without one."""
     return _new("stop", PROTECT, coin, now_ms, long=long, stop=px, guard=["stop"], cloids={"stop": cloid()})
+
+
+def target(coin: str, long: bool, px: str, now_ms: int) -> dict:
+    """« Set Target » (framing 74, §4.3; R7 §1.2: a position, whatever its origin, may be protected): the position's
+    Target alone (`positionTpsl`, size 0, at market), on a position held without one."""
+    return _new("target", PROTECT, coin, now_ms, long=long, target=px, guard=["target"], cloids={"target": cloid()})
+
+
+def remove(coin: str, long: bool, role: str, oid, now_ms: int) -> dict:
+    """« Remove stop », « Remove Target » (Vincent, 2026-11-29: « Un stop ou une target sont optionnels et peuvent être
+    supprimés après une entrée, même si un trader est en position »): the trigger Hyperliquid lists for the position,
+    cancelled by its oid — that order alone —, read back gone."""
+    return _new("remove", REMOVE, coin, now_ms, long=long, role=role, oids=[int(oid)], say=REMOVED[role])
 
 
 def change(coin: str, long: bool, mods: list, now_ms: int, *, says: tuple, order: "dict | None" = None,
@@ -145,7 +184,7 @@ def modify_plan(*, long, limit, qty, stop, target, key, px, risk, szd, tsz=None)
     attached Target last — `tsz` its size, None without one — at its price and the final size (it follows the limit)."""
     e, s, t = (px if key == k else v for k, v in (("entry", limit), ("stop", stop), ("target", target)))
     side = 1 if long else -1
-    if side * (s - e) >= 0 or side * (t - e) <= 0:
+    if side * (s - e) >= 0 or t is not None and side * (t - e) <= 0:
         return None, "The stop and the Target must be either side of the entry."
     if key == "target":
         return ([{"role": "target", "px": _plain(t), "sz": None}], "") if tsz is not None else (None, MOVED["order"][1])
@@ -160,20 +199,48 @@ def modify_plan(*, long, limit, qty, stop, target, key, px, risk, szd, tsz=None)
     return (mods, "") if mods else (None, MOVED["order"][1])
 
 
-def replaced(*, long, limit, stop, target, key, px, risk, szd) -> tuple:
+def relevel(*, long, limit, stop, target, key, px, qty) -> tuple:
+    """AN ORDER ON THE BOOK, ITS STOP OR ITS TARGET SET WHERE IT HAS NONE, OR REMOVED (`px` None) — Vincent, 2026-11-29
+    (« Un stop et une target peuvent être modifiés à tout moment. Même en pending order ou en position »; R8 §2.1
+    corrected): `(its new figures, "")` or `(None, why)`, ITS SIZE THE ONE IT RESTS WITH (`qty`) — a stop set is judged
+    against the max loss by the relay, a stop removed against the trading capital ÷ the price, as at the entry —; its
+    other level as it rests; each on its side of the limit."""
+    s, t = (px, target) if key == "stop" else (stop, px)
+    side = 1 if long else -1
+    if s is not None and side * (s - limit) >= 0 or t is not None and side * (t - limit) <= 0:
+        return None, "The stop and the Target must be either side of the entry."
+    if (s, t) == (stop, target):
+        return None, MOVED["order"][1]
+    return {"limit": _plain(limit), "stop": None if s is None else _plain(s), "target": None if t is None else _plain(t),
+            "qty": _plain(qty)}, ""
+
+
+def replaced(*, long, limit, stop, target, key, px, risk, szd, qty=None) -> tuple:
     """« MODIFY ORDER » OF A LIMIT'S PRICE OR ITS STOP (the decision of 2026-11-23: « Cancel », then the limit placed
     again), `(its new figures, "")` or `(None, why)`: the limit at `px` (`key` « entry ») or its stop at `px` (« stop »),
-    its Target as it rests, its size THE RISK CONFIRMED AT THE NEW PRICES — never more —, on Hyperliquid's size step."""
-    e, s = (px, stop) if key == "entry" else (limit, px)
+    its Target as it rests — none when it carries none (framing 74, lot 4A) —, its size THE RISK CONFIRMED AT THE NEW
+    PRICES — never more —, on Hyperliquid's size step. A LIMIT WITHOUT A STOP (lot 4B, R8): its price alone changes, its
+    size the one it rests with (`qty`) — no risk to keep; a stop is never added by « Modify order »."""
     side = 1 if long else -1
-    if side * (s - e) >= 0 or side * (target - e) <= 0:
+    if stop is None:
+        if key != "entry" or qty is None:
+            return None, MOVED["order"][1]
+        if target is not None and side * (target - px) <= 0:
+            return None, "The stop and the Target must be either side of the entry."
+        if px == limit:
+            return None, MOVED["order"][1]
+        return {"limit": _plain(px), "stop": None, "target": None if target is None else _plain(target),
+                "qty": _plain(qty)}, ""
+    e, s = (px, stop) if key == "entry" else (limit, px)
+    if side * (s - e) >= 0 or target is not None and side * (target - e) <= 0:
         return None, "The stop and the Target must be either side of the entry."
     if (e, s) == (limit, stop):
         return None, MOVED["order"][1]
     qty = (risk / abs(e - s)).quantize(D(1).scaleb(-int(szd)), ROUND_FLOOR)
     if qty <= 0:
         return None, MIN_TEN
-    return {"limit": _plain(e), "stop": _plain(s), "target": _plain(target), "qty": _plain(qty)}, ""
+    return {"limit": _plain(e), "stop": _plain(s), "target": None if target is None else _plain(target),
+            "qty": _plain(qty)}, ""
 
 
 def _plain(x) -> str:
@@ -225,6 +292,9 @@ def kept(rec: dict, seq: dict, f: dict) -> dict:
 def leftover(seq: dict, f: dict) -> list:
     """The oids still resting that the sequence must remove: what it placed — on a close, every TP/SL of the position —
     never an entry's stop that protects the position held now (`covers`)."""
+    if seq["kind"] == "remove":
+        #: « REMOVE STOP », « REMOVE TARGET »: the one order it names, while listed
+        return sorted(o for o in seq["oids"] if o in f["listed"])
     keep = covers(seq, f)
     return sorted(oid for oid, o in f["listed"].items()
                   if oid not in keep and (o.get("cloid") in seq["placed"] or (seq["kind"] == "close" and o.get("pos"))))
@@ -237,11 +307,12 @@ def covers(seq: dict, f: dict) -> set:
     a stop still, on the side that closes it —, as « Set stop » keeps its own; its Target and anything else it placed removed.
     Nothing of its plan becomes the position's: its record is written only placed (`relay._put`)."""
     stop, held = seq["cloids"].get("stop"), f["position"]
-    if seq["kind"] != "entry" or not stop or not held:
-        return set()
     #: A FILL KEPT AS ITS OWN (`recover`, `keep`): ITS POSITION'S TARGET TOO, while it covers it (a market entry's,
-    #: placed with its stop) — the position keeps its protections, never more than the ones that cover it
+    #: placed with its stop) — the position keeps its protections, never more than the ones that cover it; WITHOUT A
+    #: STOP TOO (lot 4B, R8; adversarial review of R8's final text, finding 4: its Target cancelled for want of a stop)
     target = seq["cloids"].get("target") if seq.get("keep") else None
+    if seq["kind"] != "entry" or not (stop or target) or not held:
+        return set()
     #: ITS SIDE AS HYPERLIQUID LISTS IT NOW, never the plan's (Codex adversarial review of bd5fdd70: a stop modified
     #: elsewhere keeps its cloid) — a long's stop sells, a short's buys
     return {oid for oid, o in f["listed"].items()
@@ -259,8 +330,16 @@ def _rest(seq: dict, f: dict) -> list:
 
 def guard(seq: dict) -> list:
     """WHAT ITS PROTECT STEP PLACES — a sequence written before lot L3 has none named: an immediate entry's two (Codex
-    adversarial review of 29dc247d: a sequence kept across the upgrade is recovered, never blocked)."""
-    return seq.get("guard") or ["stop", "target"]
+    adversarial review of 29dc247d: a sequence kept across the upgrade is recovered, never blocked). NAMED EMPTY, NONE
+    (framing 74, lot 4: an entry without stop nor Target, a cancel with no Target to place): the key's absence decides,
+    never its emptiness — an empty list read as the two would build a PROTECT of nothing and judge a bare limit « not
+    placed as decided »."""
+    return list(seq["guard"]) if "guard" in seq else ["stop", "target"]
+
+
+def _protect_or_entry(seq: dict) -> str:
+    """THE STEP AFTER AN ENTRY'S LEVERAGE: its protections — or, carrying none (lot 4B), its entry itself."""
+    return PROTECT if guard(seq) else ENTRY
 
 
 def _undo(seq: dict, say: str) -> tuple:
@@ -340,12 +419,17 @@ def ready(seq: dict, f: dict) -> tuple:
             seq, say = (dict(seq, step=UNPROTECT, say=CLOSED), None) if leftover(seq, f) else (None, CLOSED)
         elif seq["step"] == UNPROTECT and seq["kind"] == "close" and f["position"] and not _rest(seq, f):
             seq, say = dict(seq, step=CLOSE), None
-        elif seq["step"] == UNPROTECT and seq["kind"] == "stop" and protects(seq, f) and leftover(seq, f):
+        elif seq["step"] == UNPROTECT and seq["kind"] in ("stop", "target") and protects(seq, f) and leftover(seq, f):
             #: THE STOP OF A « SET STOP » PROTECTS A POSITION HELD AGAIN (Codex adversarial review of a332e5bb): its
-            #: removal, decided flat, is never prepared, given nor relayed once one is held — kept, said
-            seq, say = None, STOP_SET
+            #: removal, decided flat, is never prepared, given nor relayed once one is held — kept, said; « SET TARGET »'S
+            #: TARGET THE SAME (framing 74, §4.3)
+            seq, say = None, STOP_SET if seq["kind"] == "stop" else TARGET_SET
         elif seq["step"] == UNPROTECT and not leftover(seq, f):
             seq, say = None, seq.get("say")
+        elif seq["step"] == REMOVE and not leftover(seq, f):
+            #: ITS ORDER GONE: REMOVED BY ITS CANCEL ONLY — never sent, gone otherwise (moved elsewhere: another oid;
+            #: adversarial review of these gestures, finding 4), changed, said so, its record kept
+            seq, say = None, seq["say"] if seq.get("sent") else CHANGED[seq["role"]]
         elif seq["step"] == MODIFY and seq.get("order") and f["position"]:
             seq, say = _filled(seq, f), None
         elif seq["step"] == MODIFY and seq["i"] >= len(seq["mods"]):
@@ -360,7 +444,7 @@ def ready(seq: dict, f: dict) -> tuple:
         elif seq["step"] == LEVERAGE and f["leverage"] == (int(seq["leverage"]), False):
             #: THE LEVERAGE ALREADY THE ONE WANTED, ISOLATED (the Testnet rehearsal of 2026-11-18: a send ≈ 1 s): nothing to
             #: change — its read-back's own test (`after`), passed on what is read now; the entry's relay reads it again
-            seq, say = dict(seq, step=PROTECT), None
+            seq, say = dict(seq, step=_protect_or_entry(seq)), None
         else:
             return seq, None
         if seq is None:
@@ -396,7 +480,7 @@ def on_position(seq: dict) -> bool:
     """« Reduce », « Set stop », « Move target », begun with the position their press confirmed (`relay._begin`,
     `relay._manage`: its signed size and entry price) — THEIR OWN STEP ONLY: what follows it on the read-back (a stop
     placed on a position closed meanwhile, removed) is never held back by it; a sequence begun before this: not judged."""
-    own = {"reduce": REDUCE, "stop": PROTECT, "modify": MODIFY}.get(seq["kind"])
+    own = {"reduce": REDUCE, "stop": PROTECT, "target": PROTECT, "remove": REMOVE, "modify": MODIFY}.get(seq["kind"])
     return own is not None and seq["step"] == own and "confirmed" in seq and not seq.get("order")
 
 
@@ -441,9 +525,13 @@ def action(seq: dict, f: dict, *, expires_after: int) -> tuple:
                                       stop_cloid=c.get("stop") if "stop" in g else None,
                                       target_cloid=c.get("target") if "target" in g else None,
                                       expires_after=expires_after), seq
-    if step == ENTRY and seq.get("gtc"):
+    if step == ENTRY and seq.get("gtc") and c.get("target"):
         return A.limit_with_target(a, long=seq["long"], size=seq["qty"], limit_px=seq["limit"], target_px=seq["target"],
                                    cloid=c["entry"], target_cloid=c["target"], expires_after=expires_after), seq
+    if step == ENTRY and seq.get("gtc"):
+        #: A LIMIT WITHOUT A TARGET (framing 74, lot 4A): the limit alone, `grouping: "na"`, resting until cancelled
+        return A.orders([A.limit_order(a, is_buy=seq["long"], size=seq["qty"], limit_px=seq["limit"], tif="Gtc",
+                                       cloid=c["entry"])], expires_after=expires_after), seq
     if step == ENTRY:
         return A.orders([A.limit_order(a, is_buy=seq["long"], size=seq["qty"], limit_px=seq["limit"], tif="Ioc",
                                        cloid=c["entry"])], expires_after=expires_after), seq
@@ -457,7 +545,7 @@ def action(seq: dict, f: dict, *, expires_after: int) -> tuple:
                  o["sz"] if D(o["sz"]) else (seq.get("order") or {}).get("qty")), trigger_px=m["px"],
                              tpsl="sl" if m["role"] == "stop" else "tp", cloid=o.get("cloid")))
         return A.modify(oid, w, expires_after=expires_after), seq
-    if step in (UNPROTECT, REST):
+    if step in (UNPROTECT, REST, REMOVE):
         #: A REST STILL RESTING IS REMOVED BEFORE ANY PROTECTION: never a stop gone while it can still fill — a limit's
         #: record's, or an entry's own limit (`recover`, rule 3)
         rest = _rest(seq, f)
@@ -491,7 +579,8 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         #: decided by its position
         ours = {o.get("cloid") for o in f["listed"].values()} if step == PROTECT or seq.get("gtc") else set()
     if step == LEVERAGE:
-        return (dict(seq, step=PROTECT), None) if f["leverage"] == (int(seq["leverage"]), False) else (None, NOT_PLACED)
+        return ((dict(seq, step=_protect_or_entry(seq)), None) if f["leverage"] == (int(seq["leverage"]), False)
+                else (None, NOT_PLACED))
     if step == PROTECT:
         pair = tuple(c[k] for k in guard(seq))
         accepted = {x for x, o in zip(pair, got or ()) if o["outcome"] == ACCEPTED}
@@ -501,7 +590,7 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
             #: gesture placed, or a cancel's every order, removed; never a protection left resting flat
             if kind == "cancel":
                 return dict(seq, step=UNPROTECT, say=CANCELLED, flat=True), None
-            return _undo(dict(seq, placed=[c["stop"]]), NOTHING)
+            return _undo(dict(seq, placed=list(pair)), NOTHING)
         if kind != "entry":
             #: « SET STOP », A CANCEL'S TARGET: listed is placed, an answer unread or not
             done = all(x in ours for x in pair) and (got is None or len(accepted) == len(pair))
@@ -511,11 +600,19 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
                     #: other side meanwhile is not covered by it — removed, never said set; that position's own kept
                     return _undo(dict(seq, placed=[c["stop"]]), POSITION_CHANGED)
                 return None, STOP_SET if done else STOP_REFUSED if refused else NOT_PLACED
+            if kind == "target":
+                if done and not protects(seq, f):
+                    #: « TARGET SET » ONLY FOR THE POSITION IT PROTECTS (as « Set stop »'s): one turned meanwhile — removed
+                    return _undo(dict(seq, placed=list(pair)), POSITION_CHANGED)
+                return None, TARGET_SET if done else NO_TARGET
             return (dict(seq, step=UNPROTECT, placed=[c["attached"]], say=CANCELLED), None) if done else (None, NO_TARGET)
         seq = dict(seq, placed=sorted(accepted | {x for x in pair if x in ours}))
         if got is not None and len(accepted) == len(pair) and all(x in ours for x in pair):
             return dict(seq, step=ENTRY), None
-        return _undo(seq, STOP_REFUSED if refused else NOT_PLACED)
+        #: NEVER « STOP NOT PLACED » FOR A TARGET CARRIED ALONE (adversarial review of R8's final text, finding 5): the
+        #: entry « Not placed » — never « Target not placed », an entry's end that leaves it placed (`PLACED`: its record
+        #: written, its ticket consumed; the second adversarial pass on that correction)
+        return _undo(seq, STOP_REFUSED if refused and "stop" in guard(seq) else NOT_PLACED)
     if step == ENTRY and seq.get("gtc"):
         #: A LIMIT IS PLACED once accepted, listed or filled — its stop then stays; else its stop is removed. FILLED BY ITS
         #: OWN ORDER ONLY (Codex adversarial review of bd5fdd70; Vincent, 2026-11-21: « n'adopte pas silencieusement
@@ -530,7 +627,11 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         #: continuity is required too — not proved, what it placed removed, its covering stop kept, no record
         ok = not f["position"] or protects(seq, f) and f.get("continuous", True)
         if (c["entry"] in ours or accepted) and ok:
-            return None, None if c["target"] in ours or (got and got[1]["outcome"] == ACCEPTED) else NO_TARGET
+            #: NO TARGET CARRIED (lot 4A): its one answer, never a second one read (`got[1]`) — placed, nothing missing
+            if not c.get("target"):
+                return None, None
+            return None, None if c["target"] in ours or (got and len(got) > 1 and got[1]["outcome"] == ACCEPTED) \
+                else NO_TARGET
         #: NOT ITS OWN: THE ONE RULE (`recover`) — its rest removed first, its attached Target with it, what filled keeping
         #: the stop that covers it (`covers`)
         return recover(seq, f, NOT_PLACED)
@@ -553,7 +654,7 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         return stopped(seq)
     if step == REDUCE:
         return None, REDUCED if abs(f["position"]) < D(seq["held"]) else NOT_REDUCED
-    if step == UNPROTECT:
+    if step in (UNPROTECT, REMOVE):
         return ready(seq, f)
     if step == REST:
         if kind == "close":
@@ -562,6 +663,9 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
             tries = seq["tries"] + 1
             return (dict(seq, tries=tries), None) if tries < MAX_CLOSES else (None, NOT_CANCELLED)
         if f["position"]:
+            #: FILLED IN PART, NO TARGET TO PLACE (lot 4A): its rest gone, its stop kept — « Cancelled », its record kept
+            if not guard(seq):
+                return dict(seq, step=UNPROTECT, placed=[], say=CANCELLED), None
             return dict(seq, step=PROTECT), None
         return (dict(seq, step=UNPROTECT, say=CANCELLED, flat=True), None) if leftover(seq, f) else (None, CANCELLED)
     if not f["position"]:

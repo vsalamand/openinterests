@@ -8,7 +8,7 @@ paths:
 
 # Capital
 
-- Le contrat de capital (`docs/CONTRAT-CAPITAL.md`, révision R7) : pour chaque utilisateur, la clé d'agent née et
+- Le contrat de capital (`docs/CONTRAT-CAPITAL.md`, révision R8) : pour chaque utilisateur, la clé d'agent née et
   gardée dans son navigateur, le consentement Mainnet, chaque ordre décidé, confirmé et signé par lui, aucun
   automatisme ; le dépôt et le retrait ses gestes ; les paramètres économiques à son Profil, sans aucun montant. Il est
   protégé par son empreinte (CLAUDE.md) et par une règle deny : toute modification est une révision hashée que Vincent

@@ -68,7 +68,8 @@ def test_on_testnet_the_ticket_names_its_price_testnet_s_first_and_live():
 def test_on_mainnet_and_on_a_market_testnet_does_not_trade_the_ticket_names_no_price(monkeypatch):
     assert "Testnet price" not in _ticket(not_traded=True)
     monkeypatch.setenv("OI_NETWORK", "mainnet")
-    assert "price</span>" not in _ticket() and "Mainnet" not in _ticket()
+    #: « LIQ. PRICE » (framing 74, lot 4) is no network's price
+    assert "price</span>" not in _ticket().replace("Liq. price</span>", "") and "Mainnet" not in _ticket()
 
 
 ONE = dict(_idea(), coin="SOL")
