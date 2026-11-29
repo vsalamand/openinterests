@@ -127,7 +127,9 @@ def test_the_command_runs_every_reference_and_names_the_pages(tmp_path, monkeypa
     monkeypatch.setattr(L, "FIXTURES", root)
     monkeypatch.setattr(L, "references", lambda: ["tests/test_x_references.py"])
 
-    def fake(cmd, cwd, env):
+    monkeypatch.setattr(L, "LOGS", tmp_path / "logs")
+
+    def fake(cmd, cwd, env, **_out):
         assert env["OI_UX_GOLDENS"] == "write" and "tests/test_x_references.py" in cmd
         (root / "web" / "a.html").write_text("A changed\n")
         return subprocess.CompletedProcess(cmd, 0)
@@ -135,3 +137,32 @@ def test_the_command_runs_every_reference_and_names_the_pages(tmp_path, monkeypa
     assert L.main([flag]) == code
     assert "1\n  tests/fixtures/web/a.html" in capsys.readouterr().out
     assert (root / "web" / "a.html").read_text() == kept
+
+
+# -- named tests run alone, every output kept (2026-11-29: 284 files beside the 6 named; 53 failures' names lost) -------
+
+def test_tests_named_run_alone_never_beside_what_the_branch_concerns(monkeypatch, capsys):
+    monkeypatch.setattr(L, "changed", lambda base: pytest.fail("the branch's files are never read for tests named"))
+    assert L.main(["tests/test_a.py", "tests/test_b.py::test_c", "--dry"]) == 0
+    assert "local tests: 2 file(s) — tests/test_a.py tests/test_b.py::test_c" in capsys.readouterr().out
+    assert L.named(["tests/test_a.py", "-x", "-k", "fast"]) == (["tests/test_a.py"], ["-x", "-k", "fast"])
+    assert L.main(["--repin", "tests/test_a.py"]) == 2
+
+
+def test_every_failure_is_listed_and_the_last_line_names_the_whole_output(tmp_path, monkeypatch, capsys):
+    """pytest asked for every failure (`-rfE`); its whole output in a file; every FAILED and ERROR line, then the
+    summary, then the log's path last — a `tail -1` still says where every name is."""
+    assert "-rfE" in L.command(["tests/test_a.py"], journeys=False, extra=[])
+    names = [f"FAILED tests/test_a.py::test_{i} - assert 0" for i in range(54)] + ["ERROR tests/test_b.py::test_x",
+                                                                                   "ERROR: file or directory not found: t"]
+
+    def fake(cmd, cwd, env, stdout, stderr):
+        stdout.write("." * 80 + "\n" + "\n".join(names) + "\n55 failed, 4302 passed, 1 error in 741.00s\n")
+        return subprocess.CompletedProcess(cmd, 1)
+    monkeypatch.setattr(L.subprocess, "run", fake)
+    assert L.logged(["pytest"], {}, logs=tmp_path) == 1
+    out = capsys.readouterr().out.splitlines()
+    (log,) = tmp_path.glob("*.log")
+    assert out[:56] == names and out[56] == "55 failed, 4302 passed, 1 error in 741.00s"
+    assert out[-1] == f"local tests: exit 1, 56 failed — the whole output: {log}"
+    assert all(n in log.read_text() for n in names)

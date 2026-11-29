@@ -4,6 +4,7 @@ mon Mac avant chaque poussée : conserve les tests locaux ciblés, à un process
 complets en CI » ; « Ne reporte pas la consommation sur des suites complètes systématiques sur mon Mac ou sur le VPS »).
 
     python3 scripts/local_tests.py [--base origin/main] [--journeys] [--repin | --references] [--dry] [-- <extra args>]
+    python3 scripts/local_tests.py tests/test_a.py tests/test_b.py::test_c [--journeys]     # exactly these, named
 
 The tests a change concerns: the test files it changes, and the test files that import a source module it changes
 (`openinterests.a.b.c`, or `from openinterests.a.b import c`); `--journeys` adds their browser journeys (`-m journey`),
@@ -13,7 +14,13 @@ every page that changes — the step before `scripts/name_validation.py`. `--ref
 the pinned pages that differ, then puts every fixture back as it was: THE COMMAND BEFORE ANY VALIDATION QUESTION
 (skill `qualite`, « Avant de présenter à Vincent — la liste », `ecrans`; Vincent, 2026-11-25). One process,
 `nice -n 19`; the whole suite and every journey run in CI. Exit: pytest's, 0 when nothing is concerned; with
-`--references`, 1 when a pinned page differs."""
+`--references`, 1 when a pinned page differs.
+
+NAMED TESTS ARE RUN ALONE (2026-11-29: named files passed as pytest's extra arguments ran beside the 284 the branch
+concerned, 12 minutes on this Mac): a path under `tests/` or a node id given runs exactly those. THE WHOLE OUTPUT IN A
+FILE (2026-11-29: a run piped to `tail` kept 2 failures' names of 55, the rest left to a red CI): pytest's output goes
+to `~/.cache/openinterests/local-tests/<stamp>.log`, every failure is listed (`-rfE`) and its last line names the log,
+so a `tail` of it still says where every name is."""
 from __future__ import annotations
 
 import argparse
@@ -21,10 +28,13 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UV = Path.home() / "Library/Python/3.9/bin/uv"
+#: EVERY RUN'S WHOLE OUTPUT, KEPT
+LOGS = Path.home() / ".cache" / "openinterests" / "local-tests"
 #: THE TESTS THAT READ THE PINNED REFERENCES (`tests/fixtures/**`): what a re-pin rewrites
 REFERENCES = ("tests/test_asset_page_references.py", "tests/test_momentum_web_contract.py", "tests/test_parcours_common.py",
               "tests/test_strategies_ideas_references.py", "tests/test_trade_ideas_references.py",
@@ -142,7 +152,28 @@ def concerned(paths: list, tests_dir: Path = ROOT / "tests") -> list:
 def command(files: list, *, journeys: bool, extra: list) -> list:
     marks = "not sdk_contract" + ("" if journeys else " and not render and not journey")
     return ["nice", "-n", "19", str(UV), "run", "--python", "3.12", "--with", "pytest", "--with", "pyyaml",
-            "python", "-m", "pytest", *files, "-q", "-p", "no:cacheprovider", "-m", marks, *extra]
+            "python", "-m", "pytest", *files, "-q", "-rfE", "-p", "no:cacheprovider", "-m", marks, *extra]
+
+
+def named(extra: list) -> "tuple[list, list]":
+    """`(the tests named, pytest's other arguments)`: a path under `tests/` or a node id (`…::…`) is a test named."""
+    tests = [x for x in extra if not x.startswith("-") and (x.startswith("tests/") or "::" in x)]
+    return tests, [x for x in extra if x not in tests]
+
+
+def logged(cmd: list, env: dict, logs: Path = LOGS) -> int:
+    """pytest run with its whole output in a file of `logs`; then its summary, every failure and error, and last the
+    log's path printed — `(exit)`."""
+    logs.mkdir(parents=True, exist_ok=True)
+    log = logs / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.log"
+    with log.open("w") as out:
+        code = subprocess.run(cmd, cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT).returncode
+    lines = log.read_text(errors="replace").splitlines()
+    failed = [x for x in lines if x.startswith(("FAILED ", "ERROR ", "ERROR:"))]
+    summary = [x for x in lines if re.search(r"\b(passed|failed|error|no tests ran)\b", x) and " in " in x][-1:]
+    print("\n".join(failed + summary))
+    print(f"local tests: exit {code}, {len(failed)} failed — the whole output: {log}")
+    return code
 
 
 def main(argv=None) -> int:
@@ -156,13 +187,17 @@ def main(argv=None) -> int:
     ap.add_argument("extra", nargs="*")
     a = ap.parse_args(argv)
     pins = a.repin or a.references
-    files = references() if pins else concerned(changed(a.base))
+    tests, a.extra = named(a.extra)
+    if tests and pins:
+        print("local tests: --repin and --references run every reference test, never tests named")
+        return 2
+    files = tests or (references() if pins else concerned(changed(a.base)))
     print(f"local tests: {len(files)} file(s) — {' '.join(files) or 'none concerned'}")
     if not files or a.dry:
         return 0
 
     def run(files: list, env: dict) -> int:
-        return subprocess.run(command(files, journeys=a.journeys, extra=a.extra), cwd=ROOT, env=env).returncode
+        return logged(command(files, journeys=a.journeys, extra=a.extra), env)
     if not pins:
         return run(files, dict(os.environ))
     code, pages = pinned_pages(run, files, keep=a.repin)
