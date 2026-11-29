@@ -491,7 +491,7 @@ def test_ratified_without_his_words_is_refused(tmp_path):
     assert done.returncode == 2 and "pr merge 7 --merge" not in calls
 
 
-@pytest.mark.parametrize("path", ["CLAUDE.md", ".github/workflows/tests.yml", "deploy/mainnet-env.sh",
+@pytest.mark.parametrize("path", ["CLAUDE.md", ".github/workflows/tests.yml", "deploy/update.sh",
                                   ".claude/skills/checkpoint/SKILL.md", "scripts/dora_week.py"])
 def test_the_left_column_merges_on_its_proof_alone(tmp_path, path):
     """What a revert undoes — workflows, CLAUDE.md, skills, deploy scripts — no longer waits for a ratification."""
