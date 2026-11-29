@@ -129,6 +129,13 @@ ASK = [
     f"{KIT} 'git -C /root/openinterests fetch -q https://example.org/x.git'",
     f"{KIT} 'git -C /tmp/x merge --ff-only {MAIN_SHA}'",
     f"{KIT} 'echo x > /tmp/deploy/mainnet-swap.sh; bash /tmp/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    # the security review of 4e60f0fe
+    f"{KIT} 'git -C /root/openinterests fetch /root/x.bundle --upload-pack=touch'",
+    f"{KIT} 'git -C /root/openinterests fetch /root/x.bundle --upload-pack touch'",
+    f"{KIT} 'git -C /root/openinterests fetch /root/x.bundle'",
+    "scp -S ./evil.bundle /tmp/s/x.bundle mnew:/root/",
+    "scp -o ProxyCommand=touch /tmp/s/x.bundle mnew:/root/",
+    "scp -F /tmp/other_config /tmp/s/x.bundle mnew:/root/",
     # the security review of 09196448
     "ssh vps-mainnet 'LD_PRELOAD=/tmp/x.so cat /srv/a'",
     "ssh vps-mainnet 'env BASH_ENV=/tmp/x cat /srv/a'",

@@ -66,7 +66,7 @@ INSTALLERS = ("deploy/mainnet-swap.sh", "deploy/mainnet-env.sh")
 CLONE = "/root/openinterests"
 PINNED = tuple(f"{CLONE}/{p}" for p in INSTALLERS)
 BUNDLE = re.compile(r"^/root/[\w.-]+\.bundle$")
-REFSPEC = re.compile(r"^\+?[\w/.-]+(:[\w/.-]+)?$")
+REFSPEC = re.compile(r"^\+?refs/[\w/.-]+(:refs/[\w/.-]+)?$")
 #: THE ONLY ASSIGNMENTS A COMMAND ON THE MACHINE MAY CARRY (security review of 09196448: LD_PRELOAD=… runs anything)
 ASSIGNABLE = re.compile(r"^(PYTHONPATH|PYTHONDONTWRITEBYTECODE|OI_NETWORK|LC_ALL|TZ)=[\w./:-]*$")
 #: EACH READ VERB'S OPTIONS WHERE ONE COULD WRITE OR RUN: only these pass
@@ -206,7 +206,7 @@ def _clone_moves(rest: list, where) -> "str | None":
     if where != CLONE:
         return f"Mainnet: git {sub} outside {CLONE}"
     if sub == "fetch":
-        ok = args and BUNDLE.match(args[0]) and all(REFSPEC.match(w) for w in args[1:])
+        ok = len(args) > 1 and BUNDLE.match(args[0]) and all(REFSPEC.match(w) for w in args[1:])  # no option
         return "" if ok else "Mainnet: git fetch beyond a bundle under /root"
     if len(args) == 2 and args[0] == "--ff-only" and SHA.match(args[1]):
         return "" if on_main(args[1]) else f"Mainnet: {args[1]} is not a commit of GitHub's main"
@@ -304,13 +304,23 @@ def local(words: list, redirs: list) -> "str | None":
             return None
         if verb != "scp" or any(re.fullmatch(r"-\w*r\w*", w) for w in words[1:]):
             return f"Mainnet: {verb} copies a tree" if verb == "scp" else f"Mainnet: {verb} copies"
-        files = [w for w in words[1:] if not w.startswith("-") and not w.endswith("ssh_config")]
+        files, k = [], 1
+        while k < len(words):                           # only -F <the access kit's ssh_config>, -q, -p: an option
+            w = words[k]                                # like -S or -o runs a program (security review of 4e60f0fe)
+            if w == "-F" and k + 1 < len(words) and words[k + 1].endswith("mainnet-gestes/acces/ssh_config"):
+                k += 2
+                continue
+            if w.startswith("-") and w not in ("-q", "-p"):
+                return f"Mainnet: scp {w}"
+            if not w.startswith("-"):
+                files.append(w)
+            k += 1
         dest = files[-1] if files else ""
         if ":" in dest:                 # an upload: a proof record of a commit of main, or git bundles into /root
             m = re.search(r":/etc/openinterests-mainnet/proofs/([0-9a-f]{7,40})\.json$", dest)
             if m and len(files) == 2:
                 return None if on_main(m.group(1)) else f"Mainnet: {m.group(1)} is not a commit of GitHub's main"
-            if re.search(r":/root/?$", dest) and all(f.endswith(".bundle") and ":" not in f for f in files[:-1]):
+            if re.search(r":/root/?$", dest) and all(re.fullmatch(r"[\w./~-]+\.bundle", f) for f in files[:-1]):
                 return None             # inert until the clone fast-forwards to a commit of main
             return "Mainnet: only a proof record or git bundles are uploaded"
         if any(GUARDED.search(f) or SECRETISH.search(f) for f in files[:-1]):
