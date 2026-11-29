@@ -164,8 +164,11 @@ def test_mainnet_and_testnet_share_no_origin():
 
 
 def test_nothing_writes_the_trading_switch():
-    """Its absence is this PR's guarantee: no script, unit or installer writes /etc/openinterests-mainnet/trading.env."""
+    """No script, unit or installer writes /etc/openinterests-mainnet/trading.env — but the swap, which puts it back from
+    the copy it took under a GO in force (Vincent, 2026-11-29; tests/test_mainnet_swap.py pins how)."""
     for f in [*DEPLOY.rglob("*"), *(ROOT / "scripts").rglob("*.sh")]:
+        if f == DEPLOY / "mainnet-swap.sh":
+            continue
         if f.is_file() and f.suffix in ("", ".sh", ".py", ".conf", ".service", ".env"):
             for line in f.read_text(errors="replace").splitlines():
                 if "trading.env" in line and not line.lstrip().startswith("#"):

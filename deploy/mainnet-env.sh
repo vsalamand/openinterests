@@ -42,8 +42,9 @@
 #                                               # nothing of the release, the units or Caddy changes
 #
 # NO TRADING, NO KEY, NO SECRET WRITTEN: OI_TRADING is set nowhere; the switch that would set it,
-# /etc/openinterests-mainnet/trading.env, is written by nothing in this repository — the capital contract asks Vincent's
-# explicit Mainnet GO, and the code refuses `mainnet` trading until it is built. Its absence is a precondition and a
+# /etc/openinterests-mainnet/trading.env, is written by nothing in this script — Vincent's gesture, or put back from its
+# own copy by deploy/mainnet-swap.sh under a GO in force (Vincent, 2026-11-29) — and the code refuses `mainnet` trading
+# until it is built. Its absence is a precondition and a
 # check; the signer's page does not start without it. The Mainnet bot's settings (approval.env: a Telegram token of its
 # own — two pollers on one token take each other's updates) are Vincent's to put; read here by name and digest only.
 #
@@ -352,7 +353,7 @@ preconditions() {  # preconditions [served]: `served` while another release serv
   else PRE_REFUSED=$((PRE_REFUSED + 1)); fi
   n=$(grep -h '^Environment=OI_NETWORK=' "$REL/.mainnet-units"/*.service | sort -u | tr '\n' ' ')
   [ "$n" = "Environment=OI_NETWORK=mainnet " ] && ok "units: every one declares mainnet" || no "units: $n"
-  #: THE TRADING SWITCH, OFF: nothing here writes it; its presence is Vincent's GO, never this script's
+  #: THE TRADING SWITCH, OFF: nothing here writes it (Vincent's, or deploy/mainnet-swap.sh's under his GO in force)
   if [ -e "$METC/trading.env" ]; then no "trading: $METC/trading.env exists — trading is not this script's to start"
   else ok "trading: off ($METC/trading.env absent)"; fi
   check_bot
@@ -648,10 +649,11 @@ case "$VERB" in
     release_of "${2:-}"
     NEW=$SHA
     #: 1. TRADING CLOSED: `apply` refuses with the switch present and `rollback` keeps it — rollback then apply would
-    #: stop A, refuse B, then refuse A. Closing trading is Vincent's gesture (docs/machine/MAINNET-GO.md, « Turning it on
-    #: and off », point 4), as the GO naming B; this script never writes, removes or moves the switch nor the GO
+    #: stop A, refuse B, then refuse A. Under a GO in force the swap closes and reopens it (deploy/mainnet-swap.sh, the
+    #: agent's since 2026-11-29); otherwise it is Vincent's (docs/machine/MAINNET-GO.md, « Turning it on and off »); this
+    #: script never writes, removes or moves the switch nor the GO
     if [ -e "$METC/trading.env" ]; then
-      refuse "trading is open ($METC/trading.env present): closing it is Vincent's gesture (docs/machine/MAINNET-GO.md, « Turning it on and off », 4) — nothing read nor stopped, the served release kept"
+      refuse "trading is open ($METC/trading.env present): \`deploy/mainnet-swap.sh $NEW\` closes it, replaces and reopens under the GO in force (docs/machine/MAINNET-GO.md) — nothing read nor stopped, the served release kept"
     fi
     applied || refuse "Mainnet is not applied here: \`apply $NEW\` installs a first release"
     OLD=$(sed -n 's/^sha=//p' "$BEFORE")

@@ -16,7 +16,8 @@ paths:
 - Une protection de clé, de capital, de Mainnet ou de position ne se relâche jamais pour gagner du temps.
 - Le code ici fusionne sur sa preuve : un test qui échoue sans le changement, les mutations ciblées du défaut tuées
   pour ce que Testnet exécute, la revue adverse (agent `relecteur-adverse`) pour les ordres, la signature, les clés et l'isolation des
-  comptes (skill `qualite`, §3). L'usage en capital réel attend le GO de Vincent nommant le commit.
+  comptes (skill `qualite`, §3). L'usage en capital réel attend la preuve complète du commit sur
+  `main`, puis son installation par l'agent sous le GO de Vincent en vigueur (`.claude/rules/mainnet.md`).
 - `src/openinterests/execution/withdrawal_policy.py` est épinglé octet pour octet (`tests/test_probe.py`).
 - Une position par `(coin, hypothèse)` ; `UNKNOWN` n'est jamais `FLAT` ; un état inconnu ne se déduit jamais d'un
   échec de lecture.
