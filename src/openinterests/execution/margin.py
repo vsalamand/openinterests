@@ -99,7 +99,7 @@ def choose(*, notional, limit, stop, short: bool, free, max_leverage, at_most=No
         if not at_most:
             return None, NO_LEVERAGE
         lev = max(1, min(int(at_most), int(max_leverage)))
-        if notional <= 0 or free <= 0 or notional / lev > free * HEADROOM:
+        if notional <= 0 or free <= 0 or notional / lev > HEADROOM * free:
             return None, (f"the ${free.quantize(D('0.01'), rounding=ROUND_FLOOR):f} available to trade does not cover the "
                           f"${notional:.2f} position even at {lev}× isolated, 2% kept")
         return lev, ""

@@ -1263,7 +1263,7 @@ class Desk:
                 if d.get("kind") == "limit" and ((est >= lim) if short else (est <= lim)) and not rec.get("stop"):
                     #: A LIMIT WITHOUT A STOP THE BOOK REACHES (lot 4B): its side said as any limit's; its value at the
                     #: quote read
-                    side = crossing and crossing(q["limit_px"], q["book"])
+                    side = crossing(q["limit_px"], q["book"]) if crossing else None
                     if side:
                         return dict(out, figures=dict(fig, quote=None), why=manual.unusable(d) or side)
                     fig = dict(fig, at_quote=True, value=f"${(qty * est).quantize(Decimal(1)):,}")

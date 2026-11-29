@@ -193,11 +193,11 @@ def _typed_size(plan: dict, limit: D, sz_decimals: int) -> "tuple[D | None, str]
     from openinterests.account.profile import money
     size = floor_size(D(str(plan["forced_qty"])), sz_decimals)
     capital = allocated(plan) if plan.get("risk_budget") else None
-    if capital is not None and size * limit > capital:
+    if capital is not None and limit * size > capital:
         return None, f"Max {money(capital)}"
     if size <= 0:
         return None, f"the size typed {ROUNDS_TO_ZERO}"
-    if size * limit < MIN_NOTIONAL_USD:
+    if MIN_NOTIONAL_USD > size * limit:
         return None, f"the size typed is {UNDER_MINIMUM}"
     return size, ""
 
