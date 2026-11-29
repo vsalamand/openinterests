@@ -157,18 +157,24 @@ def segments(text: str) -> list:
     return out
 
 
-def _unwrap(words: list) -> list:
-    """The command under `sudo`, `nice -n 5`, `timeout 30`, `env X=1`, `systemd-run --unit=x …`, `runuser -u u --`."""
+def _unwrap(words: list, strict: bool = False) -> list:
+    """The command under `sudo`, `nice -n 5`, `timeout 30`, `env X=1`, `systemd-run --unit=x …`, `runuser -u u --`.
+    Strict (on the machine): every option it peels off is one of WRAPPER_OPTS, every assignment ASSIGNABLE — the check
+    and the peeling are one path (security review of 877b48d9: a leading assignment skipped a separate check)."""
     while words:
         while words and re.match(r"^[A-Za-z_]\w*=", words[0]):
             words = words[1:]
         if not words or os.path.basename(words[0]) not in WRAPPERS:
             return words
         rest = words[1:]
-        if "--" in rest and os.path.basename(words[0]) == "runuser":
+        if not strict and "--" in rest and os.path.basename(words[0]) == "runuser":
             rest = rest[rest.index("--") + 1:]
         while rest and (rest[0].startswith("-") or re.fullmatch(r"\d+[smh]?", rest[0])
                         or re.match(r"^[A-Za-z_]\w*=", rest[0])):
+            if strict and rest[0].startswith("-") and not WRAPPER_OPTS.match(rest[0]):
+                raise ValueError(f"the wrapper option {rest[0]}")
+            if strict and re.match(r"^[A-Za-z_]\w*=", rest[0]) and not ASSIGNABLE.match(rest[0]):
+                raise ValueError(f"the assignment {rest[0].split('=')[0]}")
             takes = rest[0] in ("-n", "-u", "-c", "-p", "-k", "-s", "--unit", "--property", "-c")
             rest = rest[2:] if takes else rest[1:]
         words = rest
@@ -240,16 +246,11 @@ def remote(text: str) -> "str | None":
             return "Mainnet: an environment or a secret is Vincent's"
         if any("=" in w and re.match(r"^[A-Za-z_]\w*=", w) and not ASSIGNABLE.match(w) for w in words):
             return "Mainnet: an assignment beyond PYTHONPATH, OI_NETWORK, LC_ALL, TZ"
-        wrapper = os.path.basename(words[0]) in WRAPPERS
-        if wrapper:
-            k = 0
-            while k < len(words) and (os.path.basename(words[k]) in WRAPPERS or words[k].startswith("-")
-                                      or re.fullmatch(r"\d+[smh]?|[\w-]+", words[k] if k and words[k - 1] in
-                                                      ("-n", "-u", "-k", "-s", "-c") else "")):
-                if words[k].startswith("-") and not WRAPPER_OPTS.match(words[k]):
-                    return f"Mainnet: the wrapper option {words[k]}"
-                k += 1
-        words = _unwrap(words) if wrapper or "=" in words[0] else words
+        wrapper = any(os.path.basename(w) in WRAPPERS for w in words)
+        try:
+            words = _unwrap(words, strict=True)
+        except ValueError as exc:
+            return f"Mainnet: {exc}"
         if not words:
             if wrapper:                                     # `env` alone prints the environment
                 return "Mainnet: a wrapper without its command"
