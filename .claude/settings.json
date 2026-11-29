@@ -18,18 +18,10 @@
       "Bash(python3 -m pytest*)"
     ],
     "ask": [
-      "Bash(ssh *104.223.114.59*)",
-      "Bash(scp *104.223.114.59*)",
-      "Bash(rsync *104.223.114.59*)",
-      "Bash(ssh *vps-mainnet*)",
-      "Bash(scp *vps-mainnet*)",
-      "Bash(rsync *vps-mainnet*)",
-      "Bash(*mainnet-gestes*)",
       "Bash(*oi-dev.sh up*)",
       "Bash(*oi-dev.sh prolonger*)",
       "Bash(scw * create *)",
-      "Bash(gh api *budgets*)",
-      "Bash(*merge_when_green.sh* --ratified*)"
+      "Bash(gh api *budgets*)"
     ],
     "deny": [
       "Bash(git push origin main*)",

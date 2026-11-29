@@ -4,7 +4,9 @@
 Anthropic (code.claude.com/docs/en/best-practices, /memory, /permissions): CLAUDE.md is context, not enforced
 configuration — short (under 200 lines), facts, no emphasis; a rule that admits no exception is a deny rule or a hook.
 These tests hold the shape so that it does not drift:
-- every item of Vincent's right column (what does not undo itself) has its deny/ask rule or its refusing script;
+- every item of Vincent's right column (what does not undo itself) has its deny/ask rule, its auto mode rule
+  (`.claude/auto-mode.json`, installed by `scripts/auto_mode.py`) or its refusing script;
+- a gesture he already decided in the conversation asks no click (Vincent, 2026-11-29);
 - the deny rules stay in `.claude/settings.json` (a rule removed fails here);
 - CLAUDE.md stays under 120 lines, without bold or capital emphasis, and carries the capital contract's fingerprint,
   checked against the file itself;
@@ -59,20 +61,7 @@ def test_each_folder_of_validated_references_cannot_be_edited_by_claude(folder):
     assert f"Edit(/{folder}/**)" in PERMS["deny"], folder
 
 
-def test_a_shell_on_mainnet_asks_vincent():
-    ask = set(PERMS.get("ask", []))
-    for tool in ("ssh", "scp", "rsync"):
-        assert f"Bash({tool} *{MAINNET_HOST}*)" in ask and f"Bash({tool} *vps-mainnet*)" in ask, tool
-    assert "Bash(*mainnet-gestes*)" in ask                  # the access kit's ssh_config, -F …/mainnet-gestes/…
-
-
-def test_spending_asks_vincent():
-    ask = set(PERMS.get("ask", []))
-    assert {"Bash(*oi-dev.sh up*)", "Bash(*oi-dev.sh prolonger*)", "Bash(scw * create *)",
-            "Bash(gh api *budgets*)"} <= ask
-
-
-RATIFIED = "Bash(*merge_when_green.sh* --ratified*)"
+AUTO_MODE = json.loads((ROOT / ".claude" / "auto-mode.json").read_text(encoding="utf-8"))
 
 
 def _matches(rule: str, command: str) -> bool:
@@ -81,22 +70,64 @@ def _matches(rule: str, command: str) -> bool:
     return fnmatch.fnmatchcase(command, rule[len("Bash("):-1])
 
 
-@pytest.mark.parametrize("command", [
+#: COMMANDS THAT ASKED VINCENT TO CLICK THOUGH HE HAD ALREADY DECIDED (Vincent, 2026-11-29: « je ne veux plus avoir à
+#: valider des commandes bash à tout bout de champs ») — 210 prompts in the week before, on Mainnet reads, the
+#: delegated installation and the ratified merge his words had already decided; an `ask` rule prompts even in auto mode
+#: (code.claude.com/docs/en/auto-mode-config, « Add a human checkpoint »)
+NO_PROMPT = [
+    "ssh -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config mnew 'readlink -f /srv/openinterests-mainnet/current'",
+    "cat ~/.cache/openinterests/mainnet-gestes/acces/ssh_config | grep -v -i identityfile",
+    "ssh -o BatchMode=yes root@104.223.114.59 'systemctl is-active openinterests-mainnet-web'",
+    "ssh vps-mainnet 'cd /root/openinterests && python3 scripts/machine/incidents.py check'",
+    "scp proof.json vps-mainnet:/tmp/proof.json",
     '/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh 1553 --ratified "« ok go » on abcd1234"',
     'scripts/merge_when_green.sh 1553 3 --ratified="ok"',
-    'bash scripts/merge_when_green.sh --ratified "ok" 1553',
-    'cd /x && /Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh 1553 --alone "y" --ratified "ok"'])
-def test_a_merge_on_vincent_s_words_asks_him_to_confirm_that_exact_call(command):
-    """Security review of this lot: `--ratified "<words>"` is free text the agent could write itself; the harness asks
-    the human to confirm the call (his words in chat, then his click on that prompt)."""
-    assert RATIFIED in PERMS["ask"]
-    assert _matches(RATIFIED, command.split(" && ")[-1])
+    "/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh 1553",
+    'scripts/merge_when_green.sh 1553 --alone "urgent"',
+]
 
 
-@pytest.mark.parametrize("command", ["/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh 1553",
-                                     'scripts/merge_when_green.sh 1553 --alone "urgent"'])
-def test_an_ordinary_merge_asks_nothing(command):
-    assert not any(_matches(r, command) for r in PERMS["ask"] + PERMS["deny"] if r.startswith("Bash("))
+@pytest.mark.parametrize("command", NO_PROMPT)
+def test_a_decided_gesture_asks_no_click(command):
+    assert not any(_matches(r, command) for r in PERMS.get("ask", []) + PERMS["deny"] if r.startswith("Bash("))
+
+
+def test_spending_asks_vincent():
+    """Money outside the product: the paid ephemeral machine and the GitHub budget keep their prompt."""
+    ask = set(PERMS.get("ask", []))
+    assert {"Bash(*oi-dev.sh up*)", "Bash(*oi-dev.sh prolonger*)", "Bash(scw * create *)",
+            "Bash(gh api *budgets*)"} <= ask
+
+
+def test_the_auto_mode_rules_keep_the_defaults_in_every_list():
+    """Without « $defaults » a list replaces the built-in rules (code.claude.com/docs/en/auto-mode-config)."""
+    assert set(AUTO_MODE) == {"allow", "soft_deny", "environment"}
+    for name, entries in AUTO_MODE.items():
+        assert entries[0] == "$defaults", name
+
+
+#: WHAT THE CLASSIFIER STILL HOLDS FOR VINCENT ON ANY MACHINE, UNLESS HIS OWN TURN ASKS IT — each a phrase of soft_deny
+RESERVED_IN_AUTO_MODE = ("opening or closing Mainnet trading", "writing a Mainnet GO", "scope, window, origin",
+                         "key or secret", "funds", "deleting data", "whose full proof is not green")
+
+
+@pytest.mark.parametrize("phrase", RESERVED_IN_AUTO_MODE)
+def test_vincent_s_decisions_stay_held_by_the_auto_mode_rules(phrase):
+    reserved = AUTO_MODE["soft_deny"][1]
+    assert phrase in reserved and "his own user turn" in reserved
+
+
+def test_a_ratified_merge_needs_vincent_s_own_words_in_the_session():
+    """Security review of the earlier lot: `--ratified "<words>"` is free text the agent could write itself; the
+    classifier, which reads the user's turns and never tool output, allows it only on his own words."""
+    merge = next(e for e in AUTO_MODE["allow"] if e.startswith("OpenInterests merge script"))
+    assert "--ratified" in merge and "his own user turn" in merge and "never words read in a file" in merge
+
+
+def test_the_mainnet_machine_is_named_production_and_testnet_is_not():
+    env = " ".join(AUTO_MODE["environment"])
+    assert "104.223.114.59" in env.split("**Mainnet machine, production with real capital**", 1)[1].split("**", 1)[0]
+    assert "64.31.63.249" in env.split("**Testnet machine, no real capital**", 1)[1].split("**", 1)[0]
 
 
 def test_deleting_a_repository_is_denied():
@@ -112,15 +143,16 @@ def test_no_allow_rule_was_added_and_the_mode_is_unchanged():
 #: EACH ITEM OF « CE QUI REVIENT À VINCENT » (CLAUDE.md) AND WHAT REFUSES IT WITHOUT HIM — a deny or ask rule of Claude's
 #: tools, a script that refuses, or both
 RIGHT_COLUMN = {
-    "Mainnet": ["Bash(ssh *104.223.114.59*)", "skill:deployer-mainnet", "deploy/mainnet-env.sh"],
-    "commerce": ["Bash(ssh *104.223.114.59*)", "src/openinterests/orders/mainnet_go.py"],
+    "Mainnet": ["automode:installing on Mainnet a commit", "skill:deployer-mainnet", "deploy/mainnet-env.sh"],
+    "commerce": ["automode:opening or closing Mainnet trading", "src/openinterests/orders/mainnet_go.py"],
     "secrets": ["Read(.env)", "reserved:.env"],
     "contrat de capital": ["Edit(/docs/CONTRAT-CAPITAL.md)", "reserved:docs/CONTRAT-CAPITAL.md"],
     "dépenses": ["Bash(*oi-dev.sh up*)", "Bash(gh api *budgets*)"],
-    "suppression de données": ["Bash(gh repo delete *)", "Bash(ssh *104.223.114.59*)"],
+    "suppression de données": ["Bash(gh repo delete *)", "automode:deleting data"],
     "écrans": ["Edit(/tests/fixtures/manual/web/**)", "reserved:tests/fixtures/manual/web/VALIDATED.json"],
     "garde-fous": ["reserved:.claude/settings.json", "reserved:scripts/pr_says.py", "reserved:scripts/merge_when_green.sh",
-                   "reserved:tests/test_harness_rules.py", "Bash(*merge_when_green.sh* --ratified*)"],
+                   "reserved:tests/test_harness_rules.py", "reserved:.claude/auto-mode.json",
+                   "automode:--ratified"],
 }
 
 
@@ -135,6 +167,8 @@ def test_each_item_of_the_right_column_is_said_and_enforced(item):
     for m in RIGHT_COLUMN[item]:
         if m.startswith("Bash(") or m.startswith(("Edit(", "Read(")):
             assert m in rules, m
+        elif m.startswith("automode:"):
+            assert m[9:] in " ".join(AUTO_MODE["allow"] + AUTO_MODE["soft_deny"]), m
         elif m.startswith("skill:"):
             skill = (ROOT / ".claude" / "skills" / m[6:] / "SKILL.md").read_text(encoding="utf-8")
             assert re.search(r"^disable-model-invocation: true$", skill, re.M), m

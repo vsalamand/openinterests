@@ -118,6 +118,17 @@ def main(argv=None) -> int:
         print(walked())
     except Exception as exc:                            # noqa: BLE001
         print(f"The served product's last walk not read ({exc}).")
+    #: THE AUTO MODE RULES THIS CHECKOUT VERSIONS, SAID WHEN THE USER'S SETTINGS DIFFER — never installed from here: a
+    #: repository does not grant itself approvals (code.claude.com/docs/en/auto-mode-config)
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import auto_mode
+        rules = Path(argv[0] if argv else ".") / ".claude" / "auto-mode.json"
+        said = auto_mode.check(rules) if rules.exists() else ""
+        if said:
+            print(said)
+    except Exception as exc:                            # noqa: BLE001
+        print(f"Auto mode rules not checked ({exc}); `python3 scripts/auto_mode.py check` checks them.")
     #: GITHUB ACTIONS SPENDING AND HOW TO SPARE IT (Vincent, 2026-11-21: « Le coût de GitHub Actions doit être maîtrisé »
     #: ; « Assure toi aussi que toutes les améliorations de process soient persistantes et déclenchent automatiquement »)
     try:

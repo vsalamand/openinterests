@@ -13,7 +13,8 @@ paths:
 - Installer sur Mainnet un commit de `main` dont la preuve complète est verte est le geste de l'agent (Vincent,
   2026-11-28 : « Avance en autonomie jusqu'à la livraison du chantier. Nous avions revu les process pour que je ne sois
   pas sollicité à chaque go ») : sa fiche déposée, puis `deploy/mainnet-swap.sh <sha>` lancé détaché sur la machine
-  (skill `deployer-mainnet`). Toute commande SSH vers la machine Mainnet reste une règle `ask`.
+  (skill `deployer-mainnet`). Les règles du mode automatique (`.claude/auto-mode.json`) laissent passer ses lectures et cette installation
+  sans clic, et retiennent les gestes de Vincent.
 - `deploy/mainnet-env.sh` refuse un commit sans la fiche de sa preuve complète (`proof_holds`,
   `scripts/full_suite_green.py <sha> --record`) et laisse servie la version en place quand une lecture échoue.
 - La bascule est de l'agent, la décision de commerce de Vincent : `deploy/mainnet-swap.sh` ne part que si le GO en
