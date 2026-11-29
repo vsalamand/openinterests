@@ -154,6 +154,10 @@ def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms
            origin=None, size=None) -> dict:
     """THE RECORD OF A MANUAL TRADE, written once (`build`), one under way per market — with its assisted prices'
     options, recomputed until Confirm (§1.3). Refused, nothing written."""
+    #: THE TRADER'S OWN PATH (the desk's, mandate §6.7: kept byte for byte) WRITES BOTH LEVELS: its order goes through the
+    #: trader's circuit, which sizes, protects and exits by them — the optional levels of lot 4 are the signed path's
+    if stop in (None, "") or target in (None, ""):
+        raise Refused("the stop and the Target are set")
     m = build(coin=coin, direction=direction, entry=entry, stop=stop, target=target, now_ms=now_ms)
     #: ITS RISK FORCED FOR THIS TRADE (capital contract R6 §2.2): written with it, at most the max loss when sized
     #: (`profile.attach`); none: the Profile's
@@ -189,18 +193,26 @@ def build(*, coin: str, direction: str, entry: dict, stop, target, now_ms: int) 
     seen>}` — at once, at most 1 % beyond it — or `{"kind": "limit", "price"}` — a limit resting at that exact price
     (one at or past the price is refused by the ticket and its press, `moves.limit_refusal`, but its idea's bound,
     `at_its_bound`; a record knows no price); its stop and its Target at prices, on their sides of the entry; its Target a
-    price level, fixed when the entry changes. The page's figures are those of this record (lot 2)."""
+    price level, fixed when the entry changes. The page's figures are those of this record (lot 2).
+    EACH LEVEL OPTIONAL WHERE THE CONTRACT ALLOWS IT (framing 74, lot 4): the Target always (4A — R7 never requires one),
+    `"target": None`; the stop only under R8 (4B, `revision.stop_optional`), `"stop": None`; a level given is checked
+    on its side of the entry as before."""
     from openinterests.ideas.activations import DIRECTIONS
+    from .revision import stop_optional
     if direction not in DIRECTIONS:
         raise Refused(f"{direction} orders are not delivered")
     kind = (entry or {}).get("kind")
     if kind not in KINDS:
         raise Refused("the entry is Market or Limit")
-    px, sl, tp = _price(entry.get("price"), "entry"), _price(stop, "stop"), _price(target, "Target")
+    px = _price(entry.get("price"), "entry")
+    if stop in (None, "") and not stop_optional():
+        raise Refused("the stop is not set")
+    sl = None if stop in (None, "") else _price(stop, "stop")
+    tp = None if target in (None, "") else _price(target, "Target")
     short = direction == "short"
-    if (sl <= px) if short else (sl >= px):
+    if sl is not None and ((sl <= px) if short else (sl >= px)):
         raise Refused(f"the stop {_text(sl)} is not {'above' if short else 'under'} the entry {_text(px)}")
-    if (tp >= px) if short else (tp <= px):
+    if tp is not None and ((tp >= px) if short else (tp <= px)):
         raise Refused(f"the Target {_text(tp)} is not {'under' if short else 'above'} the entry {_text(px)}")
     worst = (px * (1 - MARKET_CAP) if short else px * (1 + MARKET_CAP)) if kind == "market" else px
     m = {"schema": recs.SCHEMA, "origin": ORIGIN, "id": f"manual-{re.sub(r'[^A-Za-z0-9.-]', '-', coin)}-{now_ms}",
@@ -210,7 +222,8 @@ def build(*, coin: str, direction: str, entry: dict, stop, target, now_ms: int) 
                    "how": (f"at most 1 % {'under' if short else 'over'} {_text(px)}" if kind == "market"
                            else f"a limit at {_text(px)}")},
          **({"order": {"kind": "limit", "price": _text(px)}} if kind == "limit" else {}),
-         "stop": _text(sl), "target": {"price": _text(tp), "kind": "price"},
+         "stop": None if sl is None else _text(sl),
+         "target": None if tp is None else {"price": _text(tp), "kind": "price"},
          "ends": {"contract": True, "fails": []}, "verdicts": [], "events": []}
     return m
 

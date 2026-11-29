@@ -61,7 +61,7 @@ def _leverage(qty, limit, plan, free, max_leverage) -> "tuple[int | None, str]":
     """The isolated leverage of an order of `qty` at `limit` on `free` (`margin.choose`: the highest whose
     estimated liquidation lies beyond the plan's stop, at most the leverage chosen for the trade, then the margin it
     needs), or (None, why)."""
-    return mg.choose(notional=D(str(qty)) * D(str(limit)), limit=limit, stop=plan["initial_stop"],
+    return mg.choose(notional=D(str(qty)) * D(str(limit)), limit=limit, stop=plan.get("initial_stop") or None,
                      short=sizing.is_short(plan), free=free, max_leverage=max_leverage,
                      at_most=plan.get("forced_leverage"))
 
@@ -123,13 +123,15 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
     lev, why = _leverage(size, limit, plan, free, max_leverage)
     if lev is None:
         return None, why
-    stop = D(str(plan["initial_stop"]))
+    #: WITHOUT A STOP (framing 74, lot 4B, R8): no stop, no risk — the quote says none, never a figure made up
+    stop = None if plan.get("initial_stop") in (None, "") else D(str(plan["initial_stop"]))
     lim = D(str(limit))
     return {"limit_px": str(limit), "qty": str(size), "book": str(book), "side": "short" if short else "long",
             "leverage": lev, "margin": mg.ISOLATED,
             #: THE BASE THE VALUE IS CAPPED ON: the allocated capital (Vincent, 2026-10-13)
-            "base": None if sizing.allocated(plan) is None else format(sizing.allocated(plan), "f"), "stop": str(stop),
-            "risk_usd": str((size * abs(lim - stop)).quantize(D("0.01"))),
+            "base": None if sizing.allocated(plan) is None else format(sizing.allocated(plan), "f"),
+            "stop": None if stop is None else str(stop),
+            "risk_usd": None if stop is None else str((size * abs(lim - stop)).quantize(D("0.01"))),
             "notional_usd": str((size * lim).quantize(D("0.01"))),
             #: THE RISK THE SIZE WAS COMPUTED ON, and where it comes from (Vincent, 2026-10-12): the strategy's
             #: share of the allocated capital, or the profile's max when smaller

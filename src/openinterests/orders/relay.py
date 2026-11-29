@@ -58,7 +58,10 @@ GETS = (AGENT_PATH, PREPARED_PATH, NOSTOP_PATH)
 POSTS = (APPROVAL_PATH, APPROVE_PATH, PREPARE_PATH, RELAY_PATH, REGISTER_PATH, NOSTOP_PATH, DISABLE_PATH)
 #: WHAT A SESSION'S PAGE READS OF ITS OWN ACCOUNT AT HYPERLIQUID FOR ITS VIEW (lot L5; mandate §4.3), at most this many
 SHOWN = ("clearinghouseState", "frontendOpenOrders", "userAbstraction", "spotClearinghouseState", "orderStatus",
-         "userFillsByTime", "userFunding")
+         "userFillsByTime", "userFunding",
+         #: THE LEVERAGE HYPERLIQUID HOLDS FOR A MARKET ON THE ACCOUNT (framing 74, lot 4B; R8 §2.3 proposed: a ticket
+         #: without a stop shows it first) — read only by a ticket without a stop, under R8 (`Desk._held_leverage`)
+         "activeAssetData")
 MAX_SHOWN = 48
 _ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 #: A PREPARED ACTION'S LIFE AND ITS `expiresAfter`: 25 s from its preparation — under the signer's 30 s, five seconds
@@ -442,10 +445,13 @@ def opened_record(was: dict) -> dict:
     instant and side; a limit's orders, size, price and leverage (lot L3); the risk confirmed (lot L4); its stop's cloid,
     what a stop triggered is read by (lot L5) — AND ITS ENTRY'S CLOID, what names its first fill (scene S-A, 2026-11-19: a
     Market's record kept none, only its journal line did, and an open position's fees so far stayed « unknown »)."""
-    return {k: was[k] for k in ("stop", "target", "at", "long") + (
+    #: ITS STOP AND ITS TARGET AS IT CARRIES THEM — None when it carries none (framing 74, lot 4)
+    return {"stop": was.get("stop"), "target": was.get("target")} | {k: was[k] for k in ("at", "long") + (
         ("gtc", "cloids", "qty", "limit", "leverage") if was.get("gtc") else ())} | {
-        "risk": was.get("risk") or f"{D(was['qty']) * abs(D(was['limit']) - D(was['stop'])):f}",
-        "stop_cloid": was["cloids"]["stop"], "cloid": was["cloids"]["entry"],
+        #: WITHOUT A STOP (framing 74, lot 4B, R8): no risk — none confirmed, none computed; a stop set later names one
+        "risk": was.get("risk") or (f"{D(was['qty']) * abs(D(was['limit']) - D(was['stop'])):f}" if was.get("stop")
+                                    else None),
+        "stop_cloid": was["cloids"].get("stop"), "cloid": was["cloids"]["entry"],
         #: THE IDEA IT CAME FROM (Testnet switch, 2026-11-19): what takes the idea on the signed path (`ideas.taken`)
         **({"idea": was["idea"]} if was.get("idea") else {})}
 
@@ -1331,12 +1337,28 @@ class Trading:
             #: ITS STOP'S CLOID, WHAT A STOP TRIGGERED IS READ BY (lot L5, UX-B1 20)
             opened = (was["coin"], opened_record(was))
         elif seq is None and (say == S.CLOSED or say == S.CANCELLED and (
-                was.get("flat") or was["step"] == S.REST or f is not None and not f["position"])):
+                was.get("flat") or f is not None and not f["position"]
+                #: ENDED AT ITS REST STEP, FLAT ONLY (adversarial review of lot 4, finding 1: a limit without a Target,
+                #: its rest filled before its cancel was sent, ends « Cancelled » there with a position held — its record
+                #: kept: its stop, its risk)
+                or was["step"] == S.REST and not (f is not None and f["position"]))):
             #: « CANCELLED », READ FLAT — the attached Target gone with its parent (H1), nothing left to remove after the
             #: position's stop executed: its record forgotten as when the cleanup ran
             opened = (was["coin"], None)
         elif seq is None and say == S.STOP_SET and own.opened(was["coin"]):
-            opened = (was["coin"], dict(own.opened(was["coin"]), stop_cloid=was["cloids"]["stop"]))
+            rec = own.opened(was["coin"])
+            #: A TRADE ENTERED WITHOUT A STOP (framing 74, lot 4B, R8), ITS STOP SET AFTER: the risk of that stop, on the
+            #: position its press confirmed, is the bound « Move stop » keeps from then on — as an entry's stop's is
+            #: (`_manage`); a record with a stop keeps its own
+            #: UNDER R8 ONLY, AND ONLY A RECORD WITHOUT A STOP NOR A RISK (adversarial review of lot 4, finding 2: an entry
+            #: kept without its stop under R7 keeps the risk it confirmed, never one a later stop would widen); ITS LOSS AT
+            #: THAT STOP, SIGNED (finding 3: a stop on the gain's side bounds a loss of nothing — 0)
+            from .revision import stop_optional
+            held, at, sl = (D(was["confirmed"][0]), D(was["confirmed"][1]), D(was["stop"])) if was.get("confirmed") \
+                else (None, None, None)
+            born = {} if rec.get("stop") or rec.get("risk") or held is None or not stop_optional() else {
+                "stop": was["stop"], "risk": f"{max(D(0), abs(held) * ((at - sl) if held > 0 else (sl - at))):f}"}
+            opened = (was["coin"], dict(rec, stop_cloid=was["cloids"]["stop"], **born))
         elif f is not None and was["kind"] == "modify" and own.opened(was["coin"]):
             opened = (was["coin"], S.kept(own.opened(was["coin"]), was, f))
         if seq is None and was.get("over") and say == S.CANCELLED:
@@ -1478,7 +1500,7 @@ class Trading:
         seq = self._state(account).sequence()
         if not seq or seq["coin"] != coin or seq["kind"] != "entry" or not (self.live(seq) or seq["placed"]):
             return None
-        return {**{k: seq[k] for k in ("long", "qty", "stop", "target", "leverage")}, "resume": not self.live(seq)}
+        return {**{k: seq.get(k) for k in ("long", "qty", "stop", "target", "leverage")}, "resume": not self.live(seq)}
 
     def opened(self, account: str, coin: str) -> "dict | None":
         return self._state(account).opened(coin)
@@ -1489,7 +1511,12 @@ class Trading:
         on its market (Codex adversarial review of 97d7a6fd: a stop attached to a limit filled in part waits for the full
         fill and protects nothing — the mandate's §6.2). A read that fails raises: unread is never « not paused »."""
         with self._tagged("pause"):
-            return PAUSED if self.unprotected(account) else ""
+            unprotected = self.unprotected(account)
+            #: UNDER R8 (framing 74, lot 4B; capital contract R8 §3.1 proposed): NO PAUSE — a position without a stop is
+            #: marked « Set stop » where it is shown, it stops nothing. THE ACCOUNT STILL READ WHOLE, EVERY DEX: a read
+            #: that fails (`Unseen` among them) raises here as before — an account unread is never an entry allowed
+            from .revision import stop_optional
+            return PAUSED if unprotected and not stop_optional() else ""
 
     def perp_dexes(self) -> "list | None":
         """EVERY BUILDER'S DEX (`perpDexs`, 20, kept META_MS): their names — None when more than DEXES_READ (Testnet lists
@@ -1908,11 +1935,24 @@ class Trading:
                            stop_was={"oid": oid, "cloid": o.get("cloid"), "px": o["px"], "sz": o["sz"]})
             return seq, ""
         e, s, t = (S.find(f, r, rest["cloids"]["entry"]) for r in ("entry", "stop", "target"))
-        if e is None or s is None:
+        #: A LIMIT ENTERED WITHOUT A STOP (framing 74, lot 4B, R8) has none to find; one entered with a stop and none
+        #: resting now is not modified, as before
+        if e is None or s is None and rest.get("stop"):
             return None, S.MOVED["order"][1]
-        lim, qty, stop = D(e[1]["px"]), D(e[1]["sz"]), D(s[1]["px"])
-        risk = D(str(rest.get("risk") or qty * abs(lim - stop)))
-        target = D(t[1]["px"]) if t else D(rest["target"])
+        lim, qty, stop = D(e[1]["px"]), D(e[1]["sz"]), (D(s[1]["px"]) if s else None)
+        risk = D(str(rest.get("risk") or qty * abs(lim - stop))) if stop is not None else None
+        #: ITS TARGET AS IT RESTS, ELSE ITS RECORD'S — NONE WHEN IT CARRIES NONE (lot 4A)
+        target = D(t[1]["px"]) if t else (D(rest["target"]) if rest.get("target") else None)
+        if k == "target" and stop is None:
+            #: NO STOP, ITS ATTACHED TARGET ALONE (lot 4B): one modification, on its side of the limit, no risk to keep
+            if t is None:
+                return None, S.MOVED["order"][1]
+            if (1 if long else -1) * (px - lim) <= 0:
+                return None, "The stop and the Target must be either side of the entry."
+            if self.paused(account):
+                return None, PAUSED
+            return S.change(coin, long, [{"role": "target", "px": f"{px.normalize():f}", "sz": None}], now,
+                            says=S.MOVED["order"], order=rest, risk=""), ""
         if k == "target":
             #: ITS TARGET ALONE: one modification of the attached Target, a protection's (lot L4)
             mods, why = S.modify_plan(long=long, limit=lim, qty=qty, stop=stop, key=k, px=px, szd=szd, risk=risk,
@@ -1927,10 +1967,12 @@ class Trading:
         #: 8204fb1b: `batchModify` steps stopped half-way left a Target sized for another order; Hyperliquid cancels an
         #: unfilled limit's attached Target with it, signed trials of 2026-11-16): stopped anywhere, the old order whole or
         #: no order of the change. Its size the risk confirmed at the new prices, never more
-        figures, why = S.replaced(long=long, limit=lim, stop=stop, target=target, key=k, px=px, risk=risk, szd=szd)
+        figures, why = S.replaced(long=long, limit=lim, stop=stop, target=target, key=k, px=px, risk=risk, szd=szd,
+                                  qty=qty)
         if figures is None:
             return None, why
-        entry, new_stop, size = D(figures["limit"]), D(figures["stop"]), D(figures["qty"])
+        entry, size = D(figures["limit"]), D(figures["qty"])
+        new_stop = D(figures["stop"]) if figures["stop"] is not None else None
         #: AT THE LEVERAGE ITS PLACEMENT SETS — the order's own, its record's — never the account's now (review of
         #: 1e44dbb6: changed elsewhere, the liquidation was judged at a leverage the placement does not send)
         lev = int(rest.get("leverage") or f["leverage"][0])
@@ -1958,7 +2000,8 @@ class Trading:
             return None, f"Beyond the liquidation at the order's {lev}× leverage — cancel the order and place a new one."
         if self.paused(account):
             return None, PAUSED
-        plan = dict(figures, long=long, leverage=lev, gtc=True, quote=None, risk=f"{risk}")
+        plan = dict(figures, long=long, leverage=lev, gtc=True, quote=None,
+                    **({"risk": f"{risk}"} if risk is not None else {}))
         return dict(S.cancel(coin, rest, now), then=plan), ""
 
     def _step(self, key, account, mine, coin, gesture, quote, own, gid) -> tuple:

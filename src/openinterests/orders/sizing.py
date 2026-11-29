@@ -116,6 +116,8 @@ def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     """`(size, "")` at the order's limit, or `(None, why)`: the profile's risk
     between the limit and the stop, rounded down, worth at most the ALLOCATED
     capital the risk was read with."""
+    if plan.get("initial_stop") in (None, ""):
+        return _typed_size(plan, D(str(limit)), sz_decimals)
     limit, stop = D(str(limit)), D(plan["initial_stop"])
     short = is_short(plan)
     if (limit >= stop) if short else (limit <= stop):
@@ -174,6 +176,32 @@ def _forced_size(plan: dict, budget: dict, limit: D, stop: D, sz_decimals: int) 
     return size, ""
 
 
+#: A TRADE WITHOUT A STOP AND NO SIZE TYPED (framing 74, lot 4B; R8 §2.1 proposed: « sans taille tapée, aucun ordre »)
+NO_SIZE = "Set a size"
+
+
+def _typed_size(plan: dict, limit: D, sz_decimals: int) -> "tuple[D | None, str]":
+    """A MANUAL TRADE WITHOUT A STOP (framing 74, lot 4B; capital contract R8 §2.2 proposed): the size the user typed, on
+    the contract's step — at most the trading capital divided by the price when it is set (refused above it, « Max $x »,
+    never a smaller size in silence), never under Hyperliquid's minimum; no max loss, no daily move: there is no loss at a
+    stop to bound. Under R7 there is no such trade: refused."""
+    from .revision import stop_optional
+    if not stop_optional():
+        return None, "the stop is not set"
+    if not plan.get("forced_qty"):
+        return None, NO_SIZE
+    from openinterests.account.profile import money
+    size = floor_size(D(str(plan["forced_qty"])), sz_decimals)
+    capital = allocated(plan) if plan.get("risk_budget") else None
+    if capital is not None and size * limit > capital:
+        return None, f"Max {money(capital)}"
+    if size <= 0:
+        return None, f"the size typed {ROUNDS_TO_ZERO}"
+    if size * limit < MIN_NOTIONAL_USD:
+        return None, f"the size typed is {UNDER_MINIMUM}"
+    return size, ""
+
+
 def size_for(fiche: dict, sz_decimals: int) -> "tuple[D | None, str]":
     """`(size, "")`, or `(None, why)`: the size at the buy limit — the
     smallest the rule can give, so the plan is executable at any limit."""
@@ -195,7 +223,8 @@ def quantity_cap(plan: dict, sz_decimals: int) -> D:
     worth at the stop — above every size the rule gives at a limit over the
     stop, on that allocated capital. The sealed fiche binds it."""
     capital = allocated(plan)
-    if capital is None:
+    if capital is None or plan.get("initial_stop") in (None, ""):
+        #: A MANUAL TRADE WITHOUT A STOP (lot 4B): its size typed, as `size_at` bounds it — the cap is that size
         #: A MANUAL TRADE WITHOUT A TRADING CAPITAL (R6 §2.2): the size its risk gives at the price it was prepared
         #: at — a market's limit lies beyond it, farther from the stop; a book moved toward the stop asks Confirm again
         got, _why = size_at(plan, plan["execution"]["suggested"]["entry_price"], sz_decimals)

@@ -475,10 +475,13 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
 # -- the trade panel, a preparation ----------------------------------------------------------------------------------
 
 def missing_level(d: dict) -> "str | None":
-    """THE FIRST LEVEL A PREPARATION LACKS, IN THE TICKET'S ORDER (`SET_ENTRY`, `SET_STOP`, `SET_TARGET`): a Limit's
-    entry, the stop, the Target — the Target stays mandatory; None, every one set."""
-    return next((w for k, w in (("entry", SET_ENTRY), ("stop", SET_STOP), ("target", SET_TARGET))
-                 if not d.get(k) and (k != "entry" or d.get("kind") == "limit")), None)
+    """THE FIRST LEVEL A PREPARATION LACKS, IN THE TICKET'S ORDER (`SET_ENTRY`, `SET_STOP`): a Limit's entry, the stop;
+    None, every one set. THE TARGET OPTIONAL (framing 74, lot 4A: « Set a target » gone — R7 never requires one); THE
+    STOP TOO UNDER R8 (lot 4B, `revision.stop_optional`: « Set a stop » gone — the size typed then decides, `sizing`)."""
+    from openinterests.orders.revision import stop_optional
+    return next((w for k, w in (("entry", SET_ENTRY), ("stop", SET_STOP))
+                 if not d.get(k) and (k != "entry" or d.get("kind") == "limit")
+                 and (k != "stop" or not stop_optional())), None)
 
 
 def blocked(why) -> "tuple | None":
@@ -498,8 +501,11 @@ def blocked(why) -> "tuple | None":
         return "Size rounds to zero", None
     if w.endswith(UNREAD):
         return w[:1].upper() + w[1:], None
-    if w in (SET_ENTRY, SET_STOP, SET_TARGET):
+    if w in (SET_ENTRY, SET_STOP, SET_TARGET, sizing.NO_SIZE):
         return w, None
+    if w == mg.NO_LEVERAGE:
+        #: NO STOP, NO LEVERAGE CHOSEN NOR READ (lot 4B, R8 §2.3 proposed): no order, said by the button
+        return "Set leverage", None
     if w == profile.NO_RISK:
         return PLACE, None
     if w.startswith(mg.LIQUIDATION_FIRST):
@@ -540,16 +546,18 @@ def _size_inputs(fig: dict, coin: "str | None") -> str:
     (`px`) — before any quote, the block's price —, the distance from it to the stop (`dist`), the asset's size decimals
     (`szd`), the trading capital (`cap`, the value a size is bounded by), the coin; nothing without a price and a stop."""
     q = fig.get("quote") or {}
-    px, stop = (q.get("limit_px"), q.get("stop")) if q.get("limit_px") and q.get("stop") else (fig.get("at"), fig.get("stop"))
-    if not (coin and px and stop and fig.get("szd") is not None):
+    px, stop = (q.get("limit_px"), q.get("stop")) if q.get("limit_px") else (fig.get("at"), fig.get("stop"))
+    #: WITHOUT A STOP (framing 74, lot 4B): the size and its value, no distance — no risk to say
+    if not (coin and px and (stop or fig.get("unstopped")) and fig.get("szd") is not None):
         return ""
     px = D(str(px))
-    dist = abs(px - D(str(stop)))
-    if not dist:
+    dist = abs(px - D(str(stop))) if stop else None
+    if dist is not None and not dist:
         return ""
     cap = f' data-cap="{h(format(D(str(fig["cap"])).normalize(), "f"))}"' if fig.get("cap") else ""
-    return (f' data-px="{h(format(px.normalize(), "f"))}" data-dist="{h(format(dist.normalize(), "f"))}"'
-            f' data-szd="{int(fig["szd"])}" data-coin="{h(ui.short(coin))}"{cap}')
+    return (f' data-px="{h(format(px.normalize(), "f"))}"'
+            + (f' data-dist="{h(format(dist.normalize(), "f"))}"' if dist is not None else "")
+            + f' data-szd="{int(fig["szd"])}" data-coin="{h(ui.short(coin))}"{cap}')
 
 
 def _size_text(fig: dict, coin: str) -> str:
@@ -557,28 +565,46 @@ def _size_text(fig: dict, coin: str) -> str:
     return f'{fig["qty"]} {ui.short(coin)} · {fig["value"]}' if fig.get("qty") else "—"
 
 
-def size_sheet(fig: dict, coin: str) -> str:
-    """THE SIZE SHEET, THE RISK SHEET'S COMPONENT (Vincent, 2026-11-19: « Il faudrait pouvoir définir la size »): a size
-    typed in USDC — at the quote's limit — or in the coin (its unit, a tap), rounded down to the asset's step; the risk
-    it gives — the size × the distance to the stop — said under it as it is typed; above the max loss, or a value above
-    the trading capital, Confirm says « Max $x », greyed, as the Risk sheet's. Confirm keeps that size for this trade,
-    its risk forced at each quote (R6 §2.2): the Profile unchanged. Without a size yet, the field is empty."""
+#: THE TICKET'S ROWS AFTER ITS ENTRY, IN ITS ORDER (framing 74, lot 4, §4.4): the size first, then the leverage, the
+#: stop and the Target, the figures, the estimated liquidation last before the button
+TICKET_ROWS = ("Size", "Leverage", "Stop", "Target", "RR", "Risk", "Liq. price")
+
+
+def size_field(state: dict, fig: dict, d: dict, limit: bool, est: str = "") -> str:
+    """THE SIZE, TYPED IN PLACE (framing 74, lot 4, §4.4; Vincent, 2026-11-27: « l'ordre du bloc de trade comme
+    Hyperliquid : la taille et le prix d'entrée d'abord »): the Size sheet's field in the row — the size in the coin, or
+    in USDC (its two units, a tap, « la même bascule »), « ≈ » its value or its size beside it as it is typed —, on a
+    ticket with or without its stop. Left (Enter, or the field left), it is kept for this trade (`manual.save_draft`
+    `size`, as the sheet's Confirm kept it): with a stop its risk forced at each quote (R6 §2.2), « Max $x » on the button
+    above the max loss or the trading capital, as before; without a stop (R8) the size itself. The size shown is the
+    quote's, else the one typed; nothing typed, empty. What the page computes it with: `_size_inputs` (the quote's limit,
+    else the ticket's price — a Market's the price now, a Limit's its entry)."""
+    coin = state["coin"]
     q = fig.get("quote") or {}
+    shown = fig.get("qty") or d.get("size") or ""
+    value = (f'{est}{fig["value"]}' if fig.get("qty") and fig.get("value") else "")
+    attrs = _size_inputs(fig, coin)
+    if not attrs:
+        #: NO FIGURES YET (a stop not set under R7, or no price read): the ticket's own price — a Market's the price now,
+        #: a Limit's its entry — so the value is said as it is typed; the asset's step decided by the server's figures
+        px = d.get("entry") if limit else (q.get("limit_px") or fig.get("at") or state.get("now"))
+        try:
+            px = D(str(px)) if px else None
+        except ArithmeticError:
+            px = None
+        attrs = (f' data-px="{h(format(px.normalize(), "f"))}"' if px else "") + f' data-coin="{h(ui.short(coin))}"'
     mx = (fig.get("risk_max") or "").lstrip("$").replace(",", "")
-    shown, risk = "", "—"
-    if fig.get("qty") and q.get("limit_px"):
-        value = (D(str(q["qty"])) * D(str(q["limit_px"]))).quantize(D("0.01"))
-        shown = format(value.normalize(), "f") if value == value.to_integral() else format(value, "f")
-        risk = f'${(D(str(q["qty"])) * abs(D(str(q["limit_px"])) - D(str(q["stop"])))).quantize(D("0.01")):,}'
-    #: THE SIZE QUOTED, EXACT, KEPT WITH THE VALUE SHOWN until it is edited (Codex adversarial: a value rounded to the cent
-    #: read back as another size at the first unit switch)
-    kept = f' data-q="{h(format(D(str(q["qty"])).normalize(), "f"))}" data-qv="{h(shown)}"' if shown else ""
-    return (f'<div class="rkf"><input id="oisz" inputmode="decimal" value="{h(shown)}" data-v0="{h(shown)}"{kept} '
-            f'data-max="{h(mx)}" data-u="usd"{_size_inputs(fig, coin)}>'
-            f'<button type="button" class="szu" data-coin="{h(ui.short(coin))}">USDC</button></div>'
-            f'<div class="srow rkd"><span>Risk</span><b>{risk}</b></div>'
-            '<div class="rkgo"><button type="button" class="rkx" data-close>Cancel</button>'
-            f'<button type="button" class="szok go" data-close{"" if shown else " disabled"}>Confirm</button></div>')
+    off = " disabled" if state.get("visitor") else ""
+    #: THE SIZE QUOTED, EXACT, KEPT WITH THE VALUE SHOWN until it is edited (Codex adversarial: a value rounded read back as
+    #: another size at the first unit switch)
+    kept = f' data-q="{h(shown)}" data-qv="{h(shown)}"' if shown else ""
+    field = (f'<input id="oiszi" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Size" '
+             f'value="{h(shown)}" data-v0="{h(shown)}"{kept} data-max="{h(mx)}" data-u="coin"{attrs}{off}>'
+             f'<em class="szv">{h(value)}</em>'
+             f'<span class="szus"><button type="button" class="szu2" data-u="coin" aria-pressed="true"{off}>'
+             f'{h(ui.short(coin))}</button><button type="button" class="szu2" data-u="usd" aria-pressed="false"{off}>'
+             'USDC</button></span>')
+    return _hr("Size", field, "szf", attrs=' data-row="size"').replace('class="hr"', 'class="hr ef szr"', 1)
 
 
 def lev_sheet(lev: int, auto, top: int) -> str:
@@ -637,9 +663,9 @@ def prepare_panel(state: dict) -> str:
             f'aria-pressed="{"false" if limit else "true"}">{a}</button><button type="button" data-set="kind" data-v="limit" '
             f'aria-pressed="{"true" if limit else "false"}">{b}</button></div>')
 
-    def menu(key: str, value) -> str:
+    def menu(key: str, value, word: str = "Set") -> str:
         if not value:
-            return f'<button type="button" class="set" data-menu="{key}">Set<i>›</i></button>'
+            return f'<button type="button" class="set" data-menu="{key}">{word}<i>›</i></button>'
         frm = d.get(f"{key}_from")
         return (f'<button type="button" class="eb" data-menu="{key}" data-v="{h(value)}"'
                 + (f' data-from="{h(frm)}"' if frm else "") + ' aria-expanded="false">'
@@ -650,8 +676,7 @@ def prepare_panel(state: dict) -> str:
         #: no price to open, every figure « — » — and its press says why
         from openinterests.execution import network
         shut = lambda x: x.replace('<button type="button" data-set', '<button type="button" disabled data-set')  # noqa: E731
-        rows = "".join(_hr(k, DASH) for k in (("Entry",) if limit else ()) + ("Stop", "Target", "RR", "Risk", "Size",
-                                                                              "Leverage"))
+        rows = "".join(_hr(k, DASH) for k in (("Entry",) if limit else ()) + TICKET_ROWS)
         return (f'<div class="tb prep off" id="oiprep" data-coin="{h(state["coin"])}">{shut(side)}{shut(kind)}{rows}'
                 f'<div class="bact"><div class="decide"><div class="row2"><button type="button" class="go" disabled>'
                 f'Not traded on {h(network.where())}</button></div></div></div></div>')
@@ -671,17 +696,37 @@ def prepare_panel(state: dict) -> str:
     #: A LIMIT BORN FROM AN IDEA ENDS WITH IT (framing 61 §5.2, C1): its end, and the limits of its protection, behind a ⓘ
     #: SIGNED, NOTHING ENDS IT BUT ITS « CANCEL » (mandate §6.7: no automatism without a key of ours)
     idea_end = (d.get("origin") or {}).get("valid_until_ms") if limit and not state.get("signed") else None
-    stop_tip = ui.info(IDEA_STOP_TIP) if idea_end else ""
-    out += _hr("Stop", stop_tip + menu("stop", d.get("stop")),
-               attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
-    out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
     #: « ≈ » AT A QUOTE, OR AT THE PRICE A LIMIT ALREADY REACHES WITHOUT ONE (no risk set: `web_decide._preparation`)
     est = "≈ " if (q and not limit) or fig.get("at_quote") else ""
+    #: THE SIZE FIRST, TYPED IN PLACE, THEN THE LEVERAGE (framing 74, lot 4, §4.4: Hyperliquid's order — « la taille et
+    #: le prix d'entrée d'abord »); the Size sheet's field, its unit switch and its « ≈ » now the row itself
+    out += size_field(state, fig, d, limit, est)
+    #: ITS ▾ CHOOSES IT FOR THIS TRADE (Vincent, 2026-11-10: « on doit pouvoir changer le leverage »): 1× up to the
+    #: asset's maximum on Hyperliquid — one whose liquidation comes before the stop, its button says it. WITHOUT A STOP
+    #: (lot 4B, R8) none read nor chosen: « Set › » opens the same sheet
+    lev = f'{int(fig["lev"])}× isolated' if fig.get("lev") else DASH
+    if fig.get("lev_max") and (fig.get("lev") or fig.get("unstopped")):
+        opener = (f'<button type="button" class="eb" data-sheet="oilev" aria-expanded="false">{lev}<i>{CHEV}</i></button>'
+                  if fig.get("lev") else '<button type="button" class="set" data-sheet="oilev">Set<i>›</i></button>')
+        lev = opener + ui.sheet("oilev", "Leverage", lev_sheet(int(fig.get("lev") or 1), fig.get("lev_auto"),
+                                                               int(fig["lev_max"])))
+        out += _hr("Leverage", lev).replace('class="hr"', 'class="hr ef"', 1)
+    else:
+        out += _hr("Leverage", lev)
+    #: STOP AND TARGET AFTER THE SIZE, « ADD › » WHEN OPTIONAL (lot 4): the Target on a signed ticket (4A — the trader's
+    #: own path keeps it mandatory), the stop under R8 only (4B); the same price windows, the same drag on the chart
+    from openinterests.orders.revision import stop_optional
+    signed = bool(state.get("signed"))
+    stop_tip = ui.info(IDEA_STOP_TIP) if idea_end else ""
+    out += _hr("Stop", stop_tip + menu("stop", d.get("stop"), "Add" if signed and stop_optional() else "Set"),
+               attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
+    out += _hr("Target", menu("target", d.get("target"), "Add" if signed else "Set"),
+               attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("RR", est + h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
     #: A MARKET'S RISK, ITS AMOUNT ALONE (Vincent, 2026-11-18: « possible de supprimer le ≤ dans le montant ici ? ça ne
     #: sert à rien »). ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a risk for this trade only, at most
-    #: the max loss
-    risk = ("≈ " if fig.get("at_quote") else "") + h(fig["risk"]) if fig.get("risk") else DASH
+    #: the max loss. ITS AMOUNT FOLLOWS THE SIZE AS IT IS TYPED (`data-rv`, lot 4: the Size sheet's Risk line, now here)
+    risk = ("≈ " if fig.get("at_quote") else "") + f'<span data-rv>{h(fig["risk"])}</span>' if fig.get("risk") else DASH
     if fig.get("risk") or fig.get("forced") or fig.get("risk_max"):
         risk = (f'<button type="button" class="eb" data-sheet="oirisk" aria-expanded="false">{risk}<i>{CHEV}</i></button>'
                 + ui.sheet("oirisk", "Risk", risk_sheet(fig, d, state["coin"])))
@@ -701,26 +746,6 @@ def prepare_panel(state: dict) -> str:
     #: SHOWN ONLY WHEN IT SAYS SOMETHING (§0octies): another position's stop
     if fig.get("after"):
         out += _hr("At the stops after", h(fig["after"]))
-    size = f'{h(fig["qty"])} {h(ui.short(state["coin"]))} · {est}{h(fig["value"])}' if fig.get("qty") else DASH
-    #: ITS ▾ OPENS THE SIZE SHEET (Vincent, 2026-11-19, « ok go »): a size typed, the risk it gives — on the quote shown;
-    #: NO SIZE YET — no risk set, under the minimum, above a bound —, « Set › » opens it, the size typed there
-    #: (Codex framing: never Risk to guess to reach Size)
-    if _size_inputs(fig, state["coin"]):
-        sheet = ui.sheet("oisize", "Size", size_sheet(fig, state["coin"]))
-        size = (f'<button type="button" class="eb" data-sheet="oisize" aria-expanded="false">{size}<i>{CHEV}</i></button>'
-                if fig.get("qty") else '<button type="button" class="set" data-sheet="oisize">Set<i>›</i></button>') + sheet
-        out += _hr("Size", size).replace('class="hr"', 'class="hr ef"', 1)
-    else:
-        out += _hr("Size", size)
-    #: ITS ▾ CHOOSES IT FOR THIS TRADE (Vincent, 2026-11-10: « on doit pouvoir changer le leverage »): 1× up to the
-    #: asset's maximum on Hyperliquid — one whose liquidation comes before the stop, its button says it
-    lev = f'{int(fig["lev"])}× isolated' if fig.get("lev") else DASH
-    if fig.get("lev") and fig.get("lev_max"):
-        lev = (f'<button type="button" class="eb" data-sheet="oilev" aria-expanded="false">{lev}<i>{CHEV}</i></button>'
-               + ui.sheet("oilev", "Leverage", lev_sheet(int(fig["lev"]), fig.get("lev_auto"), int(fig["lev_max"]))))
-        out += _hr("Leverage", lev).replace('class="hr"', 'class="hr ef"', 1)
-    else:
-        out += _hr("Leverage", lev)
     #: FUNDING AND THE ORDER'S DURATION, BEFORE « PLACE ORDER » (Trade Ideas mandate §5.3): to pay or receive, per day of
     #: an open position at the rate read and the size proposed, and in R — a rate read, no forecast, no total —; a free
     #: limit rests until cancelled, one born from an idea until the idea's end (framing 61 §5.2, amendment 2)
@@ -729,6 +754,9 @@ def prepare_panel(state: dict) -> str:
         out += _hr("Order", ui.info(IDEA_ORDER_TIP) + f"Limit · until {ui.until(int(idea_end), state.get('now_ms'))}")
     elif limit:
         out += _hr("Order", (ui.info(LIMIT_TIP) if state.get("signed") else "") + "Good till cancelled")
+    #: « LIQ. PRICE », THE ONE ROW ADDED (framing 74, lot 4, §4.4): the estimated liquidation at the leverage in force —
+    #: without a stop the one bound, seen before the button; « — » without a leverage
+    out += _hr("Liq. price", h(fig["liq"]) if fig.get("liq") else DASH, attrs=' data-row="liq"')
     why = state.get("why")
     ready = bool(fig.get("qty")) and not why
     #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
@@ -1692,7 +1720,7 @@ function busyP(on){if(on)P.setAttribute("aria-busy","true");else P.removeAttribu
 function swap(html){var t=document.createElement("div");t.innerHTML=html;var n=t.firstElementChild;if(!n)return false;
   Array.from(P.attributes).forEach(function(a){if(a.name!=="id"&&a.name!=="aria-busy")P.removeAttribute(a.name);});
   Array.from(n.attributes).forEach(function(a){if(a.name!=="id")P.setAttribute(a.name,a.value);});
-  P.innerHTML=n.innerHTML;G=P.querySelector(".go");dock();if(window.oiRepaint)window.oiRepaint();
+  var sk=szKeep();P.innerHTML=n.innerHTML;G=P.querySelector(".go");szBack(sk);dock();if(window.oiRepaint)window.oiRepaint();
   return true;}
 //: THE BOTTOM BUTTON IS THE PANEL'S ACT OR NOTHING (review of 5001f57e): an order resting, a position — no act, no button;
 //: the next act brings it back, its words and its state
@@ -1773,6 +1801,11 @@ function waited(s){WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,s))
   if(!RETRY)RETRY=setTimeout(function tick(){var left=WAIT-Date.now();if(left>0){RETRY=setTimeout(tick,left);return;}
     RETRY=null;WAIT=0;view();},WAIT-Date.now());}
 function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
+  //: NO VIEW ASKED UNDER A SIZE BEING TYPED (framing 74, lot 4: the field in the ticket) — asked once it is left
+  //: (independent review of lot 4, finding 3: a gesture's end waiting on it left the ticket blurred a minute); an answer
+  //: already in flight keeps the field as typed (`szKeep`)
+  var ae=document.activeElement;if(ae&&ae.id==="oiszi"){later=true;if(!ae.dataset.vw){ae.dataset.vw="1";
+    ae.addEventListener("blur",function(){delete ae.dataset.vw;setTimeout(view,0);},{once:true});}return Promise.resolve();}
   //: ITS ACCOUNT'S READS NEED THE PAGE'S SCRIPT (`oi.js`, after this one): the first view waits for it
   if(!window.oiOwnRead&&document.readyState==="loading")return new Promise(function(ok){
     document.addEventListener("DOMContentLoaded",function(){view().then(ok,ok);},{once:true});});
@@ -1855,35 +1888,59 @@ function p10(k){return BigInt(10)**BigInt(k);}
 function ds(n,k){var t=n.toString();while(t.length<=k)t="0"+t;return k?(t.slice(0,-k)+"."+t.slice(-k)).replace(/\.?0+$/,""):t;}
 //: THE LARGEST SIZE THE TRADING CAPITAL ALLOWS AT THE PRICE (R6 §2.2), in the asset's steps; none set, no bound
 function capq(i){var c=dz(i.dataset.cap),px=dz(i.dataset.px),k=+i.dataset.szd;return c&&px?c[0]*p10(px[1]+k)/(px[0]*p10(c[1])):null;}
-//: THE SIZE SHEET (Vincent, 2026-11-19): the size typed — USDC at the quote's limit, or the coin —, rounded down to the
-//: asset's step; the risk it gives, its size × the distance to the stop, said under it; above the max loss, or a value
-//: above the trading capital, Confirm says « Max $x », greyed, as the Risk sheet's; Confirm keeps the size for this trade.
+//: THE SIZE TYPED IN PLACE (framing 74, lot 4, §4.4; the Size sheet's rules, now its row): the size typed — in the coin,
+//: or USDC at the quote's limit —, rounded down to the asset's step (none known yet: eight decimals, the server's figures
+//: then floor it); the risk it gives, its size × the distance to the stop, said on the Risk line as it is typed.
 //: A UNIT SWITCHED NEVER CHANGES THE SIZE (Codex framing): the size kept with the value shown, until it is edited
-function szq(i){var k=+i.dataset.szd;if(i.dataset.q&&i.value===i.dataset.qv){var q=dz(i.dataset.q);return q[0]*p10(k-q[1]);}
-  var a=dz(i.value);if(!a)return null;if(i.dataset.u==="coin")
-  return a[1]>k?a[0]/p10(a[1]-k):a[0]*p10(k-a[1]);var px=dz(i.dataset.px);return a[0]*p10(px[1]+k)/(px[0]*p10(a[1]));}
-function szr(i){var u=szq(i),d=dz(i.dataset.dist);return u===null||!d?null:[u*d[0],+i.dataset.szd+d[1]];}
-function sz(i){var ok=document.querySelector(".cpop .szok"),row=document.querySelector(".cpop .rkd b");if(!ok)return;
-  var r=szr(i),x=dz(i.dataset.max),u=szq(i),c=capq(i);
-  var over=!!(r&&x&&r[0]*p10(x[1])>x[0]*p10(r[1])),big=!over&&u!==null&&c!==null&&u>c;
-  ok.disabled=!(r&&r[0]>BigInt(0))||over||big;
-  ok.textContent=over?mx(+i.dataset.max):big?mx(+i.dataset.cap):"Confirm";
-  if(row)row.textContent=r?usd(r):"—";}
+function szk(i){return i.dataset.szd?+i.dataset.szd:8;}
+function szc(a,k){return a[1]>k?a[0]/p10(a[1]-k):a[0]*p10(k-a[1]);}
+function szq(i){var k=szk(i);if(i.dataset.q&&i.value===i.dataset.qv){var q=dz(i.dataset.q);return q?szc(q,k):null;}
+  var a=dz(i.value);if(!a)return null;if(i.dataset.u==="coin")return szc(a,k);
+  var px=dz(i.dataset.px);return px&&px[0]>BigInt(0)?a[0]*p10(px[1]+k)/(px[0]*p10(a[1])):null;}
+function szr(i){var u=szq(i),d=dz(i.dataset.dist);return u===null||!d?null:[u*d[0],szk(i)+d[1]];}
+//: « ≈ » BESIDE THE FIELD: its value in USDC when typed in the coin, its size in the coin when typed in USDC
+function szShow(i){var v=P.querySelector(".szv"),u=szq(i),k=szk(i),px=dz(i.dataset.px);
+  if(v)v.textContent=u===null||!px||u<=BigInt(0)?"":i.dataset.u==="coin"?"≈ "+usd([u*px[0],k+px[1]]):"≈ "+ds(u,k)+" "+i.dataset.coin;
+  var rv=P.querySelector("[data-rv]"),r=szr(i);if(rv&&r)rv.textContent=usd(r);szGate(i);}
+//: A SIZE TYPED, NOT YET KEPT, HOLDS THE BUTTON (independent review of lot 4, finding 1: « 0.001 » or « 1,234 » left in
+//: the field while « Place order » sent the quote shown before): its press sends a quote, and the quote is the size the
+//: server kept — never another size than the one the field shows; the same size in the other unit holds nothing
+function szSame(i){var v=dz(i.dataset.v0||""),u=szq(i);if(!i.value.trim())return !i.dataset.v0;
+  return !!v&&u!==null&&u===szc(v,szk(i));}
+function szGate(i){if(!G)return;var dirty=!szSame(i);
+  if(dirty&&G.dataset.szwas===undefined){G.dataset.szwas=G.disabled?"1":"0";G.disabled=true;}
+  else if(!dirty&&G.dataset.szwas!==undefined){G.disabled=G.dataset.szwas==="1";delete G.dataset.szwas;}}
+//: A REDRAW NEVER TAKES A SIZE BEING TYPED NOR ITS UNIT (independent review of lot 4, finding 2: a view or a change's
+//: answer in flight replaced the field under the fingers, its unit back to the coin): kept across `swap`
+var SZU="coin";
+function szKeep(){var i=document.getElementById("oiszi");if(!i)return null;
+  return {f:document.activeElement===i,v:i.value,s:i.selectionStart};}
+function szBack(k){var i=document.getElementById("oiszi");if(!i)return;
+  if(SZU==="usd"){var b=P.querySelector('.szu2[data-u="usd"]');if(b)szUnit(b);}
+  if(k&&k.f){i.value=k.v;i.focus();try{i.setSelectionRange(k.s,k.s);}catch(x){}szShow(i);}}
 //: TO THE CENT AS THE QUOTE SAYS ITS RISK (`Decimal.quantize`, half to even): never a cent apart from the ticket's line
 function usd(r){var n=r[0],k=r[1];if(k>2){var d=p10(k-2),q=n/d,m=n%d;if(m*BigInt(2)>d||(m*BigInt(2)===d&&q%BigInt(2)===BigInt(1)))q+=BigInt(1);n=q;}
   else n=n*p10(2-k);var t=ds(n,0);while(t.length<3)t="0"+t;
   return "$"+(+t.slice(0,-2)).toLocaleString("en-US")+"."+t.slice(-2);}
 document.addEventListener("input",function(e){if(e.target&&e.target.id==="oirk")rk(e.target);
-  if(e.target&&e.target.id==="oisz")sz(e.target);});
-document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest(".cpop .szu");
-  if(b){var i=document.getElementById("oisz"),u=szq(i),k=+i.dataset.szd;
-    if(i.dataset.u==="usd"){i.dataset.u="coin";b.textContent=b.dataset.coin;if(u!==null)i.value=ds(u,k);}
-    else{i.dataset.u="usd";b.textContent="USDC";var px=dz(i.dataset.px);
-      if(u!==null){var v=[u*px[0],k+px[1]];i.value=usd(v).slice(1).replace(/,/g,"").replace(/\.00$/,"");}}
-    if(u!==null){i.dataset.q=ds(u,k);i.dataset.qv=i.value;}
-    sz(i);e.preventDefault();e.stopPropagation();return;}
-  if(e.target.closest(".cpop .szok:not([disabled])")){var t=document.getElementById("oisz"),q=szq(t);
-    if(q!==null&&!(t.dataset.u==="usd"&&t.value.trim()===t.dataset.v0))post({size:ds(q,+t.dataset.szd)});}},true);
+  if(e.target&&e.target.id==="oiszi")szShow(e.target);});
+//: LEFT, THE SIZE IS KEPT FOR THIS TRADE (the sheet's Confirm, now the field's change: Enter, or the field left) —
+//: unchanged, nothing sent; emptied, the Profile's size again
+document.addEventListener("change",function(e){var i=e.target;if(!i||i.id!=="oiszi")return;
+  if(!i.value.trim()){if(i.dataset.v0)post({size:""});return;}
+  var q=szq(i);if(q===null||q<=BigInt(0))return;var s=ds(q,szk(i));if(s!==i.dataset.v0)post({size:s});});
+document.addEventListener("keydown",function(e){if(e.target&&e.target.id==="oiszi"&&e.key==="Enter"){e.preventDefault();e.target.blur();}});
+//: ITS TWO UNITS, THE COIN AND USDC (the sheet's switch): the field says the same size in the other — the field kept
+//: focused (a unit switched is no size left: never kept by it)
+document.addEventListener("mousedown",function(e){if(e.target.closest&&e.target.closest("#oiprep .szu2")&&
+  document.activeElement&&document.activeElement.id==="oiszi")e.preventDefault();});
+//: CALLED BY THE BLOCK'S OWN CLICK (`P`'s listener, which stops every click of the block)
+function szUnit(b){var i=document.getElementById("oiszi");if(!i||i.dataset.u===b.dataset.u)return;
+  var u=szq(i),k=szk(i),px=dz(i.dataset.px);i.dataset.u=SZU=b.dataset.u;
+  [].forEach.call(P.querySelectorAll(".szu2"),function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});
+  if(u!==null&&px){i.value=b.dataset.u==="coin"?ds(u,k):usd([u*px[0],k+px[1]]).slice(1).replace(/,/g,"").replace(/\.00$/,"");
+    i.dataset.q=ds(u,k);i.dataset.qv=i.value;}
+  szShow(i);}
 document.addEventListener("click",function(e){if(!e.target.closest)return;var c=e.target.closest(".cpop [data-rk]");
   if(c){var i=document.getElementById("oirk");i.value=c.dataset.rk.replace(/[$,]/g,"");rk(i);e.preventDefault();
     e.stopPropagation();return;}
@@ -2379,6 +2436,8 @@ P.addEventListener("click",function(e){var t=e.target;if(!FILLED||NOBODY)return;
   if(t.closest&&t.closest("[data-sheet],.oii"))return;
   //: ANY OTHER CONTROL CLOSES AN OPEN TIP OR SHEET first (second review of lot 3: the ⓘ's tip stayed over Entry ▾)
   if(window.oiUI)oiUI.close();e.stopPropagation();
+  //: THE SIZE'S UNIT (framing 74, lot 4): the field says the same size in the other, nothing sent
+  var su=t.closest(".szu2");if(su){e.preventDefault();return szUnit(su);}
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
     //: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2): the quote named
@@ -2599,6 +2658,16 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .lsx button{flex:1;min-height:36px;border-radius:9px;border:0;background:transparent;color:var(--oi-sub);font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .lsx button.l{background:rgba(74,222,128,.16);color:var(--oi-up)}.lsx button.s{background:rgba(251,113,133,.16);color:var(--oi-down)}
 .tb.prep .hr b .set{background:none;border:0;color:var(--oi-soft);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;padding:0}
+.tb.prep .hr.szr{padding:8px 12px;margin:4px 0 6px;border:1px solid var(--oi-line2);border-radius:12px;background:var(--oi-raise)}
+.tb.prep .hr.szr>span{flex:none;color:var(--oi-sub)}
+.tb.prep .hr b.szf{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;flex:1}
+.tb.prep .hr b.szf input{flex:1;min-width:0;width:4em;border:0;background:none;color:var(--oi-text);text-align:right;outline:0;padding:0;
+ font:600 var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.tb.prep .hr b.szf input::placeholder{color:var(--oi-dim)}
+.tb.prep .hr b.szf .szv{flex:none;font-style:normal;font-weight:400;color:var(--oi-sub);margin:0;white-space:nowrap}
+.tb.prep .hr b.szf .szus{flex:none;display:inline-flex;border:1px solid var(--oi-line2);border-radius:8px;overflow:hidden}
+.tb.prep .hr b.szf .szu2{border:0;background:none;color:var(--oi-sub);padding:3px 8px;font:500 var(--oi-fs-xs) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.tb.prep .hr b.szf .szu2[aria-pressed="true"]{background:var(--oi-chip);color:var(--oi-text)}
 .tb.prep .hr b .set i{font-style:normal;color:var(--oi-dim);margin-left:6px}.tb .hr .dash{color:#5E5E5A;font-weight:500}
 .tb.prep .eb{cursor:pointer}
 .tb.prep .hr b.rkrow{display:inline-flex;align-items:center;gap:10px}

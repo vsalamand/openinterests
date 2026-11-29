@@ -290,6 +290,19 @@ def manual_budget(root, forced=None) -> "tuple[dict | None, str]":
                 **(_targeted(allocated, dd) if allocated is not None and dd is not None else {})), ""
 
 
+#: THE BASIS OF A TRADE SIZED BY ITS SIZE TYPED, WITHOUT A STOP (framing 74, lot 4B)
+TYPED = "size typed"
+
+
+def typed_budget(root) -> dict:
+    """A MANUAL TRADE WITHOUT A STOP (framing 74, lot 4B; capital contract R8 §2.2 proposed): sized by the size typed —
+    no risk (`usd` None: no loss at a stop exists), no max loss, no daily move; the trading capital, when set, its one
+    bound."""
+    p = read_profile(root)
+    return {"source": "typed", "forced": True, "basis": TYPED, "usd": None, "max_usd": None,
+            "allocated_usd": None if not p else format(D(str(p["allocated_usd"])), "f")}
+
+
 def share_text(plan: dict, risk_usd) -> str:
     """A risk in dollars as a share of the ALLOCATED capital the plan was read with (Vincent, 2026-10-13):
     « 1.25 % of allocated capital »; without one, what is missing — never a share of another capital."""
@@ -326,7 +339,12 @@ def attach(root, plan: dict, *, now_ms: "int | None" = None) -> dict:
     #: A MANUAL TRADE (mandate §1.2): its risk forced for this trade, else the Profile's max — a fraction it would carry
     #: is never read
     manual = plan.get("origin") == MANUAL
-    b, why = (manual_budget(root, plan.get("forced_risk_usd")) if manual else budget(root, fraction_of(plan)))
+    if manual and plan.get("initial_stop") in (None, ""):
+        #: A MANUAL TRADE WITHOUT A STOP (framing 74, lot 4B; R8 §2.1, §2.2 proposed): no risk — its size typed, the
+        #: trading capital its one bound when set (`sizing._typed_size`); nothing else of the Profile applies
+        b, why = typed_budget(root), ""
+    else:
+        b, why = (manual_budget(root, plan.get("forced_risk_usd")) if manual else budget(root, fraction_of(plan)))
     out = {k: v for k, v in plan.items() if k not in ("risk_budget", "risk_unset", "vol_1d")}
     out.update({"risk_budget": b} if b else {"risk_unset": why})
     try:

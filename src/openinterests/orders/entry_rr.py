@@ -15,7 +15,9 @@ _SAID = " under this strategy's minimum "
 
 def rr_at(plan: dict, price) -> "D | None":
     """The RR of an order at `price`, unrounded; None once the price has crossed the stop (at or under a long's, at or
-    above a short's)."""
+    above a short's) — AND NONE FOR A TRADE WITHOUT ITS STOP OR ITS TARGET (framing 74, lot 4: « — »)."""
+    if not plan.get("initial_stop") or not (plan.get("target") or {}).get("price"):
+        return None
     price, stop, target = D(str(price)), D(str(plan["initial_stop"])), D(str(plan["target"]["price"]))
     short = plan.get("direction") == "short"
     gain, loss = (price - target, stop - price) if short else (target - price, price - stop)
