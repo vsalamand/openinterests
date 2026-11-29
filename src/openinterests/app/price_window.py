@@ -81,6 +81,9 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   me.innerHTML='<div class="pmtop"><div class="pmh"><h3>'+label+" <em>"+esc(cx.side||"")+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
     +'<div class="pmt"><span class="pfield"><input class="pin" inputmode="decimal" placeholder="Type a price"><i class="tz"></i></span>'
     +'<button type="button" class="pgo">Confirm</button></div>'
+    //: ITS LEVEL REMOVED (Vincent, 2026-11-29): a discreet link under Confirm, no word beside it — given by whoever
+    //: opens it where the relay takes it (`cx.remove`: its word, what it does)
+    +(cx.remove?'<button type="button" class="prm">'+esc(cx.remove.word)+'</button>':'')
     +'<div class="psay" aria-live="polite"></div></div>'+chips+'<div class="lvl"><div class="g oi-sk blk"></div></div>';
   document.body.appendChild(me);
   if(cx.place)cx.place(me,phone);
@@ -93,9 +96,13 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
   function ref(){var j=ST.j||{};return key==="entry"?j.price:(j.ref||j.price);}
   function set(k){var j=ST.j||{},v=(cx.set||j.set||{})[k];return v===undefined||v===null||v===""?null:v;}
   //: THE FIELD SAYS ITS PRICE'S DISTANCE, AND ITS RR ONCE THE TWO OTHER PRICES ARE SET, WHATEVER ITS SOURCE (R5)
-  function tag(){var v=((window.oiPlain||String)(i.value)||"").trim();if(!v||!isFinite(+v)||!ST.j){tz.textContent="";i.style.paddingRight="";return;}
+  function tag(){var v=((window.oiPlain||String)(i.value)||"").trim();
+    //: AND WHAT THE POSITION GIVES THERE (« At the stop −$x »: the loss at a new stop shown before Confirm — R8 §2.1
+    //: corrected; Vincent, 2026-11-29), its context's own figure (`at`) when it has one — its levels read or not
+    var at=v&&isFinite(+v)&&key!=="entry"&&cx.at?String(cx.at({price:v},key)||"").replace(/<[^>]+>/g,""):"";
+    if(!v||!isFinite(+v)||!ST.j){tz.textContent=at;i.style.paddingRight=at?(tz.offsetWidth+28)+"px":"";return;}
     var e=key==="entry"?v:(set("entry")||ST.j.price),rr=key==="entry"?rrw(v,set("stop"),set("target")):key==="stop"?rrw(e,v,set("target")):rrw(e,set("stop"),v);
-    tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"");i.style.paddingRight=(tz.offsetWidth+28)+"px";}
+    tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"")+(at?" · "+at:"");i.style.paddingRight=(tz.offsetWidth+28)+"px";}
   function chartName(o){return o.words.split(" · ").slice(0,2).join(" · ");}
   function mvOf(){var ms=(ST.j||{}).moves||[];return ms[ST.mi]||null;}
   function rowsOf(){var j=ST.j||{},xs=(j[key]||[]).filter(function(o){return !o.fib;});
@@ -172,6 +179,7 @@ function open(btn,key,cx){close();var me=document.createElement("div"),phone=win
     var o=e.target.closest(".lv[data-i]");
     if(o&&!o.classList.contains("off")){ST.sel=ST.rows[+o.dataset.i];i.value=plain(ST.sel.o.price);render();
       if(cx.picked)cx.picked(key,i.value);return;}
+    if(e.target.closest(".prm")&&cx.remove)return cx.remove.go(me);
     var go=e.target.closest(".pmt .pgo");if(!go)return;var field=i.value.trim(),v=field;
     //: A LEVEL TAKEN SENDS ITS OWN PRICE
     if(ST.sel&&+ST.sel.o.price===+v)v=ST.sel.o.price;

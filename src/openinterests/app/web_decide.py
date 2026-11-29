@@ -1532,8 +1532,9 @@ class Desk:
             stop = Decimal(str(stops[0]["triggerPx"])) if stops else (Decimal(rec["stop"]) if rec.get("stop") else None)
             target = Decimal(str(tps[0]["triggerPx"])) if tps else (Decimal(rec["target"]) if rec.get("target") else None)
             px = lambda x: None if x is None else f"{x.normalize():f}"                         # noqa: E731
+            from openinterests.orders.relay import strategy_trade
             return {"coin": coin, "panel": "prepared", "signed": True, "cancel": "Cancel", "lev": rec["leverage"],
-                    "on_book": True,
+                    "on_book": True, "strategy": strategy_trade(rec),
                     "trade": {"direction": "long" if rec["long"] else "short", "limit": px(lim), "stop": px(stop),
                               "target": px(target), "rr": asset_page._rr_text(lim, stop, target)},
                     "risk": None if stop is None else asset_page._usd(qty * abs(lim - stop)),
@@ -1670,7 +1671,11 @@ class Desk:
             held["held"]["risk"] = "0"
             held["rows"][0][1] = re.sub(r"<span data-r>.*?</span>", "<span data-r></span>", held["rows"][0][1])
         facts = {"qty": hl["size"], "coin": coin, "short": short, "mark": pos["mark"], "entry": hl["entry"]}
+        #: ITS GESTURES AS THE RELAY TAKES THEM (Vincent, 2026-11-29: « Remove stop », « Remove Target » — the lines' own
+        #: rule, `relay.line_gestures`)
+        from openinterests.orders.relay import line_gestures
         return {"coin": coin, "panel": "filled", "signed": True, "plan_id": "", "held": held, "guarded": bool(stops),
+                "may": line_gestures(opened or None, book, coin),
                 **({"said": said} if said else {}),
                 "trade": {"direction": fiche["direction"]}, "cancel": "Cancel" if resting is not None else None,
                 "close_rows": close_review(ui_short(coin), size, short, facts)}

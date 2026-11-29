@@ -634,3 +634,115 @@ def test_on_a_phone_portfolio_says_no_position_once_its_last_line_is_closed(stac
     p.evaluate("window.oiAccountDraw(null)")
     assert p.evaluate("(() => { const e = document.querySelector('.posx .otabs [data-t=\"pos\"] em');"
                       " return e ? e.textContent : null; })()") == served
+
+
+# -- a stop and a Target set, moved or removed at any time (Vincent, 2026-11-29; R8 §1.2, §2.1 corrected) --------------
+
+@pytest.fixture
+def r8(monkeypatch):
+    """CAPITAL CONTRACT R8 APPLIED in the desk this test serves (its relay in-process); the code's stays R7."""
+    from openinterests.orders import revision
+    monkeypatch.setattr(revision, "CONTRACT", "R8")
+
+
+def _cancelled(stack):
+    return [(c["a"], c["o"]) for x in stack.hl.sent for c in x["action"].get("cancels", ())]
+
+
+def _oid_of(stack, tpsl):
+    (oid,) = [k for k, v in stack.hl.resting.items() if v.get("tpsl") == tpsl]
+    return oid
+
+
+def test_r8_remove_stop_from_the_tab_s_window_its_oid_alone_the_line_then_set_stop(stack, browser, r8):
+    """« Remove stop » under Confirm in the window its stop's price opens (a discreet link, no word beside it): one cancel,
+    the oid Hyperliquid lists for the position's stop, nothing else; « Stop removed »; the line read again: « Set stop »."""
+    p = _held(stack, browser)
+    sl = _oid_of(stack, "sl")
+    line = _surface(p, stack, "tab")
+    p.click(f'{line} [data-lg="move_stop"]')
+    p.wait_for_selector(".pm .prm")
+    assert p.inner_text(".pm .prm") == "Remove stop"
+    p.click(".pm .prm")
+    _toast(p, "Stop removed")
+    assert _cancelled(stack) == [(1, sl)] and [x["action"]["type"] for x in stack.hl.sent] == ["cancel"]
+    p.wait_for_selector(f'{line} [data-lg="stop"]', timeout=20000)
+
+
+def test_under_r7_the_stop_s_window_has_no_remove_and_remove_target_from_the_list(stack, browser):
+    """Under R7 (it requires a stop) no « Remove stop »; « Remove Target » (R7 never requires one) from the top bar's list:
+    the Target's oid alone, « Target removed », the line then « Set Target »."""
+    p = _held(stack, browser)
+    tp = _oid_of(stack, "tp")
+    line = _surface(p, stack, "markets")
+    p.click(f'{line} [data-lg="move_stop"]')
+    p.wait_for_selector(".pm .pin")
+    assert p.query_selector(".pm .prm") is None
+    p.keyboard.press("Escape")
+    p.wait_for_selector(".pm", state="detached")
+    line = _surface(p, stack, "markets")
+    p.click(f'{line} [data-lg="move_target"]')
+    p.wait_for_selector(".pm .prm")
+    assert p.inner_text(".pm .prm") == "Remove Target"
+    p.click(".pm .prm")
+    _toast(p, "Target removed")
+    assert _cancelled(stack) == [(1, tp)]
+    p.wait_for_function(f"(() => {{ const l = document.querySelector({json.dumps(line)});"
+                        " return l && l.querySelector('[data-lg=\"target\"]'); })()", timeout=20000)
+
+
+def test_r8_remove_stop_from_the_block_s_window(stack, browser, r8):
+    p = _held(stack, browser)
+    sl = _oid_of(stack, "sl")
+    p.wait_for_selector('#oiprep[data-rm~="stop"]', state="attached", timeout=20000)
+    p.click('#oiprep [data-menu="stop"]')
+    p.wait_for_selector(".pm .prm")
+    p.click(".pm .prm")
+    _toast(p, "Stop removed")
+    assert _cancelled(stack) == [(1, sl)]
+    p.wait_for_selector('#oiprep .set[data-menu="stop"]', timeout=20000)
+
+
+def test_r8_move_stop_of_a_position_opened_elsewhere_from_its_line_its_loss_shown_before_confirm(stack, browser, r8):
+    """R8 §2.1 corrected: a position held, its stop moved by the price's side alone — one opened elsewhere too, no risk
+    read; its window says the loss at the new stop before Confirm (« At the stop »)."""
+    p = _held(stack, browser)
+    from openinterests.orders import state as ST
+    from tests.test_orders_enable_journey import B
+    ST.State(stack.root, B, "testnet").set_opened("AVAX", None)            # no trade of it recorded here: elsewhere
+    line = _surface(p, stack, "markets")
+    p.reload()
+    line = _surface(p, stack, "markets")
+    p.wait_for_selector(f'{line} [data-lg="move_stop"]', timeout=20000)
+    p.click(f'{line} [data-lg="move_stop"]')
+    p.fill(".pm .pin", "8")
+    p.wait_for_function("document.querySelector('.pm .tz').textContent.indexOf('At the stop') >= 0", timeout=5000)
+    p.click(".pm .pmt .pgo")
+    _toast(p, "Stop updated")
+    (sent,) = [x["action"] for x in stack.hl.sent]
+    assert sent["type"] == "batchModify" and sent["modifies"][0]["order"]["t"]["trigger"]["triggerPx"] == "8"
+
+
+def test_an_order_on_the_book_its_target_removed_then_added_from_the_block(stack, browser):
+    """Vincent, 2026-11-29 (« Même en pending order »): the order on the book, its Target removed from its window — its
+    limit placed again alone —, then « Add › » its Target again; each « Order updated »."""
+    p = _trading(stack, browser, 1280, {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.wait_for_function(PLACE, timeout=15000)
+    p.click(GO)
+    _head(p, "Long · Limit")
+    stack.hl.sent.clear()
+    p.click('#oiprep [data-menu="target"]')
+    p.wait_for_selector(".pm .prm")
+    p.click(".pm .prm")
+    _toast(p, "Order updated")
+    assert [x["action"]["type"] for x in stack.hl.sent][:1] == ["cancel"]
+    assert not [v for v in stack.hl.resting.values() if v.get("tpsl") == "tp"]
+    p.wait_for_selector('#oiprep .set[data-menu="target"]', timeout=20000)
+    _clear_toasts(p)
+    stack.hl.sent.clear()
+    p.click('#oiprep .set[data-menu="target"]')
+    p.fill(".pm .pin", "12,5")
+    p.click(".pm .pmt .pgo")
+    _toast(p, "Order updated")
+    assert stack.hl.sent[-1]["action"]["grouping"] == "normalTpsl"
+    p.wait_for_function("document.querySelector('#oiprep').innerText.indexOf('$12.500') >= 0", timeout=20000)

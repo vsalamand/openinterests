@@ -216,3 +216,10 @@ def test_an_order_s_level_on_the_wrong_side_of_its_limit_is_refused(t):  # noqa:
     _resting(t, target=None)
     assert play(t, "modify", key="target", price="10")[1]["say"] == "The stop and the Target must be either side of the entry."
     assert t.hl_.sent == []
+
+
+def test_its_step_is_judged_on_the_position_its_press_confirmed():
+    """« Remove stop », « Remove Target »: its cancel relayed only on the position its press confirmed (`on_position`,
+    the relay's « Position changed »)."""
+    from openinterests.orders import sequences as SQ
+    assert SQ.on_position(dict(SQ.remove("AVAX", True, "stop", 7, 1), confirmed=["1.5", "10.5"]))

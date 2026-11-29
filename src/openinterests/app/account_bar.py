@@ -138,6 +138,10 @@ def _live(p: dict, net: str) -> str:
             f' data-stop="{ui.h(p["stop"] if p["stop"] is not None else "")}"'
             f' data-target="{ui.h(p["target"] if p["target"] is not None else "")}"'
             f' data-review="{ui.h(json.dumps(_close_review(p)))}"')
+    #: ITS LEVELS REMOVED FROM THEIR WINDOWS WHERE THE RELAY TAKES IT (Vincent, 2026-11-29; `relay.line_gestures`)
+    may = p.get("may") or {}
+    rm = [k for k in ("stop", "target") if may.get(f"remove_{k}") and p[k] is not None]
+    gest += f' data-rm="{" ".join(rm)}"' if rm else ""
     if p["entry"] is None:
         return gest
     lev = f' data-lev="{ui.h(p["lev"])}"' if p.get("lev") else ""

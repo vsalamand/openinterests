@@ -640,7 +640,9 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .lgb{min-height:28px;padding:0 10px;border-radius:8px;background:none;border:1px solid var(--oi-line2);color:var(--oi-text);
  font:inherit;font-size:var(--oi-fs-sm);font-weight:500;white-space:nowrap;cursor:pointer}
 .lgb.lgc{border-color:rgba(251,113,133,.45);color:var(--oi-down)}.lgb[disabled]{opacity:.45;cursor:default}
-.lga{display:flex;gap:6px;justify-content:flex-end}.apc4{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+.lga{display:flex;gap:6px;justify-content:flex-end}
+.pm .prm{display:block;margin:8px 2px 0 auto;padding:0;background:none;border:0;color:var(--oi-sub);cursor:pointer;
+ font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px}.apc4{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
 /* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S (§4.6): a line per position on a desktop, a card on a phone */
 /* ITS COLUMNS ONE GRID FOR EVERY LINE AND THE HEADER (subgrid), NONE NARROWER THAN ITS CONTENT (the built screens of lots 3
    and 4: « 1.91 AVAX$10.500 », the Target's button under « Reduce »); « asset · side » on one line, the titles on one
@@ -1507,7 +1509,9 @@ document.addEventListener("click",function(e){var c=e.target.closest&&e.target.c
   held=P&&P.dataset.kind==="held",set=P&&P.querySelector('.set[data-menu="stop"]'),v=M&&M.querySelector(".pin").value.trim();
   if(!P||!key||!(held||P.querySelector('[data-go="cancel-order"]')))return;e.stopPropagation();e.preventDefault();
   var row=P.querySelector('[data-row="'+key.toLowerCase()+'"] [data-menu]');
+  var setT=P&&P.querySelector('.set[data-menu="target"]');
   if(!v||c.disabled||busy()||!row)return;M.querySelector(".x").click();if(held&&set&&key==="Stop")return run(set,"stop",v);
+  if(held&&setT&&key==="Target")return run(setT,"target",v);
   if(held)return run(row,key==="Stop"?"move_stop":"move_target",v,null,true);run(row,"modify",v,{key:key.toLowerCase()},true);},true);
 //: « REDUCE » (lot L4): the part chosen in today's sheet (`asset_page`, `part`); its Next shows the review in the trader's
 //: words — the position, the part, « Reduce N% » and « Keep the position » —; only « Reduce N% » sends it (Codex adversarial
@@ -1599,9 +1603,20 @@ function lineCx(b,L,lg,gesture){var sh=L.dataset.dir==="short",W0=window.oiPrice
     at:function(o,k){if(!L.dataset.size||!L.dataset.entry)return "";
       var x=(sh?-1:1)*Math.abs(+L.dataset.size)*(+o.price-(+L.dataset.entry));
       return "<small>At the "+(k==="target"?"Target":"stop")+" "+W0.money(x)+"</small>";},
-    confirm:function(a){if(!a.field||a.go.disabled||busy())return;W0.close();lineGo(b,L,lg,gesture,a.field);}};}
+    confirm:function(a){if(!a.field||a.go.disabled||busy())return;W0.close();lineGo(b,L,lg,gesture,a.field);},
+    //: ITS LEVEL REMOVED WHERE THE RELAY TAKES IT (Vincent, 2026-11-29; the line's `data-rm`, `relay.line_gestures`)
+    remove:/^move_/.test(lg)&&(" "+(L.dataset.rm||"")+" ").indexOf(" "+lg.slice(5)+" ")>=0?{
+      word:lg==="move_stop"?"Remove stop":"Remove Target",
+      go:function(){if(busy())return;W0.close();lineGo(b,L,lg,"remove_"+lg.slice(5),null);}}:null};}
 //: « SET TARGET » (framing 74, §4.3): the Target's window, its gesture `target` (`relay._set_target`)
 var LG={stop:["stop","stop"],target:["target","target"],move_stop:["stop","move_stop"],move_target:["target","move_target"]};
+//: THE BLOCK'S LEVEL REMOVED FROM ITS WINDOW (Vincent, 2026-11-29; `asset_page`'s `data-rm`): a position's « Remove stop »,
+//: « Remove Target »; an order on the book's, its « Modify order » without it — its row carrying the wait
+window.oiBlockRemove=function(key){var P=document.querySelector("#oiprep[data-signed]");if(!P||busy())return;
+  var row=P.querySelector('[data-row="'+key+'"] [data-menu]');if(!row)return;
+  if(window.oiPriceWindow)oiPriceWindow.close();
+  if(P.dataset.kind==="held")return run(row,"remove_"+key,null,null,true);
+  run(row,"modify",null,{key:key,remove:true},true);};
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-lg]"),L=b&&lineOf(b);if(!L)return;
   e.preventDefault();e.stopPropagation();
   //: ITS SURFACE KNOWN AT THE PRESS (review of lot 3, finding 2: drawn again meanwhile, the button pressed is no longer in it)

@@ -1042,7 +1042,10 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     if kind == "target":
         out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
     else:
-        out += _ehr("Target", (_eb("target", target, h(ui.price_text(target))) if target is not None else DASH)
+        #: NONE ON A POSITION SIGNED HERE: « Set Target » (framing 74, §4.3), its price window
+        none = ('<button type="button" class="set" data-menu="target">Set Target<i>›</i></button>'
+                if state.get("signed") and not wait else DASH)
+        out += _ehr("Target", (_eb("target", target, h(ui.price_text(target))) if target is not None else none)
                     + (" " + ('<em class="amb">after the full fill</em>' if wait else _target_mark(b))).rstrip())
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
@@ -1102,12 +1105,18 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
 def _block_on_book(state: dict) -> "tuple[str, str]":
     """AN ORDER ON THE BOOK, ITS PLAN WHOLE (§0septies.3): Entry, Stop and Target, RR, Risk, Size, Leverage,
     what ends it; Cancel order."""
+    from openinterests.orders.revision import stop_optional
     t = state.get("trade") or {}
     #: ITS PRICES OPEN TO A CHANGE WHILE IT RESTS (manual trade mandate §0decies, M1): each the price window, as at
     #: the preparation and on a position; NO « at fill » (Vincent, 2026-11-08: « ça ne sert à rien »)
     editable = state.get("on_book") and "cancelling" not in (state.get("head") or "")
 
     def price(key, label, value):
+        if not value and editable and state.get("signed") and key in ("stop", "target") and (
+                key == "target" or stop_optional() and not state.get("strategy")):
+            #: ITS STOP (R8) OR ITS TARGET SET WHERE IT HAS NONE (Vincent, 2026-11-29: « Même en pending order »): the
+            #: same price window, its Confirm the signed « Modify order »
+            return _ehr(label, f'<button type="button" class="set" data-menu="{key}">Add<i>›</i></button>')
         if not value:
             return _hr(label, DASH)
         words = h(ui.price_text(D(str(value))))
@@ -1239,6 +1248,16 @@ def side_summary(state: dict) -> str:
             ) if held.get("held") else ""
     #: AN ORDER ON THE BOOK (§0decies): its side and its prices, for its price window measured from its entry
     trade = state.get("trade") or {}
+    #: ITS LEVELS REMOVED FROM THEIR WINDOWS (Vincent, 2026-11-29; R8 §1.2, §2.1 corrected): a position's as the relay
+    #: takes them (`may`), an order on the book's — the stop under R8 only, never a strategy's
+    if state.get("signed"):
+        from openinterests.orders.revision import stop_optional
+        blk, may = (held.get("block") or {}), state.get("may") or {}
+        rm = ([k for k in ("stop", "target") if may.get(f"remove_{k}") and blk.get(k) is not None] if held.get("held")
+              else [k for k in ("stop", "target") if trade.get(k) and (k == "target" or stop_optional()
+                                                                        and not state.get("strategy"))]
+              if state.get("on_book") else [])
+        data += f' data-rm="{" ".join(rm)}"' if rm else ""
     #: SIGNED, ITS WINDOW'S CONFIRM IS THE SIGNED « MODIFY ORDER » (`ui.SIGNED_JS`), never the trader's order route
     if not data and state.get("on_book") and trade.get("limit") and not state.get("signed"):
         data = (f' data-order="1" data-dir="{h(trade.get("direction") or "long")}" data-entry="{h(trade["limit"])}"'
@@ -2161,7 +2180,10 @@ function menu(btn,key){close();var held=P.dataset.kind==="held"&&!!P.dataset.sig
     //: A POSITION SIGNED HERE, ITS RR ITS OWN PRICES' (framing 74, lot 3: its line's window, the same): its entry, its
     //: stop and its Target as held — a strategy's trade's window as before (review of lot 3, finding 3)
     set:held?{entry:P.dataset.entry,stop:rowV("stop"),target:rowV("target")}:undefined,
-    picked:sized,typed:sized,confirm:confirmed}));}
+    picked:sized,typed:sized,confirm:confirmed,
+    //: ITS LEVEL REMOVED (Vincent, 2026-11-29): where the block says the relay takes it (`data-rm`)
+    remove:key!=="entry"&&(" "+(P.dataset.rm||"")+" ").indexOf(" "+key+" ")>=0?{word:key==="stop"?"Remove stop":"Remove Target",
+      go:function(){if(window.oiBlockRemove)window.oiBlockRemove(key);}}:null}));}
 //: AN ACT IN FLIGHT HOLDS THE READS (independent review of 1616b18b): none starts while it is sent, the older ones are
 //: ignored — its button never offered again by an earlier read
 //: A CHANGE OF STATE, AS THE WEB SAYS IT (§0decies, M3; Vincent, 2026-11-08: « utilise les standards du web »): the
