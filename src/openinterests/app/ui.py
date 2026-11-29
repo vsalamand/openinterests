@@ -642,15 +642,17 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .lgb.lgc{border-color:rgba(251,113,133,.45);color:var(--oi-down)}.lgb[disabled]{opacity:.45;cursor:default}
 .lga{display:flex;gap:6px;justify-content:flex-end}.apc4{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
 /* AN ASSET'S POSITIONS TAB, THE ACCOUNT'S (§4.6): a line per position on a desktop, a card on a phone */
-.apos{font-variant-numeric:tabular-nums}
-.apos .aph,.apos .apr{display:grid;grid-template-columns:minmax(170px,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)
- minmax(0,.9fr) minmax(0,.9fr) minmax(0,.9fr) auto;gap:0 12px;align-items:center}
+/* ITS COLUMNS ONE GRID FOR EVERY LINE AND THE HEADER (subgrid), NONE NARROWER THAN ITS CONTENT (the built screens of lots 3
+   and 4: « 1.91 AVAX$10.500 », the Target's button under « Reduce »); too wide for the panel, the table scrolls in it */
+.apos{font-variant-numeric:tabular-nums;display:grid;grid-template-columns:minmax(max-content,1.6fr)
+ repeat(3,minmax(max-content,1fr)) repeat(3,minmax(max-content,.9fr)) max-content;column-gap:16px;overflow-x:auto}
+.apos .aph,.apos .apr{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center}
 .apos .aph{padding:6px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm);border-bottom:1px solid var(--oi-line)}
 .apos .apr{padding:6px 0;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-sm);color:var(--oi-text)}
 .apos .apr .td{min-width:0;white-space:nowrap}.apos .apr .an{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
 .apos .apr small{color:var(--oi-sub)}.apos .apr small.pos{color:var(--oi-up)}.apos .apr small.neg{color:var(--oi-down)}
 .apos .apr b{font-weight:600}
-@media (max-width:899px){.apos{padding:0 16px}.apos .aph{display:none}
+@media (max-width:899px){.apos{padding:0 16px;display:block;overflow:visible}.apos .aph{display:none}
  .apos .apr{grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0}.apos .apr .an,.apos .apr .lga{grid-column:1/-1}
  .apos .apr .td:not(.an):not(.lga)::before{content:attr(data-l);display:block;font-size:var(--oi-fs-xs);color:var(--oi-sub)}}
 """

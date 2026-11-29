@@ -467,3 +467,24 @@ def test_a_size_field_focused_nothing_typed_takes_the_size_the_server_now_quotes
     p.wait_for_timeout(300)
     assert p.evaluate("(() => { const i = document.querySelector('#oiszi'); return [i.value === i.dataset.v0,"
                       " document.activeElement === i, !document.querySelector('#oiprep .go').disabled]; })()") == [True, True, True]
+
+
+def test_the_tab_s_line_at_1280_its_cells_and_buttons_never_over_each_other(stack, browser):
+    """The built screens of lots 3 and 4 (1280 × 900): the tab's columns shrank below their content — « 1.91 AVAX$10.500 »,
+    the Target's button under « Reduce ». Each cell of a line, and each of its buttons, beside the next, none over
+    another; the header's titles over their own column."""
+    p = _held(stack, browser)
+    line = _surface(p, stack, "tab")
+    boxes = p.evaluate(f"""(() => {{ const L = document.querySelector({json.dumps(line)});
+      const items = [...L.querySelectorAll(':scope > .td')].flatMap(td => td.querySelector('button')
+        ? [...td.querySelectorAll('button')] : [td]);
+      const inner = el => {{ const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect();
+        return [b.left, b.right]; }};
+      return items.map(el => el.tagName === 'BUTTON' ? [el.getBoundingClientRect().left, el.getBoundingClientRect().right]
+        : inner(el)); }})()""")
+    for (l1, r1), (l2, r2) in zip(boxes, boxes[1:]):
+        assert r1 <= l2 + 0.5, boxes
+    heads = p.evaluate("""[...document.querySelectorAll('.apos .aph .th')].map(t => t.getBoundingClientRect().left)""")
+    cells = p.evaluate(f"""[...document.querySelector({json.dumps(line)}).querySelectorAll(':scope > .td')]
+      .map(t => t.getBoundingClientRect().left)""")
+    assert [round(x) for x in heads] == [round(x) for x in cells]
