@@ -105,39 +105,41 @@ def bars(interval, start, end):
 
 
 def _page(s, run, bodies, ahead=None):
-    """THE PAGE, AS IT ASKS (`asset_page`'s `assisted`): its requests sent together; each one deferred asked again
-    after the wait it was told. The instant each was answered with its options. `ahead`: that request reaches the
-    server first, the others a moment later in real time, at the same instant of the scene — the order the CI's
-    scheduler sometimes gives (full proof 46290725961: 31.5 s instead of 23.25)."""
-    answered, pending = {}, list(range(len(bodies)))
-    while pending and s.now[0] < T0 + 70 + 240:
-        got = {}
+    """THE PAGE, AS IT ASKS (`price_window`'s `assisted`): its requests sent together; EACH ONE DEFERRED ASKED AGAIN BY
+    ITSELF, after the wait it was told counted from its own answer (`setTimeout`, 1 to 60 s) — never after the others'
+    answers. The instant each was answered with its options. `ahead`: that request reaches the server first, the others
+    a moment later in real time, at the same instant of the scene — the order a scheduler sometimes gives (full proof
+    46290725961: a request asked again only once the five others were answered, 31.5 s instead of 23.25)."""
+    answered, failed = {}, []
 
-        def ask(i):
-            if ahead is not None and i != ahead and len(pending) == len(bodies):
+    def ask(i):
+        try:
+            if ahead is not None and i != ahead:
                 _time.sleep(0.2)
-            got[i] = run(dict(bodies[i]))
-        threads = [threading.Thread(target=ask, args=(i,)) for i in pending]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join(60)
-        for i in list(pending):
-            if "wait" not in got[i]:
-                assert {"entry", "stop", "target"} <= set(got[i]) and not got[i].get("unknown", {}).get("*"), got[i]
-                answered[i] = s.now[0]
-                pending.remove(i)
-        if pending:
-            s.run_pass(min(got[i]["wait"] for i in pending))
-    return answered, pending
+            while s.now[0] < T0 + 70 + 240:
+                got = run(dict(bodies[i]))
+                at = s.clock()                              # its answer: its wait counts from it
+                if "wait" not in got:
+                    assert {"entry", "stop", "target"} <= set(got) and not got.get("unknown", {}).get("*"), got
+                    answered[i] = at
+                    return
+                s.sleep(min(60, max(1, got["wait"])))
+        except BaseException as exc:                        # noqa: BLE001 — said by the test, never lost in its thread
+            failed.append(exc)
+    threads = [threading.Thread(target=ask, args=(i,)) for i in range(len(bodies))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(120)
+    if failed:
+        raise failed[0]
+    return answered, [i for i in range(len(bodies)) if i not in answered]
 
 
-@pytest.mark.parametrize("net,ahead", (("mainnet", None), ("testnet", None), ("testnet", 5), pytest.param(
-    "mainnet", 5, marks=pytest.mark.xfail(strict=True, reason="Cause, 2026-11-29 (full proof 46290725961): a request reaching the server alone first owns the "
-    "series' read, is deferred 9 s by the pages' pacer where the others, a moment later, wait and are served; then its "
-    "market, older than MARKET_KEEP_S, is read again and deferred 18 s — answered at 58.5 s on Mainnet instead of 23.25 "
-    "(the CI's 31.5 s: a milder order). To fix in the next lot; until then the 'together' case flakes on CI."))),
-    ids=("mainnet-together", "testnet-together", "testnet-one-ahead", "mainnet-one-ahead"))
+@pytest.mark.parametrize("net,ahead", (("mainnet", None), ("testnet", None), ("mainnet", 0), ("mainnet", 5),
+                                       ("testnet", 0), ("testnet", 5)),
+                         ids=("mainnet-together", "testnet-together", "mainnet-first-ahead", "mainnet-last-ahead",
+                              "testnet-first-ahead", "testnet-last-ahead"))
 def test_a_cold_opening_under_the_markets_pass_is_answered_after_a_signed_page_s_first_view(tmp_path, monkeypatch,
                                                                                           net, ahead):
     """THE INCIDENT: a cold root, the pass at its ceiling, a signed page's first view in the pages' share, the six
