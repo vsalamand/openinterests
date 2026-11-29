@@ -7,7 +7,8 @@ CI used to discover what a local run would have shown). Claude Code's PreToolUse
 
 A `git push` is refused (exit 2, the reason on stderr, which Claude reads) unless `scripts/local_tests.py` passed on
 the exact tree pushed: it leaves a stamp named after that tree under `STAMPS` when it exits 0. A push that only deletes
-a ref, or a push from a repository without `scripts/local_tests.py` (the reviews' repository), goes. The hook never
+a ref, or a push from a repository without `scripts/local_tests.py` (the reviews' repository), goes. A CI job rerun
+by hand (`gh run rerun`) is refused: a flaky test is made deterministic, never rerun (skill `livraison`, §5). The hook never
 blocks on its own failure: unreadable input, a tree it cannot resolve, it lets the command go (exit 0). Python 3.9:
 the Mac's own `python3` runs it."""
 from __future__ import annotations
@@ -75,8 +76,23 @@ def pushes(command: str, cwd: str) -> list:
     return out
 
 
+RERUN = ("A CI job is never rerun by hand (skill `livraison`, §5: « Un test instable n'est pas relancé : il est rendu "
+         "déterministe dans le lot suivant »): make the flaky test deterministic, or fix the defect, then push.")
+
+
+def reruns(command: str) -> bool:
+    """`gh run rerun …` anywhere in this shell command."""
+    for part in re.split(r"&&|\|\||;|\n|\|", command):
+        tokens = part.split()
+        if len(tokens) >= 3 and tokens[0].rsplit("/", 1)[-1] == "gh" and tokens[1:3] == ["run", "rerun"]:
+            return True
+    return False
+
+
 def refused(command: str, cwd: str, stamps: Path = STAMPS) -> "str | None":
     """Why this shell command may not run, or None."""
+    if reruns(command):
+        return RERUN
     for where, src in pushes(command, cwd):
         top = _git(where, "rev-parse", "--show-toplevel")
         if not top or not (Path(top) / "scripts" / "local_tests.py").exists():

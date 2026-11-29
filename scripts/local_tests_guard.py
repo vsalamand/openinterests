@@ -8,7 +8,8 @@ ou sur le VPS de production »). Claude Code's PreToolUse hook on `Bash` (event 
 A command that runs pytest on the whole `tests` directory, or on several processes (`-n 2`, `-n auto`), or every journey
 (`-m journey` without a file), is refused — exit 2, the reason on stderr, which Claude reads — with the way to run what
 the change concerns: `scripts/local_tests.py`. pytest on named files, one process, goes. Anything unread lets the
-command go (exit 0): this guard never blocks what it does not understand. Python 3.9: the Mac's own `python3` runs it."""
+command go (exit 0): this guard never blocks what it does not understand. A test run piped into `tail` or `head` is
+refused too: its output goes to a file, its failures read there. Python 3.9: the Mac's own `python3` runs it."""
 from __future__ import annotations
 
 import json
@@ -44,8 +45,36 @@ def _invoked(tokens: list) -> "int | None":
     return None
 
 
+CUT = ("A test run's output is never cut by `tail` or `head` (2026-11-29: a run piped to `tail` kept 2 of 55 failures' "
+       "names): write it to a file (`> <log> 2>&1`), then read its failures there.")
+
+
+def _runs_tests(tokens: list) -> bool:
+    return _invoked(tokens) is not None or any(t.endswith("local_tests.py") for t in tokens)
+
+
+def cut(command: str) -> "str | None":
+    """Why this command cuts a test run's output, or None: pytest or `local_tests.py` piped into `tail` or `head`."""
+    for segment in re.split(r"&&|\|\||;|\n", command):
+        stages = segment.split("|")
+        for k, stage in enumerate(stages[:-1]):
+            try:
+                tokens = shlex.split(stage, comments=True)
+            except ValueError:
+                tokens = stage.split()
+            if not _runs_tests(tokens):
+                continue
+            for later in stages[k + 1:]:
+                head = (later.split() or [""])[0].rsplit("/", 1)[-1]
+                if head in ("tail", "head"):
+                    return CUT
+    return None
+
+
 def refused(command: str) -> "str | None":
     """Why this shell command is refused here, or None."""
+    if cut(command):
+        return CUT
     for part in re.split(r"&&|\|\||;|\n|\|", command):
         try:
             tokens = shlex.split(part, comments=True)

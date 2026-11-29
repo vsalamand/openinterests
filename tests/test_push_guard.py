@@ -76,3 +76,11 @@ def test_the_test_files_a_change_changes_run_whole_journeys_included(monkeypatch
     marks = {c[len(c) - 1 - c[::-1].index("-m") + 1]: [f for f in c if f.startswith("tests/")] for c in ran}
     assert marks == {"not sdk_contract and not render and not journey": ["tests/test_b.py"],
                      "not sdk_contract": ["tests/test_a_journey.py"]}
+
+
+def test_a_rerun_of_a_failed_ci_job_is_refused(tmp_path):
+    """Cause: 2026-11-29, a flaky test's job rerun by hand (`gh run rerun --failed`) where the skill `livraison` says a
+    flaky test is made deterministic, never rerun."""
+    for cmd in ("gh run rerun 46265812140 --failed", "cd x && gh run rerun 1 2>&1 | tail -1", "gh run rerun 1 --job 2"):
+        assert "deterministic" in (pg.refused(cmd, str(tmp_path)) or ""), cmd
+    assert pg.refused("gh run view 1 --log-failed", str(tmp_path)) is None

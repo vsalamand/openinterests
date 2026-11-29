@@ -83,7 +83,7 @@ long. Il refuse un brouillon, `stop` ou `checkpoint` et la colonne de Vincent (a
 exige une preuve complète de `main` verte de moins de 36 heures (sinon la PR qui la répare, `--repairs-night
 "<raison>"`, ou `gh workflow run browser-nightly.yml --ref main`), met la branche à jour, attend la CI sur la tête
 finale, juge la description et dit le délai, les relances et les minutes. `gh pr merge` à la main et `--admin` sont des
-règles deny. Un second rouge de la même cause : arrêt et rapport. Un test instable n'est pas relancé : il est rendu
+règles deny. Un second rouge de la même cause : arrêt et rapport. Un test instable n'est pas relancé (`gh run rerun` refusé par `scripts/push_guard.py`) : il est rendu
 déterministe dans le lot suivant.
 
 ## 6. Déployer et relire le produit servi
