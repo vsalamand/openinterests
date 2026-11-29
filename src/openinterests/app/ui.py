@@ -1255,6 +1255,10 @@ window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector("
     var q=document.querySelector('.cpop[data-of="oipos"]');if(q&&window.oiUI)window.oiUI.close();pfTab(null);UNREAD=false;grey(false);
     lines();return;}
   if(!a||typeof a.bar!=="string")return;
+  //: A LINE'S MENU OPEN, OPEN AGAIN ON ITS LINE DRAWN AGAIN (CI run 46265812140: drawn again under the press, it closed)
+  var MK=function(L){var w=L.closest(".cpop")?"c":L.closest(".bpanel")?"b":L.closest(".posx")?"p":"o";return w+L.dataset.coin;},
+    OPEN=[].map.call(document.querySelectorAll("details.lgm[open]"),function(m){var L=m.closest(".apr[data-coin],.apc[data-coin]");
+      return L?MK(L):"";});
   if(s){s.innerHTML=a.bar;s.hidden=false;}
   document.documentElement.classList.add("oi-acc");
   var t=document.getElementById("oipos");if(t)t.innerHTML=a.list;
@@ -1264,6 +1268,8 @@ window.oiAccountDraw=function(a){if(FROZEN)return;var s=document.querySelector("
   var pn=document.querySelector('.bpanel[data-panel="Positions"]');if(pn)pn.innerHTML=a.tab;pfTab(a);
   var b=document.querySelector('.btabs [data-tab="Positions"]');if(b){var c=b.querySelector(".tc");
     if(a.n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}
+  if(OPEN.length)[].forEach.call(document.querySelectorAll(".apr[data-coin],.apc[data-coin]"),function(L){
+    var m=L.querySelector("details.lgm");if(m&&OPEN.indexOf(MK(L))>=0)m.open=true;});
   UNREAD=false;grey(false);lines();};
 //: THE LIST OPENED: read at once — greyed meanwhile if its last read failed —, then every LIST_MS while it stays open
 document.addEventListener("click",function(e){if(!(e.target.closest&&e.target.closest('[data-sheet="oipos"]')))return;

@@ -145,6 +145,20 @@ COVERED = """(() => { const ts = [...document.querySelectorAll('.oitoast')].slic
     .map(b => b.dataset.lg); })()"""
 
 
+@pytest.mark.parametrize("where", ("markets", "tab"))
+def test_a_line_s_open_menu_stays_open_when_its_lines_are_drawn_again(stack, browser, where):
+    """Cause: the account's lines are drawn again at the list's opening and every LIST_MS while it stays open (CI run
+    46265812140: the menu opened, then « element is not visible » — drawn again under the press). A menu opened on a
+    line stays open over a redraw of the same line; its choices still pressable."""
+    p = _held(stack, browser)
+    line = _surface(p, stack, where)
+    p.click(f"{line} .lgm summary")
+    p.evaluate("window.oiAccountRead()")
+    p.evaluate("window.oiAccountRead()")
+    assert p.evaluate(f"!!document.querySelector({json.dumps(line + ' details.lgm[open]')})")
+    assert p.is_visible(f'{line} [data-lg="reduce"]')
+
+
 def test_reduce_from_the_list_on_a_phone_its_sheet_over_the_list(stack, browser):
     """On a phone the list is a bottom sheet: Reduce's part and review open over it, the list stays; « Reduced », a
     quarter sold reduce-only, the line read again."""
