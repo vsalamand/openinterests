@@ -41,14 +41,23 @@ PASS = [
     f"{KIT} 'systemctl is-active openinterests-mainnet-web; systemctl show openinterests-mainnet-web -p ActiveEnterTimestamp'",
     "cat ~/.cache/openinterests/mainnet-gestes/acces/ssh_config | grep -v -i identityfile",
     "ssh vps-mainnet 'cd /root/openinterests && PYTHONPATH=src python3 scripts/machine/incidents.py check'",
-    f"{KIT} '{SWAP} bash /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh {MAIN_SHA}'",
-    f"{KIT} 'nohup bash /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh {MAIN_SHA} > /tmp/swap.log 2>&1 &'",
-    f"{KIT} \"bash /srv/openinterests-mainnet/current/deploy/mainnet-env.sh replace '{MAIN_SHA}'\"",
+    f"{KIT} '{SWAP} bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'nohup bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA} > /tmp/swap.log 2>&1 &'",
+    f"{KIT} \"bash /root/openinterests/deploy/mainnet-env.sh replace '{MAIN_SHA}'\"",
     f"scp -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config /tmp/p.json mnew:/etc/openinterests-mainnet/proofs/{MAIN_SHA}.json",
     "scp vps-mainnet:/root/oi-swap-20261129.log /private/tmp/s/",
     "ssh root@64.31.63.249 'rm -rf /tmp/x'",                              # Testnet: not this guard's
     "/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh 1553",
     "git status --short",
+    "timeout 20 ssh vps-mainnet 'uptime'",
+    'git commit -qm "The swap on vps-mainnet reads its proof"',
+    "ssh vps-mainnet 'curl -fsS http://localhost:8787/health'",
+    "ssh vps-mainnet 'date -u +%FT%T; sort -nr /srv/x | uniq -c'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh check'",
+    # the clone moves to a commit of main, the installation's own steps (deployer-mainnet, step 3)
+    "scp -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config /tmp/s/mainnet-1184537c.bundle mnew:/root/",
+    f"{KIT} 'git bundle verify -q /root/mainnet-1184537c.bundle && git -C /root/openinterests fetch -q "
+    f"/root/mainnet-1184537c.bundle refs/deploy/mainnet:refs/deploy/mainnet && git -C /root/openinterests merge -q --ff-only {MAIN_SHA}'",
 ]
 
 #: VINCENT'S GESTURES AND WHAT CANNOT BE READ — each asks; the second pass's counter-examples among them
@@ -81,13 +90,90 @@ ASK = [
     "rm -rf ~/.cache/openinterests/mainnet-gestes",
     "tar czf /tmp/kit.tgz ~/.cache/openinterests/mainnet-gestes",
     "cat ~/.cache/openinterests/mainnet-gestes/acces/id_ed25519_mnew",
-    f"{KIT} 'bash /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh {BRANCH_SHA}'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-swap.sh {BRANCH_SHA}'",
     f"{KIT} \"bash deploy/mainnet-swap.sh $SHA\"",
     f"{KIT} 'bash deploy/mainnet-swap.sh'",
     f"scp -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config p.json mnew:/etc/openinterests-mainnet/proofs/{BRANCH_SHA}.json",
     "scp /tmp/x/proof.json vps-mainnet:/etc/openinterests-mainnet/proofs/",
     "ssh vps-mainnet \"cat $(ls /etc/openinterests-mainnet/*.env)\"",
     "ssh vps-mainnet 'python3 - <<EOF\nprint(1)\nEOF'",
+    # the security review of 296da6e8
+    "ssh vps-mainnet 'cat /etc/openinterests-*/approval.env'",
+    "ssh vps-mainnet 'cat /e*/openinterests-mainnet/go.json'",
+    "ssh vps-mainnet 'ls $HOME/../etc'",
+    "bash -c \"ssh vps-mainnet 'rm -rf /var/lib/openinterests-mainnet/x'\"",
+    "eval \"ssh vps-mainnet uptime\"",
+    "timeout 30 ssh vps-mainnet 'systemctl stop openinterests-mainnet-trader'",
+    "ssh vps-mainnet 'cat /srv/x > /tmp/../var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'diff <(cat /srv/a) /srv/b'",
+    "ssh vps-mainnet 'git -c core.pager=sh log'",
+    "ssh vps-mainnet 'git branch -D main'",
+    "ssh vps-mainnet 'sed -n 1p /srv/x'",
+    "ssh vps-mainnet 'awk \"{print}\" /srv/x'",
+    "ssh vps-mainnet 'sort -o /srv/x /srv/x'",
+    "ssh vps-mainnet 'find /srv -fprint /srv/out'",
+    "ssh vps-mainnet 'curl -K /root/c http://localhost'",
+    f"ssh vps-mainnet 'bash -c \"deploy/mainnet-swap.sh {MAIN_SHA}\"'",
+    f"ssh vps-mainnet 'cp /tmp/evil /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh'",
+    "ssh vps-mainnet 'grep -r OI_ /'",
+    "scp -r vps-mainnet:/ /tmp/x",
+    # Vincent's objection of 2026-11-29: the swap that runs is the clone's, never a copy uploaded or written
+    f"{KIT} '{SWAP} bash /root/mainnet-swap.sh {MAIN_SHA}'",             # the form of 2026-11-28
+    f"{KIT} 'bash /tmp/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'bash /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'bash deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    "scp -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config /tmp/s/mainnet-swap.sh mnew:/root/",
+    "scp -F ~/.cache/openinterests/mainnet-gestes/acces/ssh_config /tmp/s/x.bundle /tmp/s/mainnet-swap.sh mnew:/root/",
+    f"{KIT} 'git -C /root/openinterests merge --ff-only {BRANCH_SHA}'",
+    f"{KIT} 'git -C /root/openinterests checkout {MAIN_SHA}'",
+    f"{KIT} 'git -C /root/openinterests fetch -q https://example.org/x.git'",
+    f"{KIT} 'git -C /tmp/x merge --ff-only {MAIN_SHA}'",
+    f"{KIT} 'echo x > /tmp/deploy/mainnet-swap.sh; bash /tmp/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    # the security review of 4e60f0fe
+    f"{KIT} 'git -C /root/openinterests fetch /root/x.bundle --upload-pack=touch'",
+    f"{KIT} 'git -C /root/openinterests fetch /root/x.bundle --upload-pack touch'",
+    f"{KIT} 'git -C /root/openinterests fetch /root/x.bundle'",
+    "scp -S ./evil.bundle /tmp/s/x.bundle mnew:/root/",
+    "scp -o ProxyCommand=touch /tmp/s/x.bundle mnew:/root/",
+    "scp -F /tmp/other_config /tmp/s/x.bundle mnew:/root/",
+    "scp -F /tmp/x/mainnet-gestes/acces/ssh_config /tmp/s/x.bundle mnew:/root/",
+    # the security review of 877b48d9: a leading assignment, then a wrapper with a forbidden option
+    f"{KIT} 'PYTHONPATH=src systemd-run --setenv=OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'TZ=UTC sudo -E bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'nice -n 5 env OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'runuser -u root -w OI_SWAP_CLONE -- bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    # the security review of 45dc0ea6
+    f"{KIT} 'systemd-run --setenv=OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'systemd-run -E OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'systemd-run --working-directory=/tmp bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'systemd-run --property=Environment=OI_SWAP_CLONE=/tmp/x bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'sudo -E bash /root/openinterests/deploy/mainnet-swap.sh {MAIN_SHA}'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-swap.sh 1184537c'",
+    f"{KIT} 'git -C /root/openinterests merge --ff-only 1184537c'",
+    f"{KIT} 'git -C /root/openinterests fetch /root/x.bundle refs/x:refs/heads/main'",
+    f"{KIT} 'git -C /root/openinterests fetch /root/x.bundle refs/x:refs/deploy/1184537c'",
+    # Vincent's objection of 2026-11-29: only check and replace of the installer pass
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh prepare {MAIN_SHA}'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh apply {MAIN_SHA}'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh landing {MAIN_SHA}'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh rollback'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh keys'",
+    f"{KIT} 'bash /root/openinterests/deploy/mainnet-env.sh {MAIN_SHA}'",
+    # the security review of 09196448
+    "ssh vps-mainnet 'LD_PRELOAD=/tmp/x.so cat /srv/a'",
+    "ssh vps-mainnet 'env BASH_ENV=/tmp/x cat /srv/a'",
+    "ssh vps-mainnet 'sort --compress-program=sh /srv/a'",
+    "ssh vps-mainnet 'sort -T /srv /srv/a'",
+    "ssh vps-mainnet 'uniq /srv/a /srv/b'",
+    "ssh vps-mainnet 'date -s 2020-01-01'",
+    "ssh vps-mainnet 'hostname evil'",
+    "ssh vps-mainnet 'ss -K dst 1.2.3.4'",
+    "ssh vps-mainnet 'curl -s file:///etc/shadow'",
+    "ssh vps-mainnet 'curl -s -w @/etc/x http://localhost:8080/health'",
+    "ssh vps-mainnet 'cat --x=$(id) /srv/a'",
+    "python3 -c 'import os; os.system(\"vps-mainnet\")'",
+    "git push vps-mainnet main",
 ]
 
 
@@ -99,6 +185,16 @@ def test_a_decided_gesture_passes_to_auto_mode(command):
 @pytest.mark.parametrize("command", ASK)
 def test_vincent_s_gesture_or_an_unreadable_command_asks(command):
     assert _reason(command), command
+
+
+def test_replace_reads_its_proof_before_it_builds_anything():
+    """Vincent's objection of 2026-11-29: the only installer verb that passes without a click must read the proof before
+    the candidate's code runs (build_release: pip, its units.py)."""
+    text = (ROOT / "deploy" / "mainnet-env.sh").read_text(encoding="utf-8")
+    block = text.split("\n  replace)\n", 1)[1].split("\n    ;;\n", 1)[0]
+    assert block.index('proof_holds "$NEW"') < block.index("build_release")
+    prepare = text.split("\n  prepare)\n", 1)[1].split("\n    ;;\n", 1)[0]
+    assert prepare.index("build_release") < prepare.index("preconditions")   # why `prepare` asks
 
 
 def test_without_main_s_auto_mode_rules_a_mainnet_read_asks():
@@ -122,6 +218,8 @@ def test_a_ratified_merge_asks_once_per_pr_and_head_then_never_on_its_retries(tm
     f'scripts/merge_when_green.sh 1568 --ratified "ok" --ratified-head {HEAD} --ratified-head {"c" * 40}',
     f'scripts/merge_when_green.sh --ratified "ok" --ratified-head {HEAD}',                # no PR
     'scripts/merge_when_green.sh 1568 --ratified "ok" --ratified-head $(gh pr view 1568 --json headRefOid -q .headRefOid)',
+    f'scripts/merge_when_green.sh 1568 --ratified ok --ratified-head {HEAD} && scripts/merge_when_green.sh 1570 --ratified ok --ratified-head {HEAD}',
+    f'bash -c "scripts/merge_when_green.sh 1570 --ratified ok --ratified-head {HEAD}"; scripts/merge_when_green.sh 1568 --ratified ok --ratified-head {HEAD}',
 ])
 def test_an_ambiguous_ratified_merge_always_asks_and_is_never_recorded(call, tmp_path):
     confirmed = tmp_path / "confirmed.json"

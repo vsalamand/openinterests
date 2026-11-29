@@ -90,15 +90,17 @@ def test_a_public_page_needs_its_marketing_review():
 def test_what_does_not_undo_itself_is_held_for_vincent_and_nothing_else():
     """Vincent's « Ok » of 2026-11-27 (reviews/73 §4): his column only — the capital contract, the references he
     validated (every folder a VALIDATED.json pins, a new one included, the UX registry and its guard), a path naming a
-    secret. Code, tests, workflows, CLAUDE.md, skills, documents and `deploy/` merge on their proof."""
+    secret, and what decides the Mainnet swap's effects (Vincent, 2026-11-29). Code, tests, workflows, CLAUDE.md, skills,
+    documents and the rest of `deploy/` merge on their proof."""
     his = ["docs/CONTRAT-CAPITAL.md", "tests/fixtures/manual/web/asset.html", "tests/fixtures/momentum/ux/VALIDATED.json",
            "tests/fixtures/new_surface/web/VALIDATED.json", "tests/fixtures/ux/SURFACES.json", "tests/test_ux_coverage.py",
            ".env", "deploy/mainnet.env", "deploy/client_secret.json", "keys/agent.pem", "deploy/tls.key",
            ".claude/settings.json", "scripts/pr_says.py", "scripts/merge_when_green.sh", "tests/test_harness_rules.py",
            "scripts/session_rules.py", "scripts/presentation_check.py", "scripts/local_tests_guard.py",
-           "scripts/phase_hint.py", "scripts/brief_guard.py", "scripts/full_suite_green.py", "scripts/ci_ask.sh", "scripts/actions_minutes.py", "scripts/daily_digest.py"]
+           "scripts/phase_hint.py", "scripts/brief_guard.py", "scripts/full_suite_green.py", "scripts/ci_ask.sh", "scripts/actions_minutes.py", "scripts/daily_digest.py",
+           "deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"]
     left = ["src/openinterests/orders/relay.py", "tests/test_relay.py", ".github/workflows/tests.yml", "CLAUDE.md",
-            ".claude/skills/livraison/SKILL.md", "docs/PILOTAGE.md", "deploy/mainnet-env.sh", "scripts/dora_week.py",
+            ".claude/skills/livraison/SKILL.md", "docs/PILOTAGE.md", "deploy/update.sh", "scripts/dora_week.py",
             "deploy/.envsync", "tests/fixtures/momentum/btc_plan.json", ".claude/skills/checkpoint/SKILL.md"]
     assert P.reserved(his + left) == his
 

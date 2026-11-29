@@ -99,6 +99,16 @@ def test_spending_asks_vincent():
             "Bash(gh api *budgets*)"} <= ask
 
 
+@pytest.mark.parametrize("path", ["deploy/mainnet-swap.sh", "deploy/mainnet-env.sh"])
+def test_what_decides_the_swap_s_effects_is_vincent_s_to_merge(path):
+    """Vincent's objection of 2026-11-29: the guard lets the clone's swap run without a click, so a change to what it
+    does merges only on his words."""
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pr_says
+    assert pr_says.reserved([path], ROOT) == [path]
+
+
 def test_installing_the_auto_mode_rules_asks_vincent():
     """What the classifier lets run without a click changes only on his click (security review of f9cc9a19)."""
     assert "Bash(*auto_mode.py install*)" in PERMS["ask"]
