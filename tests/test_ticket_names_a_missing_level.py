@@ -6,7 +6,8 @@ button (`asset_page.blocked`), never a silent greyed « Place order »: a Limit 
 trade without its stop « Set a stop » — the first row missing, in the ticket's order —, Market and Limit, on the signed
 path. THE TARGET OPTIONAL SINCE LOT 4A OF FRAMING 74 (Vincent, 2026-11-27, « ok » on the decision page v3; R7 never
 requires a Target): « Set a target » gone, a trade with its stop and no Target pressable. The stop stays mandatory
-under R7 (« Set a stop »; optional only under R8: `tests/test_ticket_optional_levels.py`). The trader's path keeps its
+under R7, pinned here by the `r7` fixture (« Set a stop »; optional under R8, in force since 2026-11-29:
+`tests/test_ticket_optional_levels.py`). The trader's path keeps its
 validated references (`tests/fixtures/manual/web`, its greyed « Place order »), byte for byte."""
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ def _signed_ticket(tmp_path, monkeypatch, changes) -> str:
 
 
 @pytest.mark.parametrize("changes, said", CASES, ids=lambda x: x if isinstance(x, str) else "-".join(sorted(x)))
-def test_a_missing_level_is_said_by_the_signed_button(tmp_path, monkeypatch, sdk_types, changes, said):
+def test_a_missing_level_is_said_by_the_signed_button(tmp_path, monkeypatch, sdk_types, changes, said, r7):
     go = _signed_ticket(tmp_path, monkeypatch, changes)
     assert f'<button type="button" class="go" disabled>{said}</button>' in go, go
     assert 'class="why"' not in go and "data-quote" not in go

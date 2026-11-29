@@ -196,6 +196,7 @@ def test_its_leverage_is_set_isolated_and_capped_by_its_dex(s):
     assert s._facts(A, COIN)["top"] == 3
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 def test_a_limit_on_the_book_modified_then_cancelled_and_set_stop_on_its_id(s):
     s.desk = LimitDesk()
     assert play(s, "enter") == (200, {"done": True, "say": None})
@@ -229,6 +230,7 @@ def test_the_pause_reads_the_account_on_every_dex_its_orders_only_where_it_holds
         ("frontendOpenOrders", DEX)]
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 def test_a_position_on_a_builder_s_dex_never_traded_here_pauses_new_entries(s):
     """No fill nor funding of it read, no record of it here: its dex's state read all the same — entries paused."""
     s.hl_.elsewhere = {"coin": "test:ABC", "szi": "1", "entryPx": "1"}
@@ -311,6 +313,7 @@ def _now_ms(s) -> int:
     return int(s.clock_.t * 1000)
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 @pytest.mark.parametrize("seen", ("its opening fill", "its hourly funding"))
 def test_a_builder_s_position_opened_elsewhere_pauses_new_entries_on_every_market(s, seen):
     """Codex adversarial review of c10fa18a: no read names every dex, and nothing of it here — a position opened in
@@ -328,6 +331,7 @@ def test_a_builder_s_position_opened_elsewhere_pauses_new_entries_on_every_marke
     assert play(s, "enter", coin="AVAX") == (409, {"say": RL.PAUSED}) and s.hl_.sent == []
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 def test_a_builder_s_position_opened_while_an_entry_goes_is_seen_before_it_leaves(s):
     entry_still = s.desk.entry_still
 

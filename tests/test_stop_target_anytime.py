@@ -1,7 +1,7 @@
 """A STOP AND A TARGET SET, MOVED OR REMOVED AT ANY TIME (Vincent, 2026-11-29: « Un stop ou une target sont optionnels et
 peuvent être supprimés après une entrée, même si un trader est en position » ; « Un stop et une target peuvent être
 modifiés à tout moment. Même en pending order ou en position » — capital contract R8 corrected, §1.2, §2.1; framing 74,
-§4.3). R8 forced in the tests (`revision.CONTRACT`); the code's switch stays R7, Vincent's to apply.
+§4.3). R8 forced in the tests (`revision.CONTRACT`); the code's switch R8 since 2026-11-29.
 
 ON A POSITION HELD, A MANUAL TRADE — any position, opened here or elsewhere:
 - « Remove stop » (R8 only) and « Remove Target » (R7 too): THE ACTION, WRITTEN — one `cancel`, the oid Hyperliquid lists
@@ -80,7 +80,7 @@ def test_remove_target_cancels_the_position_s_target_alone_under_r7_too(t):  # n
     assert own(t).opened("AVAX")["target"] is None and own(t).opened("AVAX")["stop"] == "10"
 
 
-def test_under_r7_remove_stop_is_refused_nothing_sent(t):  # noqa: F811
+def test_under_r7_remove_stop_is_refused_nothing_sent(t, r7):  # noqa: F811
     _held(t)
     assert play(t, "remove_stop") == (409, {"say": RL.STOP_REQUIRED})
     assert t.hl_.sent == []
@@ -129,7 +129,7 @@ def test_r8_move_stop_of_a_manual_trade_is_bounded_by_the_price_s_side_alone(t, 
     assert play(t, "move_stop", price="10.6")[1]["say"].startswith("Wrong side of the price")
 
 
-def test_under_r7_move_stop_keeps_its_risk_bound(t):  # noqa: F811
+def test_under_r7_move_stop_keeps_its_risk_bound(t, r7):  # noqa: F811
     _held(t)
     status, r = play(t, "move_stop", price="8")
     assert status == 409 and "risk per trade" in r["say"]
@@ -189,7 +189,7 @@ def test_r8_a_stop_set_on_an_order_without_one_is_bounded_as_at_the_entry(t, r8)
     assert own(t).opened("AVAX")["stop"] == "9.9" and own(t).opened("AVAX")["qty"] == "1.5"
 
 
-def test_under_r7_an_order_s_stop_is_never_removed(t):  # noqa: F811
+def test_under_r7_an_order_s_stop_is_never_removed(t, r7):  # noqa: F811
     _resting(t)
     assert play(t, "modify", key="stop", remove=True) == (409, {"say": RL.STOP_REQUIRED})
     assert t.hl_.sent == []

@@ -1,6 +1,6 @@
 """THE ADVERSARIAL REVIEW OF R8'S FINAL TEXT AGAINST THE CODE (framing 74, lot 4, `openinterests-reviews/74-ecran-de-trading/
 CADRAGE.md`; `REVISION-CONTRAT-R8-PROPOSEE.md`): five findings read at ef36d20a, each reproduced here under R8 (the
-contract's switch forced in the test, `revision.CONTRACT`; the code's stays R7, Vincent's to apply).
+contract's switch forced in the test, `revision.CONTRACT`; the code's R8 since 2026-11-29).
 
 1. « Modify order » of a limit without a stop: its value judged again against the trading capital ÷ the price (R8 §2.2),
    on the Profile as it is now — refused above it, « Max $x », never a smaller size in silence (the ticket's own rule,
@@ -75,7 +75,7 @@ def test_r8_an_account_not_read_whole_refuses_entries_with_its_true_cause(t, r8,
     assert state == {"open": False, "unread": True}
 
 
-def test_r7_an_account_not_read_whole_is_still_new_orders_paused(t, monkeypatch):  # noqa: F811
+def test_r7_an_account_not_read_whole_is_still_new_orders_paused(t, monkeypatch, r7):  # noqa: F811
     from openinterests.app import portfolio_page
     _desk(t)
     _unseen(t, monkeypatch)

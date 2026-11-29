@@ -640,7 +640,7 @@ def test_on_a_phone_portfolio_says_no_position_once_its_last_line_is_closed(stac
 
 @pytest.fixture
 def r8(monkeypatch):
-    """CAPITAL CONTRACT R8 APPLIED in the desk this test serves (its relay in-process); the code's stays R7."""
+    """CAPITAL CONTRACT R8 APPLIED in the desk this test serves (its relay in-process), as in the code since 2026-11-29."""
     from openinterests.orders import revision
     monkeypatch.setattr(revision, "CONTRACT", "R8")
 
@@ -669,7 +669,7 @@ def test_r8_remove_stop_from_the_tab_s_window_its_oid_alone_the_line_then_set_st
     p.wait_for_selector(f'{line} [data-lg="stop"]', timeout=20000)
 
 
-def test_under_r7_the_stop_s_window_has_no_remove_and_remove_target_from_the_list(stack, browser):
+def test_under_r7_the_stop_s_window_has_no_remove_and_remove_target_from_the_list(stack, browser, r7):
     """Under R7 (it requires a stop) no « Remove stop »; « Remove Target » (R7 never requires one) from the top bar's list:
     the Target's oid alone, « Target removed », the line then « Set Target »."""
     p = _held(stack, browser)

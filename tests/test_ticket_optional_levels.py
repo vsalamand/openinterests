@@ -6,10 +6,11 @@ optionnels : un market buy avec juste une entrée, pareil pour un limit »).
 rests alone (`grouping: "na"`), its answer one status, never a second read; « Cancel » filled in part places nothing,
 keeps the stop and the record; « Modify order » keeps no Target; Portfolio and the order on the book draw « — ».
 4B — THE STOP OPTIONAL, ONLY UNDER R8 (`orders.revision.stop_optional`, the contract's revision the code applies —
-`docs/CONTRAT-CAPITAL.R8.proposed.md`, Vincent's to apply): without a stop the size typed sizes the order, no max loss
+`docs/CONTRAT-CAPITAL.md`, R8 since 2026-11-29): without a stop the size typed sizes the order, no max loss
 applies, its leverage the one chosen or Hyperliquid's held; no PROTECT when it carries no protection; a position without
 a stop no longer pauses new entries, the account still read whole (unread, refused); a stop set after names the risk
-« Move stop » keeps; a strategy's trade keeps its stop. UNDER R7 (today) every one of these is refused as before.
+« Move stop » keeps; a strategy's trade keeps its stop. UNDER R7 (pinned by the `r7` fixture) every one of these is
+refused as before.
 
 Over Hyperliquid's double (`tests/test_orders_relay.Hyperliquid`), the page's loop played (`tests/test_orders_sequences.run`);
 the signed ticket over the desk's scene (`tests/test_orders_desk`)."""
@@ -31,7 +32,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 
 @pytest.fixture
 def r8(monkeypatch):
-    """CAPITAL CONTRACT R8 APPLIED (what Vincent's revision will switch on, `revision.CONTRACT`)."""
+    """CAPITAL CONTRACT R8 APPLIED (in force since Vincent wrote it into the contract, 2026-11-29)."""
     monkeypatch.setattr(revision, "CONTRACT", "R8")
 
 
@@ -150,7 +151,7 @@ def test_a_market_s_stop_still_placed_before_its_entry_and_its_refusal_stops_it(
     assert "order/na" not in kinds(t) and t.hl_.position == 0 and t.hl_.resting == {}
 
 
-def test_under_r7_an_entry_without_its_stop_is_never_begun(t):  # noqa: F811
+def test_under_r7_an_entry_without_its_stop_is_never_begun(t, r7):  # noqa: F811
     assert not revision.stop_optional()
     with pytest.raises(ValueError, match="R7"):
         SQ.entry(dict(PLAN, coin="AVAX", stop=None), 0)
@@ -239,7 +240,7 @@ def test_set_stop_never_widens_the_risk_a_record_confirmed(t, monkeypatch, contr
     assert rec["risk"] == risk and rec["stop"] is None
 
 
-def test_under_r7_set_stop_writes_nothing_of_4b_in_a_record(t):  # noqa: F811
+def test_under_r7_set_stop_writes_nothing_of_4b_in_a_record(t, r7):  # noqa: F811
     """A record without its stop nor its risk (none written so under R7, but a record of any shape) gets nothing of lot
     4B under R7: « Set stop » sets the stop on Hyperliquid; the record's stop and risk stay as they were."""
     _desk(t, target=None)
@@ -265,7 +266,7 @@ def test_r8_a_stop_set_on_the_gain_s_side_names_no_loss(t, r8):  # noqa: F811
     assert run(t, "move_stop", price="10")[1]["say"] == "Stop updated"
 
 
-def test_under_r7_the_same_position_pauses_new_entries(t):  # noqa: F811
+def test_under_r7_the_same_position_pauses_new_entries(t, r7):  # noqa: F811
     t.desk = Desk()
     enable(t)
     t.hl_.position, t.hl_.entry = D("2"), D("10.5")
@@ -305,7 +306,7 @@ def test_the_max_loss_caps_a_size_typed_with_a_stop_only(r8):
     assert sizing.unsized(sizing.size_at(dict(typed, forced_qty="0.5"), D("10.2"), 2)[1])
 
 
-def test_under_r7_no_size_without_a_stop():
+def test_under_r7_no_size_without_a_stop(r7):
     from openinterests.orders import sizing
     typed = _plan(forced_qty="600", initial_stop=None, risk_budget={"usd": None, "allocated_usd": "10000"})
     assert sizing.size_at(typed, D("10.2"), 2) == (None, "the stop is not set")
@@ -321,7 +322,7 @@ def test_r8_without_a_stop_the_leverage_is_the_one_chosen_or_held_never_the_prod
                                 at_most=3)[1]) is not None
 
 
-def test_under_r7_no_leverage_without_a_stop():
+def test_under_r7_no_leverage_without_a_stop(r7):
     from openinterests.execution import margin as mg
     assert mg.choose(notional=100, limit=10, stop=None, short=False, free=1000, max_leverage=10, at_most=3)[0] is None
 
@@ -339,7 +340,7 @@ def test_a_strategy_s_trade_keeps_its_stop_under_r8(r8, tmp_path):
                       target="12", now_ms=1)
 
 
-def test_a_manual_record_keeps_each_level_it_carries():
+def test_a_manual_record_keeps_each_level_it_carries(r7):
     from openinterests.orders import manual
     from openinterests.ideas import recommendations as recs
     from openinterests.orders import entry_rr
@@ -364,7 +365,7 @@ def test_r8_a_manual_record_without_a_stop(r8):
 
 
 def test_the_contract_revision_is_the_one_switch():
-    assert revision.CONTRACT == "R7" and revision.number("R8") == 8 and not revision.stop_optional()
+    assert revision.CONTRACT == "R8" and revision.number("R7") == 7 and revision.stop_optional()
     assert re.fullmatch(r"R\d+", revision.CONTRACT)
 
 
@@ -435,7 +436,7 @@ def test_a_quote_whose_stop_is_not_the_ticket_s_never_becomes_a_plan(tmp_path, m
     assert plan is None and why == __import__("openinterests.app.web_decide", fromlist=["x"]).NEW_FIGURES
 
 
-def test_4a_under_r7_a_ticket_without_its_stop_says_set_a_stop(tmp_path, monkeypatch, sdk_types):
+def test_4a_under_r7_a_ticket_without_its_stop_says_set_a_stop(tmp_path, monkeypatch, sdk_types, r7):
     _s, panel, _st = _ticket(tmp_path, monkeypatch, {"kind": "market", "target": "12"})
     #: ITS ROW « ADD › » AS THE TARGET'S (framing 74, §4.4, `mockup-1280.png`): under R7 its absence said by the button
     assert _go_label(panel) == "Set a stop" and 'data-menu="stop">Add<i>' in panel

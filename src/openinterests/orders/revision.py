@@ -1,8 +1,8 @@
 """THE CAPITAL CONTRACT'S REVISION THE CODE APPLIES (framing 74, lot 4; `docs/CONTRAT-CAPITAL.md`, Vincent's alone).
 
 R7 makes the stop of every order mandatory and pauses new entries while a position has no stop (§2.1, §2.2, §2.3,
-§3.1); R8 — proposed in `docs/CONTRAT-CAPITAL.R8.proposed.md`, validated as a product decision by Vincent on 2026-11-27
-(« ok », decision page v3), applied only when he writes it into the contract and its hash — makes the stop of a MANUAL
+§3.1); R8 — validated as a product decision by Vincent on 2026-11-27 (« ok », decision page v3), « Ok pour R8 » and
+written into the contract by his own commits on 2026-11-29 — makes the stop of a MANUAL
 trade optional (its size typed, its leverage chosen or read, no max loss without a stop) and removes the pause.
 
 THE ONE SWITCH (`stop_optional`): every path of lot 4B reads it, none reads the contract's text. `CONTRACT` names the

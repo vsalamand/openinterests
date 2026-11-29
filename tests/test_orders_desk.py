@@ -336,6 +336,7 @@ def test_an_entry_s_book_is_read_after_its_balance_never_before_it(tmp_path, mon
     assert "stop" in _as_b(s, s.desk.entry_still, "AVAX", q["id"])
 
 
+@pytest.mark.usefixtures("r7")                 # R7's pause, pinned (tests/conftest.py)
 def test_a_builder_s_market_its_ticket_on_its_dex_s_margin_and_cap_its_position_read_on_its_dex(tmp_path, monkeypatch,
                                                                                                   sdk_types):
     """LOT H3: a HIP-3 market (`dex:COIN`) on a beta account's page, as Hyperliquid's own — its ticket sized on ITS DEX'S
