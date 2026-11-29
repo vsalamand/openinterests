@@ -273,11 +273,12 @@ def covers(seq: dict, f: dict) -> set:
     a stop still, on the side that closes it —, as « Set stop » keeps its own; its Target and anything else it placed removed.
     Nothing of its plan becomes the position's: its record is written only placed (`relay._put`)."""
     stop, held = seq["cloids"].get("stop"), f["position"]
-    if seq["kind"] != "entry" or not stop or not held:
-        return set()
     #: A FILL KEPT AS ITS OWN (`recover`, `keep`): ITS POSITION'S TARGET TOO, while it covers it (a market entry's,
-    #: placed with its stop) — the position keeps its protections, never more than the ones that cover it
+    #: placed with its stop) — the position keeps its protections, never more than the ones that cover it; WITHOUT A
+    #: STOP TOO (lot 4B, R8; adversarial review of R8's final text, finding 4: its Target cancelled for want of a stop)
     target = seq["cloids"].get("target") if seq.get("keep") else None
+    if seq["kind"] != "entry" or not (stop or target) or not held:
+        return set()
     #: ITS SIDE AS HYPERLIQUID LISTS IT NOW, never the plan's (Codex adversarial review of bd5fdd70: a stop modified
     #: elsewhere keeps its cloid) — a long's stop sells, a short's buys
     return {oid for oid, o in f["listed"].items()
@@ -570,7 +571,9 @@ def after(seq: dict, got: "list | None", f: dict) -> tuple:
         seq = dict(seq, placed=sorted(accepted | {x for x in pair if x in ours}))
         if got is not None and len(accepted) == len(pair) and all(x in ours for x in pair):
             return dict(seq, step=ENTRY), None
-        return _undo(seq, STOP_REFUSED if refused else NOT_PLACED)
+        #: ITS WORD THE PROTECTION'S IT CARRIED (adversarial review of R8's final text, finding 5): a Target alone
+        #: refused, « Target not placed » (lot 4B, R8)
+        return _undo(seq, (STOP_REFUSED if "stop" in guard(seq) else NO_TARGET) if refused else NOT_PLACED)
     if step == ENTRY and seq.get("gtc"):
         #: A LIMIT IS PLACED once accepted, listed or filled — its stop then stays; else its stop is removed. FILLED BY ITS
         #: OWN ORDER ONLY (Codex adversarial review of bd5fdd70; Vincent, 2026-11-21: « n'adopte pas silencieusement

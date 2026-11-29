@@ -2053,6 +2053,17 @@ class Trading:
         cap = self._cap()
         if cap is not None and size * entry > cap:
             return None, f"Above ${cap} an order"
+        if new_stop is None:
+            #: A LIMIT WITHOUT A STOP (lot 4B, R8 §2.2): ITS ONE BOUND THE TRADING CAPITAL ÷ THE PRICE, judged again at the
+            #: new price on the Profile as it is now (adversarial review of R8's final text, finding 1: kept at its size,
+            #: moved up, it rested above it) — refused above it, « Max $x », never a smaller size in silence: the size
+            #: typed is the trader's, as the ticket's own rule (`sizing._typed_size`)
+            from openinterests.account import files as account_files, profile
+            with account_files.account(account):
+                mine = profile.read_profile(self.root)
+            capital = D(str(mine["allocated_usd"])) if mine else None
+            if capital is not None and size * entry > capital:
+                return None, f"Max {profile.money(capital)}"
         #: ITS LIQUIDATION AND ITS MARGIN JUDGED BEFORE ANYTHING IS CANCELLED, AS « PLACE ORDER »'S (`margin.choose`;
         #: review of 1e44dbb6: the old limit cancelled, then the new one refused for want of margin): the new size at that
         #: leverage, against the account's free margin and what the old order holds — given back by its cancel

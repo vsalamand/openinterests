@@ -398,6 +398,11 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     #: the price while the Entry is still that bound (`at_its_bound`) — never read from the Entry itself: a price typed
     #: while the gesture was in flight is merged into the same change (Codex adversarial review of f48cdbd5). An Entry
     #: set by any other change — typed, chosen, dragged — is the trader's own price
+    #: A COPIED TRADE WHOSE STOP IS EMPTIED IS NO LONGER THE IDEA'S (adversarial review of R8's final text, finding 3: its
+    #: idea named, its bound passed, on a plan without the idea's stop): its origin gone — a manual trade, no pass at the
+    #: bound (below)
+    if "stop" in changes and not d.get("stop"):
+        d.pop("origin", None)
     if "bound" in changes:
         d["bound"] = _typed(changes["bound"], "entry") if changes.get("origin") else None
     elif "entry" in changes:

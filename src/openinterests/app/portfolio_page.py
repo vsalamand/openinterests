@@ -142,7 +142,10 @@ def head(pf, state, *, now_ms: int) -> str:
                     f'{ui.info(f"from {_stamp(pnl[0][0])} to {_stamp(pnl[-1][0])}")}</div>')
     else:
         out += ui.skeleton("div", cls="pchg")
-    if not known or paused(state):
+    if (state or {}).get("unread"):
+        from .asset_page import ACCOUNT_UNREAD
+        out += f'<div class="ppill"><i></i>{ACCOUNT_UNREAD}</div>'
+    elif not known or paused(state):
         out += '<div class="ppill"><i></i>New orders paused</div>'
     if ui.risk_incomplete():
         out += (f'<div class="prisk"><div><b>Risk profile</b><span>{ui.RISK_STEPS} of 3</span></div>'
@@ -653,6 +656,14 @@ def entries_state(trading, address) -> "dict | None":
     account whose trading is not enabled has nothing paused: « Enable trading » is its asset page's word."""
     if trading is None:
         return None
+    from openinterests.orders.revision import stop_optional
+    if stop_optional():
+        #: UNDER R8, WHICH HAS NO PAUSE: unread, not open — its cause the account unread, never « New orders paused »
+        #: (adversarial review of R8's final text, finding 2)
+        try:
+            return {"open": True} if not trading.enabled(address) or not trading.paused(address) else None
+        except Exception:                               # noqa: BLE001 — unread is never « not paused »
+            return {"open": False, "unread": True}
     try:
         return {"open": True} if not trading.enabled(address) or not trading.paused(address) else None
     except Exception:                                   # noqa: BLE001 — unread is never « not paused »

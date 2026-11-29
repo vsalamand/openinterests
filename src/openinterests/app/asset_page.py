@@ -183,6 +183,9 @@ PLACING, CLOSING = "Placing order…", "Closing…"
 PAUSED, NO_STOP = "New orders paused", "A position has no stop"
 #: A READ THAT FAILED, IN ITS OWN WORDS (`Desk._circuit`, « Testnet could not be read »): said by the button
 UNREAD = "could not be read"
+#: AN ACCOUNT NOT READ WHOLE (`relay.Unseen`) UNDER R8, WHICH HAS NO PAUSE (adversarial review of R8's final text,
+#: finding 2): its entries refused, its true cause said — never « New orders paused », « A position has no stop »
+ACCOUNT_UNREAD = "The account " + UNREAD
 #: A LEVEL NOT SET, SAID BY THE BUTTON (manual-trade mandate §1.3: « désactivé sans stop ou sans Target, motif court »;
 #: live on Testnet, 2026-11-19: a Limit without its Target, « Place order » greyed with no word) — the first row missing
 SET_ENTRY, SET_STOP, SET_TARGET = "Set an entry", "Set a stop", "Set a target"

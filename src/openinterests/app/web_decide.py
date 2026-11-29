@@ -1544,7 +1544,7 @@ class Desk:
         #: A NEW PRICE AT THE PRESS (Vincent, 2026-11-19: « New price - confirm again »): its block until pressed or
         #: cancelled — while the account trades here, its entries not paused
         again = self._requoted(coin)
-        if again is not None and self.trading.enabled(account) and not self._paused_or_unseen(account):
+        if again is not None and self.trading.enabled(account) and not self._entries_why(account):
             return again
         out = dict(self._preparation(coin), signed=True)
         #: FLAT AFTER A POSITION THE PAGE FOLLOWED: its stop triggered, all sold, said once (UX-B1 20)
@@ -1553,8 +1553,9 @@ class Desk:
             out.update({"said": said} if said else {})
         if not out.get("not_traded") and not self.trading.enabled(account):
             out["why"] = asset_page.ENABLE
-        elif not out.get("not_traded") and self._paused_or_unseen(account):
-            out["why"] = asset_page.PAUSED                  # UX-B1 10: a position without a stop, on any market
+        elif not out.get("not_traded") and (refused := self._entries_why(account)):
+            #: UX-B1 10: a position without a stop, on any market (R7) — or the account not read whole, its own word (R8)
+            out["why"] = refused
         elif not out.get("not_traded") and not out.get("why"):
             #: A LEVEL NOT SET IS NAMED BY THE BUTTON (manual-trade mandate §1.3, « motif court »; live on Testnet,
             #: 2026-11-19: a Limit without its Target, « Place order » greyed with no word) — the first row missing, in
@@ -1562,14 +1563,18 @@ class Desk:
             out["why"] = asset_page.missing_level(out.get("draft") or {})
         return out
 
-    def _paused_or_unseen(self, account) -> bool:
-        """THE TICKET'S PAUSE: a position without a stop on any market — or the account's dexes not all read (`Unseen`,
-        Codex adversarial re-pass on 9608f53a): paused as its press would be refused, never a view refused."""
+    def _entries_why(self, account) -> str:
+        """THE TICKET'S REFUSAL OF AN ENTRY, "" none: a position without a stop on any market (`PAUSED`) — or the
+        account's dexes not all read (`Unseen`, Codex adversarial re-pass on 9608f53a), refused as its press would be,
+        never a view refused: under R7 the pause, as ever; under R8, which has no pause, its true cause (`ACCOUNT_UNREAD`;
+        adversarial review of R8's final text, finding 2)."""
+        from openinterests.app import asset_page
         from openinterests.orders.relay import Unseen
+        from openinterests.orders.revision import stop_optional
         try:
-            return bool(self.trading.paused(account))
+            return asset_page.PAUSED if self.trading.paused(account) else ""
         except Unseen:
-            return True
+            return asset_page.ACCOUNT_UNREAD if stop_optional() else asset_page.PAUSED
 
     def _signed_net(self, account, coin, hl, opened, pos) -> dict:
         """A SIGNED POSITION'S FEES AND FUNDING SO FAR (scene S-A rehearsal, 2026-11-19: « unknown » on an open position;
