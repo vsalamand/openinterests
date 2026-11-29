@@ -1540,7 +1540,10 @@ class Desk:
             px = lambda x: None if x is None else f"{x.normalize():f}"                         # noqa: E731
             from openinterests.orders.relay import strategy_trade
             return {"coin": coin, "panel": "prepared", "signed": True, "cancel": "Cancel", "lev": rec["leverage"],
-                    "on_book": True, "strategy": strategy_trade(rec),
+                    "on_book": True,
+                    #: A STRATEGY'S ORDER, ITS OWN KEY (Mainnet, 2026-11-29: under `strategy`, the header's signal line
+                    #: read the relay's `True` as a strategy's dict and every view of the page failed)
+                    "idea_order": strategy_trade(rec),
                     "trade": {"direction": "long" if rec["long"] else "short", "limit": px(lim), "stop": px(stop),
                               "target": px(target), "rr": asset_page._rr_text(lim, stop, target)},
                     "risk": None if stop is None else asset_page._usd(qty * abs(lim - stop)),
