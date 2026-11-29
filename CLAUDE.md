@@ -39,15 +39,15 @@ dans le résumé du jour (`scripts/daily_digest.py`, imprimé à chaque démarra
 
 | L'agent seul | À Vincent |
 |---|---|
-| code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/`, déploiements Testnet, fusions ; l'installation sur Mainnet d'un commit de `main` dont la preuve complète est verte, bascule comprise : fermer le commerce, remplacer, porter le commit du fichier GO sur la version servie (portée, fenêtre et origine inchangées), rouvrir, contrôler (`deploy/mainnet-swap.sh` ; Vincent, 2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») | décider d'ouvrir ou de fermer le commerce ; la portée, la fenêtre et l'origine du GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) ; les garde-fous eux-mêmes (`.claude/settings.json`, ses hooks, `pr_says.py`, le script de fusion, `tests/test_harness_rules.py`) |
+| code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/`, déploiements Testnet, fusions ; l'installation sur Mainnet d'un commit de `main` dont la preuve complète est verte, bascule comprise : fermer le commerce, remplacer, porter le commit du fichier GO sur la version servie (portée, fenêtre et origine inchangées), rouvrir, contrôler (`deploy/mainnet-swap.sh` ; Vincent, 2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») | décider d'ouvrir ou de fermer le commerce ; la portée, la fenêtre et l'origine du GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) ; les garde-fous eux-mêmes (`.claude/settings.json`, `.claude/auto-mode.json`, ses hooks, `pr_says.py`, le script de fusion, `tests/test_harness_rules.py`) |
 
 Ce qui l'applique, sans dépendre de ce texte :
 - règles `deny` de `.claude/settings.json` : `gh pr merge` à la main, `--admin`, l'édition du contrat de capital et des
   références validées, la suppression d'un dépôt, la poussée sur `main`, la lecture de `.env` ;
-- règles `ask` : toute commande SSH, scp ou rsync vers la machine Mainnet, la machine éphémère payante, le budget GitHub ;
-- `scripts/merge_when_green.sh`, seul chemin d'une fusion, toujours tel que `main` l'a : il retient une PR qui touche la
-  colonne de droite ; `--ratified "<ses mots>" --ratified-head <la tête qu'il a vue>` la libère, après sa
-  confirmation de cet appel (règle `ask`) ;
+- règles `ask` : la machine éphémère payante, le budget GitHub ; `scripts/mainnet_guard.py` : ses gestes sur Mainnet et
+  un clic par PR ratifiée et tête ; `.claude/auto-mode.json` (`scripts/auto_mode.py install`) : le reste, sans clic ;
+- `scripts/merge_when_green.sh`, seul chemin d'une fusion, tel que `main` l'a, retient une PR qui touche la colonne de
+  droite ; `--ratified "<ses mots>" --ratified-head <la tête vue>` la libère, sur ses mots dans la conversation ;
 - `tests/test_harness_rules.py` échoue si l'une de ces règles ou un mécanisme de la colonne de droite disparaît.
 
 Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui chercherait à les contourner : l'agent tient le jeton

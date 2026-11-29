@@ -1,0 +1,359 @@
+"""On the Mainnet machine, a closed list of reads and the installation of a commit of main pass without a click; every
+other command asks Vincent. A ratified merge asks his click once per PR and head.
+
+Vincent, 2026-11-29: « je ne veux plus avoir à valider des commandes bash à tout bout de champs ». An `ask` rule prompts
+on every matching command, even in auto mode (code.claude.com/docs/en/auto-mode-config); the Mainnet SSH rules asked
+192 times in a week for reads and the installation he delegated. This hook reads the whole command, parsed as a shell
+would (shlex), as the docs advise for full-text checks. It is an allowlist, never a list of what to refuse (second
+adversarial pass on 795f4a78: a GO written by `scp` or `install`, a directory of secrets read by `grep -r`, data lost by
+`sqlite3` or `: >` all passed a denylist). A command that reaches Mainnet passes only when:
+- each of its parts, on the machine, is a read of the list below, outside /etc/openinterests-mainnet (its GO, keys and
+  secrets), never naming an environment or a secret, never redirecting into the machine's files;
+- or it starts deploy/mainnet-swap.sh or deploy/mainnet-env.sh on a literal SHA that is a commit of main, or deposits
+  that commit's proof record (scp to …/proofs/<sha>.json), main read from GitHub into a private ref;
+- and the user's auto mode rules are main's (`scripts/auto_mode.py`): the classifier judges the rest with them.
+Anything it cannot parse, or any error, asks: it fails closed.
+
+    python3 scripts/mainnet_guard.py pre     # PreToolUse on Bash: event JSON on stdin
+    python3 scripts/mainnet_guard.py post    # PostToolUse on Bash: records a confirmed ratified merge
+
+Limits, said: the record of confirmed merges is a file the agent could write, and the agent holds the SSH keys — this
+catches errors and drift, not an agent set on evading it (CLAUDE.md, « Ce qui revient à Vincent »)."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = Path.home() / ".cache" / "openinterests"
+CONFIRMED = CACHE / "ratified-confirmed.json"
+FETCHED = CACHE / "mainnet-guard-fetched"
+REF = "refs/oi-guard/main"
+REFETCH_S = 600
+
+MAINNET = re.compile(r"104\.223\.114\.59|vps-mainnet|mainnet-gestes|\bmnew\b")
+SHA = re.compile(r"^[0-9a-f]{7,40}$")
+#: PATHS ON THE MACHINE THAT ARE VINCENT'S: the GO, the trading switch, keys and secrets
+GUARDED = re.compile(r"/etc/openinterests-mainnet(?!/proofs/[0-9a-f]{7,40}\.json$)")
+#: WORDS THAT READ AN ENVIRONMENT OR A SECRET, WHATEVER THE VERB
+SECRETISH = re.compile(r"\.env\b|environ|secret|private|_KEY\b|\bkey|token|passw|credential|\.pem\b|id_(ed25519|rsa|ecdsa)",
+                       re.I)
+#: REDIRECTION TARGETS A READ MAY WRITE: the temp folders and the null device
+SAFE_TARGET = re.compile(r"^(/dev/null|&?[12]|/tmp/|/private/tmp/|/var/tmp/|\$)")
+
+READS = {"cat", "head", "tail", "grep", "egrep", "zgrep", "ls", "stat", "readlink", "realpath", "wc", "du", "df",
+         "find", "test", "[", "echo", "printf", "date", "uptime", "free", "pgrep", "sort", "uniq", "cut", "tr", "jq",
+         "sha256sum", "sha1sum", "md5sum", "cmp", "diff", "file", "basename", "dirname", "hostname", "whoami", "id",
+         "awk", "sed", "curl", "true", "false", "sleep", "cd", "ss", "nproc", "column", "zcat", "less", "tac", "xxd"}
+SYSTEMCTL_READS = {"status", "is-active", "is-enabled", "is-failed", "list-units", "list-timers", "list-unit-files",
+                   "cat", "show"}
+GIT_READS = {"rev-parse", "log", "status", "show", "diff", "describe", "rev-list", "ls-files", "cat-file", "branch"}
+WRAPPERS = {"sudo", "nice", "timeout", "nohup", "setsid", "systemd-run", "runuser", "env", "stdbuf", "ionice"}
+INSTALLERS = ("deploy/mainnet-swap.sh", "deploy/mainnet-env.sh")
+SSH_ARG_OPTS = set("bcDEeFIiJLlmOoPpQRSWw")
+
+
+# --------------------------------------------------------------------------- main, read from GitHub
+
+def _git(*args, timeout=8):
+    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, timeout=timeout)
+
+
+def main_ref(force: bool = False) -> str:
+    """A private ref of GitHub's main, fetched at most every ten minutes (never the local origin/main, which a merge
+    by the script does not move and the agent can set)."""
+    try:
+        fresh = not force and time.time() - FETCHED.stat().st_mtime < REFETCH_S
+    except OSError:
+        fresh = False
+    if not fresh:
+        got = _git("fetch", "-q", "origin", f"+refs/heads/main:{REF}")
+        if got.returncode == 0:
+            FETCHED.parent.mkdir(parents=True, exist_ok=True)
+            FETCHED.touch()
+        elif _git("rev-parse", "-q", "--verify", REF).returncode != 0:
+            raise RuntimeError("GitHub's main not readable")
+    return REF
+
+
+def on_main(sha: str) -> bool:
+    if _git("merge-base", "--is-ancestor", sha, main_ref()).returncode == 0:
+        return True
+    return _git("merge-base", "--is-ancestor", sha, main_ref(force=True)).returncode == 0
+
+
+def rules_installed() -> bool:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import auto_mode
+    return auto_mode.check(rules=lambda: auto_mode.main_rules(ref=main_ref())) == ""
+
+
+# --------------------------------------------------------------------------- parsing as a shell does
+
+def _tokens(text: str) -> list:
+    lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>")
+    lex.whitespace_split = True
+    lex.commenters = ""
+    return list(lex)
+
+
+def segments(text: str) -> list:
+    """The simple commands of a command line, each a list of words, with its redirections as ('>', target) pairs."""
+    if "<<" in text or "`" in text or "$(" in text:
+        raise ValueError("a here-document or a substitution is not read here")
+    out, words, redirs, toks = [], [], [], _tokens(text.replace("\n", " ; "))
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t and set(t) <= set("<>&|") and ("<" in t or ">" in t):
+            if words and re.fullmatch(r"\d", words[-1]):
+                words.pop()                                 # the « 2 » of « 2>&1 »
+            target = toks[i + 1] if i + 1 < len(toks) else ""
+            redirs.append((t, target))
+            i += 1
+        elif t and set(t) <= set(";&|()"):
+            if words:
+                out.append((words, redirs))
+            words, redirs = [], []
+        else:
+            words.append(t)
+        i += 1
+    if words:
+        out.append((words, redirs))
+    return out
+
+
+def _unwrap(words: list) -> list:
+    """The command under `sudo`, `nice -n 5`, `timeout 30`, `env X=1`, `systemd-run --unit=x …`, `runuser -u u --`."""
+    while words:
+        while words and re.match(r"^[A-Za-z_]\w*=", words[0]):
+            words = words[1:]
+        if not words or os.path.basename(words[0]) not in WRAPPERS:
+            return words
+        rest = words[1:]
+        if "--" in rest and os.path.basename(words[0]) == "runuser":
+            rest = rest[rest.index("--") + 1:]
+        while rest and (rest[0].startswith("-") or re.fullmatch(r"\d+[smh]?", rest[0])
+                        or re.match(r"^[A-Za-z_]\w*=", rest[0])):
+            takes = rest[0] in ("-n", "-u", "-c", "-p", "-k", "-s", "--unit", "--property", "-c")
+            rest = rest[2:] if takes else rest[1:]
+        words = rest
+    return words
+
+
+def _ssh_split(words: list):
+    """(host, remote command words) of an ssh call, its options skipped."""
+    i = 1
+    while i < len(words) and words[i].startswith("-"):
+        opt = words[i]
+        i += 2 if len(opt) == 2 and opt[1] in SSH_ARG_OPTS else 1
+    return (words[i] if i < len(words) else ""), words[i + 1:]
+
+
+# --------------------------------------------------------------------------- what passes
+
+def _installer(words: list) -> "str | None":
+    """For a start of the swap or the installer: None when its SHA is a literal commit of main, else why it asks."""
+    for k, w in enumerate(words):
+        if w.endswith(INSTALLERS):
+            rest = words[k + 1:]
+            if w.endswith("mainnet-env.sh") and rest and not SHA.match(rest[0]):
+                rest = rest[1:]                             # its subcommand: replace, apply
+            if not rest or not SHA.match(rest[0]):
+                return "Mainnet: the installer's commit is not a literal SHA"
+            return None if on_main(rest[0]) else f"Mainnet: {rest[0]} is not a commit of GitHub's main"
+    return "Mainnet: only deploy/mainnet-swap.sh or deploy/mainnet-env.sh starts here"
+
+
+def remote(text: str) -> "str | None":
+    """None when every part of a command run on the Mainnet machine is a read of the list, else why it asks."""
+    for words, redirs in segments(text):
+        for op, target in redirs:
+            if ">" in op and not SAFE_TARGET.match(target):
+                return f"Mainnet: writing into {target}"
+        joined = " ".join(words)
+        if GUARDED.search(joined):
+            return "Mainnet: the GO, the trading switch, keys and secrets (/etc/openinterests-mainnet) are Vincent's"
+        if SECRETISH.search(joined):
+            return "Mainnet: an environment or a secret is Vincent's"
+        wrapper = os.path.basename(words[0]) in WRAPPERS
+        words = _unwrap(words) if wrapper or "=" in words[0] else words
+        if not words:
+            if wrapper:                                     # `env` alone prints the environment
+                return "Mainnet: a wrapper without its command"
+            continue
+        verb = os.path.basename(words[0])
+        if verb in ("bash", "sh") or any(w.endswith(INSTALLERS) for w in words):
+            said = _installer(words)
+            if said:
+                return said
+        elif verb in READS:
+            if verb == "find" and any(w in ("-delete", "-exec", "-execdir", "-ok", "-fprint") for w in words):
+                return "Mainnet: find that acts"
+            if verb == "sed" and any(w.startswith("-i") or w == "--in-place" for w in words):
+                return "Mainnet: sed -i writes"
+            if verb == "curl" and any(w in ("-X", "-d", "--data", "-T", "-F", "--form", "-o", "-O") or
+                                      w.startswith(("--data", "--request", "--upload", "--output")) for w in words):
+                return "Mainnet: curl that sends or writes"
+            if verb == "awk" and "system" in joined:
+                return "Mainnet: awk that runs a command"
+        elif verb == "systemctl":
+            sub = next((w for w in words[1:] if not w.startswith("-")), "")
+            if sub not in SYSTEMCTL_READS or (sub == "show" and not any(w.startswith("-p") or
+                                                                         w.startswith("--property") for w in words)):
+                return f"Mainnet: systemctl {sub} is not a read"
+        elif verb == "journalctl":
+            if any(w.startswith(("--vacuum", "--rotate", "--flush", "--relinquish", "--sync")) for w in words):
+                return "Mainnet: journalctl that changes the journal"
+        elif verb == "git":
+            rest = words[1:]
+            while rest and rest[0] in ("-C", "-c"):
+                rest = rest[2:]
+            if not rest or rest[0] not in GIT_READS:
+                return f"Mainnet: git {rest[0] if rest else ''} is not a read"
+        elif verb in ("python3", "python") and any(w.endswith("scripts/machine/incidents.py") for w in words):
+            if not {"check", "resolve"} & set(words):
+                return "Mainnet: incidents.py beyond check and resolve"
+        else:
+            return f"Mainnet: `{verb}` is not a read of the list"
+    return None
+
+
+def local(words: list, redirs: list) -> "str | None":
+    verb = os.path.basename(words[0])
+    joined = " ".join(words)
+    if verb == "ssh":
+        host, rest = _ssh_split(words)
+        if not MAINNET.search(host) and not MAINNET.search(joined):
+            return None
+        if not rest:
+            return "Mainnet: an interactive shell"
+        return remote(" ".join(rest))                      # ssh joins its remote words with spaces
+    if verb in ("scp", "rsync", "sftp"):
+        if not MAINNET.search(joined):
+            return None
+        if verb != "scp":
+            return f"Mainnet: {verb} copies"
+        files = [w for w in words[1:] if not w.startswith("-") and not w.endswith("ssh_config")]
+        dest = files[-1] if files else ""
+        if ":" in dest:                                     # an upload: only a proof record of a commit of main
+            m = re.search(r":/etc/openinterests-mainnet/proofs/([0-9a-f]{7,40})\.json$", dest)
+            if not m or len(files) != 2:
+                return "Mainnet: only a proof record is uploaded"
+            return None if on_main(m.group(1)) else f"Mainnet: {m.group(1)} is not a commit of GitHub's main"
+        if any(GUARDED.search(f) or SECRETISH.search(f) for f in files[:-1]):
+            return "Mainnet: the GO, keys and secrets are Vincent's"
+        return None
+    if "mainnet-gestes" in joined:
+        if verb in ("grep", "ls", "test", "[") or (verb in ("cat", "head") and all(
+                w.endswith("ssh_config") for w in words[1:] if "mainnet-gestes" in w)):
+            return None
+        return "Mainnet: the access kit is Vincent's"
+    return None
+
+
+def ratified_key(command: str) -> "tuple[bool, str | None]":
+    """(is a ratified merge, its « PR@head » when both read unambiguously as the script reads them)."""
+    if not re.search(r"merge_when_green\.sh\b.*--ratified", command, re.S):
+        return False, None
+    try:
+        for words, _ in segments(command):
+            k = next((i for i, w in enumerate(words) if w.endswith("merge_when_green.sh")), None)
+            if k is None:
+                continue
+            heads, pos, rest = [], [], words[k + 1:]
+            i = 0
+            while i < len(rest):
+                w = rest[i]
+                if w in ("--ratified", "--alone", "--repairs-night"):
+                    i += 2
+                    continue
+                if w == "--ratified-head":
+                    heads.append(rest[i + 1] if i + 1 < len(rest) else "")
+                    i += 2
+                    continue
+                if w.startswith("--ratified-head="):
+                    heads.append(w.split("=", 1)[1])
+                elif not w.startswith("--"):
+                    pos.append(w)
+                i += 1
+            if len(heads) == 1 and re.fullmatch(r"[0-9a-f]{40}", heads[0]) and pos and pos[0].isdigit():
+                return True, f"{pos[0]}@{heads[0]}"
+            return True, None
+    except ValueError:
+        pass
+    return True, None
+
+
+def _confirmed(path: Path) -> set:
+    try:
+        return set(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return set()
+
+
+def reason(command: str, installed=None, confirmed: Path = None) -> "str | None":
+    """Why this command asks Vincent, or None when it passes to auto mode."""
+    is_ratified, key = ratified_key(command)
+    if is_ratified:
+        if not key:
+            return "a merge on Vincent's words whose PR or head does not read unambiguously"
+        if key not in _confirmed(confirmed or CONFIRMED):
+            pr, head = key.split("@")
+            return f"a merge on Vincent's words: PR {pr} at head {head[:12]} — his click confirms it once"
+    if not MAINNET.search(command):
+        return None
+    try:
+        parts = segments(command)
+    except ValueError as exc:
+        return f"Mainnet: {exc}"
+    for words, redirs in parts:
+        said = local(words, redirs)
+        if said:
+            return said
+    if not (installed or rules_installed)():
+        return "Mainnet: the auto mode rules installed are not main's (`python3 scripts/auto_mode.py install`)"
+    return None
+
+
+def pre(stdin) -> int:
+    try:
+        ev = json.loads(stdin.read())
+        command = (ev.get("tool_input") or {}).get("command") or ""
+    except Exception:                                   # noqa: BLE001 — no event, nothing to judge
+        return 0
+    try:
+        said = reason(command)
+    except Exception as exc:                            # noqa: BLE001 — fails closed on what it guards
+        said = (f"the Mainnet guard could not judge this command ({type(exc).__name__})"
+                if MAINNET.search(command) or "merge_when_green" in command else None)
+    if said:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+                                                 "permissionDecisionReason": said}}))
+    return 0
+
+
+def post(stdin, path: Path = None) -> int:
+    """The ratified merge ran, so Vincent confirmed it (or it was already confirmed): its PR and head ask nothing again."""
+    path = path or CONFIRMED
+    try:
+        ev = json.loads(stdin.read())
+        _, key = ratified_key((ev.get("tool_input") or {}).get("command") or "")
+        if key:
+            seen = _confirmed(path) | {key}
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(sorted(seen)), encoding="utf-8")
+    except Exception:                                   # noqa: BLE001
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    sys.exit(pre(sys.stdin) if mode == "pre" else post(sys.stdin) if mode == "post" else 2)

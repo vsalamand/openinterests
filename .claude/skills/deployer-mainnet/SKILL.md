@@ -8,7 +8,10 @@ description: "Installer ou remplacer un commit de main sur la machine Mainnet d'
 
 Installer sur Mainnet un commit de `main` dont la preuve complète est verte est le geste de l'agent (Vincent,
 2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») ; le résumé du jour le dit.
-Toute commande SSH vers la machine Mainnet passe par la règle `ask` de `.claude/settings.json`. Restent à Vincent :
+Les commandes SSH vers la machine Mainnet ne demandent plus de clic : les règles du mode automatique
+(`.claude/auto-mode.json`) laissent passer lectures et installation d'un commit de `main` ; `scripts/mainnet_guard.py`
+demande son clic pour l'interrupteur, un fichier GO, un secret, une suppression, un arrêt de service, un commit hors
+`main`. Restent à Vincent :
 décider d'ouvrir ou de fermer le commerce, écrire un GO ou changer sa portée, sa fenêtre ou son origine, les comptes, clés
 et secrets, le contrat de capital (`docs/machine/MAINNET-GO.md`).
 

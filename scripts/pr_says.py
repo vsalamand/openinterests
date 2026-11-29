@@ -82,7 +82,9 @@ GATE = frozenset({".claude/settings.json", "scripts/pr_says.py", "scripts/merge_
                   #: on its own proof, then disable the check for every merge after it)
                   "scripts/full_suite_green.py", "scripts/ci_ask.sh",
                   #: what the session hook imports (fresh-context review)
-                  "scripts/actions_minutes.py", "scripts/daily_digest.py"})
+                  "scripts/actions_minutes.py", "scripts/daily_digest.py",
+                  #: the auto mode rules (what the classifier lets run without a click) and the script that installs them
+                  ".claude/auto-mode.json", "scripts/auto_mode.py", "scripts/mainnet_guard.py"})
 SECRET = re.compile(r"\.env($|\.)|secret|credential|\.pem$|\.key$", re.I)
 
 #: A FRAMING CITED: its file, or its folder in the reviews repository (or that repository's clone, skill `cadrage` §5)

@@ -53,7 +53,7 @@ celle que le résumé du jour reprend : elle dit ce qui change et pourquoi. Fini
 
 Une PR qui touche sa colonne — le contrat de capital, une référence validée (`tests/fixtures/` sous un
 `VALIDATED.json`, `tests/fixtures/ux/`, `tests/test_ux_coverage.py`), un chemin qui nomme un secret, les garde-fous
-eux-mêmes (`.claude/settings.json`, les scripts de ses hooks, `pr_says.py`, `merge_when_green.sh`,
+eux-mêmes (`.claude/settings.json`, `.claude/auto-mode.json`, les scripts de ses hooks, `pr_says.py`, `merge_when_green.sh`,
 `tests/test_harness_rules.py`) — est retenue par le script, qui lit la liste de `pr_says.py` telle que `origin/main`
 l'a. Elle se présente une fois :
 - la demande dit la tête exacte et les neuf points (skill `qualite`, §7) ; une validation d'écrans se demande sur une
@@ -63,9 +63,9 @@ l'a. Elle se présente une fois :
   seul commit (`local_tests.py --repin`, `scripts/name_validation.py`), puis
   `merge_when_green.sh <n> --ratified "<ses mots>" --ratified-head <sha de la tête qu'il a vue>` — ils couvrent les
   chemins réservés vus au départ et cette tête : un chemin réservé ajouté ensuite, ou modifié depuis cette tête
-  (comparée en local, sans plafond), est retenu à nouveau ; le harnais lui demande de confirmer cet appel exact (règle `ask`
-  de `.claude/settings.json`) : la fusion de sa colonne, ce sont ses mots dans la conversation, puis son clic sur cette
-  demande. Une PR ratifiée ne reste jamais ouverte (le hook de démarrage la signale).
+  (comparée en local, sans plafond), est retenu à nouveau ; le classifieur du mode automatique ne laisse passer cet appel que sur ses mots écrits
+  dans la conversation (`.claude/auto-mode.json`), et `scripts/mainnet_guard.py` lui demande un clic, une fois par PR
+  et par tête — jamais à chaque relance. Une PR ratifiée ne reste jamais ouverte (le hook de démarrage la signale).
 
 Tout le reste — code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/` — ne lui est pas
 demandé.
