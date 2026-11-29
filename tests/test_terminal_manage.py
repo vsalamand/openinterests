@@ -11,6 +11,8 @@ import re
 from decimal import Decimal as D
 from html import unescape
 
+import pytest
+
 from openinterests.app import account_bar
 from openinterests.orders import relay as RL
 from tests.test_orders_limit import placed
@@ -32,6 +34,7 @@ def _gestures(line: str) -> list:
     return re.findall(r'data-lg="(\w+)"((?: disabled)?)', line)
 
 
+@pytest.mark.usefixtures("r7")                 # R7's rule, pinned (tests/conftest.py)
 def test_the_relay_s_own_rules_say_what_a_line_offers():
     """`relay.line_gestures`: « Move stop » on a trade whose risk is recorded here only; neither it nor « Reduce » while
     its limit's rest is on the book (by the cloid its entry recorded); « Set Target » any position's but while it fills
@@ -73,6 +76,7 @@ def _payload_line(tr, coin="AVAX") -> str:
     return _line(tr.account_read(A)["tab"], coin)
 
 
+@pytest.mark.usefixtures("r7")                 # R7's rule, pinned (tests/conftest.py)
 def test_a_position_opened_elsewhere_never_offers_move_stop_which_the_relay_refuses(s):  # noqa: F811
     """Criterion 7, « une position ouverte ailleurs n'offre pas Move stop »: a position held at Hyperliquid with its stop
     and its Target, no trade of it recorded here — its line offers Move Target, Reduce, Close, never Move stop; and

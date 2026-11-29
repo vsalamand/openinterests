@@ -1095,14 +1095,18 @@ class Desk:
 
     def _held_leverage(self, coin) -> "int | None":
         """THE LEVERAGE HYPERLIQUID HOLDS FOR `coin` ON THE ACCOUNT (`activeAssetData`, `Trading._leverage`), read — the
-        one a ticket without a stop shows first (R8 §2.3 proposed); unread, None: never a value of the product."""
+        one a ticket without a stop shows first (R8 §2.3); unread, None: never a value of the product. A PAGE'S READ, AS
+        THE TICKET'S OTHERS (`_signed_asset_read`): never through `Trading._leverage`, whose reads are an entry's
+        (`budget.low`) — the view's read would draw on the entries' compartment and leave the background less than its
+        ceiling (`tests/test_entry_budget_compartments.py`, CI on f762720e)."""
         from openinterests.orders.relay import Wanted
         trading = getattr(self, "trading", None)
         account = self._account()
         if trading is None or not account:
             return None
         try:
-            return int(trading._leverage(account, coin)[1]) or None
+            held = trading._info({"type": "activeAssetData", "user": account, "coin": coin})["leverage"]
+            return int(held["value"]) or None
         except Wanted:
             raise                                           # a view's read its page makes (`Trading.shown`): named to it
         except Exception:                                   # noqa: BLE001 — unread: none, never a value of the product
