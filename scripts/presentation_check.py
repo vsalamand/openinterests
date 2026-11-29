@@ -85,6 +85,12 @@ def missing(html: str, keys) -> list:
     return [k for k in keys if not box.lines.get(k, "").strip()]
 
 
+#: A PAGE OF SCREENS (an image) ASKING A VALIDATION NAMES ITS PRODUCT DESIGN REVIEW on its « revue » line (Vincent,
+#: 2026-11-29: « Je veux une review de product design sur ces écrans. Ça devrait être dans le process automatique
+#: aussi »): the independent review of the skill `revue-produit-ux`, §8, its score said
+DESIGN = re.compile(r"revue (de )?(product )?design|revue produit|product design review", re.I)
+
+
 def judge(html: str, root=ROOT) -> "str | None":
     """None when the page may go out; else why not, with the list."""
     if not ASKS.search(_text(html)):
@@ -92,6 +98,12 @@ def judge(html: str, root=ROOT) -> "str | None":
     keys = [k for k, _ in checklist(root)]
     lack = missing(html, keys)
     if not lack:
+        box = _Box()
+        box.feed(html)
+        if re.search(r"<img\b", html, re.I) and not DESIGN.search(box.lines.get("revue", "")):
+            return ("Publication refused: this page asks Vincent to validate screens, and its « revue » line names no "
+                    "product design review — the independent review of the skill `revue-produit-ux`, §8, run on these "
+                    "screens before presenting them, its score and what became of its findings.")
         return None
     return ("Publication refused: this page asks Vincent to decide, and its box « Ce que j'ai vérifié » "
             f'(id="oi-checklist", one data-check per key) lacks: {", ".join(lack)}.\n'
