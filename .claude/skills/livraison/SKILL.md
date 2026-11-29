@@ -13,7 +13,10 @@ L'agent intègre jusqu'au résultat livré. Son accord, Vincent ne le donne que 
 - Un worktree caché depuis `origin/main` (`git worktree add .claude/worktrees/<nom> -b <branche> origin/main`) ; le
   clone visible reste sur `main`. Jamais `git stash` nu, jamais `git checkout` pour annuler : commiter d'abord.
 - Le test d'abord : il échoue sans le changement, puis passe. Localement, seulement `python3 scripts/local_tests.py`
-  (ciblé, un processus) ; la suite entière et les parcours tournent en CI.
+  (ciblé, un processus ; les fichiers de test que le changement modifie y tournent entiers, parcours compris) ; la
+  suite entière et les autres parcours tournent en CI. Aucune poussée sans lui : le hook `scripts/push_guard.py` refuse
+  un `git push` dont l'arbre n'a pas été vert sous `local_tests.py` (Vincent, 2026-11-29 : « de l'assurance et un
+  système automatique »).
 - La preuve selon le risque :
 
 | niveau | exemples | preuve avant merge | avant usage réel |

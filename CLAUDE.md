@@ -89,13 +89,13 @@ sha256 ef59386ec686309170047b62df0fd9d681ab81ccf6efa5a647914836cd7ae3ad
 
 ## Livrer
 
-Branche, PR (résultat, risque, preuve), CI verte, `merge_when_green.sh`, déploiement, produit servi relu : skill
-`livraison`. Les contrôles : skill `qualite`. Un hook nomme la phase de chaque message de Vincent ; le hook de démarrage
-(`scripts/session_rules.py`) dit les règles en vigueur, le dernier parcours du produit servi, la dépense GitHub Actions
-et le résumé du jour. Un lot, une intégration : plusieurs PR prêtes font une PR d'intégration, une CI. L'agent intègre
-lui-même et ne propose jamais à Vincent de fusionner. Testnet se déploie en autonomie (skill `deployer-testnet`), sans
-compte, clé ni capital. GitHub porte tout travail durable ; un seul clone visible (`~/Claude/openinterests`), worktrees
-cachés sous `.claude/worktrees/`, retirés après la fusion relue.
+Branche, tests locaux verts (`push_guard.py`), PR (résultat, risque, preuve), CI verte, `merge_when_green.sh`,
+déploiement, produit servi relu : skill `livraison`. Les contrôles : skill `qualite`. Un hook nomme la phase de chaque
+message de Vincent ; le hook de démarrage (`scripts/session_rules.py`) dit les règles en vigueur, le dernier parcours du
+produit servi, la dépense GitHub Actions et le résumé du jour. Un lot, une intégration : plusieurs PR prêtes font une PR
+d'intégration, une CI. L'agent intègre lui-même et ne propose jamais à Vincent de fusionner. Testnet se déploie en
+autonomie (skill `deployer-testnet`), sans compte, clé ni capital. GitHub porte tout travail durable ; un seul clone
+visible (`~/Claude/openinterests`), worktrees cachés sous `.claude/worktrees/`, retirés après la fusion relue.
 
 ## Environnement
 
