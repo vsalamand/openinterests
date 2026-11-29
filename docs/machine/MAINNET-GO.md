@@ -4,8 +4,9 @@ Capital contract, R7, point 2: « Le Mainnet n'est servi qu'après le GO d'ouver
 nom. » Vincent, 2026-11-22: « Un seul mécanisme, mais deux portées distinctes : mon essai privé, limité au compte et aux
 bornes de mon futur GO, puis l'ouverture sur un GO distinct. Le mot de passe ne doit pas être la seule restriction de
 l'essai privé. Le code doit vérifier la version réellement installée et ne pas pouvoir modifier sa propre
-autorisation. » This document says how the code does it. It authorises nothing: writing the files below is a gesture
-done only after Vincent's own words, each time.
+autorisation. » This document says how the code does it. It authorises nothing: writing a GO is a gesture done only
+after Vincent's own words; since 2026-11-29 the GO's `commit` field alone follows the release the agent installs
+(below, « Replacing the release served »).
 
 ## What the code checks (`src/openinterests/orders/mainnet_go.py`, `orders/relay.py`)
 
@@ -30,7 +31,7 @@ position is always closed. The trial's bound applies to every entry's value (« 
 
 `/etc/openinterests-mainnet/go.json`, **root's, mode 0644 or stricter, its folder root's** — the service checks that
 neither the file nor its folder is writable by it, and refuses one that is not root's. Nothing in this repository
-writes it (`tests/test_mainnet_go.py`).
+writes it but `deploy/mainnet-swap.sh`, which rewrites its `commit` field alone (below; `tests/test_mainnet_go.py`).
 
 **Vincent's private trial** (`scope: trial`):
 
@@ -54,18 +55,26 @@ Any field missing, another value, another commit or name, a window not holding n
 
 1. The GO file above, written by root, its fields copied from Vincent's GO.
 2. `/etc/openinterests-mainnet/trading.env` (`OI_TRADING=mainnet`), which starts the signer's unit
-   (`deploy/mainnet/units.py`) — written by nothing in this repository either.
+   (`deploy/mainnet/units.py`) — written by nothing in this repository but the swap below, from its own copy.
 3. To stop new entries at once: remove the GO file (or let its window end). Exits keep working, a restart included.
 4. To stop the service itself (no exit by our pages either, the app of Hyperliquid remaining): remove `trading.env`.
 
 **Replacing the release served under a GO in force — the agent's gesture** (Vincent, 2026-11-28: « Avance en autonomie
-jusqu'à la livraison du chantier. Nous avions revu les process pour que je ne sois pas sollicité à chaque go »):
-`deploy/mainnet-swap.sh <sha>`, for a commit of `main` whose full proof is green and recorded on the machine. It starts
-only if the GO in force names the release served (network mainnet) and `trading.env` is there; it copies both files,
-closes trading, replaces, rewrites the GO's `commit` field alone to the release then served — scope, window, origin and
-every other field unchanged — restores `trading.env` from its copy, reopens and checks. If the replace fails, the
-previous release stays served and trading reopens on it; if Mainnet is no longer served, trading stays closed. Writing a
-GO, changing its scope, window or origin, and opening or closing trading as a decision remain Vincent's.
+jusqu'à la livraison du chantier. Nous avions revu les process pour que je ne sois pas sollicité à chaque go »; asked on
+2026-11-29 « le champ commit du GO suit-il la version prouvée que j'installe ? », he answered « Oui »).
+`deploy/mainnet-swap.sh <sha>`, for a commit of `main` whose full proof is green and recorded on the machine (the proof
+itself refuses a commit that is not on `main`). Since then the GO's `commit` names the release served, carried by the
+agent — no longer a commit Vincent named; the last he named himself is 195d20ea (2026-11-28). What stays his: writing a
+GO, its scope, window and origin, and opening or closing trading as a decision. The capital contract (R7, point 2)
+describes the opening GO; this reading of it is Vincent's of 2026-11-29.
+
+The swap starts only if the GO holds now for the release served (network mainnet, that commit, a scope and an origin,
+inside its window) and `trading.env` is there; one swap at a time, never for the release already served. It copies both
+files, closes trading, replaces, then — only if the GO is still byte for byte the copy, so a GO Vincent removed or
+changed meanwhile is never restored — rewrites its `commit` field alone to the release served, puts `trading.env` back
+from its copy, reopens, checks each unit. A replace refused reopens on the previous release; Mainnet no longer served, a
+replace ended otherwise, or a release not answering: trading stays closed. A limit: for the 4 to 5 minutes of a swap,
+positions are not closed or changed from our pages (Hyperliquid's app remains); accepted by Vincent on 2026-11-29.
 
 **No password in front of the Mainnet app, at any moment** (beta mandate, amendment 3.7, Vincent 2026-11-24: « il ne
 doit jamais y avoir de mot de passe pour accéder à l'app mainnet »). The app at `https://app.openinterests.trade` reads

@@ -87,8 +87,8 @@ déterministe dans le lot suivant.
 
 - Testnet : skill `deployer-testnet` (autorisation permanente) ; le parcours du produit servi suit (sortie 3 sur tout
   constat nouveau).
-- Mainnet : le dernier commit d'un chantier livré, dès sa preuve complète verte, sans le demander (skill
-  `deployer-mainnet`, `deploy/mainnet-swap.sh`) ; le résumé du jour le dit.
+- Mainnet : le dernier commit d'un chantier livré, dès sa preuve complète verte, sans le demander, en suivant les
+  étapes du skill `deployer-mainnet` (invocable à la main seulement ; `deploy/mainnet-swap.sh`) ; le résumé du jour le dit.
 - Après chaque déploiement : le SHA servi relu, `python scripts/machine/incidents.py check` sur la machine, les
   parcours touchés relus en lecture seule.
 
