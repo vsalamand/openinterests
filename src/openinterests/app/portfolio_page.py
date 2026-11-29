@@ -623,7 +623,8 @@ def signed_book(root, address, net, book) -> tuple:
         pos = ((book or {}).get("positions") or {}).get(coin)
         f = {"instrument": coin, "direction": "long" if rec["long"] else "short", "origin": "manual",
              "href": ui.asset_href(coin), "status": "active", "initial_stop": rec["stop"],
-             "target": {"price": rec["target"]}, "limit_order": bool(rec.get("gtc")),
+             #: NO TARGET, NONE (framing 74, lot 4A): never a price `None` read as one
+             "target": {"price": rec["target"]} if rec.get("target") else None, "limit_order": bool(rec.get("gtc")),
              "execution": {"state": "declared", "declared": {"at": int(rec["at"])}}}
         if (pos is not None and pos["size"]) or not dex.get("positions"):
             held.append(f)

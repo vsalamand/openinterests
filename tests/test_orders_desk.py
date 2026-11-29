@@ -63,7 +63,8 @@ def test_a_beta_account_s_ticket_is_today_s_its_press_enable_trading_until_its_a
     v = _as_b(s, s.desk.asset_view, "AVAX")
     q = v["state"]["figures"]["quote"]
     assert f'data-go="place" data-quote="{q["id"]}">Place order</button>' in v["panel"]
-    assert rows(v["panel"])["Risk"].startswith("$") and rows(v["panel"])["Size"].startswith(f'{q["qty"]} AVAX')
+    #: ITS SIZE THE QUOTE'S, IN ITS FIELD (framing 74, lot 4: typed in place)
+    assert rows(v["panel"])["Risk"].startswith("$") and re.search(rf'<input id="oiszi"[^>]* value="{q["qty"]}"', v["panel"])
     #: NOTHING OF THE TRADER'S: its orders and its closed trades are not this account's
     assert v["panes"]["Orders"] == "" and v["counts"]["History"] == 0
     #: ITS OWN FREE MARGIN, never the trader's: short, its button says so
