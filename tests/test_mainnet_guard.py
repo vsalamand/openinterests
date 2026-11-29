@@ -49,6 +49,8 @@ PASS = [
     "ssh root@64.31.63.249 'rm -rf /tmp/x'",                              # Testnet: not this guard's
     "/Users/vsalamand/Claude/openinterests/scripts/merge_when_green.sh 1553",
     "git status --short",
+    "timeout 20 ssh vps-mainnet 'uptime'",
+    'git commit -qm "The swap on vps-mainnet reads its proof"',
 ]
 
 #: VINCENT'S GESTURES AND WHAT CANNOT BE READ — each asks; the second pass's counter-examples among them
@@ -88,6 +90,26 @@ ASK = [
     "scp /tmp/x/proof.json vps-mainnet:/etc/openinterests-mainnet/proofs/",
     "ssh vps-mainnet \"cat $(ls /etc/openinterests-mainnet/*.env)\"",
     "ssh vps-mainnet 'python3 - <<EOF\nprint(1)\nEOF'",
+    # the security review of 296da6e8
+    "ssh vps-mainnet 'cat /etc/openinterests-*/approval.env'",
+    "ssh vps-mainnet 'cat /e*/openinterests-mainnet/go.json'",
+    "ssh vps-mainnet 'ls $HOME/../etc'",
+    "bash -c \"ssh vps-mainnet 'rm -rf /var/lib/openinterests-mainnet/x'\"",
+    "eval \"ssh vps-mainnet uptime\"",
+    "timeout 30 ssh vps-mainnet 'systemctl stop openinterests-mainnet-trader'",
+    "ssh vps-mainnet 'cat /srv/x > /tmp/../var/lib/openinterests-mainnet/x'",
+    "ssh vps-mainnet 'diff <(cat /srv/a) /srv/b'",
+    "ssh vps-mainnet 'git -c core.pager=sh log'",
+    "ssh vps-mainnet 'git branch -D main'",
+    "ssh vps-mainnet 'sed -n 1p /srv/x'",
+    "ssh vps-mainnet 'awk \"{print}\" /srv/x'",
+    "ssh vps-mainnet 'sort -o /srv/x /srv/x'",
+    "ssh vps-mainnet 'find /srv -fprint /srv/out'",
+    "ssh vps-mainnet 'curl -K /root/c http://localhost'",
+    f"ssh vps-mainnet 'bash -c \"deploy/mainnet-swap.sh {MAIN_SHA}\"'",
+    f"ssh vps-mainnet 'cp /tmp/evil /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh'",
+    "ssh vps-mainnet 'grep -r OI_ /'",
+    "scp -r vps-mainnet:/ /tmp/x",
 ]
 
 
@@ -122,6 +144,7 @@ def test_a_ratified_merge_asks_once_per_pr_and_head_then_never_on_its_retries(tm
     f'scripts/merge_when_green.sh 1568 --ratified "ok" --ratified-head {HEAD} --ratified-head {"c" * 40}',
     f'scripts/merge_when_green.sh --ratified "ok" --ratified-head {HEAD}',                # no PR
     'scripts/merge_when_green.sh 1568 --ratified "ok" --ratified-head $(gh pr view 1568 --json headRefOid -q .headRefOid)',
+    f'scripts/merge_when_green.sh 1568 --ratified ok --ratified-head {HEAD} && scripts/merge_when_green.sh 1570 --ratified ok --ratified-head {HEAD}',
 ])
 def test_an_ambiguous_ratified_merge_always_asks_and_is_never_recorded(call, tmp_path):
     confirmed = tmp_path / "confirmed.json"

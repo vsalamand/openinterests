@@ -7,8 +7,8 @@ on every matching command, even in auto mode (code.claude.com/docs/en/auto-mode-
 would (shlex), as the docs advise for full-text checks. It is an allowlist, never a list of what to refuse (second
 adversarial pass on 795f4a78: a GO written by `scp` or `install`, a directory of secrets read by `grep -r`, data lost by
 `sqlite3` or `: >` all passed a denylist). A command that reaches Mainnet passes only when:
-- each of its parts, on the machine, is a read of the list below, outside /etc/openinterests-mainnet (its GO, keys and
-  secrets), never naming an environment or a secret, never redirecting into the machine's files;
+- each of its parts, on the machine, is a read of the list below, outside /etc (the GO, the trading switch, keys
+  and secrets), without a glob or a variable, never naming an environment or a secret, never redirecting but to /tmp;
 - or it starts deploy/mainnet-swap.sh or deploy/mainnet-env.sh on a literal SHA that is a commit of main, or deposits
   that commit's proof record (scp to …/proofs/<sha>.json), main read from GitHub into a private ref;
 - and the user's auto mode rules are main's (`scripts/auto_mode.py`): the classifier judges the rest with them.
@@ -40,20 +40,24 @@ REFETCH_S = 600
 MAINNET = re.compile(r"104\.223\.114\.59|vps-mainnet|mainnet-gestes|\bmnew\b")
 SHA = re.compile(r"^[0-9a-f]{7,40}$")
 #: PATHS ON THE MACHINE THAT ARE VINCENT'S: the GO, the trading switch, keys and secrets
-GUARDED = re.compile(r"/etc/openinterests-mainnet(?!/proofs/[0-9a-f]{7,40}\.json$)")
+GUARDED = re.compile(r"/etc\b")
+#: WHAT A REMOTE WORD MAY NOT CARRY: a glob or a variable can name any path (security review of 296da6e8)
+OPAQUE = re.compile(r"[*?\[\]$]")
 #: WORDS THAT READ AN ENVIRONMENT OR A SECRET, WHATEVER THE VERB
 SECRETISH = re.compile(r"\.env\b|environ|secret|private|_KEY\b|\bkey|token|passw|credential|\.pem\b|id_(ed25519|rsa|ecdsa)",
                        re.I)
 #: REDIRECTION TARGETS A READ MAY WRITE: the temp folders and the null device
-SAFE_TARGET = re.compile(r"^(/dev/null|&?[12]|/tmp/|/private/tmp/|/var/tmp/|\$)")
+SAFE_TARGET = re.compile(r"^(/dev/null|&?[12]|-|/tmp/(?!.*\.\.)[\w./-]+)$")
 
 READS = {"cat", "head", "tail", "grep", "egrep", "zgrep", "ls", "stat", "readlink", "realpath", "wc", "du", "df",
          "find", "test", "[", "echo", "printf", "date", "uptime", "free", "pgrep", "sort", "uniq", "cut", "tr", "jq",
          "sha256sum", "sha1sum", "md5sum", "cmp", "diff", "file", "basename", "dirname", "hostname", "whoami", "id",
-         "awk", "sed", "curl", "true", "false", "sleep", "cd", "ss", "nproc", "column", "zcat", "less", "tac", "xxd"}
+         "curl", "true", "false", "sleep", "cd", "ss", "nproc", "column", "zcat", "tac"}
+CURL_OPTS = {"-s", "-S", "-f", "-sS", "-fsS", "-sf", "-fs", "-L", "-I", "-m", "--max-time", "--silent", "--fail",
+             "--show-error", "-w"}
 SYSTEMCTL_READS = {"status", "is-active", "is-enabled", "is-failed", "list-units", "list-timers", "list-unit-files",
                    "cat", "show"}
-GIT_READS = {"rev-parse", "log", "status", "show", "diff", "describe", "rev-list", "ls-files", "cat-file", "branch"}
+GIT_READS = {"rev-parse", "log", "status", "show", "diff", "describe", "rev-list", "ls-files", "cat-file"}
 WRAPPERS = {"sudo", "nice", "timeout", "nohup", "setsid", "systemd-run", "runuser", "env", "stdbuf", "ionice"}
 INSTALLERS = ("deploy/mainnet-swap.sh", "deploy/mainnet-env.sh")
 SSH_ARG_OPTS = set("bcDEeFIiJLlmOoPpQRSWw")
@@ -111,6 +115,8 @@ def segments(text: str) -> list:
     i = 0
     while i < len(toks):
         t = toks[i]
+        if t and ("<" in t or ">" in t) and ("(" in t or ")" in t):
+            raise ValueError("a process substitution is not read here")
         if t and set(t) <= set("<>&|") and ("<" in t or ">" in t):
             if words and re.fullmatch(r"\d", words[-1]):
                 words.pop()                                 # the « 2 » of « 2>&1 »
@@ -179,7 +185,9 @@ def remote(text: str) -> "str | None":
                 return f"Mainnet: writing into {target}"
         joined = " ".join(words)
         if GUARDED.search(joined):
-            return "Mainnet: the GO, the trading switch, keys and secrets (/etc/openinterests-mainnet) are Vincent's"
+            return "Mainnet: /etc holds the GO, the trading switch, keys and secrets — Vincent's"
+        if any(OPAQUE.search(w) for w in words if not w.startswith("-") or "=" in w):
+            return "Mainnet: a glob or a variable names a path the guard cannot read"
         if SECRETISH.search(joined):
             return "Mainnet: an environment or a secret is Vincent's"
         wrapper = os.path.basename(words[0]) in WRAPPERS
@@ -190,19 +198,22 @@ def remote(text: str) -> "str | None":
             continue
         verb = os.path.basename(words[0])
         if verb in ("bash", "sh") or any(w.endswith(INSTALLERS) for w in words):
-            said = _installer(words)
+            if verb not in ("bash", "sh") or len(words) < 2 or not words[1].endswith(INSTALLERS):
+                return "Mainnet: only `bash <path>/deploy/mainnet-swap.sh|mainnet-env.sh <sha>` starts here"
+            said = _installer(words[1:])
             if said:
                 return said
         elif verb in READS:
-            if verb == "find" and any(w in ("-delete", "-exec", "-execdir", "-ok", "-fprint") for w in words):
+            if verb == "find" and any(w in ("-delete", "-exec", "-execdir", "-ok", "-okdir") or
+                                      (w.startswith("-f") and w != "-follow") for w in words):
                 return "Mainnet: find that acts"
-            if verb == "sed" and any(w.startswith("-i") or w == "--in-place" for w in words):
-                return "Mainnet: sed -i writes"
-            if verb == "curl" and any(w in ("-X", "-d", "--data", "-T", "-F", "--form", "-o", "-O") or
-                                      w.startswith(("--data", "--request", "--upload", "--output")) for w in words):
-                return "Mainnet: curl that sends or writes"
-            if verb == "awk" and "system" in joined:
-                return "Mainnet: awk that runs a command"
+            if verb == "sort" and any(w.startswith(("-o", "--output")) for w in words):
+                return "Mainnet: sort that writes"
+            if verb in ("grep", "egrep", "zgrep") and any(re.fullmatch(r"-\w*[rR]\w*|--recursive|--dereference-recursive",
+                                                                       w) for w in words):
+                return "Mainnet: a recursive read"
+            if verb == "curl" and any(w.startswith("-") and w not in CURL_OPTS for w in words):
+                return "Mainnet: curl beyond a plain GET"
         elif verb == "systemctl":
             sub = next((w for w in words[1:] if not w.startswith("-")), "")
             if sub not in SYSTEMCTL_READS or (sub == "show" and not any(w.startswith("-p") or
@@ -213,7 +224,7 @@ def remote(text: str) -> "str | None":
                 return "Mainnet: journalctl that changes the journal"
         elif verb == "git":
             rest = words[1:]
-            while rest and rest[0] in ("-C", "-c"):
+            while rest and rest[0] == "-C":
                 rest = rest[2:]
             if not rest or rest[0] not in GIT_READS:
                 return f"Mainnet: git {rest[0] if rest else ''} is not a read"
@@ -226,8 +237,12 @@ def remote(text: str) -> "str | None":
 
 
 def local(words: list, redirs: list) -> "str | None":
-    verb = os.path.basename(words[0])
     joined = " ".join(words)
+    if os.path.basename(words[0]) in WRAPPERS or "=" in words[0]:
+        words = _unwrap(words)
+        if not words:
+            return None
+    verb = os.path.basename(words[0])
     if verb == "ssh":
         host, rest = _ssh_split(words)
         if not MAINNET.search(host) and not MAINNET.search(joined):
@@ -238,8 +253,8 @@ def local(words: list, redirs: list) -> "str | None":
     if verb in ("scp", "rsync", "sftp"):
         if not MAINNET.search(joined):
             return None
-        if verb != "scp":
-            return f"Mainnet: {verb} copies"
+        if verb != "scp" or any(re.fullmatch(r"-\w*r\w*", w) for w in words[1:]):
+            return f"Mainnet: {verb} copies a tree" if verb == "scp" else f"Mainnet: {verb} copies"
         files = [w for w in words[1:] if not w.startswith("-") and not w.endswith("ssh_config")]
         dest = files[-1] if files else ""
         if ":" in dest:                                     # an upload: only a proof record of a commit of main
@@ -250,11 +265,14 @@ def local(words: list, redirs: list) -> "str | None":
         if any(GUARDED.search(f) or SECRETISH.search(f) for f in files[:-1]):
             return "Mainnet: the GO, keys and secrets are Vincent's"
         return None
-    if "mainnet-gestes" in joined:
-        if verb in ("grep", "ls", "test", "[") or (verb in ("cat", "head") and all(
-                w.endswith("ssh_config") for w in words[1:] if "mainnet-gestes" in w)):
+    if MAINNET.search(joined):
+        if "mainnet-gestes" in joined and (verb in ("grep", "ls", "test", "[") or (verb in ("cat", "head") and all(
+                w.endswith("ssh_config") for w in words[1:] if "mainnet-gestes" in w))):
             return None
-        return "Mainnet: the access kit is Vincent's"
+        if verb in ("grep", "echo", "printf", "git", "gh", "python3", "rg") and "mainnet-gestes" not in joined \
+                and not re.search(r"\b(ssh|scp|rsync|sftp)\b", joined):
+            return None                                     # a word in a text, a search or a message: no access
+        return f"Mainnet: `{verb}` reaches the machine or its access kit outside ssh and scp"
     return None
 
 
@@ -263,10 +281,17 @@ def ratified_key(command: str) -> "tuple[bool, str | None]":
     if not re.search(r"merge_when_green\.sh\b.*--ratified", command, re.S):
         return False, None
     try:
+        runs = []
         for words, _ in segments(command):
-            k = next((i for i, w in enumerate(words) if w.endswith("merge_when_green.sh")), None)
-            if k is None:
-                continue
+            words = _unwrap(words) if words and (os.path.basename(words[0]) in WRAPPERS or "=" in words[0]) else words
+            if words and os.path.basename(words[0]) in ("bash", "sh") and len(words) > 1:
+                words = words[1:]
+            if words and words[0].endswith("merge_when_green.sh"):
+                runs.append(words)
+        if len(runs) != 1 and re.search(r"merge_when_green\.sh", command):
+            return True, None
+        for words in runs:
+            k = 0
             heads, pos, rest = [], [], words[k + 1:]
             i = 0
             while i < len(rest):
