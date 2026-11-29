@@ -1046,7 +1046,8 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         none = ('<button type="button" class="set" data-menu="target">Set Target<i>›</i></button>'
                 if state.get("signed") and not wait else DASH)
         out += _ehr("Target", (_eb("target", target, h(ui.price_text(target))) if target is not None else none)
-                    + (" " + ('<em class="amb">after the full fill</em>' if wait else _target_mark(b))).rstrip())
+                    + ("" if target is None and none != DASH else
+                       (" " + ('<em class="amb">after the full fill</em>' if wait else _target_mark(b))).rstrip()))
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
     if kind in ("stop", "reduce"):
