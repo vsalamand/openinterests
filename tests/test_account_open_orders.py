@@ -160,3 +160,27 @@ def test_the_asset_s_orders_unread_are_never_none(tmp_path, monkeypatch, sdk_typ
     with af.serving(B):
         out = s.desk.shown_view("AVAX", reads=[])
     assert out.get("reads") and any(r["type"] == "frontendOpenOrders" for r in out["reads"]) and "panes" not in out
+
+
+@pytest.mark.parametrize("idea", [True, False])
+def test_an_idea_s_order_on_the_book_draws_its_asset_s_view(tmp_path, monkeypatch, sdk_types, idea):
+    """AN ORDER TAKEN FROM AN IDEA, RESTING (Vincent, Mainnet, 2026-11-29 20:47 UTC: a PUMP idea followed, every view of
+    the page failed — `signal_line` handed the relay's `True` for a strategy's trade —, the page blurred for good). Its
+    view drawn: no signal line (the header's line is a strategy's proposal's), its stop kept — neither removable nor
+    re-addable on a strategy's order (R8 §2.1)."""
+    from openinterests.orders import revision
+    from tests.test_asset_page import scene
+    from tests.test_orders_desk import _as_b, _enabled, _signed_in
+    monkeypatch.setattr(revision, "CONTRACT", "R8")
+    s = _signed_in(scene(tmp_path), monkeypatch)
+    _enabled(s)
+    state.State(s.root, B, "testnet").set_opened("AVAX", {
+        "stop": "9.5", "target": "12", "at": 1, "long": True, "gtc": True, "qty": "2", "limit": "10", "leverage": 5,
+        "cloids": {"entry": "0x" + "c9" * 16, "target": "0x" + "ca" * 16}, "risk": "1",
+        **({"idea": {"idea": "spot-bid-AVAX-1", "strategy": "spot-bid", "name": "Spot bid · Breakout", "version": 1}}
+           if idea else {})})
+    s.hl.resting = {5: {"c": "0x" + "c9" * 16, "b": True, "px": "10", "sz": "2", "orig": "2"}}
+    v = _as_b(s, s.desk.asset_view, "AVAX")
+    assert v["signal"] == "" and v["counts"]["Orders"] == 1
+    #: R8: a manual order's stop removable, a strategy's never
+    assert ('data-rm="target"' if idea else 'data-rm="stop target"') in v["panel"]
