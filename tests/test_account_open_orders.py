@@ -166,8 +166,8 @@ def test_the_asset_s_orders_unread_are_never_none(tmp_path, monkeypatch, sdk_typ
 def test_an_idea_s_order_on_the_book_draws_its_asset_s_view(tmp_path, monkeypatch, sdk_types, idea):
     """AN ORDER TAKEN FROM AN IDEA, RESTING (Vincent, Mainnet, 2026-11-29 20:47 UTC: a PUMP idea followed, every view of
     the page failed — `signal_line` handed the relay's `True` for a strategy's trade —, the page blurred for good). Its
-    view drawn: no signal line (the header's line is a strategy's proposal's), its stop kept — neither removable nor
-    re-addable on a strategy's order (R8 §2.1)."""
+    view drawn: no signal line (the header's line is a strategy's proposal's), its stop never offered for removal on a
+    strategy's order (R8 §2.1) — a manual order's is, under R8."""
     from openinterests.orders import revision
     from tests.test_asset_page import scene
     from tests.test_orders_desk import _as_b, _enabled, _signed_in

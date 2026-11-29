@@ -42,6 +42,14 @@ FRAMED = 42
 #: fit le timeframe »), as trading screens frame them: a day of 15-minute candles,
 #: five days of hours, fifteen days of 4h, four months of days, two years of weeks.
 FRAMES = {900: 96, 3600: 120, 14400: 90, 86400: 120, 604800: 104}
+#: A PAGE'S CHART'S DENSITY AT ITS OPENING (Vincent, 2026-11-29: « pas assez d'historique par défaut »): one candle every
+#: 4 px of its width — Lightweight Charts' own default spacing is 6 px; 4 px still draws each candle's body apart
+BAR_PX = 4
+
+
+def opened_on(tf_s: int, width: float) -> int:
+    """HOW MANY CANDLES A PAGE'S CHART `width` PX WIDE OPENS ON, ITS UNIT `tf_s` (the page's own rule, `oiDrawChart`)."""
+    return max(FRAMES.get(tf_s, FRAMED), int(width // BAR_PX))
 #: THE LIVE PRICE LINE, ITS OWN COLOUR (Vincent, 2026-10-15: « indistinguable du stop »): the library colours it as
 #: the last candle — red as the stop, green as the Target —; the page's text white instead, long dashes (the plan's
 #: lines are dashed, the key levels dotted).
@@ -606,12 +614,16 @@ function oiDrawChart(el, p, o) {
   var n = p.bars.length;
   if (p.frame) { c.timeScale().setVisibleLogicalRange(p.frame); return c; }
   //: THE CARD'S PICTURE FRAMES ITS OWN COUNT (Vincent, 2026-10-16: `card_payload`'s `shown`)
-  var shown = p.shown || (small ? 30 : web ? (%(frames)s[tfs] || %(framed)d) : %(framed)d);
+  //: A PAGE'S CHART OPENS ON ONE CANDLE EVERY %(bar_px)d PX OF ITS WIDTH, NEVER FEWER THAN ITS UNIT'S WINDOW (Vincent,
+  //: 2026-11-29: « le chart ne montre pas assez d'historique par défaut ») — a desktop's wider chart more history, a
+  //: phone's its unit's window as before
+  var shown = p.shown || (small ? 30 : web ? Math.max(%(frames)s[tfs] || %(framed)d,
+                                                      Math.floor((el.clientWidth || 0) / %(bar_px)d)) : %(framed)d);
   //: NEVER BEFORE THE FIRST CANDLE (2026-10-06: BTC drawn squeezed to the right)
   c.timeScale().setVisibleLogicalRange({from: Math.max(0, n - shown), to: n + (small ? 4 : 10)});
   return c;
 }
-""".replace("%(framed)d", str(FRAMED)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()})) \
+""".replace("%(framed)d", str(FRAMED)).replace("%(bar_px)d", str(BAR_PX)).replace("%(frames)s", json.dumps({str(k): v for k, v in FRAMES.items()})) \
     .replace("%(price_line_colour)s", PRICE_LINE_COLOUR).replace("%(price_line_style)d", str(PRICE_LINE_STYLE))
 #: THE BLOCKS' SURFACE, the web chart's background (`market.CSS` `.chartcard`)
 SURFACE = "#111113"
@@ -892,8 +904,9 @@ function oiReplan(plan) {
 window.oiReplan = oiReplan;
 //: ALL THE HISTORY HYPERLIQUID SERVES (Vincent, 2026-11-25: « le chart doit afficher un max d'historique possible »): the
 //: 5 000 most recent candles of a unit — asked for more, it answers those (probed on the public info, 2026-11-25); a
-//: negative start is refused (422), so a week's read starts at 0. A UNIT READ AHEAD, 160 candles, as before
-var OI_CANDLES_ALL = 5000, OI_CANDLES_AHEAD = 160;
+//: negative start is refused (422), so a week's read starts at 0. A UNIT READ AHEAD, 400 CANDLES (2026-11-29: 160 drew
+//: a unit chosen on fewer than its opening frame, `BAR_PX`, on a desktop — 26 of the minute's weight, not 22)
+var OI_CANDLES_ALL = 5000, OI_CANDLES_AHEAD = 400;
 function oiCandleStart(end, sec, n) { return Math.max(0, end - sec * 1000 * n); }
 //: THE BROWSER'S MINUTE (Hyperliquid: 1 200 per minute per address; `candleSnapshot` weighs 20 plus 1 per 60 candles —
 //: 103 for 5 000, 22 for 161): the chart counts what its reads weighed over the last minute, shared by this browser's
