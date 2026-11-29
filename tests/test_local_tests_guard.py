@@ -57,3 +57,20 @@ def test_the_project_runs_it_before_every_bash_command():
     settings = json.loads((Path(__file__).resolve().parents[1] / ".claude" / "settings.json").read_text())
     bash = [h for e in settings["hooks"]["PreToolUse"] if e.get("matcher") == "Bash" for h in e["hooks"]]
     assert any("scripts/local_tests_guard.py\" hook" in h["command"] for h in bash)
+
+
+@pytest.mark.parametrize("command", [
+    "PYTHONPATH=src:. nice -n 19 python -m pytest tests/test_a.py -q | tail -20",
+    "python3 scripts/local_tests.py 2>&1 | tail -5",
+    "cd x && python -m pytest tests/test_a.py -q 2>&1 | head -40"])
+def test_a_test_run_cut_by_tail_or_head_is_refused(command):
+    """Cause: 2026-11-29, a run piped to `tail` kept 2 of 55 failures' names, the rest found by a CI round. The output
+    goes to a file, its failures read there (Vincent: « Il faut juste suivre les process »)."""
+    assert "file" in (G.refused(command) or "")
+
+
+@pytest.mark.parametrize("command", [
+    "python -m pytest tests/test_a.py -q > /tmp/log 2>&1; grep -E 'passed|failed' /tmp/log | tail -5",
+    "gh pr checks 1568 | head -5", "git log --oneline | head"])
+def test_a_test_run_to_a_file_and_other_pipes_go(command):
+    assert G.refused(command) is None
