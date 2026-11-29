@@ -88,7 +88,7 @@ def _may(p: dict) -> dict:
     position's."""
     may = p.get("may") or {}
     return {"move_stop": bool(may.get("move_stop")), "reduce": may.get("reduce", True) is not False,
-            "set_target": may.get("set_target", True) is not False}
+            "set_target": may.get("set_target", True) is not False, "managed": may.get("managed", True) is not False}
 
 
 def _price_button(gesture: str, word: str, x) -> str:
@@ -146,9 +146,12 @@ def _live(p: dict, net: str) -> str:
 
 
 def _asset(p: dict) -> str:
+    """ITS NAME (its page's link), ITS SIDE, ITS LEVERAGE — AND « NOT MANAGED » when no trade of it is recorded here
+    (Portfolio's label, Vincent 2026-11-10: « quitte à mettre un petit label »; parity of Portfolio's rows)."""
     lev = f'<em>{ui.h(p["lev"])}×</em>' if p.get("lev") else ""
+    nm = "" if _may(p)["managed"] else '<span class="pill tag opill nm">Not managed</span>'
     return (f'<a class="pnm" href="{ui.h(ui.asset_href(p["coin"]))}">{ui.logo(p["coin"])}'
-            f'<b>{ui.name(p["coin"])}</b></a>{_side(p)}{lev}')
+            f'<b>{ui.name(p["coin"])}</b></a>{_side(p)}{nm}{lev}')
 
 
 #: THE TAB'S COLUMNS (the inventory of framing 74, §4.6: the Position tab's, for every position of the account), then

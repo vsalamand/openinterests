@@ -37,11 +37,11 @@ def test_the_relay_s_own_rules_say_what_a_line_offers():
     its limit's rest is on the book (by the cloid its entry recorded); « Set Target » any position's but while it fills
     (its Target attached to the limit)."""
     yes, filling = {"reduce": True, "set_target": True}, {"reduce": False, "set_target": False}
-    assert RL.line_gestures(None, []) == dict(yes, move_stop=False)                               # opened elsewhere
-    assert RL.line_gestures({"stop": "10", "risk": "0.6"}, []) == dict(yes, move_stop=True)
+    assert RL.line_gestures(None, []) == dict(yes, move_stop=False, managed=False)                # opened elsewhere
+    assert RL.line_gestures({"stop": "10", "risk": "0.6"}, []) == dict(yes, move_stop=True, managed=True)
     rec = {"stop": "10", "risk": "0.3", "gtc": True, "cloids": {"entry": "0xe"}}
-    assert RL.line_gestures(rec, [{"cloid": "0xe"}]) == dict(filling, move_stop=False)            # still filling
-    assert RL.line_gestures(rec, [{"cloid": "0xother"}]) == dict(yes, move_stop=True)             # its rest gone
+    assert RL.line_gestures(rec, [{"cloid": "0xe"}]) == dict(filling, move_stop=False, managed=True)  # still filling
+    assert RL.line_gestures(rec, [{"cloid": "0xother"}]) == dict(yes, move_stop=True, managed=True)   # its rest gone
 
 
 def test_each_line_offers_today_s_gestures_where_they_are_permitted_in_the_tab_and_in_the_list():

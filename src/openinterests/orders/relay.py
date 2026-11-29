@@ -502,7 +502,7 @@ def held_positions(states: dict, book: list) -> list:
     return out
 
 
-def line_gestures(rec: "dict | None", book: list) -> dict:
+def line_gestures(rec: "dict | None", book: list, coin: "str | None" = None) -> dict:
     """WHAT A POSITION'S LINE MAY OFFER (framing 74, lot 3: « un bouton visible correspond à un geste encore possible »),
     BY THE RELAY'S OWN RULES (`Trading._manage`), never another: « Move stop » only on a trade whose risk is recorded
     here — its record's risk, or its stop (`rec`, `state.opened`); a position opened elsewhere has none, R7 §1.2 grants
@@ -513,9 +513,12 @@ def line_gestures(rec: "dict | None", book: list) -> dict:
     rec = rec or {}
     filling = bool(rec.get("gtc") and (rec.get("cloids") or {}).get("entry") in {o.get("cloid") for o in book})
     #: « SET TARGET » (framing 74, §4.3; R7 §1.2: any position may be protected) not while its limit fills — its Target
-    #: attached to the limit (`_set_target`)
+    #: attached to the limit — NOR OVER ANY TAKE-PROFIT RESTING ON ITS MARKET, active or not, the relay's own predicate
+    #: (`_set_target`: « A Target is resting »; adversarial review of Set Target, finding 3). NOT MANAGED: no trade of it
+    #: recorded here (Portfolio's label, Vincent 2026-11-10)
+    tp = coin is not None and any(o.get("coin") == coin and _tp(o) for o in book)
     return {"move_stop": bool(rec.get("risk") or rec.get("stop")) and not filling, "reduce": not filling,
-            "set_target": not filling}
+            "set_target": not filling and not tp, "managed": bool(rec)}
 
 
 #: WHAT CLASSIFIES A PROTECTION (`protections.is_stop`, `state`): booleans as Hyperliquid states them, never a truthy
@@ -1632,7 +1635,7 @@ class Trading:
         own = set(DEXES) | set(mine.dexes())
         #: EACH LINE'S GESTURES AS THE RELAY WOULD TAKE THEM (framing 74, lot 3, `line_gestures`): the account's own
         #: records, nothing read for them
-        held = [dict(p, may=line_gestures(mine.opened(p["coin"]), book)) for p in held_positions(states, book)]
+        held = [dict(p, may=line_gestures(mine.opened(p["coin"]), book, p["coin"])) for p in held_positions(states, book)]
         return account_bar.payload(account_bar.figures(
             held, {d: st for d, st in states.items() if d in own}, mode, spot,
             net="test" if self.net == "testnet" else "main"))
@@ -2177,7 +2180,7 @@ class Trading:
             #: still open): it takes the recovery over below
             pass
         elif seq["coin"] != coin or (gesture != "close" and seq.get("gid") != gid and (
-                seq["kind"] in ("modify", "reduce") or seq.get("then") or seq.get("replaces")
+                seq["kind"] in ("modify", "reduce", "target") or seq.get("then") or seq.get("replaces")
                 or seq["kind"] != KINDS.get(gesture, gesture))):
             #: ANOTHER GESTURE UNDER WAY: its own press only continues it — a change or a reduce, by its own id only (lot
             #: L4; Codex adversarial review of 6e8b1a89: a second tab's Reduce never takes the first one's part) —
@@ -2221,7 +2224,9 @@ class Trading:
         """`(the answer, the facts read or None)`: A STEP SENT DECIDED ON WHAT HYPERLIQUID HOLDS NOW — past its expiry, or
         once nothing of it can land any more (its order landed, `_landed_since`; its nonce spent by our noop, `_settle`):
         no late arrival can change it."""
-        if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] not in ("stop", "entry"):
+        #: « SET TARGET » AS « SET STOP » (adversarial review of Set Target, finding 2): its signature perhaps posted by
+        #: the page — what Hyperliquid holds decides
+        if seq.get("why") in S.CONFIRM_AGAIN and seq["kind"] not in ("stop", "target", "entry"):
             #: REFUSED AT ITS RELAY ON WHAT THE PRESS CONFIRMED (`_confirmed`): never sent by us — the gesture ends,
             #: said; never sent again on what is held now (O2). AN ENTRY'S NEVER (Codex adversarial review of 3e294f1f:
             #: its stop changed between its fetch and its relay — ended there, its protections left resting): its undo

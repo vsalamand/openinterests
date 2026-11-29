@@ -587,3 +587,50 @@ def test_the_tab_s_line_at_1280_is_the_mockup_s_one_row_nothing_over_anything_no
       const r = document.createRange(); r.selectNodeContents(t); return r.getClientRects().length <= 1; })""")
     assert p.evaluate("(() => { const a = document.querySelector('.apos'); return a.scrollWidth <= a.clientWidth; })()"), \
         p.evaluate("(() => { const a = document.querySelector('.apos'); return [a.scrollWidth, a.clientWidth]; })()")
+
+
+def _portfolio_swapped(p, stack):
+    """Portfolio served again different (its minute's `again()`: the page swapped in place when its HTML changed)."""
+    def changed(route):
+        r = route.fetch()
+        route.fulfill(response=r, body=r.text().replace('<div class="posh"><b>Positions</b>',
+                                                       '<div class="posh"><b>Positions</b><i hidden data-swapped></i>'))
+    p.route("**/portfolio/", changed)
+
+
+def test_portfolio_s_minute_swap_keeps_the_account_s_lines_and_never_runs_under_an_open_window(stack, browser):
+    """The UI review of the parts, finding 1: Portfolio's own minute (`again()`) swaps its served list back in — the
+    account's lines and their gestures drawn again at once over it; and never while a line's window is open (its line
+    would leave under it)."""
+    p = _held(stack, browser)
+    p.clock.install()
+    _line_of(p, stack, "portfolio-tab")
+    _portfolio_swapped(p, stack)
+    p.clock.fast_forward("01:05")
+    p.wait_for_selector(".posh [data-swapped]", state="attached", timeout=15000)
+    p.wait_for_selector(PF + ' [data-lg="close"]', timeout=5000)
+    assert p.evaluate("document.querySelector('.posx>[data-ptab=\"pos\"]').classList.contains('oipf')")
+    #: A LINE'S WINDOW OPEN: no swap under it
+    p.evaluate("document.querySelector('.posh [data-swapped]').remove()")
+    p.click(f'{PF} [data-lg="move_target"]')
+    p.wait_for_selector(".pm .pin")
+    p.clock.fast_forward("01:05")
+    p.wait_for_timeout(1500)
+    assert p.query_selector(".posh [data-swapped]") is None and p.query_selector(".pm .pin") and p.query_selector(PF)
+
+
+def test_on_a_phone_portfolio_says_no_position_once_its_last_line_is_closed(stack, browser):
+    """The UI review of the parts, finding 3: at 400 px Portfolio's « No position » is its own (a desktop's hidden):
+    the last line closed from Portfolio, the section says it, never blank; the count follows, and is Portfolio's own
+    again when the account no longer trades here (finding 4)."""
+    p = _held(stack, browser, width=400)
+    line = _line_of(p, stack, "portfolio-tab")
+    _press(p, line, "close")
+    _toast(p, "Closed")
+    p.wait_for_selector(line, state="detached", timeout=20000)
+    assert p.evaluate("""(() => [...document.querySelectorAll('.posx .empty')].some(e => e.offsetParent !== null
+      && e.textContent === 'No position'))()""")
+    served = p.evaluate("(() => { const p = document.querySelector('.posx>[data-ptab=\"pos\"]'); return p.oiSrvN; })()")
+    p.evaluate("window.oiAccountDraw(null)")
+    assert p.evaluate("(() => { const e = document.querySelector('.posx .otabs [data-t=\"pos\"] em');"
+                      " return e ? e.textContent : null; })()") == served

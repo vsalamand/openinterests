@@ -209,3 +209,62 @@ def test_a_mid_unread_is_never_a_side_checked_nothing_prepared():
     with pytest.raises(OSError):
         RL.Trading._set_target(f, None, "AVAX", "12", 1)
     assert RL.Trading._set_target(dict(f, mark=D("10.5")), None, "AVAX", "12", 1)[1] == ""
+
+
+# -- the adversarial review of « Set Target » (head 18b8925f), each finding a test ------------------------------------
+
+def test_a_second_press_of_set_target_at_another_price_never_continues_the_first(s):  # noqa: F811
+    """Finding 1: tab A's Set Target 12 under way, a second press (another tab, a reload: another press id) at 13 —
+    refused « One order at a time », never told « Target set » for the first press's 12."""
+    from tests.test_orders_manage import held, resting
+    from tests.test_orders_relay import call
+    held(s)
+    s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v.get("tpsl") != "tp"}
+    first = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "target", "gid": "a" * 32, "price": "12"})
+    assert first[0] == 200 and first[1].get("id")
+    second = call(s, RL.PREPARE_PATH, {"coin": "AVAX", "gesture": "target", "gid": "b" * 32, "price": "13"})
+    assert second[:2] == (409, {"say": RL.ONE_AT_A_TIME})
+    assert resting(s, "tp") == []
+
+
+def test_a_set_target_refused_at_its_relay_but_posted_by_the_page_leaves_no_target_on_a_flat_account(s):  # noqa: F811
+    """Finding 2 (as Set stop's, Codex adversarial review of 08039892): fetched by its signer, the position closed
+    elsewhere before its relay — refused there —, its signature posted by the page itself: its end decided on what
+    Hyperliquid holds, the Target it placed on a flat account removed."""
+    from tests.test_orders_manage import held, resting
+    from tests.test_orders_relay import call, fetch, sign, unsettled
+    held(s)
+    s.hl_.resting = {k: v for k, v in s.hl_.resting.items() if v.get("tpsl") != "tp"}
+    body = {"coin": "AVAX", "gesture": "target", "gid": "f" * 32, "price": "13"}
+    x = call(s, RL.PREPARE_PATH, body)[1]
+    status, got, _h = fetch(s, x["id"])
+    assert status == 200
+    s.hl_.position = D("0")                                 # closed elsewhere
+    assert unsettled(call(s, RL.RELAY_PATH, {"id": x["id"], "signature": sign(s, x["id"])})[1])
+    s.hl_.exchange({"action": got["action"], "nonce": got["nonce"], "signature": sign(s, x["id"]),
+                    "vaultAddress": None, "expiresAfter": got["expiresAfter"]})
+    assert resting(s, "tp")                                 # placed by the page, beside the relay
+    s.clock_.t += 27
+    end = play(s, "target", price="13", gid="f" * 32)
+    assert end[1]["say"] == SQ.POSITION_CHANGED, end
+    assert resting(s, "tp") == []
+
+
+def test_a_line_never_offers_set_target_over_a_take_profit_the_relay_finds(s):  # noqa: F811
+    """Finding 3: a take-profit resting that the line does not show as its Target (attached to a limit, or not active)
+    — the relay refuses « A Target is resting »: the line offers no « Set Target » either (`line_gestures`, the same
+    predicate as the relay's `listed`)."""
+    tp = {"coin": "AVAX", "isTrigger": True, "reduceOnly": True, "orderType": "Take Profit Limit", "triggerPx": "12"}
+    assert RL.line_gestures(None, [tp], coin="AVAX")["set_target"] is False
+    assert RL.line_gestures(None, [dict(tp, coin="BTC")], coin="AVAX")["set_target"] is True
+    assert RL.line_gestures(None, [], coin="AVAX")["set_target"] is True
+
+
+def test_a_position_opened_elsewhere_says_not_managed_on_its_line_as_portfolio_did():
+    """The UI review of the parts, finding 2 (parity, Vincent 2026-11-10: « quitte à mettre un petit label »): a position
+    no trade of which is recorded here says « Not managed » on its line — Portfolio's rows said it."""
+    fig = _fig(STATES, BOOK)
+    for p in fig["positions"]:
+        p["may"] = {"move_stop": p["coin"] == "ETH", "reduce": True, "set_target": True, "managed": p["coin"] == "ETH"}
+    for html in (account_bar.tab(fig), account_bar.listing(fig)):
+        assert "Not managed" not in _line(html, "ETH") and "Not managed" in _line(html, "SOL")

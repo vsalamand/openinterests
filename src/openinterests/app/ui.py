@@ -651,6 +651,9 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 .apos .aph .th{white-space:nowrap}
 .apos .apr .an{flex-wrap:nowrap}.apos .apr .an em,.apos .apr .lgi{display:none}
 .apos .apr .setstp{padding:0 8px}.apos .apr .lgb{padding:0 8px}.apos .apr .lgv{padding:0 7px}.apos .apr .lga{gap:5px}
+.bpanel .apos .apr .an .nm{display:none}
+/* PORTFOLIO'S, WIDER: its leverage and « Not managed » said, as its rows said them */
+.posx .apos .apr .an em{display:inline}
 .apos .aph,.apos .apr{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center}
 .apos .aph{padding:6px 0;color:var(--oi-sub);font-size:var(--oi-fs-sm);border-bottom:1px solid var(--oi-line)}
 .apos .apr{padding:6px 0;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-sm);color:var(--oi-text)}
@@ -1037,7 +1040,10 @@ function steps(){var c=document.querySelector(".prisk"),ds=[].slice.call(documen
 steps();
 //: A MENU OPEN HOLDS IT TOO (Vincent's test, 2026-11-03: a column being made, lost to the minute's reload): Markets'
 //: menus and sheets (`.cpop`), whatever page holds them
-function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal"))return setTimeout(again,60000);
+//: NOR A LINE'S PRICE WINDOW OR REVIEW, NOR A GESTURE UNDER WAY (the review of framing 74's parts: Portfolio's lines
+//: swapped from under an open window, its Confirm then on a line no longer drawn)
+function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal,.em.pm,.wz")
+    ||document.documentElement.hasAttribute("data-oi-gesture"))return setTimeout(again,60000);
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
     if(!nw||!pg||nw.innerHTML===served)return;
@@ -1050,7 +1056,7 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.k
       if(rh&&mh)mh.outerHTML=rh.outerHTML;try{window.oiColumns.refresh(JSON.parse(od.textContent));}catch(e){}
       ["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});tick();return;}
     if(nw.innerHTML.indexOf("<script")>=0){location.reload();return;}
-    served=nw.innerHTML;pg.innerHTML=served;steps();tabs();
+    served=nw.innerHTML;pg.innerHTML=served;steps();tabs();if(window.oiPfDraw)window.oiPfDraw();
     ["main","test"].forEach(function(k){if(last[k]){upd(k,last[k]);held(k,last[k]);}});tick();fund();
   }).catch(function(){}).then(function(){setTimeout(again,60000);});}
 //: AN ASSET'S PAGE NEVER RELOADS EITHER (independent review of 1616b18b): it reads its own view in place each minute
@@ -1183,17 +1189,23 @@ window.oiOwnRead=function(url,init){var path=url.split("?")[0],got=[],n=0,fresh=
 //: offered, takes its window or its review with it; NONE DRAWN WHILE A GESTURE RUNS (`oiAccountFreeze`): the line
 //: pressed keeps its wait
 var LIST_MS=window.oiListEvery||15000,HT=document.documentElement,
-  SURF='.cpop[data-of="oipos"],.bpanel[data-panel="Positions"],.posx>[data-ptab="pos"].oiacc';
+  SURF='.cpop[data-of="oipos"],.bpanel[data-panel="Positions"],.posx>[data-ptab="pos"].oipf',LASTA;
 //: PORTFOLIO'S POSITIONS, THE SAME LINE WITH ITS GESTURES (framing 74, §4.3, « Où cette ligne apparaît »: « Portfolio ·
 //: une liste qui renvoie à la page de l'asset → la même ligne, avec ses gestes »): for an account trading here, its tab
 //: is the account's lines as read (`a.tab`, the asset's Positions tab's) — its count with them; an account not trading
 //: here, Portfolio's own list as served
-function pfTab(a){var pp=document.querySelector('.posx>[data-ptab="pos"]');if(!pp)return;
-  if(pp.oiSrv===undefined)pp.oiSrv=pp.innerHTML;
-  if(a===null){pp.innerHTML=pp.oiSrv;pp.classList.remove("oiacc");return;}
-  pp.innerHTML=a.tab||'<div class="empty dt">No position</div>';pp.classList.add("oiacc");
-  var b=document.querySelector('.posx .otabs [data-t="pos"]');if(b){var c=b.querySelector("em");
-    if(a.n){if(!c){c=document.createElement("em");b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}}
+//: (the review of these parts: its own « No position » a phone's too, Portfolio's outer one hidden meanwhile; its count
+//: Portfolio's own again when the account no longer trades here; drawn again over each of Portfolio's minute's swaps,
+//: `oiPfDraw`)
+function pfTab(a){var pp=document.querySelector('.posx>[data-ptab="pos"]');if(!pp)return;LASTA=a;
+  var b=document.querySelector('.posx .otabs [data-t="pos"]'),c=b&&b.querySelector("em"),out=document.querySelector(".posx>.empty");
+  if(pp.oiSrv===undefined){pp.oiSrv=pp.innerHTML;pp.oiSrvN=c?c.textContent:null;}
+  if(a===null){pp.innerHTML=pp.oiSrv;pp.classList.remove("oipf");if(out)out.hidden=false;
+    if(b){if(pp.oiSrvN===null){if(c)c.remove();}else{if(!c){c=document.createElement("em");b.appendChild(c);}c.textContent=pp.oiSrvN;}}
+    return;}
+  pp.innerHTML=a.tab||'<div class="empty">No position</div>';pp.classList.add("oipf");if(out)out.hidden=true;
+  if(b){if(a.n){if(!c){c=document.createElement("em");b.appendChild(c);}c.textContent=a.n;}else if(c)c.remove();}}
+window.oiPfDraw=function(){if(LASTA!==undefined)pfTab(LASTA);if(UNREAD)grey(true);};
 function grey(on){[].forEach.call(document.querySelectorAll(SURF),function(e){e.classList.toggle("oi-view",on);
   if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});}
 //: A LINE'S GESTURE STILL OFFERED: its market's line drawn, readable, its button there and not greyed
