@@ -1929,11 +1929,13 @@ function szGate(i){if(!G)return;var dirty=!szSame(i);
 //: A REDRAW NEVER TAKES A SIZE BEING TYPED NOR ITS UNIT (independent review of lot 4, finding 2: a view or a change's
 //: answer in flight replaced the field under the fingers, its unit back to the coin): kept across `swap`
 var SZU="coin";
+//: A FIELD FOCUSED, NOTHING TYPED IN IT, TAKES THE SIZE THE SERVER NOW QUOTES, its focus kept (second review of the
+//: integration of lots 3 and 4: a view drawn under a focused field put the former size back, « Place order » greyed)
 function szKeep(){var i=document.getElementById("oiszi");if(!i)return null;
-  return {f:document.activeElement===i,v:i.value,s:i.selectionStart};}
+  return {f:document.activeElement===i,v:i.value,s:i.selectionStart,c:szSame(i)};}
 function szBack(k){var i=document.getElementById("oiszi");if(!i)return;
   if(SZU==="usd"){var b=P.querySelector('.szu2[data-u="usd"]');if(b)szUnit(b);}
-  if(k&&k.f){i.value=k.v;i.focus();try{i.setSelectionRange(k.s,k.s);}catch(x){}szShow(i);}}
+  if(k&&k.f){if(!k.c)i.value=k.v;i.focus();var s=Math.min(k.s,i.value.length);try{i.setSelectionRange(s,s);}catch(x){}szShow(i);}}
 //: TO THE CENT AS THE QUOTE SAYS ITS RISK (`Decimal.quantize`, half to even): never a cent apart from the ticket's line
 function usd(r){var n=r[0],k=r[1];if(k>2){var d=p10(k-2),q=n/d,m=n%d;if(m*BigInt(2)>d||(m*BigInt(2)===d&&q%BigInt(2)===BigInt(1)))q+=BigInt(1);n=q;}
   else n=n*p10(2-k);var t=ds(n,0);while(t.length<3)t="0"+t;

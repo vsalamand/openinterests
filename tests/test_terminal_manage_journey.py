@@ -337,30 +337,28 @@ def test_the_list_drawn_again_while_its_window_is_open_the_list_s_button_carries
 
 # -- the integration with lot 4 (the ticket's size typed in place, the Target optional): its reviews' findings ----------
 
-def test_a_line_s_press_while_the_ticket_saves_a_change_opens_its_sheet_never_swallowed(stack, browser):
-    """Correctness review of the integration, finding 1: a ticket's change in flight marks the block busy (`hold(true)`:
-    lot 4's size typed, saved when its field is left — by the very press on a line). The line's Close and Move Target
-    open all the same: opening a review or a window sends nothing. Their Confirm still waits for the ticket (`busy()`):
-    nothing sent while it is busy. (The double trades AVAX alone: BTC's ticket has no size field, its busy mark is set
-    as `hold` sets it.)"""
+def test_a_line_s_press_while_the_ticket_saves_a_change_opens_its_sheet_and_its_confirm_waits_for_it(stack, browser):
+    """Correctness review of the integration, finding 1, and its second pass: a ticket's change in flight marks the block
+    busy (`hold(true)`: lot 4's size typed, saved when its field is left — by the very press on a line). The line's Move
+    Target and Close open all the same: opening sends nothing. Close confirmed meanwhile waits for the ticket — the page
+    marked (one gesture at a time), nothing sent —, then goes once it is answered: « Closed », never dropped in silence.
+    (The double trades AVAX alone: BTC's ticket has no size field, its busy mark is set as `hold` sets it.)"""
     p = _held(stack, browser)
     line = _surface(p, stack, "other")
     busy = "document.querySelector('#oiprep').setAttribute('aria-busy', 'true')"
-    for gesture, opened in (("close", '.wz[data-line="AVAX"] .cl'), ("move_target", '.pm[data-line="AVAX"] .pin')):
-        p.evaluate(busy)
-        p.click(f'{line} [data-lg="{gesture}"]')
-        p.wait_for_selector(opened, timeout=1000)
-        if gesture == "close":
-            p.click(".wz .cl")
-        else:
-            p.fill(".pm .pin", "13")
-            p.click(".pm .pmt .pgo")
-        p.wait_for_timeout(500)
-        assert not p.evaluate("document.documentElement.hasAttribute('data-oi-gesture')"), gesture
-        p.keyboard.press("Escape")
-        p.evaluate("document.querySelectorAll('.wz,.pm').forEach(x => x.remove())")
-        p.evaluate("document.querySelector('#oiprep').removeAttribute('aria-busy')")
-    assert stack.hl.sent == []
+    p.evaluate(busy)
+    p.click(f'{line} [data-lg="move_target"]')
+    p.wait_for_selector('.pm[data-line="AVAX"] .pin', timeout=1000)
+    p.keyboard.press("Escape")
+    p.wait_for_selector(".pm", state="detached", timeout=3000)
+    p.click(f'{line} [data-lg="close"]')
+    p.click('.wz[data-line="AVAX"] .cl', timeout=1000)
+    p.wait_for_timeout(600)
+    assert p.evaluate("document.documentElement.getAttribute('data-oi-gesture')") == "AVAX"
+    assert stack.hl.sent == [] and stack.hl.position != 0
+    p.evaluate("document.querySelector('#oiprep').removeAttribute('aria-busy')")
+    _toast(p, "Closed")
+    assert stack.hl.position == 0
 
 
 def test_on_a_phone_a_window_from_the_shown_asset_s_line_never_moves_the_line(stack, browser):
@@ -447,3 +445,25 @@ def test_a_position_without_a_target_its_line_says_a_dash_and_its_stop_s_window_
         p.keyboard.press("Escape")
         p.wait_for_selector(".pm", state="detached")
     assert stack.hl.sent == []
+
+
+def test_a_size_field_focused_nothing_typed_takes_the_size_the_server_now_quotes(stack, browser):
+    """Second pass of the integration's reviews: the cursor in the size field of a ticket sized by the Profile, nothing
+    typed, the price moved — the view drawn under it gives the field the size now quoted, its focus kept, « Place
+    order » pressable; never the former size put back with the button greyed."""
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    was = p.get_attribute("#oiszi", "data-v0")
+    p.focus("#oiszi")
+    #: THE QUOTE'S SIZE MOVED (the price moved; the double's price is fixed): its field drawn with another size
+
+    def moved(route):
+        r = route.fetch()
+        route.fulfill(response=r, body=r.text().replace(f'=\\"{was}\\"', '=\\"1.5\\"'))
+    p.route("**/api/asset/view*", moved)
+    p.evaluate("window.oiViewRead()")
+    p.wait_for_function(f"(() => {{ const i = document.querySelector('#oiszi'); return i && i.dataset.v0 !== {json.dumps(was)}; }})()",
+                        timeout=30000)
+    p.wait_for_timeout(300)
+    assert p.evaluate("(() => { const i = document.querySelector('#oiszi'); return [i.value === i.dataset.v0,"
+                      " document.activeElement === i, !document.querySelector('#oiprep .go').disabled]; })()") == [True, True, True]

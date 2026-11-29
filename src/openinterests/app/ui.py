@@ -1527,7 +1527,16 @@ function lineSheet(title,L,lg){var W=document.createElement("div");W.className="
   W.querySelector(".scrim").onclick=W.querySelector(".x").onclick=shut;W.addEventListener("click",function(e){e.stopPropagation();});
   return {c:W.querySelector(".wzc"),f:W.querySelector(".wzf"),shut:shut};}
 function lineGo(b,L,lg,gesture,price,extra){var coin=L.dataset.coin,list=b.oiList;
-  if(busy())return;run(lineShown(b,coin,lg,list),gesture,price,extra,true,coin);}
+  if(HT.hasAttribute("data-oi-gesture"))return;
+  if(!busy())return run(lineShown(b,coin,lg,list),gesture,price,extra,true,coin);
+  //: A TICKET'S CHANGE IN FLIGHT (the block `aria-busy`, no gesture): THE CONFIRM WAITS FOR IT, NEVER DROPPED IN SILENCE
+  //: (second review of the integration of lots 3 and 4: Close's review shut, nothing sent, nothing said) — the page
+  //: marked meanwhile, one gesture at a time still; still busy after 15 s, « Not done »
+  var g=lineShown(b,coin,lg,list),t0=Date.now();HT.setAttribute("data-oi-gesture",coin);g.classList.add("oiwait");
+  (function wait(){var P=document.getElementById("oiprep");
+    if(P&&P.getAttribute("aria-busy")==="true"&&Date.now()-t0<15000)return setTimeout(wait,100);
+    HT.removeAttribute("data-oi-gesture");var h=lineShown(b,coin,lg,list);g.classList.remove("oiwait");h.classList.remove("oiwait");
+    if(busy())return say("Not done");run(h,gesture,price,extra,true,coin);})();}
 //: « CLOSE »: ITS REVIEW (the block's rows, `data-review`; never `data-close`, which closes a sheet), then Confirm
 function lineClose(b,L){var rows=[];try{rows=JSON.parse(L.dataset.review||"[]");}catch(x){}
   var S=lineSheet("Close position",L,"close");rows.forEach(function(r){S.c.appendChild(lineRow(r[0],r[1],r[2]));});
