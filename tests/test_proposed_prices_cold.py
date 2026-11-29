@@ -67,7 +67,10 @@ class Scene:
 
     def sleep(self, dt: float) -> None:
         """A WAIT, AS TIME PASSES FOR EVERY THREAD AT ONCE: until `dt` after what this thread last read — two reads
-        waiting together wait the longer of their waits, never their sum."""
+        waiting together wait the longer of their waits, never their sum. A MOMENT OF REAL TIME FIRST: a request just
+        answered notes its instant (`_page`) before the scene moves on — without it, a thread switch between its answer
+        and that note dated the answer after another's wait (fresh-context review of 651807ec)."""
+        _time.sleep(0.05)
         with self.lock:
             target = getattr(self.read, "at", self.now[0]) + dt
             if self.now[0] < target:
@@ -104,33 +107,44 @@ def bars(interval, start, end):
              "v": "1", "n": 1, "s": "AVAX", "i": interval} for t in range(first, end - step + 1, step)]
 
 
-def _page(s, run, bodies):
-    """THE PAGE, AS IT ASKS (`asset_page`'s `assisted`): its requests sent together; each one deferred asked again
-    after the wait it was told. The instant each was answered with its options."""
-    answered, pending = {}, list(range(len(bodies)))
-    while pending and s.now[0] < T0 + 70 + 240:
-        got = {}
+def _page(s, run, bodies, ahead=None):
+    """THE PAGE, AS IT ASKS (`price_window`'s `assisted`): its requests sent together; EACH ONE DEFERRED ASKED AGAIN BY
+    ITSELF, after the wait it was told counted from its own answer (`setTimeout`, 1 to 60 s) — never after the others'
+    answers. The instant each was answered with its options. `ahead`: that request reaches the server first, the others
+    a moment later in real time, at the same instant of the scene — the order a scheduler sometimes gives (full proof
+    46290725961: a request asked again only once the five others were answered, 31.5 s instead of 23.25)."""
+    answered, failed = {}, []
 
-        def ask(i):
-            got[i] = run(dict(bodies[i]))
-        threads = [threading.Thread(target=ask, args=(i,)) for i in pending]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join(60)
-        for i in list(pending):
-            if "wait" not in got[i]:
-                assert {"entry", "stop", "target"} <= set(got[i]) and not got[i].get("unknown", {}).get("*"), got[i]
-                answered[i] = s.now[0]
-                pending.remove(i)
-        if pending:
-            s.run_pass(min(got[i]["wait"] for i in pending))
-    return answered, pending
+    def ask(i):
+        try:
+            if ahead is not None and i != ahead:
+                _time.sleep(0.2)
+            while s.now[0] < T0 + 70 + 240:
+                got = run(dict(bodies[i]))
+                at = s.clock()                              # its answer: its wait counts from it
+                if "wait" not in got:
+                    assert {"entry", "stop", "target"} <= set(got) and not got.get("unknown", {}).get("*"), got
+                    answered[i] = at
+                    return
+                s.sleep(min(60, max(1, got["wait"])))
+        except BaseException as exc:                        # noqa: BLE001 — said by the test, never lost in its thread
+            failed.append(exc)
+    threads = [threading.Thread(target=ask, args=(i,)) for i in range(len(bodies))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(120)
+    if failed:
+        raise failed[0]
+    return answered, [i for i in range(len(bodies)) if i not in answered]
 
 
-@pytest.mark.parametrize("net", ("mainnet", "testnet"))
+@pytest.mark.parametrize("net,ahead", (("mainnet", None), ("testnet", None), ("mainnet", 0), ("mainnet", 5),
+                                       ("testnet", 0), ("testnet", 5)),
+                         ids=("mainnet-together", "testnet-together", "mainnet-first-ahead", "mainnet-last-ahead",
+                              "testnet-first-ahead", "testnet-last-ahead"))
 def test_a_cold_opening_under_the_markets_pass_is_answered_after_a_signed_page_s_first_view(tmp_path, monkeypatch,
-                                                                                          net):
+                                                                                          net, ahead):
     """THE INCIDENT: a cold root, the pass at its ceiling, a signed page's first view in the pages' share, the six
     requests of one opening sent together. Each answered with its options within half a minute — the pages' share,
     the background's ceiling, the entries' line never passed, nothing lent past PROPOSED_LEND — and the series read
@@ -141,7 +155,7 @@ def test_a_cold_opening_under_the_markets_pass_is_answered_after_a_signed_page_s
     run = manual_assist.assisted(tmp_path, post=s.post, clock=s.clock,
                                  pacer=cd.pages_pacer(tmp_path, clock=s.clock, sleep=s.sleep))
     opened = s.now[0]
-    answered, pending = _page(s, run, [{"coin": "AVAX", "unit": "1h"}] * 6)
+    answered, pending = _page(s, run, [{"coin": "AVAX", "unit": "1h"}] * 6, ahead=ahead)
     assert not pending, f"never answered: {len(pending)} of 6"
     assert max(answered.values()) - opened <= WITHIN[net], answered
     assert s.sent.count("candleSnapshot") == 3              # each series once, whatever the six requests
