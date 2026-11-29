@@ -104,14 +104,18 @@ def bars(interval, start, end):
              "v": "1", "n": 1, "s": "AVAX", "i": interval} for t in range(first, end - step + 1, step)]
 
 
-def _page(s, run, bodies):
+def _page(s, run, bodies, ahead=None):
     """THE PAGE, AS IT ASKS (`asset_page`'s `assisted`): its requests sent together; each one deferred asked again
-    after the wait it was told. The instant each was answered with its options."""
+    after the wait it was told. The instant each was answered with its options. `ahead`: that request reaches the
+    server first, the others a moment later in real time, at the same instant of the scene — the order the CI's
+    scheduler sometimes gives (full proof 46290725961: 31.5 s instead of 23.25)."""
     answered, pending = {}, list(range(len(bodies)))
     while pending and s.now[0] < T0 + 70 + 240:
         got = {}
 
         def ask(i):
+            if ahead is not None and i != ahead and len(pending) == len(bodies):
+                _time.sleep(0.2)
             got[i] = run(dict(bodies[i]))
         threads = [threading.Thread(target=ask, args=(i,)) for i in pending]
         for t in threads:
@@ -128,9 +132,14 @@ def _page(s, run, bodies):
     return answered, pending
 
 
-@pytest.mark.parametrize("net", ("mainnet", "testnet"))
+@pytest.mark.parametrize("net,ahead", (("mainnet", None), ("testnet", None), ("testnet", 5), pytest.param(
+    "mainnet", 5, marks=pytest.mark.xfail(strict=True, reason="Cause, 2026-11-29 (full proof 46290725961): a request reaching the server alone first owns the "
+    "series' read, is deferred 9 s by the pages' pacer where the others, a moment later, wait and are served; then its "
+    "market, older than MARKET_KEEP_S, is read again and deferred 18 s — answered at 58.5 s on Mainnet instead of 23.25 "
+    "(the CI's 31.5 s: a milder order). To fix in the next lot; until then the 'together' case flakes on CI."))),
+    ids=("mainnet-together", "testnet-together", "testnet-one-ahead", "mainnet-one-ahead"))
 def test_a_cold_opening_under_the_markets_pass_is_answered_after_a_signed_page_s_first_view(tmp_path, monkeypatch,
-                                                                                          net):
+                                                                                          net, ahead):
     """THE INCIDENT: a cold root, the pass at its ceiling, a signed page's first view in the pages' share, the six
     requests of one opening sent together. Each answered with its options within half a minute — the pages' share,
     the background's ceiling, the entries' line never passed, nothing lent past PROPOSED_LEND — and the series read
@@ -141,7 +150,7 @@ def test_a_cold_opening_under_the_markets_pass_is_answered_after_a_signed_page_s
     run = manual_assist.assisted(tmp_path, post=s.post, clock=s.clock,
                                  pacer=cd.pages_pacer(tmp_path, clock=s.clock, sleep=s.sleep))
     opened = s.now[0]
-    answered, pending = _page(s, run, [{"coin": "AVAX", "unit": "1h"}] * 6)
+    answered, pending = _page(s, run, [{"coin": "AVAX", "unit": "1h"}] * 6, ahead=ahead)
     assert not pending, f"never answered: {len(pending)} of 6"
     assert max(answered.values()) - opened <= WITHIN[net], answered
     assert s.sent.count("candleSnapshot") == 3              # each series once, whatever the six requests
