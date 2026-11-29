@@ -51,6 +51,8 @@ PASS = [
     "git status --short",
     "timeout 20 ssh vps-mainnet 'uptime'",
     'git commit -qm "The swap on vps-mainnet reads its proof"',
+    "ssh vps-mainnet 'curl -fsS http://localhost:8787/health'",
+    "ssh vps-mainnet 'date -u +%FT%T; sort -nr /srv/x | uniq -c'",
 ]
 
 #: VINCENT'S GESTURES AND WHAT CANNOT BE READ — each asks; the second pass's counter-examples among them
@@ -110,6 +112,20 @@ ASK = [
     f"ssh vps-mainnet 'cp /tmp/evil /srv/openinterests-mainnet/current/deploy/mainnet-swap.sh'",
     "ssh vps-mainnet 'grep -r OI_ /'",
     "scp -r vps-mainnet:/ /tmp/x",
+    # the security review of 09196448
+    "ssh vps-mainnet 'LD_PRELOAD=/tmp/x.so cat /srv/a'",
+    "ssh vps-mainnet 'env BASH_ENV=/tmp/x cat /srv/a'",
+    "ssh vps-mainnet 'sort --compress-program=sh /srv/a'",
+    "ssh vps-mainnet 'sort -T /srv /srv/a'",
+    "ssh vps-mainnet 'uniq /srv/a /srv/b'",
+    "ssh vps-mainnet 'date -s 2020-01-01'",
+    "ssh vps-mainnet 'hostname evil'",
+    "ssh vps-mainnet 'ss -K dst 1.2.3.4'",
+    "ssh vps-mainnet 'curl -s file:///etc/shadow'",
+    "ssh vps-mainnet 'curl -s -w @/etc/x http://localhost:8080/health'",
+    "ssh vps-mainnet 'cat --x=$(id) /srv/a'",
+    "python3 -c 'import os; os.system(\"vps-mainnet\")'",
+    "git push vps-mainnet main",
 ]
 
 
@@ -145,6 +161,7 @@ def test_a_ratified_merge_asks_once_per_pr_and_head_then_never_on_its_retries(tm
     f'scripts/merge_when_green.sh --ratified "ok" --ratified-head {HEAD}',                # no PR
     'scripts/merge_when_green.sh 1568 --ratified "ok" --ratified-head $(gh pr view 1568 --json headRefOid -q .headRefOid)',
     f'scripts/merge_when_green.sh 1568 --ratified ok --ratified-head {HEAD} && scripts/merge_when_green.sh 1570 --ratified ok --ratified-head {HEAD}',
+    f'bash -c "scripts/merge_when_green.sh 1570 --ratified ok --ratified-head {HEAD}"; scripts/merge_when_green.sh 1568 --ratified ok --ratified-head {HEAD}',
 ])
 def test_an_ambiguous_ratified_merge_always_asks_and_is_never_recorded(call, tmp_path):
     confirmed = tmp_path / "confirmed.json"

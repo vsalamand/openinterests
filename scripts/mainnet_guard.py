@@ -53,13 +53,24 @@ READS = {"cat", "head", "tail", "grep", "egrep", "zgrep", "ls", "stat", "readlin
          "find", "test", "[", "echo", "printf", "date", "uptime", "free", "pgrep", "sort", "uniq", "cut", "tr", "jq",
          "sha256sum", "sha1sum", "md5sum", "cmp", "diff", "file", "basename", "dirname", "hostname", "whoami", "id",
          "curl", "true", "false", "sleep", "cd", "ss", "nproc", "column", "zcat", "tac"}
-CURL_OPTS = {"-s", "-S", "-f", "-sS", "-fsS", "-sf", "-fs", "-L", "-I", "-m", "--max-time", "--silent", "--fail",
-             "--show-error", "-w"}
+CURL_OPTS = {"-s", "-S", "-f", "-sS", "-fsS", "-sf", "-fs", "-I", "-m", "--max-time", "--silent", "--fail",
+             "--show-error"}
+LOCAL_URL = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?(/[\w./-]*)?$")
 SYSTEMCTL_READS = {"status", "is-active", "is-enabled", "is-failed", "list-units", "list-timers", "list-unit-files",
                    "cat", "show"}
 GIT_READS = {"rev-parse", "log", "status", "show", "diff", "describe", "rev-list", "ls-files", "cat-file"}
 WRAPPERS = {"sudo", "nice", "timeout", "nohup", "setsid", "systemd-run", "runuser", "env", "stdbuf", "ionice"}
 INSTALLERS = ("deploy/mainnet-swap.sh", "deploy/mainnet-env.sh")
+#: THE ONLY ASSIGNMENTS A COMMAND ON THE MACHINE MAY CARRY (security review of 09196448: LD_PRELOAD=… runs anything)
+ASSIGNABLE = re.compile(r"^(PYTHONPATH|PYTHONDONTWRITEBYTECODE|OI_NETWORK|LC_ALL|TZ)=[\w./:-]*$")
+#: EACH READ VERB'S OPTIONS WHERE ONE COULD WRITE OR RUN: only these pass
+ARGS_ALLOWED = {
+    "sort": re.compile(r"^-[nrukhVM]+$|^-[kt]$|^--(numeric-sort|reverse|unique|human-numeric-sort)$"),
+    "uniq": re.compile(r"^-[cdui]+$"),
+    "date": re.compile(r"^-u$|^\+"),
+    "hostname": re.compile(r"^$"),
+    "ss": re.compile(r"^-[tulnpa]+$"),
+}
 SSH_ARG_OPTS = set("bcDEeFIiJLlmOoPpQRSWw")
 
 
@@ -186,10 +197,12 @@ def remote(text: str) -> "str | None":
         joined = " ".join(words)
         if GUARDED.search(joined):
             return "Mainnet: /etc holds the GO, the trading switch, keys and secrets — Vincent's"
-        if any(OPAQUE.search(w) for w in words if not w.startswith("-") or "=" in w):
+        if any(OPAQUE.search(w) for w in words):
             return "Mainnet: a glob or a variable names a path the guard cannot read"
         if SECRETISH.search(joined):
             return "Mainnet: an environment or a secret is Vincent's"
+        if any("=" in w and re.match(r"^[A-Za-z_]\w*=", w) and not ASSIGNABLE.match(w) for w in words):
+            return "Mainnet: an assignment beyond PYTHONPATH, OI_NETWORK, LC_ALL, TZ"
         wrapper = os.path.basename(words[0]) in WRAPPERS
         words = _unwrap(words) if wrapper or "=" in words[0] else words
         if not words:
@@ -207,13 +220,20 @@ def remote(text: str) -> "str | None":
             if verb == "find" and any(w in ("-delete", "-exec", "-execdir", "-ok", "-okdir") or
                                       (w.startswith("-f") and w != "-follow") for w in words):
                 return "Mainnet: find that acts"
-            if verb == "sort" and any(w.startswith(("-o", "--output")) for w in words):
-                return "Mainnet: sort that writes"
+            if verb in ARGS_ALLOWED and any(w.startswith("-") and not ARGS_ALLOWED[verb].match(w) for w in words[1:]):
+                return f"Mainnet: {verb} with an option beyond reading"
+            if verb in ("uniq", "hostname") and len([w for w in words[1:] if not w.startswith("-")]) > (
+                    1 if verb == "uniq" else 0):
+                return f"Mainnet: {verb} that writes"
+            if verb == "date" and any(not ARGS_ALLOWED["date"].match(w) for w in words[1:]):
+                return "Mainnet: date that sets the clock"
             if verb in ("grep", "egrep", "zgrep") and any(re.fullmatch(r"-\w*[rR]\w*|--recursive|--dereference-recursive",
                                                                        w) for w in words):
                 return "Mainnet: a recursive read"
-            if verb == "curl" and any(w.startswith("-") and w not in CURL_OPTS for w in words):
-                return "Mainnet: curl beyond a plain GET"
+            if verb == "curl" and any((w.startswith("-") and w not in CURL_OPTS) or
+                                      (not w.startswith("-") and not re.fullmatch(r"\d+", w) and not LOCAL_URL.match(w))
+                                      for w in words[1:]):
+                return "Mainnet: curl beyond a plain GET of the machine itself"
         elif verb == "systemctl":
             sub = next((w for w in words[1:] if not w.startswith("-")), "")
             if sub not in SYSTEMCTL_READS or (sub == "show" and not any(w.startswith("-p") or
@@ -269,8 +289,11 @@ def local(words: list, redirs: list) -> "str | None":
         if "mainnet-gestes" in joined and (verb in ("grep", "ls", "test", "[") or (verb in ("cat", "head") and all(
                 w.endswith("ssh_config") for w in words[1:] if "mainnet-gestes" in w))):
             return None
-        if verb in ("grep", "echo", "printf", "git", "gh", "python3", "rg") and "mainnet-gestes" not in joined \
-                and not re.search(r"\b(ssh|scp|rsync|sftp)\b", joined):
+        sub = next((w for w in words[1:] if not w.startswith("-")), "")
+        if "mainnet-gestes" not in joined and not re.search(r"\b(ssh|scp|rsync|sftp)\b", joined) and (
+                verb in ("grep", "rg", "echo", "printf")
+                or (verb == "git" and sub in ("commit", "log", "show", "diff", "grep", "status"))
+                or (verb == "gh" and sub in ("pr", "issue", "run"))):
             return None                                     # a word in a text, a search or a message: no access
         return f"Mainnet: `{verb}` reaches the machine or its access kit outside ssh and scp"
     return None
@@ -288,7 +311,7 @@ def ratified_key(command: str) -> "tuple[bool, str | None]":
                 words = words[1:]
             if words and words[0].endswith("merge_when_green.sh"):
                 runs.append(words)
-        if len(runs) != 1 and re.search(r"merge_when_green\.sh", command):
+        if len(runs) != 1 or len(re.findall(r"merge_when_green\.sh", command)) != 1:
             return True, None
         for words in runs:
             k = 0
