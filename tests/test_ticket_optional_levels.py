@@ -204,8 +204,12 @@ def test_r8_a_limit_without_a_stop_modified_keeps_its_size(t, r8):  # noqa: F811
     assert play(t, "modify", key="entry", price="10.1")[1]["say"] == "Order updated"
     rec = own(t).opened("AVAX")
     assert (rec["limit"], rec["qty"], rec["stop"]) == ("10.1", "1.5", None)
-    #: A STOP IS NEVER ADDED BY « MODIFY ORDER »
-    assert play(t, "modify", key="stop", price="9.9")[1]["say"] == "Order not updated"
+    #: A STOP SET ON IT (Vincent, 2026-11-29: « Même en pending order »; R8 §2.1 corrected): « Cancel », then the limit
+    #: placed again with it, its size kept — the stop first, then the limit alone
+    t.hl_.sent.clear()
+    assert play(t, "modify", key="stop", price="9.9")[1]["say"] == "Order updated"
+    rec = own(t).opened("AVAX")
+    assert (rec["limit"], rec["qty"], rec["stop"]) == ("10.1", "1.5", "9.9")
 
 
 def test_r8_a_position_without_a_stop_pauses_nothing_its_account_still_read(t, r8):  # noqa: F811
@@ -256,7 +260,9 @@ def test_r8_a_stop_set_on_the_gain_s_side_names_no_loss(t, r8):  # noqa: F811
     t.hl_.entry, t.hl_.mid = D("10.6"), D("12")
     assert run(t, "stop", price="11") == (200, {"done": True, "say": "Stop set"})
     assert D(own(t).opened("AVAX")["risk"]) == 0
-    assert run(t, "move_stop", price="10")[1]["say"] != "Stop updated"
+    #: VINCENT, 2026-11-29 (R8 §2.1 corrected: « sur une position tenue, la perte maximum par trade ne borne plus son
+    #: déplacement »): a manual trade's stop moved by the price's side alone — to a loss too
+    assert run(t, "move_stop", price="10")[1]["say"] == "Stop updated"
 
 
 def test_under_r7_the_same_position_pauses_new_entries(t):  # noqa: F811
@@ -274,9 +280,10 @@ def test_r8_a_stop_set_after_names_the_risk_move_stop_keeps(t, r8):  # noqa: F81
     rec = own(t).opened("AVAX")
     #: ITS RISK: the position its press confirmed × its distance to the stop set — 1.5 × 0.5
     assert rec["stop"] == "10" and D(rec["risk"]) == D("0.75") and rec["stop_cloid"]
-    #: « MOVE STOP » THEN BOUNDED BY IT: farther, refused; nearer, moved
-    assert "risk" in run(t, "move_stop", price="9")[1]["say"].lower() or run(t, "move_stop", price="9")[1]["say"]
-    assert run(t, "move_stop", price="10.2")[1]["say"] == "Stop updated"
+    #: « MOVE STOP » NO LONGER BOUNDED BY IT ON A POSITION HELD (Vincent, 2026-11-29; R8 §2.1 corrected): farther, moved;
+    #: never past the price
+    assert run(t, "move_stop", price="9")[1]["say"] == "Stop updated"
+    assert run(t, "move_stop", price="10.6")[1]["say"].startswith("Wrong side of the price")
 
 
 # -- the figures: the size typed, the max loss with a stop only, a strategy's stop ---------------------------------

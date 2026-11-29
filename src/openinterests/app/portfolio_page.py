@@ -106,6 +106,11 @@ def curve(history, period: str) -> str:
             f'<polyline class="{tone}" points="{xy}"></polyline></svg>')
 
 
+def _r8() -> bool:
+    from openinterests.orders.revision import stop_optional
+    return stop_optional()
+
+
 def paused(state) -> bool:
     """« NEW ORDERS PAUSED » UNLESS THE TRADER SAYS THEM OPEN, NOW (§1.2): its state absent, unreadable or older than
     120 s (`trader.read_state`, None) or `open` false — an unknown state is never shown as authorised."""
@@ -145,7 +150,9 @@ def head(pf, state, *, now_ms: int) -> str:
     if (state or {}).get("unread"):
         from .asset_page import ACCOUNT_UNREAD
         out += f'<div class="ppill"><i></i>{ACCOUNT_UNREAD}</div>'
-    elif not known or paused(state):
+    elif paused(state) or not known and not _r8():
+        #: UNDER R8, WHICH HAS NO PAUSE, AN UNREAD HISTORY IS NO PAUSE EITHER (the second adversarial pass on R8's
+        #: correction 2) — the trader's own state unread still is (`paused`)
         out += '<div class="ppill"><i></i>New orders paused</div>'
     if ui.risk_incomplete():
         out += (f'<div class="prisk"><div><b>Risk profile</b><span>{ui.RISK_STEPS} of 3</span></div>'

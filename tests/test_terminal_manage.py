@@ -36,7 +36,8 @@ def test_the_relay_s_own_rules_say_what_a_line_offers():
     """`relay.line_gestures`: « Move stop » on a trade whose risk is recorded here only; neither it nor « Reduce » while
     its limit's rest is on the book (by the cloid its entry recorded); « Set Target » any position's but while it fills
     (its Target attached to the limit)."""
-    yes, filling = {"reduce": True, "set_target": True}, {"reduce": False, "set_target": False}
+    yes = {"reduce": True, "set_target": True, "remove_stop": False, "remove_target": True}
+    filling = {"reduce": False, "set_target": False, "remove_stop": False, "remove_target": False}
     assert RL.line_gestures(None, []) == dict(yes, move_stop=False, managed=False)                # opened elsewhere
     assert RL.line_gestures({"stop": "10", "risk": "0.6"}, []) == dict(yes, move_stop=True, managed=True)
     rec = {"stop": "10", "risk": "0.3", "gtc": True, "cloids": {"entry": "0xe"}}

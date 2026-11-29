@@ -9,7 +9,8 @@ contract's switch forced in the test, `revision.CONTRACT`; the code's stays R7, 
    stop », a pause R8 no longer has. Under R7 nothing changes.
 3. « Copy trade » whose stop is emptied: no longer the idea's — its origin and its bound gone, a manual trade.
 4. A Market entry with its Target and no stop, kept by a recovery (`keep`): its Target, confirmed, kept.
-5. A PROTECT step refused carrying its Target alone: « Target not placed », never « Stop not placed »."""
+5. A PROTECT step refused carrying its Target alone: never « Stop not placed » — « Not placed », the entry's: never
+   « Target not placed » either, an end that leaves an entry placed (its record written, its ticket consumed)."""
 from __future__ import annotations
 
 from decimal import Decimal as D
@@ -124,7 +125,39 @@ def test_r8_a_market_s_target_without_a_stop_kept_by_a_recovery_is_kept(r8):
 
 # -- 5 ----------------------------------------------------------------------------------------------------------------
 
-def test_r8_a_protect_step_carrying_its_target_alone_refused_says_target_not_placed(r8):
+def test_r8_a_protect_step_carrying_its_target_alone_refused_says_not_placed(r8):
     seq = dict(SQ.entry(dict(PLAN, coin="AVAX", stop=None), 1), step=SQ.PROTECT)
     assert SQ.guard(seq) == ["target"]
-    assert SQ.after(seq, [{"outcome": REJECTED}], {"position": D(0), "listed": {}}) == (None, SQ.NO_TARGET)
+    assert SQ.after(seq, [{"outcome": REJECTED}], {"position": D(0), "listed": {}}) == (None, SQ.NOT_PLACED)
+
+
+def test_r8_a_market_s_target_alone_refused_records_no_trade_and_keeps_its_ticket(t, r8):  # noqa: F811
+    """The second adversarial pass on correction 5: « Target not placed » is an entry's end that leaves it placed — a
+    record written, the ticket consumed, for an entry never sent. Refused, nothing recorded."""
+    _desk(t, stop=None)
+    t.hl_.refuse_tpsl = {"tp"}
+    status, out = run(t, "enter")
+    assert out["say"] == SQ.NOT_PLACED and own(t).opened("AVAX") is None and t.hl_.position == 0
+
+
+def test_r8_portfolio_s_pill_never_says_paused_for_an_account_history_unread(r8):
+    """The second adversarial pass on correction 2: Portfolio's value history unread (`known` false) is no pause — R8 has
+    none."""
+    from openinterests.app import portfolio_page
+    assert "New orders paused" not in portfolio_page.head(None, state={"open": True}, now_ms=1)
+
+
+def test_r8_an_unreadable_profile_is_never_no_trading_capital(t, r8, monkeypatch):  # noqa: F811
+    """The second adversarial pass on correction 1: a Profile that does not read is never « no capital set » — the
+    modify refused unread, nothing sent."""
+    from openinterests.account import profile
+    with account_files.account(A):
+        set_profile(t.root, "15.5")
+    _desk(t, stop=None, target=None, limit="10.2", gtc=True)
+    assert run(t, "enter") == (200, {"done": True, "say": None})
+    t.hl_.sent.clear()
+    with account_files.account(A):
+        profile.profile_path(t.root).write_text("{not json")
+    status, r = play(t, "modify", key="entry", price="10.4")
+    assert status != 200 or r.get("say") != "Order updated"
+    assert t.hl_.sent == []
