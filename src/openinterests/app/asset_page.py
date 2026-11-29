@@ -2586,12 +2586,11 @@ html.oi-closed body>.wz,html.oi-closed body>.pm,html.oi-closed body>.psheet:not(
 .tb.prep .hr b .set{background:none;border:0;color:var(--oi-soft);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;padding:0}
 .tb.prep .hr.szr{padding:8px 12px;margin:4px 0 6px;border:1px solid var(--oi-line2);border-radius:12px;background:var(--oi-raise)}
 .tb.prep .hr.szr>span{flex:none;color:var(--oi-sub)}
-.tb.prep .hr b.szf{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;flex:1}
+.tb.prep .hr b.szf{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 8px;min-width:0;flex:1}
 .tb.prep .hr b.szf input{flex:1;min-width:4em;width:4em;border:0;background:none;color:var(--oi-text);text-align:right;outline:0;padding:0;
  font:600 var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .tb.prep .hr b.szf input::placeholder{color:var(--oi-dim)}
-.tb.prep .hr b.szf .szv{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal;font-weight:400;
- color:var(--oi-sub);margin:0;white-space:nowrap}
+.tb.prep .hr b.szf .szv{flex:none;font-style:normal;font-weight:400;color:var(--oi-sub);margin:0;white-space:nowrap}
 .tb.prep .hr b.szf .szus{flex:none;display:inline-flex;border:1px solid var(--oi-line2);border-radius:8px;overflow:hidden}
 .tb.prep .hr b.szf .szu2{border:0;background:none;color:var(--oi-sub);padding:3px 8px;font:500 var(--oi-fs-xs) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .tb.prep .hr b.szf .szu2[aria-pressed="true"]{background:var(--oi-chip);color:var(--oi-text)}
