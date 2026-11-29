@@ -333,3 +333,117 @@ def test_the_list_drawn_again_while_its_window_is_open_the_list_s_button_carries
     p.click(".pm .pmt .pgo")
     p.wait_for_function(f"document.querySelector({json.dumps(btn)}).classList.contains('oiwait')", timeout=3000)
     _toast(p, "Target updated")
+
+
+# -- the integration with lot 4 (the ticket's size typed in place, the Target optional): its reviews' findings ----------
+
+def test_a_line_s_press_while_the_ticket_saves_a_change_opens_its_sheet_never_swallowed(stack, browser):
+    """Correctness review of the integration, finding 1: a ticket's change in flight marks the block busy (`hold(true)`:
+    lot 4's size typed, saved when its field is left — by the very press on a line). The line's Close and Move Target
+    open all the same: opening a review or a window sends nothing. Their Confirm still waits for the ticket (`busy()`):
+    nothing sent while it is busy. (The double trades AVAX alone: BTC's ticket has no size field, its busy mark is set
+    as `hold` sets it.)"""
+    p = _held(stack, browser)
+    line = _surface(p, stack, "other")
+    busy = "document.querySelector('#oiprep').setAttribute('aria-busy', 'true')"
+    for gesture, opened in (("close", '.wz[data-line="AVAX"] .cl'), ("move_target", '.pm[data-line="AVAX"] .pin')):
+        p.evaluate(busy)
+        p.click(f'{line} [data-lg="{gesture}"]')
+        p.wait_for_selector(opened, timeout=1000)
+        if gesture == "close":
+            p.click(".wz .cl")
+        else:
+            p.fill(".pm .pin", "13")
+            p.click(".pm .pmt .pgo")
+        p.wait_for_timeout(500)
+        assert not p.evaluate("document.documentElement.hasAttribute('data-oi-gesture')"), gesture
+        p.keyboard.press("Escape")
+        p.evaluate("document.querySelectorAll('.wz,.pm').forEach(x => x.remove())")
+        p.evaluate("document.querySelector('#oiprep').removeAttribute('aria-busy')")
+    assert stack.hl.sent == []
+
+
+def test_on_a_phone_a_window_from_the_shown_asset_s_line_never_moves_the_line(stack, browser):
+    """Correctness review of the integration, finding 3 (criterion 8, « une ligne garde sa position à l'ouverture d'un
+    panneau »): at 400 px the block's own window puts the page on its chart; a line's, of the asset shown, never scrolls
+    the page — its window the sheet any other line opens."""
+    p = _held(stack, browser, width=400)
+    line = _surface(p, stack, "tab")
+    p.evaluate(f"document.querySelector({json.dumps(line)}).scrollIntoView({{block: 'center'}})")
+    at = _box(p, line)
+    p.click(f'{line} [data-lg="move_target"]')
+    p.wait_for_selector(".pm .pin")
+    assert _box(p, line) == at
+    assert p.get_attribute(".pm", "data-line") == "AVAX"
+
+
+def test_on_an_asset_page_a_gesture_s_end_not_drawn_in_time_greys_the_open_list_too(stack, browser):
+    """Adversarial review of the integration, finding 1 (criterion 9): on an asset's page, Move Target from the top bar's
+    list, its view after it slower than END_WAIT_MS — the block and its tab in the loading blur, AND the open list,
+    none of its buttons answering, until a view is drawn."""
+    p = _held(stack, browser)
+    line = _surface(p, stack, "tab")
+    held = []
+    state = {"hold": False}
+
+    def handler(route):
+        if state["hold"]:
+            held.append(route)
+        else:
+            route.continue_()
+    p.route("**/api/asset/view*", handler)
+    p.click(".top .posb")
+    lst = LINE["list"]
+    p.wait_for_selector(lst + " [data-lg]", timeout=10000)
+    p.click(f'{lst} [data-lg="move_target"]')
+    p.wait_for_selector(".pm .pin")
+    p.fill(".pm .pin", "13")
+    state["hold"] = True
+    p.click(".pm .pmt .pgo")
+    _toast(p, "Target updated", timeout=30000)
+    assert p.evaluate("(() => { const c = document.querySelector('.cpop[data-of=\"oipos\"]'); return !c || "
+                      "(c.classList.contains('oi-view') && c.hasAttribute('inert')); })()")
+    if p.query_selector(lst + ' [data-lg="move_target"]'):
+        p.evaluate(f"document.querySelector({json.dumps(lst + ' [data-lg=move_target]')}).click()")
+        assert not p.query_selector(".pm")
+    state["hold"] = False
+    for r in held:
+        r.continue_()
+
+
+def test_a_size_field_left_focused_holds_no_read_of_the_account_s_lines(stack, browser):
+    """Adversarial review of the integration, finding 2: the cursor left in the ticket's size field, nothing typed in it,
+    AVAX closed at Hyperliquid meanwhile — the account read now (`oiViewRead`) draws it: its line gone, never kept as it
+    stood for as long as the field keeps the focus. (The double trades AVAX alone: on BTC's page the field is put as
+    `prepare_panel` draws it, its size kept, `data-v0`.)"""
+    p = _held(stack, browser)
+    line = _surface(p, stack, "other")
+    p.evaluate("""(() => { const i = document.createElement('input'); i.id = 'oiszi'; i.value = '0.5';
+      i.dataset.v0 = '0.5'; i.dataset.u = 'coin'; i.dataset.szd = '5';
+      document.querySelector('#oiprep').prepend(i); i.focus(); })()""")
+    stack.hl.position, stack.hl.resting = D(0), {}
+    p.evaluate("window.oiViewRead()")
+    p.wait_for_selector(line, state="detached", timeout=15000)
+
+
+def test_a_position_without_a_target_its_line_says_a_dash_and_its_stop_s_window_no_rr(stack, browser):
+    """Lot 4A with lot 3: a market placed with its stop alone — its line on the tab and on the top bar's list says « — »
+    for its Target, no Move Target offered; Move stop's window opens, its field's distance with no RR."""
+    p = _trading(stack, browser, 1280, {"kind": "market", "stop": "10"})
+    p.wait_for_function(PLACE + "() && !document.querySelector('#oiprep .go').disabled", timeout=15000)
+    p.click(GO)
+    _head(p, "Long", timeout=45000)
+    stack.hl.sent.clear()
+    for where in ("tab", "markets"):
+        line = _surface(p, stack, where)
+        assert not p.query_selector(f'{line} [data-lg="move_target"]'), where
+        assert p.query_selector(f'{line} [data-lg="move_stop"]'), where
+        assert "—" in p.inner_text(line), where
+        p.click(f'{line} [data-lg="move_stop"]')
+        p.wait_for_selector(".pm .pin")
+        p.fill(".pm .pin", "10,2")
+        p.wait_for_timeout(300)
+        assert "RR" not in p.inner_text(".pm .pmt"), where
+        p.keyboard.press("Escape")
+        p.wait_for_selector(".pm", state="detached")
+    assert stack.hl.sent == []

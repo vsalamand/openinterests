@@ -1777,7 +1777,10 @@ function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.datase
 var SIGNING=false,DRAWN=null,END_WAIT_MS=4000,STALE=false;
 window.oiSigned={start:function(){SIGNING=true;++gen;},
   end:function(){SIGNING=false;later=false;return new Promise(function(ok){DRAWN=ok;
-    setTimeout(function(){if(DRAWN!==ok)return;DRAWN=null;unknown(true);ok();},END_WAIT_MS);view();});}};
+    //: THE ACCOUNT'S LINES TOO, THE TOP BAR'S OPEN LIST AMONG THEM (adversarial review of the integration of lots 3 and
+    //: 4, finding 1: a gesture pressed on the list, its end not drawn in time, left the list's buttons on the state before)
+    setTimeout(function(){if(DRAWN!==ok)return;DRAWN=null;unknown(true);if(window.oiAccountUnread)window.oiAccountUnread();
+      ok();},END_WAIT_MS);view();});}};
 function unknown(on){STALE=on;[].forEach.call(document.querySelectorAll('#oiprep,.bpanel[data-panel="Positions"],'+
     '.bpanel[data-panel="Orders"],.dh .name .pill'),function(e){e.classList.toggle("oi-view",on);
     if(on){e.setAttribute("aria-busy","true");e.setAttribute("inert","");}else{e.removeAttribute("aria-busy");e.removeAttribute("inert");}});}
@@ -1806,8 +1809,10 @@ function waited(s){WAIT=Math.max(WAIT,Date.now()+1000*Math.min(60,Math.max(1,s))
 function view(){if(Date.now()<WAIT)return Promise.resolve();if(SIGNING||inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: NO VIEW ASKED UNDER A SIZE BEING TYPED (framing 74, lot 4: the field in the ticket) — asked once it is left
   //: (independent review of lot 4, finding 3: a gesture's end waiting on it left the ticket blurred a minute); an answer
-  //: already in flight keeps the field as typed (`szKeep`)
-  var ae=document.activeElement;if(ae&&ae.id==="oiszi"){later=true;if(!ae.dataset.vw){ae.dataset.vw="1";
+  //: already in flight keeps the field as typed (`szKeep`). A SIZE BEING TYPED ONLY — one changed and not yet kept
+  //: (adversarial review of the integration of lots 3 and 4, finding 2: the cursor left in the field held every read of
+  //: the account's lines, a position closed elsewhere kept with its buttons): a field focused, its size kept, holds none
+  var ae=document.activeElement;if(ae&&ae.id==="oiszi"&&!szSame(ae)){later=true;if(!ae.dataset.vw){ae.dataset.vw="1";
     ae.addEventListener("blur",function(){delete ae.dataset.vw;setTimeout(view,0);},{once:true});}return Promise.resolve();}
   //: ITS ACCOUNT'S READS NEED THE PAGE'S SCRIPT (`oi.js`, after this one): the first view waits for it
   if(!window.oiOwnRead&&document.readyState==="loading")return new Promise(function(ok){

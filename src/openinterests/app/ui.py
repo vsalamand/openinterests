@@ -1563,12 +1563,18 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
   e.preventDefault();e.stopPropagation();
   //: ITS SURFACE KNOWN AT THE PRESS (review of lot 3, finding 2: drawn again meanwhile, the button pressed is no longer in it)
   b.oiList=!!b.closest(".cpop");
-  if(b.disabled||b.hasAttribute("aria-busy")||L.closest(".oi-view,[inert]")||busy())return;
+  //: ONLY A GESTURE UNDER WAY KEEPS IT CLOSED (review of the integration of lots 3 and 4, finding 1: a ticket's change in
+  //: flight — lot 4's size, saved when its field is left by this very press — swallowed the press): opening sends
+  //: nothing; its Confirm still waits for the block (`busy()`)
+  if(b.disabled||b.hasAttribute("aria-busy")||L.closest(".oi-view,[inert]")||HT.hasAttribute("data-oi-gesture"))return;
   var lg=b.dataset.lg,W0=window.oiPriceWindow;
   if(lg==="close")return lineClose(b,L);
   if(lg==="reduce")return lineReduce(b,L);
   if(!LG[lg]||!W0)return;var key=LG[lg][0],cx=lineCx(b,L,lg,LG[lg][1]);
-  var m=window.oiAssetWindow&&window.oiAssetCoin===L.dataset.coin?window.oiAssetWindow(b,key,cx):W0.open(b,key,cx);
+  //: THE CHART'S PREVIEW ON A COMPUTER ONLY (review of the integration, finding 3; criterion 8): on a phone the page's
+  //: window puts the page on its chart, the line pressed off the screen — a line's is the sheet any other line opens
+  var m=window.oiAssetWindow&&window.oiAssetCoin===L.dataset.coin&&window.innerWidth>=900?window.oiAssetWindow(b,key,cx)
+    :W0.open(b,key,cx);
   if(m)m.setAttribute("data-lg",lg);});})();
 """
 
