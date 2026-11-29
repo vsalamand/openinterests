@@ -200,3 +200,12 @@ def test_a_line_without_a_target_offers_set_target_amber_as_set_stop_in_the_tab_
     for p in fig["positions"]:
         p["may"] = {"move_stop": False, "reduce": False, "set_target": False}
     assert 'data-lg="target"' not in account_bar.tab(fig)
+
+
+def test_a_mid_unread_is_never_a_side_checked_nothing_prepared():
+    """Unread is never a check passed (the relay's rule, `_manage`'s): no mid, no Target judged on its side — the gesture
+    raises as unread, nothing prepared."""
+    f = {"position": D("1.5"), "szd": 2, "listed": {}, "mark": None}
+    with pytest.raises(OSError):
+        RL.Trading._set_target(f, None, "AVAX", "12", 1)
+    assert RL.Trading._set_target(dict(f, mark=D("10.5")), None, "AVAX", "12", 1)[1] == ""
