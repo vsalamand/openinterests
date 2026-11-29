@@ -67,7 +67,10 @@ class Scene:
 
     def sleep(self, dt: float) -> None:
         """A WAIT, AS TIME PASSES FOR EVERY THREAD AT ONCE: until `dt` after what this thread last read — two reads
-        waiting together wait the longer of their waits, never their sum."""
+        waiting together wait the longer of their waits, never their sum. A MOMENT OF REAL TIME FIRST: a request just
+        answered notes its instant (`_page`) before the scene moves on — without it, a thread switch between its answer
+        and that note dated the answer after another's wait (fresh-context review of 651807ec)."""
+        _time.sleep(0.05)
         with self.lock:
             target = getattr(self.read, "at", self.now[0]) + dt
             if self.now[0] < target:
