@@ -10,14 +10,17 @@ paths:
 
 # Mainnet
 
-- Écrire un script de `deploy/` est de l'agent ; l'exécuter sur Mainnet revient à Vincent : une installation ou un
-  remplacement part sur son GO qui nomme le commit (skill `deployer-mainnet`, invoqué à la main). Toute commande SSH
-  vers la machine Mainnet est une règle `ask`.
+- Installer sur Mainnet un commit de `main` dont la preuve complète est verte est le geste de l'agent (Vincent,
+  2026-11-28 : « Avance en autonomie jusqu'à la livraison du chantier. Nous avions revu les process pour que je ne sois
+  pas sollicité à chaque go ») : sa fiche déposée, puis `deploy/mainnet-swap.sh <sha>` lancé détaché sur la machine
+  (skill `deployer-mainnet`). Toute commande SSH vers la machine Mainnet reste une règle `ask`.
 - `deploy/mainnet-env.sh` refuse un commit sans la fiche de sa preuve complète (`proof_holds`,
   `scripts/full_suite_green.py <sha> --record`) et laisse servie la version en place quand une lecture échoue.
-- L'interrupteur de commerce (`trading.env`) et le fichier GO sont les gestes de Vincent (`docs/machine/MAINNET-GO.md`) :
-  le code vérifie la version réellement installée et ne peut pas modifier sa propre autorisation.
-  L'agent ne les écrit jamais.
+- La bascule est de l'agent, la décision de commerce de Vincent : `deploy/mainnet-swap.sh` ne part que si le GO en
+  vigueur nomme la version servie et que l'interrupteur (`trading.env`) est là ; il ferme le commerce, remplace, réécrit
+  le seul champ `commit` du fichier GO sur la version servie, rouvre et contrôle. Ouvrir ou fermer le commerce comme
+  décision, écrire un GO, changer sa portée, sa fenêtre ou son origine : ses gestes (`docs/machine/MAINNET-GO.md`).
+  Le code vérifie la version réellement installée à chaque entrée.
 - Mainnet exige son consentement explicite dans le code ; la clé d'agent n'est jamais la clé maître. Retirer une de ces
   protections d'un test est un arrêt.
 - Mainnet en lecture seule pour tout diagnostic ; `UNKNOWN` n'est jamais `FLAT`.

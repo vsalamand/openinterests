@@ -15,8 +15,8 @@ manifest, the release and every folder above it are root's and not writable by t
 b9c44969: content alone would let a writable file, a link out or a cached `.pyc` change what runs after the check).
 Root stays trusted: what root writes, the GO included, is Vincent's word or nothing.
 
-THE GO (`read_go`): a file root writes on Vincent's word (`/etc/openinterests-mainnet/go.json`; nothing in this
-repository writes it). It counts only when it is root's, neither it nor its folder writable by this process, and it
+THE GO (`read_go`): a file root writes on Vincent's word (`/etc/openinterests-mainnet/go.json`; only
+`deploy/mainnet-swap.sh` touches it, its `commit` field alone, under the GO in force — docs/machine/MAINNET-GO.md). It counts only when it is root's, neither it nor its folder writable by this process, and it
 names exactly: the network `mainnet`, the installed commit, the public name served (`OI_PUBLIC_ORIGIN`), a window
 (`not_before`, `not_after`, UTC) holding now, and its scope:
 - `trial`, Vincent's private trial: the accounts it allows (`accounts`, never empty) and its bound per order

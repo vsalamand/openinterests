@@ -12,8 +12,8 @@ slice, the Testnet paths inaccessible and nothing writable outside its root — 
 ran its units without one Testnet path (A8 L1, 2026-11-17). The hourly Markets pass moves to :50 — the bench's
 recommendation, the two passes otherwise sharing the machine's Hyperliquid read budget (1 200 a minute per address).
 
-NO TRADING: the switch is `/etc/openinterests-mainnet/trading.env`, read if present — and nothing in this repository
-writes it (the capital contract asks Vincent's explicit Mainnet GO; `orders.relay.network` refuses `mainnet` until then).
+NO TRADING: the switch is `/etc/openinterests-mainnet/trading.env`, read if present — written by Vincent, or put back
+from its own copy by `deploy/mainnet-swap.sh` under his GO in force (`orders.relay.network` refuses `mainnet` without it).
 The signer's page starts only once it exists. Pure: the standard library, no network, no write outside `--out`."""
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ RENDERED = {
     "openinterests-approval.service": "the decisions service: the pages' API, the sign-in, the relay (no trading yet)",
     "openinterests-strategy-editor.service": "the Builder's API",
     "openinterests-dashboard.service": "the pages, and /api/ forwarded: the one door Caddy reaches",
-    "openinterests-signer.service": "the signer's page: starts only once trading.env exists (Vincent's Mainnet GO)",
+    "openinterests-signer.service": "the signer's page: starts only once trading.env exists (trading open under Vincent's GO)",
     "openinterests-paper.service": "the minute's render of the pages",
     "openinterests-paper.timer": "",
     "openinterests-markets-facts.service": "the hourly pass that judges the strategies (Markets, Ideas)",

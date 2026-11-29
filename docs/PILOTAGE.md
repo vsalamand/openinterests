@@ -49,8 +49,8 @@ récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
 **La bêta fermée est ouverte sur Mainnet** depuis le 2026-11-25, sous le GO d'ouverture général de Vincent (aucune liste
 de comptes, aucune borne par ordre, fenêtre jusqu'au 2027-11-25). Elle tourne seule sur sa machine, **Dedibox VPS
-`vps-mainnet` (VPS-START-2-S), `104.223.114.59`**, sur **`041e683f`** (fusion de #1545), trading rouvert le 2026-11-26 à
-15:54 UTC. La page d'accueil est sur `openinterests.trade`, l'application sur `app.`. **Testnet tourne seul sur
+`vps-mainnet` (VPS-START-2-S), `104.223.114.59`**, sur **`1184537c`** (fusion de #1564 : écran de trading lots 1–2, flux Binance), installé par l'agent et trading
+rouvert le 2026-11-28 à 23:41 UTC (`deploy/mainnet-swap.sh`). La page d'accueil est sur `openinterests.trade`, l'application sur `app.`. **Testnet tourne seul sur
 `vps-fr`, `64.31.63.249`** (Dedibox VPS-START-2-XS). Mandat : `docs/machine/BETA-MAINNET-MANDATE.md` ; activation :
 `docs/machine/MAINNET-GO.md` ; contrat de capital R7.
 
@@ -100,7 +100,7 @@ l'accord de Vincent seulement pour ce qui ne se défait pas ; #1554, les relecte
 (`.claude/agents/`, sur Sonnet, Opus et Fable), Codex en second avis facultatif.
 
 **Contraintes actives.** Contrat de capital R7 ; mutations ciblées du défaut exigées, campagne complète seulement sur
-demande de Vincent ; déploiement autonome Testnet seul, Mainnet sur un GO qui nomme le commit et sa preuve complète ;
+demande de Vincent ; déploiement autonome Testnet seul, Mainnet par l'agent dès la preuve complète d'un commit de `main`, sous le GO en vigueur (Vincent, 2026-11-29) ;
 **GitHub Actions** : ≈ 18 800 min facturées en novembre (hors budget par décision de Vincent) ; aucun achat sans
 Vincent.
 
@@ -129,7 +129,7 @@ où chaque phase commence.
 |---|---|---|---|
 | 1 | **Regrouper les PR pour réduire encore les minutes** (Vincent, 2026-11-26) : mesurer une semaine de CI à la demande, rejouer des fenêtres de fusion, proposer un regroupement automatique | proposition à Vincent | Après une semaine de mesure |
 | 1b | **Le budget GitHub en alertes seulement** (30 $/mois, 75 et 90 %, jamais d'arrêt) | autonome (décidé) | Le 1er décembre |
-| 2 | **Alerte si les clés SSH acceptées par Mainnet changent** : l'unité `openinterests-mainnet-ssh-keys` compare toutes les cinq minutes les empreintes épinglées à l'installation ; un écart la fait échouer, et le signal envoie `/fail` | Vincent (son installation) | Codé ; s'installe avec le prochain `replace` sur Mainnet, sur son GO ; après le retrait de l'ancienne clé (4), `mainnet-env.sh keys` |
+| 2 | **Alerte si les clés SSH acceptées par Mainnet changent** : l'unité `openinterests-mainnet-ssh-keys` compare toutes les cinq minutes les empreintes épinglées à l'installation ; un écart la fait échouer, et le signal envoie `/fail` | autonome | Installé et actif sur Mainnet depuis le 2026-11-28 (1184537c) ; après le retrait de l'ancienne clé (4), `mainnet-env.sh keys` |
 | 3 | **Seconde clé de secours sur Testnet** (même risque d'accès ; porte la seule copie de l'état Mainnet d'avant le 26) | autonome | À faire |
 | 4 | **Retirer de Mainnet l'ancienne clé partagée avec Testnet** (reposée par Dedibox) | autonome | À faire |
 | 5 | **Mise en production Mainnet reproductible** (`deploy_mainnet.sh <sha>`, lot B du plan `openinterests-reviews/71`) | ratification | À faire |

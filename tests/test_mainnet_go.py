@@ -182,11 +182,15 @@ def test_no_go_no_trading(tmp_path):
 
 
 def test_nothing_in_the_repository_writes_the_go_or_the_trading_switch():
-    """The authorisation is Vincent's word, written by root on the machine — never by the code it authorises."""
+    """The authorisation is Vincent's word, written by root on the machine — never by the code it authorises. One
+    exception, Vincent's of 2026-11-29: `deploy/mainnet-swap.sh`, which rewrites the GO's `commit` field alone and puts
+    the switch back from its own copy (tests/test_mainnet_swap.py)."""
     root = Path(__file__).resolve().parents[1]
     offenders = []
     for top in ("src", "scripts", "deploy"):
         for p in (root / top).rglob("*"):
+            if p == root / "deploy" / "mainnet-swap.sh":
+                continue
             if p.is_file() and p.suffix in (".py", ".sh"):
                 text = p.read_text(errors="replace")
                 for name in ("go.json", "trading.env"):

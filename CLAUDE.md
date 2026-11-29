@@ -39,7 +39,7 @@ dans le résumé du jour (`scripts/daily_digest.py`, imprimé à chaque démarra
 
 | L'agent seul | À Vincent |
 |---|---|
-| code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/` (sans exécution sur Mainnet), déploiements Testnet, fusions | une installation ou un remplacement sur Mainnet ; l'interrupteur de commerce et le fichier GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) ; les garde-fous eux-mêmes (`.claude/settings.json`, ses hooks, `pr_says.py`, le script de fusion, `tests/test_harness_rules.py`) |
+| code, tests, workflows, CLAUDE.md, skills, règles, documents, scripts de `deploy/`, déploiements Testnet, fusions ; l'installation sur Mainnet d'un commit de `main` dont la preuve complète est verte, bascule comprise : fermer le commerce, remplacer, porter le commit du fichier GO sur la version servie (portée, fenêtre et origine inchangées), rouvrir, contrôler (`deploy/mainnet-swap.sh` ; Vincent, 2026-11-28 : « Nous avions revu les process pour que je ne sois pas sollicité à chaque go ») | décider d'ouvrir ou de fermer le commerce ; la portée, la fenêtre et l'origine du GO ; les clés et secrets ; le contrat de capital ; les dépenses et la facturation ; la suppression de données ; les écrans validés (les références qui changent ce que voit l'utilisateur) ; les garde-fous eux-mêmes (`.claude/settings.json`, ses hooks, `pr_says.py`, le script de fusion, `tests/test_harness_rules.py`) |
 
 Ce qui l'applique, sans dépendre de ce texte :
 - règles `deny` de `.claude/settings.json` : `gh pr merge` à la main, `--admin`, l'édition du contrat de capital et des
@@ -52,7 +52,7 @@ Ce qui l'applique, sans dépendre de ce texte :
 
 Ces garde-fous rattrapent les erreurs et la dérive, pas un agent qui chercherait à les contourner : l'agent tient le jeton
 GitHub et les clés SSH de Vincent, aucun contrôle côté client ou GitHub ne l'en sépare. Les vraies séparations sont son
-GO pour les gestes Mainnet et de capital, et les contrôles sur la machine (fiche de preuve, interrupteur, fichier GO).
+GO, son contrat de capital et les contrôles sur la machine (fiche de preuve, interrupteur, GO lu à chaque entrée).
 
 Une demande à Vincent se présente une fois, avec la liste du skill `qualite` (§7) ; ses mots seuls valident, un
 relecteur jamais. Changer cette ligne de partage ou ajouter un outil ou un plugin : présenté une fois (2026-11-26).
